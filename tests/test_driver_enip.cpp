@@ -178,7 +178,12 @@ private:
     }
     static bool send_raw(sock_t c, const Bytes& b)
     {
-        return send(c, reinterpret_cast<const char*>(b.data()), static_cast<int>(b.size()), 0) == static_cast<int>(b.size());
+#ifdef MSG_NOSIGNAL
+        const int flags = MSG_NOSIGNAL;                // (a closed client is an error here, not a SIGPIPE)
+#else
+        const int flags = 0;
+#endif
+        return send(c, reinterpret_cast<const char*>(b.data()), static_cast<int>(b.size()), flags) == static_cast<int>(b.size());
     }
     void run()
     {

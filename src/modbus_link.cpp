@@ -187,7 +187,11 @@ public:
     bool write(const uint8_t* buf, int len) override
     {
         while(len > 0) {
+#ifdef MSG_NOSIGNAL
+            int n = static_cast<int>(send(sock_, reinterpret_cast<const char*>(buf), len, MSG_NOSIGNAL));   // (a closed peer: an error, not SIGPIPE)
+#else
             int n = static_cast<int>(send(sock_, reinterpret_cast<const char*>(buf), len, 0));
+#endif
             if(n <= 0) { error_ = "send failed"; return false; }
             buf += n; len -= n;
         }
