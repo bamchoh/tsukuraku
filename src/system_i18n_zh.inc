@@ -147,7 +147,7 @@
 { "Off (the project does not use it)", "关（项目未使用）" },
 { "Not running", "未运行" },
 { "The password was removed: only this device itself can connect.", "密码已清除：只有本机自身可以连接。" },
-{ "No driver that runs reads addresses (Modbus, SLMP, FINS and S7 do).", "没有运行中的驱动可以读取地址（Modbus、SLMP、FINS 和 S7 可以）。" },
+{ "No driver that runs reads addresses (Modbus, SLMP, FINS, S7 and EtherNet/IP do).", "没有运行中的驱动可以读取地址（Modbus、SLMP、FINS、S7 和 EtherNet/IP 可以）。" },
 { "Pick a tag first.", "请先选择一个变量。" },
 { "Pick a user first.", "请先选择一个用户。" },
 { "Pick a schedule first.", "请先选择一个定时任务。" },

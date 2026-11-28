@@ -97,6 +97,47 @@ const U = {
     if (isBit !== (m[3] !== undefined) || (isBit && parseInt(m[3], 10) > 7)) return null;
     return { area, db, number, bit: isBit ? parseInt(m[3], 10) : -1, size };
   },
+  // An EtherNet/IP tag name as the runtime reads it (src/enip.cpp): { segments: [{ name, index: [..] }], bit } or null.
+  // "Tank_Level", "Program:Main.Count", "Line.Speed", "Values[3]", "Grid[1,2]", "Flags.5" (bit -1 = not a bit).
+  enipAddress(text) {
+    const s = String(text === undefined || text === null ? '' : text).replace(/\s+/g, '');
+    if (!s || s.length > 256) return null;
+    const start = c => /[A-Za-z_]/.test(c || ''), inner = c => /[A-Za-z0-9_]/.test(c || ''), digit = c => /[0-9]/.test(c || '');
+    const segments = [];
+    let i = 0;
+    for (;;) {
+      const first = !segments.length;
+      if (!first && digit(s[i])) {                       // a bit of the integer before it, the last thing
+        const m = /^[0-9]{1,2}$/.exec(s.slice(i));
+        if (!m || parseInt(m[0], 10) > 63) return null;
+        return { segments, bit: parseInt(m[0], 10) };
+      }
+      if (!start(s[i])) return null;
+      const from = i;
+      while (i < s.length && (inner(s[i]) || (first && s[i] === ':'))) {
+        if (s[i] === ':' && (s[i - 1] === ':' || !inner(s[i + 1]))) return null;
+        i++;
+      }
+      if (i - from > 128) return null;
+      const seg = { name: s.slice(from, i), index: [] };
+      if (s[i] === '[') {
+        i++;
+        for (;;) {
+          const m = /^[0-9]{1,10}/.exec(s.slice(i));
+          if (!m || digit(s[i + m[0].length]) || Number(m[0]) > 4294967295) return null;
+          seg.index.push(Number(m[0]));
+          i += m[0].length;
+          if (s[i] === ',') { i++; if (seg.index.length >= 3) return null; continue; }
+          if (s[i] === ']') { i++; break; }
+          return null;
+        }
+      }
+      segments.push(seg);
+      if (i === s.length) return { segments, bit: -1 };
+      if (s[i] !== '.') return null;
+      i++;
+    }
+  },
   // the width of a text in "half-width" units (a CJK character counts 2): for "may not fit"
   textWidth(s) { let n = 0; for (const c of String(s)) n += /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(c) ? 2 : 1; return n; },
   // rows of a pasted table: commas or tabs, "..." with "" inside

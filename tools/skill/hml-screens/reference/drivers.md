@@ -191,6 +191,29 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `offset` | number |  |
 | `access` | `rw` / `ro` / `wo` |  |
 
+## `enip` — EtherNet/IP (Logix, Omron NJ / NX: tags by name)
+
+| key | value | note |
+| --- | --- | --- |
+| `host` | text | the controller, or the Ethernet module in its rack. Logix: the tags need External Access Read/Write; Omron NJ / NX: the variables must be published to the network |
+| `port` | number | EtherNet/IP (default 44818) |
+| `path` | text | the route to the CPU: 1,0 = the backplane, slot 0 (ControlLogix; the default when empty). none = no route: CompactLogix 5380, Micro800, Omron NJ / NX |
+| `poll_ms` | number |  |
+| `timeout_ms` | number | how long to wait for an answer (default 1000) |
+| `status_tag` | tag name |  |
+| `write_ranges` | array of texts | only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map) |
+
+`map` (Device map): an array of rows. Columns:
+
+| column | value | |
+| --- | --- | --- |
+| `tag` | tag name |  |
+| `addr` | text | e.g. Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5 |
+| `dtype` | `bool` / `sint` / `int` / `dint` / `lint` / `usint` / `uint` / `udint` / `ulint` / `real` / `lreal` / `string` |  |
+| `scale` | number |  |
+| `offset` | number |  |
+| `access` | `rw` / `ro` / `wo` |  |
+
 ## `mqtt` — MQTT client
 
 | key | value | note |

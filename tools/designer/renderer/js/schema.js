@@ -317,6 +317,20 @@ const SCHEMA = {
         { k: 'length', t: 'number', opt: true }, { k: 'scale', t: 'number' }, { k: 'offset', t: 'number' },
         { k: 'access', t: 'select', o: ['', 'rw', 'ro', 'wo'] }] },
     },
+    enip: {
+      label: 'EtherNet/IP (Logix, Omron NJ / NX: tags by name)',
+      fields: [{ k: 'host', t: 'text', hint: 'the controller, or the Ethernet module in its rack. Logix: the tags need External Access Read/Write; Omron NJ / NX: the variables must be published to the network' },
+               { k: 'port', t: 'number', hint: 'EtherNet/IP (default 44818)' },
+               { k: 'path', t: 'text', placeholder: '1,0', hint: 'the route to the CPU: 1,0 = the backplane, slot 0 (ControlLogix; the default when empty). none = no route: CompactLogix 5380, Micro800, Omron NJ / NX' },
+               { k: 'poll_ms', t: 'number' }, { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 1000)' },
+               { k: 'status_tag', t: 'tag' },
+               { k: 'write_ranges', t: 'csv', hint: 'only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map)' }],
+      table: { key: 'map', label: 'Device map', columns: [
+        { k: 'tag', t: 'tag' }, { k: 'addr', t: 'text', placeholder: 'Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5' },
+        { k: 'dtype', t: 'select', o: ['', 'bool', 'sint', 'int', 'dint', 'lint', 'usint', 'uint', 'udint', 'ulint', 'real', 'lreal', 'string'] },
+        { k: 'scale', t: 'number' }, { k: 'offset', t: 'number' },
+        { k: 'access', t: 'select', o: ['', 'rw', 'ro', 'wo'] }] },
+    },
     mqtt: {
       label: 'MQTT client',
       fields: [{ k: 'host', t: 'text', hint: 'the broker' }, { k: 'port', t: 'number', hint: 'default 8883 (TLS), 1883 without TLS' },
@@ -380,6 +394,7 @@ const SCHEMA = {
     slmp: { type: 'slmp', enabled: true, host: '192.168.3.39', port: 5007, frame: '3e', poll_ms: 200, timeout_ms: 1000, map: [] },
     fins: { type: 'fins', enabled: true, host: '192.168.250.1', port: 9600, poll_ms: 200, timeout_ms: 1000, map: [] },
     s7: { type: 's7', enabled: true, host: '192.168.0.1', port: 102, rack: 0, slot: 1, poll_ms: 200, timeout_ms: 1000, map: [] },
+    enip: { type: 'enip', enabled: true, host: '192.168.1.10', port: 44818, path: '1,0', poll_ms: 200, timeout_ms: 1000, map: [] },
     opcua_client: { type: 'opcua_client', enabled: true, endpoint: 'opc.tcp://192.168.0.20:4840', server_cert: 'certs/server.der', status_tag: '', map: [] },
     mqtt: { type: 'mqtt', enabled: true, host: 'broker.example.com', port: 8883, tls: true, ca_file: 'certs/ca.pem', client_id: 'hml-1', topic_prefix: 'hml/',
             status_topic: 'status', publish: [], subscribe: [] },

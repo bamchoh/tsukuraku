@@ -1745,6 +1745,31 @@ test('U.s7Address agrees with the runtime parser; M.problems names wrong S7 addr
   deq([S.driverDefaults.s7.type, S.driverDefaults.s7.port, S.driverDefaults.s7.rack, S.driverDefaults.s7.slot], ['s7', 102, 0, 1]);
 });
 
+test('U.enipAddress agrees with the runtime parser; M.problems names wrong tag names; the driver is offered', () => {
+  const { U, M, SCHEMA: S } = load();
+  const ok = s => !!U.enipAddress(s);
+  // (the same lists as tests/test_driver_enip.cpp)
+  for (const s of ['Tank_Level', ' Program:Main.Count ', 'Line.Speed', 'Values[3]', 'Grid[1,2]', 'Cube[1,2,3]', 'Flags.5', 'Big.63', 'Lines[2].Motor.Speed',
+    'Local:1:I.Data[0].3', '_hidden', 'Values[4294967295]', 'A'.repeat(128), 'D100', 'DB1.DBW4', 'Grid[ 01 , 2 ]']) assert.ok(ok(s), s);
+  for (const s of ['', ' ', '1abc', 'Tank Level!', '.Speed', 'Line.', 'Line..Speed', 'Values[', 'Values[]', 'Values[3', 'Values[a]', 'Values[-1]', 'Values[4294967296]',
+    'Values[1,2,3,4]', 'Flags.64', 'Flags.100', 'Flags.5.Speed', 'Flags.5[1]', '5', 'Program::Main.X', 'Program:.X', ':Main', 'Main:', 'Line.Program:Main', 'A$B',
+    '%MW10', 'Values]3[', 'A'.repeat(129), 'A'.repeat(5000), null, undefined]) assert.ok(!ok(s), String(s));
+  deq(U.enipAddress('Program:Main.Count'), { segments: [{ name: 'Program:Main', index: [] }, { name: 'Count', index: [] }], bit: -1 });
+  deq(U.enipAddress('Grid[1,2].X.7'), { segments: [{ name: 'Grid', index: [1, 2] }, { name: 'X', index: [] }], bit: 7 });
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'a', type: 'int' }];
+  M.st.project.drivers = [{ type: 'enip', name: 'plc', map: [{ tag: 'a', addr: 'Tank_Level' }, { tag: 'a', addr: 'Values[3' }, { tag: 'b', addr: 'Line.Speed' }] }];
+  const texts = M.problems().map(p => p.text);
+  deq(texts.sort(), ['plc: "Values[3" is not a tag name', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
+  // the form of the driver: its own keys, the same names as the other PLC drivers, and a default to start from
+  const keys = S.drivers.enip.fields.map(f => f.k);
+  for (const k of ['host', 'port', 'path', 'poll_ms', 'timeout_ms', 'status_tag', 'write_ranges']) assert.ok(keys.includes(k), k);
+  assert.ok(/External Access/.test(S.drivers.enip.fields.find(f => f.k === 'host').hint));
+  assert.ok(/none/.test(S.drivers.enip.fields.find(f => f.k === 'path').hint));
+  deq(S.drivers.enip.table.columns.map(c => c.k), ['tag', 'addr', 'dtype', 'scale', 'offset', 'access']);
+  deq([S.driverDefaults.enip.type, S.driverDefaults.enip.port, S.driverDefaults.enip.path], ['enip', 44818, '1,0']);
+});
+
 test('M trend widgets: group and tags are checked, tag renames follow', () => {
   const { M } = load();
   M.newProject('T', 800, 480);

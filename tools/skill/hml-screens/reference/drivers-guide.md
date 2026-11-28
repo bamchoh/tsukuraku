@@ -9,8 +9,9 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
 - **Do not guess**: take the destination (IP address, port, model, station number / unit number, broker, endpoint) and the addresses from the request or from the
   address table the user handed over (CSV, spreadsheet, the PLC's label list). If there is none, do not make them up; ask. Do not write "probably D100".
 - **Start read-only**: newly made rows are `"access": "ro"`. Rows that write (setpoints, run commands) are `rw` only for those the user approved for writing
-  (`wo` for those that are not read back, such as a command that is ON only while pressed). For SLMP, FINS and S7, put only the ranges that may be written into `write_ranges`
-  (`["D100-D199", "M0-M15"]`; S7: bytes, `["DB1.DBB0-DB1.DBB19", "MB10-MB11"]`). Do not write the system areas (SM / SD, A of FINS, the inputs I of S7) (do not add `allow_system_write`).
+  (`wo` for those that are not read back, such as a command that is ON only while pressed). For SLMP, FINS, S7 and EtherNet/IP, put only the ranges that may be written into `write_ranges`
+  (`["D100-D199", "M0-M15"]`; S7: bytes, `["DB1.DBB0-DB1.DBB19", "MB10-MB11"]`; EtherNet/IP: the tag names of the rows that write, `["Setpoint", "HMI_Start"]`).
+  Do not write the system areas (SM / SD, A of FINS, the inputs I of S7) (do not add `allow_system_write`).
 - **Do not write passwords or keys**: up to the user name may be written. The password is entered on the device's System screen (`--check` tells you).
   Leave encryption at the default (MQTT is `tls: true`, `verify: true`; OPC UA is `security: "sign_encrypt"`). Turn encryption off only when asked, and write it in the report.
 - **In existing `drivers`, change only what was asked** (do not reorder, delete or rename other rows).
@@ -35,6 +36,10 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
    Bool → no `dtype`; Byte / USInt → `DBB` (`uint8`, the default) and SInt → `DBB` + `int8`; Int → `DBW` (`int16`, the default) and Word / UInt → `DBW` + `uint16`;
    DInt → `DBD` (`int32`, the default), DWord / UDInt → `DBD` + `uint32`, Real → `DBD` + `float`; String[n] → `DBB` + `string` + `"length": n`.
    A `dtype` that does not fit the size of the address is a mistake (`--check` tells you). LReal, LInt, Time, Date_And_Time, WString and arrays cannot be read: ask.
+
+   **EtherNet/IP (`enip`) is different too**: the PLC tells the type of every value, so `dtype` is not needed. Make the tag of the type the table says: BOOL → `bool`;
+   SINT / INT / DINT / LINT and USINT / UINT / UDINT / ULINT → `int`; REAL / LREAL → `float`; STRING → `string`. Give `dtype` only to a `"wo"` row (`"dtype": "bool"`,
+   `"dint"` ...): without it the driver reads the tag once before writing it. A whole structure (UDT) is not read: one row per member (`Motor.Speed`).
 
    Give the tags of values that are written `min` / `max` (writes from the screen are clamped to the range).
    **When using an existing tag**: match the type to the address (if it is an int tag on a real address, change it to float and report it. `--check` tells you).
@@ -69,6 +74,7 @@ Have the PLC side act on the rising edge (say so in the report).
 Even if the table says "16 characters", ask if they are full-width.
 S7: the address is where the STRING starts (`DB1.DBB20`; in TIA Portal the offset `20.0`), and `length` is the declared length (`String[16]` → 16; `String` alone → 254).
 The string takes `length` + 2 bytes (the two length bytes come first). WString and Array of Char are not read.
+EtherNet/IP: a STRING of Logix (up to 82 characters) is read and written without `length`; the strings of Omron NJ / NX are read only. Other string types (STRING_20 and the like) are not read: ask.
 
 ## How to write addresses
 
@@ -83,6 +89,13 @@ The string takes `length` + 2 bytes (the two length bytes come first). WString a
   `rack` / `slot`: 0 / 1 for S7-1200 / 1500, 0 / 2 for S7-300 (ask for an S7-400). **Put in the report what has to be set in the PLC**: for S7-1200 / 1500 "Permit access
   with PUT/GET communication" (CPU properties > Protection & Security), and "Optimized block access" off for every DB that is read (their offsets exist only then).
   The driver has been tested against a simulated PLC only, not against a real Siemens PLC: say so in the report.
+- **EtherNet/IP (Rockwell ControlLogix / CompactLogix, Omron NJ / NX)**: the tag name as in Studio 5000 / Sysmac Studio, copied from the table as it is: `Tank_Level`,
+  `Program:Main.Count` (a tag of a program), `Line.Speed` (a member), `Values[3]` (an array element), `Flags.5` (bit 5 of an integer). Do not guess the names or the
+  program: if the table has only addresses of another maker, ask for the tag names. `path` is the route to the CPU: `"1,0"` (the default: the backplane, slot 0) for a
+  ControlLogix with its CPU in slot 0, another slot `"1,<slot>"`; for an Omron NJ / NX, a Micro800 or a CompactLogix 5380 / 5480 it may have to be `"none"` - ask which
+  controller it is, and if it is not known, leave the default and write in the report that `"none"` is the other choice. **Put in the report what has to be set in the
+  controller**: Logix: External Access "Read/Write" (or "Read Only" for rows that only read) for every tag; Omron: the variables are global and published to the
+  network ("Publish Only" / "Input" / "Output"). The driver has been tested against a fake PLC and against cpppo's simulator, not yet against a real controller: say so in the report.
 - **OPC UA server** (`opcua_server`: shows tags to SCADA and the like): signing and encryption by default. Put the certificates of the clients to accept in `client_certs`
   (put the files received from the user into the project. If there are none, ask. With none at all, no client can get in). `"security": "none"` only
   when asked (write it in the report). If login is needed, write only `username` and have the password set on the device. Narrow the tags shown down with `tags`, and

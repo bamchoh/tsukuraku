@@ -570,16 +570,21 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                 }
                 auto tt = c.tag_types.find(tag);
                 const std::string dtype = jstr(row, "dtype", "");
+                // (EtherNet/IP: the PLC says the type of each value; a "dtype" is optional, and says it in the PLC's words)
+                const bool enip = type == "enip" || type == "ethernet_ip";
+                const bool real_dt = dtype == "float" || (enip && (iequals(dtype, "real") || iequals(dtype, "lreal") || iequals(dtype, "double") ||
+                                                                   iequals(dtype, "f32") || iequals(dtype, "f64")));
                 if(!tag.empty() && !from_device.count(tag)) from_device[tag] = { w, jstr(row, "access", "") };
                 if(tt != c.tag_types.end() && !addr.empty() && tt->second == "int") {
                     const double scale = jnum(row, "scale", 1), offset = jnum(row, "offset", 0);
-                    if(dtype == "float") c.add(w, "tag \"" + tag + "\" is int, the address holds a real number (its fraction is lost: make the tag float)");
+                    if(real_dt) c.add(w, "tag \"" + tag + "\" is int, the address holds a real number (its fraction is lost: make the tag float)");
                     else if(scale != std::floor(scale) || offset != std::floor(offset)) c.add(w, "tag \"" + tag + "\" is int, \"scale\" / \"offset\" make a fraction (make the tag float)");
                 }
                 if(tt != c.tag_types.end() && !addr.empty()) {
-                    const bool text_tag = tt->second == "string", text_dt = dtype == "string";
+                    const bool text_tag = tt->second == "string", text_dt = iequals(dtype, "string");
                     if(text_dt && !text_tag) c.add(w, "tag \"" + tag + "\" is " + tt->second + ", the address holds a text (\"dtype\": \"string\" needs a string tag)");
-                    if(text_tag && !text_dt) c.add(w, "tag \"" + tag + "\" is a string, the address holds a number (a text needs \"dtype\": \"string\" and a \"length\")");
+                    if(enip) { if(text_tag && !text_dt && !dtype.empty()) c.add(w, "tag \"" + tag + "\" is a string, \"dtype\": \"" + dtype + "\" is a number"); }
+                    else if(text_tag && !text_dt) c.add(w, "tag \"" + tag + "\" is a string, the address holds a number (a text needs \"dtype\": \"string\" and a \"length\")");
                     const std::string area = jstr(row, "area", "");
                     if((area == "coil" || area == "discrete") && tt->second != "bool")
                         c.add(w, "tag \"" + tag + "\" is " + tt->second + ", a " + area + " is one bit (use a bool tag)");
