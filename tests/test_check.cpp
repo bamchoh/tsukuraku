@@ -305,6 +305,32 @@ TEST_CASE("check: driver maps: a tag twice, an address twice, a text on a number
     CHECK(has(lines, "map[3]: addr \"5\": a Modbus address"));
 }
 
+TEST_CASE("check: EtherNet/IP maps: the PLC says the type, so a text needs no dtype; a dtype that contradicts the tag is reported")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "name", "type": "string" }, { "name": "cnt", "type": "int" }, { "name": "lvl", "type": "float" }, { "name": "run", "type": "bool" },
+                { "name": "other", "type": "string" }, { "name": "flag", "type": "bool" } ],
+      "drivers": [
+        { "type": "enip", "host": "10.0.0.1", "map": [ { "tag": "name", "addr": "Batch_Name" }, { "tag": "cnt", "addr": "Count" },
+            { "tag": "lvl", "addr": "Tank_Level", "dtype": "real" }, { "tag": "run", "addr": "Flags.5" },
+            { "tag": "other", "addr": "Other", "dtype": "dint" }, { "tag": "flag", "addr": "Run", "dtype": "string" } ] },
+        { "type": "ethernet_ip", "host": "10.0.0.2", "map": [ { "tag": "cnt", "addr": "Speed", "dtype": "REAL" }, { "tag": "lvl", "addr": "COUNT" },
+            { "tag": "name", "addr": "count" } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const auto lines = p.check();
+    CHECK(has(lines, "drivers[0] (enip): map[4]: tag \"other\" is a string, \"dtype\": \"dint\" is a number"));
+    CHECK(has(lines, "drivers[0] (enip): map[5]: tag \"flag\" is bool, the address holds a text"));
+    CHECK(has(lines, "drivers[1] (ethernet_ip): map[0]: tag \"cnt\" is int, the address holds a real number"));
+    CHECK(has(lines, "drivers[1] (ethernet_ip): map[2]: address COUNT is already in map[1]"));       // (Logix does not care about case)
+    for(const std::string& l : lines) {
+        CAPTURE(l);
+        CHECK(l.find("(enip): map[0]") == std::string::npos);                // a STRING without dtype is fine
+        CHECK(l.find("\"run\"") == std::string::npos);
+        CHECK(l.find("\"lvl\"") == std::string::npos);
+    }
+}
+
 TEST_CASE("check: values read from the PLC are not simulated or written by a script; a real number does not go into an int tag")
 {
     Proj p;

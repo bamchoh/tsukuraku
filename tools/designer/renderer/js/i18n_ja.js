@@ -368,6 +368,22 @@ Object.assign(I18N.TEXT_JA, {
   'DB1.DBX0.0 / DB1.DBW4 / DB1.DBD6 / MW10 / I0.0 / QB0': 'DB1.DBX0.0 / DB1.DBW4 / DB1.DBD6 / MW10 / I0.0 / QB0',
 });
 
+// ---- EtherNet/IP driver
+Object.assign(I18N.KEYS_JA, { path: 'パス' });           // (also the file of the log database: a word for both)
+Object.assign(I18N.TEXT_JA, {
+  'EtherNet/IP (Logix, Omron NJ / NX: tags by name)': 'EtherNet/IP（Logix、オムロン NJ / NX: タグ名で読み書き）',
+  'EtherNet/IP (Logix, Omron NJ / NX: tags by name) (enip)': 'EtherNet/IP（Logix、オムロン NJ / NX: タグ名で読み書き）(enip)',
+  'the controller, or the Ethernet module in its rack. Logix: the tags need External Access Read/Write; Omron NJ / NX: the variables must be published to the network':
+    'コントローラー、またはそのラックの Ethernet モジュール。Logix ではタグの External Access を Read/Write に、オムロン NJ / NX では変数をネットワーク公開にしてください',
+  'EtherNet/IP (default 44818)': 'EtherNet/IP のポート番号（既定 44818）',
+  'the route to the CPU: 1,0 = the backplane, slot 0 (ControlLogix; the default when empty). none = no route: CompactLogix 5380, Micro800, Omron NJ / NX':
+    'CPU までのルート: 1,0 = バックプレーンのスロット 0（ControlLogix。空欄のときの既定）。none = ルートなし: CompactLogix 5380、Micro800、オムロン NJ / NX',
+  'only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map)':
+    'ここに書いたタグ（とその中のメンバーや要素）だけ書き込める。例: Setpoint, Recipe, HMI_*（空欄 = 表のタグすべて）',
+  'Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5': 'Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5',
+});
+I18N.PATTERNS_JA.push([/^(.*): "(.*)" is not a tag name$/, '$1: 「$2」はタグ名の書き方ではありません']);
+
 // ---- SLMP driver
 Object.assign(I18N.KEYS_JA, { frame: 'フレーム', network: 'ネットワーク番号', pc: 'PC 番号', io: '要求先ユニット I/O 番号', station: '要求先局番',
   write_ranges: '書き込みを許す範囲', allow_system_write: 'システム領域にも書き込む', length: '文字数' });

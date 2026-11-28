@@ -18,6 +18,11 @@ Each release lists, where there is something to say:
 - `trend`: a name for each line in the legend (`"tags": [{ "tag": "p", "label": "Pressure" }]`), and `"legend": false`.
 - Alarms (#130): `equipment` of an alarm and an `equipment` column in `alarm_list`; `colors` of `alarm_list` / `alarm_banner` (per severity,
   the text, the cleared and the history rows); `labels` `"severity.<name>"` translates the severity words. The columns of the list line up.
+- Driver **`enip`** (EtherNet/IP, CIP explicit messages): tags of a Rockwell ControlLogix / CompactLogix or an Omron NJ / NX by
+  name, as in Studio 5000 (`Tank_Level`, `Program:Main.Count`, `Line.Speed`, `Values[3]`, a bit `Flags.5`). The type is the PLC's:
+  BOOL, SINT .. LINT, USINT .. ULINT, REAL, LREAL, the STRING of Logix (and, read only, the strings of Omron); many tags in one
+  Multiple Service Packet, the route to the CPU (`"path": "1,0"`, or none), `write_ranges` by tag name, the Addresses page.
+  **Tested against a fake PLC and against cpppo's simulator; not yet against a real controller.**
 
 **Fixed**
 

@@ -12,7 +12,7 @@
 Tsukuraku 是一套**可以让 AI 绘制画面的 HMI 设计器和运行程序**。对 Claude 等 AI 说出你想要的画面，例如
 "做一个有三个仪表、一个 XY 图和状态表的生产画面"，AI 就会编写画面、用运行程序把画面画成图片、查看图片并自行修改。
 打开着的设计器会自动重新读取结果，最后由你手动完成。完成的项目可以直接在 PC 和触摸屏（树莓派等 Linux 板）上运行，
-并通过 Modbus、SLMP（三菱 MELSEC）、FINS（欧姆龙）、S7（西门子）、OPC UA 和 MQTT 连接 PLC。
+并通过 Modbus、SLMP（三菱 MELSEC）、FINS（欧姆龙）、S7（西门子）、EtherNet/IP（罗克韦尔、欧姆龙）、OPC UA 和 MQTT 连接 PLC。
 
 ![客户的需求、AI 绘制并修改的过程、完成后运行中的画面](docs/images/demo_ai_zh.gif)
 
@@ -76,6 +76,7 @@ Qwen Code、TRAE、Kimi Code 等工具也能读取这种格式。但 Tsukuraku �
 | `slmp` | 三菱 MELSEC 的 CPU 或以太网模块（SLMP / MC 协议的 3E / 4E 帧，TCP） |
 | `fins` | 欧姆龙 PLC（CS / CJ / CP / NJ / NX，FINS/TCP） |
 | `s7` | 西门子 S7-300 / 400 / 1200 / 1500（S7-1200 / 1500 需要在 CPU 中允许 "PUT/GET 通信"）。只用模拟 PLC 和 Snap7 服务器测试过，尚未用真实的 PLC 测试 |
+| `enip` | EtherNet/IP（CIP 显式消息）：罗克韦尔 ControlLogix / CompactLogix、欧姆龙 NJ / NX 的变量（按名称，如 Studio 5000 中的写法）。只用模拟 PLC 和 cpppo 的模拟器测试过，尚未用真实的控制器测试 |
 | `opcua` | OPC UA 服务器（客户端）。运行程序自身也可以作为 OPC UA 服务器 |
 | `mqtt` | MQTT broker |
 | `sim` | 没有设备时的模拟 |

@@ -12,7 +12,7 @@
 「メーター 3 つと XY グラフ、状態の表がある生産画面を作って」のように頼むと、AI が画面を書き、ランタイムで描き、
 その画像を見て自分で直します。開いているデザイナーが結果を読み直すので、仕上げは手で行えます。
 できたプロジェクトは、PC でも、タッチパネル（Raspberry Pi などの Linux ボード）でもそのまま動き、
-Modbus、SLMP（MELSEC）、FINS（オムロン）、S7（シーメンス）、OPC UA、MQTT で PLC につながります。
+Modbus、SLMP（MELSEC）、FINS（オムロン）、S7（シーメンス）、EtherNet/IP（Rockwell の Logix、オムロンの NJ / NX）、OPC UA、MQTT で PLC につながります。
 
 ![客の言葉での依頼、AI が描いて直すくり返し、完成した画面が動く様子](docs/images/demo_ai_ja.gif)
 
@@ -104,6 +104,7 @@ build.cmd Debug
 | `test_capabilities.cpp` | プロジェクトができること（`--capabilities`）: 画面を描くだけのプロジェクト、書き込む機器（読むだけの機器・止めてあるドライバーは出ない）、メール / アップロード / MQTT、OPC UA サーバーと VNC、トリガーのあるスクリプト / スケジュール / データ転送、**fingerprint は一覧に従い、画面には従わない**、画面のボタンが持つスクリプト、プロジェクトのフォルダーの外は読まない |
 | `test_driver_fins.cpp`                               | FINS（アドレスの書き方、FINS/TCP とコマンドのバイト列、壊れた応答、模擬サーバーとの読み書き・終了コード・再接続）           |
 | `test_driver_s7.cpp`                                 | S7（アドレスの書き方、接続・セットアップ・読み出し・書き込みのバイト列、**すべてのパーサーにでたらめ・途中で切れた・長すぎるバイト列**、模擬 PLC との全領域・全データ型の読み書きをバイト単位で照合、ビットはビットとして書く、書き込みの制限、PLC が答えた PDU 長（240〜480）に合わせた分割、1000 タグを 5 回の要求で、項目の拒否 / 要求の拒否（PUT/GET 不許可）、無応答、別の要求への応答、11 種類の壊れた応答、切断・接続の拒否、切断中の書き込みがたまらない、誤った行への `--check` の指摘） |
+| `test_driver_enip.cpp` | EtherNet/IP（タグ名の書き方、セッション・ルート・Read Tag・Write Tag・Read Modify Write・Multiple Service Packet のバイト列、**すべてのパーサーにでたらめ・途中で切れた・長すぎるバイト列**、模擬 Logix コントローラーとの全型の読み書きをバイト単位で照合（メンバー、プログラムのタグ、1〜3 次元の配列、整数のビットだけの書き込み、Logix の STRING）、PLC の答えた型、ルート（スロット、IP アドレス、なし）と空のスロットへのルート、名前での `write_ranges`、500 バイト以内の Multiple Service Packet とそれがないときの切り替え、配列の要素のまとめ読みと分け直し、1000 タグを 10 回の要求で、ないタグをタグごとに伝える、断られた要求で接続を切らない、17 種類のおかしな応答（無応答と切断を含む）、セッションの拒否・無視、切断中の書き込みがたまらない、誤った行への `--check` の指摘） |
 | `test_alarm_stats.cpp`                               | アラームの集計（回数と時間、期間の端、記録の欠けと時計の変更、CSV の式の無害化、10 万件の時間、部品）                       |
 | `test_xy_chart.cpp`                                  | XY グラフ（点の追加と破棄、変化時、複数の曲線、消去、数値でない値、極端な設定、描き直しの回数、`--check`）                   |
 | `test_table.cpp`                                     | 表（タグへの追従、`format` と `map`、極端な行数・列数と壊れた設定、1000 行の時間、`--check`）                               |
@@ -204,6 +205,23 @@ Python パッケージ `python-snap7` に入っている [Snap7](https://snap7.s
 （DB 2 つと M・I・Q の領域）、小さなプロジェクトでランタイムを動かして、タグに入った値とサーバーのメモリに届いた値を比べます
 （ビット、8 / 16 / 32 ビットの整数、float、STRING、1 つの DB の 500 ワード、存在しない DB）。`python-snap7` が入っていないときは、
 そのことを表示して終了コード 2 で終わります。Snap7 のサーバーも Siemens の PLC そのものではありません（ドライバーの節の注意を参照）。
+
+### cpppo を相手にした EtherNet/IP ドライバーの確認
+
+```bash
+pip install cpppo
+python tools/enip_check.py                            # [--runtime <hml_runtime>]
+```
+
+`test_driver_enip.cpp` の模擬 PLC は、ドライバーと同じ EtherNet/IP と CIP の説明をもとに書いたものです。このスクリプト（CTest には入りません）は別の実装、
+[cpppo](https://github.com/pjkundert/cpppo) の Logix シミュレーターを相手にします。`python -m cpppo.server.enip` を空いているローカルのポートで起動し
+（cpppo にあるすべての型のタグ）、cpppo 自身のクライアントで値を入れ、小さなプロジェクトでランタイムを動かして、ランタイムが書いた値を cpppo のクライアントで
+読み戻します: 54 項目（全型の読み書き - BOOL、SINT〜LINT、USINT〜ULINT、REAL、LREAL。読み出しは SHORT_STRING と CIP の STRING も -、まとめて読む配列の要素、
+`Line.Speed`、`Program:Main.Count`、DINT のビット、60 タグを 2 つの Multiple Service Packet で、ないタグ、型の違う書き込みが断られること、ルート `1,0`、
+ないスロット、ルートなし）。終わるとサーバーを止め、cpppo が入っていないときは終了コード 2 で終わります。
+cpppo では確かめられないもの: Logix の STRING（cpppo にはありません）、Read Modify Write（このサービスを知りません）、2・3 次元の配列、本物の構造体、
+ControlLogix が答えるとおりのルートの失敗（cpppo は仕様にないカプセル化のステータス 0x0008 を返して接続を切ります。テストの模擬 PLC は仕様どおりに答えます）。
+シミュレーターもコントローラーそのものではありません（ドライバーの節の注意を参照）。
 
 ## ビルド（Raspberry Pi / Linux）
 
@@ -1244,6 +1262,78 @@ S7comm（「PUT/GET」通信のプロトコル）を ISO-on-TCP（RFC 1006、TCP
   ネットワークで使い、`write_ranges` で書き込める範囲を絞ってください。S7-1200 / 1500 の新しいプロトコル（S7comm-plus。シンボルでのアクセスと
   TLS）には対応していません。これらの CPU で暗号化が要るときは、OPC UA クライアントのドライバーを使ってください。
 
+### ドライバー: enip（EtherNet/IP: Logix とオムロン NJ / NX のタグを名前で）
+
+Rockwell の ControlLogix / CompactLogix（Studio 5000 のコントローラー）とオムロンの NJ / NX のタグを、名前で読み書きします。
+EtherNet/IP（TCP ポート 44818）の CIP 明示メッセージを使います: 非接続のメッセージ（UCMM）、Read Tag / Write Tag、多くの読み出しを
+1 つの Multiple Service Packet にまとめます。
+
+**試したのは模擬 PLC（テストの中）と cpppo の Logix シミュレーター（`tools/enip_check.py`）だけで、実機のコントローラー（Rockwell・オムロンとも）では
+まだ試していません。** 何も制御していないコントローラーで試してから使い、最初は `"access": "ro"` の行から始めてください。
+
+**コントローラー側で必要な設定**:
+
+- Logix（Studio 5000）: 読むタグには **External Access** を「Read Only」か「Read/Write」に（書くタグは「Read/Write」）。「None」のタグは断られます
+  （そのときコントローラーが返すステータスはまだ見ていません）。プログラムのタグは `Program:<プログラム名>.<タグ名>` で読みます。
+- オムロン NJ / NX（Sysmac Studio）: 外から読めるのは、**ネットワーク公開**を「公開のみ」か「入力」/「出力」にしたグローバル変数だけです。
+
+```json
+{
+  "type": "enip",
+  "host": "192.168.1.10", "port": 44818,
+  "path": "1,0",
+  "poll_ms": 200, "timeout_ms": 1000, "status_tag": "plc_online",
+  "write_ranges": ["Setpoint", "Recipe", "HMI_*"],
+  "map": [
+    { "tag": "level",  "addr": "Tank_Level" },
+    { "tag": "count",  "addr": "Program:Main.Count" },
+    { "tag": "speed",  "addr": "Line.Speed", "scale": 0.1 },
+    { "tag": "v3",     "addr": "Values[3]" },
+    { "tag": "run",    "addr": "Flags.5" },
+    { "tag": "batch",  "addr": "Batch_Name" },
+    { "tag": "sp",     "addr": "Setpoint" },
+    { "tag": "start",  "addr": "HMI_Start", "access": "wo", "dtype": "bool" }
+  ]
+}
+```
+
+| キー                 | 説明                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `type`               | `enip`（`ethernet_ip` でも可）                                                                           |
+| `host` / `port`      | コントローラー、またはそのラックの Ethernet モジュール（1756-EN2T など）のアドレスと、ポート（既定 44818） |
+| `path`               | TCP でつないだモジュールから CPU までのルート。ポートとリンクの組で書きます: `"1,0"` = ポート 1（バックプレーン）のスロット 0。**既定は `"1,0"`**: CPU がスロット 0 にある ControlLogix（CompactLogix もふつうこれで届きます。CPU が自分のバックプレーンのスロット 0 なので）。別のスロットは `"1,2"`（または `"slot": 2`）。2 台目の Ethernet モジュールを経由するなら `"1,2,2,192.168.2.20,1,0"`。**`""` または `"none"`: ルートなし** - TCP でつないだ機器のメッセージルーターに直接送ります。Ethernet ポートが CPU 自身のもの（オムロン NJ / NX、Micro800、CompactLogix 5380 / 5480）向けです。どれがどちらを受け付けるかはまだ試していません - 一方が断られたら、もう一方を試してください。ルートが違うと途中のモジュールが答え、ドライバーは `the route "1,4" to the controller failed: ... nothing at that link address (slot)` を 1 回だけ記録してオフラインのままです |
+| `write_ranges`       | 書き込んでよいタグ。名前を書くと、そのタグとその中のもの（`"Recipe"` なら `Recipe.Speed`、`Recipe[2]`、`Recipe.Flags.3`。`RecipeX` は含みません）、末尾に `*` を付けると、その名前で始まるタグすべて（`"HMI_*"`）。大文字小文字は区別しません。省略すると表のタグすべてに書けます。有効な名前が 1 つもない一覧は、何も書かせません |
+| `addr`               | Studio 5000 / Sysmac Studio と同じタグの書き方: `Tank_Level`、`Program:Main.Count`（プログラムのタグ）、`Line.Speed`（構造体のメンバー）、`Values[3]`（配列の要素）、`Grid[1,2]`（2 次元・3 次元）、`Lines[2].Speed`、`Local:1:I.Data`。**最後のドットのあとの数字は整数のビット**です（SINT・INT・DINT・LINT と符号なしのもの）: `Flags.5`、`Values[3].0`。大文字小文字は区別しません（コントローラーと同じ） |
+| `dtype`              | 省略可: PLC は送る値ごとに型を言うので、その型で読みます。`bool` `sint` `int` `dint` `lint` `usint` `uint` `udint` `ulint` `real` `lreal` `string`（`int16`、`float` なども可）。PLC の言う型と違う `dtype` は、ログに 1 回だけ書きます（使うのは PLC の型）。役に立つのは `"wo"` の行です: ないと、最初の書き込みの前に型を知るため 1 回読みます |
+| `scale` / `offset`   | 値 = 生の値 × scale + offset（書き込みは逆算）                                                          |
+| `access`             | `rw`（既定）/ `ro` / `wo`                                                                               |
+
+- 型: BOOL、SINT、INT、DINT、LINT、USINT、UINT、UDINT、ULINT、REAL、LREAL、BYTE / WORD / DWORD / LWORD、そして **Logix の STRING**（LEN と 82 文字。
+  読み書きとも。書き込みは LEN と文字を書き、残りは 0、最大 82 文字）。オムロンの文字列（CIP の STRING）と SHORT_STRING は**読むだけ**で、書き込みにはまだ
+  対応していません（そう記録し、何も送りません）。LINT / ULINT は HMI の中では double なので、2^53 までが正確です。構造体（UDT）は丸ごとは読みません -
+  メンバーを割り付けてください。長さの違う文字列型（STRING_20 など）、BOOL の配列、構造体の配列を丸ごと読むことには対応していません。
+- **ビット**（`Flags.5`）: ドライバーは整数を読んでそのビットを取り出します。1 つの整数のビットがいくつあっても読み出しは 1 回です。書き込みは
+  「Read Modify Write」（CIP のサービス 0x4E）を使うので、コントローラーはそのビットだけを変え、その間に PLC のプログラムが書いたほかのビットは消えません。
+  このサービスを持たないコントローラーは断ります（`service not supported`）。そのとき代わりに整数ごと書くことはしません。
+- 書き込み: Write Tag、1 回の要求に 1 つの値、タグの型で書きます（Logix は別の型の書き込みを断ります: `the type in the request is not the type of the tag`）。
+  型の範囲を超える数は範囲の端にします。接続がない間の書き込みは 2048 件まで待ち行列で待ち、タグごとに 1 つの場所（いちばん新しい値）を持ちます。
+- 読み出しはまとめます: 何行が名指ししても PLC の 1 つのタグは 1 回だけ読み（1 つの整数のビットも）、型がわかれば同じ配列の近い要素（間が 8 つまで）を
+  1 つの Read Tag（複数要素）で読み、入るだけの Read Tag を 1 つの **Multiple Service Packet** に入れます。要求も応答も 500 バイト以内に収めます（非接続の
+  メッセージは約 504 バイトまで運べます）。起動直後の 1 周は型がまだわからないので要求が多くなります。**1000 タグ**（DINT 配列の 800 要素、REAL のタグ 100、
+  DINT 4 つの 100 ビット）は 1 周 **10 回の要求**、1 周は PC 上でテストの模擬 PLC を相手に約 1.2 ms でした（実際は PLC とネットワークで決まります）。
+  Multiple Service Packet を持たないコントローラーには、タグごとに 1 回の要求で読みます。
+- コントローラーが断ったことは言葉で、ログ（タグごとに 1 回）と Addresses ページに CIP のステータスつきで出ます: `path segment error: no tag of that name ...
+  (status 0x04)`、`path destination unknown (0x05)`、`privilege violation (0x0F)`、`not enough data / too much data (0x13 / 0x15)`、`general error (status 0xFF,
+  extended 0x2105): the elements go beyond the end of the tag` など。**ないタグはタグごとに伝えます**: 同じ要求のほかのタグは読め、接続も保ちます。
+  まとめて読んだ配列の要素が断られたとき（配列が短くなったなど）は、1 つずつ読み直すので、欠けた 1 要素が隣を巻き込みません。
+- 応答は、カプセル化ヘッダー（コマンド、長さ、セッション、送った sender context: この要求への応答であること）、Common Packet Format の項目、応答のサービス、
+  Multiple Service Packet のオフセットと応答の数、Read Tag のデータがその型の大きさちょうどであることを確かめ、合わないもの・途中で切れたもの・時間内に
+  来ないものは捨てて接続し直します（最初は 0.5 秒後、以後は間隔を延ばして最大 5 秒）。「invalid session」以外のカプセル化のステータスは、そのメッセージだけを断ったものとして扱います。
+- 対応していないもの: 接続型のメッセージ（Forward Open。HMI の読み出しには非接続で足ります）、Read Tag Fragmented（1 メッセージに収まらないタグ、大きな配列を
+  丸ごと読むなど）、コントローラーのタグ一覧の取得、SLC / PLC-5 / MicroLogix の PCCC、I/O 接続（クラス 1）。
+- EtherNet/IP には暗号化も認証もありません。ポート 44818 に届く人なら誰でも、External Access のあるタグを読み書きできます。コントローラーは閉じた
+  ネットワークに置き、HMI が書けるものを `write_ranges` で絞ってください（暗号化した CIP Security には対応していません）。
+
 ### ドライバー: mqtt（MQTT クライアント）
 
 MQTT 3.1.1 でブローカーに接続し、タグの値を送り（publish）、指令を受け取って（subscribe）タグに書き込みます。
@@ -1691,7 +1781,7 @@ python tools\opcua_client_test.py --write speed_sp=77   # 書き込み（型は�
   **数値でない値、NaN、無限大、転送先のタグの上下限を外れた値は書きません。**
 - `change` は転送元が変わったときだけ書きます（転送先がほかで書き換えられても、そのままです）。
   `cyclic` は周期ごとに見て、転送先の値が違っていれば書き直します（同じ値を何度も送ることはしません）。
-- **切断中は書きません。** どちらかのタグのドライバー（Modbus、SLMP、FINS、S7、MQTT、OPC UA クライアント）がつながっていない間は
+- **切断中は書きません。** どちらかのタグのドライバー（Modbus、SLMP、FINS、S7、EtherNet/IP、MQTT、OPC UA クライアント）がつながっていない間は
   何も書かず、**再接続のあとは値を読み直してから、最新の値で再開します**。切断前に読んだ古い値を、あとから書くことはありません
   （周期で読むドライバーは 1 周読み終わるまで、MQTT / OPC UA クライアントは値が届くか 2 秒たつまで待ちます）。
   起動時も同じで、PLC から読む前の初期値（0）を相手に書くことはありません。
@@ -2001,7 +2091,7 @@ Logout ボタンが出ます。`{ "action": "logout" }` でもログアウトで
 | Remote | 遠隔操作（VNC）のオン / オフ、パスワード、見るだけ、状態（`remote` があるとき）→「遠隔表示と遠隔操作（VNC）」 |
 | Schedule | スケジュールの一覧と次の実行時刻。予定を押して時刻・曜日・オン / オフを変える（`schedules` があるとき）→「スケジュール」 |
 | Tags | すべてのタグの今の値を一覧で見る（8 件ずつ、名前の一部で絞り込み。`sys.` と入れるとランタイム自身のタグ）。行を押すと、そのタグに値を書き込める（bool は TRUE / FALSE のボタン、数値は数字のキーパッド、文字列はキーボード。絞り込みは「x」で消す）。立ち上げと保守で、画面を作っていない値を確かめる・変えるためのもの。書き込みはタグの上下限に従い、ドライバーを通って機器にも届き、操作ログに `monitor` として残る。`sys.` のタグには書き込めない |
-| Addresses | **タグを割り付けていない PLC のアドレス**を読み書きする（Modbus、SLMP、FINS、S7 のドライバーがあるプロジェクトに出る）→「デバイスモニター」 |
+| Addresses | **タグを割り付けていない PLC のアドレス**を読み書きする（Modbus、SLMP、FINS、S7、EtherNet/IP のドライバーがあるプロジェクトに出る）→「デバイスモニター」 |
 | Storage | USB メモリ（ネットワークのない現場用）へのバックアップ、USB メモリのプロジェクトファイルのインストール、ひとつ前のプロジェクトに戻す →「USB メモリでの更新とバックアップ」 |
 | Deploy | SSH なしでデザイナーからプロジェクトを受け取る: オン / オフ、デザイナーの追加、承認と削除、ランタイムを入れ替えてよいデザイナー →「SSH なしでデプロイする（Direct）」 |
 
@@ -2022,15 +2112,18 @@ Logout ボタンが出ます。`{ "action": "logout" }` でもログアウトで
 | SLMP | `D100`、`W1F`、`R0`、`ZR100`、`M10`、`X1F`、`Y20`、`SM400`、`SD0`、ワードの中のビットは `D100.3`（読むだけ） |
 | FINS | `D100`、`CIO10`、`W5`、`H3`、`A440`、`E0_100`、`T5`、`C5`、ビットは `CIO10.03` |
 | S7 | `DB1.DBW4`、`DB1.DBD6`、`DB1.DBB2`、`MW10`、`IB0`、`QB0`、ビットは `DB1.DBX0.0`、`M0.0`、`I0.0`、`Q0.0` |
+| EtherNet/IP | タグ名: `Tank_Level`、`Program:Main.Count`、`Line.Speed`、`Values[3]`（個数を指定するとそこからの要素）、ビットは `Flags.5` |
 
 - **型**（ワードのアドレス）: `int16`、`uint16`、`int32`、`uint32`、`float`、`hex`。32 ビットの値のワードの順は、そのドライバーの
   タグの既定と同じです（SLMP と FINS は下位ワードが先、Modbus は上位ワードが先）。ビットとコイルは `0` / `1` です。
   **S7** では、大きさはアドレスが決め（`DBB` は 1 バイト、`DBW` は 2、`DBD` は 4）、型は読み方だけを決めます: `int16` / `int32` は符号つき、
   `uint16` / `uint32` は符号なし、`hex`、ダブルワードには `float`。
+  **EtherNet/IP** では、型は PLC が答えた型です。選んだ型が効くのは `hex`（整数を 16 進で）だけです。書き込みはタグの型で行い（先に 1 回読んで型を知ります）、
+  Logix の STRING には打ったとおりの文字列を書きます。
 - **個数**: 1、8、16。そのアドレスから続けて読み、`+0:` `+1:` … と並べます。
 - **書き込み**: 値を入れて Write。ドライバーの `write_ranges` と `allow_system_write` の制限はここでも効きます。
   書き込みは操作ログに `device` として残ります。システム設定画面全体が `system_level` で守られます。
-- PLC が断った理由（FINS と SLMP の終了コード、Modbus の例外、S7 のリターンコードを言葉にしたもの）は、そのままページに出ます。タグの通信は止まりません。
+- PLC が断った理由（FINS と SLMP の終了コード、Modbus の例外、S7 のリターンコードと EtherNet/IP の CIP ステータスを言葉にしたもの）は、そのままページに出ます。タグの通信は止まりません。
 - 読み書きはドライバーのスレッドが、タグの書き込みと読み出しの間に行います。ページを開いていない間は何も送りません。
 - OPC UA と MQTT は対象外です（アドレスではなくノードやトピックを扱うため）。
 
@@ -3026,6 +3119,7 @@ DB Browser for SQLite でも直接見られます（テーブル `log`）。
 | `tools/modbus_server.py`       | テスト用 Modbus TCP サーバー（標準ライブラリのみ）                                                  |
 | `tools/karakuri_check.py`      | PLC シミュレーター Karakuri を相手にしたドライバーの接続確認（SLMP / FINS / Modbus / OPC UA）         |
 | `tools/snap7_check.py`         | Snap7 サーバー（python-snap7）を相手にした S7 ドライバーの確認                                        |
+| `tools/enip_check.py`          | cpppo の Logix シミュレーターを相手にした EtherNet/IP ドライバーの確認                                  |
 | `tools/opcua_client_test.py`   | OPC UA 動作確認クライアント（asyncua）                                                              |
 | `tools/bmp2png.py`             | スクリーンショット BMP → PNG 変換                                                                   |
 | `tools/designer/host/main.cpp` | デザイナーのホスト（webview、ファイルダイアログ、ランタイム起動）                                   |

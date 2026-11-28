@@ -10,7 +10,7 @@ Tsukuraku is an **HMI designer and runtime whose screens an AI can draw**. Tell 
 for example "make a production screen with three meters, an XY chart and a table of the states", and it writes the screens,
 draws them with the runtime, looks at the images and fixes what is wrong. The designer you have open reloads the result,
 and you finish it by hand. The same project then runs on a PC and on a touch panel (Raspberry Pi and other Linux boards),
-connected to PLCs over Modbus, SLMP (MELSEC), FINS (OMRON), S7 (Siemens), OPC UA and MQTT.
+connected to PLCs over Modbus, SLMP (MELSEC), FINS (OMRON), S7 (Siemens), EtherNet/IP (Rockwell Logix, OMRON NJ / NX), OPC UA and MQTT.
 
 ![A request in a customer's words, the AI's rounds of render and fix, and the finished screen running](docs/images/demo_ai_en.gif)
 
@@ -102,6 +102,7 @@ build.cmd Debug
 | `test_capabilities.cpp` | What a project can do (`--capabilities`): a project that only draws screens, devices written to (not those only read, not drivers that are off), mail / uploads / MQTT, OPC UA server and VNC, scripts with a trigger / schedules / transfers, **the fingerprint follows the list and not the screens**, scripts on the buttons of the screens, nothing read outside the folder of the project |
 | `test_driver_fins.cpp` | FINS (how addresses are written, the bytes of FINS/TCP and of the commands, broken responses, reading and writing against a mock server, end codes, reconnection) |
 | `test_driver_s7.cpp` | S7 (how addresses are written, the bytes of the connection, setup, read and write packets, **random, cut-off and oversized bytes into every parser**, reading and writing every area and data type against a mock PLC byte for byte, bits written as bits, limits on writing, splitting by the PDU length the PLC answers (240 to 480), 1000 tags in 5 requests, a refused item / a refused request (PUT/GET not permitted), no answer, an answer to another request, 11 kinds of damaged answer, a dropped or refused connection, writes while disconnected do not pile up, what `--check` says about a wrong row) |
+| `test_driver_enip.cpp` | EtherNet/IP (how tag names are written, the bytes of the session, the route, Read Tag, Write Tag, Read Modify Write and the Multiple Service Packet, **random, cut-off and oversized bytes into every parser**, reading and writing every type against a fake Logix controller byte for byte - members, program tags, arrays of 1 to 3 dimensions, bits of an integer written alone, the STRING of Logix -, the type the PLC answers, the route (slot, an IP address, none) and a route to an empty slot, `write_ranges` by name, Multiple Service Packets within 500 bytes and the fallback without them, array elements read together and apart again, 1000 tags in 10 requests, a tag that is not there reported per tag, refused requests that keep the connection, 17 kinds of bad answer (silence and a dropped connection among them), a refused or ignored session, writes while disconnected do not pile up, what `--check` says about a wrong row) |
 | `test_alarm_stats.cpp` | Alarm statistics (counts and durations, the edges of the period, gaps in the records and clock changes, neutralizing formulas in CSV, the time for 100,000 records, the widget) |
 | `test_xy_chart.cpp` | XY chart (adding and discarding points, on change, several curves, clearing, non-numeric values, extreme settings, the number of redraws, `--check`) |
 | `test_table.cpp` | Table (following the tags, `format` and `map`, extreme numbers of rows and columns and broken settings, the time for 1000 rows, `--check`) |
@@ -202,6 +203,23 @@ implementation, the server of [Snap7](https://snap7.sourceforge.net/) from the P
 two DBs and the M, I and Q areas, runs the runtime with a small project, and compares what the tags hold and what arrives in the memory of the server
 (bits, 8 / 16 / 32-bit integers, float, STRING, 500 words in one DB, a DB that does not exist). It says so and ends with exit code 2 when
 `python-snap7` is not installed. A Snap7 server is still not a Siemens PLC: see the note at the driver.
+
+### Checking the EtherNet/IP driver against cpppo
+
+```bash
+pip install cpppo
+python tools/enip_check.py                            # [--runtime <hml_runtime>]
+```
+
+The fake PLC of `test_driver_enip.cpp` was written from the same descriptions of EtherNet/IP and CIP as the driver. This script (not part of CTest) uses
+another implementation, the Logix simulator of [cpppo](https://github.com/pjkundert/cpppo): it starts `python -m cpppo.server.enip` on a free local port
+with tags of every type cpppo has, puts values in with cpppo's own client, runs the runtime with a small project, and reads back with cpppo's client what
+the runtime wrote: 54 checks (every type read and written - BOOL, SINT .. LINT, USINT .. ULINT, REAL, LREAL; read: SHORT_STRING, CIP STRING -, array elements
+read together, `Line.Speed`, `Program:Main.Count`, bits of a DINT, 60 tags in 2 Multiple Service Packets, a tag that is not there, a write of the wrong type
+refused, the route `1,0`, a slot that is not there, no route). It stops the server when done, and ends with exit code 2 when cpppo is not installed.
+What cpppo cannot show: the STRING of Logix (it has none), Read Modify Write (it does not know the service), arrays of 2 or 3 dimensions, real structures, and
+a route failure as a ControlLogix answers it (cpppo answers with an encapsulation status, 0x0008, that the specification does not define, and closes the
+connection; the fake PLC of the tests answers as the specification says). A simulator is still not a controller: see the note at the driver.
 
 ## Building (Raspberry Pi / Linux)
 
@@ -1246,6 +1264,81 @@ controls nothing before you rely on it, and start with rows that are `"access": 
   closed network, and narrow the writable ranges with `write_ranges`. The newer protocol of S7-1200 / 1500 (S7comm-plus, with symbolic access and TLS) is not supported;
   for those CPUs the OPC UA client driver is the alternative that has encryption.
 
+### Driver: enip (EtherNet/IP: Logix and Omron NJ / NX tags by name)
+
+The driver reads and writes the tags of a Rockwell ControlLogix / CompactLogix (the controllers of Studio 5000) or an Omron NJ / NX
+by their names, with CIP explicit messages over EtherNet/IP (TCP port 44818): unconnected messages (UCMM), Read Tag / Write Tag, many reads in one
+Multiple Service Packet.
+
+**It has been tested against a fake PLC (in the tests) and against the Logix simulator of cpppo (`tools/enip_check.py`); not yet against a real
+controller, Rockwell or Omron.** Try it on a controller that controls nothing before you rely on it, and start with rows that are `"access": "ro"`.
+
+**What has to be set in the controller**:
+
+- Logix (Studio 5000): each tag that is read needs **External Access** "Read Only" or "Read/Write" (tags that are written: "Read/Write"); a tag with "None" is refused
+  (which status a controller gives for it has not been seen yet). Tags of a program are read as `Program:<program>.<tag>`.
+- Omron NJ / NX (Sysmac Studio): a variable is reached from outside only when it is a global variable with **Network Publish** "Publish Only" or "Input" / "Output".
+
+```json
+{
+  "type": "enip",
+  "host": "192.168.1.10", "port": 44818,
+  "path": "1,0",
+  "poll_ms": 200, "timeout_ms": 1000, "status_tag": "plc_online",
+  "write_ranges": ["Setpoint", "Recipe", "HMI_*"],
+  "map": [
+    { "tag": "level",  "addr": "Tank_Level" },
+    { "tag": "count",  "addr": "Program:Main.Count" },
+    { "tag": "speed",  "addr": "Line.Speed", "scale": 0.1 },
+    { "tag": "v3",     "addr": "Values[3]" },
+    { "tag": "run",    "addr": "Flags.5" },
+    { "tag": "batch",  "addr": "Batch_Name" },
+    { "tag": "sp",     "addr": "Setpoint" },
+    { "tag": "start",  "addr": "HMI_Start", "access": "wo", "dtype": "bool" }
+  ]
+}
+```
+
+| Key | Description |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `type` | `enip` (also `ethernet_ip`) |
+| `host` / `port` | The address of the controller, or of the Ethernet module in its rack (1756-EN2T and the like), and the port (default 44818) |
+| `path` | The route from the module the TCP connection is with to the CPU, as pairs of port and link: `"1,0"` = port 1 (the backplane), slot 0. **Default `"1,0"`**: a ControlLogix whose CPU is in slot 0 (a CompactLogix is usually reached so too: its CPU is slot 0 of its own backplane). Another slot: `"1,2"` (or `"slot": 2`). Through a second Ethernet module: `"1,2,2,192.168.2.20,1,0"`. **`""` or `"none"`: no route** - the message goes straight to the Message Router of the device the TCP connection is with, for controllers whose Ethernet port is the CPU's own (Omron NJ / NX, Micro800, CompactLogix 5380 / 5480; which of them takes which has not been tried - if one form is refused, try the other). With a wrong route the module on the way answers, the driver says `the route "1,4" to the controller failed: ... nothing at that link address (slot)` once and stays offline |
+| `write_ranges` | The tags that may be written: a name allows that tag and what is in it (`"Recipe"`: `Recipe.Speed`, `Recipe[2]`, `Recipe.Flags.3`; not `RecipeX`), a name with `*` at the end all tags whose names begin so (`"HMI_*"`). Upper or lower case do not matter. When omitted, every tag of the map can be written. A list without a valid name allows nothing |
+| `addr` | The tag as in Studio 5000 / Sysmac Studio: `Tank_Level`, `Program:Main.Count` (a tag of a program), `Line.Speed` (a member of a structure), `Values[3]` (an array element), `Grid[1,2]` (2 or 3 dimensions), `Lines[2].Speed`, `Local:1:I.Data`. **A number after the last dot is a bit** of an integer (SINT, INT, DINT, LINT and the unsigned ones): `Flags.5`, `Values[3].0`. Upper or lower case do not matter (as in the controller) |
+| `dtype` | Optional: the PLC says the type of every value it sends, and that is how it is read. `bool` `sint` `int` `dint` `lint` `usint` `uint` `udint` `ulint` `real` `lreal` `string` (also `int16`, `float` ...). A `dtype` that does not match what the PLC says is said once in the log (the PLC's type is used). It is useful for a `"wo"` row: without it the driver reads the tag once before the first write, to know its type |
+| `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
+| `access` | `rw` (default) / `ro` / `wo` |
+
+- Types: BOOL, SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL, BYTE / WORD / DWORD / LWORD, and the **STRING of Logix** (LEN + 82 characters; read
+  and written: a write sets LEN and the characters, the rest 0, at most 82). The strings of Omron (CIP STRING) and SHORT_STRING are **read only**: writing them is
+  not supported yet (the driver says so, nothing is sent). LINT / ULINT are held as a double in the HMI: exact up to 2^53. A whole structure (a UDT) is not read - map
+  its members; strings of another length than STRING (STRING_20 and the like), BOOL arrays, and arrays of structures read whole are not supported.
+- A **bit** (`Flags.5`): the driver reads the integer and takes the bit; several bits of one integer are one read. A write uses "Read Modify Write" (CIP service 0x4E),
+  so the controller changes that bit alone and the other bits written by the PLC program meanwhile are not lost. A controller without that service refuses it
+  (`service not supported`); the driver then does not write the whole integer instead.
+- Writes: Write Tag, one value per request, in the type of the tag (a Logix controller refuses another type: `the type in the request is not the type of the tag`).
+  A number outside the range of the type is limited to it. While there is no connection the writes wait in a queue with room for 2048; a tag has one place in it
+  (its newest value).
+- Reads are grouped: each tag of the PLC is read once however many rows name it (also the bits of one integer), elements of one array near each other (up to 8 apart)
+  are one Read Tag of several elements once their type is known, and as many Read Tags as fit go into one **Multiple Service Packet**, kept within 500 bytes for the
+  request and for the reply (an unconnected message carries about 504). The first round after a start takes more requests, as the types are not known yet.
+  **1000 tags** (800 elements of a DINT array, 100 REAL tags and 100 bits of four DINTs) are **10 requests** a round; a round took about 1.2 ms against the fake PLC
+  of the tests on a PC (the PLC and the network decide in practice). A controller that does not know the Multiple Service Packet gets one request per tag.
+- What the controller refuses is told in words, in the log (once per tag) and on the Addresses page, with the CIP status: `path segment error: no tag of that name ...
+  (status 0x04)`, `path destination unknown (0x05)`, `privilege violation (0x0F)`, `not enough data / too much data (0x13 / 0x15)`, `general error (status 0xFF,
+  extended 0x2105): the elements go beyond the end of the tag` and so on. **A tag that is not there is reported per tag**: the other tags of the same request are
+  read, the connection stays. Elements of an array that were read together and are refused (the array got shorter) are read one by one again, so one missing element
+  does not take its neighbours with it.
+- For an answer, the driver checks the encapsulation header (command, length, session, the sender context it sent: the answer belongs to this request), the items of
+  the Common Packet Format, the service of the reply, the offsets and the number of replies in a Multiple Service Packet, and that the data of a Read Tag has exactly the
+  size of its type. An answer that does not match, is cut off or does not arrive in time is discarded and the driver reconnects (first after 0.5 seconds, then at growing
+  intervals up to 5 seconds). An encapsulation status other than "invalid session" refuses that message only.
+- Not supported: connected messaging (Forward Open; unconnected messages are enough for an HMI's reads), Read Tag Fragmented (tags longer than one message, such as large
+  arrays read whole), listing the tags of the controller, the PCCC of SLC / PLC-5 / MicroLogix, I/O connections (class 1).
+- EtherNet/IP has neither encryption nor authentication: everybody on the network who can reach port 44818 can read and write the tags with External Access. Keep the
+  controller on a closed network, and narrow what the HMI may write with `write_ranges`. (CIP Security, the encrypted variant, is not supported.)
+
 ### Driver: mqtt (MQTT client)
 
 The driver connects to a broker with MQTT 3.1.1, sends tag values (publish), and receives commands (subscribe) and writes them to tags.
@@ -1693,7 +1786,7 @@ with the display unit as the relay.
   **Values that are not numbers, NaN, infinity, and values outside the limits of the destination tag are not written.**
 - `change` writes only when the source changes (when the destination is changed by something else, it stays that way).
   `cyclic` looks every period and writes again when the value of the destination differs (it does not send the same value again and again).
-- **Nothing is written while disconnected.** While the driver of either tag (Modbus, SLMP, FINS, S7, MQTT, OPC UA client) is not connected,
+- **Nothing is written while disconnected.** While the driver of either tag (Modbus, SLMP, FINS, S7, EtherNet/IP, MQTT, OPC UA client) is not connected,
   nothing is written, and **after a reconnection the values are read again first, and the transfer resumes with the latest value**. An old value read before the disconnection is never written later
   (a driver that reads cyclically waits until one full round is read; the MQTT / OPC UA clients wait until a value arrives or 2 seconds pass).
   It is the same at startup: the initial value (0) from before the PLC is read is never written to the other side.
@@ -2010,7 +2103,7 @@ names, fingerprints) are shown as they are.
 | Remote | Remote access (VNC) on / off, its password, view only, the state (when there is `remote`) → "Remote display and remote operation (VNC)" |
 | Schedule | The list of schedules and the time of the next run. Press a schedule to change its time, weekdays and on / off (when there is `schedules`) → "Schedules (actions that run by the clock)" |
 | Tags | A list of the current values of all tags (8 at a time, filtered by a part of the name. Enter `sys.` for the tags of the runtime itself). Pressing a row lets you write a value to that tag (TRUE / FALSE buttons for a bool, a numeric keypad for a number, the keyboard for a string. "x" clears the filter). It is for checking and changing values that have no screen, during commissioning and maintenance. A write follows the limits of the tag, reaches the device through the driver, and is recorded in the operation log as `monitor`. Tags of `sys.` cannot be written |
-| Addresses | Reads and writes **PLC addresses that have no tag assigned** (appears in projects with a Modbus, SLMP, FINS or S7 driver) → "The device monitor (the Addresses page)" |
+| Addresses | Reads and writes **PLC addresses that have no tag assigned** (appears in projects with a Modbus, SLMP, FINS, S7 or EtherNet/IP driver) → "The device monitor (the Addresses page)" |
 | Storage | Backup to a USB memory (for sites without a network), installing a project file from a USB memory, going back to the previous project → "Updates and backups with a USB memory (the Storage page)" |
 | Deploy | Receiving projects from the designer without SSH: on / off, adding a designer, accepting and removing designers, which of them may replace the runtime → "Deploying without SSH (Direct)" |
 
@@ -2031,15 +2124,18 @@ enter an address in the notation of that driver, and the page keeps reading that
 | SLMP | `D100`, `W1F`, `R0`, `ZR100`, `M10`, `X1F`, `Y20`, `SM400`, `SD0`, a bit inside a word is `D100.3` (read only) |
 | FINS | `D100`, `CIO10`, `W5`, `H3`, `A440`, `E0_100`, `T5`, `C5`, a bit is `CIO10.03` |
 | S7 | `DB1.DBW4`, `DB1.DBD6`, `DB1.DBB2`, `MW10`, `IB0`, `QB0`, a bit is `DB1.DBX0.0`, `M0.0`, `I0.0`, `Q0.0` |
+| EtherNet/IP | a tag name: `Tank_Level`, `Program:Main.Count`, `Line.Speed`, `Values[3]` (with Count: the elements from there on), a bit is `Flags.5` |
 
 - **Type** (word addresses): `int16`, `uint16`, `int32`, `uint32`, `float`, `hex`. The word order of 32 bit values is the same as the default of
   the tags of that driver (SLMP and FINS: low word first, Modbus: high word first). Bits and coils are `0` / `1`.
   For **S7** the address says the size (`DBB` 1 byte, `DBW` 2, `DBD` 4) and the type only how it is read: `int16` / `int32` with a sign, `uint16` / `uint32` without,
   `hex`, and `float` for a double word.
+  For **EtherNet/IP** the type is the one the PLC answers with; the type picked only matters as `hex` (integers in hexadecimal). A write is in the type of the tag
+  (the driver reads it once first), a string is written to a STRING of Logix as it is typed.
 - **Count**: 1, 8, 16. The page reads on from that address and lists the values as `+0:` `+1:` ….
 - **Writing**: enter a value and press Write. The limits `write_ranges` and `allow_system_write` of the driver apply here too.
   A write is recorded in the operation log as `device`. The system settings screens as a whole are protected by `system_level`.
-- The reason for a refusal by the PLC (the end codes of FINS and SLMP, the exceptions of Modbus, the return codes of S7 in words) appears on the page as it is. The communication of the tags does not stop.
+- The reason for a refusal by the PLC (the end codes of FINS and SLMP, the exceptions of Modbus, the return codes of S7 and the CIP status of EtherNet/IP in words) appears on the page as it is. The communication of the tags does not stop.
 - The reads and writes are done by the thread of the driver, between the writes and the reads of the tags. While the page is not open, nothing is sent.
 - OPC UA and MQTT are not covered (they handle nodes and topics, not addresses).
 
@@ -3035,6 +3131,7 @@ DB Browser for SQLite (table `log`).
 | `tools/modbus_server.py` | Modbus TCP server for tests (standard library only) |
 | `tools/karakuri_check.py` | Checking the drivers against the PLC simulator Karakuri (SLMP / FINS / Modbus / OPC UA) |
 | `tools/snap7_check.py` | Checking the S7 driver against the Snap7 server (python-snap7) |
+| `tools/enip_check.py` | Checking the EtherNet/IP driver against the Logix simulator of cpppo |
 | `tools/opcua_client_test.py` | OPC UA client for checking operation (asyncua) |
 | `tools/bmp2png.py` | Converts screenshots from BMP to PNG |
 | `tools/designer/host/main.cpp` | The host of the designer (webview, file dialogs, starting the runtime) |
