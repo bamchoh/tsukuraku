@@ -65,6 +65,7 @@ h4 { margin: 8px 0 4px; font-size: 12px; color: var(--dim); }
    never pushes it out of reach at the top or the left). #canvas-room gets room around the screen for
    what reaches outside it (Canvas.render). */
 #canvas-wrap { position: relative; overflow: auto; display: flex; background: #121316 repeating-conic-gradient(#121316 0 25%, #16171b 0 50%) 0 0 / 24px 24px; }
+#canvas-wrap[hidden] { display: none; }      /* (the id rule above would win over .view[hidden]: another view is shown) */
 #canvas-room { margin: auto; flex: none; padding: 32px; box-sizing: content-box; }
 #canvas-scale { position: relative; box-shadow: 0 0 0 1px #000, 0 8px 30px rgba(0,0,0,.5); }
 #canvas { position: relative; transform-origin: top left; overflow: visible; user-select: none; }
