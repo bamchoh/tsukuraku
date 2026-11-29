@@ -1,5 +1,5 @@
 {
-  "_note": "Change \"host\" (and the route) to your PLC. Read docs/plc-testing.md first: connect to a PLC that is not running a machine.",
+  "_note": "Set the PLC address on the screen (\"Set the PLC address\"), or \"host\" here. Read docs/plc-testing.md first: use a PLC that is not running a machine.",
   "title": "EtherNet/IP check",
   "display": {
     "width": 800,
@@ -51,7 +51,7 @@
   "drivers": [
     {
       "type": "enip",
-      "host": "192.168.0.1",
+      "host": "",
       "path": "1,0",
       "poll_ms": 500,
       "write_ranges": [

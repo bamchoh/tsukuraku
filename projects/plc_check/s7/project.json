@@ -1,5 +1,5 @@
 {
-  "_note": "Change \"host\" (and the route) to your PLC. Read docs/plc-testing.md first: connect to a PLC that is not running a machine.",
+  "_note": "Set the PLC address on the screen (\"Set the PLC address\"), or \"host\" here. Read docs/plc-testing.md first: use a PLC that is not running a machine.",
   "title": "Siemens S7 check",
   "display": {
     "width": 800,
@@ -63,7 +63,7 @@
   "drivers": [
     {
       "type": "s7",
-      "host": "192.168.0.1",
+      "host": "",
       "rack": 0,
       "slot": 1,
       "poll_ms": 500,

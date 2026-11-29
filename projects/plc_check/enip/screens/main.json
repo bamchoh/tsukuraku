@@ -11,8 +11,20 @@
       }
     },
     {
+      "type": "button",
+      "x": 330,
+      "y": 8,
+      "w": 220,
+      "h": 36,
+      "text": "Set the PLC address",
+      "on_click": {
+        "action": "goto",
+        "screen": "__system_driver_plc"
+      }
+    },
+    {
       "type": "led",
-      "x": 600,
+      "x": 570,
       "y": 16,
       "w": 22,
       "h": 22,
@@ -21,9 +33,11 @@
     },
     {
       "type": "label",
-      "x": 630,
+      "x": 600,
       "y": 14,
-      "text": "connected",
+      "w": 190,
+      "long_mode": "dots",
+      "text": "not connected",
       "bind": {
         "text": {
           "tag": "online",
