@@ -39,10 +39,20 @@ const Props = {
     const st = { on: false };                       // the state of a live edit of this field
     switch (t) {
       case 'number': {
+        // letters in a number field: the browser calls them '' - that is not "cleared" (the widget jumped
+        // to 0): the value is left as it was
         const num = s => (s === '' ? '' : isNaN(Number(s)) ? undefined : Number(s));
         return U.el('input', Object.assign(attrs, { type: 'number', step: 'any', value: v === undefined ? '' : v,
-          oninput: e => this.live(st, obj, k, num(e.target.value)),
-          onchange: e => this.commit(st, obj, k, e.target.value === '' ? undefined : Number(e.target.value)) }));
+          oninput: e => { if (!(e.target.validity && e.target.validity.badInput)) this.live(st, obj, k, num(e.target.value)); },
+          onchange: e => {
+            if (e.target.validity && e.target.validity.badInput) {
+              e.target.value = obj[k] === undefined ? '' : obj[k];
+              App.toast(I18N.t('Not a number: left as it was'), 2500);
+              if (st.on) this.commit(st, obj, k, obj[k]);
+              return;
+            }
+            this.commit(st, obj, k, e.target.value === '' ? undefined : Number(e.target.value));
+          } }));
       }
       case 'bool': {
         const dflt = this.TRUE_DEFAULT.includes(k);   // undefined means true for these keys
@@ -81,10 +91,20 @@ const Props = {
       case 'tag': return U.el('input', Object.assign(attrs, { type: 'text', list: 'dl-tags', value: v === undefined ? '' : v, placeholder: 'tag',
         onchange: e => this.setVal(obj, k, e.target.value.trim()) }));
       case 'size': {
-        const size = s => (s === '' ? '' : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : /^(\d+(\.\d+)?%|content|full)$/.test(s) ? s : undefined);
+        // a width or a height: pixels (not below 0), "50%", "content" or "full"; anything else is not taken
+        const size = s => (s === '' ? '' : /^\d+(\.\d+)?$/.test(s) ? Number(s) : /^(\d+(\.\d+)?%|content|full)$/.test(s) ? s : undefined);
         return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: 'px / 50% / content',
           oninput: e => this.live(st, obj, k, size(e.target.value.trim())),
-          onchange: e => { const s = e.target.value.trim(); this.commit(st, obj, k, s === '' ? undefined : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s); } }));
+          onchange: e => {
+            const s = e.target.value.trim(), got = size(s);
+            if (got === undefined) {
+              e.target.value = obj[k] === undefined ? '' : obj[k];
+              App.toast(I18N.t('A size is pixels (0 or more), 50%, content or full: left as it was'), 3000);
+              if (st.on) this.commit(st, obj, k, obj[k]);
+              return;
+            }
+            this.commit(st, obj, k, got === '' ? undefined : got);
+          } }));
       }
       case 'color': {
         const usable = s => (s === '' ? '' : /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s : undefined);   // names are applied when the field is left

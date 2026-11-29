@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: a number field with something that is not a number (the browser calls it empty) cleared the value - a widget's X
+  jumped to 0; it is left as it was, with a note. A negative width or height is not taken either.
 - Designer: after "+ Add a tag" the new tag's name is selected, ready to be typed over; after "+ Add" a driver, its first field
   (the address of the device). The "+" of the screen tabs makes a new screen (it only opened one there was); the screens without a tab
   are in the list beside it.
