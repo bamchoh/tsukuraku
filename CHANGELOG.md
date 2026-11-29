@@ -11,6 +11,9 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: resize handles on all corners and sides, on a layer above the screen and the same size at any zoom (a panel's rounded,
+  clipped edge cut the one handle there was mostly away); a widget from the palette goes into the middle of the view instead of the top
+  left corner; Ctrl + / - / 0 zoom the canvas while a screen is edited; the edge of the screen is a solid line.
 - Designer: the screen sits in the middle of the view, with room around it for what reaches outside; Ctrl + mouse wheel over the canvas
   zooms the canvas around the pointer (not the whole window); "Fit" includes what is outside.
 - Designer: a widget that reaches outside the screen stays visible on the canvas, dimmed, and can be grabbed (it disappeared behind the

@@ -860,7 +860,10 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   (3.5 inch LCD + ADS7846 and so on). The touch calibration can be corrected as 4 separate values in the "Touch panel" section.
 - Keyboard: Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete, Esc deselect.
 - **Zoom**: Ctrl + mouse wheel over the canvas zooms the canvas around the pointer (elsewhere it zooms the whole window, as before);
-  "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view.
+  "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view. Ctrl + / Ctrl - / Ctrl 0 (fit) do the same
+  from the keyboard while a screen is edited.
+- A widget from the palette goes into the middle of what is in view (the next ones a little lower right). A selected widget has handles on
+  its corners and sides (on the right and the bottom only when it is aligned), the same size at any zoom.
 - Comments in the screen JSON can be read, but on saving it becomes formatted JSON (without comments).
 - `hml_runtime.exe` is looked for in the same folder as `hml_designer.exe`.
 - The pages themselves are in `tools/designer/renderer/` (`index.html`, `js/*.js`) and are copied to `bin/designer/` at build time.
