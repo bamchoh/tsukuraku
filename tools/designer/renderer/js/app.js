@@ -515,6 +515,11 @@ const App = {
       Panels.showView(pr.view);
     }
     this.doRefresh();
+    // the widget of the problem into view (it may be on another screen, or outside this one)
+    if (pr.screen !== undefined && pr.path) setTimeout(() => {
+      const el = document.querySelector('#canvas [data-path="' + U.pathStr(pr.path) + '"]');
+      if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, 0);
   },
   // A widget from the palette: on the screen itself it goes into the middle of what is in view (not
   // into the top left corner, which may be scrolled away); the next ones a little lower right, so
