@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: the borders of the side panels can be dragged (kept on this PC, double-click = default); a fitted screen fits again when
+  the room changes; in a narrow window the toolbar stays one row and the centre tabs fit.
 - Designer: in a narrow window (a laptop) the side panels are narrower and the palette is one column, so the canvas keeps its room (at
   1024 px the demo was shown at 30 %, now 55 %); a click on a problem scrolls its widget into view.
 - Designer: the on-screen keyboard is faint on the canvas and lets the mouse through, unless it is selected (on the device it shows only

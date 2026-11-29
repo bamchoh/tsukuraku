@@ -636,6 +636,7 @@ Object.assign(I18N.TEXT_JA, {
   'Built-in (English letters only)': '組み込み（英字のみ）', 'European languages (Noto Sans, 0.2 MB)': '欧州の言語（Noto Sans、0.2 MB）',
   'Japanese (Noto Sans JP, 1.2 MB)': '日本語（Noto Sans JP、1.2 MB）',
   'Add the font for European languages (Noto Sans)': '欧州の言語のフォントを入れる（Noto Sans）',
+  'Drag to change the width (double-click: back to the default)': 'ドラッグで幅を変える（ダブルクリックで元の幅）',
   'Convert to a light theme…': '明るいテーマに変換…', 'Convert to a dark theme…': '暗いテーマに変換…',
   'Turn the colours written on the screens over for the other theme': '画面に書いた色を、もう一方のテーマ向けに反転する',
   'Convert the project to a light theme': 'プロジェクトを明るいテーマに変換', 'Convert the project to a dark theme': 'プロジェクトを暗いテーマに変換',

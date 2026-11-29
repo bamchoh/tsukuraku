@@ -43,7 +43,39 @@ const host = {
 const App = {
   info: {}, refreshTimer: 0,
 
+  // The side panels: their borders are dragged to another width (kept on this PC); a double-click
+  // gives the default (the width of the window decides it, see style.css) back.
+  splitters() {
+    const KEY = 'hml.panels', saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } })();
+    const sides = { left: document.getElementById('left'), right: document.getElementById('right') };
+    const apply = () => { for (const k of ['left', 'right']) sides[k].style.width = typeof saved[k] === 'number' ? saved[k] + 'px' : ''; };
+    apply();
+    for (const [id, side] of [['split-left', 'left'], ['split-right', 'right']]) {
+      const sp = document.getElementById(id);
+      if (!sp) continue;
+      sp.addEventListener('mousedown', e => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const x0 = e.clientX, w0 = sides[side].getBoundingClientRect().width;
+        sp.classList.add('dragging');
+        const move = ev => {
+          const w = Math.round(Math.max(160, Math.min(Math.min(640, window.innerWidth * 0.45), w0 + (side === 'left' ? ev.clientX - x0 : x0 - ev.clientX))));
+          saved[side] = w; apply();
+        };
+        const up = () => {
+          document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+          sp.classList.remove('dragging');
+          try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {}
+          if (M.st.project && Panels.view === 'screen') { if (this.fitted) this.refit(); else Canvas.render(); }
+        };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+      });
+      sp.addEventListener('dblclick', () => { delete saved[side]; apply(); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {} this.refit(); });
+    }
+  },
+
   async init() {
+    this.splitters();
     Canvas.init(); Tree.init(); Props.init(); Panels.init();
     const q = id => document.getElementById(id);
     q('b-new').onclick = () => this.newProjectDialog();
@@ -61,6 +93,7 @@ const App = {
     q('b-saveas').onclick = () => this.save(true);
     q('b-undo').onclick = () => M.undo();
     q('b-redo').onclick = () => M.redo();
+    q('b-saveas2').onclick = () => q('b-saveas').click();             // (in the ... menu when the window is narrow)
     q('b-zoom-in').onclick = () => this.zoom(M.st.zoom * 1.25);
     q('b-zoom-out').onclick = () => this.zoom(M.st.zoom / 1.25);
     q('b-zoom-fit').onclick = () => this.zoomFit();
@@ -87,7 +120,7 @@ const App = {
     q('t-in').onclick = () => M.reparentWidget(M.st.sel, 'in');
     q('t-out').onclick = () => M.reparentWidget(M.st.sel, 'out');
     document.addEventListener('keydown', e => this.onKey(e));
-    window.addEventListener('resize', U.debounce(() => this.status(), 200));
+    window.addEventListener('resize', U.debounce(() => { this.status(); this.refit(); }, 200));
 
     this.info = (await host.info()) || {};
     // the language of the designer: what was chosen before, else the system's
@@ -118,7 +151,7 @@ const App = {
       if (b.dataset.i18n === undefined) b.dataset.i18n = b.textContent;
       if (/[A-Za-z]/.test(b.dataset.i18n)) b.textContent = I18N.t(b.dataset.i18n);       // (not the arrow / symbol buttons)
     }
-    for (const b of document.querySelectorAll('#toolbar [title], #center-tabs [title], #tree-tools [title], #runlog-head [title]')) {
+    for (const b of document.querySelectorAll('#toolbar [title], #center-tabs [title], #tree-tools [title], #runlog-head [title], .splitter[title]')) {
       if (b.dataset.i18nTitle === undefined) b.dataset.i18nTitle = b.title;
       b.title = I18N.t(b.dataset.i18nTitle);
     }
@@ -1280,14 +1313,17 @@ const App = {
   },
 
   // ---- zoom --------------------------------------------------------------
-  zoom(z) { M.st.zoom = Math.max(0.2, Math.min(4, z)); Canvas.render(); this.toolbar(); },
+  // fitted: the zoom is the one of Fit - then a change of the room (a panel's width, the window) fits again;
+  // after the user chose a zoom it stays
+  zoom(z, fitted) { M.st.zoom = Math.max(0.2, Math.min(4, z)); this.fitted = !!fitted; Canvas.render(); this.toolbar(); },
+  refit() { if (this.fitted && Panels.view === 'screen' && M.screen()) this.zoomFit(); },
   zoomFit() {
     const wrap = document.getElementById('canvas-wrap'), d = M.display();
     if (wrap.hidden) return;   // Tags / Drivers view is showing: nothing to fit
     // the screen and what reaches outside it, with the room around (32 px a side)
     const o = M.screen() ? Canvas.outside(M.screen(), d.w, d.h) : { l: 0, t: 0, r: 0, b: 0 };
     const z = Math.min((wrap.clientWidth - 80) / (d.w + o.l + o.r), (wrap.clientHeight - 80) / (d.h + o.t + o.b));
-    this.zoom(Math.max(0.2, Math.min(2, Math.floor(z * 20) / 20)));
+    this.zoom(Math.max(0.2, Math.min(2, Math.floor(z * 20) / 20)), true);
   },
 
   // ---- keyboard ----------------------------------------------------------
