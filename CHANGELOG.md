@@ -9,6 +9,13 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.1 - 2026-11-29
+
+The programs are the same as in 0.2.0. What comes with them changed: test projects for trying the drivers with a real PLC, and
+smaller packages.
+
 **Added**
 
 - `docs/plc-testing.md` and `projects/plc_check/` (s7, enip, slmp, fins): how to try a driver with a real PLC safely - a test project per
