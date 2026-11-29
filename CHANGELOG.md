@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: "Import / export …" on every table with rows - a driver's map, alarms, ... - to copy it into a spreadsheet or paste it from
+  one (tabs or commas, columns named in any order); the tags it names that are missing can be made from `dtype`.
 - Designer: a widget dropped onto a panel goes into it, dragged out of it goes back to the screen, where it is seen (the panel is
   lit while dragging; Alt: only move). Before, it only lay on top of the panel and stayed behind when the panel moved.
 - Designer: a number field with something that is not a number (the browser calls it empty) cleared the value - a widget's X

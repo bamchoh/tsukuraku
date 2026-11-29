@@ -803,6 +803,76 @@ const M = {
     return res;
   },
 
+  // ---- the rows of a table (a driver's map, alarms ...) as CSV: to and from a spreadsheet ----
+  // One row per line, the columns of the table in its order, a first line of the column names.
+  exportRows(items, columns) {
+    const cell = v => { const s = v === undefined || v === null ? '' : Array.isArray(v) ? v.join(' ') : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    return [columns.map(c => c.k).join(',')].concat((items || []).map(it => columns.map(c => cell(typeof it === 'string' ? (c.k === 'tag' ? it : '') : it[c.k])).join(','))).join('\n') + '\n';
+  },
+  // Lines separated by commas or tabs (pasted from a spreadsheet). A first line that names the
+  // columns may give them in another order or leave some out. -> { rows, errors, unknownTags }: rows
+  // are built only when there is no error (a number that is not one, a value a list does not have).
+  parseRows(text, columns) {
+    const res = { rows: [], errors: [], unknownTags: [] }, keys = columns.map(c => c.k);
+    let order = keys;
+    const split = line => {
+      const out = [];
+      if (line.includes('\t')) return line.split('\t').map(c => c.trim());
+      let cur = '', q = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+        else if (ch === '"') q = true; else if (ch === ',') { out.push(cur.trim()); cur = ''; } else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    };
+    String(text || '').split(/\r?\n/).forEach((line, li) => {
+      if (!line.trim()) return;
+      const cells = split(line);
+      if (li === 0 || (!res.rows.length && !res.errors.length && order === keys)) {
+        const named = cells.map(c => c.toLowerCase());
+        if (named.length && named.every(c => c === '' || keys.includes(c)) && named.some(c => keys.includes(c))) { order = named; return; }
+      }
+      const row = {};
+      order.forEach((k, i) => {
+        const c = columns.find(x => x.k === k), v = cells[i];
+        if (!c || v === undefined || v === '') return;
+        if (c.t === 'number') { const n = Number(v); if (Number.isNaN(n)) res.errors.push('line ' + (li + 1) + ': ' + k + ' "' + v + '" is not a number'); else row[k] = n; }
+        else if (c.t === 'bool') row[k] = /^(true|1|on|yes)$/i.test(v);
+        else if (c.t === 'select' && c.o && !c.o.map(String).includes(v)) res.errors.push('line ' + (li + 1) + ': ' + k + ' "' + v + '" is not one of ' + c.o.filter(Boolean).join(', '));
+        else if (c.t === 'csv') row[k] = v.split(/[\s,;]+/).filter(Boolean);
+        else row[k] = v;
+      });
+      if (!Object.keys(row).length) return;
+      if (row.tag !== undefined && !this.tagNames().includes(row.tag) && !res.unknownTags.includes(row.tag)) res.unknownTags.push(row.tag);
+      res.rows.push(row);
+    });
+    if (res.errors.length) res.rows = [];
+    return res;
+  },
+  // The rows of obj[key] replaced by those of the text (one undo step). makeTags: the tags the rows
+  // name that the project does not have are made too, of the type their dtype says. -> parseRows'
+  // result, with made: the names of the tags made
+  importRows(obj, key, columns, text, makeTags) {
+    const r = this.parseRows(text, columns);
+    r.made = [];
+    if (r.errors.length || !r.rows.length) return r;
+    this.mutate(() => {
+      obj[key] = r.rows;
+      if (!makeTags) return;
+      const tags = this.st.project.tags = this.st.project.tags || [];
+      for (const name of r.unknownTags) {
+        if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name)) continue;
+        const dt = String((r.rows.find(x => x.tag === name) || {}).dtype || '').toLowerCase();
+        const type = dt === 'bool' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) ? 'float' : dt === 'string' ? 'string' : 'int';
+        tags.push({ name, type });
+        r.made.push(name);
+      }
+    });
+    return r;
+  },
+
   // ---- languages and texts ("@id") ---------------------------------------------------
   languages() {
     const p = this.st.project || {};

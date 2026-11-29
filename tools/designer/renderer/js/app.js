@@ -349,6 +349,29 @@ const App = {
       } }] });
   },
 
+  // The rows of a table (a driver's map, alarms, ...) to and from a spreadsheet.
+  rowsCsvDialog(obj, tdef) {
+    const ta = U.el('textarea', { class: 'csv', spellcheck: false, value: M.exportRows(obj[tdef.key], tdef.columns) });
+    const out = U.el('div');
+    const hasTag = tdef.columns.some(c => c.k === 'tag');
+    const make = U.el('input', { type: 'checkbox', checked: true });
+    const body = U.el('div', null,
+      U.el('div', { class: 'hint' }, I18N.f('One row per line: {0}. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the lines replace the rows of the table. The first line may name the columns in another order.', tdef.columns.map(c => c.k).join(', '))),
+      ta, hasTag ? U.el('label', { class: 'row' }, make, I18N.t('Also make the tags that are not in the project yet (their type from dtype)')) : null, out);
+    this.modal({ title: I18N.f('{0}: import / export', I18N.t(tdef.label)), body, buttons: [
+      { label: 'Copy', onclick: () => { ta.select(); try { document.execCommand('copy'); } catch (_) {} return false; } },
+      { label: 'Close' },
+      { label: 'Import', primary: true, onclick: () => {
+        const r = M.importRows(obj, tdef.key, tdef.columns, ta.value, hasTag && make.checked);
+        out.innerHTML = '';
+        if (r.errors.length) { out.append(U.el('div', { class: 'warn' }, I18N.t('Nothing was imported:')), U.el('pre', null, r.errors.slice(0, 50).join('\n'))); return false; }
+        if (!r.rows.length) { out.append(U.el('div', { class: 'warn' }, I18N.t('There is no row to import.'))); return false; }
+        const missing = r.unknownTags.filter(n => !r.made.includes(n));
+        this.toast(I18N.f('{0} row(s) imported', r.rows.length) + (r.made.length ? ' · ' + I18N.f('{0} tag(s) made', r.made.length) : '')
+          + (missing.length ? ' · ' + I18N.f('{0} tag(s) are not in the project yet: {1}', missing.length, missing.slice(0, 5).join(', ')) : ''), 5000);
+      } }] });
+  },
+
   // ---- unsaved work is kept aside, in case the designer is closed or crashes ------
   recKey(path) { return 'hml.recover:' + String(path || '').replace(/\\/g, '/').toLowerCase(); },
   autosave(now) {
