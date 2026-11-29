@@ -21,6 +21,10 @@ The name is *tsukuru* (作る, to make) + *raku* (楽, easy).
 
 **New here? [The first five minutes](docs/quickstart.md)**: download, open the demo, let an AI make a screen. Version 0.x - see [Versions](#versions).
 
+**Have a PLC on your desk?** The drivers for Siemens S7, EtherNet/IP (Rockwell, Omron NJ / NX), MELSEC and OMRON FINS have not met
+a real controller yet. [Trying them takes twenty minutes](docs/plc-testing.md): a ready test project per driver, read-only except
+for a test area you create, and a form to report what you saw.
+
 | | | |
 | --- | --- | --- |
 | ![Production: meters, an XY chart, a table](docs/images/demo_production_en.png) | ![Reports: a log view and the alarm summary](docs/images/demo_reports_en.png) | ![Planner: date and time, data transfer, sound, mail](docs/images/demo_planner_en.png) |

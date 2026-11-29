@@ -1,0 +1,144 @@
+{
+  "_note": "Change \"host\" (and the route) to your PLC. Read docs/plc-testing.md first: connect to a PLC that is not running a machine.",
+  "title": "Siemens S7 check",
+  "display": {
+    "width": 800,
+    "height": 480
+  },
+  "theme": {
+    "dark": true
+  },
+  "start_screen": "main",
+  "tags": [
+    {
+      "name": "online",
+      "type": "bool"
+    },
+    {
+      "name": "mb0",
+      "type": "int"
+    },
+    {
+      "name": "mw2",
+      "type": "int"
+    },
+    {
+      "name": "md4",
+      "type": "int"
+    },
+    {
+      "name": "m00",
+      "type": "bool"
+    },
+    {
+      "name": "ib0",
+      "type": "int"
+    },
+    {
+      "name": "qb0",
+      "type": "int"
+    },
+    {
+      "name": "t_int",
+      "type": "int"
+    },
+    {
+      "name": "t_dint",
+      "type": "int"
+    },
+    {
+      "name": "t_real",
+      "type": "float"
+    },
+    {
+      "name": "t_bit",
+      "type": "bool"
+    },
+    {
+      "name": "t_str",
+      "type": "string",
+      "init": ""
+    }
+  ],
+  "drivers": [
+    {
+      "type": "s7",
+      "host": "192.168.0.1",
+      "rack": 0,
+      "slot": 1,
+      "poll_ms": 500,
+      "write_ranges": [
+        "DB100"
+      ],
+      "name": "plc",
+      "status_tag": "online",
+      "map": [
+        {
+          "tag": "mb0",
+          "addr": "MB0",
+          "dtype": "uint8",
+          "access": "ro"
+        },
+        {
+          "tag": "mw2",
+          "addr": "MW2",
+          "dtype": "int16",
+          "access": "ro"
+        },
+        {
+          "tag": "md4",
+          "addr": "MD4",
+          "dtype": "int32",
+          "access": "ro"
+        },
+        {
+          "tag": "m00",
+          "addr": "M0.0",
+          "dtype": "bool",
+          "access": "ro"
+        },
+        {
+          "tag": "ib0",
+          "addr": "IB0",
+          "dtype": "uint8",
+          "access": "ro"
+        },
+        {
+          "tag": "qb0",
+          "addr": "QB0",
+          "dtype": "uint8",
+          "access": "ro"
+        },
+        {
+          "tag": "t_int",
+          "addr": "DB100.DBW0",
+          "dtype": "int16"
+        },
+        {
+          "tag": "t_dint",
+          "addr": "DB100.DBD2",
+          "dtype": "int32"
+        },
+        {
+          "tag": "t_real",
+          "addr": "DB100.DBD6",
+          "dtype": "float"
+        },
+        {
+          "tag": "t_bit",
+          "addr": "DB100.DBX10.0",
+          "dtype": "bool"
+        },
+        {
+          "tag": "t_str",
+          "addr": "DB100.DBB12",
+          "dtype": "string",
+          "length": 20
+        }
+      ]
+    }
+  ],
+  "screens": [
+    "screens/main.json"
+  ]
+}

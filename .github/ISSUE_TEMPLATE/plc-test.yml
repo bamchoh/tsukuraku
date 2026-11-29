@@ -1,0 +1,66 @@
+name: Test with a real PLC
+description: You tried a driver of Tsukuraku with a real controller (thank you!). See docs/plc-testing.md.
+title: "[PLC test] <driver>: <controller model>"
+labels: ["plc-test"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying Tsukuraku with a real PLC. How to do it safely: [docs/plc-testing.md](https://github.com/bamchoh/tsukuraku/blob/main/docs/plc-testing.md).
+        English, German, Chinese or Japanese are all fine. Please leave out IP addresses, passwords and anything you may not share.
+  - type: dropdown
+    id: driver
+    attributes:
+      label: Driver
+      options: [s7, enip, slmp, fins, modbus_tcp, modbus_rtu / modbus_ascii, opcua_client, mqtt, other]
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Controller
+      description: Maker, model, firmware version (e.g. "Siemens S7-1214C, FW 4.6", "Allen-Bradley 1769-L33ER, v33")
+    validations:
+      required: true
+  - type: input
+    id: connection
+    attributes:
+      label: Connection
+      description: The CPU's own Ethernet port, an Ethernet module (which), a route through a backplane, a gateway ...
+  - type: input
+    id: version
+    attributes:
+      label: Tsukuraku version
+      description: "`hml_runtime.exe --version`"
+    validations:
+      required: true
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked
+      options:
+        - label: It connected (the lamp lit)
+        - label: Reading numbers (integers, real)
+        - label: Reading bits
+        - label: Reading strings
+        - label: Writing numbers
+        - label: Writing bits (and only that bit changed)
+        - label: Writing strings
+        - label: The System > Addresses page
+        - label: It reconnected after the cable was pulled and put back
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What did not work, or looked wrong
+      description: The address, what the PLC holds, what Tsukuraku showed or said.
+  - type: textarea
+    id: log
+    attributes:
+      label: Console output
+      description: The lines the runtime printed, especially ERROR and WARN.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Settings you had to change in the PLC, timing, things the documentation should say.
