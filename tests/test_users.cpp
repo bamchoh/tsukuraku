@@ -1,5 +1,6 @@
 // User management: users and levels, PIN login with lock, auto logout, the "level" of widgets and
 // screens, the login screen, the system settings gate, editing users on the device.
+#include "texts.hpp"
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
@@ -568,4 +569,27 @@ TEST_CASE("users: the pages Tags and Storage and their actions ask for system_le
     ui().unload_all();
     p.stop_logs();
     p.unload();
+}
+
+TEST_CASE("users: the names of the levels can be texts and follow the language")
+{
+    Runtime rt;
+    texts().load(json::parse(R"~({ "texts": { "lv1": { "en": "Operator", "de": "Bediener", "ja": "オペレーター" },
+                                               "lv2": { "en": "Maintenance", "de": "Wartung" } } })~"));
+    texts().set_language("en");
+    json cfg = json::parse(R"~({ "levels": ["@lv1", "@lv2", "Admin"], "list": [ { "name": "op", "level": 1, "pin": "1111" } ] })~");
+    users().load(&cfg, nullptr, "");
+    CHECK(users().level_name(1) == "Operator");
+    CHECK(users().level_names() == std::vector<std::string>{ "Operator", "Maintenance", "Admin" });
+    texts().set_language("de");
+    CHECK(users().level_name(1) == "Bediener");
+    CHECK(users().level_names() == std::vector<std::string>{ "Bediener", "Wartung", "Admin" });
+    REQUIRE(users().login("op", "1111") == Users::LoginResult::Ok);
+    CHECK(tags().find("sys.user.level_name")->get().format() == "Bediener");
+    texts().set_language("en");
+    users().update_tags();                                       // (as the project does when the language changes)
+    CHECK(tags().find("sys.user.level_name")->get().format() == "Operator");
+    users().logout();
+    texts().clear();
+    users().clear();
 }

@@ -2,6 +2,7 @@
 //
 //   "recipes": {
 //     "level": 2,                         // user level needed to write / save / delete (0 = anybody)
+//     "messages": { "written": "@rcp_written", ... },   // the texts of sys.recipe.status (see kMessages in recipe.cpp)
 //     "verify_ms": 2000,                  // after a write: compare the tags with what was written
 //     "books": [
 //       { "name": "product",
@@ -96,6 +97,9 @@ private:
     RecipeBook* book_mut(const std::string& name);
     std::string fail(const std::string& msg);
     std::string ok(const std::string& msg);
+    // the text of "messages" (default: English), "@ID" of texts resolved, {name} {book} {error} {values} {count} filled in
+    std::string say(const char* key, const std::map<std::string, std::string>& fill) const;
+    std::map<std::string, std::string> messages_;
     bool persist(RecipeBook& b, std::string* err);
     void update_tags(const RecipeBook& b);
     uint32_t now() const;

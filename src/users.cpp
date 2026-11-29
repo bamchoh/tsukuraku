@@ -1,4 +1,5 @@
 #include "users.hpp"
+#include "texts.hpp"
 #include "key_service.hpp"      // sha256_hex
 #include "operation_log.hpp"
 #include "tag.hpp"
@@ -134,7 +135,14 @@ void Users::clear()
 
 std::string Users::level_name(int level) const
 {
-    return level >= 1 && level <= max_level() ? level_names_[static_cast<size_t>(level - 1)] : std::string();
+    return level >= 1 && level <= max_level() ? texts().resolve(level_names_[static_cast<size_t>(level - 1)]) : std::string();
+}
+
+std::vector<std::string> Users::level_names() const
+{
+    std::vector<std::string> out;
+    for(int l = 1; l <= max_level(); l++) out.push_back(level_name(l));
+    return out;
 }
 
 void Users::update_tags()

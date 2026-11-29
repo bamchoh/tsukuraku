@@ -510,3 +510,19 @@ TEST_CASE("check: a goto to the system settings pages is not an unknown screen")
     CHECK(has(lines, "(goto): unknown screen \"__system_driver_nope\""));         // no such driver
     CHECK(has(lines, "(popup): unknown screen \"__system_driver_plc\""));         // a page is not a popup
 }
+
+TEST_CASE("check: recipe messages and level names: unknown keys, \"@ID\" that is not a text")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [],
+        "texts": { "lv1": { "en": "Operator" }, "rw": { "en": "{name} written" } },
+        "users": { "levels": ["@lv1", "@lv_nope", "Admin"] },
+        "recipes": { "messages": { "written": "@rw", "saved": "@nope", "nonsense": "x" }, "books": [] } })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const auto lines = p.check();
+    CHECK(has(lines, "users.levels: [1]: \"@lv_nope\" is not an id"));
+    CHECK_FALSE(has(lines, "[0]: \"@lv1\""));
+    CHECK(has(lines, "recipes.messages: saved: \"@nope\" is not an id"));
+    CHECK_FALSE(has(lines, "written: \"@rw\""));
+    CHECK(has(lines, "recipes.messages: unknown key \"nonsense\""));
+}
