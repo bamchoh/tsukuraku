@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: the screen sits in the middle of the view, with room around it for what reaches outside; Ctrl + mouse wheel over the canvas
+  zooms the canvas around the pointer (not the whole window); "Fit" includes what is outside.
 - Designer: a widget that reaches outside the screen stays visible on the canvas, dimmed, and can be grabbed (it disappeared behind the
   edge before); the problem list names it, because the device cuts it off and lets the screen scroll.
 - Designer: "Convert to a light theme…" / "to a dark theme…" (Project tab > Theme) - every colour written on the screens turned over in

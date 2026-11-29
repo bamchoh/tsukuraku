@@ -61,7 +61,11 @@ h4 { margin: 8px 0 4px; font-size: 12px; color: var(--dim); }
 #center-tabs button { flex: none; padding: 7px 18px; }
 .view { flex: 1; min-height: 0; }
 .view[hidden] { display: none; }
-#canvas-wrap { position: relative; overflow: auto; padding: 24px; background: #121316 repeating-conic-gradient(#121316 0 25%, #16171b 0 50%) 0 0 / 24px 24px; }
+/* The screen in the middle of the view; bigger than the view, it scrolls (margin: auto in a flex box
+   never pushes it out of reach at the top or the left). #canvas-room gets room around the screen for
+   what reaches outside it (Canvas.render). */
+#canvas-wrap { position: relative; overflow: auto; display: flex; background: #121316 repeating-conic-gradient(#121316 0 25%, #16171b 0 50%) 0 0 / 24px 24px; }
+#canvas-room { margin: auto; flex: none; padding: 32px; box-sizing: content-box; }
 #canvas-scale { position: relative; box-shadow: 0 0 0 1px #000, 0 8px 30px rgba(0,0,0,.5); }
 #canvas { position: relative; transform-origin: top left; overflow: visible; user-select: none; }
 /* What reaches outside the screen stays visible and can be grabbed, but dimmed: the device cuts it

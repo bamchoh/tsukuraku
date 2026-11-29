@@ -1261,7 +1261,9 @@ const App = {
   zoomFit() {
     const wrap = document.getElementById('canvas-wrap'), d = M.display();
     if (wrap.hidden) return;   // Tags / Drivers view is showing: nothing to fit
-    const z = Math.min((wrap.clientWidth - 60) / d.w, (wrap.clientHeight - 60) / d.h);
+    // the screen and what reaches outside it, with the room around (32 px a side)
+    const o = M.screen() ? Canvas.outside(M.screen(), d.w, d.h) : { l: 0, t: 0, r: 0, b: 0 };
+    const z = Math.min((wrap.clientWidth - 80) / (d.w + o.l + o.r), (wrap.clientHeight - 80) / (d.h + o.t + o.b));
     this.zoom(Math.max(0.2, Math.min(2, Math.floor(z * 20) / 20)));
   },
 
