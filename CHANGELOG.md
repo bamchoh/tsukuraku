@@ -11,6 +11,13 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: in a narrow window (a laptop) the side panels are narrower and the palette is one column, so the canvas keeps its room (at
+  1024 px the demo was shown at 30 %, now 55 %); a click on a problem scrolls its widget into view.
+- Designer: the on-screen keyboard is faint on the canvas and lets the mouse through, unless it is selected (on the device it shows only
+  while text is typed; it hid half of a screen here); the alarm list and banner previews show the text of an `"@ID"`, not the ID.
+- Designer: resize handles on all corners and sides, on a layer above the screen and the same size at any zoom (a panel's rounded,
+  clipped edge cut the one handle there was mostly away); a widget from the palette goes into the middle of the view instead of the top
+  left corner; Ctrl + / - / 0 zoom the canvas while a screen is edited; the edge of the screen is a solid line.
 - Designer: the screen sits in the middle of the view, with room around it for what reaches outside; Ctrl + mouse wheel over the canvas
   zooms the canvas around the pointer (not the whole window); "Fit" includes what is outside.
 - Designer: a widget that reaches outside the screen stays visible on the canvas, dimmed, and can be grabbed (it disappeared behind the

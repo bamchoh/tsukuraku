@@ -51,6 +51,23 @@ const Canvas = {
   },
 
   render() {
+    this.handleFor = null;
+    this.renderScreen();
+    this.placeHandles();
+  },
+  // The resize handles of the selected widget: on a layer of their own above the screen (inside the
+  // widget a panel's rounded, clipped edge cut most of them away), at the same size at any zoom.
+  placeHandles() {
+    const h = this.handleFor;
+    if (!h || !h.el.isConnected) return;
+    const z = M.st.zoom, r = h.el.getBoundingClientRect(), rr = this.root.getBoundingClientRect();
+    const box = U.el('div', { class: 'hd-handles', dataset: { hpath: h.el.dataset.path } });
+    Object.assign(box.style, { left: (r.left - rr.left) / z + 'px', top: (r.top - rr.top) / z + 'px', width: r.width / z + 'px', height: r.height / z + 'px' });
+    for (const dir of h.free ? ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'] : ['se', 'e', 's'])
+      box.append(U.el('div', { class: 'hd-rs hd-rs-' + dir, dataset: { dir }, title: 'drag to resize' }));
+    this.root.append(box);
+  },
+  renderScreen() {
     const root = this.root, scr = M.screen();
     root.innerHTML = '';
     if (!scr) { root.style.display = 'none'; return; }
@@ -58,6 +75,7 @@ const Canvas = {
     const { w: W, h: H } = M.display(), th = this.theme(), z = M.st.zoom;
     root.style.width = W + 'px'; root.style.height = H + 'px';
     root.style.transform = 'scale(' + z + ')';
+    root.style.setProperty('--iz', String(1 / z));          // (handles keep their size on the screen at any zoom)
     root.parentElement.style.width = Math.round(W * z) + 'px';
     root.parentElement.style.height = Math.round(H * z) + 'px';
     this.room(scr, W, H, z);
@@ -294,7 +312,10 @@ const Canvas = {
     const fn = this['w_' + type] || this.w_panel;
     fn.call(this, el, w, st, th, path);
     this.applyStyle(el, st, th, {});
-    if (U.samePath(M.st.sel, path) && !parentFlex && M.selection().length < 2) el.append(U.el('div', { class: 'hd-rs', title: 'drag to resize' }));
+    // Handles to resize: the corners and the sides. The left and the top ones move the widget too, so
+    // only where x / y is the top left corner (no align, or top_left).
+    if (U.samePath(M.st.sel, path) && !parentFlex && M.selection().length < 2)
+      this.handleFor = { el, free: w.align === undefined || w.align === 'top_left' };
     return el;
   },
 
@@ -737,7 +758,7 @@ const Canvas = {
         if (col === 'time') row.append(U.el('span', null, time));
         else if (col === 'severity') row.append(U.el('span', null, '⚠ ' + sevWord(sev)));
         else if (col === 'equipment') row.append(U.el('span', null, a.equipment ? String(M.resolveText(a.equipment)) : ''));
-        else if (col === 'message') row.append(U.el('span', { class: 'lv-grow' }, a.message || a.name));
+        else if (col === 'message') row.append(U.el('span', { class: 'lv-grow' }, String(M.resolveText(a.message || a.name))));
         else if (col === 'state') row.append(U.el('span', null, history ? (i % 2 ? (lab.cleared_event || 'cleared') : (lab.raised || 'raised'))
           : kind === 'unacked' ? '🔔 ' + (lab.unacked || 'UNACK') : kind === 'cleared' ? '🔔 ' + (lab.cleared || 'CLEARED') : '✓ ' + (lab.active || 'ACTIVE')));
       }
@@ -750,7 +771,7 @@ const Canvas = {
   w_alarm_banner(el, w) {
     const a = this.alarmSamples()[0], c = this.alarmColor(a.severity || 'warning');
     el.style.background = c;
-    el.append(U.el('span', { class: 'lv-grow' }, '⚠ 10:00:12  ' + (a.message || a.name) + (this.alarmSamples().length > 1 ? '  (+' + (this.alarmSamples().length - 1) + ')' : '')));
+    el.append(U.el('span', { class: 'lv-grow' }, '⚠ 10:00:12  ' + String(M.resolveText(a.message || a.name)) + (this.alarmSamples().length > 1 ? '  (+' + (this.alarmSamples().length - 1) + ')' : '')));
   },
 
   w_line(el, w, st, th) {
@@ -769,8 +790,11 @@ const Canvas = {
     if (e.button !== 0) return;
     const z = M.st.zoom;
     if (e.target.classList.contains('hd-rs')) {
-      const el = e.target.parentElement, path = U.pathArr(el.dataset.path), w = M.get(path);
-      this.drag = { mode: 'resize', path, w, sx: e.clientX, sy: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight, pushed: false };
+      const path = U.pathArr(e.target.parentElement.dataset.hpath), w = M.get(path);
+      const el = this.root.querySelector('[data-path="' + e.target.parentElement.dataset.hpath + '"]');
+      if (!el || !w) return;
+      this.drag = { mode: 'resize', dir: e.target.dataset.dir || 'se', path, w, sx: e.clientX, sy: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight,
+                    x0: U.num(w.x, 0), y0: U.num(w.y, 0), pushed: false };
       e.preventDefault(); e.stopPropagation(); return;
     }
     const path = this.widgetAt(e.target);
@@ -861,7 +885,12 @@ const Canvas = {
         if (it.w.y === 0 && it.w.align === undefined) delete it.w.y;
       }
     } else {
-      d.w.w = Math.max(4, d.w0 + dx); d.w.h = Math.max(4, d.h0 + dy);
+      // e / s grow to the right and down; w / n move the left / top edge (the other edge stays where it is)
+      const dir = d.dir || 'se';
+      if (dir.includes('e')) d.w.w = Math.max(4, d.w0 + dx);
+      if (dir.includes('s')) d.w.h = Math.max(4, d.h0 + dy);
+      if (dir.includes('w')) { const nw = Math.max(4, d.w0 - dx); d.w.w = nw; d.w.x = d.x0 + (d.w0 - nw); }
+      if (dir.includes('n')) { const nh = Math.max(4, d.h0 - dy); d.w.h = nh; d.w.y = d.y0 + (d.h0 - nh); }
     }
     M.st.dirty = true;
     if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; this.render(); if (this.drag === d) this.guides(d); App.status(); });

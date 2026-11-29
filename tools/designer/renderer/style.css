@@ -72,7 +72,7 @@ h4 { margin: 8px 0 4px; font-size: 12px; color: var(--dim); }
 /* What reaches outside the screen stays visible and can be grabbed, but dimmed: the device cuts it
    off. A shadow around the screen's box covers everything outside it; the mouse goes through. */
 #canvas::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 40;
-  box-shadow: 0 0 0 100000px rgba(18, 19, 22, .72); outline: 1px dashed rgba(255, 255, 255, .35); }
+  box-shadow: 0 0 0 100000px rgba(18, 19, 22, .72); outline: 1px solid rgba(255, 255, 255, .55); }
 
 .tabs { display: flex; flex: none; border-bottom: 1px solid var(--line); }
 .tabs button { flex: 1; border: none; border-radius: 0; background: none; padding: 7px 2px; color: var(--dim); border-bottom: 2px solid transparent; }
@@ -80,6 +80,9 @@ h4 { margin: 8px 0 4px; font-size: 12px; color: var(--dim); }
 .tab-body { flex: 1; overflow: auto; padding: 8px; }
 
 .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* (after the rules they change) A narrow window (a laptop): the side panels give room to the canvas. The palette goes to one column of names. */
+@media (max-width: 1360px) { #left { width: 230px; } #right { width: 290px; } }
+@media (max-width: 1120px) { #left { width: 190px; } #right { width: 260px; } .palette { grid-template-columns: 1fr; } }
 .pal-title { margin: 12px 0 6px; font-size: 12px; color: var(--dim); font-weight: 600; }
 button.pal { display: flex; align-items: center; gap: 8px; padding: 0 8px; height: 34px; text-align: left; overflow: hidden; }
 button.pal > .pal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -296,6 +299,9 @@ td.missing input { background: rgba(255,152,0,.15); }
 .lv-alarm_banner .lv-grow { overflow: hidden; text-overflow: ellipsis; }
 .lv-chart { background: var(--lv-card); border: 1px solid var(--lv-border); border-radius: 6px; position: relative; overflow: hidden; }
 .lv-spinner { position: relative; }
+/* The keyboard shows on the device only while text is typed: here it is faint and lets the mouse
+   through to what is under it, unless it is selected (from the tree). */
+.lv-keyboard:not(.hd-selected) { opacity: .16; pointer-events: none; }
 .lv-keyboard { background: var(--lv-grey); display: flex; flex-direction: column; justify-content: space-evenly; padding: 4px; gap: 3px; border-radius: 0; }
 .lv-kbrow { display: flex; gap: 3px; flex: 1; }
 .lv-key { flex: 1; background: var(--lv-card); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--lv-text); }
@@ -352,7 +358,14 @@ button.arr { width: 34px; height: 28px; padding: 0; font-size: 16px; line-height
 .prob-list .item:hover { background: var(--bg3); }
 .prob-list .where { color: var(--dim); font-size: 12px; }
 .lv:hover:not(.hd-selected) { outline: 1px dashed rgba(255,179,0,.6); }
-.hd-rs { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; background: var(--sel); border: 1px solid #000; cursor: nwse-resize; z-index: 6; border-radius: 2px; }
+.hd-handles { position: absolute; pointer-events: none; z-index: 45; }
+.hd-handles > .hd-rs { pointer-events: auto; }
+.hd-rs { position: absolute; --s: calc(10px * var(--iz, 1)); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  background: var(--sel); border: calc(1px * var(--iz, 1)) solid #000; z-index: 6; border-radius: calc(2px * var(--iz, 1)); box-sizing: border-box; }
+.hd-rs-se { left: 100%; top: 100%; cursor: nwse-resize; } .hd-rs-nw { left: 0; top: 0; cursor: nwse-resize; }
+.hd-rs-ne { left: 100%; top: 0; cursor: nesw-resize; } .hd-rs-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.hd-rs-e { left: 100%; top: 50%; cursor: ew-resize; } .hd-rs-w { left: 0; top: 50%; cursor: ew-resize; }
+.hd-rs-s { left: 50%; top: 100%; cursor: ns-resize; } .hd-rs-n { left: 50%; top: 0; cursor: ns-resize; }
 
 /* scripts (Lua) */
 .script-main { display: flex; flex-direction: column; }

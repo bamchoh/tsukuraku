@@ -515,8 +515,31 @@ const App = {
       Panels.showView(pr.view);
     }
     this.doRefresh();
+    // the widget of the problem into view (it may be on another screen, or outside this one)
+    if (pr.screen !== undefined && pr.path) setTimeout(() => {
+      const el = document.querySelector('#canvas [data-path="' + U.pathStr(pr.path) + '"]');
+      if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, 0);
   },
-  addWidget(type) { Panels.showView('screen'); M.addWidget(type, M.st.sel); },
+  // A widget from the palette: on the screen itself it goes into the middle of what is in view (not
+  // into the top left corner, which may be scrolled away); the next ones a little lower right, so
+  // that they do not hide each other. Into a panel: as before.
+  addWidget(type) {
+    Panels.showView('screen');
+    const scr = M.screen();
+    if (!scr || scr.flex || M.containerPathFor(M.st.sel).length) { M.addWidget(type, M.st.sel); return; }
+    const z = M.st.zoom, { w: W, h: H } = M.display();
+    const c = document.getElementById('canvas').getBoundingClientRect(), v = document.getElementById('canvas-wrap').getBoundingClientRect();
+    const l = Math.max(c.left, v.left), r = Math.min(c.right, v.right), t = Math.max(c.top, v.top), b = Math.min(c.bottom, v.bottom);
+    let cx = W / 2, cy = H / 2;
+    if (r > l && b > t && z > 0) { cx = ((l + r) / 2 - c.left) / z; cy = ((t + b) / 2 - c.top) / z; }
+    const w0 = M.newWidget(type), ww = typeof w0.w === 'number' ? w0.w : 120, hh = typeof w0.h === 'number' ? w0.h : 40;
+    let x = Math.round(cx - ww / 2), y = Math.round(cy - hh / 2);
+    const taken = (px, py) => (scr.children || []).some(o => o && o.x === px && o.y === py);
+    for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; }
+    x = Math.max(0, Math.min(x, Math.max(0, W - ww))); y = Math.max(0, Math.min(y, Math.max(0, H - hh)));
+    M.addWidget(type, M.st.sel, { x, y });
+  },
 
   toolbar() {
     const st = M.st, sel = document.getElementById('sel-screen');
@@ -1284,6 +1307,10 @@ const App = {
     if (ctrl && e.key.toLowerCase() === 'y' && !inInput) { e.preventDefault(); M.redo(); return; }
     if (!document.getElementById('modal').hidden) { if (e.key === 'Escape') document.getElementById('modal').hidden = true; return; }
     if (inInput || Panels.view !== 'screen') return;   // widget shortcuts only act on the canvas
+    // Ctrl + / Ctrl - / Ctrl 0: the canvas, not the whole window (as Ctrl + wheel over the canvas)
+    if (ctrl && (e.key === '+' || e.key === '=' || e.key === ';')) { e.preventDefault(); this.zoom(M.st.zoom * 1.25); return; }
+    if (ctrl && (e.key === '-' || e.key === '_')) { e.preventDefault(); this.zoom(M.st.zoom / 1.25); return; }
+    if (ctrl && e.key === '0') { e.preventDefault(); this.zoomFit(); return; }
     const sel = M.st.sel, key = e.key.toLowerCase();
     if (ctrl && e.altKey && key === 'c') { e.preventDefault(); this.copyStyle(); return; }
     if (ctrl && e.altKey && key === 'v') { e.preventDefault(); if (this.styleClip) M.pasteStyle(this.styleClip); return; }
