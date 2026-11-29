@@ -907,6 +907,7 @@ const Canvas = {
       return;
     }
     const z = M.st.zoom;
+    d.alt = e.altKey;
     let dx = Math.round((e.clientX - d.sx) / z), dy = Math.round((e.clientY - d.sy) / z);
     if (!dx && !dy) return;
     d.guide = null;
@@ -932,7 +933,15 @@ const Canvas = {
       if (dir.includes('n')) { const nh = Math.max(4, d.h0 - dy); d.w.h = nh; d.w.y = d.y0 + (d.h0 - nh); }
     }
     M.st.dirty = true;
-    if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; this.render(); if (this.drag === d) this.guides(d); App.status(); });
+    if (!d.raf) d.raf = requestAnimationFrame(() => {
+      d.raf = 0; this.render(); if (this.drag === d) this.guides(d); App.status();
+      // the container it would go into, lit (after the drawing: the elements are new)
+      if (d.mode === 'move' && this.drag === d) {
+        d.drop = d.alt ? null : this.dropTarget(d);
+        d.dropEl = d.drop ? this.root.querySelector('[data-path="' + U.pathStr(d.drop.path) + '"]') : null;
+        if (d.dropEl) d.dropEl.classList.add('hd-drop');
+      }
+    });
   },
   onUp() {
     const d = this.drag; if (!d) return;
@@ -951,7 +960,33 @@ const Canvas = {
       if (hit.length) { M.st.sel = hit[0]; M.st.more = hit.slice(1); App.selectionChanged(); }
       return;
     }
+    if (d.dropEl) d.dropEl.classList.remove('hd-drop');
+    if (d.mode === 'move' && d.moved && d.drop) this.dropInto(d);
     if (d.moved) App.refresh();
     else if (d.together) App.select(d.path);          // a plain click on one of several: just that one
+  },
+  // Dragging one widget: the container its middle is over (the screen, or a panel), when that is not
+  // the one it is in now - it goes there on release (Alt: it does not).
+  dropTarget(d) {
+    if (d.together || d.items.length !== 1 || (d.w.align !== undefined && d.w.align !== 'top_left')) return null;
+    const el = this.root.querySelector('[data-path="' + U.pathStr(d.path) + '"]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    for (const e of document.elementsFromPoint(cx, cy)) {
+      if (!e.classList || !e.classList.contains('lv') || e.dataset.path === undefined) continue;
+      const p = U.pathArr(e.dataset.path);
+      if (p.length >= d.path.length && U.samePath(p.slice(0, d.path.length), d.path)) continue;   // itself, what is in it
+      const w = M.get(p);
+      if (p.length && (!M.isContainer(w) || M.flag(w, 'locked'))) continue;
+      if (U.samePath(p, d.path.slice(0, -1))) return null;                 // where it is already
+      return { path: p, el: e.querySelector(':scope > .lv-content') || e };
+    }
+    return null;
+  },
+  dropInto(d) {
+    const t = d.drop, el = this.root.querySelector('[data-path="' + U.pathStr(d.path) + '"]');
+    if (!el || !t.el.isConnected) return;
+    const z = M.st.zoom, r = el.getBoundingClientRect(), o = t.el.getBoundingClientRect();
+    M.moveWidgetInto(d.path, t.path, (r.left - o.left) / z, (r.top - o.top) / z);
   },
 };

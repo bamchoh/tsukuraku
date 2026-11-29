@@ -2042,3 +2042,23 @@ test('M problems: a widget placed partly outside the screen', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(out.map(p => p.path[0]))), [0, 1], 'only what is placed by numbers, not aligned, not in %');
   assert.match(out[0].text, /\(700, 10, 200 x 100 on 800 x 480\)/);
 });
+
+test('M moveWidgetInto: into a panel at its own coordinates, out again, not into itself, a flex panel drops x / y', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [ { type: 'panel', x: 300, y: 100, w: 300, h: 220, children: [ { type: 'panel', x: 10, y: 10, w: 100, h: 80 } ] },
+    { type: 'button', x: 60, y: 120, w: 120, h: 50, text: 'A' }, { type: 'panel', flex: 'row', w: 200, h: 60 } ];
+  const b = M.screen().children[1];
+  assert.equal(M.moveWidgetInto([1], [0], 5, 70), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(M.st.sel)), [0, 1]);
+  assert.equal(M.screen().children.length, 2);
+  assert.deepEqual([b.x, b.y], [5, 70]);
+  assert.equal(M.moveWidgetInto([0], [0, 0], 0, 0), false, 'a panel does not go into what is inside it');
+  assert.equal(M.moveWidgetInto([0, 1], [], 120, 385), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(M.st.sel)), [2]);
+  assert.deepEqual([b.x, b.y], [120, 385]);
+  assert.equal(M.moveWidgetInto([2], [1], 50, 50), true);
+  assert.ok(!('x' in b) && !('y' in b), 'in a flex panel the order places it');
+  assert.equal(M.moveWidgetInto([1, 0], [0], 0, 0), true);
+  assert.ok(!('x' in b) && !('y' in b), 'x 0 / y 0 are left out, as elsewhere');
+});

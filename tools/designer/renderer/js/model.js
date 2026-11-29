@@ -1529,6 +1529,33 @@ const M = {
     });
   },
 
+  // The path of a widget object on the current screen (null if it is not there).
+  pathOf(w) {
+    const find = (o, p) => {
+      if (o === w) return p;
+      for (let i = 0; o && Array.isArray(o.children) && i < o.children.length; i++) { const r = find(o.children[i], p.concat(i)); if (r) return r; }
+      return null;
+    };
+    return find(this.screen(), []);
+  },
+  // A widget dropped into another container (a panel, or the screen: target []) at x / y in that
+  // container's own coordinates, so that it stays where it is seen. Part of a drag: the drag has
+  // pushed the undo step already. In a flex container the order decides: x / y go.
+  moveWidgetInto(path, target, x, y) {
+    const w = this.get(path), parent = this.parent(path), into = this.get(target);
+    if (!w || !parent || !into || (target.length && !this.isContainer(into))) return false;
+    if (target.length >= path.length && U.samePath(target.slice(0, path.length), path)) return false;   // (not into itself)
+    parent.children.splice(path[path.length - 1], 1);
+    into.children = into.children || [];
+    into.children.push(w);
+    if (into.flex) { delete w.x; delete w.y; }
+    else { w.x = Math.round(x); w.y = Math.round(y); if (!w.x) delete w.x; if (!w.y) delete w.y; }
+    this.st.sel = this.pathOf(w) || [];
+    this.st.more = [];
+    this.st.dirty = true;
+    return true;
+  },
+
   // move the widget into the previous sibling (if it is a container) or out to the grandparent
   reparentWidget(path, dir) {
     if (!path || !path.length) return;
