@@ -1,0 +1,113 @@
+{
+  "_note": "Change \"host\" (and the route) to your PLC. Read docs/plc-testing.md first: connect to a PLC that is not running a machine.",
+  "title": "OMRON FINS check",
+  "display": {
+    "width": 800,
+    "height": 480
+  },
+  "theme": {
+    "dark": true
+  },
+  "start_screen": "main",
+  "tags": [
+    {
+      "name": "online",
+      "type": "bool"
+    },
+    {
+      "name": "a351",
+      "type": "int"
+    },
+    {
+      "name": "cio0",
+      "type": "int"
+    },
+    {
+      "name": "cio100",
+      "type": "int"
+    },
+    {
+      "name": "t_int",
+      "type": "int"
+    },
+    {
+      "name": "t_dint",
+      "type": "int"
+    },
+    {
+      "name": "t_real",
+      "type": "float"
+    },
+    {
+      "name": "t_bit",
+      "type": "bool"
+    },
+    {
+      "name": "t_str",
+      "type": "string",
+      "init": ""
+    }
+  ],
+  "drivers": [
+    {
+      "type": "fins",
+      "host": "192.168.250.1",
+      "port": 9600,
+      "poll_ms": 500,
+      "write_ranges": [
+        "D9000-D9019",
+        "W500-W501"
+      ],
+      "name": "plc",
+      "status_tag": "online",
+      "map": [
+        {
+          "tag": "a351",
+          "addr": "A351",
+          "dtype": "bcd16",
+          "access": "ro"
+        },
+        {
+          "tag": "cio0",
+          "addr": "CIO0",
+          "dtype": "uint16",
+          "access": "ro"
+        },
+        {
+          "tag": "cio100",
+          "addr": "CIO100",
+          "dtype": "uint16",
+          "access": "ro"
+        },
+        {
+          "tag": "t_int",
+          "addr": "D9000",
+          "dtype": "int16"
+        },
+        {
+          "tag": "t_dint",
+          "addr": "D9002",
+          "dtype": "int32"
+        },
+        {
+          "tag": "t_real",
+          "addr": "D9004",
+          "dtype": "float"
+        },
+        {
+          "tag": "t_bit",
+          "addr": "W500.00"
+        },
+        {
+          "tag": "t_str",
+          "addr": "D9010",
+          "dtype": "string",
+          "length": 20
+        }
+      ]
+    }
+  ],
+  "screens": [
+    "screens/main.json"
+  ]
+}

@@ -1,0 +1,223 @@
+{
+  "name": "main",
+  "children": [
+    {
+      "type": "label",
+      "x": 16,
+      "y": 12,
+      "text": "EtherNet/IP check",
+      "style": {
+        "font": 24
+      }
+    },
+    {
+      "type": "led",
+      "x": 600,
+      "y": 16,
+      "w": 22,
+      "h": 22,
+      "color": "#4caf50",
+      "bind": "online"
+    },
+    {
+      "type": "label",
+      "x": 630,
+      "y": 14,
+      "text": "connected",
+      "bind": {
+        "text": {
+          "tag": "online",
+          "map": {
+            "true": "connected",
+            "false": "not connected"
+          }
+        }
+      }
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 48,
+      "w": 768,
+      "long_mode": "wrap",
+      "text": "Make the tags HMI_Test_* in the controller (External Access Read/Write). CompactLogix 5380, Micro800, NJ / NX: \"path\": \"none\".",
+      "style": {
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 92,
+      "text": "Tag / address",
+      "style": {
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "label",
+      "x": 400,
+      "y": 92,
+      "text": "Value (rw: tap to write)",
+      "style": {
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 122,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "HMI_Test_Bool  (BOOL)"
+    },
+    {
+      "type": "switch",
+      "x": 400,
+      "y": 118,
+      "w": 56,
+      "h": 28,
+      "bind": "t_bool"
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 154,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "HMI_Test_Sint  (SINT)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 150,
+      "w": 200,
+      "h": 30,
+      "bind": "t_sint",
+      "input": true,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 186,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "HMI_Test_Int  (INT)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 182,
+      "w": 200,
+      "h": 30,
+      "bind": "t_int",
+      "input": true,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 218,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "HMI_Test_Dint  (DINT)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 214,
+      "w": 200,
+      "h": 30,
+      "bind": "t_dint",
+      "input": true,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 250,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "HMI_Test_Real  (REAL)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 246,
+      "w": 200,
+      "h": 30,
+      "bind": "t_real",
+      "input": true,
+      "decimals": 3
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 282,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "HMI_Test_Dint.3  (bit 3 of the DINT)"
+    },
+    {
+      "type": "switch",
+      "x": 400,
+      "y": 278,
+      "w": 56,
+      "h": 28,
+      "bind": "t_bit"
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 314,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "HMI_Test_Arr[2]  (DINT[10], element 2)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 310,
+      "w": 200,
+      "h": 30,
+      "bind": "t_arr",
+      "input": true,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 346,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "HMI_Test_String  (STRING)"
+    },
+    {
+      "type": "text_display",
+      "x": 400,
+      "y": 342,
+      "w": 300,
+      "h": 30,
+      "bind": "t_str",
+      "input": true
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 448,
+      "w": 768,
+      "long_mode": "dots",
+      "text": "Any other address: hold the top left corner, then System > Addresses.",
+      "style": {
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "keyboard",
+      "align": "bottom_mid",
+      "w": "100%",
+      "h": "45%"
+    }
+  ]
+}

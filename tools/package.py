@@ -7,7 +7,7 @@ two example projects, and the licences. Used by .github/workflows/release.yml; c
 
 windows: hml_designer.exe and hml_runtime.exe with designer/, skills/, fonts/, icons/
 linux:   hml_runtime with tools/rpi (the systemd units and scripts for a Raspberry Pi)
-both:    examples/ (projects/demo, projects/lcd35), README.md, README.ja.md, README.zh-CN.md, CHANGELOG.md, docs/, LICENSE, NOTICE and
+both:    examples/ (projects/demo, projects/lcd35, projects/plc_check), README.md, README.ja.md, README.zh-CN.md, CHANGELOG.md, docs/, LICENSE, NOTICE and
          licenses/ - the licence text of every third-party component that the build downloaded
          (taken from <build>/_deps/<name>-src), which has to go along with the binaries.
 """
@@ -85,7 +85,7 @@ def main():
         os.chmod(dst, 0o755)
         copy_tree(os.path.join(ROOT, 'tools', 'rpi'), os.path.join(out, 'tools', 'rpi'))
 
-    for p in ('demo', 'lcd35'):
+    for p in ('demo', 'lcd35', 'plc_check'):
         copy_tree(os.path.join(ROOT, 'projects', p), os.path.join(out, 'examples', p))
     for f in ('README.md', 'README.ja.md', 'README.zh-CN.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'SECURITY.md'):
         shutil.copyfile(os.path.join(ROOT, f), os.path.join(out, f))

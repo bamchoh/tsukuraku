@@ -1,0 +1,278 @@
+{
+  "name": "main",
+  "children": [
+    {
+      "type": "label",
+      "x": 16,
+      "y": 12,
+      "text": "Siemens S7 check",
+      "style": {
+        "font": 24
+      }
+    },
+    {
+      "type": "led",
+      "x": 600,
+      "y": 16,
+      "w": 22,
+      "h": 22,
+      "color": "#4caf50",
+      "bind": "online"
+    },
+    {
+      "type": "label",
+      "x": 630,
+      "y": 14,
+      "text": "connected",
+      "bind": {
+        "text": {
+          "tag": "online",
+          "map": {
+            "true": "connected",
+            "false": "not connected"
+          }
+        }
+      }
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 48,
+      "w": 768,
+      "long_mode": "wrap",
+      "text": "S7-1200 / 1500: permit PUT/GET; DB100 with \"Optimized block access\" off. S7-300: slot 2.",
+      "style": {
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 92,
+      "text": "Tag / address",
+      "style": {
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "label",
+      "x": 400,
+      "y": 92,
+      "text": "Value (rw: tap to write)",
+      "style": {
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 122,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "MB0  (marker byte)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 118,
+      "w": 200,
+      "h": 30,
+      "bind": "mb0",
+      "input": false,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 151,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "MW2  (marker word)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 147,
+      "w": 200,
+      "h": 30,
+      "bind": "mw2",
+      "input": false,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 180,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "MD4  (marker double word)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 176,
+      "w": 200,
+      "h": 30,
+      "bind": "md4",
+      "input": false,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 209,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "M0.0  (marker bit)"
+    },
+    {
+      "type": "led",
+      "x": 400,
+      "y": 205,
+      "w": 22,
+      "h": 22,
+      "bind": "m00",
+      "color": "#4caf50"
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 238,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "IB0  (inputs)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 234,
+      "w": 200,
+      "h": 30,
+      "bind": "ib0",
+      "input": false,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 267,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "QB0  (outputs)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 263,
+      "w": 200,
+      "h": 30,
+      "bind": "qb0",
+      "input": false,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 296,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "DB100.DBW0  (test INT)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 292,
+      "w": 200,
+      "h": 30,
+      "bind": "t_int",
+      "input": true,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 325,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "DB100.DBD2  (test DINT)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 321,
+      "w": 200,
+      "h": 30,
+      "bind": "t_dint",
+      "input": true,
+      "decimals": 0
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 354,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "DB100.DBD6  (test REAL)"
+    },
+    {
+      "type": "numeric_display",
+      "x": 400,
+      "y": 350,
+      "w": 200,
+      "h": 30,
+      "bind": "t_real",
+      "input": true,
+      "decimals": 3
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 383,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "DB100.DBX10.0  (test BOOL)"
+    },
+    {
+      "type": "switch",
+      "x": 400,
+      "y": 379,
+      "w": 56,
+      "h": 28,
+      "bind": "t_bit"
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 412,
+      "w": 370,
+      "long_mode": "dots",
+      "text": "DB100.DBB12  (test STRING[20])"
+    },
+    {
+      "type": "text_display",
+      "x": 400,
+      "y": 408,
+      "w": 300,
+      "h": 30,
+      "bind": "t_str",
+      "input": true
+    },
+    {
+      "type": "label",
+      "x": 16,
+      "y": 448,
+      "w": 768,
+      "long_mode": "dots",
+      "text": "Any other address: hold the top left corner, then System > Addresses.",
+      "style": {
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "keyboard",
+      "align": "bottom_mid",
+      "w": "100%",
+      "h": "45%"
+    }
+  ]
+}

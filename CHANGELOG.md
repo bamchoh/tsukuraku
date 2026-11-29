@@ -9,6 +9,11 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+**Added**
+
+- `docs/plc-testing.md` and `projects/plc_check/` (s7, enip, slmp, fins): how to try a driver with a real PLC safely - a test project per
+  driver that only reads, except in a test area the tester creates - and an issue form to report it. Made with `tools/gen_plc_check.py`.
+
 **Changed**
 
 - The packages leave out the demo videos of the READMEs (7.8 MB): 0.2.0 was twice the size of 0.1.1 because of them.

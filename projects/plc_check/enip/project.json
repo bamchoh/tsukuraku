@@ -1,0 +1,101 @@
+{
+  "_note": "Change \"host\" (and the route) to your PLC. Read docs/plc-testing.md first: connect to a PLC that is not running a machine.",
+  "title": "EtherNet/IP check",
+  "display": {
+    "width": 800,
+    "height": 480
+  },
+  "theme": {
+    "dark": true
+  },
+  "start_screen": "main",
+  "tags": [
+    {
+      "name": "online",
+      "type": "bool"
+    },
+    {
+      "name": "t_bool",
+      "type": "bool"
+    },
+    {
+      "name": "t_sint",
+      "type": "int"
+    },
+    {
+      "name": "t_int",
+      "type": "int"
+    },
+    {
+      "name": "t_dint",
+      "type": "int"
+    },
+    {
+      "name": "t_real",
+      "type": "float"
+    },
+    {
+      "name": "t_bit",
+      "type": "bool"
+    },
+    {
+      "name": "t_arr",
+      "type": "int"
+    },
+    {
+      "name": "t_str",
+      "type": "string",
+      "init": ""
+    }
+  ],
+  "drivers": [
+    {
+      "type": "enip",
+      "host": "192.168.0.1",
+      "path": "1,0",
+      "poll_ms": 500,
+      "write_ranges": [
+        "HMI_Test*"
+      ],
+      "name": "plc",
+      "status_tag": "online",
+      "map": [
+        {
+          "tag": "t_bool",
+          "addr": "HMI_Test_Bool"
+        },
+        {
+          "tag": "t_sint",
+          "addr": "HMI_Test_Sint"
+        },
+        {
+          "tag": "t_int",
+          "addr": "HMI_Test_Int"
+        },
+        {
+          "tag": "t_dint",
+          "addr": "HMI_Test_Dint"
+        },
+        {
+          "tag": "t_real",
+          "addr": "HMI_Test_Real"
+        },
+        {
+          "tag": "t_bit",
+          "addr": "HMI_Test_Dint.3"
+        },
+        {
+          "tag": "t_arr",
+          "addr": "HMI_Test_Arr[2]"
+        },
+        {
+          "tag": "t_str",
+          "addr": "HMI_Test_String"
+        }
+      ]
+    }
+  ],
+  "screens": [
+    "screens/main.json"
+  ]
+}
