@@ -131,7 +131,14 @@ const Panels = {
     const q = this.tagFilter.toLowerCase();
     const filter = U.el('input', { type: 'search', class: 'filter', placeholder: 'filter by name', value: this.tagFilter, dataset: { fk: 'tagfilter' },
       oninput: e => { this.tagFilter = e.target.value; this.renderTags(); document.querySelector('[data-fk="tagfilter"]').focus(); } });
-    const add = () => { this.tagFilter = ''; M.addTag(); };
+    // a new tag: its name is ready to be typed over (selected), the row in view
+    const add = () => {
+      this.tagFilter = ''; M.addTag();
+      // draw now, and drop the refresh that is still to come: it would draw the row again and lose the selection
+      clearTimeout(App.refreshTimer); App.refreshTimer = 0; App.doRefresh();
+      const n = M.st.project.tags.length, inp = document.querySelector('[data-fk="tag.' + (n - 1) + '.name"]') || [...document.querySelectorAll('#view-tags input[data-fk$=".name"]')].pop();
+      if (inp) { inp.scrollIntoView({ block: 'nearest' }); inp.focus(); inp.select(); }
+    };
     el.append(U.el('div', { class: 'page-head' }, U.el('h3', { style: { margin: 0 } }, 'Tags'), U.el('span', { class: 'dim' }, tags.length + ' tags'),
       U.el('span', { class: 'grow' }), filter, U.el('button', { onclick: () => App.tagsCsvDialog() }, 'Import / export …'), U.el('button', { class: 'primary', onclick: add }, '+ Add tag')));
     const tbl = U.el('table', { class: 'grid' });
