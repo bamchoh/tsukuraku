@@ -2062,3 +2062,55 @@ test('M moveWidgetInto: into a panel at its own coordinates, out again, not into
   assert.equal(M.moveWidgetInto([1, 0], [0], 0, 0), true);
   assert.ok(!('x' in b) && !('y' in b), 'x 0 / y 0 are left out, as elsewhere');
 });
+
+test('M rows as CSV: a driver map out and back, a spreadsheet paste (tabs, other column order), mistakes, unknown tags', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [ { name: 'temp', type: 'float' }, { name: 'run', type: 'bool' } ];
+  const cols = SCHEMA.drivers.s7.table.columns;
+  const d = { type: 's7', map: [ { tag: 'temp', addr: 'DB1.DBD0', dtype: 'float', scale: 0.1 }, { tag: 'run', addr: 'M0.0', access: 'ro' } ] };
+  const csv = M.exportRows(d.map, cols);
+  assert.equal(csv.split('\n')[0], 'tag,addr,dtype,length,scale,offset,access');
+  assert.equal(csv.split('\n')[1], 'temp,DB1.DBD0,float,,0.1,,');
+  const back = M.parseRows(csv, cols);
+  assert.deepEqual(JSON.parse(JSON.stringify(back.rows)), JSON.parse(JSON.stringify(d.map)), 'out and back: the same rows');
+  // pasted from a spreadsheet: tabs, the columns in another order, a quoted comma
+  const paste = 'addr\ttag\tdtype\nDB1.DBW4\ttemp\tint16\nDB2.DBW0\tlevel\tuint16\n';
+  const r = M.parseRows(paste, cols);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.errors)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.rows)), [ { addr: 'DB1.DBW4', tag: 'temp', dtype: 'int16' }, { addr: 'DB2.DBW0', tag: 'level', dtype: 'uint16' } ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.unknownTags)), ['level']);
+  assert.equal(M.parseRows('tag,addr\n"a,b",MW2\n', cols).rows[0].tag, 'a,b');
+  // mistakes: nothing is taken
+  const bad = M.parseRows('temp,DB1.DBD0,double,,x\n', cols);
+  assert.equal(bad.rows.length, 0);
+  assert.equal(bad.errors.length, 2);
+  assert.match(bad.errors[0], /line 1: dtype "double" is not one of/);
+  assert.match(bad.errors[1], /line 1: scale "x" is not a number/);
+  // import replaces the rows, one undo step
+  const drv = { type: 's7', map: [ { tag: 'run', addr: 'M0.0' } ] };
+  M.st.project.drivers = [drv];
+  const imp = M.importRows(drv, 'map', cols, paste);
+  assert.equal(imp.rows.length, 2);
+  assert.equal(drv.map.length, 2);
+  M.undo();
+  assert.equal(M.st.project.drivers[0].map[0].addr, 'M0.0');
+});
+
+test('M importRows: the tags a pasted map names are made too, of the type its dtype says', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [ { name: 'temp', type: 'float' } ];
+  const drv = { type: 's7', map: [] };
+  M.st.project.drivers = [drv];
+  const r = M.importRows(drv, 'map', SCHEMA.drivers.s7.table.columns,
+    'tag,addr,dtype\ntemp,DB1.DBD0,float\nlevel,DB1.DBD4,float\nrun,M0.0,bool\ncount,MW2,int16\nname,DB1.DBB20,string\n', true);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.made)), ['level', 'run', 'count', 'name']);
+  assert.deepEqual(JSON.parse(JSON.stringify(M.st.project.tags.map(t => [t.name, t.type]))),
+    [['temp', 'float'], ['level', 'float'], ['run', 'bool'], ['count', 'int'], ['name', 'string']]);
+  M.undo();
+  assert.equal(M.st.project.tags.length, 1, 'one undo takes the rows and the tags back');
+  const r2 = M.importRows(drv, 'map', SCHEMA.drivers.s7.table.columns, 'tag,addr\nlevel,MW4\n', false);
+  assert.deepEqual(JSON.parse(JSON.stringify(r2.made)), []);
+  assert.equal(M.st.project.tags.length, 1);
+});

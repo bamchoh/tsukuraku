@@ -862,6 +862,9 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Zoom**: Ctrl + mouse wheel over the canvas zooms the canvas around the pointer (elsewhere it zooms the whole window, as before);
   "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view. Ctrl + / Ctrl - / Ctrl 0 (fit) do the same
   from the keyboard while a screen is edited.
+- **Tables to and from a spreadsheet**: every table of the designer that has rows (a driver's map, alarms, simulated values ...) has
+  "Import / export …": copy the rows into Excel, or paste rows from it (tabs or commas; a first line may name the columns in another order).
+  The pasted rows replace the table; tags the rows name that the project does not have can be made at once (their type from `dtype`).
 - **Into a panel and out**: drop a widget with its middle over a panel and it goes into the panel; drag it out and it goes back to the
   screen - it stays where it is seen, and one undo takes it all back. The panel it would go into is lit while dragging; Alt + drag only moves.
 - **Texts on the canvas**: a double-click on a label, button or check box opens its text right there. Enter keeps it (Shift+Enter: a new

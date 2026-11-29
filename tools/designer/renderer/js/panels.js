@@ -354,7 +354,10 @@ const Panels = {
       for (const c of tdef.columns) if (c.opt) continue; else if (c.t === 'tag') it[c.k] = M.tagNames()[0] || ''; else if (c.t === 'select' && c.o && c.o[0]) it[c.k] = c.o[0];
       items.push(it);
     }) }, '+ row');
-    return U.el('div', null, U.el('h4', null, tdef.label), tbl, U.el('div', { class: 'row' }, add));
+    // the whole table to and from a spreadsheet (a register map of a few hundred rows is kept in one)
+    const io = U.el('button', { class: 'mini', title: 'The rows as lines of text: copy them into a spreadsheet, or paste lines from one',
+      onclick: () => App.rowsCsvDialog(obj, tdef) }, 'Import / export …');
+    return U.el('div', null, U.el('h4', null, tdef.label), tbl, U.el('div', { class: 'row' }, add, io));
   },
 
   // ---- texts: "@id" in widget texts, alarm messages, labels -> the text in the current language
