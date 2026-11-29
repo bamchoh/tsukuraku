@@ -120,7 +120,7 @@ const Panels = {
     const tpl = U.el('select', { id: 'new-screen-template', title: 'The new screen is built on this one (its header, its navigation)' }, U.el('option', { value: '' }, I18N.t('(no template)')));
     for (const s of M.st.screens) if (!s.data.popup) tpl.append(U.el('option', { value: s.data.name, selected: s.data.name === Panels.newScreenTemplate }, s.data.name));
     tpl.onchange = () => { Panels.newScreenTemplate = tpl.value; };
-    el.append(U.el('div', { class: 'row' }, U.el('button', { id: 'add-screen', onclick: async () => { const n = await App.prompt('New screen name', 'screen' + (M.st.screens.length + 1)); if (n && !M.addScreen(n, tpl.value)) App.toast('name already used or invalid'); } }, '+ Add screen'), tpl));
+    el.append(U.el('div', { class: 'row' }, U.el('button', { id: 'add-screen', onclick: () => { Panels.newScreenTemplate = tpl.value; App.newScreen(); } }, '+ Add screen'), tpl));
     el.append(U.el('div', { class: 'hint' }, I18N.t('The radio button marks the start screen. Files are screens/<name>.json; renaming keeps the file name.')));
   },
 
@@ -193,7 +193,13 @@ const Panels = {
     side.append(list);
     const addSel = U.el('select', { style: { flex: '1' } });
     for (const [k, v] of Object.entries(SCHEMA.drivers)) addSel.append(U.el('option', { value: k }, I18N.t(v.label) + ' (' + k + ')'));
-    side.append(U.el('div', { class: 'row' }, addSel, U.el('button', { onclick: () => { M.addDriver(addSel.value); this.driverSel = drivers.length - 1; } }, '+ Add')));
+    side.append(U.el('div', { class: 'row' }, addSel, U.el('button', { onclick: () => {
+      M.addDriver(addSel.value); this.driverSel = drivers.length - 1;
+      // its first field (the address of the device) ready to be typed over, as a new tag's name
+      clearTimeout(App.refreshTimer); App.refreshTimer = 0; App.doRefresh();
+      const f = document.querySelector('#view-drivers .drv-main input[type="text"], #view-drivers .drv-main input:not([type])');
+      if (f) { f.focus(); f.select(); }
+    } }, '+ Add')));
     // "simulation": values for a demo, kept apart from the devices (not a driver of the list)
     const p = M.st.project;
     side.append(U.el('h3', null, 'Simulation'), U.el('div', { class: 'list' }, U.el('div', { class: 'item' + (this.driverSel === 'simulation' ? ' sel' : ''), onclick: () => { this.driverSel = 'simulation'; this.renderDrivers(); } },

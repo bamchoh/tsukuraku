@@ -11,7 +11,9 @@ Each release lists, where there is something to say:
 
 **Added**
 
-- Designer: after "+ Add a tag" the new tag's name is selected, ready to be typed over.
+- Designer: after "+ Add a tag" the new tag's name is selected, ready to be typed over; after "+ Add" a driver, its first field
+  (the address of the device). The "+" of the screen tabs makes a new screen (it only opened one there was); the screens without a tab
+  are in the list beside it.
 - Designer: a double-click on a label, button or check box edits its text on the canvas (Enter keeps, Esc leaves, one undo step).
 - Designer: the borders of the side panels can be dragged (kept on this PC, double-click = default); a fitted screen fits again when
   the room changes; in a narrow window the toolbar stays one row and the centre tabs fit.
