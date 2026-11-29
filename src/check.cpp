@@ -1,4 +1,5 @@
 #include "system_i18n.hpp"
+#include "system_settings.hpp"
 #include "check.hpp"
 #include "data_transfer.hpp"
 #include "mail.hpp"
@@ -41,6 +42,7 @@ struct Checker {
     std::vector<CheckProblem> out;
     fs::path dir;
     std::set<std::string> tags, screens, popups, scripts, texts, languages, books;
+    std::set<std::string> driver_pages;              // "__system_driver_<key>" of the drivers of the project
     std::map<std::string, std::string> tag_types;                 // name -> "bool" / "int" / "float" / "string"
     std::map<std::string, std::set<std::string>> groups;      // data log group -> its tags (empty = all)
     bool has_texts = false, has_alarms = false, has_users = false;
@@ -157,7 +159,7 @@ struct Checker {
             if(name == "goto" || name == "popup" || (name == "close" && a.contains("screen"))) {
                 const std::string s = jstr(a, "screen", "");
                 if(s.empty()) { if(name != "close") add(where, what + ": no screen"); }
-                else if(!screens.count(s)) add(where, what + ": unknown screen \"" + s + "\"");
+                else if(!screens.count(s) && !(name == "goto" && system_screen(s))) add(where, what + ": unknown screen \"" + s + "\"");
                 else if(name == "popup" && !popups.count(s)) add(where, what + ": screen \"" + s + "\" is not a popup (\"popup\": true)");
             }
             if(name == "popup") if(const json* set = jget(a, "set"); set && set->is_object())
@@ -216,6 +218,13 @@ struct Checker {
                 else add(where, "animate.when is neither a tag name nor a condition");
             }
         }
+    }
+
+    bool system_screen(const std::string& s) const
+    {
+        if(s == "__system") return true;
+        if(s.rfind("__system_driver_", 0) == 0) return driver_pages.count(s) > 0;
+        return s.rfind("__system_", 0) == 0 && s.size() > 9;          // (which pages exist depends on the device)
     }
 
     void check_widget(const json& w, const std::string& path, bool screen)
@@ -676,6 +685,13 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
         else if(!c.screens.insert(n).second) c.add("", "screen name \"" + n + "\" is used twice");
         else if(screen_names) screen_names->push_back(n);
         if(jbool(s.def, "popup", false)) c.popups.insert(n);
+    }
+    // the screens of the system settings can be gone to as well: "__system" (the menu), "__system_<page>"
+    // (the pages the runtime has; a driver's page only for a driver of this project)
+    for(const std::string& k : driver_keys(jget(root, "drivers"))) {
+        std::string id = "__system_driver_";
+        for(char ch : k) id += std::isalnum(static_cast<unsigned char>(ch)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(ch))) : '_';
+        c.driver_pages.insert(id);
     }
     c.file = pj;
     const std::string start = jstr(root, "start_screen", "");

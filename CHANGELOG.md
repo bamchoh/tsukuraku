@@ -9,7 +9,10 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
-Nothing yet.
+**Fixed**
+
+- `--check` called a `goto` to a page of the system settings (`"__system"`, `"__system_driver_plc"`) an unknown screen; the test
+  projects of 0.2.1 showed it. A driver's page is checked against the drivers of the project.
 
 ## 0.2.1 - 2026-11-29
 

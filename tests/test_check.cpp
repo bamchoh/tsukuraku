@@ -175,7 +175,8 @@ TEST_CASE("check: broken files and a broken project")
 TEST_CASE("check: the shipped projects and the skill's example have no problems")
 {
     const fs::path root = hmltest::source_dir();
-    for(const char* rel : { "projects/demo", "projects/lcd35", "tools/skill/hml-screens/examples" }) {
+    for(const char* rel : { "projects/demo", "projects/lcd35", "projects/bottling", "tools/skill/hml-screens/examples",
+                            "projects/plc_check/s7", "projects/plc_check/enip", "projects/plc_check/slmp", "projects/plc_check/fins" }) {
         CAPTURE(rel);
         const auto problems = check_project((root / rel / "project.json").generic_string());
         for(const CheckProblem& p : problems) MESSAGE(p.line());
@@ -489,4 +490,23 @@ TEST_CASE("check: locale is { date: ymd | dmy | mdy, decimal: . | , }")
     CHECK(has(p.check(), "decimal"));
     project(R"json(, "locale": { "time": "12h" })json");
     CHECK(has(p.check(), "unknown key \"time\""));
+}
+
+TEST_CASE("check: a goto to the system settings pages is not an unknown screen")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "main", "tags": [ { "name": "on", "type": "bool" } ],
+        "drivers": [ { "type": "sim", "name": "plc" } ], "screens": [ "screens/main.json" ] })json");
+    p.write("screens/main.json", R"json({ "name": "main", "children": [
+        { "type": "button", "on_click": { "action": "goto", "screen": "__system" } },
+        { "type": "button", "on_click": { "action": "goto", "screen": "__system_driver_plc" } },
+        { "type": "button", "on_click": { "action": "goto", "screen": "__system_network" } },
+        { "type": "button", "on_click": { "action": "goto", "screen": "__system_driver_nope" } },
+        { "type": "button", "on_click": { "action": "popup", "screen": "__system_driver_plc" } } ] })json");
+    const auto lines = p.check();
+    CHECK_FALSE(has(lines, "unknown screen \"__system\""));
+    CHECK_FALSE(has(lines, "(goto): unknown screen \"__system_driver_plc\""));
+    CHECK_FALSE(has(lines, "unknown screen \"__system_network\""));
+    CHECK(has(lines, "(goto): unknown screen \"__system_driver_nope\""));         // no such driver
+    CHECK(has(lines, "(popup): unknown screen \"__system_driver_plc\""));         // a page is not a popup
 }
