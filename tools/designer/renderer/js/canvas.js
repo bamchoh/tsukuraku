@@ -151,6 +151,39 @@ const Canvas = {
     return { l: c(l), t: c(t), r: c(r), b: c(b) };
   },
 
+  // A double-click on a label, button or check box: its text is typed right there. Enter keeps it
+  // (Shift+Enter: a new line), Esc leaves it as it was, a click elsewhere keeps it. One undo step.
+  editText(path) {
+    const w = M.get(path), el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
+    if (!w || !el || !['label', 'button', 'checkbox'].includes(w.type) || M.flag(w, 'locked')) return;
+    if (w.text !== undefined && typeof w.text !== 'string') return;
+    const r = el.getBoundingClientRect(), z = M.st.zoom;
+    const fs = parseFloat(getComputedStyle(el).fontSize) || 16;
+    const ta = U.el('textarea', { class: 'hd-inline-edit', spellcheck: false });
+    ta.value = w.text === undefined ? '' : w.text;
+    Object.assign(ta.style, { left: r.left + 'px', top: r.top + 'px', width: Math.max(80, r.width) + 'px', height: Math.max(24, r.height) + 'px',
+                              fontSize: Math.max(11, fs * z) + 'px' });
+    document.body.append(ta);
+    ta.focus(); ta.select();
+    let done = false;
+    const finish = keep => {
+      if (done) return;
+      done = true;
+      document.removeEventListener('mousedown', outside, true);
+      ta.remove();
+      if (keep && ta.value !== (w.text === undefined ? '' : w.text)) M.mutate(() => { M.get(path).text = ta.value; });
+    };
+    ta.addEventListener('keydown', e => {
+      e.stopPropagation();                                   // (Delete, arrows, Ctrl+Z are the text's here)
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
+    });
+    ta.addEventListener('blur', () => finish(true));
+    // (the canvas stops the default of a press - for its band selection - so the editor may keep the focus)
+    const outside = ev => { if (ev.target !== ta) finish(true); };
+    document.addEventListener('mousedown', outside, true);
+  },
+
   // ---- style helpers -----------------------------------------------------
   style(w) { return (w && w.style && typeof w.style === 'object') ? w.style : {}; },
   pad(st, def) {
@@ -799,6 +832,12 @@ const Canvas = {
     }
     const path = this.widgetAt(e.target);
     if (!path) return;
+    // the second press of a double-click on a text: type it here. (No dblclick event comes: the first press
+    // selects and draws the screen again, so the browser sees two different elements.)
+    if (e.detail >= 2 && path.length && !(e.ctrlKey || e.shiftKey || e.metaKey)) {
+      const w = M.get(path);
+      if (w && ['label', 'button', 'checkbox'].includes(w.type)) { e.preventDefault(); e.stopPropagation(); this.editText(path); return; }
+    }
     e.stopPropagation();
     // Ctrl / Shift + click: several widgets (of one parent) at once
     if ((e.ctrlKey || e.shiftKey || e.metaKey) && path.length) { M.toggleSelect(path); App.selectionChanged(); e.preventDefault(); return; }

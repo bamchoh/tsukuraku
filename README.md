@@ -862,6 +862,8 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Zoom**: Ctrl + mouse wheel over the canvas zooms the canvas around the pointer (elsewhere it zooms the whole window, as before);
   "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view. Ctrl + / Ctrl - / Ctrl 0 (fit) do the same
   from the keyboard while a screen is edited.
+- **Texts on the canvas**: a double-click on a label, button or check box opens its text right there. Enter keeps it (Shift+Enter: a new
+  line), Esc leaves it, a click elsewhere keeps it; one undo step.
 - **The side panels** are as wide as you drag their borders (kept on this PC; a double-click on a border gives the default back). While the
   zoom is the one of "Fit", the screen fits again when a panel or the window changes size. In a narrow window the panels get narrower and
   the toolbar stays one row ("Save As" moves into the … menu).
