@@ -478,6 +478,17 @@ const App = {
     } }] });
   },
 
+  // The colours written on the screens, for the other theme (dark <-> light).
+  themeDialog() {
+    if (!M.st.project) return;
+    const dark = !(M.st.project.theme && M.st.project.theme.dark === false);
+    const body = U.el('div', null, U.el('div', { class: 'hint' }, 'Every colour written on the screens is turned over in lightness and keeps its hue: dark panels become light, white text dark. Colours that stand out (a green lamp, a red button) stay. The theme switches too. Look at the screens afterwards; Undo takes it back.'));
+    this.modal({ title: dark ? 'Convert the project to a light theme' : 'Convert the project to a dark theme', body, buttons: [{ label: 'Cancel' }, { label: 'Convert', primary: true, onclick: () => {
+      const n = M.convertTheme(!dark);
+      this.toast(I18N.f('{0} colour(s) changed', n || 0), 3000);
+    } }] });
+  },
+
   // ---- problems: what will not work on the device --------------------------
   problems: [],
   problemsDialog() {

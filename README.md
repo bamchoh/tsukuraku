@@ -679,6 +679,10 @@ build\bin\hml_designer.exe line1.hmlproj                  # start with a project
   "Copy → replace `line1_` with `line2_` in this screen (making the tags too)" gives you the screen for line 2.
 - **Converting to another size**: "Convert to another size…" in Project tab > Display. It scales the positions, sizes and paddings of all screens up or down to the new display
   size, and takes the nearest size for fonts (`%` and `content` values stay as they are). After the conversion, look at the screens to see whether the text fits.
+- **Converting to the other theme**: "Convert to a light theme…" (or "dark") in Project tab > Theme. Every colour written on the screens is
+  turned over in lightness and keeps its hue (a dark navy panel becomes a light blue-grey, white text dark); colours that stand out - a green
+  lamp, a red button, the blue of a selection - stay. A button whose background becomes light gets dark text, per state where a `bind` sets
+  the background. `theme.dark` switches too. Undo takes it back. Look at the screens afterwards.
 - In a project of 100 screens and 5000 widgets, the list for a replacement takes about 0.01 s, the replacement 0.1 s, and the size conversion 0.02 s.
 
 ### The library of parts

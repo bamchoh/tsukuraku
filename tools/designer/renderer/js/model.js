@@ -512,6 +512,75 @@ const M = {
     return true;
   },
 
+  // ---- another theme: the colours written on the screens, for a light or a dark theme ------------
+  // A colour is turned over in lightness and keeps its hue: a dark panel becomes a light one, white
+  // text dark text. Colours that stand out (saturated, of middle lightness: a green lamp, a red
+  // button, the blue of a selection) stay as they are - they read on both. Only "#rgb" / "#rrggbb"
+  // strings under a key that names a colour are touched (bg_color, text_color, color, colors, the
+  // maps of a bind to a colour, the zones of a meter ...); palette names stay.
+  invertColor(hex) {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex).trim());
+    if (!m) return hex;
+    let h = m[1];
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    const r = parseInt(h.slice(0, 2), 16) / 255, g = parseInt(h.slice(2, 4), 16) / 255, b = parseInt(h.slice(4, 6), 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    if (s > 0.35 && l > 0.3 && l < 0.7) return hex;                      // an accent: reads on both
+    let hue = 0;
+    if (d) hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    const l2 = 1 - l, c = (1 - Math.abs(2 * l2 - 1)) * s, x = c * (1 - Math.abs((hue % 2 + 2) % 2 - 1)), o = l2 - c / 2;
+    const [r1, g1, b1] = hue < 1 ? [c, x, 0] : hue < 2 ? [x, c, 0] : hue < 3 ? [0, c, x] : hue < 4 ? [0, x, c] : hue < 5 ? [x, 0, c] : [c, 0, x];
+    const to = v => Math.round(Math.min(1, Math.max(0, v + o)) * 255).toString(16).padStart(2, '0');
+    return '#' + to(r1) + to(g1) + to(b1);
+  },
+  // -> the number of colours changed; false when there is nothing to do (already that theme)
+  convertTheme(dark) {
+    const st = this.st;
+    if (!st.project) return false;
+    const now = !(st.project.theme && st.project.theme.dark === false);
+    if (now === !!dark) return false;
+    let changed = 0;
+    const visit = (o, inColor) => {
+      if (Array.isArray(o)) { o.forEach((v, i) => { if (typeof v === 'string') { const n = inColor ? this.invertColor(v) : v; if (n !== v) { o[i] = n; changed++; } } else visit(v, inColor); }); return; }
+      if (!o || typeof o !== 'object') return;
+      for (const k of Object.keys(o)) {
+        const c = inColor || /colou?r|^zones$/i.test(k);
+        const v = o[k];
+        if (typeof v === 'string') { if (c) { const n = this.invertColor(v); if (n !== v) { o[k] = n; changed++; } } }
+        else visit(v, c);
+      }
+    };
+    // A button's text is white unless written: on a background that became light it must turn dark,
+    // where the background is written - also per state, where a bind gives the background.
+    const light = c => { const m = /^#([0-9a-f]{6})$/i.exec(this.invertColor(this.invertColor(c)) || '');
+      if (!m) return false;
+      const v = parseInt(m[1], 16), r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+      return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6; };
+    const textOn = c => light(c) ? '#1f2933' : '#ffffff';
+    const buttons = o => {
+      if (Array.isArray(o)) { o.forEach(buttons); return; }
+      if (!o || typeof o !== 'object') return;
+      if (o.type === 'button' && !dark) {
+        const st0 = o.style || {};
+        if (typeof st0.bg_color === 'string' && !st0.text_color && light(st0.bg_color)) { o.style = Object.assign({}, st0, { text_color: textOn(st0.bg_color) }); changed++; }
+        const bb = o.bind && typeof o.bind === 'object' ? o.bind.bg_color : null;
+        if (bb && typeof bb === 'object' && bb.map && typeof bb.map === 'object' && !o.bind.text_color && !(o.style && o.style.text_color)) {
+          const map = {};
+          let any = false;
+          for (const k of Object.keys(bb.map)) { map[k] = typeof bb.map[k] === 'string' ? textOn(bb.map[k]) : '#ffffff'; any = any || map[k] !== '#ffffff'; }
+          if (any) { o.bind = Object.assign({}, o.bind, { text_color: Object.assign({}, bb, { map }) }); changed++; }
+        }
+      }
+      if (Array.isArray(o.children)) o.children.forEach(buttons);
+    };
+    this.mutate(() => {
+      for (const s of st.screens) { visit(s.data, false); buttons(s.data); }
+      st.project.theme = Object.assign({}, st.project.theme, { dark: !!dark });
+    });
+    return changed;
+  },
+
   // ---- the library: groups of widgets kept for use in any project ---------------
   // A part is { name, widgets: [...] }: plain data, kept in the settings of the designer (not in
   // the project: the runtime and older designers never see it). What comes from outside - a file

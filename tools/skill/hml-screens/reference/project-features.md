@@ -382,7 +382,9 @@ in `font.file` (without it, it stays English).
 
 - **Do not change. Read and match.** The screen size, light or dark, and the main colours are the premise of all screens of that project. Change them only when asked.
 - **When asked "make it a light theme"**: changing `theme.dark` alone is not enough. Most screens write the background and text colours as fixed values,
-  so **replace the colours of all screens and templates** (it was asked for, so you may change the templates). Do not change the layout.
+  so the colours themselves have to change. The person can do it in one step in the designer (Project tab > Theme > "Convert to a light theme…":
+  every written colour turned over in lightness, accents kept); tell them so if they have the designer open. Doing it yourself:
+  **replace the colours of all screens and templates** (it was asked for, so you may change the templates). Do not change the layout.
   - Guide: screen background `#eef1f5`, top and bottom bands `#dfe5ec`, card `#ffffff`, text `#1c2733`, subdued text `#546e7a`.
     Make the state colours dark enough to read on a white background (green `#2e7d32`, orange `#e65100`, red `#c62828`).
   - **White text on coloured buttons and badges stays white** (darken only the white text on the background). After replacing, render all screens and look at them.

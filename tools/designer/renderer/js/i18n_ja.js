@@ -636,6 +636,12 @@ Object.assign(I18N.TEXT_JA, {
   'Built-in (English letters only)': '組み込み（英字のみ）', 'European languages (Noto Sans, 0.2 MB)': '欧州の言語（Noto Sans、0.2 MB）',
   'Japanese (Noto Sans JP, 1.2 MB)': '日本語（Noto Sans JP、1.2 MB）',
   'Add the font for European languages (Noto Sans)': '欧州の言語のフォントを入れる（Noto Sans）',
+  'Convert to a light theme…': '明るいテーマに変換…', 'Convert to a dark theme…': '暗いテーマに変換…',
+  'Turn the colours written on the screens over for the other theme': '画面に書いた色を、もう一方のテーマ向けに反転する',
+  'Convert the project to a light theme': 'プロジェクトを明るいテーマに変換', 'Convert the project to a dark theme': 'プロジェクトを暗いテーマに変換',
+  'Every colour written on the screens is turned over in lightness and keeps its hue: dark panels become light, white text dark. Colours that stand out (a green lamp, a red button) stay. The theme switches too. Look at the screens afterwards; Undo takes it back.':
+    '画面に書いた色を、色合いは保ったまま明暗だけ反転します。暗いパネルは明るく、白い文字は暗くなります。目立たせる色（緑のランプ、赤いボタンなど）はそのままです。テーマも切り替わります。変換後に画面を見て確かめてください。元に戻すで取り消せます。',
+  '{0} colour(s) changed': '{0} か所の色を変えました',
   'Simplified Chinese (Noto Sans SC, 1.7 MB)': '簡体字中国語（Noto Sans SC、1.7 MB）', 'Add the Simplified Chinese font (Noto Sans SC)': '簡体字中国語のフォントを入れる（Noto Sans SC）',
   'put Noto Sans JP into the project (about 1.2 MB). Without a font Japanese text is shown as empty boxes': 'Noto Sans JP をプロジェクトに入れます（約 1.2 MB）。フォントがないと日本語は □ で表示されます',
   'Add the Japanese font (Noto Sans JP)': '日本語フォントを入れる（Noto Sans JP）',

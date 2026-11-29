@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: "Convert to a light theme…" / "to a dark theme…" (Project tab > Theme) - every colour written on the screens turned over in
+  lightness with its hue kept, accents kept, dark text added to buttons whose background became light (#187).
 - The names of the user levels can be `"@ID"` of `texts` and follow the language shown (`sys.user.level_name`, the login and Users screens).
 - `recipes.messages`: the texts of `sys.recipe.status` in the project's language, or as `"@ID"` of `texts`. `--check` names an unknown key and
   an `"@ID"` that is not in `texts`, here and in the level names.
