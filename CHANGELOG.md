@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: a widget dropped onto a panel goes into it, dragged out of it goes back to the screen, where it is seen (the panel is
+  lit while dragging; Alt: only move). Before, it only lay on top of the panel and stayed behind when the panel moved.
 - Designer: a number field with something that is not a number (the browser calls it empty) cleared the value - a widget's X
   jumped to 0; it is left as it was, with a note. A negative width or height is not taken either.
 - Designer: after "+ Add a tag" the new tag's name is selected, ready to be typed over; after "+ Add" a driver, its first field
