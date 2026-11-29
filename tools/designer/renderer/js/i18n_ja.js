@@ -636,6 +636,8 @@ Object.assign(I18N.TEXT_JA, {
   'Built-in (English letters only)': '組み込み（英字のみ）', 'European languages (Noto Sans, 0.2 MB)': '欧州の言語（Noto Sans、0.2 MB）',
   'Japanese (Noto Sans JP, 1.2 MB)': '日本語（Noto Sans JP、1.2 MB）',
   'Add the font for European languages (Noto Sans)': '欧州の言語のフォントを入れる（Noto Sans）',
+  'Double-click a label / button': 'ラベル / ボタンをダブルクリック', 'Edit its text on the canvas (Enter: keep, Esc: leave)': 'キャンバス上で文字を編集（Enter で確定、Esc で取り消し）',
+  'Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0': 'Ctrl + ホイール、Ctrl+ / Ctrl- / Ctrl+0', 'Zoom the canvas around the pointer / in / out / fit': 'マウスの位置を中心に拡大縮小 / 拡大 / 縮小 / 全体表示',
   'Drag to change the width (double-click: back to the default)': 'ドラッグで幅を変える（ダブルクリックで元の幅）',
   'Convert to a light theme…': '明るいテーマに変換…', 'Convert to a dark theme…': '暗いテーマに変換…',
   'Turn the colours written on the screens over for the other theme': '画面に書いた色を、もう一方のテーマ向けに反転する',
