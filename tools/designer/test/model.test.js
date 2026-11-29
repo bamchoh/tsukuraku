@@ -2028,3 +2028,17 @@ test('M convertTheme: a button on a background that became light gets dark text,
   assert.ok(!c.style.text_color, 'white text on a blue that stays: nothing to add');
   assert.deepEqual(JSON.parse(JSON.stringify(d.bind.text_color)), { tag: 'sys.screen', map: { main: '#ffffff', default: '#1f2933' } });
 });
+
+test('M problems: a widget placed partly outside the screen', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [
+    { type: 'panel', x: 700, y: 10, w: 200, h: 100 },
+    { type: 'panel', x: -10, y: 10, w: 100, h: 100 },
+    { type: 'panel', x: 10, y: 10, w: 100, h: 100 },
+    { type: 'panel', align: 'center', x: 700, y: 0, w: 200, h: 100 },
+    { type: 'panel', x: 700, y: 10, w: '50%', h: 100 } ];
+  const out = M.problems().filter(p => /outside the screen/.test(p.text));
+  assert.deepEqual(JSON.parse(JSON.stringify(out.map(p => p.path[0]))), [0, 1], 'only what is placed by numbers, not aligned, not in %');
+  assert.match(out[0].text, /\(700, 10, 200 x 100 on 800 x 480\)/);
+});

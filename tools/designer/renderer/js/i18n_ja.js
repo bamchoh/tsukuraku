@@ -662,6 +662,7 @@ Object.assign(I18N.TEXT_JA, {
 });
 I18N.PATTERNS_JA.push([/^Letters that the built-in font does not have are used \((.*)\): they are shown as empty boxes\. Project tab > Font > "Add the font for European languages"$/,
   '組み込みのフォントに無い文字が使われています（$1）。空の四角で表示されます。プロジェクト タブ > フォント >「欧州の言語のフォントを入れる」']);
+I18N.PATTERNS_JA.push([/^reaches outside the screen \((.*)\): the device cuts it off and the screen scrolls$/, '画面の外にはみ出しています（$1）: 装置では切れて見えず、画面がスクロールします']);
 I18N.PATTERNS_JA.push([/^Japanese or Chinese text is used \((.*)\), but the project has no font for it: it is shown as empty boxes\. Project tab > Font$/,
   '日本語の文字が使われていますが、プロジェクトにフォントがありません（□ で表示されます）。プロジェクト タブ > フォント']);
 // ---- animation

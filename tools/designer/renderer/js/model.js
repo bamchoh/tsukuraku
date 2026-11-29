@@ -1050,6 +1050,21 @@ const M = {
       };
       walk(s.data, []);
     });
+    // a widget placed partly outside the screen: the device cuts it off, and the screen becomes
+    // scrollable. Only what is placed by x / y (not aligned, not in a flex row) on a screen.
+    {
+      const { w: W, h: H } = this.display();
+      this.st.screens.forEach((s, si) => {
+        if (!s.data || s.data.popup || s.data.flex) return;
+        (s.data.children || []).forEach((w, i) => {
+          if (!w || (w.align !== undefined && w.align !== 'top_left')) return;
+          const x = w.x === undefined ? 0 : w.x, y = w.y === undefined ? 0 : w.y;
+          if (![x, y, w.w, w.h].every(v => typeof v === 'number' && isFinite(v))) return;
+          if (x < 0 || y < 0 || x + w.w > W || y + w.h > H)
+            out.push({ text: 'reaches outside the screen (' + x + ', ' + y + ', ' + w.w + ' x ' + w.h + ' on ' + W + ' x ' + H + '): the device cuts it off and the screen scrolls', screen: si, path: [i] });
+        });
+      });
+    }
     // recipe tables need a book that exists
     this.st.screens.forEach((s, si) => {
       const walk = (w, path) => {
