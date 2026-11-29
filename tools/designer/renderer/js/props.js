@@ -136,6 +136,15 @@ const Props = {
 
   // label: a property key or a fixed text. It is shown by its display name in the chosen
   // language; the tooltip then names the key (what is written in the project files).
+  // x and y on one line, w and h on one line (four lines pushed the style out of view), the rest as usual
+  placeRows(w, common, fk) {
+    const f = k => common.find(c => c.k === k), half = k => U.el('span', { class: 'half', title: I18N.named(k) ? k : '' },
+      U.el('label', null, I18N.label(k)), this.editor(w, k, f(k), fk));
+    const rows = [];
+    if (f('x') && f('y')) rows.push(U.el('div', { class: 'row pair' }, half('x'), half('y')));
+    if (f('w') && f('h')) rows.push(U.el('div', { class: 'row pair' }, half('w'), half('h')));
+    return rows.concat(this.fields(w, common.filter(c => !['x', 'y', 'w', 'h'].includes(c.k)), fk));
+  },
   row(label, input, hint) {
     const tip = I18N.named(label) ? label + (hint ? '\n' + I18N.t(hint) : '') : I18N.t(hint || '');
     return U.el('div', { class: 'row', title: tip }, U.el('label', null, I18N.label(label)), input);
@@ -272,7 +281,7 @@ const Props = {
     // how it looks follow.
     el.append(this.bindSection(w, fk));
     el.append(this.eventSection(w, fk));
-    el.append(this.section('Position & size', true, ...this.fields(w, common, fk)));
+    el.append(this.section('Position & size', true, ...this.placeRows(w, common, fk)));
     const layout = this.fields(w, M.isContainer(w) ? SCHEMA.flex : SCHEMA.flex.filter(f => f.k === 'flex_grow'), fk);
     el.append(this.section('Layout', !!w.flex, ...layout));
     el.append(this.section('Flags', false, ...this.fields(w, SCHEMA.flags, fk)));

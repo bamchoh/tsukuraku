@@ -11,6 +11,7 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: X and Y, width and height share a line each in the properties (the style section is less far down).
 - Designer: "Import / export …" on every table with rows - a driver's map, alarms, ... - to copy it into a spreadsheet or paste it from
   one (tabs or commas, columns named in any order); the tags it names that are missing can be made from `dtype`.
 - Designer: a widget dropped onto a panel goes into it, dragged out of it goes back to the screen, where it is seen (the panel is
