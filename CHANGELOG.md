@@ -9,7 +9,9 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
-Nothing yet.
+**Changed**
+
+- The packages leave out the demo videos of the READMEs (7.8 MB): 0.2.0 was twice the size of 0.1.1 because of them.
 
 ## 0.2.0 - 2026-11-29
 
