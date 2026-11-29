@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KITS = {
     's7': {
         'title': 'Siemens S7 check',
-        'driver': { 'type': 's7', 'host': '192.168.0.1', 'rack': 0, 'slot': 1, 'poll_ms': 500,
+        'driver': { 'type': 's7', 'host': '', 'rack': 0, 'slot': 1, 'poll_ms': 500,
                     'write_ranges': ['DB100'] },
         'note': 'S7-1200 / 1500: permit PUT/GET; DB100 with "Optimized block access" off. S7-300: slot 2.',
         'rows': [
@@ -35,7 +35,7 @@ KITS = {
     },
     'enip': {
         'title': 'EtherNet/IP check',
-        'driver': { 'type': 'enip', 'host': '192.168.0.1', 'path': '1,0', 'poll_ms': 500,
+        'driver': { 'type': 'enip', 'host': '', 'path': '1,0', 'poll_ms': 500,
                     'write_ranges': ['HMI_Test*'] },
         'note': 'Make the tags HMI_Test_* in the controller (External Access Read/Write). CompactLogix 5380, Micro800, NJ / NX: "path": "none".',
         'rows': [
@@ -52,7 +52,7 @@ KITS = {
     },
     'slmp': {
         'title': 'MELSEC SLMP check',
-        'driver': { 'type': 'slmp', 'host': '192.168.3.39', 'port': 5007, 'frame': '3e', 'poll_ms': 500,
+        'driver': { 'type': 'slmp', 'host': '', 'port': 5007, 'frame': '3e', 'poll_ms': 500,
                     'write_ranges': ['D9000-D9019', 'M9000-M9015'] },
         'note': 'Open an SLMP (binary, TCP) port in the CPU or the Ethernet module, allow writing in RUN. Test area: D9000-D9019, M9000-M9015.',
         'rows': [
@@ -71,7 +71,7 @@ KITS = {
     },
     'fins': {
         'title': 'OMRON FINS check',
-        'driver': { 'type': 'fins', 'host': '192.168.250.1', 'port': 9600, 'poll_ms': 500,
+        'driver': { 'type': 'fins', 'host': '', 'port': 9600, 'poll_ms': 500,
                     'write_ranges': ['D9000-D9019', 'W500-W501'] },
         'note': 'FINS/TCP on port 9600. Test area: D9000-D9019, W500-W501.',
         'rows': [
@@ -107,7 +107,7 @@ def project(name, kit):
     driver['status_tag'] = 'online'
     driver['map'] = rows
     return {
-        '_note': 'Change "host" (and the route) to your PLC. Read docs/plc-testing.md first: connect to a PLC that is not running a machine.',
+        '_note': 'Set the PLC address on the screen ("Set the PLC address"), or "host" here. Read docs/plc-testing.md first: use a PLC that is not running a machine.',
         'title': kit['title'],
         'display': { 'width': 800, 'height': 480 },
         'theme': { 'dark': True },
@@ -121,8 +121,13 @@ def project(name, kit):
 def screen(kit):
     ch = [
         { 'type': 'label', 'x': 16, 'y': 12, 'text': kit['title'], 'style': { 'font': 24 } },
-        { 'type': 'led', 'x': 600, 'y': 16, 'w': 22, 'h': 22, 'color': '#4caf50', 'bind': 'online' },
-        { 'type': 'label', 'x': 630, 'y': 14, 'text': 'connected', 'bind': { 'text': { 'tag': 'online', 'map': { 'true': 'connected', 'false': 'not connected' } } } },
+        # the address of the PLC is set on the device: the driver's page of the system settings
+        # (saved in project.local.json, the driver connects again at once) - no text editor needed
+        { 'type': 'button', 'x': 330, 'y': 8, 'w': 220, 'h': 36, 'text': 'Set the PLC address',
+          'on_click': { 'action': 'goto', 'screen': '__system_driver_plc' } },
+        { 'type': 'led', 'x': 570, 'y': 16, 'w': 22, 'h': 22, 'color': '#4caf50', 'bind': 'online' },
+        { 'type': 'label', 'x': 600, 'y': 14, 'w': 190, 'long_mode': 'dots', 'text': 'not connected',
+          'bind': { 'text': { 'tag': 'online', 'map': { 'true': 'connected', 'false': 'not connected' } } } },
         { 'type': 'label', 'x': 16, 'y': 48, 'w': 768, 'long_mode': 'wrap', 'text': kit['note'], 'style': { 'text_color': '#90a4ae' } },
         { 'type': 'label', 'x': 16, 'y': 92, 'text': 'Tag / address', 'style': { 'text_color': '#90a4ae' } },
         { 'type': 'label', 'x': 400, 'y': 92, 'text': 'Value (rw: tap to write)', 'style': { 'text_color': '#90a4ae' } },

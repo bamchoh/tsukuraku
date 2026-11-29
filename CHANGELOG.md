@@ -13,6 +13,7 @@ Each release lists, where there is something to say:
 
 - `docs/plc-testing.md` and `projects/plc_check/` (s7, enip, slmp, fins): how to try a driver with a real PLC safely - a test project per
   driver that only reads, except in a test area the tester creates - and an issue form to report it. Made with `tools/gen_plc_check.py`.
+  The address of the PLC is set on the screen (button "Set the PLC address"); until then the project connects to nothing.
 
 **Changed**
 

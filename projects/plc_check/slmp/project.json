@@ -1,5 +1,5 @@
 {
-  "_note": "Change \"host\" (and the route) to your PLC. Read docs/plc-testing.md first: connect to a PLC that is not running a machine.",
+  "_note": "Set the PLC address on the screen (\"Set the PLC address\"), or \"host\" here. Read docs/plc-testing.md first: use a PLC that is not running a machine.",
   "title": "MELSEC SLMP check",
   "display": {
     "width": 800,
@@ -59,7 +59,7 @@
   "drivers": [
     {
       "type": "slmp",
-      "host": "192.168.3.39",
+      "host": "",
       "port": 5007,
       "frame": "3e",
       "poll_ms": 500,

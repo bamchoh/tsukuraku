@@ -37,16 +37,19 @@ Reports from any of these help, also "it connected and read the values, nothing 
    | `slmp` | Open an SLMP port (binary, TCP) in the CPU or the Ethernet module and allow writing during RUN. Test area: **D9000-D9019, M9000-M9015** (change them in `write_ranges` and the map if they are used). |
    | `fins` | FINS/TCP on port 9600. Test area: **D9000-D9019, W500-W501**. |
 
-2. **Set the address**: open `plc_check/<driver>/project.json` in a text editor and change `"host"` to the PLC's IP address
-   (and `port`, `slot`, `path` if needed).
-
-3. **Run it** (in the unpacked release folder):
+2. **Run it** (in the unpacked release folder):
 
    ```
    hml_runtime.exe examples\plc_check\<driver>\project.json
    ```
 
-   A window opens. The lamp at the top right says whether the PLC answers. The rows show the values; the test rows can be written
+   A window opens. It connects to nothing yet: the address of the PLC is empty.
+
+3. **Set the address**: press **Set the PLC address** at the top. Type the PLC's IP address in `host` (and `port`, `rack` / `slot`,
+   `path` if your PLC needs them), then **Apply**. The driver connects at once; the setting is kept for the next start
+   (in `project.local.json` beside the project). Go back with the arrow at the top left.
+
+   The lamp at the top right says whether the PLC answers. The rows show the values; the test rows can be written
    by tapping them. Change a value in the PLC and watch it change on the screen; type one on the screen and watch it in the PLC.
 
 4. **Other addresses**: hold the top left corner of the window for a moment, then System > **Addresses**. Type any address
