@@ -9,6 +9,20 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.0 - 2026-11-29
+
+For China and North America: Simplified Chinese on the device, and a driver for EtherNet/IP (Rockwell Logix, Omron NJ / NX).
+The alarm list gets an equipment column and the project's colours.
+
+**Changed**
+
+- `trend`: a legend that does not fit next to the buttons now goes on a row of its own, so the chart above it is about 30 px lower
+  where that happens. `"legend": false` keeps the old height (and shows no legend).
+- `alarm_list`: the columns line up from row to row (each is as wide as its widest cell), so the message column may start a little
+  further right than before.
+
 **Added**
 
 - **Simplified Chinese** for the system settings screens, the login screen and the keyboard's keys (`"system_language": "zh"`, or a
@@ -23,12 +37,16 @@ Each release lists, where there is something to say:
   BOOL, SINT .. LINT, USINT .. ULINT, REAL, LREAL, the STRING of Logix (and, read only, the strings of Omron); many tags in one
   Multiple Service Packet, the route to the CPU (`"path": "1,0"`, or none), `write_ranges` by tag name, the Addresses page.
   **Tested against a fake PLC and against cpppo's simulator; not yet against a real controller.**
+- `projects/bottling`: a screen an AI made from one request, with the picture and notes of every round (`renders/`), and the video of it
+  at the top of the README.
 
 **Fixed**
 
 - `trend`: a legend that did not fit next to the buttons was cut off (at the documented smallest width of 400, even a short tag name). It goes on a
   row of its own now.
 - `chart`: `min`, `max` and the values were drawn as whole numbers - 3.2 on a 0 to 6 axis was drawn at 3. Decimals are drawn as they are now.
+- The tests on Linux: a write to a socket the other end had closed ended the test program (SIGPIPE). The runtime was not affected
+  (it ignores SIGPIPE); its TCP link now also sends without it.
 
 ## 0.1.1 - 2026-11-28
 
