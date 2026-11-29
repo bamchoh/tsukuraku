@@ -89,8 +89,9 @@ def main():
         copy_tree(os.path.join(ROOT, 'projects', p), os.path.join(out, 'examples', p))
     for f in ('README.md', 'README.ja.md', 'README.zh-CN.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'SECURITY.md'):
         shutil.copyfile(os.path.join(ROOT, f), os.path.join(out, f))
-    # the README links to docs/ (the quick start and its pictures)
-    copy_tree(os.path.join(ROOT, 'docs'), os.path.join(out, 'docs'))
+    # the README links to docs/ (the quick start and its pictures). The demo videos at the top of the READMEs
+    # (7.8 MB, three languages) stay out: they doubled the size of a package, and GitHub shows them.
+    copy_tree(os.path.join(ROOT, 'docs'), os.path.join(out, 'docs'), ignore=('demo_ai_*.gif',))
     names = third_party_licenses(build, os.path.join(out, 'licenses'))
     print('packaged %s: %s' % (a.kind, out))
     print('third-party licences: ' + ', '.join(names))
