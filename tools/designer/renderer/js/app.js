@@ -220,12 +220,20 @@ const App = {
         U.el('span', null, (st.project.start_screen === s.data.name ? '● ' : '') + s.data.name),
         this.tabs.length > 1 ? U.el('span', { class: 'x', title: 'Close the tab (the screen stays in the project)', onclick: e => { e.stopPropagation(); this.closeTab(f); } }, '×') : null));
     }
+    // "+" makes a new screen (it looked like that, but it only opened one there was); the screens that
+    // have no tab are in a list of their own
     const rest = st.screens.filter(s => !this.tabs.includes(s.file));
     if (rest.length) {
       const sel = U.el('select', { class: 'stab-more', title: 'Open another screen in a tab', onchange: e => { const i = files.indexOf(e.target.value); if (i >= 0) M.selectScreen(i); } },
-        U.el('option', { value: '' }, '+'), ...rest.map(s => U.el('option', { value: s.file }, s.data.name)));
+        U.el('option', { value: '' }, ''), ...rest.map(s => U.el('option', { value: s.file }, s.data.name)));   // (the list's own arrow says it)
       bar.append(sel);
     }
+    bar.append(U.el('button', { class: 'stab-add', title: 'New screen', onclick: () => this.newScreen() }, '+'));
+  },
+  // a new screen, on the template chosen in the Screens tab (as its "Add screen" does)
+  async newScreen() {
+    const n = await this.prompt('New screen name', 'screen' + (M.st.screens.length + 1));
+    if (n && !M.addScreen(n, Panels.newScreenTemplate || '')) this.toast('name already used or invalid', 2500);
   },
   closeTab(file) {
     if (this.tabs.length < 2) return;
