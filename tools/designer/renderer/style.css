@@ -63,7 +63,11 @@ h4 { margin: 8px 0 4px; font-size: 12px; color: var(--dim); }
 .view[hidden] { display: none; }
 #canvas-wrap { position: relative; overflow: auto; padding: 24px; background: #121316 repeating-conic-gradient(#121316 0 25%, #16171b 0 50%) 0 0 / 24px 24px; }
 #canvas-scale { position: relative; box-shadow: 0 0 0 1px #000, 0 8px 30px rgba(0,0,0,.5); }
-#canvas { position: relative; transform-origin: top left; overflow: hidden; user-select: none; }
+#canvas { position: relative; transform-origin: top left; overflow: visible; user-select: none; }
+/* What reaches outside the screen stays visible and can be grabbed, but dimmed: the device cuts it
+   off. A shadow around the screen's box covers everything outside it; the mouse goes through. */
+#canvas::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 40;
+  box-shadow: 0 0 0 100000px rgba(18, 19, 22, .72); outline: 1px dashed rgba(255, 255, 255, .35); }
 
 .tabs { display: flex; flex: none; border-bottom: 1px solid var(--line); }
 .tabs button { flex: 1; border: none; border-radius: 0; background: none; padding: 7px 2px; color: var(--dim); border-bottom: 2px solid transparent; }
@@ -221,6 +225,7 @@ select.add-event { flex: 1; }
 .lv { font-family: Montserrat, "Segoe UI", sans-serif; color: var(--lv-text); line-height: 1.2; }
 .lv-content { position: relative; width: 100%; height: 100%; }
 .lv-screen { overflow: hidden; }
+#canvas.lv-screen { overflow: visible; }
 .lv-card { background: var(--lv-card); border: 1px solid var(--lv-border); border-radius: 10px; overflow: hidden; }
 .lv-label { display: inline-block; }
 .lv-button { display: inline-flex; align-items: center; justify-content: center; background: var(--lv-primary); color: #fff; border-radius: 8px; padding: 10px 12px; white-space: nowrap; }

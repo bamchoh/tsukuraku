@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: a widget that reaches outside the screen stays visible on the canvas, dimmed, and can be grabbed (it disappeared behind the
+  edge before); the problem list names it, because the device cuts it off and lets the screen scroll.
 - Designer: "Convert to a light theme…" / "to a dark theme…" (Project tab > Theme) - every colour written on the screens turned over in
   lightness with its hue kept, accents kept, dark text added to buttons whose background became light (#187).
 - The names of the user levels can be `"@ID"` of `texts` and follow the language shown (`sys.user.level_name`, the login and Users screens).
