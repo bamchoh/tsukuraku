@@ -296,6 +296,9 @@ td.missing input { background: rgba(255,152,0,.15); }
 .lv-alarm_banner .lv-grow { overflow: hidden; text-overflow: ellipsis; }
 .lv-chart { background: var(--lv-card); border: 1px solid var(--lv-border); border-radius: 6px; position: relative; overflow: hidden; }
 .lv-spinner { position: relative; }
+/* The keyboard shows on the device only while text is typed: here it is faint and lets the mouse
+   through to what is under it, unless it is selected (from the tree). */
+.lv-keyboard:not(.hd-selected) { opacity: .16; pointer-events: none; }
 .lv-keyboard { background: var(--lv-grey); display: flex; flex-direction: column; justify-content: space-evenly; padding: 4px; gap: 3px; border-radius: 0; }
 .lv-kbrow { display: flex; gap: 3px; flex: 1; }
 .lv-key { flex: 1; background: var(--lv-card); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--lv-text); }

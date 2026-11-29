@@ -758,7 +758,7 @@ const Canvas = {
         if (col === 'time') row.append(U.el('span', null, time));
         else if (col === 'severity') row.append(U.el('span', null, '⚠ ' + sevWord(sev)));
         else if (col === 'equipment') row.append(U.el('span', null, a.equipment ? String(M.resolveText(a.equipment)) : ''));
-        else if (col === 'message') row.append(U.el('span', { class: 'lv-grow' }, a.message || a.name));
+        else if (col === 'message') row.append(U.el('span', { class: 'lv-grow' }, String(M.resolveText(a.message || a.name))));
         else if (col === 'state') row.append(U.el('span', null, history ? (i % 2 ? (lab.cleared_event || 'cleared') : (lab.raised || 'raised'))
           : kind === 'unacked' ? '🔔 ' + (lab.unacked || 'UNACK') : kind === 'cleared' ? '🔔 ' + (lab.cleared || 'CLEARED') : '✓ ' + (lab.active || 'ACTIVE')));
       }
@@ -771,7 +771,7 @@ const Canvas = {
   w_alarm_banner(el, w) {
     const a = this.alarmSamples()[0], c = this.alarmColor(a.severity || 'warning');
     el.style.background = c;
-    el.append(U.el('span', { class: 'lv-grow' }, '⚠ 10:00:12  ' + (a.message || a.name) + (this.alarmSamples().length > 1 ? '  (+' + (this.alarmSamples().length - 1) + ')' : '')));
+    el.append(U.el('span', { class: 'lv-grow' }, '⚠ 10:00:12  ' + String(M.resolveText(a.message || a.name)) + (this.alarmSamples().length > 1 ? '  (+' + (this.alarmSamples().length - 1) + ')' : '')));
   },
 
   w_line(el, w, st, th) {

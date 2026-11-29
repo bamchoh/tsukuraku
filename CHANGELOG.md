@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: the on-screen keyboard is faint on the canvas and lets the mouse through, unless it is selected (on the device it shows only
+  while text is typed; it hid half of a screen here); the alarm list and banner previews show the text of an `"@ID"`, not the ID.
 - Designer: resize handles on all corners and sides, on a layer above the screen and the same size at any zoom (a panel's rounded,
   clipped edge cut the one handle there was mostly away); a widget from the palette goes into the middle of the view instead of the top
   left corner; Ctrl + / - / 0 zoom the canvas while a screen is edited; the edge of the screen is a solid line.
