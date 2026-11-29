@@ -464,6 +464,18 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
         if(!ff.empty() && !fs::is_regular_file(c.dir / fs::u8path(ff), ec)) c.add("font", "no file \"" + ff + "\"");
     }
 
+    // ---- "@ID" in the texts of sys.recipe.status and in the names of the user levels
+    if(const json* rc = jget(root, "recipes")) if(const json* ms = jget(*rc, "messages"); ms && ms->is_object()) {
+        static const std::set<std::string> keys{ "written", "written_checking", "checked", "differs", "saved", "deleted", "not_written",
+                                                 "not_saved", "not_deleted", "no_recipe", "unknown_book", "bad_name", "too_many" };
+        for(auto it = ms->begin(); it != ms->end(); ++it) {
+            if(!keys.count(it.key())) c.add("recipes.messages", "unknown key \"" + it.key() + "\" (ignored by the runtime)");
+            else c.text_id("recipes.messages", it.key(), it.value());
+        }
+    }
+    if(const json* us = jget(root, "users")) if(const json* lv = jget(*us, "levels"); lv && lv->is_array())
+        for(size_t i = 0; i < lv->size(); i++) c.text_id("users.levels", "[" + std::to_string(i) + "]", (*lv)[i]);
+
     // ---- recipe books: the tags of the items, the "@ID" of their labels
     if(const json* rc = jget(root, "recipes")) if(const json* bs = jget(*rc, "books"); bs && bs->is_array())
         for(size_t i = 0; i < bs->size(); i++) {

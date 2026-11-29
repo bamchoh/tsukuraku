@@ -1940,7 +1940,7 @@ This is active only when `users` is written in project.json; without it, nothing
 
 | Key | Default | Description |
 | --------------- | ------------------------------- | --------------------------------------------------------------------------------- |
-| `levels`        | Operator / Maintenance / Admin  | The names of the levels 1, 2, 3 … (up to 9). Level 0 is "nobody is logged in" |
+| `levels`        | Operator / Maintenance / Admin  | The names of the levels 1, 2, 3 … (up to 9). Level 0 is "nobody is logged in". `"@ID"` of `texts` follows the language shown |
 | `list`          |                                 | The users (up to 16). `name` (up to 16 characters), `level`, `pin` (4 to 8 digits) |
 | `auto_logout_s` | `300`                           | Automatic logout after this many seconds without operation (`0` = never) |
 | `max_failures`  | `5`                             | This many wrong PINs in a row lock that user |
@@ -2814,6 +2814,7 @@ A set of tag values, such as the setpoints of a product type, is given a name an
 | ------------ | ------------------------------------------------------------------------------------------------------ |
 | `level`      | The user level needed to write, save and delete recipes on the device (default 0 = anybody. Not needed just to select) |
 | `verify_ms`  | This time (ms) after the write, the tag values are compared with the written values (default 2000, 0 = no comparison) |
+| `messages`   | The texts of `sys.recipe.status`, in your language or as `"@ID"` of `texts`: `written` `written_checking` `checked` `differs` `saved` `deleted` `not_written` `not_saved` `not_deleted` `no_recipe` `unknown_book` `bad_name` `too_many` (`{name}`, `{book}`, `{error}`, `{values}`, `{count}` are filled in). A key not given stays English |
 | `books`      | Recipe books: `name` (1 to 32 characters, `/ \ : * ? " < > | .` not allowed), `items` (tags; an item can be `{ "tag": "temp_sp", "label": "Temperature", "unit": "°C" }`: the recipe table shows "Temperature (°C)", `label` can be `@ID`), `recipes` (the initial recipes) |
 
 - **Writing**: first all values are checked against the type and the `min` / `max` of the tags. If even one is out of range, nothing is written.

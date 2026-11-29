@@ -132,6 +132,7 @@ Holds named sets of tags (the setpoints of each product); choose one in `recipe_
 | `books[].recipes` | Recipes that are there from the start: `{ "name", "values": { tag name: value } }` (names must be unique) |
 | `level` | Level of the user who can write, save and delete (when there is `users`. 0 = anyone) |
 | `verify_ms` | Time to check, after writing, that the value of the equipment became the same (default 2000, 0 = do not check) |
+| `messages` | The texts of `sys.recipe.status` (default English): `written` `written_checking` `checked` `differs` `saved` `deleted` `not_written` `not_saved` `not_deleted` `no_recipe` `unknown_book` `bad_name` `too_many`. `{name}` `{book}` `{error}` `{values}` `{count}` are filled in. Use `"@ID"` of `texts` in a project with languages |
 | `path` | Folder for the recipes changed on the device (default `recipes`. If there is a file there, it takes priority over the `recipes` of the project) |
 
 - The name of a recipe is shown as is (`"@ID"` cannot be used). A Japanese name needs a font.
@@ -143,7 +144,7 @@ Holds named sets of tags (the setpoints of each product); choose one in `recipe_
 - `recipes.level` is **one setting shared by all books**. To give only a certain `recipe_table` a higher level, put `"level"` on that widget.
 - `sys.recipe.<book name>.selected` holds the **first recipe** from startup (it is not empty). Do not write it from a screen (selecting is `recipe.select`).
   To change the colour of the selected button: `"bind": { "bg_color": { "tag": "sys.recipe.<book name>.selected", "map": { "<recipe name>": "<colour>", "default": "<colour>" } } }`.
-- `sys.recipe.status` is 1 line of English (`'Product B' written, checking ...`, or the reason of a failure). Its length is not fixed, so fix the width and set `"long_mode": "wrap"`.
+- `sys.recipe.status` is 1 line of English unless `messages` gives the texts (`'Product B' written, checking ...`, or the reason of a failure). Its length is not fixed, so fix the width and set `"long_mode": "wrap"`.
 - The look "after writing" can be rendered by adding `--set "sys.recipe.<book name>.written=<recipe name>"` to `--check`
   (`sys.recipe.status` can be set too). Check the flow of actually writing with the steps of "When you want to check what happens after a press" in SKILL.md.
 - `sys.recipe.<book name>.selected` is the recipe **selected in the list**; `sys.recipe.<book name>.written` is the recipe **written last (in use now)**
@@ -423,7 +424,7 @@ Active only when written (without it, anyone can operate everything). **Add it o
 
 | Key | Content |
 | --- | --- |
-| `levels` | Names of levels 1, 2, 3 … (at most 9). Level 0 is "nobody is logged in" |
+| `levels` | Names of levels 1, 2, 3 … (at most 9). Level 0 is "nobody is logged in". `"@ID"` of `texts` follows the language (`sys.user.level_name`, the login and Users screens) |
 | `list` | Users (at most 16): `name` (up to 16 characters), `level`, `pin` (4 to 8 digits) |
 | `auto_logout_s` | Seconds without operation until logout (default 300, 0 = never) |
 | `max_failures` / `lock_s` | After this many wrong PINs, locked for this many seconds (default 5 times / 60 seconds) |

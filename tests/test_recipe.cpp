@@ -1,4 +1,5 @@
 // Recipes (recipe.hpp) and the recipe_table widget. Grouped by ISO/IEC 25010 characteristic.
+#include "texts.hpp"
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
@@ -375,4 +376,23 @@ TEST_CASE("recipes: items with a label and a unit; the recipe written last; the 
     CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);
     ui().unload_all();
     f.rt.advance(400);
+}
+
+TEST_CASE("recipes: the status texts can be the project's own, and follow the language")
+{
+    Fixture f;
+    texts().load(json::parse(R"~({ "texts": { "rw": { "en": "{name} is in the machine", "de": "{name} ist in der Maschine" } } })~"));
+    texts().set_language("en");
+    std::string cfg = std::string(kBook);
+    cfg.insert(cfg.find("\"books\""), R"~("messages": { "written_checking": "@rw", "no_recipe": "{book}: there is no {name}", "nonsense": "x" }, )~");
+    REQUIRE(f.load(cfg.c_str()) == 1);
+    CHECK(recipes().write("product", "A") == "");
+    CHECK(tags().find("sys.recipe.status")->get().format() == "A is in the machine");
+    texts().set_language("de");
+    CHECK(recipes().write("product", "B") == "");
+    CHECK(tags().find("sys.recipe.status")->get().format() == "B ist in der Maschine");
+    CHECK(recipes().write("product", "Z") == "product: there is no Z");
+    // a key that is not given keeps the English text
+    CHECK(recipes().save_current("product", "") == "a recipe name is 1 to 32 characters");
+    texts().clear();
 }

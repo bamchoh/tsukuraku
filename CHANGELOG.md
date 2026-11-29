@@ -9,6 +9,12 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+**Added**
+
+- The names of the user levels can be `"@ID"` of `texts` and follow the language shown (`sys.user.level_name`, the login and Users screens).
+- `recipes.messages`: the texts of `sys.recipe.status` in the project's language, or as `"@ID"` of `texts`. `--check` names an unknown key and
+  an `"@ID"` that is not in `texts`, here and in the level names.
+
 **Fixed**
 
 - `--check` called a `goto` to a page of the system settings (`"__system"`, `"__system_driver_plc"`) an unknown screen; the test

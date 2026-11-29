@@ -368,6 +368,7 @@ void Project::rebuild_screens()
     std::vector<std::string> history = ui().history();
     // the system screens follow the language: their texts are made again
     choose_system_language(*this);
+    users().update_tags();                                  // (the name of the level, in the new language)
     system_settings().create_tags();
     for(const json& s : system_settings().screens(info_.width, info_.height)) ui().replace_source(s);
     for(const json& s : login_screens(info_.width, info_.height)) ui().replace_source(s);

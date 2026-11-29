@@ -1935,7 +1935,7 @@ project.json に `users` を書いたときだけ有効で、書かなければ�
 
 | キー            | 既定値                          | 内容                                                                              |
 | --------------- | ------------------------------- | --------------------------------------------------------------------------------- |
-| `levels`        | Operator / Maintenance / Admin  | レベル 1, 2, 3 … の名前（最大 9）。レベル 0 は「誰もログインしていない」          |
+| `levels`        | Operator / Maintenance / Admin  | レベル 1, 2, 3 … の名前（最大 9）。レベル 0 は「誰もログインしていない」。`texts` の `"@ID"` なら表示中の言語に合わせる |
 | `list`          |                                 | ユーザー（最大 16）。`name`（16 文字まで）、`level`、`pin`（4〜8 桁の数字）       |
 | `auto_logout_s` | `300`                           | この秒数だけ操作がないと自動でログアウト（`0` = しない）                          |
 | `max_failures`  | `5`                             | PIN を続けてこの回数まちがえると、そのユーザーをロック                            |
@@ -2802,6 +2802,7 @@ hml_runtime --export-alarm-log alarms.csv projects/demo/project.json
 | ------------ | ------------------------------------------------------------------------------------------------------ |
 | `level`      | 装置でレシピを書き込む・保存する・削除するのに必要なユーザーレベル（既定 0 = 誰でも。選ぶだけなら不要） |
 | `verify_ms`  | 書き込んでからこの時間（ms）後に、タグの値と書いた値を比べる（既定 2000、0 = 比べない）                |
+| `messages`   | `sys.recipe.status` の文言。プロジェクトの言語で書くか、`texts` の `"@ID"` で: `written` `written_checking` `checked` `differs` `saved` `deleted` `not_written` `not_saved` `not_deleted` `no_recipe` `unknown_book` `bad_name` `too_many`（`{name}` `{book}` `{error}` `{values}` `{count}` が埋まる）。書かなかったものは英語のまま |
 | `books`      | レシピブック: `name`（1〜32 文字、`/ \ : * ? " < > | .` は不可）、`items`（タグ。`{ "tag": "temp_sp", "label": "温度", "unit": "°C" }` と書くと、レシピ表に「温度 (°C)」と出ます。`label` は `@ID` も可）、`recipes`（初期のレシピ） |
 
 - **書き込み**: 先にすべての値を、型とタグの `min` / `max` で確かめます。1 つでも外れていれば何も書きません。

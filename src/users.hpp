@@ -48,8 +48,10 @@ public:
     bool allowed(int required) const { return !enabled_ || required <= level_; }
     const std::string& name() const { return name_; }         // "" = nobody
     int  max_level() const { return static_cast<int>(level_names_.size()); }
-    std::string level_name(int level) const;                  // "" for 0
-    const std::vector<std::string>& level_names() const { return level_names_; }
+    // A level's name; "@ID" of texts in "levels" is resolved, in the language shown now. "" for 0.
+    std::string level_name(int level) const;
+    std::vector<std::string> level_names() const;
+    void update_tags();                                       // also after the language changed
     int  system_level() const { return enabled_ ? system_level_ : 0; }
     const std::vector<UserInfo>& list() const { return list_; }
     bool local_list() const { return local_; }                // the list comes from project.local.json
@@ -88,7 +90,6 @@ private:
     struct Lock { std::string name; int failures = 0; uint32_t until_ms = 0; bool locked = false; };
     void parse_list(const json* arr, std::vector<UserInfo>& out) const;
     void set_current(const std::string& name, int level);
-    void update_tags();
     std::string save_local();
     Lock& lock_of(const std::string& name);
     uint32_t now() const;

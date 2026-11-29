@@ -1,4 +1,5 @@
 #include "recipe.hpp"
+#include "texts.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -85,6 +86,39 @@ void Recipes::clear()
     gen_++;
 }
 
+// What sys.recipe.status says, by key of "recipes.messages" (a project can put these in its own
+// language, or "@ID" of texts so that they follow the language shown).
+const std::map<std::string, std::string>& recipe_default_messages()
+{
+    static const std::map<std::string, std::string> m{
+        { "written", "'{name}' written" },
+        { "written_checking", "'{name}' written, checking ..." },
+        { "checked", "'{name}' written and checked" },
+        { "differs", "'{name}': the PLC holds other values: {values}" },
+        { "saved", "'{name}' saved" },
+        { "deleted", "'{name}' deleted" },
+        { "not_written", "recipe '{name}' not written: {error}" },
+        { "not_saved", "recipe '{name}' not saved: {error}" },
+        { "not_deleted", "recipe '{name}' not deleted: {error}" },
+        { "no_recipe", "no recipe '{name}' in '{book}'" },
+        { "unknown_book", "unknown recipe book '{book}'" },
+        { "bad_name", "a recipe name is 1 to 32 characters" },
+        { "too_many", "at most {count} recipes per book" },
+    };
+    return m;
+}
+
+std::string Recipes::say(const char* key, const std::map<std::string, std::string>& fill) const
+{
+    auto it = messages_.find(key);
+    std::string t = it != messages_.end() ? texts().resolve(it->second) : recipe_default_messages().at(key);
+    for(const auto& [k, v] : fill) {
+        const std::string mark = "{" + k + "}";
+        for(size_t at = t.find(mark); at != std::string::npos; at = t.find(mark, at + v.size())) t.replace(at, mark.size(), v);
+    }
+    return t;
+}
+
 int Recipes::load(const json* section, const std::string& base_dir)
 {
     clear();
@@ -93,6 +127,14 @@ int Recipes::load(const json* section, const std::string& base_dir)
     if(!section || !section->is_object()) return 0;
     level_ = std::max(0, static_cast<int>(jnum(*section, "level", 0)));
     verify_ms_ = static_cast<uint32_t>(std::clamp(jnum(*section, "verify_ms", 2000), 0.0, 60000.0));
+    messages_.clear();
+    if(const json* m = jget(*section, "messages"); m && m->is_object()) {
+        for(auto it = m->begin(); it != m->end(); ++it) {
+            if(!it.value().is_string()) continue;
+            if(recipe_default_messages().count(it.key())) messages_[it.key()] = it.value().get<std::string>();
+            else HML_WARN("recipes: messages: unknown key '%s'", it.key().c_str());
+        }
+    }
     dir_ = base_dir + "/" + jstr(*section, "path", "recipes");
     const json* list = jget(*section, "books");
     if(!list || !list->is_array()) return 0;
@@ -219,8 +261,8 @@ std::string Recipes::check_value(const std::string& item, const Value& v) const
 std::string Recipes::select(const std::string& bk, const std::string& name)
 {
     RecipeBook* b = book_mut(bk);
-    if(!b) return fail("unknown recipe book '" + bk + "'");
-    if(!recipe(bk, name)) return fail("no recipe '" + name + "' in '" + bk + "'");
+    if(!b) return fail(say("unknown_book", { { "book", bk } }));
+    if(!recipe(bk, name)) return fail(say("no_recipe", { { "name", name }, { "book", bk } }));
     b->selected = name;
     update_tags(*b);
     gen_++;
@@ -230,14 +272,14 @@ std::string Recipes::select(const std::string& bk, const std::string& name)
 std::string Recipes::write(const std::string& bk, const std::string& name0)
 {
     RecipeBook* b = book_mut(bk);
-    if(!b) return fail("unknown recipe book '" + bk + "'");
+    if(!b) return fail(say("unknown_book", { { "book", bk } }));
     const std::string name = name0.empty() ? b->selected : name0;
     const Recipe* r = recipe(bk, name);
-    if(!r) return fail("no recipe '" + name + "' in '" + bk + "'");
+    if(!r) return fail(say("no_recipe", { { "name", name }, { "book", bk } }));
     // all or nothing: every value is checked before anything is written
     for(const auto& [item, v] : r->values) {
         std::string e = check_value(item, v);
-        if(!e.empty()) return fail("recipe '" + name + "' not written: " + e);
+        if(!e.empty()) return fail(say("not_written", { { "name", name }, { "error", e } }));
     }
     verify_ = Verify{};
     for(const std::string& item : b->items) {
@@ -252,7 +294,7 @@ std::string Recipes::write(const std::string& bk, const std::string& name0)
     update_tags(*b);
     operation_log().record("recipe", bk, "", "write " + name);
     if(verify_ms_ > 0) { verify_.active = true; verify_.due = now() + verify_ms_; verify_.book = bk; verify_.name = name; }
-    return ok("'" + name + "' written" + std::string(verify_ms_ > 0 ? ", checking ..." : ""));
+    return ok(say(verify_ms_ > 0 ? "written_checking" : "written", { { "name", name } }));
 }
 
 void Recipes::poll()
@@ -264,44 +306,44 @@ void Recipes::poll()
         Tag* t = tags().find(item);
         if(t && !same(t->get(), v)) wrong.push_back(item + " = " + t->get().format() + " (not " + v.format() + ")");
     }
-    if(wrong.empty()) { ok("'" + verify_.name + "' written and checked"); return; }
-    std::string msg = "'" + verify_.name + "': the PLC holds other values: ";
-    for(size_t i = 0; i < wrong.size() && i < 5; i++) msg += (i ? ", " : "") + wrong[i];
-    if(wrong.size() > 5) msg += vformat(" and %d more", static_cast<int>(wrong.size() - 5));
-    fail(msg);
+    if(wrong.empty()) { ok(say("checked", { { "name", verify_.name } })); return; }
+    std::string values;
+    for(size_t i = 0; i < wrong.size() && i < 5; i++) values += (i ? ", " : "") + wrong[i];
+    if(wrong.size() > 5) values += vformat(" and %d more", static_cast<int>(wrong.size() - 5));
+    fail(say("differs", { { "name", verify_.name }, { "values", values } }));
 }
 
 std::string Recipes::save(const std::string& bk, const std::string& name, const std::map<std::string, Value>& values)
 {
     RecipeBook* b = book_mut(bk);
-    if(!b) return fail("unknown recipe book '" + bk + "'");
-    if(!valid_name(name)) return fail("a recipe name is 1 to 32 characters");
+    if(!b) return fail(say("unknown_book", { { "book", bk } }));
+    if(!valid_name(name)) return fail(say("bad_name", {}));
     std::map<std::string, Value> vals;
     for(const auto& [item, v] : values) {
         if(std::find(b->items.begin(), b->items.end(), item) == b->items.end()) continue;
         std::string e = check_value(item, v);
-        if(!e.empty()) return fail("recipe '" + name + "' not saved: " + e);
+        if(!e.empty()) return fail(say("not_saved", { { "name", name }, { "error", e } }));
         vals[item] = v;
     }
     std::vector<Recipe> before = b->recipes;
     auto it = std::find_if(b->recipes.begin(), b->recipes.end(), [&](const Recipe& r) { return r.name == name; });
     if(it != b->recipes.end()) it->values = vals;
     else {
-        if(b->recipes.size() >= kMaxRecipes) return fail(vformat("at most %d recipes per book", static_cast<int>(kMaxRecipes)));
+        if(b->recipes.size() >= kMaxRecipes) return fail(say("too_many", { { "count", std::to_string(kMaxRecipes) } }));
         b->recipes.push_back({ name, vals });
     }
     std::string err;
-    if(!persist(*b, &err)) { b->recipes = before; return fail("recipe '" + name + "' not saved: " + err); }
+    if(!persist(*b, &err)) { b->recipes = before; return fail(say("not_saved", { { "name", name }, { "error", err } })); }
     b->selected = name;
     update_tags(*b);
     operation_log().record("recipe", bk, "", "save " + name);
-    return ok("'" + name + "' saved");
+    return ok(say("saved", { { "name", name } }));
 }
 
 std::string Recipes::save_current(const std::string& bk, const std::string& name)
 {
     const RecipeBook* b = book(bk);
-    if(!b) return fail("unknown recipe book '" + bk + "'");
+    if(!b) return fail(say("unknown_book", { { "book", bk } }));
     std::map<std::string, Value> vals;
     for(const std::string& item : b->items) vals[item] = tags().find(item)->get();
     return save(bk, name, vals);
@@ -310,7 +352,7 @@ std::string Recipes::save_current(const std::string& bk, const std::string& name
 std::string Recipes::set_value(const std::string& bk, const std::string& name, const std::string& item, const std::string& text)
 {
     const Recipe* r = recipe(bk, name);
-    if(!r) return fail("no recipe '" + name + "' in '" + bk + "'");
+    if(!r) return fail(say("no_recipe", { { "name", name }, { "book", bk } }));
     Tag* t = tags().find(item);
     if(!t) return fail("unknown tag '" + item + "'");
     auto v = Value::parse(t->type(), text);
@@ -323,18 +365,18 @@ std::string Recipes::set_value(const std::string& bk, const std::string& name, c
 std::string Recipes::remove(const std::string& bk, const std::string& name0)
 {
     RecipeBook* b = book_mut(bk);
-    if(!b) return fail("unknown recipe book '" + bk + "'");
+    if(!b) return fail(say("unknown_book", { { "book", bk } }));
     const std::string name = name0.empty() ? b->selected : name0;
     auto it = std::find_if(b->recipes.begin(), b->recipes.end(), [&](const Recipe& r) { return r.name == name; });
-    if(it == b->recipes.end()) return fail("no recipe '" + name + "' in '" + bk + "'");
+    if(it == b->recipes.end()) return fail(say("no_recipe", { { "name", name }, { "book", bk } }));
     std::vector<Recipe> before = b->recipes;
     b->recipes.erase(it);
     std::string err;
-    if(!persist(*b, &err)) { b->recipes = before; return fail("recipe '" + name + "' not deleted: " + err); }
+    if(!persist(*b, &err)) { b->recipes = before; return fail(say("not_deleted", { { "name", name }, { "error", err } })); }
     if(b->selected == name) b->selected = b->recipes.empty() ? "" : b->recipes.front().name;
     update_tags(*b);
     operation_log().record("recipe", bk, "", "delete " + name);
-    return ok("'" + name + "' deleted");
+    return ok(say("deleted", { { "name", name } }));
 }
 
 // ================================================================ CSV
@@ -358,7 +400,7 @@ std::string Recipes::csv_cell(const std::string& s0)
 int64_t Recipes::export_csv(const std::string& bk, std::string path)
 {
     const RecipeBook* b = book(bk);
-    if(!b) { fail("unknown recipe book '" + bk + "'"); return -1; }
+    if(!b) { fail(say("unknown_book", { { "book", bk } })); return -1; }
     std::string out = "\xEF\xBB\xBF" + csv_cell("name");
     for(const std::string& item : b->items) out += "," + csv_cell(item);
     out += "\r\n";
