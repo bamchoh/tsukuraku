@@ -1979,3 +1979,52 @@ test('problems: letters the built-in font does not have, in a project without a 
   M.st.project.font = { file: 'assets/fonts/NotoSans-subset.ttf' };
   deq(M.problems().filter(x => /built-in font/.test(x.text)), []);
 });
+
+test('M convertTheme: written colours turned over in lightness, accents kept, the theme switched; Undo takes it back', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  assert.equal(M.invertColor('#000000'), '#ffffff');
+  assert.equal(M.invertColor('#fff'), '#000000');
+  assert.equal(M.invertColor('#192538'), '#c7d3e6', 'a dark navy becomes a light blue-grey (same hue)');
+  assert.equal(M.invertColor('#4caf50'), '#4caf50', 'a green lamp stays');
+  assert.equal(M.invertColor('#f44336'), '#f44336', 'a red stays');
+  assert.equal(M.invertColor('red'), 'red', 'a palette name stays');
+  M.screen().style = { bg_color: '#101418' };
+  M.screen().children = [
+    { type: 'label', text: '#123456 is not a colour here', style: { text_color: '#ffffff' } },
+    { type: 'panel', style: { bg_color: '#192538', border_color: '#4caf50' },
+      bind: { bg_color: { tag: 'x', map: { '1': '#263238', default: '#f44336' } } },
+      children: [ { type: 'meter', zones: [ { from: 0, to: 50, color: '#1b2631' } ] }, { type: 'alarm_list', colors: { history: '#263238' } } ] } ];
+  assert.equal(M.convertTheme(true), false, 'already dark: nothing to do');
+  const n = M.convertTheme(false);
+  const sc = M.screen();
+  assert.equal(n, 6);
+  assert.equal(M.st.project.theme.dark, false);
+  assert.equal(sc.style.bg_color, '#e7ebef');
+  assert.equal(sc.children[0].text, '#123456 is not a colour here', 'a text that looks like a colour stays');
+  assert.equal(sc.children[0].style.text_color, '#000000');
+  assert.equal(sc.children[1].style.border_color, '#4caf50');
+  assert.equal(sc.children[1].bind.bg_color.map['1'], '#c7d3d9');
+  assert.equal(sc.children[1].bind.bg_color.map.default, '#f44336');
+  assert.notEqual(sc.children[1].children[0].zones[0].color, '#1b2631');
+  assert.equal(sc.children[1].children[1].colors.history, '#c7d3d9');
+  M.undo();
+  assert.equal(M.screen().style.bg_color, '#101418');
+  assert.notEqual(M.st.project.theme && M.st.project.theme.dark, false);
+});
+
+test('M convertTheme: a button on a background that became light gets dark text, per state where a bind gives the background', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [
+    { type: 'button', text: 'A', style: { bg_color: '#263238' } },
+    { type: 'button', text: 'B', style: { bg_color: '#263238', text_color: '#ffeb3b' } },
+    { type: 'button', text: 'C', style: { bg_color: '#1565c0' } },
+    { type: 'button', text: 'D', bind: { bg_color: { tag: 'sys.screen', map: { main: '#1565c0', default: '#263238' } } } } ];
+  M.convertTheme(false);
+  const [a, b, c, d] = M.screen().children;
+  assert.equal(a.style.text_color, '#1f2933');
+  assert.equal(b.style.text_color, '#ffeb3b', 'a text colour that was written stays (it is turned over only if it is a dark or light grey)');
+  assert.ok(!c.style.text_color, 'white text on a blue that stays: nothing to add');
+  assert.deepEqual(JSON.parse(JSON.stringify(d.bind.text_color)), { tag: 'sys.screen', map: { main: '#ffffff', default: '#1f2933' } });
+});

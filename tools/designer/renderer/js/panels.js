@@ -663,6 +663,7 @@ const Panels = {
       U.el('div', { class: 'hint' }, 'White pictograms (equipment: motor, pump, fan, oven, conveyor ... and for menus: home, trend, alarm, settings ...) in 24, 32, 48 and 64 px: assets/icons/48/motor.png. '
         + 'Give them a color with the style "image_recolor" (green running, red fault). The list is assets/icons/icons.txt, a picture of all of them assets/icons/preview.png.')));
     el.append(Props.section('Theme', true,
+      U.el('div', { class: 'row' }, U.el('button', { dataset: { fk: fk + '.convert_theme' }, title: 'Turn the colours written on the screens over for the other theme', onclick: () => App.themeDialog() }, (th.dark === false) ? 'Convert to a dark theme…' : 'Convert to a light theme…')),
       ...Props.fields(th, [{ k: 'dark', t: 'bool' }, { k: 'primary', t: 'color' }, { k: 'secondary', t: 'color' }, { k: 'font', t: 'font' }], fk + '.theme')));
     const raw = U.el('textarea', { rows: 10, class: 'mono', value: JSON.stringify(Object.assign({}, p, { screens: M.st.screens.map(s => s.file) }), null, 2), onchange: e => {
       try { const o = JSON.parse(e.target.value); M.mutate(() => { M.st.project = o; }); } catch (err) { App.toast('JSON: ' + err.message); }
