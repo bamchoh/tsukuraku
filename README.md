@@ -859,6 +859,8 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Display presets**: with "display preset" in the Project tab, choosing a display fills in the screen size and the touch calibration together
   (3.5 inch LCD + ADS7846 and so on). The touch calibration can be corrected as 4 separate values in the "Touch panel" section.
 - Keyboard: Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete, Esc deselect.
+- **Zoom**: Ctrl + mouse wheel over the canvas zooms the canvas around the pointer (elsewhere it zooms the whole window, as before);
+  "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view.
 - Comments in the screen JSON can be read, but on saving it becomes formatted JSON (without comments).
 - `hml_runtime.exe` is looked for in the same folder as `hml_designer.exe`.
 - The pages themselves are in `tools/designer/renderer/` (`index.html`, `js/*.js`) and are copied to `bin/designer/` at build time.

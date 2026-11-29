@@ -15,6 +15,20 @@ const Canvas = {
       if (e.button === 0) { this.drag = { mode: 'band', sx: e.clientX, sy: e.clientY }; e.preventDefault(); }
     });
     this.root.addEventListener('contextmenu', e => { const path = this.widgetAt(e.target); if (path) { e.preventDefault(); App.widgetMenu(e, path); } });
+    // Ctrl + wheel over the canvas: the canvas zooms, around the point under the pointer (elsewhere
+    // the designer keeps the zoom of the whole window). Not passive: the window must not zoom too.
+    this.wrap.addEventListener('wheel', e => {
+      if (!e.ctrlKey || this.wrap.hidden) return;
+      e.preventDefault();
+      const z0 = M.st.zoom, r0 = this.root.getBoundingClientRect();
+      const cx = (e.clientX - r0.left) / z0, cy = (e.clientY - r0.top) / z0;      // the screen's own pixels
+      const z1 = Math.max(0.2, Math.min(4, Math.round(z0 * Math.pow(1.0015, -e.deltaY) * 100) / 100));
+      if (z1 === z0) return;
+      App.zoom(z1);
+      const r1 = this.root.getBoundingClientRect();
+      this.wrap.scrollLeft += r1.left + cx * z1 - e.clientX;
+      this.wrap.scrollTop += r1.top + cy * z1 - e.clientY;
+    }, { passive: false });
     document.addEventListener('mousemove', e => this.onMove(e));
     document.addEventListener('mouseup', e => this.onUp(e));
   },
@@ -46,6 +60,7 @@ const Canvas = {
     root.style.transform = 'scale(' + z + ')';
     root.parentElement.style.width = Math.round(W * z) + 'px';
     root.parentElement.style.height = Math.round(H * z) + 'px';
+    this.room(scr, W, H, z);
     root.style.setProperty('--lv-primary', th.primary);
     root.style.setProperty('--lv-secondary', th.secondary);
     root.style.setProperty('--lv-text', th.text);
@@ -93,6 +108,29 @@ const Canvas = {
       });
     }
     (scr.children || []).forEach((c, i) => content.append(this.build(c, [i], th, scr.flex ? scr : null)));
+  },
+
+  // Room around the screen: 32 px, and on each side as much more as the widgets of the screen reach
+  // past that edge - so that what is outside can be seen and grabbed (it is dimmed there).
+  room(scr, W, H, z) {
+    const room = document.getElementById('canvas-room');
+    if (!room) return;
+    const { l, t, r, b } = this.outside(scr, W, H);
+    const px = v => Math.round(32 + v * z) + 'px';
+    room.style.padding = [t, r, b, l].map(px).join(' ');
+  },
+  // How far the widgets of a screen reach past each edge (screen pixels, 0 when they do not; at most 4000).
+  outside(scr, W, H) {
+    let l = 0, t = 0, r = 0, b = 0;
+    for (const w of (scr && !scr.popup && !scr.flex && Array.isArray(scr.children)) ? scr.children : []) {
+      if (!w || (w.align !== undefined && w.align !== 'top_left')) continue;
+      const x = w.x === undefined ? 0 : w.x, y = w.y === undefined ? 0 : w.y;
+      if (![x, y].every(v => typeof v === 'number' && isFinite(v))) continue;
+      const ww = typeof w.w === 'number' ? w.w : 0, hh = typeof w.h === 'number' ? w.h : 0;
+      l = Math.max(l, -x); t = Math.max(t, -y); r = Math.max(r, x + ww - W); b = Math.max(b, y + hh - H);
+    }
+    const c = v => Math.min(4000, v);
+    return { l: c(l), t: c(t), r: c(r), b: c(b) };
   },
 
   // ---- style helpers -----------------------------------------------------
