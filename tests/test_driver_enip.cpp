@@ -1000,11 +1000,16 @@ TEST_CASE("enip: reads every data type, members, program tags, array elements an
         CHECK(d32_reads == b_reads);
     }
     // once the types are known every round is one Multiple Service Packet of 22 Read Tags
-    const int m0 = srv.multiples, r0 = srv.reads, msg0 = srv.messages;
-    REQUIRE(wait_for([&] { return srv.multiples >= m0 + 5; }));
-    const int rounds = srv.multiples - m0;
+    // (both counters are taken under the lock the fake PLC answers a whole message under: read apart,
+    // they could fall in the middle of a message - a Multiple Service Packet counted, its reads not yet)
+    auto counts = [&] { std::lock_guard<std::mutex> g(srv.mutex); return std::make_pair(srv.multiples.load(), srv.reads.load()); };
+    const auto c0 = counts();
+    const int msg0 = srv.messages;
+    REQUIRE(wait_for([&] { return counts().first >= c0.first + 5; }));
+    const auto c1 = counts();
+    const int rounds = c1.first - c0.first;
     CHECK(srv.messages - msg0 == doctest::Approx(rounds).epsilon(0.25));
-    CHECK((srv.reads - r0) == doctest::Approx(rounds * 22).epsilon(0.1));
+    CHECK(c1.second - c0.second == rounds * 22);
     CHECK(srv.too_long == 0);
 
     // a value the PLC changes is followed; the length in a string is the PLC's word, never more than 82
