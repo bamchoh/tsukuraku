@@ -80,6 +80,9 @@ h4 { margin: 8px 0 4px; font-size: 12px; color: var(--dim); }
 .tab-body { flex: 1; overflow: auto; padding: 8px; }
 
 .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* (after the rules they change) A narrow window (a laptop): the side panels give room to the canvas. The palette goes to one column of names. */
+@media (max-width: 1360px) { #left { width: 230px; } #right { width: 290px; } }
+@media (max-width: 1120px) { #left { width: 190px; } #right { width: 260px; } .palette { grid-template-columns: 1fr; } }
 .pal-title { margin: 12px 0 6px; font-size: 12px; color: var(--dim); font-weight: 600; }
 button.pal { display: flex; align-items: center; gap: 8px; padding: 0 8px; height: 34px; text-align: left; overflow: hidden; }
 button.pal > .pal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
