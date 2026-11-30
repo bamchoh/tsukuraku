@@ -474,7 +474,7 @@ python tools\modbus_server.py --port 5020
 ./build/bin/hml_runtime projects/bakery/project.json
 ```
 
-`projects/microgrid`（**AURORA MICROGRID**、1280x720）は、島の小さな電力網を 1 画面で見せるデモです。風が強まると風車が速く回り、
+`projects/microgrid`（**AURORA MICROGRID**、1920x1080）は、島の小さな電力網を 1 画面で見せるデモです。風が強まると風車が速く回り、
 電気が流れる線の上を光の粒が走ります（風と太陽から中央へ、中央から街へ、バッテリーと送電網へは出入りの向きで）。バッテリーの残量と
 送電網の周波数もそれに合わせて動き、グラフが発電と需要を描きます。**NIGHT** で太陽光が止まり、**STORM** で風が強まって、25 m/s を超えると
 風車が緊急停止します（カードが赤くなり、アラームが出て、バッテリーと送電網が肩代わりします）。値は `simulation` とスクリプト 1 本で動かしており、
