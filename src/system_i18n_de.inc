@@ -142,6 +142,7 @@
 { "Switch on \"Receive projects\" first.", "Zuerst „Projekte empfangen“ einschalten." },
 { "A project was received and installed. Restarting ...", "Ein Projekt wurde empfangen und installiert. Neustart ..." },
 { "A new runtime was received and put in place. Restarting ...", "Eine neue Laufzeit wurde empfangen und eingesetzt. Neustart ..." },
+{ "Your changes are not applied yet: press Apply first (this used the settings as they were).", "Ihre Änderungen sind noch nicht übernommen: zuerst „Übernehmen“ drücken (dies lief mit den bisherigen Einstellungen)." },
 { "The project was not installed.", "Das Projekt wurde nicht installiert." },
 { "The project that waited for an answer was not installed (nobody answered in time).", "Das wartende Projekt wurde nicht installiert (niemand hat rechtzeitig geantwortet)." },
 { "The runtime was not installed.", "Die Laufzeit wurde nicht installiert." },

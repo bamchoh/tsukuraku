@@ -133,6 +133,7 @@
 { "Switch on \"Receive projects\" first.", "先に「プロジェクトを受け取る」をオンにしてください。" },
 { "A project was received and installed. Restarting ...", "プロジェクトを受け取って入れ替えました。再起動します …" },
 { "A new runtime was received and put in place. Restarting ...", "新しいランタイムを受け取って入れ替えました。再起動します …" },
+{ "Your changes are not applied yet: press Apply first (this used the settings as they were).", "変更はまだ適用されていません。先に「適用」を押してください（今の操作は、変更前の設定で行いました）。" },
 { "The project was not installed.", "プロジェクトは入れ替えませんでした。" },
 { "The project that waited for an answer was not installed (nobody answered in time).", "返事を待っていたプロジェクトは入れ替えませんでした（時間内に返事がありませんでした）。" },
 { "The runtime was not installed.", "ランタイムは入れ替えませんでした。" },
