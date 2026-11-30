@@ -474,13 +474,15 @@ python tools\modbus_server.py --port 5020
 ./build/bin/hml_runtime projects/bakery/project.json
 ```
 
-`projects/microgrid`（**AURORA MICROGRID**、1920x1080）は、島の小さな電力網を 1 画面で見せるデモです。風が強まると風車が速く回り、
-電気が流れる線の上を光の粒が走ります（風と太陽から中央へ、中央から街へ、バッテリーと送電網へは出入りの向きで）。バッテリーの残量と
-送電網の周波数もそれに合わせて動き、グラフが発電と需要を描きます。**NIGHT** で太陽光が止まり、**STORM** で風が強まって、25 m/s を超えると
-風車が緊急停止します（カードが赤くなり、アラームが出て、バッテリーと送電網が肩代わりします）。値は `simulation` とスクリプト 1 本で動かしており、
-絵と画面は `tools/gen_microgrid.py`（Pillow）が書いています。
+`projects/microgrid`（**AURORA MICROGRID**、1920x1080）は、大きな画面で見せるために作った、島の小さな電力網のデモです。風に合わせて
+風車が回り、電気の流れる線を光の粒が走り、太陽と風で足りない分をバッテリーと送電網が受け持ち、グラフが発電と需要を描きます。
+**AUTO** では 1 日が 3 分で過ぎ、筋書きが勝手に進みます。日が昇り、午後の嵐で風車が緊急停止し（カードが赤くなり、雨が降り、アラームが音とともに出る）、
+夕方に街の需要が増え、夜には **REPORT** 画面（2 時間ごとの発電量、パワーカーブ、風車ごとの状態、アラーム履歴）に切り替わります。
+画面に触れると手動になり（NIGHT、STORM、言語の切り替え: 英語・日本語・中国語）、45 秒触らなければ AUTO に戻ります。風車やバッテリーに触れると詳細が開きます。
+値はスクリプト 1 本（`scripts/microgrid.lua`）と `simulation` で動かし、絵・フォント（使う字だけを Noto Sans JP / SC から）・画面は
+`tools/gen_microgrid.py`（Pillow、fontTools）が書いています。
 
-![AURORA MICROGRID: STORM で風が強まり風車が停止、続いて NIGHT で太陽光が止まるところ](projects/microgrid/renders/demo.gif)
+![AURORA MICROGRID: AUTO の 1 日。日の出、午後の嵐と緊急停止、夕方、夜の REPORT 画面](projects/microgrid/renders/demo.gif)
 
 ```bash
 ./build/bin/hml_runtime projects/microgrid/project.json

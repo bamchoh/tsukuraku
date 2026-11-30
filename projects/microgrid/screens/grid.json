@@ -1,11 +1,36 @@
 {
   "name": "grid",
   "style": {
-    "bg_color": "#060d17",
-    "bg_grad_color": "#0b1a2c",
-    "bg_grad_dir": "ver"
+    "bg_color": "#060d17"
   },
   "children": [
+    {
+      "type": "panel",
+      "x": 0,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "scrollable": false,
+      "clickable": false,
+      "style": {
+        "bg_color": "#0b2236",
+        "bg_grad_color": "#050b14",
+        "bg_grad_dir": "ver",
+        "radius": 0,
+        "border_width": 0,
+        "pad": 0
+      },
+      "bind": {
+        "bg_color": {
+          "tag": "sky",
+          "map": {
+            "0": "#03070f",
+            "1": "#21183d",
+            "2": "#0c2741"
+          }
+        }
+      }
+    },
     {
       "type": "image",
       "x": 24,
@@ -19,7 +44,7 @@
     {
       "type": "label",
       "x": 90,
-      "y": 30,
+      "y": 24,
       "text": "AURORA MICROGRID",
       "style": {
         "font": 40,
@@ -29,35 +54,171 @@
     },
     {
       "type": "label",
-      "x": 666,
-      "y": 45,
-      "text": "Island grid  |  wind + solar + storage",
-      "style": {
-        "font": 24,
-        "text_color": "#7f97ad"
-      }
-    },
-    {
-      "type": "label",
-      "x": 1185,
-      "y": 45,
-      "text": "SIMULATION",
+      "x": 93,
+      "y": 78,
+      "text": "@sim",
       "bind": {
         "visible": "sys.sim.active"
       },
       "style": {
-        "font": 20,
+        "font": 18,
         "text_color": "#f5b942",
         "text_letter_space": 3
       }
     },
     {
+      "type": "label",
+      "x": 669,
+      "y": 21,
+      "bind": {
+        "text": {
+          "tag": "clock",
+          "format": "%s"
+        }
+      },
+      "style": {
+        "font": 48,
+        "text_color": "#e6f1fb"
+      }
+    },
+    {
+      "type": "label",
+      "x": 672,
+      "y": 78,
+      "bind": {
+        "text": {
+          "tag": "day",
+          "format": "DAY %d"
+        }
+      },
+      "style": {
+        "font": 18,
+        "text_color": "#7f97ad",
+        "text_letter_space": 3
+      }
+    },
+    {
       "type": "button",
-      "x": 1434,
+      "x": 858,
       "y": 24,
-      "w": 222,
+      "w": 156,
       "h": 72,
-      "text": "NIGHT",
+      "text": "@live",
+      "style": {
+        "bg_color": "#123a4a",
+        "border_color": "#4dd0e1",
+        "border_width": 2,
+        "radius": 15,
+        "shadow_width": 0
+      },
+      "style_label": {
+        "font": 24,
+        "text_letter_space": 2,
+        "text_color": "#e6f1fb"
+      },
+      "on_click": [
+        {
+          "action": "set",
+          "tag": "touched",
+          "value": true
+        }
+      ]
+    },
+    {
+      "type": "button",
+      "x": 1026,
+      "y": 24,
+      "w": 156,
+      "h": 72,
+      "text": "@report",
+      "style": {
+        "bg_color": "#16263a",
+        "border_color": "#1d3049",
+        "border_width": 2,
+        "radius": 15,
+        "shadow_width": 0
+      },
+      "style_label": {
+        "font": 24,
+        "text_letter_space": 2,
+        "text_color": "#7f97ad"
+      },
+      "on_click": [
+        {
+          "action": "set",
+          "tag": "touched",
+          "value": true
+        },
+        {
+          "action": "goto",
+          "screen": "report",
+          "anim": "fade"
+        }
+      ]
+    },
+    {
+      "type": "button",
+      "x": 1212,
+      "y": 24,
+      "w": 144,
+      "h": 72,
+      "text": "@lang_name",
+      "style": {
+        "bg_color": "#16263a",
+        "border_color": "#1d3049",
+        "border_width": 2,
+        "radius": 15,
+        "shadow_width": 0
+      },
+      "style_label": {
+        "font": 24
+      },
+      "on_click": [
+        {
+          "action": "set",
+          "tag": "touched",
+          "value": true
+        },
+        {
+          "action": "language",
+          "lang": "next"
+        }
+      ]
+    },
+    {
+      "type": "button",
+      "x": 1368,
+      "y": 24,
+      "w": 168,
+      "h": 72,
+      "text": "@auto",
+      "checkable": true,
+      "bind": {
+        "checked": "auto"
+      },
+      "style": {
+        "bg_color": "#16263a",
+        "border_color": "#1d3049",
+        "border_width": 2,
+        "radius": 15,
+        "shadow_width": 0
+      },
+      "style_checked": {
+        "bg_color": "#0f4c45",
+        "border_color": "#4db6ac"
+      },
+      "style_label": {
+        "font": 24,
+        "text_letter_space": 3
+      }
+    },
+    {
+      "type": "button",
+      "x": 1548,
+      "y": 24,
+      "w": 168,
+      "h": 72,
+      "text": "@night",
       "checkable": true,
       "bind": {
         "checked": "night"
@@ -76,15 +237,22 @@
       "style_label": {
         "font": 24,
         "text_letter_space": 3
-      }
+      },
+      "on_click": [
+        {
+          "action": "set",
+          "tag": "touched",
+          "value": true
+        }
+      ]
     },
     {
       "type": "button",
-      "x": 1674,
+      "x": 1728,
       "y": 24,
-      "w": 222,
+      "w": 168,
       "h": 72,
-      "text": "STORM",
+      "text": "@storm",
       "checkable": true,
       "bind": {
         "checked": "storm"
@@ -103,7 +271,14 @@
       "style_label": {
         "font": 24,
         "text_letter_space": 3
-      }
+      },
+      "on_click": [
+        {
+          "action": "set",
+          "tag": "touched",
+          "value": true
+        }
+      ]
     },
     {
       "type": "panel",
@@ -129,11 +304,28 @@
           "type": "label",
           "x": 0,
           "y": 0,
-          "text": "WIND FARM",
+          "text": "@wind_farm",
           "style": {
             "font": 20,
             "text_color": "#7f97ad",
             "text_letter_space": 3
+          }
+        },
+        {
+          "type": "image",
+          "x": 168,
+          "y": -6,
+          "src": "assets/warning.png",
+          "zoom": 0.5,
+          "style": {
+            "image_recolor": "#ef5350"
+          },
+          "bind": {
+            "visible": "wind_cutout"
+          },
+          "animate": {
+            "preset": "blink",
+            "when": "wind_cutout"
           }
         },
         {
@@ -143,9 +335,9 @@
             "text": {
               "tag": "wind_state",
               "map": {
-                "0": "CALM",
-                "1": "GENERATING",
-                "2": "STORM CUT-OUT"
+                "0": "@calm",
+                "1": "@generating",
+                "2": "@cutout"
               }
             },
             "text_color": {
@@ -215,6 +407,33 @@
         },
         {
           "type": "panel",
+          "x": 9,
+          "y": 60,
+          "w": 156,
+          "h": 234,
+          "scrollable": false,
+          "style": {
+            "bg_opa": 0,
+            "border_width": 0,
+            "pad": 0
+          },
+          "on_click": [
+            {
+              "action": "set",
+              "tag": "touched",
+              "value": true
+            },
+            {
+              "action": "popup",
+              "screen": "turbine",
+              "set": {
+                "sel_unit": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
           "x": 236,
           "y": 162,
           "w": 9,
@@ -260,6 +479,33 @@
               "when": {
                 "tag": "wind_level",
                 "eq": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 174,
+          "y": 96,
+          "w": 132,
+          "h": 198,
+          "scrollable": false,
+          "style": {
+            "bg_opa": 0,
+            "border_width": 0,
+            "pad": 0
+          },
+          "on_click": [
+            {
+              "action": "set",
+              "tag": "touched",
+              "value": true
+            },
+            {
+              "action": "popup",
+              "screen": "turbine",
+              "set": {
+                "sel_unit": 2
               }
             }
           ]
@@ -317,6 +563,33 @@
         },
         {
           "type": "panel",
+          "x": 318,
+          "y": 129,
+          "w": 108,
+          "h": 165,
+          "scrollable": false,
+          "style": {
+            "bg_opa": 0,
+            "border_width": 0,
+            "pad": 0
+          },
+          "on_click": [
+            {
+              "action": "set",
+              "tag": "touched",
+              "value": true
+            },
+            {
+              "action": "popup",
+              "screen": "turbine",
+              "set": {
+                "sel_unit": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
           "x": 0,
           "y": 294,
           "w": 432,
@@ -332,7 +605,7 @@
           "type": "label",
           "x": 0,
           "y": 315,
-          "text": "WIND SPEED",
+          "text": "@wind_speed",
           "style": {
             "font": 18,
             "text_color": "#7f97ad",
@@ -368,7 +641,7 @@
           "type": "label",
           "x": 240,
           "y": 315,
-          "text": "OUTPUT",
+          "text": "@output",
           "style": {
             "font": 18,
             "text_color": "#7f97ad",
@@ -425,7 +698,7 @@
           "type": "label",
           "x": 0,
           "y": 0,
-          "text": "SOLAR ARRAY",
+          "text": "@solar",
           "style": {
             "font": 20,
             "text_color": "#7f97ad",
@@ -471,7 +744,7 @@
           "type": "label",
           "x": 144,
           "y": 42,
-          "text": "OUTPUT",
+          "text": "@output",
           "style": {
             "font": 18,
             "text_color": "#7f97ad",
@@ -539,7 +812,7 @@
           "type": "label",
           "x": 0,
           "y": 0,
-          "text": "POWER FLOW",
+          "text": "@power_flow",
           "style": {
             "font": 20,
             "text_color": "#7f97ad",
@@ -1579,6 +1852,17 @@
                 "image_recolor": "#4db6ac"
               }
             }
+          ],
+          "on_click": [
+            {
+              "action": "set",
+              "tag": "touched",
+              "value": true
+            },
+            {
+              "action": "popup",
+              "screen": "battery"
+            }
           ]
         },
         {
@@ -1632,7 +1916,7 @@
               "type": "label",
               "align": "top_mid",
               "y": 36,
-              "text": "GENERATION",
+              "text": "@generation",
               "style": {
                 "font": 16,
                 "text_color": "#7f97ad",
@@ -1704,7 +1988,7 @@
           "type": "label",
           "x": 624,
           "y": 219,
-          "text": "CITY DEMAND",
+          "text": "@city_demand",
           "style": {
             "font": 18,
             "text_color": "#7f97ad",
@@ -1739,9 +2023,9 @@
             "text": {
               "tag": "battery_state",
               "map": {
-                "0": "STANDBY",
-                "1": "CHARGING",
-                "2": "DISCHARGING"
+                "0": "@standby",
+                "1": "@charging",
+                "2": "@discharging"
               }
             }
           },
@@ -1778,9 +2062,9 @@
             "text": {
               "tag": "grid_dir",
               "map": {
-                "0": "BALANCED",
-                "1": "EXPORT",
-                "2": "IMPORT"
+                "0": "@balanced",
+                "1": "@export",
+                "2": "@import"
               }
             }
           },
@@ -1816,7 +2100,7 @@
             "visible": "wind_cutout"
           },
           "labels": {
-            "idle": "No alarms"
+            "idle": "@no_alarms"
           }
         }
       ]
@@ -1845,7 +2129,7 @@
           "type": "label",
           "x": 0,
           "y": 0,
-          "text": "BATTERY STORAGE",
+          "text": "@battery",
           "style": {
             "font": 20,
             "text_color": "#7f97ad",
@@ -1862,6 +2146,7 @@
           "max": 100,
           "bind": "battery_soc",
           "adjustable": false,
+          "clickable": false,
           "start_angle": 135,
           "end_angle": 45,
           "style": {
@@ -1897,7 +2182,7 @@
           "x": 96,
           "y": 189,
           "w": 240,
-          "text": "CHARGED",
+          "text": "@charged",
           "style": {
             "font": 18,
             "text_color": "#7f97ad",
@@ -1914,9 +2199,9 @@
             "text": {
               "tag": "battery_state",
               "map": {
-                "0": "STANDBY",
-                "1": "CHARGING",
-                "2": "DISCHARGING"
+                "0": "@standby",
+                "1": "@charging",
+                "2": "@discharging"
               }
             },
             "text_color": {
@@ -1933,6 +2218,17 @@
             "text_align": "center",
             "text_letter_space": 3
           }
+        }
+      ],
+      "on_click": [
+        {
+          "action": "set",
+          "tag": "touched",
+          "value": true
+        },
+        {
+          "action": "popup",
+          "screen": "battery"
         }
       ]
     },
@@ -1960,7 +2256,7 @@
           "type": "label",
           "x": 0,
           "y": 0,
-          "text": "GRID FREQUENCY",
+          "text": "@grid_freq",
           "style": {
             "font": 20,
             "text_color": "#7f97ad",
@@ -2006,7 +2302,8 @@
           ],
           "style": {
             "bg_opa": 0,
-            "border_width": 0
+            "border_width": 0,
+            "font": 14
           }
         },
         {
@@ -2042,9 +2339,9 @@
             "text": {
               "tag": "grid_dir",
               "map": {
-                "0": "BALANCED",
-                "1": "EXPORT",
-                "2": "IMPORT"
+                "0": "@balanced",
+                "1": "@export",
+                "2": "@import"
               }
             }
           },
@@ -2095,7 +2392,7 @@
           "type": "label",
           "x": 0,
           "y": 0,
-          "text": "GENERATION vs DEMAND  |  last 2 minutes",
+          "text": "@gen_vs_demand",
           "style": {
             "font": 20,
             "text_color": "#7f97ad",
@@ -2104,7 +2401,7 @@
         },
         {
           "type": "panel",
-          "x": 840,
+          "x": 960,
           "y": 10,
           "w": 30,
           "h": 6,
@@ -2117,9 +2414,9 @@
         },
         {
           "type": "label",
-          "x": 882,
+          "x": 1002,
           "y": 0,
-          "text": "generation",
+          "text": "@gen_l",
           "style": {
             "font": 20,
             "text_color": "#4dd0e1"
@@ -2127,7 +2424,7 @@
         },
         {
           "type": "panel",
-          "x": 1050,
+          "x": 1170,
           "y": 10,
           "w": 30,
           "h": 6,
@@ -2140,9 +2437,9 @@
         },
         {
           "type": "label",
-          "x": 1092,
+          "x": 1212,
           "y": 0,
-          "text": "demand",
+          "text": "@demand_l",
           "style": {
             "font": 20,
             "text_color": "#b388ff"
@@ -2200,6 +2497,564 @@
             "font": 18,
             "text_color": "#7f97ad"
           }
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 45,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 650,
+          "delay": 0,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 45,
+          "to": -60,
+          "time": 650,
+          "delay": 0,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 640,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 787,
+          "delay": 271,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 640,
+          "to": 536,
+          "time": 787,
+          "delay": 271,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1236,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 924,
+          "delay": 542,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1236,
+          "to": 1131,
+          "time": 924,
+          "delay": 542,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1832,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 661,
+          "delay": 813,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1832,
+          "to": 1726,
+          "time": 661,
+          "delay": 813,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 597,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 798,
+          "delay": 184,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 597,
+          "to": 492,
+          "time": 798,
+          "delay": 184,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1192,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 935,
+          "delay": 455,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1192,
+          "to": 1088,
+          "time": 935,
+          "delay": 455,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1788,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 672,
+          "delay": 726,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1788,
+          "to": 1683,
+          "time": 672,
+          "delay": 726,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 554,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 809,
+          "delay": 97,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 554,
+          "to": 448,
+          "time": 809,
+          "delay": 97,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1149,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 946,
+          "delay": 368,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1149,
+          "to": 1044,
+          "time": 946,
+          "delay": 368,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1744,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 683,
+          "delay": 639,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1744,
+          "to": 1640,
+          "time": 683,
+          "delay": 639,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 510,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 820,
+          "delay": 10,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 510,
+          "to": 405,
+          "time": 820,
+          "delay": 10,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1106,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 957,
+          "delay": 281,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1106,
+          "to": 1000,
+          "time": 957,
+          "delay": 281,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1701,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 694,
+          "delay": 552,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1701,
+          "to": 1596,
+          "time": 694,
+          "delay": 552,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 466,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 831,
+          "delay": 823,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 466,
+          "to": 362,
+          "time": 831,
+          "delay": 823,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1062,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 968,
+          "delay": 194,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1062,
+          "to": 957,
+          "time": 968,
+          "delay": 194,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1658,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 705,
+          "delay": 465,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1658,
+          "to": 1552,
+          "time": 705,
+          "delay": 465,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 423,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 842,
+          "delay": 736,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 423,
+          "to": 318,
+          "time": 842,
+          "delay": 736,
+          "when": "storm"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "x": 1018,
+      "y": -90,
+      "src": "assets/rain.png",
+      "style": {
+        "image_recolor": "#9ecbff",
+        "opa": 150
+      },
+      "bind": {
+        "visible": "storm"
+      },
+      "animate": [
+        {
+          "prop": "y",
+          "from": -90,
+          "to": 1080,
+          "time": 979,
+          "delay": 107,
+          "when": "storm"
+        },
+        {
+          "prop": "x",
+          "from": 1018,
+          "to": 914,
+          "time": 979,
+          "delay": 107,
+          "when": "storm"
         }
       ]
     }

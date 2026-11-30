@@ -8,10 +8,51 @@
     "dark": true,
     "primary": "#4dd0e1",
     "secondary": "#19707c",
-    "font": 16
+    "font": 24
+  },
+  "languages": [
+    "en",
+    "ja",
+    "zh"
+  ],
+  "font": {
+    "file": "assets/fonts/microgrid.ttf"
   },
   "start_screen": "grid",
   "tags": [
+    {
+      "name": "auto",
+      "type": "bool",
+      "init": true
+    },
+    {
+      "name": "touched",
+      "type": "bool"
+    },
+    {
+      "name": "manual_ms",
+      "type": "float"
+    },
+    {
+      "name": "sim_min",
+      "type": "float",
+      "init": 390.0
+    },
+    {
+      "name": "clock",
+      "type": "string",
+      "init": "06:30"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "init": 1
+    },
+    {
+      "name": "sky",
+      "type": "int",
+      "init": 1
+    },
     {
       "name": "night",
       "type": "bool"
@@ -49,12 +90,12 @@
     {
       "name": "solar_kw",
       "type": "float",
-      "init": 380
+      "init": 60
     },
     {
       "name": "demand_kw",
       "type": "float",
-      "init": 650
+      "init": 600
     },
     {
       "name": "gen_kw",
@@ -93,6 +134,299 @@
       "name": "grid_freq",
       "type": "float",
       "init": 50
+    },
+    {
+      "name": "sel_unit",
+      "type": "int",
+      "init": 1
+    },
+    {
+      "name": "sel_rpm",
+      "type": "float"
+    },
+    {
+      "name": "sel_kw",
+      "type": "float"
+    },
+    {
+      "name": "sel_pitch",
+      "type": "float"
+    },
+    {
+      "name": "sel_temp",
+      "type": "float"
+    },
+    {
+      "name": "ew_day",
+      "type": "float"
+    },
+    {
+      "name": "es_day",
+      "type": "float"
+    },
+    {
+      "name": "ed_day",
+      "type": "float"
+    },
+    {
+      "name": "ex_day",
+      "type": "float"
+    },
+    {
+      "name": "share_day",
+      "type": "float"
+    },
+    {
+      "name": "ew0",
+      "type": "float"
+    },
+    {
+      "name": "ew1",
+      "type": "float"
+    },
+    {
+      "name": "ew2",
+      "type": "float"
+    },
+    {
+      "name": "ew3",
+      "type": "float"
+    },
+    {
+      "name": "ew4",
+      "type": "float"
+    },
+    {
+      "name": "ew5",
+      "type": "float"
+    },
+    {
+      "name": "ew6",
+      "type": "float"
+    },
+    {
+      "name": "ew7",
+      "type": "float"
+    },
+    {
+      "name": "ew8",
+      "type": "float"
+    },
+    {
+      "name": "ew9",
+      "type": "float"
+    },
+    {
+      "name": "ew10",
+      "type": "float"
+    },
+    {
+      "name": "ew11",
+      "type": "float"
+    },
+    {
+      "name": "es0",
+      "type": "float"
+    },
+    {
+      "name": "es1",
+      "type": "float"
+    },
+    {
+      "name": "es2",
+      "type": "float"
+    },
+    {
+      "name": "es3",
+      "type": "float"
+    },
+    {
+      "name": "es4",
+      "type": "float"
+    },
+    {
+      "name": "es5",
+      "type": "float"
+    },
+    {
+      "name": "es6",
+      "type": "float"
+    },
+    {
+      "name": "es7",
+      "type": "float"
+    },
+    {
+      "name": "es8",
+      "type": "float"
+    },
+    {
+      "name": "es9",
+      "type": "float"
+    },
+    {
+      "name": "es10",
+      "type": "float"
+    },
+    {
+      "name": "es11",
+      "type": "float"
+    },
+    {
+      "name": "t1_rpm",
+      "type": "float"
+    },
+    {
+      "name": "t1_kw",
+      "type": "float"
+    },
+    {
+      "name": "t1_pitch",
+      "type": "float"
+    },
+    {
+      "name": "t1_temp",
+      "type": "float"
+    },
+    {
+      "name": "t1_mwh",
+      "type": "float"
+    },
+    {
+      "name": "t2_rpm",
+      "type": "float"
+    },
+    {
+      "name": "t2_kw",
+      "type": "float"
+    },
+    {
+      "name": "t2_pitch",
+      "type": "float"
+    },
+    {
+      "name": "t2_temp",
+      "type": "float"
+    },
+    {
+      "name": "t2_mwh",
+      "type": "float"
+    },
+    {
+      "name": "t3_rpm",
+      "type": "float"
+    },
+    {
+      "name": "t3_kw",
+      "type": "float"
+    },
+    {
+      "name": "t3_pitch",
+      "type": "float"
+    },
+    {
+      "name": "t3_temp",
+      "type": "float"
+    },
+    {
+      "name": "t3_mwh",
+      "type": "float"
+    },
+    {
+      "name": "m1_soc",
+      "type": "float"
+    },
+    {
+      "name": "m1_t",
+      "type": "float"
+    },
+    {
+      "name": "m1_v",
+      "type": "float"
+    },
+    {
+      "name": "m2_soc",
+      "type": "float"
+    },
+    {
+      "name": "m2_t",
+      "type": "float"
+    },
+    {
+      "name": "m2_v",
+      "type": "float"
+    },
+    {
+      "name": "m3_soc",
+      "type": "float"
+    },
+    {
+      "name": "m3_t",
+      "type": "float"
+    },
+    {
+      "name": "m3_v",
+      "type": "float"
+    },
+    {
+      "name": "m4_soc",
+      "type": "float"
+    },
+    {
+      "name": "m4_t",
+      "type": "float"
+    },
+    {
+      "name": "m4_v",
+      "type": "float"
+    },
+    {
+      "name": "m5_soc",
+      "type": "float"
+    },
+    {
+      "name": "m5_t",
+      "type": "float"
+    },
+    {
+      "name": "m5_v",
+      "type": "float"
+    },
+    {
+      "name": "m6_soc",
+      "type": "float"
+    },
+    {
+      "name": "m6_t",
+      "type": "float"
+    },
+    {
+      "name": "m6_v",
+      "type": "float"
+    },
+    {
+      "name": "m7_soc",
+      "type": "float"
+    },
+    {
+      "name": "m7_t",
+      "type": "float"
+    },
+    {
+      "name": "m7_v",
+      "type": "float"
+    },
+    {
+      "name": "m8_soc",
+      "type": "float"
+    },
+    {
+      "name": "m8_t",
+      "type": "float"
+    },
+    {
+      "name": "m8_v",
+      "type": "float"
     }
   ],
   "scripts": [
@@ -100,37 +434,7 @@
       "name": "microgrid",
       "trigger": "interval",
       "interval_ms": 200,
-      "code": [
-        "local function on(v) return v == true or (type(v) == 'number' and v ~= 0) end",
-        "local dt = 0.2",
-        "tag.wind_target = on(tag.storm) and 29 or 9.5",
-        "local ws = tag.wind_speed",
-        "local cut = on(tag.wind_cutout)",
-        "if cut then cut = ws > 21 else cut = ws > 25 end            -- storm protection, back below 21 m/s",
-        "tag.wind_cutout = cut",
-        "local p = 0",
-        "if not cut and ws > 3 then p = math.min(620, 620 * ((ws - 3) / 9) ^ 3) end",
-        "tag.wind_kw = p",
-        "if p <= 0 then tag.wind_level = 0 elseif ws < 7 then tag.wind_level = 1 elseif ws < 13 then tag.wind_level = 2 else tag.wind_level = 3 end",
-        "if cut then tag.wind_state = 2 elseif p > 0 then tag.wind_state = 1 else tag.wind_state = 0 end",
-        "local gen = p + tag.solar_kw",
-        "tag.gen_kw = gen",
-        "local bal = gen - tag.demand_kw",
-        "local soc = tag.battery_soc",
-        "local b = 0",
-        "if bal > 0 and soc < 99.5 then b = math.min(bal, 200) elseif bal < 0 and soc > 5 then b = math.max(bal, -200) end",
-        "soc = math.max(0, math.min(100, soc + b * dt * 0.0006))",
-        "tag.battery_soc = soc",
-        "tag.battery_kw = b",
-        "tag.battery_abs = math.abs(b)",
-        "if b > 1 then tag.battery_state = 1 elseif b < -1 then tag.battery_state = 2 else tag.battery_state = 0 end",
-        "local g = bal - b",
-        "tag.grid_kw = g",
-        "tag.grid_abs = math.abs(g)",
-        "if g > 5 then tag.grid_dir = 1 elseif g < -5 then tag.grid_dir = 2 else tag.grid_dir = 0 end",
-        "local f = 50 + g * 0.0004 + (math.random() - 0.5) * 0.03",
-        "tag.grid_freq = tag.grid_freq + (f - tag.grid_freq) * 0.25"
-      ]
+      "file": "scripts/microgrid.lua"
     }
   ],
   "simulation": {
@@ -143,28 +447,6 @@
         "noise": 1.1,
         "min": 0,
         "max": 32
-      },
-      {
-        "tag": "solar_kw",
-        "mode": "follow",
-        "target": 410,
-        "rate": 45,
-        "noise": 6,
-        "when": {
-          "tag": "night",
-          "eq": false
-        },
-        "idle": 0,
-        "min": 0,
-        "max": 450
-      },
-      {
-        "tag": "demand_kw",
-        "mode": "sine",
-        "min": 540,
-        "max": 800,
-        "period_ms": 60000,
-        "noise": 8
       }
     ]
   },
@@ -174,7 +456,7 @@
         "name": "wind_cutout",
         "tag": "wind_cutout",
         "severity": "warning",
-        "message": "Storm cut-out: wind > 25 m/s"
+        "message": "@alarm_cutout"
       },
       {
         "name": "battery_low",
@@ -182,11 +464,312 @@
         "condition": "lt",
         "value": 10,
         "severity": "warning",
-        "message": "Battery below 10 %"
+        "message": "@alarm_batt"
       }
     ]
   },
+  "sound": {
+    "volume": 60,
+    "touch": "click",
+    "alarm": "alarm",
+    "alarm_every_s": 0
+  },
+  "texts": {
+    "calm": {
+      "en": "CALM",
+      "ja": "無風",
+      "zh": "无风"
+    },
+    "generating": {
+      "en": "GENERATING",
+      "ja": "発電中",
+      "zh": "发电中"
+    },
+    "cutout": {
+      "en": "STORM CUT-OUT",
+      "ja": "暴風停止",
+      "zh": "暴风停机"
+    },
+    "standby": {
+      "en": "STANDBY",
+      "ja": "待機",
+      "zh": "待机"
+    },
+    "charging": {
+      "en": "CHARGING",
+      "ja": "充電中",
+      "zh": "充电中"
+    },
+    "discharging": {
+      "en": "DISCHARGING",
+      "ja": "放電中",
+      "zh": "放电中"
+    },
+    "balanced": {
+      "en": "BALANCED",
+      "ja": "均衡",
+      "zh": "平衡"
+    },
+    "export": {
+      "en": "EXPORT",
+      "ja": "売電",
+      "zh": "送出"
+    },
+    "import": {
+      "en": "IMPORT",
+      "ja": "買電",
+      "zh": "购入"
+    },
+    "wind_farm": {
+      "en": "WIND FARM",
+      "ja": "風力発電所",
+      "zh": "风电场"
+    },
+    "wind_speed": {
+      "en": "WIND SPEED",
+      "ja": "風速",
+      "zh": "风速"
+    },
+    "output": {
+      "en": "OUTPUT",
+      "ja": "出力",
+      "zh": "输出"
+    },
+    "solar": {
+      "en": "SOLAR ARRAY",
+      "ja": "太陽光発電",
+      "zh": "光伏阵列"
+    },
+    "power_flow": {
+      "en": "POWER FLOW",
+      "ja": "電力の流れ",
+      "zh": "能量流向"
+    },
+    "generation": {
+      "en": "GENERATION",
+      "ja": "発電量",
+      "zh": "发电量"
+    },
+    "city_demand": {
+      "en": "CITY DEMAND",
+      "ja": "街の需要",
+      "zh": "城市用电"
+    },
+    "no_alarms": {
+      "en": "No alarms",
+      "ja": "アラームなし",
+      "zh": "无报警"
+    },
+    "battery": {
+      "en": "BATTERY STORAGE",
+      "ja": "蓄電池",
+      "zh": "储能电池"
+    },
+    "charged": {
+      "en": "CHARGED",
+      "ja": "残量",
+      "zh": "电量"
+    },
+    "grid_freq": {
+      "en": "GRID FREQUENCY",
+      "ja": "系統周波数",
+      "zh": "电网频率"
+    },
+    "gen_vs_demand": {
+      "en": "GENERATION vs DEMAND  |  last 2 minutes",
+      "ja": "発電量と需要  |  直近 2 分",
+      "zh": "发电与用电  |  最近 2 分钟"
+    },
+    "gen_l": {
+      "en": "generation",
+      "ja": "発電量",
+      "zh": "发电"
+    },
+    "demand_l": {
+      "en": "demand",
+      "ja": "需要",
+      "zh": "用电"
+    },
+    "sim": {
+      "en": "SIMULATION",
+      "ja": "シミュレーション",
+      "zh": "模拟运行"
+    },
+    "live": {
+      "en": "LIVE",
+      "ja": "ライブ",
+      "zh": "实时"
+    },
+    "report": {
+      "en": "REPORT",
+      "ja": "記録",
+      "zh": "报告"
+    },
+    "lang_name": {
+      "en": "EN",
+      "ja": "日本語",
+      "zh": "中文"
+    },
+    "auto": {
+      "en": "AUTO",
+      "ja": "自動",
+      "zh": "自动"
+    },
+    "night": {
+      "en": "NIGHT",
+      "ja": "夜",
+      "zh": "夜间"
+    },
+    "storm": {
+      "en": "STORM",
+      "ja": "嵐",
+      "zh": "风暴"
+    },
+    "energy_today": {
+      "en": "ENERGY TODAY  |  MWh per 2 hours",
+      "ja": "本日の発電量  |  2 時間ごと (MWh)",
+      "zh": "今日发电量  |  每 2 小时 (MWh)"
+    },
+    "wind_l": {
+      "en": "wind",
+      "ja": "風力",
+      "zh": "风电"
+    },
+    "solar_l": {
+      "en": "solar",
+      "ja": "太陽光",
+      "zh": "光伏"
+    },
+    "tot_wind": {
+      "en": "WIND",
+      "ja": "風力",
+      "zh": "风电"
+    },
+    "tot_solar": {
+      "en": "SOLAR",
+      "ja": "太陽光",
+      "zh": "光伏"
+    },
+    "tot_share": {
+      "en": "RENEWABLE SHARE",
+      "ja": "再エネ比率",
+      "zh": "可再生占比"
+    },
+    "power_curve": {
+      "en": "POWER CURVE  |  output by wind speed",
+      "ja": "パワーカーブ  |  風速と出力",
+      "zh": "功率曲线  |  风速与输出"
+    },
+    "wind_ms": {
+      "en": "wind speed m/s",
+      "ja": "風速 m/s",
+      "zh": "风速 m/s"
+    },
+    "c_unit": {
+      "en": "UNIT",
+      "ja": "号機",
+      "zh": "机组"
+    },
+    "c_state": {
+      "en": "STATE",
+      "ja": "状態",
+      "zh": "状态"
+    },
+    "c_rpm": {
+      "en": "ROTOR",
+      "ja": "回転数",
+      "zh": "转速"
+    },
+    "c_kw": {
+      "en": "OUTPUT",
+      "ja": "出力",
+      "zh": "输出"
+    },
+    "c_pitch": {
+      "en": "PITCH",
+      "ja": "ピッチ",
+      "zh": "桨距"
+    },
+    "c_mwh": {
+      "en": "TODAY",
+      "ja": "本日",
+      "zh": "今日"
+    },
+    "turbines": {
+      "en": "TURBINES",
+      "ja": "風車",
+      "zh": "风机"
+    },
+    "tap_turbine": {
+      "en": "Tap a turbine on LIVE for its details.",
+      "ja": "ライブ画面で風車に触れると詳細が開きます。",
+      "zh": "在实时画面点击风机可查看详情。"
+    },
+    "alarm_hist": {
+      "en": "ALARM HISTORY",
+      "ja": "アラーム履歴",
+      "zh": "报警记录"
+    },
+    "rotor_speed": {
+      "en": "ROTOR SPEED",
+      "ja": "ローター回転数",
+      "zh": "叶轮转速"
+    },
+    "blade_pitch": {
+      "en": "BLADE PITCH",
+      "ja": "ブレードピッチ",
+      "zh": "桨距角"
+    },
+    "unit_output": {
+      "en": "OUTPUT",
+      "ja": "出力",
+      "zh": "输出"
+    },
+    "nacelle": {
+      "en": "NACELLE TEMP.",
+      "ja": "ナセル温度",
+      "zh": "机舱温度"
+    },
+    "close": {
+      "en": "CLOSE",
+      "ja": "閉じる",
+      "zh": "关闭"
+    },
+    "c_module": {
+      "en": "MODULE",
+      "ja": "モジュール",
+      "zh": "模组"
+    },
+    "c_soc": {
+      "en": "CHARGE",
+      "ja": "残量",
+      "zh": "电量"
+    },
+    "c_temp": {
+      "en": "TEMP.",
+      "ja": "温度",
+      "zh": "温度"
+    },
+    "c_cell": {
+      "en": "CELL",
+      "ja": "セル電圧",
+      "zh": "电芯电压"
+    },
+    "alarm_cutout": {
+      "en": "Storm cut-out: wind > 25 m/s",
+      "ja": "暴風停止: 風速 25 m/s 超",
+      "zh": "暴风停机: 风速超过 25 m/s"
+    },
+    "alarm_batt": {
+      "en": "Battery below 10 %",
+      "ja": "蓄電池残量 10 % 未満",
+      "zh": "电池电量低于 10 %"
+    }
+  },
   "screens": [
-    "screens/grid.json"
+    "screens/grid.json",
+    "screens/report.json",
+    "screens/turbine.json",
+    "screens/battery.json"
   ]
 }

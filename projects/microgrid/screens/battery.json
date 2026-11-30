@@ -1,0 +1,236 @@
+{
+  "name": "battery",
+  "popup": true,
+  "w": 930,
+  "h": 705,
+  "dim": true,
+  "style": {
+    "bg_color": "#0d1826",
+    "border_color": "#4db6ac",
+    "border_width": 3,
+    "radius": 24,
+    "pad": 30,
+    "shadow_width": 60,
+    "shadow_color": "#000000",
+    "shadow_opa": 200
+  },
+  "children": [
+    {
+      "type": "label",
+      "x": 0,
+      "y": 0,
+      "text": "@battery",
+      "style": {
+        "font": 28,
+        "text_color": "#e6f1fb",
+        "text_letter_space": 3
+      }
+    },
+    {
+      "type": "label",
+      "align": "top_right",
+      "bind": {
+        "text": {
+          "tag": "battery_state",
+          "map": {
+            "0": "@standby",
+            "1": "@charging",
+            "2": "@discharging"
+          }
+        },
+        "text_color": {
+          "tag": "battery_state",
+          "map": {
+            "1": "#4db6ac",
+            "2": "#b388ff",
+            "default": "#7f97ad"
+          }
+        }
+      },
+      "style": {
+        "font": 24
+      }
+    },
+    {
+      "type": "table",
+      "x": 0,
+      "y": 60,
+      "w": 864,
+      "h": 495,
+      "columns": [
+        {
+          "title": "@c_module",
+          "width": 210
+        },
+        {
+          "title": "@c_soc",
+          "align": "right"
+        },
+        {
+          "title": "@c_temp",
+          "align": "right"
+        },
+        {
+          "title": "@c_cell",
+          "align": "right"
+        }
+      ],
+      "rows": [
+        [
+          "M1",
+          {
+            "tag": "m1_soc",
+            "format": "%.1f %%"
+          },
+          {
+            "tag": "m1_t",
+            "format": "%.1f °C"
+          },
+          {
+            "tag": "m1_v",
+            "format": "%.3f V"
+          }
+        ],
+        [
+          "M2",
+          {
+            "tag": "m2_soc",
+            "format": "%.1f %%"
+          },
+          {
+            "tag": "m2_t",
+            "format": "%.1f °C"
+          },
+          {
+            "tag": "m2_v",
+            "format": "%.3f V"
+          }
+        ],
+        [
+          "M3",
+          {
+            "tag": "m3_soc",
+            "format": "%.1f %%"
+          },
+          {
+            "tag": "m3_t",
+            "format": "%.1f °C"
+          },
+          {
+            "tag": "m3_v",
+            "format": "%.3f V"
+          }
+        ],
+        [
+          "M4",
+          {
+            "tag": "m4_soc",
+            "format": "%.1f %%"
+          },
+          {
+            "tag": "m4_t",
+            "format": "%.1f °C"
+          },
+          {
+            "tag": "m4_v",
+            "format": "%.3f V"
+          }
+        ],
+        [
+          "M5",
+          {
+            "tag": "m5_soc",
+            "format": "%.1f %%"
+          },
+          {
+            "tag": "m5_t",
+            "format": "%.1f °C"
+          },
+          {
+            "tag": "m5_v",
+            "format": "%.3f V"
+          }
+        ],
+        [
+          "M6",
+          {
+            "tag": "m6_soc",
+            "format": "%.1f %%"
+          },
+          {
+            "tag": "m6_t",
+            "format": "%.1f °C"
+          },
+          {
+            "tag": "m6_v",
+            "format": "%.3f V"
+          }
+        ],
+        [
+          "M7",
+          {
+            "tag": "m7_soc",
+            "format": "%.1f %%"
+          },
+          {
+            "tag": "m7_t",
+            "format": "%.1f °C"
+          },
+          {
+            "tag": "m7_v",
+            "format": "%.3f V"
+          }
+        ],
+        [
+          "M8",
+          {
+            "tag": "m8_soc",
+            "format": "%.1f %%"
+          },
+          {
+            "tag": "m8_t",
+            "format": "%.1f °C"
+          },
+          {
+            "tag": "m8_v",
+            "format": "%.3f V"
+          }
+        ]
+      ],
+      "style": {
+        "bg_color": "#08111c",
+        "border_color": "#1d3049",
+        "font": 24,
+        "text_color": "#e6f1fb"
+      }
+    },
+    {
+      "type": "button",
+      "align": "bottom_right",
+      "w": 210,
+      "h": 72,
+      "text": "@close",
+      "style": {
+        "bg_color": "#16263a",
+        "border_color": "#1d3049",
+        "border_width": 2,
+        "radius": 15,
+        "shadow_width": 0
+      },
+      "style_label": {
+        "font": 24,
+        "text_letter_space": 2
+      },
+      "on_click": [
+        {
+          "action": "set",
+          "tag": "touched",
+          "value": true
+        },
+        {
+          "action": "close"
+        }
+      ]
+    }
+  ]
+}
