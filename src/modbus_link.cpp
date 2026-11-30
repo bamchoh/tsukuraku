@@ -25,6 +25,7 @@ static void sock_close(sock_t s) { close(s); }
 #include "serial_ports.hpp"
 #include "util.hpp"
 
+#include <cerrno>
 #include <cstring>
 
 namespace hml {
@@ -155,16 +156,33 @@ public:
         addrinfo* res = nullptr;
         if(getaddrinfo(host_.c_str(), std::to_string(port_).c_str(), &hints, &res) != 0 || !res) { error_ = "cannot resolve " + host_; return false; }
         sock_t s = kInvalidSock;
+        int why = 0;
         for(addrinfo* ai = res; ai; ai = ai->ai_next) {
             s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
             if(s == kInvalidSock) continue;
             set_timeouts(s);
             if(::connect(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen)) == 0) break;
+#ifdef _WIN32
+            why = WSAGetLastError();
+#else
+            why = errno;
+#endif
             sock_close(s);
             s = kInvalidSock;
         }
         freeaddrinfo(res);
-        if(s == kInvalidSock) { error_ = "cannot connect"; return false; }
+        // (what to look at on site: "cannot connect" alone said nothing)
+        if(s == kInvalidSock) {
+#ifdef _WIN32
+            const bool refused = why == WSAECONNREFUSED, unreachable = why == WSAEHOSTUNREACH || why == WSAENETUNREACH;
+#else
+            const bool refused = why == ECONNREFUSED, unreachable = why == EHOSTUNREACH || why == ENETUNREACH;
+#endif
+            error_ = refused ? "refused: the device is there, but nothing answers on this port - check the port and that the protocol is enabled in the PLC"
+                   : unreachable ? "no route to the device - check the address and the network settings"
+                   : "no answer - check the address, the cable, and that the PLC is on";
+            return false;
+        }
         int one = 1;
         setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
         sock_ = s;

@@ -162,7 +162,7 @@ std::vector<json> login_screens(int width, int height)
                   { "children", json::array({
                       json{ { "type", "label" }, { "bind", { { "text", "sys.login.user" } } }, { "style", { { "font", compact ? 16 : 20 }, { "text_color", "#ffffff" } } } },
                       json{ { "type", "label" }, { "bind", { { "text", "sys.login.pin" } } }, { "style", { { "font", compact ? 20 : 26 }, { "text_color", "#90caf9" } } } },
-                      json{ { "type", "label" }, { "w", "100%" }, { "h", font + 4 }, { "long_mode", "dot" }, { "bind", { { "text", "sys.login.message" } } },
+                      json{ { "type", "label" }, { "w", "100%" }, { "long_mode", "wrap" }, { "bind", { { "text", "sys.login.message" } } },
                             { "style", { { "font", font }, { "text_color", "#ffc107" }, { "text_align", "center" } } } },
                       json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "flex", "row_wrap" }, { "scrollable", false },
                             { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", gap }, { "pad_row", gap } } }, { "children", keys } },
@@ -291,7 +291,7 @@ public:
         for(int i = 1; i <= kSlots; i++) {
             const std::string n = std::to_string(i);
             json r = row(json::array({
-                json{ { "type", "label" }, { "flex_grow", 1 }, { "long_mode", "dot" }, { "bind", { { "text", tag("k" + n) } } },
+                json{ { "type", "label" }, { "flex_grow", 1 }, { "long_mode", "dots" }, { "bind", { { "text", tag("k" + n) } } },
                       { "style", { { "font", font + 2 }, { "text_color", "#ffffff" } } } },
             }));
             r["bind"] = { { "visible", tag("k" + n + "_used") }, { "bg_color", { { "tag", tag("k" + n + "_sel") }, { "map", { { "true", "#2f4a6b" }, { "default", "#222d3b" } } } } } };

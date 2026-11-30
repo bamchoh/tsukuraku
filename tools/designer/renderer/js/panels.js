@@ -61,7 +61,7 @@ const Panels = {
     el.append(U.el('div', { class: 'hint' }, I18N.t('Click to add to the selected panel (or the screen), or drag onto the canvas.')));
     const grid = U.el('div', { class: 'palette' });
     for (const [type, t] of Object.entries(SCHEMA.types)) {
-      grid.append(U.el('button', { class: 'pal', draggable: true, onclick: () => App.addWidget(type), disabled: !M.screen(),
+      grid.append(U.el('button', { class: 'pal', draggable: true, title: I18N.t(t.label), onclick: () => App.addWidget(type), disabled: !M.screen(),
         ondragstart: e => { Canvas.dragType = type; e.dataTransfer.setData('text/plain', type); e.dataTransfer.effectAllowed = 'copy'; },
         dataset: { find: (type + ' ' + t.label + ' ' + I18N.t(t.label)).toLowerCase() },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, Tree.icon({ type })), U.el('span', { class: 'pal-name' }, I18N.t(t.label))));
