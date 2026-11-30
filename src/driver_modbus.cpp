@@ -588,7 +588,9 @@ void ModbusDriver::thread_main()
         int answered = 0, silent = 0;
         bool unit_silent[256] = {};                              // this cycle: do not wait for a silent unit again
 
-        // pending writes first so operator actions feel immediate
+        // pending writes first so operator actions feel immediate - and between the reads too: with many
+        // tags and a slow device a write waited for the whole round (6 s for 200 tags at 50 ms an answer)
+        auto drain_writes = [&] {
         for(;;) {
             Write w;
             {
@@ -610,6 +612,8 @@ void ModbusDriver::thread_main()
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }
+        };
+        drain_writes();
         for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Device)
             DeviceRequest rq;
             if(!device_next(id, rq)) break;
@@ -619,6 +623,8 @@ void ModbusDriver::thread_main()
         }
 
         for(size_t i = 0; link_ok && i < items_.size() && running_; i++) {
+            if(i % 8 == 7) drain_writes();                       // (a write waits for 8 reads at most)
+            if(!link_ok) break;
             Item& it = items_[i];
             if(!it.readable || unit_silent[it.unit]) continue;
             int r = read_item(it);

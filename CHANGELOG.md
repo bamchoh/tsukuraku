@@ -26,6 +26,11 @@ Each release lists, where there is something to say:
   colour read "Label"; a locked widget could be resized and nudged; try values left out the template's tags; duplicates of widgets
   without x / y lay on the original; selecting a chart wrote "series": []; fonts were saved as text; in / out of a panel from the
   tree made the widget jump; a paste into a flex panel kept x / y.
+- Drivers (bug hunt 2, the rest): MQTT takes a single value only when the whole text is a decimal number ("42abc", "0x10", "3,14" and 12.7 for
+  an int tag are refused) and backs off when a session breaks at once (a retained message too large was asked for every second). The OPC UA
+  client shows the server's value again after a refused write. Modbus sends a write between the reads (it waited for the whole round). A
+  driver without a host does not try to connect (the stop waited 10 s). The OPC UA server refuses NaN / inf and texts over 256 bytes, and
+  takes 20 clients at most (on Windows the 62nd hung and kept new ones out).
 - **Drivers** (bug hunt 2): a write made while the connection is away is no longer kept and sent when it comes back (Modbus, SLMP, FINS,
   S7, EtherNet/IP; a button press arrived 13 s late, old setpoints in order) - the log says so once, the value comes back from the device.
   A value that does not fit the register (u16 70000, s16 40000) is not written (it wrapped around). Modbus TCP is online only once the

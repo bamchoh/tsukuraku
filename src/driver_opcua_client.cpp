@@ -472,7 +472,15 @@ void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
         if(rc != UA_STATUSCODE_GOOD) why = std::string("the server answered ") + UA_StatusCode_name(rc);
     }
     UA_String_clear(&s);
-    if(!why.empty()) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
+    if(!why.empty()) {
+        HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
+        // the tag shows what the server holds again (the subscription sends changes only: the refused value
+        // stayed on the screen until a reconnect)
+        UA_DataValue dv;
+        UA_DataValue_init(&dv);
+        if(UA_Client_readValueAttribute(c, it.node, &dv.value) == UA_STATUSCODE_GOOD) { dv.hasValue = true; on_value(w.item, &dv); }
+        UA_DataValue_clear(&dv);
+    }
 }
 
 bool OpcUaClientDriver::session(UA_Client* c)

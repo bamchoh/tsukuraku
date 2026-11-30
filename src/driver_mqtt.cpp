@@ -98,6 +98,7 @@ private:
     bool json_payload_ = false;
     uint32_t timeout_ms_ = 5000;
     uint32_t reconnect_ms_ = 1000;              // first wait before connecting again (doubles up to 30 s)
+    uint32_t online_since_ = 0;                 // millis() when the session came up
     Tag* status_tag_ = nullptr;
     std::vector<Pub> pubs_;
     std::vector<Sub> subs_;
@@ -336,12 +337,26 @@ bool MqttDriver::apply_text(Tag* t, const std::string& from, const std::string& 
     else if(t->type() == TagType::String) { t->set(Value::string(payload), this); }
     else {
         auto v = Value::parse(t->type(), payload);
+        // the whole text is the number, in decimal ("42abc" gave 42, "0x10" 16, "3,14" 3), and a whole
+        // number for an int tag (12.7 was rounded to 13)
+        if(v && t->type() != TagType::Bool) {
+            std::string txt = payload;
+            while(!txt.empty() && std::isspace(static_cast<unsigned char>(txt.back()))) txt.pop_back();
+            size_t b0 = 0;
+            while(b0 < txt.size() && std::isspace(static_cast<unsigned char>(txt[b0]))) b0++;
+            txt = txt.substr(b0);
+            char* end = nullptr;
+            std::strtod(txt.c_str(), &end);
+            if(txt.empty() || !end || *end || txt.find_first_of("xXpP") != std::string::npos) v.reset();
+            else if(t->type() == TagType::Int && std::isfinite(v->num) && v->num != std::floor(v->num)) { why = "\"" + txt + "\" is not a whole number"; v.reset(); }
+        }
         double mn, mx;
         if(t->type() == TagType::Bool && !v) {
             if(iequals(payload, "true") || iequals(payload, "on")) v = Value::number(1, TagType::Bool);
             else if(iequals(payload, "false") || iequals(payload, "off")) v = Value::number(0, TagType::Bool);
         }
-        if(!v || !std::isfinite(v->num)) why = "not a " + std::string(t->type() == TagType::Bool ? "bool" : "number");
+        if(!why.empty()) {}
+        else if(!v || !std::isfinite(v->num)) why = "not a " + std::string(t->type() == TagType::Bool ? "bool" : "number");
         else if(t->limits(mn, mx) && (v->num < mn || v->num > mx)) why = v->format() + " is outside " + Value::number(mn).format() + ".." + Value::number(mx).format();
         else t->set(*v, this);
     }
@@ -356,6 +371,7 @@ void MqttDriver::set_online(bool on)
     if(online_ == (on ? 1 : 0)) return;
     if(on || online_ == 1) HML_INFO("mqtt %s %s", link_.describe().c_str(), on ? "connected" : "disconnected");
     online_ = on ? 1 : 0;
+    if(on) online_since_ = millis();
     if(status_tag_) status_tag_->set_number(on ? 1 : 0, this);
 }
 
@@ -470,7 +486,9 @@ void MqttDriver::thread_main()
         link_.close();
         set_online(false);
         if(!running_ || clean) break;
-        if(was_online) backoff = reconnect_ms_;           // it worked: start again from the short wait
+        // it worked: start again from the short wait - when it lasted (a broker that broke every session at
+        // once, a retained message too large, was asked again every second without end)
+        if(was_online && millis() - online_since_ > 30000) backoff = reconnect_ms_;
         for(uint32_t t = 0; t < backoff && running_; t += 50) sleep_ms(50);
         backoff = std::min<uint32_t>(backoff * 2, 30000);
     }

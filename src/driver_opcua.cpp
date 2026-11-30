@@ -39,6 +39,7 @@
 #else
 #  include <unistd.h>                 // gethostname
 #endif
+#include <cmath>
 #include <mbedtls/net_sockets.h>
 #include <open62541/server.h>
 #include <open62541/server_config_default.h>
@@ -207,11 +208,13 @@ UA_StatusCode OpcUaServerDriver::on_write(UA_Server*, const UA_NodeId*, void*, c
         case UA_DATATYPEKIND_DOUBLE:  v = Value::number(*static_cast<const UA_Double*>(p)); break;
         case UA_DATATYPEKIND_STRING: {
             const UA_String* s = static_cast<const UA_String*>(p);
+            if(s->length > 256) return UA_STATUSCODE_BADOUTOFRANGE;            // (as MQTT: a 100 000 character text was taken)
             v = Value::string(std::string(reinterpret_cast<const char*>(s->data), s->length));
             break;
         }
         default: return UA_STATUSCODE_BADTYPEMISMATCH;
     }
+    if(!v.is_string() && !std::isfinite(v.num)) return UA_STATUSCODE_BADOUTOFRANGE;  // (NaN and inf were taken into tags)
     // `this` is not available in a static callback; the node pointer identifies the driver well enough
     // as a write source (the driver never subscribes to tags, so echo suppression is not needed).
     node->tag->set(v, node);
@@ -390,6 +393,10 @@ bool OpcUaServerDriver::start()
         }
     }
     if(rc != UA_STATUSCODE_GOOD) { HML_ERROR("opcua: config failed: %s", UA_StatusCode_name(rc)); UA_ServerConfig_clean(&config); return false; }
+    // Clients at the same time: a client beyond these is refused with BadTooManySessions. (On Windows the
+    // network layer holds 64 sockets; the 62nd client hung, and kept new clients out until others left.)
+    config.maxSecureChannels = 20;
+    config.maxSessions = 20;
     UA_LocalizedText_clear(&config.applicationDescription.applicationName);
     config.applicationDescription.applicationName = UA_LOCALIZEDTEXT_ALLOC("en-US", "Tsukuraku Runtime");
     if(!user_.empty()) {

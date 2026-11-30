@@ -146,6 +146,9 @@ public:
             started = true;
         }
 #endif
+        // no address yet (it may be set on the device, System > Driver): nothing to try (an empty name was looked
+        // up and connected to slowly: the stop of the runtime waited 10 s)
+        if(host_.empty()) { error_ = "no host is set"; return false; }
         addrinfo hints{};
         hints.ai_family = AF_UNSPEC;
         hints.ai_socktype = SOCK_STREAM;
