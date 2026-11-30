@@ -187,6 +187,7 @@ bool Tag::set(const Value& v, const void* source) { return store(coerce(v, true)
 
 bool Tag::set_from_device(const Value& v, const void* source)
 {
+    device_seen_ = true;
     Value nv = coerce(v, false);
     bool numeric = type_ == TagType::Int || type_ == TagType::Float;
     if(numeric && has_limits_ && (nv.num < min_ || nv.num > max_) && !range_reported_.exchange(true)) {

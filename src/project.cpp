@@ -121,6 +121,24 @@ const json* Project::driver_base_config(const std::string& key) const
 // The transfers hold on to the drivers: gone before them, back after them.
 // "simulation": the items of a sim driver, kept apart from the device drivers (a demo may be
 // changed without touching the connection to the PLC). Off with "enabled": false.
+// The tags a PLC driver reads (a row of its map that is not write-only): they hold their initial values until the PLC
+// answers, and the alarms on them wait for that (Tag::waiting_for_device)
+static void mark_device_fed_tags(const json* drivers)
+{
+    static const char* kPlc[] = { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "opcua_client" };
+    if(!drivers || !drivers->is_array()) return;
+    for(const json& d : *drivers) {
+        if(!d.is_object() || !jbool(d, "enabled", true)) continue;
+        const std::string type = jstr(d, "type", "");
+        if(std::find_if(std::begin(kPlc), std::end(kPlc), [&](const char* k) { return type == k; }) == std::end(kPlc)) continue;
+        if(const json* map = jget(d, "map"); map && map->is_array())
+            for(const json& row : *map) {
+                if(!row.is_object() || jstr(row, "access", "rw") == "wo") continue;
+                if(Tag* t = tags().find(jstr(row, "tag", ""))) t->set_device_fed(true);
+            }
+    }
+}
+
 static bool simulation_on(const json& root)
 {
     const json* sim = jget(root, "simulation");
@@ -321,6 +339,8 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     data_log().load(jget(root_, "data_log"), dir, read_only);
     uploads().set_read_only(read_only);
     mail().set_read_only(read_only);                             // (before the alarms are looked at: an alarm of a check mails nobody)
+    // the tags a PLC driver reads: they hold their initial value until it answers (the alarms wait for it)
+    if(!read_only) mark_device_fed_tags(jget(root_, "drivers"));
     alarms().load(jget(root_, "alarms"), dir, read_only);
     operation_log().load(jget(root_, "operation_log"), dir, read_only);
     if(read_only) return;

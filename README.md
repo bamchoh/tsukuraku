@@ -2780,6 +2780,11 @@ and when the alarm is acknowledged (`acked`).
 - The state (active or not, acknowledged or not) survives a restart (it is read back from the database). An alarm that
   was raised while the runtime was stopped is recorded as raised at the startup time, and an alarm that went away while it was stopped is recorded as cleared at the startup time.
   An alarm whose state has not changed is not recorded again.
+- An alarm on a tag a PLC driver reads waits for the PLC's first value: until it answers, the tag holds only its initial value,
+  so nothing is raised or cleared on it (with the PLC away at the start the alarm stays as it was at the stop). Other tags
+  (scripts, simulation) are waited for 10 s at most.
+- A damaged alarm log (`logs/alarm.db`) is set aside as `alarm.db.damaged-<time>` and a new one is started; if the log cannot be
+  used at all, the alarms are watched and shown all the same (the system log says why nothing is recorded).
 - The recorded columns are the time, the name, `raised` / `cleared` / `acked`, the severity, the message, the tag value at that moment, and who acknowledged it.
   A database made by an earlier version gets the columns added when it is opened.
 - An acknowledgment is recorded in the operation log too (kind `alarm`).

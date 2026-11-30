@@ -70,6 +70,12 @@ public:
 
     void subscribe(SubGroup group, Callback cb);
 
+    // Read from a PLC by a driver: until the first value comes (set_from_device), what the tag holds is its initial value,
+    // not the machine's - alarms wait for it (an alarm raised or cleared on that value was false).
+    void set_device_fed(bool on) { device_fed_ = on; }
+    bool waiting_for_device() const { return device_fed_ && !device_seen_; }
+    bool device_fed() const { return device_fed_; }
+
 private:
     friend class TagStore;
     struct Subscriber { SubGroup group; Callback cb; };
@@ -85,6 +91,7 @@ private:
     bool        has_limits_;
     double      min_, max_;
     std::atomic<bool> range_reported_{ false };   // set_from_device: out-of-limits warning given
+    std::atomic<bool> device_fed_{ false }, device_seen_{ false };   // see waiting_for_device()
     bool        dirty_ = false;          // initial values are pulled by the UI, never pushed to drivers
     const void* last_source_ = nullptr;
     bool        last_from_device_ = false;   // the pending change is what a device reported (not a write of the HMI side)

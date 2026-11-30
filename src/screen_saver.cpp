@@ -164,16 +164,7 @@ std::string ScreenSaver::set_after_s(int s)
     after_s_ = s;
     if(store_.empty()) return "";
     // only what differs from the project is kept (a later deploy of the project still counts)
-    json overlay = json::object();
-    {
-        std::ifstream f(std::filesystem::u8path(store_), std::ios::binary);
-        if(f) {
-            std::stringstream ss;
-            ss << f.rdbuf();
-            overlay = json::parse(ss.str(), nullptr, false, true);
-            if(!overlay.is_object()) overlay = json::object();
-        }
-    }
+    json overlay = read_overlay(store_);
     if(s == base_after_s_) {
         if(overlay.contains("screen_saver")) {
             overlay["screen_saver"].erase("after_s");

@@ -292,12 +292,30 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
     }
     else if(ok) sqlite3_busy_timeout(m.db, 3000);
     if(!ok) {
+        const int code = m.db ? (sqlite3_errcode(m.db) & 0xff) : SQLITE_ERROR;
         sqlite3_finalize(m.ins);
         m.ins = nullptr;
         sqlite3_close(m.db);
         m.db = nullptr;
         dl.unlock();
         HML_ERROR("%s: cannot open '%s': %s", m.label.c_str(), cfg.path.c_str(), err.c_str());
+        // A damaged file (not a database any more, or broken inside) would stop the recording for good - and, for the
+        // alarm log, used to stop the alarms. It is set aside (kept for a look) and a new one is started, once.
+        if(!read_only && !damaged_retry_ && (code == SQLITE_NOTADB || code == SQLITE_CORRUPT)) {
+            std::time_t now = std::time(nullptr);
+            char stamp[32];
+            std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
+            std::error_code rec;
+            for(const char* ext : { "", "-wal", "-shm" }) {
+                const auto from = std::filesystem::u8path(cfg.path + ext);
+                if(std::filesystem::exists(from, rec)) std::filesystem::rename(from, std::filesystem::u8path(cfg.path + ".damaged-" + stamp + ext), rec);
+            }
+            HML_ERROR("%s: '%s' is damaged: kept as %s.damaged-%s, a new one is started", m.label.c_str(), cfg.path.c_str(), cfg.path.c_str(), stamp);
+            damaged_retry_ = true;
+            const bool again = open(cfg, read_only);
+            damaged_retry_ = false;
+            return again;
+        }
         return false;
     }
     m.opened = true;
