@@ -526,3 +526,56 @@ TEST_CASE("check: recipe messages and level names: unknown keys, \"@ID\" that is
     CHECK_FALSE(has(lines, "written: \"@rw\""));
     CHECK(has(lines, "recipes.messages: unknown key \"nonsense\""));
 }
+
+TEST_CASE("check: what a bug hunt found the runtime took silently")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "display": { "width": 480, "height": 320 }, "languages": ["en"],
+      "tags": [ { "name": "n", "type": "int", "min": 0, "max": 100 }, { "name": "b", "type": "bool" }, { "name": "txt", "type": "string" } ],
+      "texts": { "ok": { "en": "OK" } },
+      "data_log": { "groups": [ { "name": "g", "tags": ["n"] } ] },
+      "alarms": { "items": [ { "name": "a1", "tag": "n", "condition": "gt" }, { "name": "a2", "tag": "n", "condition": "weird" },
+                             { "name": "a3", "tag": "txt", "condition": "lt", "value": 3 } ] },
+      "recipes": { "books": [ { "name": "bk", "items": ["n"], "recipes": [ { "name": "r", "values": { "n": 500, "zz": 1 } }, { "name": "r", "values": { "n": "x" } } ] } ] },
+      "scripts": [ { "name": "fast", "trigger": "interval", "interval_ms": 0, "code": "" }, { "name": "show", "trigger": "screen_show", "screen": "nowhere", "code": "" },
+                   { "name": "out", "file": "../x.lua" } ],
+      "simulation": { "items": [ { "tag": "n", "mode": "sine", "min": 10, "max": 0 }, { "tag": "txt", "mode": "ramp" }, { "tag": "n", "mode": "ramp", "period_ms": 0 } ] },
+      "screen_saver": { "after_s": -5, "dim": true },
+      "schedules": [ { "name": "old", "at": "2020-01-01 08:00", "do": { "action": "set", "tag": "b", "value": true } },
+                     { "name": "none", "at": "08:00", "do": [], "catch_up": "yes" } ],
+      "drivers": [ { "type": "mqtt", "host": "127.0.0.1", "port": 1883, "publish": [ "n" ] } ],
+      "screens": [ "screens/a.json", "screens/big.json", "screens/f.json" ] })json");
+    p.write("screens/f.json", R"json({ "name": "f", "children": [ { "type": "label", "text": "${t}" } ] })json");
+    p.write("screens/big.json", R"json({ "name": "big", "popup": true, "w": 700, "h": 500, "children": [] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "template": "f", "template_args": { "t": "@nosuch" }, "children": [
+      { "type": "label", "bind": { "text": { "tag": "n", "format": "%d of %d" } } },
+      { "type": "label", "bind": { "text": { "tag": "n", "format": "%n" }, "visible": { "tag": "n", "gt": 1, "lt": 3 } } },
+      { "type": "numeric_display", "bind": "n", "format": "%10000d" },
+      { "type": "button", "on_click": [ { "action": "set", "tag": "n", "value": "abc" }, { "action": "set", "tag": "b", "value": "maybe" },
+                                         { "action": "call", "fn": "no.such" }, { "action": "call", "fn": "data_log.sample", "arg": "nogroup" },
+                                         { "action": "close", "screen": "a" }, { "action": "popup", "screen": "big", "set": { "n": "x" } } ] },
+      { "type": "trend", "group": "g", "min": 10, "max": 0, "range_s": 10 },
+      { "type": "bar_chart", "group": "g", "tag": "n", "bars": 100, "bucket_s": 5 },
+      { "type": "alarm_list", "mode": "past", "columns": ["time", "who"] },
+      { "type": "alarm_summary", "sort": "name", "days": -3 },
+      { "type": "log_view", "source": "data", "group": "g", "min_level": "fatal" } ] })json");
+    const auto l = p.check();
+    for(const auto& x : l) MESSAGE(x);
+    for(const char* want : {
+            "alarms.items[0] (a1): condition \"gt\" needs \"value\" or \"value_tag\"", "alarms.items[1] (a2): condition: \"weird\" is not",
+            "alarms.items[2] (a3): condition \"lt\" on a text tag", "recipe \"r\": n: 500 is outside the tag's min .. max", "recipe \"r\": zz is not an item",
+            "recipe \"r\" is there twice", "recipe \"r\": n: \"x\" is not a number", "scripts[0] (fast): interval_ms: 10 or more",
+            "scripts[1] (show): screen_show: unknown screen \"nowhere\"", "scripts[2] (out): file: \"../x.lua\" is outside the project folder",
+            "simulation: items[0]: min is above max", "simulation: items[1]: mode \"ramp\" writes numbers", "simulation: items[2]: period_ms: more than 0",
+            "screen_saver: unknown key \"dim\"", "screen_saver: after_s: seconds", "schedules[0] (old): the date is past", "schedules[1] (none): \"do\" is empty",
+            "schedules[1] (none): catch_up: true or false", "(mqtt): port 1883 is MQTT without TLS", "big.json: the popup (700 x 500) is larger than the display (480 x 320)",
+            "template_args: t: \"@nosuch\" is not an id of \"texts\"", "bind.text.format: \"%d of %d\": more than one conversion", "bind.text.format: \"%n\"",
+            "bind.visible: one condition only (2 given", "format: \"%10000d\": a width of 10000", "on_click (set): value: \"abc\" is not a number",
+            "on_click (set): value: \"maybe\" is not true or false", "on_click (call): unknown fn \"no.such\"", "data_log.sample: unknown data log group \"nogroup\"",
+            "on_click (close): \"a\" is a screen, not a popup", "on_click (popup): set.n: \"x\" is not a number", "(trend): max has to be above min",
+            "(trend): range_s: the window is 60 s at least", "(bar_chart): bars: 1 to 48", "(bar_chart): bucket_s: 60 to 86400", "(alarm_list): mode: \"past\" is not one of",
+            "(alarm_list): columns: \"who\"", "(alarm_summary): sort: \"name\"", "(alarm_summary): days: 1 or more", "(log_view): min_level: \"fatal\"" }) {
+        CAPTURE(want);
+        CHECK(has(l, want));
+    }
+}

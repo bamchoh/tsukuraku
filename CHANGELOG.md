@@ -11,6 +11,12 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- `--check` (bug hunt) also finds: two conditions in one binding, formats with two conversions / %n / %c / a huge width, a popup larger than
+  the display, `close` of a screen that is not a popup, a `set` value that does not fit the tag, an unknown `call` fn or data log group,
+  out-of-range options of trends, bar charts, alarm lists / summaries and log views, alarms with an unknown or value-less condition,
+  recipe values that are not items, twice, not numbers or outside the tag's range, a script interval under 10 ms, a screen_show of no screen,
+  a script file outside the project, screen_saver mistakes, simulation items that cannot work, a past once-only schedule, an empty `do`,
+  MQTT on 1883 with TLS on, missing glyphs in tables, and an `@ID` given through `template_args` that is not in `texts`.
 - Runtime (bug hunt): `os.date` with a conversion C does not have (`%Q`) ended the whole runtime, and `--check` with it - now an error of
   the script; `os.date("!...")` / `"*t"`, `os.time{...}` and `os.difftime` as in Lua. A disabled panel was drawn dimmed with its widgets, yet
   they could be pressed - now they cannot. `scale` / `offset` apply to text bindings. A restart no longer clears and raises again an alarm
