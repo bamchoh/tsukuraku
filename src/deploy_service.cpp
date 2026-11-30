@@ -519,9 +519,12 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         std::string req;
         if(!c.read_line(req, 600, n == 0 ? 30000 : 10000)) return;
         unsigned long long size = 0;
-        char verb[16] = "", hash[80] = "", fname[300] = "";
-        if(std::sscanf(req.c_str(), "%15s %llu %64s %255s", verb, &size, hash, fname) != 4 || !is_hex64(hash)) { c.write_line("ERROR unknown request"); return; }
+        char verb[16] = "", hash[80] = "", fname[300] = "", option[32] = "";
+        const int got_fields = std::sscanf(req.c_str(), "%15s %llu %64s %255s %31s", verb, &size, hash, fname, option);
+        if(got_fields < 4 || !is_hex64(hash)) { c.write_line("ERROR unknown request"); return; }
         const bool runtime = std::strcmp(verb, "RUNTIME") == 0;
+        // "PUT ... clear-local": the settings made on this device for the project go too (the operator is asked first)
+        const bool clear_local = !runtime && got_fields == 5 && std::strcmp(option, "clear-local") == 0;
         if(!runtime && std::strcmp(verb, "PUT") != 0) { c.write_line("ERROR unknown request"); return; }
         const std::string base = fs::u8path(std::string(fname)).filename().u8string();
         fs::path file;
@@ -555,7 +558,7 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         part += ".part";
         std::error_code ec;
         bool ok = false;
-        if(!c.write_line("SEND")) return;
+        if(!c.write_line(clear_local ? "SEND clear-local" : "SEND")) return;
         {
             std::ofstream f(part, std::ios::binary | std::ios::trunc);
             mbedtls_sha256_context sha;
@@ -592,7 +595,7 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
 
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            received_ = Received{ file.u8string(), base, from, name + " " + fp, runtime };
+            received_ = Received{ file.u8string(), base, from, name + " " + fp, runtime, clear_local };
             finish_error_.clear();
             finished_ = false;
             has_received_ = true;

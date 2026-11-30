@@ -830,6 +830,9 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 5. The target checks the project like one from a USB memory (→ "Updates and backups with a USB memory"), puts it in the place of
    the project it runs and restarts. `logs/`, `pki/` and `project.local.json` of the target stay; the project that was replaced
    is kept as "previous project".
+   With **local settings** ticked in the dialog, `project.local.json` (what was changed on the target: drivers, users, passwords ...)
+   is removed too, as over SSH; the target always asks its operator first when "Ask before a project that can do more" is on.
+   A runtime older than 0.3.1 ignores the tick and keeps them (the designer says so).
 
 - Each end is known by the fingerprint (`SHA256:…`) of a certificate it makes for itself the first time (EC P-256, self-signed,
   nobody signs it). TLS proves that the other end holds the private key. An end that is not accepted is told nothing about the

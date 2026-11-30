@@ -1027,6 +1027,107 @@ TEST_CASE("deploy: a project that can do other things than the one before waits 
     ds.open("");
 }
 
+TEST_CASE("deploy: Direct can remove the device's own settings of the project - the operator is asked first")
+{
+    Temp tmp;
+    const fs::path proj = tmp.dir / "device" / "projects" / "pump", keys = tmp.dir / "device" / "keys", pc = tmp.dir / "pc";
+    make_project(proj, "Old");
+    std::string err;
+    make_project_with(pc / "plain", "Plain", "");
+    const fs::path plain = pc / "plain.hmlproj";
+    REQUIRE_MESSAGE(pack_project(pc / "plain", plain, &err), err);
+    const std::string local = R"({ "drivers": { "modbus_tcp": { "status_tag": " gv" } } })";
+    write(proj / "project.local.json", local);
+
+    DeployIdentity me;
+    REQUIRE(deploy_make_identity("pc", me));
+    int port = 0;
+    {
+        Device probe;
+        probe.on();
+        port = probe.svc.port();
+        probe.svc.set_enabled(false);
+    }
+    write(keys / "deploy.json", "{ \"enabled\": true, \"port\": " + std::to_string(port) + ", \"designers\": [ { \"fingerprint\": \"" + me.fingerprint + "\", \"name\": \"pc-7\" } ] }");
+
+    Runtime rt;
+    DeployService& ds = deploy_service();
+    ds.open(keys.u8string());
+    REQUIRE(ds.start());
+    Project p;
+    REQUIRE(p.load((proj / "project.json").generic_u8string()));
+    REQUIRE(p.build_screens() == 1);
+    SystemSettings& sys = system_settings();
+    auto text = [](const char* key) { return tags().find(std::string("sys.deploy.") + key)->get().format(); };
+    auto flag = [](const char* key) { return tags().find(std::string("sys.deploy.") + key)->get_number() != 0; };
+    auto send = [&](Sender& s, bool clear) {
+        s.me = me;
+        s.req.host = "127.0.0.1";
+        s.req.port = ds.port();
+        s.req.file = plain.u8string();
+        s.req.client_name = "pc-7";
+        s.req.expect_fingerprint = ds.fingerprint();
+        s.req.clear_local = clear;
+        s.go();
+    };
+
+    // without it: the settings stay (a project that only draws screens goes in without a question)
+    {
+        Sender s;
+        send(s, false);
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); }));
+        s.join();
+        CHECK_MESSAGE(s.out.ok, s.out.error);
+        CHECK_FALSE(s.saw("asking"));
+        CHECK(read(proj / "project.local.json") == local);
+    }
+    // with it: the same project now waits for the operator, who is told; "Reject" keeps everything
+    {
+        Sender s;
+        send(s, true);
+        REQUIRE(until([&] { return flag("arrived"); }, [&] { sys.poll(); }));
+        CHECK(text("arrived_text").find("removes the settings made on this device") != std::string::npos);
+        CHECK(text("arrived_text").find("can do other things") == std::string::npos);   // (it cannot: only the settings go)
+        sys.command("deploy", "install_no");
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); }));
+        s.join();
+        CHECK_FALSE(s.out.ok);
+        CHECK(read(proj / "project.local.json") == local);
+    }
+    // "Install": the project goes in and project.local.json is gone
+    {
+        Sender s;
+        send(s, true);
+        REQUIRE(until([&] { return flag("arrived"); }, [&] { sys.poll(); }));
+        sys.command("deploy", "install_yes");
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); }));
+        s.join();
+        CHECK_MESSAGE(s.out.ok, s.out.error);
+        CHECK_FALSE(s.out.local_kept);
+        CHECK_FALSE(fs::exists(proj / "project.local.json"));
+        CHECK(title_of(proj) == "Plain");
+    }
+    // the device's choice not to ask: removed without a question
+    {
+        write(proj / "project.local.json", local);
+        sys.command("deploy", "ask");
+        REQUIRE_FALSE(ds.ask());
+        Sender s;
+        send(s, true);
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); CHECK_FALSE(flag("arrived")); }));
+        s.join();
+        CHECK_MESSAGE(s.out.ok, s.out.error);
+        CHECK_FALSE(fs::exists(proj / "project.local.json"));
+        sys.command("deploy", "ask");
+    }
+
+    ui().unload_all();
+    p.stop_logs();
+    p.unload();
+    ds.stop();
+    ds.open("");
+}
+
 TEST_CASE("deploy: a fingerprint is shown in groups of four, with nothing left out")
 {
     CHECK(fingerprint_for_reading("SHA256:zleUE1/+rhCV") == "SHA256: zleU E1/+ rhCV");

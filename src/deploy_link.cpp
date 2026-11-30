@@ -579,11 +579,14 @@ DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me)
         std::string base = fs::u8path(it.path).filename().u8string();
         for(char& ch : base) if(static_cast<unsigned char>(ch) <= 0x20 || ch == 0x7f) ch = '_';
         state(it.runtime ? "sending runtime" : "sending");
-        if(!c.write_line(std::string(it.verb) + " " + std::to_string(it.size) + " " + it.hash + " " + base)) return stop("the device closed the connection");
+        // (" clear-local": a device that knows it answers "SEND clear-local"; an older one ignores it and says "SEND")
+        const bool clear = req.clear_local && !it.runtime;
+        if(!c.write_line(std::string(it.verb) + " " + std::to_string(it.size) + " " + it.hash + " " + base + (clear ? " clear-local" : ""))) return stop("the device closed the connection");
         {
             std::string go;
             if(!c.read_line(go, 1024, 30000)) return stop("the device did not answer");
-            if(go != "SEND") return stop(go.rfind("ERROR ", 0) == 0 ? "the device: " + go.substr(6) : "unexpected answer from the device");
+            if(go != "SEND" && go != "SEND clear-local") return stop(go.rfind("ERROR ", 0) == 0 ? "the device: " + go.substr(6) : "unexpected answer from the device");
+            if(clear && go == "SEND") out.local_kept = true;
         }
         {
             std::ifstream f(fs::u8path(it.path), std::ios::binary);

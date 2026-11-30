@@ -64,9 +64,10 @@ public:
         flag("ask", ds.ask());
         // a project that arrived and can do more than the one before: the operator decides
         flag("arrived", !held_.file.empty());
-        info("arrived_text", held_.file.empty() ? "" : "The project '" + held_.name + "' arrived from " + held_.designer.substr(0, held_.designer.find(' ')) + " (" + held_.from +
-                                                       "). It can do other things than the project that runs now:\n" + held_caps_.brief() +
-                                                       (held_caps_.unattended_writes() ? "\n! Values can reach a device without anybody at the screen." : "") +
+        info("arrived_text", held_.file.empty() ? "" : "The project '" + held_.name + "' arrived from " + held_.designer.substr(0, held_.designer.find(' ')) + " (" + held_.from + ")." +
+                                                       (held_more_ ? " It can do other things than the project that runs now:\n" + held_caps_.brief() +
+                                                                     (held_caps_.unattended_writes() ? "\n! Values can reach a device without anybody at the screen." : "") : std::string()) +
+                                                       (held_.clear_local ? "\n! It also removes the settings made on this device for the project (System > Driver, users, passwords ...: project.local.json)." : "") +
                                                        "\nInstall it only if you expect this.");
         flag("adding", ds.adding());
         if(ds.adding()) {
@@ -190,11 +191,14 @@ public:
             ProjectCapabilities caps;
             const std::string why = transfer_capabilities(target(), r.file, caps);
             if(!why.empty()) { ds.finish(why); set_status("A project was received but not installed: " + why); return true; }
-            if(ds.ask() && !caps.empty() && caps.fingerprint() != agreed()) {
+            const bool more = !caps.empty() && caps.fingerprint() != agreed();
+            if(ds.ask() && (more || r.clear_local)) {
                 held_ = r;
                 held_caps_ = caps;
+                held_more_ = more;
                 ds.set_asking(true);
-                HML_INFO("deploy: the project '%s' from %s can do other things than the one before: waiting for the operator", r.name.c_str(), r.from.c_str());
+                HML_INFO("deploy: the project '%s' from %s %s: waiting for the operator", r.name.c_str(), r.from.c_str(),
+                         more ? "can do other things than the one before" : "removes the settings made on this device");
                 set_status("");
                 // the operator must see it wherever they are
                 const std::string screen = SystemSettings::page_screen(id());
@@ -287,7 +291,17 @@ private:
         DeployService& ds = deploy_service();
         const TransferTarget t = target();
         const char* what = r.runtime ? "runtime" : "project";
-        const std::string msg = r.runtime ? deploy_install_runtime(r.file, ds.runtime_path()) : transfer_install(t, r.file);
+        std::string msg = r.runtime ? deploy_install_runtime(r.file, ds.runtime_path()) : transfer_install(t, r.file);
+        if(msg.empty() && r.clear_local) {
+            std::error_code ec;
+            const std::filesystem::path local = std::filesystem::u8path(t.dir) / "project.local.json";
+            std::filesystem::remove(local, ec);
+            if(ec) msg = "the project was installed, but its settings on this device could not be removed: " + ec.message();
+            else {
+                HML_INFO("deploy: the settings made on this device for '%s' were removed (asked by %s)", t.name.c_str(), r.from.c_str());
+                operation_log().record("deploy", "remove local settings", t.name, r.designer + " (" + r.from + ")");
+            }
+        }
         ds.finish(msg);
         if(msg.empty()) {
             if(!approve.empty()) ds.set_approved(approve);
@@ -348,6 +362,7 @@ private:
     std::vector<DeployDesigner> list_;    // as last shown: the slots of the Remove buttons
     DeployService::Received held_;        // a project the operator is being asked about ("" = none)
     ProjectCapabilities held_caps_;       // what it can do
+    bool held_more_ = false;              // it can do more than the one before (else: only the local settings go)
     std::string selected_;                // fingerprint of the designer chosen on the page (its row was pressed)
     std::string confirm_;                 // fingerprint waiting for "Remove?" confirmation
     std::string confirm_rt_;              // fingerprint waiting for "Allow to replace the runtime?"

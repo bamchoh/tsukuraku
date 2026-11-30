@@ -1314,7 +1314,8 @@ const App = {
         trust = look.device;
       }
       out.append(U.el('div', { class: 'hint' }, 'Deploying to ' + v.host + ':' + v.directPort + ' … (a target that does not know this designer yet waits for its operator)'));
-      const r = await host.directDeploy(Object.assign({}, v, { project: M.runPath(), name: st.name, trust, runtime: v.sendRuntime ? v.runtime : '' }));
+      const r = await host.directDeploy(Object.assign({}, v, { project: M.runPath(), name: st.name, trust, runtime: v.sendRuntime ? v.runtime : '', clearLocal: f.clearLocal.checked }));
+      if (r && r.ok) f.clearLocal.checked = false;
       out.innerHTML = '';
       if (r && r.ok) out.append(U.el('div', { class: 'ok' }, 'Deployed.'));
       else out.append(U.el('div', { class: 'warn' }, 'Deploy failed: ' + ((r && r.error) || 'unknown error')));
@@ -1356,7 +1357,7 @@ const App = {
       rtHelp,
       only('ssh', row('run on target', f.activate, U.el('span', { class: 'dim' }, 'make this the project the target shows (it keeps doing so after a reboot)'))),
       only('ssh', row('restart runtime', f.restart, U.el('span', { class: 'dim' }, 'restart hml_runtime on the target after installing'))),
-      only('ssh', row('local settings', f.clearLocal, U.el('span', { class: 'dim' }, 'remove the settings changed on the target (project.local.json)'))),
+      row('local settings', f.clearLocal, U.el('span', { class: 'dim' }, 'remove the settings changed on the target (project.local.json)')),
       dest,
       only('ssh', U.el('div', { class: 'hint' }, 'Uses ssh / scp with key authentication (no password prompt). logs/ on the target are kept.')),
       only('direct', U.el('div', { class: 'hint' }, 'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. On the target\'s screen switch on System > Deploy > Receive projects first. logs/ and the settings made on the target are kept; the runtime restarts.')),
