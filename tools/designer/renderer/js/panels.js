@@ -114,7 +114,7 @@ const Panels = {
         Panels.thumbs ? Canvas.thumbnail(i, 64) : null,
         U.el('span', { class: 'grow scr-name' }, U.el('span', null, s.data.name), U.el('span', { class: 'dim', title: s.file }, s.file)),
         U.el('button', { class: 'mini', title: 'duplicate', dataset: { dup: String(i) }, onclick: e => { e.stopPropagation(); Panels.showView('screen'); M.duplicateScreen(i); App.toast('A copy of the screen was made. "Replace" changes its tags.', 3500); } }, '⧉'),
-        U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name); if (n) M.renameScreen(i, n); } }, '✎'),
+        U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name); if (n && !M.renameScreen(i, n)) App.toast('name already used or invalid'); } }, '✎'),
         U.el('button', { class: 'mini danger', title: 'delete', onclick: e => { e.stopPropagation(); if (App.ask('Delete screen "' + s.data.name + '"?')) M.removeScreen(i); } }, '×')));
     });
     el.append(list);
@@ -157,13 +157,19 @@ const Panels = {
         U.el('td', { class: 'idx' }, String(i + 1)),
         U.el('td', { style: { width: '34%' } }, U.el('input', { type: 'text', value: t.name || '', dataset: { fk: fk + '.name' }, onchange: e => App.renameTag(i, e.target.value) })),
         U.el('td', { style: { width: '110px' } }, Props.editor(t, 'type', { t: 'select', o: SCHEMA.tagTypes }, fk)),
-        U.el('td', null, U.el('input', { type: 'text', value: t.init === undefined ? '' : String(t.init), dataset: { fk: fk + '.init' }, onchange: e => M.mutate(() => {
+        U.el('td', null, U.el('input', { type: 'text', value: t.init === undefined ? '' : String(t.init), dataset: { fk: fk + '.init' }, onchange: e => {
+          // a number tag takes a number only (it was saved as null): what is not one is left as it was
           const s = e.target.value.trim();
-          if (s === '') delete t.init;
-          else if (t.type === 'string') t.init = s;
-          else if (t.type === 'bool') t.init = /^(true|1|on)$/i.test(s);
-          else t.init = Number(s);
-        }) })),
+          if (s !== '' && t.type !== 'string' && t.type !== 'bool' && !Number.isFinite(Number(s))) {
+            e.target.value = t.init === undefined ? '' : String(t.init); App.toast(I18N.t('Not a number: left as it was'), 2500); return;
+          }
+          M.mutate(() => {
+            if (s === '') delete t.init;
+            else if (t.type === 'string') t.init = s;
+            else if (t.type === 'bool') t.init = /^(true|1|on)$/i.test(s);
+            else t.init = Number(s);
+          });
+        } })),
         U.el('td', null, Props.editor(t, 'min', { t: 'number' }, fk)),
         U.el('td', null, Props.editor(t, 'max', { t: 'number' }, fk)),
         U.el('td', { class: 'uses' }, (uses.get(t.name) || []).length
@@ -213,7 +219,16 @@ const Panels = {
         onchange: e => M.mutate(() => { if (e.target.checked) { p.simulation = p.simulation || { items: [] }; delete p.simulation.enabled; } else if (p.simulation) p.simulation.enabled = false; }) }),
       U.el('span', { class: 'grow' }, 'simulation', U.el('span', { class: 'dim' }, ' ' + (p.simulation ? (p.simulation.items || []).length + ' items' : 'none'))))));
     if (this.driverSel === 'simulation') {
-      const sim = p.simulation = p.simulation || { items: [] };
+      // (only looking at it must not add "simulation" to the project - the runtime would take it as
+      // on: the section is made by the first row added or imported)
+      let sim = p.simulation;
+      if (!sim) {
+        const arr = [], box = {};
+        const attach = () => { if (!p.simulation) p.simulation = { items: box.items === proxied ? arr : box.items }; };
+        const proxied = new Proxy(arr, { set: (t, k, v) => { t[k] = v; attach(); return true; } });
+        box.items = proxied;
+        sim = new Proxy(box, { set: (t, k, v) => { t[k] = v; attach(); return true; } });
+      }
       el.append(U.el('h3', { style: { marginTop: '0' } }, 'Simulation'),
         U.el('div', { class: 'hint' }, 'Values for a demo or for trying screens without a device, kept apart from the drivers: changing them never touches the connection to the PLC. '
           + 'Same items as the simulator driver; "when" (a tag) makes an item run only while it is true, mode "follow" moves towards "target" (a tag or a number) at "rate" a second and to "idle" while "when" is false, "noise" adds a little randomness. '
@@ -345,7 +360,9 @@ const Panels = {
       // on when its tag is): dimmed while it is empty, marked when it holds a value that is ignored
       const used = tdef.uses ? tdef.uses(it) : null;
       const cells = tdef.columns.map(c => {
-        const td = U.el('td', null, Props.editor(it, c.k, c, fk + '.' + tdef.key + '.' + i));
+        // a table whose rows are named by others (data log groups): renaming one renames them too
+        const target = c.k === 'name' && tdef.onRename ? new Proxy(it, { set: (o, k, v) => { const old = o[k]; o[k] = v; if (k === 'name' && old && v && old !== v) tdef.onRename(old, v); return true; } }) : it;
+        const td = U.el('td', null, Props.editor(target, c.k, c, fk + '.' + tdef.key + '.' + i));
         if (used && !used.includes(c.k) && !(tdef.always || []).includes(c.k)) {
           const filled = it[c.k] !== undefined && it[c.k] !== '' && !(Array.isArray(it[c.k]) && !it[c.k].length);
           td.className = filled ? 'ignored' : 'unused';
@@ -391,7 +408,12 @@ const Panels = {
         row.append(U.el('td', { class: v ? '' : 'missing' }, U.el('input', { type: 'text', value: v || '', dataset: { fk: fk + '.' + id + '.' + l },
           onchange: e => M.mutate(() => { p.texts[id] = p.texts[id] || {}; if (e.target.value === '') delete p.texts[id][l]; else p.texts[id][l] = e.target.value; }) })));
       }
-      row.append(U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: () => M.mutate(() => { delete p.texts[id]; }) }, '×')));
+      row.append(U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: () => {
+        // (as for a tag: a text in use is not removed without asking)
+        const n = M.textUseCount(id);
+        if (n && !App.ask(I18N.f('The text "{0}" is used in {1} place(s). Delete it?', id, n))) return;
+        M.mutate(() => { delete p.texts[id]; });
+      } }, '×')));
       tbl.append(row);
     }
     page.append(tbl);
@@ -413,7 +435,8 @@ const Panels = {
         Props.row('verify_ms', Props.editor(r, 'verify_ms', { t: 'number' }, fk), 'after a write: compare the tags with what was written after this many ms (default 2000, 0 = do not check)')));
     }
     books.forEach((b, bi) => {
-      const bfk = fk + '.' + bi, items = Array.isArray(b.items) ? b.items : (b.items = []), list = Array.isArray(b.recipes) ? b.recipes : (b.recipes = []);
+      if (!Array.isArray(b.items)) b.items = [];
+      const bfk = fk + '.' + bi, items = M.itemTags(b), list = Array.isArray(b.recipes) ? b.recipes : (b.recipes = []);
       const sec = U.el('div', { class: 'log-sec' });
       sec.append(U.el('div', { class: 'page-head' },
         U.el('h4', { style: { margin: 0 } }, U.el('span', null, I18N.t('Recipe book') + ': '), U.el('input', { type: 'text', value: b.name || '', dataset: { fk: bfk + '.name' },
@@ -421,7 +444,9 @@ const Panels = {
         U.el('span', { class: 'grow' }),
         U.el('button', { onclick: () => App.recipesCsvDialog(bi) }, 'Import / export …'),
         U.el('button', { class: 'mini danger', title: 'delete', onclick: () => { if (App.ask(I18N.f('Delete recipe book "{0}"?', b.name))) M.mutate(() => books.splice(bi, 1)); } }, '×')));
-      sec.append(Props.row('items', Props.editor(b, 'items', { t: 'csv' }, bfk), 'the tags of this book, comma separated'));
+      // (an item may be { "tag", "label", "unit" }: its label and unit stay when the list of tags is edited)
+      sec.append(Props.row('items', U.el('input', { type: 'text', value: items.join(', '), placeholder: 'a, b, c', dataset: { fk: bfk + '.items' },
+        onchange: e => M.setRecipeItems(b, e.target.value.split(',').map(x => x.trim()).filter(Boolean)) }), 'the tags of this book, comma separated'));
       const tbl = U.el('table', { class: 'grid' });
       tbl.append(U.el('tr', null, U.el('th', null, I18N.label('name')), ...items.map(t => U.el('th', null, t)), U.el('th')));
       list.forEach((rc, ri) => {
@@ -510,7 +535,7 @@ const Panels = {
     };
     section('data_log', 'Data log', 'Tag values over time, in groups. A group is recorded periodically (interval), when one of its tags changes (change; interval_ms = minimum time between samples), when trigger_tag turns on (tag), or only on request (manual: call "data_log.sample"). Export: hml_runtime --export-data-log out.csv project.json --group <name>, or call "data_log.export" (arg = group or group,file).',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, this.LOG_DB_FIELDS('logs/data.db', 1000000), fk)),
-        this.tableEditor(o, { key: 'groups', label: 'Groups', columns: [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers },
+        this.tableEditor(o, { key: 'groups', label: 'Groups', onRename: (a, b) => M.renameDataLogGroupRefs(a, b), columns: [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers },
           { k: 'interval_ms', t: 'number', opt: true }, { k: 'tags', t: 'csv', opt: true }, { k: 'trigger_tag', t: 'tag', opt: true }] }, fk)]);
     section('alarms', 'Alarms', 'A condition on a tag; every raise and clear is recorded. condition "true" = the tag is on / non-zero; the others compare the tag with value, or with value_tag if given. Export: hml_runtime --export-alarm-log out.csv project.json, or call "alarm_log.export".',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, [{ k: 'ack_level', t: 'number', hint: 'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)' }]
@@ -537,7 +562,9 @@ const Panels = {
   renderProject() {
     const el = document.getElementById('tab-project'); el.innerHTML = '';
     const p = M.st.project; if (!p) return;
-    const d = p.display = p.display || {}, th = p.theme = p.theme || {}, touch = d.touch = d.touch || {};
+    const d = p.display = p.display || {}, th = p.theme = p.theme || {};
+    // (looking at the project must not add an empty "touch" to it: made by the first value typed)
+    const touch = d.touch || new Proxy({}, { set: (o, k, v) => { o[k] = v; if (!d.touch) d.touch = o; return true; } });
     const fk = 'proj';
     el.append(Props.section('Project', true,
       Props.row('title', Props.editor(p, 'title', { t: 'text' }, fk)),
