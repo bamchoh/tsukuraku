@@ -108,7 +108,7 @@ public:
     void set_asking(bool on) { asking_ = on; }
 
     // ---- a project that arrived (UI thread)
-    struct Received { std::string file, name, from, designer; bool runtime = false; };
+    struct Received { std::string file, name, from, designer; bool runtime = false; bool clear_local = false; };   // clear_local: remove project.local.json too
     bool received(Received& out) const;              // waits to be installed
     bool serving() const { return serving_; }        // a designer is connected (more may follow: restart afterwards)
     // Tell the sender how it went ("" = installed) and forget the file.

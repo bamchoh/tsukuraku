@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Deploy, Direct: **local settings** can be ticked as over SSH - the device removes its own `project.local.json` of the project with
+  the install, and asks its operator first (unless "Ask before ..." is off). An older runtime ignores it; the designer says so.
 - Designer, Deploy: **Direct** (no SSH) is the default method; the method is remembered for each project only.
 - Designer, Deploy > send runtime: says which file to send (the `hml_runtime` of the release package for the target, of the same version),
   warns when it is a build of the source tree ("dev"), and for Direct gives the steps on the target (System > Deploy: scroll to the

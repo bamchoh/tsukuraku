@@ -101,6 +101,7 @@ struct DeploySend {
     std::string file;                    // the project file (.hmlproj); "" with runtime_file: the runtime only
     std::string runtime_file;            // the runtime for the device, sent first ("" = not sent)
     std::string client_name;             // shown on the device next to the fingerprint
+    bool        clear_local = false;     // the device removes its own settings of the project (project.local.json)
     int         connect_timeout_ms = 8000;
     int         approve_timeout_ms = 150000;   // the operator has to press a button
     int         install_timeout_ms = 330000;     // (the operator may be asked about what the project can do)
@@ -114,6 +115,7 @@ struct DeployOutcome {
     bool        ok = false;
     std::string error;                   // why not
     std::string device_fingerprint;      // known as soon as TLS is up, also on failure
+    bool        local_kept = false;      // clear_local was asked, but the device's runtime is older and kept them
 };
 
 DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me);

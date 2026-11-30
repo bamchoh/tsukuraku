@@ -1646,6 +1646,8 @@ struct Host {
         req.file = ustr(file);
         req.runtime_file = rt;
         req.client_name = pc_name();
+        req.clear_local = o.contains("clearLocal") && o["clearLocal"].is_boolean() && o["clearLocal"].get<bool>();
+        if(req.clear_local) step("asking the device to remove its own settings of the project (project.local.json); its operator confirms");
         req.on_state = [&](const std::string& s) {
             if(s == "sending runtime") step("sending the runtime (" + std::to_string((fs::file_size(upath(rt), ec) + 1023) / 1024) + " KB)");
             else if(s == "runtime received") step("the device has the runtime, trying it and putting it in place");
@@ -1654,10 +1656,12 @@ struct Host {
             else if(s.rfind("pending", 0) == 0) step("waiting for the operator of the device to accept this designer (" + me.fingerprint + ")");
             else if(s == "sending") step("sending the project");
             else if(s == "received") step("the device has the file, checking and installing it");
-            else if(s == "asking") step("the device asks its operator first: this project can do other things than the one that runs there (System > Deploy on its screen)");
+            else if(s == "asking") step("the device asks its operator first (System > Deploy on its screen): this project can do other things than the one that runs there, or removes the device's own settings");
         };
         const hml::DeployOutcome out = hml::deploy_send(req, me);
         if(!out.ok) return fail(out.error);
+        if(out.local_kept) step("the device's runtime is older: it kept its own settings (project.local.json). Send the runtime too, or use SSH");
+        else if(req.clear_local) step("the device's own settings of the project were removed");
         step("installed: the runtime restarts with the project");
         return json{ { "ok", true }, { "log", log } };
     }
