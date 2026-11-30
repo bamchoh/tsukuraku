@@ -42,6 +42,9 @@ struct LogDbConfig {
     // with many tags), so a number of rows alone does not bound the disk space. When the data
     // grows beyond this, the oldest rows are removed until it fits again.
     int         max_size_mb = 1000;
+    // A column whose every value keeps max_rows of its own (the data log: each group its rows - a group
+    // sampled every second pushed the history of a group sampled once a day out). Empty: max_rows is for all.
+    std::string rows_per;
 };
 
 // { "enabled": true, "path": "...", "retention_days": 30, "max_rows": 100000, "max_size_mb": 1000 } - enabled unless

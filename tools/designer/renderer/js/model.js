@@ -378,10 +378,28 @@ const M = {
     return m;
   },
   // Give a tag another name; everything that names it follows. Returns the number of places changed.
+  // A tag name: a letter or _, then letters, digits, _. No dot: a dot is for the runtime's sys.* tags, and a
+  // script cannot write tag.a.b (only tag["a.b"]: a rename left the scripts behind).
+  // A tag's type changed: its init, min and max follow (an int that became a string kept the number 5).
+  setTagType(t, type) {
+    this.mutate(() => {
+      t.type = type;
+      if (t.init !== undefined) {
+        const v = t.init;
+        if (type === 'string') t.init = typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v);
+        else if (type === 'bool') t.init = typeof v === 'string' ? /^(true|1|on)$/i.test(v.trim()) : !!v;
+        else { const n = typeof v === 'boolean' ? (v ? 1 : 0) : Number(v); if (Number.isFinite(n)) t.init = type === 'int' ? Math.round(n) : n; else delete t.init; }
+      }
+      if (type === 'string' || type === 'bool') { delete t.min; delete t.max; }
+    });
+  },
+  validTagName(n) { return /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(n || '')); },
+  // -> places changed, or -1 when the name is not a tag name (nothing changes)
   renameTag(i, name) {
     const tags = this.st.project.tags, t = tags[i];
     name = String(name || '').trim();
     if (!t || t.name === name) return 0;
+    if (!this.validTagName(name)) return -1;
     let n = 0;
     this.mutate(() => {
       const old = t.name;
@@ -814,7 +832,7 @@ const M = {
       const cells = this.csvCells(line);           // (a text with a comma comes back quoted: "hello, world")
       if (!rows.length && !res.errors.length && /^name$/i.test(cells[0])) return;
       const [name, type0, init, min, max] = cells, type = (type0 || 'int').toLowerCase();
-      if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name || '')) { res.errors.push('line ' + (li + 1) + ': "' + (name || '') + '" is not a tag name'); return; }
+      if (!this.validTagName(name)) { res.errors.push('line ' + (li + 1) + ': "' + (name || '') + '" is not a tag name (letters, digits and _; no dot)'); return; }
       if (!SCHEMA.tagTypes.includes(type)) { res.errors.push('line ' + (li + 1) + ': unknown type "' + type0 + '" (' + SCHEMA.tagTypes.join(', ') + ')'); return; }
       const t = { name, type };
       if (init !== undefined && init !== '') t.init = type === 'string' ? init : type === 'bool' ? /^(true|1|on)$/i.test(init) : Number(init);
@@ -904,7 +922,7 @@ const M = {
       if (!makeTags) return;
       const tags = this.st.project.tags = this.st.project.tags || [];
       for (const name of r.unknownTags) {
-        if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name)) continue;
+        if (!this.validTagName(name)) continue;
         const dt = String((r.rows.find(x => x.tag === name) || {}).dtype || '').toLowerCase();
         const type = dt === 'bool' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) ? 'float' : dt === 'string' ? 'string' : 'int';
         tags.push({ name, type });
@@ -1326,6 +1344,7 @@ const M = {
     (p.tags || []).forEach((t, i) => {
       if (!t.name) out.push({ text: 'a tag has no name', view: 'tags', index: i });
       else if (seenTag.has(t.name)) out.push({ text: 'tag "' + t.name + '" is defined twice', view: 'tags', index: i });
+      else if (!this.validTagName(t.name)) out.push({ text: 'tag "' + t.name + '": a tag name is letters, digits and _ (no dot: a script cannot write it as tag.name); rename it', view: 'tags', index: i });
       seenTag.add(t.name);
     });
     this.eachTagRef((name, set, loc, what, soft) => { if (!soft && !okTag(name)) out.push(Object.assign({ text: 'unknown tag "' + name + '" (' + what + ')' }, loc)); });
@@ -1540,7 +1559,7 @@ const M = {
       const cjk = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
       const where = cjk.test(JSON.stringify(p.texts || {})) ? 'the texts' : st.screens.some(s => cjk.test(JSON.stringify(s.data))) ? 'a screen'
                   : cjk.test(JSON.stringify(p.alarms || {})) ? 'the alarms' : '';
-      if (where) out.push({ text: 'Japanese or Chinese text is used (' + where + '), but the project has no font for it: it is shown as empty boxes. Project tab > Font', view: 'screen' });
+      if (where) out.push({ text: 'Japanese or Chinese text is used (' + where + '), but the project has no font for it: it is shown as empty boxes. Project tab > Font', view: 'project' });
       // ... and it has the letters of English only: no ä, é, ł, no euro sign, no Cyrillic or Greek
       // (of what is above ASCII it has the degree sign and the bullet)
       const beyond = /[\u00a1-\u00af\u00b1-\u024f\u0370-\u04ff\u20a0-\u20bf]/g;

@@ -526,6 +526,7 @@ const App = {
   // ---- tags: rename with everything that uses the tag, and where it is used ------
   renameTag(i, name) {
     const n = M.renameTag(i, name);
+    if (n < 0) { this.toast(I18N.t('A tag name is letters, digits and _ (no dot, no space): left as it was'), 3500); this.doRefresh(); return; }
     if (n) this.toast(I18N.f('{0} place(s) that use the tag were changed with it', n), 2500);
   },
   usesDialog(name) {

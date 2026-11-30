@@ -579,3 +579,14 @@ TEST_CASE("check: what a bug hunt found the runtime took silently")
         CHECK(has(l, want));
     }
 }
+
+TEST_CASE("check: a tag name with a dot (or not a name) is reported")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "tags": [ { "name": "line1.speed", "type": "int" }, { "name": "2x", "type": "int" }, { "name": "ok_1", "type": "int" } ],
+        "screens": [ { "name": "a", "children": [] } ] })json");
+    const auto l = p.check();
+    CHECK(has(l, "tag \"line1.speed\": a tag name is letters, digits and _ (a dot is for the runtime's sys. tags"));
+    CHECK(has(l, "tag \"2x\": a tag name is letters, digits and _ (it starts with a letter or _)"));
+    CHECK_FALSE(has(l, "ok_1"));
+}

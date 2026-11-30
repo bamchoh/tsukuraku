@@ -2201,3 +2201,25 @@ test('bug hunt: renaming a data log group renames its trends, bar charts, log vi
   assert.equal(c[3].on_click[1].arg, 'line,out.csv');
   assert.deepEqual(JSON.parse(JSON.stringify(M.st.project.uploads[0].logs)), ['data:line', 'alarms']);
 });
+
+test('tag names: no dot (a rename to one is refused); a type change converts the init', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [ { name: 'speed', type: 'int', init: 5, min: 0, max: 10 } ];
+  assert.equal(M.renameTag(0, 'line1.speed'), -1);
+  assert.equal(M.st.project.tags[0].name, 'speed');
+  assert.equal(M.renameTag(0, 'line1 speed'), -1);
+  assert.ok(M.renameTag(0, 'line1_speed') >= 0);
+  assert.equal(M.st.project.tags[0].name, 'line1_speed');
+  assert.equal(M.importTags('a.b,int\n').errors.length, 1);
+  assert.ok(M.problems().every(p => !/a tag name is letters/.test(p.text)));
+  M.st.project.tags.push({ name: 'old.name', type: 'int' });
+  assert.ok(M.problems().some(p => /"old\.name": a tag name is letters/.test(p.text)));
+  const t = M.st.project.tags[0];
+  M.setTagType(t, 'string');
+  assert.equal(t.init, '5'); assert.equal(t.min, undefined);
+  M.setTagType(t, 'float');
+  assert.equal(t.init, 5);
+  t.init = 'x'; M.setTagType(t, 'int');
+  assert.equal(t.init, undefined);
+});

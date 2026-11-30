@@ -1,4 +1,5 @@
 #include "locale_fmt.hpp"
+#include "sys_tags.hpp"
 #include "project.hpp"
 #include "schedule.hpp"
 #include "alarm.hpp"
@@ -246,6 +247,7 @@ bool Project::load(const std::string& path)
         for(const json& tj : *tag_list) {
             auto name = jstr_opt(tj, "name");
             if(!name) { HML_WARN("tag without \"name\" skipped"); continue; }
+            if(!hml_tag_name_ok(*name)) HML_WARN("tag '%s': a tag name is letters, digits and _ (no dot: kept for now, rename it)", name->c_str());
             TagType type = type_from_name(jstr(tj, "type", ""), TagType::Float);
             Value init;
             const json* iv = jget(tj, "init");

@@ -394,3 +394,16 @@ TEST_CASE("alarm_summary: without alarms it says so; --check knows the widget")
     CHECK(problems("", R"({ "type": "alarm_summary" })").find("children[0] (alarm_summary): the project has no \"alarms\"") != std::string::npos);
     CHECK(problems(with, R"({ "type": "alarm_summary", "period": 7 })").find("unknown key \"period\"") != std::string::npos);
 }
+
+TEST_CASE("alarm stats: the time the runtime was off is not active time")
+{
+    // (an alarm active at the stop is restored at the start: it counted the hours the HMI was off -
+    // longest 338 s in a project that never ran more than 20 s)
+    const std::vector<AlarmEvent> log = { ev(T0, "low", "raised"), ev(T0 + 3 * H, "low", "cleared") };
+    const std::vector<std::pair<int64_t, int64_t>> off = { { T0 + 10 * MIN, T0 + 2 * H } };     // off from 0:10 to 2:00
+    const std::vector<AlarmStat> st = alarm_stats(log, 0, 0, T0 + 5 * H, {}, AlarmSort::Count, "", off);
+    REQUIRE(find(st, "low"));
+    CHECK(find(st, "low")->active_ms == 10 * MIN + H);           // 0:00-0:10 and 2:00-3:00
+    CHECK(find(st, "low")->longest_ms == H);
+    CHECK(find(st, "low")->count == 1);
+}

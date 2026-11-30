@@ -1,4 +1,5 @@
 #include "system_i18n.hpp"
+#include "sys_tags.hpp"
 #include "system_settings.hpp"
 #include "check.hpp"
 #include "data_transfer.hpp"
@@ -553,6 +554,8 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             const std::string n = t.is_string() ? t.get<std::string>() : jstr(t, "name", "");
             if(n.empty()) c.add("tags", "a tag without a name");
             else if(!c.tags.insert(n).second) c.add("tags", "tag \"" + n + "\" is defined twice");
+            else if(!hml_tag_name_ok(n)) c.add("tags", "tag \"" + n + "\": a tag name is letters, digits and _ (" + (n.find('.') != std::string::npos
+                                               ? std::string("a dot is for the runtime's sys. tags, and a script cannot write tag.a.b") : std::string("it starts with a letter or _")) + "): rename it");
             else {
                 c.tag_types[n] = t.is_object() ? jstr(t, "type", "float") : "float";
                 if(t.is_object() && (t.contains("min") || t.contains("max")))

@@ -1,4 +1,5 @@
 #include "data_log.hpp"
+#include "run_log.hpp"
 #include <array>
 #include <climits>
 #include <map>
@@ -34,6 +35,7 @@ struct DataLog::Impl {
     // One row per group and minute: { "tag": [min, max, last] }. A trend over a long time reads
     // these instead of every sample (same file, table "minute").
     LogDb sum{ "data log summary", "minute", { { "grp", "TEXT NOT NULL" }, { "data", "TEXT NOT NULL" } }, "grp, ts" };
+    RunLog runs;                            // when it was recording (the bar chart leaves the rest out)
 
     void flush_minute(Group& g)
     {
@@ -105,6 +107,7 @@ void DataLog::clear()
     m.groups.clear();
     m.db.close();
     m.sum.close();
+    m.runs.close();
 }
 
 int DataLog::load(const json* section, const std::string& base_dir, bool read_only)
@@ -168,6 +171,7 @@ int DataLog::load(const json* section, const std::string& base_dir, bool read_on
         }
     }
 
+    cfg.rows_per = "grp";                    // max_rows: for each group (a busy one wiped out the history of a quiet one)
     if(!m.db.open(cfg, read_only)) {
         clear();
         return 0;
@@ -175,6 +179,7 @@ int DataLog::load(const json* section, const std::string& base_dir, bool read_on
     LogDbConfig scfg = cfg;
     if(scfg.max_rows > 0) scfg.max_rows = std::max(1000, scfg.max_rows / 10);
     m.sum.open(scfg, read_only);
+    m.runs.open(cfg, read_only);
     if(!read_only) {
         m.poll = lv_timer_create([](lv_timer_t*) { data_log().impl_->poll_dirty(); }, 50, nullptr);
         HML_INFO("data log: %d group(s), recording to '%s'", static_cast<int>(m.groups.size()), cfg.path.c_str());
@@ -298,6 +303,8 @@ void DataLog::trend_part(bool summary, const std::string& group, const std::vect
         }
     }
 }
+
+std::vector<std::pair<int64_t, int64_t>> DataLog::off_periods(int64_t from_ms, int64_t to_ms) { return impl_->runs.off(from_ms, to_ms); }
 
 std::pair<int64_t, int64_t> DataLog::time_range(const std::string& group)
 {

@@ -55,7 +55,7 @@ TEST_CASE("capabilities: devices written to, data sent out, ports opened, what r
                      { "name": "boot", "trigger": "startup", "code": "" }, { "name": "manual", "code": "" }, { "name": "off", "trigger": "startup", "enabled": false, "code": "" } ],
         "schedules": [ { "name": "start", "at": "06:00", "do": { "action": "set", "tag": "run", "value": true } },
                        { "name": "send", "at": "23:00", "do": [ { "action": "call", "fn": "upload.run", "arg": "n" } ] } ],
-        "transfers": [ { "from": "temp", "to": "speed_sp" } ] })json");
+        "transfers": [ { "name": "t1", "from": "temp", "to": "speed_sp" } ] })json");
 
     // devices: what can be written, not what is only read; a driver that is off does not count
     REQUIRE(c.devices.size() == 2);
@@ -157,4 +157,18 @@ TEST_CASE("capabilities: simulated values are something that runs by itself")
     CHECK(c.automatic[0].find("2 simulated value(s)") == 0);
     const ProjectCapabilities off = caps(R"json({ "title": "T", "tags": [], "screens": [], "simulation": { "enabled": false, "items": [ { "tag": "a" } ] } })json");
     CHECK(off.empty());
+}
+
+TEST_CASE("capabilities: what runs is said once, with its days; what never runs is not counted")
+{
+    const ProjectCapabilities c = caps(R"json({ "tags": [ { "name": "b", "type": "bool" }, { "name": "n", "type": "int" } ],
+        "schedules": [ { "name": "s", "at": "08:00", "days": "weekdays", "do": [ { "action": "set", "tag": "b", "value": true }, { "action": "toggle", "tag": "b" } ] } ],
+        "scripts": [ { "name": "ghost", "trigger": "tag", "tags": ["nope"], "code": "" }, { "name": "real", "trigger": "tag", "tags": ["n"], "code": "" } ],
+        "transfers": [ { "name": "a", "from": "n", "to": "b" }, { "name": "x", "from": "nope", "to": "n" } ],
+        "drivers": [ { "type": "mqtt", "host": "h", "port": 8883, "subscribe": [ { "topic": "cmd/#", "tag": "n" }, { "topic": "cmd/b", "tag": "b" } ] } ] })json");
+    CHECK(has(c.automatic, "schedule s at 08:00 (weekdays): writes b"));
+    CHECK_FALSE(has(c.automatic, "writes b, writes b"));
+    CHECK(has(c.automatic, "1 script(s) run by themselves and can write any tag: real"));
+    CHECK(has(c.automatic, "1 transfer(s) copy values from tag to tag: n > b"));
+    CHECK(has(c.devices, "takes values for tags from 1 topic(s)"));
 }

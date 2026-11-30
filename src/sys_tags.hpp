@@ -1,5 +1,6 @@
 // The tags of the runtime (sys.*) that only the runtime writes.
 #pragma once
+#include <cctype>
 #include <cstring>
 #include <string>
 
@@ -7,6 +8,15 @@
 // uploads ... - is not to be written by a script or an action: a value written there was shown as if
 // it were true (sys.screen read "x" on another screen; sys.alarm.active 5 with no alarm). The sys.*
 // tags that are settings (sys.lang, sys.sound.*, sys.screen.off, the recipe selection ...) stay writable.
+// A tag name of a project: a letter or _, then letters, digits and _. (A dot is for the sys.* tags of the
+// runtime; a script reads tag.name, and tag.a.b would be the field b of the tag a.)
+inline bool hml_tag_name_ok(const std::string& n)
+{
+    if(n.empty() || !(std::isalpha(static_cast<unsigned char>(n[0])) || n[0] == '_')) return false;
+    for(char ch : n) if(!(std::isalnum(static_cast<unsigned char>(ch)) || ch == '_')) return false;
+    return true;
+}
+
 inline bool hml_runtime_owned_tag(const std::string& name)
 {
     if(name.rfind("sys.", 0) != 0) return false;
