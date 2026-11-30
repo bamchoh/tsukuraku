@@ -11,6 +11,13 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Runtime (bug hunt): `os.date` with a conversion C does not have (`%Q`) ended the whole runtime, and `--check` with it - now an error of
+  the script; `os.date("!...")` / `"*t"`, `os.time{...}` and `os.difftime` as in Lua. A disabled panel was drawn dimmed with its widgets, yet
+  they could be pressed - now they cannot. `scale` / `offset` apply to text bindings. A restart no longer clears and raises again an alarm
+  that was active and acknowledged (it waits for the tag's first value, 10 s at most). A bar chart / long trend no longer freezes after a
+  restart within a minute. `chart_type: "scatter"` draws dots. The simulation counter counts on from a reset. `--capabilities` names
+  simulated values. A script cannot write what the runtime reports (`sys.screen`, `sys.alarm.*` ...) nor put a word, `nan` or `inf` into a
+  number tag. A script file outside the project is not run. A schedule due in the second the runtime starts is no longer lost.
 - Runtime: a table, chart, trend, XY chart, bar chart, log view, alarm list or summary, or recipe table in a popup was never updated (it waited for "its screen" to be shown, and a popup is not one); they follow while the popup is open.
 - Demo: AURORA MICROGRID grew an AUTO story (a day in 3 minutes, storm, night, the REPORT screen), touch details, three languages, rain and sound.
 - Demo: `projects/microgrid` (AURORA MICROGRID) - turbines, power flowing as sparks, battery, grid frequency, NIGHT and STORM; written by `tools/gen_microgrid.py`.
