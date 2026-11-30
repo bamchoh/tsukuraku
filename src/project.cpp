@@ -139,6 +139,12 @@ static void mark_device_fed_tags(const json* drivers)
     }
 }
 
+// Every tag a driver with a connection reads or writes knows that driver (tag_device_offline)
+static void mark_device_drivers(const json* drivers_cfg)
+{
+    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) if(Tag* t = tags().find(tag)) t->set_device_driver(drv);
+}
+
 static bool simulation_on(const json& root)
 {
     const json* sim = jget(root, "simulation");
@@ -162,6 +168,7 @@ static void update_sim_tag(const json& root)
 static int load_drivers_and_transfers(const json& root)
 {
     int n = drivers().load(jget(root, "drivers"));
+    mark_device_drivers(jget(root, "drivers"));
     if(simulation_on(root)) {
         json one = json::array({ json{ { "type", "sim" }, { "name", "simulation" }, { "items", (*jget(root, "simulation"))["items"] } } });
         n += drivers().load(&one);
