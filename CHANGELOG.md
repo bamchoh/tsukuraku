@@ -13,6 +13,7 @@ Each release lists, where there is something to say:
 
 - Logs are written to the file every 5 s (`commit_s`, 1 to 60), not every second: a data log of 5 tags wrote about 1.4 GB a day
   to a Raspberry Pi's SD card (now about a third). A power cut loses what was not written yet - up to `commit_s` seconds. (quality review)
+
 **Security**
 
 - The designer's key, taken over to `%APPDATA%\hml_designer\keys` in 0.4.0, was copied: the old `designer.key` stayed next to the
