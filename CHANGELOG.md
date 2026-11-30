@@ -11,6 +11,7 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: a screen map - the screens and the goto / popup buttons between them, screens nothing reaches, buttons to a missing screen.
 - Designer: "Try values" - give the screen's tags values and the canvas follows (visible, colours, texts, numbers, bars, lamps, enabled); not saved.
   Colour bindings (`bg_color` / `text_color` / `border_color` with a `map`) are drawn with the initial values too.
 - Designer: several selected widgets are edited at once - size, flags, access, style, and their settings when of one type (one undo).

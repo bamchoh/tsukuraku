@@ -385,6 +385,13 @@ button.arr { width: 34px; height: 28px; padding: 0; font-size: 16px; line-height
 .lv:hover:not(.hd-selected) { outline: 1px dashed rgba(255,179,0,.6); }
 .hd-handles { position: absolute; pointer-events: none; z-index: 45; }
 .hd-grid { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.navwrap { overflow: auto; max-width: 86vw; max-height: 52vh; background: #16181c; border: 1px solid var(--line); border-radius: 6px; }
+.navmap { display: block; font-family: inherit; }
+.navmap .navbox:hover rect { stroke: #4fc3f7; }
+.navlist { max-height: 22vh; overflow: auto; margin-top: 6px; font-size: 12px; }
+.navlink { padding: 3px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.navlink:hover { background: var(--bg3, #2a2f37); }
+.navlink.bad { color: #ff8a80; }
 #trial { position: fixed; z-index: 60; width: 230px; max-height: 60vh; overflow: auto; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line);
   border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
 #trial .trial-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }

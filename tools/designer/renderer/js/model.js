@@ -63,6 +63,25 @@ const M = {
 
   screen() { const s = this.st.screens[this.st.cur]; return s ? s.data : null; },
   screenNames() { return this.st.screens.map(s => s.data.name); },
+  // The ways from one screen to another: every goto / popup action of every widget.
+  // -> [{ from: index of the screen, to: name, kind: 'goto' | 'popup', path, ev, text, missing }]
+  navLinks() {
+    const out = [], names = new Set(this.screenNames());
+    this.st.screens.forEach((s, from) => {
+      const walk = (w, path) => {
+        for (const ev of SCHEMA.events) {
+          const a = w[ev];
+          for (const act of Array.isArray(a) ? a : a ? [a] : []) {
+            if (!act || typeof act !== 'object' || !['goto', 'popup'].includes(act.action) || !act.screen) continue;
+            out.push({ from, to: act.screen, kind: act.action, path, ev, text: w.id || (w.text !== undefined && w.text !== '' ? String(this.resolveText(w.text)) : (typeof Tree !== 'undefined' ? Tree.typeName(w.type || 'panel') : w.type || 'panel')), missing: !names.has(act.screen) });
+          }
+        }
+        (w.children || []).forEach((c, i) => walk(c, path.concat(i)));
+      };
+      (s.data.children || []).forEach((c, i) => walk(c, [i]));
+    });
+    return out;
+  },
   scriptNames() { return ((this.st.project && this.st.project.scripts) || []).map(s => s && s.name).filter(Boolean); },
   tagNames() { return ((this.st.project && this.st.project.tags) || []).map(t => t.name).filter(Boolean); },
   display() { const d = (this.st.project && this.st.project.display) || {}; return { w: U.num(d.width, 800), h: U.num(d.height, 480) }; },
