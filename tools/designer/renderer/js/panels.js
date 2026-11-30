@@ -623,6 +623,26 @@ const Panels = {
         { k: 'wake_on_alarm', t: 'bool', hint: 'a new alarm wakes the screen' },
         { k: 'logout', t: 'bool', hint: 'log the user out when the screen goes dark' }], fk + '.ss'),
       U.el('div', { class: 'hint' }, 'Raspberry Pi: the backlight is switched off where the display allows it (/sys/class/backlight), else the screen is only made black. Tag sys.screen.off: 1 while dark; write 1 to make it dark now.')));
+    // "remote": the VNC server of the device (README: remote display). "on" here = "enabled": true; off takes the
+    // section away. Who may connect is the device's (System > Remote: the password), never the project's.
+    const rmHolder = new Proxy({}, {
+      get: (t, k) => (k === 'on' ? !!(p.remote && p.remote.enabled) : (p.remote || {})[k]),
+      set: (t, k, v) => {
+        if (k === 'on') { if (v) p.remote = Object.assign({}, p.remote, { enabled: true }); else delete p.remote; return true; }
+        p.remote = Object.assign({ enabled: true }, p.remote, { [k]: v });
+        return true;
+      },
+      deleteProperty: (t, k) => { if (k === 'on') delete p.remote; else if (p.remote) delete p.remote[k]; return true; },
+      has: (t, k) => (k === 'on' ? !!p.remote : !!p.remote && k in p.remote),
+    });
+    const rmOn = !!(p.remote && p.remote.enabled);
+    el.append(Props.section('Remote display (VNC)', rmOn,
+      ...Props.fields(rmHolder, [{ k: 'on', t: 'bool', label: 'remote display', hint: 'the device can be seen and used from a PC or a phone with a VNC viewer' }].concat(!rmOn ? [] : [
+        { k: 'port', t: 'number', hint: 'default 5900 (in the viewer: <address of the device>:5900)' },
+        { k: 'view_only', t: 'bool', hint: 'the viewer only sees the screen: its clicks do nothing' }]), fk + '.remote'),
+      U.el('div', { class: 'hint' }, 'Until a password is set on the device (System > Remote, 6 characters or more), only the device itself can connect: '
+        + 'use an SSH tunnel - ssh -L 5900:127.0.0.1:5900 <user>@<device>, then the viewer to localhost:5900. VNC is not encrypted: use it on a closed network only. '
+        + 'A password is never written into the project.')));
     // "sound": there at all = sounds are on (src/sound.hpp). "touch" / "alarm": a name, or false ("off" here)
     const sndOff = k => k === 'touch' || k === 'alarm';
     const sndHolder = new Proxy({}, {

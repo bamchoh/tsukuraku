@@ -26,6 +26,7 @@ Each release lists, where there is something to say:
   colour read "Label"; a locked widget could be resized and nudged; try values left out the template's tags; duplicates of widgets
   without x / y lay on the original; selecting a chart wrote "series": []; fonts were saved as text; in / out of a panel from the
   tree made the widget jump; a paste into a flex panel kept x / y.
+- Designer: **Project > Remote display (VNC)** turns the VNC server on, with the port and view only (it could be set only in project.json).
 - Drivers (bug hunt 2, the rest): MQTT takes a single value only when the whole text is a decimal number ("42abc", "0x10", "3,14" and 12.7 for
   an int tag are refused) and backs off when a session breaks at once (a retained message too large was asked for every second). The OPC UA
   client shows the server's value again after a refused write. Modbus sends a write between the reads (it waited for the whole round). A
