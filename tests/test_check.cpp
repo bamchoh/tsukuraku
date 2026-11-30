@@ -175,7 +175,7 @@ TEST_CASE("check: broken files and a broken project")
 TEST_CASE("check: the shipped projects and the skill's example have no problems")
 {
     const fs::path root = hmltest::source_dir();
-    for(const char* rel : { "projects/demo", "projects/lcd35", "projects/bottling", "tools/skill/hml-screens/examples",
+    for(const char* rel : { "projects/demo", "projects/lcd35", "projects/bottling", "projects/microgrid", "tools/skill/hml-screens/examples",
                             "projects/plc_check/s7", "projects/plc_check/enip", "projects/plc_check/slmp", "projects/plc_check/fins" }) {
         CAPTURE(rel);
         const auto problems = check_project((root / rel / "project.json").generic_string());
