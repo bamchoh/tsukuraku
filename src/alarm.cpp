@@ -6,6 +6,7 @@
 #include "texts.hpp"
 #include "util.hpp"
 #include "lvgl.h"
+#include "run_log.hpp"
 
 namespace hml {
 namespace {
@@ -102,6 +103,7 @@ struct Alarms::Impl {
     uint64_t seq = 0;
     int      ack_level = 0;
     lv_timer_t* hold_timer = nullptr;
+    RunLog runs;                             // when it was running (the statistics leave the rest out)
 
     std::function<void(const AlarmEvent&)> listener;
 
@@ -201,6 +203,7 @@ void Alarms::clear()
     if(m.hold_timer) { lv_timer_delete(m.hold_timer); m.hold_timer = nullptr; }
     m.items.clear();
     m.db.close();
+    m.runs.close();
     m.ack_level = 0;
     m.gen++;
 }
@@ -210,11 +213,12 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     Impl& m = *impl_;
     clear();
     LogDbConfig cfg = parse_log_config(section, base_dir, "logs/alarm.db", 100000);
-    if(read_only) return section && section->is_object() && m.db.open(cfg, true) ? 1 : 0;
+    if(read_only) { if(section && section->is_object() && m.db.open(cfg, true)) { m.runs.open(cfg, true); return 1; } return 0; }
     m.changed();                                // the sys.alarm.* tags exist even without alarms
     if(!section || !section->is_object()) return 0;
     if(!cfg.enabled) return 0;
     if(!m.db.open(cfg)) return 0;
+    m.runs.open(cfg, false);
     m.ack_level = std::max(0, static_cast<int>(jnum(*section, "ack_level", 0)));
 
     const json* list = jget(*section, "items");
@@ -270,6 +274,7 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
 bool Alarms::enabled() const { return impl_->db.is_open(); }
 size_t Alarms::count() const { return impl_->items.size(); }
 LogDb& Alarms::db() { return impl_->db; }
+std::vector<std::pair<int64_t, int64_t>> Alarms::off_periods(int64_t from_ms, int64_t to_ms) { return impl_->runs.off(from_ms, to_ms); }
 uint64_t Alarms::generation() const { return impl_->gen; }
 int Alarms::ack_level() const { return impl_->ack_level; }
 

@@ -102,7 +102,7 @@ Records the values of tags (`logs/data.db`). The `trend` widget renders a **grou
 | `groups[].tags` | Array of the tag names to record (required. Numeric tags. Only the tags listed here can be shown in `trend`) |
 | `groups[].trigger` | `"interval"` (default. Every `interval_ms`, 100 or more, default 1000) / `"change"` (when any of them changes) / `"tag"` (when `trigger_tag` goes from false to true) / `"manual"` (only on the `data_log.sample` action) |
 | `groups[].enabled` | `false`: not recorded |
-| `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb` | Settings of the record (may be omitted. Default `logs/data.db`, 30 days, 1,000,000 rows) |
+| `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb` | Settings of the record (may be omitted. Default `logs/data.db`, 30 days, 1,000,000 rows **for each group**: a busy group does not push a quiet one's history out) |
 
 - To render a trend, `trigger` is `interval` (1000 to 5000 ms). Values with very different ranges (temperature 200 °C and humidity 80 %)
   may be in the same group, but use separate `trend` widgets (there is 1 vertical axis).

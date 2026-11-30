@@ -156,7 +156,8 @@ const Panels = {
       tbl.append(U.el('tr', null,
         U.el('td', { class: 'idx' }, String(i + 1)),
         U.el('td', { style: { width: '34%' } }, U.el('input', { type: 'text', value: t.name || '', dataset: { fk: fk + '.name' }, onchange: e => App.renameTag(i, e.target.value) })),
-        U.el('td', { style: { width: '110px' } }, Props.editor(t, 'type', { t: 'select', o: SCHEMA.tagTypes }, fk)),
+        U.el('td', { style: { width: '110px' } }, U.el('select', { dataset: { fk: fk + '.type' }, onchange: e => M.setTagType(t, e.target.value) },
+          ...SCHEMA.tagTypes.map(ty => U.el('option', { value: ty, selected: (t.type || 'float') === ty }, ty)))),
         U.el('td', null, U.el('input', { type: 'text', value: t.init === undefined ? '' : String(t.init), dataset: { fk: fk + '.init' }, onchange: e => {
           // a number tag takes a number only (it was saved as null): what is not one is left as it was
           const s = e.target.value.trim();
@@ -262,19 +263,19 @@ const Panels = {
     el.append(U.el('h3', { style: { marginTop: '0' } }, (sch ? sch.label : d.type)), body, U.el('details', { class: 'sec' }, U.el('summary', null, 'raw JSON'), raw));
   },
   driverSummary(d) {
-    if (d.type === 'sim') return (d.items || []).length + ' items';
-    if (d.type === 'modbus_tcp') return (d.host || '') + ':' + (d.port || 502) + ', ' + (d.map || []).length + ' regs';
-    if (d.type === 'opcua_server') return 'port ' + (d.port || 4840);
-    if (d.type === 'opcua_client') return (d.endpoint || '') + (d.security === 'none' ? ' (no security)' : '') + ', ' + (d.map || []).length + ' nodes';
-    if (d.type === 'mqtt') return (d.host || '') + (d.tls === false ? ' (no TLS)' : '') + ', ' + (d.publish || []).length + ' out / ' + (d.subscribe || []).length + ' in';
+    if (d.type === 'sim') return I18N.f('{0} items', (d.items || []).length);
+    if (d.type === 'modbus_tcp') return (d.host || '') + ':' + (d.port || 502) + ', ' + I18N.f('{0} regs', (d.map || []).length);
+    if (d.type === 'opcua_server') return I18N.f('port {0}', d.port || 4840);
+    if (d.type === 'opcua_client') return (d.endpoint || '') + (d.security === 'none' ? ' ' + I18N.t('(no security)') : '') + ', ' + I18N.f('{0} nodes', (d.map || []).length);
+    if (d.type === 'mqtt') return (d.host || '') + (d.tls === false ? ' ' + I18N.t('(no TLS)') : '') + ', ' + I18N.f('{0} out / {1} in', (d.publish || []).length, (d.subscribe || []).length);
     return '';
   },
 
   // ---- scripts (Lua): list on the left, the selected script's trigger and code on the right
   scriptSummary(s) {
     const t = s.trigger || 'manual';
-    if (t === 'interval') return 'every ' + U.num(s.interval_ms, 1000) + ' ms';
-    if (t === 'tag') return 'on ' + ((Array.isArray(s.tags) ? s.tags : [s.tags || s.tag]).filter(Boolean).join(', ') || '(no tag)');
+    if (t === 'interval') return I18N.f('every {0} ms', U.num(s.interval_ms, 1000));
+    if (t === 'tag') return I18N.f('on {0}', (Array.isArray(s.tags) ? s.tags : [s.tags || s.tag]).filter(Boolean).join(', ') || I18N.t('(no tag)'));
     if (t === 'screen_show' || t === 'screen_hide') return t + ' ' + (s.screen || '(any)');
     return t;
   },
@@ -491,7 +492,9 @@ const Panels = {
     u.list.forEach((x, i) => {
       const lf = fk + '.list.' + i;
       const level = U.el('select', { dataset: { fk: lf + '.level' }, onchange: e => M.mutate(() => { x.level = Number(e.target.value); }) },
-        ...levels.map((n, li) => U.el('option', { value: li + 1, selected: Number(x.level) === li + 1 }, (li + 1) + '  ' + n)));
+        ...levels.map((n, li) => U.el('option', { value: li + 1, selected: Number(x.level) === li + 1 }, (li + 1) + '  ' + n)),
+        // (a level the list no longer has: as it is - the select showed the first level, and a save kept the other)
+        ...(Number(x.level) >= 1 && Number(x.level) <= levels.length ? [] : [U.el('option', { value: x.level, selected: true }, String(x.level) + '  (?)')]));
       const hasPin = !!x.pin_hash || M.validPin(x.pin === undefined ? '' : x.pin);
       const pin = U.el('input', { type: 'password', value: '', placeholder: hasPin ? 'set (type a new one to change)' : 'not set: 4 to 8 digits', autocomplete: 'new-password',
         dataset: { fk: lf + '.pin' }, onchange: e => { const v = e.target.value.trim(); if (v === '') return; if (!M.setUserPin(i, v)) { App.toast('PIN: 4 to 8 digits'); e.target.value = ''; } } });

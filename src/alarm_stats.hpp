@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 #include "alarm.hpp"
 
@@ -41,7 +42,8 @@ enum class AlarmSort { Count, Time };
 // Alarms with neither a raise nor active time in the span are left out.
 std::vector<AlarmStat> alarm_stats(const std::vector<AlarmEvent>& events, int64_t from_ms, int64_t to_ms, int64_t now_ms,
                                    const std::set<std::string>& active_now, AlarmSort sort = AlarmSort::Count,
-                                   const std::string& severity = "");
+                                   const std::string& severity = "",
+                                   const std::vector<std::pair<int64_t, int64_t>>& off = {});   // [stop, start): the runtime was off - not active time
 
 // The same from the alarm log of the running project, for the last `days` days (0 = everything).
 // Thread safe (the log locks its database; the set of active alarms is passed in by the caller,

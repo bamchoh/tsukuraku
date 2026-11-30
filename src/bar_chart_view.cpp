@@ -79,13 +79,23 @@ struct Ctx {
             const auto& b = data[0];
             bool has_prev = b[0].has;
             double prev = b[0].last;
+            // while the runtime was off nothing was recorded: no bar there (it is not "0 made"), and what the
+            // counter gained meanwhile is not put on the first bar after (it showed one bar far too high)
+            const auto off = data_log().off_periods(from - bucket_ms, to);
+            int64_t prev_end = from;                                          // the end of the last slice with data
             for(int i = 0; i < bars; i++) {
                 const TrendBucket& s = b[static_cast<size_t>(i) + 1];
-                const int64_t start = from + static_cast<int64_t>(i) * bucket_ms;
+                const int64_t start = from + static_cast<int64_t>(i) * bucket_ms, end = start + bucket_ms;
                 if(start > now) break;                                       // the future: empty
+                bool all_off = false, resumed = false;
+                for(const auto& o : off) {
+                    if(o.first <= start && o.second >= end) all_off = true;
+                    if(o.second > prev_end && o.second <= end) resumed = true;
+                }
                 if(increase) {
-                    if(!s.has) { values[static_cast<size_t>(i)] = has_prev ? 0 : std::numeric_limits<double>::quiet_NaN(); continue; }
-                    const double base = has_prev ? prev : s.min;
+                    if(!s.has) { values[static_cast<size_t>(i)] = has_prev && !all_off ? 0 : std::numeric_limits<double>::quiet_NaN(); continue; }
+                    const double base = has_prev && !resumed ? prev : s.min;
+                    prev_end = end;
                     // set back (a new day): what it counted since then, at least
                     values[static_cast<size_t>(i)] = s.last >= base ? s.last - base : std::max(0.0, s.last);
                     prev = s.last;

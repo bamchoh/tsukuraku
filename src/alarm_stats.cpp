@@ -6,7 +6,8 @@
 namespace hml {
 
 std::vector<AlarmStat> alarm_stats(const std::vector<AlarmEvent>& events, int64_t from_ms, int64_t to_ms, int64_t now_ms,
-                                   const std::set<std::string>& active_now, AlarmSort sort, const std::string& severity)
+                                   const std::set<std::string>& active_now, AlarmSort sort, const std::string& severity,
+                                   const std::vector<std::pair<int64_t, int64_t>>& off)
 {
     // (up to now means now included: an alarm raised in this very millisecond is counted)
     const bool to_now = to_ms <= 0 || to_ms > now_ms;
@@ -15,12 +16,20 @@ std::vector<AlarmStat> alarm_stats(const std::vector<AlarmEvent>& events, int64_
     struct Run { AlarmStat st; bool open = false; int64_t since = 0; };
     std::map<std::string, Run> runs;
     // a stretch [a, b) of an alarm: its part inside the span
+    // (the stretches while the runtime was off are left out: an alarm active at the stop is restored
+    // at the start, but nobody knows the plant meanwhile - it counted the hours the HMI was switched off)
     auto add = [&](Run& r, int64_t a, int64_t b) {
         a = std::max(a, from_ms);
         b = std::min(b, to_ms);
         if(b <= a) return;                                   // outside the span, or the clock went backwards
-        r.st.active_ms += b - a;
-        r.st.longest_ms = std::max(r.st.longest_ms, b - a);
+        int64_t piece_from = a, longest = 0;
+        for(const auto& o : off) {
+            if(o.second <= piece_from || o.first >= b) continue;
+            if(o.first > piece_from) { r.st.active_ms += o.first - piece_from; longest = std::max(longest, o.first - piece_from); }
+            piece_from = std::max(piece_from, o.second);
+        }
+        if(b > piece_from) { r.st.active_ms += b - piece_from; longest = std::max(longest, b - piece_from); }
+        r.st.longest_ms = std::max(r.st.longest_ms, longest);
     };
     int64_t last_seen = 0;                                   // when the log last said anything (the runtime was alive then)
     // (every event is looked at, also those after the span: an alarm that was active at the end of
@@ -75,7 +84,7 @@ std::vector<AlarmStat> alarm_stats_recent(int days, const std::set<std::string>&
         events.push_back(std::move(e));
     }
     // (ids follow the order of writing; a clock set back must not reorder what happened)
-    return alarm_stats(events, from, 0, now_ms, active_now, sort, severity);
+    return alarm_stats(events, from, 0, now_ms, active_now, sort, severity, alarms().off_periods(from, now_ms));
 }
 
 std::string alarm_duration_text(int64_t ms)

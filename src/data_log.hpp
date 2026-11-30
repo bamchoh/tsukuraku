@@ -64,6 +64,8 @@ public:
                                                 int64_t from_ms, int64_t to_ms, int buckets);
     // time of the first / last sample of the group (0 = none)
     std::pair<int64_t, int64_t> time_range(const std::string& group);
+    // the stretches [stop, start) when nothing was recorded because the runtime was off
+    std::vector<std::pair<int64_t, int64_t>> off_periods(int64_t from_ms, int64_t to_ms);
     std::vector<std::string> group_tags(const std::string& group) const;
     TrendFill trend_fill(const std::string& group) const;
     LogDb& summary_db();                // the per-minute summary (tests)

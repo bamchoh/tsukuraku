@@ -11,6 +11,8 @@ The list of keys is in `widgets.md`. This file is how to use them.
 { "name": "state", "type": "string", "init": "Idle" }
 ```
 
+- A tag name is letters, digits and `_`, starting with a letter or `_` (`line1_motor_speed`). **No dot**: dots are for the `sys.` tags of the runtime,
+  and a script could not write `tag.line1.speed` (`--check` reports such a name; the runtime still loads it, with a warning).
 - With `min` / `max`, writes from the screen are clamped to that range. Add them to numeric tags that can be operated.
 - Tags that start with `sys.` belong to the runtime (`sys.date`, `sys.time`, `sys.datetime`, `sys.screen` (name of the screen being shown), `sys.lang` (the language shown now: a code of `languages`, such as `en`), `sys.languages` (list of languages `ja,en`), `sys.user.name`, `sys.user.level`, `sys.user.level_name`, `sys.user.logged_in`, `sys.alarm.active`, `sys.alarm.unacked`, `sys.alarm.latest` (message of the newest unacknowledged alarm. If there is none, of an active one), `sys.alarm.latest_severity`, `sys.screen.off` and so on). Do not create them.
   Do not write a `sys.` name that is not here or in `project-features.md` (`--check` reports `sys.` tags that the project does not have.
@@ -337,6 +339,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
 - `target` (number) for the target line, `color` / `target_color`, `decimals`, `show_values` (the numbers above the bars), `label` (the time under the bars, strftime. Default is `%H`).
 - Inside it has the numbers on top, the bars, and the times below. **Height 160 or more, width 24 or more per bar** (for 12 bars, width 360 or more. If the numbers do not fit, `show_values: false`).
   The size and colour of the text are the `style` of the widget (`font`, `text_color`).
+- While the runtime was off nothing was recorded: those bars are not drawn (not "0"), and what a counter gained meanwhile is not put on the first bar after.
 - `--check --render` does not read the log, so the bars are empty (only the times appear). Check how the bars look with the procedure for running a copy (SKILL.md, "When you want to check what happens after a press"), after records have accumulated.
   `--check` finds mistakes in the names of the group and the tag.
 

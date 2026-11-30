@@ -1,4 +1,7 @@
 #include "capabilities.hpp"
+#include "data_transfer.hpp"
+#include <algorithm>
+#include <set>
 
 #include <filesystem>
 #include <fstream>
@@ -57,12 +60,16 @@ std::string what_action_does(const json& a)
 {
     if(a.is_array()) {
         std::string out;
-        for(const json& one : a) { const std::string s = what_action_does(one); if(!s.empty()) out += (out.empty() ? "" : ", ") + s; }
+        std::set<std::string> said;
+        for(const json& one : a) {
+            const std::string s = what_action_does(one);
+            if(!s.empty() && said.insert(s).second) out += (out.empty() ? "" : ", ") + s;
+        }
         return out;
     }
     if(!a.is_object()) return "";
     const std::string kind = jstr(a, "action", "");
-    if(kind == "set" || kind == "toggle" || kind == "inc") return "writes " + jstr(a, "tag", "?");
+    if(kind == "set" || kind == "toggle" || kind == "inc" || kind == "dec") return "writes " + jstr(a, "tag", "?");
     if(kind == "script") return a.contains("name") ? "runs the script " + jstr(a, "name", "?") : "runs a script";
     if(kind == "call") return "calls " + jstr(a, "fn", "?");
     return kind;
@@ -74,6 +81,9 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
 {
     ProjectCapabilities c;
     if(!root.is_object()) return c;
+    std::set<std::string> tag_names;
+    if(const json* tl = jget(root, "tags"); tl && tl->is_array())
+        for(const json& t : *tl) tag_names.insert(t.is_string() ? t.get<std::string>() : jstr(t, "name", ""));
 
     // ---- drivers: devices written to, brokers, servers
     if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
@@ -91,7 +101,11 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
             if(type == "mqtt") {
                 size_t pub = 0, sub = 0;
                 if(const json* p = jget(d, "publish"); p && p->is_array()) pub = p->size();
-                if(const json* s = jget(d, "subscribe"); s && s->is_array()) sub = s->size();
+                if(const json* s = jget(d, "subscribe"); s && s->is_array())
+                    for(const json& x : *s) {
+                        const std::string topic = x.is_object() ? jstr(x, "topic", "") : "";
+                        if(topic.find_first_of("+#") == std::string::npos) sub++;      // (the driver refuses + and #)
+                    }
                 if(pub) c.sends.push_back("MQTT broker " + endpoint(d) + ": publishes " + std::to_string(pub) + " topic(s) with values of tags");
                 if(sub) c.devices.push_back("MQTT broker " + endpoint(d) + ": takes values for tags from " + std::to_string(sub) + " topic(s)");
                 continue;
@@ -140,6 +154,12 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
             if(!s.is_object() || !jbool(s, "enabled", true)) continue;
             const std::string trig = jstr(s, "trigger", "manual");
             if(trig == "manual" || trig == "none") continue;      // (run by a button: not by itself)
+            if(trig == "tag") {                                    // (on tags the project does not have: it never runs)
+                bool any = false;
+                if(const json* tg = jget(s, "tags"); tg && tg->is_array()) for(const json& x : *tg) any = any || (x.is_string() && tag_names.count(x.get<std::string>()));
+                if(const std::string one = jstr(s, "tag", ""); !one.empty()) any = any || tag_names.count(one) > 0;
+                if(!any && !tag_names.empty()) continue;
+            }
             names.push_back(jstr(s, "name", "?") + " (" + (trig == "interval" ? "every " + std::to_string(static_cast<int>(jnum(s, "interval_ms", 1000))) + " ms" : trig) + ")");
         }
         if(!names.empty()) c.automatic.push_back(std::to_string(names.size()) + " script(s) run by themselves and can write any tag: " + some(names));
@@ -148,11 +168,23 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
         for(const json& s : *sl) {
             if(!s.is_object() || !jbool(s, "enabled", true)) continue;
             const std::string does = what_action_does(s.contains("do") ? s["do"] : json());
-            c.automatic.push_back("schedule " + jstr(s, "name", "?") + " at " + jstr(s, "at", "?") + (does.empty() ? "" : ": " + does));
+            std::string days;
+            if(const json* d = jget(s, "days")) {
+                if(d->is_string()) days = " (" + d->get<std::string>() + ")";
+                else if(d->is_array()) { for(const json& x : *d) if(x.is_string()) days += (days.empty() ? " (" : " ") + x.get<std::string>(); if(!days.empty()) days += ")"; }
+            }
+            c.automatic.push_back("schedule " + jstr(s, "name", "?") + " at " + jstr(s, "at", "?") + days + (does.empty() ? "" : ": " + does));
         }
     if(const json* tr = jget(root, "transfers"); tr && tr->is_array() && !tr->empty()) {
         std::vector<std::string> names;
-        for(const json& t : *tr) if(t.is_object() && jbool(t, "enabled", true)) names.push_back(jstr(t, "from", "?") + " > " + jstr(t, "to", "?"));
+        std::vector<TransferItem> items;
+        for(const json& t : *tr) { TransferItem it; if(t.is_object() && jbool(t, "enabled", true) && transfer_parse(t, it)) items.push_back(it); }
+        const std::vector<std::string> ring = transfer_rings(items);
+        for(const TransferItem& it : items) {
+            if(std::find(ring.begin(), ring.end(), it.name) != ring.end()) continue;          // (a ring is not run)
+            if(!tag_names.empty() && (!tag_names.count(it.from) || !tag_names.count(it.to))) continue;                 // (nor one with a tag that is not there)
+            names.push_back(it.from + " > " + it.to);
+        }
         if(!names.empty()) c.automatic.push_back(std::to_string(names.size()) + " transfer(s) copy values from tag to tag: " + some(names));
     }
     // values moved without a device: the "simulation" section and "sim" drivers write tags on a timer

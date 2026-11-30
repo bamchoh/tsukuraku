@@ -11,6 +11,14 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Data log: `max_rows` is for each group (a busy group pushed the history of a quiet one out). The data log and the alarm log note when
+  the runtime starts and stops: a bar chart draws no bar for the time it was off (not 0) and does not put what came meanwhile on the next
+  bar; the alarm statistics do not count the time it was off as active.
+- Tag names are letters, digits and `_`: no dot (a dot is for the runtime's `sys.` tags, and a script cannot write `tag.a.b`). The designer
+  refuses one, `--check` reports one, the runtime still loads one with a warning.
+- Designer: a user's level the list no longer has shows as such; driver / script summaries and the font hint in Japanese; the font problem
+  opens the Project tab; a tag's type change converts its init. `--capabilities`: an action said once, the days of a schedule, no transfers
+  or scripts that never run, no MQTT wildcard topics.
 - `--check` (bug hunt) also finds: two conditions in one binding, formats with two conversions / %n / %c / a huge width, a popup larger than
   the display, `close` of a screen that is not a popup, a `set` value that does not fit the tag, an unknown `call` fn or data log group,
   out-of-range options of trends, bar charts, alarm lists / summaries and log views, alarms with an unknown or value-less condition,

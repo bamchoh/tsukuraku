@@ -8,6 +8,8 @@
 #include "script.hpp"
 
 #include <atomic>
+#include <chrono>
+#include <thread>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -524,4 +526,45 @@ TEST_CASE("logs: started from project.json, exported through call actions")
     CHECK_FALSE(operation_log().enabled());
     project().stop_logs();
     project().unload();
+}
+
+TEST_CASE("logdb: max_rows for each value of a column (each data log group keeps its own rows)")
+{
+    // (one limit for all: a group sampled every second pushed out a group sampled once a day)
+    TempDir t;
+    LogDb db("test log", "item", { { "grp", "TEXT NOT NULL" }, { "n", "INTEGER" } }, "grp, ts");
+    LogDbConfig cfg;
+    cfg.enabled = true;
+    cfg.path = t.file("per.db");
+    cfg.max_rows = 3;
+    cfg.rows_per = "grp";
+    REQUIRE(db.open(cfg));
+    for(int i = 0; i < 50; i++) db.add({ "fast", i });
+    db.add({ "slow", 1 });
+    db.add({ "slow", 2 });
+    db.close();
+    REQUIRE(db.open(cfg));                           // (the limits are applied when it is opened)
+    CHECK(db.count("grp = ?1", { "fast" }) == 3);
+    CHECK(db.count("grp = ?1", { "slow" }) == 2);
+    auto rows = db.query("grp = ?1", { "fast" });
+    REQUIRE(rows.size() == 3);
+    CHECK(rows[0][3].i == 47);                       // the newest three
+    db.close();
+}
+
+TEST_CASE("data log: the stretches the runtime was off are known")
+{
+    Runtime rt;
+    TempDir t;
+    rt.tag("v", TagType::Float, 1);
+    json cfg = J(R"~({ "groups": [ { "name": "g", "trigger": "manual", "tags": ["v"] } ] })~");
+    REQUIRE(data_log().load(&cfg, t.base()) == 1);
+    const int64_t t1 = LogDb::now_ms();
+    data_log().clear();                              // a stop ...
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    REQUIRE(data_log().load(&cfg, t.base()) == 1);   // ... and a start
+    const auto off = data_log().off_periods(t1 - 1000, LogDb::now_ms() + 1000);
+    REQUIRE(off.size() == 1);
+    CHECK(off[0].second - off[0].first >= 20);
+    data_log().clear();
 }

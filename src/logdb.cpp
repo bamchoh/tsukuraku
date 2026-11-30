@@ -183,7 +183,26 @@ struct LogDb::Impl {
             }
             sqlite3_finalize(st);
         }
-        if(cfg.max_rows > 0) {
+        if(cfg.max_rows > 0 && !cfg.rows_per.empty()) {
+            // each value of the column (each data log group) keeps its own newest max_rows
+            std::vector<std::string> values;
+            sqlite3_stmt* st = nullptr;
+            if(sqlite3_prepare_v2(db, ("SELECT DISTINCT " + cfg.rows_per + " FROM " + table).c_str(), -1, &st, nullptr) == SQLITE_OK)
+                while(sqlite3_step(st) == SQLITE_ROW) values.emplace_back(reinterpret_cast<const char*>(sqlite3_column_text(st, 0) ? sqlite3_column_text(st, 0) : reinterpret_cast<const unsigned char*>("")));
+            sqlite3_finalize(st);
+            const std::string sql = "DELETE FROM " + table + " WHERE " + cfg.rows_per + " = ?1 AND id <= (SELECT id FROM " + table + " WHERE " + cfg.rows_per
+                                  + " = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)";
+            for(const std::string& v : values) {
+                st = nullptr;
+                if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
+                    sqlite3_bind_text(st, 1, v.c_str(), -1, SQLITE_TRANSIENT);
+                    sqlite3_bind_int(st, 2, cfg.max_rows);
+                    sqlite3_step(st);
+                }
+                sqlite3_finalize(st);
+            }
+        }
+        else if(cfg.max_rows > 0) {
             sqlite3_stmt* st = nullptr;
             std::string sql = "DELETE FROM " + table + " WHERE id <= (SELECT id FROM " + table + " ORDER BY id DESC LIMIT 1 OFFSET ?1)";
             if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
