@@ -149,8 +149,8 @@ Object.assign(I18N.TEXT_JA, {
   'A button that does this already (change it in "Events / actions")': '動作を設定済みのボタンです（「イベントと動作」で変えられます）',
   'what happens': '何をするか', 'remove this action': 'この動作を消す', 'earlier': '前へ（先に実行）',
   'method': '方法', 'SSH (ssh / scp)': 'SSH（ssh / scp）', 'Direct (to the runtime, no SSH)': '直接（ランタイムへ。SSH なし）',
-  'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. On the target\'s screen switch on System > Deploy > Receive projects first. logs/ and the settings made on the target are kept; the runtime restarts. "send runtime" needs one more permission on the target: System > Deploy > Runtime, next to this designer.':
-    'プロジェクトを、暗号化した通信でランタイムへ直接送ります。ターゲットに SSH サーバーは要りません。先にターゲットの画面で System > Deploy > Receive projects をオンにしてください。ターゲットの logs/ と、ターゲットで変更した設定は残ります。ランタイムは再起動します。「ランタイムも送る」には、ターゲット側でもう 1 つ許可が要ります（System > Deploy で、このデザイナーの行の Runtime）。',
+  'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. On the target\'s screen switch on System > Deploy > Receive projects first. logs/ and the settings made on the target are kept; the runtime restarts.':
+    'プロジェクトを、暗号化した通信でランタイムへ直接送ります。ターゲットに SSH サーバーは要りません。先にターゲットの画面で System > Deploy > Receive projects をオンにしてください。ターゲットの logs/ と、ターゲットで変更した設定は残ります。ランタイムは再起動します。',
   'This designer': 'このデザイナー', 'The target': 'ターゲット',
   'A target that sees this designer for the first time asks its operator: on its screen switch on System > Deploy > Add a designer, deploy, and accept it there if it shows this fingerprint.':
     'このデザイナーを初めて見るターゲットは、操作者に確認を求めます。ターゲットの画面で System > Deploy > Add a designer をオンにしてからデプロイし、同じ指紋が表示されていたら Accept を押してください。',
@@ -772,4 +772,11 @@ Object.assign(I18N.TEXT_JA, {
   'Hide the log (the runtime keeps running)': 'ログを隠します（ランタイムは動いたままです）',
   'Show or hide the log of the runtime': 'ランタイムのログを表示 / 非表示にします',
   'Copied.': 'コピーしました。', 'Could not copy.': 'コピーできませんでした。',
+});
+
+Object.assign(I18N.TEXT_JA, {
+  'Which file: the hml_runtime of the release package for the target, of the same version as this designer - Raspberry Pi (64 bit): tsukuraku-<version>-linux-aarch64.tar.gz, a PC with Linux: ...-linux-x64.tar.gz. Unpack it and choose hml_runtime in it. The target tries it once before it replaces its own; the one before stays as hml_runtime.prev.': '送るファイル: ターゲット用のリリースパッケージに入っている hml_runtime で、このデザイナーと同じ版のもの。Raspberry Pi（64 bit）は tsukuraku-<版>-linux-aarch64.tar.gz、Linux の PC は …-linux-x64.tar.gz です。展開して、中の hml_runtime を選んでください。ターゲットは一度起動してみてから入れ替え、前のものは hml_runtime.prev として残します。',
+  'This file is a build of the source tree (its version is "dev"), not a release: only for trying a change.': 'このファイルはソースフォルダーのビルド（版は "dev"）で、リリース版ではありません。変更を試すときだけ使ってください。',
+  'Before the first time, allow it on the target\'s screen: System > Deploy, scroll down to the list of designers, tap this designer (the name of this PC) so that its row is marked, press Runtime at the bottom (grey until a designer is chosen), then Allow. The permission stays until Runtime is pressed again.': '初回の前に、ターゲットの画面で許可します: System > Deploy を開き、下へスクロールしてデザイナーの一覧から このデザイナー（この PC の名前）の行を押して選び、下の Runtime（デザイナーを選ぶまで灰色）を押して Allow を押します。許可は、もう一度 Runtime を押すまで続きます。',
+  'Over SSH nothing needs to be allowed on the target. Keep "restart runtime" ticked: the new runtime starts with this deploy.': 'SSH では、ターゲットでの許可は要りません。「ランタイムを再起動」はチェックしたままにしてください。このデプロイで新しいランタイムが起動します。',
 });

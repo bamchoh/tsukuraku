@@ -9,7 +9,12 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
-Nothing yet.
+**Added**
+
+- Designer, Deploy > send runtime: says which file to send (the `hml_runtime` of the release package for the target, of the same version),
+  warns when it is a build of the source tree ("dev"), and for Direct gives the steps on the target (System > Deploy: scroll to the
+  designers, tap this one, Runtime, Allow - the button is grey until a designer is chosen), also when the target refused. The target's
+  refusal says the same; README (en / ja).
 
 ## 0.3.0 - 2026-11-30
 
