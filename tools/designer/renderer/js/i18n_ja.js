@@ -788,3 +788,4 @@ Object.assign(I18N.TEXT_JA, {
   'The first time from this PC: press Deploy here, then Accept on the target. (A target that knows other designers already: switch on Add a designer there first.)': 'この PC から初めて送るとき: ここでデプロイを押し、ターゲットで「承認」を押します（ほかのデザイナーを承認済みのターゲットでは、先にそこで「デザイナーを追加」をオンにします）。',
   'The target shows the runtime when it arrives: press Install there. (For a target nobody stands at: allow this designer once on its screen - System > Deploy, tap this designer, Runtime, Allow - and it is put in place without a question.)': 'ランタイムが届くと、ターゲットの画面に出ます。そこで「入れ替え」を押してください。（人のいないターゲットには、一度だけその画面で許可しておくと確認なしで入れ替わります: 「デプロイ」でこのデザイナーの行を押して選び、「ランタイム」、「許可」。）',
 });
+Object.assign(I18N.TEXT_JA, { 'seconds between writes to the file, 1 to 60 (default 5): fewer writes to an SD card; a power cut loses what was not written yet': 'ファイルに書く間隔（秒、1〜60、既定 5）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます' });

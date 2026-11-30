@@ -575,3 +575,32 @@ TEST_CASE("data log: the stretches the runtime was off are known")
     CHECK(off[0].second - off[0].first >= 20);
     data_log().clear();
 }
+
+TEST_CASE("log database: the size limit takes from each group, not the history of a quiet one")
+{
+    // (a busy group filled max_size_mb, and the oldest tenth of all rows - the quiet group's whole history - went)
+    TempDir t;
+    LogDbConfig cfg;
+    cfg.enabled = true;
+    cfg.path = t.file("size.db");
+    cfg.max_rows = 0;
+    cfg.retention_days = 0;
+    cfg.max_size_mb = 1;
+    cfg.rows_per = "grp";
+    const int64_t now = LogDb::now_ms();
+    {
+        LogDb db("test log", "sample", { { "grp", "TEXT NOT NULL" }, { "data", "TEXT NOT NULL" } }, "grp, ts");
+        LogDbConfig big = cfg;
+        big.max_size_mb = 0;                                       // (filled without a limit first)
+        REQUIRE(db.open(big));
+        const std::string kb(1024, 'x');
+        for(int i = 0; i < 6; i++) db.add(now - 100000 + i, { std::string("quiet"), std::string("q") });
+        for(int i = 0; i < 4000; i++) db.add(now - 90000 + i, { std::string("busy"), kb });
+        db.flush();
+        db.close();
+    }
+    LogDb db("test log", "sample", { { "grp", "TEXT NOT NULL" }, { "data", "TEXT NOT NULL" } }, "grp, ts");
+    REQUIRE(db.open(cfg));                                         // (opening prunes: the size limit applies)
+    CHECK(db.count("grp = ?1", { std::string("busy") }) < 4000);
+    CHECK(db.count("grp = ?1", { std::string("quiet") }) >= 5);    // the quiet one gave up its oldest tenth at most per round
+}
