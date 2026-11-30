@@ -149,8 +149,8 @@ Object.assign(I18N.TEXT_JA, {
   'A button that does this already (change it in "Events / actions")': '動作を設定済みのボタンです（「イベントと動作」で変えられます）',
   'what happens': '何をするか', 'remove this action': 'この動作を消す', 'earlier': '前へ（先に実行）',
   'method': '方法', 'SSH (ssh / scp)': 'SSH（ssh / scp）', 'Direct (to the runtime, no SSH)': '直接（ランタイムへ。SSH なし）',
-  'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. On the target\'s screen switch on System > Deploy > Receive projects first. logs/ and the settings made on the target are kept; the runtime restarts.':
-    'プロジェクトを、暗号化した通信でランタイムへ直接送ります。ターゲットに SSH サーバーは要りません。先にターゲットの画面で System > Deploy > Receive projects をオンにしてください。ターゲットの logs/ と、ターゲットで変更した設定は残ります。ランタイムは再起動します。',
+  'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. logs/ and the settings made on the target are kept; the runtime restarts.':
+    'プロジェクトを、暗号化した通信でランタイムへ直接送ります。ターゲットに SSH サーバーは要りません。ターゲットの logs/ と、ターゲットで変更した設定は残ります。ランタイムは再起動します。',
   'This designer': 'このデザイナー', 'The target': 'ターゲット',
   'A target that sees this designer for the first time asks its operator: on its screen switch on System > Deploy > Add a designer, deploy, and accept it there if it shows this fingerprint.':
     'このデザイナーを初めて見るターゲットは、操作者に確認を求めます。ターゲットの画面で System > Deploy > Add a designer をオンにしてからデプロイし、同じ指紋が表示されていたら Accept を押してください。',
@@ -779,4 +779,10 @@ Object.assign(I18N.TEXT_JA, {
   'This file is a build of the source tree (its version is "dev"), not a release: only for trying a change.': 'このファイルはソースフォルダーのビルド（版は "dev"）で、リリース版ではありません。変更を試すときだけ使ってください。',
   'Before the first time, allow it on the target\'s screen: System > Deploy, scroll down to the list of designers, tap this designer (the name of this PC) so that its row is marked, press Runtime at the bottom (grey until a designer is chosen), then Allow. The permission stays until Runtime is pressed again.': '初回の前に、ターゲットの画面で許可します: System > Deploy を開き、下へスクロールしてデザイナーの一覧から このデザイナー（この PC の名前）の行を押して選び、下の Runtime（デザイナーを選ぶまで灰色）を押して Allow を押します。許可は、もう一度 Runtime を押すまで続きます。',
   'Over SSH nothing needs to be allowed on the target. Keep "restart runtime" ticked: the new runtime starts with this deploy.': 'SSH では、ターゲットでの許可は要りません。「ランタイムを再起動」はチェックしたままにしてください。このデプロイで新しいランタイムが起動します。',
+});
+Object.assign(I18N.TEXT_JA, {
+  'Options': 'オプション', 'Connection': '接続', 'port': 'ポート',
+  'On the target\'s screen: System > Deploy > switch on Receive projects.': 'ターゲットの画面で: System > Deploy の Receive projects をオンにします。',
+  'The first time from this PC: switch on Add a designer there as well, press Deploy here, then Accept on the target.': 'この PC から初めて送るとき: そこで Add a designer もオンにして、ここでデプロイを押し、ターゲットで Accept を押します。',
+  'Over SSH: the user and the key are under Connection below.': 'SSH で送ります。ユーザーと鍵は下の「接続」にあります。',
 });
