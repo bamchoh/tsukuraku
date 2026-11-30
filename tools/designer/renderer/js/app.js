@@ -1345,22 +1345,32 @@ const App = {
       f.runtime.disabled = !f.sendRuntime.checked;
     };
     for (const k of Object.keys(f)) f[k].addEventListener('input', () => update());
+    // What a beginner needs is on top: the address of the target and, for Direct, the two steps on its screen.
+    // The rest is folded away: "Options" (what else to do) and "Connection" (how to reach the target). A
+    // section opens by itself when what it holds is in use (a runtime remembered to be sent, SSH).
+    const fold = (title, open, ...c) => U.el('details', { class: 'sec deploy-fold', open }, U.el('summary', null, I18N.t(title)), U.el('div', { class: 'sec-body' }, ...c));
     const body = U.el('div', { class: 'deploy' },
-      row('method', f.method),
-      row('target (host)', f.host),
-      only('ssh', row('user', f.user)), only('ssh', row('port', f.port)),
-      only('direct', row('port', f.directPort)),
-      only('ssh', row('private key', f.key, browse('key', f.key),
-        U.el('button', { class: 'mini', title: 'Register this key on the target (the target\'s screen must be in key management mode: System > Keys)', onclick: () => registerKey() }, 'Register…'))),
-      only('ssh', row('remote folder', f.remoteDir)),
-      row('send runtime', f.sendRuntime, f.runtime, browse('targetRuntime', f.runtime)),
-      rtHelp,
-      only('ssh', row('run on target', f.activate, U.el('span', { class: 'dim' }, 'make this the project the target shows (it keeps doing so after a reboot)'))),
-      only('ssh', row('restart runtime', f.restart, U.el('span', { class: 'dim' }, 'restart hml_runtime on the target after installing'))),
-      row('local settings', f.clearLocal, U.el('span', { class: 'dim' }, 'remove the settings changed on the target (project.local.json)')),
-      dest,
-      only('ssh', U.el('div', { class: 'hint' }, 'Uses ssh / scp with key authentication (no password prompt). logs/ on the target are kept.')),
-      only('direct', U.el('div', { class: 'hint' }, 'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. On the target\'s screen switch on System > Deploy > Receive projects first. logs/ and the settings made on the target are kept; the runtime restarts.')),
+      U.el('div', { class: 'row deploy-host' }, U.el('label', null, 'target (host)'), f.host),
+      only('direct', U.el('ol', { class: 'deploy-steps' },
+        U.el('li', null, I18N.t('On the target\'s screen: System > Deploy > switch on Receive projects.')),
+        U.el('li', null, I18N.t('The first time from this PC: switch on Add a designer there as well, press Deploy here, then Accept on the target.')))),
+      only('ssh', U.el('div', { class: 'hint' }, 'Over SSH: the user and the key are under Connection below.')),
+      fold('Options', !!d.sendRuntime,
+        row('send runtime', f.sendRuntime, f.runtime, browse('targetRuntime', f.runtime)),
+        rtHelp,
+        row('local settings', f.clearLocal, U.el('span', { class: 'dim' }, 'remove the settings changed on the target (project.local.json)')),
+        only('ssh', row('run on target', f.activate, U.el('span', { class: 'dim' }, 'make this the project the target shows (it keeps doing so after a reboot)'))),
+        only('ssh', row('restart runtime', f.restart, U.el('span', { class: 'dim' }, 'restart hml_runtime on the target after installing')))),
+      fold('Connection', d.method === 'ssh',
+        row('method', f.method),
+        only('ssh', row('user', f.user)), only('ssh', row('port', f.port)),
+        only('direct', row('port', f.directPort)),
+        only('ssh', row('private key', f.key, browse('key', f.key),
+          U.el('button', { class: 'mini', title: 'Register this key on the target (the target\'s screen must be in key management mode: System > Keys)', onclick: () => registerKey() }, 'Register…'))),
+        only('ssh', row('remote folder', f.remoteDir)),
+        dest,
+        only('ssh', U.el('div', { class: 'hint' }, 'Uses ssh / scp with key authentication (no password prompt). logs/ on the target are kept.')),
+        only('direct', U.el('div', { class: 'hint' }, 'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. logs/ and the settings made on the target are kept; the runtime restarts.'))),
       out, info);
     f.clearLocal.addEventListener('input', renderCheck);
     f.method.addEventListener('input', () => { last = null; info.innerHTML = ''; out.innerHTML = ''; });

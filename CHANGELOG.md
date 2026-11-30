@@ -9,7 +9,11 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
-Nothing yet.
+**Changed**
+
+- Designer, Deploy: the dialog shows the target's address and, for Direct, the two steps on the target's screen; what else can be done
+  (send the runtime, remove the local settings ...) is under **Options**, how the target is reached (method, port, SSH user and key)
+  under **Connection**. A section opens by itself when it is in use.
 
 ## 0.3.1 - 2026-11-30
 
