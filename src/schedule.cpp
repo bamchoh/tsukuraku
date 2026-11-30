@@ -194,14 +194,7 @@ struct Scheduler::Impl {
 
     json read_store() const
     {
-        json overlay = json::object();
-        if(store.empty()) return overlay;
-        std::ifstream f(std::filesystem::u8path(store), std::ios::binary);
-        if(!f) return overlay;
-        std::stringstream ss;
-        ss << f.rdbuf();
-        overlay = json::parse(ss.str(), nullptr, false, true);
-        return overlay.is_object() ? overlay : json::object();
+        return read_overlay(store);
     }
 
     // only what differs from the project, and the times catch_up schedules last ran

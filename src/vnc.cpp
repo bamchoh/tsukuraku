@@ -617,16 +617,7 @@ std::string VncServer::set_local(bool allowed, const std::string& password, bool
     const std::string pw = remove_password ? std::string() : !password.empty() ? password : before.password;
     if(!pw.empty()) mine["password"] = pw;
     if(!m.store.empty()) {
-        json overlay = json::object();
-        {
-            std::ifstream f(std::filesystem::u8path(m.store), std::ios::binary);
-            if(f) {
-                std::stringstream ss;
-                ss << f.rdbuf();
-                overlay = json::parse(ss.str(), nullptr, false, true);
-                if(!overlay.is_object()) overlay = json::object();
-            }
-        }
+        json overlay = read_overlay(m.store);
         if(mine.empty()) overlay.erase("remote");
         else overlay["remote"] = mine;
         std::string err;

@@ -17,6 +17,18 @@ Each release lists, where there is something to say:
   `__...` (which could stand in for them) is skipped. The "can do more" fingerprint now includes the code of the scripts: a
   project whose script does something else is asked about again (projects with scripts are asked about once more after the update).
 
+**Fixed**
+
+- Windows: a project in a folder with Japanese (any non-ASCII) letters ended the runtime at start (also Run / Preview from the designer
+  and `--check`): the runtime now uses UTF-8 for its command line and file names. (quality review)
+- A damaged `project.local.json` was read as empty and written back a few seconds later with one section: the device's users and
+  PINs, driver addresses and passwords were gone. It is now kept as `project.local.json.damaged-<time>` first (and said in the log);
+  the users and the driver page write it all-or-nothing, as the others did.
+- A damaged `logs/alarm.db` switched the alarms off (the screen said "no alarms" while one was active). A damaged log database is
+  set aside and a new one started; alarms are watched also when their history cannot be recorded.
+- With the PLC away at the start, an alarm that was active was recorded "cleared" after 10 s and one true on the tag's initial value
+  was "raised". Alarms on tags a PLC driver reads now wait for its first value.
+
 ## 0.4.0 - 2026-12-01
 
 Deploying without SSH takes fewer steps: a runtime is confirmed on the device when it arrives, the designer stays the same designer

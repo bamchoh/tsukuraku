@@ -1,8 +1,35 @@
 #include "jsonutil.hpp"
 #include "util.hpp"
 #include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 namespace hml {
+
+nlohmann::json read_overlay(const std::string& path)
+{
+    namespace fs = std::filesystem;
+    if(path.empty()) return json::object();
+    std::ifstream f(fs::u8path(path), std::ios::binary);
+    if(!f) return json::object();
+    std::stringstream ss;
+    ss << f.rdbuf();
+    f.close();
+    const std::string text = ss.str();
+    json j = json::parse(text, nullptr, false, true);
+    if(j.is_object()) return j;
+    std::time_t now = std::time(nullptr);
+    char stamp[32];
+    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
+    const std::string keep = path + ".damaged-" + stamp;
+    std::error_code ec;
+    if(!fs::exists(fs::u8path(keep), ec)) fs::copy_file(fs::u8path(path), fs::u8path(keep), ec);
+    HML_ERROR("%s cannot be read (%s): kept as %s; the settings in it are not used, what is changed now is written anew",
+              path.c_str(), text.empty() ? "empty" : "not JSON / not an object", keep.c_str());
+    return json::object();
+}
 
 const json* jget(const json& o, const char* key)
 {
