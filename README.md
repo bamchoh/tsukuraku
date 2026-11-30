@@ -745,6 +745,10 @@ A project can be saved in two forms. You choose in the Save As dialog (the defau
 
 **Deploy** in the toolbar sends the open project to a target such as a Raspberry Pi.
 
+There are two methods; the default is **Direct** (no SSH: straight to the runtime, see "Deploying without SSH" below). **SSH**
+is for the first install on a target where no runtime runs yet, for comparing with the settings made on the target, and for
+switching between several projects (the table below). The method is remembered for each project.
+
 | Item | Contents |
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | target (host) | IP address or host name of the target |
