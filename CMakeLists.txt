@@ -198,7 +198,7 @@ else()
   target_compile_options(hml_mbedtls PRIVATE -w)
 endif()
 if(WIN32)
-  target_link_libraries(hml_mbedtls PUBLIC bcrypt ws2_32)     # entropy (BCryptGenRandom), sockets
+  target_link_libraries(hml_mbedtls PUBLIC bcrypt ws2_32 advapi32)     # entropy (BCryptGenRandom), sockets, file rights (keys)
 endif()
 
 FetchContent_MakeAvailable(miniz)

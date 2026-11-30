@@ -122,4 +122,7 @@ struct DeployOutcome {
 
 DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me);
 
+// Only the owner of the file (and the system) may read it: a private key. Windows: a protected ACL; else 0600.
+bool deploy_owner_only(const std::string& path);
+
 } // namespace hml

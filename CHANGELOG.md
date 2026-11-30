@@ -11,6 +11,10 @@ Each release lists, where there is something to say:
 
 **Security**
 
+- The designer's key, taken over to `%APPDATA%\hml_designer\keys` in 0.4.0, was copied: the old `designer.key` stayed next to the
+  program where every user of the PC could read it, and a `known_devices.json` there was merged on every start. They are moved
+  now, once. On Windows a private key (designer, device) can be read by its owner and SYSTEM only. A USB backup says that it
+  holds the device's passwords and PINs. (quality review)
 - Deploy without SSH: one connection that sent a byte now and then held the only serving thread for hours (deploying was blocked
   for everybody): the handshake and the greeting must be done within 10 + 5 s. The operator's question named the sender by what it
   called itself in that connection ("Official Update Server"): an accepted designer is named as it was accepted, with the start of
