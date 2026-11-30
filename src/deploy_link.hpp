@@ -70,6 +70,8 @@ public:
     DeployConn& operator=(const DeployConn&) = delete;
 
     void set_cancel(const std::atomic<bool>* cancel);
+    // Everything read from now on must have come within ms (0 = no such limit). accept() sets it for the handshake.
+    void set_deadline(int ms);
     // The device's side: sock is a connected socket (stays the caller's to close). The other
     // end must show a certificate.
     bool accept(std::intptr_t sock, const DeployIdentity& me, int timeout_ms, std::string* error = nullptr);

@@ -1273,3 +1273,55 @@ TEST_CASE("deploy: a fingerprint is shown in groups of four, with nothing left o
     for(char c : fingerprint_for_reading("SHA256:TWpCGiFNpKNOfmI5WsFNWtfgNg8BCxfrNgAS39smkY4")) if(c != ' ') back += c;
     CHECK(back == "SHA256:TWpCGiFNpKNOfmI5WsFNWtfgNg8BCxfrNgAS39smkY4");
 }
+
+TEST_CASE("deploy: a connection that sends a byte now and then is cut; an accepted designer is shown by its accepted name")
+{
+    DeployIdentity me;
+    REQUIRE(deploy_make_identity("pc", me));
+    Device d;
+    accept_beforehand(d, me);                                    // accepted as "pc"
+    const fs::path exe = d.tmp.dir / "device" / kExeName;
+    write(exe, "OLD RUNTIME");
+    d.svc.set_runtime_path(exe.u8string());
+    // (one byte every second kept each read within its limit, and the only serving thread for hours)
+    tsock_t s = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = htons(static_cast<uint16_t>(d.svc.port()));
+    REQUIRE(connect(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+    std::atomic<bool> cut{ false };
+    std::thread slow([&] {
+        const unsigned char hs[] = { 0x16, 0x03, 0x01, 0x40, 0x00 };          // the start of a 16 KB TLS record
+        for(int i = 0; i < 30 && !cut; i++) {
+            if(send(s, reinterpret_cast<const char*>(hs + (i % 5)), 1, 0) <= 0) { cut = true; break; }
+            sleep_ms(1000);
+        }
+    });
+    sleep_ms(300);
+    // a real designer comes meanwhile, calling itself something else: served once the slow one is cut (~10 s)
+    DeploySend req;
+    req.host = "127.0.0.1";
+    req.port = d.svc.port();
+    req.expect_fingerprint = d.svc.fingerprint();
+    req.file = "";
+    req.runtime_file = self_exe().u8string();
+    req.client_name = "Official-Update-Server";
+    req.connect_timeout_ms = 20000;                              // (it waits in the queue while the slow one is served)
+    req.approve_timeout_ms = 20000;
+    req.install_timeout_ms = 3000;
+    std::atomic<bool> done{ false };
+    DeployOutcome out;
+    std::thread sender([&] { out = deploy_send(req, me); done = true; });
+    std::string shown;
+    for(uint32_t t0 = millis(); !done && millis() - t0 < 25000; sleep_ms(20)) {
+        DeployService::Received r;
+        if(d.svc.received(r)) { shown = r.designer; d.svc.finish("no"); }
+    }
+    REQUIRE(done.load());
+    sender.join();
+    cut = true;
+    slow.join();
+    tsock_close(s);
+    CHECK(shown.rfind("pc (now calling itself 'Official-Update-Server') SHA256:", 0) == 0);
+}

@@ -309,6 +309,9 @@ struct DeployConn::Impl {
         mbedtls_pk_free(&key);
     }
     bool cancelled() const { return cancel && cancel->load(); }
+    // (an end that sends a byte now and then kept each read within its limit and the one serving thread for hours:
+    // the handshake and the greeting must be done by this time - Clock::time_point::max() = no such limit)
+    Clock::time_point deadline = Clock::time_point::max();
 
     static int bio_send(void* ctx, const unsigned char* buf, size_t len)
     {
@@ -323,6 +326,7 @@ struct DeployConn::Impl {
         const auto until = Clock::now() + std::chrono::milliseconds(timeout);
         for(;;) {
             if(m->cancelled()) return MBEDTLS_ERR_SSL_TIMEOUT;
+            if(Clock::now() >= m->deadline) return MBEDTLS_ERR_SSL_TIMEOUT;
             int slice = 200;
             if(timeout) {
                 const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now()).count();
@@ -382,8 +386,11 @@ bool DeployConn::accept(std::intptr_t sock, const DeployIdentity& me, int timeou
     m.sock = static_cast<dsock_t>(sock);
     m.own_sock = false;
     set_timeouts(m.sock, 30000);
+    m.deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
     return m.handshake(true, me, timeout_ms, error);
 }
+
+void DeployConn::set_deadline(int ms) { impl_->deadline = ms > 0 ? Clock::now() + std::chrono::milliseconds(ms) : Clock::time_point::max(); }
 
 bool DeployConn::connect(const std::string& host, int port, const DeployIdentity& me, int timeout_ms, std::string* error)
 {

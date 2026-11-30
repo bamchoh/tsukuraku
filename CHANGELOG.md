@@ -11,6 +11,11 @@ Each release lists, where there is something to say:
 
 **Security**
 
+- Deploy without SSH: one connection that sent a byte now and then held the only serving thread for hours (deploying was blocked
+  for everybody): the handshake and the greeting must be done within 10 + 5 s. The operator's question named the sender by what it
+  called itself in that connection ("Official Update Server"): an accepted designer is named as it was accepted, with the start of
+  its fingerprint, and what it calls itself now only beside it. A log database `path` could point anywhere the runtime may write
+  (absolute, `..`): only a `.db` file inside the project now. (quality review)
 - A project's script, button or schedule could press the device's own security buttons through `system.do` - Install a runtime
   a designer had sent, Accept any designer, Allow the runtime - within a fraction of a second, without anybody at the device
   (quality review). Deploy, Keys, Remote and Users now act only on a touch on their own system screen; a project screen named
