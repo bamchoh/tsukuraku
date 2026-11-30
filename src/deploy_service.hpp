@@ -108,7 +108,9 @@ public:
     void set_asking(bool on) { asking_ = on; }
 
     // ---- a project that arrived (UI thread)
-    struct Received { std::string file, name, from, designer; bool runtime = false; bool clear_local = false; };   // clear_local: remove project.local.json too
+    // clear_local: remove project.local.json too. allowed: a runtime from a designer allowed to replace it at
+    // any time (System > Deploy > Runtime); else the operator of the device is asked when it arrives
+    struct Received { std::string file, name, from, designer; bool runtime = false; bool clear_local = false; bool allowed = true; unsigned long long size = 0; };
     bool received(Received& out) const;              // waits to be installed
     bool serving() const { return serving_; }        // a designer is connected (more may follow: restart afterwards)
     // Tell the sender how it went ("" = installed) and forget the file.

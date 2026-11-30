@@ -523,6 +523,7 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         const int got_fields = std::sscanf(req.c_str(), "%15s %llu %64s %255s %31s", verb, &size, hash, fname, option);
         if(got_fields < 4 || !is_hex64(hash)) { c.write_line("ERROR unknown request"); return; }
         const bool runtime = std::strcmp(verb, "RUNTIME") == 0;
+        bool runtime_allowed = true;
         // "PUT ... clear-local": the settings made on this device for the project go too (the operator is asked first)
         const bool clear_local = !runtime && got_fields == 5 && std::strcmp(option, "clear-local") == 0;
         if(!runtime && std::strcmp(verb, "PUT") != 0) { c.write_line("ERROR unknown request"); return; }
@@ -536,11 +537,9 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
                 for(const DeployDesigner& d : designers_) if(d.fingerprint == fp) allowed = d.runtime;
                 exe = runtime_path_;
             }
-            if(!allowed) {
-                HML_WARN("deploy: the designer %s (%s) from %s tried to replace the runtime and is not allowed to", name.c_str(), fp.c_str(), from.c_str());
-                c.write_line("ERROR this designer may not replace the runtime of the device. Allow it there first: System > Deploy, tap this designer in the list, then Runtime and Allow");
-                return;
-            }
+            // (not allowed beforehand: taken, and the operator of the device decides before it is even tried)
+            if(!allowed) HML_INFO("deploy: the designer %s (%s) from %s sends a runtime: the operator will be asked", name.c_str(), fp.c_str(), from.c_str());
+            runtime_allowed = allowed;
             if(exe.empty()) { c.write_line("ERROR this device cannot replace its runtime"); return; }
             if(size == 0 || size > kMaxRuntimeBytes) { c.write_line("ERROR the file is too large for this device"); return; }
             file = fs::u8path(deploy_staged_runtime(exe));
@@ -595,7 +594,7 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
 
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            received_ = Received{ file.u8string(), base, from, name + " " + fp, runtime, clear_local };
+            received_ = Received{ file.u8string(), base, from, name + " " + fp, runtime, clear_local, runtime_allowed, size };
             finish_error_.clear();
             finished_ = false;
             has_received_ = true;

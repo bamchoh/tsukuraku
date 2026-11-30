@@ -64,7 +64,11 @@ public:
         flag("ask", ds.ask());
         // a project that arrived and can do more than the one before: the operator decides
         flag("arrived", !held_.file.empty());
-        info("arrived_text", held_.file.empty() ? "" : "The project '" + held_.name + "' arrived from " + held_.designer.substr(0, held_.designer.find(' ')) + " (" + held_.from + ")." +
+        info("arrived_text", held_.file.empty() ? "" : held_.runtime ?
+                             "A new runtime (the program of this device) arrived from " + held_.designer.substr(0, held_.designer.find(' ')) + " (" + held_.from + "), " +
+                                 vformat("%.1f MB", static_cast<double>(held_.size) / 1048576.0) + ".\nInstall replaces the program and restarts; the one before is kept as " +
+                                 "hml_runtime.prev.\nInstall it only if it was sent from that PC on purpose." :
+                             "The project '" + held_.name + "' arrived from " + held_.designer.substr(0, held_.designer.find(' ')) + " (" + held_.from + ")." +
                                                        (held_more_ ? " It can do other things than the project that runs now:\n" + held_caps_.brief() +
                                                                      (held_caps_.unattended_writes() ? "\n! Values can reach a device without anybody at the screen." : "") : std::string()) +
                                                        (held_.clear_local ? "\n! It also removes the settings made on this device for the project (System > Driver, users, passwords ...: project.local.json)." : "") +
@@ -92,7 +96,7 @@ public:
         for(const DeployDesigner& d : list_) if(d.fingerprint == confirm_rt_) rt = &d;
         if(!rt) confirm_rt_.clear();
         flag("confirm_rt", rt != nullptr);
-        info("confirm_rt_text", rt ? "Allow this designer to replace the runtime (the program) of this device?\nWhoever uses that PC can then run anything here. Only for a PC you trust as much as this device.\n" + describe(*rt) : "");
+        info("confirm_rt_text", rt ? "Allow this designer to replace the runtime (the program) of this device at any time, without a question here?\n(Without this, a runtime it sends is shown here to be installed or not.) Whoever uses that PC can then run anything here. Only for a PC you trust as much as this device.\n" + describe(*rt) : "");
 
         info("count", list_.empty() ? "No designer is accepted." : vformat("%d accepted designer(s)", static_cast<int>(list_.size())));
         bool chosen = false;
@@ -116,7 +120,12 @@ public:
     {
         DeployService& ds = deploy_service();
         std::string err;
-        if(cmd == "receive") err = ds.set_enabled(!ds.listening());   // the switch was moved: the other state
+        if(cmd == "receive") {                                        // the switch was moved: the other state
+            const bool on = !ds.listening();
+            err = ds.set_enabled(on);
+            // the first time nobody is accepted yet: the first designer may come at once (Add a designer for 5 minutes)
+            if(on && err.empty() && ds.designers().empty() && !ds.adding()) { ds.set_adding(true); deadline_ms_ = millis() + kAddSeconds * 1000; }
+        }
         else if(cmd == "adding") {
             if(ds.adding()) ds.set_adding(false);
             else if(!ds.listening()) err = "Switch on \"Receive projects\" first.";
@@ -149,17 +158,19 @@ public:
         else if(cmd == "runtime_no") confirm_rt_.clear();
         else if(cmd == "ask") err = ds.set_ask(!ds.ask());
         else if(cmd == "install_yes") {                               // the operator has seen what it can do
-            if(!held_.file.empty()) { install(held_, held_caps_.fingerprint()); held_ = DeployService::Received{}; ds.set_asking(false); }
+            if(!held_.file.empty()) { install(held_, held_.runtime ? std::string() : held_caps_.fingerprint()); held_ = DeployService::Received{}; ds.set_asking(false); }
             return;                                                   // (install() has set the status)
         }
         else if(cmd == "install_no") {
             if(!held_.file.empty()) {
-                HML_INFO("deploy: the operator did not allow the project '%s' from %s", held_.name.c_str(), held_.from.c_str());
-                operation_log().record("deploy", "project refused", held_.name + " from " + held_.designer + " (" + held_.from + ")", "");
-                ds.finish("the operator of the device did not allow this project (it can do other things than the one that runs there)");
+                const bool rt = held_.runtime;
+                HML_INFO("deploy: the operator did not allow the %s '%s' from %s", rt ? "runtime" : "project", held_.name.c_str(), held_.from.c_str());
+                operation_log().record("deploy", rt ? "runtime refused" : "project refused", held_.name + " from " + held_.designer + " (" + held_.from + ")", "");
+                if(rt) { std::error_code ec; std::filesystem::remove(std::filesystem::u8path(held_.file), ec); }
+                ds.finish(rt ? "the operator of the device did not allow the runtime" : "the operator of the device did not allow this project (it can do other things than the one that runs there)");
                 held_ = DeployService::Received{};
                 ds.set_asking(false);
-                err = "The project was not installed.";
+                err = rt ? "The runtime was not installed." : "The project was not installed.";
             }
         }
         else HML_WARN("system: deploy: unknown command '%s'", cmd.c_str());
@@ -179,13 +190,27 @@ public:
         if(!held_.file.empty()) {                                     // the operator is being asked
             if(waiting && r.file == held_.file) return false;
             // (the designer gave up, or nobody answered in time: the question goes away)
+            const bool rt = held_.runtime;
             held_ = DeployService::Received{};
             ds.set_asking(false);
-            set_status("The project that waited for an answer was not installed (nobody answered in time).");
+            set_status(rt ? "The runtime that waited for an answer was not installed (nobody answered in time)."
+                                     : "The project that waited for an answer was not installed (nobody answered in time).");
             return true;
         }
         if(waiting) {
-            if(r.runtime) { install(r, ""); return true; }
+            if(r.runtime) {
+                if(r.allowed) { install(r, ""); return true; }
+                // a runtime the operator has to agree to (nothing of it runs before that)
+                held_ = r;
+                held_caps_ = ProjectCapabilities{};
+                held_more_ = false;
+                ds.set_asking(true);
+                HML_INFO("deploy: a runtime from %s: waiting for the operator", r.from.c_str());
+                set_status("");
+                const std::string screen = SystemSettings::page_screen(id());
+                if(ui().current_screen().value_or("") != screen) ui().show_screen(screen, "none");
+                return true;
+            }
             // what can it do? The same list as what was agreed to (or as what runs now) goes in
             // by itself; another list is the operator's to look at.
             ProjectCapabilities caps;

@@ -11,6 +11,11 @@ Each release lists, where there is something to say:
 
 **Changed**
 
+- Deploy without SSH, simpler: a runtime from a designer that was not allowed beforehand is no longer refused - the device shows it
+  (who sent it, its size) and the operator presses Install or Reject; nothing of it runs before that. Runtime / Allow on System > Deploy
+  stays for devices nobody stands at (no question). The designer's identity is kept per user of the PC (`%APPDATA%\hml_designer\keys`),
+  so a designer unpacked again or a newer version need not be accepted again (the keys next to the program are taken over once).
+  Switching on Receive projects on a device that has accepted no designer switches on Add a designer too.
 - Designer, Deploy: the dialog shows the target's address and, for Direct, the two steps on the target's screen; what else can be done
   (send the runtime, remove the local settings ...) is under **Options**, how the target is reached (method, port, SSH user and key)
   under **Connection**. A section opens by itself when it is in use.

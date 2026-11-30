@@ -547,8 +547,9 @@ TEST_CASE("deploy: System > Deploy - switched on, a designer accepted, the proje
     REQUIRE(ds.listening());
     CHECK(flag("receive"));
     CHECK(text("state").find(fingerprint_for_reading(ds.fingerprint())) != std::string::npos);
-    sys.command("deploy", "adding");
+    // nobody accepted yet: switching it on opens it for the first designer at once (no second switch)
     CHECK(flag("adding"));
+    CHECK(text("adding_text").find("On for 5:00") == 0);
 
     Sender s;
     REQUIRE(deploy_make_identity("pc", s.me));
@@ -637,7 +638,7 @@ void accept_beforehand(Device& d, const DeployIdentity& me)
 
 } // namespace
 
-TEST_CASE("deploy: the runtime is replaced only by a designer the device allows to, and only by one that starts here")
+TEST_CASE("deploy: a runtime from a designer not allowed beforehand waits for the operator; only one that starts here goes in")
 {
     REQUIRE(fs::exists(self_exe()));
     Device d;
@@ -682,18 +683,30 @@ TEST_CASE("deploy: the runtime is replaced only by a designer the device allows 
     }
     d.svc.set_runtime_path(exe.u8string());
 
-    // accepted for projects, not allowed for the runtime: refused before a byte of it is kept,
-    // and the project that would have followed is not installed either
+    // what the page does when the operator says no (System > Deploy, "Reject")
+    auto refuse = [&](Sender& s, std::vector<std::string>* allowed) {
+        REQUIRE(until([&] { return s.done.load(); }, [&] {
+            DeployService::Received r;
+            if(!d.svc.received(r)) return;
+            if(allowed) allowed->push_back(r.allowed ? "allowed" : "ask");
+            std::error_code ec;
+            fs::remove(fs::u8path(r.file), ec);
+            d.svc.finish("the operator of the device did not allow the runtime");
+        }));
+        s.join();
+    };
+    // accepted for projects, not allowed beforehand: the runtime arrives marked so (the page asks its operator
+    // before anything of it runs); refused there, nothing changes and the project that would have followed is not sent
     {
         Sender s;
         s.me = me;
         s.req = request(self_exe(), true);
         s.go();
-        std::vector<std::string> kinds;
-        serve(s, &kinds);
+        std::vector<std::string> allowed;
+        refuse(s, &allowed);
         CHECK_FALSE(s.out.ok);
-        CHECK(s.out.error.find("may not replace the runtime") != std::string::npos);
-        CHECK(kinds.empty());
+        CHECK(s.out.error.find("did not allow the runtime") != std::string::npos);
+        CHECK(allowed == std::vector<std::string>{ "ask" });
         CHECK(read(exe) == "OLD RUNTIME");
         CHECK_FALSE(fs::exists(staged));
         CHECK_FALSE(fs::exists(fs::path(staged.u8string() + ".part")));
@@ -772,13 +785,18 @@ TEST_CASE("deploy: the runtime is replaced only by a designer the device allows 
         CHECK(read(prev) == "OLDER");
     }
 
-    // taken away again: refused; the project alone still goes through
+    // taken away again: asked again; the project alone still goes through
     CHECK(d.svc.set_runtime_allowed(me.fingerprint, false) == "");
     CHECK_FALSE(json::parse(read(d.keys() / "deploy.json"))["designers"][0].contains("runtime"));
     {
-        DeployOutcome out = deploy_send(request(self_exe(), false), me);
-        CHECK_FALSE(out.ok);
-        CHECK(out.error.find("may not replace the runtime") != std::string::npos);
+        Sender r;
+        r.me = me;
+        r.req = request(self_exe(), false);
+        r.go();
+        std::vector<std::string> allowed;
+        refuse(r, &allowed);
+        CHECK_FALSE(r.out.ok);
+        CHECK(allowed == std::vector<std::string>{ "ask" });
         Sender s;
         s.me = me;
         s.req = request("", true);
@@ -822,7 +840,47 @@ TEST_CASE("deploy: System > Deploy - allowing a designer to replace the runtime 
     auto flag = [](const char* key) { return tags().find(std::string("sys.deploy.") + key)->get_number() != 0; };
     CHECK(text("d1").find("may replace the runtime") == std::string::npos);
 
-    // asked first; "Cancel" changes nothing
+    // not allowed beforehand: the runtime waits on the page; "Reject" changes nothing, "Install" puts it in place
+    auto send_runtime = [&](Sender& s) {
+        s.me = me;
+        s.req.host = "127.0.0.1";
+        s.req.port = ds.port();
+        s.req.runtime_file = self_exe().u8string();
+        s.req.expect_fingerprint = ds.fingerprint();
+        s.go();
+    };
+    {
+        Sender s;
+        send_runtime(s);
+        REQUIRE(until([&] { return flag("arrived"); }, [&] { sys.poll(); }));
+        CHECK(text("arrived_text").find("A new runtime") != std::string::npos);
+
+        CHECK(until([&] { return s.saw("asking"); }, [&] { sys.poll(); }));
+        CHECK(read(exe) == "OLD RUNTIME");
+        sys.command("deploy", "install_no");
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); }));
+        s.join();
+        CHECK_FALSE(s.out.ok);
+        CHECK(s.out.error.find("did not allow the runtime") != std::string::npos);
+        CHECK(read(exe) == "OLD RUNTIME");
+        CHECK_FALSE(fs::exists(fs::u8path(deploy_staged_runtime(exe.u8string()))));
+    }
+    {
+        Sender s;
+        send_runtime(s);
+        REQUIRE(until([&] { return flag("arrived"); }, [&] { sys.poll(); }));
+        sys.command("deploy", "install_yes");
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); }));
+        s.join();
+        CHECK_MESSAGE(s.out.ok, s.out.error);
+        CHECK(deploy_file_sha256(exe) == deploy_file_sha256(self_exe()));
+        CHECK_FALSE(ds.designers()[0].runtime);                   // (agreeing once is not a permission)
+        REQUIRE(until([&] { return rt.restart_requests > 0; }, [&] { sys.poll(); }));
+        rt.restart_requests = 0;
+        write(exe, "OLD RUNTIME");
+    }
+
+    // allowed at any time: asked first; "Cancel" changes nothing
     sys.command("deploy", "runtime", "1");
     CHECK(flag("confirm_rt"));
     CHECK(text("confirm_rt_text").find(fingerprint_for_reading(me.fingerprint)) != std::string::npos);

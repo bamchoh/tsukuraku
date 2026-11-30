@@ -1530,22 +1530,31 @@ struct Host {
     // data folder, never in ~/.ssh: the folder given with --data-dir, else "keys" next to the
     // executable, else (when that cannot be written, e.g. under Program Files) the settings folder.
     fs::path data_dir_arg;
+    // The designer's identity for deploying without SSH (designer.crt / .key, known_devices.json): one per
+    // user of this PC, in the settings folder (%APPDATA%\hml_designer\keys) - a designer unpacked again, or
+    // a newer version in another folder, is the same designer to the devices that accepted it. (It was
+    // keys/ next to the program: every new folder was a new designer to accept.) --data-dir chooses another place.
     fs::path keys_dir()
     {
         std::error_code ec;
         if(!data_dir_arg.empty()) { fs::create_directories(data_dir_arg, ec); return data_dir_arg; }
-        const fs::path beside = exe / "keys";
-        fs::create_directories(beside, ec);
-        if(fs::is_directory(beside, ec)) {
-            const fs::path probe = beside / ".write_test";
-            { std::ofstream f(probe, std::ios::binary); f << "x"; if(!f.good()) ec = std::make_error_code(std::errc::permission_denied); }
-            const bool ok = !ec && fs::exists(probe, ec);
-            fs::remove(probe, ec);
-            if(ok) return beside;
+        const fs::path mine = config_dir() / "keys";
+        fs::create_directories(mine, ec);
+        // taken over once from keys/ next to the program, where earlier versions kept it
+        const fs::path old = exe / "keys";
+        if(!fs::exists(mine / "designer.crt", ec) && fs::exists(old / "designer.crt", ec) && fs::exists(old / "designer.key", ec)) {
+            for(const char* f : { "designer.crt", "designer.key" }) fs::copy_file(old / f, mine / f, fs::copy_options::skip_existing, ec);
         }
-        const fs::path fallback = config_dir() / "keys";
-        fs::create_directories(fallback, ec);
-        return fallback;
+        if(fs::exists(old / "known_devices.json", ec)) {                 // (devices confirmed there: added, what is here wins)
+            bool ok1 = false, ok2 = false;
+            json have = json::parse(read_text(mine / "known_devices.json", &ok1), nullptr, false, true);
+            const json was = json::parse(read_text(old / "known_devices.json", &ok2), nullptr, false, true);
+            if(!have.is_object()) have = json::object();
+            bool added = false;
+            if(was.is_object()) for(auto it = was.begin(); it != was.end(); ++it) if(!have.contains(it.key())) { have[it.key()] = it.value(); added = true; }
+            if(added) write_text(mine / "known_devices.json", have.dump(2) + "\n");
+        }
+        return mine;
     }
     static std::string pc_name()
     {
@@ -1656,7 +1665,7 @@ struct Host {
             else if(s.rfind("pending", 0) == 0) step("waiting for the operator of the device to accept this designer (" + me.fingerprint + ")");
             else if(s == "sending") step("sending the project");
             else if(s == "received") step("the device has the file, checking and installing it");
-            else if(s == "asking") step("the device asks its operator first (System > Deploy on its screen): this project can do other things than the one that runs there, or removes the device's own settings");
+            else if(s == "asking") step("the device asks its operator first (System > Deploy on its screen): a runtime, a project that can do other things than the one that runs there, or one that removes the device's own settings");
         };
         const hml::DeployOutcome out = hml::deploy_send(req, me);
         if(!out.ok) return fail(out.error);
