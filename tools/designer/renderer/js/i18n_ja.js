@@ -504,8 +504,8 @@ Object.assign(I18N.TEXT_JA, { 'Mail': 'メール', 'alarms are sent by e-mail': 
   'the recipients, separated by commas. Can be changed on the device: System > Mail': '宛先（コンマ区切り）。装置の System > Mail で変えられます',
   'the user name for the mail server (empty: no login). The password is not kept in the project: set it on the device, System > Mail': 'メールサーバーのユーザー名（空ならログインしない）。パスワードはプロジェクトには入れず、装置の System > Mail で設定します',
   'check the certificate of the server (leave this on)': 'サーバーの証明書を検証する（オンのままにしてください）', 'a file with the certificate of the CA of the server (empty: the certificates the system trusts)': 'サーバーの CA 証明書のファイル（空なら、OS が信頼する証明書を使う）',
-  'A new alarm is sent as a mail to the recipients. A mail that cannot be delivered waits and is tried again; the screen never waits for the mail server. Which alarms, the subject and the text: "alarms" under "mail" in project.json (see the README). The password belongs on the device (System > Mail), not into the project file. A button can send a mail: { "action": "call", "fn": "mail.send", "arg": "Subject\\nText with {tag}" }.':
-    '新しいアラームを宛先にメールで送ります。届けられなかったメールは待ち行列に残り、送り直します。画面がメールサーバーを待つことはありません。どのアラームを送るか・件名・本文は、project.json の "mail" の "alarms" に書きます（README を参照）。パスワードはプロジェクトのファイルではなく、装置（System > Mail）で設定してください。ボタンからも送れます: { "action": "call", "fn": "mail.send", "arg": "件名\\n本文 {タグ名}" }。' });
+  'A new alarm is sent as a mail to the recipients. A mail that cannot be delivered waits and is tried again; the screen never waits for the mail server. The password belongs on the device (System > Mail), not into the project file. A button can send a mail: { "action": "call", "fn": "mail.send", "arg": "Subject\\nText with {tag}" }.':
+    '新しいアラームを宛先にメールで送ります。届けられなかったメールは待ち行列に残り、送り直します。画面がメールサーバーを待つことはありません。パスワードはプロジェクトのファイルではなく、装置（System > Mail）で設定してください。ボタンからも送れます: { "action": "call", "fn": "mail.send", "arg": "件名\\n本文 {タグ名}" }。' });
 Object.assign(I18N.KEYS_JA, { template: 'テンプレート', template_args: 'テンプレートに渡す文字' });
 Object.assign(I18N.TEXT_JA, { '(none)': '(なし)', '(no template)': '(テンプレートなし)', 'The new screen is built on this one (its header, its navigation)': '新しい画面を、この画面（ヘッダーやナビゲーション）の上に作る',
   'this screen is built on another one: the widgets of that screen (a header, a navigation) come first, the widgets of this screen on top. Change the template and every screen that uses it follows':
@@ -558,8 +558,8 @@ Object.assign(I18N.TEXT_JA, { 'Sound': '音', '(auto)': '(自動)', 'a sound for
 Object.assign(I18N.TEXT_JA, { 'Schedules': 'スケジュール', 'actions that run by the clock': '時刻で実行する動作', 'HH:MM, or YYYY-MM-DD HH:MM for once': 'HH:MM。1 回だけなら YYYY-MM-DD HH:MM',
   'mon, tue, wed, thu, fri, sat, sun (empty = every day)': 'mon, tue, wed, thu, fri, sat, sun（空なら毎日）', 'off: kept, not run': 'オフ: 残すが実行しない',
   'what it does: an action of a screen, or a list of them. { "action": "set", "tag": "run", "value": true }': '実行する内容: 画面のボタンと同じ動作 1 つ、またはその配列。{ "action": "set", "tag": "run", "value": true }',
-  'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot. "catch_up": true (in the project file) runs a time that passed while the device was off, once, when it starts again.':
-    'スケジュールは、ボタンと同じ動作を、指定した曜日の時刻に（または日付を指定して 1 回だけ）実行します。装置では System > Schedule で時刻・曜日・オン / オフを変えられますが、実行する内容は変えられません。プロジェクトのファイルに "catch_up": true を書くと、装置が止まっている間に過ぎた時刻を、次の起動時に 1 回だけ実行します。' });
+  'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot.':
+    'スケジュールは、ボタンと同じ動作を、指定した曜日の時刻に（または日付を指定して 1 回だけ）実行します。装置では System > Schedule で時刻・曜日・オン / オフを変えられますが、実行する内容は変えられません。' });
 Object.assign(I18N.KEYS_JA, { zones: '色を付ける区間', widths: '列の幅', cells: 'セル', from: '開始', to: '終了' });
 Object.assign(I18N.TEXT_JA, { 'Edit cells…': 'セルを編集…', '+ row': '+ 行', '+ column': '+ 列', '− column': '− 列', 'Table cells': '表のセル', 'Move up': '上へ', 'Remove': '削除', 'Remove this row': 'この行を削除',
   'This cell is kept as it is (edit it as JSON in the project file)': 'このセルはそのまま残します（プロジェクトのファイルで JSON として編集してください）',
@@ -623,6 +623,37 @@ I18N.PATTERNS_JA.push(
 // ---- screen saver
 Object.assign(I18N.KEYS_JA, { after_s: '消灯までの時間 (秒)', wake_on_alarm: 'アラームで点灯', logout: '消灯時にログアウト' });
 Object.assign(I18N.KEYS_JA, { view_only: '見るだけ', 'remote display': '遠隔表示' });
+Object.assign(I18N.KEYS_JA, { username: 'ユーザー名', retry_s: '再送の間隔 (秒)', retries: '再送の回数', queue: '待てる件数', keep: '待てるファイル数', send_alarms: 'アラームを送る',
+  events: '送るとき', severities: '重要度', min_interval_s: '同じアラームの間隔 (秒)', subject: '件名', body: '本文', catch_up: '止まっていた分を実行',
+  no_points: '点を描かない', system_language: 'システム画面の言語', hold: '長押しする隅', hold_s: '長押しの時間 (秒)' });
+Object.assign(I18N.VALUES_JA, { top_left: '左上', top_right: '右上', bottom_left: '左下', bottom_right: '右下' });
+Object.assign(I18N.TEXT_JA, {
+  'Which alarms are mailed': 'メールで送るアラーム',
+  'how long to wait for an answer of the server (default 10000)': 'サーバーの応答を待つ時間（既定 10000 ms）',
+  'how long to wait for an answer of the server (default 30000)': 'サーバーの応答を待つ時間（既定 30000 ms）',
+  'a mail that was not delivered is sent again after this many seconds, then after 2 times that, 3 times that ... (default 60)': '届かなかったメールを、この秒数の後、その 2 倍、3 倍…の後に送り直します（既定 60）',
+  'how many times it is sent again before it is given up (default 5)': '送り直す回数。これを超えるとあきらめます（既定 5）',
+  'how many mails may wait to be sent (default 50); beyond it the oldest are dropped': '送信を待てるメールの数（既定 50）。超えると古いものから捨てます',
+  'off: no alarm is mailed (a button or a script can still send a mail)': 'オフ: アラームはメールしません（ボタンやスクリプトからは送れます）',
+  'when: raised (default), cleared, acked - separated by commas': '送るとき: raised（発生、既定）、cleared（復帰）、acked（確認）をカンマで区切って',
+  'which severities: critical, warning, info ... (empty: all)': '送る重要度: critical, warning, info …（空 = すべて）',
+  'the same alarm is not mailed again sooner than this (seconds, default 60)': '同じアラームは、この秒数より短い間隔では送りません（既定 60）',
+  'the subject. {tag name} is the value of a tag; {project} {time} {alarm.name} {alarm.message} {alarm.severity} {alarm.value} {alarm.event} {alarm.time} {alarm.user}': '件名。{タグ名} でタグの値。ほかに {project} {time} {alarm.name} {alarm.message} {alarm.severity} {alarm.value} {alarm.event} {alarm.time} {alarm.user}',
+  'the text of the mail, with the same {names} as the subject': 'メールの本文。件名と同じ {名前} が使えます',
+  'check the certificate of the server (leave this on)': 'サーバーの証明書を確かめます（オンのままにしてください）',
+  'a file with the certificate of the CA of the server (empty: the certificates the system trusts)': 'サーバーの CA 証明書のファイル（空 = システムが信頼する証明書）',
+  'a file that was not delivered is sent again after this many seconds, then after 2 times that ... (default 300)': '届かなかったファイルを、この秒数の後、その 2 倍…の後に送り直します（既定 300）',
+  'how many times it is sent again (default 3); the file is kept after that and goes with the next run': '送り直す回数（既定 3）。その後もファイルは残り、次の実行で送ります',
+  'how many files may wait to be sent (default 20); beyond it the oldest are deleted': '送信を待てるファイルの数（既定 20）。超えると古いものから消します',
+  'a time that passed while the device was off runs once when it starts again (within 1 day)': '装置が止まっていた間に過ぎた時刻の分を、次の起動時に 1 回だけ実行します（1 日以内）',
+  'line chart: only the line, no dot on each value (off: a dot on each value)': '折れ線グラフ: 線だけを描き、値ごとの点は描きません（オフ: 値ごとに点を描く）',
+  'System settings screens': 'システム設定画面',
+  '(as the project)': '（プロジェクトに合わせる）',
+  'the language of the system screens. Empty: the language the project is shown in (Japanese needs a font file of the project)': 'システム画面の言語。空 = プロジェクトの表示言語に合わせる（日本語にはプロジェクトのフォントファイルが必要）',
+  'the corner that opens the system settings when a finger is held on it; none: holding opens nothing': '指で押し続けるとシステム設定が開く隅。none: 押し続けても何も開かない',
+  'how long to hold it: 2 to 10 seconds (default 3)': '押し続ける時間: 2〜10 秒（既定 3）',
+  'Holding the corner is the same door as a button with { "action": "system" }: with users, the login for the system level comes first. Without users anybody at the device can open the settings this way - add users, or choose none, where that matters (then keep a button that opens them).': '隅の長押しは、{ "action": "system" } のボタンと同じ入口です。ユーザーがあれば、まずシステム用のレベルでのログインを求めます。ユーザーがないと、装置の前の誰でもこの方法で設定を開けます。困る場合はユーザーを作るか none にしてください（そのときは設定を開くボタンを残してください）。',
+});
 Object.assign(I18N.TEXT_JA, {
   'Screen saver': '画面消灯', 'Remote display (VNC)': '遠隔表示（VNC）',
   'the device can be seen and used from a PC or a phone with a VNC viewer': 'PC やスマートフォンの VNC ビューアーから、装置の画面を見て操作できるようにします',

@@ -610,6 +610,23 @@ const Panels = {
         { k: 'date', t: 'select', o: ['', 'ymd', 'dmy', 'mdy'], empty: 'ymd', hint: 'how a date is written on the screens: ymd 2026-11-28, dmy 28.11.2026, mdy 11/28/2026' },
         { k: 'decimal', t: 'select', o: ['', '.', ','], empty: '.', hint: 'the decimal sign of numbers on the screens and of the number pad: 12.5 or 12,5' }], fk + '.locale'),
       U.el('div', { class: 'hint' }, 'Only what an operator reads and types. Logs, CSV exports and the values of tags keep one form.')));
+    // the system settings screens: their language, and the corner that opens them (src/system_access.hpp)
+    const saHolder = new Proxy({}, {
+      get: (t, k) => (k === 'system_language' ? p.system_language : (p.system_access || {})[k]),
+      set: (t, k, v) => { if (k === 'system_language') p.system_language = v; else p.system_access = Object.assign({}, p.system_access, { [k]: v }); return true; },
+      deleteProperty: (t, k) => {
+        if (k === 'system_language') delete p.system_language;
+        else if (p.system_access) { delete p.system_access[k]; if (!Object.keys(p.system_access).length) delete p.system_access; }
+        return true;
+      },
+      has: (t, k) => (k === 'system_language' ? 'system_language' in p : !!p.system_access && k in p.system_access),
+    });
+    el.append(Props.section('System settings screens', false,
+      ...Props.fields(saHolder, [
+        { k: 'system_language', t: 'select', o: ['', 'en', 'de', 'ja', 'zh'], empty: '(as the project)', hint: 'the language of the system screens. Empty: the language the project is shown in (Japanese needs a font file of the project)' },
+        { k: 'hold', t: 'select', o: ['', 'top_right', 'bottom_left', 'bottom_right', 'none'], empty: 'top_left', hint: 'the corner that opens the system settings when a finger is held on it; none: holding opens nothing' },
+        { k: 'hold_s', t: 'number', hint: 'how long to hold it: 2 to 10 seconds (default 3)' }], fk + '.sys'),
+      U.el('div', { class: 'hint' }, 'Holding the corner is the same door as a button with { "action": "system" }: with users, the login for the system level comes first. Without users anybody at the device can open the settings this way - add users, or choose none, where that matters (then keep a button that opens them).')));
     // "screen_saver" exists only while it says something
     const ssHolder = new Proxy({}, {
       get: (t, k) => (p.screen_saver || {})[k],
@@ -673,6 +690,22 @@ const Panels = {
       deleteProperty: (t, k) => { if (k === 'on') delete p.mail; else if (p.mail) delete p.mail[k]; return true; },
       has: (t, k) => (k === 'on' ? !!p.mail : !!p.mail && k in p.mail),
     });
+    // "mail.alarms": an object, or false (no alarm is mailed); exists only while it says something
+    const mailAlarms = () => (p.mail && p.mail.alarms && typeof p.mail.alarms === 'object' ? p.mail.alarms : null);
+    const mailAlarmHolder = new Proxy({}, {
+      get: (t, k) => (k === 'send_alarms' ? (p.mail && p.mail.alarms === false ? false : undefined) : (mailAlarms() || {})[k]),
+      set: (t, k, v) => {
+        if (k === 'send_alarms') { if (v === false) p.mail.alarms = false; else delete p.mail.alarms; return true; }
+        p.mail.alarms = Object.assign({}, mailAlarms(), { [k]: v });
+        return true;
+      },
+      deleteProperty: (t, k) => {
+        if (k === 'send_alarms') { if (p.mail) delete p.mail.alarms; return true; }
+        const a = mailAlarms(); if (a) { delete a[k]; if (!Object.keys(a).length) delete p.mail.alarms; }
+        return true;
+      },
+      has: (t, k) => (k === 'send_alarms' ? !!p.mail && p.mail.alarms === false : !!mailAlarms() && k in mailAlarms()),
+    });
     el.append(Props.section('Mail', !!p.mail,
       ...Props.fields(mailHolder, [{ k: 'on', t: 'bool', label: 'mail', hint: 'alarms are sent by e-mail' }].concat(!p.mail ? [] : [
         { k: 'host', t: 'text', label: 'mail_host', placeholder: 'smtp.example.com', hint: 'the mail server (SMTP)' },
@@ -682,15 +715,32 @@ const Panels = {
         { k: 'to', t: 'csv', label: 'mail_to', hint: 'the recipients, separated by commas. Can be changed on the device: System > Mail' },
         { k: 'username', t: 'text', hint: 'the user name for the mail server (empty: no login). The password is not kept in the project: set it on the device, System > Mail' },
         { k: 'verify', t: 'bool', hint: 'check the certificate of the server (leave this on)' },
-        { k: 'ca_file', t: 'text', hint: 'a file with the certificate of the CA of the server (empty: the certificates the system trusts)' }]), fk + '.mail'),
-      U.el('div', { class: 'hint' }, 'A new alarm is sent as a mail to the recipients. A mail that cannot be delivered waits and is tried again; the screen never waits for the mail server. Which alarms, the subject and the text: "alarms" under "mail" in project.json (see the README). The password belongs on the device (System > Mail), not into the project file. A button can send a mail: { "action": "call", "fn": "mail.send", "arg": "Subject\\nText with {tag}" }.')));
+        { k: 'ca_file', t: 'text', hint: 'a file with the certificate of the CA of the server (empty: the certificates the system trusts)' },
+        { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer of the server (default 10000)' },
+        { k: 'retry_s', t: 'number', hint: 'a mail that was not delivered is sent again after this many seconds, then after 2 times that, 3 times that ... (default 60)' },
+        { k: 'retries', t: 'number', hint: 'how many times it is sent again before it is given up (default 5)' },
+        { k: 'queue', t: 'number', hint: 'how many mails may wait to be sent (default 50); beyond it the oldest are dropped' }]), fk + '.mail'),
+      ...(!p.mail ? [] : [U.el('h4', null, I18N.t('Which alarms are mailed')), ...Props.fields(mailAlarmHolder, [
+        { k: 'send_alarms', t: 'bool', hint: 'off: no alarm is mailed (a button or a script can still send a mail)' }].concat(p.mail.alarms === false ? [] : [
+        { k: 'events', t: 'csv', placeholder: 'raised', hint: 'when: raised (default), cleared, acked - separated by commas' },
+        { k: 'severities', t: 'csv', placeholder: '(all)', hint: 'which severities: critical, warning, info ... (empty: all)' },
+        { k: 'min_interval_s', t: 'number', hint: 'the same alarm is not mailed again sooner than this (seconds, default 60)' },
+        { k: 'subject', t: 'text', placeholder: '[{project}] {alarm.severity}: {alarm.message}', hint: 'the subject. {tag name} is the value of a tag; {project} {time} {alarm.name} {alarm.message} {alarm.severity} {alarm.value} {alarm.event} {alarm.time} {alarm.user}' },
+        { k: 'body', t: 'longtext', placeholder: '{alarm.time}\n{alarm.message}', hint: 'the text of the mail, with the same {names} as the subject' }]), fk + '.mail.alarms')]),
+      U.el('div', { class: 'hint' }, 'A new alarm is sent as a mail to the recipients. A mail that cannot be delivered waits and is tried again; the screen never waits for the mail server. The password belongs on the device (System > Mail), not into the project file. A button can send a mail: { "action": "call", "fn": "mail.send", "arg": "Subject\\nText with {tag}" }.')));
     // uploads: the logs as CSV files, handed to a server (src/upload.hpp)
     el.append(Props.section('Uploads', Array.isArray(p.uploads) && p.uploads.length > 0,
-      Props.listEditor(p, { k: 'uploads', t: 'list', max: 10, hint: 'the logs as CSV files, sent to a server',
+      Props.listEditor(p, { k: 'uploads', t: 'list', max: 10, form: true, hint: 'the logs as CSV files, sent to a server',
         fields: [{ k: 'name', t: 'text' }, { k: 'url', t: 'text', label: 'upload_url', placeholder: 'https://files.example.com/hml/', hint: 'https://server/dir/ (PUT of each file), or a URL to POST to; http:// and ftp://server/dir/ are not secured' },
                  { k: 'method', t: 'select', o: ['', 'post'], empty: 'put', hint: 'put: each file is stored under the URL + its name. post: the file is sent to the URL as it is' },
                  { k: 'logs', t: 'csv', label: 'upload_logs', hint: 'what is sent: data:<group>, alarms, operation, system' },
                  { k: 'username', t: 'text', hint: 'the user name for the server (empty: no login). The password is set on the device: System > Upload' },
+                 { k: 'verify', t: 'bool', hint: 'check the certificate of the server (leave this on)' },
+                 { k: 'ca_file', t: 'text', hint: 'a file with the certificate of the CA of the server (empty: the certificates the system trusts)' },
+                 { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer of the server (default 30000)' },
+                 { k: 'retry_s', t: 'number', hint: 'a file that was not delivered is sent again after this many seconds, then after 2 times that ... (default 300)' },
+                 { k: 'retries', t: 'number', hint: 'how many times it is sent again (default 3); the file is kept after that and goes with the next run' },
+                 { k: 'keep', t: 'number', hint: 'how many files may wait to be sent (default 20); beyond it the oldest are deleted' },
                  { k: 'enabled', t: 'bool', hint: 'off: kept, not sent' }],
         item: () => ({ name: 'upload' + ((p.uploads || []).length + 1), url: 'https://', logs: ['alarms'] }) }, fk + '.upl'),
       U.el('div', { class: 'hint' }, 'Nothing is sent by itself: the action { "action": "call", "fn": "upload.run", "arg": "<name>" } does it - put it into a schedule (every night) or on a button. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.')));
@@ -711,9 +761,10 @@ const Panels = {
       Props.listEditor(p, { k: 'schedules', t: 'list', max: 200, hint: 'actions that run by the clock',
         fields: [{ k: 'name', t: 'text' }, { k: 'at', t: 'text', placeholder: '08:00', hint: 'HH:MM, or YYYY-MM-DD HH:MM for once' },
                  { k: 'days', t: 'csv', label: 'weekdays', hint: 'mon, tue, wed, thu, fri, sat, sun (empty = every day)' }, { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
+                 { k: 'catch_up', t: 'bool', hint: 'a time that passed while the device was off runs once when it starts again (within 1 day)' },
                  { k: 'do', t: 'json', below: true, hint: 'what it does: an action of a screen, or a list of them. { "action": "set", "tag": "run", "value": true }' }],
         item: () => ({ name: 'schedule' + ((p.schedules || []).length + 1), at: '08:00', do: { action: 'set', tag: M.tagNames()[0] || '', value: true } }) }, fk + '.sched'),
-      U.el('div', { class: 'hint' }, 'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot. "catch_up": true (in the project file) runs a time that passed while the device was off, once, when it starts again.')));
+      U.el('div', { class: 'hint' }, 'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot.')));
     // "font" exists only while it names a file
     const fontHolder = new Proxy({}, {
       get: (t, k) => (k === 'file' ? (p.font && p.font.file) : undefined),

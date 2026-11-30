@@ -2,7 +2,7 @@
 'use strict';
 
 const Props = {
-  el: null, styleSel: 'style', TRUE_DEFAULT: ['adjustable', 'clickable', 'scrollable', 'enabled', 'ack', 'blink', 'dim', 'wake_on_alarm', 'tls', 'verify'],
+  el: null, styleSel: 'style', TRUE_DEFAULT: ['adjustable', 'clickable', 'scrollable', 'enabled', 'ack', 'blink', 'dim', 'wake_on_alarm', 'tls', 'verify', 'no_points', 'send_alarms'],
 
   init() { this.el = document.getElementById('props'); },
 
@@ -121,6 +121,9 @@ const Props = {
           onchange: e => this.commit(st, obj, k, e.target.value) });
         return U.el('span', { class: 'color-ed' }, sw, txt);
       }
+      // a text of several lines, kept as one string (the body of a mail)
+      case 'longtext': return U.el('textarea', Object.assign(attrs, { rows: 4, value: v === undefined ? '' : String(v), placeholder: f.placeholder || '',
+        onchange: e => this.setVal(obj, k, e.target.value === '' ? undefined : e.target.value) }));
       case 'lines': return U.el('textarea', Object.assign(attrs, { rows: 3, value: Array.isArray(v) ? v.join('\n') : (v || ''),
         onchange: e => { const a = e.target.value.split('\n').filter(s => s !== ''); this.setVal(obj, k, a.length ? a : undefined); } }));
       case 'csv': return U.el('input', Object.assign(attrs, { type: 'text', value: Array.isArray(v) ? v.join(', ') : (v || ''), placeholder: 'a, b, c',
@@ -172,8 +175,15 @@ const Props = {
     });
     const one = (i, sf) => { const e = this.editor(holder(i), sf.k, sf, fk + '.' + f.k + '.' + i); e.title = I18N.label(sf.label || sf.k) + (sf.hint ? '\n' + I18N.t(sf.hint) : '');
       if (e.placeholder !== undefined && !e.placeholder) e.placeholder = I18N.label(sf.label || sf.k); return e; };
+    const upDel = i => [
+      U.el('button', { class: 'mini', title: 'Move up', disabled: i === 0, dataset: { fk: fk + '.' + f.k + '.' + i + '.up' }, onclick: () => M.mutate(() => { list.splice(i - 1, 0, list.splice(i, 1)[0]); }) }, '↑'),
+      U.el('button', { class: 'mini danger', title: 'Remove', dataset: { fk: fk + '.' + f.k + '.' + i + '.del' }, onclick: () => M.mutate(() => { list.splice(i, 1); if (!list.length) delete obj[f.k]; }) }, '×')];
+    // f.form: each item as a small form, a label per field (an item with many settings: an upload)
+    const formRows = () => list.map((it, i) => U.el('div', { class: 'list-form' },
+      U.el('div', { class: 'row sub list-item' }, U.el('span', { class: 'grow list-form-name' }, String((it && it.name) || '#' + (i + 1))), ...upDel(i)),
+      ...this.fields(holder(i), f.fields, fk + '.' + f.k + '.' + i)));
     // (a field marked "below" gets a line of its own under the item: a text that is long)
-    const rows = list.map((it, i) => [U.el('div', { class: 'row sub list-item' },
+    const rows = f.form ? formRows() : list.map((it, i) => [U.el('div', { class: 'row sub list-item' },
       ...f.fields.filter(sf => !sf.below).map(sf => one(i, sf)),
       U.el('button', { class: 'mini', title: 'Move up', disabled: i === 0, dataset: { fk: fk + '.' + f.k + '.' + i + '.up' }, onclick: () => M.mutate(() => { list.splice(i - 1, 0, list.splice(i, 1)[0]); }) }, '↑'),
       U.el('button', { class: 'mini danger', title: 'Remove', dataset: { fk: fk + '.' + f.k + '.' + i + '.del' }, onclick: () => M.mutate(() => { list.splice(i, 1); if (!list.length) delete obj[f.k]; }) }, '×')),
@@ -184,7 +194,7 @@ const Props = {
       obj[f.k].push(typeof f.item === 'function' ? f.item(obj) : U.clone(f.item || {}));
     }) }, '+');
     const head = U.el('div', { class: 'row', title: f.k + (f.hint ? '\n' + I18N.t(f.hint) : '') }, U.el('label', null, I18N.label(f.label || f.k)),
-      U.el('span', { class: 'dim list-head' }, f.fields.filter(sf => !sf.below).map(sf => I18N.label(sf.label || sf.k)).join(' / ')), add);
+      U.el('span', { class: 'dim list-head' }, f.form ? '' : f.fields.filter(sf => !sf.below).map(sf => I18N.label(sf.label || sf.k)).join(' / ')), add);
     return U.el('div', { class: 'list-editor', dataset: { list: f.k } }, head, ...rows);
   },
 
