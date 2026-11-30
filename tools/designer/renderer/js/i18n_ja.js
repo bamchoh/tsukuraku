@@ -638,7 +638,7 @@ Object.assign(I18N.TEXT_JA, {
   'Add the font for European languages (Noto Sans)': '欧州の言語のフォントを入れる（Noto Sans）',
   'Double-click a label / button': 'ラベル / ボタンをダブルクリック', 'Edit its text on the canvas (Enter: keep, Esc: leave)': 'キャンバス上で文字を編集（Enter で確定、Esc で取り消し）',
   'Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0': 'Ctrl + ホイール、Ctrl+ / Ctrl- / Ctrl+0', 'Zoom the canvas around the pointer / in / out / fit': 'マウスの位置を中心に拡大縮小 / 拡大 / 縮小 / 全体表示',
-  'New screen': '新しい画面', 'Screen map': '画面遷移の地図', 'start': '開始画面', 'popup': 'ポップアップ',
+  'New screen': '新しい画面', 'Pictures of the screens': '画面の縮小図を出す', 'A small picture of each screen in the list': '一覧の各画面に、縮小した絵を出します', 'Screen map': '画面遷移の地図', 'start': '開始画面', 'popup': 'ポップアップ',
   '{0} widget(s)': '部品 {0} 個', 'Select this widget': 'この部品を選ぶ', 'no such screen': 'その画面はありません',
   'The screens and the buttons that go from one to another': '画面と、画面を移るボタンのつながりを一枚の図で見ます',
   'No widget goes to another screen yet ("Go to a screen" in the palette).': 'まだ画面を移る部品がありません（部品一覧の「画面へ移動」で置けます）。',

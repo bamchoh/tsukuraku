@@ -115,6 +115,10 @@ button.pal[hidden] { display: none; }
 .list .item.sel { background: #33425a; }
 /* a screen in the list: its name, and under it the file - the same for every screen */
 .list .item .scr-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.list .item .scr-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tab-screens .item:not(:hover):not(.sel):not(:focus-within) > button { display: none; }   /* (room for the name; shown on the row pointed at) */
+.scr-thumb { position: relative; flex: none; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; pointer-events: none; background: #000; }
+.scr-thumb .lv-root { pointer-events: none; }
 .list .item .scr-name > .dim { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* an empty screen says what to do next */
 #canvas-empty { z-index: 5; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: 360px; text-align: center; color: var(--dim);
