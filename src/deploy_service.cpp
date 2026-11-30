@@ -473,8 +473,17 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
     const std::string fp = c.peer_fingerprint();
 
     std::string hello;
+    c.set_deadline(5000);                                           // (the greeting too, all of it: not a byte now and then)
     if(!c.read_line(hello, 200, 5000) || hello.rfind("HML-DEPLOY 1", 0) != 0) { c.write_line("ERROR unknown request"); return; }
-    const std::string name = clean_name(hello.size() > 13 ? hello.substr(13) : "");
+    c.set_deadline(0);
+    std::string name = clean_name(hello.size() > 13 ? hello.substr(13) : "");
+    // An accepted designer is shown by the name it was accepted with (and its fingerprint), not by what it calls itself
+    // now: a question "a runtime arrived from <name>" must not say what the sender likes ("Official Update Server").
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for(const DeployDesigner& d : designers_)
+            if(d.fingerprint == fp) { if(d.name != name) name = d.name + " (now calling itself '" + name + "')"; break; }
+    }
 
     if(!known(fp)) {
         if(!adding_) {

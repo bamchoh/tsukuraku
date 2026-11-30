@@ -423,8 +423,9 @@ TEST_CASE("alarms: watched also when their history cannot be recorded; a damaged
     for(const auto& e : fs::directory_iterator(t.dir / "logs")) damaged += e.path().filename().u8string().rfind("alarm.db.damaged-", 0) == 0;
     CHECK(damaged == 1);
 
-    // a log that cannot be opened at all (here: its path is a folder): no history, the alarm all the same
-    const json cfg2 = json::parse(R"~({ "path": "logs", "items": [ { "name": "hot", "tag": "temp", "condition": "gt", "value": 50, "message": "Too hot" } ] })~");
+    // a log that cannot be opened at all (here: a folder where its file should be): no history, the alarm all the same
+    fs::create_directories(t.dir / "logs" / "blocked.db");
+    const json cfg2 = json::parse(R"~({ "path": "logs/blocked.db", "items": [ { "name": "hot", "tag": "temp", "condition": "gt", "value": 50, "message": "Too hot" } ] })~");
     REQUIRE(alarms().load(&cfg2, t.dir.generic_string()) == 1);
     CHECK_FALSE(alarms().db().is_open());
     tags().find("temp")->set_number(60, nullptr);
