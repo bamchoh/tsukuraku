@@ -422,6 +422,8 @@ int main(int argc, char** argv)
     hml::drivers().register_builtins();
     if(!archive_note.empty()) HML_INFO("%s", archive_note.c_str());
     if(!active_note.empty()) HML_INFO("%s", active_note.c_str());
+    if(!splash && export_log.empty() && export_kind.empty())
+        if(const std::string rec = hml::transfer_recover(project_path); !rec.empty()) HML_WARN("%s", rec.c_str());
     if(!hml::project().load(project_path)) return 2;
     if(!splash && export_log.empty() && export_kind.empty()) hml::note_running_project(home, project_path);
     const hml::ProjectInfo& info = hml::project().info();

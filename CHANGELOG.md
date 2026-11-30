@@ -19,6 +19,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Installing a folder project (Deploy, USB) wrote the new files into the live folder: a power cut halfway left a project that did
+  not load, and a runtime that ended at start without its system screens. The new project is now put together beside it and the
+  folders swap places by renames; a cut between the renames is finished (or undone) at the next start. (quality review)
 - Raspberry Pi: `tools/rpi/hml.service`, `hml-splash.service` and `hml.sudoers` named the developer's own account, folder and
   project, so a service installed as the README said did not start on anybody else's Pi. They are templates now, filled in by
   `sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]` for the user who runs it and the runtime's folder;
