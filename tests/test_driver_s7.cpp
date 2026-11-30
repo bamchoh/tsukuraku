@@ -927,7 +927,10 @@ TEST_CASE("s7: writes every data type byte for byte, a bit as one bit; write pro
     tags().find("i0")->set_number(0, nullptr);              // an input: not without allow_system_write, range or not
     tags().find("ro")->set_number(1, nullptr);
     tags().find("db3")->set_number(0x0A0B, nullptr);        // "db3": all of DB3
-    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.db(3)[9] == 0x0B && srv.area(kQ)[0] == 0x05; }));
+    // all thirteen writes, not only the last two set: the driver does not promise their order (on a busy CI
+    // machine the string came after the DB3 and Q writes and was checked before it arrived)
+    const auto write_frames = [&] { int n = 0; for(const Bytes& f : srv.frames) if(f.size() > 10 && f[10] == 0x05) n++; return n; };
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.db(3)[9] == 0x0B && srv.area(kQ)[0] == 0x05 && write_frames() >= 13; }));
     std::lock_guard<std::mutex> g(srv.mutex);
     const Bytes& d = srv.db(2);
     CHECK(d[0] == 0x82);                                    // bit 1 set, bit 7 as it was
