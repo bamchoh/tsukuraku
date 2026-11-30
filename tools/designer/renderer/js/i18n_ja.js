@@ -777,12 +777,14 @@ Object.assign(I18N.TEXT_JA, {
 Object.assign(I18N.TEXT_JA, {
   'Which file: the hml_runtime of the release package for the target, of the same version as this designer - Raspberry Pi (64 bit): tsukuraku-<version>-linux-aarch64.tar.gz, a PC with Linux: ...-linux-x64.tar.gz. Unpack it and choose hml_runtime in it. The target tries it once before it replaces its own; the one before stays as hml_runtime.prev.': '送るファイル: ターゲット用のリリースパッケージに入っている hml_runtime で、このデザイナーと同じ版のもの。Raspberry Pi（64 bit）は tsukuraku-<版>-linux-aarch64.tar.gz、Linux の PC は …-linux-x64.tar.gz です。展開して、中の hml_runtime を選んでください。ターゲットは一度起動してみてから入れ替え、前のものは hml_runtime.prev として残します。',
   'This file is a build of the source tree (its version is "dev"), not a release: only for trying a change.': 'このファイルはソースフォルダーのビルド（版は "dev"）で、リリース版ではありません。変更を試すときだけ使ってください。',
-  'Before the first time, allow it on the target\'s screen: System > Deploy, scroll down to the list of designers, tap this designer (the name of this PC) so that its row is marked, press Runtime at the bottom (grey until a designer is chosen), then Allow. The permission stays until Runtime is pressed again.': '初回の前に、ターゲットの画面で許可します: System > Deploy を開き、下へスクロールしてデザイナーの一覧から このデザイナー（この PC の名前）の行を押して選び、下の Runtime（デザイナーを選ぶまで灰色）を押して Allow を押します。許可は、もう一度 Runtime を押すまで続きます。',
   'Over SSH nothing needs to be allowed on the target. Keep "restart runtime" ticked: the new runtime starts with this deploy.': 'SSH では、ターゲットでの許可は要りません。「ランタイムを再起動」はチェックしたままにしてください。このデプロイで新しいランタイムが起動します。',
 });
 Object.assign(I18N.TEXT_JA, {
   'Options': 'オプション', 'Connection': '接続', 'port': 'ポート',
   'On the target\'s screen: System > Deploy > switch on Receive projects.': 'ターゲットの画面で: System > Deploy の Receive projects をオンにします。',
-  'The first time from this PC: switch on Add a designer there as well, press Deploy here, then Accept on the target.': 'この PC から初めて送るとき: そこで Add a designer もオンにして、ここでデプロイを押し、ターゲットで Accept を押します。',
   'Over SSH: the user and the key are under Connection below.': 'SSH で送ります。ユーザーと鍵は下の「接続」にあります。',
+});
+Object.assign(I18N.TEXT_JA, {
+  'The first time from this PC: press Deploy here, then Accept on the target. (A target that knows other designers already: switch on Add a designer there first.)': 'この PC から初めて送るとき: ここでデプロイを押し、ターゲットで Accept を押します（ほかのデザイナーを承認済みのターゲットでは、先にそこで Add a designer をオンにします）。',
+  'The target shows the runtime when it arrives: press Install there. (For a target nobody stands at: allow this designer once on its screen - System > Deploy, tap this designer, Runtime, Allow - and it is put in place without a question.)': 'ランタイムが届くと、ターゲットの画面に出ます。そこで Install を押してください。（人のいないターゲットには、一度だけその画面で許可しておくと確認なしで入れ替わります: System > Deploy でこのデザイナーを選び、Runtime、Allow。）',
 });

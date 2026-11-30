@@ -821,9 +821,10 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 2. In the designer, enter the target (host) and press **Deploy**. The first time, the designer shows the fingerprint of the
    target: go on only if it is the same as on the target's screen. It is remembered from then on, and a deploy stops when
    another device answers at that address.
-3. A designer the target has not seen before must be accepted there: switch on **Add a designer** (it turns itself off after
+3. A designer the target has not seen before must be accepted there: while **Add a designer** is on (it turns itself off after
    5 minutes, or once a designer was accepted), deploy, and press **Accept** if the fingerprint on the target is the one the
-   designer shows as "This designer". From then on this designer can deploy without anybody at the target.
+   designer shows as "This designer". On a device that has accepted no designer yet, switching on **Receive projects** switches
+   on Add a designer too. From then on this designer can deploy without anybody at the target.
 4. If the project can do other things than the one that runs on the target (another device to write to, another address to send
    to, another port, another script that runs by itself), the target asks its operator first (→ "A project somebody else made").
    The designer shows that it waits.
@@ -840,20 +841,22 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Where the keys are kept** - never in `~/.ssh`:
   - the runtime: the folder given with `hml_runtime … --data-dir <folder>`, else `keys/` next to the executable
     (`device.crt`, `device.key`, `deploy.json` with the setting and the accepted designers);
-  - the designer: the folder given with `hml_designer --data-dir <folder>`, else `keys/` next to the executable, else
-    (when that cannot be written, as under Program Files) `keys/` in its settings folder (`designer.crt`, `designer.key`,
-    `known_devices.json`).
+  - the designer: the folder given with `hml_designer --data-dir <folder>`, else the settings folder of the PC's user
+    (Windows: `%APPDATA%\hml_designer\keys`; `designer.crt`, `designer.key`, `known_devices.json`). A designer unpacked again in
+    another folder, or a newer version, keeps the same identity: it need not be accepted again. Up to 0.3.1 the keys were in `keys/`
+    next to the executable; found there, they are taken over once.
   The private keys are not encrypted: anybody who can read these files can pose as that end. Deleting `device.*` or
   `designer.*` gives a new identity, which the other end has to accept again.
 - The project always becomes the one the target runs.
-- **Replacing the runtime itself** ("send runtime"; `--runtime <file>` on the command line) needs one more permission, given on
-  the target for each designer: on **System > Deploy** scroll down to the list of designers, **tap the designer's row** to choose it,
-  press **Runtime** at the bottom (grey until a designer is chosen) and then **Allow** (pressing Runtime again takes the permission
-  away at once). It is off for every designer until then, and a project cannot give it. The file to send is `hml_runtime` from the
-  release package for the target (Raspberry Pi: `linux-aarch64.tar.gz`), of the same version as the designer. A deploy over SSH
-  needs no such permission. Whoever may replace the
-  program can do anything on the device: give it only to a PC you trust as much as the device itself, and leave it off on
-  devices in the field.
+- **Replacing the runtime itself** ("send runtime"; `--runtime <file>` on the command line): when it arrives the target shows it
+  (who sent it, its size); **Install** puts it in place, **Reject** changes nothing. Nothing of it runs before Install is pressed.
+  The file to send is `hml_runtime` from the release package for the target (Raspberry Pi: `linux-aarch64.tar.gz`), of the same
+  version as the designer.
+  For a device nobody stands at, a designer can be allowed to replace the runtime at any time, without the question: on
+  **System > Deploy** scroll down to the list of designers, **tap the designer's row**, press **Runtime** at the bottom (grey until
+  a designer is chosen) and then **Allow** (pressing Runtime again takes it away at once). A project cannot give it. Whoever may
+  replace the program can do anything on the device: allow it only to a PC you trust as much as the device itself. A deploy over
+  SSH is decided by the SSH key.
   - The target compares what arrives with its checksum and starts it once (`--help`) before putting it in place: a runtime built
     for another kind of device, or a damaged one, changes nothing. The runtime that is replaced stays next to it as
     `hml_runtime.prev` (to go back: rename it by hand).

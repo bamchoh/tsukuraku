@@ -135,6 +135,8 @@
 { "A new runtime was received and put in place. Restarting ...", "新しいランタイムを受け取って入れ替えました。再起動します …" },
 { "The project was not installed.", "プロジェクトは入れ替えませんでした。" },
 { "The project that waited for an answer was not installed (nobody answered in time).", "返事を待っていたプロジェクトは入れ替えませんでした（時間内に返事がありませんでした）。" },
+{ "The runtime was not installed.", "ランタイムは入れ替えませんでした。" },
+{ "The runtime that waited for an answer was not installed (nobody answered in time).", "返事を待っていたランタイムは入れ替えませんでした（時間内に返事がありませんでした）。" },
 { "No key is registered.", "登録された鍵はありません。" },
 { "Off: no key can be sent to this device.", "オフ: この装置に鍵は送れません。" },
 { "Accepting a key", "鍵を受け付け中" },

@@ -144,6 +144,8 @@
 { "A new runtime was received and put in place. Restarting ...", "Eine neue Laufzeit wurde empfangen und eingesetzt. Neustart ..." },
 { "The project was not installed.", "Das Projekt wurde nicht installiert." },
 { "The project that waited for an answer was not installed (nobody answered in time).", "Das wartende Projekt wurde nicht installiert (niemand hat rechtzeitig geantwortet)." },
+{ "The runtime was not installed.", "Die Laufzeit wurde nicht installiert." },
+{ "The runtime that waited for an answer was not installed (nobody answered in time).", "Die wartende Laufzeit wurde nicht installiert (niemand hat rechtzeitig geantwortet)." },
 { "No key is registered.", "Kein Schlüssel ist eingetragen." },
 { "Off: no key can be sent to this device.", "Aus: An dieses Gerät kann kein Schlüssel gesendet werden." },
 { "Accepting a key", "Schlüssel wird angenommen" },

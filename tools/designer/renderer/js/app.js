@@ -1229,7 +1229,7 @@ const App = {
     const rtHelp = U.el('div', { class: 'rt-help' },
       U.el('div', { class: 'hint' }, 'Which file: the hml_runtime of the release package for the target, of the same version as this designer - Raspberry Pi (64 bit): tsukuraku-<version>-linux-aarch64.tar.gz, a PC with Linux: ...-linux-x64.tar.gz. Unpack it and choose hml_runtime in it. The target tries it once before it replaces its own; the one before stays as hml_runtime.prev.'),
       U.el('div', { class: 'warn', dataset: { rt: 'dev' } }, 'This file is a build of the source tree (its version is "dev"), not a release: only for trying a change.'),
-      only('direct', U.el('div', { class: 'hint' }, 'Before the first time, allow it on the target\'s screen: System > Deploy, scroll down to the list of designers, tap this designer (the name of this PC) so that its row is marked, press Runtime at the bottom (grey until a designer is chosen), then Allow. The permission stays until Runtime is pressed again.')),
+      only('direct', U.el('div', { class: 'hint' }, 'The target shows the runtime when it arrives: press Install there. (For a target nobody stands at: allow this designer once on its screen - System > Deploy, tap this designer, Runtime, Allow - and it is put in place without a question.)')),
       only('ssh', U.el('div', { class: 'hint' }, 'Over SSH nothing needs to be allowed on the target. Keep "restart runtime" ticked: the new runtime starts with this deploy.')));
     const out = U.el('div');
     const info = U.el('div', { class: 'check' });   // what the target has now (Check)
@@ -1319,7 +1319,6 @@ const App = {
       out.innerHTML = '';
       if (r && r.ok) out.append(U.el('div', { class: 'ok' }, 'Deployed.'));
       else out.append(U.el('div', { class: 'warn' }, 'Deploy failed: ' + ((r && r.error) || 'unknown error')));
-      if (r && !r.ok && /may not replace the runtime/.test(r.error || '')) out.append(U.el('div', { class: 'hint' }, 'Before the first time, allow it on the target\'s screen: System > Deploy, scroll down to the list of designers, tap this designer (the name of this PC) so that its row is marked, press Runtime at the bottom (grey until a designer is chosen), then Allow. The permission stays until Runtime is pressed again.'));
       if (r && r.log) out.append(U.el('pre', null, r.log));
     };
     const runCheck = async () => {
@@ -1353,7 +1352,7 @@ const App = {
       U.el('div', { class: 'row deploy-host' }, U.el('label', null, 'target (host)'), f.host),
       only('direct', U.el('ol', { class: 'deploy-steps' },
         U.el('li', null, I18N.t('On the target\'s screen: System > Deploy > switch on Receive projects.')),
-        U.el('li', null, I18N.t('The first time from this PC: switch on Add a designer there as well, press Deploy here, then Accept on the target.')))),
+        U.el('li', null, I18N.t('The first time from this PC: press Deploy here, then Accept on the target. (A target that knows other designers already: switch on Add a designer there first.)')))),
       only('ssh', U.el('div', { class: 'hint' }, 'Over SSH: the user and the key are under Connection below.')),
       fold('Options', !!d.sendRuntime,
         row('send runtime', f.sendRuntime, f.runtime, browse('targetRuntime', f.runtime)),
