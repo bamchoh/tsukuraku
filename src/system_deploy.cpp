@@ -29,6 +29,16 @@ namespace {
 constexpr int kSlots = 6;                 // designers shown on the page
 constexpr uint32_t kAddSeconds = 300;     // "Add a designer" switches itself off
 
+// Who sent it, for the operator's question: the name the designer was accepted with, the start of its fingerprint
+// (as the list of designers shows it) and the address. (designer = "<name> SHA256:...")
+static std::string who(const DeployService::Received& r)
+{
+    const size_t sp = r.designer.rfind(" SHA256:");
+    const std::string name = sp == std::string::npos ? r.designer : r.designer.substr(0, sp);
+    const std::string fp = sp == std::string::npos ? std::string() : r.designer.substr(sp + 1);
+    return name + (fp.size() > 15 ? " [" + fp.substr(0, 15) + "...]" : "") + " (" + r.from + ")";
+}
+
 class DeployPage final : public SettingsPage {
 public:
     explicit DeployPage(Project& proj) : proj_(proj) {}
@@ -65,10 +75,10 @@ public:
         // a project that arrived and can do more than the one before: the operator decides
         flag("arrived", !held_.file.empty());
         info("arrived_text", held_.file.empty() ? "" : held_.runtime ?
-                             "A new runtime (the program of this device) arrived from " + held_.designer.substr(0, held_.designer.find(' ')) + " (" + held_.from + "), " +
+                             "A new runtime (the program of this device) arrived from " + who(held_) + ", " +
                                  vformat("%.1f MB", static_cast<double>(held_.size) / 1048576.0) + ".\nInstall replaces the program and restarts; the one before is kept as " +
                                  "hml_runtime.prev.\nInstall it only if it was sent from that PC on purpose." :
-                             "The project '" + held_.name + "' arrived from " + held_.designer.substr(0, held_.designer.find(' ')) + " (" + held_.from + ")." +
+                             "The project '" + held_.name + "' arrived from " + who(held_) + "." +
                                                        (held_more_ ? " It can do other things than the project that runs now:\n" + held_caps_.brief() +
                                                                      (held_caps_.unattended_writes() ? "\n! Values can reach a device without anybody at the screen." : "") : std::string()) +
                                                        (held_.clear_local ? "\n! It also removes the settings made on this device for the project (System > Driver, users, passwords ...: project.local.json)." : "") +

@@ -1,4 +1,5 @@
 #include "logdb.hpp"
+#include "project_archive.hpp"
 #include <algorithm>
 #include "util.hpp"
 #include <atomic>
@@ -78,8 +79,15 @@ LogDbConfig parse_log_config(const json* section, const std::string& base_dir, c
     if(!section || !section->is_object()) return c;
     c.enabled = jbool(*section, "enabled", true);
     std::string rel = jstr(*section, "path", default_path);
-    bool absolute = !rel.empty() && (rel[0] == '/' || rel[0] == '\\' || (rel.size() > 1 && rel[1] == ':'));
-    c.path = absolute ? rel : base_dir + "/" + rel;
+    // A database file of the project (README: relative to project.json). Anywhere else - an absolute path, "..", a file
+    // that is not a .db - a project could create files where the runtime may write, or have one it cannot read as a
+    // database set aside as damaged (the program itself, project.json ...).
+    const bool db = rel.size() > 3 && rel.compare(rel.size() - 3, 3, ".db") == 0;
+    if(!db || !project_rel_path(rel)) {
+        HML_WARN("log path '%s': only a .db file inside the project folder - '%s' is used", rel.c_str(), default_path.c_str());
+        rel = default_path;
+    }
+    c.path = base_dir.empty() ? rel : base_dir + "/" + rel;
     c.retention_days = static_cast<int>(jnum(*section, "retention_days", 30));
     c.max_rows = static_cast<int>(jnum(*section, "max_rows", default_max_rows));
     c.max_size_mb = static_cast<int>(jnum(*section, "max_size_mb", 1000));

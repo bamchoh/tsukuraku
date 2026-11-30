@@ -166,9 +166,16 @@ TEST_CASE("logdb: parse_log_config and write_csv")
     j = J(R"~({ "enabled": false, "path": "/abs/y.db", "retention_days": 7, "max_rows": -1 })~");
     c = parse_log_config(&j, "/p", "logs/x.db", 500);
     CHECK_FALSE(c.enabled);
-    CHECK(c.path == "/abs/y.db");
+    CHECK(c.path == "/p/logs/x.db");                    // (only a .db file inside the project: else the default)
     CHECK(c.retention_days == 7);
     CHECK(c.max_rows == 0);
+    for(const char* bad : { "../outside.db", "logs/../../x.db", "C:/x.db", "project.json", "hml_runtime" }) {
+        j = J((std::string(R"({ "path": ")") + bad + R"(" })").c_str());
+        CAPTURE(bad);
+        CHECK(parse_log_config(&j, "/p", "logs/x.db", 500).path == "/p/logs/x.db");
+    }
+    j = J(R"({ "path": "logs/line1/data.db" })");
+    CHECK(parse_log_config(&j, "/p", "logs/x.db", 500).path == "/p/logs/line1/data.db");
 
     TempDir t;
     std::string csv = t.file("out/a.csv");
