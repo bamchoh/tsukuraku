@@ -103,6 +103,7 @@ const App = {
     };
     gridOptions(); this.gridOptions = gridOptions;
     gsel.onchange = () => { Canvas.grid = Number(gsel.value) || 0; try { localStorage.setItem('hml.grid', String(Canvas.grid)); } catch (_) {} Canvas.render(); };
+    q('b-trial').onclick = () => this.trialPanel();
     q('b-zoom-in').onclick = () => this.zoom(M.st.zoom * 1.25);
     q('b-zoom-out').onclick = () => this.zoom(M.st.zoom / 1.25);
     q('b-zoom-fit').onclick = () => this.zoomFit();
@@ -182,6 +183,7 @@ const App = {
     const ae = document.activeElement, fk = ae && ae.dataset ? ae.dataset.fk : null;
     this.problems = M.problems();
     this.autosave();
+    { const tb = document.getElementById('trial'); if (tb && tb.dataset.scr !== String(M.st.cur) && this.trialRefill) this.trialRefill(); }
     this.renderTabs();
     Canvas.render(); Tree.render(); Props.render(); Panels.render(); this.toolbar(); this.status();
     this.emptyHint();
@@ -199,6 +201,118 @@ const App = {
   },
   select(path) { M.st.sel = path; M.st.more = []; this.selectionChanged(); },
   selectionChanged() { Canvas.render(); Tree.render(); Props.render(); this.status(); },
+
+  // ---- the screen map: the screens and the buttons that go from one to another ----
+  // Columns by how many steps from the start screen; screens nothing goes to come last. A screen
+  // opens it, a line in the list below selects the button.
+  screenMap() {
+    const scr = M.st.screens, links = M.navLinks(), names = scr.map(s => s.data.name);
+    const startName = M.st.project && M.st.project.start_screen, start = Math.max(0, names.indexOf(startName));
+    // a template (a header, a navigation other screens are built on): its buttons are on every screen
+    // built on it. They count for those screens; drawn, they would cover the map: the box says how many.
+    const isTpl = scr.map(s => scr.some(o => o.data.template === s.data.name));
+    const chain = i => { const out = [i], seen = new Set([i]); let t = scr[i].data.template;
+      while (t !== undefined) { const j = names.indexOf(t); if (j < 0 || seen.has(j)) break; out.push(j); seen.add(j); t = scr[j].data.template; } return out; };
+    const col = new Array(scr.length).fill(-1);
+    if (scr.length) { col[start] = 0; const q = [start];
+      while (q.length) { const i = q.shift(), from = chain(i);
+        for (const l of links) if (from.includes(l.from) && !l.missing) { const j = names.indexOf(l.to); if (col[j] < 0) { col[j] = col[i] + 1; q.push(j); } } } }
+    const last = Math.max(0, ...col.filter((c, i) => !isTpl[i] || c >= 0)) + 1;
+    scr.forEach((s, i) => { if (col[i] < 0) col[i] = isTpl[i] ? last + 1 : last; });
+    if (!scr.some((s, i) => col[i] === last)) scr.forEach((s, i) => { if (col[i] === last + 1) col[i] = last; });
+    const W = 150, H = 46, GX = 70, GY = 22, rows = {}, pos = [];
+    scr.forEach((s, i) => { const r = rows[col[i]] = (rows[col[i]] || 0) + 1; pos[i] = { x: 20 + col[i] * (W + GX), y: 20 + (r - 1) * (H + GY) }; });
+    const width = 40 + (Math.max(...col, 0) + 1) * (W + GX) - GX, height = 40 + Math.max(1, ...Object.values(rows)) * (H + GY) - GY;
+    const svg = U.svg('svg', { width, height, viewBox: '0 0 ' + width + ' ' + height, class: 'navmap' });
+    const defs = U.svg('defs');
+    defs.append(U.svg('marker', { id: 'nav-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, U.svg('path', { d: 'M0 0 L10 5 L0 10 z', fill: '#4fc3f7' })));
+    svg.append(defs);
+    let close = null;
+    // one line per pair of screens (several buttons to the same screen: one line, its count)
+    const pairs = new Map();
+    for (const l of links) { if (l.missing || isTpl[l.from]) continue; const j = names.indexOf(l.to); const k = l.from + '>' + j + '>' + l.kind; pairs.set(k, (pairs.get(k) || 0) + 1); }
+    for (const [k, n] of pairs) {
+      const [i, j, kind] = k.split('>'); const a = pos[+i], b = pos[+j];
+      if (+i === +j) continue;
+      const back = b.x <= a.x;            // to the left or the same column: around
+      const x1 = back ? a.x + W / 2 : a.x + W, y1 = back ? a.y + H : a.y + H / 2, x2 = back ? b.x + W / 2 : b.x, y2 = back ? b.y + H : b.y + H / 2;
+      const d = back ? 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + (Math.max(y1, y2) + 40) + ' ' + x2 + ' ' + (Math.max(y1, y2) + 40) + ' ' + x2 + ' ' + (y2 + 2)
+        : 'M' + x1 + ' ' + y1 + ' C' + (x1 + GX / 2) + ' ' + y1 + ' ' + (x2 - GX / 2) + ' ' + y2 + ' ' + (x2 - 2) + ' ' + y2;
+      svg.append(U.svg('path', { d, fill: 'none', stroke: '#4fc3f7', 'stroke-width': 1.5, 'stroke-dasharray': kind === 'popup' ? '5 4' : '', 'marker-end': 'url(#nav-arrow)', opacity: 0.85 }));
+      if (n > 1) svg.append(U.svg('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 4, fill: '#9fb3c8', 'font-size': 11, 'text-anchor': 'middle' }, '×' + n));
+    }
+    scr.forEach((s, i) => {
+      const p = pos[i], d = s.data, nothing = col[i] >= last && i !== start && !isTpl[i];
+      const g = U.svg('g', { class: 'navbox', style: 'cursor:pointer', 'data-screen': d.name });
+      g.addEventListener('click', () => { if (close) close(); Panels.showView('screen'); M.selectScreen(i); });
+      g.append(U.svg('rect', { x: p.x, y: p.y, width: W, height: H, rx: 6, fill: i === M.st.cur ? '#26415f' : '#22262d', stroke: i === start ? '#ffb74d' : nothing ? '#666' : '#4a5563',
+        'stroke-width': i === start ? 2 : 1, 'stroke-dasharray': d.popup || nothing ? '4 3' : '' }));
+      g.append(U.svg('text', { x: p.x + W / 2, y: p.y + 20, fill: '#e6e6e6', 'font-size': 13, 'text-anchor': 'middle' }, d.name.length > 18 ? d.name.slice(0, 17) + '…' : d.name));
+      const tag = isTpl[i] ? I18N.f('template · {0} link(s)', links.filter(l => l.from === i).length)
+        : (i === start ? I18N.t('start') : '') + (d.popup ? (i === start ? ' · ' : '') + I18N.t('popup') : '') + (d.template ? ' ⊂ ' + d.template : '');
+      g.append(U.svg('text', { x: p.x + W / 2, y: p.y + 36, fill: '#8a96a3', 'font-size': 10, 'text-anchor': 'middle' }, tag || I18N.f('{0} widget(s)', (d.children || []).length)));
+      g.append(U.svg('title', null, d.name));
+      svg.append(g);
+    });
+    // the list: every button that changes the screen, the ones going nowhere first
+    const list = U.el('div', { class: 'navlist' });
+    const sorted = links.slice().sort((a, b) => (b.missing - a.missing) || a.from - b.from);
+    for (const l of sorted) list.append(U.el('div', { class: 'navlink' + (l.missing ? ' bad' : ''), title: I18N.t('Select this widget'), onclick: () => {
+      if (close) close(); Panels.showView('screen'); M.st.cur = l.from; M.st.sel = l.path; M.st.more = []; App.refresh(); } },
+      U.el('span', null, names[l.from]), ' · ', U.el('b', null, l.text), ' ', U.el('span', { class: 'dim' }, l.ev), ' → ',
+      U.el('span', null, (l.kind === 'popup' ? I18N.t('popup') + ' ' : '') + l.to + (l.missing ? '  (' + I18N.t('no such screen') + ')' : ''))));
+    if (!links.length) list.append(U.el('div', { class: 'hint' }, I18N.t('No widget goes to another screen yet ("Go to a screen" in the palette).')));
+    const unreached = scr.map((s, i) => i).filter(i => col[i] >= last && i !== start && !scr[i].data.popup && !isTpl[i]);
+    const body = U.el('div', null, U.el('div', { class: 'navwrap' }, svg),
+      unreached.length ? U.el('div', { class: 'hint' }, I18N.f('No button goes to: {0}', unreached.map(i => names[i]).join(', '))) : null,
+      U.el('div', { class: 'hint' }, I18N.t('Click a screen to open it, a line to select its button. Dashed arrow: popup. Orange: the start screen. The buttons of a template count for every screen built on it (not drawn).')), list);
+    close = this.modal({ title: 'Screen map', body });
+  },
+
+  // ---- try values: the tags of the screen given values, the canvas follows ----
+  // The values are the designer's only: not saved, gone when the panel is closed.
+  screenTags() {
+    const names = new Set(), scr = M.screen();
+    const add = c => { if (typeof c === 'string') names.add(c); else if (c && typeof c === 'object') { if (typeof c.tag === 'string') names.add(c.tag);
+      for (const k of ['eq', 'ne', 'gt', 'lt', 'ge', 'le']) if (c[k] && typeof c[k] === 'object' && c[k].tag) names.add(c[k].tag); } };
+    const walk = w => { const b = w.bind; if (typeof b === 'string') add(b); else if (b && typeof b === 'object') Object.values(b).forEach(add);
+      (w.children || []).forEach(walk); };
+    if (scr) walk(scr);
+    return [...names].filter(Boolean).sort();
+  },
+  trialPanel() {
+    const old = document.getElementById('trial');
+    if (old) { old.remove(); Canvas.trial = null; document.getElementById('b-trial').classList.remove('on'); Canvas.render(); return; }
+    Canvas.trial = {};
+    document.getElementById('b-trial').classList.add('on');
+    const box = U.el('div', { id: 'trial' });
+    const tags = (M.st.project && M.st.project.tags) || [];
+    const fill = () => {
+      box.innerHTML = '';
+      box.dataset.scr = String(M.st.cur);
+      const names = this.screenTags();
+      box.append(U.el('div', { class: 'trial-head' }, U.el('b', null, I18N.t('Try values')),
+        U.el('button', { class: 'mini', title: I18N.t('Back to the initial values'), onclick: () => { Canvas.trial = {}; fill(); Canvas.render(); } }, I18N.t('Reset')),
+        U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×')));
+      if (!names.length) box.append(U.el('div', { class: 'hint' }, I18N.t('No widget of this screen is bound to a tag.')));
+      for (const n of names) {
+        const t = tags.find(x => x.name === n) || {};
+        const cur = n in Canvas.trial ? Canvas.trial[n] : Canvas.tagInit(n);
+        const set = v => { Canvas.trial[n] = v; Canvas.render(); };
+        let ed;
+        if (t.type === 'bool') ed = U.el('input', { type: 'checkbox', checked: !!cur, onchange: e => set(e.target.checked) });
+        else if (t.type === 'string') ed = U.el('input', { type: 'text', value: cur === undefined ? '' : cur, oninput: e => set(e.target.value) });
+        else ed = U.el('input', { type: 'number', step: 'any', value: cur === undefined ? '' : cur, oninput: e => { if (e.target.value !== '' && !isNaN(Number(e.target.value))) set(Number(e.target.value)); } });
+        box.append(U.el('label', { class: 'row', title: t.type ? n + ' (' + t.type + ')' : n + ' (?)' }, U.el('span', null, n), ed));
+      }
+    };
+    fill();
+    this.trialRefill = fill;
+    const r = document.getElementById('canvas-wrap').getBoundingClientRect();
+    box.style.top = (r.top + 8) + 'px'; box.style.right = (window.innerWidth - r.right + 18) + 'px';
+    document.body.append(box);
+    Canvas.render();
+  },
 
   // ---- copy and paste (also from one screen to another) -------------------
   clip: null,

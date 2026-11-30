@@ -121,6 +121,7 @@ const Panels = {
     for (const s of M.st.screens) if (!s.data.popup) tpl.append(U.el('option', { value: s.data.name, selected: s.data.name === Panels.newScreenTemplate }, s.data.name));
     tpl.onchange = () => { Panels.newScreenTemplate = tpl.value; };
     el.append(U.el('div', { class: 'row' }, U.el('button', { id: 'add-screen', onclick: () => { Panels.newScreenTemplate = tpl.value; App.newScreen(); } }, '+ Add screen'), tpl));
+    el.append(U.el('div', { class: 'row' }, U.el('button', { id: 'b-screen-map', title: I18N.t('The screens and the buttons that go from one to another'), onclick: () => App.screenMap() }, I18N.t('Screen map'))));
     el.append(U.el('div', { class: 'hint' }, I18N.t('The radio button marks the start screen. Files are screens/<name>.json; renaming keeps the file name.')));
   },
 

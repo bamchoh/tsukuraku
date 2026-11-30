@@ -2114,3 +2114,16 @@ test('M importRows: the tags a pasted map names are made too, of the type its dt
   assert.deepEqual(JSON.parse(JSON.stringify(r2.made)), []);
   assert.equal(M.st.project.tags.length, 1);
 });
+
+test('M navLinks: goto and popup actions of every screen, in panels and lists, a missing screen marked', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.screens.push({ file: 'screens/b.json', data: { name: 'b', children: [ { type: 'panel', children: [ { type: 'button', id: 'back_btn', on_click: [ { action: 'set', tag: 'x', value: 1 }, { action: 'goto', screen: 'main' } ] } ] } ] } });
+  M.screen().children = [ { type: 'button', text: 'Next', on_click: { action: 'goto', screen: 'b' } }, { type: 'button', text: 'Help', on_long_press: { action: 'popup', screen: 'help' } } ];
+  const l = JSON.parse(JSON.stringify(M.navLinks()));
+  assert.deepEqual(l.map(x => [x.from, x.to, x.kind, x.path, x.ev, x.text, x.missing]), [
+    [0, 'b', 'goto', [0], 'on_click', 'Next', false],
+    [0, 'help', 'popup', [1], 'on_long_press', 'Help', true],
+    [1, 'main', 'goto', [0, 0], 'on_click', 'back_btn', false],
+  ]);
+});

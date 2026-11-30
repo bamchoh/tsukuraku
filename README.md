@@ -862,6 +862,14 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Zoom**: Ctrl + mouse wheel over the canvas zooms the canvas around the pointer (elsewhere it zooms the whole window, as before);
   "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view. Ctrl + / Ctrl - / Ctrl 0 (fit) do the same
   from the keyboard while a screen is edited.
+- **Screen map**: "Screen map" under the screen list draws the screens and the buttons going from one to another (`goto`; `popup` dashed),
+  from the start screen on; a template's buttons count for every screen built on it. Screens no button reaches and buttons
+  going to a screen that does not exist are named. Click a screen to open it, a line to select its button.
+- **Try values**: "Try values" in the toolbar lists the tags the screen is bound to; type a value and the canvas follows -
+  what is shown or hidden, colours by a `map`, texts and numbers by their `map` / `format`, bars and meters, lamps, enabled.
+  The values are not saved. Colour bindings are also drawn with the tags' initial values now.
+- **Several widgets at once**: with several widgets selected, the properties show what they share - size, flags, access, the style,
+  and the widget's own settings when all are of one type. A change goes to all of them (one undo); a field they differ in says so.
 - **Grid**: the toolbar's grid (5 - 20 px) is drawn on the canvas; moved, resized and added widgets snap to it (Alt: not).
   An edge of a widget close by still wins. The choice is kept on the PC, not in the project.
 - **Tables to and from a spreadsheet**: every table of the designer that has rows (a driver's map, alarms, simulated values ...) has

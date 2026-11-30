@@ -305,7 +305,9 @@ const Canvas = {
 
   // Evaluate "visible" / "hidden" bindings against the tags' initial values, so that e.g. the
   // three NORMAL / WARNING / ALARM labels of a demo do not all show at once.
+  trial: null,                                      // { tag: value } typed in "Try values" (not saved)
   tagInit(name) {
+    if (this.trial && name in this.trial) return this.trial[name];
     const t = ((M.st.project && M.st.project.tags) || []).find(x => x.name === name);
     if (!t) return undefined;
     if (t.init === undefined) return t.type === 'string' ? '' : t.type === 'bool' ? false : 0;
@@ -327,6 +329,49 @@ const Canvas = {
     else if (c.le !== undefined) r = num(v) <= num(rhs(c.le));
     else r = typeof v === 'string' ? v !== '' : !!num(v);
     return c.invert ? !r : r;
+  },
+  // the value a map gives for a tag's value (bool: "true" / "false"); undefined: none fits
+  mapped(cfg) {
+    if (!cfg || typeof cfg !== 'object' || !cfg.map) return undefined;
+    const v = this.tagInit(cfg.tag);
+    if (v === undefined) return undefined;
+    const key = typeof v === 'boolean' ? String(v) : String(v), m = cfg.map;
+    if (key in m) return m[key];
+    if (typeof v === 'number' && String(Math.round(v)) in m) return m[String(Math.round(v))];
+    return m.default;
+  },
+  // bindings the canvas follows with the tags' values (their initial ones, or the ones tried):
+  // colours by a map, enabled / disabled, checked / on
+  applyBound(el, w) {
+    // the short form ("bind": "tag") is the widget's natural kind
+    const b = typeof w.bind === 'string' ? { [SCHEMA.naturalBind[w.type] || 'value']: w.bind } : w.bind;
+    if (!b || typeof b !== 'object') return;
+    const col = (k, set) => { const c = this.mapped(b[k]); if (c !== undefined) set(U.cssColor(c, c)); };
+    col('bg_color', c => { const part = b.bg_color.part; const t = part === 'indicator' ? el.querySelector('.lv-ind') : part === 'knob' ? el.querySelector('.lv-knob') : el; if (t) t.style.background = c; });
+    col('text_color', c => { el.style.color = c; el.querySelectorAll('span').forEach(s => { s.style.color = c; }); });
+    col('border_color', c => { el.style.borderColor = c; });
+    if ((b.enabled !== undefined && !this.condValue(b.enabled)) || (b.disabled !== undefined && this.condValue(b.disabled))) el.classList.add('lv-disabled');
+    const tried = k => b[k] !== undefined && this.trial && (typeof b[k] === 'string' ? b[k] : b[k].tag) in this.trial;
+    if (tried('checked')) el.classList.toggle('lv-checked', this.condValue(b.checked));
+    if (tried('on') && w.type === 'led') { const on = this.condValue(b.on), c = U.cssColor(w.color, el.style.background); el.style.opacity = on ? '' : 0.35; el.style.boxShadow = on ? '0 0 8px ' + c : 'none'; }
+  },
+  // a text binding shown with a tried value: its map, or its format (null: no value tried)
+  triedText(cfg) {
+    const tag = typeof cfg === 'string' ? cfg : cfg && cfg.tag;
+    if (!tag || !this.trial || !(tag in this.trial)) return null;
+    const v = this.trial[tag], m = this.mapped(cfg);
+    if (m !== undefined) return String(M.resolveText(m));
+    return this.fmtValue(cfg && cfg.format, v);
+  },
+  fmtValue(fmt, v) {
+    if (!fmt) return typeof v === 'number' && !Number.isInteger(v) ? String(Math.round(v * 100) / 100) : String(v);
+    return String(fmt).replace(/%%/g, '\u0000').replace(/%[-+ 0#]*\d*(?:\.(\d+))?(hh|h|ll|l|L|z)?([diouxXfFeEgGs])/, (s, prec, _l, conv) => {
+      const n = typeof v === 'boolean' ? (v ? 1 : 0) : Number(v);
+      if ('diou'.includes(conv)) return String(Math.trunc(n || 0));
+      if ('xX'.includes(conv)) { const h = (Math.trunc(n || 0) >>> 0).toString(16); return conv === 'X' ? h.toUpperCase() : h; }
+      if ('fFeEgG'.includes(conv)) return isNaN(n) ? String(v) : n.toFixed(prec === undefined ? 6 : Number(prec)).replace(/^(-?\d+\.\d*?)0+$/, prec === undefined ? '$1' : '$&').replace(/\.$/, '');
+      return String(v);
+    }).replace(/\u0000/g, '%');
   },
   condVisible(w) {
     const b = w.bind;
@@ -354,6 +399,7 @@ const Canvas = {
     const fn = this['w_' + type] || this.w_panel;
     fn.call(this, el, w, st, th, path);
     this.applyStyle(el, st, th, {});
+    this.applyBound(el, w);
     // Handles to resize: the corners and the sides. The left and the top ones move the widget too, so
     // only where x / y is the top left corner (no align, or top_left).
     if (U.samePath(M.st.sel, path) && !parentFlex && M.selection().length < 2)
@@ -372,6 +418,7 @@ const Canvas = {
   labelText(w) {
     if (w.text !== undefined && w.text !== null && !w.bind) return String(M.resolveText(w.text));
     const b = w.bind;
+    { const tt = this.triedText(typeof b === 'string' ? b : b && b.text); if (tt !== null) return tt; }
     if (typeof b === 'string') return '{' + b + '}';
     if (b && typeof b === 'object' && b.text !== undefined) {
       const t = b.text;
@@ -397,7 +444,11 @@ const Canvas = {
   w_checkbox(el, w) {
     el.append(U.el('div', { class: 'lv-box' + (w.checked ? ' lv-checked' : '') }, w.checked ? '✓' : ''), U.el('span', null, w.text !== undefined ? String(M.resolveText(w.text)) : 'Check'));
   },
-  ratio(w) { const mn = U.num(w.min, 0), mx = U.num(w.max, 100); const v = U.num(w.value, mn + (mx - mn) * 0.4); return mx === mn ? 0 : Math.max(0, Math.min(1, (v - mn) / (mx - mn))); },
+  ratio(w) {
+    const mn = U.num(w.min, 0), mx = U.num(w.max, 100);
+    const tag = this.bindTag(w, 'value'), cfg = w.bind && typeof w.bind === 'object' && typeof w.bind.value === 'object' ? w.bind.value : {};
+    const tv = tag && this.trial && tag in this.trial ? Number(this.trial[tag]) * U.num(cfg.scale, 1) + U.num(cfg.offset, 0) : undefined;
+    const v = tv !== undefined && !isNaN(tv) ? tv : U.num(w.value, mn + (mx - mn) * 0.4); return mx === mn ? 0 : Math.max(0, Math.min(1, (v - mn) / (mx - mn))); },
   w_bar(el, w, st, th) {
     const ind = U.el('div', { class: 'lv-ind' }); ind.style.width = (this.ratio(w) * 100) + '%';
     if (w.style_indicator) this.applyStyle(ind, w.style_indicator, th, {});
@@ -481,13 +532,15 @@ const Canvas = {
   },
   w_numeric_display(el, w) {
     const fmt = w.format || (w.decimals !== undefined ? '%.' + w.decimals + 'f' : '%s');
-    const tag = this.bindTag(w, 'value');
-    const text = (tag ? this.fmtSample(fmt) : (w.text || this.fmtSample(fmt))) + (w.unit || '');
+    const tag = this.bindTag(w, 'value'), tv = tag && this.trial && tag in this.trial ? this.trial[tag] : undefined;
+    const vb = w.bind && typeof w.bind === 'object' ? w.bind.value : null, sc = vb && typeof vb === 'object' ? vb : {};
+    const text = (tv !== undefined ? this.fmtValue(fmt, Number(tv) * U.num(sc.scale, 1) + U.num(sc.offset, 0))
+      : tag ? this.fmtSample(fmt) : (w.text || this.fmtSample(fmt))) + (w.unit || '');
     this.dataDisplay(el, w, U.el('span', { class: 'lv-grow lv-num', title: tag ? '{' + tag + '}' : '' }, text), !!w.input);
   },
   w_text_display(el, w) {
-    const tag = this.bindTag(w, 'text');
-    const txt = w.text ? String(w.text) : (tag ? '{' + tag + '}' : '');
+    const tag = this.bindTag(w, 'text'), tt = tag ? this.triedText(w.bind.text !== undefined ? w.bind.text : tag) : null;
+    const txt = tt !== null ? tt : w.text ? String(w.text) : (tag ? '{' + tag + '}' : '');
     this.dataDisplay(el, w, U.el('span', { class: 'lv-grow' + (txt ? '' : ' lv-placeholder') }, txt || w.placeholder || ''), !!w.input);
   },
   w_password_display(el, w) {
