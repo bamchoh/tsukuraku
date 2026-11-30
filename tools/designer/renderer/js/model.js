@@ -24,7 +24,7 @@ const M = {
     st.path = null; st.dir = null; st.archive = false; st.name = '';
     st.project = this.blankProject(title, w, h);
     st.screens = [{ file: 'screens/main.json', data: this.blankScreen('main') }];
-    st.cur = 0; st.sel = []; st.dirty = true; st.undo = []; st.redo = [];
+    st.cur = 0; st.sel = []; st.more = []; st.dirty = true; st.undo = []; st.redo = [];
     st.trusted = true;                               // made here: the user's own (App.mayStart)
   },
 
@@ -48,7 +48,7 @@ const M = {
     }
     st.path = r.path; st.dir = r.dir; st.project = project; st.screens = screens;
     st.archive = !!r.archive; st.name = r.name || U.basename(r.dir || '');
-    st.cur = 0; st.sel = []; st.dirty = false; st.undo = []; st.redo = [];
+    st.cur = 0; st.sel = []; st.more = []; st.dirty = false; st.undo = []; st.redo = [];
     const start = screens.findIndex(s => s.data.name === project.start_screen);
     if (start >= 0) st.cur = start;
   },
@@ -169,7 +169,7 @@ const M = {
     this.mutate(() => {
       const cp = sels[0].slice(0, -1), parent = this.get(cp), idx = sels.map(p => p[p.length - 1]).sort((a, b) => a - b);
       const at = idx[idx.length - 1] + 1;
-      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (typeof c.x === 'number') c.x += 10; if (typeof c.y === 'number') c.y += 10; return c; });
+      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + 10; c.y = U.num(c.y, 0) + 10; } return c; });
       parent.children.splice(at, 0, ...copies);
       this.st.sel = cp.concat(at); this.st.more = copies.slice(1).map((c, k) => cp.concat(at + 1 + k));
     });
@@ -179,7 +179,7 @@ const M = {
     if (!sels.length) return;
     const parent = this.parent(sels[0]);
     if (parent && parent.flex) return;                          // placed by the layout
-    this.mutate(() => { for (const p of sels) { const w = this.get(p); w.x = U.num(w.x, 0) + dx; w.y = U.num(w.y, 0) + dy; } });
+    this.mutate(() => { for (const p of sels) { const w = this.get(p); if (this.flag(w, 'locked')) continue; w.x = U.num(w.x, 0) + dx; w.y = U.num(w.y, 0) + dy; } });   // (locked: stays)
   },
 
   // Line up or space out the selected widgets. rects: [{ path, x, y, w, h }] as they are drawn
@@ -238,6 +238,7 @@ const M = {
       const first = parent.children.length;
       for (const src of widgets) {
         const w = U.clone(src);
+        if (parent.flex) { delete w.x; delete w.y; }               // (the layout places it, as when it is dropped in)
         // not exactly on top of a widget that is already there (pasting where it was copied)
         while (!parent.flex && parent.children.some(c => U.num(c.x, 0) === U.num(w.x, 0) && U.num(c.y, 0) === U.num(w.y, 0) && (c.align || '') === (w.align || ''))) {
           w.x = U.num(w.x, 0) + 10; w.y = U.num(w.y, 0) + 10;
@@ -509,13 +510,12 @@ const M = {
     if (!src) return -1;
     const safe = s => String(s || '').trim().replace(/[^A-Za-z0-9_\-]/g, '_');
     const base = safe(name) || safe(src.data.name + '_copy') || 'screen';
-    const names = new Set(this.screenNames()), files = new Set(st.screens.map(s => s.file));
     let n = base;
-    for (let i = 2; names.has(n) || files.has('screens/' + n + '.json'); i++) n = base + i;
+    for (let i = 2; this.screenNameTaken(n) || this.freeScreenFile(n) !== 'screens/' + n + '.json'; i++) n = base + i;
     this.mutate(() => {
       const data = U.clone(src.data);
       data.name = n;
-      st.screens.splice(idx + 1, 0, { file: 'screens/' + n + '.json', data });
+      st.screens.splice(idx + 1, 0, { file: this.freeScreenFile(n), data });
       st.cur = idx + 1;
       st.sel = [];
     });
@@ -1724,8 +1724,13 @@ const M = {
   },
 
   // move the widget into the previous sibling (if it is a container) or out to the grandparent
-  reparentWidget(path, dir) {
+  // pos: { x, y } in the new parent, where it is drawn now (the canvas gives it): the widget stays where it is
+  reparentWidget(path, dir, pos) {
     if (!path || !path.length) return;
+    const place = (w, into) => {
+      if (into && into.flex) { delete w.x; delete w.y; return; }
+      if (pos && (w.align === undefined || w.align === 'top_left')) { w.x = Math.round(pos.x); w.y = Math.round(pos.y); }
+    };
     const parent = this.parent(path), idx = path[path.length - 1];
     if (dir === 'in') {
       const target = parent.children[idx - 1];
@@ -1733,6 +1738,7 @@ const M = {
       this.mutate(() => {
         const [w] = parent.children.splice(idx, 1);
         target.children = target.children || [];
+        place(w, target);
         target.children.push(w);
         this.st.sel = path.slice(0, -1).concat(idx - 1, target.children.length - 1);
       });
@@ -1741,6 +1747,7 @@ const M = {
       const gp = this.get(path.slice(0, -2)), pidx = path[path.length - 2];
       this.mutate(() => {
         const [w] = parent.children.splice(idx, 1);
+        place(w, gp);
         gp.children.splice(pidx + 1, 0, w);
         this.st.sel = path.slice(0, -2).concat(pidx + 1);
       });
@@ -1749,9 +1756,19 @@ const M = {
 
   // ---- screens -----------------------------------------------------------
   // (template: the name of a screen the new one is built on)
+  // A file for a new screen: screens/<name>.json unless another screen has that file - also in other case
+  // letters (Windows does not tell MAIN.json from main.json: the empty new screen was saved over "main")
+  freeScreenFile(name) {
+    const taken = new Set(this.st.screens.map(s => String(s.file).toLowerCase()));
+    let f = 'screens/' + name + '.json';
+    for (let i = 2; taken.has(f.toLowerCase()); i++) f = 'screens/' + name + '_' + i + '.json';
+    return f;
+  },
+  // a screen name another screen has, also in other case letters ("Main" next to "main")
+  screenNameTaken(name, except) { const n = String(name).toLowerCase(); return this.st.screens.some((s, i) => i !== except && String(s.data.name).toLowerCase() === n); },
   addScreen(name, template) {
     name = String(name || '').trim().replace(/[^A-Za-z0-9_\-]/g, '_');
-    if (!name || this.screenNames().includes(name)) return false;
+    if (!name || this.screenNameTaken(name)) return false;
     this.mutate(() => {
       const data = this.blankScreen(name);
       if (template && this.screenNames().includes(template)) {
@@ -1759,7 +1776,7 @@ const M = {
         delete data.style; delete data.scrollable;
         data.template = template;
       }
-      this.st.screens.push({ file: 'screens/' + name + '.json', data });
+      this.st.screens.push({ file: this.freeScreenFile(name), data });
       this.st.cur = this.st.screens.length - 1;
       this.st.sel = [];
     });
@@ -1779,7 +1796,7 @@ const M = {
     const s0 = this.st.screens[idx];
     if (!name || !s0) return false;
     if (s0.data.name === name) return true;
-    if (this.screenNames().some((n, i) => n === name && i !== idx)) return false;
+    if (this.screenNameTaken(name, idx)) return false;
     this.mutate(() => {
       const s = this.st.screens[idx], old = s.data.name;
       s.data.name = name;

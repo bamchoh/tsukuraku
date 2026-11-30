@@ -11,6 +11,13 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer (bug hunt 2, the canvas): a new screen could take another screen's file (after a rename, or "MAIN" next to "main" on
+  Windows) and one of them was lost on save; a small selected widget was resized instead of moved (its handles covered it); changing,
+  removing, adding or moving an action was not undone; align / distribute / snap were off for widgets placed by align (centre ...);
+  a widget clicked in from the palette landed outside a popup's box; a button's children were not drawn and a button bound only by a
+  colour read "Label"; a locked widget could be resized and nudged; try values left out the template's tags; duplicates of widgets
+  without x / y lay on the original; selecting a chart wrote "series": []; fonts were saved as text; in / out of a panel from the
+  tree made the widget jump; a paste into a flex panel kept x / y.
 - Data log: `max_rows` is for each group (a busy group pushed the history of a quiet one out). The data log and the alarm log note when
   the runtime starts and stops: a bar chart draws no bar for the time it was off (not 0) and does not put what came meanwhile on the next
   bar; the alarm statistics do not count the time it was off as active.
