@@ -172,3 +172,18 @@ TEST_CASE("capabilities: what runs is said once, with its days; what never runs 
     CHECK(has(c.automatic, "1 transfer(s) copy values from tag to tag: n > b"));
     CHECK(has(c.devices, "takes values for tags from 1 topic(s)"));
 }
+
+TEST_CASE("capabilities: the fingerprint follows the code of the scripts, not only the list")
+{
+    // (a script that did something else read the same in the list: a deploy went in without the operator's question)
+    auto fp = [](const char* code) {
+        json root = json::parse(R"({ "tags": [ { "name": "a", "type": "int" } ],
+            "scripts": [ { "name": "tick", "trigger": "interval", "interval_ms": 300, "code": "" } ] })");
+        root["scripts"][0]["code"] = code;
+        return project_capabilities(root).fingerprint();
+    };
+    CHECK(fp("tag.a = tag.a + 1") == fp("tag.a = tag.a + 1"));
+    CHECK(fp("tag.a = tag.a + 1") != fp("call('system.do', 'deploy:install_yes')"));
+    // a project without code: as before (what a device agreed to stays agreed)
+    CHECK(project_capabilities(json::parse(R"({ "tags": [] })")).code.empty());
+}

@@ -849,6 +849,7 @@ struct Action {
 
 struct ActionList {
     std::vector<Action> actions;
+    bool system_screen = false;       // a widget of the runtime's system settings screens (see touched_on_system_screen)
 };
 
 // "level": N on a widget: only users of that level may operate it. What the others get:
@@ -1176,6 +1177,7 @@ struct Ui::Impl {
     AppCallbacks  app;
     std::string   base_dir;
     Screen*       building = nullptr;
+    bool          system_touch = false;   // the actions of a system settings screen's widget are running
     BindOpts      bind_opts;          // for the widget currently being built
     std::map<std::string, std::function<void(const std::string&)>> named_actions;
 
@@ -1728,7 +1730,12 @@ void Ui::Impl::run_actions(const ActionList& list)
 void Ui::Impl::on_action_event(lv_event_t* e)
 {
     if(ui().impl_->denied(lv_event_get_current_target_obj(e))) return;
-    ui().impl_->run_actions(*static_cast<ActionList*>(lv_event_get_user_data(e)));
+    const ActionList& list = *static_cast<ActionList*>(lv_event_get_user_data(e));
+    Impl& m = *ui().impl_;
+    const bool was = m.system_touch;
+    m.system_touch = list.system_screen;
+    m.run_actions(list);
+    m.system_touch = was;
 }
 
 void Ui::Impl::parse_access(lv_obj_t* obj, const json& w)
@@ -1866,6 +1873,8 @@ void Ui::Impl::parse_actions(lv_obj_t* obj, const json& w)
         const json* acts = jget(w, t.key);
         if(!acts) continue;
         auto list = std::make_unique<ActionList>();
+        // (a project cannot name a screen "__..." - Project::build_screens refuses it - so this is the runtime's own)
+        list->system_screen = building && building->name.rfind("__system", 0) == 0;
         if(acts->is_array()) {
             for(const json& j : *acts) if(auto a = parse_action(j)) list->actions.push_back(std::move(*a));
         }
@@ -2422,6 +2431,17 @@ int Ui::run_actions(const json& actions)
     else if(actions.is_object()) { if(auto a = impl_->parse_action(actions)) list.actions.push_back(std::move(*a)); }
     impl_->run_actions(list);
     return static_cast<int>(list.actions.size());
+}
+
+bool Ui::touched_on_system_screen() const { return impl_->system_touch; }
+
+bool Ui::call_action_from_script(const std::string& name, const std::string& arg)
+{
+    const bool was = impl_->system_touch;
+    impl_->system_touch = false;
+    const bool r = call_action(name, arg);
+    impl_->system_touch = was;
+    return r;
 }
 
 bool Ui::call_action(const std::string& name, const std::string& arg)
