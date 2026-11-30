@@ -61,6 +61,10 @@ std::string transfer_backup(const TransferTarget& t, const std::string& location
 // Check a project file and put it in the place of the running project. The runtime has to be
 // restarted afterwards. Returns "" or why it was not installed (nothing is changed then).
 std::string transfer_install(const TransferTarget& t, const std::string& project_file);
+// At start, before the project is loaded: an install of a folder project that a power cut stopped halfway (between the
+// two renames of transfer_install) is finished, or undone. project_json: the project.json the runtime is to load.
+// Returns what was done ("" = nothing to do).
+std::string transfer_recover(const std::string& project_json);
 
 // What the project in a project file can do (capabilities.hpp): the file is unpacked beside the
 // project, read, and removed again. Returns "" or why it could not be looked at.

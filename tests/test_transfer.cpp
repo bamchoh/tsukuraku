@@ -391,3 +391,31 @@ TEST_CASE("transfer: what lsblk and udisks say never becomes a command, and is t
     CHECK(m.find('\x1b') == std::string::npos);
     CHECK(m.size() < 260);
 }
+
+TEST_CASE("transfer: an install stopped by a power cut between its renames is finished, or undone, at the next start")
+{
+    // (the files were written into the live folder: a cut halfway left a project that did not load, and a runtime that
+    // ended at start without even its system screens)
+    Temp tmp;
+    const fs::path base = tmp.dir / "projects", proj = base / "pump", in = base / "pump.incoming", old = base / "pump.old";
+    const std::string pj = (proj / "project.json").u8string();
+    // nothing to do
+    make_project(proj, "Now");
+    CHECK(transfer_recover(pj) == "");
+    // cut after the first rename: the new one waits beside the old one
+    fs::rename(proj, old);
+    make_project(in, "New");
+    CHECK(transfer_recover(pj).find("finished") != std::string::npos);
+    CHECK(title_of(proj) == "New");
+    CHECK_FALSE(fs::exists(old));
+    CHECK_FALSE(fs::exists(in));
+    // cut while the new one was put together (no complete .incoming): the old one comes back
+    fs::rename(proj, old);
+    fs::create_directories(in);
+    CHECK(transfer_recover(pj).find("undone") != std::string::npos);
+    CHECK(title_of(proj) == "New");
+    // a .old left after a finished swap goes
+    fs::create_directories(old);
+    CHECK(transfer_recover(pj) == "");
+    CHECK_FALSE(fs::exists(old));
+}

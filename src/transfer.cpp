@@ -321,11 +321,70 @@ std::string transfer_install(const TransferTarget& t, const std::string& project
         return "";
     }
     if(!pack_project(dir, prev, &err)) return "the present project could not be kept: " + err;
+
+    // All or nothing: the new project is put together beside the present one (<dir>.incoming), with the device's own
+    // files moved over (logs/, pki/, project.local.json), and the two folders swap places by renames. A power cut while
+    // the files were written into the live folder left a project that did not load - and a runtime that did not start,
+    // without even its system screens. Between the renames transfer_recover() finishes the swap at the next start.
+    const fs::path in = dir.parent_path() / (dir.filename().u8string() + ".incoming");
+    const fs::path old = dir.parent_path() / (dir.filename().u8string() + ".old");
+    fs::remove_all(in, ec);
+    fs::remove_all(old, ec);
+    bool swapped = false;
+    if(unpack_project(file, in, &err)) {
+        bool moved = true;
+        std::vector<std::pair<fs::path, fs::path>> back;          // (what was moved over, to move it back if it goes wrong)
+        for(const auto& e : fs::directory_iterator(dir, ec)) {
+            std::string name = e.path().filename().u8string();
+            std::string low = name;
+            for(char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if(low != "project.local.json" && low != "logs" && low != "pki") continue;
+            std::error_code mec;
+            fs::rename(e.path(), in / e.path().filename(), mec);
+            if(mec) { moved = false; break; }                     // (Windows: an open database cannot move)
+            back.emplace_back(in / e.path().filename(), e.path());
+        }
+        if(moved) {
+            std::error_code r1, r2;
+            fs::rename(dir, old, r1);
+            if(!r1) fs::rename(in, dir, r2);
+            if(!r1 && !r2) { swapped = true; fs::remove_all(old, ec); }
+            else if(!r1) fs::rename(old, dir, r1);               // (put it back)
+        }
+        if(!swapped) for(const auto& [from, to] : back) { std::error_code b; fs::rename(from, to, b); }
+    }
+    fs::remove_all(in, ec);
+    if(swapped) return "";
+    // (where folders cannot be swapped: written into the live folder, as before)
+    err.clear();
     if(!unpack_project(file, dir, &err)) {
         // (half written: put the old one back)
         std::string again;
         unpack_project(prev, dir, &again);
         return "the project could not be written: " + err;
+    }
+    return "";
+}
+
+std::string transfer_recover(const std::string& project_json)
+{
+    std::error_code ec;
+    const fs::path dir = fs::u8path(project_json).parent_path();
+    if(dir.empty()) return "";
+    const fs::path in = dir.parent_path() / (dir.filename().u8string() + ".incoming");
+    const fs::path old = dir.parent_path() / (dir.filename().u8string() + ".old");
+    if(fs::exists(dir / "project.json", ec)) {
+        // the swap was done (or never begun): what is left beside it goes
+        if(fs::exists(old, ec)) fs::remove_all(old, ec);
+        return "";
+    }
+    if(fs::exists(in / "project.json", ec) && fs::exists(old, ec)) {          // stopped between the two renames: finish it
+        fs::rename(in, dir, ec);
+        if(!ec) { fs::remove_all(old, ec); return "an install stopped by a power cut was finished: " + dir.u8string(); }
+    }
+    if(fs::exists(old / "project.json", ec)) {                                  // else: the project as it was before
+        fs::rename(old, dir, ec);
+        if(!ec) return "an install stopped by a power cut was undone: " + dir.u8string();
     }
     return "";
 }

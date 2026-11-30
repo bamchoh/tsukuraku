@@ -19,6 +19,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Installing a folder project (Deploy, USB) wrote the new files into the live folder: a power cut halfway left a project that did
+  not load, and a runtime that ended at start without its system screens. The new project is now put together beside it and the
+  folders swap places by renames; a cut between the renames is finished (or undone) at the next start. (quality review)
 - Recipes: Write with the PLC away put the values into the tags - the recipe table showed them as "Current" - and the driver
   dropped them. Write is refused now while a tag's driver has no connection (nothing is written), and the recipe table shows
   why over the recipe's name (a project screen may not show `sys.recipe.status`); also for Read, Save as and Delete. (quality review)
