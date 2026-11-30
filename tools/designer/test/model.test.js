@@ -2223,3 +2223,37 @@ test('tag names: no dot (a rename to one is refused); a type change converts the
   t.init = 'x'; M.setTagType(t, 'int');
   assert.equal(t.init, undefined);
 });
+
+test('bug hunt 2: a new screen never takes the file of another, also in other case letters', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.screens.push({ file: 'screens/trend.json', data: { name: 'trend', children: [] } });
+  assert.equal(M.renameScreen(1, 'trend_old'), true);              // its file stays screens/trend.json
+  assert.equal(M.addScreen('trend'), true);
+  const files = M.st.screens.map(s => s.file.toLowerCase());
+  assert.equal(new Set(files).size, files.length, 'no file twice: ' + files.join(', '));
+  assert.equal(M.addScreen('MAIN'), false, '"MAIN" next to "main" (one file on Windows)');
+  assert.equal(M.renameScreen(1, 'Main'), false);
+  const d = M.duplicateScreen(0, 'TREND');
+  const files2 = M.st.screens.map(s => s.file.toLowerCase());
+  assert.equal(new Set(files2).size, files2.length);
+});
+
+test('bug hunt 2: duplicate offsets widgets without x / y; paste into a flex panel drops x / y; reparent keeps the drawn place', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [ { type: 'label', text: 'zero' }, { type: 'panel', x: 300, y: 200, w: 200, h: 100, children: [] },
+    { type: 'panel', flex: 'row', children: [] }, { type: 'label', x: 320, y: 230, text: 'in' } ];
+  M.st.sel = [0]; M.st.more = [];
+  M.duplicateSelection();
+  assert.deepEqual([M.screen().children[1].x, M.screen().children[1].y], [10, 10]);
+  M.st.sel = [3]; M.paste([ { type: 'label', x: 5, y: 6, text: 'p' } ]);
+  const flexKid = M.screen().children[3].children[0];
+  assert.equal(flexKid.x, undefined); assert.equal(flexKid.y, undefined);
+  // "in" (index 4) into the panel before it (index 3 = the flex one) - use the plain panel: move "in" after it first
+  M.screen().children = [ { type: 'panel', x: 300, y: 200, w: 200, h: 100, children: [] }, { type: 'label', x: 320, y: 230, text: 'in' } ];
+  M.reparentWidget([1], 'in', { x: 6, y: 16 });
+  assert.deepEqual(JSON.parse(JSON.stringify(M.screen().children[0].children[0])), { type: 'label', x: 6, y: 16, text: 'in' });
+  M.reparentWidget([0, 0], 'out', { x: 320, y: 230 });
+  assert.deepEqual([M.screen().children[1].x, M.screen().children[1].y], [320, 230]);
+});
