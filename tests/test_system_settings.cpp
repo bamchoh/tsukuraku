@@ -8,6 +8,7 @@
 #include "project.hpp"
 #include "serial_ports.hpp"
 #include "system_settings.hpp"
+#include "system_i18n.hpp"
 #include "ui.hpp"
 #include "users.hpp"
 
@@ -107,7 +108,7 @@ TEST_CASE("pages become tags, screens and an apply round trip")
     CHECK(tags().find("sys.fake.mode")->type() == TagType::Int);
     CHECK(tags().find("sys.fake.mode")->get_number() == doctest::Approx(1));      // index of "static"
     CHECK(tags().find("sys.fake.info")->get().str == "read only");
-    CHECK(tags().find("sys.fake.status")->get().str.empty());
+    CHECK(tags().find("sys.fake.status")->get().str.find(sys_text("Your changes are not applied yet: press Apply first (this used the settings as they were).")) == std::string::npos);
     CHECK(SystemSettings::is_system_tag("sys.fake.name"));
     CHECK_FALSE(SystemSettings::is_system_tag("system"));
 
@@ -1065,4 +1066,24 @@ TEST_CASE("System: with a light theme no dark background and no white text on it
     ui().unload_all();
     p.stop_logs();
     p.unload();
+}
+
+TEST_CASE("a command of a page keeps what was typed and not applied, and says so")
+{
+    // (a test mail pressed after a switch was moved threw the change away without a word, and ran with the old settings)
+    Runtime rt;
+    SystemSettings& sys = system_settings();
+    sys.add_page(std::make_unique<FakePage>());
+    sys.create_tags();
+    sys.refresh("fake");
+    tags().find("sys.fake.name")->set_string("Bob", nullptr);         // typed, not applied
+    sys.command("fake", "anything");
+    CHECK(tags().find("sys.fake.name")->get().str == "Bob");
+    // (in the language of the system screens: an earlier test may have left another one)
+    CHECK(tags().find("sys.fake.status")->get().str == sys_text("Your changes are not applied yet: press Apply first (this used the settings as they were)."));
+    CHECK(tags().find("sys.fake.status_warn")->get_number() == 1);
+    // nothing typed: no such note
+    sys.apply("fake");
+    sys.command("fake", "anything");
+    CHECK(tags().find("sys.fake.status")->get().str.find(sys_text("Your changes are not applied yet: press Apply first (this used the settings as they were).")) == std::string::npos);
 }

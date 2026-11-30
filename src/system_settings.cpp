@@ -325,6 +325,15 @@ void SystemSettings::command(const std::string& page_id, const std::string& cmd,
     if(!p) { HML_WARN("system: unknown page '%s'", page_id.c_str()); return; }
     if(!system_allowed("command for", page_id)) return;
     if(cmd == "status_dismiss") { set_status(page_id, "", false); return; }      // (a touch on the message)
+    // What was typed into the fields and not applied yet: a command (a test mail, Send now ...) refreshed the page and
+    // threw it away without a word, and ran with the settings as they were. It is kept, and the page says so.
+    std::vector<std::pair<std::string, Value>> typed;
+    if(auto it = fields_.find(page_id); p->has_apply() && it != fields_.end())
+        for(const SettingField& f : it->second) {
+            if(f.type == SettingField::Type::Info) continue;
+            const Tag* t = tags().find(tag_name(page_id, f.key));
+            if(t && t->get().format() != field_value(f).format()) typed.emplace_back(f.key, t->get());
+        }
     p->command(cmd, arg);
     // A row was picked on a page whose form is at the top of its list: on a small screen the
     // list may be scrolled so far that the form is out of sight, and nothing would seem to happen.
@@ -332,7 +341,12 @@ void SystemSettings::command(const std::string& page_id, const std::string& cmd,
         if(auto cur = ui().current_screen(); cur && *cur == page_screen(page_id))
             if(lv_obj_t* scr = lv_screen_active(); scr && lv_obj_get_child_count(scr) > 1) lv_obj_scroll_to_y(lv_obj_get_child(scr, 1), 0, LV_ANIM_ON);
     refresh(page_id);
+    for(const auto& [key, v] : typed) if(Tag* t = tags().find(tag_name(page_id, key))) t->set(v, nullptr);
     translate_status(page_id);
+    if(!typed.empty() && !p->picks_row(cmd)) {
+        const std::string said = status_shown_[page_id], note = sys_text("Your changes are not applied yet: press Apply first (this used the settings as they were).");
+        set_status(page_id, said.empty() ? note : note + "\n" + said, true);
+    }
 }
 
 // What a page says in its status line is written by the page, in English: here it is put into
