@@ -1,4 +1,5 @@
 [Unit]
+# A template: tools/rpi/install_service.sh fills in @USER@, @HML@ (the runtime's folder) and @PROJECT@.
 Description=HML runtime (LVGL HMI on /dev/fb0)
 After=multi-user.target getty@tty1.service hml-splash.service
 # tty1 belongs to the HMI: no login prompt there (use SSH), and the runtime puts the VT into
@@ -7,21 +8,21 @@ Conflicts=getty@tty1.service
 
 [Service]
 Type=simple
-User=bamchoh
-WorkingDirectory=/home/bamchoh/hml
+User=@USER@
+WorkingDirectory=@HML@
 # /dev/tty1 is root-only: systemd opens it and passes it as stdin; the runtime switches it to
 # KD_GRAPHICS (display.console in project.json, default /dev/tty1, "none" to disable).
 # No TTYReset / TTYVTDisallocate: they switch the VT back to text mode, which would wipe the boot
 # splash (hml-splash.service) before the HMI has drawn its first frame.
 TTYPath=/dev/tty1
 StandardInput=tty
-ExecStart=/home/bamchoh/hml/hml_runtime /home/bamchoh/hml/projects/lcd35/project.json
+ExecStart=@HML@/hml_runtime @PROJECT@
 # SIGHUP reloads the screen JSON files without restarting
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2
 # keep the console (tty1) text away from the HMI
-StandardOutput=append:/home/bamchoh/hml/hml.log
+StandardOutput=append:@HML@/hml.log
 StandardError=inherit
 
 [Install]
