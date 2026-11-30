@@ -840,8 +840,11 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   `designer.*` gives a new identity, which the other end has to accept again.
 - The project always becomes the one the target runs.
 - **Replacing the runtime itself** ("send runtime"; `--runtime <file>` on the command line) needs one more permission, given on
-  the target for each designer: **System > Deploy > Runtime** in the row of the designer (it asks first; pressing it again takes
-  the permission away at once). It is off for every designer until then, and a project cannot give it. Whoever may replace the
+  the target for each designer: on **System > Deploy** scroll down to the list of designers, **tap the designer's row** to choose it,
+  press **Runtime** at the bottom (grey until a designer is chosen) and then **Allow** (pressing Runtime again takes the permission
+  away at once). It is off for every designer until then, and a project cannot give it. The file to send is `hml_runtime` from the
+  release package for the target (Raspberry Pi: `linux-aarch64.tar.gz`), of the same version as the designer. A deploy over SSH
+  needs no such permission. Whoever may replace the
   program can do anything on the device: give it only to a PC you trust as much as the device itself, and leave it off on
   devices in the field.
   - The target compares what arrives with its checksum and starts it once (`--help`) before putting it in place: a runtime built

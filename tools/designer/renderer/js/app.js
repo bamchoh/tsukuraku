@@ -1220,6 +1220,13 @@ const App = {
     const browse = (kind, inp) => U.el('button', { class: 'mini', onclick: async () => { const p = await host.openDialog(kind, U.dirname(inp.value || '')); if (p) { inp.value = p; update(); } } }, '…');
     f.clearLocal = check(false);                     // never remembered: it removes settings made on the target
     const dest = U.el('div', { class: 'hint' });
+    const only = (method, el) => { el.dataset.method = method; return el; };
+    // what "send runtime" needs: which file, and (Direct) the permission on the target - shown while it is ticked
+    const rtHelp = U.el('div', { class: 'rt-help' },
+      U.el('div', { class: 'hint' }, 'Which file: the hml_runtime of the release package for the target, of the same version as this designer - Raspberry Pi (64 bit): tsukuraku-<version>-linux-aarch64.tar.gz, a PC with Linux: ...-linux-x64.tar.gz. Unpack it and choose hml_runtime in it. The target tries it once before it replaces its own; the one before stays as hml_runtime.prev.'),
+      U.el('div', { class: 'warn', dataset: { rt: 'dev' } }, 'This file is a build of the source tree (its version is "dev"), not a release: only for trying a change.'),
+      only('direct', U.el('div', { class: 'hint' }, 'Before the first time, allow it on the target\'s screen: System > Deploy, scroll down to the list of designers, tap this designer (the name of this PC) so that its row is marked, press Runtime at the bottom (grey until a designer is chosen), then Allow. The permission stays until Runtime is pressed again.')),
+      only('ssh', U.el('div', { class: 'hint' }, 'Over SSH nothing needs to be allowed on the target. Keep "restart runtime" ticked: the new runtime starts with this deploy.')));
     const out = U.el('div');
     const info = U.el('div', { class: 'check' });   // what the target has now (Check)
     let last = null;                                 // the last check result
@@ -1307,6 +1314,7 @@ const App = {
       out.innerHTML = '';
       if (r && r.ok) out.append(U.el('div', { class: 'ok' }, 'Deployed.'));
       else out.append(U.el('div', { class: 'warn' }, 'Deploy failed: ' + ((r && r.error) || 'unknown error')));
+      if (r && !r.ok && /may not replace the runtime/.test(r.error || '')) out.append(U.el('div', { class: 'hint' }, 'Before the first time, allow it on the target\'s screen: System > Deploy, scroll down to the list of designers, tap this designer (the name of this PC) so that its row is marked, press Runtime at the bottom (grey until a designer is chosen), then Allow. The permission stays until Runtime is pressed again.'));
       if (r && r.log) out.append(U.el('pre', null, r.log));
     };
     const runCheck = async () => {
@@ -1322,6 +1330,9 @@ const App = {
     const update = () => {
       for (const el of body.querySelectorAll('[data-method]')) el.style.display = el.dataset.method === f.method.value ? '' : 'none';   // (rows are flex: "hidden" alone does not hide them)
       f.runtime.disabled = !f.sendRuntime.checked;
+      rtHelp.style.display = f.sendRuntime.checked ? '' : 'none';
+      // (a build of the source tree - <root>/build-*/bin/ - is what the designer finds by itself: it says "dev")
+      rtHelp.querySelector('[data-rt="dev"]').style.display = /[\\/]build[^\\/]*[\\/]bin[\\/]/i.test(f.runtime.value) ? '' : 'none';
       if (direct()) { dest.textContent = 'Project → ' + (f.host.value.trim() || 'host') + ':' + (Number(f.directPort.value) || 4856) + ' (TLS) → replaces the project the target runs' + (f.sendRuntime.checked ? ',  runtime → replaces the runtime of the target' : ''); return; }
       const dir = (f.remoteDir.value.trim() || 'hml').replace(/\/+$/, '');
       dest.textContent = 'Project → ' + (f.user.value.trim() || 'user') + '@' + (f.host.value.trim() || 'host') + ':' + dir + '/projects/' + name() + '/'
@@ -1329,7 +1340,6 @@ const App = {
       f.runtime.disabled = !f.sendRuntime.checked;
     };
     for (const k of Object.keys(f)) f[k].addEventListener('input', () => update());
-    const only = (method, el) => { el.dataset.method = method; return el; };
     const body = U.el('div', { class: 'deploy' },
       row('method', f.method),
       row('target (host)', f.host),
@@ -1339,12 +1349,13 @@ const App = {
         U.el('button', { class: 'mini', title: 'Register this key on the target (the target\'s screen must be in key management mode: System > Keys)', onclick: () => registerKey() }, 'Register…'))),
       only('ssh', row('remote folder', f.remoteDir)),
       row('send runtime', f.sendRuntime, f.runtime, browse('targetRuntime', f.runtime)),
+      rtHelp,
       only('ssh', row('run on target', f.activate, U.el('span', { class: 'dim' }, 'make this the project the target shows (it keeps doing so after a reboot)'))),
       only('ssh', row('restart runtime', f.restart, U.el('span', { class: 'dim' }, 'restart hml_runtime on the target after installing'))),
       only('ssh', row('local settings', f.clearLocal, U.el('span', { class: 'dim' }, 'remove the settings changed on the target (project.local.json)'))),
       dest,
       only('ssh', U.el('div', { class: 'hint' }, 'Uses ssh / scp with key authentication (no password prompt). logs/ on the target are kept.')),
-      only('direct', U.el('div', { class: 'hint' }, 'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. On the target\'s screen switch on System > Deploy > Receive projects first. logs/ and the settings made on the target are kept; the runtime restarts. "send runtime" needs one more permission on the target: System > Deploy > Runtime, next to this designer.')),
+      only('direct', U.el('div', { class: 'hint' }, 'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. On the target\'s screen switch on System > Deploy > Receive projects first. logs/ and the settings made on the target are kept; the runtime restarts.')),
       out, info);
     f.clearLocal.addEventListener('input', renderCheck);
     f.method.addEventListener('input', () => { last = null; info.innerHTML = ''; out.innerHTML = ''; });

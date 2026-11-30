@@ -535,7 +535,7 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
             }
             if(!allowed) {
                 HML_WARN("deploy: the designer %s (%s) from %s tried to replace the runtime and is not allowed to", name.c_str(), fp.c_str(), from.c_str());
-                c.write_line("ERROR this designer may not replace the runtime of the device. Allow it there first (System > Deploy > Runtime)");
+                c.write_line("ERROR this designer may not replace the runtime of the device. Allow it there first: System > Deploy, tap this designer in the list, then Runtime and Allow");
                 return;
             }
             if(exe.empty()) { c.write_line("ERROR this device cannot replace its runtime"); return; }
