@@ -593,3 +593,41 @@ TEST_CASE("users: the names of the levels can be texts and follow the language")
     texts().clear();
     users().clear();
 }
+
+TEST_CASE("users: nobody gives a level above their own, nor changes a user above them")
+{
+    // (with system_level 2, Maintenance raised itself to Admin and set the Admin's PIN)
+    Runtime rt;
+    json cfg = json::parse(R"json({ "levels": ["Operator", "Maintenance", "Admin"], "system_level": 2,
+        "list": [ { "name": "op", "level": 1, "pin": "1111" }, { "name": "maint", "level": 2, "pin": "2222" }, { "name": "admin", "level": 3, "pin": "0000" } ] })json");
+    users().load(&cfg, nullptr, "");
+    REQUIRE(users().login("maint", "2222") == Users::LoginResult::Ok);
+    CHECK(users().set_user("maint", 3, "").find("above your own") != std::string::npos);
+    CHECK(users().set_user("admin", 2, "1234").find("higher level than you") != std::string::npos);
+    CHECK(users().remove_user("admin").find("higher level than you") != std::string::npos);
+    CHECK(users().set_user("new", 3, "5555").find("above your own") != std::string::npos);
+    CHECK(users().login("admin", "0000") == Users::LoginResult::Ok);       // (the admin's PIN is as it was)
+    const std::string by_admin = users().set_user("maint", 1, "");
+    CHECK(by_admin.find("level") == std::string::npos);                     // the admin may (only saving may fail here: no project folder)
+    users().logout("test");
+}
+
+TEST_CASE("users: each lock in a row is longer")
+{
+    Runtime rt;
+    Clock clock;
+    clock.install();
+    json cfg = json::parse(kUsers);                                  // 3 tries, 30 s
+    users().load(&cfg, nullptr, "");
+    int wait = 0;
+    for(int i = 0; i < 2; i++) users().login("op", "9");
+    CHECK(users().login("op", "9", &wait) == Users::LoginResult::Locked);
+    CHECK(wait == 30);
+    clock.now += 31000;
+    for(int i = 0; i < 2; i++) users().login("op", "9");
+    CHECK(users().login("op", "9", &wait) == Users::LoginResult::Locked);
+    CHECK(wait == 60);                                               // (a fixed lock gave 3 tries every 30 s without end)
+    clock.now += 61000;
+    CHECK(users().login("op", "1111") == Users::LoginResult::Ok);    // a good PIN: back to the first length
+    users().logout("test");
+}

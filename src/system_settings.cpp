@@ -1097,6 +1097,11 @@ public:
         }
         // Only what differs from project.json is kept: a setting that was not changed here must
         // keep following the project (a later deploy of a new project.json takes effect).
+        // the status tag: a tag of the project (a typed " gv" was kept, and the PLC lamp stayed dark with no word)
+        if(auto st = values.find("status_tag"); st != values.end()) {
+            const std::string t = trim(st->second);
+            if(!t.empty() && !tags().find(t)) return "status_tag: there is no tag \"" + t + "\"";
+        }
         const json* base = proj_.driver_base_config(key_);
         if(!overlay["drivers"].is_object()) overlay["drivers"] = json::object();
         json& d = overlay["drivers"][key_];
@@ -1124,7 +1129,7 @@ public:
                     // the field shows the number with %g: the same text means "not changed"
                     same = b && b->is_number() && (*b == v || vformat("%g", b->get<double>()) == text);
                 }
-                else { v = text; same = (b && b->is_string() && *b == v) || (!b && text.empty()); }
+                else { v = k == "status_tag" ? trim(text) : text; same = (b && b->is_string() && *b == v) || (!b && v.get<std::string>().empty()); }
             }
             if(same) d.erase(k);
             else d[k] = v;

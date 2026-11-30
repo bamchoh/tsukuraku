@@ -196,6 +196,8 @@ public:
             json n = label("n" + k, "#ffffff", font + 2); n["w"] = compact ? 110 : 180;
             json t = label("t" + k, "#90caf9", font); t["flex_grow"] = 1;
             json x = label("x" + k, muted, font); x["w"] = compact ? 124 : 160; x["style"]["text_align"] = "right";
+            // one line each, cut with "..." (on 480 x 320 a long name or "Nächster 12-01 08:00" wrapped over the row's edges)
+            for(json* l : { &n, &t, &x }) (*l)["long_mode"] = "dots";
             rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", compact ? 34 : 44 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
                                  { "style", { { "bg_color", "#2c3e50" }, { "radius", 6 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 }, { "pad_column", 6 } } },
                                  { "bind", { { "visible", tag("r" + k + "_used") } } },

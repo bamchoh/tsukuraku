@@ -299,6 +299,7 @@ private:
         }
         else {
             HML_WARN("deploy: %s '%s' from %s was not installed: %s", what, r.name.c_str(), r.from.c_str(), msg.c_str());
+            operation_log().record("deploy", r.runtime ? "runtime not installed" : "project not installed", "", r.name + " from " + r.designer + " (" + r.from + "): " + msg);
             set_status(std::string(r.runtime ? "A runtime" : "A project") + " was received but not installed: " + msg);
         }
     }

@@ -2361,6 +2361,10 @@ bool Ui::Impl::show_screen(const std::string& name, const std::string& anim, boo
         left = screens[static_cast<size_t>(current)]->name;
     }
     current = idx;
+    // a page of the system settings opens at its top (it kept where it was scrolled to: the first
+    // switch of the Deploy page and the filter of the Tags page were out of sight)
+    if(name.rfind("__system_", 0) == 0)
+        for(uint32_t i = 0; i < lv_obj_get_child_count(scr->obj); i++) lv_obj_scroll_to_y(lv_obj_get_child(scr->obj, static_cast<int32_t>(i)), 0, LV_ANIM_OFF);
     set_shown(idx);                                          // before it is drawn
     bool animated = !anim.empty() && !iequals(anim, "none");
     // The previous screen is deleted only when it is not one of ours (the blank screen from unload_all).
