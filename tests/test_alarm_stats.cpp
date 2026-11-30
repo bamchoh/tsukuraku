@@ -407,3 +407,55 @@ TEST_CASE("alarm stats: the time the runtime was off is not active time")
     CHECK(find(st, "low")->longest_ms == H);
     CHECK(find(st, "low")->count == 1);
 }
+
+TEST_CASE("alarms: watched also when their history cannot be recorded; a damaged alarm log is set aside")
+{
+    // (a damaged logs/alarm.db turned the alarms off: the screen said "no alarms" while one was active)
+    Runtime rt;
+    TempDir t;
+    rt.tag("temp", TagType::Float, 20);
+    const json cfg = json::parse(R"~({ "items": [ { "name": "hot", "tag": "temp", "condition": "gt", "value": 50, "message": "Too hot" } ] })~");
+    fs::create_directories(t.dir / "logs");
+    { std::ofstream f(t.dir / "logs" / "alarm.db", std::ios::binary); f << "garbage\n"; }
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 1);
+    CHECK(alarms().db().is_open());                                 // a new one
+    int damaged = 0;
+    for(const auto& e : fs::directory_iterator(t.dir / "logs")) damaged += e.path().filename().u8string().rfind("alarm.db.damaged-", 0) == 0;
+    CHECK(damaged == 1);
+
+    // a log that cannot be opened at all (here: its path is a folder): no history, the alarm all the same
+    const json cfg2 = json::parse(R"~({ "path": "logs", "items": [ { "name": "hot", "tag": "temp", "condition": "gt", "value": 50, "message": "Too hot" } ] })~");
+    REQUIRE(alarms().load(&cfg2, t.dir.generic_string()) == 1);
+    CHECK_FALSE(alarms().db().is_open());
+    tags().find("temp")->set_number(60, nullptr);
+    tags().dispatch(false);
+    rt.advance(100);
+    CHECK(alarms().active_count() == 1);
+    alarms().load(nullptr, "");
+}
+
+TEST_CASE("alarms: on a tag read from a PLC, nothing is raised or cleared before the PLC's first value")
+{
+    // (with the PLC away at the start, an active alarm was recorded "cleared" after 10 s and one true on the
+    // initial value was "raised")
+    Runtime rt;
+    TempDir t;
+    rt.tag("level", TagType::Float, 0);                  // initial 0: "low" would be true on it
+    tags().find("level")->set_device_fed(true);
+    const json cfg = json::parse(R"~({ "items": [ { "name": "low", "tag": "level", "condition": "lt", "value": 10, "message": "Level low" } ] })~");
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 1);
+    rt.advance(12000);
+    CHECK(alarms().active_count() == 0);                  // not on the initial value, also after kHoldMs
+    tags().find("level")->set_number(5, nullptr);         // a write of the HMI side: still not the machine's
+    tags().dispatch(false);
+    rt.advance(300);
+    CHECK(alarms().active_count() == 0);
+    tags().find("level")->set_number_from_device(5, nullptr);   // the PLC answers (with the same value: no change to tell)
+    tags().dispatch(false);
+    rt.advance(600);
+    CHECK(alarms().active_count() == 1);
+    alarms().db().flush();
+    CHECK(alarms().db().count("event = ?1", { std::string("raised") }) == 1);
+    CHECK(alarms().db().count("event = ?1", { std::string("cleared") }) == 0);
+    alarms().load(nullptr, "");
+}

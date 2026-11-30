@@ -8,6 +8,11 @@ namespace hml {
 
 using json = nlohmann::json;
 
+// The device's own settings (project.local.json), to change one section and write it back: {} when there is none.
+// A file that cannot be read as an object is first kept as <path>.damaged-<time> (and said in the log): written back,
+// its other sections would be lost without a trace - the users and PINs, driver addresses, passwords of the device.
+nlohmann::json read_overlay(const std::string& path);
+
 // Child by key, or nullptr when absent or when `o` is not an object.
 const json* jget(const json& o, const char* key);
 const json* jget(const json* o, const char* key);

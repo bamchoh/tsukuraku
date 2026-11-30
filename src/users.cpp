@@ -272,23 +272,12 @@ void Users::poll()
 std::string Users::save_local()
 {
     if(store_.empty()) return "no place to store the users";
-    json overlay = json::object();
-    {
-        std::ifstream f(std::filesystem::u8path(store_), std::ios::binary);
-        if(f) {
-            std::stringstream ss;
-            ss << f.rdbuf();
-            try { overlay = json::parse(ss.str(), nullptr, true, true); } catch(const json::exception&) { overlay = json::object(); }
-            if(!overlay.is_object()) overlay = json::object();
-        }
-    }
+    json overlay = read_overlay(store_);
     json arr = json::array();
     for(const UserInfo& u : list_) arr.push_back({ { "name", u.name }, { "level", u.level }, { "pin_hash", u.salt + "$" + u.hash } });
     overlay["users"] = { { "list", arr } };
-    std::ofstream f(std::filesystem::u8path(store_), std::ios::binary | std::ios::trunc);
-    if(!f) return "cannot write " + store_;
-    f << overlay.dump(2) << "\n";
-    if(!f.good()) return "cannot write " + store_;
+    std::string err;
+    if(!write_file_atomic(store_, overlay.dump(2) + "\n", &err)) return err;   // (all or nothing: a power cut keeps the old file)
     local_ = true;
     return "";
 }

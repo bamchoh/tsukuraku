@@ -92,6 +92,7 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
+    bool damaged_retry_ = false;          // (open(): a damaged file was set aside, trying once more)
 };
 
 } // namespace hml

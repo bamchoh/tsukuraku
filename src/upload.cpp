@@ -394,16 +394,7 @@ std::string Uploads::set_local(const std::string& name, bool enabled, const std:
     if(mine.empty()) all.erase(name);
     else all[name] = mine;
     if(!m.store.empty()) {
-        json overlay = json::object();
-        {
-            std::ifstream f(fs::u8path(m.store), std::ios::binary);
-            if(f) {
-                std::stringstream ss;
-                ss << f.rdbuf();
-                overlay = json::parse(ss.str(), nullptr, false, true);
-                if(!overlay.is_object()) overlay = json::object();
-            }
-        }
+        json overlay = read_overlay(m.store);
         if(all.empty()) overlay.erase("uploads");
         else overlay["uploads"] = all;
         std::string err;

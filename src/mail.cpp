@@ -414,16 +414,7 @@ std::string Mail::set_local(bool enabled, const std::string& to, const std::stri
     if(!password.empty()) { if(password != base.account.password) mine["password"] = password; }
     else if(!old_pw.empty()) mine["password"] = old_pw;                          // (an empty field: the password stays)
     if(!m.store.empty()) {
-        json overlay = json::object();
-        {
-            std::ifstream f(std::filesystem::u8path(m.store), std::ios::binary);
-            if(f) {
-                std::stringstream ss;
-                ss << f.rdbuf();
-                overlay = json::parse(ss.str(), nullptr, false, true);
-                if(!overlay.is_object()) overlay = json::object();
-            }
-        }
+        json overlay = read_overlay(m.store);
         if(mine.empty()) overlay.erase("mail");
         else overlay["mail"] = mine;
         std::string err;

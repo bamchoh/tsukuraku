@@ -1,5 +1,6 @@
 #include "alarm.hpp"
 #include <algorithm>
+#include <set>
 #include <cstdlib>
 #include <tuple>
 #include "tag.hpp"
@@ -103,6 +104,9 @@ struct Alarms::Impl {
     uint64_t seq = 0;
     int      ack_level = 0;
     lv_timer_t* hold_timer = nullptr;
+    uint32_t    hold_since = 0;
+    // read from a PLC (it has answered by now: no need to wait for kHoldMs)
+    static bool device_read(const Alarm& a) { return a.tag->device_fed() || (a.value_tag && a.value_tag->device_fed()); }
     RunLog runs;                             // when it was running (the statistics leave the rest out)
 
     std::function<void(const AlarmEvent&)> listener;
@@ -136,8 +140,12 @@ struct Alarms::Impl {
         set_sys_tag("sys.alarm.latest_severity", TagType::String, Value::string(latest ? latest->severity : ""));
     }
 
+    // the tags of the alarm still hold their initial values: the PLC has not answered since the start
+    static bool waiting(const Alarm& a) { return a.tag->waiting_for_device() || (a.value_tag && a.value_tag->waiting_for_device()); }
+
     void update(Alarm& a)
     {
+        if(waiting(a)) { a.held = true; return; }   // (a write of the HMI side, an initial value: not the machine's)
         a.held = false;                         // (a value came: the alarm follows it from now on)
         bool now = a.evaluate();
         if(now == a.active) return;
@@ -186,6 +194,9 @@ struct Alarms::Impl {
     static constexpr uint32_t kHoldMs = 10000;
     void start(Alarm& a)
     {
+        // read from a PLC that has not answered yet: as it was at the last stop until it does (an active alarm was
+        // recorded "cleared" 10 s after a start with the PLC away; an alarm true on the initial value was "raised")
+        if(waiting(a)) { a.held = true; return; }
         const bool now = a.evaluate();
         if(now == a.active) return;
         if(a.active && !now) { a.held = true; return; }
@@ -217,8 +228,10 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     m.changed();                                // the sys.alarm.* tags exist even without alarms
     if(!section || !section->is_object()) return 0;
     if(!cfg.enabled) return 0;
-    if(!m.db.open(cfg)) return 0;
-    m.runs.open(cfg, false);
+    // (no history - a locked or unusable file - must not mean no alarms: they are watched all the same, and the
+    // log says why nothing is recorded; a damaged file was already set aside and a new one started by LogDb)
+    if(!m.db.open(cfg)) HML_ERROR("alarms: the alarm history cannot be recorded ('%s'); the alarms are watched and shown all the same", cfg.path.c_str());
+    else m.runs.open(cfg, false);
     m.ack_level = std::max(0, static_cast<int>(jnum(*section, "ack_level", 0)));
 
     const json* list = jget(*section, "items");
@@ -259,12 +272,20 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     for(auto& a : m.items) m.restore(*a);
     for(auto& a : m.items) m.start(*a);
     if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->held; })) {
+        m.hold_since = lv_tick_get();
         m.hold_timer = lv_timer_create([](lv_timer_t* t) {
             Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
-            mp->hold_timer = nullptr;
-            lv_timer_delete(t);
-            for(auto& a : mp->items) if(a->held) mp->update(*a);      // no value came: what the tag says now
-        }, Impl::kHoldMs, &m);
+            bool still = false;
+            for(auto& a : mp->items) {
+                if(!a->held) continue;
+                if(Impl::waiting(*a)) { still = true; continue; }                  // the PLC: as long as it takes
+                // a value came from the PLC (also one equal to the initial value: no change was told), or, for a tag
+                // that no driver reads, kHoldMs passed without a value: what the tag says now
+                if(Impl::device_read(*a) || lv_tick_elaps(mp->hold_since) >= Impl::kHoldMs) mp->update(*a);
+                else still = true;
+            }
+            if(!still) { mp->hold_timer = nullptr; lv_timer_delete(t); }
+        }, 250, &m);
     }
     m.changed();
     HML_INFO("alarms: %d defined, recording to '%s'", static_cast<int>(m.items.size()), cfg.path.c_str());

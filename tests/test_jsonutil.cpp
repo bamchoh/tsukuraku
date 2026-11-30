@@ -1,5 +1,8 @@
 #include <doctest.h>
 #include "jsonutil.hpp"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 using namespace hml;
 using nlohmann::json;
@@ -141,4 +144,30 @@ TEST_CASE("jscalar_to_number")
     CHECK(jscalar_to_number(json::array(), 5) == doctest::Approx(5));
     CHECK(jscalar_to_number(json::object(), 5) == doctest::Approx(5));
     CHECK(jscalar_to_number(json::object()) == doctest::Approx(0)); // default dflt is 0
+}
+
+TEST_CASE("read_overlay: a damaged project.local.json is kept before anything is written over it")
+{
+    // (a truncated file was read as {} and written back with one section: the users, PINs and driver settings were gone)
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("hml_overlay_test_" + std::to_string(std::rand()));
+    fs::create_directories(dir);
+    const std::string path = (dir / "project.local.json").u8string();
+    CHECK(hml::read_overlay(path) == hml::json::object());                       // none: empty, nothing made
+    CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator()) == 0);
+    { std::ofstream f(path, std::ios::binary); f << R"({ "users": { "list": [ { "name": "a", "pin_hash": "x$y" } ] }, "drivers": { "plc": { "host": "10.0.0.)"; }
+    CHECK(hml::read_overlay(path) == hml::json::object());
+    int kept = 0;
+    for(const auto& e : fs::directory_iterator(dir))
+        if(e.path().filename().u8string().rfind("project.local.json.damaged-", 0) == 0) {
+            kept++;
+            std::ifstream f(e.path(), std::ios::binary);
+            std::stringstream ss;
+            ss << f.rdbuf();
+            CHECK(ss.str().find("10.0.0.") != std::string::npos);                  // the whole of it, as it was
+        }
+    CHECK(kept == 1);
+    { std::ofstream f(path, std::ios::binary); f << R"({ "sound": { "volume": 3 } })"; }
+    CHECK(hml::read_overlay(path)["sound"]["volume"] == 3);                       // a good one: as it is
+    fs::remove_all(dir);
 }

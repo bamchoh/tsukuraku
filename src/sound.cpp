@@ -272,16 +272,7 @@ struct Sound::Impl {
         dirty = false;
         if(store.empty()) return "";
         // only what differs from the project is kept (a later deploy of the project still counts)
-        json overlay = json::object();
-        {
-            std::ifstream f(std::filesystem::u8path(store), std::ios::binary);
-            if(f) {
-                std::stringstream ss;
-                ss << f.rdbuf();
-                overlay = json::parse(ss.str(), nullptr, false, true);
-                if(!overlay.is_object()) overlay = json::object();
-            }
-        }
+        json overlay = read_overlay(store);
         json mine = json::object();
         if(mute != base_mute) mine["mute"] = mute;
         if(volume != base_volume) mine["volume"] = volume;

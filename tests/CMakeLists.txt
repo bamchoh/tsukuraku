@@ -121,6 +121,11 @@ add_test(NAME hml_runtime_check COMMAND hml_runtime ${CMAKE_SOURCE_DIR}/projects
   --render main,${CMAKE_BINARY_DIR}/check_main.png)
 set_tests_properties(hml_runtime_check PROPERTIES TIMEOUT 120 PASS_REGULAR_EXPRESSION "no problems")
 
+# the same in a folder with Japanese letters and a space in its name
+add_test(NAME hml_runtime_check_nonascii COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
+  -DSRC=${CMAKE_SOURCE_DIR}/projects/demo -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_nonascii.cmake)
+set_tests_properties(hml_runtime_check_nonascii PROPERTIES TIMEOUT 120)
+
 # Designer renderer (HTML/JS) unit tests: plain Node, no packages (node --test, Node 18+).
 find_program(HML_NODE node)
 if(HML_NODE)

@@ -1102,16 +1102,7 @@ public:
         const json* cfg = proj_.driver_config(key_);
         if(!cfg) return "driver '" + key_ + "' is no longer in the project";
 
-        json overlay = json::object();
-        {
-            std::ifstream f(overlay_, std::ios::binary);
-            if(f) {
-                std::stringstream ss;
-                ss << f.rdbuf();
-                try { overlay = json::parse(ss.str(), nullptr, true, true); } catch(const json::exception&) { overlay = json::object(); }
-                if(!overlay.is_object()) overlay = json::object();
-            }
-        }
+        json overlay = read_overlay(overlay_);
         // Only what differs from project.json is kept: a setting that was not changed here must
         // keep following the project (a later deploy of a new project.json takes effect).
         // the status tag: a tag of the project (a typed " gv" was kept, and the PLC lamp stayed dark with no word)
@@ -1158,12 +1149,7 @@ public:
             std::filesystem::remove(std::filesystem::u8path(overlay_), ec);
             if(ec) return "cannot remove " + overlay_;
         }
-        else {
-            std::ofstream f(overlay_, std::ios::binary | std::ios::trunc);
-            if(!f) return "cannot write " + overlay_;
-            f << overlay.dump(2) << "\n";
-            f.close();
-        }
+        else if(std::string err; !write_file_atomic(overlay_, overlay.dump(2) + "\n", &err)) return err;   // (all or nothing: a power cut keeps the old file)
 
         int running = proj_.restart_drivers();
         HML_INFO("system: driver settings saved to %s, %d driver(s) running", overlay_.c_str(), running);
