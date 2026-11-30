@@ -32,6 +32,8 @@ Put the header and navigation on 1 screen (the template) and make it the base of
 ```
 
 - Keys of the screen: `template` (the name of the base screen), `template_args` (`{ "name": text, number or true/false }`).
+  An `"@ID"` is translated when it is the whole value (`"title": "@report"`), not inside a longer text (`"T: @report"` stays as written);
+  `--check` says when an `"@ID"` given there is not in `texts`. A `level` of the template screen is not passed on: write it on each screen.
 - The widgets of the base are placed first, and the screen's own widgets go on top of them. The `style` `scrollable` `flex` of the base are inherited too; if the screen writes them, the screen's take priority.
 - What is replaced is `${name}` in the widgets of the base (`${screen}` is the name of the screen. What was not passed is empty). It is not replaced in the screen's own widgets.
   **Use `${name}` in displayed text such as `text`.** Written in a colour (`bg_color`) or a tag name, it stays as `${…}` in the base screen itself, so

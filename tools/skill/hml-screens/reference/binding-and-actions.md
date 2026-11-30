@@ -41,7 +41,7 @@ The short form `"bind": "tag"` connects to the property that fits the widget (ta
 | `format` | printf format, one conversion specifier. `%d` `%x` integer, `%f` `%g` real, `%s` string. A literal `%` is `%%` (`"%d %%"`) |
 | `scale` / `offset` | Widget value = tag value × scale + offset (writes are computed in reverse) |
 | `invert` | Inverts true / false |
-| `eq` `ne` `gt` `lt` `ge` `le` | Condition. Used with `visible` `hidden` `enabled` `disabled` `checked` `on`. The value compared against is a constant or `{ "tag": "temp_hi" }` |
+| `eq` `ne` `gt` `lt` `ge` `le` | Condition. Used with `visible` `hidden` `enabled` `disabled` `checked` `on`. The value compared against is a constant or `{ "tag": "temp_hi" }`. One condition per binding (for a range, make a bool tag in a script). `gt` `lt` `ge` `le` compare numbers: a text is read as a number (`eq` / `ne` compare texts as texts) |
 | `map` | Value → colour (`bg_color` `text_color` `border_color` `image_recolor`), value → text (`text`. `"@ID"` can be used). `default` is everything else. bool is `"true"` / `"false"`. For a string tag, the key with that text matches (`{ "main": "#26c6da" }`) |
 | `part` | Where `bg_color` is applied: `main` (default) / `indicator` / `knob` |
 

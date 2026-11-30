@@ -8,6 +8,9 @@
 #include "sound.hpp"
 #include <functional>
 #include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 #include <cmath>
 #include <filesystem>
 #include <map>
@@ -44,6 +47,7 @@ struct Checker {
     std::set<std::string> tags, screens, popups, scripts, texts, languages, books;
     std::set<std::string> driver_pages;              // "__system_driver_<key>" of the drivers of the project
     std::map<std::string, std::string> tag_types;                 // name -> "bool" / "int" / "float" / "string"
+    std::map<std::string, std::pair<double, double>> tag_range;   // name -> min, max (when the tag has them)
     std::map<std::string, std::set<std::string>> groups;      // data log group -> its tags (empty = all)
     bool has_texts = false, has_alarms = false, has_users = false;
     bool level_said = false;                                   // "level without users" is said once, where it is first seen
@@ -89,8 +93,58 @@ struct Checker {
     {
         if(!has_texts || !v.is_string()) return;
         const std::string s = v.get<std::string>();
-        if(s.size() < 2 || s[0] != '@' || s[1] == '@') return;
+        if(s.size() < 2 || s[0] != '@' || s[1] == '@' || s.find("${") != std::string::npos) return;   // ("@${id}": made by the template)
         if(!texts.count(s.substr(1))) add(where, key + ": \"" + s + "\" is not an id of \"texts\" (it is shown as it is)");
+    }
+
+    // A printf format of a binding: one conversion (the value), no %n; a width that fits a screen.
+    // Empty when it is fine. (Two conversions showed the second as it was written; %n and %c nothing;
+    // "%10000d" made a label wider than any screen.)
+    static std::string format_problem(const std::string& f)
+    {
+        int conversions = 0;
+        for(size_t i = 0; i < f.size(); i++) {
+            if(f[i] != '%') continue;
+            if(i + 1 < f.size() && f[i + 1] == '%') { i++; continue; }
+            size_t j = i + 1;
+            while(j < f.size() && std::strchr("-+ 0#'", f[j])) j++;
+            size_t w0 = j;
+            while(j < f.size() && std::isdigit(static_cast<unsigned char>(f[j]))) j++;
+            if(j > w0 && std::atoi(f.substr(w0, j - w0).c_str()) > 64) return "a width of " + f.substr(w0, j - w0) + " is wider than any screen";
+            if(j < f.size() && f[j] == '.') { j++; while(j < f.size() && std::isdigit(static_cast<unsigned char>(f[j]))) j++; }
+            while(j < f.size() && std::strchr("hlLqjzt", f[j])) j++;
+            if(j >= f.size()) return "a % with no conversion at the end (write %% for a percent sign)";
+            const char conv = f[j];
+            if(conv == 'n') return "%n is not a conversion that shows a value";
+            if(!std::strchr("diouxXeEfFgGaAsc", conv)) return std::string("%") + conv + " is not a conversion (write %% for a percent sign)";
+            if(conv == 'c') return "%c shows a character code, not the value (use %d)";
+            conversions++;
+            i = j;
+        }
+        if(conversions > 1) return "more than one conversion: only the first gets the value (the others are shown as written)";
+        return "";
+    }
+    void check_format(const std::string& where, const std::string& what, const json* f)
+    {
+        if(!f || !f->is_string()) return;
+        if(const std::string p = format_problem(f->get<std::string>()); !p.empty()) add(where, what + ": \"" + f->get<std::string>() + "\": " + p);
+    }
+    // a value written to a tag ("set", a popup's "set"): what the tag can hold
+    void check_value_for(const std::string& where, const std::string& what, const std::string& tag, const json& v)
+    {
+        auto t = tag_types.find(tag);
+        if(t == tag_types.end()) return;
+        const std::string& type = t->second;
+        auto num_text = [](const std::string& s) { char* e = nullptr; std::strtod(s.c_str(), &e); return !s.empty() && e && *e == 0; };
+        if(type == "int" || type == "float") {
+            if(v.is_boolean() || (v.is_string() && !num_text(v.get<std::string>())) || v.is_structured())
+                add(where, what + ": " + v.dump() + " is not a number (\"" + tag + "\" is " + type + ")");
+        }
+        else if(type == "bool") {
+            const bool ok = v.is_boolean() || (v.is_number() && (v.get<double>() == 0 || v.get<double>() == 1))
+                         || (v.is_string() && (v == "true" || v == "false" || v == "on" || v == "off" || v == "1" || v == "0"));
+            if(!ok) add(where, what + ": " + v.dump() + " is not true or false (\"" + tag + "\" is bool)");
+        }
     }
 
     // an image of the project: a file in its folder (the runtime shows nothing else)
@@ -134,6 +188,10 @@ struct Checker {
             if(spec.is_string()) { need_tag(where, what, spec); continue; }
             if(!spec.is_object()) { add(where, what + " is neither a tag name nor an object"); continue; }
             if(!spec.contains("tag")) add(where, what + ": no tag");
+            int nconds = 0;
+            for(auto k = spec.begin(); k != spec.end(); ++k) if(conds.count(k.key())) nconds++;
+            if(nconds > 1) add(where, what + ": one condition only (" + std::to_string(nconds) + " given: only the first is used); for a range make a bool tag in a script");
+            check_format(where, what + ".format", jget(spec, "format"));
             for(auto k = spec.begin(); k != spec.end(); ++k) {
                 if(k.key() == "tag") need_tag(where, what, k.value());
                 else if(conds.count(k.key())) { if(k.value().is_object()) need_tag(where, what + "." + k.key(), k.value().value("tag", json(""))); }
@@ -156,14 +214,32 @@ struct Checker {
             if(name == "popup") keys.insert("set");
             for(auto k = a.begin(); k != a.end(); ++k) if(!keys.count(k.key())) add(where, what + ": unknown key \"" + k.key() + "\"");
             if(name == "set" || name == "toggle" || name == "inc" || name == "dec") need_tag(where, what, a.value("tag", json("")));
+            if(name == "set" && a.contains("value")) check_value_for(where, what + ": value", jstr(a, "tag", ""), a["value"]);
+            if(name == "call") {
+                static const std::set<std::string> fns{ "alarm.ack", "alarm.ack_all", "alarm.export_summary", "alarm_log.export", "data_log.export", "data_log.sample",
+                    "lang.set", "mail.send", "mail.test", "operation_log.export", "recipe.delete", "recipe.export", "recipe.import", "recipe.save", "recipe.select",
+                    "recipe.write", "sound.play", "sound.silence", "sound.stop", "system.apply", "system.do", "system.refresh", "system_log.export", "upload.run",
+                    "user.cancel", "user.key", "user.login", "user.logout", "user.select" };
+                const std::string fn = jstr(a, "fn", "");
+                if(!fns.count(fn)) add(where, what + ": unknown fn \"" + fn + "\" (nothing happens)");
+                else if(fn == "data_log.sample" || fn == "data_log.export") {
+                    std::string g = jstr(a, "arg", "");
+                    if(fn == "data_log.export") g = g.substr(0, g.find(','));
+                    if(!groups.count(g)) add(where, what + ": " + fn + ": unknown data log group \"" + g + "\"");
+                }
+            }
             if(name == "goto" || name == "popup" || (name == "close" && a.contains("screen"))) {
                 const std::string s = jstr(a, "screen", "");
                 if(s.empty()) { if(name != "close") add(where, what + ": no screen"); }
                 else if(!screens.count(s) && !(name == "goto" && system_screen(s))) add(where, what + ": unknown screen \"" + s + "\"");
                 else if(name == "popup" && !popups.count(s)) add(where, what + ": screen \"" + s + "\" is not a popup (\"popup\": true)");
+                else if(name == "close" && screens.count(s) && !popups.count(s)) add(where, what + ": \"" + s + "\" is a screen, not a popup (close closes popups)");
             }
             if(name == "popup") if(const json* set = jget(a, "set"); set && set->is_object())
-                for(auto k = set->begin(); k != set->end(); ++k) if(!tag_ok(k.key(), where, what + ": set")) add(where, what + ": set: unknown tag \"" + k.key() + "\"");
+                for(auto k = set->begin(); k != set->end(); ++k) {
+                    if(!tag_ok(k.key(), where, what + ": set")) add(where, what + ": set: unknown tag \"" + k.key() + "\"");
+                    else check_value_for(where, what + ": set." + k.key(), k.key(), k.value());
+                }
             if(const json* an = jget(a, "anim"); an && an->is_string() && !an->get<std::string>().empty() && !anims.count(an->get<std::string>()))
                 add(where, what + ": unknown anim \"" + an->get<std::string>() + "\"");
             if(name == "script") {
@@ -315,6 +391,41 @@ struct Checker {
         }
         if(type == "chart") if(const json* ser = jget(w, "series"); ser && ser->is_array())
             for(const json& s : *ser) need_tag(where, "series", s.is_object() ? s.value("tag", json("")) : s);
+        if(type == "numeric_display") check_format(where, "format", jget(w, "format"));
+        auto range = [&](const char* lo, const char* hi, bool equal_ok) {
+            if(w.contains(lo) && w.contains(hi) && w[lo].is_number() && w[hi].is_number()
+               && (equal_ok ? w[hi].get<double>() < w[lo].get<double>() : w[hi].get<double>() <= w[lo].get<double>()))
+                add(where, std::string(hi) + " has to be above " + lo);
+        };
+        auto one_of = [&](const char* key, std::initializer_list<const char*> ok, const char* dflt) {
+            if(!w.contains(key)) return;
+            const std::string v = jstr(w, key, dflt);
+            for(const char* o : ok) if(v == o) return;
+            std::string list;
+            for(const char* o : ok) list += (list.empty() ? "" : ", ") + std::string(o);
+            add(where, std::string(key) + ": \"" + v + "\" is not one of " + list);
+        };
+        if(type == "chart" || type == "trend" || type == "meter" || type == "bar" || type == "slider" || type == "arc") range("min", "max", false);
+        if(type == "trend") {
+            if(w.contains("range_s") && jnum(w, "range_s", 3600) < 60) add(where, "range_s: the window is 60 s at least (the runtime takes 60)");
+        }
+        if(type == "bar_chart") {
+            if(w.contains("bars") && (jnum(w, "bars", 12) < 1 || jnum(w, "bars", 12) > 48)) add(where, "bars: 1 to 48");
+            if(w.contains("bucket_s") && (jnum(w, "bucket_s", 3600) < 60 || jnum(w, "bucket_s", 3600) > 86400)) add(where, "bucket_s: 60 to 86400 (a bar is a minute at least: the runtime takes the nearest)");
+        }
+        if(type == "alarm_list") {
+            one_of("mode", { "current", "history" }, "current");
+            if(const json* cl = jget(w, "columns"); cl && cl->is_array())
+                for(const json& col : *cl) {
+                    const std::string n = col.is_string() ? col.get<std::string>() : "";
+                    if(n != "time" && n != "severity" && n != "message" && n != "state") add(where, "columns: \"" + n + "\" is not time, severity, message or state");
+                }
+        }
+        if(type == "alarm_summary") {
+            one_of("sort", { "count", "time" }, "count");
+            if(w.contains("days") && jnum(w, "days", 7) < 1) add(where, "days: 1 or more");
+        }
+        if(type == "log_view") one_of("min_level", { "info", "warn", "error" }, "info");
         if(type == "trend") {
             const std::string g = jstr(w, "group", "");
             auto it = groups.find(g);
@@ -379,6 +490,7 @@ struct Checker {
                         const std::string cat = at + "[" + std::to_string(i) + "]";
                         if(!cell.contains("tag")) { add(where, cat + ": a cell is a text or { \"tag\": ... }"); continue; }
                         need_tag(where, cat, cell["tag"]);
+                        check_format(where, cat + ".format", jget(cell, "format"));
                         for(auto k = cell.begin(); k != cell.end(); ++k)
                             if(k.key() != "tag" && k.key() != "format" && k.key() != "map") add(where, cat + ": unknown key \"" + k.key() + "\"");
                     }
@@ -441,7 +553,11 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             const std::string n = t.is_string() ? t.get<std::string>() : jstr(t, "name", "");
             if(n.empty()) c.add("tags", "a tag without a name");
             else if(!c.tags.insert(n).second) c.add("tags", "tag \"" + n + "\" is defined twice");
-            else c.tag_types[n] = t.is_object() ? jstr(t, "type", "float") : "float";
+            else {
+                c.tag_types[n] = t.is_object() ? jstr(t, "type", "float") : "float";
+                if(t.is_object() && (t.contains("min") || t.contains("max")))
+                    c.tag_range[n] = { jnum(t, "min", -1e300), jnum(t, "max", 1e300) };
+            }
         }
     }
     c.languages = str_set(root.value("languages", json::array()));
@@ -630,6 +746,12 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             if(auto fd = from_device.find(jstr(it, "tag", "")); fd != from_device.end())
                 c.add(w, "\"" + fd->first + "\" is read from the device (" + fd->second.where + "): leave it out of the simulation");
             if(!modes.count(mode)) c.add(w, "unknown mode \"" + mode + "\" (sine triangle ramp square random counter cycle follow)");
+            if(it.contains("min") && it.contains("max") && jnum(it, "min", 0) > jnum(it, "max", 100)) c.add(w, "min is above max");
+            if(it.contains("period_ms") && jnum(it, "period_ms", 1000) <= 0) c.add(w, "period_ms: more than 0");
+            if(mode != "cycle") if(auto t = c.tag_types.find(jstr(it, "tag", "")); t != c.tag_types.end() && t->second == "string")
+                c.add(w, "mode \"" + mode + "\" writes numbers, \"" + t->first + "\" is a text tag (use \"cycle\" with \"values\")");
+            if(it.contains("noise") && it.contains("min") && it.contains("max") && jnum(it, "noise", 0) > (jnum(it, "max", 0) - jnum(it, "min", 0)))
+                c.add(w, "noise is larger than the whole range min .. max");
             if(const json* wh = jget(it, "when")) c.need_tag(w, "when", wh->is_object() ? wh->value("tag", json("")) : *wh);
             if(mode == "follow") {
                 const json* t = jget(it, "target");
@@ -705,7 +827,98 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
         for(char ch : k) id += std::isalnum(static_cast<unsigned char>(ch)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(ch))) : '_';
         c.driver_pages.insert(id);
     }
+    // a popup larger than the display: centred and cut, its buttons (its only way out) may be off the screen
+    {
+        const json* dp = jget(root, "display");
+        const double dw = dp ? jnum(*dp, "width", 800) : 800, dh = dp ? jnum(*dp, "height", 480) : 480;
+        for(const Screen& s : screens) {
+            if(!s.def.is_object() || !jbool(s.def, "popup", false)) continue;
+            c.file = s.file;
+            const double pw = s.def.contains("w") && s.def["w"].is_number() ? s.def["w"].get<double>() : 0;
+            const double ph = s.def.contains("h") && s.def["h"].is_number() ? s.def["h"].get<double>() : 0;
+            if(pw > dw || ph > dh) c.add("", "the popup (" + std::to_string(static_cast<int>(pw)) + " x " + std::to_string(static_cast<int>(ph)) + ") is larger than the display ("
+                                           + std::to_string(static_cast<int>(dw)) + " x " + std::to_string(static_cast<int>(dh)) + "): its edges, and maybe its close button, are cut off");
+        }
+    }
     c.file = pj;
+    // ---- scripts: how often, which screen, which file
+    if(const json* sc = jget(root, "scripts"); sc && sc->is_array())
+        for(size_t i = 0; i < sc->size(); i++) {
+            const json& s = (*sc)[i];
+            if(!s.is_object()) continue;
+            const std::string where = "scripts[" + std::to_string(i) + "] (" + jstr(s, "name", "?") + ")";
+            const std::string trig = jstr(s, "trigger", "manual");
+            if(trig == "interval" && jnum(s, "interval_ms", 1000) < 10) c.add(where, "interval_ms: 10 or more (the runtime takes 10: a hundred runs a second)");
+            if((trig == "screen_show" || trig == "screen_hide") && !c.screens.count(jstr(s, "screen", "")))
+                c.add(where, trig + ": unknown screen \"" + jstr(s, "screen", "") + "\" (it never runs)");
+            if(const std::string f = jstr(s, "file", ""); !f.empty()) {
+                std::string n = f;
+                for(char& ch : n) if(ch == '\\') ch = '/';
+                if(n[0] == '/' || (n.size() > 1 && n[1] == ':') || n == ".." || n.rfind("../", 0) == 0 || n.find("/../") != std::string::npos)
+                    c.add(where, "file: \"" + f + "\" is outside the project folder (not run)");
+            }
+        }
+    // ---- alarms: a condition that can be met
+    if(const json* al = jget(root, "alarms")) if(const json* items = jget(*al, "items"); items && items->is_array())
+        for(size_t i = 0; i < items->size(); i++) {
+            const json& a = (*items)[i];
+            if(!a.is_object()) continue;
+            const std::string where = "alarms.items[" + std::to_string(i) + "] (" + jstr(a, "name", "?") + ")";
+            const std::string cond = jstr(a, "condition", "true");
+            static const std::set<std::string> conds{ "true", "false", "eq", "ne", "gt", "lt", "ge", "le" };
+            if(!conds.count(cond)) { c.add(where, "condition: \"" + cond + "\" is not true, false, eq, ne, gt, lt, ge or le"); continue; }
+            const bool compare = cond != "true" && cond != "false";
+            if(compare && !a.contains("value") && !a.contains("value_tag")) c.add(where, "condition \"" + cond + "\" needs \"value\" or \"value_tag\" (it compares with 0)");
+            if(compare && cond != "eq" && cond != "ne") {
+                auto t = c.tag_types.find(jstr(a, "tag", ""));
+                if(t != c.tag_types.end() && t->second == "string") c.add(where, "condition \"" + cond + "\" on a text tag compares it as a number");
+            }
+        }
+    // ---- recipes: the values a recipe holds
+    if(const json* rc = jget(root, "recipes")) if(const json* bs = jget(*rc, "books"); bs && bs->is_array())
+        for(size_t bi = 0; bi < bs->size(); bi++) {
+            const json& b = (*bs)[bi];
+            const std::string where = "recipes.books[" + std::to_string(bi) + "] (" + jstr(b, "name", "?") + ")";
+            std::set<std::string> items, names;
+            if(const json* it = jget(b, "items"); it && it->is_array())
+                for(const json& x : *it) items.insert(x.is_string() ? x.get<std::string>() : jstr(x, "tag", ""));
+            if(const json* rs = jget(b, "recipes"); rs && rs->is_array())
+                for(const json& r : *rs) {
+                    const std::string rn = jstr(r, "name", "");
+                    if(!names.insert(rn).second) c.add(where, "recipe \"" + rn + "\" is there twice");
+                    const json* vals = jget(r, "values");
+                    if(!vals || !vals->is_object()) continue;
+                    for(auto v = vals->begin(); v != vals->end(); ++v) {
+                        const std::string at = "recipe \"" + rn + "\": " + v.key();
+                        if(!items.count(v.key())) { c.add(where, at + " is not an item of the book (never written)"); continue; }
+                        c.check_value_for(where, at, v.key(), v.value());
+                        if(auto rg = c.tag_range.find(v.key()); rg != c.tag_range.end() && v.value().is_number()) {
+                            const double x = v.value().get<double>();
+                            if(x < rg->second.first || x > rg->second.second) c.add(where, at + ": " + v.value().dump() + " is outside the tag's min .. max (the recipe is not written)");
+                        }
+                    }
+                }
+        }
+    // ---- screen saver
+    if(const json* ss = jget(root, "screen_saver")) {
+        if(!ss->is_object()) c.add("screen_saver", "an object { \"after_s\": ... }");
+        else {
+            for(auto k = ss->begin(); k != ss->end(); ++k) {
+                if(k.key().empty() || k.key()[0] == '_') continue;
+                if(k.key() != "after_s" && k.key() != "wake_on_alarm" && k.key() != "logout") c.add("screen_saver", "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+                else if(k.key() != "after_s" && !k.value().is_boolean()) c.add("screen_saver", k.key() + ": true or false");
+            }
+            if(const json* a = jget(*ss, "after_s"); a && (!a->is_number() || a->get<double>() < 0)) c.add("screen_saver", "after_s: seconds, 0 or more (0 = never)");
+        }
+    }
+    // ---- MQTT on 1883 with TLS on by default: it never connects
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array())
+        for(size_t i = 0; i < dl->size(); i++) {
+            const json& d = (*dl)[i];
+            if(!d.is_object() || jstr(d, "type", "") != "mqtt" || d.contains("tls")) continue;
+            if(jnum(d, "port", 8883) == 1883)
+                c.add("drivers[" + std::to_string(i) + "] (mqtt)", "port 1883 is MQTT without TLS, but \"tls\" is on unless written: add \"tls\": false (or use 8883)");
+        }
     const std::string start = jstr(root, "start_screen", "");
     if(!start.empty() && !c.screens.count(start)) c.add("start_screen", "unknown screen \"" + start + "\"");
     else if(c.popups.count(start)) c.add("start_screen", "\"" + start + "\" is a popup");
@@ -905,6 +1118,9 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                     if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\"");
                 }
                 if(item.once && s.contains("days")) c.add(where, "\"days\" has no meaning for a schedule with a date");
+                if(const json* cu = jget(s, "catch_up"); cu && !cu->is_boolean()) c.add(where, "catch_up: true or false");
+                if(const json* d = jget(s, "do"); d && d->is_array() && d->empty()) c.add(where, "\"do\" is empty: it does nothing");
+                if(item.once && !schedule_next_due(item, static_cast<int64_t>(std::time(nullptr)))) c.add(where, "the date is past: it never runs");
                 c.check_actions(where, "do", item.actions);
             }
         }
@@ -955,6 +1171,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             for(auto a = args->begin(); a != args->end(); ++a) {
                 if(a.key().empty() || a.key()[0] == '_') continue;
                 if(!(a.value().is_string() || a.value().is_number() || a.value().is_boolean())) c.add("template_args", "\"" + a.key() + "\" is a text, a number or true / false");
+                c.text_id("template_args", a.key(), a.value());
                 if(!wanted.count(a.key()) && a.key() != "screen") c.add("template_args", "\"" + a.key() + "\" is not used by the template");
                 wanted.erase(a.key());
             }
@@ -1021,6 +1238,10 @@ std::vector<std::string> missing_glyphs_on(lv_obj_t* root)
         else if(lv_obj_check_type(o, &lv_checkbox_class)) look(o, lv_checkbox_get_text(o), LV_PART_MAIN);
         else if(lv_obj_check_type(o, &lv_dropdown_class)) look(o, lv_dropdown_get_options(o), LV_PART_MAIN);
         else if(lv_obj_check_type(o, &lv_textarea_class)) look(o, lv_textarea_get_placeholder_text(o), LV_PART_MAIN);
+        else if(lv_obj_check_type(o, &lv_table_class)) {
+            for(uint32_t r = 0; r < lv_table_get_row_count(o); r++)
+                for(uint32_t col = 0; col < lv_table_get_column_count(o); col++) look(o, lv_table_get_cell_value(o, r, col), LV_PART_ITEMS);
+        }
         for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) todo.push_back(lv_obj_get_child(o, static_cast<int32_t>(i)));
     }
     return out;
