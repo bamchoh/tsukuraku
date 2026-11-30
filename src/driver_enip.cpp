@@ -858,6 +858,14 @@ void EnipDriver::set_online(bool on)
         queue_.clear();
     }
     if(online_ == (on ? 1 : 0)) return;
+    // never reached since the start (a wrong address, a PLC that is off): why, as a warning - the log said only
+    // "disconnected", as information, for a connection that never was
+    if(!on && online_ < 0) {
+        HML_WARN("%s %s: cannot connect (%s)", type(), stream_->describe().c_str(), stream_->last_error().empty() ? "no answer" : stream_->last_error().c_str());
+        online_ = 0;
+        if(status_tag_) status_tag_->set_number(0, this);
+        return;
+    }
     online_ = on ? 1 : 0;
     HML_INFO("enip %s %s", stream_->describe().c_str(), on ? vformat("connected (session 0x%08X, route \"%s\")", session_, route_text_.c_str()).c_str() : "disconnected");
     if(status_tag_) status_tag_->set_number(on ? 1 : 0, this);

@@ -441,7 +441,7 @@ const char* icon_of(const std::string& id)
     if(id == "about") return LV_SYMBOL_HOME;
     if(id == "network") return LV_SYMBOL_WIFI;
     if(id == "display") return LV_SYMBOL_IMAGE;
-    if(id == "sound") return LV_SYMBOL_VOLUME_MAX;
+    if(id == "sound" || id == "soundcfg") return LV_SYMBOL_VOLUME_MAX;
     if(id == "users") return LV_SYMBOL_EYE_OPEN;
     if(id.rfind("driver_", 0) == 0) return LV_SYMBOL_SHUFFLE;
     if(id == "device") return LV_SYMBOL_EDIT;

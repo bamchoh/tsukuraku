@@ -545,6 +545,14 @@ void ModbusDriver::set_online(bool on)
     // online_ starts as "unknown" so that the status tag is written on the first attempt
     // even when the server was never reachable.
     if(online_ == (on ? 1 : 0)) return;
+    // never reached since the start (a wrong address, a PLC that is off): why, as a warning - the log said only
+    // "disconnected", as information, for a connection that never was
+    if(framing_ == Framing::Tcp && !on && online_ < 0) {
+        HML_WARN("%s %s: cannot connect (%s)", type(), stream_->describe().c_str(), stream_->last_error().empty() ? "no answer" : stream_->last_error().c_str());
+        online_ = 0;
+        if(status_tag_) status_tag_->set_number(0, this);
+        return;
+    }
     online_ = on ? 1 : 0;
     if(framing_ == Framing::Tcp) HML_INFO("modbus %s %s", stream_->describe().c_str(), on ? "connected" : "disconnected");
     else HML_INFO("%s %s: %s", type(), stream_->describe().c_str(), on ? "online" : "offline");
