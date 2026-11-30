@@ -1,4 +1,5 @@
 #include "locale_fmt.hpp"
+#include "shown.hpp"
 #include "xy_chart_view.hpp"
 #include <algorithm>
 #include <cmath>
@@ -59,7 +60,7 @@ struct Ctx {
     void draw(bool force = false)
     {
         if(!force && lv_tick_elaps(drawn_at) < refresh_ms) return;
-        if(lv_obj_get_screen(obj) != lv_screen_active()) return;
+        if(!hml_widget_shown(obj)) return;
         drawn_at = lv_tick_get();
         bool any = false;
         for(Series& s : series) {

@@ -1,4 +1,5 @@
 #include "log_view.hpp"
+#include "shown.hpp"
 #include <algorithm>
 #include <map>
 #include <memory>
@@ -136,7 +137,7 @@ struct Ctx {
 
     void tick()
     {
-        if(lv_obj_get_screen(obj) != lv_screen_active()) { dirty = true; return; }      // read (again) when the screen is shown
+        if(!hml_widget_shown(obj)) { dirty = true; return; }      // read (again) when the screen is shown
         if(!sized) {
             // a narrow widget (a 480 px display): the message needs the room more than the source does
             sized = true;

@@ -1,4 +1,5 @@
 #include "locale_fmt.hpp"
+#include "shown.hpp"
 #include "table_view.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -65,7 +66,7 @@ struct Ctx {
 
     void tick(bool force = false)
     {
-        if(!force && lv_obj_get_screen(obj) != lv_screen_active()) return;       // (brought up to date when the screen is shown)
+        if(!force && !hml_widget_shown(obj)) return;       // (brought up to date when the screen is shown)
         layout();
         for(Live& l : live) {
             std::string now = l.text();

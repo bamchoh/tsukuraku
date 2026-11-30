@@ -113,6 +113,37 @@ TEST_CASE("table: without titles; a table on a screen that is not shown waits")
     ui().unload_all();
 }
 
+TEST_CASE("table: a table in a popup follows its tags while the popup is open")
+{
+    // A popup is built on the top layer, not as a screen: the table waited for "its screen" to be
+    // shown, which never happened, and stayed at the values it had when built (the battery modules
+    // of the microgrid demo read 0.0).
+    Runtime rt;
+    rt.tag("soc", TagType::Float, 0.0);
+    REQUIRE(ui().add_screen(json::parse(R"({ "name": "m", "children": [] })"), ""));
+    REQUIRE(ui().add_screen(json::parse(R"({ "name": "pp", "popup": true, "children": [
+        { "type": "table", "header": false, "rows": [ [ "M1", { "tag": "soc", "format": "%.1f %%" } ] ] } ] })"), ""));
+    REQUIRE(ui().show_screen("m", "none"));
+    REQUIRE(ui().open_popup("pp"));
+    rt.advance(300);
+    lv_obj_t* box = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+    REQUIRE(box);
+    lv_obj_t* t = lv_obj_get_child(box, 0);
+    REQUIRE(t);
+    CHECK(table_view_cell(t, 0, 1) == "0.0 %");
+    tags().find("soc")->set_number(63.2, nullptr);
+    rt.advance(600);
+    CHECK(table_view_cell(t, 0, 1) == "63.2 %");                  // followed while open
+    REQUIRE(ui().close_popup("pp"));
+    tags().find("soc")->set_number(10, nullptr);
+    rt.advance(600);
+    CHECK(table_view_cell(t, 0, 1) == "63.2 %");                  // closed: not looked at
+    REQUIRE(ui().open_popup("pp"));
+    rt.advance(300);
+    CHECK(table_view_cell(t, 0, 1) == "10.0 %");                  // up to date as soon as it opens
+    ui().unload_all();
+}
+
 // ================================================================ reliability / security
 
 TEST_CASE("table: what is no table, endless rows and columns, hostile texts and values")

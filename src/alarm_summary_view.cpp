@@ -1,4 +1,5 @@
 #include "alarm_summary_view.hpp"
+#include "shown.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <map>
@@ -161,7 +162,7 @@ struct Ctx {
 
     void tick()
     {
-        if(lv_obj_get_screen(obj) != lv_screen_active()) { dirty = true; return; }
+        if(!hml_widget_shown(obj)) { dirty = true; return; }
         std::vector<AlarmStat> st;
         bool have = false;
         {

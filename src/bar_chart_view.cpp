@@ -1,4 +1,5 @@
 #include "bar_chart_view.hpp"
+#include "shown.hpp"
 #include <algorithm>
 #include <cmath>
 #include <ctime>
@@ -213,7 +214,7 @@ lv_obj_t* build_bar_chart(lv_obj_t* parent, const json& w)
     const uint32_t period = static_cast<uint32_t>(std::clamp(jnum(w, "refresh_ms", 10000), 1000.0, 3600000.0));
     c->timer = lv_timer_create([](lv_timer_t* t) {
         auto* cx = static_cast<Ctx*>(lv_timer_get_user_data(t));
-        if(lv_obj_get_screen(cx->obj) == lv_screen_active()) cx->refresh();      // (only while it is seen)
+        if(hml_widget_shown(cx->obj)) cx->refresh();      // (only while it is seen)
     }, period, c);
     lv_obj_add_event_cb(obj, [](lv_event_t* e) {
         auto* cx = static_cast<Ctx*>(lv_event_get_user_data(e));
