@@ -5,6 +5,7 @@
 #include "tag.hpp"
 #include "texts.hpp"
 #include "util.hpp"
+#include "lvgl.h"
 
 namespace hml {
 namespace {
@@ -27,6 +28,7 @@ struct Alarm {
     int64_t     raised_ms = 0, cleared_ms = 0, acked_ms = 0;
     uint64_t    seq = 0;                    // order of the raises (several can share a millisecond)
     std::string acked_by, value;
+    bool        held = false;               // active at the last stop, not by the tag's first value: kept (see start)
 
     bool current() const { return active || !acked; }
 
@@ -99,6 +101,7 @@ struct Alarms::Impl {
     uint64_t gen = 1;
     uint64_t seq = 0;
     int      ack_level = 0;
+    lv_timer_t* hold_timer = nullptr;
 
     std::function<void(const AlarmEvent&)> listener;
 
@@ -133,6 +136,7 @@ struct Alarms::Impl {
 
     void update(Alarm& a)
     {
+        a.held = false;                         // (a value came: the alarm follows it from now on)
         bool now = a.evaluate();
         if(now == a.active) return;
         const int64_t ts = LogDb::now_ms();
@@ -173,10 +177,16 @@ struct Alarms::Impl {
     }
 
     // load(): bring the restored state up to date with the tags without recording what is unchanged
+    // An alarm that was active (and maybe acknowledged) at the last stop is not cleared by the tag's
+    // initial value: the driver, the simulation or a script has not written the tag yet. It used to
+    // clear at once and be raised again a moment later - unacknowledged, with a false cleared / raised
+    // pair in the log on every start. It is kept until a value comes, or for kHoldMs at most.
+    static constexpr uint32_t kHoldMs = 10000;
     void start(Alarm& a)
     {
         const bool now = a.evaluate();
         if(now == a.active) return;
+        if(a.active && !now) { a.held = true; return; }
         update(a);
     }
 };
@@ -188,6 +198,7 @@ void Alarms::clear()
 {
     Impl& m = *impl_;
     if(!m.items.empty()) tags().unsubscribe_group(SubGroup::Alarm);
+    if(m.hold_timer) { lv_timer_delete(m.hold_timer); m.hold_timer = nullptr; }
     m.items.clear();
     m.db.close();
     m.ack_level = 0;
@@ -243,6 +254,14 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     }
     for(auto& a : m.items) m.restore(*a);
     for(auto& a : m.items) m.start(*a);
+    if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->held; })) {
+        m.hold_timer = lv_timer_create([](lv_timer_t* t) {
+            Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
+            mp->hold_timer = nullptr;
+            lv_timer_delete(t);
+            for(auto& a : mp->items) if(a->held) mp->update(*a);      // no value came: what the tag says now
+        }, Impl::kHoldMs, &m);
+    }
     m.changed();
     HML_INFO("alarms: %d defined, recording to '%s'", static_cast<int>(m.items.size()), cfg.path.c_str());
     return static_cast<int>(m.items.size());

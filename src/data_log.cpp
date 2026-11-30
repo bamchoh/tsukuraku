@@ -214,6 +214,9 @@ std::vector<std::vector<TrendBucket>> DataLog::trend(const std::string& group, c
     if(use_sum) {
         auto rows = impl_->sum.select("MIN(ts), MAX(ts)", "grp = ?1 AND ts >= ?2 AND ts < ?3", { group, from_ms, to_ms });
         if(!rows.empty() && rows[0][0].type == LogCell::Int) covered = { rows[0][0].i, rows[0][1].i + 60000 };
+        // the minute going on is never the summary's: a run that stopped in this minute wrote it, and
+        // the samples since then were not looked at (a bar stood at the value of the last stop)
+        covered.second = std::min(covered.second, LogDb::now_ms() / 60000 * 60000);
     }
     if(covered.second > covered.first) {
         trend_part(true, group, tags, from_ms, to_ms, buckets, covered.first, covered.second, out, last_ts);
@@ -272,11 +275,14 @@ void DataLog::trend_part(bool summary, const std::string& group, const std::vect
         }
     }
     // the newest row of each bucket
-    for(const LogRow& r : db.select("b, MAX(ts), data", "", base_binds, "GROUP BY b", "(SELECT ts, (ts - ?2) * ?4 / (?3 - ?2) AS b, data" + where)) {
-        if(r.size() < 3 || r[0].type != LogCell::Int || r[1].type != LogCell::Int || r[2].type != LogCell::Text) continue;
-        const int64_t b = r[0].i, ts = r[1].i;
+    // (the summary may hold two rows for one minute: a run that stopped in it and the next that started
+    // in it. The newest written is the later one - by id; MAX(ts) took either of the two.)
+    const std::string newest = summary ? "b, MAX(id), ts, data" : "b, MAX(ts), ts, data";
+    for(const LogRow& r : db.select(newest, "", base_binds, "GROUP BY b", "(SELECT id, ts, (ts - ?2) * ?4 / (?3 - ?2) AS b, data" + where)) {
+        if(r.size() < 4 || r[0].type != LogCell::Int || r[2].type != LogCell::Int || r[3].type != LogCell::Text) continue;
+        const int64_t b = r[0].i, ts = r[2].i;
         if(b < 0 || b >= buckets) continue;
-        const json d = json::parse(r[2].s, nullptr, false);
+        const json d = json::parse(r[3].s, nullptr, false);
         if(!d.is_object()) continue;
         for(size_t i = 0; i < tags.size(); i++) {
             TrendBucket& t = out[i][static_cast<size_t>(b)];

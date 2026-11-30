@@ -47,8 +47,8 @@ The short form `"bind": "tag"` connects to the property that fits the widget (ta
 
 - To add other kinds together with the short form, write the long form:
   `"bind": { "value": "speed_sp", "enabled": { "tag": "auto_mode", "invert": true } }`.
-- `enabled` / `disabled` can be put on any widget; while disabled it is shown dimmed and cannot be pressed. Putting it on the parent `panel`
-  does not disable the children, so put it on each widget that is operated.
+- `enabled` / `disabled` can be put on any widget; while disabled it is shown dimmed and cannot be pressed. Put on a `panel`, everything inside it
+  is dimmed with it and cannot be pressed either (one condition on the panel locks a group of operations).
 - A condition uses one tag only ("A and B" cannot be written). When needed, make a bool tag that combines the conditions and compute it
   in a script. In `scripts` of `project.json`:
   `{ "name": "can_run", "trigger": "tag", "tags": ["auto_mode", "run"], "code": "tag.can_run = not tag.auto_mode and not tag.run" }`.
@@ -429,15 +429,16 @@ If these widgets are asked for and the project does not have the settings, the s
 When `project.json` has `users`, putting `"level": 2` on a widget or a screen lets only users of that level or higher operate it.
 `"level_deny"`: `disable` (default, shown dimmed) / `hide` / `login` (pressing shows the login screen). Do not add it if there is no `users`.
 
-- **`level` of a widget**: `level_deny` is how it is treated while the level is not enough. `level` applies only to that widget itself (`disable` put on a panel does not reach the widgets inside.
-  Put it on each widget that must not be operated. `hide` hides it together with its content).
+- **`level` of a widget**: `level_deny` is how it is treated while the level is not enough. `disable` put on a panel dims it and holds back
+  every widget inside it (none of them can be pressed); `hide` hides it together with its content. A `level` written on a template screen is not
+  inherited by the screens built on it: write it on each screen).
 - **`level` of a screen**: `level_deny` **does not exist for a screen** (if written, `--check` points it out). When a user whose level is not enough tries to go to that screen,
   the login screen appears, and after logging in with a sufficient level the user goes straight on to the intended screen. So the button that goes there does not need `level`.
 - On logout (including automatic logout), if the screen being shown can no longer be viewed, it **returns to the start screen**. Do not add a `goto` after `logout`.
 - When not logged in: `sys.user.name` is empty, `sys.user.level` is 0, `sys.user.level_name` is empty. To show "Not logged in",
   write a key of the empty string in `map`: `"bind": { "text": { "tag": "sys.user.name", "map": { "": "@not_logged_in" } } }`
   (a value not in `map` is shown as it is. An empty string that means "nothing yet" can be replaced by words in this form for any tag).
-- The level names (`users.levels`) are in 1 language only (`"@ID"` cannot be used).
+- The level names (`users.levels`) may be `"@ID"`: they follow the language like other texts.
 - **The picture of `--check` is rendered in the state of being logged in at the highest level** (the user name is `preview`). How it looks when not logged in or
   at a low level is checked with the procedure in "When you want to check what happens after a press" of SKILL.md, pressing the digits of the login screen with `--click`
   (read the coordinates to press from a picture taken beforehand).

@@ -26,7 +26,6 @@ ProjectCapabilities caps(const char* project_json) { return project_capabilities
 TEST_CASE("capabilities: a project that only draws screens has none")
 {
     const ProjectCapabilities c = caps(R"json({ "title": "T", "tags": [ { "name": "a", "type": "int" } ], "screens": [ "screens/a.json" ],
-        "drivers": [ { "type": "sim", "items": [ { "tag": "a", "mode": "ramp" } ] } ],
         "scripts": [ { "name": "by_button", "code": "tag.a = 1" } ],
         "alarms": [], "data_log": { "groups": [] } })json");
     CHECK(c.empty());
@@ -145,4 +144,17 @@ TEST_CASE("capabilities: from the files of a project - the scripts its buttons c
     }
     std::error_code ec;
     fs::remove_all(dir, ec);
+}
+
+TEST_CASE("capabilities: simulated values are something that runs by itself")
+{
+    // (the "simulation" section and sim drivers were left out: "runs nothing by itself" while 14 items
+    // wrote tags on a timer, one of them mapped to a Modbus register)
+    const ProjectCapabilities c = caps(R"json({ "title": "T", "tags": [ { "name": "a", "type": "int" }, { "name": "b", "type": "int" } ], "screens": [],
+        "simulation": { "items": [ { "tag": "a", "mode": "ramp" } ] },
+        "drivers": [ { "type": "sim", "items": [ { "tag": "b", "mode": "sine" } ] } ] })json");
+    REQUIRE(c.automatic.size() == 1);
+    CHECK(c.automatic[0].find("2 simulated value(s)") == 0);
+    const ProjectCapabilities off = caps(R"json({ "title": "T", "tags": [], "screens": [], "simulation": { "enabled": false, "items": [ { "tag": "a" } ] } })json");
+    CHECK(off.empty());
 }
