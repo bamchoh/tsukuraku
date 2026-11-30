@@ -410,6 +410,9 @@ int Project::build_screens()
                 if(owned.is_null()) continue;
                 def = &owned;
             }
+            // "__..." names are the runtime's own screens (system settings, login): a project screen with such a name could
+            // stand in for them (and its buttons would count as pressed on the system screens)
+            if(jstr(*def, "name", "").rfind("__", 0) == 0) { HML_WARN("screen '%s' skipped: names starting with \"__\" are the runtime's own", jstr(*def, "name", "").c_str()); continue; }
             // registered now, built when first shown or shortly after startup (see below)
             if(ui().add_screen(*def, info_.dir)) {
                 if(first.empty()) first = jstr(*def, "name", "");

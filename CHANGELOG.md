@@ -9,7 +9,13 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
-Nothing yet.
+**Security**
+
+- A project's script, button or schedule could press the device's own security buttons through `system.do` - Install a runtime
+  a designer had sent, Accept any designer, Allow the runtime - within a fraction of a second, without anybody at the device
+  (quality review). Deploy, Keys, Remote and Users now act only on a touch on their own system screen; a project screen named
+  `__...` (which could stand in for them) is skipped. The "can do more" fingerprint now includes the code of the scripts: a
+  project whose script does something else is asked about again (projects with scripts are asked about once more after the update).
 
 ## 0.4.0 - 2026-12-01
 

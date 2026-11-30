@@ -46,13 +46,13 @@ std::string endpoint(const json& d)
 }
 
 // how many scripts the buttons and events of a screen carry ({ "action": "script", "code": ... })
-int inline_scripts(const json& w)
+int inline_scripts(const json& w, std::string* code = nullptr)
 {
     int n = 0;
-    if(w.is_array()) { for(const json& c : w) n += inline_scripts(c); return n; }
+    if(w.is_array()) { for(const json& c : w) n += inline_scripts(c, code); return n; }
     if(!w.is_object()) return 0;
-    if(jstr(w, "action", "") == "script" && w.contains("code")) n++;
-    for(auto it = w.begin(); it != w.end(); ++it) if(it.value().is_structured()) n += inline_scripts(it.value());
+    if(jstr(w, "action", "") == "script" && w.contains("code")) { n++; if(code) *code += w["code"].dump() + "\n"; }
+    for(auto it = w.begin(); it != w.end(); ++it) if(it.value().is_structured()) n += inline_scripts(it.value(), code);
     return n;
 }
 
@@ -147,6 +147,17 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
         c.listens.push_back("VNC on port " + std::to_string(static_cast<int>(jnum(*rm, "port", 5900))) + (jbool(*rm, "view_only", false) ? " (view only)" : ": the screen can be operated") +
                             ", from other machines once a password is set on the device");
 
+    // ---- the code itself (all scripts, also those run by a button, and the files they come from)
+    if(const json* sc = jget(root, "scripts"); sc && sc->is_array()) {
+        c.code += sc->dump() + "\n";
+        if(!dir.empty())
+            for(const json& s : *sc) {
+                const std::string f = jstr(s, "file", "");
+                std::string text;
+                if(!f.empty() && project_rel_path(f) && read_text(fs::u8path(dir) / fs::u8path(f), text)) c.code += f + "\n" + text + "\n";
+            }
+    }
+
     // ---- what runs by itself
     if(const json* sc = jget(root, "scripts"); sc && sc->is_array()) {
         std::vector<std::string> names;
@@ -205,12 +216,12 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
         int n = 0;
         if(const json* screens = jget(root, "screens"); screens && screens->is_array())
             for(const json& s : *screens) {
-                if(s.is_object()) { n += inline_scripts(s); continue; }
+                if(s.is_object()) { n += inline_scripts(s, &c.code); continue; }
                 if(!s.is_string() || !project_rel_path(s.get<std::string>())) continue;     // (nothing outside the project is read)
                 std::string text;
                 if(!read_text(fs::u8path(dir) / fs::u8path(s.get<std::string>()), text)) continue;
                 const json def = json::parse(text, nullptr, false, true);
-                if(!def.is_discarded()) n += inline_scripts(def);
+                if(!def.is_discarded()) n += inline_scripts(def, &c.code);
             }
         if(n) c.automatic.push_back(std::to_string(n) + " script(s) on the screens run when a button is pressed and can write any tag");
     }
@@ -236,7 +247,9 @@ json ProjectCapabilities::to_json() const
 
 std::string ProjectCapabilities::fingerprint() const
 {
-    const std::string s = json{ { "devices", devices }, { "sends", sends }, { "listens", listens }, { "automatic", automatic } }.dump();
+    json j{ { "devices", devices }, { "sends", sends }, { "listens", listens }, { "automatic", automatic } };
+    if(!code.empty()) j["code"] = code;                          // (no code: the fingerprint of earlier versions stays)
+    const std::string s = j.dump();
     unsigned char h[32];
     mbedtls_sha256(reinterpret_cast<const unsigned char*>(s.data()), s.size(), h, 0);
     static const char* hex = "0123456789abcdef";

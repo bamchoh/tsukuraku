@@ -2066,6 +2066,9 @@ The Users page of the system settings adds, changes (level, PIN) and deletes use
 - For the operations of the system settings (`system.do` / `system.apply`: writing to a tag, the device monitor, installing a project and so on),
   not only the screen but the operation itself checks `system_level`. Called from a button of a project screen or from a script,
   they do nothing when the level is too low (a warning stays in the system log).
+  The pages that decide who may change the device - **Deploy, Keys, Remote and Users** - act only on a touch on their own screen:
+  a project's button, a script or a schedule cannot press them (it could otherwise accept a designer or install a runtime by itself).
+  Project screens named `__...` are skipped: those names are the runtime's own.
 - Once the users are edited on the device, that device uses its own list of users (`users` in `project.local.json`), and
   **the `list` of project.json is no longer used**. The list of the device stays after a deploy. The Deploy dialog of the designer
   says so, and a deploy with "local settings" checked goes back to the list of project.json.

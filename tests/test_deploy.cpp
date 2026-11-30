@@ -7,6 +7,7 @@
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
 #include "project_archive.hpp"
+#include "script.hpp"
 #include "system_settings.hpp"
 #include "util.hpp"
 
@@ -1184,6 +1185,83 @@ TEST_CASE("deploy: Direct can remove the device's own settings of the project - 
     p.unload();
     ds.stop();
     ds.open("");
+}
+
+namespace {
+lv_obj_t* first_switch(lv_obj_t* o)
+{
+    if(lv_obj_check_type(o, &lv_switch_class)) return o;
+    for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) if(lv_obj_t* f = first_switch(lv_obj_get_child(o, static_cast<int32_t>(i)))) return f;
+    return nullptr;
+}
+} // namespace
+
+TEST_CASE("deploy: the device's own security buttons are pressed only by a person on its screen, never by the project")
+{
+    // (a project's script pressed Install for a runtime its designer had sent, Accept for any designer, Allow ... by itself)
+    Temp tmp;
+    const fs::path proj = tmp.dir / "device" / "projects" / "pump", keys = tmp.dir / "device" / "keys";
+    make_project(proj, "Old");
+    Runtime rt;
+    DeployService& ds = deploy_service();
+    int port = 0;
+    {
+        Device probe;
+        probe.on();
+        port = probe.svc.port();
+        probe.svc.set_enabled(false);
+    }
+    write(keys / "deploy.json", "{ \"enabled\": false, \"port\": " + std::to_string(port) + " }");
+    ds.open(keys.u8string());
+    Project p;
+    REQUIRE(p.load((proj / "project.json").generic_u8string()));
+    REQUIRE(p.build_screens() >= 1);
+    REQUIRE_FALSE(ds.listening());
+
+    // a project's button (actions run by the project) and a script: refused, nothing changes
+    ui().run_actions(json::parse(R"({ "action": "call", "fn": "system.do", "arg": "deploy:receive" })"));
+    CHECK_FALSE(ds.listening());
+    scripts().exec("call('system.do', 'deploy:receive')", "t");
+    CHECK_FALSE(ds.listening());
+    ui().call_action("system.apply", "users");                    // (another guarded page: refused too)
+    // a page that does not decide who may change the device stays open to the project (README: level checked)
+    CHECK(ui().call_action("system.do", "monitor:select:1"));
+
+    // a person's touch on the switch of System > Deploy: on
+    REQUIRE(ui().show_screen("__system_deploy", "none"));
+    lv_obj_t* sw = first_switch(lv_screen_active());
+    REQUIRE(sw);
+    lv_obj_add_state(sw, LV_STATE_CHECKED);
+    lv_obj_send_event(sw, LV_EVENT_VALUE_CHANGED, nullptr);
+    CHECK(ds.listening());
+    CHECK_FALSE(ui().touched_on_system_screen());                 // (only while that touch's actions ran)
+
+    ui().unload_all();
+    p.stop_logs();
+    p.unload();
+    ds.stop();
+    ds.open("");
+}
+
+TEST_CASE("deploy: a project screen named like the runtime's own (\"__...\") is not taken")
+{
+    Temp tmp;
+    const fs::path proj = tmp.dir / "pump";
+    make_project(proj, "Old");
+    // a screen of the project that would stand in for System > Deploy
+    write(proj / "screens" / "fake.json", R"({ "name": "__system_deploy", "children": [ { "type": "label", "text": "FAKE" } ] })");
+    json pj = json::parse(read(proj / "project.json"));
+    pj["screens"].push_back("screens/fake.json");
+    write(proj / "project.json", pj.dump());
+    Runtime rt;
+    Project p;
+    REQUIRE(p.load((proj / "project.json").generic_u8string()));
+    REQUIRE(p.build_screens() == 1);                              // (only the project's own screen counts)
+    REQUIRE(ui().show_screen("__system_deploy", "none"));
+    CHECK(first_switch(lv_screen_active()) != nullptr);           // the real page, not the project's label
+    ui().unload_all();
+    p.stop_logs();
+    p.unload();
 }
 
 TEST_CASE("deploy: a fingerprint is shown in groups of four, with nothing left out")

@@ -178,7 +178,7 @@ struct ScriptEngine::Impl {
     static int l_call(lua_State* L)
     {
         std::string fn = luaL_checkstring(L, 1), arg = luaL_optstring(L, 2, "");
-        if(!ui().call_action(fn, arg)) luaL_error(L, "call: unknown action '%s'", fn.c_str());
+        if(!ui().call_action_from_script(fn, arg)) luaL_error(L, "call: unknown action '%s'", fn.c_str());
         return 0;
     }
     static int l_run(lua_State* L)

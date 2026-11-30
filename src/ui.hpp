@@ -47,6 +47,11 @@ public:
     // Named actions for { "action": "call", "fn": "<name>", "arg": "..." }. Registering a name again replaces it.
     void register_action(const std::string& name, std::function<void(const std::string& arg)> fn);
     bool call_action(const std::string& name, const std::string& arg);   // false if the name is unknown
+    // True only while the actions of a widget of the runtime's own system settings screens run - a person pressed
+    // it there. Not for project screens, scripts or schedules: what a project can do must not include pressing the
+    // device's own security buttons (accept a designer, install a runtime ...).
+    bool touched_on_system_screen() const;
+    bool call_action_from_script(const std::string& name, const std::string& arg);   // call_action, never as such a touch
     // Run actions written as in a screen file ("on_click": one action or a list), without a
     // widget: a schedule. Returns how many were run (an action that names an unknown tag or
     // screen is left out, with a warning).
