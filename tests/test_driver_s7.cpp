@@ -1274,7 +1274,7 @@ TEST_CASE("s7: a PLC that refuses or ignores the connection keeps the driver off
     CHECK(millis() - t0 < 1500);
 }
 
-TEST_CASE("s7: writes made without a connection do not pile up: the newest value of each tag arrives")
+TEST_CASE("s7: writes made without a connection are not sent when it comes back")
 {
     Runtime rt;
     FakeS7Plc srv;
@@ -1291,13 +1291,15 @@ TEST_CASE("s7: writes made without a connection do not pile up: the newest value
     tags().dispatch(false);
     t0->set_number(4321, nullptr);
     tags().dispatch(false);
-    CHECK(log.count("writes are waiting") == 1);
+    // (they were kept and sent when the link came back - a button press seconds late, old setpoints in order)
+    CHECK(log.count("not connected") == 1);                              // said once
     srv.deaf = false;
-    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return get(srv.db(1), 5998, 2) == Bytes{ 0x0B, 0xB7 }; }, 20000));
-    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return get(srv.db(1), 0, 2) == Bytes{ 0x10, 0xE1 }; }, 5000));
-    CHECK(srv.writes <= 2048);                                          // all the queue has room for, not 5000
-    std::lock_guard<std::mutex> g(srv.mutex);
-    CHECK(get(srv.db(1), 5000, 2) == Bytes{ 0x09, 0xC4 });               // t2500 = 2500
+    REQUIRE(wait_for([] { return tags().find("online")->get_number() == 1; }, 20000));
+    sleep_ms(600);
+    CHECK(srv.writes == 0);
+    tags().find("t5")->set_number(55, nullptr);                         // a write now, with the connection, goes
+    tags().dispatch(false);
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return get(srv.db(1), 10, 2) == Bytes{ 0x00, 0x37 }; }, 5000));
 }
 
 TEST_CASE("s7: configuration: what is wrong is said with the tag and the address")

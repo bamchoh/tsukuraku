@@ -1583,7 +1583,7 @@ TEST_CASE("enip: a device that refuses or ignores the session keeps the driver o
     CHECK(millis() - t0 < 1500);
 }
 
-TEST_CASE("enip: writes made without a connection do not pile up: the newest value of each tag arrives")
+TEST_CASE("enip: writes made without a connection are not sent when it comes back")
 {
     Runtime rt;
     FakeEnipPlc srv;
@@ -1600,13 +1600,15 @@ TEST_CASE("enip: writes made without a connection do not pile up: the newest val
     tags().dispatch(false);
     t0->set_number(4321, nullptr);
     tags().dispatch(false);
-    CHECK(log.count("writes are waiting") == 1);
+    // (they were kept and sent when the link came back - a button press seconds late, old setpoints in order)
+    CHECK(log.count("not connected") == 1);                              // said once
     srv.deaf = false;
-    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("T", 2999) == le(2999, 2); }, 20000));
-    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("T", 0) == le(4321, 2); }, 5000));
-    CHECK(srv.writes <= 2048);                                          // all the queue has room for, not 5000
-    std::lock_guard<std::mutex> g(srv.mutex);
-    CHECK(srv.get("T", 2500) == le(2500, 2));
+    REQUIRE(wait_for([] { return tagv("online") == 1; }, 20000));
+    sleep_ms(600);
+    CHECK(srv.writes == 0);
+    tags().find("t5")->set_number(55, nullptr);                         // a write now, with the connection, goes
+    tags().dispatch(false);
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("T", 5) == le(55, 2); }, 5000));
 }
 
 TEST_CASE("enip: configuration: what is wrong is said with the tag and the address")

@@ -571,7 +571,7 @@ TEST_CASE("modbus: with nobody listening the driver stays offline and stops prom
     CHECK(tagv("h") == 0);
 }
 
-TEST_CASE("modbus: writes made while offline: the newest value of each tag arrives, however many there were")
+TEST_CASE("modbus: writes made while offline are not sent when the PLC comes; the values come back from it")
 {
     Runtime rt;
     uint16_t free_port;
@@ -591,10 +591,13 @@ TEST_CASE("modbus: writes made while offline: the newest value of each tag arriv
     for(int i = 1; i <= 300; i++) { tags().find("h")->set_number(i, nullptr); tags().dispatch(false); }
 
     FakeModbusServer srv(free_port);                           // the PLC comes up
-    REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 300 && srv.holding[1] == 7; }, 8000));
-    CHECK(srv.count(0x06) <= 64);                              // (what was waiting, not all 301)
-    CHECK(tagv("h") == 300);
-    CHECK(tagv("g") == 7);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }, 8000));
+    // (they were kept and sent then: a press of a button a long while later, setpoints from minutes ago)
+    REQUIRE(wait_for([] { return tagv("h") == 0 && tagv("g") == 0; }, 3000));      // what the PLC holds
+    CHECK(srv.count(0x06) == 0);
+    tags().find("g")->set_number(8, nullptr);                  // with the connection: written
+    tags().dispatch(false);
+    REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[1] == 8; }, 3000));
 }
 
 TEST_CASE("modbus: configuration defaults and validation")
@@ -623,4 +626,41 @@ TEST_CASE("modbus: configuration defaults and validation")
         sleep_ms(100);
         CHECK(srv.count(0x03) == 0);
     }
+}
+
+namespace {
+std::mutex g_mlog_mutex;
+std::vector<std::string> g_mlog;
+struct MLog {
+    MLog() { { std::lock_guard<std::mutex> l(g_mlog_mutex); g_mlog.clear(); }
+             set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(g_mlog_mutex); g_mlog.push_back(m); }); }
+    ~MLog() { set_log_sink(nullptr); }
+    int count(const std::string& part) const { std::lock_guard<std::mutex> l(g_mlog_mutex); int n = 0; for(const auto& m : g_mlog) if(m.find(part) != std::string::npos) n++; return n; }
+};
+} // namespace
+
+TEST_CASE("modbus: a value that does not fit the register is not written; a silent device is not online")
+{
+    // (a u16 written 70000 went out as 4464, an s16 40000 came back -25536)
+    Runtime rt;
+    FakeModbusServer srv;
+    rt.tag("online", TagType::Bool, 0);
+    rt.tag("u", TagType::Int);
+    rt.tag("s", TagType::Int);
+    MLog log;
+    json cfg = json{ { "type", "modbus_tcp" }, { "host", "127.0.0.1" }, { "port", srv.port() }, { "poll_ms", 20 }, { "timeout_ms", 300 },
+                     { "status_tag", "online" }, { "map", json::parse(R"([{ "tag": "u", "area": "holding", "addr": 0 },
+                                                                         { "tag": "s", "area": "holding", "addr": 1, "dtype": "s16" }])") } };
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }, 3000));
+    tags().find("u")->set_number(70000, nullptr);
+    tags().find("s")->set_number(40000, nullptr);
+    tags().dispatch(false);
+    sleep_ms(300);
+    CHECK(log.count("does not fit u16") == 1);
+    CHECK(log.count("does not fit s16") == 1);
+    CHECK(srv.count(0x06) == 0);
+    tags().find("u")->set_number(65535, nullptr);                // the edge fits
+    tags().dispatch(false);
+    REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 65535; }, 3000));
 }

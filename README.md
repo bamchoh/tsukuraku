@@ -1085,6 +1085,9 @@ How to use it:
 | `status_tag` | A bool tag that receives the connection state (optional) |
 
 - Reads run periodically on a worker thread. Writes from the UI are queued, and the same thread sends them.
+- **A write made while there is no connection is not sent** (Modbus, SLMP, FINS, S7, EtherNet/IP, as the OPC UA client and the transfers):
+  it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once; the value
+  comes back from the device at the next read. A value that does not fit the address's type (a u16 written 70000) is not written either.
 - The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence).
 - After a disconnect, the driver reconnects with exponential backoff (0.5s → 5s).
 
@@ -1304,7 +1307,7 @@ controls nothing before you rely on it, and start with rows that are `"access": 
   answers (240 to 480; an item carries at most that length minus 18 bytes of data, so a longer run is split). **1000 tags** (800 words, 100 floats and 100 bits in two DBs
   and the flags) are **5 requests**; one cycle took about 1 ms (0.7 to 1.3 ms over six runs) against the mock PLC of the tests on a PC (the PLC and the network decide in practice).
 - Writes use "write var", one value per request: a bit as one bit (the CPU changes only that bit, so the other bits of the byte are not lost), numbers as their bytes.
-  While there is no connection the writes wait in a queue with room for 2048; a tag has one place in it (its newest value).
+  While there is no connection nothing is written (see above).
 - What the PLC refuses is told in words, in the log (once per address) and on the Addresses page: `address out of range (code 5)` (the DB is shorter),
   `the object does not exist (code 10)` (no such DB, or an optimized one), `access denied (code 3)`, `data type not supported (code 6)`, `data type inconsistent (code 7)`,
   and the errors of the whole request with their class and code. A refused item does not stop the other items of the same request, the connection stays, and the tag
@@ -1369,8 +1372,7 @@ controller, Rockwell or Omron.** Try it on a controller that controls nothing be
   so the controller changes that bit alone and the other bits written by the PLC program meanwhile are not lost. A controller without that service refuses it
   (`service not supported`); the driver then does not write the whole integer instead.
 - Writes: Write Tag, one value per request, in the type of the tag (a Logix controller refuses another type: `the type in the request is not the type of the tag`).
-  A number outside the range of the type is limited to it. While there is no connection the writes wait in a queue with room for 2048; a tag has one place in it
-  (its newest value).
+  A number outside the range of the type is limited to it. While there is no connection nothing is written (see above).
 - Reads are grouped: each tag of the PLC is read once however many rows name it (also the bits of one integer), elements of one array near each other (up to 8 apart)
   are one Read Tag of several elements once their type is known, and as many Read Tags as fit go into one **Multiple Service Packet**, kept within 500 bytes for the
   request and for the reply (an unconnected message carries about 504). The first round after a start takes more requests, as the types are not known yet.

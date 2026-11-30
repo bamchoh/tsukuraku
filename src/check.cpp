@@ -675,6 +675,60 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
         }
     }
 
+    // ---- the settings of the drivers: what the runtime took silently (a bug hunt found each one)
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
+        static const std::set<std::string> types{ "sim", "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip",
+                                                  "mqtt", "opcua_server", "opcua", "opcua_client" };
+        std::map<std::string, std::string> written_by;                 // tag -> the driver that writes it to its device
+        for(size_t i = 0; i < dl->size(); i++) {
+            const json& d = (*dl)[i];
+            if(!d.is_object()) continue;
+            const std::string type = jstr(d, "type", "");
+            const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
+            if(!types.count(type)) { c.add(where, type.empty() ? "no \"type\"" : "unknown type \"" + type + "\" (the driver is not started)"); continue; }
+            if(const json* port = jget(d, "port"); port && (!port->is_number_integer() || port->get<long long>() < 1 || port->get<long long>() > 65535))
+                c.add(where, "port " + port->dump() + ": a number 1 .. 65535");
+            // (an empty "host" is not a mistake: the address may be set on the device, System > Driver)
+            for(const char* k : { "poll_ms", "timeout_ms", "interval_ms" })
+                if(const json* v = jget(d, k); v && (!v->is_number() || v->get<double>() <= 0)) c.add(where, std::string(k) + ": more than 0 ms");
+            if(type.rfind("modbus", 0) == 0)
+                if(const json* u = jget(d, "unit_id"); u && (!u->is_number_integer() || u->get<long long>() < 0 || u->get<long long>() > 247)) c.add(where, "unit_id " + u->dump() + ": 0 .. 247");
+            if(const json* pw = jget(d, "password"); pw && pw->is_string() && !pw->get<std::string>().empty())
+                c.add(where, "a password in project.json goes with every copy of the project: set it on the device (System > Driver), where it stays");
+            if(const json* st = jget(d, "status_tag"); st && st->is_string())
+                if(auto t = c.tag_types.find(st->get<std::string>()); t != c.tag_types.end() && t->second != "bool")
+                    c.add(where, "status_tag \"" + t->first + "\" is " + t->second + " (it is set to 1 / 0: a bool tag)");
+            const json* map = jget(d, "map");
+            if(!map || !map->is_array()) continue;
+            static const std::set<std::string> modbus_keys{ "tag", "addr", "area", "dtype", "scale", "offset", "access", "unit_id", "swap_words", "length", "bit" };
+            for(size_t r = 0; r < map->size(); r++) {
+                const json& row = (*map)[r];
+                if(!row.is_object()) continue;
+                const std::string w = where + ": map[" + std::to_string(r) + "]";
+                const std::string access = jstr(row, "access", "");
+                if(!access.empty() && access != "ro" && access != "rw" && access != "wo")
+                    c.add(w, "access \"" + access + "\" is not ro, rw or wo (it is taken as rw: the value is written)");
+                if(type.rfind("modbus", 0) == 0) {
+                    for(auto k = row.begin(); k != row.end(); ++k)
+                        if(!k.key().empty() && k.key()[0] != '_' && !modbus_keys.count(k.key())) c.add(w, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+                    const std::string area = jstr(row, "area", "holding");
+                    if(area != "holding" && area != "input" && area != "coil" && area != "discrete")
+                        c.add(w, "area \"" + area + "\" is not holding, input, coil or discrete (it is taken as holding)");
+                    if((area == "input" || area == "discrete") && (access == "rw" || access == "wo"))
+                        c.add(w, "a" + std::string(area == "input" ? "n input register" : " discrete input") + " cannot be written (access " + access + ")");
+                    if(!row.contains("addr")) c.add(w, "no \"addr\"");
+                }
+                const std::string tag = jstr(row, "tag", "");
+                const bool writes = access.empty() || access == "rw" || access == "wo";
+                if(!tag.empty() && writes && type != "sim" && type != "opcua_server" && type != "opcua") {
+                    auto [it, fresh] = written_by.emplace(tag, where);
+                    if(!fresh && it->second != where)
+                        c.add(w, "tag \"" + tag + "\" is also written by " + it->second + ": what one device reads is written to the other");
+                }
+            }
+        }
+    }
+
     // ---- the maps of device drivers: a tag twice, an address twice, a type that cannot fit
     // (the form of each address is checked by the driver itself, when the project is loaded: run_check)
     struct FromDevice { std::string where, access; };

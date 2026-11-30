@@ -503,6 +503,12 @@ SlmpDriver::Result SlmpDriver::device_do(const DeviceRequest& rq, DeviceResult& 
 void SlmpDriver::set_online(bool on)
 {
     link_set(on);
+    if(!on) {
+        // what was waiting to be written when the connection went is not sent when it is back
+        std::lock_guard<std::mutex> lock(qlock_);
+        for(const Write& w : queue_) items_[w.item].pending_writes--;
+        queue_.clear();
+    }
     if(online_ == (on ? 1 : 0)) return;
     online_ = on ? 1 : 0;
     HML_INFO("slmp %s %s", stream_->describe().c_str(), on ? "connected" : "disconnected");
@@ -571,6 +577,16 @@ void SlmpDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
+        if(drop_while_offline(type(), tag.name())) continue;         // (not kept for when it is back: see driver.hpp)
+        {
+            // a value that does not fit the PLC word is not written (it wrapped around)
+            auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };
+            const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
+            if(const std::string why = raw_range_problem(tname(it.dtype), raw); !why.empty() && !v.is_string()) {
+                HML_WARN("%s: writing '%s': %s - not written", type(), tag.name().c_str(), why.c_str());
+                continue;
+            }
+        }
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         // Many are waiting (no connection, or many tags written at once): the newest value of a tag
