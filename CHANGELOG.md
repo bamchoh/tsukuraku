@@ -26,6 +26,13 @@ Each release lists, where there is something to say:
   colour read "Label"; a locked widget could be resized and nudged; try values left out the template's tags; duplicates of widgets
   without x / y lay on the original; selecting a chart wrote "series": []; fonts were saved as text; in / out of a panel from the
   tree made the widget jump; a paste into a flex panel kept x / y.
+- **Drivers** (bug hunt 2): a write made while the connection is away is no longer kept and sent when it comes back (Modbus, SLMP, FINS,
+  S7, EtherNet/IP; a button press arrived 13 s late, old setpoints in order) - the log says so once, the value comes back from the device.
+  A value that does not fit the register (u16 70000, s16 40000) is not written (it wrapped around). Modbus TCP is online only once the
+  device answers, and reconnects with backoff (a device that took the connection and said nothing kept the status tag true). `poll_ms` is
+  10 ms at least. A driver password is never put in a tag on the device page (any script or MQTT publish could read it). `--check`
+  reports unknown driver types, ports, poll / timeout of 0, unit_id, a password in project.json, a non-bool status_tag, unknown Modbus
+  row keys ("address"), unknown access / area values, writes to input registers, and a tag written by two drivers.
 - Data log: `max_rows` is for each group (a busy group pushed the history of a quiet one out). The data log and the alarm log note when
   the runtime starts and stops: a bar chart draws no bar for the time it was off (not 0) and does not put what came meanwhile on the next
   bar; the alarm statistics do not count the time it was off as active.

@@ -3,6 +3,8 @@
 // the project's "drivers" array, keyed by its "type".
 #pragma once
 #include <atomic>
+#include <cmath>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -11,6 +13,7 @@
 #include <vector>
 #include "device_access.hpp"
 #include "jsonutil.hpp"
+#include "util.hpp"
 
 namespace hml {
 
@@ -45,6 +48,31 @@ public:
 
 protected:
     void link_set(bool on) { if(link_.exchange(on ? 1 : 0) != 1 && on) link_epoch_++; }      // any thread
+    // A write made while there is no connection is not kept for later: it went out when the link came
+    // back - a button press 13 s late, setpoints from minutes ago, in order. (The OPC UA client and the
+    // transfers did so already.) The value comes back from the device at the next read. True: drop it;
+    // said once for each time the connection is away.
+    // A value for a PLC word that does not fit its type ("u16", "s16", "u32", "s32", "float"; anything else: no check):
+    // why, or "". A u16 written 70000 went out as 4464, an s16 40000 came back -25536 - without a word.
+    static std::string raw_range_problem(const char* type, double raw)
+    {
+        const std::string t = type;
+        if(!std::isfinite(raw)) return "not a finite number";
+        auto out = [&](double lo, double hi) { return raw < lo - 0.5 || raw > hi + 0.5 ? vformat("%g does not fit %s (%.0f .. %.0f)", raw, type, lo, hi) : std::string(); };
+        if(t == "u16") return out(0, 65535);
+        if(t == "s16") return out(-32768, 32767);
+        if(t == "u32") return out(0, 4294967295.0);
+        if(t == "s32") return out(-2147483648.0, 2147483647.0);
+        if(t == "float") return std::fabs(raw) > 3.4028234663852886e38 ? vformat("%g does not fit a float", raw) : std::string();
+        return "";
+    }
+    bool drop_while_offline(const char* who, const std::string& tag)
+    {
+        if(link_.load() == 1) return false;
+        const uint64_t e = link_epoch_.load();
+        if(offline_said_ != e) { offline_said_ = e; HML_WARN("%s: not connected: '%s' (and what else is written until it is back) is not sent", who, tag.c_str()); }
+        return true;
+    }
     void link_polled() { link_polls_++; }
     bool device_next(uint64_t& id, DeviceRequest& r);           // the driver's thread
     void device_done(uint64_t id, DeviceResult r);
@@ -57,6 +85,7 @@ private:
     std::deque<std::pair<uint64_t, DeviceResult>>  device_out_;
     uint64_t    device_id_ = 0;
     std::atomic<int>      link_{ -1 };
+    uint64_t              offline_said_ = UINT64_MAX;    // (UI thread: drop_while_offline)
     std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
 };
 

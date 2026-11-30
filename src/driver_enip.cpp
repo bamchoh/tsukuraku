@@ -851,6 +851,12 @@ EnipDriver::Result EnipDriver::device_do(const DeviceRequest& rq, DeviceResult& 
 void EnipDriver::set_online(bool on)
 {
     link_set(on);
+    if(!on) {
+        // what was waiting to be written when the connection went is not sent when it is back
+        std::lock_guard<std::mutex> lock(qlock_);
+        for(const Write& w : queue_) items_[w.item].pending_writes--;
+        queue_.clear();
+    }
     if(online_ == (on ? 1 : 0)) return;
     online_ = on ? 1 : 0;
     HML_INFO("enip %s %s", stream_->describe().c_str(), on ? vformat("connected (session 0x%08X, route \"%s\")", session_, route_text_.c_str()).c_str() : "disconnected");
@@ -935,6 +941,7 @@ void EnipDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
+        if(drop_while_offline(type(), tag.name())) continue;         // (not kept for when it is back: see driver.hpp)
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         // Many are waiting: nothing has been sent for a while (no connection), or many tags were

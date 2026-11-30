@@ -328,7 +328,7 @@ TEST_CASE("check: EtherNet/IP maps: the PLC says the type, so a text needs no dt
         CAPTURE(l);
         CHECK(l.find("(enip): map[0]") == std::string::npos);                // a STRING without dtype is fine
         CHECK(l.find("\"run\"") == std::string::npos);
-        CHECK(l.find("\"lvl\"") == std::string::npos);
+        if(l.find("also written by") == std::string::npos) CHECK(l.find("\"lvl\"") == std::string::npos);   // (lvl in both drivers: said, rightly)
     }
 }
 
@@ -589,4 +589,26 @@ TEST_CASE("check: a tag name with a dot (or not a name) is reported")
     CHECK(has(l, "tag \"line1.speed\": a tag name is letters, digits and _ (a dot is for the runtime's sys. tags"));
     CHECK(has(l, "tag \"2x\": a tag name is letters, digits and _ (it starts with a letter or _)"));
     CHECK_FALSE(has(l, "ok_1"));
+}
+
+TEST_CASE("check: driver settings the runtime took silently")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "x", "type": "int" }, { "name": "st", "type": "int" } ],
+      "drivers": [
+        { "type": "modbus-tcp", "host": "h" },
+        { "type": "modbus_tcp", "host": "h", "port": 70000, "poll_ms": 0, "unit_id": 300, "status_tag": "st", "password": "pw",
+          "map": [ { "tag": "x", "address": 3, "access": "readonly" }, { "tag": "x", "addr": 4, "area": "inputs", "access": "rw" } ] },
+        { "type": "modbus_tcp", "host": "h2", "map": [ { "tag": "x", "addr": 9 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const auto l = p.check();
+    for(const auto& x : l) MESSAGE(x);
+    for(const char* want : { "drivers[0] (modbus-tcp): unknown type \"modbus-tcp\"", "drivers[1] (modbus_tcp): port 70000", "poll_ms: more than 0 ms",
+                             "unit_id 300: 0 .. 247", "a password in project.json", "status_tag \"st\" is int", "map[0]: unknown key \"address\"",
+                             "map[0]: access \"readonly\" is not ro, rw or wo", "map[0]: no \"addr\"", "map[1]: area \"inputs\" is not holding",
+                             "drivers[2] (modbus_tcp): map[0]: tag \"x\" is also written by drivers[1]" }) {
+        CAPTURE(want);
+        CHECK(has(l, want));
+    }
 }

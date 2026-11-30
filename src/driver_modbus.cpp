@@ -142,7 +142,7 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
     if(!map || !map->is_array()) { HML_WARN("%s: \"map\" array missing", type()); return; }
 
     unit_ = static_cast<uint8_t>(jnum(cfg, "unit_id", 1));
-    poll_ms_ = static_cast<uint32_t>(jnum(cfg, "poll_ms", 200));
+    poll_ms_ = static_cast<uint32_t>(std::max(10.0, jnum(cfg, "poll_ms", 200)));      // (0 flooded the device; -5 froze the driver)
     timeout_ms_ = static_cast<uint32_t>(jnum(cfg, "timeout_ms", framing == Framing::Tcp ? 1000 : 500));
     if(timeout_ms_ < 10) timeout_ms_ = 10;
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
@@ -536,6 +536,12 @@ int ModbusDriver::device_do(const DeviceRequest& rq, DeviceResult& rs)
 void ModbusDriver::set_online(bool on)
 {
     link_set(on);
+    if(!on) {
+        // what was waiting to be written when the connection went is not sent when it is back
+        std::lock_guard<std::mutex> lock(qlock_);
+        for(const Write& w : queue_) items_[w.item].pending_writes--;
+        queue_.clear();
+    }
     // online_ starts as "unknown" so that the status tag is written on the first attempt
     // even when the server was never reachable.
     if(online_ == (on ? 1 : 0)) return;
@@ -573,7 +579,8 @@ void ModbusDriver::thread_main()
                 continue;
             }
             open_failed_logged_ = false;
-            if(framing_ == Framing::Tcp) { backoff = 500; set_online(true); }
+            // (TCP: online once the device answers - a device that takes the connection and says nothing was
+            // "connected" twice a second, and the status tag never went false)
         }
 
         uint32_t cycle_start = millis();
@@ -627,8 +634,10 @@ void ModbusDriver::thread_main()
             set_online(false);
             device_fail_all("not connected");
             if(framing_ != Framing::Tcp) wait(500);
+            else { wait(backoff); if(backoff < 5000) backoff *= 2; }      // (reconnect at 0.5 s, 1 s ... 5 s while it does not answer)
             continue;
         }
+        if(framing_ == Framing::Tcp && (answered > 0 || silent == 0)) { set_online(true); backoff = 500; }
         if(framing_ != Framing::Tcp) {
             // no connection to tell us: online = somebody answers (or there is nothing to ask)
             if(answered > 0 || silent == 0) { set_online(true); backoff = 500; }
@@ -656,6 +665,16 @@ void ModbusDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
+        if(drop_while_offline(type(), tag.name())) continue;         // (not kept for when it is back: see driver.hpp)
+        {
+            // a value that does not fit the PLC word is not written (it wrapped around)
+            auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };
+            const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
+            if(const std::string why = raw_range_problem(tname(it.dtype), raw); !why.empty() && !v.is_string()) {
+                HML_WARN("%s: writing '%s': %s - not written", type(), tag.name().c_str(), why.c_str());
+                continue;
+            }
+        }
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) {
             queue_.push_back({ i, v.as_number() });

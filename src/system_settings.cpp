@@ -1061,7 +1061,12 @@ public:
                 f.decimals = (d == static_cast<double>(static_cast<long long>(d))) ? 0 : 3;
                 f.value = vformat("%g", d);
             }
-            else if(v.is_string()) { f.type = SettingField::Type::Text; f.value = v.get<std::string>(); f.password = k == "password"; }
+            else if(v.is_string()) {
+                f.type = SettingField::Type::Text; f.password = k == "password";
+                // a password is never put in a tag (sys.driver_<x>.password): any script or MQTT publish of the
+                // project could read it. The field shows empty; empty means "as it is".
+                f.value = f.password ? "" : v.get<std::string>();
+            }
             else continue;                                     // arrays / objects (map, items) are not editable here
             out.push_back(f);
         }
@@ -1102,6 +1107,7 @@ public:
         json& d = overlay["drivers"][key_];
         if(!d.is_object()) d = json::object();
         for(const auto& [k, text] : values) {
+            if(k == "password" && text.empty()) continue;      // (the field shows empty: empty = unchanged)
             json v;
             bool same = false;
             if(k == "enabled") {
