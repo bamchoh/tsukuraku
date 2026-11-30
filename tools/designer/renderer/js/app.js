@@ -1372,9 +1372,10 @@ const App = {
         only('ssh', U.el('div', { class: 'hint' }, 'Uses ssh / scp with key authentication (no password prompt). logs/ on the target are kept.')),
         only('direct', U.el('div', { class: 'hint' }, 'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. logs/ and the settings made on the target are kept; the runtime restarts.'))),
       out, info);
-    f.clearLocal.addEventListener('input', renderCheck);
+    // (the SSH check is drawn again with the ticks; Direct shows the two fingerprints there, which stay)
+    f.clearLocal.addEventListener('input', () => { if (!direct()) renderCheck(); });
     f.method.addEventListener('input', () => { last = null; info.innerHTML = ''; out.innerHTML = ''; });
-    f.activate.addEventListener('input', renderCheck);
+    f.activate.addEventListener('input', () => { if (!direct()) renderCheck(); });
     update();
     const values = () => ({
       method: f.method.value, directPort: Number(f.directPort.value) || 4856,

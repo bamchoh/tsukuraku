@@ -15,6 +15,10 @@ Each release lists, where there is something to say:
   (send the runtime, remove the local settings ...) is under **Options**, how the target is reached (method, port, SSH user and key)
   under **Connection**. A section opens by itself when it is in use.
 
+**Fixed**
+
+- Designer, Deploy (Direct): ticking local settings took "This designer" / "The target" (the two fingerprints) out of the dialog.
+
 ## 0.3.1 - 2026-11-30
 
 Deploying without SSH (Direct) is the default and can now also remove the settings made on the device. The Deploy dialog explains
