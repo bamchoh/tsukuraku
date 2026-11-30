@@ -11,6 +11,7 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: a small picture of each screen in the screen list; the row buttons show on the row pointed at, names are no longer cut by them.
 - Designer: a screen map - the screens and the goto / popup buttons between them, screens nothing reaches, buttons to a missing screen.
 - Designer: "Try values" - give the screen's tags values and the canvas follows (visible, colours, texts, numbers, bars, lamps, enabled); not saved.
   Colour bindings (`bg_color` / `text_color` / `border_color` with a `map`) are drawn with the initial values too.

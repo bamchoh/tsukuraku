@@ -102,6 +102,7 @@ const Panels = {
     el.append(lib);
   },
 
+  thumbs: (() => { try { return localStorage.getItem('hml.thumbs') !== '0'; } catch (_) { return true; } })(),
   renderScreens() {
     const el = document.getElementById('tab-screens'); el.innerHTML = '';
     if (!M.st.project) return;
@@ -110,6 +111,7 @@ const Panels = {
       const isStart = M.st.project.start_screen === s.data.name;
       list.append(U.el('div', { class: 'item' + (i === M.st.cur ? ' sel' : ''), onclick: () => { Panels.showView('screen'); M.selectScreen(i); } },
         U.el('input', { type: 'radio', name: 'start', checked: isStart, title: 'start screen', onclick: e => { e.stopPropagation(); M.mutate(() => { M.st.project.start_screen = s.data.name; }); } }),
+        Panels.thumbs ? Canvas.thumbnail(i, 64) : null,
         U.el('span', { class: 'grow scr-name' }, U.el('span', null, s.data.name), U.el('span', { class: 'dim', title: s.file }, s.file)),
         U.el('button', { class: 'mini', title: 'duplicate', dataset: { dup: String(i) }, onclick: e => { e.stopPropagation(); Panels.showView('screen'); M.duplicateScreen(i); App.toast('A copy of the screen was made. "Replace" changes its tags.', 3500); } }, '⧉'),
         U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name); if (n) M.renameScreen(i, n); } }, '✎'),
@@ -121,6 +123,9 @@ const Panels = {
     for (const s of M.st.screens) if (!s.data.popup) tpl.append(U.el('option', { value: s.data.name, selected: s.data.name === Panels.newScreenTemplate }, s.data.name));
     tpl.onchange = () => { Panels.newScreenTemplate = tpl.value; };
     el.append(U.el('div', { class: 'row' }, U.el('button', { id: 'add-screen', onclick: () => { Panels.newScreenTemplate = tpl.value; App.newScreen(); } }, '+ Add screen'), tpl));
+    const th = U.el('label', { class: 'row', title: I18N.t('A small picture of each screen in the list') }, U.el('input', { type: 'checkbox', id: 'cb-thumbs', checked: Panels.thumbs,
+      onchange: e => { Panels.thumbs = e.target.checked; try { localStorage.setItem('hml.thumbs', Panels.thumbs ? '1' : '0'); } catch (_) {} Panels.renderScreens(); } }), I18N.t('Pictures of the screens'));
+    el.insertBefore(th, list);
     el.append(U.el('div', { class: 'row' }, U.el('button', { id: 'b-screen-map', title: I18N.t('The screens and the buttons that go from one to another'), onclick: () => App.screenMap() }, I18N.t('Screen map'))));
     el.append(U.el('div', { class: 'hint' }, I18N.t('The radio button marks the start screen. Files are screens/<name>.json; renaming keeps the file name.')));
   },

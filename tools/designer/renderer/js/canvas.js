@@ -69,6 +69,33 @@ const Canvas = {
       box.append(U.el('div', { class: 'hd-rs hd-rs-' + dir, dataset: { dir }, title: 'drag to resize' }));
     this.root.append(box);
   },
+  // A small picture of screen i, as the canvas draws it (no selection, no grid, no trial values),
+  // `width` px wide. Kept until the screen (or its template, or the theme) changes.
+  thumbCache: new Map(),
+  thumbnail(i, width) {
+    const s = M.st.screens[i];
+    if (!s) return null;
+    const { w: W, h: H } = M.display(), scr = s.data;
+    const layers = scr.template !== undefined ? M.templateChain(scr).layers : [];
+    const key = JSON.stringify([scr, layers, W, H, width, M.st.project && M.st.project.theme, M.st.dir]);
+    const had = this.thumbCache.get(i);
+    if (had && had.key === key) return had.el.cloneNode(true);
+    const keep = { root: this.root, cur: M.st.cur, sel: M.st.sel, more: M.st.more, grid: this.grid, trial: this.trial, handleFor: this.handleFor, zoom: M.st.zoom };
+    const holder = U.el('div'), root = U.el('div', { class: 'lv-root' });
+    holder.append(root);
+    try {
+      this.root = root; this.thumbing = true; M.st.cur = i; M.st.sel = null; M.st.more = []; this.grid = 0; this.trial = null; M.st.zoom = 1;
+      this.renderScreen();
+    } finally {
+      this.root = keep.root; this.thumbing = false; M.st.cur = keep.cur; M.st.sel = keep.sel; M.st.more = keep.more; this.grid = keep.grid;
+      this.trial = keep.trial; this.handleFor = keep.handleFor; M.st.zoom = keep.zoom;
+    }
+    const k = width / W;
+    Object.assign(root.style, { transform: 'scale(' + k + ')', transformOrigin: '0 0', position: 'absolute', left: '0', top: '0' });
+    const el = U.el('div', { class: 'scr-thumb', style: { width: width + 'px', height: Math.round(H * k) + 'px' } }, root);
+    this.thumbCache.set(i, { key, el });
+    return el.cloneNode(true);
+  },
   renderScreen() {
     const root = this.root, scr = M.screen();
     root.innerHTML = '';
@@ -80,7 +107,7 @@ const Canvas = {
     root.style.setProperty('--iz', String(1 / z));          // (handles keep their size on the screen at any zoom)
     root.parentElement.style.width = Math.round(W * z) + 'px';
     root.parentElement.style.height = Math.round(H * z) + 'px';
-    this.room(scr, W, H, z);
+    if (!this.thumbing) this.room(scr, W, H, z);
     root.style.setProperty('--lv-primary', th.primary);
     root.style.setProperty('--lv-secondary', th.secondary);
     root.style.setProperty('--lv-text', th.text);

@@ -862,6 +862,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Zoom**: Ctrl + mouse wheel over the canvas zooms the canvas around the pointer (elsewhere it zooms the whole window, as before);
   "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view. Ctrl + / Ctrl - / Ctrl 0 (fit) do the same
   from the keyboard while a screen is edited.
+- **Pictures of the screens**: the screen list shows a small picture of each screen (it can be turned off there).
 - **Screen map**: "Screen map" under the screen list draws the screens and the buttons going from one to another (`goto`; `popup` dashed),
   from the start screen on; a template's buttons count for every screen built on it. Screens no button reaches and buttons
   going to a screen that does not exist are named. Click a screen to open it, a line to select its button.
