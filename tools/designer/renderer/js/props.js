@@ -304,7 +304,59 @@ const Props = {
       U.el('div', { class: 'arr-row' }, btn('⋯', 'hdist', 'Space out horizontally (equal gaps)', 3), btn('⋮', 'vdist', 'Space out vertically (equal gaps)', 3),
         btn('↔', 'samew', 'Same width as the first selected'), btn('↕', 'sameh', 'Same height as the first selected')),
       flex ? U.el('div', { class: 'hint' }, 'These widgets are placed by their panel\'s layout (flex); change the order in the tree instead.') : null));
+    this.severalFields(el, sels.map(p => M.get(p)).filter(Boolean));
     el.append(U.el('div', { class: 'hint' }, 'Drag one of them to move all. Arrow keys move by 1 px (Shift: 10). Ctrl+C / Ctrl+V copy and paste, Ctrl+D duplicates, Del deletes. Ctrl+click adds or removes a widget.'));
+  },
+
+  // The properties the selected widgets share, edited for all at once (one undo step). A field
+  // whose widgets differ is empty and says so; what is typed into it goes to all of them.
+  // get: the value when all have the same; set / delete: on every widget.
+  allOf(objs) {
+    const same = k => { const a = objs.map(o => JSON.stringify(o[k])); return a.every(x => x === a[0]); };
+    return { mixed: k => !same(k), holder: new Proxy({}, {
+      get: (t, k) => (same(k) ? objs[0][k] : undefined),
+      set: (t, k, v) => { for (const o of objs) o[k] = U.clone(v); return true; },
+      deleteProperty: (t, k) => { for (const o of objs) delete o[k]; return true; },
+      has: (t, k) => objs.some(o => k in o),
+    }) };
+  },
+  markMixed(ed) {
+    const i = ed.matches && ed.matches('input,select,textarea') ? ed : ed.querySelector('input:not([type=color]),select,textarea');
+    if (!i) return ed;
+    if (i.type === 'checkbox') i.indeterminate = true;
+    else if (i.tagName === 'SELECT') i.prepend(U.el('option', { value: '', selected: true, disabled: true }, I18N.t('(several values)')));
+    else { i.value = ''; i.placeholder = I18N.t('(several values)'); }
+    ed.classList.add('mixed');
+    return ed;
+  },
+  severalFields(el, ws) {
+    const fk = 'multi', all = this.allOf(ws);
+    const rows = defs => defs.filter(f => !['list', 'map', 'cells'].includes(f.t)).map(f => {
+      const ed = this.editor(all.holder, f.k, f, fk);
+      return this.row(f.label || f.k, all.mixed(f.k) ? this.markMixed(ed) : ed, f.hint);
+    });
+    const types = [...new Set(ws.map(w => w.type || 'panel'))];
+    const sch = types.length === 1 ? SCHEMA.types[types[0]] : null;
+    if (sch && sch.props.length) el.append(this.section(I18N.f('Widget: all {0}', ws.length), true, ...rows(sch.props)));
+    el.append(this.section('Size: all', true, ...rows(SCHEMA.common.filter(f => f.k === 'w' || f.k === 'h'))));
+    el.append(this.section('Flags', false, ...rows(SCHEMA.flags)));
+    el.append(this.section('Access (users)', false, ...rows(SCHEMA.access)));
+    // the style of the chosen selector, on every widget (the style object made or removed as on one)
+    const cur = this.styleSel;
+    const styles = ws.map(w => new Proxy(w[cur] && typeof w[cur] === 'object' ? w[cur] : {}, {
+      set: (o, p, v) => { if (!w[cur] || typeof w[cur] !== 'object') w[cur] = o; o[p] = v; return true; },
+      deleteProperty: (o, p) => { delete o[p]; if (w[cur] === o && !Object.keys(o).length) delete w[cur]; return true; },
+    }));
+    const st = this.allOf(styles);
+    const sel = U.el('select', { onchange: e => { this.styleSel = e.target.value; this.render(); } });
+    for (const s of SCHEMA.styleSelectors) sel.append(U.el('option', { value: s, selected: s === cur }, s));
+    const srows = SCHEMA.commonStyle.map(k => {
+      const kind = SCHEMA.styleKeys[k];
+      const f = Array.isArray(kind) ? { t: 'select', o: [''].concat(kind) } : { t: kind || 'text' };
+      const ed = this.editor(st.holder, k, f, fk + '.' + cur);
+      return U.el('div', { class: 'row', title: I18N.named(k) ? k : '' }, U.el('label', null, I18N.label(k)), st.mixed(k) ? this.markMixed(ed) : ed);
+    });
+    el.append(this.section('Style: all', true, this.row('selector', sel), ...srows));
   },
 
   // ---- style -------------------------------------------------------------
