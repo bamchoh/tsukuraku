@@ -256,7 +256,7 @@ const Props = {
     const common = SCHEMA.common.map(f => f.k === 'align' ? Object.assign({}, f, { o: SCHEMA.aligns }) : f);
 
     if (isRoot) {
-      const name = U.el('input', { type: 'text', value: w.name || '', dataset: { fk: fk + '.name' }, onchange: e => M.renameScreen(M.st.cur, e.target.value) });
+      const name = U.el('input', { type: 'text', value: w.name || '', dataset: { fk: fk + '.name' }, onchange: e => { if (!M.renameScreen(M.st.cur, e.target.value)) { App.toast('name already used or invalid'); App.doRefresh(); } } });
       el.append(U.el('div', { class: 'props-head' }, I18N.t('Screen')));
       el.append(this.section('Screen', true, this.row('name', name), ...this.fields(w, [{ k: 'scrollable', t: 'bool' },
         { k: 'level', t: 'number', hint: 'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)' },

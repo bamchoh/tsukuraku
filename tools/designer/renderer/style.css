@@ -60,6 +60,13 @@ h4 { margin: 8px 0 4px; font-size: 12px; color: var(--dim); }
   .narrow-only { display: block; }
   #center-tabs button, #left-tabs button { padding-left: 8px; padding-right: 8px; }
 }
+/* narrower still (1024 px with the Japanese words): the zoom percentage goes (Ctrl+wheel and Fit remain),
+   the screen and grid lists get narrower - the ... menu stays on the screen */
+@media (max-width: 1080px) {
+  #toolbar > #zoom-label { display: none; }
+  #sel-screen { max-width: 92px; }
+  #toolbar > #sel-grid { max-width: 76px; }
+}
 /* the tabs of the pages scroll sideways when they do not fit */
 #center-tabs { overflow-x: auto; scrollbar-width: thin; }
 #toolbar label { display: inline-flex; align-items: center; gap: 4px; }

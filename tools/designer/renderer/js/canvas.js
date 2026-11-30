@@ -313,6 +313,10 @@ const Canvas = {
   // content box of a container (children are positioned relative to the padding edge in LVGL)
   container(el, w, th, defPad) {
     const st = this.style(w), p = this.pad(st, defPad);
+    // a box lower or narrower than its padding (a 4 px bar made of a panel): the device draws it at its
+    // size; the padding of the page would have made it taller
+    if (typeof w.h === 'number' && p.t + p.b > w.h) { const k = Math.max(0, w.h) / (p.t + p.b); p.t = Math.floor(p.t * k); p.b = Math.floor(p.b * k); }
+    if (typeof w.w === 'number' && p.l + p.r > w.w) { const k = Math.max(0, w.w) / (p.l + p.r); p.l = Math.floor(p.l * k); p.r = Math.floor(p.r * k); }
     el.style.padding = p.t + 'px ' + p.r + 'px ' + p.b + 'px ' + p.l + 'px';
     const c = U.el('div', { class: 'lv-content' });
     if (w.flex) {
@@ -670,7 +674,7 @@ const Canvas = {
     right.append(U.el('div', null, sel ? sel.name : '-'));
     const h = Math.max(24, U.num(w.row_height, 40));
     const table = U.el('div', { class: 'lv-rt-rows' }, U.el('div', { class: 'lv-rt-row head' }, U.el('span', null, 'Item'), U.el('span', null, 'Recipe'), U.el('span', null, 'Current')));
-    for (const item of (b.items || []).slice(0, 10)) {
+    for (const item of M.itemTags(b).slice(0, 10)) {
       const t = ((M.st.project && M.st.project.tags) || []).find(x => x.name === item) || {};
       const cur = t.init === undefined ? (t.type === 'string' ? '' : t.type === 'bool' ? 'false' : '0') : String(t.init);
       const val = sel && sel.values && sel.values[item] !== undefined ? String(sel.values[item]) : '-';
@@ -726,7 +730,7 @@ const Canvas = {
       if (c.map && typeof c.map === 'object') { const k = v === true ? 'true' : v === false ? 'false' : String(v); const hit = c.map[k] !== undefined ? c.map[k] : (v === true ? c.map['1'] : v === false ? c.map['0'] : undefined);
         if (hit !== undefined) return txt(hit); if (c.map.default !== undefined) return txt(c.map.default); }
       // (a format with one conversion, as far as a preview needs it: %d %.1f %s and a text around it)
-      return c.format ? String(c.format).replace(/%[-+ 0#]*\d*(?:\.(\d+))?[dioxXufFeEgGs]/, (m, d) => /[fFeEgG]$/.test(m) && d !== undefined ? Number(v).toFixed(+d) : String(v)) : String(v);
+      return c.format ? this.fmtValue(c.format, v) : String(v);          // ("%d %%": the device shows one %)
     };
     const table = U.el('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 'inherit', tableLayout: 'fixed' } });
     const cell = (tag, text, i) => { const col = cols[i], o = col && typeof col === 'object' ? col : {};
