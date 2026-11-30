@@ -127,8 +127,16 @@ const App = {
     q('b-replace').onclick = () => this.replaceDialog();
     q('t-up').onclick = () => M.moveWidget(M.st.sel, -1);
     q('t-down').onclick = () => M.moveWidget(M.st.sel, 1);
-    q('t-in').onclick = () => M.reparentWidget(M.st.sel, 'in');
-    q('t-out').onclick = () => M.reparentWidget(M.st.sel, 'out');
+    // (in or out of a panel from the tree: the widget stays where it is drawn - it jumped by the panel's place)
+    const drawnIn = (path, into) => {
+      const el = document.querySelector('#canvas [data-path="' + U.pathStr(path) + '"]');
+      const box = into.length ? document.querySelector('#canvas [data-path="' + U.pathStr(into) + '"] > .lv-content') : document.querySelector('#canvas > .lv-content');
+      if (!el || !box) return undefined;
+      const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), z = M.st.zoom || 1;
+      return { x: (a.left - b.left) / z, y: (a.top - b.top) / z };
+    };
+    q('t-in').onclick = () => { const p = M.st.sel; if (!p || !p.length) return; M.reparentWidget(p, 'in', drawnIn(p, p.slice(0, -1).concat(p[p.length - 1] - 1))); };
+    q('t-out').onclick = () => { const p = M.st.sel; if (!p || p.length < 2) return; M.reparentWidget(p, 'out', drawnIn(p, p.slice(0, -2))); };
     document.addEventListener('keydown', e => this.onKey(e));
     window.addEventListener('resize', U.debounce(() => { this.status(); this.refit(); }, 200));
 
@@ -278,6 +286,8 @@ const App = {
     const walk = w => { const b = w.bind; if (typeof b === 'string') add(b); else if (b && typeof b === 'object') Object.values(b).forEach(add);
       (w.children || []).forEach(walk); };
     if (scr) walk(scr);
+    // (and what its template shows: a header, a navigation - drawn on the canvas, they follow the values too)
+    if (scr && scr.template !== undefined) for (const layer of M.templateChain(scr).layers) walk(layer);
     return [...names].filter(Boolean).sort();
   },
   trialPanel() {
@@ -717,8 +727,13 @@ const App = {
     Panels.showView('screen');
     const scr = M.screen();
     if (!scr || scr.flex || M.containerPathFor(M.st.sel).length) { M.addWidget(type, M.st.sel); return; }
-    const z = M.st.zoom, { w: W, h: H } = M.display();
-    const c = document.getElementById('canvas').getBoundingClientRect(), v = document.getElementById('canvas-wrap').getBoundingClientRect();
+    const z = M.st.zoom;
+    let { w: W, h: H } = M.display();
+    let c = document.getElementById('canvas').getBoundingClientRect();
+    const v = document.getElementById('canvas-wrap').getBoundingClientRect();
+    // a popup: its own box is where its widgets are placed (the middle of the screen put them outside it)
+    const box = scr.popup ? document.querySelector('#canvas .lv-popup-box > .lv-content') : null;
+    if (box) { c = box.getBoundingClientRect(); W = c.width / z; H = c.height / z; }
     const l = Math.max(c.left, v.left), r = Math.min(c.right, v.right), t = Math.max(c.top, v.top), b = Math.min(c.bottom, v.bottom);
     let cx = W / 2, cy = H / 2;
     if (r > l && b > t && z > 0) { cx = ((l + r) / 2 - c.left) / z; cy = ((t + b) / 2 - c.top) / z; }

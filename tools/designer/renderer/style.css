@@ -272,6 +272,7 @@ select.add-event { flex: 1; }
 .lv-card { background: var(--lv-card); border: 1px solid var(--lv-border); border-radius: 10px; overflow: hidden; }
 .lv-label { display: inline-block; }
 .lv-button { display: inline-flex; align-items: center; justify-content: center; background: var(--lv-primary); color: #fff; border-radius: 8px; padding: 10px 12px; white-space: nowrap; }
+.lv-button > .lv-btn-content { position: absolute; inset: 0; }      /* (what a button holds: an icon, a label - placed in it) */
 .lv-button.lv-checked { filter: brightness(.8); }
 .lv-switch { display: block; width: 52px; height: 26px; background: var(--lv-grey); border-radius: 13px; position: relative; }
 .lv-switch .lv-knob { position: absolute; left: 2px; top: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }

@@ -64,7 +64,11 @@ const Canvas = {
     if (!h || !h.el.isConnected) return;
     const z = M.st.zoom, r = h.el.getBoundingClientRect(), rr = this.root.getBoundingClientRect();
     const box = U.el('div', { class: 'hd-handles', dataset: { hpath: h.el.dataset.path } });
-    Object.assign(box.style, { left: (r.left - rr.left) / z + 'px', top: (r.top - rr.top) / z + 'px', width: r.width / z + 'px', height: r.height / z + 'px' });
+    // (a widget less than 30 px on the screen: the handles go outside it - on it they covered it, and a
+    // drag to move it resized it, a double click to edit its text hit a handle)
+    const padX = r.width < 30 ? 8 / z : 0, padY = r.height < 30 ? 8 / z : 0;
+    Object.assign(box.style, { left: (r.left - rr.left) / z - padX + 'px', top: (r.top - rr.top) / z - padY + 'px',
+      width: r.width / z + 2 * padX + 'px', height: r.height / z + 2 * padY + 'px' });
     for (const dir of h.free ? ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'] : ['se', 'e', 's'])
       box.append(U.el('div', { class: 'hd-rs hd-rs-' + dir, dataset: { dir }, title: 'drag to resize' }));
     this.root.append(box);
@@ -434,7 +438,7 @@ const Canvas = {
     // Handles to resize: the corners and the sides. The left and the top ones move the widget too, so
     // only where x / y is the top left corner (no align, or top_left).
     if (U.samePath(M.st.sel, path) && !parentFlex && M.selection().length < 2)
-      this.handleFor = { el, free: w.align === undefined || w.align === 'top_left' };
+      if (!M.flag(w, 'locked')) this.handleFor = { el, free: w.align === undefined || w.align === 'top_left' };       // (locked: not resized)
     return el;
   },
 
@@ -465,10 +469,18 @@ const Canvas = {
     el.style.whiteSpace = (w.w !== undefined && w.long_mode !== 'scroll' && w.long_mode !== 'circular') ? 'pre-wrap' : 'pre';
     if (w.long_mode === 'dots' || w.long_mode === 'clip') { el.style.overflow = 'hidden'; el.style.textOverflow = w.long_mode === 'dots' ? 'ellipsis' : 'clip'; el.style.whiteSpace = 'nowrap'; }
   },
-  w_button(el, w, st, th) {
-    const lbl = U.el('span', { class: 'lv-btn-label' }, w.text !== undefined ? String(M.resolveText(w.text)) : (w.bind ? this.labelText(w) : ''));
+  w_button(el, w, st, th, path) {
+    // (its text: written, or bound as a text; a button bound only by a colour has none - it showed "Label")
+    const bindsText = typeof w.bind === 'string' || (w.bind && typeof w.bind === 'object' && w.bind.text !== undefined);
+    const lbl = U.el('span', { class: 'lv-btn-label' }, w.text !== undefined ? String(M.resolveText(w.text)) : (bindsText ? this.labelText(w) : ''));
     if (w.style_label) this.applyStyle(lbl, w.style_label, th, {});
     el.append(lbl);
+    // what a button holds (an icon and a label of a navigation button) is drawn, and can be selected
+    if (Array.isArray(w.children) && w.children.length) {
+      const c = this.container(el, w, th, 0);
+      c.classList.add('lv-btn-content');
+      w.children.forEach((ch, i) => c.append(this.build(ch, path.concat(i), th, w.flex ? w : null)));
+    }
     if (w.checked) el.classList.add('lv-checked');
   },
   w_switch(el, w) { el.append(U.el('div', { class: 'lv-knob' })); if (w.checked) el.classList.add('lv-checked'); },
@@ -988,7 +1000,12 @@ const Canvas = {
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
     const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
-    return el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null;
+    if (!el) return null;
+    const op = el.offsetParent, z = M.st.zoom || 1;
+    if (!op) return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+    // (from the drawn boxes: a widget placed by "align" is drawn with a translate, which offsetLeft does not see)
+    const r = el.getBoundingClientRect(), o = op.getBoundingClientRect();
+    return { x: Math.round((r.left - o.left) / z - op.clientLeft), y: Math.round((r.top - o.top) / z - op.clientTop), w: el.offsetWidth, h: el.offsetHeight };
   },
   onMove(e) {
     const d = this.drag; if (!d) return;

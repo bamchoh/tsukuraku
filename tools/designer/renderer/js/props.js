@@ -66,7 +66,12 @@ const Props = {
         if (v !== undefined && !o.map(String).includes(String(v))) s.append(U.el('option', { value: v, selected: true }, v));
         return s;
       }
-      case 'font': return this.editor(obj, k, { t: 'select', o: [''].concat(SCHEMA.fonts) }, fk);
+      case 'font': {
+        // (a number in the file: the select gave "14")
+        const s = this.editor(obj, k, { t: 'select', o: [''].concat(SCHEMA.fonts) }, fk);
+        s.onchange = e => this.setVal(obj, k, e.target.value === '' ? undefined : Number(e.target.value));
+        return s;
+      }
       case 'anim': return this.editor(obj, k, { t: 'select', o: [''].concat(SCHEMA.anims) }, fk);
       case 'screen': return this.editor(obj, k, { t: 'select', o: [''].concat(M.screenNames()) }, fk);
       case 'script': return this.editor(obj, k, { t: 'select', o: [''].concat(M.scriptNames()), empty: '(inline code)' }, fk);
@@ -481,18 +486,19 @@ const Props = {
     for (const ev of SCHEMA.events) {
       if (w[ev] === undefined) continue;
       const acts = Array.isArray(w[ev]) ? w[ev] : [w[ev]];
-      const commit = () => M.mutate(() => { w[ev] = acts; if (!acts.length) delete w[ev]; });
+      // (the change is made inside the step: made before it, the undo step held it already)
+      const commit = change => M.mutate(() => { change(); w[ev] = acts; if (!acts.length) delete w[ev]; });
       const cards = acts.map((a, i) => {
-        const sel = U.el('select', { title: 'what happens', onchange: e => { const kind = e.target.value; for (const k of Object.keys(a)) delete a[k]; a.action = kind; commit(); } });
+        const sel = U.el('select', { title: 'what happens', onchange: e => { const kind = e.target.value; commit(() => { for (const k of Object.keys(a)) delete a[k]; a.action = kind; }); } });
         for (const k of Object.keys(SCHEMA.actions)) sel.append(U.el('option', { value: k, selected: k === a.action }, I18N.action(k)));
-        const del = U.el('button', { class: 'mini danger', title: 'remove this action', onclick: () => { acts.splice(i, 1); commit(); } }, '×');
-        const up = U.el('button', { class: 'mini', title: 'earlier', disabled: i === 0, onclick: () => { acts.splice(i - 1, 0, acts.splice(i, 1)[0]); commit(); } }, '↑');
+        const del = U.el('button', { class: 'mini danger', title: 'remove this action', onclick: () => commit(() => acts.splice(i, 1)) }, '×');
+        const up = U.el('button', { class: 'mini', title: 'earlier', disabled: i === 0, onclick: () => commit(() => acts.splice(i - 1, 0, acts.splice(i, 1)[0])) }, '↑');
         const head = U.el('div', { class: 'row act-head' }, U.el('span', { class: 'act-no' }, String(i + 1)), sel, acts.length > 1 ? up : null, del);
         const fields = (SCHEMA.actions[a.action] || []).map(f =>
           U.el('div', { class: 'row sub' }, U.el('label', { title: f.k }, I18N.label(f.k)), this.editor(a, f.k, f, fk + '.' + ev + '.' + i)));
         return U.el('div', { class: 'act-card' }, head, ...fields);
       });
-      const add = U.el('button', { class: 'mini', onclick: () => { acts.push({ action: 'set', tag: M.tagNames()[0] || '', value: true }); commit(); this.openActionList(ev); } }, '+ action');
+      const add = U.el('button', { class: 'mini', onclick: () => { commit(() => acts.push({ action: 'set', tag: M.tagNames()[0] || '', value: true })); this.openActionList(ev); } }, '+ action');
       const delEv = U.el('button', { class: 'mini danger', title: 'remove event', onclick: () => M.mutate(() => delete w[ev]) }, '×');
       const name = evName(ev);
       blocks.push(U.el('div', { class: 'ev-block', dataset: { ev } },
@@ -524,13 +530,13 @@ const Props = {
 
   // ---- chart series ------------------------------------------------------
   seriesEditor(w, fk) {
-    const series = w.series = Array.isArray(w.series) ? w.series : [];
+    const series = Array.isArray(w.series) ? w.series : [];                 // (made by the first one added: selecting a chart wrote "series": [])
     const rows = series.map((s, i) => U.el('div', { class: 'row sub' },
       this.editor(s, 'tag', { t: 'tag' }, fk + '.series.' + i),
       this.editor(s, 'color', { t: 'color' }, fk + '.series.' + i),
       U.el('input', { type: 'number', step: 'any', value: s.scale === undefined ? '' : s.scale, placeholder: 'scale', dataset: { fk: fk + '.series.' + i + '.scale' }, onchange: e => this.setVal(s, 'scale', e.target.value === '' ? undefined : Number(e.target.value)) }),
       U.el('button', { class: 'mini danger', onclick: () => M.mutate(() => series.splice(i, 1)) }, '×')));
-    const add = U.el('button', { class: 'mini', onclick: () => M.mutate(() => series.push({ tag: M.tagNames()[0] || '', color: series.length ? '#4caf50' : '#2196f3' })) }, '+ series');
+    const add = U.el('button', { class: 'mini', onclick: () => M.mutate(() => { if (!Array.isArray(w.series)) w.series = series; series.push({ tag: M.tagNames()[0] || '', color: series.length ? '#4caf50' : '#2196f3' }); }) }, '+ series');
     return U.el('div', null, U.el('div', { class: 'row' }, U.el('label', null, 'series (tag / color / scale)')), ...rows, U.el('div', { class: 'row' }, U.el('label'), add));
   },
 };
