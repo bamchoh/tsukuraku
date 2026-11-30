@@ -142,6 +142,7 @@
 { "Switch on \"Receive projects\" first.", "请先打开“接收项目”。" },
 { "A project was received and installed. Restarting ...", "已接收并安装项目。正在重启 …" },
 { "A new runtime was received and put in place. Restarting ...", "已接收并替换运行程序。正在重启 …" },
+{ "Your changes are not applied yet: press Apply first (this used the settings as they were).", "您的更改尚未应用：请先按“应用”（此操作使用的是更改前的设置）。" },
 { "The project was not installed.", "未安装该项目。" },
 { "The project that waited for an answer was not installed (nobody answered in time).", "等待确认的项目未安装（无人及时回应）。" },
 { "The runtime was not installed.", "未安装该运行时。" },

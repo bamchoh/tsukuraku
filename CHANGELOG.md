@@ -29,6 +29,8 @@ Each release lists, where there is something to say:
   button said "over SSH"; the quickstart had no word about the Pi's desktop and a link to the skill that did not work in the package;
   plc-testing named a Logs page that does not exist; README named an action `set_language` (it is `{ "action": "language" }`) and
   said the system screens are always dark (a light theme makes them light).
+- System settings: a button of a page with Apply (Send a test mail, Send now ...) threw away what was typed and not applied,
+  without a word, and ran with the old settings. What was typed stays, and the page says it is not applied yet. (quality review)
 - Windows: a project in a folder with Japanese (any non-ASCII) letters ended the runtime at start (also Run / Preview from the designer
   and `--check`): the runtime now uses UTF-8 for its command line and file names. (quality review)
 - A damaged `project.local.json` was read as empty and written back a few seconds later with one section: the device's users and
