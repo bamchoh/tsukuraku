@@ -79,7 +79,8 @@ struct Fixture {
         const json a = json{ { "items", json::parse(items) } };
         REQUIRE(alarms().load(&a, dir.generic_string()) >= 1);
     }
-    void raise(Tag* t, bool on) { t->set_number(on ? 1 : 0, nullptr); rt.pump(); }
+    // (not "raise": on Linux ARM doctest breaks into the debugger with raise(SIGTRAP), which found this one)
+    void set_alarm(Tag* t, bool on) { t->set_number(on ? 1 : 0, nullptr); rt.pump(); }
     // the main loop for a while (it looks at the mail every 250 ms)
     void run(int64_t ms) { for(int64_t t = 0; t < ms; t += 250) { now += 250; mail().poll(); } }
     static SmtpResult fail(const char* why, bool permanent = false) { SmtpResult r; r.error = why; r.permanent = permanent; return r; }
@@ -174,7 +175,7 @@ TEST_CASE("mail: an alarm is mailed with its text, its value and values of tags;
     CHECK(tags().find("sys.mail.waiting")->get_number() == 0);
     f.run(1000);
     CHECK(f.got.empty());
-    f.raise(f.hot, true);
+    f.set_alarm(f.hot, true);
     CHECK(mail().waiting() == 1);
     CHECK(tags().find("sys.mail.waiting")->get_number() == 1);
     f.run(250);
@@ -190,15 +191,15 @@ TEST_CASE("mail: an alarm is mailed with its text, its value and values of tags;
     CHECK(mail().status().find("sent ") == 0);
     CHECK(tags().find("sys.mail.error")->get_number() == 0);
     // it clears: not mailed (only "raised" by default); it comes back within the minute: not mailed again
-    f.raise(f.hot, false);
+    f.set_alarm(f.hot, false);
     f.run(5000);
-    f.raise(f.hot, true);
+    f.set_alarm(f.hot, true);
     f.run(5000);
     CHECK(f.got.size() == 1);
     // ... a minute later it is
-    f.raise(f.hot, false);
+    f.set_alarm(f.hot, false);
     f.run(60000);
-    f.raise(f.hot, true);
+    f.set_alarm(f.hot, true);
     f.run(500);
     CHECK(f.got.size() == 2);
 }
@@ -209,9 +210,9 @@ TEST_CASE("mail: which alarms - by severity and by event; \"alarms\": false mail
     Tag* warn = f.rt.tag("warn", TagType::Bool, 0);
     f.with_alarms(R"~([ { "name": "hot", "tag": "hot", "message": "hot", "severity": "critical" }, { "name": "warn", "tag": "warn", "message": "warm", "severity": "warning" } ])~");
     f.configure(R"~({ "host": "h", "from": "a@b.c", "to": "x@y.z", "alarms": { "severities": ["critical"], "events": ["raised", "cleared", "acked"], "min_interval_s": 0, "subject": "{alarm.name} {alarm.event} {alarm.user}" } })~");
-    f.raise(warn, true);
-    f.raise(f.hot, true);
-    f.raise(f.hot, false);
+    f.set_alarm(warn, true);
+    f.set_alarm(f.hot, true);
+    f.set_alarm(f.hot, false);
     CHECK(alarms().ack("hot", "op1"));
     f.run(2000);
     REQUIRE(f.got.size() == 3);
@@ -220,7 +221,7 @@ TEST_CASE("mail: which alarms - by severity and by event; \"alarms\": false mail
     CHECK(f.got[2].subject == "hot acked op1");
     f.got.clear();
     f.configure(R"~({ "host": "h", "from": "a@b.c", "to": "x@y.z", "alarms": false })~");
-    f.raise(f.hot, true);
+    f.set_alarm(f.hot, true);
     f.run(1000);
     CHECK(f.got.empty());
     // ... but an action can still send
@@ -238,7 +239,7 @@ TEST_CASE("mail: a value that goes into the subject cannot add a header; the tex
     f.with_alarms(R"~([ { "name": "hot", "tag": "hot", "message": "hot\r\nBcc: thief@evil.example", "severity": "critical" } ])~");
     f.configure(R"~({ "host": "h", "from": "a@b.c", "to": "x@y.z", "alarms": { "subject": "{alarm.message} batch {batch}", "body": "batch {batch}" } })~");
     name->set_string("X\r\nTo: all@evil.example\r\n\r\nfake body", nullptr);
-    f.raise(f.hot, true);
+    f.set_alarm(f.hot, true);
     f.run(500);
     REQUIRE(f.got.size() == 1);
     CHECK(f.got[0].subject.find('\r') == std::string::npos);
@@ -440,9 +441,9 @@ TEST_CASE("mail: without \"mail\", with settings that are wrong, and while a pro
     std::string why;
     CHECK_FALSE(mail().queue("a", "b", &why));
     CHECK(why.find("no \"mail\"") != std::string::npos);
-    f.raise(f.hot, true);
+    f.set_alarm(f.hot, true);
     f.run(1000);
-    f.raise(f.hot, false);
+    f.set_alarm(f.hot, false);
     CHECK(f.got.empty());
     // settings that are wrong: said once, the device runs
     f.configure(R"~({ "host": "smtp.plant.example", "from": "hmi@plant.example" })~");
@@ -450,14 +451,14 @@ TEST_CASE("mail: without \"mail\", with settings that are wrong, and while a pro
     CHECK(mail().status().find("not set up: no recipient") == 0);
     CHECK_FALSE(mail().queue("a", "b", &why));
     CHECK(why.find("not set up") != std::string::npos);
-    f.raise(f.hot, true);
+    f.set_alarm(f.hot, true);
     f.run(1000);
-    f.raise(f.hot, false);
+    f.set_alarm(f.hot, false);
     CHECK(f.got.empty());
     // --check: alarms of the check mail nobody, the folder stays as it is
     f.configure(kCfg);
     mail().set_read_only(true);
-    f.raise(f.hot, true);
+    f.set_alarm(f.hot, true);
     CHECK_FALSE(mail().queue("a", "b", &why));
     f.run(1000);
     CHECK(f.got.empty());

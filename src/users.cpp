@@ -201,10 +201,13 @@ Users::LoginResult Users::login(const std::string& name, const std::string& pin,
     if(hash_pin(it->salt, pin) != it->hash) {
         lock.failures++;
         if(lock.failures >= max_failures_) {
+            // each lock in a row is twice as long (up to an hour): a fixed one left 5 tries a minute without end
             lock.locked = true;
-            lock.until_ms = now() + static_cast<uint32_t>(lock_s_) * 1000u;
-            if(wait_s) *wait_s = lock_s_;
-            HML_WARN("users: '%s' is locked for %d s after %d wrong PINs", it->name.c_str(), lock_s_, lock.failures);
+            const int secs = std::min(3600, lock_s_ << std::min(lock.locks, 10));
+            lock.locks++;
+            lock.until_ms = now() + static_cast<uint32_t>(secs) * 1000u;
+            if(wait_s) *wait_s = secs;
+            HML_WARN("users: '%s' is locked for %d s after %d wrong PINs", it->name.c_str(), secs, lock.failures);
             operation_log().record("user", it->name, "", "locked");
             return LoginResult::Locked;
         }
@@ -213,6 +216,7 @@ Users::LoginResult Users::login(const std::string& name, const std::string& pin,
         return LoginResult::WrongPin;
     }
     lock.failures = 0;
+    lock.locks = 0;
     if(level_ > 0 && !same_name(name_, it->name)) logout("logout");
     set_current(it->name, it->level);
     HML_INFO("users: '%s' logged in (level %d %s)", name_.c_str(), level_, level_name(level_).c_str());
@@ -296,6 +300,13 @@ std::string Users::set_user(const std::string& name, int level, const std::strin
     if(level < 1 || level > max_level()) return "level: 1 to " + std::to_string(max_level());
     if(!pin.empty() && !valid_pin(pin)) return "PIN: 4 to 8 digits";
     auto it = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& u) { return same_name(u.name, name); });
+    // Nobody gives more than they have: a user who may open the system settings (system_level) below the
+    // highest level raised themselves to Admin, and changed the Admin's PIN. (0 = nobody logged in: the
+    // device's own setup, before any user exists or from a test.)
+    if(level_ > 0) {
+        if(level > level_) return "you cannot give a level above your own (" + std::to_string(level_) + ")";
+        if(it != list_.end() && it->level > level_) return "'" + it->name + "' has a higher level than you: only a user of that level or above can change them";
+    }
     std::vector<UserInfo> before = list_;
     if(it == list_.end()) {
         if(pin.empty()) return "a new user needs a PIN (4 to 8 digits)";
@@ -332,6 +343,7 @@ std::string Users::remove_user(const std::string& name)
 {
     auto it = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& u) { return same_name(u.name, name); });
     if(it == list_.end()) return "no such user";
+    if(level_ > 0 && it->level > level_) return "'" + it->name + "' has a higher level than you: only a user of that level or above can remove them";
     const bool others = std::any_of(list_.begin(), list_.end(), [&](const UserInfo& u) { return &u != &*it && u.level >= system_level_; });
     if(system_level_ > 0 && it->level >= system_level_ && !others) return "'" + it->name + "' is the last user who can open the system settings";
     std::vector<UserInfo> before = list_;

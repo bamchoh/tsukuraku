@@ -24,6 +24,8 @@
 using sock_t = SOCKET;
 static const sock_t kBadSock = INVALID_SOCKET;
 static void close_sock(sock_t s) { closesocket(s); }
+static void cut_sock(sock_t s) { shutdown(s, SD_BOTH); }
+static void send_timeout(sock_t s, int ms) { DWORD t = static_cast<DWORD>(ms); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&t), sizeof(t)); }
 #else
 #  include <arpa/inet.h>
 #  include <netinet/in.h>
@@ -34,6 +36,8 @@ static void close_sock(sock_t s) { closesocket(s); }
 using sock_t = int;
 static const sock_t kBadSock = -1;
 static void close_sock(sock_t s) { close(s); }
+static void cut_sock(sock_t s) { shutdown(s, SHUT_RDWR); }
+static void send_timeout(sock_t s, int ms) { timeval t{ ms / 1000, (ms % 1000) * 1000 }; setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof(t)); }
 #endif
 
 namespace hml {
@@ -248,6 +252,7 @@ struct VncServer::Impl {
     int         width = 0, height = 0;
 
     sock_t      listen_sock = kBadSock;
+    std::atomic<sock_t> client_sock{ kBadSock };   // the viewer being served (stop() cuts it: a viewer that stopped reading held the stop)
     int         bound_port = 0;
     std::thread thread;
     std::atomic<bool> running{ false };
@@ -340,8 +345,14 @@ struct VncServer::Impl {
             }
             int one = 1;
             setsockopt(c, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
+            // a viewer that stops reading: a frame that cannot be sent in 5 s ends the connection (it held
+            // the server, and with it the stop of the runtime and the restart after a deploy)
+            send_timeout(c, 5000);
             { std::lock_guard<std::mutex> l(mu); peer = ip; }
+            client_sock = c;
+            if(!running) cut_sock(c);                   // (stop() came between accept and here)
             serve(c);
+            client_sock = kBadSock;
             connected = false;
             want_frame = false;
             pressed = false;
@@ -571,6 +582,7 @@ void VncServer::stop()
     Impl& m = *impl_;
     if(!m.running && m.listen_sock == kBadSock) return;
     m.running = false;
+    if(const sock_t c = m.client_sock.load(); c != kBadSock) cut_sock(c);      // (a send that waits returns at once)
     if(m.thread.joinable()) m.thread.join();
     if(m.listen_sock != kBadSock) close_sock(m.listen_sock);
     m.listen_sock = kBadSock;

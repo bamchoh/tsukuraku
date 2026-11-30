@@ -414,6 +414,7 @@ void DeployService::reject()
         if(!has_offer_ || decision_ != Decision::None) return;
         decision_ = Decision::Reject;
         HML_INFO("deploy: designer rejected: %s %s from %s", offer_.name.c_str(), offer_.fingerprint.c_str(), offer_.from.c_str());
+        operation_log().record("deploy", "designer rejected", "", offer_.name + " " + offer_.fingerprint + " (" + offer_.from + ")");   // (as accepting is: README says both are recorded)
     }
     cv_.notify_all();
 }

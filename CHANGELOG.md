@@ -11,6 +11,14 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- **Security** (bug hunt 2): on Windows a deployed project could write over the device's own `project.local.json` (its users, PINs and
+  remote settings) and its `logs/` / `pki/` with another case of letters or a dot / space at the end (`Project.Local.json`, `project.local.json.`);
+  such names are refused or kept out, also 8.3 short names, and a project file may unpack to 1 GB / 20000 files at most. A user who may
+  open the system settings could raise themselves above their level and change or remove users above it: refused. Each PIN lock in a row
+  is twice as long (up to an hour). A VNC viewer that stopped reading held the runtime's stop and the restart after a deploy: cut after 5 s.
+- Runtime (bug hunt 2, on the Pi): the Network page's labels in Japanese, German and Chinese; Modbus warns about an unknown `status_tag`
+  (the device page refuses one: a typed " gv" left the PLC lamp dark); system pages open at their top; the schedule rows of a small screen
+  stay on one line; a rejected designer and a failed install are in the operation log; the tests build for ARM.
 - Designer (bug hunt 2, the canvas): a new screen could take another screen's file (after a rename, or "MAIN" next to "main" on
   Windows) and one of them was lost on save; a small selected widget was resized instead of moved (its handles covered it); changing,
   removing, adding or moving an action was not undone; align / distribute / snap were off for widgets placed by align (centre ...);

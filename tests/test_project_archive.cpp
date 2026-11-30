@@ -239,3 +239,38 @@ TEST_CASE("project file: one working folder per file")
     CHECK(a.filename().generic_u8string().rfind("line1-", 0) == 0);           // recognisable in the cache folder
     CHECK(a.parent_path().filename() == "work");
 }
+
+TEST_CASE("project file: names Windows takes for the device's own files are refused or kept out")
+{
+    // (on Windows "Project.Local.json", "project.local.json." and "project.local.json " are the device's
+    // project.local.json: a deployed project replaced its users and opened its VNC to the network)
+    CHECK_FALSE(project_rel_path("project.local.json."));
+    CHECK_FALSE(project_rel_path("project.local.json "));
+    CHECK_FALSE(project_rel_path("logs./x.db"));
+    CHECK_FALSE(project_rel_path("PROJEC~1.JSO"));
+    CHECK_FALSE(project_rel_path("assets/PKI~2/x"));
+    CHECK(project_rel_path("assets/a~b.png"));                    // (a ~ that is no short name is fine)
+    CHECK(project_rel_path("assets/longername~1.png"));
+    TempDir t, out;
+    std::string err;
+    {
+        mz_zip_archive zip;
+        std::memset(&zip, 0, sizeof(zip));
+        REQUIRE(mz_zip_writer_init_heap(&zip, 0, 1024));
+        for(const auto& e : std::vector<std::pair<std::string, std::string>>{ { "project.json", "{ \"title\": \"new\" }" },
+                { "Project.Local.json", "{ \"users\": 1 }" }, { "LOGS/y.db", "x" }, { "Pki/trusted/evil.der", "x" } })
+            REQUIRE(mz_zip_writer_add_mem(&zip, e.first.c_str(), e.second.data(), e.second.size(), MZ_DEFAULT_LEVEL));
+        void* buf = nullptr;
+        size_t size = 0;
+        REQUIRE(mz_zip_writer_finalize_heap_archive(&zip, &buf, &size));
+        mz_zip_writer_end(&zip);
+        std::ofstream f(t.dir / "case.hmlproj", std::ios::binary);
+        f.write(static_cast<const char*>(buf), static_cast<std::streamsize>(size));
+        mz_free(buf);
+    }
+    out.write("project.local.json", "{ \"mine\": true }");
+    REQUIRE(unpack_project(t.dir / "case.hmlproj", out.dir, &err));
+    CHECK(out.read("project.local.json").find("mine") != std::string::npos);
+    CHECK_FALSE(fs::exists(out.dir / "LOGS" / "y.db"));
+    CHECK_FALSE(fs::exists(out.dir / "Pki" / "trusted" / "evil.der"));
+}

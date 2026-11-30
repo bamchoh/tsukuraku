@@ -9,6 +9,12 @@
 { "Saved.", "Gespeichert." },
 { "Device", "Gerät" },
 { "Connection", "Verbindung" },
+{ "Interface", "Schnittstelle" },
+{ "IPv4 method", "IPv4-Methode" },
+{ "Address (CIDR)", "Adresse (CIDR)" },
+{ "Gateway", "Gateway" },
+{ "DNS", "DNS" },
+{ "Current IP", "Aktuelle IP" },
 { "Notify", "Meldungen" },
 { "Service", "Service" },
 

@@ -9,6 +9,12 @@
 { "Saved.", "已保存。" },
 { "Device", "设备" },
 { "Connection", "连接" },
+{ "Interface", "接口" },
+{ "IPv4 method", "IPv4 方式" },
+{ "Address (CIDR)", "地址 (CIDR)" },
+{ "Gateway", "网关" },
+{ "DNS", "DNS" },
+{ "Current IP", "当前 IP" },
 { "Notify", "通知" },
 { "Service", "维护" },
 

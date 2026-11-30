@@ -1579,7 +1579,7 @@ The runtime has a small VNC server (RFB 3.3 / 3.7 / 3.8, Raw encoding). It is of
 - One viewer can connect at a time. Connections and disconnections are recorded in the system log and the operation log (`remote`).
 - After 5 wrong passwords, nobody can log in for 30 seconds.
 - A viewer that sends garbage only gets its connection closed (nothing of the screen content is sent before the login).
-  However, a peer that connects and then sends nothing occupies that one slot for up to 10 seconds, even before the login. Do not expose
+  However, a peer that connects and then sends nothing occupies that one slot for up to about 30 seconds (10 s for each step of the greeting; about 50 s with a password), even before the login. A viewer that stops reading the picture is let go after 5 s. Do not expose
   the server to a network with untrusted devices.
 - A guide to the load: on a Raspberry Pi 4, 480x320, with a screen that moves (`projects/factory35`), the CPU usage of the runtime was
   about 7 % without a viewer and about 13 % with TigerVNC connected. It was not measured on real 800x480 hardware.
