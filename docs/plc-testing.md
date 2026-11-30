@@ -24,7 +24,7 @@ Reports from any of these help, also "it connected and read the values, nothing 
 
 - A Windows PC on the same network as the PLC.
 - The newest release: <https://github.com/bamchoh/tsukuraku/releases> (`tsukuraku-<version>-windows-x64.zip`). Unpack it.
-- The test projects: `examples/plc_check/` in the release (from the next release on), or `projects/plc_check/` of this repository.
+- The test projects: `examples/plc_check/` in the release, or `projects/plc_check/` of this repository.
 
 ## Steps
 
@@ -52,12 +52,12 @@ Reports from any of these help, also "it connected and read the values, nothing 
    The lamp at the top right says whether the PLC answers. The rows show the values; the test rows can be written
    by tapping them. Change a value in the PLC and watch it change on the screen; type one on the screen and watch it in the PLC.
 
-4. **Other addresses**: hold the top left corner of the window for a moment, then System > **Addresses**. Type any address
+4. **Other addresses**: hold the top left corner of the window for 3 seconds, then System > **Addresses**. Type any address
    (`DB1.DBW4`, `Line.Speed`, `D100`, `CIO10` ...) to read it. Try a few that matter to you: a structure member, an array element,
    a long string, an address that does not exist.
 
-5. **Copy what the console printed** (the window you started it from): connection messages and errors are there. The same is
-   in System > Logs on the screen.
+5. **Copy what the console printed** (the window you started it from): connection messages and errors are there (with `"system_log"` in project.json they are also kept in
+   `logs/system.db`).
 
 ## Reporting
 

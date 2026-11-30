@@ -55,7 +55,7 @@ You need an AI assistant that can read and write files on your PC and run a prog
 5. Keep the designer open meanwhile: it loads the changed files by itself. Look at the result, then finish it by hand.
 
 What the assistant is told - the rules for layout, touch sizes, colours, what it must ask you and what it must never do (connect to
-your PLC, for one) - is in [`skills/hml-screens/SKILL.md`](../tools/skill/hml-screens/SKILL.md). Read it; change it if your plant has other rules.
+your PLC, for one) - is in [`skills/hml-screens/SKILL.md`](../skills/hml-screens/SKILL.md) of the package (`tools/skill/hml-screens/SKILL.md` in the repository). Read it; change it if your plant has other rules.
 
 Text in a language other than English needs a font in the project: **Project** tab > **Font** > "Add the font for European languages"
 (or the Japanese one). The built-in font has no ä, é or €.
@@ -69,13 +69,15 @@ Text in a language other than English needs a font in the project: **Project** t
    sudo ./hml_runtime examples/demo/project.json
    ```
 
-   It draws on the screen that is connected to the Pi (framebuffer) and reads the touch panel. `examples/lcd35` is for a 3.5 inch
+   It draws on the screen that is connected to the Pi (framebuffer) and reads the touch panel. Use Raspberry Pi OS **Lite**, or
+   switch the desktop off (`sudo raspi-config` > System > Boot > Console): a desktop draws on the same screen. `examples/lcd35` is for a 3.5 inch
    480x320 panel. Starting it at power-on, hiding the boot text and the settings of small LCDs are in the README:
    [Running on the Raspberry Pi](../README.md#running-on-the-raspberry-pi).
 
 2. On the Pi's screen, hold the **top left corner for 3 seconds**: the system settings open. **Service** > **Deploy** > switch on
-   "Receive projects" and "Add a designer".
-3. In the designer on the PC: **Deploy**, method **Direct**, the address of the Pi. The first time, both sides show a fingerprint:
+   **Receive projects** (the first time this also switches on "Add a designer" for 5 minutes - do not press it again, that
+   would switch it off).
+3. In the designer on the PC: **Deploy**, the address of the Pi (Direct is the method by default). The first time, both sides show a fingerprint:
    check that they are the same and accept on the Pi's screen. From then on **Deploy** sends the project and the Pi restarts with it.
    Details: [Deploying without SSH (Direct)](../README.md#deploying-without-ssh-direct).
 

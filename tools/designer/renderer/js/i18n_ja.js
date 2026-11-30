@@ -11,7 +11,7 @@ Object.assign(I18N.TEXT_JA, {
   'Fit to window': 'ウィンドウに合わせる', 'Show the JSON of the current screen': '現在の画面の JSON を表示',
   'Render this screen with hml_runtime (saves first)': 'この画面を hml_runtime で描画して表示（先に保存します）',
   'Launch hml_runtime with this project (saves first)': 'このプロジェクトを hml_runtime で起動（先に保存します）',
-  'Send this project to a target (Raspberry Pi) over SSH and restart the runtime there (saves first)': 'このプロジェクトを SSH でターゲット（Raspberry Pi）へ送り、ランタイムを再起動（先に保存します）',
+  'Send this project to a target (Raspberry Pi) and restart it there - directly, or over SSH (saves first)': 'このプロジェクトをターゲット（Raspberry Pi）へ送り、そこで再起動します。直接送るか SSH で送ります（先に保存します）',
   'Language of the designer / 表示言語': '表示言語 / Language of the designer',
   'Screen editor (Ctrl+1)': '画面の編集 (Ctrl+1)', 'Tag list (Ctrl+2)': 'タグ一覧 (Ctrl+2)', 'Drivers (Ctrl+3)': 'ドライバー (Ctrl+3)',
   'Lua scripts (Ctrl+4)': 'Lua スクリプト (Ctrl+4)', 'Data log, alarms, operation log, system log (Ctrl+5)': '変数ロギング・アラーム・操作ログ・システムログ (Ctrl+5)',
@@ -781,10 +781,10 @@ Object.assign(I18N.TEXT_JA, {
 });
 Object.assign(I18N.TEXT_JA, {
   'Options': 'オプション', 'Connection': '接続', 'port': 'ポート',
-  'On the target\'s screen: System > Deploy > switch on Receive projects.': 'ターゲットの画面で: System > Deploy の Receive projects をオンにします。',
+  'On the target\'s screen: System > Deploy > switch on Receive projects.': 'ターゲットの画面で: システム設定の「保守」>「デプロイ」で「プロジェクトを受け取る」をオンにします（初めてのときは「デザイナーを追加」も自動でオンになります）。',
   'Over SSH: the user and the key are under Connection below.': 'SSH で送ります。ユーザーと鍵は下の「接続」にあります。',
 });
 Object.assign(I18N.TEXT_JA, {
-  'The first time from this PC: press Deploy here, then Accept on the target. (A target that knows other designers already: switch on Add a designer there first.)': 'この PC から初めて送るとき: ここでデプロイを押し、ターゲットで Accept を押します（ほかのデザイナーを承認済みのターゲットでは、先にそこで Add a designer をオンにします）。',
-  'The target shows the runtime when it arrives: press Install there. (For a target nobody stands at: allow this designer once on its screen - System > Deploy, tap this designer, Runtime, Allow - and it is put in place without a question.)': 'ランタイムが届くと、ターゲットの画面に出ます。そこで Install を押してください。（人のいないターゲットには、一度だけその画面で許可しておくと確認なしで入れ替わります: System > Deploy でこのデザイナーを選び、Runtime、Allow。）',
+  'The first time from this PC: press Deploy here, then Accept on the target. (A target that knows other designers already: switch on Add a designer there first.)': 'この PC から初めて送るとき: ここでデプロイを押し、ターゲットで「承認」を押します（ほかのデザイナーを承認済みのターゲットでは、先にそこで「デザイナーを追加」をオンにします）。',
+  'The target shows the runtime when it arrives: press Install there. (For a target nobody stands at: allow this designer once on its screen - System > Deploy, tap this designer, Runtime, Allow - and it is put in place without a question.)': 'ランタイムが届くと、ターゲットの画面に出ます。そこで「入れ替え」を押してください。（人のいないターゲットには、一度だけその画面で許可しておくと確認なしで入れ替わります: 「デプロイ」でこのデザイナーの行を押して選び、「ランタイム」、「許可」。）',
 });
