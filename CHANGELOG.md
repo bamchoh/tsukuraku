@@ -11,6 +11,7 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer, Deploy: **Direct** (no SSH) is the default method; the method is remembered for each project only.
 - Designer, Deploy > send runtime: says which file to send (the `hml_runtime` of the release package for the target, of the same version),
   warns when it is a build of the source tree ("dev"), and for Direct gives the steps on the target (System > Deploy: scroll to the
   designers, tap this one, Runtime, Allow - the button is grey until a designer is chosen), also when the target refused. The target's

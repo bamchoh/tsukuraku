@@ -1202,13 +1202,17 @@ const App = {
     const all = (saved.deploy && typeof saved.deploy === 'object' && !Array.isArray(saved.deploy)) ? saved.deploy : {};
     const rts = this.info.targetRuntimes || [];
     const found = rts.find(p => /aarch64|arm/i.test(p)) || rts[0] || '';   // a Raspberry Pi build first
-    const d = Object.assign({ method: 'ssh', directPort: 4856, host: '', user: '', port: 22, key: '', remoteDir: 'hml', runtime: '', sendRuntime: false, restart: true, activate: true },
-      all['*'] || {}, (st.path && all[st.path]) || {});
+    // Direct is the default (no SSH server, no keys on the PC). The method is remembered per project only: the last one
+    // used for another project does not carry over.
+    const lastAny = Object.assign({}, all['*'] || {});
+    delete lastAny.method;
+    const d = Object.assign({ method: 'direct', directPort: 4856, host: '', user: '', port: 22, key: '', remoteDir: 'hml', runtime: '', sendRuntime: false, restart: true, activate: true },
+      lastAny, (st.path && all[st.path]) || {});
     const text = (v, ph, cls) => U.el('input', { type: 'text', value: v || '', placeholder: ph || '', class: cls || '', spellcheck: false });
     const check = v => U.el('input', { type: 'checkbox', checked: !!v });
     const f = {
-      method: U.el('select', null, U.el('option', { value: 'ssh', selected: d.method !== 'direct' }, 'SSH (ssh / scp)'),
-        U.el('option', { value: 'direct', selected: d.method === 'direct' }, 'Direct (to the runtime, no SSH)')),
+      method: U.el('select', null, U.el('option', { value: 'direct', selected: d.method !== 'ssh' }, 'Direct (to the runtime, no SSH)'),
+        U.el('option', { value: 'ssh', selected: d.method === 'ssh' }, 'SSH (ssh / scp)')),
       directPort: U.el('input', { type: 'number', value: d.directPort || 4856, min: 1, max: 65535, class: 'short' }),
       host: text(d.host, '192.168.0.10 or raspberrypi.local'), user: text(d.user, 'pi'),
       port: U.el('input', { type: 'number', value: d.port || 22, min: 1, max: 65535, class: 'short' }),
