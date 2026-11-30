@@ -8,6 +8,7 @@
 #include "tag.hpp"
 #include "system_i18n.hpp"
 #include "texts.hpp"
+#include "operation_log.hpp"
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
@@ -19,6 +20,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 #ifdef _WIN32
@@ -293,11 +295,26 @@ std::string SystemSettings::apply(const std::string& page_id)
 
 void SystemSettings::register_actions()
 {
-    ui().register_action("system.apply", [this](const std::string& arg) { apply(arg); });
+    // The pages that decide who may change this device (designers, runtime, SSH keys, remote viewing, users) act only on
+    // a touch on their own screen: a project's button, script or schedule could otherwise accept a designer, install a
+    // runtime or set a PIN by itself, without anybody at the device.
+    auto person_only = [](const std::string& page_id, const char* what) {
+        static const char* kPages[] = { "deploy", "keys", "remote", "users" };
+        bool guarded = false;
+        for(const char* p : kPages) guarded = guarded || page_id == p;
+        if(!guarded || ui().touched_on_system_screen()) return false;
+        static std::set<std::string> said;                       // (a script may try every few ms: said once per page)
+        if(!said.insert(page_id).second) return true;
+        HML_WARN("system: %s for '%s' refused: only a person on the system settings screen can do this (not a project's button, script or schedule)", what, page_id.c_str());
+        operation_log().record("system", "refused from the project", page_id, what);
+        return true;
+    };
+    ui().register_action("system.apply", [this, person_only](const std::string& arg) { if(!person_only(arg, "apply")) apply(arg); });
     ui().register_action("system.refresh", [this](const std::string& arg) { refresh(arg); });
-    ui().register_action("system.do", [this](const std::string& arg) {
+    ui().register_action("system.do", [this, person_only](const std::string& arg) {
         size_t a = arg.find(':'), b = a == std::string::npos ? a : arg.find(':', a + 1);
         if(a == std::string::npos) { HML_WARN("system.do: expected \"<page>:<command>\", got '%s'", arg.c_str()); return; }
+        if(person_only(arg.substr(0, a), "a command")) return;
         command(arg.substr(0, a), arg.substr(a + 1, b == std::string::npos ? b : b - a - 1), b == std::string::npos ? "" : arg.substr(b + 1));
     });
 }
