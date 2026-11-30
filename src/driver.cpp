@@ -134,6 +134,14 @@ void Driver::device_fail_all(const std::string& why)
     while(device_out_.size() > 32) device_out_.pop_front();
 }
 
+bool tag_device_offline(const Tag& t)
+{
+    const std::string& name = t.device_driver();
+    if(name.empty()) return false;
+    for(Driver* d : drivers().all()) if(d->name() == name) return d->link_state() == 0;
+    return false;
+}
+
 DriverRegistry& drivers()
 {
     static DriverRegistry registry;

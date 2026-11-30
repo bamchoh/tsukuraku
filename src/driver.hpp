@@ -115,6 +115,10 @@ private:
 
 DriverRegistry& drivers();
 
+// The tag belongs to a driver whose connection is down now: what is written to it is not sent (UI thread).
+class Tag;
+bool tag_device_offline(const Tag& t);
+
 // Built-in drivers
 std::unique_ptr<Driver> make_sim_driver(const json& cfg);
 std::unique_ptr<Driver> make_modbus_tcp_driver(const json& cfg);

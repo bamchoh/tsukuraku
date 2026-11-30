@@ -1,4 +1,5 @@
 #include "recipe.hpp"
+#include "driver.hpp"
 #include "texts.hpp"
 #include <algorithm>
 #include <cmath>
@@ -281,6 +282,11 @@ std::string Recipes::write(const std::string& bk, const std::string& name0)
         std::string e = check_value(item, v);
         if(!e.empty()) return fail(say("not_written", { { "name", name }, { "error", e } }));
     }
+    // (with the PLC away the values went into the tags - the screen showed them as written - and nowhere else)
+    std::string away;
+    for(const auto& [item, v] : r->values)
+        if(const Tag* t = tags().find(item); t && tag_device_offline(*t)) away += (away.empty() ? "" : ", ") + item;
+    if(!away.empty()) return fail(say("not_written", { { "name", name }, { "error", "the PLC is not connected (" + away + ")" } }));
     verify_ = Verify{};
     for(const std::string& item : b->items) {
         auto it = r->values.find(item);

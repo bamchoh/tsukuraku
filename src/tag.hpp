@@ -75,6 +75,10 @@ public:
     void set_device_fed(bool on) { device_fed_ = on; }
     bool waiting_for_device() const { return device_fed_ && !device_seen_; }
     bool device_fed() const { return device_fed_; }
+    // The name of the driver that reads / writes this tag ("" = none): to tell whether a write can reach the device now
+    // (driver.hpp: tag_device_offline)
+    void set_device_driver(const std::string& name) { device_driver_ = name; }
+    const std::string& device_driver() const { return device_driver_; }
 
 private:
     friend class TagStore;
@@ -92,6 +96,7 @@ private:
     double      min_, max_;
     std::atomic<bool> range_reported_{ false };   // set_from_device: out-of-limits warning given
     std::atomic<bool> device_fed_{ false }, device_seen_{ false };   // see waiting_for_device()
+    std::string       device_driver_;                                // (UI thread)
     bool        dirty_ = false;          // initial values are pulled by the UI, never pushed to drivers
     const void* last_source_ = nullptr;
     bool        last_from_device_ = false;   // the pending change is what a device reported (not a write of the HMI side)

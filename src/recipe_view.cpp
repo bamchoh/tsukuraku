@@ -192,12 +192,24 @@ struct TableCtx {
         }
     }
 
+    // what went wrong with the last button, over the name of the recipe until the table changes (the project's screen
+    // may not show sys.recipe.status: a Write refused with the PLC away looked as if nothing had happened)
+    void show_problem(const std::string& msg)
+    {
+        if(msg.empty()) return;
+        lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_width(title, lv_pct(100));
+        lv_label_set_text(title, msg.c_str());
+        lv_obj_set_style_text_color(title, lv_palette_main(LV_PALETTE_ORANGE), 0);
+    }
+
     void draw_rows(const RecipeBook& b)
     {
         lv_obj_clean(rows);
         row_items.clear();
         const Recipe* r = recipes().recipe(book, b.selected);
         lv_label_set_text(title, r ? one_line(r->name, 32).c_str() : "-");
+        lv_obj_remove_local_style_prop(title, LV_STYLE_TEXT_COLOR, 0);
         if(r) lv_obj_remove_state(btn_write, LV_STATE_DISABLED); else lv_obj_add_state(btn_write, LV_STATE_DISABLED);
         auto cell = [](lv_obj_t* parent, const std::string& text, int pct, lv_color_t color) {
             lv_obj_t* l = lv_label_create(parent);
@@ -279,7 +291,7 @@ struct TableCtx {
         if(!b || b->selected.empty() || !recipe_allowed()) return;
         std::string book = c->book, name = b->selected;
         dialog(with_name(c->lab("confirm_write", "Write '%s'?"), one_line(name, 32)), nullptr, false, c->labels,
-               [book, name](const std::string&) { recipes().write(book, name); });
+               [c, book, name](const std::string&) { c->show_problem(recipes().write(book, name)); });
     }
     static void on_read(lv_event_t* e)
     {
@@ -288,14 +300,14 @@ struct TableCtx {
         if(!b || b->selected.empty() || !recipe_allowed()) return;
         std::string book = c->book, name = b->selected;
         dialog(with_name(c->lab("confirm_read", "Put the current values into '%s'?"), one_line(name, 32)), nullptr, false, c->labels,
-               [book, name](const std::string&) { recipes().save_current(book, name); });
+               [c, book, name](const std::string&) { c->show_problem(recipes().save_current(book, name)); });
     }
     static void on_save_as(lv_event_t* e)
     {
         TableCtx* c = ctx(e);
         if(!recipes().book(c->book) || !recipe_allowed()) return;
         std::string book = c->book, start;
-        dialog(c->lab("name", "Recipe name"), &start, false, c->labels, [book](const std::string& name) { recipes().save_current(book, name); });
+        dialog(c->lab("name", "Recipe name"), &start, false, c->labels, [c, book](const std::string& name) { c->show_problem(recipes().save_current(book, name)); });
     }
     static void on_delete_recipe(lv_event_t* e)
     {
@@ -304,7 +316,7 @@ struct TableCtx {
         if(!b || b->selected.empty() || !recipe_allowed()) return;
         std::string book = c->book, name = b->selected;
         dialog(with_name(c->lab("confirm_delete", "Delete '%s'?"), one_line(name, 32)), nullptr, false, c->labels,
-               [book, name](const std::string&) { recipes().remove(book, name); });
+               [c, book, name](const std::string&) { c->show_problem(recipes().remove(book, name)); });
     }
     static void on_timer(lv_timer_t* t) { static_cast<TableCtx*>(lv_timer_get_user_data(t))->refresh(); }
     static void on_delete(lv_event_t* e)
