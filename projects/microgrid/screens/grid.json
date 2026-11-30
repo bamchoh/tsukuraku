@@ -1,0 +1,2207 @@
+{
+  "name": "grid",
+  "style": {
+    "bg_color": "#060d17",
+    "bg_grad_color": "#0b1a2c",
+    "bg_grad_dir": "ver"
+  },
+  "children": [
+    {
+      "type": "image",
+      "x": 16,
+      "y": 22,
+      "src": "assets/bolt48.png",
+      "zoom": 0.75,
+      "style": {
+        "image_recolor": "#4dd0e1"
+      }
+    },
+    {
+      "type": "label",
+      "x": 60,
+      "y": 20,
+      "text": "AURORA MICROGRID",
+      "style": {
+        "font": 28,
+        "text_color": "#e6f1fb",
+        "text_letter_space": 3
+      }
+    },
+    {
+      "type": "label",
+      "x": 444,
+      "y": 30,
+      "text": "Island grid  |  wind + solar + storage",
+      "style": {
+        "font": 16,
+        "text_color": "#7f97ad"
+      }
+    },
+    {
+      "type": "label",
+      "x": 790,
+      "y": 30,
+      "text": "SIMULATION",
+      "bind": {
+        "visible": "sys.sim.active"
+      },
+      "style": {
+        "font": 14,
+        "text_color": "#f5b942",
+        "text_letter_space": 2
+      }
+    },
+    {
+      "type": "button",
+      "x": 956,
+      "y": 16,
+      "w": 148,
+      "h": 48,
+      "text": "NIGHT",
+      "checkable": true,
+      "bind": {
+        "checked": "night"
+      },
+      "style": {
+        "bg_color": "#16263a",
+        "border_color": "#1d3049",
+        "border_width": 1,
+        "radius": 10,
+        "shadow_width": 0
+      },
+      "style_checked": {
+        "bg_color": "#283593",
+        "border_color": "#7986cb"
+      },
+      "style_label": {
+        "font": 16,
+        "text_letter_space": 2
+      }
+    },
+    {
+      "type": "button",
+      "x": 1116,
+      "y": 16,
+      "w": 148,
+      "h": 48,
+      "text": "STORM",
+      "checkable": true,
+      "bind": {
+        "checked": "storm"
+      },
+      "style": {
+        "bg_color": "#16263a",
+        "border_color": "#1d3049",
+        "border_width": 1,
+        "radius": 10,
+        "shadow_width": 0
+      },
+      "style_checked": {
+        "bg_color": "#4a148c",
+        "border_color": "#ba68c8"
+      },
+      "style_label": {
+        "font": 16,
+        "text_letter_space": 2
+      }
+    },
+    {
+      "type": "panel",
+      "x": 16,
+      "y": 80,
+      "w": 320,
+      "h": 300,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#0d1826",
+        "bg_grad_color": "#0a131f",
+        "bg_grad_dir": "ver",
+        "border_color": "#1d3049",
+        "border_width": 1,
+        "radius": 14,
+        "pad": 16,
+        "shadow_width": 28,
+        "shadow_color": "#000000",
+        "shadow_opa": 140
+      },
+      "children": [
+        {
+          "type": "label",
+          "x": 0,
+          "y": 0,
+          "text": "WIND FARM",
+          "style": {
+            "font": 14,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "label",
+          "align": "top_right",
+          "bind": {
+            "text": {
+              "tag": "wind_state",
+              "map": {
+                "0": "CALM",
+                "1": "GENERATING",
+                "2": "STORM CUT-OUT"
+              }
+            },
+            "text_color": {
+              "tag": "wind_state",
+              "map": {
+                "1": "#66bb6a",
+                "2": "#ef5350",
+                "default": "#7f97ad"
+              }
+            }
+          },
+          "style": {
+            "font": 14,
+            "text_letter_space": 1
+          }
+        },
+        {
+          "type": "panel",
+          "x": 55,
+          "y": 92,
+          "w": 6,
+          "h": 104,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#cfd8dc",
+            "bg_grad_color": "#5f7384",
+            "bg_grad_dir": "ver",
+            "radius": 3,
+            "border_width": 0,
+            "pad": 0
+          }
+        },
+        {
+          "type": "image",
+          "x": 6,
+          "y": 40,
+          "src": "assets/rotor104.png",
+          "style": {
+            "image_recolor": "#eef6fb"
+          },
+          "animate": [
+            {
+              "preset": "spin",
+              "time": 3600,
+              "when": {
+                "tag": "wind_level",
+                "eq": 1
+              }
+            },
+            {
+              "preset": "spin",
+              "time": 1700,
+              "when": {
+                "tag": "wind_level",
+                "eq": 2
+              }
+            },
+            {
+              "preset": "spin",
+              "time": 750,
+              "when": {
+                "tag": "wind_level",
+                "eq": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 157,
+          "y": 108,
+          "w": 6,
+          "h": 88,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#cfd8dc",
+            "bg_grad_color": "#5f7384",
+            "bg_grad_dir": "ver",
+            "radius": 3,
+            "border_width": 0,
+            "pad": 0
+          }
+        },
+        {
+          "type": "image",
+          "x": 116,
+          "y": 64,
+          "src": "assets/rotor88.png",
+          "style": {
+            "image_recolor": "#eef6fb"
+          },
+          "animate": [
+            {
+              "preset": "spin",
+              "time": 3600,
+              "when": {
+                "tag": "wind_level",
+                "eq": 1
+              }
+            },
+            {
+              "preset": "spin",
+              "time": 1700,
+              "when": {
+                "tag": "wind_level",
+                "eq": 2
+              }
+            },
+            {
+              "preset": "spin",
+              "time": 750,
+              "when": {
+                "tag": "wind_level",
+                "eq": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 245,
+          "y": 122,
+          "w": 6,
+          "h": 74,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#cfd8dc",
+            "bg_grad_color": "#5f7384",
+            "bg_grad_dir": "ver",
+            "radius": 3,
+            "border_width": 0,
+            "pad": 0
+          }
+        },
+        {
+          "type": "image",
+          "x": 212,
+          "y": 86,
+          "src": "assets/rotor72.png",
+          "style": {
+            "image_recolor": "#eef6fb"
+          },
+          "animate": [
+            {
+              "preset": "spin",
+              "time": 3600,
+              "when": {
+                "tag": "wind_level",
+                "eq": 1
+              }
+            },
+            {
+              "preset": "spin",
+              "time": 1700,
+              "when": {
+                "tag": "wind_level",
+                "eq": 2
+              }
+            },
+            {
+              "preset": "spin",
+              "time": 750,
+              "when": {
+                "tag": "wind_level",
+                "eq": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 0,
+          "y": 196,
+          "w": 288,
+          "h": 2,
+          "style": {
+            "bg_color": "#2b4562",
+            "border_width": 0,
+            "radius": 1,
+            "pad": 0
+          }
+        },
+        {
+          "type": "label",
+          "x": 0,
+          "y": 210,
+          "text": "WIND SPEED",
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "label",
+          "x": 0,
+          "y": 228,
+          "bind": {
+            "text": {
+              "tag": "wind_speed",
+              "format": "%.1f"
+            }
+          },
+          "style": {
+            "font": 28,
+            "text_color": "#e6f1fb"
+          }
+        },
+        {
+          "type": "label",
+          "x": 68,
+          "y": 240,
+          "text": "m/s",
+          "style": {
+            "font": 14,
+            "text_color": "#7f97ad"
+          }
+        },
+        {
+          "type": "label",
+          "x": 160,
+          "y": 210,
+          "text": "OUTPUT",
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "label",
+          "x": 160,
+          "y": 228,
+          "bind": {
+            "text": {
+              "tag": "wind_kw",
+              "format": "%.0f kW"
+            }
+          },
+          "style": {
+            "font": 28,
+            "text_color": "#4dd0e1"
+          }
+        }
+      ],
+      "bind": {
+        "border_color": {
+          "tag": "wind_state",
+          "map": {
+            "2": "#ef5350",
+            "default": "#1d3049"
+          }
+        }
+      }
+    },
+    {
+      "type": "panel",
+      "x": 16,
+      "y": 396,
+      "w": 320,
+      "h": 150,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#0d1826",
+        "bg_grad_color": "#0a131f",
+        "bg_grad_dir": "ver",
+        "border_color": "#1d3049",
+        "border_width": 1,
+        "radius": 14,
+        "pad": 16,
+        "shadow_width": 28,
+        "shadow_color": "#000000",
+        "shadow_opa": 140
+      },
+      "children": [
+        {
+          "type": "label",
+          "x": 0,
+          "y": 0,
+          "text": "SOLAR ARRAY",
+          "style": {
+            "font": 14,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "image",
+          "x": 0,
+          "y": 32,
+          "src": "assets/sun72.png",
+          "style": {
+            "image_recolor": "#ffca28"
+          },
+          "bind": {
+            "visible": {
+              "tag": "night",
+              "eq": false
+            }
+          },
+          "animate": {
+            "preset": "spin",
+            "time": 24000,
+            "when": {
+              "tag": "solar_kw",
+              "gt": 5
+            }
+          }
+        },
+        {
+          "type": "image",
+          "x": 0,
+          "y": 32,
+          "src": "assets/moon72.png",
+          "style": {
+            "image_recolor": "#b0bec5"
+          },
+          "bind": {
+            "visible": "night"
+          }
+        },
+        {
+          "type": "label",
+          "x": 96,
+          "y": 28,
+          "text": "OUTPUT",
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "label",
+          "x": 96,
+          "y": 46,
+          "bind": {
+            "text": {
+              "tag": "solar_kw",
+              "format": "%.0f kW"
+            }
+          },
+          "style": {
+            "font": 32,
+            "text_color": "#ffca28"
+          }
+        },
+        {
+          "type": "bar",
+          "x": 96,
+          "y": 98,
+          "w": 192,
+          "h": 10,
+          "min": 0,
+          "max": 450,
+          "bind": "solar_kw",
+          "style": {
+            "bg_color": "#1a2b3f",
+            "radius": 5
+          },
+          "style_indicator": {
+            "bg_color": "#ff8f00",
+            "bg_grad_color": "#ffca28",
+            "bg_grad_dir": "hor",
+            "radius": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "x": 352,
+      "y": 80,
+      "w": 576,
+      "h": 466,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#0d1826",
+        "bg_grad_color": "#0a131f",
+        "bg_grad_dir": "ver",
+        "border_color": "#1d3049",
+        "border_width": 1,
+        "radius": 14,
+        "pad": 16,
+        "shadow_width": 28,
+        "shadow_color": "#000000",
+        "shadow_opa": 140
+      },
+      "children": [
+        {
+          "type": "label",
+          "x": 0,
+          "y": 0,
+          "text": "POWER FLOW",
+          "style": {
+            "font": 14,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "line",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              106,
+              119
+            ],
+            [
+              216,
+              181
+            ]
+          ],
+          "style": {
+            "line_color": "#1f3a57",
+            "line_width": 4,
+            "line_rounded": true
+          }
+        },
+        {
+          "type": "line",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              106,
+              306
+            ],
+            [
+              216,
+              244
+            ]
+          ],
+          "style": {
+            "line_color": "#1f3a57",
+            "line_width": 4,
+            "line_rounded": true
+          }
+        },
+        {
+          "type": "line",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              328,
+              181
+            ],
+            [
+              438,
+              119
+            ]
+          ],
+          "style": {
+            "line_color": "#1f3a57",
+            "line_width": 4,
+            "line_rounded": true
+          }
+        },
+        {
+          "type": "line",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              328,
+              244
+            ],
+            [
+              438,
+              306
+            ]
+          ],
+          "style": {
+            "line_color": "#1f3a57",
+            "line_width": 4,
+            "line_rounded": true
+          }
+        },
+        {
+          "type": "line",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              272,
+              276
+            ],
+            [
+              272,
+              340
+            ]
+          ],
+          "style": {
+            "line_color": "#1f3a57",
+            "line_width": 4,
+            "line_rounded": true
+          }
+        },
+        {
+          "type": "image",
+          "x": 97,
+          "y": 110,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4dd0e1"
+          },
+          "bind": {
+            "visible": {
+              "tag": "wind_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 97,
+              "to": 207,
+              "time": 1135,
+              "delay": 0,
+              "when": {
+                "tag": "wind_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 110,
+              "to": 172,
+              "time": 1135,
+              "delay": 0,
+              "when": {
+                "tag": "wind_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 97,
+          "y": 110,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4dd0e1"
+          },
+          "bind": {
+            "visible": {
+              "tag": "wind_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 97,
+              "to": 207,
+              "time": 1135,
+              "delay": 378,
+              "when": {
+                "tag": "wind_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 110,
+              "to": 172,
+              "time": 1135,
+              "delay": 378,
+              "when": {
+                "tag": "wind_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 97,
+          "y": 110,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4dd0e1"
+          },
+          "bind": {
+            "visible": {
+              "tag": "wind_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 97,
+              "to": 207,
+              "time": 1135,
+              "delay": 756,
+              "when": {
+                "tag": "wind_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 110,
+              "to": 172,
+              "time": 1135,
+              "delay": 756,
+              "when": {
+                "tag": "wind_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 97,
+          "y": 297,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#ffca28"
+          },
+          "bind": {
+            "visible": {
+              "tag": "solar_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 97,
+              "to": 207,
+              "time": 1144,
+              "delay": 0,
+              "when": {
+                "tag": "solar_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 297,
+              "to": 235,
+              "time": 1144,
+              "delay": 0,
+              "when": {
+                "tag": "solar_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 97,
+          "y": 297,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#ffca28"
+          },
+          "bind": {
+            "visible": {
+              "tag": "solar_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 97,
+              "to": 207,
+              "time": 1144,
+              "delay": 381,
+              "when": {
+                "tag": "solar_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 297,
+              "to": 235,
+              "time": 1144,
+              "delay": 381,
+              "when": {
+                "tag": "solar_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 97,
+          "y": 297,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#ffca28"
+          },
+          "bind": {
+            "visible": {
+              "tag": "solar_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 97,
+              "to": 207,
+              "time": 1144,
+              "delay": 762,
+              "when": {
+                "tag": "solar_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 297,
+              "to": 235,
+              "time": 1144,
+              "delay": 762,
+              "when": {
+                "tag": "solar_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 319,
+          "y": 172,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#b388ff"
+          },
+          "bind": {
+            "visible": {
+              "tag": "demand_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 319,
+              "to": 429,
+              "time": 1135,
+              "delay": 0,
+              "when": {
+                "tag": "demand_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 172,
+              "to": 110,
+              "time": 1135,
+              "delay": 0,
+              "when": {
+                "tag": "demand_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 319,
+          "y": 172,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#b388ff"
+          },
+          "bind": {
+            "visible": {
+              "tag": "demand_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 319,
+              "to": 429,
+              "time": 1135,
+              "delay": 378,
+              "when": {
+                "tag": "demand_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 172,
+              "to": 110,
+              "time": 1135,
+              "delay": 378,
+              "when": {
+                "tag": "demand_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 319,
+          "y": 172,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#b388ff"
+          },
+          "bind": {
+            "visible": {
+              "tag": "demand_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 319,
+              "to": 429,
+              "time": 1135,
+              "delay": 756,
+              "when": {
+                "tag": "demand_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 172,
+              "to": 110,
+              "time": 1135,
+              "delay": 756,
+              "when": {
+                "tag": "demand_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 319,
+          "y": 235,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4db6ac"
+          },
+          "bind": {
+            "visible": {
+              "tag": "battery_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 319,
+              "to": 429,
+              "time": 1144,
+              "delay": 0,
+              "when": {
+                "tag": "battery_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 235,
+              "to": 297,
+              "time": 1144,
+              "delay": 0,
+              "when": {
+                "tag": "battery_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 319,
+          "y": 235,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4db6ac"
+          },
+          "bind": {
+            "visible": {
+              "tag": "battery_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 319,
+              "to": 429,
+              "time": 1144,
+              "delay": 381,
+              "when": {
+                "tag": "battery_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 235,
+              "to": 297,
+              "time": 1144,
+              "delay": 381,
+              "when": {
+                "tag": "battery_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 319,
+          "y": 235,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4db6ac"
+          },
+          "bind": {
+            "visible": {
+              "tag": "battery_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 319,
+              "to": 429,
+              "time": 1144,
+              "delay": 762,
+              "when": {
+                "tag": "battery_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 235,
+              "to": 297,
+              "time": 1144,
+              "delay": 762,
+              "when": {
+                "tag": "battery_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 429,
+          "y": 297,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4db6ac"
+          },
+          "bind": {
+            "visible": {
+              "tag": "battery_kw",
+              "lt": -1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 429,
+              "to": 319,
+              "time": 1144,
+              "delay": 0,
+              "when": {
+                "tag": "battery_kw",
+                "lt": -1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 297,
+              "to": 235,
+              "time": 1144,
+              "delay": 0,
+              "when": {
+                "tag": "battery_kw",
+                "lt": -1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 429,
+          "y": 297,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4db6ac"
+          },
+          "bind": {
+            "visible": {
+              "tag": "battery_kw",
+              "lt": -1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 429,
+              "to": 319,
+              "time": 1144,
+              "delay": 381,
+              "when": {
+                "tag": "battery_kw",
+                "lt": -1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 297,
+              "to": 235,
+              "time": 1144,
+              "delay": 381,
+              "when": {
+                "tag": "battery_kw",
+                "lt": -1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 429,
+          "y": 297,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#4db6ac"
+          },
+          "bind": {
+            "visible": {
+              "tag": "battery_kw",
+              "lt": -1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 429,
+              "to": 319,
+              "time": 1144,
+              "delay": 762,
+              "when": {
+                "tag": "battery_kw",
+                "lt": -1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 297,
+              "to": 235,
+              "time": 1144,
+              "delay": 762,
+              "when": {
+                "tag": "battery_kw",
+                "lt": -1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 263,
+          "y": 267,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#90caf9"
+          },
+          "bind": {
+            "visible": {
+              "tag": "grid_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 263,
+              "to": 263,
+              "time": 576,
+              "delay": 0,
+              "when": {
+                "tag": "grid_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 267,
+              "to": 331,
+              "time": 576,
+              "delay": 0,
+              "when": {
+                "tag": "grid_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 263,
+          "y": 267,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#90caf9"
+          },
+          "bind": {
+            "visible": {
+              "tag": "grid_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 263,
+              "to": 263,
+              "time": 576,
+              "delay": 192,
+              "when": {
+                "tag": "grid_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 267,
+              "to": 331,
+              "time": 576,
+              "delay": 192,
+              "when": {
+                "tag": "grid_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 263,
+          "y": 267,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#90caf9"
+          },
+          "bind": {
+            "visible": {
+              "tag": "grid_kw",
+              "gt": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 263,
+              "to": 263,
+              "time": 576,
+              "delay": 384,
+              "when": {
+                "tag": "grid_kw",
+                "gt": 1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 267,
+              "to": 331,
+              "time": 576,
+              "delay": 384,
+              "when": {
+                "tag": "grid_kw",
+                "gt": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 263,
+          "y": 331,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#90caf9"
+          },
+          "bind": {
+            "visible": {
+              "tag": "grid_kw",
+              "lt": -1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 263,
+              "to": 263,
+              "time": 576,
+              "delay": 0,
+              "when": {
+                "tag": "grid_kw",
+                "lt": -1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 331,
+              "to": 267,
+              "time": 576,
+              "delay": 0,
+              "when": {
+                "tag": "grid_kw",
+                "lt": -1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 263,
+          "y": 331,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#90caf9"
+          },
+          "bind": {
+            "visible": {
+              "tag": "grid_kw",
+              "lt": -1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 263,
+              "to": 263,
+              "time": 576,
+              "delay": 192,
+              "when": {
+                "tag": "grid_kw",
+                "lt": -1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 331,
+              "to": 267,
+              "time": 576,
+              "delay": 192,
+              "when": {
+                "tag": "grid_kw",
+                "lt": -1
+              }
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "x": 263,
+          "y": 331,
+          "src": "assets/spark.png",
+          "style": {
+            "image_recolor": "#90caf9"
+          },
+          "bind": {
+            "visible": {
+              "tag": "grid_kw",
+              "lt": -1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 263,
+              "to": 263,
+              "time": 576,
+              "delay": 384,
+              "when": {
+                "tag": "grid_kw",
+                "lt": -1
+              }
+            },
+            {
+              "prop": "y",
+              "from": 331,
+              "to": 267,
+              "time": 576,
+              "delay": 384,
+              "when": {
+                "tag": "grid_kw",
+                "lt": -1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 20,
+          "y": 52,
+          "w": 88,
+          "h": 88,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#0a1420",
+            "border_color": "#4dd0e1",
+            "border_width": 2,
+            "radius": 44,
+            "pad": 0,
+            "shadow_width": 22,
+            "shadow_color": "#4dd0e1",
+            "shadow_opa": 70
+          },
+          "children": [
+            {
+              "type": "image",
+              "align": "center",
+              "src": "assets/wind48.png",
+              "zoom": 1,
+              "style": {
+                "image_recolor": "#4dd0e1"
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 20,
+          "y": 286,
+          "w": 88,
+          "h": 88,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#0a1420",
+            "border_color": "#ffca28",
+            "border_width": 2,
+            "radius": 44,
+            "pad": 0,
+            "shadow_width": 22,
+            "shadow_color": "#ffca28",
+            "shadow_opa": 70
+          },
+          "children": [
+            {
+              "type": "image",
+              "align": "center",
+              "src": "assets/sun72.png",
+              "zoom": 0.62,
+              "style": {
+                "image_recolor": "#ffca28"
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 436,
+          "y": 52,
+          "w": 88,
+          "h": 88,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#0a1420",
+            "border_color": "#b388ff",
+            "border_width": 2,
+            "radius": 44,
+            "pad": 0,
+            "shadow_width": 22,
+            "shadow_color": "#b388ff",
+            "shadow_opa": 70
+          },
+          "children": [
+            {
+              "type": "image",
+              "align": "center",
+              "src": "assets/city48.png",
+              "zoom": 1,
+              "style": {
+                "image_recolor": "#b388ff"
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 436,
+          "y": 286,
+          "w": 88,
+          "h": 88,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#0a1420",
+            "border_color": "#4db6ac",
+            "border_width": 2,
+            "radius": 44,
+            "pad": 0,
+            "shadow_width": 22,
+            "shadow_color": "#4db6ac",
+            "shadow_opa": 70
+          },
+          "children": [
+            {
+              "type": "image",
+              "align": "center",
+              "src": "assets/battery48.png",
+              "zoom": 1,
+              "style": {
+                "image_recolor": "#4db6ac"
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 232,
+          "y": 344,
+          "w": 80,
+          "h": 80,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#0a1420",
+            "border_color": "#90caf9",
+            "border_width": 2,
+            "radius": 40,
+            "pad": 0,
+            "shadow_width": 22,
+            "shadow_color": "#90caf9",
+            "shadow_opa": 70
+          },
+          "children": [
+            {
+              "type": "image",
+              "align": "center",
+              "src": "assets/pylon48.png",
+              "zoom": 1,
+              "style": {
+                "image_recolor": "#90caf9"
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 212,
+          "y": 152,
+          "w": 120,
+          "h": 120,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#0a1420",
+            "border_color": "#4dd0e1",
+            "border_width": 3,
+            "radius": 60,
+            "pad": 0,
+            "shadow_width": 30,
+            "shadow_color": "#4dd0e1",
+            "shadow_opa": 110
+          },
+          "children": [
+            {
+              "type": "label",
+              "align": "top_mid",
+              "y": 24,
+              "text": "GENERATION",
+              "style": {
+                "font": 12,
+                "text_color": "#7f97ad",
+                "text_letter_space": 1
+              }
+            },
+            {
+              "type": "label",
+              "align": "center",
+              "y": 6,
+              "bind": {
+                "text": {
+                  "tag": "gen_kw",
+                  "format": "%.0f"
+                }
+              },
+              "style": {
+                "font": 28,
+                "text_color": "#e6f1fb"
+              }
+            },
+            {
+              "type": "label",
+              "align": "bottom_mid",
+              "y": -22,
+              "text": "kW",
+              "style": {
+                "font": 12,
+                "text_color": "#7f97ad"
+              }
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "x": 0,
+          "y": 146,
+          "bind": {
+            "text": {
+              "tag": "wind_kw",
+              "format": "%.0f kW"
+            }
+          },
+          "style": {
+            "font": 20,
+            "text_color": "#4dd0e1",
+            "text_align": "center"
+          },
+          "w": 128
+        },
+        {
+          "type": "label",
+          "x": 0,
+          "y": 380,
+          "bind": {
+            "text": {
+              "tag": "solar_kw",
+              "format": "%.0f kW"
+            }
+          },
+          "style": {
+            "font": 20,
+            "text_color": "#ffca28",
+            "text_align": "center"
+          },
+          "w": 128
+        },
+        {
+          "type": "label",
+          "x": 416,
+          "y": 146,
+          "text": "CITY DEMAND",
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad",
+            "text_letter_space": 1,
+            "text_align": "center"
+          },
+          "w": 128
+        },
+        {
+          "type": "label",
+          "x": 416,
+          "y": 164,
+          "bind": {
+            "text": {
+              "tag": "demand_kw",
+              "format": "%.0f kW"
+            }
+          },
+          "style": {
+            "font": 20,
+            "text_color": "#b388ff",
+            "text_align": "center"
+          },
+          "w": 128
+        },
+        {
+          "type": "label",
+          "x": 416,
+          "y": 380,
+          "w": 128,
+          "bind": {
+            "text": {
+              "tag": "battery_state",
+              "map": {
+                "0": "STANDBY",
+                "1": "CHARGING",
+                "2": "DISCHARGING"
+              }
+            }
+          },
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad",
+            "text_letter_space": 1,
+            "text_align": "center"
+          }
+        },
+        {
+          "type": "label",
+          "x": 416,
+          "y": 398,
+          "bind": {
+            "text": {
+              "tag": "battery_abs",
+              "format": "%.0f kW"
+            }
+          },
+          "style": {
+            "font": 20,
+            "text_color": "#4db6ac",
+            "text_align": "center"
+          },
+          "w": 128
+        },
+        {
+          "type": "label",
+          "x": 322,
+          "y": 360,
+          "w": 120,
+          "bind": {
+            "text": {
+              "tag": "grid_dir",
+              "map": {
+                "0": "GRID BALANCED",
+                "1": "EXPORT",
+                "2": "IMPORT"
+              }
+            }
+          },
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad",
+            "text_letter_space": 1
+          }
+        },
+        {
+          "type": "label",
+          "x": 322,
+          "y": 378,
+          "bind": {
+            "text": {
+              "tag": "grid_abs",
+              "format": "%.0f kW"
+            }
+          },
+          "style": {
+            "font": 20,
+            "text_color": "#90caf9"
+          },
+          "w": 120
+        },
+        {
+          "type": "alarm_banner",
+          "align": "top_right",
+          "w": 380,
+          "h": 36,
+          "blink": true,
+          "bind": {
+            "visible": "wind_cutout"
+          },
+          "labels": {
+            "idle": "No alarms"
+          }
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "x": 944,
+      "y": 80,
+      "w": 320,
+      "h": 230,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#0d1826",
+        "bg_grad_color": "#0a131f",
+        "bg_grad_dir": "ver",
+        "border_color": "#1d3049",
+        "border_width": 1,
+        "radius": 14,
+        "pad": 16,
+        "shadow_width": 28,
+        "shadow_color": "#000000",
+        "shadow_opa": 140
+      },
+      "children": [
+        {
+          "type": "label",
+          "x": 0,
+          "y": 0,
+          "text": "BATTERY STORAGE",
+          "style": {
+            "font": 14,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "arc",
+          "x": 64,
+          "y": 26,
+          "w": 160,
+          "h": 160,
+          "min": 0,
+          "max": 100,
+          "bind": "battery_soc",
+          "adjustable": false,
+          "start_angle": 135,
+          "end_angle": 45,
+          "style": {
+            "arc_color": "#1a2b3f",
+            "arc_width": 14,
+            "arc_rounded": true
+          },
+          "style_indicator": {
+            "arc_color": "#4db6ac",
+            "arc_width": 14,
+            "arc_rounded": true
+          }
+        },
+        {
+          "type": "label",
+          "x": 64,
+          "y": 76,
+          "w": 160,
+          "bind": {
+            "text": {
+              "tag": "battery_soc",
+              "format": "%.0f%%"
+            }
+          },
+          "style": {
+            "font": 40,
+            "text_color": "#e6f1fb",
+            "text_align": "center"
+          }
+        },
+        {
+          "type": "label",
+          "x": 64,
+          "y": 126,
+          "w": 160,
+          "text": "CHARGED",
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad",
+            "text_align": "center",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "label",
+          "x": 0,
+          "y": 172,
+          "w": 288,
+          "bind": {
+            "text": {
+              "tag": "battery_state",
+              "map": {
+                "0": "STANDBY",
+                "1": "CHARGING",
+                "2": "DISCHARGING"
+              }
+            },
+            "text_color": {
+              "tag": "battery_state",
+              "map": {
+                "1": "#4db6ac",
+                "2": "#b388ff",
+                "default": "#7f97ad"
+              }
+            }
+          },
+          "style": {
+            "font": 16,
+            "text_align": "center",
+            "text_letter_space": 2
+          }
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "x": 944,
+      "y": 326,
+      "w": 320,
+      "h": 220,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#0d1826",
+        "bg_grad_color": "#0a131f",
+        "bg_grad_dir": "ver",
+        "border_color": "#1d3049",
+        "border_width": 1,
+        "radius": 14,
+        "pad": 16,
+        "shadow_width": 28,
+        "shadow_color": "#000000",
+        "shadow_opa": 140
+      },
+      "children": [
+        {
+          "type": "label",
+          "x": 0,
+          "y": 0,
+          "text": "GRID FREQUENCY",
+          "style": {
+            "font": 14,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "meter",
+          "x": 0,
+          "y": 22,
+          "w": 172,
+          "h": 172,
+          "min": 49,
+          "max": 51,
+          "bind": "grid_freq",
+          "ticks": 5,
+          "major_every": 2,
+          "decimals": 1,
+          "unit": "Hz",
+          "show_value": false,
+          "needle_color": "#e6f1fb",
+          "zones": [
+            {
+              "from": 49,
+              "to": 49.5,
+              "color": "#ef5350"
+            },
+            {
+              "from": 49.5,
+              "to": 49.8,
+              "color": "#ffa726"
+            },
+            {
+              "from": 50.2,
+              "to": 50.5,
+              "color": "#ffa726"
+            },
+            {
+              "from": 50.5,
+              "to": 51,
+              "color": "#ef5350"
+            }
+          ],
+          "style": {
+            "bg_opa": 0,
+            "border_width": 0
+          }
+        },
+        {
+          "type": "label",
+          "x": 184,
+          "y": 56,
+          "bind": {
+            "text": {
+              "tag": "grid_freq",
+              "format": "%.2f"
+            }
+          },
+          "style": {
+            "font": 28,
+            "text_color": "#e6f1fb"
+          }
+        },
+        {
+          "type": "label",
+          "x": 184,
+          "y": 90,
+          "text": "Hz",
+          "style": {
+            "font": 14,
+            "text_color": "#7f97ad"
+          }
+        },
+        {
+          "type": "label",
+          "x": 184,
+          "y": 124,
+          "bind": {
+            "text": {
+              "tag": "grid_dir",
+              "map": {
+                "0": "BALANCED",
+                "1": "EXPORT",
+                "2": "IMPORT"
+              }
+            }
+          },
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad",
+            "text_letter_space": 1
+          }
+        },
+        {
+          "type": "label",
+          "x": 184,
+          "y": 142,
+          "bind": {
+            "text": {
+              "tag": "grid_abs",
+              "format": "%.0f kW"
+            }
+          },
+          "style": {
+            "font": 20,
+            "text_color": "#90caf9"
+          }
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "x": 16,
+      "y": 562,
+      "w": 1248,
+      "h": 142,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#0d1826",
+        "bg_grad_color": "#0a131f",
+        "bg_grad_dir": "ver",
+        "border_color": "#1d3049",
+        "border_width": 1,
+        "radius": 14,
+        "pad": 16,
+        "shadow_width": 28,
+        "shadow_color": "#000000",
+        "shadow_opa": 140
+      },
+      "children": [
+        {
+          "type": "label",
+          "x": 0,
+          "y": 0,
+          "text": "GENERATION vs DEMAND  |  last 2 minutes",
+          "style": {
+            "font": 14,
+            "text_color": "#7f97ad",
+            "text_letter_space": 2
+          }
+        },
+        {
+          "type": "panel",
+          "x": 560,
+          "y": 7,
+          "w": 20,
+          "h": 4,
+          "style": {
+            "bg_color": "#4dd0e1",
+            "radius": 2,
+            "border_width": 0,
+            "pad": 0
+          }
+        },
+        {
+          "type": "label",
+          "x": 588,
+          "y": 0,
+          "text": "generation",
+          "style": {
+            "font": 14,
+            "text_color": "#4dd0e1"
+          }
+        },
+        {
+          "type": "panel",
+          "x": 700,
+          "y": 7,
+          "w": 20,
+          "h": 4,
+          "style": {
+            "bg_color": "#b388ff",
+            "radius": 2,
+            "border_width": 0,
+            "pad": 0
+          }
+        },
+        {
+          "type": "label",
+          "x": 728,
+          "y": 0,
+          "text": "demand",
+          "style": {
+            "font": 14,
+            "text_color": "#b388ff"
+          }
+        },
+        {
+          "type": "chart",
+          "x": 0,
+          "y": 24,
+          "w": 1170,
+          "h": 86,
+          "chart_type": "line",
+          "points": 120,
+          "sample_ms": 1000,
+          "min": 0,
+          "max": 1500,
+          "hdiv": 4,
+          "vdiv": 12,
+          "update_mode": "shift",
+          "series": [
+            {
+              "tag": "gen_kw",
+              "color": "#4dd0e1"
+            },
+            {
+              "tag": "demand_kw",
+              "color": "#b388ff"
+            }
+          ],
+          "style": {
+            "bg_color": "#08111c",
+            "border_color": "#1d3049",
+            "border_width": 1,
+            "radius": 6,
+            "line_color": "#16283c",
+            "line_width": 1
+          }
+        },
+        {
+          "type": "label",
+          "x": 1180,
+          "y": 20,
+          "text": "1500",
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad"
+          }
+        },
+        {
+          "type": "label",
+          "x": 1180,
+          "y": 96,
+          "text": "0 kW",
+          "style": {
+            "font": 12,
+            "text_color": "#7f97ad"
+          }
+        }
+      ]
+    }
+  ]
+}

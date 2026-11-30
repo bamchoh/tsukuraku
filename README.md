@@ -472,6 +472,18 @@ sliced), the mixer turns, the fans of the cooler spin, the oven glows while its 
 ./build/bin/hml_runtime projects/bakery/project.json
 ```
 
+`projects/microgrid` (**AURORA MICROGRID**, 1280x720) is a small island power grid on one screen: the wind turbines turn faster as the wind rises,
+sparks run along the lines the power flows on (wind and sun to the hub, the hub to the city, into or out of the battery and the grid), the battery's
+charge and the grid frequency follow, and a chart draws generation against demand. **NIGHT** stops the sun; **STORM** raises the wind until the
+turbines cut out above 25 m/s (the card turns red, an alarm is raised, the battery and the grid take over). The values come from `simulation`
+and one script; the pictures and the screen are written by `tools/gen_microgrid.py` (Pillow).
+
+![AURORA MICROGRID: STORM raises the wind until the turbines cut out, then NIGHT stops the sun](projects/microgrid/renders/demo.gif)
+
+```bash
+./build/bin/hml_runtime projects/microgrid/project.json
+```
+
 The demo (`projects/demo`) has 9 screens, switched with the navigation at the bottom, that let you try everything the runtime can do.
 
 | Screen | What you can see |

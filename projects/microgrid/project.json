@@ -1,0 +1,192 @@
+{
+  "title": "Aurora Microgrid",
+  "display": {
+    "width": 1280,
+    "height": 720
+  },
+  "theme": {
+    "dark": true,
+    "primary": "#4dd0e1",
+    "secondary": "#19707c",
+    "font": 16
+  },
+  "start_screen": "grid",
+  "tags": [
+    {
+      "name": "night",
+      "type": "bool"
+    },
+    {
+      "name": "storm",
+      "type": "bool"
+    },
+    {
+      "name": "wind_speed",
+      "type": "float",
+      "init": 9.0
+    },
+    {
+      "name": "wind_target",
+      "type": "float",
+      "init": 9.5
+    },
+    {
+      "name": "wind_kw",
+      "type": "float"
+    },
+    {
+      "name": "wind_level",
+      "type": "int"
+    },
+    {
+      "name": "wind_state",
+      "type": "int"
+    },
+    {
+      "name": "wind_cutout",
+      "type": "bool"
+    },
+    {
+      "name": "solar_kw",
+      "type": "float",
+      "init": 380
+    },
+    {
+      "name": "demand_kw",
+      "type": "float",
+      "init": 650
+    },
+    {
+      "name": "gen_kw",
+      "type": "float"
+    },
+    {
+      "name": "battery_soc",
+      "type": "float",
+      "init": 62
+    },
+    {
+      "name": "battery_kw",
+      "type": "float"
+    },
+    {
+      "name": "battery_abs",
+      "type": "float"
+    },
+    {
+      "name": "battery_state",
+      "type": "int"
+    },
+    {
+      "name": "grid_kw",
+      "type": "float"
+    },
+    {
+      "name": "grid_abs",
+      "type": "float"
+    },
+    {
+      "name": "grid_dir",
+      "type": "int"
+    },
+    {
+      "name": "grid_freq",
+      "type": "float",
+      "init": 50
+    }
+  ],
+  "scripts": [
+    {
+      "name": "microgrid",
+      "trigger": "interval",
+      "interval_ms": 200,
+      "code": [
+        "local function on(v) return v == true or (type(v) == 'number' and v ~= 0) end",
+        "local dt = 0.2",
+        "tag.wind_target = on(tag.storm) and 29 or 9.5",
+        "local ws = tag.wind_speed",
+        "local cut = on(tag.wind_cutout)",
+        "if cut then cut = ws > 21 else cut = ws > 25 end            -- storm protection, back below 21 m/s",
+        "tag.wind_cutout = cut",
+        "local p = 0",
+        "if not cut and ws > 3 then p = math.min(620, 620 * ((ws - 3) / 9) ^ 3) end",
+        "tag.wind_kw = p",
+        "if p <= 0 then tag.wind_level = 0 elseif ws < 7 then tag.wind_level = 1 elseif ws < 13 then tag.wind_level = 2 else tag.wind_level = 3 end",
+        "if cut then tag.wind_state = 2 elseif p > 0 then tag.wind_state = 1 else tag.wind_state = 0 end",
+        "local gen = p + tag.solar_kw",
+        "tag.gen_kw = gen",
+        "local bal = gen - tag.demand_kw",
+        "local soc = tag.battery_soc",
+        "local b = 0",
+        "if bal > 0 and soc < 99.5 then b = math.min(bal, 200) elseif bal < 0 and soc > 5 then b = math.max(bal, -200) end",
+        "soc = math.max(0, math.min(100, soc + b * dt * 0.0006))",
+        "tag.battery_soc = soc",
+        "tag.battery_kw = b",
+        "tag.battery_abs = math.abs(b)",
+        "if b > 1 then tag.battery_state = 1 elseif b < -1 then tag.battery_state = 2 else tag.battery_state = 0 end",
+        "local g = bal - b",
+        "tag.grid_kw = g",
+        "tag.grid_abs = math.abs(g)",
+        "if g > 5 then tag.grid_dir = 1 elseif g < -5 then tag.grid_dir = 2 else tag.grid_dir = 0 end",
+        "local f = 50 + g * 0.0004 + (math.random() - 0.5) * 0.03",
+        "tag.grid_freq = tag.grid_freq + (f - tag.grid_freq) * 0.25"
+      ]
+    }
+  ],
+  "simulation": {
+    "items": [
+      {
+        "tag": "wind_speed",
+        "mode": "follow",
+        "target": "wind_target",
+        "rate": 1.6,
+        "noise": 1.1,
+        "min": 0,
+        "max": 32
+      },
+      {
+        "tag": "solar_kw",
+        "mode": "follow",
+        "target": 410,
+        "rate": 45,
+        "noise": 6,
+        "when": {
+          "tag": "night",
+          "eq": false
+        },
+        "idle": 0,
+        "min": 0,
+        "max": 450
+      },
+      {
+        "tag": "demand_kw",
+        "mode": "sine",
+        "min": 540,
+        "max": 800,
+        "period_ms": 60000,
+        "noise": 8
+      }
+    ]
+  },
+  "alarms": {
+    "items": [
+      {
+        "name": "wind_cutout",
+        "tag": "wind_cutout",
+        "severity": "warning",
+        "message": "Storm cut-out: wind > 25 m/s"
+      },
+      {
+        "name": "battery_low",
+        "tag": "battery_soc",
+        "condition": "lt",
+        "value": 10,
+        "severity": "warning",
+        "message": "Battery below 10 %"
+      }
+    ]
+  },
+  "screens": [
+    "screens/grid.json"
+  ]
+}
