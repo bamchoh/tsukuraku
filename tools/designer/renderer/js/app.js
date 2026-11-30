@@ -94,6 +94,15 @@ const App = {
     q('b-undo').onclick = () => M.undo();
     q('b-redo').onclick = () => M.redo();
     q('b-saveas2').onclick = () => q('b-saveas').click();             // (in the ... menu when the window is narrow)
+    // the grid: kept on this PC; 0 = none
+    const gsel = q('sel-grid');
+    try { Canvas.grid = Math.max(0, Number(localStorage.getItem('hml.grid')) || 0); } catch (_) { Canvas.grid = 0; }
+    const gridOptions = () => {
+      gsel.innerHTML = '';
+      for (const g of [0, 5, 8, 10, 16, 20]) gsel.append(U.el('option', { value: g, selected: g === Canvas.grid }, g ? I18N.f('Grid {0}', g) : I18N.t('No grid')));
+    };
+    gridOptions(); this.gridOptions = gridOptions;
+    gsel.onchange = () => { Canvas.grid = Number(gsel.value) || 0; try { localStorage.setItem('hml.grid', String(Canvas.grid)); } catch (_) {} Canvas.render(); };
     q('b-zoom-in').onclick = () => this.zoom(M.st.zoom * 1.25);
     q('b-zoom-out').onclick = () => this.zoom(M.st.zoom / 1.25);
     q('b-zoom-fit').onclick = () => this.zoomFit();
@@ -147,6 +156,7 @@ const App = {
   },
 
   staticTexts() {
+    if (this.gridOptions) this.gridOptions();                // (its words are made in the language shown)
     for (const b of document.querySelectorAll('#toolbar button, #left-tabs button, #center-tabs button, #runlog-head button, #runlog-head b')) {
       if (b.dataset.i18n === undefined) b.dataset.i18n = b.textContent;
       if (/[A-Za-z]/.test(b.dataset.i18n)) b.textContent = I18N.t(b.dataset.i18n);       // (not the arrow / symbol buttons)
@@ -602,7 +612,7 @@ const App = {
     const taken = (px, py) => (scr.children || []).some(o => o && o.x === px && o.y === py);
     for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; }
     x = Math.max(0, Math.min(x, Math.max(0, W - ww))); y = Math.max(0, Math.min(y, Math.max(0, H - hh)));
-    M.addWidget(type, M.st.sel, { x, y });
+    M.addWidget(type, M.st.sel, { x: Canvas.snapGrid(x), y: Canvas.snapGrid(y) });
   },
 
   toolbar() {

@@ -383,6 +383,8 @@ button.arr { width: 34px; height: 28px; padding: 0; font-size: 16px; line-height
 .prob-list .where { color: var(--dim); font-size: 12px; }
 .lv:hover:not(.hd-selected) { outline: 1px dashed rgba(255,179,0,.6); }
 .hd-handles { position: absolute; pointer-events: none; z-index: 45; }
+.hd-grid { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+#toolbar > #sel-grid { flex: none; }
 .lv.hd-drop { outline: 2px dashed #4fc3f7 !important; outline-offset: 2px; }
 #canvas.hd-drop { outline: none !important; }
 .hd-inline-edit { position: fixed; z-index: 70; box-sizing: border-box; padding: 2px 4px; resize: none; overflow: hidden;

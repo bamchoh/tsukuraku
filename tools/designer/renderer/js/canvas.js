@@ -4,6 +4,8 @@
 
 const Canvas = {
   root: null, wrap: null, drag: null,
+  grid: 0,                                          // the grid in screen pixels (0: none); App keeps it per PC
+  snapGrid(v) { return this.grid > 0 ? Math.round(v / this.grid) * this.grid : v; },
 
   init() {
     this.root = document.getElementById('canvas');
@@ -115,6 +117,13 @@ const Canvas = {
     if (scr.style && typeof scr.style === 'object') this.applyStyle(root, scr.style, th, {});
     root.className = 'lv lv-screen' + (U.samePath(M.st.sel, []) ? ' hd-selected' : '');
     const content = this.container(root, scr, th, 0);
+    if (this.grid > 0) {
+      // the grid: under the widgets, lines a little lighter (dark theme) or darker (light) than the screen
+      const c = th.dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.08)', g = this.grid;
+      root.insertBefore(U.el('div', { class: 'hd-grid', style: {
+        backgroundImage: 'linear-gradient(to right, ' + c + ' 1px, transparent 1px), linear-gradient(to bottom, ' + c + ' 1px, transparent 1px)',
+        backgroundSize: g + 'px ' + g + 'px' } }), content);
+    }
     for (const layer of chain.layers) {
       (Array.isArray(layer.children) ? layer.children : []).forEach(c => {
         const e = this.build(M.templateFill(c, scr), ['template'], th, layer.flex ? layer : null);
@@ -912,6 +921,8 @@ const Canvas = {
     if (!dx && !dy) return;
     d.guide = null;
     if (d.mode === 'move' && d.snap && !e.altKey) {            // Alt: move freely
+      // to the grid first; an edge of another widget close by wins over it
+      if (this.grid > 0) { dx = this.snapGrid(d.snap.box.x + dx) - d.snap.box.x; dy = this.snapGrid(d.snap.box.y + dy) - d.snap.box.y; }
       const s = M.snap({ x: d.snap.box.x + dx, y: d.snap.box.y + dy, w: d.snap.box.w, h: d.snap.box.h }, d.snap.others, 5 / z);
       dx += s.dx; dy += s.dy; d.guide = s;
     }
@@ -926,11 +937,13 @@ const Canvas = {
       }
     } else {
       // e / s grow to the right and down; w / n move the left / top edge (the other edge stays where it is)
-      const dir = d.dir || 'se';
-      if (dir.includes('e')) d.w.w = Math.max(4, d.w0 + dx);
-      if (dir.includes('s')) d.w.h = Math.max(4, d.h0 + dy);
-      if (dir.includes('w')) { const nw = Math.max(4, d.w0 - dx); d.w.w = nw; d.w.x = d.x0 + (d.w0 - nw); }
-      if (dir.includes('n')) { const nh = Math.max(4, d.h0 - dy); d.w.h = nh; d.w.y = d.y0 + (d.h0 - nh); }
+      const dir = d.dir || 'se', free = d.w.align === undefined || d.w.align === 'top_left';
+      const gs = this.grid > 0 && !e.altKey && free ? v => this.snapGrid(v) : v => v;
+      // (on a grid the moved edge goes to a line of it)
+      if (dir.includes('e')) d.w.w = Math.max(4, gs(d.x0 + d.w0 + dx) - d.x0);
+      if (dir.includes('s')) d.w.h = Math.max(4, gs(d.y0 + d.h0 + dy) - d.y0);
+      if (dir.includes('w')) { const nx = Math.min(gs(d.x0 + dx), d.x0 + d.w0 - 4); d.w.w = d.x0 + d.w0 - nx; d.w.x = nx; }
+      if (dir.includes('n')) { const ny = Math.min(gs(d.y0 + dy), d.y0 + d.h0 - 4); d.w.h = d.y0 + d.h0 - ny; d.w.y = ny; }
     }
     M.st.dirty = true;
     if (!d.raf) d.raf = requestAnimationFrame(() => {
