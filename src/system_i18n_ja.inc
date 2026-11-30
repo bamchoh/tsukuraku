@@ -9,6 +9,12 @@
 { "Saved.", "保存しました。" },
 { "Device", "装置" },
 { "Connection", "接続" },
+{ "Interface", "インターフェース" },
+{ "IPv4 method", "IPv4 の設定方法" },
+{ "Address (CIDR)", "アドレス (CIDR)" },
+{ "Gateway", "ゲートウェイ" },
+{ "DNS", "DNS" },
+{ "Current IP", "現在の IP" },
 { "Notify", "通知" },
 { "Service", "保守" },
 

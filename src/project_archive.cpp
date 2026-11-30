@@ -51,9 +51,32 @@ bool project_rel_path(const std::string& in, std::string* normalised)
     const std::string out = ustr(p);
     if(normalised) *normalised = out;
     if(out.empty() || out == "." || p.is_absolute() || out[0] == '/' || out.find(':') != std::string::npos) return false;
-    for(const auto& part : p) if(part == "..") return false;
+    for(const auto& part : p) {
+        const std::string n = ustr(part);
+        if(n == "..") return false;
+        // Names Windows takes for another one: it drops a dot or a space at the end ("project.local.json."),
+        // and "PROJEC~1.JSO" may be the short name of a longer one. Either could write over a file the
+        // device keeps for itself: such a name is no name of a project.
+        if(!n.empty() && (n.back() == '.' || n.back() == ' ') && n != ".") return false;
+        // (the 8.3 shape only: up to 6 characters, ~ and digits, an extension of up to 3)
+        const size_t tilde = n.find('~'), dot = n.find('.');
+        const std::string stem = n.substr(0, dot), ext = dot == std::string::npos ? "" : n.substr(dot + 1);
+        if(tilde != std::string::npos && tilde >= 1 && tilde <= 6 && tilde + 1 < stem.size() && ext.size() <= 3 && ext.find('.') == std::string::npos
+           && std::all_of(stem.begin() + static_cast<std::ptrdiff_t>(tilde) + 1, stem.end(), [](unsigned char c) { return std::isdigit(c); })) return false;
+    }
     return true;
 }
+
+namespace {
+// what a machine keeps for itself and a project file never brings: project.local.json, logs/, pki/ -
+// in any case of letters (on Windows "Project.Local.json" is the same file)
+bool device_owned(const std::string& rel)
+{
+    std::string l = rel;
+    std::transform(l.begin(), l.end(), l.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return l == "project.local.json" || l == "logs" || l == "pki" || l.rfind("logs/", 0) == 0 || l.rfind("pki/", 0) == 0;
+}
+} // namespace
 
 bool is_project_archive(const std::string& path)
 {
@@ -160,6 +183,7 @@ bool unpack_project(const fs::path& archive, const fs::path& dir, std::string* e
     std::vector<Entry> entries;
     bool has_project = false;
     std::string bad;
+    unsigned long long total = 0;
     const mz_uint n = mz_zip_reader_get_num_files(&zip);
     for(mz_uint i = 0; i < n && bad.empty(); i++) {
         mz_zip_archive_file_stat st;
@@ -168,7 +192,10 @@ bool unpack_project(const fs::path& archive, const fs::path& dir, std::string* e
         std::string rel;
         if(!safe_rel(st.m_filename, rel)) { bad = std::string("the project file contains a path that leads outside the project: ") + st.m_filename; break; }
         if(st.m_uncomp_size > 512ull * 1024 * 1024) { bad = "the project file contains a file that is too large: " + rel; break; }
-        if(rel == "project.local.json" || rel.rfind("logs/", 0) == 0 || rel.rfind("pki/", 0) == 0) continue;      // a machine's own files: never taken from a project file
+        // (and all of it together: a small file of zeros unpacked to 600 MB on the device)
+        total += st.m_uncomp_size;
+        if(total > 1024ull * 1024 * 1024 || entries.size() >= 20000) { bad = "the project file unpacks to more than 1 GB or 20000 files"; break; }
+        if(device_owned(rel)) continue;                                  // a machine's own files: never taken from a project file
         if(rel == "project.json") has_project = true;
         entries.push_back({ i, rel });
     }
@@ -179,7 +206,7 @@ bool unpack_project(const fs::path& archive, const fs::path& dir, std::string* e
     fs::create_directories(dir, ec);
     for(const auto& e : fs::directory_iterator(dir, ec)) {
         const std::string name = ustr(e.path().filename());
-        if(name == "logs" || name == "pki" || name == "project.local.json") continue;   // what this machine added stays
+        if(device_owned(name)) continue;                                // what this machine added stays
         std::error_code rec;
         fs::remove_all(e.path(), rec);
     }

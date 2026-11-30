@@ -87,7 +87,7 @@ public:
     void set_clock(std::function<uint32_t()> now_ms, std::function<uint32_t()> inactive_ms);
 
 private:
-    struct Lock { std::string name; int failures = 0; uint32_t until_ms = 0; bool locked = false; };
+    struct Lock { std::string name; int failures = 0; uint32_t until_ms = 0; bool locked = false; int locks = 0; };   // locks: in a row, without a good PIN
     void parse_list(const json* arr, std::vector<UserInfo>& out) const;
     void set_current(const std::string& name, int level);
     std::string save_local();

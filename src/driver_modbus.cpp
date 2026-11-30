@@ -145,7 +145,11 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
     poll_ms_ = static_cast<uint32_t>(jnum(cfg, "poll_ms", 200));
     timeout_ms_ = static_cast<uint32_t>(jnum(cfg, "timeout_ms", framing == Framing::Tcp ? 1000 : 500));
     if(timeout_ms_ < 10) timeout_ms_ = 10;
-    if(auto st = jstr_opt(cfg, "status_tag")) status_tag_ = tags().find(*st);
+    if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
+        // (as the other drivers: a name that is no tag is said - " gv" from the System > Driver page left the PLC lamp dark silently)
+        status_tag_ = tags().find(*st);
+        if(!status_tag_) HML_WARN("%s: unknown status_tag '%s'", type(), st->c_str());
+    }
 
     const std::string device = jstr(cfg, "device", "");
     if(framing == Framing::Tcp || device.empty()) {
