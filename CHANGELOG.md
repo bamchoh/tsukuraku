@@ -9,6 +9,13 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.3.1 - 2026-11-30
+
+Deploying without SSH (Direct) is the default and can now also remove the settings made on the device. The Deploy dialog explains
+how to send a runtime. Projects and devices of 0.3.0 work unchanged.
+
 **Added**
 
 - Deploy, Direct: **local settings** can be ticked as over SSH - the device removes its own `project.local.json` of the project with
