@@ -296,10 +296,7 @@ sudo ./build-fbdev/bin/hml_runtime projects/demo/project.json
   画像がなければプロジェクトのタイトルを表示します。tty1 をグラフィックスモードのまま残すので、HMI が描画を
   始めるまで画面に残ります。`tools/rpi/hml-splash.service` が起動のごく初期（ルートファイルシステムが
   あれば動く）にこれを実行します。デザイナーでは Project タブの「Boot splash」で設定できます。
-  ```
-  sudo install -m 644 ~/hml/tools/rpi/hml.service ~/hml/tools/rpi/hml-splash.service /etc/systemd/system/
-  sudo systemctl daemon-reload && sudo systemctl enable hml-splash
-  ```
+  `sudo ./tools/rpi/install_service.sh --splash` で、下の `hml.service` と一緒に入ります。
   `hml.service` は `TTYReset` / `TTYVTDisallocate` を使いません（テキストモードに戻してスプラッシュが消えるため）。
 - コンソールのカーソル点滅が画面に残る場合は `echo 0 | sudo tee /sys/class/graphics/fbcon/cursor_blink`。
 - 画面サイズは framebuffer の解像度が使われます。`project.json` の `display.width/height` は
@@ -320,7 +317,7 @@ sudo ./build-fbdev/bin/hml_runtime projects/demo/project.json
 scp -r tools/rpi pi:~/hml/lcd          # config-lcd.txt / apply_lcd.sh / quiet_boot.sh / hml.service
 sudo ~/hml/lcd/apply_lcd.sh            # config.txt と cmdline.txt を書き換え、起動ログも非表示（--revert で元に戻る）
 sudo reboot
-sudo cp ~/hml/lcd/hml.service /etc/systemd/system/ && sudo systemctl enable --now hml   # 自動起動
+sudo ~/hml/tools/rpi/install_service.sh --splash --sudoers   # 電源を入れたら起動する（下を参照）
 ```
 
 - 既定は vc4 オーバーレイなし（firmware が `hdmi_cvt` で 480x320 を出し、`/dev/fb0` は simple-framebuffer）。
@@ -386,24 +383,16 @@ Linux 用の `display` 設定:
 
 環境変数 `HML_FBDEV` / `HML_DRM` / `HML_INPUT` を設定すると `project.json` より優先されます。
 
-systemd で自動起動する例 (`/etc/systemd/system/hml.service`):
+**電源を入れたら起動する。** ランタイムのフォルダー（展開したパッケージ。たとえば `~/hml` に置く）で:
 
-```ini
-[Unit]
-Description=HML Runtime
-After=multi-user.target
-
-[Service]
-ExecStart=/home/pi/lvgl-hml/build-fbdev/bin/hml_runtime /home/pi/lvgl-hml/projects/demo/project.json
-ExecReload=/bin/kill -HUP $MAINPID
-Restart=always
-User=root
-
-[Install]
-WantedBy=multi-user.target
+```
+sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]
 ```
 
-`sudo systemctl enable --now hml` で起動し、`sudo systemctl reload hml` で画面 JSON を再読み込みできます。
+sudo で実行したユーザー・このフォルダー・プロジェクト（既定は `examples/lcd35`）で `hml.service` を入れ、有効にして起動します。
+`--splash` は起動時のスプラッシュも入れ、`--sudoers` はランタイムが Pi の再起動と System > Network の適用をパスワードなしで
+行えるようにします。`tools/rpi` のファイルはひな形（`@USER@`、`@HML@`、`@PROJECT@`）です。プロジェクトを変えるときは、もう一度
+実行します。`sudo systemctl reload hml` で画面 JSON を読み直し、ログはランタイムのフォルダーの `hml.log` です。
 
 ## 実行
 
@@ -2550,7 +2539,7 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 （許可がない場合はアプリの再起動にフォールバックします）。
 
 ```
-sudo install -m 440 tools/rpi/hml.sudoers /etc/sudoers.d/hml
+sudo ./tools/rpi/install_service.sh --sudoers
 ```
 
 `anim`: `none` / `fade` / `slide_left` / `slide_right` / `slide_top` / `slide_bottom` / `over_left` / `over_right`

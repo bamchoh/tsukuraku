@@ -19,6 +19,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Raspberry Pi: `tools/rpi/hml.service`, `hml-splash.service` and `hml.sudoers` named the developer's own account, folder and
+  project, so a service installed as the README said did not start on anybody else's Pi. They are templates now, filled in by
+  `sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]` for the user who runs it and the runtime's folder;
+  the README shows that one way (it also showed a second, different unit). (quality review)
 - Docs and texts that sent a beginner the wrong way (quality review): the quickstart told to switch on Receive projects *and* Add a
   designer - the second tap switched adding off again and the deploy was refused; the Japanese Deploy dialog and README.ja named the
   device's buttons in English (Receive projects, Accept ...) where the Japanese device shows プロジェクトを受け取る, 承認 ...; the Deploy

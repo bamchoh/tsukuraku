@@ -294,10 +294,7 @@ sudo ./build-fbdev/bin/hml_runtime projects/demo/project.json
   If there is no image, it shows the title of the project. It leaves tty1 in graphics mode, so the splash stays on the screen until the HMI
   starts drawing. `tools/rpi/hml-splash.service` runs this very early in the boot (it works as soon as
   the root file system is there). In the designer it is set in "Boot splash" on the Project tab.
-  ```
-  sudo install -m 644 ~/hml/tools/rpi/hml.service ~/hml/tools/rpi/hml-splash.service /etc/systemd/system/
-  sudo systemctl daemon-reload && sudo systemctl enable hml-splash
-  ```
+  `sudo ./tools/rpi/install_service.sh --splash` installs it together with `hml.service` (below).
   `hml.service` does not use `TTYReset` / `TTYVTDisallocate` (they switch back to text mode and the splash disappears).
 - If the blinking cursor of the console stays on the screen: `echo 0 | sudo tee /sys/class/graphics/fbcon/cursor_blink`.
 - The screen size is the resolution of the framebuffer. `display.width/height` in `project.json` is
@@ -318,7 +315,7 @@ for 480x320 (the touch panel is rotated 180 degrees, so `calibration` is in the 
 scp -r tools/rpi pi:~/hml/lcd          # config-lcd.txt / apply_lcd.sh / quiet_boot.sh / hml.service
 sudo ~/hml/lcd/apply_lcd.sh            # rewrites config.txt and cmdline.txt and also hides the boot log (--revert undoes it)
 sudo reboot
-sudo cp ~/hml/lcd/hml.service /etc/systemd/system/ && sudo systemctl enable --now hml   # start automatically
+sudo ~/hml/tools/rpi/install_service.sh --splash --sudoers   # start automatically (see below)
 ```
 
 - The default is without a vc4 overlay (the firmware outputs 480x320 with `hdmi_cvt`, and `/dev/fb0` is a simple-framebuffer).
@@ -384,24 +381,16 @@ In the designer it is set in "Touch panel" on the Project tab. The preset for th
 
 Setting the environment variables `HML_FBDEV` / `HML_DRM` / `HML_INPUT` takes precedence over `project.json`.
 
-An example of starting automatically with systemd (`/etc/systemd/system/hml.service`):
+**Starting at power-on.** From the folder of the runtime (the unpacked package, kept for example as `~/hml`):
 
-```ini
-[Unit]
-Description=HML Runtime
-After=multi-user.target
-
-[Service]
-ExecStart=/home/pi/lvgl-hml/build-fbdev/bin/hml_runtime /home/pi/lvgl-hml/projects/demo/project.json
-ExecReload=/bin/kill -HUP $MAINPID
-Restart=always
-User=root
-
-[Install]
-WantedBy=multi-user.target
+```
+sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]
 ```
 
-Start it with `sudo systemctl enable --now hml`; `sudo systemctl reload hml` reloads the screen JSON.
+It installs `hml.service` for the user who runs it with sudo, with this folder and the project (default `examples/lcd35`),
+enables and starts it. `--splash` adds the boot splash, `--sudoers` lets the runtime reboot the Pi and apply System > Network
+without a password. The files in `tools/rpi` are templates (`@USER@`, `@HML@`, `@PROJECT@`); run the script again to change the
+project. `sudo systemctl reload hml` reloads the screen JSON; the log is `hml.log` in the runtime's folder.
 
 ## Running
 
@@ -2562,7 +2551,7 @@ backend). `"what": "app"` / `"system"` states it explicitly. The OS reboot calls
 (without the permission it falls back to restarting the application).
 
 ```
-sudo install -m 440 tools/rpi/hml.sudoers /etc/sudoers.d/hml
+sudo ./tools/rpi/install_service.sh --sudoers
 ```
 
 `anim`: `none` / `fade` / `slide_left` / `slide_right` / `slide_top` / `slide_bottom` / `over_left` / `over_right`
