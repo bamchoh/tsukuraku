@@ -19,6 +19,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Recipes: Write with the PLC away put the values into the tags - the recipe table showed them as "Current" - and the driver
+  dropped them. Write is refused now while a tag's driver has no connection (nothing is written), and the recipe table shows
+  why over the recipe's name (a project screen may not show `sys.recipe.status`); also for Read, Save as and Delete. (quality review)
 - Raspberry Pi: `tools/rpi/hml.service`, `hml-splash.service` and `hml.sudoers` named the developer's own account, folder and
   project, so a service installed as the README said did not start on anybody else's Pi. They are templates now, filled in by
   `sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]` for the user who runs it and the runtime's folder;

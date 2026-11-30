@@ -1,6 +1,7 @@
 // Recipes (recipe.hpp) and the recipe_table widget. Grouped by ISO/IEC 25010 characteristic.
 #include "texts.hpp"
 #include <doctest.h>
+#include "driver.hpp"
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
 #include "project.hpp"
@@ -395,4 +396,28 @@ TEST_CASE("recipes: the status texts can be the project's own, and follow the la
     // a key that is not given keeps the English text
     CHECK(recipes().save_current("product", "") == "a recipe name is 1 to 32 characters");
     texts().clear();
+}
+
+TEST_CASE("recipes: not written while the PLC of its tags is away - nothing goes into the tags")
+{
+    // (the values went into the tags, the screen showed them in "Current", and the driver dropped them)
+    Fixture f;
+    REQUIRE(f.load() == 1);
+    DriverRegistry& reg = drivers();
+    reg.register_builtins();
+    // a Modbus driver to a port nothing listens on: its connection is down
+    json arr = json::parse(R"([{ "type": "modbus_tcp", "name": "plc", "host": "127.0.0.1", "port": 1, "timeout_ms": 200,
+                                 "map": [ { "tag": "temp_sp", "area": "holding", "addr": 0 } ] }])");
+    REQUIRE(reg.load(&arr) == 1);
+    f.temp->set_device_driver("plc");
+    for(int i = 0; i < 100 && reg.all()[0]->link_state() != 0; i++) sleep_ms(20);
+    REQUIRE(reg.all()[0]->link_state() == 0);
+    const std::string err = recipes().write("product", "A");
+    CHECK(err.find("PLC is not connected (temp_sp)") != std::string::npos);
+    CHECK(f.temp->get_number() == 0);                     // all or nothing
+    CHECK(f.speed->get_number() == 0);
+    f.temp->set_device_driver("");                        // (no driver: written as before)
+    CHECK(recipes().write("product", "A").empty());
+    CHECK(f.temp->get_number() == 80);
+    reg.stop_all();
 }
