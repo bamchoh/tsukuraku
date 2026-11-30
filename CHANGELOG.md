@@ -9,6 +9,13 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.4.0 - 2026-12-01
+
+Deploying without SSH takes fewer steps: a runtime is confirmed on the device when it arrives, the designer stays the same designer
+when it is unpacked again, and the first designer is accepted with one switch. The Deploy dialog shows only what a first deploy needs.
+
 **Changed**
 
 - Deploy without SSH, simpler: a runtime from a designer that was not allowed beforehand is no longer refused - the device shows it
