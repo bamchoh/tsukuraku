@@ -305,6 +305,7 @@ const M = {
         // the cells of a table that follow a tag; the tag a log view filters by
         if (w.type === 'table' && Array.isArray(w.rows)) for (const row of w.rows) if (Array.isArray(row)) for (const cell of row) if (cell && typeof cell === 'object' && !Array.isArray(cell)) prop(cell, 'tag', loc, 'table');
         if (w.type === 'log_view') prop(w, 'filter_tag', loc, 'filter');
+        if (w.type === 'bar_chart') prop(w, 'tag', loc, 'bar_chart');
         if (w.type === 'xy_chart') { for (const k of ['x_tag', 'y_tag', 'clear_tag']) prop(w, k, loc, 'xy_chart'); for (const s3 of Array.isArray(w.series) ? w.series : []) if (s3 && typeof s3 === 'object') { prop(s3, 'x_tag', loc, 'xy_chart'); prop(s3, 'y_tag', loc, 'xy_chart'); } }
         (w.children || []).forEach((c, i) => visit(c, path.concat(i)));
       };
@@ -335,6 +336,7 @@ const M = {
         if (k === 'tags' || k === 'publish' || k === 'subscribe') list(v, loc, k);
         for (const row of v) if (row && typeof row === 'object') {
           prop(row, 'tag', loc, k);
+          cond(row, 'when', loc, k, false);                 // (sim driver rows move only "when" ...)
           // a JSON message (mqtt): "fields": { "/pointer": "tag" }
           if (row.fields && typeof row.fields === 'object') for (const f of Object.keys(row.fields)) prop(row.fields, f, loc, k);
         }
@@ -350,9 +352,17 @@ const M = {
     for (const g of (p.data_log && p.data_log.groups) || []) { if (!g) continue; list(g.tags, logs, 'data_log'); prop(g, 'trigger_tag', logs); }
     for (const al of (p.alarms && p.alarms.items) || []) { if (!al) continue; prop(al, 'tag', logs, 'alarms'); prop(al, 'value_tag', logs); }
     if (p.operation_log) prop(p.operation_log, 'user_tag', logs);
+    // the values moved without devices: the tag, its condition, a target that is a tag
+    ((p.simulation && Array.isArray(p.simulation.items)) ? p.simulation.items : []).forEach(it => {
+      if (!it || typeof it !== 'object') return;
+      const loc = { view: 'drivers' };
+      prop(it, 'tag', loc, 'simulation'); cond(it, 'when', loc, 'simulation', false); prop(it, 'target', loc, 'simulation');
+    });
     this.recipeBooks().forEach((b, bi) => {
       const loc = { view: 'recipes', index: bi };
       list(b.items, loc, 'items');
+      // (an item may also be { "tag", "label", "unit" })
+      for (const it of Array.isArray(b.items) ? b.items : []) if (it && typeof it === 'object') prop(it, 'tag', loc, 'items');
       // the values of the recipes are keyed by tag name: a rename moves them
       for (const r of Array.isArray(b.recipes) ? b.recipes : []) {
         const vals = r && r.values;
@@ -527,6 +537,9 @@ const M = {
       const sx = width / d.w, sy = height / d.h;
       for (const s of st.screens) this.scaleWidget(s.data, sx, sy);
       st.project.display = Object.assign({}, st.project.display, { width, height });
+      // the text size of the theme too (what a widget without its own font is written in)
+      const th = st.project.theme, fonts = SCHEMA.fonts;
+      if (th && typeof th.font === 'number') { const want = th.font * Math.min(sx, sy); th.font = fonts.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), fonts[0]); }
     });
     return true;
   },
@@ -798,7 +811,7 @@ const M = {
     const res = { added: 0, updated: 0, errors: [] }, rows = [];
     String(text || '').split(/\r?\n/).forEach((line, li) => {
       if (!line.trim()) return;
-      const cells = (line.includes('\t') ? line.split('\t') : line.split(',')).map(c => c.trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"'));
+      const cells = this.csvCells(line);           // (a text with a comma comes back quoted: "hello, world")
       if (!rows.length && !res.errors.length && /^name$/i.test(cells[0])) return;
       const [name, type0, init, min, max] = cells, type = (type0 || 'int').toLowerCase();
       if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name || '')) { res.errors.push('line ' + (li + 1) + ': "' + (name || '') + '" is not a tag name'); return; }
@@ -828,24 +841,26 @@ const M = {
     const cell = v => { const s = v === undefined || v === null ? '' : Array.isArray(v) ? v.join(' ') : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     return [columns.map(c => c.k).join(',')].concat((items || []).map(it => columns.map(c => cell(typeof it === 'string' ? (c.k === 'tag' ? it : '') : it[c.k])).join(','))).join('\n') + '\n';
   },
+  // The cells of one line: tabs (a spreadsheet), or commas with "quoted, cells" and "" for a quote
+  csvCells(line) {
+    if (line.includes('\t')) return line.split('\t').map(c => c.trim());
+    const out = [];
+    let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === ',') { out.push(cur.trim()); cur = ''; } else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  },
   // Lines separated by commas or tabs (pasted from a spreadsheet). A first line that names the
   // columns may give them in another order or leave some out. -> { rows, errors, unknownTags }: rows
   // are built only when there is no error (a number that is not one, a value a list does not have).
   parseRows(text, columns) {
     const res = { rows: [], errors: [], unknownTags: [] }, keys = columns.map(c => c.k);
     let order = keys;
-    const split = line => {
-      const out = [];
-      if (line.includes('\t')) return line.split('\t').map(c => c.trim());
-      let cur = '', q = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
-        else if (ch === '"') q = true; else if (ch === ',') { out.push(cur.trim()); cur = ''; } else cur += ch;
-      }
-      out.push(cur.trim());
-      return out;
-    };
+    const split = line => this.csvCells(line);
     String(text || '').split(/\r?\n/).forEach((line, li) => {
       if (!line.trim()) return;
       const cells = split(line);
@@ -878,6 +893,13 @@ const M = {
     r.made = [];
     if (r.errors.length || !r.rows.length) return r;
     this.mutate(() => {
+      // what a row has beyond the columns of the table (an alarm's delay, latch, sound ...; an MQTT
+      // row's fields) stays: it is taken from the row with the same first column
+      const old = Array.isArray(obj[key]) ? obj[key] : [], id = columns[0] && columns[0].k, shown = new Set(columns.map(c => c.k));
+      for (const row of r.rows) {
+        const was = id && old.find(x => x && typeof x === 'object' && x[id] !== undefined && x[id] === row[id]);
+        if (was) for (const k of Object.keys(was)) if (!shown.has(k) && !(k in row)) row[k] = U.clone(was[k]);
+      }
       obj[key] = r.rows;
       if (!makeTags) return;
       const tags = this.st.project.tags = this.st.project.tags || [];
@@ -956,6 +978,13 @@ const M = {
     return t[lang] || (first && t[first]) || Object.values(t)[0] || s;
   },
   textIds() { return Object.keys((this.st.project || {}).texts || {}); },
+  // how many places write "@id" (a text, a map value, an alarm message, a label, a template argument ...)
+  textUseCount(id) {
+    const needle = JSON.stringify('@' + id);
+    const count = o => { const s = JSON.stringify(o || {}); let n = 0, i = 0; while ((i = s.indexOf(needle, i)) >= 0) { n++; i += needle.length; } return n; };
+    const p = Object.assign({}, this.st.project || {}); delete p.texts;
+    return count(p) + this.st.screens.reduce((n, s) => n + count(s.data), 0);
+  },
   addText(id) {
     id = String(id || '').trim();
     const p = this.st.project;
@@ -1013,7 +1042,7 @@ const M = {
   },
   textsCsv() {
     const langs = this.languages(), texts = (this.st.project || {}).texts || {};
-    const cell = v => { let s = v === undefined || v === null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const cell = v => { let s = v === undefined || v === null ? '' : String(v); if (/^[=+\-@\t\r']/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     return [['id'].concat(langs).map(cell).join(',')].concat(Object.entries(texts).map(([id, t]) => [id].concat(langs.map(l => (t || {})[l])).map(cell).join(','))).join('\n') + '\n';
   },
   // replace the texts with a table (first line: id,<language>...); new languages are added. { count, errors }
@@ -1057,6 +1086,25 @@ const M = {
       p.recipes.books.push({ name, items: this.tagNames().slice(0, 3), recipes: [] });
     });
     return name;
+  },
+  // A data log group got another name: what names it follows - trend, bar chart and log view widgets,
+  // the "data_log.sample" / "data_log.export" calls, uploads of "data:<group>". (In a mutation.)
+  renameDataLogGroupRefs(old, name) {
+    const walk = w => {
+      if (['trend', 'bar_chart', 'log_view'].includes(w.type) && w.group === old) w.group = name;
+      (w.children || []).forEach(walk);
+    };
+    this.st.screens.forEach(s => walk(s.data));
+    const call = a => {
+      if (!a || typeof a !== 'object' || a.action !== 'call' || typeof a.arg !== 'string') return;
+      if (a.fn === 'data_log.sample' && a.arg === old) a.arg = name;
+      if (a.fn === 'data_log.export' && (a.arg === old || a.arg.startsWith(old + ','))) a.arg = name + a.arg.slice(old.length);
+    };
+    this.eachAction(call);
+    for (const sc of Array.isArray(this.st.project.schedules) ? this.st.project.schedules : []) if (sc) for (const a of Array.isArray(sc.do) ? sc.do : [sc.do]) call(a);
+    for (const u of Array.isArray(this.st.project.uploads) ? this.st.project.uploads : []) {
+      if (u && Array.isArray(u.logs)) u.logs = u.logs.map(l => (l === 'data:' + old ? 'data:' + name : l));
+    }
   },
   renameRecipeBook(i, name) {
     name = String(name || '').trim();
@@ -1164,11 +1212,22 @@ const M = {
     });
     return out;
   },
+  // An item of a recipe book is a tag name, or { "tag", "label", "unit" } (the runtime takes both):
+  // the tag it is about, and its label (what the device shows).
+  itemTag(it) { return typeof it === 'string' ? it : (it && typeof it === 'object' && typeof it.tag === 'string' ? it.tag : ''); },
+  itemTags(b) { return (Array.isArray(b && b.items) ? b.items : []).map(it => this.itemTag(it)); },
+  // the items from a comma separated list of tag names: an item already there keeps its label and unit
+  setRecipeItems(b, names) {
+    this.mutate(() => {
+      const old = Array.isArray(b.items) ? b.items : [];
+      b.items = names.map(n => old.find(it => typeof it === 'object' && this.itemTag(it) === n) || n);
+    });
+  },
   recipesCsv(bi) {
     const b = this.recipeBooks()[bi];
     if (!b) return '';
-    const cell = v => { let s = v === undefined || v === null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const items = b.items || [];
+    const cell = v => { let s = v === undefined || v === null ? '' : String(v); if (/^[=+\-@\t\r']/.test(s) && !/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const items = this.itemTags(b);
     return [['name'].concat(items).map(cell).join(',')].concat((b.recipes || []).map(r => [r.name].concat(items.map(t => (r.values || {})[t])).map(cell).join(','))).join('\n') + '\n';
   },
   // replace the recipes of a book with lines of a table (first line: name,<tag>...). { count, errors }
@@ -1190,7 +1249,7 @@ const M = {
     row.push(cell); if (row.some(x => x !== '')) rows.push(row);
     if (!rows.length || rows[0][0] !== 'name') { res.errors.push('the first line must be: name,<tag>,<tag>...'); return res; }
     const cols = rows[0].slice(1);
-    for (const c of cols) if (!(b.items || []).includes(c)) res.errors.push('column "' + c + '" is not an item of the book');
+    for (const c of cols) if (!this.itemTags(b).includes(c)) res.errors.push('column "' + c + '" is not an item of the book');
     const list = [], names = new Set();
     rows.slice(1).forEach((r, i) => {
       const name = String(r[0] || '').replace(/^'/, '');
@@ -1695,18 +1754,26 @@ const M = {
       this.st.sel = [];
     });
   },
+  // -> false when the name cannot be taken (empty, or another screen has it): nothing changes
   renameScreen(idx, name) {
-    name = String(name || '').trim();
-    if (!name) return;
+    name = String(name || '').trim().replace(/[^A-Za-z0-9_\-]/g, '_');     // (as a new screen's name)
+    const s0 = this.st.screens[idx];
+    if (!name || !s0) return false;
+    if (s0.data.name === name) return true;
+    if (this.screenNames().some((n, i) => n === name && i !== idx)) return false;
     this.mutate(() => {
       const s = this.st.screens[idx], old = s.data.name;
       s.data.name = name;
       if (this.st.project.start_screen === old) this.st.project.start_screen = name;
-      // keep goto actions and screen_show / screen_hide scripts pointing at the renamed screen
-      this.eachAction(a => { if (a.action === 'goto' && a.screen === old) a.screen = name; });
+      // keep the actions that name a screen (goto, popup, close), those of the schedules too, and
+      // screen_show / screen_hide scripts pointing at the renamed screen
+      const fix = a => { if (a && typeof a === 'object' && ['goto', 'popup', 'close'].includes(a.action) && a.screen === old) a.screen = name; };
+      this.eachAction(fix);
+      for (const sc of Array.isArray(this.st.project.schedules) ? this.st.project.schedules : []) if (sc) for (const a of Array.isArray(sc.do) ? sc.do : [sc.do]) fix(a);
       for (const o of this.st.screens) if (o.data.template === old) o.data.template = name;
       for (const sc of this.st.project.scripts || []) if (sc && sc.screen === old) sc.screen = name;
     });
+    return true;
   },
   // every action object of every widget event on every screen
   eachAction(fn) {

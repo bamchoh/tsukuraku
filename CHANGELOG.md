@@ -11,6 +11,14 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer (bug hunt): the Recipes tab showed items written as { tag, label, unit } as "[object Object]" and would have overwritten them;
+  a tag rename missed simulation items, bar charts, sim driver conditions and those recipe items; opening the Simulation pane added an empty
+  "simulation" (the runtime then said SIMULATION); a screen rename missed popup / close and schedule actions, took a name in use and did not
+  clean it; tags with a quoted comma did not import back; a word typed as an int init was saved as null; a leading apostrophe was lost in
+  CSV; a table import dropped what a row has beyond its columns (an alarm's delay, an MQTT row's fields); renaming a data log group left
+  its trends, bar charts, log views, calls and uploads behind; a thin panel and "%%" in a table looked wrong on the canvas; the toolbar went
+  past a 1024 px window; resizing kept the theme font; the Project tab added an empty "touch"; deleting a text in use asked nothing.
+- Runtime: an empty "simulation" (no items) is not "simulated values" (sys.sim.active stays 0).
 - Runtime: a table, chart, trend, XY chart, bar chart, log view, alarm list or summary, or recipe table in a popup was never updated (it waited for "its screen" to be shown, and a popup is not one); they follow while the popup is open.
 - Demo: AURORA MICROGRID grew an AUTO story (a day in 3 minutes, storm, night, the REPORT screen), touch details, three languages, rain and sound.
 - Demo: `projects/microgrid` (AURORA MICROGRID) - turbines, power flowing as sparks, battery, grid frequency, NIGHT and STORM; written by `tools/gen_microgrid.py`.

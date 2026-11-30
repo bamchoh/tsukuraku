@@ -123,7 +123,8 @@ const json* Project::driver_base_config(const std::string& key) const
 static bool simulation_on(const json& root)
 {
     const json* sim = jget(root, "simulation");
-    return sim && sim->is_object() && jbool(*sim, "enabled", true) && jget(*sim, "items");
+    const json* items = sim && sim->is_object() ? jget(*sim, "items") : nullptr;
+    return items && jbool(*sim, "enabled", true) && items->is_array() && !items->empty();   // (an empty list moves nothing: not "on")
 }
 
 // sys.sim.active: 1 when values of the project are simulated (the "simulation" section, or a "sim"

@@ -2127,3 +2127,77 @@ test('M navLinks: goto and popup actions of every screen, in panels and lists, a
     [1, 'main', 'goto', [0, 0], 'on_click', 'back_btn', false],
   ]);
 });
+
+test('bug hunt: a tag rename reaches simulation, bar charts, sim driver conditions and recipe items written as objects', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const p = M.st.project;
+  p.tags = [ { name: 'cnt', type: 'int' }, { name: 'run', type: 'bool' }, { name: 'sp', type: 'int' } ];
+  p.simulation = { items: [ { tag: 'cnt', mode: 'follow', target: 'sp', when: { tag: 'run', eq: true } } ] };
+  p.drivers = [ { type: 'sim', items: [ { tag: 'cnt', mode: 'counter', when: 'run' } ] } ];
+  p.recipes = { books: [ { name: 'b', items: [ { tag: 'sp', label: 'Setpoint', unit: 'rpm' }, 'run' ], recipes: [ { name: 'r', values: { sp: 5 } } ] } ] };
+  M.screen().children = [ { type: 'bar_chart', group: 'g', tag: 'cnt' } ];
+  M.renameTag(0, 'count'); M.renameTag(1, 'running'); M.renameTag(2, 'setpoint');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.simulation.items[0])), { tag: 'count', mode: 'follow', target: 'setpoint', when: { tag: 'running', eq: true } });
+  assert.equal(p.drivers[0].items[0].when, 'running');
+  assert.equal(M.screen().children[0].tag, 'count');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.recipes.books[0].items)), [ { tag: 'setpoint', label: 'Setpoint', unit: 'rpm' }, 'running' ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.recipes.books[0].recipes[0].values)), { setpoint: 5 });
+  // recipe items as objects: their tags, CSV, and editing the list keeps label and unit
+  assert.deepEqual(M.itemTags(p.recipes.books[0]), ['setpoint', 'running']);
+  assert.equal(M.recipesCsv(0).split('\n')[0], 'name,setpoint,running');
+  M.setRecipeItems(p.recipes.books[0], ['running', 'setpoint', 'count']);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.recipes.books[0].items)), [ 'running', { tag: 'setpoint', label: 'Setpoint', unit: 'rpm' }, 'count' ]);
+});
+
+test('bug hunt: a screen rename follows popup / close / schedule actions, refuses a name in use, cleans the name', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.screens.push({ file: 'screens/d.json', data: { name: 'detail', popup: true, children: [ { type: 'button', on_click: { action: 'close', screen: 'detail' } } ] } });
+  M.st.screens.push({ file: 'screens/t.json', data: { name: 'trend', children: [] } });
+  M.screen().children = [ { type: 'button', on_click: [ { action: 'popup', screen: 'detail' }, { action: 'goto', screen: 'trend' } ] } ];
+  M.st.project.schedules = [ { name: 's', at: '08:00', do: { action: 'goto', screen: 'trend' } } ];
+  assert.equal(M.renameScreen(1, 'more'), true);
+  assert.equal(M.screen().children[0].on_click[0].screen, 'more');
+  assert.equal(M.st.screens[1].data.children[0].on_click.screen, 'more');
+  assert.equal(M.renameScreen(2, 'my trend/../x'), true);
+  assert.equal(M.st.screens[2].data.name, 'my_trend____x');
+  assert.equal(M.st.project.schedules[0].do.screen, 'my_trend____x');
+  assert.equal(M.renameScreen(2, 'more'), false, 'another screen has that name');
+  assert.equal(M.st.screens[2].data.name, 'my_trend____x');
+});
+
+test('bug hunt: CSV round trips - a quoted comma in a tag init, a leading apostrophe, the columns a table does not show', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [ { name: 'msg', type: 'string', init: 'hello, world' }, { name: 'n', type: 'int', init: 3 } ];
+  const r = M.importTags(M.exportTags());
+  assert.deepEqual(JSON.parse(JSON.stringify(r.errors)), []);
+  assert.equal(M.st.project.tags[0].init, 'hello, world');
+  // a recipe name that starts with an apostrophe keeps it
+  M.st.project.recipes = { books: [ { name: 'b', items: ['n'], recipes: [ { name: "'Special", values: { n: 1 } } ] } ] };
+  const rr = M.importRecipesCsv(0, M.recipesCsv(0));
+  assert.deepEqual(JSON.parse(JSON.stringify(rr.errors)), []);
+  assert.equal(M.st.project.recipes.books[0].recipes[0].name, "'Special");
+  // an alarm's delay / latch / sound are not columns of the table: they stay through an export and import
+  const alarms = { items: [ { name: 'hi', tag: 'n', condition: 'gt', value: 5, severity: 'warning', delay_ms: 2000, latch: true, sound: 'beep' } ] };
+  const cols = [ { k: 'name', t: 'text' }, { k: 'tag', t: 'tag' }, { k: 'condition', t: 'text' }, { k: 'value', t: 'text' }, { k: 'severity', t: 'text' } ];
+  M.importRows(alarms, 'items', cols, M.exportRows(alarms.items, cols));
+  assert.equal(alarms.items[0].delay_ms, 2000);
+  assert.equal(alarms.items[0].latch, true);
+  assert.equal(alarms.items[0].sound, 'beep');
+});
+
+test('bug hunt: renaming a data log group renames its trends, bar charts, log views, sample calls and uploads', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.uploads = [ { name: 'u', logs: ['data:process', 'alarms'] } ];
+  M.screen().children = [ { type: 'trend', group: 'process' }, { type: 'bar_chart', group: 'process' }, { type: 'log_view', group: 'other' },
+    { type: 'button', on_click: [ { action: 'call', fn: 'data_log.sample', arg: 'process' }, { action: 'call', fn: 'data_log.export', arg: 'process,out.csv' } ] } ];
+  M.mutate(() => M.renameDataLogGroupRefs('process', 'line'));
+  const c = M.screen().children;
+  assert.deepEqual([c[0].group, c[1].group, c[2].group], ['line', 'line', 'other']);
+  assert.equal(c[3].on_click[0].arg, 'line');
+  assert.equal(c[3].on_click[1].arg, 'line,out.csv');
+  assert.deepEqual(JSON.parse(JSON.stringify(M.st.project.uploads[0].logs)), ['data:line', 'alarms']);
+});
