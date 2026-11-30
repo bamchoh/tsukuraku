@@ -26,6 +26,7 @@ const Language& japanese()
 #include "system_i18n_ja.inc"
         },
         {
+        { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "バックアップを $1 に書きました。この装置のパスワードと PIN が入っているので、USB メモリは大切に保管してください。" },
         { std::regex(R"(^Driver: (.*)$)"), "ドライバー: $1" },
         { std::regex(R"(^Receiving, (\d+) designer\(s\)$)"), "受け取り中、デザイナー $1 件" },
         { std::regex(R"(^(\d+) accepted designer\(s\)$)"), "承認済みのデザイナー: $1 件" },
@@ -76,6 +77,7 @@ const Language& german()
 #include "system_i18n_de.inc"
         },
         {
+        { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "Sicherung nach $1 geschrieben. Sie enthält die Passwörter und PINs des Geräts: den USB-Speicher sicher aufbewahren." },
         { std::regex(R"(^Driver: (.*)$)"), "Treiber: $1" },
         { std::regex(R"(^Receiving, (\d+) designer\(s\)$)"), "Empfang ein, $1 Designer" },
         { std::regex(R"(^(\d+) accepted designer\(s\)$)"), "Angenommene Designer: $1" },
@@ -126,6 +128,7 @@ const Language& chinese()
 #include "system_i18n_zh.inc"
         },
         {
+        { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "备份已写入 $1。其中含有本设备的密码和 PIN：请妥善保管 U 盘。" },
         { std::regex(R"(^Driver: (.*)$)"), "驱动：$1" },
         { std::regex(R"(^Receiving, (\d+) designer\(s\)$)"), "接收中，设计器 $1 个" },
         { std::regex(R"(^(\d+) accepted designer\(s\)$)"), "已接受的设计器：$1 个" },

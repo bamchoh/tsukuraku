@@ -174,7 +174,9 @@ public:
     {
         if(backup_wait_ > 0 && --backup_wait_ == 0) {
             std::string where, msg = transfer_backup(target(), location_, &where);
-            if(msg.empty()) { msg = "Backup written to " + where; operation_log().record("system", "backup", "", where); }
+            // (the backup holds the device's own settings - passwords of drivers, mail, uploads, VNC, and the users' PIN data:
+            // whoever has the USB memory has them; it said only where the backup went)
+            if(msg.empty()) { msg = "Backup written to " + where + ". It holds the device's passwords and PINs: keep the USB memory safe."; operation_log().record("system", "backup", "", where); }
             else msg = "Backup failed: " + msg;
             HML_INFO("system: storage: %s", msg.c_str());
             if(Tag* st = tags().find(SystemSettings::tag_name(id(), "status"))) st->set_string(msg, nullptr);
