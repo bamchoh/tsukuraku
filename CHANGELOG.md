@@ -19,6 +19,12 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Docs and texts that sent a beginner the wrong way (quality review): the quickstart told to switch on Receive projects *and* Add a
+  designer - the second tap switched adding off again and the deploy was refused; the Japanese Deploy dialog and README.ja named the
+  device's buttons in English (Receive projects, Accept ...) where the Japanese device shows プロジェクトを受け取る, 承認 ...; the Deploy
+  button said "over SSH"; the quickstart had no word about the Pi's desktop and a link to the skill that did not work in the package;
+  plc-testing named a Logs page that does not exist; README named an action `set_language` (it is `{ "action": "language" }`) and
+  said the system screens are always dark (a light theme makes them light).
 - Windows: a project in a folder with Japanese (any non-ASCII) letters ended the runtime at start (also Run / Preview from the designer
   and `--check`): the runtime now uses UTF-8 for its command line and file names. (quality review)
 - A damaged `project.local.json` was read as empty and written back a few seconds later with one section: the device's users and

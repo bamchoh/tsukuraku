@@ -814,7 +814,7 @@ With `--check` it sends nothing and prints the state of the target (the same as 
 #### Deploying without SSH (Direct)
 
 A target without an SSH server can receive a project too: the runtime itself listens on a port of its own (default 4856)
-and the designer sends the project file over an encrypted connection (TLS 1.2). Choose **method: Direct** in the Deploy dialog.
+and the designer sends the project file over an encrypted connection (TLS 1.2). It is the default method of the Deploy dialog (Connection > method: Direct).
 
 1. On the screen of the target, switch on **System > Deploy > Receive projects**. It is off by default, the port is closed then,
    and **a project cannot switch it on** (the setting belongs to the device). The page shows the fingerprint of the device.
@@ -2099,7 +2099,7 @@ Apart from project.json, the runtime generates a built-in "System" menu screen (
   button of its own.
 - **A strip at the right edge of every list is empty** (22 px at 480x320, 30 px at 800x480): the place to put a finger down
   to scroll.
-- What is chosen or pressed has the `primary` colour of the project's theme. The screens themselves are always dark.
+- What is chosen or pressed has the `primary` colour of the project's theme.
 - **Sized for a finger.** What is touched is at least 48 px high, also at 480x320 (7.4 mm on a 3.5 inch screen; the usual advice
   for a bare finger is 7 to 10 mm), and what is read is at least 14 px. For gloves that is still small: use a larger display.
 - **Colour means something.** Red is for what cannot be undone (Remove, Delete, Install, Write). What saves or confirms (Apply,
@@ -2148,7 +2148,7 @@ go before the end does nothing.
 (light backgrounds, dark text), otherwise dark. What is chosen or pressed has the `primary` colour of the project in both.
 
 **The language of the system screens.** They are shown in English, German, Japanese or Simplified Chinese, following the project: the language the
-project is shown in (`texts`; switching it with `set_language` switches the system screens too), or - in a project without
+project is shown in (`texts`; switching it with `{ "action": "language" }` switches the system screens too), or - in a project without
 languages - Japanese when the title of the project is written in Japanese. `"system_language": "en"`, `"de"`, `"ja"` or `"zh"` in
 `project.json` fixes it. Japanese needs a font file of the project (`font.file`) that has the characters; without one the
 screens stay in English instead of showing empty boxes. Names that come from the project or the machine (tags, drivers, host
