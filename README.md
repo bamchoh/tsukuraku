@@ -1565,6 +1565,8 @@ The runtime has a small VNC server (RFB 3.3 / 3.7 / 3.8, Raw encoding). It is of
 | `port`      | Default 5900 (in the viewer, enter `device address:5900` or `device address:0`) |
 | `view_only` | `true` only shows the screen (the mouse and touch of the viewer do nothing) |
 
+In the designer: **Project > Remote display (VNC)** (turning it on writes `"enabled": true`; off takes `remote` away).
+
 - **Who may connect is decided on the device, not in the project.** The password is set on the device in the system settings,
   **System > Remote** (at least 6 characters; only the first 8 are used), and stays in `project.local.json`
   (`"remote": { "password": … }`). **Until a password is set there, only the device itself (127.0.0.1) can connect.**
