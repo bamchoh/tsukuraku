@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Designer: "Try values" - give the screen's tags values and the canvas follows (visible, colours, texts, numbers, bars, lamps, enabled); not saved.
+  Colour bindings (`bg_color` / `text_color` / `border_color` with a `map`) are drawn with the initial values too.
 - Designer: several selected widgets are edited at once - size, flags, access, style, and their settings when of one type (one undo).
 - Designer: a grid (toolbar, 5 - 20 px, kept per PC) drawn on the canvas; moving, resizing and adding snap to it (Alt: not).
 - Designer: X and Y, width and height share a line each in the properties (the style section is less far down).

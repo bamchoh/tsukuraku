@@ -103,6 +103,7 @@ const App = {
     };
     gridOptions(); this.gridOptions = gridOptions;
     gsel.onchange = () => { Canvas.grid = Number(gsel.value) || 0; try { localStorage.setItem('hml.grid', String(Canvas.grid)); } catch (_) {} Canvas.render(); };
+    q('b-trial').onclick = () => this.trialPanel();
     q('b-zoom-in').onclick = () => this.zoom(M.st.zoom * 1.25);
     q('b-zoom-out').onclick = () => this.zoom(M.st.zoom / 1.25);
     q('b-zoom-fit').onclick = () => this.zoomFit();
@@ -182,6 +183,7 @@ const App = {
     const ae = document.activeElement, fk = ae && ae.dataset ? ae.dataset.fk : null;
     this.problems = M.problems();
     this.autosave();
+    { const tb = document.getElementById('trial'); if (tb && tb.dataset.scr !== String(M.st.cur) && this.trialRefill) this.trialRefill(); }
     this.renderTabs();
     Canvas.render(); Tree.render(); Props.render(); Panels.render(); this.toolbar(); this.status();
     this.emptyHint();
@@ -199,6 +201,51 @@ const App = {
   },
   select(path) { M.st.sel = path; M.st.more = []; this.selectionChanged(); },
   selectionChanged() { Canvas.render(); Tree.render(); Props.render(); this.status(); },
+
+  // ---- try values: the tags of the screen given values, the canvas follows ----
+  // The values are the designer's only: not saved, gone when the panel is closed.
+  screenTags() {
+    const names = new Set(), scr = M.screen();
+    const add = c => { if (typeof c === 'string') names.add(c); else if (c && typeof c === 'object') { if (typeof c.tag === 'string') names.add(c.tag);
+      for (const k of ['eq', 'ne', 'gt', 'lt', 'ge', 'le']) if (c[k] && typeof c[k] === 'object' && c[k].tag) names.add(c[k].tag); } };
+    const walk = w => { const b = w.bind; if (typeof b === 'string') add(b); else if (b && typeof b === 'object') Object.values(b).forEach(add);
+      (w.children || []).forEach(walk); };
+    if (scr) walk(scr);
+    return [...names].filter(Boolean).sort();
+  },
+  trialPanel() {
+    const old = document.getElementById('trial');
+    if (old) { old.remove(); Canvas.trial = null; document.getElementById('b-trial').classList.remove('on'); Canvas.render(); return; }
+    Canvas.trial = {};
+    document.getElementById('b-trial').classList.add('on');
+    const box = U.el('div', { id: 'trial' });
+    const tags = (M.st.project && M.st.project.tags) || [];
+    const fill = () => {
+      box.innerHTML = '';
+      box.dataset.scr = String(M.st.cur);
+      const names = this.screenTags();
+      box.append(U.el('div', { class: 'trial-head' }, U.el('b', null, I18N.t('Try values')),
+        U.el('button', { class: 'mini', title: I18N.t('Back to the initial values'), onclick: () => { Canvas.trial = {}; fill(); Canvas.render(); } }, I18N.t('Reset')),
+        U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×')));
+      if (!names.length) box.append(U.el('div', { class: 'hint' }, I18N.t('No widget of this screen is bound to a tag.')));
+      for (const n of names) {
+        const t = tags.find(x => x.name === n) || {};
+        const cur = n in Canvas.trial ? Canvas.trial[n] : Canvas.tagInit(n);
+        const set = v => { Canvas.trial[n] = v; Canvas.render(); };
+        let ed;
+        if (t.type === 'bool') ed = U.el('input', { type: 'checkbox', checked: !!cur, onchange: e => set(e.target.checked) });
+        else if (t.type === 'string') ed = U.el('input', { type: 'text', value: cur === undefined ? '' : cur, oninput: e => set(e.target.value) });
+        else ed = U.el('input', { type: 'number', step: 'any', value: cur === undefined ? '' : cur, oninput: e => { if (e.target.value !== '' && !isNaN(Number(e.target.value))) set(Number(e.target.value)); } });
+        box.append(U.el('label', { class: 'row', title: t.type ? n + ' (' + t.type + ')' : n + ' (?)' }, U.el('span', null, n), ed));
+      }
+    };
+    fill();
+    this.trialRefill = fill;
+    const r = document.getElementById('canvas-wrap').getBoundingClientRect();
+    box.style.top = (r.top + 8) + 'px'; box.style.right = (window.innerWidth - r.right + 18) + 'px';
+    document.body.append(box);
+    Canvas.render();
+  },
 
   // ---- copy and paste (also from one screen to another) -------------------
   clip: null,
