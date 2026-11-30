@@ -451,3 +451,65 @@ TEST_CASE("script: a startup script may choose the first screen")
     CHECK(ui().current_screen().value_or("") == "login");
     p.unload();
 }
+
+TEST_CASE("script: os.date checks its format (a bad one ended the whole runtime) and has the standard forms")
+{
+    Runtime rt;
+    Tag* s = rt.tag("s", std::string());
+    CHECK_FALSE(scripts().exec("tag.s = os.date('%Q')", "bad"));
+    CHECK(scripts().last_error().find("invalid conversion specifier '%Q'") != std::string::npos);
+    CHECK_FALSE(scripts().exec("tag.s = os.date('abc%')", "bad"));
+    CHECK_FALSE(scripts().exec("tag.s = os.date('%E')", "bad"));
+    CHECK(scripts().exec("tag.s = os.date('%Y-%m-%d %H:%M:%S %%', 0)", "ok"));
+    CHECK(s->get().str.size() == 21);
+    CHECK(scripts().exec("tag.s = os.date('!%Y-%m-%d %H:%M', 86400)", "utc"));
+    CHECK(s->get().str == "1970-01-02 00:00");
+    CHECK(scripts().exec("local t = os.date('!*t', 86400 + 3661) tag.s = t.year .. '/' .. t.month .. '/' .. t.day .. ' ' .. t.hour .. ':' .. t.min .. ':' .. t.sec .. ' ' .. t.wday", "table"));
+    CHECK(s->get().str == "1970/1/2 1:1:1 6");
+    CHECK(scripts().exec("local a = os.time{ year = 2026, month = 11, day = 30, hour = 12 } local b = os.time{ year = 2026, month = 12, day = 1, hour = 12 } tag.s = tostring(os.difftime(b, a))", "time"));
+    CHECK(s->get().str.rfind("86400", 0) == 0);
+    CHECK_FALSE(scripts().exec("os.time{ year = 2026 }", "missing"));
+    CHECK(scripts().last_error().find("field 'month' missing") != std::string::npos);
+}
+
+TEST_CASE("script: a value that does not fit its tag is an error; what the runtime reports is not written")
+{
+    Runtime rt;
+    Tag* n = rt.tag("n", TagType::Int, 3);
+    Tag* f = rt.tag("f", TagType::Float, 1.5);
+    Tag* b = rt.tag("b", TagType::Bool, 0);
+    rt.tag("sys.screen", std::string("main"));
+    rt.tag("sys.lang", std::string("en"));
+    CHECK_FALSE(scripts().exec("tag.n = 'hello'", "w"));
+    CHECK(scripts().last_error().find("\"hello\" is not a number") != std::string::npos);
+    CHECK(n->get_number() == 3);
+    CHECK_FALSE(scripts().exec("tag.f = 0/0", "w"));
+    CHECK_FALSE(scripts().exec("tag.f = 'inf'", "w"));
+    CHECK_FALSE(scripts().exec("tag.f = 1e400", "w"));
+    CHECK(f->get_number() == doctest::Approx(1.5));
+    CHECK_FALSE(scripts().exec("tag.b = 'yes'", "w"));
+    CHECK(scripts().exec("tag.b = 'on'", "ok"));
+    CHECK(b->get_number() == 1);
+    CHECK(scripts().exec("tag.b = 'off' tag.n = ' 42 ' tag.f = '2.5'", "ok"));
+    CHECK(b->get_number() == 0);
+    CHECK(n->get_number() == 42);
+    CHECK(f->get_number() == doctest::Approx(2.5));
+    CHECK_FALSE(scripts().exec("tag['sys.screen'] = 'x'", "sys"));
+    CHECK(scripts().last_error().find("reported by the runtime") != std::string::npos);
+    CHECK(tags().find("sys.screen")->get().str == "main");
+    CHECK(scripts().exec("tag['sys.lang'] = 'en'", "setting"));       // a setting stays writable
+}
+
+TEST_CASE("script: a file outside the project folder is not run")
+{
+    Runtime rt;
+    rt.tag("x", TagType::Int, 0);
+    TempDir t;
+    t.write("../hml_outside_test.lua", "tag.x = 9");
+    t.write("in.lua", "tag.x = 1");
+    CHECK(load(R"([ { "name": "out", "trigger": "startup", "file": "../hml_outside_test.lua" }, { "name": "abs", "file": "C:/x.lua" } ])", t.dir.generic_string()) == 0);
+    CHECK(tags().find("x")->get_number() == 0);
+    CHECK(load(R"([ { "name": "in", "trigger": "startup", "file": "./in.lua" } ])", t.dir.generic_string()) == 1);
+    std::error_code ec;
+    fs::remove(t.dir.parent_path() / "hml_outside_test.lua", ec);
+}

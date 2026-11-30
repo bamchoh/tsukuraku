@@ -1,6 +1,9 @@
 #include "script.hpp"
+#include "sys_tags.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <map>
@@ -108,13 +111,36 @@ struct ScriptEngine::Impl {
     {
         Tag* t = check_tag(L);
         const void* src = self(L)->source;
+        // what the runtime reports (the screen shown, the alarms, the clock ...) is not the script's to write
+        if(hml_runtime_owned_tag(t->name())) return luaL_error(L, "tag '%s' is reported by the runtime: a script cannot write it", t->name().c_str());
+        // a value that does not fit the tag is an error of the script, not a silent 0 / false / nan
+        const bool number = t->type() == TagType::Int || t->type() == TagType::Float;
         switch(lua_type(L, 3)) {
             case LUA_TBOOLEAN: t->set(Value::number(lua_toboolean(L, 3), TagType::Bool), src); break;
-            case LUA_TNUMBER:  t->set_number(lua_tonumber(L, 3), src); break;
+            case LUA_TNUMBER: {
+                const lua_Number n = lua_tonumber(L, 3);
+                if(number && !std::isfinite(n)) return luaL_error(L, "tag '%s': %s is not a number it can hold", t->name().c_str(), lua_tostring(L, 3));
+                t->set_number(n, src);
+                break;
+            }
             case LUA_TSTRING: {
                 size_t len = 0;
                 const char* s = lua_tolstring(L, 3, &len);
-                t->set_string(std::string(s, len), src);
+                const std::string text(s, len);
+                if(number) {
+                    char* end = nullptr;
+                    const double n = std::strtod(text.c_str(), &end);
+                    while(end && (*end == ' ' || *end == '\t')) end++;
+                    if(text.empty() || !end || *end || !std::isfinite(n)) return luaL_error(L, "tag '%s': \"%s\" is not a number", t->name().c_str(), text.c_str());
+                }
+                else if(t->type() == TagType::Bool) {
+                    // (the words a bool takes everywhere else: true / on / 1, false / off / 0)
+                    const bool on = text == "true" || text == "on" || text == "1";
+                    if(!on && text != "false" && text != "off" && text != "0") return luaL_error(L, "tag '%s': \"%s\" is not true or false", t->name().c_str(), text.c_str());
+                    t->set(Value::number(on ? 1 : 0, TagType::Bool), src);
+                    break;
+                }
+                t->set_string(text, src);
                 break;
             }
             default: luaL_error(L, "tag '%s': cannot assign a %s value", t->name().c_str(), luaL_typename(L, 3));
@@ -169,9 +195,46 @@ struct ScriptEngine::Impl {
         lua_pushinteger(L, static_cast<lua_Integer>(millis()));
         return 1;
     }
+    // os.time / os.date / os.difftime as in standard Lua. The format of os.date is checked before
+    // it reaches strftime: a conversion the C library does not know ends the whole process on
+    // Windows (the invalid parameter handler) - one bad os.date('%Q') in a script took the runtime down.
+    static int tm_field(lua_State* L, const char* key, int def, int delta)
+    {
+        lua_getfield(L, -1, key);
+        int isnum = 0;
+        lua_Integer v = lua_tointegerx(L, -1, &isnum);
+        lua_pop(L, 1);
+        if(!isnum) {
+            if(def < 0) return luaL_error(L, "field '%s' missing in date table", key);
+            return def;
+        }
+        if(v < -1000000 || v > 1000000) return luaL_error(L, "field '%s' is out of bound", key);
+        return static_cast<int>(v) - delta;
+    }
     static int l_os_time(lua_State* L)
     {
-        lua_pushinteger(L, static_cast<lua_Integer>(std::time(nullptr)));
+        if(lua_isnoneornil(L, 1)) { lua_pushinteger(L, static_cast<lua_Integer>(std::time(nullptr))); return 1; }
+        luaL_checktype(L, 1, LUA_TTABLE);
+        lua_settop(L, 1);
+        std::tm tm{};
+        tm.tm_year = tm_field(L, "year", -1, 1900);
+        tm.tm_mon = tm_field(L, "month", -1, 1);
+        tm.tm_mday = tm_field(L, "day", -1, 0);
+        tm.tm_hour = tm_field(L, "hour", 12, 0);
+        tm.tm_min = tm_field(L, "min", 0, 0);
+        tm.tm_sec = tm_field(L, "sec", 0, 0);
+        lua_getfield(L, 1, "isdst");
+        tm.tm_isdst = lua_isnil(L, -1) ? -1 : lua_toboolean(L, -1);
+        lua_pop(L, 1);
+        const std::time_t t = std::mktime(&tm);
+        if(t == static_cast<std::time_t>(-1)) return luaL_error(L, "time result cannot be represented in this installation");
+        lua_pushinteger(L, static_cast<lua_Integer>(t));
+        return 1;
+    }
+    static int l_os_difftime(lua_State* L)
+    {
+        const lua_Integer a = luaL_checkinteger(L, 1), b = luaL_optinteger(L, 2, 0);
+        lua_pushnumber(L, static_cast<lua_Number>(a - b));
         return 1;
     }
     static int l_os_clock(lua_State* L)
@@ -181,12 +244,48 @@ struct ScriptEngine::Impl {
     }
     static int l_os_date(lua_State* L)
     {
-        const char* fmt = luaL_optstring(L, 1, "%Y-%m-%d %H:%M:%S");
-        std::time_t t = static_cast<std::time_t>(luaL_optinteger(L, 2, static_cast<lua_Integer>(std::time(nullptr))));
-        std::tm* tm = std::localtime(&t);
-        char buf[128] = "";
-        if(tm) std::strftime(buf, sizeof(buf), *fmt ? fmt : "%c", tm);
-        lua_pushstring(L, buf);
+        const char* fmt = luaL_optstring(L, 1, "%c");
+        std::time_t t = lua_isnoneornil(L, 2) ? std::time(nullptr) : static_cast<std::time_t>(luaL_checkinteger(L, 2));
+        bool utc = false;
+        if(*fmt == '!') { utc = true; fmt++; }
+        std::tm tmv{};
+#ifdef _WIN32
+        const bool ok = (utc ? gmtime_s(&tmv, &t) : localtime_s(&tmv, &t)) == 0;
+#else
+        const bool ok = (utc ? gmtime_r(&t, &tmv) : localtime_r(&t, &tmv)) != nullptr;
+#endif
+        if(!ok) return luaL_error(L, "date result cannot be represented in this installation");
+        if(std::strcmp(fmt, "*t") == 0) {
+            lua_createtable(L, 0, 9);
+            const struct { const char* k; int v; } f[] = { { "year", tmv.tm_year + 1900 }, { "month", tmv.tm_mon + 1 }, { "day", tmv.tm_mday },
+                { "hour", tmv.tm_hour }, { "min", tmv.tm_min }, { "sec", tmv.tm_sec }, { "yday", tmv.tm_yday + 1 }, { "wday", tmv.tm_wday + 1 } };
+            for(const auto& x : f) { lua_pushinteger(L, x.v); lua_setfield(L, -2, x.k); }
+            if(tmv.tm_isdst >= 0) { lua_pushboolean(L, tmv.tm_isdst); lua_setfield(L, -2, "isdst"); }
+            return 1;
+        }
+        // one conversion at a time, each checked against the C99 list (with E / O where C99 has them)
+        static const char kPlain[] = "aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ%";
+        static const char kE[] = "cCxXyY", kO[] = "deHImMSuUVwWy";
+        luaL_Buffer out;
+        luaL_buffinit(L, &out);
+        for(const char* s = fmt; *s; s++) {
+            if(*s != '%') { luaL_addchar(&out, *s); continue; }
+            char spec[4] = { '%', 0, 0, 0 };
+            const char* conv = s + 1;
+            if(*conv == 'E' || *conv == 'O') {
+                const char* allowed = *conv == 'E' ? kE : kO;
+                if(!conv[1] || !std::strchr(allowed, conv[1])) return luaL_error(L, "invalid conversion specifier '%%%c%c'", *conv, conv[1] ? conv[1] : ' ');
+                spec[1] = conv[0]; spec[2] = conv[1]; s += 2;
+            }
+            else {
+                if(!*conv || !std::strchr(kPlain, *conv)) return luaL_error(L, "invalid conversion specifier '%%%c'", *conv ? *conv : ' ');
+                spec[1] = *conv; s += 1;
+            }
+            char buf[256];
+            const size_t n = std::strftime(buf, sizeof(buf), spec, &tmv);
+            luaL_addlstring(&out, buf, n);
+        }
+        luaL_pushresult(&out);
         return 1;
     }
     static void l_hook(lua_State* L, lua_Debug*)
@@ -256,7 +355,7 @@ struct ScriptEngine::Impl {
         };
         for(const luaL_Reg& f : funcs) lua_register(L, f.name, f.func);
 
-        static const luaL_Reg os_funcs[] = { { "time", l_os_time }, { "date", l_os_date }, { "clock", l_os_clock }, { nullptr, nullptr } };
+        static const luaL_Reg os_funcs[] = { { "time", l_os_time }, { "date", l_os_date }, { "clock", l_os_clock }, { "difftime", l_os_difftime }, { nullptr, nullptr } };
         luaL_newlib(L, os_funcs);
         lua_setglobal(L, "os");
 
@@ -362,8 +461,17 @@ std::optional<std::string> script_source(const json& j, const std::string& base_
     }
     std::string file = jstr(j, "file", "");
     if(file.empty()) { HML_WARN("script '%s' has neither \"code\" nor \"file\"", name.c_str()); return std::nullopt; }
-    bool absolute = file[0] == '/' || file[0] == '\\' || (file.size() > 1 && file[1] == ':');
-    std::string path = absolute ? file : base_dir + "/" + file;
+    // only a file inside the project folder, as for pictures: a project is a folder that is checked,
+    // deployed and shared as one (a "../other.lua" ran code that came with none of it)
+    std::string norm = file;
+    for(char& c : norm) if(c == '\\') c = '/';
+    while(norm.rfind("./", 0) == 0) norm.erase(0, 2);
+    if(norm.empty() || norm[0] == '/' || (norm.size() > 1 && norm[1] == ':') || norm == ".." || norm.rfind("../", 0) == 0
+       || norm.find("/../") != std::string::npos || (norm.size() >= 3 && norm.compare(norm.size() - 3, 3, "/..") == 0)) {
+        HML_ERROR("script '%s': '%s' is outside the project folder (not run)", name.c_str(), file.c_str());
+        return std::nullopt;
+    }
+    std::string path = base_dir + "/" + norm;
     auto text = read_text(path);
     if(!text) HML_ERROR("script '%s': cannot read '%s'", name.c_str(), path.c_str());
     return text;

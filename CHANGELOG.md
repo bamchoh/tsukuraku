@@ -11,6 +11,13 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Runtime (bug hunt): `os.date` with a conversion C does not have (`%Q`) ended the whole runtime, and `--check` with it - now an error of
+  the script; `os.date("!...")` / `"*t"`, `os.time{...}` and `os.difftime` as in Lua. A disabled panel was drawn dimmed with its widgets, yet
+  they could be pressed - now they cannot. `scale` / `offset` apply to text bindings. A restart no longer clears and raises again an alarm
+  that was active and acknowledged (it waits for the tag's first value, 10 s at most). A bar chart / long trend no longer freezes after a
+  restart within a minute. `chart_type: "scatter"` draws dots. The simulation counter counts on from a reset. `--capabilities` names
+  simulated values. A script cannot write what the runtime reports (`sys.screen`, `sys.alarm.*` ...) nor put a word, `nan` or `inf` into a
+  number tag. A script file outside the project is not run. A schedule due in the second the runtime starts is no longer lost.
 - Designer (bug hunt): the Recipes tab showed items written as { tag, label, unit } as "[object Object]" and would have overwritten them;
   a tag rename missed simulation items, bar charts, sim driver conditions and those recipe items; opening the Simulation pane added an empty
   "simulation" (the runtime then said SIMULATION); a screen rename missed popup / close and schedule actions, took a name in use and did not

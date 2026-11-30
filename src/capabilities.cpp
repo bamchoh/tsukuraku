@@ -155,6 +155,18 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
         for(const json& t : *tr) if(t.is_object() && jbool(t, "enabled", true)) names.push_back(jstr(t, "from", "?") + " > " + jstr(t, "to", "?"));
         if(!names.empty()) c.automatic.push_back(std::to_string(names.size()) + " transfer(s) copy values from tag to tag: " + some(names));
     }
+    // values moved without a device: the "simulation" section and "sim" drivers write tags on a timer
+    {
+        std::vector<std::string> names;
+        const json* sim = jget(root, "simulation");
+        if(sim && sim->is_object() && jbool(*sim, "enabled", true))
+            if(const json* it = jget(*sim, "items"); it && it->is_array()) for(const json& x : *it) if(x.is_object()) names.push_back(jstr(x, "tag", "?"));
+        if(const json* dl = jget(root, "drivers"); dl && dl->is_array())
+            for(const json& d : *dl) if(d.is_object() && jstr(d, "type", "") == "sim" && jbool(d, "enabled", true))
+                for(const char* k : { "items", "tags" }) if(const json* it = jget(d, k); it && it->is_array())
+                    for(const json& x : *it) names.push_back(x.is_string() ? x.get<std::string>() : jstr(x, "tag", "?"));
+        if(!names.empty()) c.automatic.push_back(std::to_string(names.size()) + " simulated value(s) change by themselves: " + some(names));
+    }
 
     // ---- the scripts buttons carry (they run when pressed; listed because they are code, too)
     if(!dir.empty()) {

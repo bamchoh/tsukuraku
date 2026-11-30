@@ -515,3 +515,12 @@ TEST_CASE("schedule: --check finds a wrong time, wrong days, an action that is n
     CHECK(out.find("schedules[5] (e): \"days\" has no meaning") != std::string::npos);
     CHECK(out.find("schedules[6]: a schedule is") != std::string::npos);
 }
+
+TEST_CASE("schedule: a time due in the second the runtime starts is not lost")
+{
+    // (the first look only noted the time; the next asked for times after it: 8:00:00 itself was skipped)
+    Fixture f;
+    REQUIRE(f.load("[" + J(R"("name": "start", "at": "08:00")") + "]") == 1);
+    f.run(at(Y, MO, MON, 8, 0, 0), at(Y, MO, MON, 8, 0, 3));
+    CHECK(f.ran == std::vector<std::string>{ "start" });
+}

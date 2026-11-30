@@ -254,10 +254,11 @@ void SimDriver::on_tick()
                         it.tag->set_number(it.min + span * dist(rng_), this);
                     }
                     else if(it.mode == Mode::Counter) {
-                        int lo = static_cast<int>(it.min), hi = static_cast<int>(it.max);
-                        int n = hi - lo + 1;
-                        if(n < 1) n = 1;
-                        it.tag->set_number(lo + (it.step % n), this);
+                        // one up from what the tag holds now: a reset to 0 from a button or a script
+                        // counts on from 0 (the counter kept its own count and wrote it back over the reset)
+                        const double lo = std::floor(it.min), hi = std::floor(it.max);
+                        const double v = std::floor(it.tag->get_number());
+                        it.tag->set_number((v >= lo && v < hi) ? v + 1 : lo, this);
                     }
                     else if(!it.values.empty()) {
                         it.tag->set_string(it.values[static_cast<size_t>(it.step) % it.values.size()], this);

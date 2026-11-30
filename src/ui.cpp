@@ -1,6 +1,8 @@
 #include "locale_fmt.hpp"
+#include "sys_tags.hpp"
 #include "ui.hpp"
 #include "src/misc/lv_text_private.h"
+#include "src/core/lv_obj_event_private.h"     // (lv_hit_test_info_t: the presses a disabled panel holds back)
 #include "system_i18n.hpp"
 #include "texts.hpp"
 #include "font_cmap.hpp"
@@ -681,8 +683,12 @@ void Binding::on_tag_changed(const Value& v, const void* source)
     if(source == this) return;   // our own write echoed back
     switch(kind) {
         case BindKind::Text: {
-            std::string text = v.format(format);
-            if(v.type == TagType::Float || (v.type == TagType::Int && !format.empty())) text = local_number_text(text);   // (a number: its decimal sign)
+            // "scale" / "offset" apply to a shown number too (they did only to widget values: a text
+            // binding with "scale": 10 showed the tag as it was); a map still looks at the tag's value
+            const bool scaled = (scale != 1 || offset != 0) && (v.type == TagType::Float || v.type == TagType::Int);
+            const Value shown = scaled ? Value::number(v.as_number() * scale + offset) : v;
+            std::string text = shown.format(format);
+            if(shown.type == TagType::Float || (shown.type == TagType::Int && !format.empty())) text = local_number_text(text);   // (a number: its decimal sign)
             if(!text_map.empty() && wk != Widget::Image && wk != Widget::Textarea) {
                 if(const std::string* t = text_map.find(v)) text = *t;
             }
@@ -1688,6 +1694,7 @@ void Ui::Impl::run_actions(const ActionList& list)
             case ActionKind::Toggle:
             case ActionKind::Inc:
             case ActionKind::Dec: {
+                if(hml_runtime_owned_tag(a.tag->name())) { HML_WARN("%s: '%s' is reported by the runtime; it is not written", a.kind == ActionKind::Set ? "set" : "action", a.tag->name().c_str()); break; }
                 const Value before = a.tag->get();
                 if(a.kind == ActionKind::Set) a.tag->set(a.value, nullptr);
                 else if(a.kind == ActionKind::Toggle) a.tag->set_number(a.tag->get_number() != 0 ? 0 : 1, nullptr);
@@ -1876,7 +1883,10 @@ void Ui::Impl::parse_actions(lv_obj_t* obj, const json& w)
 void Ui::Impl::build_chart(lv_obj_t* chart, const json& w)
 {
     std::string type = jstr(w, "chart_type", "line");
-    lv_chart_set_type(chart, iequals(type, "bar") ? LV_CHART_TYPE_BAR : iequals(type, "scatter") ? LV_CHART_TYPE_SCATTER : LV_CHART_TYPE_LINE);
+    // "scatter": the samples as dots, not joined. (LVGL's scatter type takes an X for every point; the
+    // chart gives none, and drew lines from edge to edge.) A line chart with dots and no lines.
+    const bool scatter = iequals(type, "scatter");
+    lv_chart_set_type(chart, iequals(type, "bar") ? LV_CHART_TYPE_BAR : LV_CHART_TYPE_LINE);
     lv_chart_set_point_count(chart, static_cast<uint32_t>(jnum(w, "points", 50)));
     // min / max may have decimals: a range narrower than 1000 is kept 1000 times finer inside
     // (an LVGL chart holds whole numbers; 3.2 on a 0 .. 6 axis was drawn as 3)
@@ -1885,7 +1895,12 @@ void Ui::Impl::build_chart(lv_obj_t* chart, const json& w)
     lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, static_cast<int32_t>(std::llround(ymin * fine)), static_cast<int32_t>(std::llround(ymax * fine)));
     lv_chart_set_update_mode(chart, iequals(jstr(w, "update_mode", "shift"), "circular") ? LV_CHART_UPDATE_MODE_CIRCULAR : LV_CHART_UPDATE_MODE_SHIFT);
     lv_chart_set_div_line_count(chart, static_cast<uint8_t>(jnum(w, "hdiv", 5)), static_cast<uint8_t>(jnum(w, "vdiv", 8)));
-    if(jbool(w, "no_points", true)) {
+    if(scatter) {
+        lv_obj_set_style_width(chart, 6, LV_PART_INDICATOR);
+        lv_obj_set_style_height(chart, 6, LV_PART_INDICATOR);
+        lv_obj_set_style_line_opa(chart, LV_OPA_TRANSP, LV_PART_ITEMS);
+    }
+    else if(jbool(w, "no_points", true)) {
         lv_obj_set_style_width(chart, 0, LV_PART_INDICATOR);
         lv_obj_set_style_height(chart, 0, LV_PART_INDICATOR);
     }
@@ -2259,6 +2274,18 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
     parse_bindings(obj, text_obj, wk, w);
     parse_animate(obj, wk, w);
     parse_actions(obj, w);
+    // A disabled panel (enabled / disabled bound, a level the user does not have) is drawn dimmed with
+    // all it holds - so what it holds is not pressed either: it looked locked and still worked.
+    // (Not on a bare panel with nothing to do: nothing to hold back, and the touch sound tells those
+    // apart by their having no event.)
+    if(lv_obj_get_class(obj) != &lv_obj_class || lv_obj_get_event_count(obj) > 0) {
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_ADV_HITTEST);
+        lv_obj_add_event_cb(obj, [](lv_event_t* e) {
+            auto* info = static_cast<lv_hit_test_info_t*>(lv_event_get_param(e));
+            for(lv_obj_t* p = lv_obj_get_parent(static_cast<lv_obj_t*>(lv_event_get_target(e))); p; p = lv_obj_get_parent(p))
+                if(lv_obj_has_state(p, LV_STATE_DISABLED)) { info->res = false; return; }
+        }, LV_EVENT_HIT_TEST, nullptr);
+    }
     parse_access(obj, w);
     build_children(obj, w);
     return obj;

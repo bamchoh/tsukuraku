@@ -213,6 +213,10 @@ TEST_CASE("alarm state survives a restart without recording what did not change"
     door->set_number(1, nullptr);
     rt.pump();
     REQUIRE(alarms().load(&cfg, t.base()) == 3);
+    // "hot" was active at the stop and its tag reads normal: kept until a value comes or for 10 s
+    // (the tag may only hold its initial value yet: no driver has written it)
+    CHECK(events_of("hot") == std::vector<std::string>{ "raised", "acked:alice" });
+    rt.advance(10500);
     CHECK(events_of("hot") == std::vector<std::string>{ "raised", "acked:alice", "cleared" });
     CHECK(events_of("door") == std::vector<std::string>{ "raised", "cleared", "raised" });
     CHECK(alarms().current().size() == 1);

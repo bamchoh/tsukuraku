@@ -328,7 +328,9 @@ std::vector<std::string> Scheduler::check(int64_t now)
             if(auto t = schedule_latest_due(s, since, now)) { m.fire(s, *t); ran.push_back(s.name); }
         }
         if(noted) m.write_store();
-        m.last = now;
+        // (on the first look, one second back: a time due in this very second runs at the next look -
+        // the next look asks for times after m.last, and a schedule due as the runtime started was lost)
+        m.last = first ? now - 1 : now;
         return ran;
     }
     for(ScheduleItem& s : m.items) {

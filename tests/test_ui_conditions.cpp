@@ -178,3 +178,46 @@ TEST_CASE("constant comparisons still work alongside tag comparisons")
     CHECK_FALSE(hidden(nth(s, 1)));
     CHECK(hidden(nth(s, 2)));
 }
+
+TEST_CASE("bind text: scale and offset apply to the number shown (they applied to widget values only)")
+{
+    Runtime rt;
+    rt.tag("f", TagType::Float, 12.5);
+    rt.tag("i", TagType::Int, 250);
+    rt.tag("st", TagType::Int, 1);
+    lv_obj_t* s = build_widgets(J(R"json([
+        { "type": "label", "bind": { "text": { "tag": "f", "format": "%.2f", "scale": 10 } } },
+        { "type": "label", "bind": { "text": { "tag": "f", "format": "%.1f", "offset": 100 } } },
+        { "type": "label", "bind": { "text": { "tag": "i", "format": "%.1f", "scale": 0.1 } } },
+        { "type": "label", "bind": { "text": { "tag": "st", "scale": 10, "map": { "1": "Run", "10": "wrong" } } } } ])json"));
+    rt.advance(50);
+    CHECK(std::string(lv_label_get_text(nth(s, 0))) == "125.00");
+    CHECK(std::string(lv_label_get_text(nth(s, 1))) == "112.5");
+    CHECK(std::string(lv_label_get_text(nth(s, 2))) == "25.0");
+    CHECK(std::string(lv_label_get_text(nth(s, 3))) == "Run");        // a map looks at the tag's own value
+    ui().unload_all();
+}
+
+TEST_CASE("a disabled panel holds back presses on what it holds (drawn dimmed, it still worked)")
+{
+    Runtime rt;
+    rt.tag("auto", TagType::Bool, 1);
+    lv_obj_t* s = build_widgets(J(R"json([
+        { "type": "panel", "x": 0, "y": 0, "w": 300, "h": 200, "bind": { "enabled": { "tag": "auto", "eq": 0 } }, "children": [
+            { "type": "button", "x": 10, "y": 10, "w": 100, "h": 50, "text": "go", "on_click": { "action": "set", "tag": "auto", "value": false } },
+            { "type": "switch", "x": 10, "y": 80 } ] } ])json"));
+    rt.advance(50);
+    lv_obj_update_layout(s);
+    lv_obj_t* panel = nth(s, 0);
+    lv_obj_t* btn = nth(panel, 0);
+    lv_area_t a;
+    lv_obj_get_coords(btn, &a);
+    const lv_point_t p{ (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2 };
+    CHECK(lv_obj_has_state(panel, LV_STATE_DISABLED));
+    CHECK_FALSE(lv_obj_hit_test(btn, &p));
+    tags().find("auto")->set_number(0, nullptr);
+    rt.advance(50);
+    CHECK_FALSE(lv_obj_has_state(panel, LV_STATE_DISABLED));
+    CHECK(lv_obj_hit_test(btn, &p));
+    ui().unload_all();
+}

@@ -165,16 +165,20 @@ In Lua: calculate tags, switch screens and so on. Call one with `{ "action": "sc
 | Key | Content |
 | --- | --- |
 | `name` | Name (must be unique) |
-| `code` / `file` | Lua code (a string, or an array of single lines), or a `.lua` file inside the project |
+| `code` / `file` | Lua code (a string, or an array of single lines), or a `.lua` file inside the project (a path with `..` or an absolute path is not run) |
 | `trigger` | `"manual"` (default. Called from an action) / `"startup"` / `"interval"` (+ `interval_ms`) / `"tag"` (+ `tags`: when any of them changes) / `"screen_show"` `"screen_hide"` (+ `screen`) |
 | `enabled` | `false`: not used |
 
 Available in Lua: `tag.name` (read and write. `sys.` tags are `tag["sys.alarm.active"]`), `goto_screen("name")`, `back()`,
 `current_screen()`, `run("script")`, `call("fn", "arg")` (the same as the `call` action), `log(...)` / `warn(...)`, `millis()`,
-`os.time()` / `os.date(...)` / `os.clock()`, `event.trigger` / `event.tag` / `event.value` / `event.screen`.
+`os.time()` / `os.time{ year=, month=, day=, hour=, min=, sec= }` / `os.date(format [, time])` (`"!..."` for UTC, `"*t"` for a table; a conversion
+that C does not have, `%Q`, is an error of the script) / `os.difftime(a, b)` / `os.clock()`, `event.trigger` / `event.tag` / `event.value` / `event.screen`.
 The libraries are `string` `table` `math` `utf8` `coroutine` (files and processes cannot be used). A run that exceeds 500 ms is stopped.
 Memory is up to 32 MB for all scripts together (the script that exceeds it fails with "not enough memory"). Do not pile up large tables or strings in globals.
 
+- A value that does not fit the tag is an error of the script (a word into a number tag, `nan` / `inf`, `"yes"` into a bool: `true` / `false` / `on` / `off` /
+  `1` / `0` are taken). The `sys.` tags that the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.date` / `sys.time`, `sys.user.*`, `sys.mail.*`,
+  `sys.upload.*`, `sys.sim.active` ...) cannot be written; the ones that are settings (`sys.lang`, `sys.sound.*`, `sys.screen.off` ...) can.
 - A written tag is sent to the equipment if it is a tag connected to equipment. **Do not write values that the equipment owns (the actual temperature and the like) from a script** ("Moving values without equipment" below is a different matter).
 - Scripts run in `--check --render` too (periodic ones run a few times before rendering).
 
@@ -207,7 +211,7 @@ Do not use `"type": "sim"` of `drivers` (if it is already there, leave it as it 
 | Key | Content |
 | --- | --- |
 | `tag` | Tag to write (required) |
-| `mode` | `sine` `triangle` `ramp` (repeats `min` → `max`) / `square` (alternates `max` and `min`) / `random` / `counter` (increases by 1 every `period_ms`; after `max` comes `min`) / `cycle` (the texts of `values` in order) / `follow` (below) |
+| `mode` | `sine` `triangle` `ramp` (repeats `min` → `max`) / `square` (alternates `max` and `min`) / `random` / `counter` (1 more than the tag's value every `period_ms`; after `max`, or from a value outside `min`..`max`, comes `min`: a reset of the tag from a button or a script counts on from there) / `cycle` (the texts of `values` in order) / `follow` (below) |
 | `min`, `max`, `period_ms` | Range (if omitted, the `min` / `max` of the tag), period (default 1000) |
 | `when` | A tag name (moves only while true) or `{ "tag": "mode", "eq": 2 }`. Does not write while false (a counter stops) |
 | `target`, `rate`, `idle` | `follow`: approaches `target` (a tag or a number) by `rate` per second. While `when` is false, goes to `idle` (default `min`). Movements such as: the speed rises with the run button, the temperature rises with the heater |

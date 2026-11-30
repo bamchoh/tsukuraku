@@ -102,10 +102,10 @@ TEST_CASE("sim: counter wraps through min..max one step per period")
     std::vector<double> seen;
     for(int i = 0; i < 4; i++) { tick(rt); seen.push_back(tags().find("cnt")->get_number()); }
     REQUIRE(seen.size() == 4);
-    CHECK(seen[0] == doctest::Approx(6));    // step 1 -> 5 + 1 % 3
-    CHECK(seen[1] == doctest::Approx(7));
-    CHECK(seen[2] == doctest::Approx(5));
-    CHECK(seen[3] == doctest::Approx(6));
+    CHECK(seen[0] == doctest::Approx(5));    // the tag (0) is below the range: it starts at min
+    CHECK(seen[1] == doctest::Approx(6));
+    CHECK(seen[2] == doctest::Approx(7));
+    CHECK(seen[3] == doctest::Approx(5));    // after max: min again
 }
 
 TEST_CASE("sim: cycle walks through its values, numbers become text")
@@ -314,4 +314,20 @@ TEST_CASE("sim: a counter goes on from the tag's value; a follow item at rest wr
     json near_min = json::parse(R"([ { "tag": "lo", "mode": "follow", "target": 0, "rate": 100000, "min": 0, "max": 10, "noise": 3 } ])");
     REQUIRE(load_sim(rt, near_min) == 1);
     for(int i = 0; i < 8; i++) { tick(rt); CHECK(lo->get_number() >= 0.0); }   // noise stays inside min..max
+}
+
+TEST_CASE("sim: a counter counts on from what the tag holds - a reset from a button or a script stays")
+{
+    // (it kept its own count and wrote it back over the reset: a "reset production count" button could not work)
+    Runtime rt;
+    rt.tag("cnt", TagType::Int, 40);
+    json items = json::array({ json{ { "tag", "cnt" }, { "mode", "counter" }, { "min", 0 }, { "max", 999 }, { "period_ms", 1 } } });
+    REQUIRE(load_sim(rt, items) == 1);
+    tick(rt);
+    CHECK(tags().find("cnt")->get_number() == doctest::Approx(41));
+    tags().find("cnt")->set_number(0, nullptr);            // the reset
+    tick(rt);
+    CHECK(tags().find("cnt")->get_number() == doctest::Approx(1));
+    tick(rt);
+    CHECK(tags().find("cnt")->get_number() == doctest::Approx(2));
 }
