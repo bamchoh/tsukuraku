@@ -9,13 +9,44 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
-**Added**
+Nothing yet.
 
-- **Security** (bug hunt 2): on Windows a deployed project could write over the device's own `project.local.json` (its users, PINs and
+## 0.3.0 - 2026-11-30
+
+Two bug hunts through the parts that were used little: drivers, the system settings, the designer's canvas and `--check`.
+Drivers no longer send what was written while the connection was away - read **Changed**. The designer can now set the VNC
+server, the mail of alarms, the system settings screens and more that needed project.json before.
+
+**Changed**
+
+- **Drivers** (bug hunt 2): a write made while the connection is away is no longer kept and sent when it comes back (Modbus, SLMP, FINS,
+  S7, EtherNet/IP; a button press arrived 13 s late, old setpoints in order) - the log says so once, the value comes back from the device.
+  A value that does not fit the register (u16 70000, s16 40000) is not written (it wrapped around). Modbus TCP is online only once the
+  device answers, and reconnects with backoff (a device that took the connection and said nothing kept the status tag true). `poll_ms` is
+  10 ms at least. A driver password is never put in a tag on the device page (any script or MQTT publish could read it). `--check`
+  reports unknown driver types, ports, poll / timeout of 0, unit_id, a password in project.json, a non-bool status_tag, unknown Modbus
+  row keys ("address"), unknown access / area values, writes to input registers, and a tag written by two drivers.
+- Drivers (bug hunt 2, the rest): MQTT takes a single value only when the whole text is a decimal number ("42abc", "0x10", "3,14" and 12.7 for
+  an int tag are refused) and backs off when a session breaks at once (a retained message too large was asked for every second). The OPC UA
+  client shows the server's value again after a refused write. Modbus sends a write between the reads (it waited for the whole round). A
+  driver without a host does not try to connect (the stop waited 10 s). The OPC UA server refuses NaN / inf and texts over 256 bytes, and
+  takes 20 clients at most (on Windows the 62nd hung and kept new ones out).
+- Tag names are letters, digits and `_`: no dot (a dot is for the runtime's `sys.` tags, and a script cannot write `tag.a.b`). The designer
+  refuses one, `--check` reports one, the runtime still loads one with a warning.
+- Data log: `max_rows` is for each group (a busy group pushed the history of a quiet one out). The data log and the alarm log note when
+  the runtime starts and stops: a bar chart draws no bar for the time it was off (not 0) and does not put what came meanwhile on the next
+  bar; the alarm statistics do not count the time it was off as active.
+
+**Security**
+
+- On Windows a deployed project could write over the device's own `project.local.json` (its users, PINs and
   remote settings) and its `logs/` / `pki/` with another case of letters or a dot / space at the end (`Project.Local.json`, `project.local.json.`);
   such names are refused or kept out, also 8.3 short names, and a project file may unpack to 1 GB / 20000 files at most. A user who may
   open the system settings could raise themselves above their level and change or remove users above it: refused. Each PIN lock in a row
   is twice as long (up to an hour). A VNC viewer that stopped reading held the runtime's stop and the restart after a deploy: cut after 5 s.
+
+**Added**
+
 - Runtime (bug hunt 2, on the Pi): the Network page's labels in Japanese, German and Chinese; Modbus warns about an unknown `status_tag`
   (the device page refuses one: a typed " gv" left the PLC lamp dark); system pages open at their top; the schedule rows of a small screen
   stay on one line; a rejected designer and a failed install are in the operation log; the tests build for ARM.
@@ -31,23 +62,6 @@ Each release lists, where there is something to say:
   **Uploads** (certificate check, CA file, timeout, sending again, files kept; each upload is now a small form), a schedule's
   **catch_up**, and a chart's **no_points**.
 - Designer: **Project > Remote display (VNC)** turns the VNC server on, with the port and view only (it could be set only in project.json).
-- Drivers (bug hunt 2, the rest): MQTT takes a single value only when the whole text is a decimal number ("42abc", "0x10", "3,14" and 12.7 for
-  an int tag are refused) and backs off when a session breaks at once (a retained message too large was asked for every second). The OPC UA
-  client shows the server's value again after a refused write. Modbus sends a write between the reads (it waited for the whole round). A
-  driver without a host does not try to connect (the stop waited 10 s). The OPC UA server refuses NaN / inf and texts over 256 bytes, and
-  takes 20 clients at most (on Windows the 62nd hung and kept new ones out).
-- **Drivers** (bug hunt 2): a write made while the connection is away is no longer kept and sent when it comes back (Modbus, SLMP, FINS,
-  S7, EtherNet/IP; a button press arrived 13 s late, old setpoints in order) - the log says so once, the value comes back from the device.
-  A value that does not fit the register (u16 70000, s16 40000) is not written (it wrapped around). Modbus TCP is online only once the
-  device answers, and reconnects with backoff (a device that took the connection and said nothing kept the status tag true). `poll_ms` is
-  10 ms at least. A driver password is never put in a tag on the device page (any script or MQTT publish could read it). `--check`
-  reports unknown driver types, ports, poll / timeout of 0, unit_id, a password in project.json, a non-bool status_tag, unknown Modbus
-  row keys ("address"), unknown access / area values, writes to input registers, and a tag written by two drivers.
-- Data log: `max_rows` is for each group (a busy group pushed the history of a quiet one out). The data log and the alarm log note when
-  the runtime starts and stops: a bar chart draws no bar for the time it was off (not 0) and does not put what came meanwhile on the next
-  bar; the alarm statistics do not count the time it was off as active.
-- Tag names are letters, digits and `_`: no dot (a dot is for the runtime's `sys.` tags, and a script cannot write `tag.a.b`). The designer
-  refuses one, `--check` reports one, the runtime still loads one with a warning.
 - Designer: a user's level the list no longer has shows as such; driver / script summaries and the font hint in Japanese; the font problem
   opens the Project tab; a tag's type change converts its init. `--capabilities`: an action said once, the days of a schedule, no transfers
   or scripts that never run, no MQTT wildcard topics.
