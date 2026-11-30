@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes projects/microgrid: AURORA MICROGRID, a 1280x720 demo of a small island power grid.
+"""Writes projects/microgrid: AURORA MICROGRID, a 1920x1080 demo of a small island power grid.
 
 Wind turbines turn with the wind, sparks run along the lines the power flows on, the battery charges and
 discharges, the grid takes the rest. NIGHT stops the sun; STORM raises the wind until the turbines cut out.
@@ -16,9 +16,12 @@ out = os.path.join(P, 'assets')
 os.makedirs(out, exist_ok=True)
 os.makedirs(os.path.join(P, 'screens'), exist_ok=True)
 S = 4  # pictures are drawn 4 times larger and scaled down (smooth edges)
+# The screen is laid out on a 1280x720 grid below and written K times larger: 1920x1080 (Full HD).
+# Coordinates and sizes are multiplied, fonts go to the nearest size the runtime has, the pictures
+# are drawn at the size they are shown (an enlarged picture would have jagged edges).
+K = 1.5
 
 # ---------------- pictures ----------------
-S = 4  # supersampling
 
 def blades(size, name):
     W = size * S
@@ -81,12 +84,13 @@ def glow(size, name):
             px[x, y] = (255, 255, 255, int(255 * a))
     im.resize((size, size), Image.LANCZOS).save(os.path.join(out, name))
 
-blades(104, 'rotor104.png')
-blades(88, 'rotor88.png')
-blades(72, 'rotor72.png')
-sun(72, 'sun72.png')
-moon(72, 'moon72.png')
-glow(18, 'spark.png')
+px = lambda v: round(v * K)
+blades(px(104), 'rotor_l.png')
+blades(px(88), 'rotor_m.png')
+blades(px(72), 'rotor_s.png')
+sun(px(72), 'sun.png')
+moon(px(72), 'moon.png')
+glow(px(18), 'spark.png')
 
 def new(size):
     W = size * S
@@ -101,12 +105,12 @@ def battery(size=48):
     d.rectangle((38*u, 19*u, 42*u, 29*u), fill=WH)
     for i in range(3):
         d.rectangle(((12 + i*8.5)*u, 17*u, (18 + i*8.5)*u, 31*u), fill=WH)
-    save(im, size, 'battery48.png')
+    save(im, size, 'battery.png')
 
 def bolt(size=48):
     W, im = new(size); d = ImageDraw.Draw(im); u = W / 48
     d.polygon([(27*u, 4*u), (11*u, 27*u), (22*u, 27*u), (19*u, 44*u), (37*u, 19*u), (26*u, 19*u), (30*u, 4*u)], fill=WH)
-    save(im, size, 'bolt48.png')
+    save(im, size, 'bolt.png')
 
 def pylon(size=48):
     W, im = new(size); d = ImageDraw.Draw(im); u = W / 48; w = int(2.6*u)
@@ -114,7 +118,7 @@ def pylon(size=48):
     L(24, 4, 12, 44); L(24, 4, 36, 44)
     L(8, 14, 40, 14); L(11, 22, 37, 22)
     L(18, 24, 30, 34); L(30, 24, 18, 34); L(16, 34, 32, 34)
-    save(im, size, 'pylon48.png')
+    save(im, size, 'pylon.png')
 
 def city(size=48):
     W, im = new(size); d = ImageDraw.Draw(im); u = W / 48
@@ -131,7 +135,7 @@ def city(size=48):
                 x += 4
             y += 5
     d.line((19*u, 12*u, 19*u, 5*u), fill=WH, width=int(2*u))
-    save(im, size, 'city48.png')
+    save(im, size, 'city.png')
 
 def wind(size=48):
     W, im = new(size); d = ImageDraw.Draw(im); u = W / 48; w = int(3*u)
@@ -141,9 +145,9 @@ def wind(size=48):
     d.arc((32*u, 20*u, 44*u, 32*u), start=-120, end=90, fill=WH, width=w)
     d.line((8*u, 36*u, 26*u, 36*u), fill=WH, width=w)
     d.arc((20*u, 30*u, 34*u, 44*u), start=-90, end=180, fill=WH, width=w)
-    save(im, size, 'wind48.png')
+    save(im, size, 'wind.png')
 
-battery(); bolt(); pylon(); city(); wind()
+for f in (battery, bolt, pylon, city, wind): f(px(48))
 
 # ---------------- colours ----------------
 BG, CARD, EDGE = '#060d17', '#0d1826', '#1d3049'
@@ -167,7 +171,7 @@ def val(tag, fmt, x, y, font=32, color=TXT, **kw):
 
 # ---------------- header ----------------
 header = [
-    {"type": "image", "x": 16, "y": 22, "src": "assets/bolt48.png", "zoom": 0.75, "style": {"image_recolor": CYAN}},
+    {"type": "image", "x": 16, "y": 22, "src": "assets/bolt.png", "zoom": 0.75, "style": {"image_recolor": CYAN}},
     {"type": "label", "x": 60, "y": 20, "text": "AURORA MICROGRID", "style": {"font": 28, "text_color": TXT, "text_letter_space": 3}},
     {"type": "label", "x": 444, "y": 30, "text": "Island grid  |  wind + solar + storage", "style": {"font": 16, "text_color": DIM}},
     {"type": "label", "x": 790, "y": 30, "text": "SIMULATION", "bind": {"visible": "sys.sim.active"}, "style": {"font": 14, "text_color": "#f5b942", "text_letter_space": 2}},
@@ -188,7 +192,7 @@ def turbine(cx, cy, size, ground):
     return [
         {"type": "panel", "x": cx - 3, "y": cy, "w": 6, "h": ground - cy, "scrollable": False,
          "style": {"bg_color": "#cfd8dc", "bg_grad_color": "#5f7384", "bg_grad_dir": "ver", "radius": 3, "border_width": 0, "pad": 0}},
-        {"type": "image", "x": cx - r, "y": cy - r, "src": "assets/rotor%d.png" % size, "style": {"image_recolor": "#eef6fb"}, "animate": spin},
+        {"type": "image", "x": cx - r, "y": cy - r, "src": "assets/rotor_%s.png" % {104: "l", 88: "m", 72: "s"}[size], "style": {"image_recolor": "#eef6fb"}, "animate": spin},
     ]
 GROUND = 196
 wind = [cap("WIND FARM"),
@@ -207,9 +211,9 @@ wind_card = card(16, 80, 320, 300, wind, {
 
 # ---------------- solar (left, bottom) ----------------
 solar = [cap("SOLAR ARRAY"),
-         {"type": "image", "x": 0, "y": 32, "src": "assets/sun72.png", "style": {"image_recolor": SUN},
+         {"type": "image", "x": 0, "y": 32, "src": "assets/sun.png", "style": {"image_recolor": SUN},
           "bind": {"visible": {"tag": "night", "eq": False}}, "animate": {"preset": "spin", "time": 24000, "when": {"tag": "solar_kw", "gt": 5}}},
-         {"type": "image", "x": 0, "y": 32, "src": "assets/moon72.png", "style": {"image_recolor": "#b0bec5"}, "bind": {"visible": "night"}},
+         {"type": "image", "x": 0, "y": 32, "src": "assets/moon.png", "style": {"image_recolor": "#b0bec5"}, "bind": {"visible": "night"}},
          cap("OUTPUT", 96, 28, style={"font": 12, "text_color": DIM, "text_letter_space": 2}),
          val("solar_kw", "%.0f kW", 96, 46, 32, SUN),
          {"type": "bar", "x": 96, "y": 98, "w": 192, "h": 10, "min": 0, "max": 450, "bind": "solar_kw",
@@ -219,9 +223,9 @@ solar_card = card(16, 396, 320, 150, solar)
 # ---------------- power flow (centre) ----------------
 R = 44
 nodes = {  # centre, radius, icon, colour
-    'wind': ((64, 96), R, 'wind48.png', CYAN), 'solar': ((64, 330), R, 'sun72.png', SUN),
-    'hub': ((272, 212), 60, None, '#e6f1fb'), 'city': ((480, 96), R, 'city48.png', VIOLET),
-    'battery': ((480, 330), R, 'battery48.png', TEAL), 'grid': ((272, 384), 40, 'pylon48.png', SKY)}
+    'wind': ((64, 96), R, 'wind.png', CYAN), 'solar': ((64, 330), R, 'sun.png', SUN),
+    'hub': ((272, 212), 60, None, '#e6f1fb'), 'city': ((480, 96), R, 'city.png', VIOLET),
+    'battery': ((480, 330), R, 'battery.png', TEAL), 'grid': ((272, 384), 40, 'pylon.png', SKY)}
 flow_children = [cap("POWER FLOW")]
 def ends(a, b):
     (ax, ay), ra = nodes[a][0], nodes[a][1]
@@ -260,7 +264,7 @@ flow_children += [node('wind'), node('solar'), node('city'), node('battery'), no
 hub = node('hub')
 hub["style"].update({"border_width": 3, "border_color": CYAN, "shadow_opa": 110, "shadow_color": CYAN, "shadow_width": 30})
 hub["children"] = [
-    {"type": "label", "align": "top_mid", "y": 24, "text": "GENERATION", "style": {"font": 12, "text_color": DIM, "text_letter_space": 1}},
+    {"type": "label", "align": "top_mid", "y": 24, "text": "GENERATION", "style": {"font": 11, "text_color": DIM, "text_letter_space": 1}},
     {"type": "label", "align": "center", "y": 6, "bind": {"text": {"tag": "gen_kw", "format": "%.0f"}}, "style": {"font": 28, "text_color": TXT}},
     {"type": "label", "align": "bottom_mid", "y": -22, "text": "kW", "style": {"font": 12, "text_color": DIM}}]
 flow_children.append(hub)
@@ -273,7 +277,7 @@ flow_children += [
     {"type": "label", "x": 416, "y": 380, "w": 128, "bind": {"text": {"tag": "battery_state", "map": {"0": "STANDBY", "1": "CHARGING", "2": "DISCHARGING"}}},
      "style": {"font": 12, "text_color": DIM, "text_letter_space": 1, "text_align": "center"}},
     val("battery_abs", "%.0f kW", 416, 398, 20, TEAL, w=128, style={"font": 20, "text_color": TEAL, "text_align": "center"}),
-    {"type": "label", "x": 322, "y": 360, "w": 120, "bind": {"text": {"tag": "grid_dir", "map": {"0": "GRID BALANCED", "1": "EXPORT", "2": "IMPORT"}}},
+    {"type": "label", "x": 322, "y": 360, "w": 120, "bind": {"text": {"tag": "grid_dir", "map": {"0": "BALANCED", "1": "EXPORT", "2": "IMPORT"}}},
      "style": {"font": 12, "text_color": DIM, "text_letter_space": 1}},
     val("grid_abs", "%.0f kW", 322, 378, 20, SKY, w=120, style={"font": 20, "text_color": SKY}),
     {"type": "alarm_banner", "align": "top_right", "w": 380, "h": 36, "blink": True, "bind": {"visible": "wind_cutout"},
@@ -381,6 +385,24 @@ project = {
         {"name": "battery_low", "tag": "battery_soc", "condition": "lt", "value": 10, "severity": "warning", "message": "Battery below 10 %"}]},
     "screens": ["screens/grid.json"],
 }
+FONTS = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48]
+GEOM = {'x', 'y', 'w', 'h', 'pad', 'pad_left', 'pad_right', 'pad_top', 'pad_bottom', 'pad_row', 'pad_column', 'pad_gap', 'margin', 'radius',
+        'border_width', 'outline_width', 'shadow_width', 'line_width', 'arc_width', 'text_letter_space'}
+def scaled(o):
+    # every length K times larger; fonts to the nearest size there is; an animation of x / y / w / h too
+    if isinstance(o, list): return [scaled(v) for v in o]
+    if not isinstance(o, dict): return o
+    out = {}
+    for k, v in o.items():
+        if k in GEOM and isinstance(v, (int, float)) and not isinstance(v, bool): v = round(v * K)
+        elif k == 'font' and isinstance(v, int): v = min(FONTS, key=lambda f: abs(f - v * K))
+        elif k == 'points' and isinstance(v, list) and v and isinstance(v[0], list): v = [[round(a * K) for a in pt] for pt in v]
+        elif k in ('from', 'to') and o.get('prop') in ('x', 'y', 'w', 'h') and isinstance(v, (int, float)): v = round(v * K)
+        else: v = scaled(v)
+        out[k] = v
+    return out
+screen = scaled(screen)
+project['display'] = {'width': round(1280 * K), 'height': round(720 * K)}
 json.dump(project, open(P + '/project.json', 'w', encoding='utf-8', newline='\n'), indent=2, ensure_ascii=False)
 json.dump(screen, open(P + '/screens/grid.json', 'w', encoding='utf-8', newline='\n'), indent=2, ensure_ascii=False)
 print('written', P)

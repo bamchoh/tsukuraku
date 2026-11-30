@@ -472,7 +472,7 @@ sliced), the mixer turns, the fans of the cooler spin, the oven glows while its 
 ./build/bin/hml_runtime projects/bakery/project.json
 ```
 
-`projects/microgrid` (**AURORA MICROGRID**, 1280x720) is a small island power grid on one screen: the wind turbines turn faster as the wind rises,
+`projects/microgrid` (**AURORA MICROGRID**, 1920x1080) is a small island power grid on one screen: the wind turbines turn faster as the wind rises,
 sparks run along the lines the power flows on (wind and sun to the hub, the hub to the city, into or out of the battery and the grid), the battery's
 charge and the grid frequency follow, and a chart draws generation against demand. **NIGHT** stops the sun; **STORM** raises the wind until the
 turbines cut out above 25 m/s (the card turns red, an alarm is raised, the battery and the grid take over). The values come from `simulation`
