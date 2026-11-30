@@ -472,13 +472,16 @@ sliced), the mixer turns, the fans of the cooler spin, the oven glows while its 
 ./build/bin/hml_runtime projects/bakery/project.json
 ```
 
-`projects/microgrid` (**AURORA MICROGRID**, 1920x1080) is a small island power grid on one screen: the wind turbines turn faster as the wind rises,
-sparks run along the lines the power flows on (wind and sun to the hub, the hub to the city, into or out of the battery and the grid), the battery's
-charge and the grid frequency follow, and a chart draws generation against demand. **NIGHT** stops the sun; **STORM** raises the wind until the
-turbines cut out above 25 m/s (the card turns red, an alarm is raised, the battery and the grid take over). The values come from `simulation`
-and one script; the pictures and the screen are written by `tools/gen_microgrid.py` (Pillow).
+`projects/microgrid` (**AURORA MICROGRID**, 1920x1080) is a small island power grid made to be shown on a big screen. Wind turbines turn
+with the wind, sparks run along the lines the power flows on, the battery and the grid take what the sun and the wind do not give, and a
+chart draws generation against demand. In **AUTO** a day passes in three minutes and tells its story by itself: the sun rises, a storm in the
+afternoon makes the turbines cut out (red card, rain, an alarm with its sound), the city lights up in the evening, and the **REPORT** screen
+(energy per two hours, the power curve, the turbines, the alarm history) is shown at night. A touch makes it manual (NIGHT, STORM, the
+language: English, Japanese, Chinese); 45 seconds without one bring AUTO back. A turbine or the battery opens its details. One script
+(`scripts/microgrid.lua`) and `simulation` move the values; the pictures, the font (the characters used, from Noto Sans JP / SC) and the
+screens are written by `tools/gen_microgrid.py` (Pillow, fontTools).
 
-![AURORA MICROGRID: STORM raises the wind until the turbines cut out, then NIGHT stops the sun](projects/microgrid/renders/demo.gif)
+![AURORA MICROGRID: one day in AUTO - sunrise, the afternoon storm and cut-out, the evening, the REPORT screen at night](projects/microgrid/renders/demo.gif)
 
 ```bash
 ./build/bin/hml_runtime projects/microgrid/project.json

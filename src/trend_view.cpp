@@ -20,6 +20,7 @@
 // anyway (see TrendFill): a window so short that the slices are shorter than the interval of the
 // group, or a group that records on change.
 #include "locale_fmt.hpp"
+#include "shown.hpp"
 #include "trend_view.hpp"
 #include <algorithm>
 #include <atomic>
@@ -133,7 +134,7 @@ struct TrendCtx {
             }
         }
         if(got) draw();
-        if(bad_group || lv_obj_get_screen(obj) != lv_screen_active()) return;        // nothing to do while not shown
+        if(bad_group || !hml_widget_shown(obj)) return;        // nothing to do while not shown
         if(want || (live && millis() - last_fetch >= refresh_ms)) fetch();
     }
 

@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Runtime: a table, chart, trend, XY chart, bar chart, log view, alarm list or summary, or recipe table in a popup was never updated (it waited for "its screen" to be shown, and a popup is not one); they follow while the popup is open.
+- Demo: AURORA MICROGRID grew an AUTO story (a day in 3 minutes, storm, night, the REPORT screen), touch details, three languages, rain and sound.
 - Demo: `projects/microgrid` (AURORA MICROGRID) - turbines, power flowing as sparks, battery, grid frequency, NIGHT and STORM; written by `tools/gen_microgrid.py`.
 - Designer: a small picture of each screen in the screen list; the row buttons show on the row pointed at, names are no longer cut by them.
 - Designer: a screen map - the screens and the goto / popup buttons between them, screens nothing reaches, buttons to a missing screen.

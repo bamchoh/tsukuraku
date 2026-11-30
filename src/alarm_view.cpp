@@ -1,4 +1,5 @@
 #include "locale_fmt.hpp"
+#include "shown.hpp"
 #include "alarm_view.hpp"
 #include <algorithm>
 #include <cctype>
@@ -73,7 +74,7 @@ struct Colors {
     }
 };
 
-bool on_shown_screen(lv_obj_t* obj) { return lv_obj_get_screen(obj) == lv_screen_active(); }
+bool on_shown_screen(lv_obj_t* obj) { return hml_widget_shown(obj); }
 
 struct Labels {
     std::map<std::string, std::string> m{

@@ -12,6 +12,7 @@
 // needs the recipes' "level" (else the login screen). "%s" in a label is the recipe name; the
 // label is never used as a printf format.
 #include "locale_fmt.hpp"
+#include "shown.hpp"
 #include "recipe.hpp"
 #include <algorithm>
 #include <functional>
@@ -154,7 +155,7 @@ struct TableCtx {
     void refresh(bool force = false)
     {
         const RecipeBook* b = recipes().book(book);
-        if(!force && lv_obj_get_screen(obj) != lv_screen_active()) return;
+        if(!force && !hml_widget_shown(obj)) return;
         if(!b) {
             if(force) { lv_obj_clean(rows); lv_label_set_text(title, ("no recipe book '" + one_line(book) + "'").c_str()); }
             return;
