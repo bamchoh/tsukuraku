@@ -11,6 +11,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer, Deploy without SSH: the note that the device runs another version (or kept its own settings) was a line in the log
+  under a green "Deployed."; it is the result now, in yellow. It said "older than 0.4.1", a version that was never released.
+  In Japanese, the device's answers (a damaged file, busy installing ...), the destination line, the methods and the steps at
+  the device ("System > Deploy > Add a designer") are translated. (quality review, round 2)
 - Designer: the alarm table struck out `clear_delay_ms` and `deadband` as ignored where they work; a line under it explains the
   three. The list of problems finds what `--check` finds in alarms (a delay or deadband below 0) and schedules (set / toggle /
   inc / dec without a tag, goto without a screen - it said "undefined"). In Japanese, names in messages (a screen "Alarm list")
