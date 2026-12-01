@@ -834,3 +834,13 @@ Object.assign(I18N.TEXT_JA, {
   'Send every night (add a schedule)': '毎晩送る（スケジュールを追加）',
   'a schedule that runs every upload of this list at 02:00 every day (change the time under Schedules)': '毎日 2:00 に、この一覧のアップロードをすべて実行するスケジュールを足します（時刻は「スケジュール」で変えられます）',
 });
+Object.assign(I18N.TEXT_JA, {
+  'trend: choose a data log group (group). A group is made in the Logs tab: it records the tags the trend shows': 'トレンド: ロギンググループ（group）を選んでください。グループは「ログ」タブで作ります。トレンドに出すタグを記録するものです',
+  'bar_chart: choose a data log group (group). A group is made in the Logs tab: it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選んでください。グループは「ログ」タブで作ります。グラフに出すタグを記録するものです',
+  'Add tag "{0}"': 'タグ「{0}」を追加',
+  'Tag "{0}" was added ({1}). Connect it to a device in the Tags tab': 'タグ「{0}」を追加しました（{1}）。機器とのつなぎ方は「タグ」タブで設定します',
+});
+Object.assign(I18N.TEXT_JA, {
+  'no data log group "{0}"': 'ロギンググループ「{0}」がありません',
+  'no data log group chosen': 'ロギンググループが選ばれていません',
+});

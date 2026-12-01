@@ -185,7 +185,7 @@ python -I tools/karakuri_check.py --api http://localhost:8765/api slmp     # slm
 | ------------- | ------------------------------------------------------------------------------------------------- |
 | `fins`        | FINS/TCP。DM・CIO・WR・HR・EM・タイマ・カウンタ、int16 / uint16 / int32 / float / bcd16 / string、ビットの読み書き |
 | `slmp`        | 3E / 4E フレーム。D・W（16 進）・M・X・Y、int16 / uint16 / int32 / float / string、ワードのビット |
-| `modbus`      | Modbus TCP。保持・入力レジスタ、コイル、ディスクリート入力、u16 / s16 / u32 / s32 / float         |
+| `modbus`      | Modbus TCP。保持・入力レジスタ、コイル、ディスクリート入力、uint16 / int16 / uint32 / int32 / float         |
 | `opcua`       | OPC UA クライアント（暗号なし）。INT / DINT / UINT / REAL / LREAL / BOOL / STRING の購読と書き込み |
 | `opcua-secure`| 同じ内容を Basic256Sha256 の Sign & Encrypt で（Karakuri の OPC UA サーバーにエンドポイントを足します） |
 | `device`      | デバイスモニター（タグのないアドレスの読み書き）を SLMP / FINS / Modbus TCP で |
@@ -1086,7 +1086,7 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
 | キー               | 値                                                                                             |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `area`             | `coil` (FC1/5), `discrete` (FC2), `holding` (FC3/6/16), `input` (FC4)                          |
-| `dtype`            | `u16` (既定), `s16`, `u32`, `s32`, `float`。32bit 型は 2 レジスタ、`swap_words` でワード順反転 |
+| `dtype`            | `uint16` (既定), `int16`, `uint32`, `int32`, `float`（短い名前 `u16` `s16` `u32` `s32` も可）。32bit 型は 2 レジスタ、`swap_words` でワード順反転 |
 | `scale` / `offset` | タグ値 = 生値 × scale + offset。書き込み時は逆変換                                             |
 | `access`           | `rw` (coil/holding の既定), `ro`, `wo`                                                         |
 | `status_tag`       | 接続状態を書き込む bool タグ（任意）                                                           |

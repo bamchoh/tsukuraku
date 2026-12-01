@@ -42,6 +42,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer: an unknown tag in the list of problems has a button that adds it (a bool when it shows or hides something). A trend or
+  bar chart without a data log group says to choose one and where groups are made (it said `no data log group ""`). In Japanese,
+  a tag named like a word of the designer (`running`) was translated in messages; names stay as they are now. The README calls
+  the Modbus data types as the designer does (`uint16` `int16` ..., the short names still work). (quality review)
 - SLMP: with its write queue full (a long time without a connection, or thousands of tags written at once) it dropped the newest
   write. Like the other drivers, the oldest gives its place now, and the console says once that writes are waiting. Driver logs
   name the page System > Addresses (it was System > Device). (quality review)

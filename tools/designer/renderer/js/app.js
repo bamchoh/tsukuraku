@@ -697,8 +697,11 @@ const App = {
     let close = null;
     for (const pr of list) {
       const where = this.whereText(pr);
+      // (a tag that is used but not defined: made here, without going to the Tags tab)
+      const add = pr.addTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.addNamedTag(pr.addTag.name, pr.addTag.type);
+        this.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
       body.append(U.el('div', { class: 'item', onclick: () => { close(); this.gotoProblem(pr); } },
-        U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where)));
+        U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, add ? ' ' : null, add)));
     }
     close = this.modal({ title: I18N.f('Problems ({0})', list.length), body, buttons: [{ label: 'Close' }] });
   },
