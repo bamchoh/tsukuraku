@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
+  one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
 - Deploy without SSH with the runtime sent along: the designer said "send the runtime along" (the device is older, or its
   version differs) although it had just sent it - the version came from the runtime that ran before. It says which version the
   device ran before the new runtime now.
