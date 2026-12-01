@@ -1390,3 +1390,26 @@ TEST_CASE("deploy: a runtime put in place is on trial until it has run; the one 
     deploy_runtime_trial_passed(exe.u8string());
     CHECK(!fs::exists(exe.u8string() + ".trial"));               // ... until it has run
 }
+
+TEST_CASE("system settings: Storage only for a person on its screen; settings pages not for scripts and schedules")
+{
+    // (a script of the project installed a project from a USB memory, approved it and wrote a backup with the
+    // device's passwords - with nobody at the device)
+    Runtime rt;
+    Temp tmp;
+    const json oc = json::parse("{}");
+    REQUIRE(operation_log().load(&oc, tmp.dir.u8string()));
+    auto refused = [](const std::string& page) {
+        for(const Operation& o : operation_log().query())
+            if(o.kind == "system" && o.target == "refused from the project" && o.old_value == page) return true;
+        return false;
+    };
+    scripts().exec("call('system.do', 'storage:install')", "t");                       // a script
+    ui().run_actions(json::parse(R"({ "action": "call", "fn": "system.do", "arg": "storage:yes" })"));   // not a touch
+    CHECK(refused("storage"));
+    scripts().exec("call('system.apply', 'mail')", "t");                                  // a settings page, from a script
+    CHECK(refused("mail"));
+    CHECK(ui().call_action("system.do", "monitor:select:1"));                             // the tag pages stay open
+    CHECK_FALSE(refused("monitor"));
+    operation_log().load(nullptr, "");
+}
