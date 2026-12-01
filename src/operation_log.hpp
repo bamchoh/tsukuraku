@@ -49,4 +49,7 @@ private:
 
 OperationLog& operation_log();
 
+// One line into <the device's data folder>/security.log (from any thread): who tried to change the device, and what changed.
+void security_note(const std::string& kind, const std::string& target, const std::string& old_value, const std::string& new_value);
+
 } // namespace hml

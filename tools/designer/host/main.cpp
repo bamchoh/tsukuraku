@@ -1683,20 +1683,25 @@ struct Host {
         if(!out.ok) return fail(out.error);
         // (keep the designer and the runtimes of the devices at the same version until 1.0: README "Versions")
         const std::string mine = HML_DESIGNER_VERSION;
+        // (what needs a look is said above the log too, not only in it: the result was a green "Deployed.")
+        std::string warning;
+        auto warn = [&](const std::string& s) { step("! " + s); warning += (warning.empty() ? "" : "\n") + s; };
         // (the version comes with the greeting, from the runtime that ran before: when a runtime went along it was
         // replaced - "send the runtime along" was said exactly when it had been sent)
         if(!req.runtime_file.empty())
-            step("before the runtime sent along, the device ran " + (out.device_version.empty() ? std::string("a version older than 0.4.1") : out.device_version));
-        else if(out.device_version.empty()) step("the device's runtime is older than 0.4.1 (it does not say its version): send the runtime along (Options > send runtime)");
+            step("before the runtime sent along, the device ran " + (out.device_version.empty() ? std::string("0.4.0 or older") : out.device_version));
+        else if(out.device_version.empty()) warn("the device runs 0.4.0 or older (it does not say its version): send the runtime along (Options > send runtime)");
         else {
             step("the device runs " + out.device_version + " (this designer: " + mine + ")");
             if(!hml::deploy_minor(mine).empty() && hml::deploy_minor(out.device_version) != hml::deploy_minor(mine))
-                step("! the versions differ: what this designer makes may not work there - send the runtime along (Options > send runtime)");
+                warn("the versions differ: the device runs " + out.device_version + ", this designer is " + mine + " - send the runtime along (Options > send runtime)");
         }
-        if(out.local_kept) step("the device's runtime is older: it kept its own settings (project.local.json). Send the runtime too, or use SSH");
+        if(out.local_kept) warn("the device's runtime is older: it kept its own settings (project.local.json). Send the runtime too, or use SSH");
         else if(req.clear_local) step("the device's own settings of the project were removed");
         step("installed: the runtime restarts with the project");
-        return json{ { "ok", true }, { "log", log } };
+        json res{ { "ok", true }, { "log", log } };
+        if(!warning.empty()) res["warning"] = warning;
+        return res;
     }
     // What a project can do beyond drawing screens (hml_runtime --capabilities-json): asked
     // before a project that came from somewhere else is run on this PC.

@@ -1341,7 +1341,13 @@ TEST_CASE("deploy: what changes who may change the device is kept by the device,
     operation_log().record("keys", "removed", "SHA256:def", "");
     operation_log().record("user", "alice", "", "login");                 // (not a change of who may do what)
     operation_log().record("write", "speed", "1", "2");
+    operation_log().record("system", "install project", "pump", "update.hmlproj");   // (from a USB memory: replaces the project)
+    operation_log().record("system", "backup", "", "E:/hml-backup");                  // (holds the device's passwords)
+    operation_log().record("system", "eject", "", "E:/");
     const std::string log = read(keys / "security.log");
+    CHECK(log.find("	system	install project	pump	update.hmlproj	") != std::string::npos);
+    CHECK(log.find("	system	backup	") != std::string::npos);
+    CHECK(log.find("eject") == std::string::npos);
     CHECK(log.find("\tdeploy\tdesigner accepted\t\tpc-7 SHA256:abc (10.0.0.5)\t") != std::string::npos);
     CHECK(log.find("\tkeys\tremoved\tSHA256:def\t") != std::string::npos);
     CHECK(log.find("login") == std::string::npos);

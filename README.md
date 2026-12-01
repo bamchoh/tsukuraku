@@ -2105,7 +2105,8 @@ Apart from project.json, the runtime generates a built-in "System" menu screen (
   to scroll.
 - What is chosen or pressed has the `primary` colour of the project's theme.
 - **Sized for a finger.** What is touched is at least 48 px high, also at 480x320 (7.4 mm on a 3.5 inch screen; the usual advice
-  for a bare finger is 7 to 10 mm), and what is read is at least 14 px. For gloves that is still small: use a larger display.
+  for a bare finger is 7 to 10 mm) - but the PIN keys of the login at 480x320, about 42 px: all twelve have to fit beside the
+  users. What is read is at least 14 px. For gloves that is still small: use a larger display.
 - **Colour means something.** Red is for what cannot be undone (Remove, Delete, Install, Write). What saves or confirms (Apply,
   Save, Accept) has the `primary` colour. Everything else is neutral, and a button that cannot be pressed now has no colour at
   all. In the bar at the bottom the red buttons stand apart at the right, away from the others.

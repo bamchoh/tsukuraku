@@ -192,3 +192,19 @@ TEST_CASE("system i18n: the questions and messages an operator reads are in ever
     }
     set_system_language("en");
 }
+
+TEST_CASE("system i18n: the reason after \"... was received but not installed:\" is translated too; a name is not")
+{
+    // (the reasons of a runtime that could not be installed, and the network page's messages, stayed English)
+    set_system_language("ja");
+    CHECK(sys_text("A runtime was received but not installed: the runtime that was sent does not start on this device (built for another kind of device?)")
+          == "ランタイムを受け取りましたが、入れ替えられませんでした: 送られたランタイムはこの装置で起動しません（別の種類の装置用ではありませんか）");
+    CHECK(sys_text("A runtime was received but not installed: something new") == "ランタイムを受け取りましたが、入れ替えられませんでした: something new");
+    CHECK(sys_text("device eth0 has no NetworkManager connection") == "ネットワーク機器 eth0 に NetworkManager の接続がありません");
+    CHECK(sys_text("address is required for a static IP (e.g. 192.168.0.8/24)") == "固定 IP にはアドレスが必要です（例: 192.168.0.8/24）");
+    set_system_language("de");
+    CHECK(sys_text("no network device") == "Kein Netzwerkgerät");
+    set_system_language("zh");
+    CHECK(sys_text("A runtime was received but not installed: no network device") == "已接收运行时，但未安装：没有网络设备");
+    set_system_language("en");
+}
