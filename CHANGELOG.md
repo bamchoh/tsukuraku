@@ -42,6 +42,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer: an unknown tag in the list of problems has a button that adds it (a bool when it shows or hides something). A trend or
+  bar chart without a data log group says to choose one and where groups are made (it said `no data log group ""`). In Japanese,
+  a tag named like a word of the designer (`running`) was translated in messages; names stay as they are now. The README calls
+  the Modbus data types as the designer does (`uint16` `int16` ..., the short names still work). (quality review)
 - A log that cannot even be opened (the runtime installed into a folder it cannot write) is said on System > About and in
   `sys.log.error` too, not only in the console. (quality review)
 - A runtime sent by a designer that did not start on the device stayed there, and the service restarted it until it gave up.

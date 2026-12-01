@@ -177,7 +177,7 @@ print the tag values, then has it write values to tags, reads them back from the
 | ------------- | ------------------------------------------------------------------------------------------------- |
 | `fins` | FINS/TCP. DM, CIO, WR, HR, EM, timers, counters, int16 / uint16 / int32 / float / bcd16 / string, reading and writing bits |
 | `slmp` | 3E / 4E frames. D, W (hexadecimal), M, X, Y, int16 / uint16 / int32 / float / string, bits of a word |
-| `modbus` | Modbus TCP. Holding and input registers, coils, discrete inputs, u16 / s16 / u32 / s32 / float |
+| `modbus` | Modbus TCP. Holding and input registers, coils, discrete inputs, uint16 / int16 / uint32 / int32 / float |
 | `opcua` | OPC UA client (no encryption). Subscribing to and writing INT / DINT / UINT / REAL / LREAL / BOOL / STRING |
 | `opcua-secure`| The same with Sign & Encrypt of Basic256Sha256 (an endpoint is added to the OPC UA server of Karakuri) |
 | `device` | The device monitor (reading and writing addresses that have no tag) over SLMP / FINS / Modbus TCP |
@@ -1086,7 +1086,7 @@ How to use it:
 | Key | Value |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `area` | `coil` (FC1/5), `discrete` (FC2), `holding` (FC3/6/16), `input` (FC4) |
-| `dtype` | `u16` (default), `s16`, `u32`, `s32`, `float`. The 32-bit types take 2 registers; `swap_words` reverses the word order |
+| `dtype` | `uint16` (default), `int16`, `uint32`, `int32`, `float` (the short names `u16` `s16` `u32` `s32` work too). The 32-bit types take 2 registers; `swap_words` reverses the word order |
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
 | `access` | `rw` (default for coil/holding), `ro`, `wo` |
 | `status_tag` | A bool tag that receives the connection state (optional) |
@@ -1094,7 +1094,7 @@ How to use it:
 - Reads run periodically on a worker thread. Writes from the UI are queued, and the same thread sends them.
 - **A write made while there is no connection is not sent** (Modbus, SLMP, FINS, S7, EtherNet/IP, as the OPC UA client and the transfers):
   it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once; the value
-  comes back from the device at the next read. A value that does not fit the address's type (a u16 written 70000) is not written either.
+  comes back from the device at the next read. A value that does not fit the address's type (a uint16 written 70000) is not written either.
 - The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence).
 - After a disconnect, the driver reconnects with exponential backoff (0.5s → 5s).
 
