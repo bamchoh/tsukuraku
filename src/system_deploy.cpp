@@ -16,6 +16,7 @@
 #include "deploy_service.hpp"
 #include "operation_log.hpp"
 #include "project.hpp"
+#include "system_i18n.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "transfer.hpp"
@@ -28,6 +29,9 @@ namespace {
 
 constexpr int kSlots = 6;                 // designers shown on the page
 constexpr uint32_t kAddSeconds = 300;     // "Add a designer" switches itself off
+
+// a piece of a text of the page, in the language of the system screens
+static std::string T(const char* english) { return sys_text(english); }
 
 // Who sent it, for the operator's question: the name the designer was accepted with, the start of its fingerprint
 // (as the list of designers shows it) and the address. (designer = "<name> SHA256:...")
@@ -68,45 +72,46 @@ public:
         flag("receive", ds.listening());
         if(!ds.available()) info("state", "Not available: the runtime has no place for its keys (start it with --data-dir <folder>).");
         else if(ds.listening())
-            info("state", vformat("On, port %d at %s\nThis device: %s", ds.port(), local_ip_addresses().c_str(), fingerprint_for_reading(ds.fingerprint()).c_str()));
+            info("state", vformat(T("On, port %d at %s").c_str(), ds.port(), local_ip_addresses().c_str()) + "\n" + T("This device:") + " " + fingerprint_for_reading(ds.fingerprint()));
         else info("state", "Off: the port is closed, no project can be sent to this device.");
 
         flag("ask", ds.ask());
         // a project that arrived and can do more than the one before: the operator decides
         flag("arrived", !held_.file.empty());
         info("arrived_text", held_.file.empty() ? "" : held_.runtime ?
-                             "A new runtime (the program of this device) arrived from " + who(held_) + ", " +
-                                 vformat("%.1f MB", static_cast<double>(held_.size) / 1048576.0) + ".\nInstall replaces the program and restarts; the one before is kept as " +
-                                 "hml_runtime.prev.\nInstall it only if it was sent from that PC on purpose." :
-                             "The project '" + held_.name + "' arrived from " + who(held_) + "." +
-                                                       (held_more_ ? " It can do other things than the project that runs now:\n" + held_caps_.brief() +
-                                                                     (held_caps_.unattended_writes() ? "\n! Values can reach a device without anybody at the screen." : "") : std::string()) +
-                                                       (held_.clear_local ? "\n! It also removes the settings made on this device for the project (System > Driver, users, passwords ...: project.local.json)." : "") +
-                                                       "\nInstall it only if you expect this.");
+                             vformat(T("A new runtime (the program of this device) arrived from %s, %.1f MB.").c_str(), who(held_).c_str(), static_cast<double>(held_.size) / 1048576.0) +
+                                 "\n" + T("Install replaces the program and restarts; the one before is kept as hml_runtime.prev.") +
+                                 "\n" + T("Install it only if it was sent from that PC on purpose.") :
+                             vformat(T("The project '%s' arrived from %s.").c_str(), held_.name.c_str(), who(held_).c_str()) +
+                                                       (held_more_ ? " " + T("It can do other things than the project that runs now:") + "\n" + held_caps_.brief() +
+                                                                     (held_caps_.unattended_writes() ? "\n" + T("! Values can reach a device without anybody at the screen.") : "") : std::string()) +
+                                                       (held_.clear_local ? "\n" + T("! It also removes the settings made on this device for the project (System > Driver, users, passwords ...: project.local.json).") : "") +
+                                                       "\n" + T("Install it only if you expect this."));
         flag("adding", ds.adding());
         if(ds.adding()) {
             const uint32_t left = remaining();
-            info("adding_text", vformat("On for %u:%02u more: deploy from the new designer now.", left / 60, left % 60));
+            info("adding_text", vformat(T("On for %u:%02u more: deploy from the new designer now.").c_str(), left / 60, left % 60));
         }
         else info("adding_text", ds.listening() ? "Off: only the designers below can send." : "");
 
         DeployService::Offer offer;
         const bool pending = ds.pending(offer);
         flag("pending", pending);
-        info("pending_text", pending ? "A new designer asks to send projects to this device:\n" + offer.name + " (" + offer.from + ")\n" + fingerprint_for_reading(offer.fingerprint) +
-                                       "\nAccept it only if the designer shows the same fingerprint."
+        info("pending_text", pending ? T("A new designer asks to send projects to this device:") + "\n" + offer.name + " (" + offer.from + ")\n" + fingerprint_for_reading(offer.fingerprint) +
+                                       "\n" + T("Accept it only if the designer shows the same fingerprint.")
                                      : "");
 
         const DeployDesigner* del = nullptr;
         for(const DeployDesigner& d : list_) if(d.fingerprint == confirm_) del = &d;
         if(!del) confirm_.clear();
         flag("confirm", del != nullptr);
-        info("confirm_text", del ? "Remove this designer? It cannot send projects any more.\n" + describe(*del) : "");
+        info("confirm_text", del ? T("Remove this designer? It cannot send projects any more.") + "\n" + describe(*del) : "");
         const DeployDesigner* rt = nullptr;
         for(const DeployDesigner& d : list_) if(d.fingerprint == confirm_rt_) rt = &d;
         if(!rt) confirm_rt_.clear();
         flag("confirm_rt", rt != nullptr);
-        info("confirm_rt_text", rt ? "Allow this designer to replace the runtime (the program) of this device at any time, without a question here?\n(Without this, a runtime it sends is shown here to be installed or not.) Whoever uses that PC can then run anything here. Only for a PC you trust as much as this device.\n" + describe(*rt) : "");
+        info("confirm_rt_text", rt ? T("Allow this designer to replace the runtime (the program) of this device at any time, without a question here?") + "\n" +
+                                     T("(Without this, a runtime it sends is shown here to be installed or not.) Whoever uses that PC can then run anything here. Only for a PC you trust as much as this device.") + "\n" + describe(*rt) : "");
 
         info("count", list_.empty() ? "No designer is accepted." : vformat("%d accepted designer(s)", static_cast<int>(list_.size())));
         bool chosen = false;
@@ -120,7 +125,7 @@ public:
         }
         if(!chosen) selected_.clear();
         flag("has_sel", chosen);                                      // the bar at the bottom: Runtime / Remove
-        info("more", list_.size() > kSlots ? vformat("... and %d more (not shown)", static_cast<int>(list_.size()) - kSlots) : "");
+        info("more", list_.size() > kSlots ? vformat(T("... and %d more (not shown)").c_str(), static_cast<int>(list_.size()) - kSlots) : "");
         return out;
     }
 
@@ -370,7 +375,7 @@ private:
     }
     static std::string describe(const DeployDesigner& d)
     {
-        return d.name + (d.added.empty() ? "" : "  (" + d.added + ")") + "\n" + fingerprint_for_reading(d.fingerprint) + (d.runtime ? "\nmay replace the runtime" : "");
+        return d.name + (d.added.empty() ? "" : "  (" + d.added + ")") + "\n" + fingerprint_for_reading(d.fingerprint) + (d.runtime ? "\n" + T("may replace the runtime") : "");
     }
     TransferTarget target() const
     {

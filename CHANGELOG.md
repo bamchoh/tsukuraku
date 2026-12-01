@@ -28,6 +28,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- The system screens in Japanese, German and Chinese still showed English where a text has names or numbers in it: the questions
+  of Deploy (a runtime or project that arrived, a new designer, Remove, allowing the runtime), Keys and Storage, and messages
+  such as "mail is switched off", "Delete the user ...?", "The password needs at least 6 characters.", "0 to 86400 seconds",
+  "all run". They are translated piece by piece now. (quality review)
 - A PLC that was never reached (a wrong address, a PLC that is off) left only "disconnected" in the log, as information: it is a
   warning now, with what to check (no answer / refused / no route). The login message was cut at 480x320 (a misspelt `long_mode`);
   the Sound tile had the wrong icon; the widget names cut off in the designer's palette show whole when pointed at. (quality review)
