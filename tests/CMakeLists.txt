@@ -9,8 +9,7 @@ FetchContent_Declare(doctest
 )
 FetchContent_MakeAvailable(doctest)
 
-file(GLOB HML_TEST_RUNTIME_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp)
-list(FILTER HML_TEST_RUNTIME_SOURCES EXCLUDE REGEX "/(main|platform_[a-z]+)\\.cpp$")
+# (the runtime's code comes from hml_core: compiled once for the runtime and the tests - see the CMakeLists.txt of the root)
 
 add_executable(hml_tests
   test_main.cpp
@@ -80,26 +79,16 @@ add_executable(hml_tests
   test_system_access.cpp
   test_capabilities.cpp
   test_system_i18n.cpp
-  ${HML_TEST_RUNTIME_SOURCES}
 )
-target_include_directories(hml_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${doctest_SOURCE_DIR})
+target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
+# (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)
 target_compile_definitions(hml_tests PRIVATE HML_TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_link_libraries(hml_tests PRIVATE lvgl hml_json hml_lua hml_sqlite hml_miniz hml_mbedtls)
-if(HML_OPCUA)
-  target_link_libraries(hml_tests PRIVATE open62541)
-  target_compile_definitions(hml_tests PRIVATE HML_WITH_OPCUA=1)
-endif()
-if(WIN32)
-  target_link_libraries(hml_tests PRIVATE ws2_32 setupapi winmm crypt32)
-endif()
+target_link_libraries(hml_tests PRIVATE hml_core)
 if(MSVC)
-  target_compile_definitions(hml_tests PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
   # C5285: doctest 2.4.11 specializes std::tuple (fixed upstream after the 2.4.11 release)
   target_compile_options(hml_tests PRIVATE /W4 /EHsc /wd5285)
 else()
   target_compile_options(hml_tests PRIVATE -Wall -Wextra)
-  find_package(Threads REQUIRED)
-  target_link_libraries(hml_tests PRIVATE m Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 
 add_test(NAME hml_tests COMMAND hml_tests)
