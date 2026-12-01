@@ -37,7 +37,7 @@ const I18N = {
     font: '文字サイズ', pad: '内側の余白', pad_left: '余白 (左)', pad_right: '余白 (右)', pad_top: '余白 (上)', pad_bottom: '余白 (下)',
     pad_row: '行の間隔', pad_column: '列の間隔', pad_gap: '項目の間隔', margin: '外側の余白', opa: '不透明度',
     line_color: '線の色', line_width: '線の太さ', line_rounded: '線端を丸く', arc_color: '円弧の色', arc_width: '円弧の太さ', arc_rounded: '円弧の端を丸く',
-    image_recolor: '画像の着色',
+    image_recolor: '画像の着色', max_height: '最大の高さ',
     // bind / actions
     tag: 'タグ', scale: '倍率', offset: 'オフセット', invert: '反転', two_way: '双方向', map: '値と色の対応', part: '部位',
     screen: '画面', anim: '切り替え効果', by: '増減量', fn: '関数名', arg: '引数', code: 'コード', what: '対象', lang: '言語',

@@ -167,7 +167,7 @@ const SCHEMA = {
     font: 'font', pad: 'number', pad_left: 'number', pad_right: 'number', pad_top: 'number', pad_bottom: 'number',
     pad_row: 'number', pad_column: 'number', pad_gap: 'number', margin: 'number', opa: 'number',
     line_color: 'color', line_width: 'number', line_rounded: 'bool', arc_color: 'color', arc_width: 'number', arc_rounded: 'bool',
-    image_recolor: 'color', width: 'size', height: 'size',
+    image_recolor: 'color', width: 'size', height: 'size', max_height: 'size',
   },
 
   bindKinds: ['text', 'value', 'checked', 'on', 'visible', 'hidden', 'enabled', 'disabled', 'bg_color', 'text_color', 'border_color', 'image_recolor', 'options', 'src'],

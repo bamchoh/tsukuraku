@@ -2439,7 +2439,9 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 `bg_image`, `bg_image_opa`, `bg_image_tiled`,
 `font` (12/14/16/18/20/24/28/32/40/48), `pad`, `pad_left/right/top/bottom`, `pad_row`, `pad_column`, `pad_gap`,
 `margin`, `opa`, `line_color`, `line_width`, `line_rounded`, `arc_color`, `arc_width`, `arc_rounded`,
-`image_recolor`, `width`, `height`
+`image_recolor`, `width`, `height`, `max_height`
+
+`max_height`: 高さが `"content"` の部品は、中身に合わせてこの高さまで伸び、それを超えるとスクロールします（小さな画面での長い文など）。
 
 色は `#rgb` / `#rrggbb` またはパレット名 (`red`, `blue`, `green`, `orange`, `grey`, `teal`, ... , `white`, `black`)。
 
