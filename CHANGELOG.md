@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
+  one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
   mail, and `--check` said nothing. They are watched and shown now; only the history is not recorded. (quality review, round 2)
 - The tag `sys.log.error` (0.5.0) stayed 0 on a normal start: the timer that sets it was made before LVGL ran. It is 1 now
