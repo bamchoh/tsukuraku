@@ -394,7 +394,7 @@ TEST_CASE("slmp: reads every device kind and data type, in few requests")
         { "tag": "d100",   "addr": "Q1" }
     ])");
     REQUIRE(start(rt, slmp_cfg(srv, map)) == 1);
-    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("x1f") == 1 && tags_str("name") == "HML"; }));
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("x1f") == 1 && tags_str("name") == "HML" && tagv("w1a") == 77; }));   // (W is a read of its own: it may come last)
     CHECK(tagv("d100") == 1234);
     CHECK(tagv("s16") == -2);
     CHECK(tagv("s32") == 65538);
