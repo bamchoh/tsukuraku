@@ -33,6 +33,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Recipes: a damaged recipe file on the device was silently replaced by the project's recipes on the screen, and the next save
+  wrote over it. It is kept as `<book>.json.damaged-<time>` and `sys.recipe.status` says so. (quality review)
 - Designer: Preview and Run were grey with no lasting reason when `hml_runtime` is not next to the designer (their tooltips say it
   now); the status tag of a driver and the Modbus address had no explanation; map rows without a tag or address, and alarms or
   data log groups without a name, showed "no problems" while the runtime skipped them. (quality review)

@@ -106,6 +106,7 @@ private:
 
     std::vector<RecipeBook> books_;
     std::string base_dir_, dir_;
+    std::string damaged_;                  // load(): the books whose file on the device could not be read
     int level_ = 0;
     uint32_t verify_ms_ = 2000;
     uint64_t gen_ = 1;

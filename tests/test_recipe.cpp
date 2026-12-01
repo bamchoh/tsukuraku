@@ -421,3 +421,16 @@ TEST_CASE("recipes: not written while the PLC of its tags is away - nothing goes
     CHECK(f.temp->get_number() == 80);
     reg.stop_all();
 }
+
+TEST_CASE("recipes: a damaged recipe file of the device is kept and said, not silently replaced")
+{
+    // (the table showed the project's recipes as if nothing had happened, and the next save wrote over the device's)
+    Fixture f;
+    fs::create_directories(f.t.dir / "recipes");
+    { std::ofstream o(f.t.dir / "recipes" / "product.json", std::ios::binary); o << R"({ "version": 1, "recipes": [ { "name": "MyTuned", "values": { "temp_)"; }
+    REQUIRE(f.load() == 1);
+    CHECK(tags().find("sys.recipe.status")->get().str.find("could not be read (product)") != std::string::npos);
+    int kept = 0;
+    for(const auto& e : fs::directory_iterator(f.t.dir / "recipes")) kept += e.path().filename().u8string().rfind("product.json.damaged-", 0) == 0;
+    CHECK(kept == 1);
+}
