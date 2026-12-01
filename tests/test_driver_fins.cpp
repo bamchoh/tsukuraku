@@ -439,7 +439,8 @@ TEST_CASE("fins: reads every area and data type, in few requests")
         { "tag": "t", "addr": "T3" }, { "tag": "c", "addr": "C4" }
     ])");
     REQUIRE(start(rt, fins_cfg(srv, map)) == 1);
-    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("c") == 66 && tags_str("name") == "HELLO"; }));
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("c") == 66 && tags_str("name") == "HELLO"
+                             && tagv("w1") == 1 && tagv("h") == 40000 && tagv("aux") == 77 && tagv("e") == 321; }));   // (each area is a read of its own)
     CHECK(tagv("speed") == -1234);
     CHECK(tagv("total") == 100000);
     CHECK(tagv("swapped") == 100000);
