@@ -2670,7 +2670,7 @@ Common setting keys:
 | `retention_days` | `30`                                     | Rows older than this are deleted (`0` = no limit) |
 | `max_rows`       | `1000000` for the data log, `100000` for the others | Above this, the oldest rows are deleted (`0` = unlimited) |
 | `max_size_mb`    | `1000`                                   | When the size of the database (MB) exceeds this, the oldest rows are deleted (`0` = unlimited). A group with many tags in one row has large rows, so the number of rows alone cannot keep the size down |
-| `commit_s`       | `5`                                      | Seconds between writes to the file (1 to 60). Once a second, a data log of 5 tags wrote about 1.4 GB a day to an SD card |
+| `commit_s`       | `5` (data log), `1` (alarms, operation log) | Seconds between writes to the file (1 to 60). Once a second, a data log of 5 tags wrote about 1.4 GB a day to an SD card |
 
 Writes are done in the background, in batches every `commit_s` seconds (default 5: fewer writes to an SD card;
 a power loss can lose what was not written yet). When the file cannot be written for a while (busy, full, a read-only
