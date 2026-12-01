@@ -412,7 +412,9 @@ const Props = {
         deleteProperty: (o, p) => { delete o[p]; if (w[cur] === o && !Object.keys(o).length) delete w[cur]; return true; },
       });
       const del = set ? U.el('button', { class: 'mini danger', title: 'remove', onclick: () => M.mutate(() => { delete holder[k]; }) }, '×') : null;
-      rows.push(U.el('div', { class: 'row' + (set ? '' : ' unset'), title: I18N.named(k) ? k : '' }, U.el('label', null, I18N.label(k)), this.editor(holder, k, f, fk + '.' + cur), del));
+      // (a style whose use is not plain from its name says it in the tooltip)
+      const hint = { max_height: 'only for a widget whose height is "content": it grows with what is in it up to this height, and scrolls beyond it' }[k];
+      rows.push(U.el('div', { class: 'row' + (set ? '' : ' unset'), title: (I18N.named(k) ? k : '') + (hint ? String.fromCharCode(10) + I18N.t(hint) : '') }, U.el('label', null, I18N.label(k)), this.editor(holder, k, f, fk + '.' + cur), del));
     }
     const add = U.el('select', { onchange: e => {
       const k = e.target.value; if (!k) return;

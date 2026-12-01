@@ -22,6 +22,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer: `max_height` is drawn on the canvas as on the device (the box was drawn at full height), and its row says it works for
+  a widget whose height is "content". (quality review, round 2)
 - Raspberry Pi, `tools/rpi/install_service.sh`: run again without a project (as 0.5.0 asked after the update), it could switch the
   device to the lcd35 demo; it keeps the project of the installed service now. A folder with a space or a sign in its name made a
   unit that did not start, and the script said it worked; it refuses such a folder now. The start limit of `hml.service` was in a
