@@ -84,6 +84,12 @@ const M = {
   },
   scriptNames() { return ((this.st.project && this.st.project.scripts) || []).map(s => s && s.name).filter(Boolean); },
   tagNames() { return ((this.st.project && this.st.project.tags) || []).map(t => t.name).filter(Boolean); },
+  // A first "set" action: a bool tag gets true, any other tag 0 (true into a float tag was 1 by surprise)
+  firstSetAction() {
+    const tags = ((this.st.project && this.st.project.tags) || []).filter(t => t && t.name);
+    const t = tags.find(x => (x.type || '') === 'bool') || tags[0];
+    return { action: 'set', tag: t ? t.name : '', value: !t || (t.type || '') === 'bool' ? true : 0 };
+  },
   display() { const d = (this.st.project && this.st.project.display) || {}; return { w: U.num(d.width, 800), h: U.num(d.height, 480) }; },
 
   get(path) {

@@ -495,9 +495,8 @@ Object.assign(I18N.TEXT_JA, { 'Uploads': 'ログの送信', 'the logs as CSV fil
   'what is sent: data:<group>, alarms, operation, system': '送るもの: data:<グループ名>、alarms、operation、system',
   'the user name for the server (empty: no login). The password is set on the device: System > Upload': 'サーバーのユーザー名（空ならログインしない）。パスワードは装置の System > Upload で設定します',
   'off: kept, not sent': 'オフ: 残すが送らない',
-  'Nothing is sent by itself: the action { "action": "call", "fn": "upload.run", "arg": "<name>" } does it - put it into a schedule (every night) or on a button. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.':
-    '自動では送りません。アクション { "action": "call", "fn": "upload.run", "arg": "<名前>" } で送ります。スケジュール（毎晩など）やボタンに入れてください。ログごとに CSV ファイルを作って送り、送れなかったファイルは残して送り直します（再起動のあとも）。パスワードはプロジェクトのファイルではなく、装置（System > Upload）で設定してください。' });
-Object.assign(I18N.KEYS_JA, { mail: 'メールを使う', mail_host: 'メールサーバー', mail_from: '差出人', mail_to: '宛先', security: '暗号化', ca_file: 'CA 証明書のファイル' });
+  'Nothing is sent by itself: a schedule (every night) or a button sends it - the button below adds the schedule. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.':
+    'アップロードは自動では送られません。スケジュール（毎晩など）かボタンで送ります。下のボタンでスケジュールを足せます。ログはそれぞれ CSV ファイルにして送ります。送れなかったファイルは残しておき、再起動のあとも含めて送り直します。パスワードはプロジェクトのファイルではなく、装置（システム設定「アップロード」）で設定します。', mail_host: 'メールサーバー', mail_from: '差出人', mail_to: '宛先', security: '暗号化', ca_file: 'CA 証明書のファイル' });
 Object.assign(I18N.TEXT_JA, { 'Mail': 'メール', 'alarms are sent by e-mail': 'アラームをメールで知らせる', 'the mail server (SMTP)': 'メールサーバー（SMTP）',
   'starttls: secured before anything is sent (port 587). tls: TLS from the first byte (port 465). none: nothing is secured - a relay of your own only': 'starttls: 何かを送る前に暗号化する（ポート 587）。tls: 最初から TLS（ポート 465）。none: 暗号化しない（自社内の中継サーバーだけ）',
   'empty: 587 (starttls), 465 (tls), 25 (none)': '空なら 587（starttls）、465（tls）、25（none）', 'the address of the sender': '差出人のアドレス',
@@ -830,3 +829,8 @@ I18N.PATTERNS_JA.push(
   [/^this designer is not accepted at the device yet\. Switch on \"Add a designer\" there \(System > Deploy\) and deploy again$/, 'このデザイナーはまだ装置で承認されていません。装置で「デザイナーを追加」をオンにして（システム設定「保守」>「デプロイ」）、もう一度デプロイしてください'],
 );
 I18N.PATTERNS_JA.push([/^failed: (.*)$/s, '失敗しました: $1']);
+Object.assign(I18N.TEXT_JA, {
+  'what it does: the actions a button can run': 'すること: ボタンと同じ動作を選びます',
+  'Send every night (add a schedule)': '毎晩送る（スケジュールを追加）',
+  'a schedule that runs every upload of this list at 02:00 every day (change the time under Schedules)': '毎日 2:00 に、この一覧のアップロードをすべて実行するスケジュールを足します（時刻は「スケジュール」で変えられます）',
+});
