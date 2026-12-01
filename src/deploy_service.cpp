@@ -8,6 +8,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -511,6 +512,11 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
     if(!known(fp)) {
         if(!adding_) {
             HML_WARN("deploy: a designer that is not accepted here tried to connect from %s (%s %s)", from.c_str(), name.c_str(), fp.c_str());
+            // (into security.log too - once per designer: tried again and again, it would fill it)
+            static std::set<std::string> noted;
+            bool first = false;
+            { std::lock_guard<std::mutex> lock(mutex_); first = noted.insert(fp).second && noted.size() <= 1000; }
+            if(first) security_note("deploy", "designer refused", "", name + " " + fp + " (" + from + ")");
             c.write_line("REJECTED this designer is not accepted at the device yet. Switch on \"Add a designer\" there (System > Deploy) and deploy again");
             return;
         }
