@@ -311,7 +311,7 @@ struct ListCtx {
 lv_obj_t* footer_button(lv_obj_t* parent, const char* text, ListCtx* c)
 {
     lv_obj_t* b = lv_button_create(parent);
-    lv_obj_set_size(b, 56, 40);
+    lv_obj_set_size(b, 56, 48);                  // (a finger: 48 px, as the system screens)
     lv_obj_t* l = lv_label_create(b);
     lv_label_set_text(l, text);
     lv_obj_center(l);
