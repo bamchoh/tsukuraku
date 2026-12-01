@@ -14,6 +14,7 @@ Each release lists, where there is something to say:
 - Alarms: `delay_ms` (raised only when the condition has held that long), `clear_delay_ms` and `deadband` (a comparison clears only
   that far back over the limit): a signal wavering around its limit raised 14 alarms to acknowledge in 30 s. `--check` names an
   alarm's unknown keys. In the designer's alarm table too. (quality review)
+
 **Changed**
 
 - Logs are written to the file every 5 s (`commit_s`, 1 to 60), not every second: a data log of 5 tags wrote about 1.4 GB a day
