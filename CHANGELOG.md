@@ -22,6 +22,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System settings: the rows and buttons of Tags, Schedule, Transfers and Storage, and the users of the login, were 30 to 44 px
+  high, below the 48 px the README promises; they are 48 px now (the lists scroll). The PIN keys of the login at 480x320 stay at
+  about 42 px, and the README says so. (quality review, round 2)
 - Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
   one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
