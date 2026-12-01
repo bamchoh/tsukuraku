@@ -248,7 +248,18 @@ struct LogDb::Impl {
             sqlite3_finalize(st);
             const std::string sql = "DELETE FROM " + table + " WHERE " + cfg.rows_per + " = ?1 AND id <= (SELECT id FROM " + table + " WHERE " + cfg.rows_per
                                   + " = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)";
+            // (the delete sorts the whole group in a temporary file - on a Raspberry Pi 1.2 s and 13 MB at every start and
+            // every hour, also when nothing was to go: it runs only for a group that has more rows than it keeps)
+            const std::string count = "SELECT COUNT(*) FROM " + table + " WHERE " + cfg.rows_per + " = ?1";
             for(const std::string& v : values) {
+                st = nullptr;
+                sqlite3_int64 rows = 0;
+                if(sqlite3_prepare_v2(db, count.c_str(), -1, &st, nullptr) == SQLITE_OK) {
+                    sqlite3_bind_text(st, 1, v.c_str(), -1, SQLITE_TRANSIENT);
+                    if(sqlite3_step(st) == SQLITE_ROW) rows = sqlite3_column_int64(st, 0);
+                }
+                sqlite3_finalize(st);
+                if(rows <= cfg.max_rows) continue;
                 st = nullptr;
                 if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
                     sqlite3_bind_text(st, 1, v.c_str(), -1, SQLITE_TRANSIENT);
@@ -427,6 +438,8 @@ void LogDb::close(bool keep_problem)
     m.db = nullptr;
     m.opened = false;
     std::lock_guard<std::mutex> ql(m.qmu);
+    // (the disk could not be written until the end: the last message said the rows were kept - say they are lost)
+    if(!m.queue.empty()) HML_ERROR("%s: %zu row(s) that could not be written to '%s' are lost at the stop", m.label.c_str(), m.queue.size(), m.cfg.path.c_str());
     m.queue.clear();
 }
 

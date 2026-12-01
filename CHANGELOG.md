@@ -22,6 +22,12 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer: `max_height` is drawn on the canvas as on the device (the box was drawn at full height), and its row says it works for
+  a widget whose height is "content". (quality review, round 2)
+- Alarms and the operation log are written every second again unless `commit_s` says otherwise (0.5.0 waited 5 s for them too:
+  a kill lost the last alarms and acknowledgements); the data log keeps 5 s. Rows that could not be written until a stop are said
+  to be lost (the last message said they were kept). The `max_rows` limit of the data log no longer sorts every group at every
+  start and every hour (1.2 s and 13 MB on a Raspberry Pi): only a group over its limit. (quality review, round 2)
 - Designer, Deploy without SSH: the note that the device runs another version (or kept its own settings) was a line in the log
   under a green "Deployed."; it is the result now, in yellow. It said "older than 0.4.1", a version that was never released.
   In Japanese, the device's answers (a damaged file, busy installing ...), the destination line, the methods and the steps at
