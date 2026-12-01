@@ -332,7 +332,7 @@ sudo ~/hml/tools/rpi/install_service.sh --splash --sudoers   # 電源を入れ�
 - 画面に触らずにタッチ操作を試すには `tools/rpi/tap.py` を使います。入力デバイスにタッチのイベントを書き込むので、
   ランタイムには本物のタッチとして届きます（実行するユーザーが `input` グループに入っている必要があります）。
   座標は画面上の位置で、表示サイズとタッチ補正は `--project` で指定した project.json から読みます。
-  `python3 tools/rpi/tap.py --project projects/lcd35/project.json 440,20,900 95,70`
+  `python3 tools/rpi/tap.py --project projects/lcd35/project.json 444,292,900 95,70`
   （`X,Y,待ち時間ms` を並べる）。結果は `cat /dev/fb0 > shot.raw` で画面を取得して確認できます。
 
 Linux 用の `display` 設定:

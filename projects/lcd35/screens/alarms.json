@@ -11,7 +11,7 @@
       "x": 0,
       "y": 0,
       "w": "100%",
-      "h": 36,
+      "h": 32,
       "scrollable": false,
       "style": {
         "bg_color": "#1f2a38",
@@ -34,9 +34,8 @@
         {
           "type": "alarm_banner",
           "align": "center",
-          "x": 2,
           "w": 240,
-          "h": 28,
+          "h": 24,
           "style": {
             "font": 12
           },
@@ -48,7 +47,7 @@
         {
           "type": "led",
           "align": "right_mid",
-          "x": -84,
+          "x": -32,
           "w": 12,
           "h": 12,
           "color": "#4caf50",
@@ -60,7 +59,6 @@
           "type": "label",
           "text": "PLC",
           "align": "right_mid",
-          "x": -58,
           "style": {
             "font": 12
           },
@@ -70,30 +68,6 @@
               "map": {
                 "true": "#4caf50",
                 "false": "#78909c"
-              }
-            }
-          }
-        },
-        {
-          "type": "label",
-          "align": "right_mid",
-          "w": 54,
-          "long_mode": "dots",
-          "clickable": true,
-          "on_click": {
-            "action": "login"
-          },
-          "style": {
-            "text_color": "#9fb3c8",
-            "font": 12,
-            "text_align": "right"
-          },
-          "bind": {
-            "text": {
-              "tag": "sys.user.name",
-              "format": "%s",
-              "map": {
-                "": "Login"
               }
             }
           }
@@ -108,18 +82,18 @@
         "text_color": "#9fb3c8"
       },
       "x": 8,
-      "y": 50
+      "y": 40
     },
     {
       "type": "label",
       "style": {
         "font": 12,
-        "text_align": "right",
-        "text_color": "#9fb3c8"
+        "text_color": "#9fb3c8",
+        "text_align": "right"
       },
-      "x": 250,
-      "y": 50,
-      "w": 110,
+      "x": 376,
+      "y": 40,
+      "w": 96,
       "bind": {
         "text": {
           "tag": "sys.alarm.unacked",
@@ -128,29 +102,13 @@
       }
     },
     {
-      "type": "button",
-      "text": "ACK all",
-      "w": 96,
-      "h": 32,
-      "style": {
-        "radius": 6,
-        "pad": 0
-      },
-      "on_click": {
-        "action": "call",
-        "fn": "alarm.ack_all"
-      },
-      "x": 376,
-      "y": 40
-    },
-    {
       "type": "alarm_list",
       "x": 8,
-      "y": 76,
-      "w": 464,
-      "h": 72,
+      "y": 60,
+      "w": 360,
+      "h": 64,
       "rows": 20,
-      "row_height": 28,
+      "row_height": 48,
       "columns": [
         "time",
         "message",
@@ -158,11 +116,27 @@
       ]
     },
     {
+      "type": "button",
+      "text": "ACK all",
+      "w": 96,
+      "h": 64,
+      "style": {
+        "radius": 6,
+        "pad": 0
+      },
+      "x": 376,
+      "y": 60,
+      "on_click": {
+        "action": "call",
+        "fn": "alarm.ack_all"
+      }
+    },
+    {
       "type": "alarm_list",
       "x": 8,
-      "y": 152,
+      "y": 132,
       "w": 464,
-      "h": 120,
+      "h": 124,
       "mode": "history",
       "rows": 50,
       "row_height": 26,
@@ -175,9 +149,9 @@
     {
       "type": "panel",
       "x": 0,
-      "y": 276,
+      "y": 264,
       "w": "100%",
-      "h": 44,
+      "h": 56,
       "scrollable": false,
       "flex": "row",
       "flex_main": "center",
@@ -187,14 +161,14 @@
         "radius": 0,
         "border_width": 0,
         "pad": 0,
-        "pad_column": 6
+        "pad_column": 4
       },
       "children": [
         {
           "type": "button",
           "text": "Main",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -209,8 +183,8 @@
         {
           "type": "button",
           "text": "Trend",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -225,8 +199,8 @@
         {
           "type": "button",
           "text": "Alarms",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -241,8 +215,8 @@
         {
           "type": "button",
           "text": "Recipes",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -257,8 +231,8 @@
         {
           "type": "button",
           "text": "Widgets",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -273,8 +247,8 @@
         {
           "type": "button",
           "text": "Setup",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -285,6 +259,48 @@
             "screen": "settings",
             "anim": "none"
           }
+        },
+        {
+          "type": "panel",
+          "w": 64,
+          "h": 48,
+          "scrollable": false,
+          "style": {
+            "bg_opa": 0,
+            "radius": 6,
+            "border_width": 1,
+            "border_color": "#3b4a5e",
+            "pad": 4
+          },
+          "style_pressed": {
+            "bg_opa": 255,
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "login"
+          },
+          "children": [
+            {
+              "type": "label",
+              "align": "center",
+              "w": "100%",
+              "long_mode": "dots",
+              "style": {
+                "font": 12,
+                "text_color": "#9fb3c8",
+                "text_align": "center"
+              },
+              "bind": {
+                "text": {
+                  "tag": "sys.user.name",
+                  "format": "%s",
+                  "map": {
+                    "": "Login"
+                  }
+                }
+              }
+            }
+          ]
         }
       ]
     }

@@ -1,0 +1,487 @@
+{
+  "name": "widgets2",
+  "scrollable": false,
+  "style": {
+    "bg_color": "#141a22",
+    "pad": 0
+  },
+  "children": [
+    {
+      "type": "panel",
+      "x": 0,
+      "y": 0,
+      "w": "100%",
+      "h": 32,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#1f2a38",
+        "radius": 0,
+        "border_width": 0,
+        "pad": 0,
+        "pad_left": 8,
+        "pad_right": 8
+      },
+      "children": [
+        {
+          "type": "label",
+          "text": "Pump Station",
+          "align": "left_mid",
+          "style": {
+            "font": 14,
+            "text_color": "#ffffff"
+          }
+        },
+        {
+          "type": "alarm_banner",
+          "align": "center",
+          "w": 240,
+          "h": 24,
+          "style": {
+            "font": 12
+          },
+          "labels": {
+            "idle": "No alarms",
+            "more": "+%d"
+          }
+        },
+        {
+          "type": "led",
+          "align": "right_mid",
+          "x": -32,
+          "w": 12,
+          "h": 12,
+          "color": "#4caf50",
+          "bind": {
+            "on": "plc_online"
+          }
+        },
+        {
+          "type": "label",
+          "text": "PLC",
+          "align": "right_mid",
+          "style": {
+            "font": 12
+          },
+          "bind": {
+            "text_color": {
+              "tag": "plc_online",
+              "map": {
+                "true": "#4caf50",
+                "false": "#78909c"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "x": 8,
+      "y": 40,
+      "w": 228,
+      "h": 216,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#1b2430",
+        "radius": 8,
+        "border_width": 0,
+        "pad": 8,
+        "pad_row": 16
+      },
+      "flex": "column",
+      "children": [
+        {
+          "type": "panel",
+          "w": "100%",
+          "h": 48,
+          "flex": "row",
+          "flex_cross": "center",
+          "scrollable": false,
+          "style": {
+            "bg_opa": 0,
+            "border_width": 0,
+            "pad": 0,
+            "pad_column": 8
+          },
+          "children": [
+            {
+              "type": "led",
+              "w": 18,
+              "h": 18,
+              "color": "#ffb300",
+              "bind": {
+                "on": "blink"
+              }
+            },
+            {
+              "type": "spinner",
+              "w": 24,
+              "h": 24,
+              "bind": "run",
+              "style": {
+                "arc_width": 4
+              },
+              "style_indicator": {
+                "arc_width": 4
+              }
+            },
+            {
+              "type": "image",
+              "src": "assets/logo.png",
+              "zoom": 0.5,
+              "animate": {
+                "preset": "spin",
+                "when": "run"
+              }
+            },
+            {
+              "type": "button",
+              "text": "Jog",
+              "w": 72,
+              "h": 48,
+              "style": {
+                "radius": 6,
+                "pad": 0
+              },
+              "on_press": {
+                "action": "set",
+                "tag": "jog",
+                "value": true
+              },
+              "on_release": {
+                "action": "set",
+                "tag": "jog",
+                "value": false
+              }
+            },
+            {
+              "type": "led",
+              "w": 18,
+              "h": 18,
+              "color": "#4caf50",
+              "bind": {
+                "on": "jog"
+              }
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "text": "A long text can scroll: what does not fit moves sideways so that it can be read.",
+          "w": "100%",
+          "h": 18,
+          "long_mode": "circular"
+        },
+        {
+          "type": "panel",
+          "w": "100%",
+          "h": 32,
+          "scrollable": false,
+          "style": {
+            "bg_opa": 100,
+            "border_width": 0,
+            "pad": 0,
+            "bg_color": "#10151c",
+            "radius": 4
+          },
+          "children": [
+            {
+              "type": "line",
+              "x": 8,
+              "y": 15,
+              "points": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  196,
+                  0
+                ]
+              ],
+              "style": {
+                "line_color": "#37474f",
+                "line_width": 2
+              }
+            },
+            {
+              "type": "panel",
+              "x": 4,
+              "y": 9,
+              "w": 14,
+              "h": 14,
+              "scrollable": false,
+              "style": {
+                "bg_color": "#26a69a",
+                "radius": 7,
+                "border_width": 0
+              },
+              "animate": {
+                "prop": "x",
+                "from": 4,
+                "to": 194,
+                "time": 1500,
+                "playback": true,
+                "path": "ease_in_out",
+                "when": "run"
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "w": "100%",
+          "h": 40,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#37474f",
+            "radius": 4,
+            "border_width": 0,
+            "pad": 0
+          },
+          "animate": {
+            "prop": "bg_color",
+            "to": "#c62828",
+            "time": 700,
+            "playback": true,
+            "when": {
+              "tag": "temp",
+              "gt": {
+                "tag": "temp_hi"
+              }
+            }
+          },
+          "children": [
+            {
+              "type": "label",
+              "text": "Colour changes when hot",
+              "align": "center",
+              "style": {
+                "font": 12,
+                "text_color": "#ffffff"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "x": 244,
+      "y": 40,
+      "w": 228,
+      "h": 216,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#1b2430",
+        "radius": 8,
+        "border_width": 0,
+        "pad": 8,
+        "pad_row": 8
+      },
+      "flex": "column",
+      "flex_cross": "end",
+      "children": [
+        {
+          "type": "chart",
+          "w": "100%",
+          "h": 100,
+          "flex_grow": 1,
+          "chart_type": "bar",
+          "points": 12,
+          "min": 0,
+          "max": 10,
+          "sample_ms": 500,
+          "hdiv": 2,
+          "vdiv": 0,
+          "series": [
+            {
+              "tag": "noise",
+              "color": "#ab47bc"
+            }
+          ],
+          "style": {
+            "bg_color": "#10151c",
+            "border_width": 0,
+            "radius": 4,
+            "pad": 4
+          }
+        },
+        {
+          "type": "button",
+          "text": "< Back",
+          "w": 80,
+          "h": 48,
+          "style": {
+            "radius": 6,
+            "pad": 0,
+            "bg_color": "#455a64"
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "widgets",
+            "anim": "none"
+          }
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "x": 0,
+      "y": 264,
+      "w": "100%",
+      "h": 56,
+      "scrollable": false,
+      "flex": "row",
+      "flex_main": "center",
+      "flex_cross": "center",
+      "style": {
+        "bg_color": "#1f2a38",
+        "radius": 0,
+        "border_width": 0,
+        "pad": 0,
+        "pad_column": 4
+      },
+      "children": [
+        {
+          "type": "button",
+          "text": "Main",
+          "w": 64,
+          "h": 48,
+          "style": {
+            "radius": 6,
+            "pad": 0,
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "main",
+            "anim": "none"
+          }
+        },
+        {
+          "type": "button",
+          "text": "Trend",
+          "w": 64,
+          "h": 48,
+          "style": {
+            "radius": 6,
+            "pad": 0,
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "trend",
+            "anim": "none"
+          }
+        },
+        {
+          "type": "button",
+          "text": "Alarms",
+          "w": 64,
+          "h": 48,
+          "style": {
+            "radius": 6,
+            "pad": 0,
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "alarms",
+            "anim": "none"
+          }
+        },
+        {
+          "type": "button",
+          "text": "Recipes",
+          "w": 64,
+          "h": 48,
+          "style": {
+            "radius": 6,
+            "pad": 0,
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "recipes",
+            "anim": "none"
+          }
+        },
+        {
+          "type": "button",
+          "text": "Widgets",
+          "w": 64,
+          "h": 48,
+          "style": {
+            "radius": 6,
+            "pad": 0,
+            "bg_color": "#1565c0"
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "widgets",
+            "anim": "none"
+          }
+        },
+        {
+          "type": "button",
+          "text": "Setup",
+          "w": 64,
+          "h": 48,
+          "style": {
+            "radius": 6,
+            "pad": 0,
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "settings",
+            "anim": "none"
+          }
+        },
+        {
+          "type": "panel",
+          "w": 64,
+          "h": 48,
+          "scrollable": false,
+          "style": {
+            "bg_opa": 0,
+            "radius": 6,
+            "border_width": 1,
+            "border_color": "#3b4a5e",
+            "pad": 4
+          },
+          "style_pressed": {
+            "bg_opa": 255,
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "login"
+          },
+          "children": [
+            {
+              "type": "label",
+              "align": "center",
+              "w": "100%",
+              "long_mode": "dots",
+              "style": {
+                "font": 12,
+                "text_color": "#9fb3c8",
+                "text_align": "center"
+              },
+              "bind": {
+                "text": {
+                  "tag": "sys.user.name",
+                  "format": "%s",
+                  "map": {
+                    "": "Login"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "name": "temp_detail",
   "popup": true,
   "w": 300,
-  "h": 190,
+  "h": 216,
   "dim": true,
   "style": {
     "bg_color": "#1f2a38",
@@ -39,21 +39,21 @@
         "text_color": "#9fb3c8"
       },
       "x": 0,
-      "y": 44
+      "y": 47
     },
     {
       "type": "numeric_display",
-      "w": 100,
-      "h": 30,
+      "w": 104,
+      "h": 48,
       "bind": "temp_lo",
       "style": {
-        "pad_top": 5,
-        "pad_bottom": 5,
-        "pad_left": 6,
-        "pad_right": 6
+        "pad_top": 14,
+        "pad_bottom": 14,
+        "pad_left": 8,
+        "pad_right": 8
       },
       "x": 110,
-      "y": 38,
+      "y": 32,
       "input": true,
       "min": 0,
       "max": 50,
@@ -67,21 +67,21 @@
         "text_color": "#9fb3c8"
       },
       "x": 0,
-      "y": 84
+      "y": 103
     },
     {
       "type": "numeric_display",
-      "w": 100,
-      "h": 30,
+      "w": 104,
+      "h": 48,
       "bind": "temp_hi",
       "style": {
-        "pad_top": 5,
-        "pad_bottom": 5,
-        "pad_left": 6,
-        "pad_right": 6
+        "pad_top": 14,
+        "pad_bottom": 14,
+        "pad_left": 8,
+        "pad_right": 8
       },
       "x": 110,
-      "y": 78,
+      "y": 88,
       "input": true,
       "min": 0,
       "max": 50,
@@ -92,15 +92,15 @@
       "type": "button",
       "text": "Close",
       "w": 96,
-      "h": 36,
+      "h": 48,
       "style": {
         "radius": 6,
         "pad": 0
       },
+      "align": "bottom_right",
       "on_click": {
         "action": "close"
-      },
-      "align": "bottom_right"
+      }
     },
     {
       "type": "keyboard",
