@@ -70,6 +70,8 @@ public:
     DeployConn& operator=(const DeployConn&) = delete;
 
     void set_cancel(const std::atomic<bool>* cancel);
+    // Closed and made new, to connect again (the TLS state of a connection cannot be used twice)
+    void reset();
     // Everything read from now on must have come within ms (0 = no such limit). accept() sets it for the handshake.
     void set_deadline(int ms);
     // The device's side: sock is a connected socket (stays the caller's to close). The other
@@ -118,7 +120,12 @@ struct DeployOutcome {
     std::string error;                   // why not
     std::string device_fingerprint;      // known as soon as TLS is up, also on failure
     bool        local_kept = false;      // clear_local was asked, but the device's runtime is older and kept them
+    // The version of the device's runtime (0.4.1 and later say it); "" = older than that
+    std::string device_version;
 };
+
+// The release a version belongs to for compatibility: "0.4" of "0.4.1" ("" for a build that is not a release)
+std::string deploy_minor(const std::string& version);
 
 DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me);
 

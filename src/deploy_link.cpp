@@ -433,6 +433,14 @@ bool DeployConn::accept(std::intptr_t sock, const DeployIdentity& me, int timeou
     return m.handshake(true, me, timeout_ms, error);
 }
 
+void DeployConn::reset()
+{
+    const std::atomic<bool>* cancel = impl_->cancel;
+    close();
+    impl_ = std::make_unique<Impl>();
+    impl_->cancel = cancel;
+}
+
 void DeployConn::set_deadline(int ms) { impl_->deadline = ms > 0 ? Clock::now() + std::chrono::milliseconds(ms) : Clock::time_point::max(); }
 
 bool DeployConn::connect(const std::string& host, int port, const DeployIdentity& me, int timeout_ms, std::string* error)
@@ -576,6 +584,13 @@ bool DeployConn::read_line(std::string& out, size_t max, int timeout_ms)
 
 // ================================================================ the designer's side
 
+std::string deploy_minor(const std::string& version)
+{
+    unsigned a = 0, b = 0;
+    if(std::sscanf(version.c_str(), "%u.%u", &a, &b) != 2) return "";
+    return std::to_string(a) + "." + std::to_string(b);
+}
+
 DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me)
 {
     DeployOutcome out;
@@ -610,14 +625,26 @@ DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me)
 
     std::string name;
     for(char ch : req.client_name) if(ch > 0x20 && ch < 0x7f) name += ch;
-    if(!c.write_line("HML-DEPLOY 1 " + (name.empty() ? std::string("designer") : name.substr(0, 60)))) return stop("the device closed the connection");
+    // "HML-DEPLOY 2": the device answers READY with its version (the designer can say when they differ). A device older
+    // than 0.4.1 knows only 1: it refuses 2, and the designer greets it again with 1 on a new connection.
+    int greeting = 2;
+    if(!c.write_line("HML-DEPLOY 2 " + (name.empty() ? std::string("designer") : name.substr(0, 60)))) return stop("the device closed the connection");
     const auto until = Clock::now() + std::chrono::milliseconds(req.approve_timeout_ms);
     for(;;) {
         std::string line;
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now()).count();
         if(left <= 0) return stop("the device did not answer");
         if(!c.read_line(line, 1024, static_cast<int>(left))) return stop(req.cancel && req.cancel->load() ? "stopped" : "the device closed the connection");
+        if(greeting == 2 && line == "ERROR unknown request") {
+            greeting = 1;
+            c.reset();
+            if(!c.connect(req.host, req.port, me, req.connect_timeout_ms, &err)) return stop(err);
+            if(c.peer_fingerprint() != req.expect_fingerprint) return stop("the device at " + req.host + " is not the one that was confirmed before");
+            if(!c.write_line("HML-DEPLOY 1 " + (name.empty() ? std::string("designer") : name.substr(0, 60)))) return stop("the device closed the connection");
+            continue;
+        }
         if(line == "READY") break;
+        if(line.rfind("READY ", 0) == 0) { out.device_version = line.substr(6, 40); break; }
         if(line.rfind("PENDING", 0) == 0) { state("pending " + me.fingerprint); continue; }
         if(line.rfind("REJECTED", 0) == 0) return stop(line.size() > 9 ? "the device refused: " + line.substr(9) : "the operator of the device refused this designer");
         if(line == "TIMEOUT") return stop("nobody accepted this designer at the device in time");

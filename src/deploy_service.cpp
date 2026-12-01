@@ -474,7 +474,9 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
 
     std::string hello;
     c.set_deadline(5000);                                           // (the greeting too, all of it: not a byte now and then)
-    if(!c.read_line(hello, 200, 5000) || hello.rfind("HML-DEPLOY 1", 0) != 0) { c.write_line("ERROR unknown request"); return; }
+    if(!c.read_line(hello, 200, 5000) || (hello.rfind("HML-DEPLOY 1", 0) != 0 && hello.rfind("HML-DEPLOY 2", 0) != 0)) { c.write_line("ERROR unknown request"); return; }
+    // ("HML-DEPLOY 2": a designer of 0.4.1 or later - READY says the version of this runtime; 1: as before)
+    const bool v2 = hello.rfind("HML-DEPLOY 2", 0) == 0;
     c.set_deadline(0);
     std::string name = clean_name(hello.size() > 13 ? hello.substr(13) : "");
     // An accepted designer is shown by the name it was accepted with (and its fingerprint), not by what it calls itself
@@ -521,7 +523,7 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         }
         if(!accepted) { if(!answer.empty()) c.write_line(answer); return; }
     }
-    if(!c.write_line("READY")) return;
+    if(!c.write_line(v2 ? std::string("READY ") + HML_VERSION : std::string("READY"))) return;
 
     // ---- what it sends: the runtime ("RUNTIME ..."), a project ("PUT ..."), or one after the other
     for(int n = 0; n < 4; n++) {
