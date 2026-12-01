@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
+  mail, and `--check` said nothing. They are watched and shown now; only the history is not recorded. (quality review, round 2)
 - Deploy without SSH with the runtime sent along: the designer said "send the runtime along" (the device is older, or its
   version differs) although it had just sent it - the version came from the runtime that ran before. It says which version the
   device ran before the new runtime now.
