@@ -22,6 +22,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System settings: the rows and buttons of Tags, Schedule, Transfers and Storage, and the users of the login, were 30 to 44 px
+  high, below the 48 px the README promises; they are 48 px now (the lists scroll). The PIN keys of the login at 480x320 stay at
+  about 42 px, and the README says so. (quality review, round 2)
 - System > Schedule and Transfers on a 480x320 display: a long name wrapped and the row cut both lines in half ("..." was
   asked for, but works only for a label of a fixed height). One line each now, the next time in full; a tap on a transfer shows
   it whole above the list. (quality review, round 2)

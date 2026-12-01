@@ -557,12 +557,12 @@ public:
             return json{ { "type", "label" }, { "long_mode", "dots" }, { "bind", { { "text", tag(key) } } }, { "style", { { "font", f }, { "text_color", color } } } };
         };
         auto button = [&](const char* text, const std::string& cmd) {
-            return json{ { "type", "button" }, { "text", text }, { "w", compact ? 40 : 56 }, { "h", compact ? 34 : 44 }, { "style", { { "bg_color", "#2c3e50" } } },
+            return json{ { "type", "button" }, { "text", text }, { "w", compact ? 40 : 56 }, { "h", 48 }, { "style", { { "bg_color", "#2c3e50" } } },
                          { "style_label", { { "font", font } } }, { "bind", { { "visible", tag("more") } } }, { "on_click", call(cmd) } };
         };
         json rows = json::array();
         json range = label("range", muted, font); range["flex_grow"] = 1;
-        rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", compact ? 36 : 46 }, { "flex", "row" }, { "flex_cross", "center" }, { "scrollable", false },
+        rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", 48 }, { "flex", "row" }, { "flex_cross", "center" }, { "scrollable", false },
                              { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", 6 } } },
                              { "children", json::array({ range, button("<", "prev"), button(">", "next") }) } });
         json picked = label("picked", "#ffffff", font);
@@ -580,7 +580,7 @@ public:
             s["bind"]["hidden"] = tag("b" + k);
             sb["bind"]["visible"] = tag("b" + k);
             for(json* l : { &n, &p, &s, &sb }) (*l)["h"] = ((*l)["style"]["font"].get<int>() * 5 + 3) / 4;   // ("dots": see Schedule)
-            rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", compact ? 34 : 44 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
+            rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", 48 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
                                  { "style", { { "bg_color", "#2c3e50" }, { "radius", 6 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 }, { "pad_column", 6 } } },
                                  { "bind", { { "visible", tag("r" + k + "_used") } } },
                                  { "on_click", call("select:" + k) },

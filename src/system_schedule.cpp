@@ -158,7 +158,7 @@ public:
             return r;
         };
         auto button = [&](const char* text, const char* color, const std::string& cmd, int w) {
-            return json{ { "type", "button" }, { "text", text }, { "w", w }, { "h", compact ? 34 : 44 }, { "style", { { "bg_color", color } } },
+            return json{ { "type", "button" }, { "text", text }, { "w", w }, { "h", 48 }, { "style", { { "bg_color", color } } },
                          { "style_label", { { "font", font } } }, { "on_click", call(cmd) } };
         };
         auto label = [&](const std::string& key, const char* color, int f) {
@@ -173,7 +173,7 @@ public:
         json name = label("sel_name", "#ffffff", font + 2); name["flex_grow"] = 1;
         json days = json::array();
         for(int i = 0; i < 7; i++)
-            days.push_back(json{ { "type", "button" }, { "text", kDayShort[i] }, { "checkable", true }, { "flex_grow", 1 }, { "h", compact ? 34 : 44 },
+            days.push_back(json{ { "type", "button" }, { "text", kDayShort[i] }, { "checkable", true }, { "flex_grow", 1 }, { "h", 48 },
                                  { "bind", { { "checked", tag(kDayKeys[i]) } } }, { "style", { { "bg_color", "#37474f" } } }, { "style_checked", { { "bg_color", "#1565c0" } } },
                                  { "style_label", { { "font", font } } } });
         form["children"] = json::array({
@@ -202,7 +202,7 @@ public:
             // one line each, cut with "..." (on 480 x 320 a long name or "Nächster 12-01 08:00" wrapped over the row's edges).
             // ("dots" needs a height: with "content" LVGL wraps the text instead)
             for(json* l : { &n, &t, &x }) { (*l)["long_mode"] = "dots"; (*l)["h"] = ((*l)["style"]["font"].get<int>() * 5 + 3) / 4; }
-            rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", compact ? 34 : 44 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
+            rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", 48 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
                                  { "style", { { "bg_color", "#2c3e50" }, { "radius", 6 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 }, { "pad_column", 6 } } },
                                  { "bind", { { "visible", tag("r" + k + "_used") } } },
                                  { "on_click", call("select:" + k) },
