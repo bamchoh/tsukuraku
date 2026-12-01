@@ -46,6 +46,8 @@ Each release lists, where there is something to say:
   and Schedules and Transfers show each item as a small form (they were squeezed into one line of the narrow column). A new
   schedule or action writes `true` only into a bool tag (it wrote `true` into a float tag). Uploads: a button adds a schedule that
   sends them every night, in place of a hint with the JSON of the action. (quality review)
+- A log that could not be written (a full disk, an SD card gone read-only) said so once in the console and nowhere else. System >
+  About shows which file and why, and the tag `sys.log.error` is 1 while it lasts. (quality review)
 - Designer in Japanese: the reasons of a failed deploy, open or save stayed English ("Deploy failed: nobody accepted this
   designer at the device in time"). They are translated now, with what to do at the device. (quality review)
 - Deploy without SSH: a designer and a device of different versions did not know it (a newer project ran on an older runtime with
