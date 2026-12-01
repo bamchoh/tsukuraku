@@ -569,6 +569,7 @@ TEST_CASE("users: the pages Tags and Storage and their actions ask for system_le
     ui().unload_all();
     p.stop_logs();
     p.unload();
+    users().clear();                                         // (the next tests run without users: an xy_chart drew nothing)
 }
 
 TEST_CASE("users: the names of the levels can be texts and follow the language")

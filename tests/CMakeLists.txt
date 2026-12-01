@@ -91,7 +91,22 @@ else()
   target_compile_options(hml_tests PRIVATE -Wall -Wextra)
 endif()
 
-add_test(NAME hml_tests COMMAND hml_tests)
+# Test sizes (as Google's): small - one process, no network, no waiting, run at every build (seconds); medium - mock
+# servers on localhost, connections dropped and timeouts waited for, files locked (minutes). The medium ones are the files
+# below; a new file is small. CI runs the small ones on every pull request, the medium ones on Linux there and on both
+# systems after the merge. Large tests (Karakuri, a real PLC, the Raspberry Pi) are run by hand before a release.
+set(HML_MEDIUM_TEST_FILES
+  test_driver_enip.cpp test_driver_s7.cpp test_driver_fins.cpp test_driver_slmp.cpp test_driver_modbus.cpp
+  test_driver_modbus_serial.cpp test_driver_mqtt.cpp test_driver_opcua.cpp test_driver_opcua_client.cpp
+  test_deploy.cpp test_vnc.cpp test_key_service.cpp test_net_upload.cpp test_smtp.cpp test_smtp_socket.cpp
+  test_logs.cpp test_trend.cpp test_demo_projects.cpp)
+list(TRANSFORM HML_MEDIUM_TEST_FILES PREPEND "*")
+list(JOIN HML_MEDIUM_TEST_FILES "," HML_MEDIUM_FILTER)
+add_test(NAME hml_tests_small COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_tests> -DMEDIUM=${HML_MEDIUM_FILTER} -DLIMIT=2
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/run_small.cmake)
+set_tests_properties(hml_tests_small PROPERTIES LABELS small TIMEOUT 300)
+add_test(NAME hml_tests_medium COMMAND hml_tests --source-file=${HML_MEDIUM_FILTER})
+set_tests_properties(hml_tests_medium PROPERTIES LABELS medium TIMEOUT 900)
 
 # Smoke test of the real runtime binary with the demo project. SDL's dummy video driver makes
 # it headless, so it runs on CI too (the fbdev/drm backends need a real device and are skipped).
