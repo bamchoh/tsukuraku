@@ -22,6 +22,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- A power cut while a project was installed, after the device's own files (users and settings, logs, pki) had been moved aside
+  and before the swap, left the device without them - and the next install removed them. They are moved back at the next start.
+  (quality review, round 2)
 - Windows: a TCP driver to a wrong port said "no answer - check the address, the cable, and that the PLC is on" (Windows reports
   "refused" only after about 2 s). It waits for a connection at least 2.5 s on Windows and says "refused - check the port".
   (quality review, round 2)
