@@ -113,7 +113,9 @@ public:
         info("confirm_rt_text", rt ? T("Allow this designer to replace the runtime (the program) of this device at any time, without a question here?") + "\n" +
                                      T("(Without this, a runtime it sends is shown here to be installed or not.) Whoever uses that PC can then run anything here. Only for a PC you trust as much as this device.") + "\n" + describe(*rt) : "");
 
-        info("count", list_.empty() ? "No designer is accepted." : vformat("%d accepted designer(s)", static_cast<int>(list_.size())));
+        info("count", list_.empty() ? T("No designer is accepted.") :
+                      sys_text(vformat("%d accepted designer(s)", static_cast<int>(list_.size()))) +
+                          (selected_.empty() ? "\n" + T("Tap a designer to remove it or to let it replace the runtime.") : std::string()));
         bool chosen = false;
         for(int i = 0; i < kSlots; i++) {
             const bool used = static_cast<size_t>(i) < list_.size();
@@ -158,11 +160,13 @@ public:
         else if(cmd == "delete") {                                    // ask first (the one chosen, or the row given)
             const std::string fp = slot_or_selected(arg);
             if(!fp.empty()) { confirm_ = fp; confirm_rt_.clear(); }
+            else err = "First tap a designer in the list below.";
         }
         else if(cmd == "delete_yes") { if(!confirm_.empty()) err = ds.remove(confirm_); confirm_.clear(); }
         else if(cmd == "delete_no") confirm_.clear();
         else if(cmd == "runtime") {                                   // taking it away at once, giving it asks first
             const std::string fp = slot_or_selected(arg);
+            if(fp.empty()) err = "First tap a designer in the list below.";
             for(const DeployDesigner& d : list_) {
                 if(d.fingerprint != fp) continue;
                 if(d.runtime) err = ds.set_runtime_allowed(d.fingerprint, false);
@@ -308,8 +312,8 @@ public:
     {
         return {
             // (always there, greyed until a designer is chosen: the bar says what can be done)
-            { "Runtime", "runtime", PageAction::Kind::Neutral, "", "has_sel" },
-            { "Remove", "delete", PageAction::Kind::Danger, "", "has_sel" },
+            { "Runtime", "runtime", PageAction::Kind::Neutral, "", "" },
+            { "Remove", "delete", PageAction::Kind::Danger, "", "" },
         };
     }
     std::vector<PageDialog> dialogs() const override

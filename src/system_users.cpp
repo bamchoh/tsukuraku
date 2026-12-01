@@ -205,7 +205,8 @@ public:
         if(!del) confirm_.clear();
         flag("confirm", del != nullptr);
         info("confirm_text", del ? "Delete the user '" + del->name + "'?" : "");
-        info("count", vformat("%d user(s)%s", static_cast<int>(list.size()), us.local_list() ? ", edited on this device" : ", as defined in the project"));
+        info("count", sys_text(vformat("%d user(s)%s", static_cast<int>(list.size()), us.local_list() ? ", edited on this device" : ", as defined in the project")) +
+                      (selected_.empty() && !list.empty() ? "\n" + sys_text("Tap a user to change or delete it.") : std::string()));
         bool chosen = false;
         for(int i = 0; i < kSlots; i++) {
             bool used = static_cast<size_t>(i) < list.size();
@@ -250,6 +251,7 @@ public:
             int slot = std::atoi(arg.c_str());
             if(arg.empty()) confirm_ = selected_;
             else if(slot >= 1 && static_cast<size_t>(slot) <= us.list().size()) confirm_ = us.list()[static_cast<size_t>(slot - 1)].name;
+            if(confirm_.empty()) msg = "First tap a user in the list.";
         }
         else if(cmd == "delete_yes") {
             if(!confirm_.empty()) { msg = us.remove_user(confirm_); if(msg.empty()) msg = "'" + confirm_ + "' deleted."; }
@@ -303,7 +305,7 @@ public:
 
     std::vector<PageAction> actions() const override
     {
-        return { { "Save", "save", PageAction::Kind::Primary, "", "" }, { "Delete", "delete", PageAction::Kind::Danger, "", "has_sel" } };
+        return { { "Save", "save", PageAction::Kind::Primary, "", "" }, { "Delete", "delete", PageAction::Kind::Danger, "", "" } };
     }
     std::vector<PageDialog> dialogs() const override
     {
