@@ -39,6 +39,9 @@ Each release lists, where there is something to say:
 - System > Remote: the switch showed ON while the state said "Off (the project does not use it)", and Remove the password
   answered as if one had been removed when none was set. The switch shows off then, Apply says where it is switched on (the
   designer), and Remove says that no password is set. (quality review)
+- System > Network: Apply changed the address at once with only "not empty" checked - a typing mistake made the device
+  unreachable. The address (a.b.c.d/8..30, not the network or broadcast address), the gateway (in that network) and DNS are
+  checked, and a change is applied only when Apply is pressed a second time (the page says what will happen). (quality review)
 - System settings: Back on a page with Apply threw away what was typed and not applied, without a word. With changes not applied
   it says so once and stays; pressed again, it leaves. (quality review)
 - Login at 480x320: the PIN keys, the users and Back / Logout were 30 to 34 px high (about 5 mm on a 3.5 inch screen). The user
