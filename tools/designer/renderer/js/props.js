@@ -126,7 +126,7 @@ const Props = {
         onchange: e => this.setVal(obj, k, e.target.value === '' ? undefined : e.target.value) }));
       case 'lines': return U.el('textarea', Object.assign(attrs, { rows: 3, value: Array.isArray(v) ? v.join('\n') : (v || ''),
         onchange: e => { const a = e.target.value.split('\n').filter(s => s !== ''); this.setVal(obj, k, a.length ? a : undefined); } }));
-      case 'csv': return U.el('input', Object.assign(attrs, { type: 'text', value: Array.isArray(v) ? v.join(', ') : (v || ''), placeholder: f.placeholder || 'a, b, c',
+      case 'csv': return U.el('input', Object.assign(attrs, { type: 'text', value: Array.isArray(v) ? v.join(', ') : (v || ''), placeholder: f.placeholder ? I18N.t(f.placeholder) : 'a, b, c',
         onchange: e => { const a = e.target.value.split(',').map(s => s.trim()).filter(Boolean); this.setVal(obj, k, a.length ? a : undefined); } }));
       case 'points': return U.el('textarea', Object.assign(attrs, { rows: 3, value: Array.isArray(v) ? v.map(p => p.join(',')).join('\n') : '', placeholder: 'x,y per line',
         onchange: e => { const a = e.target.value.split('\n').map(l => l.split(',').map(Number)).filter(p => p.length >= 2 && !p.some(isNaN)); this.setVal(obj, k, a.length ? a : undefined); } }));

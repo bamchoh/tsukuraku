@@ -2257,3 +2257,17 @@ test('bug hunt 2: duplicate offsets widgets without x / y; paste into a flex pan
   M.reparentWidget([0, 0], 'out', { x: 320, y: 230 });
   assert.deepEqual([M.screen().children[1].x, M.screen().children[1].y], [320, 230]);
 });
+
+test('problems: "Add tag" once per tag, of the type its uses ask for', () => {
+  // (a text field got int - "A123" could not be stored; the same tag was int on one row and bool on another)
+  const { M } = load();
+  M.st.project = { tags: [], screens: ['screens/a.json'] };
+  M.st.screens = [{ file: 'screens/a.json', data: { name: 'a', children: [
+    { type: 'textarea', bind: 'lot_no' },
+    { type: 'switch', bind: 'pump_on' },
+    { type: 'label', bind: { text: { tag: 'speed', format: '%d rpm' } } },
+    { type: 'panel', bind: { bg_color: { tag: 'motor', map: { 0: '#000' } } } },
+    { type: 'led', bind: 'motor' } ] } }];
+  const offers = M.problems().filter(p => p.addTag).map(p => p.addTag.name + ':' + p.addTag.type);
+  deq(offers, ['lot_no:string', 'pump_on:bool', 'speed:int', 'motor:bool']);
+});
