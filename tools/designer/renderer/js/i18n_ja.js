@@ -788,3 +788,14 @@ Object.assign(I18N.TEXT_JA, {
   'The first time from this PC: press Deploy here, then Accept on the target. (A target that knows other designers already: switch on Add a designer there first.)': 'この PC から初めて送るとき: ここでデプロイを押し、ターゲットで「承認」を押します（ほかのデザイナーを承認済みのターゲットでは、先にそこで「デザイナーを追加」をオンにします）。',
   'The target shows the runtime when it arrives: press Install there. (For a target nobody stands at: allow this designer once on its screen - System > Deploy, tap this designer, Runtime, Allow - and it is put in place without a question.)': 'ランタイムが届くと、ターゲットの画面に出ます。そこで「入れ替え」を押してください。（人のいないターゲットには、一度だけその画面で許可しておくと確認なしで入れ替わります: 「デプロイ」でこのデザイナーの行を押して選び、「ランタイム」、「許可」。）',
 });
+Object.assign(I18N.TEXT_JA, {
+  'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it': 'bool のタグ（先に「タグ」で作ります）。機器が応答している間 true、応答しないと false になります。ランプで見せたり、アラームにしたりします',
+  'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)': 'その領域の 0 から数えたレジスター番号（40001 = holding の 0、30001 = input の 0）',
+  'Not available: hml_runtime is not next to hml_designer. Keep the designer and the runtime together, as in the release package.': '使えません: hml_designer と同じフォルダーに hml_runtime がありません。リリースパッケージのまま、デザイナーとランタイムを同じ場所に置いてください。',
+});
+I18N.PATTERNS_JA.push(
+  [/^(.*): map row (\d+): no tag \(the row is skipped\)$/, '$1: 割り付けの $2 行目: タグがありません（この行は読み飛ばされます）'],
+  [/^(.*): map row (\d+): no address \(the row is skipped\)$/, '$1: 割り付けの $2 行目: アドレスがありません（この行は読み飛ばされます）'],
+  [/^alarm (\d+) has no name \(the runtime skips it\)$/, 'アラーム $1 に名前がありません（ランタイムは読み飛ばします）'],
+  [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
+);
