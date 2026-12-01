@@ -52,8 +52,15 @@ const Panels = {
     this.renderRecipes();
     this.renderTexts();
     this.renderProject();
-    const dl = document.getElementById('dl-tags'); dl.innerHTML = '';
-    for (const t of M.tagChoices()) dl.append(U.el('option', { value: t.name, label: t.note }));
+    // The suggestions of every tag field: built again only when the tags changed. (Rebuilt on every refresh, with
+    // 2000 tags and the inputs that use the list, each edit froze the designer for about 2 s.)
+    const choices = M.tagChoices(), key = choices.map(t => t.name + '' + (t.note || '')).join('');
+    if (key !== this.dlKey) {
+      this.dlKey = key;
+      const dl = document.getElementById('dl-tags'), frag = document.createDocumentFragment();
+      for (const t of choices) frag.append(U.el('option', { value: t.name, label: t.note }));
+      dl.replaceChildren(frag);
+    }
   },
 
   renderWidgets() {
