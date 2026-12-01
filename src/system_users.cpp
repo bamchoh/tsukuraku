@@ -118,20 +118,24 @@ std::vector<json> login_screens(int width, int height)
     std::vector<json> out;
     if(!users().enabled()) return out;
     refresh_login_tags();
+    // (480x320: the keys, the users and Back / Logout were 30 to 34 px high - about 5 mm on a 3.5 inch screen. On a small
+    // screen the user and the PIN share a line, and the room goes to the keys: about 42 px at 480x320)
     const bool compact = width < 600;
-    const int header_h = compact ? 40 : 56;
+    const int header_h = compact ? 46 : 56;
     const int font = compact ? 12 : 14;
     const int pad = 8, gap = compact ? 5 : 8;
     const int body_y = header_h + pad, body_h = height - header_h - 2 * pad;
     const int list_w = (width - 3 * pad) * 38 / 100, pad_w = width - 3 * pad - list_w;
-    const int key_w = (pad_w - 2 * pad - 2 * gap) / 3, key_h = compact ? 34 : 50;
+    const int texts_h = compact ? 24 + 30 + 2 * 3 : 0;     // the user and PIN line, two lines of message, their gaps
+    const int key_w = (pad_w - 2 * pad - 2 * gap) / 3,
+              key_h = compact ? std::clamp((body_h - 2 * pad - texts_h - 3 * gap) / 4, 34, 50) : 50;
     const char* bg = "#141a22";
     const char* card = "#1b2430";
     auto call = [](const char* fn, const std::string& arg = "") { return json{ { "action", "call" }, { "fn", fn }, { "arg", arg } }; };
 
     json names = json::array();
     for(int i = 1; i <= kSlots; i++) {
-        names.push_back(json{ { "type", "button" }, { "w", "100%" }, { "h", compact ? 34 : 44 },
+        names.push_back(json{ { "type", "button" }, { "w", "100%" }, { "h", compact ? 42 : 44 },
                               { "bind", { { "text", "sys.login.u" + std::to_string(i) }, { "visible", "sys.login.u" + std::to_string(i) + "_used" } } },
                               { "style", { { "bg_color", "#2c3e50" } } }, { "style_label", { { "font", font + 2 } } },
                               { "on_click", call("user.select", std::to_string(i)) } });
@@ -149,19 +153,30 @@ std::vector<json> login_screens(int width, int height)
             json{ { "type", "panel" }, { "x", 0 }, { "y", 0 }, { "w", "100%" }, { "h", header_h }, { "scrollable", false },
                   { "style", { { "bg_color", "#1f2a38" }, { "radius", 0 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 } } },
                   { "children", json::array({
-                      json{ { "type", "button" }, { "align", "left_mid" }, { "text", sys_text("< Back") }, { "h", header_h - 10 }, { "style_label", { { "font", font } } },
+                      json{ { "type", "button" }, { "align", "left_mid" }, { "text", sys_text("< Back") }, { "h", header_h - 6 }, { "style_label", { { "font", font } } },
                             { "on_click", call("user.cancel") } },
                       json{ { "type", "label" }, { "align", "center" }, { "text", sys_text("Login") }, { "style", { { "font", compact ? 16 : 20 }, { "text_color", "#ffffff" } } } },
-                      json{ { "type", "button" }, { "align", "right_mid" }, { "text", sys_text("Logout") }, { "h", header_h - 10 }, { "style", { { "bg_color", "#c62828" } } },
+                      json{ { "type", "button" }, { "align", "right_mid" }, { "text", sys_text("Logout") }, { "h", header_h - 6 }, { "style", { { "bg_color", "#c62828" } } },
                             { "style_label", { { "font", font } } }, { "bind", { { "visible", "sys.user.logged_in" } } }, { "on_click", call("user.logout") } },
                   }) } },
             json{ { "type", "panel" }, { "x", pad }, { "y", body_y }, { "w", list_w }, { "h", body_h }, { "flex", "column" }, { "scrollbar", "auto" },
                   { "style", { { "bg_color", card }, { "radius", 8 }, { "border_width", 0 }, { "pad", 6 }, { "pad_row", gap } } }, { "children", names } },
             json{ { "type", "panel" }, { "x", 2 * pad + list_w }, { "y", body_y }, { "w", pad_w }, { "h", body_h }, { "flex", "column" }, { "flex_cross", "center" },
                   { "scrollable", false }, { "style", { { "bg_color", card }, { "radius", 8 }, { "border_width", 0 }, { "pad", pad }, { "pad_row", compact ? 3 : 6 } } },
-                  { "children", json::array({
-                      json{ { "type", "label" }, { "bind", { { "text", "sys.login.user" } } }, { "style", { { "font", compact ? 16 : 20 }, { "text_color", "#ffffff" } } } },
-                      json{ { "type", "label" }, { "bind", { { "text", "sys.login.pin" } } }, { "style", { { "font", compact ? 20 : 26 }, { "text_color", "#90caf9" } } } },
+                  { "children", compact ? json::array({
+                      json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "flex", "row" }, { "flex_main", "center" }, { "flex_cross", "center" }, { "scrollable", false },
+                            { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", 12 } } },
+                            { "children", json::array({
+                                json{ { "type", "label" }, { "bind", { { "text", "sys.login.user" } } }, { "style", { { "font", 16 }, { "text_color", "#ffffff" } } } },
+                                json{ { "type", "label" }, { "bind", { { "text", "sys.login.pin" } } }, { "style", { { "font", 20 }, { "text_color", "#90caf9" } } } },
+                            }) } },
+                      json{ { "type", "label" }, { "w", "100%" }, { "long_mode", "wrap" }, { "bind", { { "text", "sys.login.message" } } },
+                            { "style", { { "font", font }, { "text_color", "#ffc107" }, { "text_align", "center" } } } },
+                      json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "flex", "row_wrap" }, { "scrollable", false },
+                            { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", gap }, { "pad_row", gap } } }, { "children", keys } },
+                  }) : json::array({
+                      json{ { "type", "label" }, { "bind", { { "text", "sys.login.user" } } }, { "style", { { "font", 20 }, { "text_color", "#ffffff" } } } },
+                      json{ { "type", "label" }, { "bind", { { "text", "sys.login.pin" } } }, { "style", { { "font", 26 }, { "text_color", "#90caf9" } } } },
                       json{ { "type", "label" }, { "w", "100%" }, { "long_mode", "wrap" }, { "bind", { { "text", "sys.login.message" } } },
                             { "style", { { "font", font }, { "text_color", "#ffc107" }, { "text_align", "center" } } } },
                       json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "flex", "row_wrap" }, { "scrollable", false },
