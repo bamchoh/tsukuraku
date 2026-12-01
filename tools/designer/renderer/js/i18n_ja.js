@@ -799,3 +799,4 @@ I18N.PATTERNS_JA.push(
   [/^alarm (\d+) has no name \(the runtime skips it\)$/, 'アラーム $1 に名前がありません（ランタイムは読み飛ばします）'],
   [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
 );
+Object.assign(I18N.TEXT_JA, { 'seconds between writes to the file, 1 to 60 (default 5): fewer writes to an SD card; a power cut loses what was not written yet': 'ファイルに書く間隔（秒、1〜60、既定 5）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます' });

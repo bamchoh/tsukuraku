@@ -3,6 +3,7 @@
 #include <filesystem>
 #include "operation_log.hpp"
 #include "project.hpp"
+#include "system_i18n.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "deploy_service.hpp"
@@ -11,6 +12,10 @@
 #include "util.hpp"
 
 namespace hml {
+
+// a piece of a text of the page, in the language of the system screens
+static std::string T(const char* english) { return sys_text(english); }
+
 namespace {
 
 const char* kNone = "(none)";
@@ -71,7 +76,7 @@ public:
         const std::string prev = transfer_previous(target());
         flag("has_previous", !prev.empty());
         flag("confirm", !confirm_.empty());
-        info("confirm_text", confirm_ == "install" ? "Replace the project with '" + file_ + "'? The runtime restarts." + install_note_
+        info("confirm_text", confirm_ == "install" ? vformat(T("Replace the project with '%s'? The runtime restarts.").c_str(), file_.c_str()) + install_note_
                              : confirm_ == "rollback" ? "Go back to the project that was replaced last? The runtime restarts." : "");
         info("hint", locations_.empty() ? (mount_problem_.empty() ? "No USB memory is found. Plug one in." : mount_problem_) : "");
         flag("no_location", locations_.empty());
@@ -133,8 +138,8 @@ public:
                 if(transfer_capabilities(t, picked_file(), caps).empty()) {
                     install_fp_ = caps.fingerprint();
                     const bool same = project_capabilities_of(proj_.info().path, now) && now.fingerprint() == install_fp_;
-                    install_note_ = "\nIt can: " + caps.brief() + (caps.unattended_writes() ? "\n! Values can reach a device without anybody at the screen." : "") +
-                                    (same || caps.empty() ? "" : "\n(Other things than the project that runs now.)");
+                    install_note_ = "\n" + T("It can:") + " " + caps.brief() + (caps.unattended_writes() ? "\n" + T("! Values can reach a device without anybody at the screen.") : "") +
+                                    (same || caps.empty() ? "" : "\n" + T("(Other things than the project that runs now.)"));
                 }
             }
         }

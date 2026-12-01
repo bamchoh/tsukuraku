@@ -5,12 +5,17 @@
 //   Registered keys                one row per key                   [Delete] -> confirmation
 #include "key_service.hpp"
 #include "project.hpp"
+#include "system_i18n.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
 #include "util.hpp"
 
 namespace hml {
+
+// a piece of a text of the page, in the language of the system screens
+static std::string T(const char* english) { return sys_text(english); }
+
 
 namespace {
 
@@ -49,7 +54,7 @@ public:
         flag("mode", ks.listening());
         if(ks.listening()) {
             uint32_t left = remaining();
-            info("state", vformat("On for %u:%02u more. Send the key to %s port %d (designer: Deploy > Register key).",
+            info("state", vformat(T("On for %u:%02u more. Send the key to %s port %d (designer: Deploy > Register key).").c_str(),
                                   left / 60, left % 60, local_ip_addresses().c_str(), ks.port()));
         }
         else info("state", "Off: no key can be sent to this device.");
@@ -57,18 +62,18 @@ public:
         KeyService::Offer offer;
         bool pending = ks.pending(offer);
         flag("pending", pending);
-        info("pending_text", pending ? "New key from " + offer.from + "\n" + describe(offer.key) + "\nAccept it only if the fingerprint matches the one shown by the sender."
+        info("pending_text", pending ? vformat(T("New key from %s").c_str(), offer.from.c_str()) + "\n" + describe(offer.key) + "\n" + T("Accept it only if the fingerprint matches the one shown by the sender.")
                                      : "");
 
         const PublicKey* del = nullptr;
         for(const PublicKey& k : keys_) if(k.fingerprint == confirm_) del = &k;
         if(!del) confirm_.clear();
         flag("confirm", del != nullptr);
-        info("confirm_text", del ? "Delete this key?\n" + describe(*del) +
-                                   (keys_.size() == 1 ? "\nIt is the last key: nobody can log in with a key (deploy) until a new one is registered here." : "")
+        info("confirm_text", del ? T("Delete this key?") + "\n" + describe(*del) +
+                                   (keys_.size() == 1 ? "\n" + T("It is the last key: nobody can log in with a key (deploy) until a new one is registered here.") : "")
                                  : "");
 
-        info("count", keys_.empty() ? "No key is registered." : vformat("%d registered key(s) in %s", static_cast<int>(keys_.size()), ks.file().c_str()));
+        info("count", keys_.empty() ? "No key is registered." : vformat(T("%d registered key(s) in %s").c_str(), static_cast<int>(keys_.size()), ks.file().c_str()));
         bool chosen = false;
         for(int i = 0; i < kSlots; i++) {
             bool used = static_cast<size_t>(i) < keys_.size();
@@ -80,7 +85,7 @@ public:
         }
         if(!chosen) selected_.clear();
         flag("has_sel", chosen);                                  // the bar at the bottom: Delete
-        info("more", keys_.size() > kSlots ? vformat("... and %d more (not shown)", static_cast<int>(keys_.size()) - kSlots) : "");
+        info("more", keys_.size() > kSlots ? vformat(T("... and %d more (not shown)").c_str(), static_cast<int>(keys_.size()) - kSlots) : "");
         return out;
     }
 

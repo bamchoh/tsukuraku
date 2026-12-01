@@ -167,3 +167,28 @@ TEST_CASE("system i18n: Simplified Chinese")
     CHECK_FALSE(font_file_has(system_language_sample("zh")));
     set_font_file("");
 }
+
+TEST_CASE("system i18n: the questions and messages an operator reads are in every language (quality review)")
+{
+    // (they were built from pieces with names and numbers in them, and stayed English on a Japanese device)
+    const char* texts[] = {
+        "A new runtime (the program of this device) arrived from %s, %.1f MB.", "Install it only if it was sent from that PC on purpose.",
+        "The project '%s' arrived from %s.", "Install it only if you expect this.", "A new designer asks to send projects to this device:",
+        "Accept it only if the designer shows the same fingerprint.", "Remove this designer? It cannot send projects any more.",
+        "Delete this key?", "Replace the project with '%s'? The runtime restarts.", "0 to 86400 seconds", "mail is switched off", "all run",
+        "Your changes are not applied yet: press Apply first (this used the settings as they were).",
+    };
+    for(const char* lang : { "ja", "de", "zh" }) {
+        set_system_language(lang);
+        for(const char* t : texts) { CAPTURE(lang); CAPTURE(t); CHECK(sys_text(t) != t); }
+        CHECK(sys_text("Delete the user 'operator'?").find("operator") != std::string::npos);
+        CHECK(sys_text("Delete the user 'operator'?") != "Delete the user 'operator'?");
+        CHECK(sys_text("The password needs at least 6 characters.").find('6') != std::string::npos);
+        CHECK(sys_text("The password needs at least 6 characters.") != "The password needs at least 6 characters.");
+        // (a format keeps its conversions, in the same order)
+        const std::string f = sys_text("The project '%s' arrived from %s.");
+        CHECK(f.find("%s") != std::string::npos);
+        CHECK(f.find("%s", f.find("%s") + 2) != std::string::npos);
+    }
+    set_system_language("en");
+}
