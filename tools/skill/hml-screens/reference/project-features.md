@@ -74,10 +74,14 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 | `items[].message` | Text to show (`"@ID"` can be used. If omitted, `name`) |
 | `items[].ack` | `false`: disappears from the list when the condition goes away, even without acknowledging (default true: stays until acknowledged) |
 | `items[].enabled` | `false`: not used |
+| `items[].delay_ms`, `items[].clear_delay_ms` | Raised only when the condition has held this long; cleared only when it has been gone this long (ms, default 0). For a value that wavers around its limit |
+| `items[].deadband` | Once raised, a comparison (`gt` `lt` `ge` `le`) clears only this far back over the value (`gt` 80 with `deadband` 2: cleared at 78) |
 | `ack_level` | Level of the user who can acknowledge (when there is `users`) |
-| `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb` | Settings of the record (may be omitted. Default `logs/alarm.db`, 30 days, 100,000 rows) |
+| `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb`, `commit_s` | Settings of the record (may be omitted. Default `logs/alarm.db`, 30 days, 100,000 rows, written every 5 s). `enabled: false` records nothing, but the alarms are still watched and shown |
 
 - Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the newest one).
+  `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
+- A value from a PLC that is not a number (NaN) leaves the alarm as it is until a number comes.
 - Action to acknowledge: `{ "action": "call", "fn": "alarm.ack_all" }` (pressing a row of `alarm_list` acknowledges too).
 - "When A and B" cannot be written with 1 alarm. Calculate a bool tag with a script and use that tag as `tag`.
 - In `--check --render`, it is raised when you `--set` a value that meets the condition (`--set oven_temperature=260`).
@@ -102,11 +106,12 @@ Records the values of tags (`logs/data.db`). The `trend` widget renders a **grou
 | `groups[].tags` | Array of the tag names to record (required. Numeric tags. Only the tags listed here can be shown in `trend`) |
 | `groups[].trigger` | `"interval"` (default. Every `interval_ms`, 100 or more, default 1000) / `"change"` (when any of them changes) / `"tag"` (when `trigger_tag` goes from false to true) / `"manual"` (only on the `data_log.sample` action) |
 | `groups[].enabled` | `false`: not recorded |
-| `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb` | Settings of the record (may be omitted. Default `logs/data.db`, 30 days, 1,000,000 rows **for each group**: a busy group does not push a quiet one's history out) |
+| `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb`, `commit_s` | Settings of the record (may be omitted. Default `logs/data.db`, 30 days, 1,000,000 rows **for each group**: a busy group does not push a quiet one's history out) |
 
 - To render a trend, `trigger` is `interval` (1000 to 5000 ms). Values with very different ranges (temperature 200 °C and humidity 80 %)
   may be in the same group, but use separate `trend` widgets (there is 1 vertical axis).
-- The record is written to the SD card of the device. Do not put many tags in a fast period (100 ms).
+- The record is written to the SD card of the device every `commit_s` seconds (default 5, 1 to 60). Do not put many tags in a fast
+  period (100 ms). `path` is a `.db` file inside the project only.
 
 ## Recipes (`recipes`)
 

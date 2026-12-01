@@ -848,8 +848,8 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   The file to send is `hml_runtime` from the release package for the target (Raspberry Pi: `linux-aarch64.tar.gz`), of the same
   version as the designer.
   For a device nobody stands at, a designer can be allowed to replace the runtime at any time, without the question: on
-  **System > Deploy** scroll down to the list of designers, **tap the designer's row**, press **Runtime** at the bottom (grey until
-  a designer is chosen) and then **Allow** (pressing Runtime again takes it away at once). A project cannot give it. Whoever may
+  **System > Deploy** scroll down to the list of designers, **tap the designer's row**, press **Runtime** at the bottom (pressed before a
+  designer is chosen, it says to tap one first) and then **Allow** (pressing Runtime again takes it away at once). A project cannot give it. Whoever may
   replace the program can do anything on the device: allow it only to a PC you trust as much as the device itself. A deploy over
   SSH is decided by the SSH key.
   - The target compares what arrives with its checksum and starts it once (`--help`) before putting it in place: a runtime built
@@ -1096,6 +1096,7 @@ How to use it:
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
 | `access` | `rw` (default for coil/holding), `ro`, `wo` |
 | `status_tag` | A bool tag that receives the connection state (optional) |
+| `timeout_ms` | How long to wait for an answer (default 1000). Also the longest wait to connect - at least 1 s (2.5 s on Windows); the same for FINS, SLMP, S7 and EtherNet/IP |
 
 - Reads run periodically on a worker thread. Writes from the UI are queued, and the same thread sends them.
 - **A write made while there is no connection is not sent** (Modbus, SLMP, FINS, S7, EtherNet/IP, as the OPC UA client and the transfers):
@@ -2166,7 +2167,7 @@ names, fingerprints) are shown as they are.
 | Page | Meaning |
 |---|---|
 | About | Host name, IP address, project, display backend, build information (display only) |
-| Network | On Linux with NetworkManager (`nmcli`): sets the interface, DHCP / static IP, address (CIDR), gateway and DNS. Apply runs `nmcli connection modify` + `up` (for an ordinary user polkit asks for authentication, so it retries with `sudo -n`. Install `tools/rpi/hml.sudoers` beforehand). Changing the IP of the connection in use cuts SSH. On Windows, display only |
+| Network | On Linux with NetworkManager (`nmcli`): sets the interface, DHCP / static IP, address (CIDR), gateway and DNS. Apply runs `nmcli connection modify` + `up` (for an ordinary user polkit asks for authentication, so it retries with `sudo -n`. Install `tools/rpi/hml.sudoers` beforehand). Changing the IP of the connection in use cuts SSH. On Windows, display only The values are checked first; Apply has to be pressed a second time to change the address (the device may be reached at another address then) |
 | Keys | Management of the SSH keys (shown with the fbdev / drm backends on Linux). Registers and deletes the keys used for deploys → "Key management (the Keys page)" |
 | Users | Adds, changes and deletes users (when project.json has `users`) → "Users" |
 | Driver: … | Each driver of project.json (one page per driver). Edits `enabled` and scalar settings such as `host` / `port` / `poll_ms`. Apply saves to `project.local.json` and restarts all drivers |
