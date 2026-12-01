@@ -606,7 +606,7 @@ TEST_CASE("log database: the size limit takes from each group, not the history o
     CHECK(db.count("grp = ?1", { std::string("quiet") }) >= 5);    // the quiet one gave up its oldest tenth at most per round
 }
 
-TEST_CASE("log database: a log that cannot be written is said (System > About, sys.log.error), and when it works again")
+TEST_CASE("log database: a log that cannot be written is noted (write_problem), and when it works again")
 {
     // (a full disk or a read-only SD card: one ERROR in the console, and nothing on the screen)
     TempDir t;
@@ -641,4 +641,25 @@ TEST_CASE("log database: a log that cannot be opened is said too (a read-only fo
     CHECK(LogDb::write_problem().find("w.db") != std::string::npos);
     db.close();
     CHECK(LogDb::write_problem().empty());
+}
+
+TEST_CASE("logs: sys.log.error is 1 while a log of the project cannot be opened, 0 when the logs are stopped")
+{
+    // (the tag never turned on in 0.5.0: its timer was made before LVGL ran)
+    Runtime rt;
+    TempDir t;
+    fs::create_directories(t.dir / "logs" / "alarm.db");          // (a folder where the file should be: cannot be opened)
+    std::ofstream(t.file("project.json"), std::ios::binary) << R"~({
+      "tags": [ { "name": "temp", "type": "float", "init": 20 } ],
+      "alarms": { "path": "logs/alarm.db", "items": [ { "name": "hot", "tag": "temp", "condition": "gt", "value": 25 } ] }
+    })~";
+    REQUIRE(project().load(t.file("project.json")));
+    project().start_logs();
+    start_log_watch();
+    rt.advance(600);
+    REQUIRE(tags().find("sys.log.error"));
+    CHECK(tags().find("sys.log.error")->get_number() == 1);
+    project().stop_logs();
+    rt.advance(600);
+    CHECK(tags().find("sys.log.error")->get_number() == 0);
 }

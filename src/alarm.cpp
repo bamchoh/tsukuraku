@@ -1,4 +1,5 @@
 #include "alarm.hpp"
+#include <cmath>
 #include <algorithm>
 #include <set>
 #include <cstdlib>
@@ -40,6 +41,19 @@ struct Alarm {
     bool        held = false;               // active at the last stop, not by the tag's first value: kept (see start)
 
     bool current() const { return active || !acked; }
+
+    // A comparison with a value that is not a number (NaN from a PLC: a broken sensor) is not "normal": every compare
+    // with NaN is false, so a "high" alarm cleared and a "low" one never came. The alarm keeps its state then.
+    bool not_a_number() const
+    {
+        if(cond == Cond::True || cond == Cond::False) return false;
+        const Value v = tag->get();
+        if(v.is_string()) return false;
+        if(!std::isfinite(v.as_number())) return true;
+        if(value_tag) { const Value o = value_tag->get(); return !o.is_string() && !std::isfinite(o.as_number()); }
+        return false;
+    }
+    bool        nan_said = false;           // "is not a number" was written to the log (once until a number comes)
 
     bool evaluate() const
     {
@@ -157,6 +171,13 @@ struct Alarms::Impl {
     {
         if(waiting(a)) { a.held = true; return; }   // (a write of the HMI side, an initial value: not the machine's)
         a.held = false;                         // (a value came: the alarm follows it from now on)
+        if(a.not_a_number()) {
+            a.pending = false;
+            if(!a.nan_said) HML_WARN("alarm '%s': the value of '%s' is not a number: the alarm keeps its state until a number comes", a.name.c_str(), a.tag->name().c_str());
+            a.nan_said = true;
+            return;
+        }
+        a.nan_said = false;
         bool now = a.evaluate();
         if(now == a.active) { a.pending = false; return; }
         if(const uint32_t d = now ? a.delay_ms : a.clear_delay_ms; d > 0) {
@@ -243,10 +264,12 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     if(read_only) { if(section && section->is_object() && m.db.open(cfg, true)) { m.runs.open(cfg, true); return 1; } return 0; }
     m.changed();                                // the sys.alarm.* tags exist even without alarms
     if(!section || !section->is_object()) return 0;
-    if(!cfg.enabled) return 0;
     // (no history - a locked or unusable file - must not mean no alarms: they are watched all the same, and the
-    // log says why nothing is recorded; a damaged file was already set aside and a new one started by LogDb)
-    if(!m.db.open(cfg)) HML_ERROR("alarms: the alarm history cannot be recorded ('%s'); the alarms are watched and shown all the same", cfg.path.c_str());
+    // log says why nothing is recorded; a damaged file was already set aside and a new one started by LogDb).
+    // "enabled": false is "record" switched off in the designer: no history, but the alarms are watched and shown
+    // all the same - it switched the alarms off altogether, with no word about it.
+    if(!cfg.enabled) HML_INFO("alarms: not recorded (\"enabled\": false); the alarms are watched and shown all the same");
+    else if(!m.db.open(cfg)) HML_ERROR("alarms: the alarm history cannot be recorded ('%s'); the alarms are watched and shown all the same", cfg.path.c_str());
     else m.runs.open(cfg, false);
     m.ack_level = std::max(0, static_cast<int>(jnum(*section, "ack_level", 0)));
 

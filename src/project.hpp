@@ -89,4 +89,7 @@ private:
 
 Project& project();
 
+// The timer that keeps sys.log.error current. Project::load starts it when LVGL runs already; main() after lv_init().
+void start_log_watch();
+
 } // namespace hml

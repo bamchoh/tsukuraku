@@ -1,5 +1,6 @@
 // Alarm statistics (alarm_stats.hpp) and the "alarm_summary" widget. Grouped by ISO/IEC 25010
 // characteristic (issue #68).
+#include <cmath>
 #include <doctest.h>
 #include "alarm.hpp"
 #include "alarm_stats.hpp"
@@ -490,5 +491,45 @@ TEST_CASE("alarms: delay_ms, clear_delay_ms and deadband keep a wavering signal 
     CHECK(alarms().active_count() == 0);
     alarms().db().flush();
     CHECK(alarms().db().count("event = ?1", { std::string("raised") }) == 1);
+    alarms().load(nullptr, "");
+}
+
+TEST_CASE("alarms: a value that is not a number (NaN from a PLC) keeps the state of the alarm")
+{
+    // (every compare with NaN is false: an active "high" alarm cleared, a "low" one never came)
+    Runtime rt;
+    TempDir t;
+    rt.tag("v", TagType::Float, 50);
+    const json cfg = json::parse(R"~({ "items": [ { "name": "hi", "tag": "v", "condition": "gt", "value": 80 },
+                                                  { "name": "lo", "tag": "v", "condition": "lt", "value": 5 } ] })~");
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 2);
+    auto feed = [&](double x) { tags().find("v")->set_number_from_device(x, nullptr); tags().dispatch(false); rt.advance(50); };
+    feed(90);
+    CHECK(alarms().active_count() == 1);                          // high
+    feed(std::nan(""));
+    CHECK(alarms().active_count() == 1);                          // still high, not cleared by the NaN
+    feed(50);
+    CHECK(alarms().active_count() == 0);                          // a number again: it follows it
+    feed(std::nan(""));
+    CHECK(alarms().active_count() == 0);                          // and nothing is raised by a NaN either
+    feed(1);
+    CHECK(alarms().active_count() == 1);                          // low
+    alarms().load(nullptr, "");
+}
+
+TEST_CASE("alarms: \"enabled\": false (record switched off) records nothing, but the alarms are still watched")
+{
+    // (it switched the alarms off altogether: no banner, no mail, and --check said nothing)
+    Runtime rt;
+    TempDir t;
+    rt.tag("v", TagType::Float, 0);
+    const json cfg = json::parse(R"~({ "enabled": false, "items": [ { "name": "hi", "tag": "v", "condition": "gt", "value": 50 } ] })~");
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 1);
+    tags().find("v")->set_number(60, nullptr);
+    tags().dispatch(false);
+    rt.advance(100);
+    CHECK(alarms().active_count() == 1);
+    CHECK(tags().find("sys.alarm.active")->get_number() == 1);
+    CHECK_FALSE(fs::exists(t.dir / "logs" / "alarm.db"));          // nothing recorded
     alarms().load(nullptr, "");
 }
