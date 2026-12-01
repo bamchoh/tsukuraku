@@ -42,6 +42,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- A log that cannot even be opened (the runtime installed into a folder it cannot write) is said on System > About and in
+  `sys.log.error` too, not only in the console. (quality review)
 - Designer: what a schedule does ("do") was typed as JSON. It is edited like the actions of a button now, one card per action,
   and Schedules and Transfers show each item as a small form (they were squeezed into one line of the narrow column). A new
   schedule or action writes `true` only into a bool tag (it wrote `true` into a float tag). Uploads: a button adds a schedule that
