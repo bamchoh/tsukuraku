@@ -13,8 +13,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request that changes only what the C++ build does not read - the designer's page and its tests, the changelog
+  # pieces, docs - needs no Windows and Linux build (about 8 minutes): the Designer JS job checks it. A push to main always
+  # builds everything.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      cpp: ${{ steps.diff.outputs.cpp }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "cpp=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")"
+          echo "$files"
+          other="$(echo "$files" | grep -vE '^(tools/designer/renderer/|tools/designer/test/|changelog\.d/|docs/|tools/changelog(\.test)?\.js$)|\.md$' || true)"
+          if [ -n "$other" ]; then echo "cpp=true" >> "$GITHUB_OUTPUT"; else echo "cpp=false" >> "$GITHUB_OUTPUT"; echo "only the designer's page, docs or changelog pieces: no C++ build"; fi
+
   test:
     name: ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
