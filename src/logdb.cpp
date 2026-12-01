@@ -91,6 +91,7 @@ LogDbConfig parse_log_config(const json* section, const std::string& base_dir, c
     c.retention_days = static_cast<int>(jnum(*section, "retention_days", 30));
     c.max_rows = static_cast<int>(jnum(*section, "max_rows", default_max_rows));
     c.max_size_mb = static_cast<int>(jnum(*section, "max_size_mb", 1000));
+    c.commit_s = static_cast<int>(std::clamp(jnum(*section, "commit_s", 5), 1.0, 60.0));
     if(c.retention_days < 0) c.retention_days = 0;
     if(c.max_rows < 0) c.max_rows = 0;
     if(c.max_size_mb < 0) c.max_size_mb = 0;
@@ -171,9 +172,44 @@ struct LogDb::Impl {
         if(cfg.max_size_mb <= 0) return;
         const int64_t limit = static_cast<int64_t>(cfg.max_size_mb) * 1024 * 1024;
         int64_t before = used_bytes(), used = before;
+        // (with rows_per - the data log - each group gives up its oldest tenth: one busy group took the whole history of
+        // a quiet one, as max_rows did before 0.3.0)
+        std::vector<std::string> groups;
+        if(!cfg.rows_per.empty()) {
+            sqlite3_stmt* st = nullptr;
+            if(sqlite3_prepare_v2(db, ("SELECT DISTINCT " + cfg.rows_per + " FROM " + table).c_str(), -1, &st, nullptr) == SQLITE_OK)
+                while(sqlite3_step(st) == SQLITE_ROW) { const unsigned char* t = sqlite3_column_text(st, 0); groups.emplace_back(t ? reinterpret_cast<const char*>(t) : ""); }
+            sqlite3_finalize(st);
+        }
         for(int round = 0; round < 60 && used > limit; round++) {
-            if(!exec("DELETE FROM " + table + " WHERE id <= (SELECT MIN(id) + (MAX(id) - MIN(id)) / 10 FROM " + table + ")")) break;
-            if(sqlite3_changes(db) == 0) break;
+            int removed = 0;
+            if(groups.empty()) {
+                if(!exec("DELETE FROM " + table + " WHERE id <= (SELECT MIN(id) + (MAX(id) - MIN(id)) / 10 FROM " + table + ")")) break;
+                removed = sqlite3_changes(db);
+            }
+            else {
+                // the group with the most rows gives up its oldest tenth (a tenth of every group each round wore a small
+                // group away while a big one still filled the file)
+                std::string g;
+                int64_t most = -1;
+                for(const std::string& one : groups) {
+                    sqlite3_stmt* cs = nullptr;
+                    if(sqlite3_prepare_v2(db, ("SELECT COUNT(*) FROM " + table + " WHERE " + cfg.rows_per + " = ?1").c_str(), -1, &cs, nullptr) == SQLITE_OK) {
+                        sqlite3_bind_text(cs, 1, one.c_str(), -1, SQLITE_TRANSIENT);
+                        if(sqlite3_step(cs) == SQLITE_ROW && sqlite3_column_int64(cs, 0) > most) { most = sqlite3_column_int64(cs, 0); g = one; }
+                    }
+                    sqlite3_finalize(cs);
+                }
+                sqlite3_stmt* st = nullptr;
+                const std::string sql = "DELETE FROM " + table + " WHERE " + cfg.rows_per + " = ?1 AND id <= (SELECT MIN(id) + (MAX(id) - MIN(id)) / 10 FROM "
+                                      + table + " WHERE " + cfg.rows_per + " = ?1)";
+                if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
+                    sqlite3_bind_text(st, 1, g.c_str(), -1, SQLITE_TRANSIENT);
+                    if(sqlite3_step(st) == SQLITE_DONE) removed += sqlite3_changes(db);
+                }
+                sqlite3_finalize(st);
+            }
+            if(removed == 0) break;
             used = used_bytes();
         }
         if(used < before) HML_INFO("%s: larger than %d MB, the oldest rows were removed (%.1f MB -> %.1f MB)", label.c_str(), cfg.max_size_mb,
@@ -240,8 +276,19 @@ struct LogDb::Impl {
                 for(size_t i = 0; i < columns.size(); i++) bind_cell(ins, static_cast<int>(i) + 2, i < r.second.size() ? r.second[i] : LogCell());
                 ok = sqlite3_step(ins) == SQLITE_DONE;
             }
-            ok = sqlite3_exec(db, ok ? "COMMIT" : "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK && ok;
-            if(!ok && !write_failed) HML_ERROR("%s: cannot write to '%s': %s", label.c_str(), cfg.path.c_str(), sqlite3_errmsg(db));
+            std::string why = ok ? std::string() : sqlite3_errmsg(db);     // (read before ROLLBACK: after it, it said "not an error")
+            if(ok) { ok = sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr) == SQLITE_OK; if(!ok) why = sqlite3_errmsg(db); }
+            if(!ok) sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
+            if(!ok) {
+                // the rows are not lost: they go back before what came meanwhile, and are written when it works again
+                // (the disk busy, full, or the SD card read-only for a while); the queue keeps its limit
+                std::lock_guard<std::mutex> ql(qmu);
+                for(auto it = batch.rbegin(); it != batch.rend(); ++it) queue.push_front(std::move(*it));
+                while(queue.size() > kMaxQueue) queue.pop_front();
+            }
+            if(!ok && !write_failed) HML_ERROR("%s: cannot write to '%s': %s - the rows are kept in memory and written when it works again",
+                                               label.c_str(), cfg.path.c_str(), why.c_str());
+            if(ok && write_failed) HML_INFO("%s: writing to '%s' works again", label.c_str(), cfg.path.c_str());
             write_failed = !ok;
         }
         if(LogDb::now_ms() - last_prune > kPruneEveryMs) prune();
@@ -334,7 +381,7 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
     m.writer = std::thread([&m] {
         std::unique_lock<std::mutex> l(m.wmu);
         while(!m.stop) {
-            m.cv.wait_for(l, std::chrono::seconds(1), [&m] { return m.stop; });
+            m.cv.wait_for(l, std::chrono::seconds(std::max(1, m.cfg.commit_s)), [&m] { return m.stop; });
             l.unlock();
             m.write_pending();
             l.lock();

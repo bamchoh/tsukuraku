@@ -54,7 +54,7 @@ const I18N = {
     parity: 'パリティ', stop_bits: 'ストップビット', namespace: '名前空間', folder: 'フォルダー名', area: '種別', addr: 'アドレス',
     dtype: 'データ型', access: 'アクセス', mode: 'モード', period_ms: '周期 (ms)', values: '値の一覧',
     // logs
-    path: '保存先', retention_days: '保存日数', max_rows: '最大行数', max_size_mb: '最大サイズ (MB)', trigger: 'トリガー',
+    path: '保存先', retention_days: '保存日数', max_rows: '最大行数', max_size_mb: '最大サイズ (MB)', commit_s: '書き込み間隔 (秒)', trigger: 'トリガー',
     interval_ms: '周期 (ms)', tags: 'タグ', trigger_tag: 'トリガータグ', condition: '条件', value_tag: '比較するタグ',
     severity: '重要度', message: 'メッセージ', user_tag: 'ユーザー名タグ',
     // users

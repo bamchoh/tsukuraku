@@ -2652,8 +2652,11 @@ Common setting keys:
 | `retention_days` | `30`                                     | Rows older than this are deleted (`0` = no limit) |
 | `max_rows`       | `1000000` for the data log, `100000` for the others | Above this, the oldest rows are deleted (`0` = unlimited) |
 | `max_size_mb`    | `1000`                                   | When the size of the database (MB) exceeds this, the oldest rows are deleted (`0` = unlimited). A group with many tags in one row has large rows, so the number of rows alone cannot keep the size down |
+| `commit_s`       | `5`                                      | Seconds between writes to the file (1 to 60). Once a second, a data log of 5 tags wrote about 1.4 GB a day to an SD card |
 
-Writes are done in the background, in batches about every second (a power loss can lose about the last second).
+Writes are done in the background, in batches every `commit_s` seconds (default 5: fewer writes to an SD card;
+a power loss can lose what was not written yet). When the file cannot be written for a while (busy, full, a read-only
+SD card), the rows wait in memory and are written when it works again; the system log says both.
 Changes of the settings take effect when the runtime is restarted.
 
 ### Data log (`data_log`)
@@ -3133,7 +3136,7 @@ The recorded columns are time, level, kind (`source`: `script` / `driver` / `sys
 - When the same message repeats in a row (a periodic script fails with the same error every time, and so on), it is gathered into one row, and the count and the last time are
   updated.
 - Writes are done in the background in batches about every 1 second (this does not stop the screen and also keeps the number of writes to the SD card
-  low). A power loss does not corrupt the file, but about the last 1 second may be lost.
+  low). A power loss does not corrupt the file, but what was not written yet (up to `commit_s` seconds, default 5) may be lost.
 - Lua's `log(...)` / `warn(...)` and script errors are recorded too.
 - Changes to the settings take effect when the runtime is restarted (they do not take effect on a hot reload).
 - Messages that the OPC UA library (open62541) prints directly on the console are not recorded.

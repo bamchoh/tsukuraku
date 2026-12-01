@@ -178,8 +178,13 @@ int DataLog::load(const json* section, const std::string& base_dir, bool read_on
     }
     LogDbConfig scfg = cfg;
     if(scfg.max_rows > 0) scfg.max_rows = std::max(1000, scfg.max_rows / 10);
+    // (the size limit counts the whole file - mostly the samples: the summary is small and the samples give way instead.
+    // It used to cut the summary too, which long trends read, and free nothing.)
+    scfg.max_size_mb = 0;
     m.sum.open(scfg, read_only);
-    m.runs.open(cfg, read_only);
+    LogDbConfig rcfg = cfg;
+    rcfg.max_size_mb = 0;
+    m.runs.open(rcfg, read_only);
     if(!read_only) {
         m.poll = lv_timer_create([](lv_timer_t*) { data_log().impl_->poll_dirty(); }, 50, nullptr);
         HML_INFO("data log: %d group(s), recording to '%s'", static_cast<int>(m.groups.size()), cfg.path.c_str());
