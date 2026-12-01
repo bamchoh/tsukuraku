@@ -45,6 +45,9 @@ Each release lists, where there is something to say:
 
 - Designer in Japanese: the title ("(unsaved)"), the status bar ("screen", the widget type) and the hint of an empty Scripts tab
   were English. (quality review)
+- Modbus TCP, FINS, SLMP, S7, EtherNet/IP: connecting to an address where nothing answers waited about 20 s on Windows (minutes
+  on Linux), and the runtime could not stop meanwhile (21 s to stop instead of 3). A connection is given up after the driver's
+  `timeout_ms` (at least 1 s). (quality review)
 - System settings: a long question (a project that arrived, on a 480x320 display) pushed its buttons off the screen; its text
   scrolls now and the buttons stay. (quality review)
 - Recipe table: the question before writing, reading or deleting showed Cancel and OK in the same colour; Cancel is grey now,
