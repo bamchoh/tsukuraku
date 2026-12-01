@@ -11,6 +11,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Windows: a TCP driver to a wrong port said "no answer - check the address, the cable, and that the PLC is on" (Windows reports
+  "refused" only after about 2 s). It waits for a connection at least 2.5 s on Windows and says "refused - check the port".
+  (quality review, round 2)
 - Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
   one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
