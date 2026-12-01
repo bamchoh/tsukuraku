@@ -6,6 +6,7 @@
 #include "deploy_service.hpp"
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
+#include "operation_log.hpp"
 #include "project_archive.hpp"
 #include "script.hpp"
 #include "system_settings.hpp"
@@ -1324,4 +1325,26 @@ TEST_CASE("deploy: a connection that sends a byte now and then is cut; an accept
     slow.join();
     tsock_close(s);
     CHECK(shown.rfind("pc (now calling itself 'Official-Update-Server') SHA256:", 0) == 0);
+}
+
+TEST_CASE("deploy: what changes who may change the device is kept by the device, also without the project's operation log")
+{
+    // (a project without "operation_log" - or one that took it out - left accepts, runtime installs and key changes in the
+    // console only)
+    Temp tmp;
+    const fs::path keys = tmp.dir / "keys";
+    write(keys / "deploy.json", R"({ "enabled": false })");
+    DeployService& ds = deploy_service();
+    ds.open(keys.u8string());
+    REQUIRE_FALSE(operation_log().enabled());
+    operation_log().record("deploy", "designer accepted", "", "pc-7 SHA256:abc (10.0.0.5)");
+    operation_log().record("keys", "removed", "SHA256:def", "");
+    operation_log().record("user", "alice", "", "login");                 // (not a change of who may do what)
+    operation_log().record("write", "speed", "1", "2");
+    const std::string log = read(keys / "security.log");
+    CHECK(log.find("\tdeploy\tdesigner accepted\t\tpc-7 SHA256:abc (10.0.0.5)\t") != std::string::npos);
+    CHECK(log.find("\tkeys\tremoved\tSHA256:def\t") != std::string::npos);
+    CHECK(log.find("login") == std::string::npos);
+    CHECK(log.find("speed") == std::string::npos);
+    ds.open("");
 }

@@ -190,6 +190,8 @@
 { "DNS: IP addresses separated by commas (e.g. 192.168.0.1, 8.8.8.8)", "DNS: IP-Adressen durch Kommas getrennt (z. B. 192.168.0.1, 8.8.8.8)" },
 { "Press Apply again to take the address from DHCP: the device may be reached at another address afterwards.", "Nochmals „Übernehmen“ drücken, um die Adresse per DHCP zu beziehen: danach ist das Gerät vielleicht unter einer anderen Adresse erreichbar." },
 { "Not applied: press Apply, or press Back again to leave without applying.", "Nicht übernommen: „Übernehmen“ drücken, oder nochmals „Zurück“, um ohne Übernehmen zu gehen." },
+{ "Saved. Remote display is not used by the project: it is switched on in the designer (Project > Remote display).", "Gespeichert. Das Projekt verwendet die Fernanzeige nicht: sie wird im Designer eingeschaltet (Projekt > Fernanzeige)." },
+{ "No password is set: only this device itself can connect.", "Kein Passwort gesetzt: nur dieses Gerät selbst kann sich verbinden." },
 { "The project was not installed.", "Das Projekt wurde nicht installiert." },
 { "The project that waited for an answer was not installed (nobody answered in time).", "Das wartende Projekt wurde nicht installiert (niemand hat rechtzeitig geantwortet)." },
 { "The runtime was not installed.", "Die Laufzeit wurde nicht installiert." },

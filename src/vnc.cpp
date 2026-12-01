@@ -673,7 +673,8 @@ public:
         auto add = [&](const char* key, const char* label, SettingField::Type type, const std::string& value, bool password = false) {
             SettingField f; f.key = key; f.label = label; f.type = type; f.value = value; f.password = password; out.push_back(f);
         };
-        add("enabled", "Remote access (VNC)", SettingField::Type::Bool, c.allowed ? "1" : "0");
+        // (the switch showed ON while the state said "Off (the project does not use it)": on only when it can be)
+        add("enabled", "Remote access (VNC)", SettingField::Type::Bool, c.wanted && c.allowed ? "1" : "0");
         // (never shown, not even as dots: empty means "leave it as it is")
         add("password", "Password (empty: unchanged)", SettingField::Type::Text, "", true);
         add("view_only", "View only", SettingField::Type::Bool, c.view_only ? "1" : "0");
@@ -685,14 +686,22 @@ public:
     std::string apply(const std::map<std::string, std::string>& v) override
     {
         auto get = [&](const char* k) { auto it = v.find(k); return it == v.end() ? std::string() : it->second; };
-        const std::string err = vnc_server().set_local(get("enabled") != "0", get("password"), get("view_only") == "1");
-        return err.empty() ? "Saved." : err;
+        const VncSettings c = vnc_server().settings();
+        // the project does not use it: the device's own choice stays as it was (the switch shows off) - and says why
+        const bool on = c.wanted ? get("enabled") != "0" : c.allowed;
+        const std::string err = vnc_server().set_local(on, get("password"), get("view_only") == "1");
+        if(!err.empty()) return err;
+        return c.wanted || get("enabled") == "0" ? "Saved." : "Saved. Remote display is not used by the project: it is switched on in the designer (Project > Remote display).";
     }
     std::vector<std::pair<std::string, std::string>> buttons() const override { return { { "Remove the password", "remove_password" } }; }
     void command(const std::string& cmd, const std::string&) override
     {
         if(cmd != "remove_password") { HML_WARN("system: remote: unknown command '%s'", cmd.c_str()); return; }
         const VncSettings c = vnc_server().settings();
+        if(c.password.empty()) {
+            if(Tag* t = tags().find(SystemSettings::tag_name(id(), "status"))) t->set_string("No password is set: only this device itself can connect.", nullptr);
+            return;
+        }
         const std::string err = vnc_server().set_local(c.allowed, "", c.view_only, true);
         if(Tag* t = tags().find(SystemSettings::tag_name(id(), "status"))) t->set_string(err.empty() ? "The password was removed: only this device itself can connect." : err, nullptr);
     }

@@ -16,6 +16,9 @@ Each release lists, where there is something to say:
 
 **Security**
 
+- What changes who may change the device - designers accepted or removed, runtimes, local settings removed, SSH keys (which were
+  not recorded at all), remote viewing, users and PINs, refusals of the project - was kept only in the project's operation log,
+  which a project can leave out. The device keeps it in `security.log` in its keys folder too. (quality review)
 - The designer's key, taken over to `%APPDATA%\hml_designer\keys` in 0.4.0, was copied: the old `designer.key` stayed next to the
   program where every user of the PC could read it, and a `known_devices.json` there was merged on every start. They are moved
   now, once. On Windows a private key (designer, device) can be read by its owner and SYSTEM only. A USB backup says that it
@@ -33,6 +36,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System > Remote: the switch showed ON while the state said "Off (the project does not use it)", and Remove the password
+  answered as if one had been removed when none was set. The switch shows off then, Apply says where it is switched on (the
+  designer), and Remove says that no password is set. (quality review)
 - System > Network: Apply changed the address at once with only "not empty" checked - a typing mistake made the device
   unreachable. The address (a.b.c.d/8..30, not the network or broadcast address), the gateway (in that network) and DNS are
   checked, and a change is applied only when Apply is pressed a second time (the page says what will happen). (quality review)
