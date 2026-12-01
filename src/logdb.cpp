@@ -384,9 +384,12 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
             damaged_retry_ = false;
             return again;
         }
+        // (a folder that cannot be written - an install folder that is read-only - said so only in the console)
+        if(!read_only) note_problem(impl_.get(), cfg.path + ": " + err);
         return false;
     }
     m.opened = true;
+    if(!read_only) note_problem(impl_.get(), "");
     if(read_only) return true;
 
     m.prune();

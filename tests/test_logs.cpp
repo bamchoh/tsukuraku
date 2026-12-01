@@ -628,3 +628,17 @@ TEST_CASE("log database: a log that cannot be written is said (System > About, s
     CHECK(LogDb::write_problem().empty());
     CHECK(db.count("", {}) == 1);                                 // the row was not lost
 }
+
+TEST_CASE("log database: a log that cannot be opened is said too (a read-only folder)")
+{
+    TempDir t;
+    LogDb db("test log", "item", { { "name", "TEXT NOT NULL" } }, "");
+    LogDbConfig cfg;
+    cfg.enabled = true;
+    cfg.path = t.file("not_a_folder.txt") + "/w.db";         // (under a file: cannot be made, like a read-only folder)
+    { std::ofstream(t.file("not_a_folder.txt")) << "x"; }
+    CHECK_FALSE(db.open(cfg));
+    CHECK(LogDb::write_problem().find("w.db") != std::string::npos);
+    db.close();
+    CHECK(LogDb::write_problem().empty());
+}
