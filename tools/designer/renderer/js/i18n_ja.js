@@ -844,3 +844,7 @@ Object.assign(I18N.TEXT_JA, {
   'no data log group "{0}"': 'ロギンググループ「{0}」がありません',
   'no data log group chosen': 'ロギンググループが選ばれていません',
 });
+Object.assign(I18N.TEXT_JA, {
+  'No scripts. Add one on the left; it can run at startup, periodically, when a tag changes, when a screen is shown / hidden, or from a widget event (action "script").':
+    'スクリプトはまだありません。左で追加します。起動時、一定の間隔、タグが変わったとき、画面を出したとき・閉じたとき、または部品のイベント（動作「script」）で動かせます。',
+});

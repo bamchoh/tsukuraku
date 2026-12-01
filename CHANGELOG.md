@@ -43,6 +43,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer in Japanese: the title ("(unsaved)"), the status bar ("screen", the widget type) and the hint of an empty Scripts tab
+  were English. (quality review)
 - Modbus TCP, FINS, SLMP, S7, EtherNet/IP: connecting to an address where nothing answers waited about 20 s on Windows (minutes
   on Linux), and the runtime could not stop meanwhile (21 s to stop instead of 3). A connection is given up after the driver's
   `timeout_ms` (at least 1 s). (quality review)

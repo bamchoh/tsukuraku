@@ -305,7 +305,7 @@ const Panels = {
     side.append(U.el('div', { class: 'hint' }, 'Lua 5.4. All scripts share one Lua state: a function or variable defined by a startup script can be used by the others.'));
 
     const s = scripts[this.scriptSel];
-    if (!s) { el.append(U.el('div', { class: 'hint' }, 'No scripts. Add one on the left; it can run at startup, periodically, when a tag changes, when a screen is shown / hidden, or from a widget event (action "script").')); return; }
+    if (!s) { el.append(U.el('div', { class: 'hint' }, I18N.t('No scripts. Add one on the left; it can run at startup, periodically, when a tag changes, when a screen is shown / hidden, or from a widget event (action "script").'))); return; }
     const i = this.scriptSel, fk = 'scr.' + i, trig = s.trigger || 'manual';
     const name = U.el('input', { type: 'text', value: s.name || '', dataset: { fk: fk + '.name' }, onchange: e => { if (!M.renameScript(i, e.target.value)) { App.toast('name is empty or already used'); e.target.value = s.name || ''; } } });
     const trigSel = U.el('select', { dataset: { fk: fk + '.trigger' }, onchange: e => M.setScriptTrigger(i, e.target.value) });
