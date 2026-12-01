@@ -752,10 +752,14 @@ const Panels = {
                  { k: 'keep', t: 'number', hint: 'how many files may wait to be sent (default 20); beyond it the oldest are deleted' },
                  { k: 'enabled', t: 'bool', hint: 'off: kept, not sent' }],
         item: () => ({ name: 'upload' + ((p.uploads || []).length + 1), url: 'https://', logs: ['alarms'] }) }, fk + '.upl'),
-      U.el('div', { class: 'hint' }, 'Nothing is sent by itself: the action { "action": "call", "fn": "upload.run", "arg": "<name>" } does it - put it into a schedule (every night) or on a button. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.')));
+      U.el('div', { class: 'row' }, U.el('label'), U.el('button', { class: 'mini', dataset: { fk: fk + '.upl.schedule' }, disabled: !(Array.isArray(p.uploads) && p.uploads.length),
+        title: 'a schedule that runs every upload of this list at 02:00 every day (change the time under Schedules)',
+        onclick: () => M.mutate(() => { if (!Array.isArray(p.schedules)) p.schedules = [];
+          p.schedules.push({ name: 'upload_nightly', at: '02:00', do: p.uploads.map(u => ({ action: 'call', fn: 'upload.run', arg: u.name })) }); }) }, 'Send every night (add a schedule)')),
+      U.el('div', { class: 'hint' }, 'Nothing is sent by itself: a schedule (every night) or a button sends it - the button below adds the schedule. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.')));
     // transfers: values of one device copied to another (src/data_transfer.hpp)
     el.append(Props.section('Transfers', Array.isArray(p.transfers) && p.transfers.length > 0,
-      Props.listEditor(p, { k: 'transfers', t: 'list', max: 500, hint: 'values copied from one tag to another',
+      Props.listEditor(p, { k: 'transfers', t: 'list', max: 500, form: true, hint: 'values copied from one tag to another',
         fields: [{ k: 'name', t: 'text' }, { k: 'from', t: 'tag', label: 'transfer_from', hint: 'the tag the value is taken from' }, { k: 'to', t: 'tag', label: 'transfer_to', hint: 'the tag the value is written to' },
                  { k: 'trigger', t: 'select', o: ['', 'cyclic'], empty: '(on change)', hint: 'on change: when the source changes. cyclic: also every period (sets the destination right again when it was changed elsewhere)' },
                  { k: 'every_ms', t: 'number', hint: 'cyclic: the period in ms (default 1000, at least 100)' },
@@ -767,12 +771,12 @@ const Panels = {
       U.el('div', { class: 'hint' }, 'A transfer copies the value of one tag to another: from one PLC to another, or to a higher system. Nothing is written while the driver of either tag has no connection; after the connection is back the transfer waits until the values were read again and goes on with the newest value. A value that is not a number or outside the limits of the destination tag is not written. Transfers that form a ring are not run. On the device: System > Transfers shows what runs and what waits, and why.')));
     // schedules: actions that run by the clock (src/schedule.hpp)
     el.append(Props.section('Schedules', Array.isArray(p.schedules) && p.schedules.length > 0,
-      Props.listEditor(p, { k: 'schedules', t: 'list', max: 200, hint: 'actions that run by the clock',
+      Props.listEditor(p, { k: 'schedules', t: 'list', max: 200, form: true, hint: 'actions that run by the clock',
         fields: [{ k: 'name', t: 'text' }, { k: 'at', t: 'text', placeholder: '08:00', hint: 'HH:MM, or YYYY-MM-DD HH:MM for once' },
-                 { k: 'days', t: 'csv', label: 'weekdays', hint: 'mon, tue, wed, thu, fri, sat, sun (empty = every day)' }, { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
+                 { k: 'days', t: 'csv', label: 'weekdays', placeholder: 'mon, fri', hint: 'mon, tue, wed, thu, fri, sat, sun (empty = every day)' }, { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
                  { k: 'catch_up', t: 'bool', hint: 'a time that passed while the device was off runs once when it starts again (within 1 day)' },
-                 { k: 'do', t: 'json', below: true, hint: 'what it does: an action of a screen, or a list of them. { "action": "set", "tag": "run", "value": true }' }],
-        item: () => ({ name: 'schedule' + ((p.schedules || []).length + 1), at: '08:00', do: { action: 'set', tag: M.tagNames()[0] || '', value: true } }) }, fk + '.sched'),
+                 { k: 'do', t: 'actions', hint: 'what it does: the actions a button can run' }],
+        item: () => ({ name: 'schedule' + ((p.schedules || []).length + 1), at: '08:00', do: [M.firstSetAction()] }) }, fk + '.sched'),
       U.el('div', { class: 'hint' }, 'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot.')));
     // "font" exists only while it names a file
     const fontHolder = new Proxy({}, {

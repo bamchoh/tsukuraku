@@ -126,7 +126,7 @@ const Props = {
         onchange: e => this.setVal(obj, k, e.target.value === '' ? undefined : e.target.value) }));
       case 'lines': return U.el('textarea', Object.assign(attrs, { rows: 3, value: Array.isArray(v) ? v.join('\n') : (v || ''),
         onchange: e => { const a = e.target.value.split('\n').filter(s => s !== ''); this.setVal(obj, k, a.length ? a : undefined); } }));
-      case 'csv': return U.el('input', Object.assign(attrs, { type: 'text', value: Array.isArray(v) ? v.join(', ') : (v || ''), placeholder: 'a, b, c',
+      case 'csv': return U.el('input', Object.assign(attrs, { type: 'text', value: Array.isArray(v) ? v.join(', ') : (v || ''), placeholder: f.placeholder || 'a, b, c',
         onchange: e => { const a = e.target.value.split(',').map(s => s.trim()).filter(Boolean); this.setVal(obj, k, a.length ? a : undefined); } }));
       case 'points': return U.el('textarea', Object.assign(attrs, { rows: 3, value: Array.isArray(v) ? v.map(p => p.join(',')).join('\n') : '', placeholder: 'x,y per line',
         onchange: e => { const a = e.target.value.split('\n').map(l => l.split(',').map(Number)).filter(p => p.length >= 2 && !p.some(isNaN)); this.setVal(obj, k, a.length ? a : undefined); } }));
@@ -159,6 +159,8 @@ const Props = {
   },
   fields(obj, defs, fk) {
     return defs.map(f => f.t === 'list' ? this.listEditor(obj, f, fk) : f.t === 'map' ? this.mapEditor(obj, f, fk) : f.t === 'cells' ? this.cellsEditor(obj, f, fk)
+      : f.t === 'actions' ? U.el('div', { class: 'list-actions' }, U.el('div', { class: 'row', title: f.k + (f.hint ? '\n' + I18N.t(f.hint) : '') }, U.el('label', null, I18N.label(f.label || f.k)), U.el('span', { class: 'dim' }, I18N.t(f.hint || ''))),
+          ...this.actionCards(obj, f.k, fk + '.' + f.k))
       : this.row(f.label || f.k, this.editor(obj, f.k, f, fk), f.hint));
   },
 
@@ -490,36 +492,41 @@ const Props = {
   // An event is a block; each of its actions is a card of its own: the kind of action over the
   // whole width (it has to be readable: "Open the system settings"), then one line per setting.
   // The panel is narrow - nothing is put side by side that has to share its width.
+  // The actions of obj[k] (one action or a list of them) as cards, and "+ action": [cards..., add]
+  actionCards(obj, k, fk, afterAdd) {
+    const acts = Array.isArray(obj[k]) ? obj[k] : (obj[k] && typeof obj[k] === 'object') ? [obj[k]] : [];
+    // (the change is made inside the step: made before it, the undo step held it already)
+    const commit = change => M.mutate(() => { change(); obj[k] = acts; if (!acts.length) delete obj[k]; });
+    const cards = acts.map((a, i) => {
+      const sel = U.el('select', { title: 'what happens', dataset: { fk: fk + '.' + i + '.action' }, onchange: e => { const kind = e.target.value; commit(() => { for (const x of Object.keys(a)) delete a[x]; a.action = kind; }); } });
+      for (const x of Object.keys(SCHEMA.actions)) sel.append(U.el('option', { value: x, selected: x === a.action }, I18N.action(x)));
+      const del = U.el('button', { class: 'mini danger', title: 'remove this action', onclick: () => commit(() => acts.splice(i, 1)) }, '×');
+      const up = U.el('button', { class: 'mini', title: 'earlier', disabled: i === 0, onclick: () => commit(() => acts.splice(i - 1, 0, acts.splice(i, 1)[0])) }, '↑');
+      const head = U.el('div', { class: 'row act-head' }, U.el('span', { class: 'act-no' }, String(i + 1)), sel, acts.length > 1 ? up : null, del);
+      const fields = (SCHEMA.actions[a.action] || []).map(f =>
+        U.el('div', { class: 'row sub' }, U.el('label', { title: f.k }, I18N.label(f.k)), this.editor(a, f.k, f, fk + '.' + i)));
+      return U.el('div', { class: 'act-card' }, head, ...fields);
+    });
+    const add = U.el('button', { class: 'mini', dataset: { fk: fk + '.add' }, onclick: () => { commit(() => acts.push(M.firstSetAction())); if (afterAdd) afterAdd(); } }, '+ action');
+    return [...cards, U.el('div', { class: 'row' }, add)];
+  },
+
   eventSection(w, fk) {
     const blocks = [];
     const evName = ev => { const t = I18N.value(ev); return t === ev ? ev : t; };
     for (const ev of SCHEMA.events) {
       if (w[ev] === undefined) continue;
-      const acts = Array.isArray(w[ev]) ? w[ev] : [w[ev]];
-      // (the change is made inside the step: made before it, the undo step held it already)
-      const commit = change => M.mutate(() => { change(); w[ev] = acts; if (!acts.length) delete w[ev]; });
-      const cards = acts.map((a, i) => {
-        const sel = U.el('select', { title: 'what happens', onchange: e => { const kind = e.target.value; commit(() => { for (const k of Object.keys(a)) delete a[k]; a.action = kind; }); } });
-        for (const k of Object.keys(SCHEMA.actions)) sel.append(U.el('option', { value: k, selected: k === a.action }, I18N.action(k)));
-        const del = U.el('button', { class: 'mini danger', title: 'remove this action', onclick: () => commit(() => acts.splice(i, 1)) }, '×');
-        const up = U.el('button', { class: 'mini', title: 'earlier', disabled: i === 0, onclick: () => commit(() => acts.splice(i - 1, 0, acts.splice(i, 1)[0])) }, '↑');
-        const head = U.el('div', { class: 'row act-head' }, U.el('span', { class: 'act-no' }, String(i + 1)), sel, acts.length > 1 ? up : null, del);
-        const fields = (SCHEMA.actions[a.action] || []).map(f =>
-          U.el('div', { class: 'row sub' }, U.el('label', { title: f.k }, I18N.label(f.k)), this.editor(a, f.k, f, fk + '.' + ev + '.' + i)));
-        return U.el('div', { class: 'act-card' }, head, ...fields);
-      });
-      const add = U.el('button', { class: 'mini', onclick: () => { commit(() => acts.push({ action: 'set', tag: M.tagNames()[0] || '', value: true })); this.openActionList(ev); } }, '+ action');
       const delEv = U.el('button', { class: 'mini danger', title: 'remove event', onclick: () => M.mutate(() => delete w[ev]) }, '×');
       const name = evName(ev);
       blocks.push(U.el('div', { class: 'ev-block', dataset: { ev } },
         U.el('div', { class: 'row ev-head' }, U.el('b', null, name), name.includes(ev) ? null : U.el('span', { class: 'dim' }, ev), U.el('span', { class: 'grow' }), delEv),
-        ...cards, U.el('div', { class: 'row' }, add)));
+        ...this.actionCards(w, ev, fk + '.' + ev, () => this.openActionList(ev))));
     }
     // A new event starts with the action most often wanted for the widget, and the list of
     // what can happen opens at once: "what should it do?" is the next question anyway.
     const firstAction = () => (w.type === 'button' && M.screenNames().length > 1)
       ? { action: 'goto', screen: M.screenNames().find(n => n !== (M.screen() || {}).name) || '' }
-      : { action: 'set', tag: M.tagNames()[0] || '', value: true };
+      : M.firstSetAction();
     const addEv = U.el('select', { class: 'add-event', onchange: e => { const ev = e.target.value; if (!ev) return; M.mutate(() => { w[ev] = [firstAction()]; }); this.openActionList(ev); } },
       U.el('option', { value: '' }, I18N.t('+ add event…')));
     for (const ev of SCHEMA.events) if (w[ev] === undefined) { const n = evName(ev); addEv.append(U.el('option', { value: ev }, n.includes(ev) ? n : n + '  (' + ev + ')')); }

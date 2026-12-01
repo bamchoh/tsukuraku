@@ -42,6 +42,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer: what a schedule does ("do") was typed as JSON. It is edited like the actions of a button now, one card per action,
+  and Schedules and Transfers show each item as a small form (they were squeezed into one line of the narrow column). A new
+  schedule or action writes `true` only into a bool tag (it wrote `true` into a float tag). Uploads: a button adds a schedule that
+  sends them every night, in place of a hint with the JSON of the action. (quality review)
 - A log that could not be written (a full disk, an SD card gone read-only) said so once in the console and nowhere else. System >
   About shows which file and why, and the tag `sys.log.error` is 1 while it lasts. (quality review)
 - Designer in Japanese: the reasons of a failed deploy, open or save stayed English ("Deploy failed: nobody accepted this
