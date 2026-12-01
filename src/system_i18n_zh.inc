@@ -190,6 +190,8 @@
 { "DNS: IP addresses separated by commas (e.g. 192.168.0.1, 8.8.8.8)", "DNS：用逗号分隔的 IP 地址（例如 192.168.0.1, 8.8.8.8）" },
 { "Press Apply again to take the address from DHCP: the device may be reached at another address afterwards.", "再按一次“应用”以通过 DHCP 获取地址：之后设备可能使用另一个地址。" },
 { "Not applied: press Apply, or press Back again to leave without applying.", "尚未应用：请按“应用”，或再按一次“返回”以不应用而离开。" },
+{ "Saved. Remote display is not used by the project: it is switched on in the designer (Project > Remote display).", "已保存。项目未使用远程显示：请在设计器中开启（项目 > 远程显示）。" },
+{ "No password is set: only this device itself can connect.", "未设置密码：只有本设备自身可以连接。" },
 { "The project was not installed.", "未安装该项目。" },
 { "The project that waited for an answer was not installed (nobody answered in time).", "等待确认的项目未安装（无人及时回应）。" },
 { "The runtime was not installed.", "未安装该运行时。" },

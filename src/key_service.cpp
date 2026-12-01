@@ -1,4 +1,5 @@
 #include "key_service.hpp"
+#include "operation_log.hpp"
 #include "util.hpp"
 
 #include <algorithm>
@@ -367,6 +368,7 @@ bool KeyService::add(const PublicKey& key, std::string* error)
     if(!write_lines(path, lines, error)) return false;
     HML_INFO("keys: registered %s %s%s%s", checked.short_type().c_str(), checked.fingerprint.c_str(),
              checked.comment.empty() ? "" : " ", checked.comment.c_str());
+    operation_log().record("keys", "registered", "", checked.fingerprint + (checked.comment.empty() ? "" : " " + checked.comment));
     return true;
 }
 
@@ -385,6 +387,7 @@ bool KeyService::remove(const std::string& fingerprint, std::string* error)
     if(!found) return fail(error, "no such key");
     if(!write_lines(path, kept, error)) return false;
     HML_INFO("keys: removed %s", fingerprint.c_str());
+    operation_log().record("keys", "removed", fingerprint, "");
     return true;
 }
 

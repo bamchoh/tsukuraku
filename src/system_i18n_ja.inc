@@ -181,6 +181,8 @@
 { "DNS: IP addresses separated by commas (e.g. 192.168.0.1, 8.8.8.8)", "DNS: IP アドレスをカンマで区切って入れてください（例 192.168.0.1, 8.8.8.8）" },
 { "Press Apply again to take the address from DHCP: the device may be reached at another address afterwards.", "DHCP でアドレスを受け取るには、もう一度「適用」を押してください。その後は別のアドレスでつながることがあります。" },
 { "Not applied: press Apply, or press Back again to leave without applying.", "まだ適用していません。「適用」を押すか、適用せずに戻るならもう一度「戻る」を押してください。" },
+{ "Saved. Remote display is not used by the project: it is switched on in the designer (Project > Remote display).", "保存しました。プロジェクトが遠隔表示を使っていません。デザイナーで有効にしてください（プロジェクト > 遠隔表示）。" },
+{ "No password is set: only this device itself can connect.", "パスワードは設定されていません。この装置自身からしかつなげません。" },
 { "The project was not installed.", "プロジェクトは入れ替えませんでした。" },
 { "The project that waited for an answer was not installed (nobody answered in time).", "返事を待っていたプロジェクトは入れ替えませんでした（時間内に返事がありませんでした）。" },
 { "The runtime was not installed.", "ランタイムは入れ替えませんでした。" },

@@ -853,7 +853,9 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
     refused, the project is not sent either.
   - The runtime is not signed: the target cannot tell an official build from any other. That is planned for devices in the field.
 - A project of at most 512 MB. One designer at a time. Connections, accepted and removed designers and installed projects are
-  recorded in the log and the operation log (`deploy`).
+  recorded in the log and the operation log (`deploy`). These, and the changes of SSH keys, remote viewing and users, are also
+  kept by the device itself in `security.log` in its keys folder (tab separated; 1 MB, then `security.log.1`), whatever the
+  project says about an operation log.
 - From the command line: `hml_designer --deploy <project.json> --direct --host <target> [--direct-port 4856] [--data-dir <folder>]`.
   A target seen for the first time is only named; run again with `--trust <its fingerprint>` once it matches the target's screen.
   With `--check` nothing is sent: it prints the two fingerprints and whether the target is the one confirmed before.
