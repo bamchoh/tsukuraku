@@ -800,3 +800,33 @@ I18N.PATTERNS_JA.push(
   [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
 );
 Object.assign(I18N.TEXT_JA, { 'seconds between writes to the file, 1 to 60 (default 5): fewer writes to an SD card; a power cut loses what was not written yet': 'ファイルに書く間隔（秒、1〜60、既定 5）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます' });
+Object.assign(I18N.TEXT_JA, {
+  'the device closed the connection': '装置が接続を切りました',
+  'the device did not answer': '装置から応答がありません',
+  'nobody accepted this designer at the device in time': '時間内に装置でこのデザイナーが承認されませんでした。装置の画面で「デザイナーを追加」をオンにしてから、もう一度デプロイし、装置で「承認」を押してください',
+  'the device is not known yet: its fingerprint has to be confirmed first': 'まだ確認していない装置です。先に指紋を確かめてください（「確認」を押します）',
+  'nothing to send': '送るものがありません',
+  'the other end showed no certificate': '相手が証明書を示しませんでした',
+  'unknown error': '原因不明のエラー',
+  'stopped': '止めました',
+  'no answer (TLS)': '応答がありません（TLS）',
+  'the operator of the device refused this designer': '装置の操作者がこのデザイナーを拒否しました',
+  'the operator of the device did not allow the runtime': '装置の操作者がランタイムの入れ替えを許可しませんでした',
+  'the operator of the device did not allow this project (it can do other things than the one that runs there)': '装置の操作者がこのプロジェクトを許可しませんでした（今動いているものと違うことができるため）',
+  'the device did not install it in time': '装置が時間内に入れ替えませんでした（装置の画面で確認が出ていないか見てください）',
+});
+I18N.PATTERNS_JA.push(
+  [/^cannot connect to (.*) \(is \"Receive projects\" on at the device, System > Deploy\?\)$/, '$1 につながりません（装置のシステム設定「保守」>「デプロイ」で「プロジェクトを受け取る」がオンか確かめてください）'],
+  [/^the device refused: (.*)$/, '装置が断りました: $1'],
+  [/^the device: (.*)$/, '装置: $1'],
+  [/^unknown host '(.*)'$/, 'ホスト「$1」が見つかりません（アドレスを確かめてください）'],
+  [/^the device at (.*) is not the one that was confirmed before.*$/, '$1 の装置は、前に確認したものと違います（入れ直したか、別の装置です）。何も送っていません'],
+  [/^the runtime was not installed: (.*)$/, 'ランタイムは入れ替えませんでした: $1'],
+  [/^the project was not installed: (.*)$/, 'プロジェクトは入れ替えませんでした: $1'],
+  [/^the connection broke while sending (.*)$/, '送っている途中で接続が切れました（$1）'],
+  [/^cannot read (.*)$/, '$1 を読めません'],
+  [/^open failed: (.*)$/, '開けませんでした: $1'],
+  [/^save failed: (.*)$/, '保存できませんでした: $1'],
+  [/^this designer is not accepted at the device yet\. Switch on \"Add a designer\" there \(System > Deploy\) and deploy again$/, 'このデザイナーはまだ装置で承認されていません。装置で「デザイナーを追加」をオンにして（システム設定「保守」>「デプロイ」）、もう一度デプロイしてください'],
+);
+I18N.PATTERNS_JA.push([/^failed: (.*)$/s, '失敗しました: $1']);

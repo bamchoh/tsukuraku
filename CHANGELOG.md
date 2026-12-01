@@ -42,6 +42,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer in Japanese: the reasons of a failed deploy, open or save stayed English ("Deploy failed: nobody accepted this
+  designer at the device in time"). They are translated now, with what to do at the device. (quality review)
 - Deploy without SSH: a designer and a device of different versions did not know it (a newer project ran on an older runtime with
   parts left out). The device says its version now and the designer shows it, and says to send the runtime along when they
   differ or the device is older than 0.4.1 (devices of 0.4.0 are still reached). The designer said "0.1" as its own version:
