@@ -182,6 +182,7 @@
 { "First tap a designer in the list below.", "请先在下方列表中点按一个设计器。" },
 { "First tap a key in the list below.", "请先在下方列表中点按一个密钥。" },
 { "First tap a user in the list.", "请先在列表中点按一个用户。" },
+{ "Not applied: press Apply, or press Back again to leave without applying.", "尚未应用：请按“应用”，或再按一次“返回”以不应用而离开。" },
 { "The project was not installed.", "未安装该项目。" },
 { "The project that waited for an answer was not installed (nobody answered in time).", "等待确认的项目未安装（无人及时回应）。" },
 { "The runtime was not installed.", "未安装该运行时。" },

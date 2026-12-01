@@ -33,6 +33,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System settings: Back on a page with Apply threw away what was typed and not applied, without a word. With changes not applied
+  it says so once and stays; pressed again, it leaves. (quality review)
 - Login at 480x320: the PIN keys, the users and Back / Logout were 30 to 34 px high (about 5 mm on a 3.5 inch screen). The user
   and the PIN share a line there now, and the keys are about 42 px, the users 42 px, the buttons 40 px. (quality review)
 - System settings: Runtime and Remove (Deploy), Delete (Keys, Users) and Save (Schedule) were grey until a row of the list was

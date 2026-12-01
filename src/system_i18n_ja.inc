@@ -173,6 +173,7 @@
 { "First tap a designer in the list below.", "先に、下の一覧でデザイナーの行を押して選んでください。" },
 { "First tap a key in the list below.", "先に、下の一覧で鍵の行を押して選んでください。" },
 { "First tap a user in the list.", "先に、一覧でユーザーの行を押して選んでください。" },
+{ "Not applied: press Apply, or press Back again to leave without applying.", "まだ適用していません。「適用」を押すか、適用せずに戻るならもう一度「戻る」を押してください。" },
 { "The project was not installed.", "プロジェクトは入れ替えませんでした。" },
 { "The project that waited for an answer was not installed (nobody answered in time).", "返事を待っていたプロジェクトは入れ替えませんでした（時間内に返事がありませんでした）。" },
 { "The runtime was not installed.", "ランタイムは入れ替えませんでした。" },
