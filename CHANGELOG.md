@@ -22,6 +22,11 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer, Uploads: "Send every night" added a schedule again on every press, and one that named each upload - renamed, it
+  silently sent nothing. It adds one `upload.run` for all uploads (with `catch_up`), once, and says so. A schedule naming an
+  upload that does not exist is a problem. "Add tag" in the list of problems picks the type from all uses of the tag (text for
+  a text field, bool for a switch), once per tag. English left in Japanese: the font hint of a new project, the actions reload,
+  exit and language; the weekday field says "empty = every day". (quality review, round 2)
 - Designer: the alarm table struck out `clear_delay_ms` and `deadband` as ignored where they work; a line under it explains the
   three. The list of problems finds what `--check` finds in alarms (a delay or deadband below 0) and schedules (set / toggle /
   inc / dec without a tag, goto without a screen - it said "undefined"). In Japanese, names in messages (a screen "Alarm list")

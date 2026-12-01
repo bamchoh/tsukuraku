@@ -252,7 +252,8 @@ Object.assign(I18N.VALUES_JA, {
   left: '左', right: '右', hor: '横', ver: '縦',
 });
 I18N.ACTIONS_JA = { set: '値を書き込む', toggle: '反転する', inc: '増やす', dec: '減らす', goto: '画面を切り替える', back: '前の画面に戻る', script: 'スクリプトを実行',
-  call: '機能を呼び出す', restart: 'ランタイムを再起動', system: 'システム設定を開く', login: 'ログイン', logout: 'ログアウト', lua: 'Lua コードを実行' };
+  call: '機能を呼び出す', restart: 'ランタイムを再起動', popup: 'ポップアップを開く', close: 'ポップアップを閉じる', language: '言語を切り替える',
+  reload: '画面を読み込み直す', exit: 'ランタイムを終了', system: 'システム設定を開く', login: 'ログイン', logout: 'ログアウト', lua: 'Lua コードを実行' };
 I18N.action = function (k) { return this.lang === 'ja' && this.ACTIONS_JA[k] ? this.ACTIONS_JA[k] + '  (' + k + ')' : k; };
 Object.assign(I18N.TEXT_JA, {
   'Click to add to the selected panel (or the screen), or drag onto the canvas.': 'クリックすると選択中のパネル（または画面）に追加します。キャンバスへドラッグして置くこともできます。',
@@ -495,8 +496,8 @@ Object.assign(I18N.TEXT_JA, { 'Uploads': 'ログの送信', 'the logs as CSV fil
   'what is sent: data:<group>, alarms, operation, system': '送るもの: data:<グループ名>、alarms、operation、system',
   'the user name for the server (empty: no login). The password is set on the device: System > Upload': 'サーバーのユーザー名（空ならログインしない）。パスワードは装置の System > Upload で設定します',
   'off: kept, not sent': 'オフ: 残すが送らない',
-  'Nothing is sent by itself: a schedule (every night) or a button sends it - the button below adds the schedule. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.':
-    'アップロードは自動では送られません。スケジュール（毎晩など）かボタンで送ります。下のボタンでスケジュールを足せます。ログはそれぞれ CSV ファイルにして送ります。送れなかったファイルは残しておき、再起動のあとも含めて送り直します。パスワードはプロジェクトのファイルではなく、装置（システム設定「アップロード」）で設定します。', mail_host: 'メールサーバー', mail_from: '差出人', mail_to: '宛先', security: '暗号化', ca_file: 'CA 証明書のファイル' });
+  'Nothing is sent by itself: a schedule (every night) or a button sends it - the button above adds the schedule. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.':
+    'アップロードは自動では送られません。スケジュール（毎晩など）かボタンで送ります。上のボタンでスケジュールを足せます。ログはそれぞれ CSV ファイルにして送ります。送れなかったファイルは残しておき、再起動のあとも含めて送り直します。パスワードはプロジェクトのファイルではなく、装置（システム設定「アップロード」）で設定します。', mail_host: 'メールサーバー', mail_from: '差出人', mail_to: '宛先', security: '暗号化', ca_file: 'CA 証明書のファイル' });
 Object.assign(I18N.TEXT_JA, { 'Mail': 'メール', 'alarms are sent by e-mail': 'アラームをメールで知らせる', 'the mail server (SMTP)': 'メールサーバー（SMTP）',
   'starttls: secured before anything is sent (port 587). tls: TLS from the first byte (port 465). none: nothing is secured - a relay of your own only': 'starttls: 何かを送る前に暗号化する（ポート 587）。tls: 最初から TLS（ポート 465）。none: 暗号化しない（自社内の中継サーバーだけ）',
   'empty: 587 (starttls), 465 (tls), 25 (none)': '空なら 587（starttls）、465（tls）、25（none）', 'the address of the sender': '差出人のアドレス',
@@ -847,6 +848,17 @@ Object.assign(I18N.TEXT_JA, {
 Object.assign(I18N.TEXT_JA, {
   'No scripts. Add one on the left; it can run at startup, periodically, when a tag changes, when a screen is shown / hidden, or from a widget event (action "script").':
     'スクリプトはまだありません。左で追加します。起動時、一定の間隔、タグが変わったとき、画面を出したとき・閉じたとき、または部品のイベント（動作「script」）で動かせます。',
+});
+Object.assign(I18N.TEXT_JA, {
+  'a schedule sends the uploads already (Schedules)': 'スケジュールがすでにアップロードを送ります（「スケジュール」）',
+  'Sent by a schedule (see Schedules)': 'スケジュールで送っています（「スケジュール」を参照）',
+  'The schedule "upload_nightly" was added (02:00 every day): see Schedules': 'スケジュール「upload_nightly」を追加しました（毎日 2:00）。「スケジュール」で確かめてください',
+});
+I18N.PATTERNS_JA.push([/^schedule (.*): no upload "(.*)" \(upload\.run\)$/, 'スケジュール $1: アップロード「$2」がありません（upload.run）']);
+Object.assign(I18N.TEXT_JA, {
+  'Letters that the font of the project does not have are shown as empty boxes. "European languages": Latin with all accents (ä é ñ ł ő ş …), Greek, Cyrillic, the euro sign. It can be added later on the Project tab.':
+    'プロジェクトのフォントにない文字は、空の四角で表示されます。「ヨーロッパの言語」: すべてのアクセント付きのラテン文字（ä é ñ ł ő ş …）、ギリシャ文字、キリル文字、ユーロ記号。あとから「プロジェクト」タブで追加できます。',
+  'empty = every day': '空欄 = 毎日',
 });
 // the problems of schedules, uploads, alarms and the bar chart (they stayed English)
 I18N.PATTERNS_JA.push(

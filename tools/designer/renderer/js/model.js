@@ -1356,9 +1356,28 @@ const M = {
       seenTag.add(t.name);
     });
     // (addTag: the list of problems offers to make it; a tag that shows or hides is a bool, others an int)
+    // (addTag: the list of problems offers to make it, once per tag, of the type all its uses ask for: text for the value
+    // of a text field or a label shown with %s, bool for what shows / hides / switches, else int)
     const boolUse = ['visible', 'hidden', 'enabled', 'disabled', 'checked', 'on', 'toggle'];
-    this.eachTagRef((name, set, loc, what, soft) => { if (!soft && !okTag(name)) out.push(Object.assign({ text: 'unknown tag "' + name + '" (' + what + ')',
-      addTag: this.validTagName(name) ? { name, type: boolUse.includes(what) ? 'bool' : 'int' } : undefined }, loc)); });
+    const unknown = [], kinds = new Map();
+    const widgetAt = loc => { const sc = loc.screen !== undefined ? st.screens[loc.screen] : null; if (!sc) return null; let w = sc.data; for (const i of loc.path || []) w = w && (w.children || [])[i]; return w || null; };
+    this.eachTagRef((name, set, loc, what, soft) => {
+      if (soft || okTag(name)) return;
+      unknown.push({ name, loc, what });
+      const w = widgetAt(loc) || {}, t = w.type, k = kinds.get(name) || new Set();
+      const spec = w.bind && typeof w.bind === 'object' ? w.bind[what] : null;
+      if ((['textarea', 'text_display', 'password_display'].includes(t) && ['bind', 'text', 'value'].includes(what))
+          || (what === 'text' && spec && typeof spec === 'object' && /%s/.test(spec.format || ''))) k.add('string');
+      else if (boolUse.includes(what) || (['switch', 'checkbox', 'led'].includes(t) && what === 'bind')) k.add('bool');
+      kinds.set(name, k);
+    });
+    const offered = new Set();
+    for (const u of unknown) {
+      const k = kinds.get(u.name), type = k.has('string') ? 'string' : k.has('bool') ? 'bool' : 'int';
+      const add = this.validTagName(u.name) && !offered.has(u.name) ? { name: u.name, type } : undefined;
+      if (add) offered.add(u.name);
+      out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add }, u.loc));
+    }
     // alarms and data log groups without a name: the runtime skips them (an alarm that silently does not exist)
     (((p.alarms || {}).items) || []).forEach((a, i) => {
       if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' });
@@ -1482,6 +1501,8 @@ const M = {
         else if (a && (a.action === 'goto' || a.action === 'popup') && !screens.has(a.screen)) out.push(Object.assign({ text: 'schedule ' + n + ': unknown screen "' + a.screen + '"' }, loc));
         if (a && ['set', 'toggle', 'inc', 'dec'].includes(a.action) && !a.tag) out.push(Object.assign({ text: 'schedule ' + n + ': ' + a.action + ' without a tag' }, loc));
         if (a && a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'schedule ' + n + ': unknown script "' + a.name + '"' }, loc));
+        if (a && a.action === 'call' && a.fn === 'upload.run' && a.arg && !(p.uploads || []).some(u => u && u.name === a.arg))
+          out.push(Object.assign({ text: 'schedule ' + n + ': no upload "' + a.arg + '" (upload.run)' }, loc));
       }
     });
 
@@ -1866,7 +1887,7 @@ const M = {
   addNamedTag(name, type) {
     this.mutate(() => {
       const tags = this.st.project.tags = this.st.project.tags || [];
-      if (!tags.some(t => t.name === name)) tags.push(type === 'bool' ? { name, type } : { name, type, init: 0 });
+      if (!tags.some(t => t.name === name)) tags.push(type === 'int' ? { name, type, init: 0 } : { name, type });
     });
   },
   addDriver(type) {
