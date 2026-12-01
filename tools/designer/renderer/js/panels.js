@@ -555,7 +555,8 @@ const Panels = {
           // "true" / "false" compare with nothing; with a tag to compare with, the value is not read
           uses: it => ['true', 'false', undefined, ''].includes(it.condition) ? [] : (it.value_tag ? ['value_tag'] : ['value', 'value_tag']), columns: [{ k: 'name', t: 'text' }, { k: 'tag', t: 'tag' }, { k: 'condition', t: 'select', o: SCHEMA.alarmConditions },
           { k: 'value', t: 'text', opt: true }, { k: 'value_tag', t: 'tag', opt: true }, { k: 'severity', t: 'select', o: SCHEMA.alarmSeverities }, { k: 'message', t: 'text', opt: true },
-          { k: 'equipment', t: 'text', opt: true }, { k: 'ack', t: 'bool', opt: true }] }, fk),
+          { k: 'equipment', t: 'text', opt: true }, { k: 'ack', t: 'bool', opt: true },
+          { k: 'delay_ms', t: 'number', opt: true }, { k: 'clear_delay_ms', t: 'number', opt: true }, { k: 'deadband', t: 'number', opt: true }] }, fk),
         U.el('div', { class: 'hint' }, 'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".')]);
     section('operation_log', 'Operation log', 'What the operator did on the screens: values written from widgets and by set / toggle / inc / dec actions (old and new value), screen changes, scripts and calls started from widget events. Text typed into a password field is never stored. Export: hml_runtime --export-operation-log out.csv project.json, or call "operation_log.export".',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, Props.row('user_tag', Props.editor(o, 'user_tag', { t: 'tag' }, fk), 'string tag holding the current operator; its value is stored with every row'),

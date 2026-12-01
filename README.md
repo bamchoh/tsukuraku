@@ -2772,6 +2772,8 @@ and when the alarm is acknowledged (`acked`).
 | `equipment`           | The machine or place the alarm belongs to (`"@ID"` of `texts` works). Shown by the `equipment` column of `alarm_list` |
 | `message`             | The message to record (omitted: the name of the alarm)                                             |
 | `ack`                 | `true` (default): stays in the "active alarms" until it is acknowledged. `false`: disappears when it clears (no acknowledgment needed) |
+| `delay_ms`, `clear_delay_ms` | Raised only when the condition has held this long; cleared only when it has been gone this long (ms, default 0). Against a signal that wavers around the limit |
+| `deadband`            | Once raised, a comparison (`gt` `lt` `ge` `le`) clears only this far back over the limit: `gt` 80 with `deadband` 2 clears at 78 or below |
 | `ack_level` (for all) | The user level needed to acknowledge (default 0 = anybody. For use with "Users"). If it is not enough, the login screen appears |
 
 - The state (active or not, acknowledged or not) survives a restart (it is read back from the database). An alarm that
