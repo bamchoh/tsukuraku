@@ -94,6 +94,17 @@ build.cmd Debug
 `tests/` has unit tests written with [doctest](https://github.com/doctest/doctest). LVGL runs headless on an in-memory display
 (`tests/lvgl_fixture.hpp`) and the tick is advanced by hand, so timers and screen changes are tested deterministically too.
 
+The tests come in sizes (as Google sorts them), and each size has its time to run:
+
+| Size | What | Time | When |
+| --- | --- | --- | --- |
+| small | one process, no network, no waiting: widgets, screens, settings, scripts, logs, texts | about 10 s | after every build: `ctest --test-dir build -L small` |
+| medium | mock servers on localhost, connections dropped and timeouts waited for (drivers, deploy, VNC, mail, uploads) | about 3 min | CI: on Linux for a pull request, on Windows and Linux after the merge: `ctest --test-dir build -L medium` |
+| large | Karakuri (a PLC simulator), a real PLC, the Raspberry Pi | by hand | before a release (the sections below) |
+
+The medium ones are the files listed in `tests/CMakeLists.txt`; a new test file is small. A small test that takes more than
+2 s fails the small run, with its name: it belongs in a medium file.
+
 | Test | What it covers |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `test_util.cpp`, `test_jsonutil.cpp`, `test_tag.cpp` | Helpers, JSON accessors, the tag store (type conversion, limits, notification) |

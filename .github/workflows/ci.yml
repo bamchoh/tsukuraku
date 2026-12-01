@@ -118,8 +118,15 @@ jobs:
       - name: Build unit tests
         run: cmake --build build --target hml_tests
 
-      - name: Run unit tests
-        run: ctest --test-dir build --output-on-failure -R hml_tests
+      # Test sizes (tests/CMakeLists.txt): the small ones always; the medium ones - mock servers, timeouts waited for,
+      # about 3 minutes - on Linux for a pull request, and on both systems for main (a problem only Windows has is found
+      # there, after the merge).
+      - name: Run the small tests
+        run: ctest --test-dir build --output-on-failure -L small
+
+      - name: Run the medium tests
+        if: runner.os == 'Linux' || github.event_name != 'pull_request'
+        run: ctest --test-dir build --output-on-failure -L medium
 
       - name: Build everything (runtime, designer)
         run: cmake --build build

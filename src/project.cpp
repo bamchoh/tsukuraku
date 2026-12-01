@@ -529,6 +529,9 @@ void Project::unload()
     mail().clear();
     uploads().clear();
     transfers().clear();
+    // (load() asked to rebuild the screens on a switch of the language: a project unloaded kept being rebuilt - in the
+    // tests, a later one's screen was rebuilt under it)
+    texts().set_on_change(nullptr);
     root_ = nullptr;
 }
 
