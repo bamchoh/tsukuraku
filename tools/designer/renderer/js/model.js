@@ -1348,6 +1348,9 @@ const M = {
       seenTag.add(t.name);
     });
     this.eachTagRef((name, set, loc, what, soft) => { if (!soft && !okTag(name)) out.push(Object.assign({ text: 'unknown tag "' + name + '" (' + what + ')' }, loc)); });
+    // alarms and data log groups without a name: the runtime skips them (an alarm that silently does not exist)
+    (((p.alarms || {}).items) || []).forEach((a, i) => { if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' }); });
+    (((p.data_log || {}).groups) || []).forEach((g, i) => { if (g && typeof g === 'object' && !g.name) out.push({ text: 'data log group ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' }); });
     // mail: a server, addresses that are addresses; no password in the project file
     if (p.mail !== undefined) {
       const loc = { view: 'project' }, m = p.mail, say = text => out.push(Object.assign({ text: 'mail: ' + text }, loc));
@@ -1495,6 +1498,13 @@ const M = {
       visit(s.data, []);
     });
     (p.drivers || []).forEach((d, i) => {
+      // rows of a map the runtime skips (it said so only in its log: the designer showed "no problems")
+      if (Array.isArray(d.map)) d.map.forEach((r, ri) => {
+        if (!r || typeof r !== 'object') return;
+        const at = { view: 'drivers', index: i }, n = (d.name || d.type) + ': map row ' + (ri + 1);
+        if (!r.tag) out.push(Object.assign({ text: n + ': no tag (the row is skipped)' }, at));
+        if (/^(modbus|slmp|fins)/.test(d.type) && r.addr === undefined && r.address === undefined && r.device === undefined) out.push(Object.assign({ text: n + ': no address (the row is skipped)' }, at));
+      });
       if ((d.type === 'modbus_rtu' || d.type === 'modbus_ascii') && !d.device && !d.host) out.push({ text: (d.name || d.type) + ': no serial port (device) is set', view: 'drivers', index: i });
       if (d.type === 'opcua_server' || d.type === 'opcua') {
         const n = d.name || d.type, at = { view: 'drivers', index: i };

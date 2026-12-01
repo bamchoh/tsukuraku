@@ -758,6 +758,8 @@ const App = {
     host.setTitle('Tsukuraku Designer — ' + title);
     const noRt = !this.info.runtime;
     document.getElementById('b-preview').disabled = noRt; document.getElementById('b-run').disabled = noRt;
+    // (greyed with only a toast at the start: the reason, and what to do, stay on the buttons)
+    if (noRt) for (const id of ['b-preview', 'b-run']) document.getElementById(id).title = I18N.t('Not available: hml_runtime is not next to hml_designer. Keep the designer and the runtime together, as in the release package.');
   },
   status(msg) {
     const el = document.getElementById('status-text');

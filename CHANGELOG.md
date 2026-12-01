@@ -33,6 +33,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer: Preview and Run were grey with no lasting reason when `hml_runtime` is not next to the designer (their tooltips say it
+  now); the status tag of a driver and the Modbus address had no explanation; map rows without a tag or address, and alarms or
+  data log groups without a name, showed "no problems" while the runtime skipped them. (quality review)
 - The system screens in Japanese, German and Chinese still showed English where a text has names or numbers in it: the questions
   of Deploy (a runtime or project that arrived, a new designer, Remove, allowing the runtime), Keys and Storage, and messages
   such as "mail is switched off", "Delete the user ...?", "The password needs at least 6 characters.", "0 to 86400 seconds",
