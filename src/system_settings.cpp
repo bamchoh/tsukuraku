@@ -296,14 +296,20 @@ std::string SystemSettings::apply(const std::string& page_id)
 
 void SystemSettings::register_actions()
 {
-    // The pages that decide who may change this device (designers, runtime, SSH keys, remote viewing, users) act only on
-    // a touch on their own screen: a project's button, script or schedule could otherwise accept a designer, install a
-    // runtime or set a PIN by itself, without anybody at the device.
+    // The pages that decide who may change this device (designers, runtime, SSH keys, remote viewing, users) and what it
+    // runs (Storage: a project from a USB memory, a backup with the device's passwords) act only on a touch on their own
+    // screen: a project's button, script or schedule could otherwise accept a designer, install a runtime or a project,
+    // or set a PIN by itself, without anybody at the device.
+    // The other pages change the device's settings (network, mail, uploads, drivers ...) only for a person's touch -
+    // on a project's screen too (README: a button that applies the network) - never for a script on a timer, a schedule
+    // or the start of the project. Tags are the project's anyway: the tag pages (monitor, device) stay open to it.
     auto person_only = [](const std::string& page_id, const char* what) {
-        static const char* kPages[] = { "deploy", "keys", "remote", "users" };
-        bool guarded = false;
+        static const char* kPages[] = { "deploy", "keys", "remote", "users", "storage" };
+        static const char* kOpen[] = { "monitor", "device" };
+        bool guarded = false, open = false;
         for(const char* p : kPages) guarded = guarded || page_id == p;
-        if(!guarded || ui().touched_on_system_screen()) return false;
+        for(const char* p : kOpen) open = open || page_id == p;
+        if(guarded ? ui().touched_on_system_screen() : (open || ui().touched_by_person())) return false;
         static std::set<std::string> said;                       // (a script may try every few ms: said once per page)
         if(!said.insert(page_id).second) return true;
         HML_WARN("system: %s for '%s' refused: only a person on the system settings screen can do this (not a project's button, script or schedule)", what, page_id.c_str());
