@@ -21,10 +21,64 @@ static const sock_t kInvalidSock = -1;
 static void sock_close(sock_t s) { close(s); }
 #endif
 
+// connect() that gives up after ms. A blocking connect to an address where nothing answers waited ~21 s on Windows (and
+// minutes on Linux): the driver could not be stopped meanwhile - stopping the runtime took 17 s. why: the error.
+static bool connect_within(sock_t s, const sockaddr* addr, int len, unsigned ms, int* why)
+{
+#ifdef _WIN32
+    u_long nb = 1;
+    ioctlsocket(s, FIONBIO, &nb);
+    int rc = ::connect(s, addr, len);
+    int err = rc == 0 ? 0 : WSAGetLastError();
+    const bool waiting = rc != 0 && (err == WSAEWOULDBLOCK || err == WSAEINPROGRESS);
+#else
+    const int fl = fcntl(s, F_GETFL, 0);
+    fcntl(s, F_SETFL, fl | O_NONBLOCK);
+    int rc = ::connect(s, addr, static_cast<socklen_t>(len));
+    int err = rc == 0 ? 0 : errno;
+    const bool waiting = rc != 0 && err == EINPROGRESS;
+#endif
+    if(waiting) {
+        fd_set wr, ex;
+        FD_ZERO(&wr); FD_ZERO(&ex);
+        FD_SET(s, &wr); FD_SET(s, &ex);
+        timeval tv;
+        tv.tv_sec = static_cast<long>(ms / 1000);
+        tv.tv_usec = static_cast<long>((ms % 1000) * 1000);
+        const int n = select(static_cast<int>(s) + 1, nullptr, &wr, &ex, &tv);
+        if(n <= 0) {
+#ifdef _WIN32
+            err = WSAETIMEDOUT;
+#else
+            err = ETIMEDOUT;
+#endif
+        } else {
+            int so = 0;
+#ifdef _WIN32
+            int sl = sizeof so;
+            getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&so), &sl);
+#else
+            socklen_t sl = sizeof so;
+            getsockopt(s, SOL_SOCKET, SO_ERROR, &so, &sl);
+#endif
+            err = so;
+        }
+    }
+#ifdef _WIN32
+    nb = 0;
+    ioctlsocket(s, FIONBIO, &nb);
+#else
+    fcntl(s, F_SETFL, fl);
+#endif
+    if(why) *why = err;
+    return err == 0;
+}
+
 #include "modbus_link.hpp"
 #include "serial_ports.hpp"
 #include "util.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 
@@ -161,12 +215,8 @@ public:
             s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
             if(s == kInvalidSock) continue;
             set_timeouts(s);
-            if(::connect(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen)) == 0) break;
-#ifdef _WIN32
-            why = WSAGetLastError();
-#else
-            why = errno;
-#endif
+            // (at least 1 s: a timeout_ms for the answers of a fast PLC is too short to connect over a slow network)
+            if(connect_within(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen), std::max<uint32_t>(timeout_ms_, 1000), &why)) break;
             sock_close(s);
             s = kInvalidSock;
         }
