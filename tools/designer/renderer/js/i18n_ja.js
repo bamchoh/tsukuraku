@@ -153,7 +153,7 @@ Object.assign(I18N.TEXT_JA, {
     'プロジェクトを、暗号化した通信でランタイムへ直接送ります。ターゲットに SSH サーバーは要りません。ターゲットの logs/ と、ターゲットで変更した設定は残ります。ランタイムは再起動します。',
   'This designer': 'このデザイナー', 'The target': 'ターゲット',
   'A target that sees this designer for the first time asks its operator: on its screen switch on System > Deploy > Add a designer, deploy, and accept it there if it shows this fingerprint.':
-    'このデザイナーを初めて見るターゲットは、操作者に確認を求めます。ターゲットの画面で System > Deploy > Add a designer をオンにしてからデプロイし、同じ指紋が表示されていたら Accept を押してください。',
+    'このデザイナーを初めて見るターゲットは、操作者に確認を求めます。ターゲットの画面でシステム設定の「保守」>「デプロイ」>「デザイナーを追加」をオンにしてからデプロイし、同じ指紋が表示されていたら「承認」を押してください。',
   'This is the target that was confirmed before.': '前に確認したターゲットです。',
   'This is NOT the target that was confirmed before at this address (reinstalled, or another device). Deploy only if its screen (System > Deploy) shows this fingerprint.':
     'このアドレスで前に確認したターゲットとは違います（入れ直したか、別の装置です）。ターゲットの画面（System > Deploy）に同じ指紋が出ているときだけデプロイしてください。',
@@ -850,6 +850,9 @@ Object.assign(I18N.TEXT_JA, {
     'スクリプトはまだありません。左で追加します。起動時、一定の間隔、タグが変わったとき、画面を出したとき・閉じたとき、または部品のイベント（動作「script」）で動かせます。',
 });
 Object.assign(I18N.TEXT_JA, {
+  'only for a widget whose height is "content": it grows with what is in it up to this height, and scrolls beyond it': '高さが「content」の部品だけに効きます。中身に合わせてこの高さまで伸び、それを超えるとスクロールします',
+});
+Object.assign(I18N.TEXT_JA, {
   'a schedule sends the uploads already (Schedules)': 'スケジュールがすでにアップロードを送ります（「スケジュール」）',
   'Sent by a schedule (see Schedules)': 'スケジュールで送っています（「スケジュール」を参照）',
   'The schedule "upload_nightly" was added (02:00 every day): see Schedules': 'スケジュール「upload_nightly」を追加しました（毎日 2:00）。「スケジュール」で確かめてください',
@@ -900,3 +903,29 @@ Object.assign(I18N.TEXT_JA, {
   'Against a value that wavers around its limit: delay_ms - raised only when the condition has held this long (ms); clear_delay_ms - cleared only when it has been gone this long; deadband - once raised, a comparison (gt lt ge le) clears only this far back over the value (gt 80 with 2: cleared at 78).':
     'しきい値の前後でばたつく値には: 発生の遅延 - 条件がこの時間（ms）続いてから発生。復帰の遅延 - 条件が外れてこの時間たってから復帰。不感帯 - 発生したあと、比較（gt lt ge le）は値からこの幅だけ戻るまで復帰しない（gt 80 で 2 なら 78 で復帰）。',
 });
+// Deploy: what the device answers, and the notes that need a look (they stayed English inside the Japanese lines)
+Object.assign(I18N.TEXT_JA, {
+  'Project → {0} (TLS) → replaces the project the target runs': 'プロジェクト → {0}（TLS）→ ターゲットで動いているプロジェクトと入れ替え',
+  'runtime → replaces the runtime of the target': 'ランタイム → ターゲットのランタイムと入れ替え',
+  'the file arrived damaged': 'ファイルが壊れて届きました。もう一度送ってください',
+  'this device cannot replace its runtime': 'この装置はランタイムを入れ替えられません',
+  'the device is busy installing': '装置は入れ替えの最中です。少し待ってから送ってください',
+  'the device cannot store the file': '装置がファイルを保存できません（空き容量を確かめてください）',
+  'the project arrived, but the device did not say whether it was installed': 'プロジェクトは届きましたが、入れ替えたかどうかの返事がありません。装置の画面を確かめてください',
+  'the runtime arrived, but the device did not say whether it was installed': 'ランタイムは届きましたが、入れ替えたかどうかの返事がありません。装置の画面を確かめてください',
+  'the device did not confirm the project': '装置がプロジェクトを受け取ったと返しませんでした',
+  'the device did not confirm the runtime': '装置がランタイムを受け取ったと返しませんでした',
+  'unexpected answer from the device': '装置から思わぬ返事がありました（版の違う装置かもしれません）',
+  'the project': 'プロジェクト',
+  'the runtime': 'ランタイム',
+  "the device's runtime is older: it kept its own settings (project.local.json). Send the runtime too, or use SSH": '装置のランタイムが古いため、装置の設定（project.local.json）は残しました。ランタイムも送るか、SSH を使ってください',
+});
+I18N.PATTERNS_JA.push(
+  [/^the device runs 0\.4\.0 or older \(it does not say its version\): send the runtime along \(Options > send runtime\)$/, '装置のランタイムは 0.4.0 以前です（版を答えません）。ランタイムも送ってください（オプション > ランタイムを送る）'],
+  [/^the versions differ: the device runs (.*), this designer is (.*) - send the runtime along \(Options > send runtime\)$/, '版が違います。装置は $1、このデザイナーは $2 です。ランタイムも送ってください（オプション > ランタイムを送る）'],
+  [/^runtime file not found: (.*)$/, 'ランタイムのファイルが見つかりません: $1'],
+  [/^project name: (.*)$/, 'プロジェクト名: $1'],
+);
+// (several notes after "Deployed, but: ", one per line; the connection broke while sending "the project" / "the runtime")
+for (const e of I18N.PATTERNS_JA) if (e[0].source === '^the connection broke while sending (.*)$') e[1] = e[1].replace('$1', '$t1');
+I18N.PATTERNS_JA.unshift([/^Deployed, but: ([^\n]*)\n([\s\S]*)$/, 'デプロイしましたが、注意があります: $t1\n$t2']);

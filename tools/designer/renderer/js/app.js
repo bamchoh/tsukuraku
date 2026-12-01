@@ -1216,8 +1216,8 @@ const App = {
     const text = (v, ph, cls) => U.el('input', { type: 'text', value: v || '', placeholder: ph || '', class: cls || '', spellcheck: false });
     const check = v => U.el('input', { type: 'checkbox', checked: !!v });
     const f = {
-      method: U.el('select', null, U.el('option', { value: 'direct', selected: d.method !== 'ssh' }, 'Direct (to the runtime, no SSH)'),
-        U.el('option', { value: 'ssh', selected: d.method === 'ssh' }, 'SSH (ssh / scp)')),
+      method: U.el('select', null, U.el('option', { value: 'direct', selected: d.method !== 'ssh' }, I18N.t('Direct (to the runtime, no SSH)')),
+        U.el('option', { value: 'ssh', selected: d.method === 'ssh' }, I18N.t('SSH (ssh / scp)'))),
       directPort: U.el('input', { type: 'number', value: d.directPort || 4856, min: 1, max: 65535, class: 'short' }),
       host: text(d.host, '192.168.0.10 or raspberrypi.local'), user: text(d.user, 'pi'),
       port: U.el('input', { type: 'number', value: d.port || 22, min: 1, max: 65535, class: 'short' }),
@@ -1322,7 +1322,7 @@ const App = {
       const r = await host.directDeploy(Object.assign({}, v, { project: M.runPath(), name: st.name, trust, runtime: v.sendRuntime ? v.runtime : '', clearLocal: f.clearLocal.checked }));
       if (r && r.ok) f.clearLocal.checked = false;
       out.innerHTML = '';
-      if (r && r.ok) out.append(U.el('div', { class: 'ok' }, 'Deployed.'));
+      if (r && r.ok) out.append(U.el('div', { class: r.warning ? 'warn' : 'ok' }, r.warning ? 'Deployed, but: ' + r.warning : 'Deployed.'));
       else out.append(U.el('div', { class: 'warn' }, 'Deploy failed: ' + ((r && r.error) || 'unknown error')));
       if (r && r.log) out.append(U.el('pre', null, r.log));
     };
@@ -1342,7 +1342,7 @@ const App = {
       rtHelp.style.display = f.sendRuntime.checked ? '' : 'none';
       // (a build of the source tree - <root>/build-*/bin/ - is what the designer finds by itself: it says "dev")
       rtHelp.querySelector('[data-rt="dev"]').style.display = /[\\/]build[^\\/]*[\\/]bin[\\/]/i.test(f.runtime.value) ? '' : 'none';
-      if (direct()) { dest.textContent = 'Project → ' + (f.host.value.trim() || 'host') + ':' + (Number(f.directPort.value) || 4856) + ' (TLS) → replaces the project the target runs' + (f.sendRuntime.checked ? ',  runtime → replaces the runtime of the target' : ''); return; }
+      if (direct()) { dest.textContent = I18N.f('Project → {0} (TLS) → replaces the project the target runs', (f.host.value.trim() || 'host') + ':' + (Number(f.directPort.value) || 4856)) + (f.sendRuntime.checked ? ',  ' + I18N.t('runtime → replaces the runtime of the target') : ''); return; }
       const dir = (f.remoteDir.value.trim() || 'hml').replace(/\/+$/, '');
       dest.textContent = 'Project → ' + (f.user.value.trim() || 'user') + '@' + (f.host.value.trim() || 'host') + ':' + dir + '/projects/' + name() + '/'
         + (f.sendRuntime.checked ? ',  runtime → ' + dir + '/hml_runtime' : '');

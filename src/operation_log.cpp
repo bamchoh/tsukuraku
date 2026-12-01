@@ -1,5 +1,6 @@
 #include "operation_log.hpp"
 #include "deploy_service.hpp"
+#include <mutex>
 #include <filesystem>
 #include <fstream>
 #include "lvgl.h"
@@ -49,6 +50,8 @@ bool OperationLog::load(const json* section, const std::string& base_dir, bool r
     Impl& m = *impl_;
     clear();
     LogDbConfig cfg = parse_log_config(section, base_dir, "logs/operation.db", 100000);
+    // (events, not samples: written every second unless commit_s says otherwise - a kill lost 5 s of alarms and acks)
+    if(!section || !section->is_object() || !jget(*section, "commit_s")) cfg.commit_s = 1;
     if(!section || !section->is_object()) return false;
     if(!m.db.open(cfg, read_only)) return false;
     if(read_only) return true;
@@ -74,10 +77,20 @@ LogDb& OperationLog::db() { return impl_->db; }
 // Deploy (designers, runtimes, projects, local settings), SSH keys, remote viewing, users and PINs, refusals of the
 // project: also into <the device's data folder>/security.log - a project without an "operation_log" (or one that took
 // it out, which changes nothing a device asks about) left these with no trace but the console.
+// (also what replaces the project from a USB memory or goes back to the one before, and a backup that holds the device's
+// passwords - they were in the project's own log only)
 static void security_record(const std::string& kind, const std::string& target, const std::string& old_value, const std::string& new_value)
 {
     const bool user_change = kind == "user" && new_value != "login" && new_value.rfind("logout", 0) != 0 && new_value != "auto logout";
-    if(kind != "deploy" && kind != "keys" && kind != "remote" && !user_change && !(kind == "system" && target == "refused from the project")) return;
+    const bool system = kind == "system" && (target == "refused from the project" || target == "install project" || target == "previous project" || target == "backup");
+    if(kind != "deploy" && kind != "keys" && kind != "remote" && !user_change && !system) return;
+    security_note(kind, target, old_value, new_value);
+}
+
+void security_note(const std::string& kind, const std::string& target, const std::string& old_value, const std::string& new_value)
+{
+    static std::mutex mu;                       // (the deploy service writes from its own thread)
+    std::lock_guard<std::mutex> lock(mu);
     const std::string dir = deploy_service().data_dir();
     if(dir.empty()) return;
     namespace fs = std::filesystem;
