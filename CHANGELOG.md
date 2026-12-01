@@ -9,8 +9,19 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.6.0 - 2026-12-02
+
+A second quality review along ISO/IEC 25010 (issue #294), of 0.5.0 and what changed in it. Read "Changed" before you update
+a device.
+
 **Changed**
 
+- Raspberry Pi: run `sudo ./tools/rpi/install_service.sh` again after the update (without a project it keeps the one the
+  service runs). Only then does the service put the runtime before back when a new one does not start.
+- Alarms and the operation log are written to the file every second again (0.5.0: every 5 s); the data log keeps 5 s.
+- TCP drivers on Windows wait at least 2.5 s for a connection, so that a wrong port is told apart from no answer.
 - System settings from a project: the Storage page acts only on a touch on its own screen, like Deploy, Keys, Remote and Users.
   The other pages that change settings (network, mail, uploads, drivers ...) act for a person's touch - also a button of a project
   screen - but no longer for a script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open.
