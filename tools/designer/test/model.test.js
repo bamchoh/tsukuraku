@@ -2257,3 +2257,29 @@ test('bug hunt 2: duplicate offsets widgets without x / y; paste into a flex pan
   M.reparentWidget([0, 0], 'out', { x: 320, y: 230 });
   assert.deepEqual([M.screen().children[1].x, M.screen().children[1].y], [320, 230]);
 });
+
+test('I18N: a reason after "Deploy failed: " is translated too, names in a message are not', () => {
+  // (a screen "Alarm list" was shown as 「アラーム一覧」, a tag "running" as 「実行中」; the device's reason stayed English)
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  I18N.lang = 'ja';
+  assert.match(I18N.t('Deploy failed: nobody accepted this designer at the device in time'), /^デプロイに失敗しました: 時間内に/);
+  assert.equal(I18N.t('unknown screen "Alarm list" (goto)'), '存在しない画面「Alarm list」(goto)');
+  assert.equal(I18N.t('unknown tag "running" (visible)'), '未定義のタグ「running」(visible)');
+  assert.equal(I18N.t('schedule "night": set without a tag'), 'スケジュール "night": set にタグが選ばれていません');
+});
+
+test('problems: what --check finds in alarms and schedules, the designer finds too', () => {
+  const { M } = load();
+  M.st.project = { tags: [{ name: 'v', type: 'float' }], screens: [],
+    alarms: { items: [{ name: 'hi', tag: 'v', condition: 'gt', value: 1, delay_ms: -1, deadband: -2 }] },
+    schedules: [{ name: 's', at: '08:00', do: [{ action: 'set' }, { action: 'goto' }] }] };
+  const texts = M.problems().map(p => p.text);
+  assert.ok(texts.includes('alarm "hi": delay_ms is a number of 0 or more'));
+  assert.ok(texts.includes('alarm "hi": deadband is a number of 0 or more'));
+  assert.ok(texts.includes('schedule "s": set without a tag'));
+  assert.ok(texts.includes('schedule "s": goto without a screen'));
+  assert.ok(!texts.some(t => /undefined/.test(t)));
+});

@@ -22,6 +22,11 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer: the alarm table struck out `clear_delay_ms` and `deadband` as ignored where they work; a line under it explains the
+  three. The list of problems finds what `--check` finds in alarms (a delay or deadband below 0) and schedules (set / toggle /
+  inc / dec without a tag, goto without a screen - it said "undefined"). In Japanese, names in messages (a screen "Alarm list")
+  were translated; only the reasons after "Deploy failed:" and the like are now. The problems of schedules, uploads and the bar
+  chart are in Japanese. (quality review, round 2)
 - Raspberry Pi, `tools/rpi/install_service.sh`: run again without a project (as 0.5.0 asked after the update), it could switch the
   device to the lcd35 demo; it keeps the project of the installed service now. A folder with a space or a sign in its name made a
   unit that did not start, and the script said it worked; it refuses such a folder now. The start limit of `hml.service` was in a
