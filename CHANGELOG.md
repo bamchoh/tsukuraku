@@ -22,6 +22,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System > Schedule and Transfers on a 480x320 display: a long name wrapped and the row cut both lines in half ("..." was
+  asked for, but works only for a label of a fixed height). One line each now, the next time in full; a tap on a transfer shows
+  it whole above the list. (quality review, round 2)
 - Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
   one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
