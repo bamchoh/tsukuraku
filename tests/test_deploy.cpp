@@ -1374,3 +1374,19 @@ TEST_CASE("deploy: the device says its version to a designer that asks; the rele
     CHECK(deploy_minor("1.2.0-rc.1") == "1.2");
     CHECK(deploy_minor("dev") == "");
 }
+
+TEST_CASE("deploy: a runtime put in place is on trial until it has run; the one before is kept")
+{
+    Temp t;
+    const fs::path exe = t.dir / kExeName, staged = fs::u8path(deploy_staged_runtime(exe.u8string()));
+    write(exe, "OLD RUNTIME");
+    std::error_code ec;
+    fs::copy_file(self_exe(), staged, ec);                       // (a program that starts: --help)
+    REQUIRE(!ec);
+    CHECK(deploy_install_runtime(staged.u8string(), exe.u8string()) == "");
+    CHECK(read(fs::path(exe.u8string() + ".prev")) == "OLD RUNTIME");
+    CHECK(fs::file_size(exe) == fs::file_size(self_exe()));
+    CHECK(fs::exists(exe.u8string() + ".trial"));                // on trial ...
+    deploy_runtime_trial_passed(exe.u8string());
+    CHECK(!fs::exists(exe.u8string() + ".trial"));               // ... until it has run
+}

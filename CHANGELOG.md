@@ -42,6 +42,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- A runtime sent by a designer that did not start on the device stayed there, and the service restarted it until it gave up.
+  It is on trial now for its first minute: on a Raspberry Pi the service puts the runtime before back after 3 starts that did not
+  last (run `tools/rpi/install_service.sh` again to get it). On Linux the device no longer has a moment without a runtime while it
+  is replaced. (quality review)
 - A log that could not be written (a full disk, an SD card gone read-only) said so once in the console and nowhere else. System >
   About shows which file and why, and the tag `sys.log.error` is 1 while it lasts. (quality review)
 - Designer in Japanese: the reasons of a failed deploy, open or save stayed English ("Deploy failed: nobody accepted this

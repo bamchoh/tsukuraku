@@ -496,6 +496,9 @@ int main(int argc, char** argv)
 #endif
         const std::string dir = hml::install_dir();
         if(!dir.empty()) hml::deploy_service().set_runtime_path(dir + "/" + exe);
+        // (a runtime sent by a designer: it has started; after a minute of running it is not on trial any more)
+        lv_timer_t* trial = lv_timer_create([](lv_timer_t* t) { hml::deploy_runtime_trial_passed(hml::deploy_service().runtime_path()); lv_timer_delete(t); }, 60000, nullptr);
+        (void)trial;
     }
     hml::deploy_service().start();
     hml::system_access().start();                    // a finger held in the corner opens the system settings
