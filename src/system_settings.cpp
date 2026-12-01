@@ -848,8 +848,12 @@ std::vector<json> SystemSettings::screens(int width, int height) const
                                      { "style", { { "bg_color", d.warning ? "#4a3a10" : "#4a1c1c" }, { "radius", 10 }, { "border_width", 2 }, { "border_color", d.warning ? "#ffb300" : "#e53935" },
                                                   { "pad", compact ? 10 : 14 }, { "pad_row", compact ? 8 : 12 } } },
                                      { "children", json::array({
-                                         json{ { "type", "label" }, { "w", "100%" }, { "long_mode", "wrap" }, { "bind", { { "text", tag_name(id, d.text) } } },
-                                               { "style", { { "font", font }, { "text_color", "#ffffff" } } } },
+                                         // (the text scrolls when it does not fit: the buttons stay on the screen - 480x320)
+                                         json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "scrollable", true },
+                                               { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "radius", 0 },
+                                                            { "max_height", std::max(60, height - 2 * margin - touch_h - 2 * (compact ? 10 : 14) - (compact ? 8 : 12) - 8) } } },
+                                               { "children", json::array({ json{ { "type", "label" }, { "w", "100%" }, { "long_mode", "wrap" }, { "bind", { { "text", tag_name(id, d.text) } } },
+                                                   { "style", { { "font", font }, { "text_color", "#ffffff" } } } } }) } },
                                          json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "flex", "row" }, { "scrollable", false },
                                                { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", gap } } },
                                                // "no" at the left, "yes" at the far right: not next to each other

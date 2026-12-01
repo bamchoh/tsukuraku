@@ -11,6 +11,7 @@ Each release lists, where there is something to say:
 
 **Added**
 
+- Style `max_height`: a widget whose height is `"content"` grows up to it and scrolls beyond it. In the designer and in `--check`.
 - Alarms: `delay_ms` (raised only when the condition has held that long), `clear_delay_ms` and `deadband` (a comparison clears only
   that far back over the limit): a signal wavering around its limit raised 14 alarms to acknowledge in 30 s. `--check` names an
   alarm's unknown keys. In the designer's alarm table too. (quality review)
@@ -42,6 +43,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System settings: a long question (a project that arrived, on a 480x320 display) pushed its buttons off the screen; its text
+  scrolls now and the buttons stay. (quality review)
 - Designer: an unknown tag in the list of problems has a button that adds it (a bool when it shows or hides something). A trend or
   bar chart without a data log group says to choose one and where groups are made (it said `no data log group ""`). In Japanese,
   a tag named like a word of the designer (`running`) was translated in messages; names stay as they are now. The README calls

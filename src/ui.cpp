@@ -466,6 +466,7 @@ void apply_style(lv_obj_t* obj, const json& st, lv_style_selector_t s)
         else if(iequals(k, "image_recolor")) { lv_obj_set_style_image_recolor(obj, color(), s); lv_obj_set_style_image_recolor_opa(obj, LV_OPA_COVER, s); }
         else if(iequals(k, "width")) lv_obj_set_style_width(obj, parse_size(&p, 0), s);
         else if(iequals(k, "height")) lv_obj_set_style_height(obj, parse_size(&p, 0), s);
+        else if(iequals(k, "max_height")) lv_obj_set_style_max_height(obj, parse_size(&p, 0), s);
         else HML_WARN("unknown style property '%s'", k.c_str());
     }
 }
