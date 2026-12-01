@@ -2660,7 +2660,7 @@ Common setting keys:
 
 | Key              | Default                                  | Description                                  |
 | ---------------- | ---------------------------------------- | -------------------------------------------- |
-| `enabled`        | `true`                                   | `false` stops recording while keeping the settings |
+| `enabled`        | `true`                                   | `false` stops recording while keeping the settings (alarms are still watched and shown) |
 | `path`           | `logs/data.db` / `alarm.db` / `operation.db` | The database file (relative to project.json) |
 | `retention_days` | `30`                                     | Rows older than this are deleted (`0` = no limit) |
 | `max_rows`       | `1000000` for the data log, `100000` for the others | Above this, the oldest rows are deleted (`0` = unlimited) |

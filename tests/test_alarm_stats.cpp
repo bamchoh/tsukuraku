@@ -492,3 +492,20 @@ TEST_CASE("alarms: delay_ms, clear_delay_ms and deadband keep a wavering signal 
     CHECK(alarms().db().count("event = ?1", { std::string("raised") }) == 1);
     alarms().load(nullptr, "");
 }
+
+TEST_CASE("alarms: \"enabled\": false (record switched off) records nothing, but the alarms are still watched")
+{
+    // (it switched the alarms off altogether: no banner, no mail, and --check said nothing)
+    Runtime rt;
+    TempDir t;
+    rt.tag("v", TagType::Float, 0);
+    const json cfg = json::parse(R"~({ "enabled": false, "items": [ { "name": "hi", "tag": "v", "condition": "gt", "value": 50 } ] })~");
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 1);
+    tags().find("v")->set_number(60, nullptr);
+    tags().dispatch(false);
+    rt.advance(100);
+    CHECK(alarms().active_count() == 1);
+    CHECK(tags().find("sys.alarm.active")->get_number() == 1);
+    CHECK_FALSE(fs::exists(t.dir / "logs" / "alarm.db"));          // nothing recorded
+    alarms().load(nullptr, "");
+}
