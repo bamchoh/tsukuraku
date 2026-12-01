@@ -2,6 +2,7 @@
 #include "logdb.hpp"
 #include "sys_tags.hpp"
 #include "project.hpp"
+#include "project_archive.hpp"
 #include "schedule.hpp"
 #include "alarm.hpp"
 #include "clock_tags.hpp"
@@ -268,7 +269,13 @@ bool Project::load(const std::string& path)
     // system log ("system_log"): off unless the section exists
     if(const json* lg = jget(root_, "system_log"); lg && lg->is_object()) {
         info_.system_log.enabled = jbool(*lg, "enabled", true);
-        info_.system_log.path = resolve_path(jstr(*lg, "path", "logs/system.db"));
+        // (as the other logs - parse_log_config: a .db file inside the project only; it could be put anywhere)
+        std::string rel = jstr(*lg, "path", "logs/system.db");
+        if(rel.size() <= 3 || rel.compare(rel.size() - 3, 3, ".db") != 0 || !project_rel_path(rel)) {
+            HML_WARN("log path '%s': only a .db file inside the project folder - '%s' is used", rel.c_str(), "logs/system.db");
+            rel = "logs/system.db";
+        }
+        info_.system_log.path = resolve_path(rel);
         std::string level = jstr(*lg, "level", "info");
         info_.system_log.level = log_level_from_name(level, LogLevel::Info);
         if(!iequals(level, log_level_name(info_.system_log.level))) HML_WARN("system_log.level must be info, warn or error (got '%s'); using info", level.c_str());

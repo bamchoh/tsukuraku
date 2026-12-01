@@ -22,6 +22,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- A data log that could not be opened showed "Logs: recorded" on System > About: the problem was cleared as soon as it was noted.
+- `system_log.path` could point outside the project (an absolute path, `..`): like the other logs, only a `.db` file inside the
+  project is used now, else `logs/system.db`. The README said the system log is written every `commit_s` seconds: it is every
+  second. (quality review, round 2)
 - Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
   one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no

@@ -643,6 +643,19 @@ TEST_CASE("log database: a log that cannot be opened is said too (a read-only fo
     CHECK(LogDb::write_problem().empty());
 }
 
+TEST_CASE("data log: a data log that cannot be opened is said (it said \"recorded\": the problem was cleared at once)")
+{
+    Runtime rt;
+    TempDir t;
+    fs::create_directories(t.dir / "logs" / "blocked.db");        // (a folder where the file should be)
+    rt.tag("temp", TagType::Float, 1);
+    const json cfg = J(R"~({ "path": "logs/blocked.db", "groups": [ { "name": "g", "trigger": "manual", "tags": ["temp"] } ] })~");
+    CHECK(data_log().load(&cfg, t.base()) == 0);
+    CHECK(LogDb::write_problem().find("blocked.db") != std::string::npos);
+    data_log().load(nullptr, t.base());                            // (put away for good: nothing is said any more)
+    CHECK(LogDb::write_problem().empty());
+}
+
 TEST_CASE("logs: sys.log.error is 1 while a log of the project cannot be opened, 0 when the logs are stopped")
 {
     // (the tag never turned on in 0.5.0: its timer was made before LVGL ran)
