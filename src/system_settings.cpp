@@ -8,6 +8,7 @@
 #include "tag.hpp"
 #include "system_i18n.hpp"
 #include "texts.hpp"
+#include "logdb.hpp"
 #include "operation_log.hpp"
 #include "ui.hpp"
 #include "users.hpp"
@@ -895,6 +896,7 @@ public:
             f("file", "Project file", info.path),
             f("display", "Display", vformat("%s %dx%d", backend_name(), info.width, info.height)),
             f("version", "Runtime", vformat("Tsukuraku %s, built %s, LVGL %d.%d.%d", HML_VERSION, __DATE__, LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH)),
+            f("logs", "Logs", LogDb::write_problem().empty() ? "recorded" : "cannot be written: " + LogDb::write_problem()),
         };
     }
     std::string apply(const std::map<std::string, std::string>&) override { return ""; }

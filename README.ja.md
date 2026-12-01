@@ -1038,6 +1038,8 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
   `"enabled": false` で止まります。デザイナーでは Drivers タブの「Simulation」です。
 - タグ `sys.sim.active`: プロジェクトが値をシミュレーションしているとき（この設定か、有効な `sim` ドライバーがあるとき）1。本物の値と取り違えないよう、画面に出します:
   `{ "type": "label", "text": "SIMULATION", "bind": { "visible": "sys.sim.active" } }`。
+- タグ `sys.log.error`: ログ（データ・アラーム・操作・システム）が書き込めない間 1 になります（ディスクが一杯、SD カードが
+  読み取り専用になった、など）。どのファイルがなぜ書けないかは、システム設定の「情報」に出ます。画面に出したり、アラームにしたりできます。
 - PLC がつながっていない間だけ動かすなら、項目に `"when": { "tag": "plc_online", "eq": false }`（ドライバーの `status_tag`）を付けます。
 
 ### ドライバー: modbus_tcp

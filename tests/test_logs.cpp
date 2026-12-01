@@ -6,6 +6,7 @@
 #include "operation_log.hpp"
 #include "project.hpp"
 #include "script.hpp"
+#include <sqlite3.h>
 
 #include <atomic>
 #include <chrono>
@@ -603,4 +604,27 @@ TEST_CASE("log database: the size limit takes from each group, not the history o
     REQUIRE(db.open(cfg));                                         // (opening prunes: the size limit applies)
     CHECK(db.count("grp = ?1", { std::string("busy") }) < 4000);
     CHECK(db.count("grp = ?1", { std::string("quiet") }) >= 5);    // the quiet one gave up its oldest tenth at most per round
+}
+
+TEST_CASE("log database: a log that cannot be written is said (System > About, sys.log.error), and when it works again")
+{
+    // (a full disk or a read-only SD card: one ERROR in the console, and nothing on the screen)
+    TempDir t;
+    LogDb db("test log", "item", { { "name", "TEXT NOT NULL" } }, "");
+    LogDbConfig cfg;
+    cfg.enabled = true;
+    cfg.path = t.file("w.db");
+    REQUIRE(db.open(cfg));
+    CHECK(LogDb::write_problem().empty());
+    sqlite3* other = nullptr;
+    REQUIRE(sqlite3_open(cfg.path.c_str(), &other) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(other, "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) == SQLITE_OK);   // (someone else holds it)
+    db.add({ std::string("a") });
+    db.flush();                                                   // waits for the lock (3 s), fails, keeps the row
+    CHECK(LogDb::write_problem().find("w.db") != std::string::npos);
+    sqlite3_exec(other, "ROLLBACK", nullptr, nullptr, nullptr);
+    sqlite3_close(other);
+    db.flush();
+    CHECK(LogDb::write_problem().empty());
+    CHECK(db.count("", {}) == 1);                                 // the row was not lost
 }

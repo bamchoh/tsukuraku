@@ -26,6 +26,7 @@ const Language& japanese()
 #include "system_i18n_ja.inc"
         },
         {
+        { std::regex(R"(^cannot be written: (.*)$)"), "書き込めません: $1" },
         { std::regex(R"(^Press Apply again to change the address to (.*): the device is reached only there afterwards\.$)"), "アドレスを $1 に変えるには、もう一度「適用」を押してください。その後はそのアドレスでしかつながりません。" },
         { std::regex(R"(^the upload '(.*)' is switched off$)"), "ログの送信「$1」はオフになっています" },
         { std::regex(R"(^Delete the user '(.*)'\?$)"), "ユーザー「$1」を削除しますか？" },
@@ -81,6 +82,7 @@ const Language& german()
 #include "system_i18n_de.inc"
         },
         {
+        { std::regex(R"(^cannot be written: (.*)$)"), "nicht schreibbar: $1" },
         { std::regex(R"(^Press Apply again to change the address to (.*): the device is reached only there afterwards\.$)"), "Nochmals „Übernehmen“ drücken, um die Adresse auf $1 zu ändern: danach ist das Gerät nur dort erreichbar." },
         { std::regex(R"(^the upload '(.*)' is switched off$)"), "Das Hochladen „$1“ ist ausgeschaltet" },
         { std::regex(R"(^Delete the user '(.*)'\?$)"), "Den Benutzer „$1“ löschen?" },
@@ -136,6 +138,7 @@ const Language& chinese()
 #include "system_i18n_zh.inc"
         },
         {
+        { std::regex(R"(^cannot be written: (.*)$)"), "无法写入：$1" },
         { std::regex(R"(^Press Apply again to change the address to (.*): the device is reached only there afterwards\.$)"), "再按一次“应用”将地址改为 $1：之后只能通过该地址访问设备。" },
         { std::regex(R"(^the upload '(.*)' is switched off$)"), "上传“$1”已关闭" },
         { std::regex(R"(^Delete the user '(.*)'\?$)"), "删除用户“$1”？" },
