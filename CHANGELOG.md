@@ -22,6 +22,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer, Deploy without SSH: the note that the device runs another version (or kept its own settings) was a line in the log
+  under a green "Deployed."; it is the result now, in yellow. It said "older than 0.4.1", a version that was never released.
+  In Japanese, the device's answers (a damaged file, busy installing ...), the destination line, the methods and the steps at
+  the device ("System > Deploy > Add a designer") are translated. (quality review, round 2)
 - System settings: the rows and buttons of Tags, Schedule, Transfers and Storage, and the users of the login, were 30 to 44 px
   high, below the 48 px the README promises; they are 48 px now (the lists scroll). The PIN keys of the login at 480x320 stay at
   about 42 px, and the README says so. (quality review, round 2)
