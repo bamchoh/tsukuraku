@@ -37,6 +37,10 @@ Each release lists, where there is something to say:
   it says so once and stays; pressed again, it leaves. (quality review)
 - Login at 480x320: the PIN keys, the users and Back / Logout were 30 to 34 px high (about 5 mm on a 3.5 inch screen). The user
   and the PIN share a line there now, and the keys are about 42 px, the users 42 px, the buttons 40 px. (quality review)
+- Designer: with 2000 tags every edit froze the designer for about 2 s (the tag suggestions were built again each time): now about
+  0.3 s; they are built again only when the tags change. (quality review)
+- Recipes: a damaged recipe file on the device was silently replaced by the project's recipes on the screen, and the next save
+  wrote over it. It is kept as `<book>.json.damaged-<time>` and `sys.recipe.status` says so. (quality review)
 - System settings: Runtime and Remove (Deploy), Delete (Keys, Users) and Save (Schedule) were grey until a row of the list was
   tapped, with nothing saying so - at 480x320 the list is below the fold. They can be pressed now and say what to do first; the line
   over each list says it too. (quality review)

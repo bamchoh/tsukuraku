@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include "logdb.hpp"
 #include "operation_log.hpp"
@@ -166,7 +167,17 @@ int Recipes::load(const json* section, const std::string& base_dir)
         if(auto text = read_file(b.file, kMaxFileBytes, &err)) {
             json dev = json::parse(*text, nullptr, false);
             if(dev.is_object() && jhas(dev, "recipes")) rlist = dev["recipes"];
-            else HML_WARN("recipes: '%s' is not a recipe file; using the project's recipes", b.file.c_str());
+            else {
+                // (the recipes saved on this device: silently replaced by the project's, and the next save wrote over them)
+                std::time_t now = std::time(nullptr);
+                char stamp[32];
+                std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
+                const std::string keep = b.file + ".damaged-" + stamp;
+                std::error_code ec;
+                std::filesystem::copy_file(std::filesystem::u8path(b.file), std::filesystem::u8path(keep), std::filesystem::copy_options::skip_existing, ec);
+                HML_ERROR("recipes: '%s' cannot be read (damaged?): kept as %s; the project's recipes are shown", b.file.c_str(), keep.c_str());
+                damaged_ += (damaged_.empty() ? "" : ", ") + b.name;
+            }
         }
         else if(std::filesystem::exists(std::filesystem::u8path(b.file))) HML_WARN("recipes: %s", err.c_str());
         if(rlist.is_null()) if(const json* r = jget(bj, "recipes")) rlist = *r;
@@ -191,6 +202,9 @@ int Recipes::load(const json* section, const std::string& base_dir)
         update_tags(books_.back());
     }
     HML_INFO("recipes: %d book(s)", static_cast<int>(books_.size()));
+    // (said where an operator sees it: the table showed the factory recipes as if nothing had happened)
+    if(!damaged_.empty()) fail("the recipes saved on this device could not be read (" + damaged_ + "): the project's recipes are shown; the file was kept as .damaged");
+    damaged_.clear();
     return static_cast<int>(books_.size());
 }
 
