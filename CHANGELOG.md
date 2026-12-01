@@ -11,6 +11,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- The tag `sys.log.error` (0.5.0) stayed 0 on a normal start: the timer that sets it was made before LVGL ran. It is 1 now
+  while a log cannot be written or opened. (quality review, round 2)
 - Deploy without SSH with the runtime sent along: the designer said "send the runtime along" (the device is older, or its
   version differs) although it had just sent it - the version came from the runtime that ran before. It says which version the
   device ran before the new runtime now.
