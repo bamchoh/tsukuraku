@@ -189,6 +189,7 @@
 { "the gateway is the address of the device itself", "Das Gateway ist die Adresse des Geräts selbst" },
 { "DNS: IP addresses separated by commas (e.g. 192.168.0.1, 8.8.8.8)", "DNS: IP-Adressen durch Kommas getrennt (z. B. 192.168.0.1, 8.8.8.8)" },
 { "Press Apply again to take the address from DHCP: the device may be reached at another address afterwards.", "Nochmals „Übernehmen“ drücken, um die Adresse per DHCP zu beziehen: danach ist das Gerät vielleicht unter einer anderen Adresse erreichbar." },
+{ "Not applied: press Apply, or press Back again to leave without applying.", "Nicht übernommen: „Übernehmen“ drücken, oder nochmals „Zurück“, um ohne Übernehmen zu gehen." },
 { "The project was not installed.", "Das Projekt wurde nicht installiert." },
 { "The project that waited for an answer was not installed (nobody answered in time).", "Das wartende Projekt wurde nicht installiert (niemand hat rechtzeitig geantwortet)." },
 { "The runtime was not installed.", "Die Laufzeit wurde nicht installiert." },

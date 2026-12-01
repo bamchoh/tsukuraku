@@ -180,6 +180,7 @@
 { "the gateway is the address of the device itself", "ゲートウェイがこの装置自身のアドレスになっています" },
 { "DNS: IP addresses separated by commas (e.g. 192.168.0.1, 8.8.8.8)", "DNS: IP アドレスをカンマで区切って入れてください（例 192.168.0.1, 8.8.8.8）" },
 { "Press Apply again to take the address from DHCP: the device may be reached at another address afterwards.", "DHCP でアドレスを受け取るには、もう一度「適用」を押してください。その後は別のアドレスでつながることがあります。" },
+{ "Not applied: press Apply, or press Back again to leave without applying.", "まだ適用していません。「適用」を押すか、適用せずに戻るならもう一度「戻る」を押してください。" },
 { "The project was not installed.", "プロジェクトは入れ替えませんでした。" },
 { "The project that waited for an answer was not installed (nobody answered in time).", "返事を待っていたプロジェクトは入れ替えませんでした（時間内に返事がありませんでした）。" },
 { "The runtime was not installed.", "ランタイムは入れ替えませんでした。" },

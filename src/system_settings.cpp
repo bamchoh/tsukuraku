@@ -310,13 +310,40 @@ void SystemSettings::register_actions()
         return true;
     };
     ui().register_action("system.apply", [this, person_only](const std::string& arg) { if(!person_only(arg, "apply")) apply(arg); });
-    ui().register_action("system.refresh", [this](const std::string& arg) { refresh(arg); });
+    ui().register_action("system.refresh", [this](const std::string& arg) { leave_warned_.clear(); refresh(arg); });
+    ui().register_action("system.leave", [this](const std::string& arg) { leave(arg); });
     ui().register_action("system.do", [this, person_only](const std::string& arg) {
         size_t a = arg.find(':'), b = a == std::string::npos ? a : arg.find(':', a + 1);
         if(a == std::string::npos) { HML_WARN("system.do: expected \"<page>:<command>\", got '%s'", arg.c_str()); return; }
         if(person_only(arg.substr(0, a), "a command")) return;
         command(arg.substr(0, a), arg.substr(a + 1, b == std::string::npos ? b : b - a - 1), b == std::string::npos ? "" : arg.substr(b + 1));
     });
+}
+
+std::vector<std::pair<std::string, Value>> SystemSettings::typed(const std::string& page_id) const
+{
+    std::vector<std::pair<std::string, Value>> out;
+    const SettingsPage* p = const_cast<SystemSettings*>(this)->page(page_id);
+    auto it = fields_.find(page_id);
+    if(!p || !p->has_apply() || it == fields_.end()) return out;
+    for(const SettingField& f : it->second) {
+        if(f.type == SettingField::Type::Info) continue;
+        const Tag* t = tags().find(tag_name(page_id, f.key));
+        if(t && t->get().format() != field_value(f).format()) out.emplace_back(f.key, t->get());
+    }
+    return out;
+}
+
+void SystemSettings::leave(const std::string& page_id)
+{
+    // (Back threw away what was typed and not applied, without a word)
+    if(!typed(page_id).empty() && leave_warned_ != page_id) {
+        leave_warned_ = page_id;
+        set_status(page_id, "Not applied: press Apply, or press Back again to leave without applying.", true);
+        return;
+    }
+    leave_warned_.clear();
+    ui().back();
 }
 
 void SystemSettings::command(const std::string& page_id, const std::string& cmd, const std::string& arg)
@@ -327,13 +354,8 @@ void SystemSettings::command(const std::string& page_id, const std::string& cmd,
     if(cmd == "status_dismiss") { set_status(page_id, "", false); return; }      // (a touch on the message)
     // What was typed into the fields and not applied yet: a command (a test mail, Send now ...) refreshed the page and
     // threw it away without a word, and ran with the settings as they were. It is kept, and the page says so.
-    std::vector<std::pair<std::string, Value>> typed;
-    if(auto it = fields_.find(page_id); p->has_apply() && it != fields_.end())
-        for(const SettingField& f : it->second) {
-            if(f.type == SettingField::Type::Info) continue;
-            const Tag* t = tags().find(tag_name(page_id, f.key));
-            if(t && t->get().format() != field_value(f).format()) typed.emplace_back(f.key, t->get());
-        }
+    const std::vector<std::pair<std::string, Value>> typed = this->typed(page_id);
+    leave_warned_.clear();
     p->command(cmd, arg);
     // A row was picked on a page whose form is at the top of its list: on a small screen the
     // list may be scrolled so far that the form is out of sight, and nothing would seem to happen.
@@ -617,7 +639,7 @@ std::vector<json> SystemSettings::screens(int width, int height) const
         json children = json::array({
             json{ { "type", "button" }, { "align", "left_mid" }, { "text", LV_SYMBOL_LEFT }, { "w", header_h + 4 }, { "h", header_h - 6 },
                   { "style", { { "bg_color", tile }, { "radius", 8 }, { "shadow_width", 0 } } }, { "style_label", { { "font", font + 2 } } },
-                  { "on_click", { { "action", "back" } } } },
+                  { "on_click", apply_page.empty() ? json{ { "action", "back" } } : json{ { "action", "call" }, { "fn", "system.leave" }, { "arg", apply_page } } } },
         });
         // The clock of the device, in the head of every system screen: what is set here (a
         // schedule, the time a screen goes dark) is set against it. The date too where there is room.

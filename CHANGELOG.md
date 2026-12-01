@@ -36,6 +36,10 @@ Each release lists, where there is something to say:
 - System > Network: Apply changed the address at once with only "not empty" checked - a typing mistake made the device
   unreachable. The address (a.b.c.d/8..30, not the network or broadcast address), the gateway (in that network) and DNS are
   checked, and a change is applied only when Apply is pressed a second time (the page says what will happen). (quality review)
+- System settings: Back on a page with Apply threw away what was typed and not applied, without a word. With changes not applied
+  it says so once and stays; pressed again, it leaves. (quality review)
+- Login at 480x320: the PIN keys, the users and Back / Logout were 30 to 34 px high (about 5 mm on a 3.5 inch screen). The user
+  and the PIN share a line there now, and the keys are about 42 px, the users 42 px, the buttons 40 px. (quality review)
 - Designer: with 2000 tags every edit froze the designer for about 2 s (the tag suggestions were built again each time): now about
   0.3 s; they are built again only when the tags change. (quality review)
 - Recipes: a damaged recipe file on the device was silently replaced by the project's recipes on the screen, and the next save

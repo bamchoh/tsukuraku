@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include "jsonutil.hpp"
+#include "tag.hpp"
 
 namespace hml {
 
@@ -136,6 +137,13 @@ private:
     bool light_ = false;
     std::map<std::string, std::chrono::steady_clock::time_point> status_until_;   // page -> when its news is put away
     std::map<std::string, std::string> status_shown_;            // page -> the status line as it was last written here
+    std::string leave_warned_;                                   // the page whose Back was pressed with changes not applied (once)
+public:
+    // What was typed into the fields of a page and not applied yet (empty: nothing)
+    std::vector<std::pair<std::string, Value>> typed(const std::string& page_id) const;
+    // Back on a page with Apply: with changes not applied it says so once and stays; pressed again, it leaves
+    void leave(const std::string& page_id);
+private:
     std::string accent_ = "#1e88e5";
     unsigned    summary_ticks_ = 0;
     std::vector<std::unique_ptr<SettingsPage>> pages_;
