@@ -91,7 +91,10 @@
           "bind": {
             "text": {
               "tag": "sys.user.name",
-              "format": "%s"
+              "format": "%s",
+              "map": {
+                "": "Login"
+              }
             }
           }
         }

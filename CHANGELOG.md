@@ -42,6 +42,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Recipe table: the question before writing, reading or deleting showed Cancel and OK in the same colour; Cancel is grey now,
+  and both are 48 px high (were 40). The lcd35 sample shows "Login" in its title bar while nobody is logged in (the place to
+  tap was empty). (quality review)
 - SLMP: with its write queue full (a long time without a connection, or thousands of tags written at once) it dropped the newest
   write. Like the other drivers, the oldest gives its place now, and the console says once that writes are waiting. Driver logs
   name the page System > Addresses (it was System > Device). (quality review)
