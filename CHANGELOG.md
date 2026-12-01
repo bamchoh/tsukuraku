@@ -33,6 +33,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- The system screens in Japanese, German and Chinese still showed English where a text has names or numbers in it: the questions
+  of Deploy (a runtime or project that arrived, a new designer, Remove, allowing the runtime), Keys and Storage, and messages
+  such as "mail is switched off", "Delete the user ...?", "The password needs at least 6 characters.", "0 to 86400 seconds",
+  "all run". They are translated piece by piece now. (quality review)
 - A log write that failed (the file busy, full, an SD card read-only for a while) threw the rows away, and the message said
   "not an error": the rows wait in memory now and are written when it works again (said in the log). `max_size_mb` took the
   oldest rows of all groups - a busy group took a quiet one's history - and cut the data log's minute summary: now the group

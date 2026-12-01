@@ -296,7 +296,7 @@ TEST_CASE("schedule: switched off before a catch_up schedule ever ran - the next
 TEST_CASE("schedule: time, days and enabled can be changed on the device and are kept; what it does cannot be changed")
 {
     Fixture f;
-    const std::string defs = "[" + J(R"("name": "start", "at": "08:00", "days": "weekdays")") + "," + J(R"("name": "service", "at": "2026-12-01 09:00")") + "]";
+    const std::string defs = "[" + J(R"("name": "start", "at": "08:00", "days": "weekdays")") + "," + J(R"("name": "service", "at": "2099-12-01 09:00")") + "]";
     REQUIRE(f.load(defs) == 2);
     const json before = scheduler().items()[0].actions;
     CHECK(scheduler().change("start", "07:30", 0x7F, true) == "");
@@ -499,11 +499,11 @@ TEST_CASE("schedule: --check finds a wrong time, wrong days, an action that is n
         return all;
     };
     CHECK(problems("[" + J(R"("name": "a", "at": "08:00", "days": ["mon", "fri"], "enabled": false, "catch_up": true)") + "," +
-                   R"({ "name": "b", "at": "2026-12-01 09:00", "do": [ { "action": "goto", "screen": "s" }, { "action": "toggle", "tag": "run" } ] })" + "]") == "");
+                   R"({ "name": "b", "at": "2099-12-01 09:00", "do": [ { "action": "goto", "screen": "s" }, { "action": "toggle", "tag": "run" } ] })" + "]") == "");
     CHECK(problems("{}").find("schedules: a list is needed") != std::string::npos);
     const std::string out = problems(R"([ { "name": "a", "at": "8", "do": {} }, { "name": "b", "at": "08:00", "days": ["someday"], "do": {} },
         { "name": "c", "at": "08:00", "do": { "action": "set", "tag": "nope", "value": 1 } }, { "name": "c", "at": "09:00", "do": { "action": "launch" } },
-        { "name": "d", "at": "08:00", "do": { "action": "goto", "screen": "gone" }, "every": 5 }, { "name": "e", "at": "2026-12-01 09:00", "days": "weekdays", "do": { "action": "toggle", "tag": "run" } }, 5 ])");
+        { "name": "d", "at": "08:00", "do": { "action": "goto", "screen": "gone" }, "every": 5 }, { "name": "e", "at": "2099-12-01 09:00", "days": "weekdays", "do": { "action": "toggle", "tag": "run" } }, 5 ])");
     CHECK(out.find("schedules[0] (a): \"at\" is") != std::string::npos);
     CHECK(out.find("schedules[1] (b): \"days\" is") != std::string::npos);
     CHECK(out.find("schedules[2] (c): do") != std::string::npos);

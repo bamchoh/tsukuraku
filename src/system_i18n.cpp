@@ -26,6 +26,9 @@ const Language& japanese()
 #include "system_i18n_ja.inc"
         },
         {
+        { std::regex(R"(^the upload '(.*)' is switched off$)"), "ログの送信「$1」はオフになっています" },
+        { std::regex(R"(^Delete the user '(.*)'\?$)"), "ユーザー「$1」を削除しますか？" },
+        { std::regex(R"(^The password needs at least (\d+) characters\.$)"), "パスワードは $1 文字以上にしてください。" },
         { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "バックアップを $1 に書きました。この装置のパスワードと PIN が入っているので、USB メモリは大切に保管してください。" },
         { std::regex(R"(^Driver: (.*)$)"), "ドライバー: $1" },
         { std::regex(R"(^Receiving, (\d+) designer\(s\)$)"), "受け取り中、デザイナー $1 件" },
@@ -77,6 +80,9 @@ const Language& german()
 #include "system_i18n_de.inc"
         },
         {
+        { std::regex(R"(^the upload '(.*)' is switched off$)"), "Das Hochladen „$1“ ist ausgeschaltet" },
+        { std::regex(R"(^Delete the user '(.*)'\?$)"), "Den Benutzer „$1“ löschen?" },
+        { std::regex(R"(^The password needs at least (\d+) characters\.$)"), "Das Passwort braucht mindestens $1 Zeichen." },
         { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "Sicherung nach $1 geschrieben. Sie enthält die Passwörter und PINs des Geräts: den USB-Speicher sicher aufbewahren." },
         { std::regex(R"(^Driver: (.*)$)"), "Treiber: $1" },
         { std::regex(R"(^Receiving, (\d+) designer\(s\)$)"), "Empfang ein, $1 Designer" },
@@ -128,6 +134,9 @@ const Language& chinese()
 #include "system_i18n_zh.inc"
         },
         {
+        { std::regex(R"(^the upload '(.*)' is switched off$)"), "上传“$1”已关闭" },
+        { std::regex(R"(^Delete the user '(.*)'\?$)"), "删除用户“$1”？" },
+        { std::regex(R"(^The password needs at least (\d+) characters\.$)"), "密码至少需要 $1 个字符。" },
         { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "备份已写入 $1。其中含有本设备的密码和 PIN：请妥善保管 U 盘。" },
         { std::regex(R"(^Driver: (.*)$)"), "驱动：$1" },
         { std::regex(R"(^Receiving, (\d+) designer\(s\)$)"), "接收中，设计器 $1 个" },

@@ -9,6 +9,7 @@
 #include <lvgl.h>
 
 #include "driver.hpp"
+#include "system_i18n.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
@@ -499,7 +500,7 @@ public:
         if(first_ >= n) first_ = std::max(0, (n - 1) / kRows * kRows);
         int bad = 0;
         for(const TransferItem& t : list) if(t.state != TransferState::Ok && t.state != TransferState::Disabled && t.state != TransferState::ConditionFalse) bad++;
-        info("range", n == 0 ? "no transfers" : vformat("%d - %d / %d    %s", first_ + 1, std::min(first_ + kRows, n), n, bad ? vformat("%d do not run", bad).c_str() : "all run"));
+        info("range", n == 0 ? sys_text("no transfers") : vformat("%d - %d / %d    %s", first_ + 1, std::min(first_ + kRows, n), n, bad ? vformat(sys_text("%d do not run").c_str(), bad).c_str() : sys_text("all run").c_str()));
         flag("more", n > kRows);
         shown_.clear();
         for(int i = 0; i < kRows; i++) {
