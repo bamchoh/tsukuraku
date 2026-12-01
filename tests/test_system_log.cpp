@@ -298,6 +298,12 @@ TEST_CASE("system_log: \"system_log\" in project.json")
     CHECK(c.retention_days == 7);
     CHECK(c.max_rows == 500);
     CHECK_FALSE(fs::exists(t.dir / "logs"));                // load() never opens the database
+
+    // only a .db file inside the project, as the other logs (it could be put anywhere: "../x.db", an absolute path)
+    for(const char* bad : { "../escaped.db", "C:/x/sys.db", "/tmp/sys.db", "logs/system.txt" }) {
+        REQUIRE(project().load(write(std::string(R"~({ "tags": [], "system_log": { "path": ")~") + bad + R"~(" } })~")));
+        CHECK_MESSAGE(project().info().system_log.path == t.dir.generic_string() + "/logs/system.db", bad);
+    }
     project().unload();
 }
 

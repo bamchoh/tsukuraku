@@ -11,6 +11,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- A data log that could not be opened showed "Logs: recorded" on System > About: the problem was cleared as soon as it was noted.
+- `system_log.path` could point outside the project (an absolute path, `..`): like the other logs, only a `.db` file inside the
+  project is used now, else `logs/system.db`. The README said the system log is written every `commit_s` seconds: it is every
+  second. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
   mail, and `--check` said nothing. They are watched and shown now; only the history is not recorded. (quality review, round 2)
 - The tag `sys.log.error` (0.5.0) stayed 0 on a normal start: the timer that sets it was made before LVGL ran. It is 1 now
