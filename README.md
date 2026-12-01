@@ -3155,7 +3155,8 @@ The recorded columns are time, level, kind (`source`: `script` / `driver` / `sys
 - When the same message repeats in a row (a periodic script fails with the same error every time, and so on), it is gathered into one row, and the count and the last time are
   updated.
 - Writes are done in the background in batches about every 1 second (this does not stop the screen and also keeps the number of writes to the SD card
-  low). A power loss does not corrupt the file, but what was not written yet (up to `commit_s` seconds, default 5) may be lost.
+  low). A power loss does not corrupt the file, but what was not written yet (up to about 1 second) may be lost. (`commit_s` of the other
+  logs does not apply here.)
 - Lua's `log(...)` / `warn(...)` and script errors are recorded too.
 - Changes to the settings take effect when the runtime is restarted (they do not take effect on a hot reload).
 - Messages that the OPC UA library (open62541) prints directly on the console are not recorded.

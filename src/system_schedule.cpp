@@ -196,11 +196,12 @@ public:
 
         for(int i = 1; i <= kRows; i++) {
             const std::string k = std::to_string(i);
-            json n = label("n" + k, "#ffffff", font + 2); n["w"] = compact ? 110 : 180;
+            json n = label("n" + k, "#ffffff", font + 2); n["w"] = compact ? 100 : 180;
             json t = label("t" + k, "#90caf9", font); t["flex_grow"] = 1;
-            json x = label("x" + k, muted, font); x["w"] = compact ? 124 : 160; x["style"]["text_align"] = "right";
-            // one line each, cut with "..." (on 480 x 320 a long name or "Nächster 12-01 08:00" wrapped over the row's edges)
-            for(json* l : { &n, &t, &x }) (*l)["long_mode"] = "dots";
+            json x = label("x" + k, muted, font); x["w"] = compact ? 164 : 200; x["style"]["text_align"] = "right";
+            // one line each, cut with "..." (on 480 x 320 a long name or "Nächster 12-01 08:00" wrapped over the row's edges).
+            // ("dots" needs a height: with "content" LVGL wraps the text instead)
+            for(json* l : { &n, &t, &x }) { (*l)["long_mode"] = "dots"; (*l)["h"] = ((*l)["style"]["font"].get<int>() * 5 + 3) / 4; }
             rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", 48 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
                                  { "style", { { "bg_color", "#2c3e50" }, { "radius", 6 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 }, { "pad_column", 6 } } },
                                  { "bind", { { "visible", tag("r" + k + "_used") } } },

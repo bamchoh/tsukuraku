@@ -502,6 +502,10 @@ public:
         for(const TransferItem& t : list) if(t.state != TransferState::Ok && t.state != TransferState::Disabled && t.state != TransferState::ConditionFalse) bad++;
         info("range", n == 0 ? sys_text("no transfers") : vformat("%d - %d / %d    %s", first_ + 1, std::min(first_ + kRows, n), n, bad ? vformat(sys_text("%d do not run").c_str(), bad).c_str() : sys_text("all run").c_str()));
         flag("more", n > kRows);
+        // the row tapped, whole: its name may be cut in the list
+        const TransferItem* pk = picked_ >= 0 && picked_ < n ? &list[static_cast<size_t>(picked_)] : nullptr;
+        flag("picked_on", pk != nullptr);
+        info("picked", pk ? pk->name + ":  " + pk->from + " > " + pk->to + "    " + transfer_state_text(pk->state) : "");
         shown_.clear();
         for(int i = 0; i < kRows; i++) {
             const TransferItem* t = first_ + i < n ? &list[static_cast<size_t>(first_ + i)] : nullptr;
@@ -524,11 +528,15 @@ public:
     }
     std::string apply(const std::map<std::string, std::string>&) override { return ""; }
 
-    void command(const std::string& cmd, const std::string&) override
+    void command(const std::string& cmd, const std::string& arg) override
     {
         const int n = static_cast<int>(transfers().count());
         if(cmd == "next") { if(first_ + kRows < n) first_ += kRows; }
         else if(cmd == "prev") first_ = std::max(0, first_ - kRows);
+        else if(cmd == "select") {                                   // ("select:<row>": the row is the argument)
+            const int i = first_ + std::atoi(arg.c_str()) - 1;
+            picked_ = picked_ == i || i < 0 || i >= n ? -1 : i;        // (tapped again: closed)
+        }
         else HML_WARN("system: transfers: unknown command '%s'", cmd.c_str());
     }
 
@@ -557,6 +565,11 @@ public:
         rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", 48 }, { "flex", "row" }, { "flex_cross", "center" }, { "scrollable", false },
                              { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", 6 } } },
                              { "children", json::array({ range, button("<", "prev"), button(">", "next") }) } });
+        json picked = label("picked", "#ffffff", font);
+        picked["long_mode"] = "wrap";
+        picked["w"] = "100%";
+        picked["bind"]["visible"] = tag("picked_on");
+        rows.push_back(picked);
         for(int i = 1; i <= kRows; i++) {
             const std::string k = std::to_string(i);
             json n = label("n" + k, "#ffffff", font + 2); n["w"] = compact ? 96 : 160;
@@ -566,9 +579,11 @@ public:
             json sb = label("s" + k, "#ffb74d", font); sb["w"] = compact ? 150 : 230; sb["style"]["text_align"] = "right";
             s["bind"]["hidden"] = tag("b" + k);
             sb["bind"]["visible"] = tag("b" + k);
+            for(json* l : { &n, &p, &s, &sb }) (*l)["h"] = ((*l)["style"]["font"].get<int>() * 5 + 3) / 4;   // ("dots": see Schedule)
             rows.push_back(json{ { "type", "panel" }, { "w", "100%" }, { "h", 48 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
                                  { "style", { { "bg_color", "#2c3e50" }, { "radius", 6 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 }, { "pad_column", 6 } } },
                                  { "bind", { { "visible", tag("r" + k + "_used") } } },
+                                 { "on_click", call("select:" + k) },
                                  { "children", json::array({ n, p, s, sb }) } });
         }
         return rows;
@@ -576,6 +591,7 @@ public:
 
 private:
     mutable int first_ = 0;
+    int picked_ = -1;                   // the row tapped (shown whole), -1: none
     int ticks_ = 0;
     std::string shown_;
 };
