@@ -22,6 +22,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Raspberry Pi, `tools/rpi/install_service.sh`: run again without a project (as 0.5.0 asked after the update), it could switch the
+  device to the lcd35 demo; it keeps the project of the installed service now. A folder with a space or a sign in its name made a
+  unit that did not start, and the script said it worked; it refuses such a folder now. The start limit of `hml.service` was in a
+  section where systemd ignores it. `apply_lcd.sh` was not executable in the package. (quality review, round 2)
 - A data log that could not be opened showed "Logs: recorded" on System > About: the problem was cleared as soon as it was noted.
 - `system_log.path` could point outside the project (an absolute path, `..`): like the other logs, only a `.db` file inside the
   project is used now, else `logs/system.db`. The README said the system log is written every `commit_s` seconds: it is every
