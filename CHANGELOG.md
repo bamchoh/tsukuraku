@@ -22,6 +22,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Windows: a TCP driver to a wrong port said "no answer - check the address, the cable, and that the PLC is on" (Windows reports
+  "refused" only after about 2 s). It waits for a connection at least 2.5 s on Windows and says "refused - check the port".
+  (quality review, round 2)
 - System settings in Japanese, German and Chinese: the messages of the Network page (a static IP without an address, no network
   device, nmcli failed ...) and the reasons a runtime from a designer was not installed were English. (quality review, round 2)
 - Designer, Uploads: "Send every night" added a schedule again on every press, and one that named each upload - renamed, it
