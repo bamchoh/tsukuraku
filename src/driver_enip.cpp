@@ -747,7 +747,7 @@ EnipDriver::Result EnipDriver::write_item(Item& it, const Value& v)
     return r;
 }
 
-// ---------------------------------------------------------------- an address without a tag (System > Device)
+// ---------------------------------------------------------------- an address without a tag (System > Addresses)
 
 EnipDriver::Result EnipDriver::device_do(const DeviceRequest& rq, DeviceResult& rs)
 {
@@ -842,7 +842,7 @@ EnipDriver::Result EnipDriver::device_do(const DeviceRequest& rq, DeviceResult& 
     else if(res == kInvalid) rs.error = why;
     else if(res == kFatal) rs.error = "no answer";
     else rs.ok = true;
-    if(rs.ok && rq.write) HML_INFO("enip: %s written with %s (System > Device)", enip_format_address(*a).c_str(), rq.value.c_str());
+    if(rs.ok && rq.write) HML_INFO("enip: %s written with %s (System > Addresses)", enip_format_address(*a).c_str(), rq.value.c_str());
     return res;
 }
 
@@ -903,7 +903,7 @@ void EnipDriver::thread_main()
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }
-        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Device)
+        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Addresses)
             DeviceRequest rq;
             if(!device_next(id, rq)) break;
             DeviceResult rs;

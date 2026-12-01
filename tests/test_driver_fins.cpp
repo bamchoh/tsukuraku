@@ -236,7 +236,7 @@ int start(Runtime& rt, const json& cfg) { json arr = json::array({ cfg }); retur
 
 constexpr uint8_t kCIO = 0xB0, kW = 0xB1, kH = 0xB2, kA = 0xB3, kD = 0x82, kTC = 0x89;
 
-// System > Device: ask the driver for an address no tag is mapped to, wait for the answer
+// System > Addresses: ask the driver for an address no tag is mapped to, wait for the answer
 DeviceResult ask(Driver* d, const char* address, const char* type = "", int count = 1)
 {
     DeviceRequest q;
@@ -645,7 +645,7 @@ TEST_CASE("fins: configuration")
     CHECK(read_targets(srv).size() == 1);
 }
 
-// ================================================================ addresses without a tag (System > Device)
+// ================================================================ addresses without a tag (System > Addresses)
 
 TEST_CASE("fins: an address without a tag is read and written, the PLC's refusal is told")
 {
@@ -734,7 +734,7 @@ TEST_CASE("fins: without a connection a question about an address is answered at
     CHECK(r.error == "not connected");
 }
 
-TEST_CASE("fins: nonsense in the address and the value of System > Device sends nothing")
+TEST_CASE("fins: nonsense in the address and the value of System > Addresses sends nothing")
 {
     Runtime rt;
     FakeFinsServer srv;
@@ -768,7 +768,7 @@ TEST_CASE("fins: nonsense in the address and the value of System > Device sends 
     CHECK(tagv("online") == 1);
 }
 
-TEST_CASE("fins: System > Device and the tags at the same time, hundreds of times")
+TEST_CASE("fins: System > Addresses and the tags at the same time, hundreds of times")
 {
     Runtime rt;
     FakeFinsServer srv;

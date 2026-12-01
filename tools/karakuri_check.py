@@ -349,7 +349,7 @@ def check_opcua_secure(api, runtime, rep):
 CHECKS = {'slmp': check_slmp, 'fins': check_fins, 'modbus': check_modbus, 'opcua': check_opcua, 'opcua-secure': check_opcua_secure}
 
 
-# ---------------------------------------------------------------- addresses without a tag (System > Device)
+# ---------------------------------------------------------------- addresses without a tag (System > Addresses)
 def check_device(api, runtime, rep):
     tests = os.path.join(os.path.dirname(runtime), 'hml_tests.exe' if os.name == 'nt' else 'hml_tests')
     if not os.path.exists(tests):

@@ -1,4 +1,4 @@
-// System > Device: read and write an address of a PLC that no tag is mapped to (commissioning
+// System > Addresses: read and write an address of a PLC that no tag is mapped to (commissioning
 // and maintenance). Pick a driver, type an address the way the driver writes it, and the page
 // keeps reading it while it is shown; a value can be written. A SettingsPage like the others.
 //

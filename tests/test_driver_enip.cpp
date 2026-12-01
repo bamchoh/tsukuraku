@@ -412,7 +412,7 @@ json enip_cfg(const FakeEnipPlc& srv, const json& map)
 }
 int start(Runtime& rt, const json& cfg) { json arr = json::array({ cfg }); return rt.drivers.load(&arr); }
 
-// System > Device: ask the driver for an address no tag is mapped to, wait for the answer
+// System > Addresses: ask the driver for an address no tag is mapped to, wait for the answer
 DeviceResult ask(Driver* d, const char* address, const char* type = "", int count = 1)
 {
     DeviceRequest q;
@@ -1677,7 +1677,7 @@ TEST_CASE("enip: configuration: what is wrong is said with the tag and the addre
     CHECK(srv.read_count.size() == 1);
 }
 
-// ================================================================ addresses without a tag (System > Device)
+// ================================================================ addresses without a tag (System > Addresses)
 
 TEST_CASE("enip: a tag without a row is read and written, the PLC's refusal is told")
 {
@@ -1791,7 +1791,7 @@ TEST_CASE("enip: without a connection a question about a tag is answered at once
     CHECK(r.error == "not connected");
 }
 
-TEST_CASE("enip: nonsense in the name and the value of System > Device sends nothing")
+TEST_CASE("enip: nonsense in the name and the value of System > Addresses sends nothing")
 {
     Runtime rt;
     FakeEnipPlc srv;
@@ -1825,7 +1825,7 @@ TEST_CASE("enip: nonsense in the name and the value of System > Device sends not
     CHECK(tagv("online") == 1);
 }
 
-TEST_CASE("enip: System > Device and the tags at the same time, hundreds of times")
+TEST_CASE("enip: System > Addresses and the tags at the same time, hundreds of times")
 {
     Runtime rt;
     FakeEnipPlc srv;

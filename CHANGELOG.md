@@ -42,6 +42,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- SLMP: with its write queue full (a long time without a connection, or thousands of tags written at once) it dropped the newest
+  write. Like the other drivers, the oldest gives its place now, and the console says once that writes are waiting. Driver logs
+  name the page System > Addresses (it was System > Device). (quality review)
 - A runtime sent by a designer that did not start on the device stayed there, and the service restarted it until it gave up.
   It is on trial now for its first minute: on a Raspberry Pi the service puts the runtime before back after 3 starts that did not
   last (run `tools/rpi/install_service.sh` again to get it). On Linux the device no longer has a moment without a runtime while it

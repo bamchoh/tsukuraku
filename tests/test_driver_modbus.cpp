@@ -230,7 +230,7 @@ double tagv(const char* name) { return tags().find(name)->get_number(); }
 
 
 namespace {
-// System > Device: ask the driver for an address no tag is mapped to, wait for the answer
+// System > Addresses: ask the driver for an address no tag is mapped to, wait for the answer
 DeviceResult ask(Driver* d, const char* address, const char* type = "", int count = 1)
 {
     DeviceRequest q;

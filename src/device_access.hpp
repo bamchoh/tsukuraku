@@ -1,4 +1,4 @@
-// Reading and writing an address of a device that no tag is mapped to (System > Device):
+// Reading and writing an address of a device that no tag is mapped to (System > Addresses):
 // what the page asks a driver for, and the conversion between 16-bit words and text that the
 // word-oriented drivers (Modbus, SLMP, FINS) share. Nothing here does I/O.
 #pragma once
