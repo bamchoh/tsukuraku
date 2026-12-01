@@ -11,6 +11,11 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer: the alarm table struck out `clear_delay_ms` and `deadband` as ignored where they work; a line under it explains the
+  three. The list of problems finds what `--check` finds in alarms (a delay or deadband below 0) and schedules (set / toggle /
+  inc / dec without a tag, goto without a screen - it said "undefined"). In Japanese, names in messages (a screen "Alarm list")
+  were translated; only the reasons after "Deploy failed:" and the like are now. The problems of schedules, uploads and the bar
+  chart are in Japanese. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
   mail, and `--check` said nothing. They are watched and shown now; only the history is not recorded. (quality review, round 2)
 - The tag `sys.log.error` (0.5.0) stayed 0 on a normal start: the timer that sets it was made before LVGL ran. It is 1 now

@@ -848,3 +848,43 @@ Object.assign(I18N.TEXT_JA, {
   'No scripts. Add one on the left; it can run at startup, periodically, when a tag changes, when a screen is shown / hidden, or from a widget event (action "script").':
     'スクリプトはまだありません。左で追加します。起動時、一定の間隔、タグが変わったとき、画面を出したとき・閉じたとき、または部品のイベント（動作「script」）で動かせます。',
 });
+// the problems of schedules, uploads, alarms and the bar chart (they stayed English)
+I18N.PATTERNS_JA.push(
+  [/^schedule (.*) is not a schedule$/, 'スケジュール $1 はスケジュールの形になっていません'],
+  [/^schedule (.*) is defined twice$/, 'スケジュール $1 が 2 回定義されています'],
+  [/^schedule (.*): "at" is HH:MM, or YYYY-MM-DD HH:MM for once$/, 'スケジュール $1: 時刻は HH:MM（1 回だけなら YYYY-MM-DD HH:MM）'],
+  [/^schedule (.*): "(.*)" is not a day \(mon tue wed thu fri sat sun\)$/, 'スケジュール $1: 「$2」は曜日ではありません（mon tue wed thu fri sat sun）'],
+  [/^schedule (.*): no day is named$/, 'スケジュール $1: 曜日が 1 つもありません（空欄にすると毎日）'],
+  [/^schedule (.*): "do" is an action of a screen, or a list of them$/, 'スケジュール $1: 動作がありません（「+ 動作を追加」で選びます）'],
+  [/^schedule (.*): unknown screen "(.*)"$/, 'スケジュール $1: 画面「$2」がありません'],
+  [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
+  [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
+  [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],
+  [/^upload (.*): not an upload$/, 'アップロード $1 はアップロードの形になっていません'],
+  [/^upload (.*): the name: letters, digits, _ and - \(32 at most\)$/, 'アップロード $1: 名前は英数字と _ と -（32 文字まで）'],
+  [/^upload (.*): the name is used twice$/, 'アップロード $1: 名前が 2 回使われています'],
+  [/^upload (.*): "url" is https:\/\/server\/dir\/, http:\/\/\.\.\. or ftp:\/\/server\/dir\/ \(no user name, no "\?", no "\.\."\)$/, 'アップロード $1: 送り先は https://サーバー/フォルダー/、http://… または ftp://サーバー/フォルダー/（ユーザー名、「?」、「..」は不可）'],
+  [/^upload (.*): (https?|ftp):\/\/ is not secured: the files can be read on the network \(https:\/\/ secures them\)$/, 'アップロード $1: $2:// は暗号化されません。ネットワーク上でファイルを読まれます（https:// なら暗号化されます）'],
+  [/^upload (.*): "method" has no meaning for ftp:\/\/$/, 'アップロード $1: ftp:// では送り方（method）は使われません'],
+  [/^upload (.*): "method" is put or post$/, 'アップロード $1: 送り方（method）は put か post'],
+  [/^upload (.*): "logs" names what is sent: data:<group>, alarms, operation, system$/, 'アップロード $1: 送るログを選んでください（data:<グループ>、alarms、operation、system）'],
+  [/^upload (.*): logs: "(.*)" is not data:<group>, alarms, operation or system$/, 'アップロード $1: 「$2」は data:<グループ>、alarms、operation、system のどれでもありません'],
+  [/^upload (.*): logs: the data log has no group "(.*)"$/, 'アップロード $1: ロギンググループ「$2」がありません'],
+  [/^upload (.*): logs: the project has no alarms$/, 'アップロード $1: プロジェクトにアラームがありません'],
+  [/^upload (.*): logs: the project has no (operation|system) log$/, 'アップロード $1: プロジェクトに $2 ログがありません'],
+  [/^upload (.*): the password is in the project file: everybody who gets the project can read it\. Set it on the device instead \(System > Upload\)$/, 'アップロード $1: パスワードがプロジェクトのファイルに入っています。プロジェクトを受け取った人は誰でも読めます。装置で設定してください（システム設定「アップロード」）'],
+  [/^upload (.*): "verify": false: the certificate of the server is not checked$/, 'アップロード $1: verify が false です。サーバーの証明書を確かめません'],
+  [/^alarm "(.*)": (delay_ms|clear_delay_ms|deadband) is a number of 0 or more$/, 'アラーム「$1」: $2 は 0 以上の数です'],
+);
+Object.assign(I18N.TEXT_JA, {
+  'a schedule has no name': '名前のないスケジュールがあります',
+  'bar_chart: no tag': '棒グラフ: タグが選ばれていません',
+});
+// (a reason after these is a sentence of the designer or of the device: looked up too - $t1, see I18N.t)
+for (const e of I18N.PATTERNS_JA)
+  if (/^\^(save failed|open failed|run failed|reload failed|Preview failed|Deploy failed|Deployed, but|Check failed|Register key|failed|the device refused|the device|the runtime was not installed|the project was not installed|cannot save the local settings|The files were changed, but cannot be read): \(\.\*\)\$$/.test(e[0].source))
+    e[1] = e[1].replace(/\$1/g, '$t1');
+Object.assign(I18N.TEXT_JA, {
+  'Against a value that wavers around its limit: delay_ms - raised only when the condition has held this long (ms); clear_delay_ms - cleared only when it has been gone this long; deadband - once raised, a comparison (gt lt ge le) clears only this far back over the value (gt 80 with 2: cleared at 78).':
+    'しきい値の前後でばたつく値には: 発生の遅延 - 条件がこの時間（ms）続いてから発生。復帰の遅延 - 条件が外れてこの時間たってから復帰。不感帯 - 発生したあと、比較（gt lt ge le）は値からこの幅だけ戻るまで復帰しない（gt 80 で 2 なら 78 で復帰）。',
+});
