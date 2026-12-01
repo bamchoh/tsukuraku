@@ -11,6 +11,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Raspberry Pi, `tools/rpi/install_service.sh`: run again without a project (as 0.5.0 asked after the update), it could switch the
+  device to the lcd35 demo; it keeps the project of the installed service now. A folder with a space or a sign in its name made a
+  unit that did not start, and the script said it worked; it refuses such a folder now. The start limit of `hml.service` was in a
+  section where systemd ignores it. `apply_lcd.sh` was not executable in the package. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
   mail, and `--check` said nothing. They are watched and shown now; only the history is not recorded. (quality review, round 2)
 - The tag `sys.log.error` (0.5.0) stayed 0 on a normal start: the timer that sets it was made before LVGL ran. It is 1 now
