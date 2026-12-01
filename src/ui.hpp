@@ -51,6 +51,8 @@ public:
     // it there. Not for project screens, scripts or schedules: what a project can do must not include pressing the
     // device's own security buttons (accept a designer, install a runtime ...).
     bool touched_on_system_screen() const;
+    // A person's touch on any screen (a widget's event is running) - not a script on a timer, a schedule, the start
+    bool touched_by_person() const;
     bool call_action_from_script(const std::string& name, const std::string& arg);   // call_action, never as such a touch
     // Run actions written as in a screen file ("on_click": one action or a list), without a
     // widget: a schedule. Returns how many were run (an action that names an unknown tag or

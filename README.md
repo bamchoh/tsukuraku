@@ -2066,8 +2066,11 @@ The Users page of the system settings adds, changes (level, PIN) and deletes use
 - For the operations of the system settings (`system.do` / `system.apply`: writing to a tag, the device monitor, installing a project and so on),
   not only the screen but the operation itself checks `system_level`. Called from a button of a project screen or from a script,
   they do nothing when the level is too low (a warning stays in the system log).
-  The pages that decide who may change the device - **Deploy, Keys, Remote and Users** - act only on a touch on their own screen:
-  a project's button, a script or a schedule cannot press them (it could otherwise accept a designer or install a runtime by itself).
+  The pages that decide who may change the device and what it runs - **Deploy, Keys, Remote, Users and Storage** - act only on a
+  touch on their own screen: a project's button, a script or a schedule cannot press them (it could otherwise accept a designer,
+  install a runtime or a project from a USB memory, or copy the device's passwords to it by itself). The other pages that change
+  settings (network, mail, uploads, drivers ...) act for a person's touch, also on a button of a project screen, but not for a
+  script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open to scripts.
   Project screens named `__...` are skipped: those names are the runtime's own.
 - Once the users are edited on the device, that device uses its own list of users (`users` in `project.local.json`), and
   **the `list` of project.json is no longer used**. The list of the device stays after a deploy. The Deploy dialog of the designer
@@ -2101,7 +2104,8 @@ Apart from project.json, the runtime generates a built-in "System" menu screen (
   to scroll.
 - What is chosen or pressed has the `primary` colour of the project's theme.
 - **Sized for a finger.** What is touched is at least 48 px high, also at 480x320 (7.4 mm on a 3.5 inch screen; the usual advice
-  for a bare finger is 7 to 10 mm), and what is read is at least 14 px. For gloves that is still small: use a larger display.
+  for a bare finger is 7 to 10 mm) - but the PIN keys of the login at 480x320, about 42 px: all twelve have to fit beside the
+  users. What is read is at least 14 px. For gloves that is still small: use a larger display.
 - **Colour means something.** Red is for what cannot be undone (Remove, Delete, Install, Write). What saves or confirms (Apply,
   Save, Accept) has the `primary` colour. Everything else is neutral, and a button that cannot be pressed now has no colour at
   all. In the bar at the bottom the red buttons stand apart at the right, away from the others.
@@ -3151,7 +3155,8 @@ The recorded columns are time, level, kind (`source`: `script` / `driver` / `sys
 - When the same message repeats in a row (a periodic script fails with the same error every time, and so on), it is gathered into one row, and the count and the last time are
   updated.
 - Writes are done in the background in batches about every 1 second (this does not stop the screen and also keeps the number of writes to the SD card
-  low). A power loss does not corrupt the file, but what was not written yet (up to `commit_s` seconds, default 5) may be lost.
+  low). A power loss does not corrupt the file, but what was not written yet (up to about 1 second) may be lost. (`commit_s` of the other
+  logs does not apply here.)
 - Lua's `log(...)` / `warn(...)` and script errors are recorded too.
 - Changes to the settings take effect when the runtime is restarted (they do not take effect on a hot reload).
 - Messages that the OPC UA library (open62541) prints directly on the console are not recorded.

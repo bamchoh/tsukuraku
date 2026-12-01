@@ -215,8 +215,15 @@ public:
             s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
             if(s == kInvalidSock) continue;
             set_timeouts(s);
-            // (at least 1 s: a timeout_ms for the answers of a fast PLC is too short to connect over a slow network)
-            if(connect_within(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen), std::max<uint32_t>(timeout_ms_, 1000), &why)) break;
+            // (at least 1 s: a timeout_ms for the answers of a fast PLC is too short to connect over a slow network. Windows
+            // says "refused" only after about 2 s - it tries the SYN again after the RST: with less, a wrong port was
+            // reported as "no answer - check the cable")
+#ifdef _WIN32
+            constexpr uint32_t kMinConnectMs = 2500;
+#else
+            constexpr uint32_t kMinConnectMs = 1000;
+#endif
+            if(connect_within(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen), std::max<uint32_t>(timeout_ms_, kMinConnectMs), &why)) break;
             sock_close(s);
             s = kInvalidSock;
         }

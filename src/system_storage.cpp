@@ -209,7 +209,7 @@ public:
                          { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", 6 } } }, { "children", std::move(children) } };
         };
         auto button = [&](const char* text, const char* color, const std::string& cmd, int w, const char* enabled = nullptr) {
-            json b = json{ { "type", "button" }, { "text", text }, { "w", w }, { "h", compact ? 34 : 44 }, { "style", { { "bg_color", color } } },
+            json b = json{ { "type", "button" }, { "text", text }, { "w", w }, { "h", 48 }, { "style", { { "bg_color", color } } },
                            { "style_label", { { "font", font } } }, { "on_click", call(cmd) } };
             if(enabled) b["bind"] = { { "enabled", tag(enabled) } };
             return b;
