@@ -22,6 +22,10 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Alarms and the operation log are written every second again unless `commit_s` says otherwise (0.5.0 waited 5 s for them too:
+  a kill lost the last alarms and acknowledgements); the data log keeps 5 s. Rows that could not be written until a stop are said
+  to be lost (the last message said they were kept). The `max_rows` limit of the data log no longer sorts every group at every
+  start and every hour (1.2 s and 13 MB on a Raspberry Pi): only a group over its limit. (quality review, round 2)
 - A data log that could not be opened showed "Logs: recorded" on System > About: the problem was cleared as soon as it was noted.
 - `system_log.path` could point outside the project (an absolute path, `..`): like the other logs, only a `.db` file inside the
   project is used now, else `logs/system.db`. The README said the system log is written every `commit_s` seconds: it is every
