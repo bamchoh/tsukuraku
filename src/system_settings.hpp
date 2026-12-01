@@ -190,4 +190,7 @@ std::vector<std::string> driver_keys(const json* drivers);
 std::string run_command(const std::string& cmd, int* exit_code = nullptr);   // stdout+stderr
 std::string local_ip_addresses();                                            // "192.168.0.8, 10.0.0.2"
 
+// The Network page's check of a static address ("a.b.c.d/prefix", the gateway, DNS): "" = fine, else why not.
+std::string network_problem(const std::string& address, const std::string& gateway, const std::string& dns);
+
 } // namespace hml

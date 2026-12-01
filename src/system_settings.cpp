@@ -1012,10 +1012,22 @@ public:
         std::string method = get("method"), address = get("address"), gateway = get("gateway"), dns = get("dns");
         for(const std::string& s : { con, address, gateway, dns }) if(!safe_arg(s)) return "invalid characters in a value";
 
-        std::string cmd = "nmcli connection modify \"" + con + "\"";
+        // A typing mistake made the device unreachable at once (only "not empty" was checked): the values are checked,
+        // and a change is applied only when Apply is pressed a second time.
         if(method == "static") {
             if(address.empty()) return "address is required for a static IP (e.g. 192.168.0.8/24)";
             if(address.find('/') == std::string::npos) address += "/24";
+            if(const std::string why = network_problem(address, gateway, dns); !why.empty()) return why;
+        }
+        const std::string want = method + "|" + address + "|" + gateway + "|" + dns;
+        if(want != confirm_) {
+            confirm_ = want;
+            return method == "static" ? "Press Apply again to change the address to " + address + ": the device is reached only there afterwards."
+                                      : "Press Apply again to take the address from DHCP: the device may be reached at another address afterwards.";
+        }
+        confirm_.clear();
+        std::string cmd = "nmcli connection modify \"" + con + "\"";
+        if(method == "static") {
             cmd += " ipv4.method manual ipv4.addresses \"" + address + "\" ipv4.gateway \"" + gateway + "\" ipv4.dns \"" + dns + "\"";
         }
         else cmd += " ipv4.method auto ipv4.addresses \"\" ipv4.gateway \"\" ipv4.dns \"\"";
@@ -1026,17 +1038,58 @@ public:
             return rc;
         };
         std::string out;
-        if(run_privileged(cmd, out) != 0) return "nmcli: " + trim(out).substr(0, 160) + " (install tools/rpi/hml.sudoers)";
+        if(run_privileged(cmd, out) != 0) return "nmcli: " + trim(out).substr(0, 160) + " (sudo ./tools/rpi/install_service.sh --sudoers)";
         if(run_privileged("nmcli connection up \"" + con + "\"", out) != 0) return "activation failed: " + trim(out).substr(0, 160);
         return "";
 #endif
     }
 
 private:
+    std::string confirm_;                 // the values Apply was pressed once for (pressed again: applied)
     std::string dev_;
     std::vector<std::string> devices_;
     std::map<std::string, std::string> connections_;
 };
+
+} // namespace
+
+// "a.b.c.d/prefix", a gateway in that network, DNS servers: "" when they make sense (Network page)
+static bool ipv4_of(const std::string& s, uint32_t& out)
+{
+    unsigned a, b, c, d;
+    char extra;
+    if(std::sscanf(s.c_str(), "%u.%u.%u.%u%c", &a, &b, &c, &d, &extra) != 4 || a > 255 || b > 255 || c > 255 || d > 255) return false;
+    out = (a << 24) | (b << 16) | (c << 8) | d;
+    return true;
+}
+std::string network_problem(const std::string& address, const std::string& gateway, const std::string& dns)
+{
+    const size_t slash = address.find('/');
+    uint32_t ip = 0, gw = 0;
+    char* end = nullptr;
+    const long prefix = slash == std::string::npos ? -1 : std::strtol(address.c_str() + slash + 1, &end, 10);
+    if(slash == std::string::npos || !ipv4_of(address.substr(0, slash), ip) || !end || *end || prefix < 8 || prefix > 30)
+        return "the address is like 192.168.0.8/24 (four numbers 0 to 255, then / and the prefix 8 to 30)";
+    const uint32_t mask = prefix == 0 ? 0 : 0xFFFFFFFFu << (32 - prefix);
+    if((ip & ~mask) == 0 || (ip & ~mask) == ~mask) return "the address is the network or broadcast address of its network: choose another";
+    if(!gateway.empty()) {
+        if(!ipv4_of(gateway, gw)) return "the gateway is like 192.168.0.1 (four numbers 0 to 255)";
+        if((gw & mask) != (ip & mask)) return "the gateway is not in the network of the address (check the address, the prefix and the gateway)";
+        if(gw == ip) return "the gateway is the address of the device itself";
+    }
+    std::string one;
+    for(size_t i = 0; i <= dns.size(); i++) {
+        if(i == dns.size() || dns[i] == ',' || dns[i] == ' ') {
+            uint32_t x;
+            if(!one.empty() && !ipv4_of(one, x)) return "DNS: IP addresses separated by commas (e.g. 192.168.0.1, 8.8.8.8)";
+            one.clear();
+        }
+        else one += dns[i];
+    }
+    return "";
+}
+
+namespace {
 
 // ---------------------------------------------------------------- drivers
 
