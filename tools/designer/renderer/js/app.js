@@ -858,7 +858,7 @@ const App = {
   },
   async open(path) {
     const r = await host.readProject(path);
-    if (!r || !r.ok) { this.toast('open failed: ' + (r && r.error)); return; }
+    if (!r || !r.ok) { this.toast(I18N.t('open failed: ' + (r && r.error))); return; }
     try { M.loadFromHost(r); } catch (e) { this.toast('parse error: ' + e.message, 6000); return; }
     this.rememberTrust();
     await this.loadLocal();
@@ -920,7 +920,7 @@ const App = {
     if (!st.project) return false;
     if (!st.path && !(await this.save(false))) return false;
     const r = await host.addFont(st.dir, which || 'ja');
-    if (!r || !r.ok) { this.toast('failed: ' + (r && r.error), 6000); return false; }
+    if (!r || !r.ok) { this.toast(I18N.t('failed: ' + (r && r.error)), 6000); return false; }
     M.mutate(() => { st.project.font = Object.assign({}, st.project.font, { file: r.rel }); });
     this.toast(I18N.f('font added: {0}', r.rel), 4000);
     return true;
@@ -932,7 +932,7 @@ const App = {
     if (!st.project) return false;
     if (!st.path && !(await this.save(false))) return false;
     const r = await host.addIcons(st.dir);
-    if (!r || !r.ok) { this.toast('failed: ' + (r && r.error), 6000); return false; }
+    if (!r || !r.ok) { this.toast(I18N.t('failed: ' + (r && r.error)), 6000); return false; }
     this.toast(I18N.f('icons added: {0}', r.rel + '/<size>/<name>.png'), 4000);
     return true;
   },
@@ -1024,7 +1024,7 @@ const App = {
       let dir, name;
       if (U.isProjectFile(p)) {
         const a = await host.archiveDir(p, true);                 // its working folder on this PC
-        if (!a || !a.ok) { this.toast('save failed: ' + (a && a.error), 6000); return false; }
+        if (!a || !a.ok) { this.toast(I18N.t('save failed: ' + (a && a.error)), 6000); return false; }
         dir = a.dir; name = a.name;
       } else {
         p = await this.ownFolder(p);
@@ -1034,15 +1034,15 @@ const App = {
       // the project moves: its images and other files come along
       if (from) {
         const c = await host.copyProjectFiles(from, dir);
-        if (!c || !c.ok) { this.toast('save failed: ' + (c && c.error), 6000); return false; }
+        if (!c || !c.ok) { this.toast(I18N.t('save failed: ' + (c && c.error)), 6000); return false; }
       }
       st.path = p; st.dir = dir; st.archive = U.isProjectFile(p); st.name = name;
     }
     const r = await host.writeFiles(st.dir, M.filesToWrite());
-    if (!r || !r.ok) { this.toast('save failed: ' + (r && r.error), 6000); return false; }
+    if (!r || !r.ok) { this.toast(I18N.t('save failed: ' + (r && r.error)), 6000); return false; }
     if (st.archive) {
       const z = await host.packProject(st.dir, st.path);
-      if (!z || !z.ok) { this.toast('save failed: ' + (z && z.error), 6000); return false; }
+      if (!z || !z.ok) { this.toast(I18N.t('save failed: ' + (z && z.error)), 6000); return false; }
     }
     st.dirty = false;
     if (as) await this.loadLocal();
