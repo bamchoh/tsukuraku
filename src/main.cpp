@@ -503,6 +503,7 @@ int main(int argc, char** argv)
     hml::deploy_service().start();
     hml::system_access().start();                    // a finger held in the corner opens the system settings
     hml::scheduler().start();
+    hml::start_log_watch();                          // sys.log.error (the project was loaded before lv_init)
     hml::sound().start();
     hml::mail().start();
     hml::uploads().start();
