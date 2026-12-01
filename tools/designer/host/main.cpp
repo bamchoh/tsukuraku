@@ -1683,7 +1683,11 @@ struct Host {
         if(!out.ok) return fail(out.error);
         // (keep the designer and the runtimes of the devices at the same version until 1.0: README "Versions")
         const std::string mine = HML_DESIGNER_VERSION;
-        if(out.device_version.empty()) step("the device's runtime is older than 0.4.1 (it does not say its version): send the runtime along (Options > send runtime)");
+        // (the version comes with the greeting, from the runtime that ran before: when a runtime went along it was
+        // replaced - "send the runtime along" was said exactly when it had been sent)
+        if(!req.runtime_file.empty())
+            step("before the runtime sent along, the device ran " + (out.device_version.empty() ? std::string("a version older than 0.4.1") : out.device_version));
+        else if(out.device_version.empty()) step("the device's runtime is older than 0.4.1 (it does not say its version): send the runtime along (Options > send runtime)");
         else {
             step("the device runs " + out.device_version + " (this designer: " + mine + ")");
             if(!hml::deploy_minor(mine).empty() && hml::deploy_minor(out.device_version) != hml::deploy_minor(mine))

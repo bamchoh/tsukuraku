@@ -9,7 +9,11 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
-Nothing yet.
+**Fixed**
+
+- Deploy without SSH with the runtime sent along: the designer said "send the runtime along" (the device is older, or its
+  version differs) although it had just sent it - the version came from the runtime that ran before. It says which version the
+  device ran before the new runtime now.
 
 ## 0.5.0 - 2026-12-01
 
