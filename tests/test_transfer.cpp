@@ -418,4 +418,15 @@ TEST_CASE("transfer: an install stopped by a power cut between its renames is fi
     fs::create_directories(old);
     CHECK(transfer_recover(pj) == "");
     CHECK_FALSE(fs::exists(old));
+    // cut after the device's own files were moved into .incoming, before the swap: they come back
+    // (the device started without its users and alarm history, and the next install removed them)
+    make_project(in, "Next");
+    fs::create_directories(in / "logs");
+    write(in / "logs" / "alarm.db", "history");
+    write(in / "project.local.json", "{\"users\":[]}");
+    CHECK(transfer_recover(pj).find("files are back (project.local.json, logs)") != std::string::npos);
+    CHECK(read(proj / "logs" / "alarm.db") == "history");
+    CHECK(fs::exists(proj / "project.local.json"));
+    CHECK(title_of(proj) == "New");                                // (the project itself stays the one before)
+    CHECK_FALSE(fs::exists(in));
 }
