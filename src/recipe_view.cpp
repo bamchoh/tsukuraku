@@ -109,14 +109,16 @@ void dialog(const std::string& question, const std::string* input, bool number, 
     lv_obj_set_style_pad_column(row, 10, 0);
     auto button = [&](const std::string& text, lv_event_cb_t cb) {
         lv_obj_t* b = lv_button_create(row);
-        lv_obj_set_height(b, 40);
+        lv_obj_set_height(b, 48);                     // (a finger: 48 px)
+        lv_obj_set_style_min_width(b, 96, 0);
         lv_obj_t* l = lv_label_create(b);
         lv_label_set_text(l, text.c_str());
         lv_obj_center(l);
         lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, d);
         return b;
     };
-    button(lab("cancel", "Cancel"), &Dialog::on_cancel);
+    // Cancel in grey, OK in the colour of the theme: the two looked the same, and OK writes to the device
+    lv_obj_set_style_bg_color(button(lab("cancel", "Cancel"), &Dialog::on_cancel), lv_palette_darken(LV_PALETTE_BLUE_GREY, 1), 0);
     button(lab("ok", "OK"), &Dialog::on_ok_click);
     if(input) {
         lv_obj_t* kb = lv_keyboard_create(d->back);

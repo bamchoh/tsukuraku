@@ -42,6 +42,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Recipe table: the question before writing, reading or deleting showed Cancel and OK in the same colour; Cancel is grey now,
+  and both are 48 px high (were 40). The lcd35 sample shows "Login" in its title bar while nobody is logged in (the place to
+  tap was empty). (quality review)
 - Designer: an unknown tag in the list of problems has a button that adds it (a bool when it shows or hides something). A trend or
   bar chart without a data log group says to choose one and where groups are made (it said `no data log group ""`). In Japanese,
   a tag named like a word of the designer (`running`) was translated in messages; names stay as they are now. The README calls
