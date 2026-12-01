@@ -642,7 +642,7 @@ const Canvas = {
     const list = (Array.isArray(w.tags) && w.tags.length ? w.tags : (g && g.tags) || []).slice(0, 8)
       .map((t, i) => typeof t === 'string' ? { tag: t, color: this.TREND_COLORS[i % 8] } : { tag: t.tag, color: t.color || this.TREND_COLORS[i % 8] });
     const range = U.num(w.range_s, 3600), span = range >= 86400 ? (range / 86400) + ' d' : range >= 3600 ? (range / 3600) + ' h' : (range / 60) + ' min';
-    el.append(U.el('div', null, g ? (w.group + '  ·  ' + span + '  (live)') : "no data log group '" + (w.group || '') + "'"));
+    el.append(U.el('div', null, g ? (w.group + '  ·  ' + span + '  (live)') : (w.group ? I18N.f('no data log group "{0}"', w.group) : I18N.t('no data log group chosen'))));
     const W = 300, H = 100, svg = U.svg('svg', { class: 'lv-tr-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none' });
     for (let i = 1; i < 5; i++) svg.append(U.svg('line', { x1: 0, x2: W, y1: i * H / 5, y2: i * H / 5, stroke: 'rgba(158,158,158,.25)', 'stroke-width': 0.5 }));
     list.forEach((t, k) => {
@@ -661,7 +661,7 @@ const Canvas = {
     const p = M.st.project, g = ((p && p.data_log && p.data_log.groups) || []).find(x => x.name === w.group);
     const n = Math.max(1, Math.min(48, U.num(w.bars, 12))), bs = U.num(w.bucket_s, 3600), color = w.color || '#2196f3';
     el.style.display = 'flex'; el.style.gap = '6px'; el.style.alignItems = 'stretch';
-    if (!g) { el.append(U.el('div', null, "no data log group '" + (w.group || '') + "'")); return; }
+    if (!g) { el.append(U.el('div', null, (w.group ? I18N.f('no data log group "{0}"', w.group) : I18N.t('no data log group chosen')))); return; }
     const now = new Date(), start = w.start === 'day' ? 0 : now.getHours() - n + 1;
     for (let i = 0; i < n; i++) {
       const v = Math.round(40 + 35 * Math.sin(i * 0.9) + 20 * ((i * 7) % 3)), h = Math.max(4, Math.min(100, v));

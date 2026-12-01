@@ -1195,7 +1195,8 @@ const M = {
       const walk = (w, path) => {
         if (w.type === 'trend') {
           const g = groups.find(x => x.name === w.group);
-          if (!g) out.push({ text: 'trend: no data log group "' + (w.group || '') + '"', screen: si, path });
+          if (!g) out.push({ text: !w.group ? 'trend: choose a data log group (group). A group is made in the Logs tab: it records the tags the trend shows'
+            : 'trend: no data log group "' + w.group + '"', screen: si, path });
           else for (const t of Array.isArray(w.tags) ? w.tags : []) {
             const n = typeof t === 'string' ? t : t && t.tag;
             if (n && !(g.tags || []).includes(n)) out.push({ text: 'trend: data log group "' + g.name + '" does not record "' + n + '"', screen: si, path });
@@ -1203,7 +1204,8 @@ const M = {
         }
         if (w.type === 'bar_chart') {
           const g = groups.find(x => x.name === w.group);
-          if (!g) out.push({ text: 'bar_chart: no data log group "' + (w.group || '') + '"', screen: si, path });
+          if (!g) out.push({ text: !w.group ? 'bar_chart: choose a data log group (group). A group is made in the Logs tab: it records the tag the chart shows'
+            : 'bar_chart: no data log group "' + w.group + '"', screen: si, path });
           else if (!w.tag) out.push({ text: 'bar_chart: no tag', screen: si, path });
           else if (!(g.tags || []).includes(w.tag)) out.push({ text: 'bar_chart: data log group "' + g.name + '" does not record "' + w.tag + '"', screen: si, path });
         }
@@ -1353,7 +1355,10 @@ const M = {
       else if (!this.validTagName(t.name)) out.push({ text: 'tag "' + t.name + '": a tag name is letters, digits and _ (no dot: a script cannot write it as tag.name); rename it', view: 'tags', index: i });
       seenTag.add(t.name);
     });
-    this.eachTagRef((name, set, loc, what, soft) => { if (!soft && !okTag(name)) out.push(Object.assign({ text: 'unknown tag "' + name + '" (' + what + ')' }, loc)); });
+    // (addTag: the list of problems offers to make it; a tag that shows or hides is a bool, others an int)
+    const boolUse = ['visible', 'hidden', 'enabled', 'disabled', 'checked', 'on', 'toggle'];
+    this.eachTagRef((name, set, loc, what, soft) => { if (!soft && !okTag(name)) out.push(Object.assign({ text: 'unknown tag "' + name + '" (' + what + ')',
+      addTag: this.validTagName(name) ? { name, type: boolUse.includes(what) ? 'bool' : 'int' } : undefined }, loc)); });
     // alarms and data log groups without a name: the runtime skips them (an alarm that silently does not exist)
     (((p.alarms || {}).items) || []).forEach((a, i) => { if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' }); });
     (((p.data_log || {}).groups) || []).forEach((g, i) => { if (g && typeof g === 'object' && !g.name) out.push({ text: 'data log group ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' }); });
@@ -1850,6 +1855,13 @@ const M = {
     });
   },
   removeTag(i) { this.mutate(() => this.st.project.tags.splice(i, 1)); },
+  // a tag that is used but not defined yet (from the list of problems)
+  addNamedTag(name, type) {
+    this.mutate(() => {
+      const tags = this.st.project.tags = this.st.project.tags || [];
+      if (!tags.some(t => t.name === name)) tags.push(type === 'bool' ? { name, type } : { name, type, init: 0 });
+    });
+  },
   addDriver(type) {
     this.mutate(() => {
       const d = this.st.project.drivers = this.st.project.drivers || [];
