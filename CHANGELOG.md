@@ -42,6 +42,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- A log that could not be written (a full disk, an SD card gone read-only) said so once in the console and nowhere else. System >
+  About shows which file and why, and the tag `sys.log.error` is 1 while it lasts. (quality review)
 - System > Remote: the switch showed ON while the state said "Off (the project does not use it)", and Remove the password
   answered as if one had been removed when none was set. The switch shows off then, Apply says where it is switched on (the
   designer), and Remove says that no password is set. (quality review)

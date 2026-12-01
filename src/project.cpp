@@ -1,4 +1,5 @@
 #include "locale_fmt.hpp"
+#include "logdb.hpp"
 #include "sys_tags.hpp"
 #include "project.hpp"
 #include "schedule.hpp"
@@ -288,6 +289,19 @@ bool Project::load(const std::string& path)
     // sys.date / sys.time / sys.datetime (clock_tags.hpp)
     poll_clock_tags();
     update_sim_tag(root_);
+    // sys.log.error: 1 while a log cannot be written (a banner or an alarm can say it); looked at twice a second
+    {
+        Value v = Value::number(0, TagType::Bool);
+        if(!tags().find("sys.log.error")) tags().create("sys.log.error", TagType::Bool, &v, false, 0, 0);
+        static lv_timer_t* log_watch = nullptr;
+        if(!log_watch)
+            log_watch = lv_timer_create([](lv_timer_t*) {
+                if(Tag* t = tags().find("sys.log.error")) {
+                    const bool bad = !LogDb::write_problem().empty();
+                    if((t->get_number() != 0) != bad) t->set_number(bad ? 1 : 0, nullptr);
+                }
+            }, 500, nullptr);
+    }
 
     // the corner that opens the system settings without a button of the project ("system_access")
     system_access().configure(jget(root_, "system_access"));

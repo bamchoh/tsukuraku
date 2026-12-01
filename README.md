@@ -1044,6 +1044,8 @@ How to use it:
   `"enabled": false` turns it off. The designer has it under the Drivers tab, "Simulation".
 - Tag `sys.sim.active`: 1 when the project simulates values (this section, or a `sim` driver that is on). Show it on the screens, so that nobody takes the values for real ones:
   `{ "type": "label", "text": "SIMULATION", "bind": { "visible": "sys.sim.active" } }`.
+- Tag `sys.log.error`: 1 while a log (data, alarms, operations, system) cannot be written - a full disk, an SD card gone
+  read-only. System > About says which file and why. Show it on the screens or raise an alarm on it.
 - To simulate only while no PLC is connected, give the items `"when": { "tag": "plc_online", "eq": false }` (the `status_tag` of the driver).
 
 ### Driver: modbus_tcp

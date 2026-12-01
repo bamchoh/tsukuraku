@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <ctime>
+#include <map>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -18,6 +19,17 @@ namespace hml {
 namespace {
 
 constexpr size_t  kMaxQueue = 20000;        // rows kept in memory while the disk is stalled
+
+// the logs that cannot be written now (LogDb::write_problem): the writer threads note it, the UI reads it
+std::mutex g_problem_mu;
+std::map<const void*, std::string> g_problems;
+std::atomic<bool> g_problem_changed{ false };
+void note_problem(const void* who, const std::string& what)
+{
+    std::lock_guard<std::mutex> l(g_problem_mu);
+    if(what.empty()) g_problems.erase(who); else g_problems[who] = what;
+    g_problem_changed = true;
+}
 constexpr int64_t kPruneEveryMs = 3600 * 1000;
 constexpr int64_t kSizeCheckEveryMs = 60 * 1000;     // a big log can grow by many MB a minute
 
@@ -289,6 +301,7 @@ struct LogDb::Impl {
             if(!ok && !write_failed) HML_ERROR("%s: cannot write to '%s': %s - the rows are kept in memory and written when it works again",
                                                label.c_str(), cfg.path.c_str(), why.c_str());
             if(ok && write_failed) HML_INFO("%s: writing to '%s' works again", label.c_str(), cfg.path.c_str());
+            if(ok != !write_failed) note_problem(this, ok ? std::string() : cfg.path + ": " + why);   // (this: the Impl)
             write_failed = !ok;
         }
         if(LogDb::now_ms() - last_prune > kPruneEveryMs) prune();
@@ -392,6 +405,7 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
 
 void LogDb::close()
 {
+    note_problem(impl_.get(), "");
     Impl& m = *impl_;
     if(m.writer.joinable()) {
         {
@@ -535,6 +549,12 @@ int64_t LogDb::now_ms()
 {
     using namespace std::chrono;
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+}
+
+std::string LogDb::write_problem()
+{
+    std::lock_guard<std::mutex> l(g_problem_mu);
+    return g_problems.empty() ? std::string() : g_problems.begin()->second + (g_problems.size() > 1 ? " (+" + std::to_string(g_problems.size() - 1) + ")" : "");
 }
 
 std::string LogDb::format_time(int64_t ms)
