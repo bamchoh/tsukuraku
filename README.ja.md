@@ -2758,6 +2758,8 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 | `equipment`           | アラームが属する設備や場所（`texts` の `"@ID"` も可）。`alarm_list` の `equipment` 列に出る |
 | `message`             | 記録するメッセージ（省略時はアラーム名）                                                           |
 | `ack`                 | `true`（既定）: 確認されるまで「発生中のアラーム」に残る。`false`: 復帰すれば消える（確認は不要）    |
+| `delay_ms`, `clear_delay_ms` | 条件がこの時間続いてから発生、外れてこの時間たってから復帰（ms、既定 0）。しきい値の前後でばたつく信号のため |
+| `deadband`            | 発生したあと、比較（`gt` `lt` `ge` `le`）はしきい値からこの幅だけ戻るまで復帰しません。`gt` 80 で `deadband` 2 なら 78 以下で復帰 |
 | `ack_level`（全体）   | 確認に必要なユーザーレベル（既定 0 = 誰でも。ユーザー管理を使うとき）。足りなければログイン画面が出る |
 
 - 状態（発生中か、確認済みか）は再起動しても残ります（データベースから読み戻します）。止まっている間に

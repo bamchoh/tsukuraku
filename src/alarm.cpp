@@ -23,6 +23,13 @@ struct Alarm {
     std::string value_str;
     Tag*        value_tag = nullptr;
     bool        need_ack = true;
+    // A signal that wavers around the limit raised an alarm again and again (14 to acknowledge in 30 s). delay_ms: the
+    // condition must hold that long before it is raised; clear_delay_ms: gone that long before it is cleared; deadband:
+    // once raised, a comparison clears only that far back over the limit.
+    uint32_t    delay_ms = 0, clear_delay_ms = 0;
+    double      deadband = 0;
+    bool        pending = false, pending_to = false;   // a change waits for its delay
+    uint32_t    pending_since = 0;
 
     // state
     bool        active = false;
@@ -49,13 +56,15 @@ struct Alarm {
         }
         else if(value_is_str && v.is_string()) { str = true; sa = v.str; sb = value_str; }
         if(str) return cond == Cond::Eq ? sa == sb : cond == Cond::Ne ? sa != sb : false;
+        // (active: it stays until the value is deadband back over the limit)
+        const double back = active ? deadband : 0;
         switch(cond) {
             case Cond::Eq: return a == b;
             case Cond::Ne: return a != b;
-            case Cond::Gt: return a > b;
-            case Cond::Lt: return a < b;
-            case Cond::Ge: return a >= b;
-            case Cond::Le: return a <= b;
+            case Cond::Gt: return a > b - back;
+            case Cond::Lt: return a < b + back;
+            case Cond::Ge: return a >= b - back;
+            case Cond::Le: return a <= b + back;
             default: return false;
         }
     }
@@ -104,6 +113,7 @@ struct Alarms::Impl {
     uint64_t seq = 0;
     int      ack_level = 0;
     lv_timer_t* hold_timer = nullptr;
+    lv_timer_t* delay_timer = nullptr;          // looks at the alarms whose change waits for a delay
     uint32_t    hold_since = 0;
     // read from a PLC (it has answered by now: no need to wait for kHoldMs)
     static bool device_read(const Alarm& a) { return a.tag->device_fed() || (a.value_tag && a.value_tag->device_fed()); }
@@ -148,7 +158,12 @@ struct Alarms::Impl {
         if(waiting(a)) { a.held = true; return; }   // (a write of the HMI side, an initial value: not the machine's)
         a.held = false;                         // (a value came: the alarm follows it from now on)
         bool now = a.evaluate();
-        if(now == a.active) return;
+        if(now == a.active) { a.pending = false; return; }
+        if(const uint32_t d = now ? a.delay_ms : a.clear_delay_ms; d > 0) {
+            if(!a.pending || a.pending_to != now) { a.pending = true; a.pending_to = now; a.pending_since = lv_tick_get(); }
+            if(lv_tick_elaps(a.pending_since) < d) return;          // (the delay timer looks again)
+        }
+        a.pending = false;
         const int64_t ts = LogDb::now_ms();
         a.active = now;
         a.value = a.tag->get().format();
@@ -212,6 +227,7 @@ void Alarms::clear()
     Impl& m = *impl_;
     if(!m.items.empty()) tags().unsubscribe_group(SubGroup::Alarm);
     if(m.hold_timer) { lv_timer_delete(m.hold_timer); m.hold_timer = nullptr; }
+    if(m.delay_timer) { lv_timer_delete(m.delay_timer); m.delay_timer = nullptr; }
     m.items.clear();
     m.db.close();
     m.runs.close();
@@ -261,6 +277,9 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
             a->severity = jstr(aj, "severity", "warning");
             a->equipment = jstr(aj, "equipment", "");
             a->need_ack = jbool(aj, "ack", true);
+            a->delay_ms = static_cast<uint32_t>(std::clamp(jnum(aj, "delay_ms", 0), 0.0, 3600000.0));
+            a->clear_delay_ms = static_cast<uint32_t>(std::clamp(jnum(aj, "clear_delay_ms", 0), 0.0, 3600000.0));
+            a->deadband = std::max(0.0, jnum(aj, "deadband", 0));
 
             Alarm* raw = a.get();
             Impl* mp = &m;
@@ -271,6 +290,11 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     }
     for(auto& a : m.items) m.restore(*a);
     for(auto& a : m.items) m.start(*a);
+    if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->delay_ms > 0 || a->clear_delay_ms > 0; }))
+        m.delay_timer = lv_timer_create([](lv_timer_t* t) {
+            Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
+            for(auto& a : mp->items) if(a->pending && !a->held) mp->update(*a);
+        }, 200, &m);
     if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->held; })) {
         m.hold_since = lv_tick_get();
         m.hold_timer = lv_timer_create([](lv_timer_t* t) {

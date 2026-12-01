@@ -612,3 +612,14 @@ TEST_CASE("check: driver settings the runtime took silently")
         CHECK(has(l, want));
     }
 }
+
+TEST_CASE("check: an alarm's unknown key and the values of its delays")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "v", "type": "float" } ],
+      "alarms": { "items": [ { "name": "hi", "tag": "v", "condition": "gt", "value": 5, "delay": 1000, "deadband": -1 } ] } })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const auto l = p.check();
+    CHECK(has(l, "unknown key \"delay\""));
+    CHECK(has(l, "deadband: a number of 0 or more"));
+}

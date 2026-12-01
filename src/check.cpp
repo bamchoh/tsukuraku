@@ -921,6 +921,12 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             const json& a = (*items)[i];
             if(!a.is_object()) continue;
             const std::string where = "alarms.items[" + std::to_string(i) + "] (" + jstr(a, "name", "?") + ")";
+            // (a misspelt "delay_ms" or "deadband" did nothing, and was not said)
+            static const std::set<std::string> keys{ "name", "tag", "condition", "value", "value_tag", "message", "severity", "equipment", "ack",
+                                                     "enabled", "delay_ms", "clear_delay_ms", "deadband" };
+            for(auto k = a.begin(); k != a.end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !keys.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+            for(const char* k : { "delay_ms", "clear_delay_ms", "deadband" })
+                if(const json* v = jget(a, k); v && (!v->is_number() || v->get<double>() < 0)) c.add(where, std::string(k) + ": a number of 0 or more");
             const std::string cond = jstr(a, "condition", "true");
             static const std::set<std::string> conds{ "true", "false", "eq", "ne", "gt", "lt", "ge", "le" };
             if(!conds.count(cond)) { c.add(where, "condition: \"" + cond + "\" is not true, false, eq, ne, gt, lt, ge or le"); continue; }

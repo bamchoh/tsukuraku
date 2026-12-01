@@ -460,3 +460,35 @@ TEST_CASE("alarms: on a tag read from a PLC, nothing is raised or cleared before
     CHECK(alarms().db().count("event = ?1", { std::string("cleared") }) == 0);
     alarms().load(nullptr, "");
 }
+
+TEST_CASE("alarms: delay_ms, clear_delay_ms and deadband keep a wavering signal from raising again and again")
+{
+    // (a value wavering around the limit raised 14 alarms to acknowledge in 30 s)
+    Runtime rt;
+    TempDir t;
+    rt.tag("v", TagType::Float, 0);
+    const json cfg = json::parse(R"~({ "items": [ { "name": "hi", "tag": "v", "condition": "gt", "value": 50, "message": "High",
+                                                     "delay_ms": 1000, "clear_delay_ms": 1000, "deadband": 5 } ] })~");
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 1);
+    auto set = [&](double x) { tags().find("v")->set_number(x, nullptr); tags().dispatch(false); };
+    set(60);
+    rt.advance(500);
+    CHECK(alarms().active_count() == 0);                        // not yet: the delay
+    set(40);                                                    // back before the delay: nothing
+    rt.advance(1500);
+    CHECK(alarms().active_count() == 0);
+    set(60);
+    rt.advance(1300);
+    CHECK(alarms().active_count() == 1);                        // held for the delay: raised
+    set(48);                                                    // under the limit, but within the deadband: stays
+    rt.advance(1500);
+    CHECK(alarms().active_count() == 1);
+    set(44);                                                    // beyond the deadband ...
+    rt.advance(500);
+    CHECK(alarms().active_count() == 1);                        // ... and the clear delay
+    rt.advance(800);
+    CHECK(alarms().active_count() == 0);
+    alarms().db().flush();
+    CHECK(alarms().db().count("event = ?1", { std::string("raised") }) == 1);
+    alarms().load(nullptr, "");
+}
