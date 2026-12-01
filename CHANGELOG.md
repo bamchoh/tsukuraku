@@ -9,6 +9,11 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+**Changed**
+
+- Logs are written to the file every 5 s (`commit_s`, 1 to 60), not every second: a data log of 5 tags wrote about 1.4 GB a day
+  to a Raspberry Pi's SD card (now about a third). A power cut loses what was not written yet - up to `commit_s` seconds. (quality review)
+
 **Security**
 
 - The designer's key, taken over to `%APPDATA%\hml_designer\keys` in 0.4.0, was copied: the old `designer.key` stayed next to the
@@ -32,6 +37,10 @@ Each release lists, where there is something to say:
   of Deploy (a runtime or project that arrived, a new designer, Remove, allowing the runtime), Keys and Storage, and messages
   such as "mail is switched off", "Delete the user ...?", "The password needs at least 6 characters.", "0 to 86400 seconds",
   "all run". They are translated piece by piece now. (quality review)
+- A log write that failed (the file busy, full, an SD card read-only for a while) threw the rows away, and the message said
+  "not an error": the rows wait in memory now and are written when it works again (said in the log). `max_size_mb` took the
+  oldest rows of all groups - a busy group took a quiet one's history - and cut the data log's minute summary: now the group
+  with the most rows gives way, and the summary is not cut by the size of the samples. (quality review)
 - A PLC that was never reached (a wrong address, a PLC that is off) left only "disconnected" in the log, as information: it is a
   warning now, with what to check (no answer / refused / no route). The login message was cut at 480x320 (a misspelt `long_mode`);
   the Sound tile had the wrong icon; the widget names cut off in the designer's palette show whole when pointed at. (quality review)

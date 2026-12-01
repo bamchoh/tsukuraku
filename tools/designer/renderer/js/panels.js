@@ -516,7 +516,8 @@ const Panels = {
     return [{ k: 'path', t: 'text', hint: 'database file, relative to project.json (default ' + path + ')' },
       { k: 'retention_days', t: 'number', hint: 'rows older than this are deleted (default 30, 0 = keep forever)' },
       { k: 'max_rows', t: 'number', hint: 'oldest rows are deleted above this (default ' + rows + ', 0 = unlimited)' },
-      { k: 'max_size_mb', t: 'number', hint: 'size of the database in MB; the oldest rows are deleted above this (default 1000, 0 = unlimited)' }];
+      { k: 'max_size_mb', t: 'number', hint: 'size of the database in MB; the oldest rows are deleted above this (default 1000, 0 = unlimited)' },
+      { k: 'commit_s', t: 'number', hint: 'seconds between writes to the file, 1 to 60 (default 5): fewer writes to an SD card; a power cut loses what was not written yet' }];
   },
   renderLogs() {
     const page = document.getElementById('view-logs'); page.innerHTML = '';

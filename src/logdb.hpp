@@ -45,6 +45,10 @@ struct LogDbConfig {
     // A column whose every value keeps max_rows of its own (the data log: each group its rows - a group
     // sampled every second pushed the history of a group sampled once a day out). Empty: max_rows is for all.
     std::string rows_per;
+    // Seconds between writes to the file (1..60, default 5). Every write rewrites whole pages of the table and its indexes:
+    // once a second, a data log of 5 tags wrote about 1.4 GB a day to a Raspberry Pi's SD card. A power cut loses what
+    // was not written yet (up to this many seconds).
+    int         commit_s = 5;
 };
 
 // { "enabled": true, "path": "...", "retention_days": 30, "max_rows": 100000, "max_size_mb": 1000 } - enabled unless
