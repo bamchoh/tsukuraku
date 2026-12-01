@@ -116,6 +116,7 @@ Style objects: `style`, `style_pressed`, `style_checked`, `style_disabled`, `sty
 | `image_recolor` | color (`"#rrggbb"`) |
 | `width` | number, `"50%"`, `"content"` |
 | `height` | number, `"50%"`, `"content"` |
+| `max_height` | number, `"50%"`, `"content"` |
 
 ## Bindings (`"bind"`)
 

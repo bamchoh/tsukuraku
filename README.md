@@ -2452,7 +2452,9 @@ The short form `"bind": "tag"` binds to `value` for `numeric_display` and to `te
 `bg_image`, `bg_image_opa`, `bg_image_tiled`,
 `font` (12/14/16/18/20/24/28/32/40/48), `pad`, `pad_left/right/top/bottom`, `pad_row`, `pad_column`, `pad_gap`,
 `margin`, `opa`, `line_color`, `line_width`, `line_rounded`, `arc_color`, `arc_width`, `arc_rounded`,
-`image_recolor`, `width`, `height`
+`image_recolor`, `width`, `height`, `max_height`
+
+`max_height`: a widget whose height is `"content"` grows with what is in it up to this height, and scrolls beyond it (a long text on a small display).
 
 A color is `#rgb` / `#rrggbb` or a palette name (`red`, `blue`, `green`, `orange`, `grey`, `teal`, ... , `white`, `black`).
 

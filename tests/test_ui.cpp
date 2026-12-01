@@ -1236,3 +1236,19 @@ TEST_CASE("widgets of a screen that is not shown are updated when it is shown")
     REQUIRE(ui().show_screen("b", "none"));
     CHECK_FALSE(lv_obj_is_hidden(over));
 }
+
+TEST_CASE("style max_height: a box grows with its content up to the limit, then scrolls")
+{
+    // (a long question on a 480x320 display pushed its buttons off the screen)
+    Runtime rt;
+    lv_obj_t* s = ui().build_screen(json::parse(R"json({ "name": "m", "children": [
+        { "type": "panel", "w": 200, "h": "content", "scrollable": true, "style": { "pad": 0, "border_width": 0, "max_height": 80 },
+          "children": [ { "type": "panel", "w": 100, "h": 40 } ] },
+        { "type": "panel", "w": 200, "h": "content", "scrollable": true, "style": { "pad": 0, "border_width": 0, "max_height": 80 },
+          "children": [ { "type": "panel", "w": 100, "h": 300 } ] } ] })json"), "");
+    REQUIRE(s);
+    lv_obj_update_layout(s);
+    CHECK(lv_obj_get_height(lv_obj_get_child(s, 0)) == 40);     // short: as high as what is in it
+    CHECK(lv_obj_get_height(lv_obj_get_child(s, 1)) == 80);     // long: the limit ...
+    CHECK(lv_obj_get_scroll_bottom(lv_obj_get_child(s, 1)) > 0); // ... and the rest scrolls
+}
