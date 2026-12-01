@@ -43,6 +43,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- Designer in Japanese: the title ("(unsaved)"), the status bar ("screen", the widget type) and the hint of an empty Scripts tab
+  were English. (quality review)
 - System settings: a long question (a project that arrived, on a 480x320 display) pushed its buttons off the screen; its text
   scrolls now and the buttons stay. (quality review)
 - Recipe table: the question before writing, reading or deleting showed Cancel and OK in the same colour; Cancel is grey now,

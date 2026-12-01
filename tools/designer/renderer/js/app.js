@@ -755,7 +755,7 @@ const App = {
     document.getElementById('b-undo').disabled = !st.undo.length;
     document.getElementById('b-redo').disabled = !st.redo.length;
     document.getElementById('zoom-label').textContent = Math.round(st.zoom * 100) + '%';
-    const name = !st.path ? '(unsaved)' : st.archive ? U.basename(st.path) : U.basename(U.dirname(st.path)) + '/project.json';
+    const name = !st.path ? I18N.t('(unsaved)') : st.archive ? U.basename(st.path) : U.basename(U.dirname(st.path)) + '/project.json';
     const title = (st.dirty ? '● ' : '') + (st.project ? st.project.title || '' : '') + '  —  ' + name;
     document.getElementById('title-label').textContent = title;
     host.setTitle('Tsukuraku Designer — ' + title);
@@ -775,8 +775,8 @@ const App = {
     let s = d.w + '×' + d.h;
     if (many > 1) s += '  |  ' + I18N.f('{0} widgets selected', many);
     else if (w) {
-      if (M.st.sel.length) s += '  |  ' + (w.type || 'panel') + ' #' + U.pathStr(M.st.sel) + '  x=' + U.num(w.x, 0) + ' y=' + U.num(w.y, 0) + (w.w !== undefined ? ' w=' + w.w : '') + (w.h !== undefined ? ' h=' + w.h : '') + (w.align ? ' align=' + w.align : '');
-      else s += '  |  screen "' + (w.name || '') + '"';
+      if (M.st.sel.length) s += '  |  ' + I18N.value(w.type || 'panel') + ' #' + U.pathStr(M.st.sel) + '  x=' + U.num(w.x, 0) + ' y=' + U.num(w.y, 0) + (w.w !== undefined ? ' w=' + w.w : '') + (w.h !== undefined ? ' h=' + w.h : '') + (w.align ? ' align=' + w.align : '');
+      else s += '  |  ' + I18N.t('Screen') + ' "' + (w.name || '') + '"';
     }
     if (M.st.path) s += '  |  ' + M.st.path;
     el.textContent = s;
@@ -1334,7 +1334,7 @@ const App = {
       last = await host.deployCheck(Object.assign({}, v, { project: M.runPath(), name: st.name }));
       renderCheck();
     };
-    const name = () => (st.path ? (st.name || U.basename(U.dirname(st.path))) : '(unsaved)');
+    const name = () => (st.path ? (st.name || U.basename(U.dirname(st.path))) : I18N.t('(unsaved)'));
     const direct = () => f.method.value === 'direct';
     const update = () => {
       for (const el of body.querySelectorAll('[data-method]')) el.style.display = el.dataset.method === f.method.value ? '' : 'none';   // (rows are flex: "hidden" alone does not hide them)
