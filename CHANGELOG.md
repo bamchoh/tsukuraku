@@ -9,6 +9,17 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+**Changed**
+
+- System settings from a project: the Storage page acts only on a touch on its own screen, like Deploy, Keys, Remote and Users.
+  The other pages that change settings (network, mail, uploads, drivers ...) act for a person's touch - also a button of a project
+  screen - but no longer for a script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open.
+
+**Security**
+
+- A project's script could install a project from a USB memory (Storage: install, then yes) with nobody at the device - which also
+  marked it approved for deploys - or write a backup with the device's passwords to it. (quality review, round 2)
+
 **Fixed**
 
 - Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"

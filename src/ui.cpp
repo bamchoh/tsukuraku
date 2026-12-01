@@ -1179,6 +1179,7 @@ struct Ui::Impl {
     std::string   base_dir;
     Screen*       building = nullptr;
     bool          system_touch = false;   // the actions of a system settings screen's widget are running
+    bool          person_touch = false;   // the actions of any screen's widget are running (touched_by_person)
     BindOpts      bind_opts;          // for the widget currently being built
     std::map<std::string, std::function<void(const std::string&)>> named_actions;
 
@@ -1733,10 +1734,12 @@ void Ui::Impl::on_action_event(lv_event_t* e)
     if(ui().impl_->denied(lv_event_get_current_target_obj(e))) return;
     const ActionList& list = *static_cast<ActionList*>(lv_event_get_user_data(e));
     Impl& m = *ui().impl_;
-    const bool was = m.system_touch;
+    const bool was = m.system_touch, was_person = m.person_touch;
     m.system_touch = list.system_screen;
+    m.person_touch = true;
     m.run_actions(list);
     m.system_touch = was;
+    m.person_touch = was_person;
 }
 
 void Ui::Impl::parse_access(lv_obj_t* obj, const json& w)
@@ -2435,6 +2438,7 @@ int Ui::run_actions(const json& actions)
 }
 
 bool Ui::touched_on_system_screen() const { return impl_->system_touch; }
+bool Ui::touched_by_person() const { return impl_->person_touch; }
 
 bool Ui::call_action_from_script(const std::string& name, const std::string& arg)
 {
