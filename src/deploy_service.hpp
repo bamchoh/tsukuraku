@@ -53,6 +53,9 @@ std::string deploy_staged_runtime(const std::string& exe);
 // ("<staged> --help" ends with 0), the one it replaces is kept as "<exe>.prev". Returns "" or
 // why not; then `exe` is what it was and `staged` is gone. The caller restarts afterwards.
 std::string deploy_install_runtime(const std::string& staged, const std::string& exe);
+// A runtime put in place by deploy_install_runtime is on trial (<exe>.trial) until this is called: it has run for a
+// minute. Before that, tools/rpi/hml.service puts the one before (<exe>.prev) back when it does not start 3 times.
+void deploy_runtime_trial_passed(const std::string& exe);
 
 class DeployService {
 public:
