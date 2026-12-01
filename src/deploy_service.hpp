@@ -96,6 +96,8 @@ public:
     void set_runtime_path(const std::string& exe);
     std::string runtime_path() const;
     void set_adding(bool on) { adding_ = on; }       // new designers are offered to the operator
+    // Answer as a runtime of 0.4.0 does: only the greeting "HML-DEPLOY 1" (a test of the designer's fallback)
+    void set_greeting_v1_only(bool on) { greeting_v1_only_ = on; }
     bool adding() const { return adding_; }
 
     struct Offer { std::string fingerprint, name, from; };
@@ -142,6 +144,7 @@ private:
     std::atomic<bool> listening_{ false };
     std::atomic<bool> stop_{ false };
     std::atomic<bool> adding_{ false };
+    std::atomic<bool> greeting_v1_only_{ false };
     std::atomic<bool> serving_{ false };
     std::atomic<bool> asking_{ false };
     bool        ask_ = true;

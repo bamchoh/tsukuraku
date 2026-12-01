@@ -21,8 +21,10 @@ static void close_sock(sock_t s) { close(s); }
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
 #include "util.hpp"
+#include "modbus_link.hpp"
 
 #include <array>
+#include <chrono>
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -663,4 +665,21 @@ TEST_CASE("modbus: a value that does not fit the register is not written; a sile
     tags().find("u")->set_number(65535, nullptr);                // the edge fits
     tags().dispatch(false);
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 65535; }, 3000));
+}
+
+TEST_CASE("modbus link: connecting to a closed port says \"refused\", and gives up within the wait")
+{
+    // (Windows tells "refused" only after about 2 s: with a 1 s wait it said "no answer - check the cable")
+    uint16_t closed;
+    { FakeModbusServer probe; closed = probe.port(); }
+    auto s = make_tcp_stream("127.0.0.1", closed, 300);
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK_FALSE(s->open());
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    CHECK_MESSAGE(s->last_error().rfind("refused", 0) == 0, s->last_error());
+    CHECK(ms < 4000);                                             // (at most the wait: 1 s, 2.5 s on Windows)
+    // a server that is there: connected
+    FakeModbusServer srv;
+    auto ok = make_tcp_stream("127.0.0.1", srv.port(), 300);
+    CHECK(ok->open());
 }

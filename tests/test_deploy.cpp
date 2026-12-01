@@ -1419,3 +1419,30 @@ TEST_CASE("system settings: Storage only for a person on its screen; settings pa
     CHECK_FALSE(refused("monitor"));
     operation_log().load(nullptr, "");
 }
+
+TEST_CASE("deploy: a device of 0.4.0 refuses the greeting \"HML-DEPLOY 2\": the designer greets it again the old way")
+{
+    // (the fallback was never tested: only a device of this version answered)
+    DeployIdentity me;
+    REQUIRE(deploy_make_identity("pc", me));
+    Device d;
+    accept_beforehand(d, me);
+    d.svc.set_greeting_v1_only(true);                             // as 0.4.0: "ERROR unknown request" to "HML-DEPLOY 2"
+    Temp pc;
+    write(pc.dir / "p.hmlproj", "abc");
+    DeploySend req;
+    req.host = "127.0.0.1";
+    req.port = d.svc.port();
+    req.expect_fingerprint = d.svc.fingerprint();
+    req.file = (pc.dir / "p.hmlproj").u8string();
+    req.install_timeout_ms = 3000;
+    std::atomic<bool> done{ false };
+    DeployOutcome out;
+    std::thread s([&] { out = deploy_send(req, me); done = true; });
+    bool got = false;
+    for(uint32_t t0 = millis(); !done && millis() - t0 < 15000; sleep_ms(20)) { DeployService::Received r; if(d.svc.received(r)) { got = true; d.svc.finish(""); } }
+    s.join();
+    CHECK_MESSAGE(out.ok, out.error);
+    CHECK(got);                                                   // the project went over the second connection
+    CHECK(out.device_version.empty());                            // a device of 0.4.0 does not say its version
+}
