@@ -73,7 +73,8 @@ public:
                                    (keys_.size() == 1 ? "\n" + T("It is the last key: nobody can log in with a key (deploy) until a new one is registered here.") : "")
                                  : "");
 
-        info("count", keys_.empty() ? "No key is registered." : vformat(T("%d registered key(s) in %s").c_str(), static_cast<int>(keys_.size()), ks.file().c_str()));
+        info("count", keys_.empty() ? T("No key is registered.") : vformat(T("%d registered key(s) in %s").c_str(), static_cast<int>(keys_.size()), ks.file().c_str()) +
+                                                    (selected_.empty() ? "\n" + T("Tap a key to delete it.") : std::string()));
         bool chosen = false;
         for(int i = 0; i < kSlots; i++) {
             bool used = static_cast<size_t>(i) < keys_.size();
@@ -112,6 +113,7 @@ public:
             int slot = std::atoi(arg.c_str());
             if(arg.empty()) confirm_ = selected_;
             else if(slot >= 1 && static_cast<size_t>(slot) <= keys_.size()) confirm_ = keys_[static_cast<size_t>(slot - 1)].fingerprint;
+            if(confirm_.empty()) err = "First tap a key in the list below.";
         }
         else if(cmd == "delete_yes") { if(!confirm_.empty()) ks.remove(confirm_, &err); confirm_.clear(); }
         else if(cmd == "delete_no") confirm_.clear();
@@ -175,7 +177,7 @@ public:
         return rows;
     }
 
-    std::vector<PageAction> actions() const override { return { { "Delete", "delete", PageAction::Kind::Danger, "", "has_sel" } }; }
+    std::vector<PageAction> actions() const override { return { { "Delete", "delete", PageAction::Kind::Danger, "", "" } }; }
     std::vector<PageDialog> dialogs() const override
     {
         return {
