@@ -22,6 +22,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System > Schedule and Transfers on a 480x320 display: a long name wrapped and the row cut both lines in half ("..." was
+  asked for, but works only for a label of a fixed height). One line each now, the next time in full; a tap on a transfer shows
+  it whole above the list. (quality review, round 2)
 - The device's `security.log` now also keeps designers that are not accepted and tried to connect (the first try of each), and a
   project installed from a USB memory, going back to the project before, and a backup with the device's passwords. (quality
   review, round 2)
