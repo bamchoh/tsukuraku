@@ -11,7 +11,7 @@
       "x": 0,
       "y": 0,
       "w": "100%",
-      "h": 36,
+      "h": 32,
       "scrollable": false,
       "style": {
         "bg_color": "#1f2a38",
@@ -34,9 +34,8 @@
         {
           "type": "alarm_banner",
           "align": "center",
-          "x": 2,
           "w": 240,
-          "h": 28,
+          "h": 24,
           "style": {
             "font": 12
           },
@@ -48,7 +47,7 @@
         {
           "type": "led",
           "align": "right_mid",
-          "x": -84,
+          "x": -32,
           "w": 12,
           "h": 12,
           "color": "#4caf50",
@@ -60,7 +59,6 @@
           "type": "label",
           "text": "PLC",
           "align": "right_mid",
-          "x": -58,
           "style": {
             "font": 12
           },
@@ -73,45 +71,21 @@
               }
             }
           }
-        },
-        {
-          "type": "label",
-          "align": "right_mid",
-          "w": 54,
-          "long_mode": "dots",
-          "clickable": true,
-          "on_click": {
-            "action": "login"
-          },
-          "style": {
-            "text_color": "#9fb3c8",
-            "font": 12,
-            "text_align": "right"
-          },
-          "bind": {
-            "text": {
-              "tag": "sys.user.name",
-              "format": "%s",
-              "map": {
-                "": "Login"
-              }
-            }
-          }
         }
       ]
     },
     {
       "type": "panel",
       "x": 8,
-      "y": 44,
-      "w": 149,
-      "h": 80,
+      "y": 40,
+      "w": 112,
+      "h": 88,
       "scrollable": false,
       "style": {
         "bg_color": "#1b2430",
         "radius": 8,
         "border_width": 0,
-        "pad": 8
+        "pad": 6
       },
       "on_click": {
         "action": "popup",
@@ -129,8 +103,8 @@
         {
           "type": "panel",
           "align": "top_right",
-          "w": 68,
-          "h": 20,
+          "w": 58,
+          "h": 18,
           "scrollable": false,
           "style": {
             "bg_color": "#2e7d32",
@@ -153,8 +127,8 @@
         {
           "type": "panel",
           "align": "top_right",
-          "w": 68,
-          "h": 20,
+          "w": 58,
+          "h": 18,
           "scrollable": false,
           "style": {
             "bg_color": "#f9a825",
@@ -185,8 +159,8 @@
         {
           "type": "panel",
           "align": "top_right",
-          "w": 68,
-          "h": 20,
+          "w": 58,
+          "h": 18,
           "scrollable": false,
           "style": {
             "bg_color": "#c62828",
@@ -217,7 +191,7 @@
         {
           "type": "label",
           "align": "center",
-          "y": 6,
+          "y": 4,
           "style": {
             "font": 24,
             "text_color": "#ffffff"
@@ -244,16 +218,16 @@
     },
     {
       "type": "panel",
-      "x": 165,
-      "y": 44,
-      "w": 150,
-      "h": 80,
+      "x": 128,
+      "y": 40,
+      "w": 96,
+      "h": 88,
       "scrollable": false,
       "style": {
         "bg_color": "#1b2430",
         "radius": 8,
         "border_width": 0,
-        "pad": 8
+        "pad": 6
       },
       "children": [
         {
@@ -267,8 +241,8 @@
         {
           "type": "arc",
           "align": "right_mid",
-          "w": 60,
-          "h": 60,
+          "w": 36,
+          "h": 36,
           "min": 0,
           "max": 40,
           "adjustable": false,
@@ -279,11 +253,11 @@
             }
           },
           "style": {
-            "arc_width": 7
+            "arc_width": 5
           },
           "style_indicator": {
             "arc_color": "#ff9800",
-            "arc_width": 7
+            "arc_width": 5
           }
         },
         {
@@ -314,16 +288,16 @@
     },
     {
       "type": "panel",
-      "x": 323,
-      "y": 44,
-      "w": 149,
-      "h": 80,
+      "x": 232,
+      "y": 40,
+      "w": 88,
+      "h": 88,
       "scrollable": false,
       "style": {
         "bg_color": "#1b2430",
         "radius": 8,
         "border_width": 0,
-        "pad": 8
+        "pad": 6
       },
       "children": [
         {
@@ -337,8 +311,8 @@
         {
           "type": "bar",
           "align": "right_mid",
-          "w": 28,
-          "h": 62,
+          "w": 14,
+          "h": 60,
           "min": 0,
           "max": 100,
           "bind": {
@@ -370,11 +344,11 @@
         {
           "type": "label",
           "text": "Nearly full",
-          "align": "bottom_left",
           "style": {
-            "text_color": "#f9a825",
-            "font": 12
+            "font": 12,
+            "text_color": "#f9a825"
           },
+          "align": "bottom_left",
           "bind": {
             "visible": {
               "tag": "level",
@@ -393,16 +367,16 @@
     },
     {
       "type": "panel",
-      "x": 8,
-      "y": 132,
-      "w": 228,
-      "h": 136,
+      "x": 328,
+      "y": 40,
+      "w": 144,
+      "h": 88,
       "scrollable": false,
       "style": {
         "bg_color": "#1b2430",
         "radius": 8,
         "border_width": 0,
-        "pad": 8
+        "pad": 6
       },
       "children": [
         {
@@ -417,7 +391,7 @@
           "type": "chart",
           "align": "bottom_mid",
           "w": "100%",
-          "h": 100,
+          "h": 56,
           "chart_type": "line",
           "points": 80,
           "min": 0,
@@ -451,24 +425,24 @@
     },
     {
       "type": "panel",
-      "x": 244,
-      "y": 132,
-      "w": 228,
-      "h": 136,
+      "x": 8,
+      "y": 136,
+      "w": 464,
+      "h": 120,
       "scrollable": false,
       "style": {
         "bg_color": "#1b2430",
         "radius": 8,
         "border_width": 0,
         "pad": 8,
-        "pad_row": 4
+        "pad_row": 8
       },
       "flex": "column",
       "children": [
         {
           "type": "panel",
           "w": "100%",
-          "h": "content",
+          "h": 48,
           "flex": "row",
           "flex_cross": "center",
           "scrollable": false,
@@ -476,7 +450,7 @@
             "bg_opa": 0,
             "border_width": 0,
             "pad": 0,
-            "pad_column": 6
+            "pad_column": 16
           },
           "children": [
             {
@@ -553,9 +527,19 @@
               ]
             },
             {
+              "type": "checkbox",
+              "text": "Auto (by temperature)",
+              "h": 48,
+              "bind": "auto_mode",
+              "style": {
+                "pad_top": 14,
+                "pad_bottom": 14
+              }
+            },
+            {
               "type": "switch",
-              "w": 50,
-              "h": 26,
+              "w": 80,
+              "h": 48,
               "bind": "run"
             }
           ]
@@ -563,7 +547,7 @@
         {
           "type": "panel",
           "w": "100%",
-          "h": "content",
+          "h": 48,
           "flex": "row",
           "flex_cross": "center",
           "scrollable": false,
@@ -576,112 +560,127 @@
           "flex_main": "space_between",
           "children": [
             {
-              "type": "label",
-              "text": "SP",
+              "type": "panel",
+              "w": "content",
+              "h": 48,
+              "flex": "row",
+              "flex_cross": "center",
+              "scrollable": false,
               "style": {
-                "text_color": "#9fb3c8"
-              }
-            },
-            {
-              "type": "numeric_display",
-              "w": 66,
-              "h": 30,
-              "bind": "speed_sp",
-              "style": {
-                "pad_top": 5,
-                "pad_bottom": 5,
-                "pad_left": 6,
-                "pad_right": 6
+                "bg_opa": 0,
+                "border_width": 0,
+                "pad": 0,
+                "pad_column": 8
               },
-              "input": true,
-              "min": 0,
-              "max": 100,
-              "unit": " %"
-            },
-            {
-              "type": "label",
-              "text": "PV",
-              "style": {
-                "text_color": "#9fb3c8"
-              }
-            },
-            {
-              "type": "numeric_display",
-              "w": 66,
-              "h": 30,
-              "bind": "speed_pv",
-              "style": {
-                "pad_top": 5,
-                "pad_bottom": 5,
-                "pad_left": 6,
-                "pad_right": 6
-              },
-              "unit": " %"
-            }
-          ]
-        },
-        {
-          "type": "panel",
-          "w": "100%",
-          "h": "content",
-          "flex": "row",
-          "flex_cross": "center",
-          "scrollable": false,
-          "style": {
-            "bg_opa": 0,
-            "border_width": 0,
-            "pad": 0,
-            "pad_column": 0
-          },
-          "flex_main": "space_between",
-          "children": [
-            {
-              "type": "button",
-              "text": "-10",
-              "w": 64,
-              "h": 32,
-              "style": {
-                "radius": 6,
-                "pad": 0
-              },
-              "on_click": {
-                "action": "dec",
-                "tag": "speed_sp",
-                "by": 10
-              },
-              "bind": {
-                "enabled": {
-                  "tag": "auto_mode",
-                  "invert": true
+              "children": [
+                {
+                  "type": "label",
+                  "text": "SP",
+                  "style": {
+                    "text_color": "#9fb3c8"
+                  }
+                },
+                {
+                  "type": "numeric_display",
+                  "w": 80,
+                  "h": 48,
+                  "bind": "speed_sp",
+                  "style": {
+                    "pad_top": 14,
+                    "pad_bottom": 14,
+                    "pad_left": 8,
+                    "pad_right": 8
+                  },
+                  "input": true,
+                  "min": 0,
+                  "max": 100,
+                  "unit": " %"
+                },
+                {
+                  "type": "button",
+                  "text": "-10",
+                  "w": 56,
+                  "h": 48,
+                  "style": {
+                    "radius": 6,
+                    "pad": 0
+                  },
+                  "on_click": {
+                    "action": "dec",
+                    "tag": "speed_sp",
+                    "by": 10
+                  },
+                  "bind": {
+                    "enabled": {
+                      "tag": "auto_mode",
+                      "invert": true
+                    }
+                  }
+                },
+                {
+                  "type": "button",
+                  "text": "+10",
+                  "w": 56,
+                  "h": 48,
+                  "style": {
+                    "radius": 6,
+                    "pad": 0
+                  },
+                  "on_click": {
+                    "action": "inc",
+                    "tag": "speed_sp",
+                    "by": 10
+                  },
+                  "bind": {
+                    "enabled": {
+                      "tag": "auto_mode",
+                      "invert": true
+                    }
+                  }
                 }
-              }
+              ]
             },
             {
-              "type": "button",
-              "text": "+10",
-              "w": 64,
-              "h": 32,
+              "type": "panel",
+              "w": "content",
+              "h": 48,
+              "flex": "row",
+              "flex_cross": "center",
+              "scrollable": false,
               "style": {
-                "radius": 6,
-                "pad": 0
+                "bg_opa": 0,
+                "border_width": 0,
+                "pad": 0,
+                "pad_column": 8
               },
-              "on_click": {
-                "action": "inc",
-                "tag": "speed_sp",
-                "by": 10
-              },
-              "bind": {
-                "enabled": {
-                  "tag": "auto_mode",
-                  "invert": true
+              "children": [
+                {
+                  "type": "label",
+                  "text": "PV",
+                  "style": {
+                    "text_color": "#9fb3c8"
+                  }
+                },
+                {
+                  "type": "numeric_display",
+                  "w": 80,
+                  "h": 48,
+                  "bind": "speed_pv",
+                  "style": {
+                    "pad_top": 14,
+                    "pad_bottom": 14,
+                    "pad_left": 8,
+                    "pad_right": 8
+                  },
+                  "unit": " %"
                 }
-              }
+              ]
             },
             {
               "type": "button",
               "text": "Stop",
-              "w": 64,
-              "h": 32,
+              "w": 80,
+              "h": 48,
               "style": {
                 "radius": 6,
                 "pad": 0,
@@ -694,23 +693,15 @@
               }
             }
           ]
-        },
-        {
-          "type": "checkbox",
-          "text": "Auto (by temperature)",
-          "bind": "auto_mode",
-          "style": {
-            "font": 12
-          }
         }
       ]
     },
     {
       "type": "panel",
       "x": 0,
-      "y": 276,
+      "y": 264,
       "w": "100%",
-      "h": 44,
+      "h": 56,
       "scrollable": false,
       "flex": "row",
       "flex_main": "center",
@@ -720,14 +711,14 @@
         "radius": 0,
         "border_width": 0,
         "pad": 0,
-        "pad_column": 6
+        "pad_column": 4
       },
       "children": [
         {
           "type": "button",
           "text": "Main",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -742,8 +733,8 @@
         {
           "type": "button",
           "text": "Trend",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -758,8 +749,8 @@
         {
           "type": "button",
           "text": "Alarms",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -774,8 +765,8 @@
         {
           "type": "button",
           "text": "Recipes",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -790,8 +781,8 @@
         {
           "type": "button",
           "text": "Widgets",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -806,8 +797,8 @@
         {
           "type": "button",
           "text": "Setup",
-          "w": 72,
-          "h": 36,
+          "w": 64,
+          "h": 48,
           "style": {
             "radius": 6,
             "pad": 0,
@@ -818,6 +809,48 @@
             "screen": "settings",
             "anim": "none"
           }
+        },
+        {
+          "type": "panel",
+          "w": 64,
+          "h": 48,
+          "scrollable": false,
+          "style": {
+            "bg_opa": 0,
+            "radius": 6,
+            "border_width": 1,
+            "border_color": "#3b4a5e",
+            "pad": 4
+          },
+          "style_pressed": {
+            "bg_opa": 255,
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "login"
+          },
+          "children": [
+            {
+              "type": "label",
+              "align": "center",
+              "w": "100%",
+              "long_mode": "dots",
+              "style": {
+                "font": 12,
+                "text_color": "#9fb3c8",
+                "text_align": "center"
+              },
+              "bind": {
+                "text": {
+                  "tag": "sys.user.name",
+                  "format": "%s",
+                  "map": {
+                    "": "Login"
+                  }
+                }
+              }
+            }
+          ]
         }
       ]
     },

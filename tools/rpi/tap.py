@@ -7,9 +7,9 @@
 X,Y are screen coordinates; WAIT_MS is the pause after the tap (default 400). A drag presses at
 the first point, moves to the second in small steps (--drag-ms, default 350) and lets go there:
 for scrolling a list, and for seeing what a finger that slips does to what is under it. Example, on the
-3.5" LCD project: go to "Setup" (bottom right), then press "Log in":
+3.5" LCD project: go to "Setup" (in the bar at the bottom), then press "Log in":
 
-    python3 tools/rpi/tap.py --project projects/lcd35/project.json 435,298,900 363,84
+    python3 tools/rpi/tap.py --project projects/lcd35/project.json 376,292,900 114,168
 
 How it works: an input event written to /dev/input/eventN is delivered to everything that reads
 the device, so the runtime sees a real touch. The user needs write access to the device (group

@@ -330,7 +330,7 @@ sudo ~/hml/tools/rpi/install_service.sh --splash --sudoers   # start automatical
 - To try touch operations without touching the screen, use `tools/rpi/tap.py`. It writes touch events to the input device,
   so they reach the runtime as real touches (the user who runs it must be in the `input` group).
   The coordinates are positions on the screen; the display size and the touch calibration are read from the project.json given with `--project`.
-  `python3 tools/rpi/tap.py --project projects/lcd35/project.json 440,20,900 95,70`
+  `python3 tools/rpi/tap.py --project projects/lcd35/project.json 444,292,900 95,70`
   (a sequence of `X,Y,wait in ms`). The result can be checked by capturing the screen with `cat /dev/fb0 > shot.raw`.
 
 The `display` settings for Linux:

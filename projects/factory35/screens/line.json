@@ -511,13 +511,7 @@
           }
         }
       },
-      "on_click": {
-        "action": "popup",
-        "screen": "machine",
-        "set": {
-          "sel": 1
-        }
-      },
+      "clickable": false,
       "children": [
         {
           "type": "label",
@@ -573,13 +567,7 @@
           }
         }
       },
-      "on_click": {
-        "action": "popup",
-        "screen": "machine",
-        "set": {
-          "sel": 2
-        }
-      },
+      "clickable": false,
       "children": [
         {
           "type": "label",
@@ -635,13 +623,7 @@
           }
         }
       },
-      "on_click": {
-        "action": "popup",
-        "screen": "machine",
-        "set": {
-          "sel": 3
-        }
-      },
+      "clickable": false,
       "children": [
         {
           "type": "label",
@@ -697,13 +679,7 @@
           }
         }
       },
-      "on_click": {
-        "action": "popup",
-        "screen": "machine",
-        "set": {
-          "sel": 4
-        }
-      },
+      "clickable": false,
       "children": [
         {
           "type": "label",
@@ -887,9 +863,9 @@
     {
       "type": "panel",
       "x": 8,
-      "y": 264,
+      "y": 256,
       "w": 152,
-      "h": 48,
+      "h": 56,
       "scrollable": false,
       "style": {
         "radius": 8,
@@ -898,7 +874,7 @@
         "bg_opa": 255,
         "bg_color": "#161d27",
         "pad_left": 10,
-        "pad_right": 2
+        "pad_right": 4
       },
       "children": [
         {
@@ -914,7 +890,7 @@
           "type": "switch",
           "align": "right_mid",
           "w": 84,
-          "h": 44,
+          "h": 48,
           "bind": "run",
           "style_indicator_checked": {
             "bg_color": "#2e7d32"

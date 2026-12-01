@@ -434,16 +434,19 @@ def build(small=False):
     x0, y0 = at(agv[False], *home)
     kids.append({'type': 'image', 'x': x0, 'y': y0, 'src': agv[False]['src'], 'bind': {'visible': {'tag': 'agv', 'eq': 0}}})
 
-    # the tags above the machines: name, state colour, pieces
+    # the tags above the machines: name, state colour, pieces. At 480x320 a tag is 24 px high, too small
+    # to be pressed (what is pressed is at least 48 px): there the machine under it is what opens the
+    # details, and the tag lets a touch through to it.
     for i in range(4):
         x0, x1, y0, y1 = BODY[i]
         p = pt((x0 + x1) / 2, (y0 + y1) / 2, MACHINE_H[i] + (34 if i == 0 else 16))
         tw, th = (76, 24) if small else (100, 30)
+        press = {'clickable': False} if small else {'on_click': open_machine(i)}
         kids.append({'type': 'panel', 'x': sc(p[0]) - (10 if small else 16), 'y': sc(p[1]) - th, 'w': tw, 'h': th, 'scrollable': False,
                      'style': flat(bg_opa=255, bg_color='#455a64', radius=6, border_width=1, border_color='#0d1117',
                                    pad_left=5 if small else 8, pad_right=5 if small else 8),
                      'bind': {'bg_color': {'tag': state(i), 'map': STATE_COLORS}},
-                     'on_click': open_machine(i),
+                     **press,
                      'children': [
                          label(NAMES[i], font=14, color='#ffffff', align='left_mid'),
                          label(tag={'tag': 'm%d_count' % (i + 1), 'format': '%d'}, font=14 if small else 16, color='#ffffff', align='right_mid')]})
@@ -464,10 +467,10 @@ def build(small=False):
                *count('生産', 'm4_count', 168), *count('不良', 'ng_count', 248, '#ff8a80'), *count('出荷', 'shipped', 320),
                label(tag='clock', font=14, color='#cfd8dc', align='right_mid', x=-8)]
         kids.append({'type': 'panel', 'x': 0, 'y': 0, 'w': SW, 'h': 32, 'scrollable': False, 'style': flat(bg_opa=255, bg_color='#161d27'), 'children': bar})
-        kids.append({'type': 'panel', 'x': 8, 'y': SH - 56, 'w': 152, 'h': 48, 'scrollable': False,
-                     'style': flat(bg_opa=255, bg_color='#161d27', radius=8, pad_left=10, pad_right=2),
+        kids.append({'type': 'panel', 'x': 8, 'y': SH - 64, 'w': 152, 'h': 56, 'scrollable': False,
+                     'style': flat(bg_opa=255, bg_color='#161d27', radius=8, pad_left=10, pad_right=4),
                      'children': [label('運転', font=16, color='#ffffff', align='left_mid'),
-                                  {'type': 'switch', 'align': 'right_mid', 'w': 84, 'h': 44, 'bind': 'run',
+                                  {'type': 'switch', 'align': 'right_mid', 'w': 84, 'h': 48, 'bind': 'run',
                                    'style_indicator_checked': {'bg_color': '#2e7d32'}}]})
     else:
         bar = [label('第1ライン', font=20, color='#ffffff', align='left_mid', x=16),

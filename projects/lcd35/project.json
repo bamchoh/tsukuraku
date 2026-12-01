@@ -366,6 +366,7 @@
     "screens/alarms.json",
     "screens/recipes.json",
     "screens/widgets.json",
+    "screens/widgets2.json",
     "screens/settings.json",
     "screens/temp_detail.json"
   ],
