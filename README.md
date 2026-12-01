@@ -848,7 +848,8 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   SSH is decided by the SSH key.
   - The target compares what arrives with its checksum and starts it once (`--help`) before putting it in place: a runtime built
     for another kind of device, or a damaged one, changes nothing. The runtime that is replaced stays next to it as
-    `hml_runtime.prev` (to go back: rename it by hand).
+    `hml_runtime.prev`. On a Raspberry Pi with the service (`tools/rpi/install_service.sh`), a new runtime that does not start
+    3 times within its first minute is replaced by that one again; elsewhere, to go back, rename it by hand.
   - Runtime and project go over one connection, the runtime first; the target restarts once, at the end. If the runtime is
     refused, the project is not sent either.
   - The runtime is not signed: the target cannot tell an official build from any other. That is planned for devices in the field.

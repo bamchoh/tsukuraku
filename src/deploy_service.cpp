@@ -106,6 +106,8 @@ std::string deploy_install_runtime(const std::string& staged, const std::string&
     fs::path prev = e;
     prev += ".prev";
     fs::remove(prev, ec);
+#ifdef _WIN32
+    // (a running program cannot be replaced on Windows, only moved aside)
     fs::rename(e, prev, ec);
     if(ec) return refuse("the runtime in use cannot be moved aside: " + ec.message());
     fs::rename(s, e, ec);
@@ -114,7 +116,26 @@ std::string deploy_install_runtime(const std::string& staged, const std::string&
         fs::rename(prev, e, ec);
         return refuse("the new runtime cannot be put in place: " + why);
     }
+#else
+    // The one in use stays as .prev (a second name of the same file), and one rename puts the new one in its place:
+    // there is no moment without a runtime (a power cut there left the device without one)
+    fs::create_hard_link(e, prev, ec);
+    if(ec) { ec.clear(); fs::copy_file(e, prev, fs::copy_options::overwrite_existing, ec); }
+    if(ec) return refuse("the runtime in use cannot be kept as " + prev.filename().u8string() + ": " + ec.message());
+    fs::rename(s, e, ec);
+    if(ec) return refuse("the new runtime cannot be put in place: " + ec.message());
+#endif
+    // On trial until it has run for a minute (deploy_runtime_trial_passed): the service on a Raspberry Pi puts the one
+    // before back when the new one does not start 3 times (tools/rpi/hml.service)
+    std::ofstream(fs::u8path(exe + ".trial"), std::ios::binary) << "0\n";
     return "";
+}
+
+void deploy_runtime_trial_passed(const std::string& exe)
+{
+    std::error_code ec;
+    if(exe.empty() || !fs::remove(fs::u8path(exe + ".trial"), ec)) return;
+    HML_INFO("deploy: the new runtime has run for a minute: it stays (the one before is kept as %s.prev)", fs::u8path(exe).filename().u8string().c_str());
 }
 
 std::string device_data_dir(const std::string& given)
