@@ -182,6 +182,7 @@
 { "First tap a designer in the list below.", "Zuerst unten in der Liste einen Designer antippen." },
 { "First tap a key in the list below.", "Zuerst unten in der Liste einen Schlüssel antippen." },
 { "First tap a user in the list.", "Zuerst in der Liste einen Benutzer antippen." },
+{ "Not applied: press Apply, or press Back again to leave without applying.", "Nicht übernommen: „Übernehmen“ drücken, oder nochmals „Zurück“, um ohne Übernehmen zu gehen." },
 { "The project was not installed.", "Das Projekt wurde nicht installiert." },
 { "The project that waited for an answer was not installed (nobody answered in time).", "Das wartende Projekt wurde nicht installiert (niemand hat rechtzeitig geantwortet)." },
 { "The runtime was not installed.", "Die Laufzeit wurde nicht installiert." },
