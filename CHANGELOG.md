@@ -22,6 +22,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System settings in Japanese, German and Chinese: the messages of the Network page (a static IP without an address, no network
+  device, nmcli failed ...) and the reasons a runtime from a designer was not installed were English. (quality review, round 2)
 - Designer, Uploads: "Send every night" added a schedule again on every press, and one that named each upload - renamed, it
   silently sent nothing. It adds one `upload.run` for all uploads (with `catch_up`), once, and says so. A schedule naming an
   upload that does not exist is a problem. "Add tag" in the list of problems picks the type from all uses of the tag (text for
