@@ -850,6 +850,9 @@ Object.assign(I18N.TEXT_JA, {
     'スクリプトはまだありません。左で追加します。起動時、一定の間隔、タグが変わったとき、画面を出したとき・閉じたとき、または部品のイベント（動作「script」）で動かせます。',
 });
 Object.assign(I18N.TEXT_JA, {
+  'only for a widget whose height is "content": it grows with what is in it up to this height, and scrolls beyond it': '高さが「content」の部品だけに効きます。中身に合わせてこの高さまで伸び、それを超えるとスクロールします',
+});
+Object.assign(I18N.TEXT_JA, {
   'a schedule sends the uploads already (Schedules)': 'スケジュールがすでにアップロードを送ります（「スケジュール」）',
   'Sent by a schedule (see Schedules)': 'スケジュールで送っています（「スケジュール」を参照）',
   'The schedule "upload_nightly" was added (02:00 every day): see Schedules': 'スケジュール「upload_nightly」を追加しました（毎日 2:00）。「スケジュール」で確かめてください',

@@ -254,6 +254,12 @@ const Canvas = {
     if (st.opa !== undefined) s.opacity = U.num(st.opa, 100) / 100;
     if (st.shadow_width) s.boxShadow = '0 0 ' + U.num(st.shadow_width, 0) + 'px ' + U.cssColor(st.shadow_color, '#000');
     if (st.text_letter_space) s.letterSpacing = st.text_letter_space + 'px';
+    // (as the runtime: a box of height "content" grows up to it, the rest scrolls - it was drawn at full height)
+    if (st.max_height !== undefined && st.max_height !== '') {
+      const v = String(st.max_height);
+      s.maxHeight = /%$/.test(v) ? v : U.num(st.max_height, 0) + 'px';
+      s.overflow = 'hidden';
+    }
     if (opt.pad !== undefined) {
       const p = this.pad(st, opt.pad);
       s.padding = p.t + 'px ' + p.r + 'px ' + p.b + 'px ' + p.l + 'px';
