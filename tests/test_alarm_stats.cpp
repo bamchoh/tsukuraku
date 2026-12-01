@@ -514,6 +514,9 @@ TEST_CASE("alarms: a value that is not a number (NaN from a PLC) keeps the state
     CHECK(alarms().active_count() == 0);                          // and nothing is raised by a NaN either
     feed(1);
     CHECK(alarms().active_count() == 1);                          // low
+    alarms().load(nullptr, "");
+}
+
 TEST_CASE("alarms: \"enabled\": false (record switched off) records nothing, but the alarms are still watched")
 {
     // (it switched the alarms off altogether: no banner, no mail, and --check said nothing)
