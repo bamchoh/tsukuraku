@@ -22,6 +22,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- The device's `security.log` now also keeps designers that are not accepted and tried to connect (the first try of each), and a
+  project installed from a USB memory, going back to the project before, and a backup with the device's passwords. (quality
+  review, round 2)
 - A power cut while a project was installed, after the device's own files (users and settings, logs, pki) had been moved aside
   and before the swap, left the device without them - and the next install removed them. They are moved back at the next start.
   (quality review, round 2)
