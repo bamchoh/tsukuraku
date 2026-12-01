@@ -294,7 +294,7 @@ bool Project::load(const std::string& path)
         Value v = Value::number(0, TagType::Bool);
         if(!tags().find("sys.log.error")) tags().create("sys.log.error", TagType::Bool, &v, false, 0, 0);
         static lv_timer_t* log_watch = nullptr;
-        if(!log_watch)
+        if(!log_watch && lv_is_initialized())   // (not in --check without a picture: LVGL is not started there)
             log_watch = lv_timer_create([](lv_timer_t*) {
                 if(Tag* t = tags().find("sys.log.error")) {
                     const bool bad = !LogDb::write_problem().empty();
