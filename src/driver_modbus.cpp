@@ -128,7 +128,7 @@ private:
     int8_t            unit_state_[256];   // -1 unknown, 0 silent, 1 answers (serial framings: for the log)
     bool              open_failed_logged_ = false;
     bool              ok_ = false;
-    bool              quiet_exception_ = false;    // System > Device asks: the exception goes to the page, not to the log
+    bool              quiet_exception_ = false;    // System > Addresses asks: the exception goes to the page, not to the log
     uint8_t           last_exception_ = 0;
 };
 
@@ -529,7 +529,7 @@ int ModbusDriver::device_do(const DeviceRequest& rq, DeviceResult& rs)
     }
     if(n == kFatal || n == kNoAnswer) { rs.values.clear(); rs.error = vformat("unit %d does not answer", unit); return n; }
     rs.ok = true;
-    if(rq.write) HML_INFO("%s: %s written with %s (System > Device)", this->type(), rq.address.c_str(), rq.value.c_str());
+    if(rq.write) HML_INFO("%s: %s written with %s (System > Addresses)", this->type(), rq.address.c_str(), rq.value.c_str());
     return 1;
 }
 
@@ -622,7 +622,7 @@ void ModbusDriver::thread_main()
         }
         };
         drain_writes();
-        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Device)
+        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Addresses)
             DeviceRequest rq;
             if(!device_next(id, rq)) break;
             DeviceResult rs;

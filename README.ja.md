@@ -101,6 +101,12 @@ build.cmd Debug
 | `test_util.cpp`, `test_jsonutil.cpp`, `test_tag.cpp` | ヘルパー、JSON アクセサ、タグストア（型変換・リミット・通知）                                                               |
 | `test_project.cpp`, `test_demo_projects.cpp`         | project.json の読み込み・バリデーション、同梱プロジェクトが全画面ビルドできること                                           |
 | `test_ui.cpp`, `test_screenshot.cpp`                 | 全ウィジェット種別、スタイル、バインディング（双方向含む）、アクション、画面遷移、BMP 出力                                  |
+| `test_ui_conditions.cpp`, `test_value_map.cpp`, `test_ui_data_display.cpp` | バインドの条件（タグとタグの比較、文字と数値）、値の対応表（`map`、`"@ID"` の文字）、入力付きの数値・文字・パスワード表示 |
+| `test_press_release.cpp`, `test_touch_filter.cpp` | 押している間だけの指令（指が外れても OFF になる）、スイッチは軽く押したときだけ変わる、タッチのフィルター（止めた指は 1 点、ドラッグは追う） |
+| `test_screen_tag.cpp`, `test_clock_tags.cpp` | `sys.screen` が表示中の画面を追うこと、日付と時刻のタグ |
+| `test_bar_chart.cpp` | 棒グラフ（区間ごとのカウンターの増え、リセットをまたいでも。データログやグループがないときは空の棒） |
+| `test_splash.cpp` | 起動時の画像（`display.splash`: 画像がないときは題名、中央に置き、入らないときだけ縮める） |
+| `test_system_settings.cpp` | システム設定のページ（ページのタグと画面、適用、情報・ネットワーク・ドライバーごとのページ、System > Addresses、レベル） |
 | `test_driver_registry.cpp`, `test_driver_sim.cpp`    | ドライバーの登録 / 起動 / 停止、シミュレーション波形                                                                          |
 | `test_animate.cpp`                                   | アニメーション（点滅がタグで始まり止まると元に戻る、移動・回転・拡大・色、コマ送り、回数、**表示していない画面と閉じたポップアップでは動かない**、**1 秒に 3 回より速く点滅しない**、書き間違いの警告、動作中に画面を消しても安全） |
 | `test_images.cpp`                                    | 画像（PNG / JPEG / BMP / GIF、`fit`、JPEG / BMP は元の大きさだけ、背景画像、タグに連動する画像、**壊れた・ない・大きすぎる・プロジェクトの外のファイルを表示しない**（タグで指定された場合も）） |

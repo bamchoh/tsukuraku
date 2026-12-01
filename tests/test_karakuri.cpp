@@ -1,4 +1,4 @@
-// Addresses without a tag (System > Device) against another implementation of the protocols:
+// Addresses without a tag (System > Addresses) against another implementation of the protocols:
 // the PLC simulator Karakuri. Skipped unless tools/karakuri_check.py runs it ("device"): the
 // script puts the values into the simulator, names the ports in the environment, and looks at
 // what was written afterwards.

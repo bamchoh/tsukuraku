@@ -312,7 +312,7 @@ json s7_cfg(const FakeS7Plc& srv, const json& map)
 }
 int start(Runtime& rt, const json& cfg) { json arr = json::array({ cfg }); return rt.drivers.load(&arr); }
 
-// System > Device: ask the driver for an address no tag is mapped to, wait for the answer
+// System > Addresses: ask the driver for an address no tag is mapped to, wait for the answer
 DeviceResult ask(Driver* d, const char* address, const char* type = "", int count = 1)
 {
     DeviceRequest q;
@@ -1366,7 +1366,7 @@ TEST_CASE("s7: configuration: what is wrong is said with the tag and the address
     CHECK(read_targets(srv).size() == 1);
 }
 
-// ================================================================ addresses without a tag (System > Device)
+// ================================================================ addresses without a tag (System > Addresses)
 
 TEST_CASE("s7: an address without a tag is read and written, the PLC's refusal is told")
 {
@@ -1487,7 +1487,7 @@ TEST_CASE("s7: without a connection a question about an address is answered at o
     CHECK(r.error == "not connected");
 }
 
-TEST_CASE("s7: nonsense in the address and the value of System > Device sends nothing")
+TEST_CASE("s7: nonsense in the address and the value of System > Addresses sends nothing")
 {
     Runtime rt;
     FakeS7Plc srv;
@@ -1522,7 +1522,7 @@ TEST_CASE("s7: nonsense in the address and the value of System > Device sends no
     CHECK(tagv("online") == 1);
 }
 
-TEST_CASE("s7: System > Device and the tags at the same time, hundreds of times")
+TEST_CASE("s7: System > Addresses and the tags at the same time, hundreds of times")
 {
     Runtime rt;
     FakeS7Plc srv;
