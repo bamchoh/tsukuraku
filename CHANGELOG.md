@@ -42,6 +42,8 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- A log that cannot even be opened (the runtime installed into a folder it cannot write) is said on System > About and in
+  `sys.log.error` too, not only in the console. (quality review)
 - A runtime sent by a designer that did not start on the device stayed there, and the service restarted it until it gave up.
   It is on trial now for its first minute: on a Raspberry Pi the service puts the runtime before back after 3 starts that did not
   last (run `tools/rpi/install_service.sh` again to get it). On Linux the device no longer has a moment without a runtime while it
