@@ -7,9 +7,11 @@ Each release lists, where there is something to say:
 **Changed** - what behaves differently and may need a look at your projects or devices (always read this part);
 **Added**; **Fixed**; **Security**.
 
+(For contributors: a change is written into a file in changelog.d/, not here - see changelog.d/README.md.)
+
 ## Unreleased
 
-Nothing yet.
+Nothing yet: the entries wait in changelog.d/ until the release.
 
 ## 0.6.0 - 2026-12-02
 
