@@ -1681,6 +1681,14 @@ struct Host {
         };
         const hml::DeployOutcome out = hml::deploy_send(req, me);
         if(!out.ok) return fail(out.error);
+        // (keep the designer and the runtimes of the devices at the same version until 1.0: README "Versions")
+        const std::string mine = HML_DESIGNER_VERSION;
+        if(out.device_version.empty()) step("the device's runtime is older than 0.4.1 (it does not say its version): send the runtime along (Options > send runtime)");
+        else {
+            step("the device runs " + out.device_version + " (this designer: " + mine + ")");
+            if(!hml::deploy_minor(mine).empty() && hml::deploy_minor(out.device_version) != hml::deploy_minor(mine))
+                step("! the versions differ: what this designer makes may not work there - send the runtime along (Options > send runtime)");
+        }
         if(out.local_kept) step("the device's runtime is older: it kept its own settings (project.local.json). Send the runtime too, or use SSH");
         else if(req.clear_local) step("the device's own settings of the project were removed");
         step("installed: the runtime restarts with the project");
