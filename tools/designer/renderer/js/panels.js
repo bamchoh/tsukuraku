@@ -551,12 +551,15 @@ const Panels = {
     section('alarms', 'Alarms', 'A condition on a tag; every raise and clear is recorded. condition "true" = the tag is on / non-zero; the others compare the tag with value, or with value_tag if given. Export: hml_runtime --export-alarm-log out.csv project.json, or call "alarm_log.export".',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, [{ k: 'ack_level', t: 'number', hint: 'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)' }]
           .concat(this.LOG_DB_FIELDS('logs/alarm.db', 100000)), fk)),
-        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'latch', 'delay_ms', 'level', 'group', 'sound'],
-          // "true" / "false" compare with nothing; with a tag to compare with, the value is not read
-          uses: it => ['true', 'false', undefined, ''].includes(it.condition) ? [] : (it.value_tag ? ['value_tag'] : ['value', 'value_tag']), columns: [{ k: 'name', t: 'text' }, { k: 'tag', t: 'tag' }, { k: 'condition', t: 'select', o: SCHEMA.alarmConditions },
+        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'latch', 'delay_ms', 'clear_delay_ms', 'level', 'group', 'sound'],
+          // "true" / "false" compare with nothing; with a tag to compare with, the value is not read; the deadband is for
+          // the comparisons of size (gt lt ge le)
+          uses: it => ['true', 'false', undefined, ''].includes(it.condition) ? [] : (it.value_tag ? ['value_tag'] : ['value', 'value_tag'])
+            .concat(['gt', 'lt', 'ge', 'le'].includes(it.condition) ? ['deadband'] : []), columns: [{ k: 'name', t: 'text' }, { k: 'tag', t: 'tag' }, { k: 'condition', t: 'select', o: SCHEMA.alarmConditions },
           { k: 'value', t: 'text', opt: true }, { k: 'value_tag', t: 'tag', opt: true }, { k: 'severity', t: 'select', o: SCHEMA.alarmSeverities }, { k: 'message', t: 'text', opt: true },
           { k: 'equipment', t: 'text', opt: true }, { k: 'ack', t: 'bool', opt: true },
           { k: 'delay_ms', t: 'number', opt: true }, { k: 'clear_delay_ms', t: 'number', opt: true }, { k: 'deadband', t: 'number', opt: true }] }, fk),
+        U.el('div', { class: 'hint' }, 'Against a value that wavers around its limit: delay_ms - raised only when the condition has held this long (ms); clear_delay_ms - cleared only when it has been gone this long; deadband - once raised, a comparison (gt lt ge le) clears only this far back over the value (gt 80 with 2: cleared at 78).'),
         U.el('div', { class: 'hint' }, 'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".')]);
     section('operation_log', 'Operation log', 'What the operator did on the screens: values written from widgets and by set / toggle / inc / dec actions (old and new value), screen changes, scripts and calls started from widget events. Text typed into a password field is never stored. Export: hml_runtime --export-operation-log out.csv project.json, or call "operation_log.export".',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, Props.row('user_tag', Props.editor(o, 'user_tag', { t: 'tag' }, fk), 'string tag holding the current operator; its value is stored with every row'),
@@ -752,11 +755,18 @@ const Panels = {
                  { k: 'keep', t: 'number', hint: 'how many files may wait to be sent (default 20); beyond it the oldest are deleted' },
                  { k: 'enabled', t: 'bool', hint: 'off: kept, not sent' }],
         item: () => ({ name: 'upload' + ((p.uploads || []).length + 1), url: 'https://', logs: ['alarms'] }) }, fk + '.upl'),
-      U.el('div', { class: 'row' }, U.el('label'), U.el('button', { class: 'mini', dataset: { fk: fk + '.upl.schedule' }, disabled: !(Array.isArray(p.uploads) && p.uploads.length),
-        title: 'a schedule that runs every upload of this list at 02:00 every day (change the time under Schedules)',
-        onclick: () => M.mutate(() => { if (!Array.isArray(p.schedules)) p.schedules = [];
-          p.schedules.push({ name: 'upload_nightly', at: '02:00', do: p.uploads.map(u => ({ action: 'call', fn: 'upload.run', arg: u.name })) }); }) }, 'Send every night (add a schedule)')),
-      U.el('div', { class: 'hint' }, 'Nothing is sent by itself: a schedule (every night) or a button sends it - the button below adds the schedule. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.')));
+      // (one upload.run without a name runs every upload: a renamed upload is not cut off; pressed again, nothing is added)
+      (() => {
+        const has = (p.schedules || []).some(sc => sc && [].concat(sc.do || []).some(a => a && a.action === 'call' && a.fn === 'upload.run'));
+        return U.el('div', { class: 'row' }, U.el('label'), U.el('button', { class: 'mini', dataset: { fk: fk + '.upl.schedule' }, disabled: has || !(Array.isArray(p.uploads) && p.uploads.length),
+          title: has ? 'a schedule sends the uploads already (Schedules)' : 'a schedule that runs every upload of this list at 02:00 every day (change the time under Schedules)',
+          onclick: () => {
+            M.mutate(() => { if (!Array.isArray(p.schedules)) p.schedules = [];
+              p.schedules.push({ name: 'upload_nightly', at: '02:00', catch_up: true, do: [{ action: 'call', fn: 'upload.run' }] }); });
+            App.toast(I18N.t('The schedule "upload_nightly" was added (02:00 every day): see Schedules'), 4000);
+          } }, has ? 'Sent by a schedule (see Schedules)' : 'Send every night (add a schedule)'));
+      })(),
+      U.el('div', { class: 'hint' }, 'Nothing is sent by itself: a schedule (every night) or a button sends it - the button above adds the schedule. Each log is written to a CSV file and sent; a file that could not be sent is kept and tried again, also after a restart. The password belongs on the device (System > Upload), not into the project file.')));
     // transfers: values of one device copied to another (src/data_transfer.hpp)
     el.append(Props.section('Transfers', Array.isArray(p.transfers) && p.transfers.length > 0,
       Props.listEditor(p, { k: 'transfers', t: 'list', max: 500, form: true, hint: 'values copied from one tag to another',
@@ -773,7 +783,7 @@ const Panels = {
     el.append(Props.section('Schedules', Array.isArray(p.schedules) && p.schedules.length > 0,
       Props.listEditor(p, { k: 'schedules', t: 'list', max: 200, form: true, hint: 'actions that run by the clock',
         fields: [{ k: 'name', t: 'text' }, { k: 'at', t: 'text', placeholder: '08:00', hint: 'HH:MM, or YYYY-MM-DD HH:MM for once' },
-                 { k: 'days', t: 'csv', label: 'weekdays', placeholder: 'mon, fri', hint: 'mon, tue, wed, thu, fri, sat, sun (empty = every day)' }, { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
+                 { k: 'days', t: 'csv', label: 'weekdays', placeholder: 'empty = every day', hint: 'mon, tue, wed, thu, fri, sat, sun (empty = every day)' }, { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
                  { k: 'catch_up', t: 'bool', hint: 'a time that passed while the device was off runs once when it starts again (within 1 day)' },
                  { k: 'do', t: 'actions', hint: 'what it does: the actions a button can run' }],
         item: () => ({ name: 'schedule' + ((p.schedules || []).length + 1), at: '08:00', do: [M.firstSetAction()] }) }, fk + '.sched'),

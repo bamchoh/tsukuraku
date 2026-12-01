@@ -94,7 +94,7 @@ struct DataLog::Impl {
 DataLog::DataLog() : impl_(std::make_unique<Impl>()) {}
 DataLog::~DataLog() = default;
 
-void DataLog::clear()
+void DataLog::clear(bool keep_problem)
 {
     Impl& m = *impl_;
     if(lv_is_initialized()) {
@@ -105,7 +105,7 @@ void DataLog::clear()
     if(!m.groups.empty()) tags().unsubscribe_group(SubGroup::DataLog);
     for(auto& g : m.groups) m.flush_minute(*g);              // (the minute so far)
     m.groups.clear();
-    m.db.close();
+    m.db.close(keep_problem);
     m.sum.close();
     m.runs.close();
 }
@@ -173,7 +173,7 @@ int DataLog::load(const json* section, const std::string& base_dir, bool read_on
 
     cfg.rows_per = "grp";                    // max_rows: for each group (a busy one wiped out the history of a quiet one)
     if(!m.db.open(cfg, read_only)) {
-        clear();
+        clear(true);                         // ("cannot be opened" stays for System > About: it said "recorded")
         return 0;
     }
     LogDbConfig scfg = cfg;

@@ -117,10 +117,12 @@ const I18N = {
     const s = String(text);
     if (Object.prototype.hasOwnProperty.call(this.TEXT_JA, s)) return this.TEXT_JA[s];
     // texts with values in them ("saved D:/x/project.json")
-    // (what a pattern takes out is looked up too when it is a sentence: "Deploy failed: <the device's error>" - the error
-    // stayed English. A single word is a name - a tag, a screen - and stays as it is: "running" is not "実行中")
-    const inner = x => (x === undefined ? '' : /\s/.test(x.trim()) ? this.t(x) : x);
-    for (const [re, to] of this.PATTERNS_JA) if (re.test(s)) return s.replace(re, (...m) => to.replace(/\$(\d)/g, (x, i) => inner(m[Number(i)])));
+    // $1 is what the pattern took out, as it is (a name: a tag, a screen - "running" is not "実行中", nor a screen
+    // "Alarm list" 「アラーム一覧」). $t1 is looked up too: a reason after "Deploy failed: " (it stayed English).
+    for (const [re, to] of this.PATTERNS_JA) if (re.test(s)) return s.replace(re, (...m) => to.replace(/\$(t?)(\d)/g, (x, tr, i) => {
+      const c = m[Number(i)];
+      return c === undefined ? '' : tr ? this.t(c) : c;
+    }));
     if (this.collect && /[A-Za-z]{3}/.test(s) && /\s/.test(s.trim())) this.collect.add(s);   // development aid: phrases without a translation
     return text;
   },

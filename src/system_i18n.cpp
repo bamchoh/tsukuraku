@@ -1,6 +1,7 @@
 #include "system_i18n.hpp"
 
 #include <map>
+#include <cctype>
 #include <regex>
 #include <vector>
 
@@ -26,6 +27,14 @@ const Language& japanese()
 #include "system_i18n_ja.inc"
         },
         {
+        { std::regex(R"(^A runtime was received but not installed: ([\s\S]*)$)"), "ランタイムを受け取りましたが、入れ替えられませんでした: $t1" },
+        { std::regex(R"(^device (.*) has no NetworkManager connection$)"), "ネットワーク機器 $1 に NetworkManager の接続がありません" },
+        { std::regex(R"(^nmcli: ([\s\S]*)$)"), "ネットワークの設定を変えられませんでした（nmcli: $1）" },
+        { std::regex(R"(^activation failed: ([\s\S]*)$)"), "新しい設定を有効にできませんでした: $1" },
+        { std::regex(R"(^the runtime in use cannot be kept as (.*): ([\s\S]*)$)"), "使っているランタイムを $1 として残せませんでした: $2" },
+        { std::regex(R"(^the runtime in use cannot be moved aside: ([\s\S]*)$)"), "使っているランタイムを退避できませんでした: $1" },
+        { std::regex(R"(^the new runtime cannot be put in place: ([\s\S]*)$)"), "新しいランタイムを置けませんでした: $1" },
+        { std::regex(R"(^the runtime of this device is not where it is expected \((.*)\)$)"), "この装置のランタイムが、あるはずの場所にありません（$1）" },
         { std::regex(R"(^cannot be written: (.*)$)"), "書き込めません: $1" },
         { std::regex(R"(^Press Apply again to change the address to (.*): the device is reached only there afterwards\.$)"), "アドレスを $1 に変えるには、もう一度「適用」を押してください。その後はそのアドレスでしかつながりません。" },
         { std::regex(R"(^the upload '(.*)' is switched off$)"), "ログの送信「$1」はオフになっています" },
@@ -69,7 +78,7 @@ const Language& japanese()
         { std::regex(R"(^Not written: ([\s\S]*)$)"), "書き込めませんでした: $1" },
         { std::regex(R"(^Backup failed: ([\s\S]*)$)"), "バックアップに失敗しました: $1" },
         { std::regex(R"(^Backup written to ([\s\S]*)$)"), "バックアップを書き出しました: $1" },
-        { std::regex(R"(^A project was received but not installed: ([\s\S]*)$)"), "プロジェクトを受け取りましたが、入れ替えられませんでした: $1" },
+        { std::regex(R"(^A project was received but not installed: ([\s\S]*)$)"), "プロジェクトを受け取りましたが、入れ替えられませんでした: $t1" },
         },
     };
     return l;
@@ -82,6 +91,14 @@ const Language& german()
 #include "system_i18n_de.inc"
         },
         {
+        { std::regex(R"(^A runtime was received but not installed: ([\s\S]*)$)"), "Eine Laufzeit wurde empfangen, aber nicht installiert: $t1" },
+        { std::regex(R"(^device (.*) has no NetworkManager connection$)"), "Gerät $1 hat keine NetworkManager-Verbindung" },
+        { std::regex(R"(^nmcli: ([\s\S]*)$)"), "Die Netzwerkeinstellung konnte nicht geändert werden (nmcli: $1)" },
+        { std::regex(R"(^activation failed: ([\s\S]*)$)"), "Die neue Einstellung konnte nicht aktiviert werden: $1" },
+        { std::regex(R"(^the runtime in use cannot be kept as (.*): ([\s\S]*)$)"), "Die laufende Laufzeit kann nicht als $1 behalten werden: $2" },
+        { std::regex(R"(^the runtime in use cannot be moved aside: ([\s\S]*)$)"), "Die laufende Laufzeit kann nicht beiseitegelegt werden: $1" },
+        { std::regex(R"(^the new runtime cannot be put in place: ([\s\S]*)$)"), "Die neue Laufzeit kann nicht eingesetzt werden: $1" },
+        { std::regex(R"(^the runtime of this device is not where it is expected \((.*)\)$)"), "Die Laufzeit dieses Geräts ist nicht am erwarteten Ort ($1)" },
         { std::regex(R"(^cannot be written: (.*)$)"), "nicht schreibbar: $1" },
         { std::regex(R"(^Press Apply again to change the address to (.*): the device is reached only there afterwards\.$)"), "Nochmals „Übernehmen“ drücken, um die Adresse auf $1 zu ändern: danach ist das Gerät nur dort erreichbar." },
         { std::regex(R"(^the upload '(.*)' is switched off$)"), "Das Hochladen „$1“ ist ausgeschaltet" },
@@ -125,7 +142,7 @@ const Language& german()
         { std::regex(R"(^Not written: ([\s\S]*)$)"), "Nicht geschrieben: $1" },
         { std::regex(R"(^Backup failed: ([\s\S]*)$)"), "Sicherung fehlgeschlagen: $1" },
         { std::regex(R"(^Backup written to ([\s\S]*)$)"), "Sicherung geschrieben nach $1" },
-        { std::regex(R"(^A project was received but not installed: ([\s\S]*)$)"), "Ein Projekt wurde empfangen, aber nicht installiert: $1" },
+        { std::regex(R"(^A project was received but not installed: ([\s\S]*)$)"), "Ein Projekt wurde empfangen, aber nicht installiert: $t1" },
         },
     };
     return l;
@@ -138,6 +155,14 @@ const Language& chinese()
 #include "system_i18n_zh.inc"
         },
         {
+        { std::regex(R"(^A runtime was received but not installed: ([\s\S]*)$)"), "已接收运行时，但未安装：$t1" },
+        { std::regex(R"(^device (.*) has no NetworkManager connection$)"), "设备 $1 没有 NetworkManager 连接" },
+        { std::regex(R"(^nmcli: ([\s\S]*)$)"), "无法更改网络设置（nmcli：$1）" },
+        { std::regex(R"(^activation failed: ([\s\S]*)$)"), "无法启用新设置：$1" },
+        { std::regex(R"(^the runtime in use cannot be kept as (.*): ([\s\S]*)$)"), "无法将正在使用的运行时保留为 $1：$2" },
+        { std::regex(R"(^the runtime in use cannot be moved aside: ([\s\S]*)$)"), "无法移开正在使用的运行时：$1" },
+        { std::regex(R"(^the new runtime cannot be put in place: ([\s\S]*)$)"), "无法放置新的运行时：$1" },
+        { std::regex(R"(^the runtime of this device is not where it is expected \((.*)\)$)"), "此设备的运行时不在预期位置（$1）" },
         { std::regex(R"(^cannot be written: (.*)$)"), "无法写入：$1" },
         { std::regex(R"(^Press Apply again to change the address to (.*): the device is reached only there afterwards\.$)"), "再按一次“应用”将地址改为 $1：之后只能通过该地址访问设备。" },
         { std::regex(R"(^the upload '(.*)' is switched off$)"), "上传“$1”已关闭" },
@@ -181,7 +206,7 @@ const Language& chinese()
         { std::regex(R"(^Not written: ([\s\S]*)$)"), "未写入：$1" },
         { std::regex(R"(^Backup failed: ([\s\S]*)$)"), "备份失败：$1" },
         { std::regex(R"(^Backup written to ([\s\S]*)$)"), "备份已写入 $1" },
-        { std::regex(R"(^A project was received but not installed: ([\s\S]*)$)"), "已接收项目，但未安装：$1" },
+        { std::regex(R"(^A project was received but not installed: ([\s\S]*)$)"), "已接收项目，但未安装：$t1" },
         },
     };
     return l;
@@ -230,7 +255,25 @@ std::string sys_text(const std::string& english)
     if(!l || english.empty()) return english;
     auto it = l->table.find(english);
     if(it != l->table.end()) return it->second;
-    for(const Pattern& p : l->patterns) if(std::regex_match(english, p.re)) return std::regex_replace(english, p.re, p.to);
+    for(const Pattern& p : l->patterns) {
+        std::smatch m;
+        if(!std::regex_match(english, m, p.re)) continue;
+        if(p.to.find("$t") == std::string::npos) return std::regex_replace(english, p.re, p.to);
+        // "$t1": the reason it took out is a text of the runtime too (it stayed English); "$1": as it is (a name)
+        std::string out;
+        for(size_t i = 0; i < p.to.size(); i++) {
+            const bool tr = p.to[i] == '$' && i + 2 < p.to.size() && p.to[i + 1] == 't' && std::isdigit(static_cast<unsigned char>(p.to[i + 2]));
+            const bool raw = p.to[i] == '$' && i + 1 < p.to.size() && std::isdigit(static_cast<unsigned char>(p.to[i + 1]));
+            if(tr || raw) {
+                const size_t n = static_cast<size_t>(p.to[i + (tr ? 2 : 1)] - '0');
+                const std::string c = n < m.size() ? m[n].str() : std::string();
+                out += tr ? sys_text(c) : c;
+                i += tr ? 2 : 1;
+            }
+            else out += p.to[i];
+        }
+        return out;
+    }
     return english;
 }
 
