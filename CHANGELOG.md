@@ -9,12 +9,25 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+**Changed**
+
+- System settings from a project: the Storage page acts only on a touch on its own screen, like Deploy, Keys, Remote and Users.
+  The other pages that change settings (network, mail, uploads, drivers ...) act for a person's touch - also a button of a project
+  screen - but no longer for a script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open.
+
+**Security**
+
+- A project's script could install a project from a USB memory (Storage: install, then yes) with nobody at the device - which also
+  marked it approved for deploys - or write a backup with the device's passwords to it. (quality review, round 2)
+
 **Fixed**
 
 - A data log that could not be opened showed "Logs: recorded" on System > About: the problem was cleared as soon as it was noted.
 - `system_log.path` could point outside the project (an absolute path, `..`): like the other logs, only a `.db` file inside the
   project is used now, else `logs/system.db`. The README said the system log is written every `commit_s` seconds: it is every
   second. (quality review, round 2)
+- Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
+  one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
   mail, and `--check` said nothing. They are watched and shown now; only the history is not recorded. (quality review, round 2)
 - The tag `sys.log.error` (0.5.0) stayed 0 on a normal start: the timer that sets it was made before LVGL ran. It is 1 now
