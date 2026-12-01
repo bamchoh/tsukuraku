@@ -26,7 +26,7 @@ hml_version_resource(hml_designer "Tsukuraku designer")
 target_include_directories(hml_designer PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(hml_designer PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
 target_compile_definitions(hml_designer PRIVATE
-  HML_DESIGNER_VERSION="0.1"
+  HML_DESIGNER_VERSION="${HML_VERSION}"
   HML_DESIGNER_RENDERER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/renderer"
   HML_DESIGNER_SKILL_DIR="${CMAKE_SOURCE_DIR}/tools/skill/hml-screens"
   HML_DESIGNER_FONTS_DIR="${CMAKE_SOURCE_DIR}/projects/demo/assets/fonts"

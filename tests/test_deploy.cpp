@@ -1348,3 +1348,29 @@ TEST_CASE("deploy: what changes who may change the device is kept by the device,
     CHECK(log.find("speed") == std::string::npos);
     ds.open("");
 }
+
+TEST_CASE("deploy: the device says its version to a designer that asks; the release a version belongs to")
+{
+    DeployIdentity me;
+    REQUIRE(deploy_make_identity("pc", me));
+    Device d;
+    accept_beforehand(d, me);
+    Temp pc;
+    write(pc.dir / "p.hmlproj", "abc");
+    DeploySend req;
+    req.host = "127.0.0.1";
+    req.port = d.svc.port();
+    req.expect_fingerprint = d.svc.fingerprint();
+    req.file = (pc.dir / "p.hmlproj").u8string();
+    req.install_timeout_ms = 3000;
+    std::atomic<bool> done{ false };
+    DeployOutcome out;
+    std::thread s([&] { out = deploy_send(req, me); done = true; });
+    for(uint32_t t0 = millis(); !done && millis() - t0 < 15000; sleep_ms(20)) { DeployService::Received r; if(d.svc.received(r)) d.svc.finish(""); }
+    s.join();
+    CHECK_MESSAGE(out.ok, out.error);
+    CHECK(out.device_version == HML_VERSION);
+    CHECK(deploy_minor("0.4.1") == "0.4");
+    CHECK(deploy_minor("1.2.0-rc.1") == "1.2");
+    CHECK(deploy_minor("dev") == "");
+}
