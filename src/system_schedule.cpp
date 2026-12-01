@@ -7,6 +7,7 @@
 #include "locale_fmt.hpp"
 #include "logdb.hpp"
 #include "schedule.hpp"
+#include "system_i18n.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
@@ -57,8 +58,10 @@ public:
         flag("enabled", enabled_);
         flag("more", n > kRows);
         // the line above the list: what the last command said, else where in the list we are
-        info("range", n == 0 ? "no schedules" : n > kRows ? vformat("%d - %d / %d", first_ + 1, std::min(first_ + kRows, n), n) : "");
-        flag("head", n == 0 || n > kRows);
+        // (nothing chosen: Save is grey - and the line that said why, "Pick a schedule first.", could not be reached)
+        const std::string pick = !sel && n > 0 ? sys_text("Tap a schedule to change it.") : std::string();
+        info("range", n == 0 ? "no schedules" : n > kRows ? vformat("%d - %d / %d", first_ + 1, std::min(first_ + kRows, n), n) + (pick.empty() ? "" : "  " + pick) : pick);
+        flag("head", n == 0 || n > kRows || !pick.empty());
         const int64_t now = static_cast<int64_t>(std::time(nullptr));
         for(int i = 0; i < kRows; i++) {
             const ScheduleItem* s = first_ + i < n ? &list[static_cast<size_t>(first_ + i)] : nullptr;
@@ -139,7 +142,7 @@ public:
     // Save (of the schedule that is picked) is in the bar at the bottom, not in the list
     std::vector<PageAction> actions() const override
     {
-        return { { "Close", "close", PageAction::Kind::Neutral, "selected", "" }, { "Save", "save", PageAction::Kind::Primary, "", "selected" } };
+        return { { "Close", "close", PageAction::Kind::Neutral, "selected", "" }, { "Save", "save", PageAction::Kind::Primary, "", "" } };
     }
 
     bool picks_row(const std::string& cmd) const override { return cmd == "select"; }

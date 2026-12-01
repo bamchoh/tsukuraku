@@ -573,7 +573,7 @@ TEST_CASE("deploy: System > Deploy - switched on, a designer accepted, the proje
     CHECK(read(proj / "project.local.json") == "{ \"drivers\": {} }");     // what the device owns stays
     CHECK(text("status").find("installed") != std::string::npos);
     CHECK(text("d1").find(fingerprint_for_reading(s.me.fingerprint)) != std::string::npos);
-    CHECK(text("count") == "1 accepted designer(s)");
+    CHECK(text("count").rfind("1 accepted designer(s)\nTap a designer", 0) == 0);   // (and, nothing chosen yet, what to do)
     for(int i = 0; i < 5; i++) sys.poll();
     CHECK(rt.restart_requests == 1);
 
