@@ -375,7 +375,7 @@ lv_obj_t* build_recipe_table(lv_obj_t* parent, const json& w)
     lv_obj_set_style_pad_row(foot, 4, 0);
     auto button = [&](const std::string& text, lv_event_cb_t cb, lv_palette_t color) {
         lv_obj_t* b = lv_button_create(foot);
-        lv_obj_set_height(b, 40);
+        lv_obj_set_height(b, 48);                    // (a finger: 48 px)
         if(color != LV_PALETTE_LAST) lv_obj_set_style_bg_color(b, lv_palette_main(color), 0);
         lv_obj_t* l = lv_label_create(b);
         lv_label_set_text(l, text.c_str());

@@ -238,7 +238,7 @@ struct TrendCtx {
 lv_obj_t* small_button(lv_obj_t* parent, const char* text, lv_event_cb_t cb, TrendCtx* c)
 {
     lv_obj_t* b = lv_button_create(parent);
-    lv_obj_set_size(b, 56, 40);
+    lv_obj_set_size(b, 56, 48);                  // (a finger: 48 px, as the system screens)
     lv_obj_t* l = lv_label_create(b);
     lv_label_set_text(l, text);
     lv_obj_center(l);
@@ -339,7 +339,7 @@ lv_obj_t* build_trend(lv_obj_t* parent, const json& w)
     small_button(foot, LV_SYMBOL_MINUS, &TrendCtx::on_out, c);
     small_button(foot, LV_SYMBOL_PLUS, &TrendCtx::on_in, c);
     c->now_btn = lv_button_create(foot);
-    lv_obj_set_height(c->now_btn, 40);
+    lv_obj_set_height(c->now_btn, 48);
     lv_obj_t* nl = lv_label_create(c->now_btn);
     lv_label_set_text(nl, now_label.c_str());
     lv_obj_center(nl);
