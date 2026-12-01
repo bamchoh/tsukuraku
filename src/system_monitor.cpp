@@ -189,7 +189,7 @@ public:
                          { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", 6 } } }, { "children", std::move(children) } };
         };
         auto button = [&](const char* text, const char* color, const std::string& cmd, int w, const char* shown = nullptr) {
-            json b = json{ { "type", "button" }, { "text", text }, { "w", w }, { "h", compact ? 30 : 40 }, { "style", { { "bg_color", color } } },
+            json b = json{ { "type", "button" }, { "text", text }, { "w", w }, { "h", 48 }, { "style", { { "bg_color", color } } },
                            { "style_label", { { "font", font } } }, { "on_click", call(cmd) } };
             if(shown) b["bind"] = { { "visible", tag(shown) } };
             return b;
@@ -212,7 +212,7 @@ public:
         json name = label("sel_name", "#ffffff", font + 2); name["flex_grow"] = 1;
         json value = label("sel_value", "#90caf9", font + 2); value["w"] = compact ? 110 : 180; value["style"]["text_align"] = "right";
         form["children"] = json::array({
-            row(json::array({ name, value, button("x", "#455a64", "close", compact ? 34 : 44) })),
+            row(json::array({ name, value, button("x", "#455a64", "close", 48) })),
             row(json::array({
                 entry("sel_text", nullptr),                                  // the keyboard
                 entry("sel_number", "0123456789.-"),                         // the number pad
@@ -223,12 +223,12 @@ public:
         json filter = json{ { "type", "text_display" }, { "input", true }, { "flex_grow", 1 }, { "max_length", 32 }, { "placeholder", "part of a name (sys. = the runtime's tags)" },
                             { "bind", tag("filter") }, { "style", { { "font", font }, { "pad", 6 } } }, { "on_change", call("find") } };
         json range = label("range", muted, font); range["w"] = compact ? 86 : 120; range["style"]["text_align"] = "center";
-        rows.push_back(row(json::array({ filter, button("x", "#455a64", "clear", compact ? 34 : 44, "filtered"), button("<", "#2c3e50", "prev", compact ? 40 : 56), range, button(">", "#2c3e50", "next", compact ? 40 : 56) })));
+        rows.push_back(row(json::array({ filter, button("x", "#455a64", "clear", 48, "filtered"), button("<", "#2c3e50", "prev", compact ? 40 : 56), range, button(">", "#2c3e50", "next", compact ? 40 : 56) })));
 
         for(int i = 1; i <= kRows; i++) {
             json n = label("r" + std::to_string(i), "#ffffff", font + 2); n["flex_grow"] = 1;
             json v = label("v" + std::to_string(i), "#90caf9", font + 2); v["w"] = compact ? 150 : 260; v["style"]["text_align"] = "right";
-            json r = json{ { "type", "panel" }, { "w", "100%" }, { "h", compact ? 30 : 40 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
+            json r = json{ { "type", "panel" }, { "w", "100%" }, { "h", 48 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
                            { "style", { { "bg_color", "#2c3e50" }, { "radius", 6 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 }, { "pad_column", 6 } } },
                            { "bind", { { "visible", tag("r" + std::to_string(i) + "_used") } } },
                            { "on_click", call("select:" + std::to_string(i)) },

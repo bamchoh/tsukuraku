@@ -261,6 +261,8 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     Impl& m = *impl_;
     clear();
     LogDbConfig cfg = parse_log_config(section, base_dir, "logs/alarm.db", 100000);
+    // (events, not samples: written every second unless commit_s says otherwise - a kill lost 5 s of alarms and acks)
+    if(!section || !section->is_object() || !jget(*section, "commit_s")) cfg.commit_s = 1;
     if(read_only) { if(section && section->is_object() && m.db.open(cfg, true)) { m.runs.open(cfg, true); return 1; } return 0; }
     m.changed();                                // the sys.alarm.* tags exist even without alarms
     if(!section || !section->is_object()) return 0;
