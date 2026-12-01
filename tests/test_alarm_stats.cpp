@@ -533,3 +533,25 @@ TEST_CASE("alarms: \"enabled\": false (record switched off) records nothing, but
     CHECK_FALSE(fs::exists(t.dir / "logs" / "alarm.db"));          // nothing recorded
     alarms().load(nullptr, "");
 }
+
+TEST_CASE("alarms: a tag no driver reads is not raised on its initial value when the project writes it at once")
+{
+    // (a script's tag, init 0, "lt 10": raised and cleared at every start - an unacknowledged pair in the list)
+    Runtime rt;
+    TempDir t;
+    rt.tag("level", TagType::Float, 0);
+    rt.tag("never", TagType::Float, 0);
+    const json cfg = json::parse(R"~({ "items": [ { "name": "low", "tag": "level", "condition": "lt", "value": 10 },
+                                                  { "name": "low2", "tag": "never", "condition": "lt", "value": 10 } ] })~");
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 2);
+    CHECK(alarms().active_count() == 0);                          // (waits for the project's first value)
+    rt.advance(60);
+    tags().find("level")->set_number(20, nullptr);                // the script writes it a moment later
+    tags().dispatch(false);
+    rt.advance(2000);
+    CHECK(alarms().active_count() == 1);                          // "low2": nobody wrote it - raised after the wait
+    alarms().db().flush();
+    CHECK(alarms().db().count("name = ?1", { std::string("low") }) == 0);   // "low": nothing raised, nothing cleared
+    CHECK(alarms().db().count("name = ?1 AND event = ?2", { std::string("low2"), std::string("raised") }) == 1);
+    alarms().load(nullptr, "");
+}

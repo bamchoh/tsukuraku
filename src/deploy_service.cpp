@@ -139,6 +139,26 @@ void deploy_runtime_trial_passed(const std::string& exe)
     HML_INFO("deploy: the new runtime has run for a minute: it stays (the one before is kept as %s.prev)", fs::u8path(exe).filename().u8string().c_str());
 }
 
+const std::string& deploy_rollback_note()
+{
+    static const std::string note = [] {
+#ifdef __linux__
+        // (a device updated by Direct deploy keeps its unit: the rollback is in the unit, not in the runtime)
+        if(!std::getenv("INVOCATION_ID")) return std::string();
+        std::ifstream f("/etc/systemd/system/hml.service", std::ios::binary);
+        if(!f) return std::string();
+        std::stringstream ss;
+        ss << f.rdbuf();
+        if(ss.str().find("hml_runtime.trial") != std::string::npos) return std::string();
+        return std::string("The service of this device is older than its runtime: a runtime that does not start is not put back. "
+                           "Run sudo ./tools/rpi/install_service.sh again (in the runtime's folder).");
+#else
+        return std::string();
+#endif
+    }();
+    return note;
+}
+
 std::string device_data_dir(const std::string& given)
 {
     if(!given.empty()) return given;

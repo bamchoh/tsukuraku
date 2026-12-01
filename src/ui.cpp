@@ -1377,7 +1377,16 @@ struct Ui::Impl {
         if(!scr->keyboard || lv_keyboard_get_textarea(scr->keyboard) != ta) return;
         std::string text = lv_textarea_get_text(ta);
         if(lv_textarea_get_password_mode(ta)) text = std::string(text.size(), '*');
-        lv_label_set_text(scr->kb_echo, (text + "|").c_str());
+        // (the keyboard hid the field and its name: which one is typed into? the label beside it in its row says it)
+        std::string name;
+        // (only in a row of its own - a panel: on the screen itself any label before it would be taken for its name)
+        if(lv_obj_t* row = lv_obj_get_parent(ta); row && row != scr->obj)
+            for(uint32_t i = 0; i < lv_obj_get_child_count(row); i++) {
+                lv_obj_t* c = lv_obj_get_child(row, static_cast<int32_t>(i));
+                if(c == ta) break;
+                if(lv_obj_check_type(c, &lv_label_class) && lv_label_get_text(c) && *lv_label_get_text(c)) name = lv_label_get_text(c);
+            }
+        lv_label_set_text(scr->kb_echo, ((name.empty() ? std::string() : name + ":  ") + text + "|").c_str());
     }
     static void on_keyboard_done(lv_event_t* e)
     {

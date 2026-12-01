@@ -90,6 +90,7 @@ TEST_CASE("alarm acknowledge: every order of raise, clear and acknowledge")
     Tag* note = rt.tag("note", TagType::Bool, 0);
     json cfg = J(kAlarms);
     REQUIRE(alarms().load(&cfg, t.base()) == 3);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     CHECK(alarms().current().empty());
     CHECK(tagnum("sys.alarm.active") == 0);
     CHECK(tagstr("sys.alarm.latest") == "");
@@ -157,6 +158,7 @@ TEST_CASE("alarm history: newest first, paging, severity and time filters")
     rt.tag("note", TagType::Bool, 0);
     json cfg = J(kAlarms);
     REQUIRE(alarms().load(&cfg, t.base()) == 3);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     for(int i = 0; i < 5; i++) {
         temp->set_number(60, nullptr); rt.pump();
         temp->set_number(20, nullptr); rt.pump();
@@ -188,6 +190,7 @@ TEST_CASE("alarm state survives a restart without recording what did not change"
     rt.tag("note", TagType::Bool, 0);
     json cfg = J(kAlarms);
     REQUIRE(alarms().load(&cfg, t.base()) == 3);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     CHECK(alarms().ack("hot", "alice"));
     door->set_number(0, nullptr); rt.pump();                 // cleared, not acknowledged
     const size_t rows = alarms().query().size();
@@ -261,6 +264,7 @@ TEST_CASE("alarm security: filters are parameters, texts cannot break the list")
     rt.tag("note", TagType::Bool, 0);
     json cfg = J(kAlarms);
     REQUIRE(alarms().load(&cfg, t.base()) == 3);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     (void)temp;
     // a severity that is SQL: matches nothing, changes nothing
     CHECK(alarms().history_count("x' OR '1'='1") == 0);
@@ -293,6 +297,7 @@ TEST_CASE("alarm acknowledge on the screen needs the level, and is recorded")
         { "name": "hot",  "tag": "temp", "condition": "gt", "value": 50, "message": "Too hot", "severity": "critical" },
         { "name": "door", "tag": "door", "message": "Door open %s%n%d", "severity": "warning" } ] })~");
     REQUIRE(alarms().load(&cfg, t.base()) == 2);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     register_alarm_actions();
 
     lv_obj_t* s = show("alarms", J(R"~([ { "type": "alarm_list", "w": 400, "h": 300, "columns": ["severity", "message", "state"], "labels": { "unacked": "未確認" } },
@@ -352,6 +357,7 @@ TEST_CASE("alarm widgets: empty list, more than fit, history pages, deleting the
     }
     json cfg = { { "items", items } };
     REQUIRE(alarms().load(&cfg, t.base()) == 30);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     lv_obj_t* s = show("lists", J(R"~([ { "type": "alarm_list", "rows": 10, "labels": { "more": "%d more %s" } },
                                        { "type": "alarm_list", "mode": "history", "rows": 7 },
                                        { "type": "alarm_list", "severity": "nothing" } ])~"));
@@ -486,6 +492,7 @@ TEST_CASE("alarm list: 1000 alarms, 200 active - redrawing stays quick")
     json cfg = { { "items", items } };
     auto t0 = std::chrono::steady_clock::now();
     REQUIRE(alarms().load(&cfg, t.base()) == 1000);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     auto load_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
     CHECK(alarms().current().size() == 200);
     lv_obj_t* s = show("big", J(R"~([ { "type": "alarm_list" }, { "type": "alarm_banner" } ])~"));
@@ -524,6 +531,7 @@ TEST_CASE("alarm widgets: random messages and severities do not break anything")
     }
     json cfg = { { "items", items } };
     REQUIRE(alarms().load(&cfg, t.base()) == 40);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     lv_obj_t* s = show("fuzz", J(R"~([ { "type": "alarm_list", "columns": ["time", "severity", "message", "state"] },
                                       { "type": "alarm_list", "mode": "history" }, { "type": "alarm_banner" } ])~"));
     rt.advance(300);

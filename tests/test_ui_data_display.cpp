@@ -756,3 +756,24 @@ TEST_CASE("locale: dates and numbers as the operator reads and types them; what 
     }
     set_display_locale(nullptr);
 }
+
+TEST_CASE("the echo over the keyboard names the field when it sits in a row with its name")
+{
+    // (on 480x320 the keyboard hid the field and its name: which one was typed into?)
+    Runtime rt;
+    rt.tag("to", std::string("a@b"));
+    lv_obj_t* s = build_widgets(J(R"json([
+        { "type": "label", "text": "Not this", "x": 0, "y": 0 },
+        { "type": "panel", "x": 0, "y": 100, "w": 300, "h": 50, "flex": "row", "children": [
+            { "type": "label", "text": "Recipients" },
+            { "type": "text_display", "bind": "to", "input": true, "w": 150, "h": 40 } ] },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 160 }
+    ])json"));
+    lv_obj_t* field = lv_obj_get_child(nth(s, 1), 1);
+    lv_obj_update_layout(s);
+    const uint32_t before = lv_obj_get_child_count(s);
+    send(field, LV_EVENT_FOCUSED);
+    send(field, LV_EVENT_CLICKED);
+    REQUIRE(lv_obj_get_child_count(s) == before + 1);
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(s, static_cast<int32_t>(before)))) == "Recipients:  a@b|");
+}

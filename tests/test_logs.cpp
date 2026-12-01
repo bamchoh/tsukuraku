@@ -327,6 +327,7 @@ TEST_CASE("alarms: raise and clear are recorded")
         { "tag": "temp" }
       ] })~");
     REQUIRE(alarms().load(&cfg, t.base()) == 5);
+    rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     CHECK(alarms().enabled());
     CHECK(alarms().count() == 5);
     CHECK(alarms().active_names() == std::vector<std::string>{ "estop" });

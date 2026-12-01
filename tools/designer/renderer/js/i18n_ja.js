@@ -929,3 +929,14 @@ I18N.PATTERNS_JA.push(
 // (several notes after "Deployed, but: ", one per line; the connection broke while sending "the project" / "the runtime")
 for (const e of I18N.PATTERNS_JA) if (e[0].source === '^the connection broke while sending (.*)$') e[1] = e[1].replace('$1', '$t1');
 I18N.PATTERNS_JA.unshift([/^Deployed, but: ([^\n]*)\n([\s\S]*)$/, 'デプロイしましたが、注意があります: $t1\n$t2']);
+// (the hints of the logs said command lines and JSON keys: #317)
+Object.assign(I18N.TEXT_JA, {
+  'Tag values over time, in groups, for trends and bar charts. A group is recorded at a fixed interval, when one of its tags changes, when a tag turns on, or only when a button asks for it. To take the records out as a CSV file, put the action call data_log.export on a button.':
+    '値の移り変わりを、グループごとに記録します（トレンドや棒グラフに使います）。記録するのは、一定の間隔ごと、グループのタグが変わったとき、あるタグがオンになったとき、またはボタンで指示したときだけ、のどれかです。CSV ファイルに書き出すには、ボタンに動作 call data_log.export を置きます。',
+  'A condition on a tag: while it holds, the alarm is raised; every raise and clear is recorded. "true" means the tag is on; the others compare the tag with a value, or with another tag. To take the records out as a CSV file, put the action call alarm_log.export on a button.':
+    'タグの条件です。条件が成り立つ間アラームが発生し、発生と復帰をすべて記録します。「true」はタグがオンのとき、ほかは値（または別のタグ）と比べます。CSV ファイルに書き出すには、ボタンに動作 call alarm_log.export を置きます。',
+  'What the operator did on the screens: values written (old and new), screen changes, scripts and functions started from buttons. What is typed into a password field is never stored. To take the records out as a CSV file, put the action call operation_log.export on a button.':
+    '操作者が画面でしたことを記録します。書き込んだ値（前と後）、画面の切り替え、ボタンから動かしたスクリプトや機能です。パスワードの欄に入力したものは記録しません。CSV ファイルに書き出すには、ボタンに動作 call operation_log.export を置きます。',
+  'What the runtime says about itself: script errors, devices connected and lost, messages from loading the project, and what scripts write with log() and warn(). To take it out as a CSV file, put the action call system_log.export on a button.':
+    'ランタイム自身の記録です。スクリプトのエラー、機器との接続と切断、プロジェクトの読み込みのメッセージ、スクリプトが log() と warn() で書いたものです。CSV ファイルに書き出すには、ボタンに動作 call system_log.export を置きます。',
+});

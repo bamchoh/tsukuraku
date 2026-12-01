@@ -39,6 +39,7 @@ struct Alarm {
     uint64_t    seq = 0;                    // order of the raises (several can share a millisecond)
     std::string acked_by, value;
     bool        held = false;               // active at the last stop, not by the tag's first value: kept (see start)
+    bool        settling = false;           // raised by the initial value of a tag no driver reads: waits kSettleMs (start)
 
     bool current() const { return active || !acked; }
 
@@ -171,6 +172,7 @@ struct Alarms::Impl {
     {
         if(waiting(a)) { a.held = true; return; }   // (a write of the HMI side, an initial value: not the machine's)
         a.held = false;                         // (a value came: the alarm follows it from now on)
+        a.settling = false;
         if(a.not_a_number()) {
             a.pending = false;
             if(!a.nan_said) HML_WARN("alarm '%s': the value of '%s' is not a number: the alarm keeps its state until a number comes", a.name.c_str(), a.tag->name().c_str());
@@ -236,8 +238,13 @@ struct Alarms::Impl {
         const bool now = a.evaluate();
         if(now == a.active) return;
         if(a.active && !now) { a.held = true; return; }
+        // A tag that no driver reads - a script's, a schedule's - holds its initial value until the project writes it, a
+        // moment after the start: the alarm was raised on it and cleared at once, an unacknowledged pair on every start.
+        // It waits kSettleMs for a value; still true then, it is raised.
+        if(!device_read(a)) { a.held = true; a.settling = true; return; }
         update(a);
     }
+    static constexpr uint32_t kSettleMs = 1500;
 };
 
 Alarms::Alarms() : impl_(std::make_unique<Impl>()) {}
@@ -330,7 +337,7 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
                 if(Impl::waiting(*a)) { still = true; continue; }                  // the PLC: as long as it takes
                 // a value came from the PLC (also one equal to the initial value: no change was told), or, for a tag
                 // that no driver reads, kHoldMs passed without a value: what the tag says now
-                if(Impl::device_read(*a) || lv_tick_elaps(mp->hold_since) >= Impl::kHoldMs) mp->update(*a);
+                if(Impl::device_read(*a) || lv_tick_elaps(mp->hold_since) >= (a->settling ? Impl::kSettleMs : Impl::kHoldMs)) { a->settling = false; mp->update(*a); }
                 else still = true;
             }
             if(!still) { mp->hold_timer = nullptr; lv_timer_delete(t); }

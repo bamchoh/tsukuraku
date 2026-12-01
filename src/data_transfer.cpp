@@ -1,4 +1,5 @@
 #include "data_transfer.hpp"
+#include "project.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -500,7 +501,10 @@ public:
         if(first_ >= n) first_ = std::max(0, (n - 1) / kRows * kRows);
         int bad = 0;
         for(const TransferItem& t : list) if(t.state != TransferState::Ok && t.state != TransferState::Disabled && t.state != TransferState::ConditionFalse) bad++;
-        info("range", n == 0 ? sys_text("no transfers") : vformat("%d - %d / %d    %s", first_ + 1, std::min(first_ + kRows, n), n, bad ? vformat(sys_text("%d do not run").c_str(), bad).c_str() : sys_text("all run").c_str()));
+        // (--check reads no drivers, so no transfers either: "no transfers" for a project that has some misled a preview)
+        const json* defined = project().section("transfers");
+        const bool waiting = n == 0 && defined && defined->is_array() && !defined->empty();
+        info("range", waiting ? sys_text("the transfers are listed while the project runs") : n == 0 ? sys_text("no transfers") : vformat("%d - %d / %d    %s", first_ + 1, std::min(first_ + kRows, n), n, bad ? vformat(sys_text("%d do not run").c_str(), bad).c_str() : sys_text("all run").c_str()));
         flag("more", n > kRows);
         // the row tapped, whole: its name may be cut in the list
         const TransferItem* pk = picked_ >= 0 && picked_ < n ? &list[static_cast<size_t>(picked_)] : nullptr;
