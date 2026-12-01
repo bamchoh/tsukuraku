@@ -135,7 +135,7 @@ std::vector<json> login_screens(int width, int height)
 
     json names = json::array();
     for(int i = 1; i <= kSlots; i++) {
-        names.push_back(json{ { "type", "button" }, { "w", "100%" }, { "h", compact ? 42 : 44 },
+        names.push_back(json{ { "type", "button" }, { "w", "100%" }, { "h", 48 },
                               { "bind", { { "text", "sys.login.u" + std::to_string(i) }, { "visible", "sys.login.u" + std::to_string(i) + "_used" } } },
                               { "style", { { "bg_color", "#2c3e50" } } }, { "style_label", { { "font", font + 2 } } },
                               { "on_click", call("user.select", std::to_string(i)) } });

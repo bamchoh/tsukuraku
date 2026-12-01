@@ -26,6 +26,41 @@ Each release lists, where there is something to say:
   a kill lost the last alarms and acknowledgements); the data log keeps 5 s. Rows that could not be written until a stop are said
   to be lost (the last message said they were kept). The `max_rows` limit of the data log no longer sorts every group at every
   start and every hour (1.2 s and 13 MB on a Raspberry Pi): only a group over its limit. (quality review, round 2)
+- Designer, Deploy without SSH: the note that the device runs another version (or kept its own settings) was a line in the log
+  under a green "Deployed."; it is the result now, in yellow. It said "older than 0.4.1", a version that was never released.
+  In Japanese, the device's answers (a damaged file, busy installing ...), the destination line, the methods and the steps at
+  the device ("System > Deploy > Add a designer") are translated. (quality review, round 2)
+- System settings: the rows and buttons of Tags, Schedule, Transfers and Storage, and the users of the login, were 30 to 44 px
+  high, below the 48 px the README promises; they are 48 px now (the lists scroll). The PIN keys of the login at 480x320 stay at
+  about 42 px, and the README says so. (quality review, round 2)
+- System > Schedule and Transfers on a 480x320 display: a long name wrapped and the row cut both lines in half ("..." was
+  asked for, but works only for a label of a fixed height). One line each now, the next time in full; a tap on a transfer shows
+  it whole above the list. (quality review, round 2)
+- The device's `security.log` now also keeps designers that are not accepted and tried to connect (the first try of each), and a
+  project installed from a USB memory, going back to the project before, and a backup with the device's passwords. (quality
+  review, round 2)
+- A power cut while a project was installed, after the device's own files (users and settings, logs, pki) had been moved aside
+  and before the swap, left the device without them - and the next install removed them. They are moved back at the next start.
+  (quality review, round 2)
+- Windows: a TCP driver to a wrong port said "no answer - check the address, the cable, and that the PLC is on" (Windows reports
+  "refused" only after about 2 s). It waits for a connection at least 2.5 s on Windows and says "refused - check the port".
+  (quality review, round 2)
+- System settings in Japanese, German and Chinese: the messages of the Network page (a static IP without an address, no network
+  device, nmcli failed ...) and the reasons a runtime from a designer was not installed were English. (quality review, round 2)
+- Designer, Uploads: "Send every night" added a schedule again on every press, and one that named each upload - renamed, it
+  silently sent nothing. It adds one `upload.run` for all uploads (with `catch_up`), once, and says so. A schedule naming an
+  upload that does not exist is a problem. "Add tag" in the list of problems picks the type from all uses of the tag (text for
+  a text field, bool for a switch), once per tag. English left in Japanese: the font hint of a new project, the actions reload,
+  exit and language; the weekday field says "empty = every day". (quality review, round 2)
+- Designer: the alarm table struck out `clear_delay_ms` and `deadband` as ignored where they work; a line under it explains the
+  three. The list of problems finds what `--check` finds in alarms (a delay or deadband below 0) and schedules (set / toggle /
+  inc / dec without a tag, goto without a screen - it said "undefined"). In Japanese, names in messages (a screen "Alarm list")
+  were translated; only the reasons after "Deploy failed:" and the like are now. The problems of schedules, uploads and the bar
+  chart are in Japanese. (quality review, round 2)
+- Raspberry Pi, `tools/rpi/install_service.sh`: run again without a project (as 0.5.0 asked after the update), it could switch the
+  device to the lcd35 demo; it keeps the project of the installed service now. A folder with a space or a sign in its name made a
+  unit that did not start, and the script said it worked; it refuses such a folder now. The start limit of `hml.service` was in a
+  section where systemd ignores it. `apply_lcd.sh` was not executable in the package. (quality review, round 2)
 - A data log that could not be opened showed "Logs: recorded" on System > About: the problem was cleared as soon as it was noted.
 - `system_log.path` could point outside the project (an absolute path, `..`): like the other logs, only a `.db` file inside the
   project is used now, else `logs/system.db`. The README said the system log is written every `commit_s` seconds: it is every
