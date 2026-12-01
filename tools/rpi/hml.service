@@ -5,6 +5,10 @@ After=multi-user.target getty@tty1.service hml-splash.service
 # tty1 belongs to the HMI: no login prompt there (use SSH), and the runtime puts the VT into
 # graphics mode so that kernel messages are not drawn over the screen.
 Conflicts=getty@tty1.service
+# (enough starts for the runtime on trial below: the default limit, 5 in 10 s, would stop the service before it puts the
+# one before back. These belong in [Unit]: systemd ignores them in [Service].)
+StartLimitIntervalSec=120
+StartLimitBurst=10
 
 [Service]
 Type=simple
@@ -24,9 +28,6 @@ ExecStart=@HML@/hml_runtime @PROJECT@
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2
-# (enough starts for the trial above: the default limit, 5 in 10 s, would stop the service before it puts the one before back)
-StartLimitIntervalSec=120
-StartLimitBurst=10
 # keep the console (tty1) text away from the HMI
 StandardOutput=append:@HML@/hml.log
 StandardError=inherit

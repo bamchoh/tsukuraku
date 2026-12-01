@@ -1379,7 +1379,12 @@ const M = {
       out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add }, u.loc));
     }
     // alarms and data log groups without a name: the runtime skips them (an alarm that silently does not exist)
-    (((p.alarms || {}).items) || []).forEach((a, i) => { if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' }); });
+    (((p.alarms || {}).items) || []).forEach((a, i) => {
+      if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' });
+      // (as --check: a delay or a deadband below 0 is no setting)
+      if (a && typeof a === 'object') for (const k of ['delay_ms', 'clear_delay_ms', 'deadband'])
+        if (a[k] !== undefined && a[k] !== '' && !(Number(a[k]) >= 0)) out.push({ text: 'alarm "' + (a.name || i + 1) + '": ' + k + ' is a number of 0 or more', view: 'logs' });
+    });
     (((p.data_log || {}).groups) || []).forEach((g, i) => { if (g && typeof g === 'object' && !g.name) out.push({ text: 'data log group ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' }); });
     // mail: a server, addresses that are addresses; no password in the project file
     if (p.mail !== undefined) {
@@ -1492,7 +1497,9 @@ const M = {
       const acts = Array.isArray(sc.do) ? sc.do : sc.do === undefined ? [] : [sc.do];
       if (!acts.length || acts.some(a => !a || typeof a !== 'object' || !SCHEMA.actions[a.action])) out.push(Object.assign({ text: 'schedule ' + n + ': "do" is an action of a screen, or a list of them' }, loc));
       for (const a of acts) {
-        if (a && (a.action === 'goto' || a.action === 'popup') && !screens.has(a.screen)) out.push(Object.assign({ text: 'schedule ' + n + ': unknown screen "' + a.screen + '"' }, loc));
+        if (a && (a.action === 'goto' || a.action === 'popup') && !a.screen) out.push(Object.assign({ text: 'schedule ' + n + ': ' + a.action + ' without a screen' }, loc));
+        else if (a && (a.action === 'goto' || a.action === 'popup') && !screens.has(a.screen)) out.push(Object.assign({ text: 'schedule ' + n + ': unknown screen "' + a.screen + '"' }, loc));
+        if (a && ['set', 'toggle', 'inc', 'dec'].includes(a.action) && !a.tag) out.push(Object.assign({ text: 'schedule ' + n + ': ' + a.action + ' without a tag' }, loc));
         if (a && a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'schedule ' + n + ': unknown script "' + a.name + '"' }, loc));
         if (a && a.action === 'call' && a.fn === 'upload.run' && a.arg && !(p.uploads || []).some(u => u && u.name === a.arg))
           out.push(Object.assign({ text: 'schedule ' + n + ': no upload "' + a.arg + '" (upload.run)' }, loc));

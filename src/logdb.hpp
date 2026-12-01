@@ -66,7 +66,9 @@ public:
 
     // With read_only the database is neither created nor written (export from a second process).
     bool open(const LogDbConfig& cfg, bool read_only = false);
-    void close();                       // writes what is pending first
+    // Writes what is pending first. keep_problem: what open() noted stays (write_problem) - a log that could not be
+    // opened and is put away at once must still be said on System > About
+    void close(bool keep_problem = false);
     bool is_open() const;
     bool read_only() const;
     const std::string& path() const;

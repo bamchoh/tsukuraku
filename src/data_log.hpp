@@ -49,7 +49,7 @@ public:
     // Open the database and start the groups (LVGL timers, tag subscriptions). With read_only
     // only the group list is read (export from a second process). Returns the number of groups.
     int  load(const json* section, const std::string& base_dir, bool read_only = false);
-    void clear();
+    void clear(bool keep_problem = false);   // keep_problem: see LogDb::close
 
     bool enabled() const;
     std::vector<std::string> groups() const;

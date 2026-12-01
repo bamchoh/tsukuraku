@@ -3,8 +3,9 @@
 #
 #   sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]
 #
-# From the folder of the runtime (the unpacked package, or ~/hml). The project defaults to
-# examples/lcd35/project.json, else projects/lcd35/project.json, else the first examples/*/project.json.
+# From the folder of the runtime (the unpacked package, or ~/hml). Without a project.json: the project of the service
+# installed before (run again after an update), else examples/lcd35/project.json, else projects/lcd35/project.json,
+# else the first examples/*/project.json.
 #   --splash   also the boot splash (hml-splash.service: draws display.splash very early in the boot)
 #   --sudoers  also lets the runtime reboot the Pi and apply System > Network without a password
 #              (/etc/sudoers.d/hml: systemctl reboot, nmcli)
@@ -30,6 +31,11 @@ for a in "$@"; do
         *) PROJECT="$a" ;;
     esac
 done
+# (run again after an update: keep the project the service runs - it switched a device to the lcd35 demo)
+if [ -z "$PROJECT" ] && [ -f /etc/systemd/system/hml.service ]; then
+    PROJECT="$(sed -n 's/^ExecStart=[^ ]* //p' /etc/systemd/system/hml.service | head -n 1)"
+    [ -n "$PROJECT" ] && echo "the project of the installed service: $PROJECT"
+fi
 if [ -z "$PROJECT" ]; then
     for p in "$HML/examples/lcd35/project.json" "$HML/projects/lcd35/project.json" $(ls "$HML"/examples/*/project.json 2>/dev/null); do
         if [ -f "$p" ]; then PROJECT="$p"; break; fi
@@ -37,6 +43,12 @@ if [ -z "$PROJECT" ]; then
 fi
 case "$PROJECT" in /*) ;; *) PROJECT="$(pwd)/$PROJECT" ;; esac
 if [ ! -f "$PROJECT" ]; then echo "no project: $PROJECT" >&2; exit 1; fi
+# (the paths go into the unit and into a shell command there: a space or a quote made a unit that does not start)
+case "$HML$PROJECT" in
+    *[[:space:]\"\'\$\`\\\|%]*)
+        echo "the folder of the runtime or of the project has a space or a sign (\" ' \$ \` \ | %) in its name - move it, e.g. to ~/hml:" >&2
+        echo "  $HML" >&2; echo "  $PROJECT" >&2; exit 1 ;;
+esac
 
 fill() { sed -e "s|@USER@|$USER_NAME|g" -e "s|@HML@|$HML|g" -e "s|@PROJECT@|$PROJECT|g" "$1"; }
 

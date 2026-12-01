@@ -406,9 +406,9 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
     return true;
 }
 
-void LogDb::close()
+void LogDb::close(bool keep_problem)
 {
-    note_problem(impl_.get(), "");
+    if(!keep_problem) note_problem(impl_.get(), "");
     Impl& m = *impl_;
     if(m.writer.joinable()) {
         {
