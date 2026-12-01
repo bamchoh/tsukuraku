@@ -541,7 +541,7 @@ FinsDriver::Result FinsDriver::device_do(const DeviceRequest& rq, DeviceResult& 
     if(r == kEndCode) rs.error = fins_end_code_text(code);
     else if(r == kFatal) rs.error = "no answer";
     else rs.ok = true;
-    if(rs.ok && rq.write) HML_INFO("fins: %s written with %s (System > Device)", fins_format_address(*a).c_str(), rq.value.c_str());
+    if(rs.ok && rq.write) HML_INFO("fins: %s written with %s (System > Addresses)", fins_format_address(*a).c_str(), rq.value.c_str());
     return r;
 }
 
@@ -600,7 +600,7 @@ void FinsDriver::thread_main()
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }
-        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Device)
+        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Addresses)
             DeviceRequest rq;
             if(!device_next(id, rq)) break;
             DeviceResult rs;

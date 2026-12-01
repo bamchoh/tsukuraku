@@ -529,7 +529,7 @@ S7Driver::Result S7Driver::read_request(size_t q)
     return kOk;
 }
 
-// Bytes that no block of the plan holds (System > Device): one item, in as many requests as it takes.
+// Bytes that no block of the plan holds (System > Addresses): one item, in as many requests as it takes.
 S7Driver::Result S7Driver::read_bytes(const S7Address& a, int bytes, std::vector<uint8_t>& out, std::string& why)
 {
     out.clear();
@@ -689,7 +689,7 @@ S7Driver::Result S7Driver::device_do(const DeviceRequest& rq, DeviceResult& rs)
     if(r == kRefused) rs.error = "the PLC refused: " + why;
     else if(r == kFatal) rs.error = "no answer";
     else rs.ok = true;
-    if(rs.ok && rq.write) HML_INFO("s7: %s written with %s (System > Device)", s7_format_address(*a).c_str(), rq.value.c_str());
+    if(rs.ok && rq.write) HML_INFO("s7: %s written with %s (System > Addresses)", s7_format_address(*a).c_str(), rq.value.c_str());
     return r;
 }
 
@@ -748,7 +748,7 @@ void S7Driver::thread_main()
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }
-        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Device)
+        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Addresses)
             DeviceRequest rq;
             if(!device_next(id, rq)) break;
             DeviceResult rs;

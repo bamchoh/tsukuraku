@@ -99,6 +99,12 @@ build.cmd Debug
 | `test_util.cpp`, `test_jsonutil.cpp`, `test_tag.cpp` | Helpers, JSON accessors, the tag store (type conversion, limits, notification) |
 | `test_project.cpp`, `test_demo_projects.cpp` | Loading and validation of project.json; every screen of the bundled projects builds |
 | `test_ui.cpp`, `test_screenshot.cpp` | Every widget type, styles, bindings (two-way included), actions, screen changes, BMP output |
+| `test_ui_conditions.cpp`, `test_value_map.cpp`, `test_ui_data_display.cpp` | Conditions in bindings (tag against tag, text against number), value maps (`map`, `"@ID"` texts), numeric / text / password displays with input |
+| `test_press_release.cpp`, `test_touch_filter.cpp` | Commands held while pressed (released also when the finger slides off), switches change on a tap only; the touch filter (a finger held still is one point, drags are followed) |
+| `test_screen_tag.cpp`, `test_clock_tags.cpp` | `sys.screen` follows the screen shown; the date and time tags |
+| `test_bar_chart.cpp` | Bar chart (what a counter made in each slice, also across a reset; no data log or an unknown group: empty bars) |
+| `test_splash.cpp` | The boot picture (`display.splash`: the title when there is no image, centred and shrunk only when it does not fit) |
+| `test_system_settings.cpp` | The system settings pages (pages as tags and screens, applying, About / Network / a page per driver, System > Addresses, levels) |
 | `test_driver_registry.cpp`, `test_driver_sim.cpp` | Registering / starting / stopping drivers, the simulation waveforms |
 | `test_animate.cpp` | Animations (a blink starts with a tag and the widget returns to its original state when it stops, move, rotate, scale, color, frame stepping, repeat count, **they do not run on a screen that is not shown or in a closed popup**, **nothing blinks faster than 3 times a second**, warnings for typing mistakes, deleting the screen while they run is safe) |
 | `test_images.cpp` | Images (PNG / JPEG / BMP / GIF, `fit`, JPEG / BMP only at their original size, background images, images that follow a tag, **a broken, missing or too large file or a file outside the project is not shown** (also when a tag names it)) |

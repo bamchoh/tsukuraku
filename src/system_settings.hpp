@@ -170,7 +170,7 @@ std::unique_ptr<SettingsPage> make_upload_page();              // System > Uploa
 std::unique_ptr<SettingsPage> make_remote_page();              // System > Remote: who may connect with a VNC viewer - on / off, the password, view only (projects with "remote")
 std::unique_ptr<SettingsPage> make_mail_page();                // System > Mail: recipients, the password, a test mail (projects with "mail")
 std::unique_ptr<SettingsPage> make_schedule_page();            // System > Schedule: time, days, on / off of the schedules (projects that have some)
-// System > Device: an address of a PLC without a tag (system_device.cpp); for projects with a
+// System > Addresses: an address of a PLC without a tag (system_device.cpp); for projects with a
 // driver that can do it.
 std::unique_ptr<SettingsPage> make_device_page();
 bool has_device_driver(const json* drivers);

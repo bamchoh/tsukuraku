@@ -500,7 +500,7 @@ public:
 };
 } // namespace
 
-TEST_CASE("System > Device: an address without a tag is read while the page is shown, and written")
+TEST_CASE("System > Addresses: an address without a tag is read while the page is shown, and written")
 {
     CHECK_FALSE(has_device_driver(nullptr));
     json arr = json::parse(R"([{"type":"sim"},{"type":"mqtt"}])");
@@ -606,7 +606,7 @@ TEST_CASE("System > Device: an address without a tag is read while the page is s
     drivers().stop_all();
 }
 
-TEST_CASE("System > Device: no driver that reads addresses")
+TEST_CASE("System > Addresses: no driver that reads addresses")
 {
     Runtime rt;
     SystemSettings& sys = system_settings();

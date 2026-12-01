@@ -126,6 +126,7 @@ private:
 
     std::mutex        qlock_;
     std::deque<Write> queue_;
+    bool              queue_full_said_ = false;
     std::thread       thread_;
     std::atomic<bool> running_{ false };
     uint16_t          serial_ = 0;
@@ -496,7 +497,7 @@ SlmpDriver::Result SlmpDriver::device_do(const DeviceRequest& rq, DeviceResult& 
     if(r == kEndCode) rs.error = out.size() >= 2 ? slmp_end_code_text(static_cast<uint16_t>(out[0] | (out[1] << 8))) : "the device refused";
     else if(r == kFatal) rs.error = "no answer";
     else rs.ok = true;
-    if(rs.ok && rq.write) HML_INFO("slmp: %s written with %s (System > Device)", slmp_format_address(*a).c_str(), rq.value.c_str());
+    if(rs.ok && rq.write) HML_INFO("slmp: %s written with %s (System > Addresses)", slmp_format_address(*a).c_str(), rq.value.c_str());
     return r;
 }
 
@@ -545,6 +546,7 @@ void SlmpDriver::thread_main()
             Write w;
             {
                 std::lock_guard<std::mutex> lock(qlock_);
+                if(queue_.empty()) queue_full_said_ = false;
                 if(queue_.empty() || !link_ok) break;
                 w = queue_.front();
                 queue_.pop_front();
@@ -553,7 +555,7 @@ void SlmpDriver::thread_main()
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }
-        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Device)
+        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Addresses)
             DeviceRequest rq;
             if(!device_next(id, rq)) break;
             DeviceResult rs;
@@ -598,11 +600,19 @@ void SlmpDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         // Many are waiting (no connection, or many tags written at once): the newest value of a tag
-        // replaces the one waiting; a tag that is not waiting yet gets a place while there is room.
+        // replaces the one waiting; a tag that is not waiting yet gets a place while there is room;
+        // with none left the oldest write gives its place (as the other drivers: the newest was dropped)
+        if(!queue_full_said_ && link_state() != 1) {
+            queue_full_said_ = true;
+            HML_WARN("slmp: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", queue_.size());
+        }
         auto old = std::find_if(queue_.rbegin(), queue_.rend(), [i](const Write& w) { return w.item == i; });
         if(old != queue_.rend()) { old->value = v; continue; }
-        if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; }
-        else HML_WARN("slmp: write queue full, dropping write to '%s'", tag.name().c_str());
+        if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
+        items_[queue_.front().item].pending_writes--;
+        queue_.pop_front();
+        queue_.push_back({ i, v });
+        it.pending_writes++;
     }
 }
 

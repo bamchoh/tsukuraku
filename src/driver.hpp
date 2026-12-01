@@ -27,7 +27,7 @@ public:
     const std::string& name() const { return name_; }
     void set_name(std::string n) { name_ = std::move(n); }
 
-    // ---- addresses that no tag is mapped to (System > Device, device_access.hpp)
+    // ---- addresses that no tag is mapped to (System > Addresses, device_access.hpp)
     // A driver that can do it answers true and looks at the requests in its own thread, between
     // its writes and its reads: device_next() ... device_done().
     virtual bool device_access() const { return false; }

@@ -230,7 +230,7 @@ int start(Runtime& rt, const json& cfg) { json arr = json::array({ cfg }); retur
 
 constexpr uint8_t kD = 0xA8, kM = 0x90, kX = 0x9C, kSD = 0xA9, kW = 0xB4;
 
-// System > Device: ask the driver for an address no tag is mapped to, wait for the answer
+// System > Addresses: ask the driver for an address no tag is mapped to, wait for the answer
 DeviceResult ask(Driver* d, const char* address, const char* type = "", int count = 1)
 {
     DeviceRequest q;
@@ -586,7 +586,7 @@ TEST_CASE("slmp: 1000 points are read in a few requests")
     rt.drivers.stop_all();
 }
 
-// ================================================================ addresses without a tag (System > Device)
+// ================================================================ addresses without a tag (System > Addresses)
 
 TEST_CASE("slmp: an address without a tag is read and written, the PLC's refusal is told")
 {
@@ -643,7 +643,7 @@ TEST_CASE("slmp: an address without a tag is read and written, the PLC's refusal
     CHECK(tagv("online") == 1);
 }
 
-TEST_CASE("slmp: nonsense in the address and the value of System > Device sends nothing")
+TEST_CASE("slmp: nonsense in the address and the value of System > Addresses sends nothing")
 {
     Runtime rt;
     FakeSlmpServer srv;

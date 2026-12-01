@@ -42,6 +42,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- SLMP: with its write queue full (a long time without a connection, or thousands of tags written at once) it dropped the newest
+  write. Like the other drivers, the oldest gives its place now, and the console says once that writes are waiting. Driver logs
+  name the page System > Addresses (it was System > Device). (quality review)
 - A log that cannot even be opened (the runtime installed into a folder it cannot write) is said on System > About and in
   `sys.log.error` too, not only in the console. (quality review)
 - A runtime sent by a designer that did not start on the device stayed there, and the service restarted it until it gave up.
