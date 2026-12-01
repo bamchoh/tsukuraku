@@ -68,7 +68,11 @@ jobs:
       # Most of a build is the libraries (LVGL, open62541, mbedTLS, SQLite, Lua, SDL2), which change
       # only when their version does: what the compiler made of them is kept between runs. Our own
       # files are compiled again only when they or their headers changed.
+      # (restoring the cache failed now and then on Windows - "tar: Error is not recoverable" - and stopped the job before
+      # the build: without it the build is only slower)
       - name: Compiler cache
+        id: ccache
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ${{ matrix.cache }}
@@ -81,7 +85,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_C_COMPILER_LAUNCHER=${{ matrix.cache }} -DCMAKE_CXX_COMPILER_LAUNCHER=${{ matrix.cache }} \
+              -DCMAKE_C_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && matrix.cache || '' }} -DCMAKE_CXX_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && matrix.cache || '' }} \
               ${{ matrix.cmake_args }} && exit 0
             echo "::warning::configure attempt $attempt failed, retrying in 30 s"
             sleep 30
