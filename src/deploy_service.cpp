@@ -496,7 +496,8 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
 
     std::string hello;
     c.set_deadline(5000);                                           // (the greeting too, all of it: not a byte now and then)
-    if(!c.read_line(hello, 200, 5000) || (hello.rfind("HML-DEPLOY 1", 0) != 0 && hello.rfind("HML-DEPLOY 2", 0) != 0)) { c.write_line("ERROR unknown request"); return; }
+    if(!c.read_line(hello, 200, 5000) || (hello.rfind("HML-DEPLOY 1", 0) != 0 && hello.rfind("HML-DEPLOY 2", 0) != 0)
+       || (greeting_v1_only_ && hello.rfind("HML-DEPLOY 1", 0) != 0)) { c.write_line("ERROR unknown request"); return; }
     // ("HML-DEPLOY 2": a designer of 0.4.1 or later - READY says the version of this runtime; 1: as before)
     const bool v2 = hello.rfind("HML-DEPLOY 2", 0) == 0;
     c.set_deadline(0);

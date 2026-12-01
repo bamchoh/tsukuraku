@@ -2292,7 +2292,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
     // (Not on a bare panel with nothing to do: nothing to hold back, and the touch sound tells those
     // apart by their having no event.)
     if(lv_obj_get_class(obj) != &lv_obj_class || lv_obj_get_event_count(obj) > 0) {
-        lv_obj_add_flag(obj, LV_OBJ_FLAG_ADV_HITTEST);
+        lv_obj_set_adv_hittest(obj, true);
         lv_obj_add_event_cb(obj, [](lv_event_t* e) {
             auto* info = static_cast<lv_hit_test_info_t*>(lv_event_get_param(e));
             for(lv_obj_t* p = lv_obj_get_parent(static_cast<lv_obj_t*>(lv_event_get_target(e))); p; p = lv_obj_get_parent(p))

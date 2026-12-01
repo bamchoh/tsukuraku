@@ -126,6 +126,11 @@ add_test(NAME hml_runtime_check_nonascii COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET
   -DSRC=${CMAKE_SOURCE_DIR}/projects/demo -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_nonascii.cmake)
 set_tests_properties(hml_runtime_check_nonascii PROPERTIES TIMEOUT 120)
 
+# The runtime trial of the Raspberry Pi service (tools/rpi/hml.service): its shell, as systemd runs it
+if(NOT WIN32)
+  add_test(NAME rpi_service_trial COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/rpi_service_trial.sh ${CMAKE_SOURCE_DIR}/tools/rpi/hml.service)
+endif()
+
 # Designer renderer (HTML/JS) unit tests: plain Node, no packages (node --test, Node 18+).
 find_program(HML_NODE node)
 if(HML_NODE)
