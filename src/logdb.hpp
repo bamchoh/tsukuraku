@@ -94,7 +94,9 @@ public:
     static std::string format_time(int64_t ts_ms);
     // A log that cannot be written now (a full disk, an SD card gone read-only ...): "<file>: <why>", "" when all are
     // written. Said on System > About and in the tag sys.log.error (1 while it lasts) - one ERROR in the console was all.
-    static std::string write_problem();          // local time, "YYYY-MM-DD HH:MM:SS.mmm"
+    static std::string write_problem();
+    // the same, one (file, why) for each log that cannot be written (System > About says them in short)
+    static std::vector<std::pair<std::string, std::string>> write_problems();          // local time, "YYYY-MM-DD HH:MM:SS.mmm"
     // UTF-8 with BOM, CRLF. Returns the number of rows written, -1 on failure (logged).
     static int64_t     write_csv(const std::string& path, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows);
 

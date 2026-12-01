@@ -72,7 +72,8 @@ public:
         flag("receive", ds.listening());
         if(!ds.available()) info("state", "Not available: the runtime has no place for its keys (start it with --data-dir <folder>).");
         else if(ds.listening())
-            info("state", vformat(T("On, port %d at %s").c_str(), ds.port(), local_ip_addresses().c_str()) + "\n" + T("This device:") + " " + fingerprint_for_reading(ds.fingerprint()));
+            info("state", vformat(T("On, port %d at %s").c_str(), ds.port(), local_ip_addresses().c_str()) + "\n" + T("This device:") + " " + fingerprint_for_reading(ds.fingerprint())
+                          + (deploy_rollback_note().empty() ? std::string() : "\n" + T(deploy_rollback_note().c_str())));
         else info("state", "Off: the port is closed, no project can be sent to this device.");
 
         flag("ask", ds.ask());

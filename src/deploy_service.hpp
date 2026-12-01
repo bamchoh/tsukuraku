@@ -56,6 +56,9 @@ std::string deploy_install_runtime(const std::string& staged, const std::string&
 // A runtime put in place by deploy_install_runtime is on trial (<exe>.trial) until this is called: it has run for a
 // minute. Before that, tools/rpi/hml.service puts the one before (<exe>.prev) back when it does not start 3 times.
 void deploy_runtime_trial_passed(const std::string& exe);
+// "" - or, started by a systemd service whose unit is older than the runtime trial (installed before 0.5.0, a runtime
+// updated by deploy since): a note that a runtime that does not start is not put back, and what to run
+const std::string& deploy_rollback_note();
 
 class DeployService {
 public:

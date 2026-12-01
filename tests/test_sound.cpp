@@ -454,6 +454,7 @@ TEST_CASE("sound: alarm_every_s 0 sounds once; \"alarm\": false never; alarms th
     Tag* low = f.rt.tag("low", TagType::Bool, 1);
     const json a = json::parse(R"~({ "items": [ { "name": "h", "tag": "hot" }, { "name": "l", "tag": "low" } ] })~");
     REQUIRE(alarms().load(&a, f.dir.generic_string()) == 2);
+    f.rt.advance(1600);                                      // (a tag no driver reads: raised after the settle time)
     f.rt.pump();
     REQUIRE(alarms().unacked_count() == 1);                      // "low" is there before the sound is set up (a reload of the project)
     f.configure(R"({ "alarm_every_s": 0 })");

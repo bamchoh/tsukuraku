@@ -22,12 +22,12 @@ constexpr size_t  kMaxQueue = 20000;        // rows kept in memory while the dis
 
 // the logs that cannot be written now (LogDb::write_problem): the writer threads note it, the UI reads it
 std::mutex g_problem_mu;
-std::map<const void*, std::string> g_problems;
+std::map<const void*, std::pair<std::string, std::string>> g_problems;   // (the file, why)
 std::atomic<bool> g_problem_changed{ false };
-void note_problem(const void* who, const std::string& what)
+void note_problem(const void* who, const std::string& file, const std::string& why)
 {
     std::lock_guard<std::mutex> l(g_problem_mu);
-    if(what.empty()) g_problems.erase(who); else g_problems[who] = what;
+    if(file.empty()) g_problems.erase(who); else g_problems[who] = { file, why };
     g_problem_changed = true;
 }
 constexpr int64_t kPruneEveryMs = 3600 * 1000;
@@ -312,7 +312,7 @@ struct LogDb::Impl {
             if(!ok && !write_failed) HML_ERROR("%s: cannot write to '%s': %s - the rows are kept in memory and written when it works again",
                                                label.c_str(), cfg.path.c_str(), why.c_str());
             if(ok && write_failed) HML_INFO("%s: writing to '%s' works again", label.c_str(), cfg.path.c_str());
-            if(ok != !write_failed) note_problem(this, ok ? std::string() : cfg.path + ": " + why);   // (this: the Impl)
+            if(ok != !write_failed) note_problem(this, ok ? std::string() : cfg.path, why);   // (this: the Impl)
             write_failed = !ok;
         }
         if(LogDb::now_ms() - last_prune > kPruneEveryMs) prune();
@@ -396,11 +396,11 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
             return again;
         }
         // (a folder that cannot be written - an install folder that is read-only - said so only in the console)
-        if(!read_only) note_problem(impl_.get(), cfg.path + ": " + err);
+        if(!read_only) note_problem(impl_.get(), cfg.path, err);
         return false;
     }
     m.opened = true;
-    if(!read_only) note_problem(impl_.get(), "");
+    if(!read_only) note_problem(impl_.get(), "", "");
     if(read_only) return true;
 
     m.prune();
@@ -419,7 +419,7 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
 
 void LogDb::close(bool keep_problem)
 {
-    if(!keep_problem) note_problem(impl_.get(), "");
+    if(!keep_problem) note_problem(impl_.get(), "", "");
     Impl& m = *impl_;
     if(m.writer.joinable()) {
         {
@@ -570,7 +570,17 @@ int64_t LogDb::now_ms()
 std::string LogDb::write_problem()
 {
     std::lock_guard<std::mutex> l(g_problem_mu);
-    return g_problems.empty() ? std::string() : g_problems.begin()->second + (g_problems.size() > 1 ? " (+" + std::to_string(g_problems.size() - 1) + ")" : "");
+    if(g_problems.empty()) return std::string();
+    const auto& p = g_problems.begin()->second;
+    return p.first + ": " + p.second + (g_problems.size() > 1 ? " (+" + std::to_string(g_problems.size() - 1) + ")" : "");
+}
+
+std::vector<std::pair<std::string, std::string>> LogDb::write_problems()
+{
+    std::lock_guard<std::mutex> l(g_problem_mu);
+    std::vector<std::pair<std::string, std::string>> out;
+    for(const auto& [who, p] : g_problems) out.push_back(p);
+    return out;
 }
 
 std::string LogDb::format_time(int64_t ms)

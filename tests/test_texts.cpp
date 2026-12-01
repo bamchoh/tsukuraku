@@ -140,6 +140,7 @@ TEST_CASE("texts: alarm messages in the current language")
     fs::remove_all(dir);
     json cfg = json::parse(R"~({ "items": [ { "name": "h", "tag": "hot", "message": "@title" } ] })~");
     REQUIRE(alarms().load(&cfg, dir.generic_string()) == 1);
+    f.rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     CHECK(alarms().current()[0].message == "ポンプ場");
     CHECK(alarms().query()[0].message == "ポンプ場");            // recorded in the language of that moment
     texts().set_language("en");
