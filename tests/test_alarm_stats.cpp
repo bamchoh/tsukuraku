@@ -514,5 +514,19 @@ TEST_CASE("alarms: a value that is not a number (NaN from a PLC) keeps the state
     CHECK(alarms().active_count() == 0);                          // and nothing is raised by a NaN either
     feed(1);
     CHECK(alarms().active_count() == 1);                          // low
+TEST_CASE("alarms: \"enabled\": false (record switched off) records nothing, but the alarms are still watched")
+{
+    // (it switched the alarms off altogether: no banner, no mail, and --check said nothing)
+    Runtime rt;
+    TempDir t;
+    rt.tag("v", TagType::Float, 0);
+    const json cfg = json::parse(R"~({ "enabled": false, "items": [ { "name": "hi", "tag": "v", "condition": "gt", "value": 50 } ] })~");
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 1);
+    tags().find("v")->set_number(60, nullptr);
+    tags().dispatch(false);
+    rt.advance(100);
+    CHECK(alarms().active_count() == 1);
+    CHECK(tags().find("sys.alarm.active")->get_number() == 1);
+    CHECK_FALSE(fs::exists(t.dir / "logs" / "alarm.db"));          // nothing recorded
     alarms().load(nullptr, "");
 }

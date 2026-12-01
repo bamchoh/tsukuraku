@@ -13,6 +13,10 @@ Each release lists, where there is something to say:
 
 - Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
   one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
+- Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
+  mail, and `--check` said nothing. They are watched and shown now; only the history is not recorded. (quality review, round 2)
+- The tag `sys.log.error` (0.5.0) stayed 0 on a normal start: the timer that sets it was made before LVGL ran. It is 1 now
+  while a log cannot be written or opened. (quality review, round 2)
 - Deploy without SSH with the runtime sent along: the designer said "send the runtime along" (the device is older, or its
   version differs) although it had just sent it - the version came from the runtime that ran before. It says which version the
   device ran before the new runtime now.

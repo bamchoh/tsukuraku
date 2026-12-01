@@ -264,10 +264,12 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     if(read_only) { if(section && section->is_object() && m.db.open(cfg, true)) { m.runs.open(cfg, true); return 1; } return 0; }
     m.changed();                                // the sys.alarm.* tags exist even without alarms
     if(!section || !section->is_object()) return 0;
-    if(!cfg.enabled) return 0;
     // (no history - a locked or unusable file - must not mean no alarms: they are watched all the same, and the
-    // log says why nothing is recorded; a damaged file was already set aside and a new one started by LogDb)
-    if(!m.db.open(cfg)) HML_ERROR("alarms: the alarm history cannot be recorded ('%s'); the alarms are watched and shown all the same", cfg.path.c_str());
+    // log says why nothing is recorded; a damaged file was already set aside and a new one started by LogDb).
+    // "enabled": false is "record" switched off in the designer: no history, but the alarms are watched and shown
+    // all the same - it switched the alarms off altogether, with no word about it.
+    if(!cfg.enabled) HML_INFO("alarms: not recorded (\"enabled\": false); the alarms are watched and shown all the same");
+    else if(!m.db.open(cfg)) HML_ERROR("alarms: the alarm history cannot be recorded ('%s'); the alarms are watched and shown all the same", cfg.path.c_str());
     else m.runs.open(cfg, false);
     m.ack_level = std::max(0, static_cast<int>(jnum(*section, "ack_level", 0)));
 
