@@ -1087,3 +1087,19 @@ TEST_CASE("a command of a page keeps what was typed and not applied, and says so
     sys.command("fake", "anything");
     CHECK(tags().find("sys.fake.status")->get().str.find(sys_text("Your changes are not applied yet: press Apply first (this used the settings as they were).")) == std::string::npos);
 }
+
+TEST_CASE("network: a static address is checked before it is applied")
+{
+    // (a typing mistake made the device unreachable at once: only "not empty" was checked)
+    CHECK(network_problem("192.168.0.8/24", "192.168.0.1", "192.168.0.1, 8.8.8.8") == "");
+    CHECK(network_problem("192.168.0.8/24", "", "") == "");
+    CHECK(network_problem("192.168.0.256/24", "", "") != "");
+    CHECK(network_problem("192.168.0.8", "", "") != "");               // (the page adds /24 before; here: no prefix)
+    CHECK(network_problem("192.168.0.8/33", "", "") != "");
+    CHECK(network_problem("192.168.0.0/24", "", "") != "");             // the network itself
+    CHECK(network_problem("192.168.0.255/24", "", "") != "");           // broadcast
+    CHECK(network_problem("192.168.0.8/24", "192.168.1.1", "") != "");  // the gateway elsewhere
+    CHECK(network_problem("192.168.0.8/24", "192.168.0.8", "") != "");
+    CHECK(network_problem("192.168.0.8/24", "192.168.0.1", "dns.example") != "");
+    CHECK(network_problem("10.1.2.3/8", "10.0.0.1", "") == "");
+}

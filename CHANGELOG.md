@@ -33,6 +33,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- System > Network: Apply changed the address at once with only "not empty" checked - a typing mistake made the device
+  unreachable. The address (a.b.c.d/8..30, not the network or broadcast address), the gateway (in that network) and DNS are
+  checked, and a change is applied only when Apply is pressed a second time (the page says what will happen). (quality review)
 - Designer: with 2000 tags every edit froze the designer for about 2 s (the tag suggestions were built again each time): now about
   0.3 s; they are built again only when the tags change. (quality review)
 - Recipes: a damaged recipe file on the device was silently replaced by the project's recipes on the screen, and the next save
