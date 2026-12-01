@@ -376,7 +376,20 @@ std::string transfer_recover(const std::string& project_json)
     if(fs::exists(dir / "project.json", ec)) {
         // the swap was done (or never begun): what is left beside it goes
         if(fs::exists(old, ec)) fs::remove_all(old, ec);
-        return "";
+        // A cut after the device's own files were moved into .incoming, before the swap: the live folder lacks them (users,
+        // PINs, settings, the alarm history), and the next install removed .incoming with them. They go back.
+        std::string back;
+        if(fs::is_directory(in, ec)) {
+            for(const char* name : { "project.local.json", "logs", "pki" }) {
+                std::error_code mec;
+                if(fs::exists(in / name, mec) && !fs::exists(dir / name, mec)) {
+                    fs::rename(in / name, dir / name, mec);
+                    if(!mec) back += std::string(back.empty() ? "" : ", ") + name;
+                }
+            }
+            fs::remove_all(in, ec);
+        }
+        return back.empty() ? "" : "an install stopped by a power cut was undone - the device's own files are back (" + back + "): " + dir.u8string();
     }
     if(fs::exists(in / "project.json", ec) && fs::exists(old, ec)) {          // stopped between the two renames: finish it
         fs::rename(in, dir, ec);

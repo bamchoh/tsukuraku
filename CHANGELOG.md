@@ -11,6 +11,9 @@ Each release lists, where there is something to say:
 
 **Fixed**
 
+- A power cut while a project was installed, after the device's own files (users and settings, logs, pki) had been moved aside
+  and before the swap, left the device without them - and the next install removed them. They are moved back at the next start.
+  (quality review, round 2)
 - Alarms: a value that is not a number from a PLC (NaN, a broken sensor) cleared an active "high" alarm and never raised a "low"
   one. The alarm keeps its state now until a number comes, and the console names the tag. (quality review, round 2)
 - Alarms with "record" switched off in the designer (`"alarms": { "enabled": false }`) were not watched at all: no banner, no
