@@ -77,7 +77,7 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 | `items[].delay_ms`, `items[].clear_delay_ms` | Raised only when the condition has held this long; cleared only when it has been gone this long (ms, default 0). For a value that wavers around its limit |
 | `items[].deadband` | Once raised, a comparison (`gt` `lt` `ge` `le`) clears only this far back over the value (`gt` 80 with `deadband` 2: cleared at 78) |
 | `ack_level` | Level of the user who can acknowledge (when there is `users`) |
-| `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb`, `commit_s` | Settings of the record (may be omitted. Default `logs/alarm.db`, 30 days, 100,000 rows, written every 5 s). `enabled: false` records nothing, but the alarms are still watched and shown |
+| `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb`, `commit_s` | Settings of the record (may be omitted. Default `logs/alarm.db`, 30 days, 100,000 rows, written every second). `enabled: false` records nothing, but the alarms are still watched and shown |
 
 - Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the newest one).
   `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
