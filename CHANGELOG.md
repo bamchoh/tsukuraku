@@ -16,6 +16,9 @@ Each release lists, where there is something to say:
 
 **Security**
 
+- What changes who may change the device - designers accepted or removed, runtimes, local settings removed, SSH keys (which were
+  not recorded at all), remote viewing, users and PINs, refusals of the project - was kept only in the project's operation log,
+  which a project can leave out. The device keeps it in `security.log` in its keys folder too. (quality review)
 - The designer's key, taken over to `%APPDATA%\hml_designer\keys` in 0.4.0, was copied: the old `designer.key` stayed next to the
   program where every user of the PC could read it, and a `known_devices.json` there was merged on every start. They are moved
   now, once. On Windows a private key (designer, device) can be read by its owner and SYSTEM only. A USB backup says that it
