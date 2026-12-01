@@ -9,17 +9,31 @@ Each release lists, where there is something to say:
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.5.0 - 2026-12-01
+
+A quality review along ISO/IEC 25010 (issue #261): what was hard to use, unclear, unreliable or unsafe on the device and in the
+designer. Read "Changed" before you update a device.
+
+**Changed**
+
+- Raspberry Pi: run `tools/rpi/install_service.sh` again after the update. The new service puts the runtime before back when a
+  runtime sent by a designer does not start 3 times in its first minute (`hml_runtime.trial`, `hml_runtime.prev`).
+- Deploy without SSH: the designer and the device tell each other their versions. A designer of 0.5 still reaches devices of 0.4
+  (it greets them the old way) and says to send the runtime along; keep the designer and the devices at the same version.
+- TCP drivers (Modbus TCP, FINS, SLMP, S7, EtherNet/IP) give up connecting after their `timeout_ms` (at least 1 s), not after
+  the 20 s or more of the system. A PLC on a slow network may need a larger `timeout_ms`.
+- SLMP keeps the newest writes when its queue is full, as the other drivers (it dropped them).
+- Logs are written to the file every 5 s (`commit_s`, 1 to 60), not every second: a data log of 5 tags wrote about 1.4 GB a day
+  to a Raspberry Pi's SD card (now about a third). A power cut loses what was not written yet - up to `commit_s` seconds. (quality review)
+
 **Added**
 
 - Style `max_height`: a widget whose height is `"content"` grows up to it and scrolls beyond it. In the designer and in `--check`.
 - Alarms: `delay_ms` (raised only when the condition has held that long), `clear_delay_ms` and `deadband` (a comparison clears only
   that far back over the limit): a signal wavering around its limit raised 14 alarms to acknowledge in 30 s. `--check` names an
   alarm's unknown keys. In the designer's alarm table too. (quality review)
-
-**Changed**
-
-- Logs are written to the file every 5 s (`commit_s`, 1 to 60), not every second: a data log of 5 tags wrote about 1.4 GB a day
-  to a Raspberry Pi's SD card (now about a third). A power cut loses what was not written yet - up to `commit_s` seconds. (quality review)
 
 **Security**
 
