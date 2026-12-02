@@ -47,6 +47,7 @@
 #include "tag.hpp"
 #include "active_project.hpp"
 #include "runtime_config.hpp"
+#include "health.hpp"
 #include <nlohmann/json.hpp>
 #include "check.hpp"
 #include "screenshot.hpp"
@@ -575,6 +576,7 @@ int main(int argc, char** argv)
     hml::system_access().start();                    // a finger held in the corner opens the system settings
     hml::scheduler().start();
     hml::start_log_watch();                          // sys.log.error (the project was loaded before lv_init)
+    hml::health_start();                             // sys.health.*
     hml::sound().start();
     hml::mail().start();
     hml::uploads().start();
@@ -620,6 +622,7 @@ int main(int argc, char** argv)
         hml::tags().dispatch(false);
         const clock::time_point t1 = clock::now();
         uint32_t wait = lv_timer_handler();
+        hml::health_note_pass(us_since(t0));
         uint32_t elapsed = hml::millis() - t_start;
         if(stats_s) {
             const double d = std::chrono::duration<double, std::micro>(t1 - t0).count(), l = us_since(t1);
