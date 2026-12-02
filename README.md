@@ -2574,8 +2574,10 @@ An animation makes a widget blink, turn, move, change color, or show pictures fr
 - **Blinking faster than 3 times a second is not possible** (out of consideration for people who are sensitive to light. Animations of `opa` and of colors are slowed down to that speed, with a warning).
 - `rotation` and `zoom` are light for an `image` (PNG); for other widgets the drawing becomes heavy.
 - Checking: `hml_runtime project.json --check --render main,a.png --at 600` draws the picture about 600 ms after the screen is shown.
-- In the designer, write it as JSON in "Animation" of the properties (the common ones can be added with buttons). It is not played on the canvas, so
-  check it with Preview / Run.
+- In the designer, "Animation" in the properties has a card for each animation: choose what moves (blink, pulse, spin, fade, move,
+  width / height, turn, grow, a color, pictures one after the other), and only its settings are shown (from / to with their unit,
+  time, there and back, motion, times, delay), with "Moves while" (a tag, and a comparison as in a bind). The JSON is still there,
+  closed, under the cards. It is not played on the canvas, so check it with Preview / Run.
 
 ### Actions
 
