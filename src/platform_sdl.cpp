@@ -10,8 +10,14 @@
 #  define WIN32_LEAN_AND_MEAN
 #  include <windows.h>
 #else
+#  include <dlfcn.h>
+#  include <sys/stat.h>
 #  include <unistd.h>
+#  include <cstdlib>
+#  include <glob.h>
 #endif
+#include <cstring>
+#include <string>
 
 namespace hml::platform {
 namespace {
@@ -43,6 +49,53 @@ int SDLCALL event_filter(void*, SDL_Event* ev)
     return 1;
 }
 
+// No window: say why, as far as can be told - which video drivers SDL was built with, and for Wayland whether the
+// compositor's socket is there and the libraries SDL loads when it starts ("wayland not available" says none of it).
+void explain_no_window()
+{
+    const char* err = SDL_GetError();
+    HML_ERROR("SDL: %s", err && *err ? err : "(no reason given)");
+    std::string drivers;
+    for(int i = 0; i < SDL_GetNumVideoDrivers(); i++) { if(!drivers.empty()) drivers += ", "; drivers += SDL_GetVideoDriver(i); }
+    const char* want = SDL_getenv("SDL_VIDEODRIVER");
+    HML_ERROR("SDL was built with the video drivers: %s%s%s", drivers.empty() ? "(none)" : drivers.c_str(),
+              want ? "; SDL_VIDEODRIVER=" : "", want ? want : "");
+#ifndef _WIN32
+    const bool wayland_built = drivers.find("wayland") != std::string::npos;
+    const bool wayland_wanted = (want && SDL_strcasecmp(want, "wayland") == 0) || SDL_getenv("WAYLAND_DISPLAY");
+    if(!wayland_wanted) return;
+    if(!wayland_built) {
+        HML_ERROR("this runtime has no Wayland: SDL was built without it (the build machine had no libwayland-dev, "
+                  "libxkbcommon-dev, wayland-protocols); build it again there (./build.sh --sdl-builtin)");
+        return;
+    }
+    // the socket: $WAYLAND_DISPLAY (default wayland-0) in $XDG_RUNTIME_DIR, or an absolute path
+    const char* wd = SDL_getenv("WAYLAND_DISPLAY");
+    const char* xdg = SDL_getenv("XDG_RUNTIME_DIR");
+    const std::string name = wd && *wd ? wd : "wayland-0";
+    const std::string sock = name[0] == '/' ? name : std::string(xdg ? xdg : "(XDG_RUNTIME_DIR not set)") + "/" + name;
+    struct stat st{};
+    if(stat(sock.c_str(), &st) != 0) {
+        HML_ERROR("no Wayland socket at %s", sock.c_str());
+        glob_t g{};
+        if(glob("/run/user/*/wayland-*", 0, nullptr, &g) == 0)
+            for(size_t i = 0; i < g.gl_pathc; i++) if(!strstr(g.gl_pathv[i], ".lock")) HML_ERROR("  there is one at %s", g.gl_pathv[i]);
+        globfree(&g);
+    }
+    else if(!S_ISSOCK(st.st_mode)) HML_ERROR("%s is not a socket", sock.c_str());
+    else if(access(sock.c_str(), R_OK | W_OK) != 0) HML_ERROR("the Wayland socket %s may not be used by this user (uid %d; it belongs to uid %d)",
+                                                             sock.c_str(), static_cast<int>(getuid()), static_cast<int>(st.st_uid));
+    else HML_ERROR("the Wayland socket %s is there and may be used", sock.c_str());
+    // what SDL loads when Wayland starts (SDL_WAYLAND_SHARED): one missing and Wayland is "not available"
+    for(const char* lib : { "libwayland-client.so.0", "libwayland-egl.so.1", "libwayland-cursor.so.0", "libxkbcommon.so.0", "libdecor-0.so.0" }) {
+        void* h = dlopen(lib, RTLD_LAZY | RTLD_LOCAL);
+        if(h) { dlclose(h); continue; }
+        const bool optional = strstr(lib, "libdecor") != nullptr;
+        HML_ERROR("%s cannot be loaded%s", lib, optional ? " (only window decorations: not needed)" : ": SDL needs it for Wayland - install it on the device");
+    }
+#endif
+}
+
 } // namespace
 
 lv_display_t* init(const ProjectInfo& info, Callbacks cb, lv_indev_t** kb_out)
@@ -53,7 +106,7 @@ lv_display_t* init(const ProjectInfo& info, Callbacks cb, lv_indev_t** kb_out)
     const char* video = SDL_getenv("SDL_VIDEODRIVER");
     if(video && SDL_strcasecmp(video, "dummy") == 0) SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     lv_display_t* disp = lv_sdl_window_create(info.width, info.height);
-    if(!disp) { HML_ERROR("cannot create SDL window"); return nullptr; }
+    if(!disp) { HML_ERROR("cannot create SDL window"); explain_no_window(); return nullptr; }
     lv_sdl_window_set_title(disp, info.title.c_str());
     lv_display_set_dpi(disp, info.dpi);
     if(info.zoom > 0 && info.zoom != 1.0) lv_sdl_window_set_zoom(disp, static_cast<float>(info.zoom));
