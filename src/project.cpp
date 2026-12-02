@@ -2,6 +2,7 @@
 #include "logdb.hpp"
 #include "sys_tags.hpp"
 #include "project.hpp"
+#include "health.hpp"
 #include "project_archive.hpp"
 #include "schedule.hpp"
 #include "alarm.hpp"
@@ -309,6 +310,7 @@ bool Project::load(const std::string& path)
     // sys.date / sys.time / sys.datetime (clock_tags.hpp)
     poll_clock_tags();
     update_sim_tag(root_);
+    health_create_tags();                            // sys.health.* (health.hpp)
     // sys.log.error: 1 while a log cannot be written (a banner or an alarm can say it)
     {
         Value v = Value::number(0, TagType::Bool);

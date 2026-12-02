@@ -397,6 +397,18 @@ the tags) it tells where the time goes: the main loop busy - drawing or tags; th
 thread (drivers, scripts); the kernel busy - sending the picture to the display (an SPI LCD). The drawing is 32 bit: a 16 bit
 framebuffer (`cat /sys/class/graphics/fb0/bits_per_pixel`) is converted at every redraw.
 
+The runtime keeps the same figures as tags, every 5 s, on every device - show them on a screen, or send them on with the MQTT
+driver or the OPC UA server like any tag (to Grafana, a cloud IoT service, a broker of the plant):
+
+| Tag | What |
+| --- | --- |
+| `sys.health.uptime` | seconds since the runtime started |
+| `sys.health.cpu` | % of one core the runtime used (all its threads) |
+| `sys.health.memory` | MB of memory the runtime holds |
+| `sys.health.disk_free` | MB free on the disk of the project (the logs grow there) |
+| `sys.health.temperature` | degrees C of the CPU (Linux, when the kernel tells it; else there is no tag) |
+| `sys.health.loop_busy` | % of the time the main loop was busy (tags and drawing) |
+
 ### Example: a 3.5 inch HDMI LCD (480x320) with an ADS7846 touch panel
 
 `tools/rpi/` has a full set of settings for Raspberry Pi OS. `projects/lcd35` is the same demo rebuilt

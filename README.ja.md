@@ -398,6 +398,18 @@ sh hmlcpu.sh 5
 カーネルが忙しい → 画面へ絵を送る処理（SPI の LCD）。描画は 32 bit なので、16 bit の画面
 （`cat /sys/class/graphics/fb0/bits_per_pixel`）では描き直しのたびに変換が入ります。
 
+ランタイムは同じ数字を、どの装置でもタグとして 5 秒ごとに持っています。画面に出したり、MQTT のドライバーや OPC UA のサーバーで、ほかのタグと
+同じように外へ送ったりできます（Grafana、クラウドの IoT サービス、工場のブローカーなどへ）:
+
+| タグ | 中身 |
+| --- | --- |
+| `sys.health.uptime` | ランタイムが起動してからの秒数 |
+| `sys.health.cpu` | ランタイムが使った CPU（1 コアで 100%、すべてのスレッド） |
+| `sys.health.memory` | ランタイムが使っているメモリー（MB） |
+| `sys.health.disk_free` | プロジェクトのあるディスクの空き（MB、ログはここに増えます） |
+| `sys.health.temperature` | CPU の温度（℃。Linux で、カーネルが教えてくれるときだけ。なければタグもありません） |
+| `sys.health.loop_busy` | メインループが忙しかった時間の割合（%、タグの処理と描画） |
+
 ### 3.5 インチ HDMI LCD (480x320) + ADS7846 タッチの例
 
 `tools/rpi/` に Raspberry Pi OS 用の設定一式があります。`projects/lcd35` は同じデモを 480x320 向けに
