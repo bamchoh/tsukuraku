@@ -277,7 +277,8 @@ sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev lib
 と、機器ごとに 1 行）。タッチが効かないときは、`HML_INPUT_LOG=1` を付けて起動すると、タッチ（`input: finger down x 0.512 y 0.300 ... window 1`）と
 クリック（`input: mouse button 1 down at 410,144 ... (made of a touch)`）が 1 つずつログに出ます。タッチの機器が 0 で行も出ないなら、SDL が
 タッチパネルを見つけていません（X11 なら `xinput list` で確かめます。デスクトップがマウスとして扱っていることもあります）。行は出るのに
-位置が違うなら、デスクトップのタッチの補正の問題です。
+位置が違うなら、デスクトップのタッチの補正の問題です。`window 0` は、OS がどのウィンドウへのタッチかを付けずに送ってきたものです。ランタイムは
+自分のウィンドウへのタッチとして扱います（古いランタイムは捨てていたので、タッチが効きませんでした）。
 
 動かす機械と同じ CPU で、glibc が同じか古い機械でビルドしてください。CI でもこの方法でビルドし、画面のない Weston の上で
 起動しています（ジョブ「Linux (SDL built in, Wayland)」）。
