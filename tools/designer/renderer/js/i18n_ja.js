@@ -996,3 +996,5 @@ Object.assign(I18N.TEXT_JA, {
   'the shortest code (default 3)': '最短の長さ（既定 3）',
   'sys.scan.code holds the last code, sys.scan.count counts the scans (the same code twice is seen). The reader must type a US keyboard layout.': 'sys.scan.code に最後に読んだもの、sys.scan.count に読み取りの回数が入ります（同じものを続けて読んでも分かります）。読み取り機は英語配列のキーボードとして送る設定にしてください。',
 });
+Object.assign(I18N.KEYS_JA, { card_max_level: 'カードだけで入れる上限のレベル' });
+Object.assign(I18N.TEXT_JA, { 'the highest level a card alone logs in (a card reader, "scanner"); above it the PIN is needed (default: one below system_level)': 'カード（カードリーダー、scanner）だけでログインできる上限のレベル。これより上は PIN が要ります（既定: system_level の 1 つ下）' });

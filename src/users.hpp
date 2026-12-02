@@ -7,8 +7,13 @@
 //     "auto_logout_s": 300,      // log out after this long without input (0 = never)
 //     "max_failures": 5,         // wrong PINs in a row before the user is locked ...
 //     "lock_s": 60,              // ... for this long
-//     "system_level": 3          // level needed for the system settings screens (default: the highest)
+//     "system_level": 3,         // level needed for the system settings screens (default: the highest)
+//     "card_max_level": 2        // the highest level a card alone logs in (default: one below system_level)
 //   }
+//
+// A card (a card reader that types like a keyboard, scanner.hpp) logs its user in, up to card_max_level; a user above it
+// logs in with the PIN. A card is registered on the device (System > Users > Register card) or written in the list
+// ("card": "<number>" or "card_hash"); only a salted hash of its number is kept, like the PIN's.
 //
 // A user has a name, a level and a PIN (digits). Screens and widgets ask for a minimum level
 // ("level": 2 in their JSON, see ui.cpp); the system settings screens ask for system_level.
@@ -31,6 +36,8 @@ struct UserInfo {
     std::string name;
     int         level = 1;
     std::string salt, hash;        // hash = sha256 hex of "<salt>:<pin>"
+    std::string card_salt, card_hash;   // the card: sha256 hex of "<card_salt>:card:<number>" ("": none)
+    bool has_card() const { return !card_hash.empty(); }
 };
 
 class Users {
@@ -59,6 +66,16 @@ public:
     // wait_s: seconds until the user may try again (Locked)
     LoginResult login(const std::string& name, const std::string& pin, int* wait_s = nullptr);
     void logout(const char* reason = "logout");
+    // A code a reader read: the card of a user logs that user in (and ends a login screen). NotACard: no user has it -
+    // it is an ordinary scan. TooHigh: the user's level is above card_max_level (the PIN is needed).
+    enum class CardResult { NotACard, Ok, TooHigh };
+    CardResult login_card(const std::string& code);
+    int  card_max_level() const { return card_max_level_; }
+    // System > Users > Register card: the next card read (within 30 s) becomes this user's.
+    void await_card(const std::string& name);
+    std::string awaiting_card();                              // the user waiting for a card ("" none, or the time ran out)
+    std::string take_card(const std::string& code);           // the card read for the user waiting: a message
+    std::string set_card(const std::string& name, const std::string& code);   // "" code: no card; "" = done, else a message
     int  failures_left(const std::string& name) const;        // tries before the lock
 
     // Something needs `required`: show the login screen; after a login that is high enough
@@ -90,6 +107,9 @@ private:
     struct Lock { std::string name; int failures = 0; uint32_t until_ms = 0; bool locked = false; int locks = 0; };   // locks: in a row, without a good PIN
     void parse_list(const json* arr, std::vector<UserInfo>& out) const;
     void set_current(const std::string& name, int level);
+    int         card_max_level_ = 0;
+    std::string card_for_;                                    // await_card
+    uint32_t    card_until_ = 0;
     std::string save_local();
     Lock& lock_of(const std::string& name);
     uint32_t now() const;

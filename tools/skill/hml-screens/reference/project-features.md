@@ -496,6 +496,8 @@ wherever the focus is; `sys.scan.count` counts the scans (bind a widget or a con
 - A screen that shows what was read: a `label` or `text_display` bound to `sys.scan.code` (or `tag`).
 - To look up what a code means (a product, a recipe), use a script on `sys.scan.count` or `on_scan` with `script`.
 - The reader must type a US keyboard layout. `--check` reports an unknown key or tag and checks `on_scan`.
+- With `users`, a card logs its user in (up to `users.card_max_level`, default one below `system_level`); a card's number is
+  never a scan. Cards are registered on the device (System > Users); do not write card numbers into the project yourself.
 
 ## Send to the device (deploy)
 

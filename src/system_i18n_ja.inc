@@ -269,3 +269,8 @@
 { "After", "変更後" },
 { "Source", "発生元" },
 { "Message", "内容" },
+// ---- cards
+{ "card", "カード" },
+{ "Register card", "カードを登録" },
+{ "Remove card", "カードを外す" },
+{ "No card reader is set up in the project (scanner).", "プロジェクトにカードリーダーの設定がありません（scanner）。" },

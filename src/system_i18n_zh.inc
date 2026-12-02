@@ -269,3 +269,8 @@
 { "After", "修改后" },
 { "Source", "来源" },
 { "Message", "内容" },
+// ---- cards
+{ "card", "卡" },
+{ "Register card", "登记卡" },
+{ "Remove card", "移除卡" },
+{ "No card reader is set up in the project (scanner).", "项目中没有设置读卡器（scanner）。" },

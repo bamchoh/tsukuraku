@@ -3,6 +3,7 @@
 //   System > Users       add / change / remove users on the device (a SettingsPage)
 #include "system_i18n.hpp"
 #include "project.hpp"
+#include "scanner.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
@@ -31,7 +32,7 @@ void set_tag(const std::string& name, TagType type, const Value& v)
 void set_text(const std::string& name, const std::string& text) { set_tag(name, TagType::String, Value::string(text)); }
 void set_flag(const std::string& name, bool on) { set_tag(name, TagType::Bool, Value::number(on ? 1 : 0, TagType::Bool)); }
 
-std::string describe(const UserInfo& u) { return u.name + "  (" + users().level_name(u.level) + ")"; }
+std::string describe(const UserInfo& u) { return u.name + "  (" + users().level_name(u.level) + ")" + (u.has_card() ? "   " + sys_text("card") : std::string()); }
 
 void login_key(const std::string& key)
 {
@@ -273,6 +274,20 @@ public:
             confirm_.clear();
         }
         else if(cmd == "delete_no") confirm_.clear();
+        else if(cmd == "card") {                                  // the next card read becomes the chosen user's
+            if(selected_.empty()) msg = "First tap a user in the list.";
+            else if(!scanner().enabled()) msg = "No card reader is set up in the project (scanner).";
+            else {
+                us.await_card(selected_);
+                msg = "Hold the card of '" + selected_ + "' to the reader (within 30 s).";
+                if(const UserInfo* u = find(selected_); u && u->level > us.card_max_level())
+                    msg += "\n" + vformat("Its level is above %d: the card alone will not log it in (the PIN will).", us.card_max_level());
+            }
+        }
+        else if(cmd == "uncard") {
+            if(selected_.empty()) msg = "First tap a user in the list.";
+            else { msg = us.set_card(selected_, ""); if(msg.empty()) msg = "'" + selected_ + "' has no card now."; }
+        }
         else HML_WARN("system: users: unknown command '%s'", cmd.c_str());
         if(Tag* t = tags().find(SystemSettings::tag_name(id(), "status"))) t->set_string(msg, nullptr);
     }
@@ -320,7 +335,8 @@ public:
 
     std::vector<PageAction> actions() const override
     {
-        return { { "Save", "save", PageAction::Kind::Primary, "", "" }, { "Delete", "delete", PageAction::Kind::Danger, "", "" } };
+        return { { "Save", "save", PageAction::Kind::Primary, "", "" }, { "Register card", "card", PageAction::Kind::Neutral, "", "" },
+                 { "Remove card", "uncard", PageAction::Kind::Neutral, "", "" }, { "Delete", "delete", PageAction::Kind::Danger, "", "" } };
     }
     std::vector<PageDialog> dialogs() const override
     {
@@ -328,6 +344,11 @@ public:
     }
 
 private:
+    static const UserInfo* find(const std::string& name)
+    {
+        for(const UserInfo& u : users().list()) if(iequals(u.name, name)) return &u;
+        return nullptr;
+    }
     std::string form_name_;
     int         form_level_ = 1;
     std::string selected_;          // the user chosen on the page (its row was pressed)
