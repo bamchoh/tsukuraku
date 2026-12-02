@@ -46,6 +46,7 @@
 #include "screen_saver.hpp"
 #include "tag.hpp"
 #include "active_project.hpp"
+#include "runtime_config.hpp"
 #include "check.hpp"
 #include "screenshot.hpp"
 #include "texts.hpp"
@@ -306,6 +307,32 @@ int main(int argc, char** argv)
         for(const hml::SerialPortInfo& p : hml::list_serial_ports())
             std::printf("%s\t%s\t%s\n", p.device.c_str(), p.stable.c_str(), p.description.c_str());
         return 0;
+    }
+    // hml_runtime.json (next to the executable, or $HML_CONFIG): its "env" always (never over what is set already); its
+    // project and "args" when the runtime is started without arguments - "./hml_runtime" alone starts it.
+    const int argc0 = argc;
+    char** const argv0 = argv;                        // (a restart starts it again as it was started)
+    const hml::RuntimeConfig rcfg = hml::load_runtime_config(hml::install_dir());
+    std::vector<std::string> cfg_args;
+    std::vector<char*> cfg_argv;
+    if(!rcfg.path.empty()) {
+        const std::vector<std::string> kept = hml::apply_runtime_env(rcfg);
+        const bool use_all = argc == 1;
+        // (with arguments the output may be read by a program - --capabilities-json, --check: only problems, to stderr)
+        for(const std::string& p : rcfg.problems) std::fprintf(stderr, "[hml WARN ] %s: %s\n", rcfg.path.c_str(), p.c_str());
+        if(use_all) {
+            cfg_args = rcfg.args;
+            if(!rcfg.project.empty()) cfg_args.push_back(rcfg.project);
+            cfg_argv.push_back(argv[0]);
+            for(std::string& a : cfg_args) cfg_argv.push_back(a.data());
+            cfg_argv.push_back(nullptr);
+            argc = static_cast<int>(cfg_argv.size()) - 1;
+            argv = cfg_argv.data();
+            std::string shown;
+            for(const std::string& a : cfg_args) shown += " " + a;
+            HML_INFO("started as set in %s:%s", rcfg.path.c_str(), shown.empty() ? " (no project, no options)" : shown.c_str());
+            for(const std::string& k : kept) HML_INFO("  %s is set already: the value of %s is not used", k.c_str(), rcfg.path.c_str());
+        }
     }
     std::string project_path, screenshot, screen, export_log, export_level = "info";
     std::string data_dir;             // --data-dir: where this device keeps its keys (deploy without SSH); "" = <exe>/keys
@@ -609,7 +636,7 @@ int main(int argc, char** argv)
     hml::platform::deinit();
     hml::system_log().close();
     if(s_restart >= 0) {
-        if(!hml::platform::restart(static_cast<hml::RestartTarget>(s_restart), argc, argv)) return 4;
+        if(!hml::platform::restart(static_cast<hml::RestartTarget>(s_restart), argc0, argv0)) return 4;
     }
     return 0;
 }

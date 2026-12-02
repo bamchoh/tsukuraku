@@ -506,6 +506,29 @@ build\bin\hml_runtime.exe projects\demo\project.json
 | `--click <x>,<y>,<ms>` | Click at the coordinates (x,y) `ms` after startup (can be given more than once; for automated UI tests) |
 | `--shot-at <ms>,<file>` | Save a screenshot at the given time (can be given more than once; PNG if `.png`) |
 
+### Starting with `./hml_runtime` alone (`hml_runtime.json`)
+
+Put `hml_runtime.json` next to the executable (or name another file with the environment variable `HML_CONFIG`; without either,
+the current folder is looked in too). Started **without arguments**, the runtime takes the project and the options from it;
+the environment variables in `env` are set before anything starts, also when there are arguments:
+
+```json
+{
+  // comments are allowed
+  "project": "microgrid/project.json",
+  "env": { "SDL_VIDEODRIVER": "x11", "DISPLAY": ":0", "HML_INPUT_LOG": "1" },
+  "args": [ "--stats", "10" ]
+}
+```
+
+- `project` is relative to the file. `args` are any options of the table above.
+- The command line wins: with arguments, `project` and `args` are not used. A variable that is set already is not changed
+  (the log says so).
+- A project deployed from the designer (`active_project`) still comes first, as with a command line.
+- The log says what it started with: `started as set in .../hml_runtime.json: --stats 10 .../microgrid/project.json`. A wrong key
+  or value is reported, and the rest of the file is used.
+
+
 To try the Modbus connection of the demo, start the bundled test server in another terminal.
 
 ```
