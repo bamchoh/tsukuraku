@@ -165,6 +165,8 @@ std::unique_ptr<SettingsPage> make_deploy_page(Project& proj);   // System > Dep
 std::unique_ptr<SettingsPage> make_storage_page(Project& proj);  // System > Storage: backup, a project from a USB memory
 std::unique_ptr<SettingsPage> make_monitor_page();             // System > Tags: values of all tags, write one
 std::unique_ptr<SettingsPage> make_sound_page();               // System > Sound: mute, volume, a test (projects with "sound")
+std::unique_ptr<SettingsPage> make_operation_log_page();      // System > Operation log: who did what (projects with "operation_log")
+std::unique_ptr<SettingsPage> make_system_log_page();         // System > System log: what the runtime says about itself
 std::unique_ptr<SettingsPage> make_transfers_page();           // System > Transfers: what runs, what waits and why (projects with "transfers")
 std::unique_ptr<SettingsPage> make_upload_page();              // System > Upload: the login of an upload, "send now", what waits (projects with "uploads")
 std::unique_ptr<SettingsPage> make_remote_page();              // System > Remote: who may connect with a VNC viewer - on / off, the password, view only (projects with "remote")

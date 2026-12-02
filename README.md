@@ -2322,6 +2322,7 @@ names, fingerprints) are shown as they are.
 | Addresses | Reads and writes **PLC addresses that have no tag assigned** (appears in projects with a Modbus, SLMP, FINS, S7 or EtherNet/IP driver) → "The device monitor (the Addresses page)" |
 | Storage | Backup to a USB memory (for sites without a network; it holds the device's passwords and PIN data - keep the memory safe), installing a project file from a USB memory, going back to the previous project → "Updates and backups with a USB memory (the Storage page)" |
 | Deploy | Receiving projects from the designer without SSH: on / off, adding a designer, accepting and removing designers, which of them may replace the runtime → "Deploying without SSH (Direct)" |
+| Operation log / System log | The logs of the device, newest first, a page at a time: who wrote what where (when there is `operation_log`); what the runtime says about itself, with a level filter (when there is `system_log`). Read only; exporting is on Storage and with `uploads` |
 
 The setting values go into tags named `sys.<page>.<key>`, and Apply calls the `apply()` of each page (the result is in `sys.<page>.status`).
 `project.local.json` is written in the same place as project.json and overrides the scalar values of `drivers` at startup

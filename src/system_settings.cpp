@@ -461,7 +461,7 @@ int group_of(const std::string& id)
 {
     if(id.rfind("driver_", 0) == 0 || id == "device" || id == "monitor" || id == "transfers") return 1;
     if(id == "mail" || id == "upload" || id == "schedule") return 2;
-    if(id == "deploy" || id == "storage" || id == "keys" || id == "remote") return 3;
+    if(id == "deploy" || id == "storage" || id == "keys" || id == "remote" || id == "oplog" || id == "syslog") return 3;
     return 0;                                        // about, network, display, sound, users and what a project adds
 }
 
@@ -483,6 +483,8 @@ const char* icon_of(const std::string& id)
     if(id == "storage") return LV_SYMBOL_USB;
     if(id == "keys") return LV_SYMBOL_KEYBOARD;
     if(id == "remote") return LV_SYMBOL_VIDEO;
+    if(id == "oplog") return LV_SYMBOL_EDIT;
+    if(id == "syslog") return LV_SYMBOL_FILE;
     return LV_SYMBOL_SETTINGS;
 }
 
@@ -1337,6 +1339,8 @@ void register_builtin_pages(SystemSettings& s, Project& proj)
     if(has_device_driver(proj.drivers_config())) s.add_page(make_device_page());
     s.add_page(make_deploy_page(proj));
     s.add_page(make_storage_page(proj));
+    if(const json* ol = proj.section("operation_log"); ol && ol->is_object()) s.add_page(make_operation_log_page());
+    if(const json* sl = proj.section("system_log"); sl && sl->is_object()) s.add_page(make_system_log_page());
 }
 
 std::vector<std::string> driver_keys(const json* drivers)

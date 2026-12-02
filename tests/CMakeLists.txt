@@ -52,6 +52,7 @@ add_executable(hml_tests
   test_sdl_touch.cpp
   test_runtime_config.cpp
   test_health.cpp
+  test_system_logs.cpp
   test_demo_projects.cpp
   test_project.cpp
   test_ui.cpp
