@@ -492,3 +492,16 @@ table.cells td input { width: 100%; min-width: 90px; box-sizing: border-box; }
 .deploy .deploy-steps { margin: 6px 0 10px 0; padding-left: 22px; font-size: 12px; color: var(--dim); }
 .deploy .deploy-steps li { margin: 2px 0; }
 .deploy .deploy-fold { margin-top: 6px; }
+
+/* a condition: a tag, then the comparison and "invert" on a line of their own */
+.cond-ed { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cond-line { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.cond-line > select, .cond-line > input { flex: 1; width: auto; min-width: 0; }
+.cond-inv { flex: none; display: flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 12px; }
+/* an MQTT row as one JSON message */
+.grid td.act { white-space: nowrap; }
+.grid td.act button.on { color: var(--accent, #64b5f6); }
+.mqtt-msg { min-width: 520px; }
+.mqtt-msg-row > input.mono { flex: 1.2; }
+.mqtt-msg-row > input:not(.mono) { flex: 1; }
+.mqtt-msg h4 { margin: 10px 0 4px; }

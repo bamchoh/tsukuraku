@@ -1571,6 +1571,12 @@ const M = {
           for (const row of Array.isArray(d[key]) ? d[key] : []) {
             const t = (typeof row === 'string' ? '' : (row && row.topic) || '');
             if (/[+#]/.test(t)) out.push(Object.assign({ text: n + ': "' + t + '": wildcards (+ #) are not allowed' }, at));
+            if (row && typeof row === 'object' && row.fields !== undefined) {
+              if (!t) out.push(Object.assign({ text: n + ': a JSON message (' + key + ') needs a topic' }, at));
+              const places = Object.keys(row.fields && typeof row.fields === 'object' ? row.fields : {}).concat(Object.keys(row.const && typeof row.const === 'object' ? row.const : {}), row.ts ? [row.ts] : []);
+              for (const k of places) if (!/^\/./.test(k)) out.push(Object.assign({ text: n + ': "' + k + '" is not a place in a message (it starts with /)' }, at));
+              if (!places.length || !Object.keys(row.fields || {}).length) out.push(Object.assign({ text: n + ': a JSON message (' + key + ') without tags' }, at));
+            }
           }
         }
       }

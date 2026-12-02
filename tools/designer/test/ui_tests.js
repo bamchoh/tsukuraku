@@ -351,6 +351,44 @@
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); App.doRefresh();
   });
 
+  await test('drivers: an MQTT row as one JSON message of several tags, set in a dialog', async () => {
+    Panels.showView('drivers'); App.doRefresh();
+    M.addDriver('mqtt'); const i = M.st.project.drivers.length - 1; Panels.driverSel = i;
+    M.mutate(() => { Object.assign(M.st.project.drivers[i], { host: 'broker.local', publish: [{ topic: 'line1/status', tag: M.tagNames()[0] }] }); });
+    App.doRefresh();
+    const q = fk => document.querySelector('[data-fk="' + fk + '"]');
+    const set = (fk, v) => { const f = q(fk); if (!f) throw new Error('no field ' + fk); f.value = v; f.dispatchEvent(new Event('input')); };
+    ok(q('drv.' + i + '.publish.0.message'), 'the { } button of the row');
+    q('drv.' + i + '.publish.0.message').click();
+    ok(!document.getElementById('modal').hidden, 'the dialog');
+    const [a, b] = M.tagNames();
+    set('mqttmsg.f.0.key', '/oven/temp'); set('mqttmsg.f.0.tag', a);
+    q('mqttmsg.f.add').click();
+    set('mqttmsg.f.1.key', '/count'); set('mqttmsg.f.1.tag', b);
+    q('mqttmsg.c.add').click(); set('mqttmsg.c.0.key', '/device'); set('mqttmsg.c.0.value', 'line1');
+    q('mqttmsg.c.add').click(); set('mqttmsg.c.1.key', '/no'); set('mqttmsg.c.1.value', '12');
+    set('mqttmsg.ts', '/ts');
+    document.querySelector('#modal-buttons [data-label="OK"]').click(); App.doRefresh();
+    const row = M.st.project.drivers[i].publish[0];
+    eq(row, { topic: 'line1/status', fields: { '/oven/temp': a, '/count': b }, const: { '/device': 'line1', '/no': 12 }, ts: '/ts' }, 'written; the single tag went');
+    eq(App.problems.filter(p => p.view === 'drivers' && p.index === i && /message|place/.test(p.text)).length, 0, 'no problems');
+    ok(/2/.test(q('drv.' + i + '.publish.0.message').textContent), 'the button says how many tags');
+    // a wrong place is refused
+    q('drv.' + i + '.publish.0.message').click();
+    set('mqttmsg.f.0.key', 'oven');
+    document.querySelector('#modal-buttons [data-label="OK"]').click();
+    ok(!document.getElementById('modal').hidden, 'a place without / : the dialog stays');
+    document.querySelector('#modal-buttons [data-label="Cancel"]').click();
+    eq(M.st.project.drivers[i].publish[0].fields['/oven/temp'], a, 'nothing changed');
+    // all places removed: one tag again
+    q('drv.' + i + '.publish.0.message').click();
+    for (let k = 0; k < 2; k++) document.querySelector('.mqtt-msg-part .mqtt-msg-row button.danger').click();
+    document.querySelector('#modal-buttons [data-label="OK"]').click(); App.doRefresh();
+    const back = M.st.project.drivers[i].publish[0];
+    ok(back.fields === undefined && back.const === undefined && back.ts === undefined && back.tag, 'one tag again');
+    M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
+  });
+
   await test('drivers: an OPC UA client is encrypted by default; switching security off is a problem', async () => {
     Panels.showView('drivers'); App.doRefresh();
     const sel = [...document.querySelectorAll('#view-drivers select')].find(s => [...s.options].some(o => o.value === 'opcua_client'));
@@ -610,8 +648,8 @@
     App.addWidget('alarm_list'); await frame();
     const p = M.st.sel, el2 = Canvas.root.querySelector('[data-path="' + U.pathStr(p) + '"]');
     ok(el2 && el2.classList.contains('lv-alarm_list'), 'drawn');
-    const first = M.st.project.alarms.items[0].message;
-    ok(el2.textContent.includes(first), 'the alarm "' + first + '" of the project is shown as a sample');
+    const first = String(M.resolveText(M.st.project.alarms.items[0].message));     // (a text id in the demo: "@alarm_temp_high")
+    ok(first && !/^@/.test(first) && el2.textContent.includes(first), 'the alarm "' + first + '" of the project is shown as a sample');
     ok(el2.querySelector('.lv-al-unacked') && el2.querySelector('.lv-al-cleared'), 'states are shown');
     const mode = [...document.querySelectorAll('#props select')].find(s => [...s.options].some(o => o.value === 'history'));
     ok(mode, 'mode select');
@@ -1003,9 +1041,15 @@
     field('proj.xfer.transfers.0.trigger').value = 'cyclic'; field('proj.xfer.transfers.0.trigger').dispatchEvent(new Event('change', { bubbles: true })); App.doRefresh();
     type('proj.xfer.transfers.0.every_ms', '500');
     type('proj.xfer.transfers.0.scale', '0.1');
-    type('proj.xfer.transfers.0.when', '{"tag":"' + names[0] + '","gt":5}');
+    type('proj.xfer.transfers.0.when', names[0]);
+    eq(x()[0].when, names[0], 'the condition: a tag');
+    ok(field('proj.xfer.transfers.0.when').getAttribute('list') === 'dl-tags', 'picked from the tags');
+    type('proj.xfer.transfers.0.when.op', 'gt');
+    type('proj.xfer.transfers.0.when.value', '5');
     eq(x()[0], { name: 'speed', from: names[0], to: names[1], trigger: 'cyclic', every_ms: 500, scale: 0.1, when: { tag: names[0], gt: 5 } });
-    ok(field('proj.xfer.transfers.0.when').closest('.list-below'), 'the condition: a line of its own');
+    field('proj.xfer.transfers.0.when.invert').click(); App.doRefresh();
+    eq(x()[0].when, { tag: names[0], gt: 5, invert: true }, 'inverted');
+    field('proj.xfer.transfers.0.when.invert').click(); App.doRefresh();
     eq(M.problems().length, base);
     field('proj.xfer.transfers.add').click(); App.doRefresh();
     type('proj.xfer.transfers.1.from', names[1]);
@@ -1064,16 +1108,19 @@
     const s = () => M.st.project.schedules;
     eq(s().length, 1);
     eq(s()[0].at, '08:00');
-    eq(s()[0].do.action, 'set');
+    ok(Array.isArray(s()[0].do) && s()[0].do[0].action === 'set', 'it does: a set action');
     eq(M.problems().length, base, 'a new schedule is a valid one: ' + M.problems().map(x => x.text).join(' | '));
     type('proj.sched.schedules.0.name', 'start');
     type('proj.sched.schedules.0.at', '07:30');
     type('proj.sched.schedules.0.days', 'mon, wed');
     eq(s()[0], Object.assign({}, s()[0], { name: 'start', at: '07:30', days: ['mon', 'wed'] }));
-    const doField = field('proj.sched.schedules.0.do');
-    ok(doField && doField.tagName === 'TEXTAREA' && doField.closest('.list-below'), 'what it does: a line of its own');
-    type('proj.sched.schedules.0.do', '[{"action":"back"},{"action":"toggle","tag":"' + M.st.project.tags[0].name + '"}]');
-    eq(s()[0].do.length, 2);
+    ok(field('proj.sched.schedules.0.do.0.action'), 'what it does: action cards');
+    field('proj.sched.schedules.0.do.add').click(); App.doRefresh();
+    eq(s()[0].do.length, 2, 'a second action');
+    type('proj.sched.schedules.0.do.1.action', 'toggle');
+    eq(s()[0].do[1].action, 'toggle');
+    type('proj.sched.schedules.0.do.1.tag', M.st.project.tags[0].name);
+    eq(s()[0].do[1], { action: 'toggle', tag: M.st.project.tags[0].name });
     eq(M.problems().length, base);
     type('proj.sched.schedules.0.at', '7:30');
     ok(M.problems().some(x => /schedule "start": "at" is HH:MM/.test(x.text)), 'a wrong time is a problem');
@@ -1170,13 +1217,18 @@
     const item = [...document.querySelectorAll('#view-drivers .drv-side .item')].find(e => /simulation/.test(e.textContent));
     ok(item, 'the Simulation entry');
     const drivers = JSON.stringify(M.st.project.drivers);
+    const had = M.st.project.simulation;
     item.click();
     ok(/sys\.sim\.active/.test(document.getElementById('view-drivers').textContent), 'the hint names sys.sim.active');
-    ok(M.st.project.simulation && Array.isArray(M.st.project.simulation.items), 'a simulation section to fill');
+    eq(JSON.stringify(M.st.project.simulation), JSON.stringify(had), 'only looking at it changes nothing');
+    ok(document.querySelector('#view-drivers .drv-form table'), 'a table to fill');
     eq(JSON.stringify(M.st.project.drivers), drivers, 'the drivers are not touched');
-    const box = item.querySelector('input[type=checkbox]');
-    box.checked = false; box.dispatchEvent(new Event('change'));
+    const box = () => [...document.querySelectorAll('#view-drivers .drv-side .item')].find(e => /simulation/.test(e.textContent)).querySelector('input[type=checkbox]');
+    box().checked = true; box().dispatchEvent(new Event('change')); App.doRefresh();
+    ok(M.st.project.simulation && Array.isArray(M.st.project.simulation.items) && M.st.project.simulation.enabled === undefined, 'switched on: a simulation section');
+    box().checked = false; box().dispatchEvent(new Event('change')); App.doRefresh();
     eq(M.st.project.simulation.enabled, false, 'switched off');
+    M.mutate(() => { if (had === undefined) delete M.st.project.simulation; else M.st.project.simulation = had; });
     Panels.driverSel = 0;
     Panels.showView('screen');
   });
@@ -1246,6 +1298,10 @@
     const box = document.getElementById('runlog-text'), panel = document.getElementById('runlog');
     ok(panel.hidden && document.getElementById('status-run').hidden, 'nothing before the first Run');
     document.getElementById('b-run').click();
+    // (a project not started on this PC before: the designer lists what it does and asks)
+    await wait(() => !panel.hidden || (!document.getElementById('modal').hidden && document.querySelector('#modal-buttons [data-label="Start"]')), 'the panel or the question');
+    const start = document.querySelector('#modal-buttons [data-label="Start"]');
+    if (!document.getElementById('modal').hidden && start) start.click();
     await wait(() => !panel.hidden, 'the panel opens');
     await wait(() => /running \(/.test(box.textContent), 'the log arrives while the runtime runs');
     ok(/project '.*' loaded/.test(box.textContent), 'the start of the log is there');

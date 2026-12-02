@@ -378,7 +378,11 @@ const Panels = {
         }
         return td;
       });
-      tbl.append(U.el('tr', null, ...cells, U.el('td', null, U.el('button', { class: 'mini danger', onclick: () => M.mutate(() => items.splice(i, 1)) }, '×'))));
+      // (an MQTT row can be one JSON message of several tags: its places and tags in a dialog)
+      const more = tdef.detail === 'mqtt_message' ? U.el('button', { class: 'mini' + (it.fields ? ' on' : ''), dataset: { fk: fk + '.' + tdef.key + '.' + i + '.message' },
+        title: I18N.t('One JSON message of several tags: the places in the message and their tags'),
+        onclick: () => this.mqttMessageDialog(it, tdef.key === 'publish') }, it.fields ? I18N.f('{0} tags', Object.keys(it.fields).length) : '{ }') : null;
+      tbl.append(U.el('tr', null, ...cells, U.el('td', { class: 'act' }, more, U.el('button', { class: 'mini danger', onclick: () => M.mutate(() => items.splice(i, 1)) }, '×'))));
     });
     const add = U.el('button', { class: 'mini', onclick: () => M.mutate(() => {
       const it = {};
@@ -389,6 +393,58 @@ const Panels = {
     const io = U.el('button', { class: 'mini', title: 'The rows as lines of text: copy them into a spreadsheet, or paste lines from one',
       onclick: () => App.rowsCsvDialog(obj, tdef) }, 'Import / export …');
     return U.el('div', null, U.el('h4', null, tdef.label), tbl, U.el('div', { class: 'row' }, add, io));
+  },
+
+  // A row of an MQTT driver as one JSON message of several tags: the places in the message (JSON pointers, "/oven/temp")
+  // and their tags; for publish also fixed values ("const") and where the time goes ("ts"). Edited on a copy; OK writes
+  // it in one undo step. Without places the row is one tag again.
+  mqttMessageDialog(it, publish) {
+    const pairs = it.fields && typeof it.fields === 'object' ? Object.entries(it.fields).map(([k, v]) => [k, String(v)]) : [];
+    const consts = publish && it.const && typeof it.const === 'object' ? Object.entries(it.const).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]) : [];
+    let ts = publish ? String(it.ts || '') : '';
+    if (!pairs.length) pairs.push(['/' + (it.tag || 'value'), it.tag || M.tagNames()[0] || '']);
+    const table = (title, rows, tagCol, ph) => {
+      const box = U.el('div', { class: 'mqtt-msg-part' });
+      const draw = () => {
+        box.innerHTML = '';
+        box.append(U.el('h4', null, I18N.t(title)));
+        rows.forEach((r, i) => box.append(U.el('div', { class: 'row mqtt-msg-row' },
+          U.el('input', { type: 'text', class: 'mono', value: r[0], placeholder: '/place/in/message', dataset: { fk: 'mqttmsg.' + (tagCol ? 'f' : 'c') + '.' + i + '.key' }, oninput: e => { r[0] = e.target.value.trim(); } }),
+          U.el('span', { class: 'dim' }, '→'),
+          U.el('input', tagCol ? { type: 'text', list: 'dl-tags', value: r[1], placeholder: 'tag', dataset: { fk: 'mqttmsg.f.' + i + '.tag' }, oninput: e => { r[1] = e.target.value.trim(); } }
+                               : { type: 'text', value: r[1], placeholder: ph, dataset: { fk: 'mqttmsg.c.' + i + '.value' }, oninput: e => { r[1] = e.target.value; } }),
+          U.el('button', { class: 'mini danger', title: 'remove', onclick: () => { rows.splice(i, 1); draw(); } }, '×'))));
+        box.append(U.el('div', { class: 'row' }, U.el('button', { class: 'mini', dataset: { fk: 'mqttmsg.' + (tagCol ? 'f' : 'c') + '.add' },
+          onclick: () => { rows.push(['/', tagCol ? (M.tagNames()[0] || '') : '']); draw(); } }, '+')));
+      };
+      draw();
+      return box;
+    };
+    const tsIn = U.el('input', { type: 'text', class: 'mono', value: ts, placeholder: '/ts', dataset: { fk: 'mqttmsg.ts' }, oninput: e => { ts = e.target.value.trim(); } });
+    const body = U.el('div', { class: 'mqtt-msg' },
+      U.el('div', { class: 'hint' }, publish
+        ? 'The tags are sent together in one JSON message: "/oven/temp" puts the value at {"oven": {"temp": 211.5}}. It goes out again when any of them changes (mode "change") or every interval.'
+        : 'The values are taken from one JSON message: "/oven/setpoint" reads {"oven": {"setpoint": 180}}. Only these tags can be written from outside; a place that is missing or null leaves its tag as it is.'),
+      table('Places in the message and their tags', pairs, true),
+      publish ? table('Fixed values (sent as they are)', consts, false, 'line1 / 12 / true') : null,
+      publish ? U.el('div', { class: 'row' }, U.el('label', null, I18N.t('The time (ms) at')), tsIn) : null,
+      U.el('div', { class: 'hint' }, 'Remove all the places to make the row one tag again.'));
+    const ptr = k => /^\/./.test(k);
+    App.modal({ title: publish ? 'Publish: one JSON message' : 'Subscribe: one JSON message', body, buttons: [{ label: 'Cancel' },
+      { label: 'OK', primary: true, onclick: () => {
+        const f = pairs.filter(r => r[0] || r[1]), c = consts.filter(r => r[0] || r[1]);
+        const bad = f.concat(c).find(r => !ptr(r[0])) || (ts && !ptr(ts) ? [ts] : null);
+        if (bad) { App.toast(I18N.f('"{0}" is not a place in the message: it starts with / (/oven/temp)', bad[0]), 4000); return false; }
+        if (f.some(r => !r[1])) { App.toast(I18N.t('Each place needs a tag'), 3000); return false; }
+        const val = s => { const t = s.trim(); if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t); if (t === 'true' || t === 'false') return t === 'true'; return s; };
+        M.mutate(() => {
+          if (!f.length) { delete it.fields; delete it.const; delete it.ts; if (!it.tag) it.tag = M.tagNames()[0] || ''; return; }
+          it.fields = Object.fromEntries(f);
+          delete it.tag;
+          if (publish && c.length) it.const = Object.fromEntries(c.map(r => [r[0], val(r[1])])); else delete it.const;
+          if (publish && ts) it.ts = ts; else delete it.ts;
+        });
+      } }] });
   },
 
   // ---- texts: "@id" in widget texts, alarm messages, labels -> the text in the current language
@@ -776,7 +832,7 @@ const Panels = {
                  { k: 'scale', t: 'number', hint: 'the value is multiplied by this (default 1)' }, { k: 'offset', t: 'number', hint: '... and this is added (default 0)' },
                  { k: 'out_of_range', t: 'select', o: ['', 'clamp'], empty: '(not written)', hint: 'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)' },
                  { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
-                 { k: 'when', t: 'json', below: true, label: 'transfer_when', hint: 'only while this holds (optional): "run" or { "tag": "mode", "eq": 2 }' }],
+                 { k: 'when', t: 'cond', label: 'transfer_when', hint: 'only while this holds (optional): a tag that is true, or a tag compared with a value' }],
         item: () => ({ name: 'transfer' + ((p.transfers || []).length + 1), from: M.tagNames()[0] || '', to: M.tagNames()[1] || '' }) }, fk + '.xfer'),
       U.el('div', { class: 'hint' }, 'A transfer copies the value of one tag to another: from one PLC to another, or to a higher system. Nothing is written while the driver of either tag has no connection; after the connection is back the transfer waits until the values were read again and goes on with the newest value. A value that is not a number or outside the limits of the destination tag is not written. Transfers that form a ring are not run. On the device: System > Transfers shows what runs and what waits, and why.')));
     // schedules: actions that run by the clock (src/schedule.hpp)

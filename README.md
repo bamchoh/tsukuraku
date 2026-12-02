@@ -710,7 +710,7 @@ build\bin\hml_designer.exe line1.hmlproj                  # start with a project
 | Place | Contents |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Left: Widgets | The palette. A click adds the widget to the selected panel (or the screen); the field at the top filters the list by name. "Ready-made buttons" come first |
-| Left: Screens / Tags / Drivers / Project | Adding and deleting screens and the start screen, the tag table, driver settings (forms for sim / modbus_tcp / modbus_rtu / modbus_ascii / opcua_server + raw JSON), display size, theme, touch calibration |
+| Left: Screens / Tags / Drivers / Project | Adding and deleting screens and the start screen, the tag table, driver settings (a form for every driver, + raw JSON), display size, theme, touch calibration |
 | Center: canvas | Drag to move, resize with the handle at the bottom right, move 1 px with the arrow keys (10 px with Shift). Children of a flex layout follow the settings of their parent and cannot be moved |
 | Right: tree + properties | Hierarchy and order (▲▼ for forward and back, ⇥⇤ to move into and out of a panel), position / size / flags / style (per selector) / bindings / events (lists of actions) |
 | Preview | Saves, then starts `hml_runtime` without a window (`SDL_VIDEODRIVER=dummy`) and shows a screenshot of that screen. The canvas is an approximation, so make the final check here |
@@ -1520,6 +1520,8 @@ in such a message to tags; the keys are JSON pointers (RFC 6901: `/oven/temp`, `
 - subscribe: each field that is in a message goes to its tag with the checks above (type, `min` / `max`); a field that is missing or `null` leaves its tag as it is,
   an object or an array where a value is expected is refused. Only the tags named in `fields` can be written from outside. Not JSON: the message is refused.
 - `--check` reports a pointer that does not start with `/`, a tag that does not exist, a message without a topic and a wildcard.
+- In the designer: the `{ }` button of a publish / subscribe row opens the message: the places and their tags, and for publish
+  the fixed values and the place of the time. Removing all the places makes the row one tag again.
 
 ### Driver: opcua_client (OPC UA client)
 
@@ -1908,6 +1910,7 @@ with the display unit as the relay.
   (a driver that reads cyclically waits until one full round is read; the MQTT / OPC UA clients wait until a value arrives or 2 seconds pass).
   It is the same at startup: the initial value (0) from before the PLC is read is never written to the other side.
 - While the condition (`when`) does not hold, nothing is written; when it becomes true, the value of that moment is written.
+- In the designer: Project tab > Transfers. The condition is a tag, then a comparison and "invert" (no JSON to write).
 - **Transfers that form a loop (A → B → A) are not run** (they appear in the log at startup, in `--check`, and in the designer's list of problems).
 - Writing follows the rules of each driver (a read-only mapping is not written). The limit is 500 transfers.
 - In the system settings of the device, **System > Transfers** (it appears in projects with `transfers`) shows the state of each transfer, the reason why it does not run
