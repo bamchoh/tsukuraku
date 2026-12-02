@@ -135,11 +135,40 @@ const Props = {
         const btn = U.el('button', { class: 'mini', title: 'choose an image: PNG, JPEG, BMP or GIF (copied into the project)', onclick: async () => { const rel = await App.pickImage(); if (rel) this.setVal(obj, k, rel); } }, '…');
         return U.el('span', { class: 'with-btn' }, txt, btn);
       }
+      case 'cond': return this.condEditor(v, nv => this.setVal(obj, k, nv), fk + '.' + k);
       case 'json': return U.el('textarea', Object.assign(attrs, { rows: 4, value: v === undefined ? '' : JSON.stringify(v),
         onchange: e => { try { this.setVal(obj, k, e.target.value.trim() === '' ? undefined : JSON.parse(e.target.value)); } catch (err) { App.toast('JSON: ' + err.message); } } }));
       default: return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
         oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, e.target.value) }));
     }
+  },
+
+  // A condition, as "when" of an animation or a transfer is written: empty (always), a tag (while it is true / not 0),
+  // or a tag compared with a value or with another tag ("{tag}"), maybe inverted - "run", or
+  // { "tag": "mode", "eq": 2, "invert": true }. write(v) gets the new value (undefined: no condition).
+  condEditor(v, write, fk) {
+    const tag = typeof v === 'string' ? v : (v && typeof v === 'object' ? v.tag || '' : '');
+    const op = v && typeof v === 'object' ? (SCHEMA.bindOps.find(o => o && v[o] !== undefined) || '') : '';
+    const val = op ? v[op] : undefined, inv = !!(v && typeof v === 'object' && v.invert);
+    const make = (t, o, x, i) => {
+      if (!t) return undefined;
+      if (!o && !i) return t;
+      const c = { tag: t };
+      if (o) c[o] = x === undefined || x === '' ? 0 : x;
+      if (i) c.invert = true;
+      return c;
+    };
+    const parse = s => { const m = /^\{(.+)\}$/.exec(s); return m ? { tag: m[1].trim() } : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s; };
+    const tagIn = U.el('input', { type: 'text', list: 'dl-tags', value: tag, placeholder: I18N.t('always'), dataset: { fk },
+      onchange: e => write(make(e.target.value.trim(), op, val, inv)) });
+    if (!tag) return U.el('div', { class: 'cond-ed' }, tagIn);
+    const opSel = U.el('select', { dataset: { fk: fk + '.op' }, onchange: e => write(make(tag, e.target.value, val, inv)) });
+    for (const o of SCHEMA.bindOps) opSel.append(U.el('option', { value: o, selected: o === op }, o === '' ? I18N.t('(truthy)') : I18N.value(o)));
+    const valIn = U.el('input', { type: 'text', disabled: !op, value: val === undefined ? '' : (val && typeof val === 'object' ? '{' + (val.tag || '') + '}' : val),
+      placeholder: 'value or {tag}', dataset: { fk: fk + '.value' }, onchange: e => write(make(tag, op, parse(e.target.value.trim()), inv)) });
+    const invBox = U.el('label', { class: 'cond-inv', title: I18N.t('true while the condition does NOT hold') },
+      U.el('input', { type: 'checkbox', checked: inv, dataset: { fk: fk + '.invert' }, onchange: e => write(make(tag, op, val, e.target.checked)) }), I18N.t('Invert'));
+    return U.el('div', { class: 'cond-ed' }, tagIn, U.el('div', { class: 'cond-line' }, opSel, valIn, invBox));
   },
 
   // label: a property key or a fixed text. It is shown by its display name in the chosen
@@ -454,32 +483,8 @@ const Props = {
       }
       if (!preset) rows.push(line('Times', num('repeat', 'forever'), 'how many times it runs; empty: again and again'));
       rows.push(line('Delay (ms)', num('delay', '0'), 'the time before it starts'));
-      // when: always, or a tag (true / not 0), or a tag compared with a value
-      const wh = a.when, wtag = typeof wh === 'string' ? wh : (wh && typeof wh === 'object' ? wh.tag || '' : '');
-      const wop = wh && typeof wh === 'object' ? (SCHEMA.bindOps.find(o => o && wh[o] !== undefined) || '') : '';
-      const writeWhen = (tag, op, val, inv) => commit(() => {
-        const o = at();
-        if (!tag) { delete o.when; return; }
-        if (!op && !inv) { o.when = tag; return; }
-        const c = { tag };
-        if (op) c[op] = val === undefined ? 0 : val;
-        if (inv) c.invert = true;
-        o.when = c;
-      });
-      const inv = !!(wh && typeof wh === 'object' && wh.invert);
-      const val = wop ? wh[wop] : undefined;
-      const parse = s => { const m = /^\{(.+)\}$/.exec(s); return m ? { tag: m[1].trim() } : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s; };
-      const tagIn = U.el('input', { type: 'text', list: 'dl-tags', value: wtag, placeholder: I18N.t('always'), dataset: { fk: afk + '.when' },
-        onchange: e => writeWhen(e.target.value.trim(), wop, val, inv) });
-      const op = U.el('select', { disabled: !wtag, dataset: { fk: afk + '.when.op' }, onchange: e => writeWhen(wtag, e.target.value, val, inv) });
-      for (const o of SCHEMA.bindOps) op.append(U.el('option', { value: o, selected: o === wop }, o === '' ? I18N.t('(truthy)') : I18N.value(o)));
-      const valIn = U.el('input', { type: 'text', disabled: !wop, value: val === undefined ? '' : (val && typeof val === 'object' ? '{' + (val.tag || '') + '}' : val), placeholder: 'value or {tag}',
-        dataset: { fk: afk + '.when.value' }, onchange: e => writeWhen(wtag, wop, parse(e.target.value.trim()), inv) });
-      rows.push(line('Moves while', tagIn, 'a tag: it moves while the tag is true (not 0), or while the comparison holds; empty: always'));
-      if (wtag) {
-        rows.push(U.el('div', { class: 'row sub' }, U.el('label'), U.el('span', { class: 'inline' }, op, valIn)));
-        rows.push(line('Invert', U.el('input', { type: 'checkbox', checked: inv, onchange: e => writeWhen(wtag, wop, val, e.target.checked) }), 'it moves while the condition does NOT hold'));
-      }
+      rows.push(line('Moves while', this.condEditor(a.when, v => commit(() => { const o = at(); if (v === undefined) delete o.when; else o.when = v; }), afk + '.when'),
+        'a tag: it moves while the tag is true (not 0), or while the comparison holds; empty: always'));
       return U.el('div', { class: 'act-card anim-card', dataset: { anim: String(i) } }, head, ...rows);
     });
     const add = U.el('select', { class: 'add-event', dataset: { fk: fk + '.animate.add' }, onchange: e => { const k = e.target.value; if (k) commit(() => list.push(fresh(k))); } },

@@ -957,3 +957,23 @@ Object.assign(I18N.TEXT_JA, {
   'What the runtime says about itself: script errors, devices connected and lost, messages from loading the project, and what scripts write with log() and warn(). To take it out as a CSV file, put the action call system_log.export on a button.':
     'ランタイム自身の記録です。スクリプトのエラー、機器との接続と切断、プロジェクトの読み込みのメッセージ、スクリプトが log() と warn() で書いたものです。CSV ファイルに書き出すには、ボタンに動作 call system_log.export を置きます。',
 });
+// ---- conditions, MQTT messages as forms
+Object.assign(I18N.TEXT_JA, {
+  'true while the condition does NOT hold': '条件が成り立たない間に真', 'Invert': '反転',
+  'only while this holds (optional): a tag that is true, or a tag compared with a value': 'これが成り立つ間だけ（省略可）: 真のタグ、またはタグと値の比較',
+  'One JSON message of several tags: the places in the message and their tags': '複数のタグを 1 つの JSON メッセージにする: メッセージの中の場所とタグ', '{0} tags': '{0} タグ',
+  'Publish (tag values to the broker; { }: one JSON message of several tags - "fields", "const", "ts")': '送信（タグの値をブローカーへ。{ }: 複数のタグを 1 つの JSON メッセージに - "fields", "const", "ts"）',
+  'Subscribe (commands: only these tags can be written; { }: the values of one JSON message - "fields")': '受信（指令: ここにあるタグだけ書き込まれる。{ }: 1 つの JSON メッセージの中の値 - "fields"）',
+  'Publish: one JSON message': '送信: 1 つの JSON メッセージ', 'Subscribe: one JSON message': '受信: 1 つの JSON メッセージ',
+  'The tags are sent together in one JSON message: "/oven/temp" puts the value at {"oven": {"temp": 211.5}}. It goes out again when any of them changes (mode "change") or every interval.':
+    'タグをまとめて 1 つの JSON メッセージで送ります。"/oven/temp" なら {"oven": {"temp": 211.5}} の位置に値が入ります。どれかが変わったとき（mode "change"）、または一定の間隔で送り直します。',
+  'The values are taken from one JSON message: "/oven/setpoint" reads {"oven": {"setpoint": 180}}. Only these tags can be written from outside; a place that is missing or null leaves its tag as it is.':
+    '1 つの JSON メッセージから値を取り出します。"/oven/setpoint" なら {"oven": {"setpoint": 180}} を読みます。外から書けるのはここにあるタグだけです。メッセージに無い場所や null はタグをそのままにします。',
+  'Places in the message and their tags': 'メッセージの中の場所とタグ', 'Fixed values (sent as they are)': '固定の値（そのまま送る）', 'The time (ms) at': '時刻（ミリ秒）の場所',
+  'Remove all the places to make the row one tag again.': '場所をすべて消すと、1 つのタグの行に戻ります。', 'remove': '削除',
+  '"{0}" is not a place in the message: it starts with / (/oven/temp)': '"{0}" はメッセージの中の場所ではありません。/ で始めます（/oven/temp）',
+  'Each place needs a tag': '場所ごとにタグを入れてください',
+});
+I18N.PATTERNS_JA.push([/^(.*): a JSON message \((publish|subscribe)\) needs a topic$/, '$1: JSON メッセージ（$2）にトピックがありません']);
+I18N.PATTERNS_JA.push([/^(.*): "(.*)" is not a place in a message \(it starts with \/\)$/, '$1: "$2" はメッセージの中の場所ではありません（/ で始めます）']);
+I18N.PATTERNS_JA.push([/^(.*): a JSON message \((publish|subscribe)\) without tags$/, '$1: JSON メッセージ（$2）にタグがありません']);
