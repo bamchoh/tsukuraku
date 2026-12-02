@@ -507,6 +507,28 @@ build\bin\hml_runtime.exe projects\demo\project.json
 | `--click <x>,<y>,<ms>`      | 起動から `ms` 後に座標 (x,y) をクリック（複数指定可、UI 自動テスト用）                                            |
 | `--shot-at <ms>,<file>`     | 指定時刻にスクリーンショットを保存（複数指定可。`.png` なら PNG）                                                 |
 
+### `./hml_runtime` だけで起動する（`hml_runtime.json`）
+
+実行ファイルと同じフォルダーに `hml_runtime.json` を置きます（環境変数 `HML_CONFIG` で別のファイルも指定できます。どちらもなければ、
+カレントフォルダーも探します）。**引数なしで**起動すると、プロジェクトとオプションをこのファイルから取ります。`env` の環境変数は、
+引数があってもなくても、起動の最初に設定されます:
+
+```json
+{
+  // コメントも書けます
+  "project": "microgrid/project.json",
+  "env": { "SDL_VIDEODRIVER": "x11", "DISPLAY": ":0", "HML_INPUT_LOG": "1" },
+  "args": [ "--stats", "10" ]
+}
+```
+
+- `project` はこのファイルからの相対パスです。`args` には上の表のオプションを書けます。
+- コマンドラインが優先です。引数を付けて起動すると、`project` と `args` は使いません。すでに設定されている環境変数は変えません（ログに出ます）。
+- デザイナーからデプロイしたプロジェクト（`active_project`）は、コマンドラインと同じく、これより優先されます。
+- 何で起動したかはログに出ます（`started as set in .../hml_runtime.json: --stats 10 .../microgrid/project.json`）。間違ったキーや値は
+  ログに出て、ファイルの残りの部分は使われます。
+
+
 デモの Modbus 接続を試すには、同梱のテストサーバーを別ターミナルで起動してください。
 
 ```
