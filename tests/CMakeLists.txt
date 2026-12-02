@@ -49,6 +49,7 @@ add_executable(hml_tests
   test_driver_opcua.cpp
   test_driver_opcua_client.cpp
   test_screenshot.cpp
+  test_sdl_touch.cpp
   test_demo_projects.cpp
   test_project.cpp
   test_ui.cpp
