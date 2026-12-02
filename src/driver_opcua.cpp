@@ -4,7 +4,7 @@
 //   "type": "opcua_server",
 //   "port": 4840,
 //   "namespace": "urn:hml:runtime",     // namespace URI of the tag nodes (index is assigned at runtime, usually 2)
-//   "folder": "HML",                    // object folder under Objects/ that holds the variables
+//   "folder": "Tsukuraku",              // object folder under Objects/ that holds the variables
 //   "tags": [ "temp", { "tag": "setpoint", "access": "rw" }, { "tag": "alarm", "access": "ro" } ],
 //            // optional; omitted = every tag, read/write
 //   "security": "sign_encrypt",         // default; "sign" also takes signed-only; "none": no security (warned)
@@ -105,7 +105,7 @@ private:
     std::string cert_file_, key_file_, app_uri_ = "urn:hml:runtime:server", user_, pass_;
     std::vector<std::string> trusted_;
     std::string ns_uri_ = "urn:hml:runtime";
-    std::string folder_ = "HML";
+    std::string folder_ = "Tsukuraku";
     std::vector<std::unique_ptr<Node>> nodes_;   // stable addresses: used as nodeContext
     UA_Server*        server_ = nullptr;
     std::thread       thread_;

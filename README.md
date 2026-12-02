@@ -1665,7 +1665,7 @@ reaches the screens and the other drivers (Modbus and so on). The implementation
   "type": "opcua_server",
   "port": 4840,
   "namespace": "urn:hml:runtime",
-  "folder": "HML",
+  "folder": "Tsukuraku",
   "tags": [
     "temp",
     { "tag": "setpoint", "access": "rw" },
@@ -1678,7 +1678,7 @@ reaches the screens and the other drivers (Modbus and so on). The implementation
 | ----------- | ------------------------------------------------------------------------------------------------- |
 | `port` | The listening port (default 4840). The endpoint is `opc.tcp://<host>:<port>` |
 | `namespace` | The namespace URI of the tag nodes. The index is assigned at startup (normally 2) |
-| `folder` | The name of the folder created directly under `Objects/` (default `HML`) |
+| `folder` | The name of the folder created directly under `Objects/` (default `Tsukuraku`) |
 | `tags` | The tags to expose. When omitted, all tags are exposed as readable and writable. An element is a string or `{ "tag", "access": "rw" / "ro" }` |
 | `security` | `sign_encrypt` (**default**: only signed and encrypted sessions), `sign` (signed-only ones too), `none` (no security: a warning) |
 | `client_certs` | The certificates (DER) of the clients it lets in, relative to project.json. More can be put in `pki/trusted/` on the device. **Nobody else gets in**; with none, every client is refused |

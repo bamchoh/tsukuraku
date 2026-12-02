@@ -189,7 +189,7 @@ TEST_CASE("opcua: tags are published with the matching data types and read live"
         CHECK(cl.description("i") == "int");
         CHECK(cl.description("b") == "bool");
         CHECK(cl.description("s") == "string");
-        CHECK(cl.display_name("HML") == "HML");               // default folder
+        CHECK(cl.display_name("Tsukuraku") == "Tsukuraku");   // default folder
     }
     SUBCASE("unknown nodes") {
         CHECK(cl.read("nope", &v) == UA_STATUSCODE_BADNODEIDUNKNOWN);
@@ -281,7 +281,7 @@ TEST_CASE("opcua: an explicit tag list limits what is published and allows read-
     CHECK(cl.read("hidden", &v) == UA_STATUSCODE_BADNODEIDUNKNOWN);
     UA_Variant_clear(&v);
     CHECK(cl.display_name("Plant") == "Plant");
-    CHECK(cl.display_name("HML") == "<error>");
+    CHECK(cl.display_name("Tsukuraku") == "<error>");             // (not the default folder)
 
     CHECK(cl.write<UA_Int64>("rw", 10, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_GOOD);
     CHECK(rw->get_number() == doctest::Approx(10));

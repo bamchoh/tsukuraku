@@ -391,7 +391,7 @@ const SCHEMA = {
     modbus_tcp: { type: 'modbus_tcp', enabled: true, host: '127.0.0.1', port: 502, unit_id: 1, poll_ms: 200, timeout_ms: 1000, map: [] },
     modbus_rtu: { type: 'modbus_rtu', enabled: true, device: '/dev/ttyUSB0', baud: 9600, parity: 'none', unit_id: 1, poll_ms: 200, timeout_ms: 500, map: [] },
     modbus_ascii: { type: 'modbus_ascii', enabled: true, device: '/dev/ttyUSB0', baud: 9600, data_bits: 7, parity: 'even', unit_id: 1, poll_ms: 200, timeout_ms: 500, map: [] },
-    opcua_server: { type: 'opcua_server', port: 4840, namespace: 'urn:hml:runtime', folder: 'HML' },
+    opcua_server: { type: 'opcua_server', port: 4840, namespace: 'urn:hml:runtime', folder: 'Tsukuraku' },
     slmp: { type: 'slmp', enabled: true, host: '192.168.3.39', port: 5007, frame: '3e', poll_ms: 200, timeout_ms: 1000, map: [] },
     fins: { type: 'fins', enabled: true, host: '192.168.250.1', port: 9600, poll_ms: 200, timeout_ms: 1000, map: [] },
     s7: { type: 's7', enabled: true, host: '192.168.0.1', port: 102, rack: 0, slot: 1, poll_ms: 200, timeout_ms: 1000, map: [] },

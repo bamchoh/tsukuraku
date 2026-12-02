@@ -191,7 +191,7 @@
       "security": "none",
       "port": 4840,
       "namespace": "urn:hml:runtime",
-      "folder": "HML"
+      "folder": "Tsukuraku"
     },
     {
       "type": "modbus_tcp",
