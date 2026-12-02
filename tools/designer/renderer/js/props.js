@@ -377,18 +377,119 @@ const Props = {
   },
 
   // ---- style -------------------------------------------------------------
-  // "animate": edited as JSON (one animation or a list); the buttons add a ready one
+  // "animate": a card for each animation - what moves (a ready one, or a property and where it goes), only the settings
+  // of that kind, and when it moves (a tag and a condition, as in a bind). The file keeps one object, or a list of
+  // several. The JSON stays at hand, closed, for what the cards do not show.
   animateRows(w, fk) {
-    const add = tpl => M.mutate(() => {
-      const one = U.clone(SCHEMA.animate.templates[tpl]);
-      if ('when' in one) { const t = M.tagNames()[0]; if (t) one.when = t; else delete one.when; }
-      w.animate = w.animate === undefined ? one : (Array.isArray(w.animate) ? w.animate : [w.animate]).concat([one]);
+    const A = SCHEMA.animate;
+    const list = w.animate === undefined ? [] : (Array.isArray(w.animate) ? w.animate.slice() : [w.animate]);
+    // (the change is made inside the undo step; a ready one written as a bare name becomes an object then)
+    const commit = change => M.mutate(() => {
+      for (let i = 0; i < list.length; i++) if (typeof list[i] === 'string') list[i] = { preset: list[i] };
+      change();
+      if (!list.length) delete w.animate; else w.animate = list.length === 1 ? list[0] : list;
     });
-    const buttons = U.el('div', { class: 'row' }, U.el('label', null, 'add'),
-      ...Object.keys(SCHEMA.animate.templates).map(t => U.el('button', { class: 'mini', dataset: { fk: fk + '.animate.add.' + t }, onclick: () => add(t) }, t)));
-    return [this.row('animate', this.editor(w, 'animate', { t: 'json' }, fk),
-        'what moves by itself: { "prop": "opa" | "x" | "y" | "w" | "h" | "rotation" | "zoom" | "bg_color" | "text_color" | "frames", "from", "to", "time" (ms), "playback", "repeat", "path", "when": tag or condition }, or { "preset": "blink" | "pulse" | "spin" }. It runs while its screen is shown and "when" holds. Not played on the canvas: use Preview / Run'),
-      buttons];
+    const KINDS = ['blink', 'pulse', 'spin', 'opa', 'x', 'y', 'w', 'h', 'rotation', 'zoom', 'bg_color', 'text_color', 'frames'];
+    const NAME = {
+      blink: 'Blink', pulse: 'Pulse (brighter and dimmer, slowly)', spin: 'Spin (turns round and round)', opa: 'Fade (opacity)',
+      x: 'Move sideways (x)', y: 'Move up and down (y)', w: 'Change the width', h: 'Change the height', rotation: 'Turn (degrees)',
+      zoom: 'Grow and shrink', bg_color: 'Change the background color', text_color: 'Change the text color', frames: 'Pictures one after the other',
+    };
+    const UNIT = { opa: '%', x: 'px', y: 'px', w: 'px', h: 'px', rotation: '°', zoom: '×' };
+    const kindOf = a => (typeof a === 'string' ? a : a && (a.preset || a.prop)) || '';
+    const n = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+    // a new one of a kind: where it goes is a little away from where the widget is
+    const fresh = k => {
+      if (A.presets.includes(k)) return { preset: k };
+      if (k === 'frames') return { prop: 'frames', files: [], time: 600 };
+      const to = { opa: 30, x: n(w.x, 0) + 100, y: n(w.y, 0) + 50, w: Math.round(n(w.w, 100) * 1.5), h: Math.round(n(w.h, 50) * 1.5),
+        rotation: 360, zoom: 1.5, bg_color: '#c62828', text_color: '#c62828' }[k];
+      return Object.assign({ prop: k, to, time: 1000 }, k === 'rotation' ? {} : { playback: true });
+    };
+    const tags = new Set(M.tagNames());
+    const cards = list.map((a0, i) => {
+      const afk = fk + '.animate.' + i, a = typeof a0 === 'string' ? { preset: a0 } : (a0 || {});
+      const at = () => list[i];                                         // (the object itself, after the commit made it one)
+      const kind = kindOf(a), preset = A.presets.includes(kind);
+      const set = (k, v) => commit(() => { const o = at(); if (v === undefined || v === '') delete o[k]; else o[k] = v; });
+      const sel = U.el('select', { title: 'what moves', dataset: { fk: afk + '.kind' }, onchange: e => commit(() => {
+        const keep = {}, o = at();
+        for (const k of ['when', 'delay', 'repeat']) if (o && o[k] !== undefined) keep[k] = o[k];
+        list[i] = Object.assign(fresh(e.target.value), keep);
+      }) });
+      for (const k of KINDS) if (k !== 'frames' || w.type === 'image' || kind === 'frames') sel.append(U.el('option', { value: k, selected: k === kind }, I18N.t(NAME[k])));
+      if (!KINDS.includes(kind)) sel.append(U.el('option', { value: kind, selected: true }, kind + ' (?)'));
+      const up = U.el('button', { class: 'mini', title: 'earlier', disabled: i === 0, onclick: () => commit(() => list.splice(i - 1, 0, list.splice(i, 1)[0])) }, '↑');
+      const del = U.el('button', { class: 'mini danger', title: 'remove this animation', dataset: { fk: afk + '.del' }, onclick: () => commit(() => list.splice(i, 1)) }, '×');
+      const head = U.el('div', { class: 'row act-head' }, U.el('span', { class: 'act-no' }, String(i + 1)), sel, list.length > 1 ? up : null, del);
+      const line = (label, input, hint) => U.el('div', { class: 'row sub', title: I18N.t(hint || '') }, U.el('label', null, I18N.t(label)), input);
+      const num = (k, ph) => U.el('input', { type: 'number', step: 'any', value: a[k] === undefined ? '' : a[k], placeholder: I18N.t(ph || ''), dataset: { fk: afk + '.' + k },
+        onchange: e => set(k, e.target.value === '' || isNaN(Number(e.target.value)) ? undefined : Number(e.target.value)) });
+      const color = k => {
+        const txt = U.el('input', { type: 'text', class: 'color-text', value: a[k] === undefined ? '' : a[k], placeholder: k === 'from' ? I18N.t('now') : '#rrggbb', dataset: { fk: afk + '.' + k },
+          onchange: e => set(k, e.target.value.trim() || undefined) });
+        return U.el('span', { class: 'color-ed' }, U.el('input', { type: 'color', value: U.hex6(a[k], '#808080'), onchange: e => set(k, e.target.value) }), txt);
+      };
+      const rows = [];
+      if (preset) {
+        rows.push(line('Time (ms)', num('time', { blink: '500', pulse: '700', spin: '2000' }[kind]), 'blink and pulse: the time of one way; spin: one turn'));
+      } else if (kind === 'frames') {
+        const files = Array.isArray(a.files) ? a.files : [];
+        files.forEach((f, j) => rows.push(U.el('div', { class: 'row sub' }, U.el('label', null, j === 0 ? I18N.t('Pictures') : ''),
+          U.el('input', { type: 'text', value: f, dataset: { fk: afk + '.files.' + j }, onchange: e => commit(() => { at().files[j] = e.target.value.trim(); }) }),
+          U.el('button', { class: 'mini danger', title: 'remove this picture', onclick: () => commit(() => { at().files.splice(j, 1); }) }, '×'))));
+        rows.push(U.el('div', { class: 'row sub' }, U.el('label', null, files.length ? '' : I18N.t('Pictures')),
+          U.el('button', { class: 'mini', dataset: { fk: afk + '.files.add' }, onclick: async () => { const rel = await App.pickImage(); if (rel) commit(() => { const o = at(); o.files = (Array.isArray(o.files) ? o.files : []).concat([rel]); }); } }, I18N.t('+ picture…'))));
+        rows.push(line('Time (ms)', num('time', '1000'), 'the time of one round of all the pictures'));
+      } else {
+        const unit = UNIT[kind] ? ' (' + UNIT[kind] + ')' : '';
+        const colorKind = kind === 'bg_color' || kind === 'text_color';
+        const ends = k => (colorKind ? color(k) : num(k, k === 'from' ? 'now' : ''));
+        rows.push(line(I18N.t('From') + unit, ends('from'), 'empty: from where it is'), line(I18N.t('To') + unit, ends('to')));
+        rows.push(line('Time (ms)', num('time', '1000'), 'the time of one way'));
+        rows.push(line('There and back', U.el('input', { type: 'checkbox', checked: !!a.playback, dataset: { fk: afk + '.playback' }, onchange: e => set('playback', e.target.checked ? true : undefined) })));
+        const path = U.el('select', { dataset: { fk: afk + '.path' }, onchange: e => set('path', e.target.value === 'linear' ? undefined : e.target.value) });
+        for (const p of A.paths) path.append(U.el('option', { value: p, selected: (a.path || 'linear') === p }, I18N.value(p)));
+        rows.push(line('Motion', path));
+      }
+      if (!preset) rows.push(line('Times', num('repeat', 'forever'), 'how many times it runs; empty: again and again'));
+      rows.push(line('Delay (ms)', num('delay', '0'), 'the time before it starts'));
+      // when: always, or a tag (true / not 0), or a tag compared with a value
+      const wh = a.when, wtag = typeof wh === 'string' ? wh : (wh && typeof wh === 'object' ? wh.tag || '' : '');
+      const wop = wh && typeof wh === 'object' ? (SCHEMA.bindOps.find(o => o && wh[o] !== undefined) || '') : '';
+      const writeWhen = (tag, op, val, inv) => commit(() => {
+        const o = at();
+        if (!tag) { delete o.when; return; }
+        if (!op && !inv) { o.when = tag; return; }
+        const c = { tag };
+        if (op) c[op] = val === undefined ? 0 : val;
+        if (inv) c.invert = true;
+        o.when = c;
+      });
+      const inv = !!(wh && typeof wh === 'object' && wh.invert);
+      const val = wop ? wh[wop] : undefined;
+      const parse = s => { const m = /^\{(.+)\}$/.exec(s); return m ? { tag: m[1].trim() } : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s; };
+      const tagIn = U.el('input', { type: 'text', list: 'dl-tags', value: wtag, placeholder: I18N.t('always'), dataset: { fk: afk + '.when' },
+        onchange: e => writeWhen(e.target.value.trim(), wop, val, inv) });
+      const op = U.el('select', { disabled: !wtag, dataset: { fk: afk + '.when.op' }, onchange: e => writeWhen(wtag, e.target.value, val, inv) });
+      for (const o of SCHEMA.bindOps) op.append(U.el('option', { value: o, selected: o === wop }, o === '' ? I18N.t('(truthy)') : I18N.value(o)));
+      const valIn = U.el('input', { type: 'text', disabled: !wop, value: val === undefined ? '' : (val && typeof val === 'object' ? '{' + (val.tag || '') + '}' : val), placeholder: 'value or {tag}',
+        dataset: { fk: afk + '.when.value' }, onchange: e => writeWhen(wtag, wop, parse(e.target.value.trim()), inv) });
+      rows.push(line('Moves while', tagIn, 'a tag: it moves while the tag is true (not 0), or while the comparison holds; empty: always'));
+      if (wtag) {
+        rows.push(U.el('div', { class: 'row sub' }, U.el('label'), U.el('span', { class: 'inline' }, op, valIn)));
+        rows.push(line('Invert', U.el('input', { type: 'checkbox', checked: inv, onchange: e => writeWhen(wtag, wop, val, e.target.checked) }), 'it moves while the condition does NOT hold'));
+      }
+      return U.el('div', { class: 'act-card anim-card', dataset: { anim: String(i) } }, head, ...rows);
+    });
+    const add = U.el('select', { class: 'add-event', dataset: { fk: fk + '.animate.add' }, onchange: e => { const k = e.target.value; if (k) commit(() => list.push(fresh(k))); } },
+      U.el('option', { value: '' }, I18N.t('+ add animation…')));
+    for (const k of KINDS) if (k !== 'frames' || w.type === 'image') add.append(U.el('option', { value: k }, I18N.t(NAME[k])));
+    const problems = M.animateProblems(w, tags).map(t => U.el('div', { class: 'row sub warn' }, I18N.t(t)));
+    const raw = U.el('details', { class: 'anim-json' }, U.el('summary', null, I18N.t('JSON (all the keys)')),
+      this.row('animate', this.editor(w, 'animate', { t: 'json' }, fk), 'one animation, or a list of them, as the project file has it'));
+    return [...cards, ...problems, U.el('div', { class: 'row' }, add),
+      U.el('div', { class: 'hint' }, I18N.t('It moves while its screen is shown (and "Moves while" holds). The canvas does not play it: use Preview or Run.')), raw];
   },
   styleSection(w, fk) {
     const sel = U.el('select', { onchange: e => { this.styleSel = e.target.value; this.render(); } });

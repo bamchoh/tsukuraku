@@ -1087,20 +1087,43 @@
     Panels.show('widgets');
   });
 
-  await test('animation: a ready one is added from the properties; a wrong one is a problem', async () => {
+  await test('animation: cards - add a ready one, change its kind, a condition, remove; a wrong one is a problem', async () => {
     App.addWidget('label'); await frame();
-    const w = M.selected();
-    const btn = name => document.querySelector('[data-fk$=".animate.add.' + name + '"]');
-    ok(btn('blink') && btn('spin') && btn('move'), 'the buttons');
-    btn('blink').click(); App.doRefresh();
-    eq(M.selected().animate.preset, 'blink');
-    ok(M.selected().animate.when, 'with a tag as its condition');
-    btn('move').click(); App.doRefresh();
+    const q = sel => document.querySelector('#props [data-fk$="' + sel + '"]');
+    const pick = (el, v) => { el.value = v; el.dispatchEvent(new Event('change')); App.doRefresh(); };
+    const add = q('.animate.add');
+    ok(add && [...add.options].some(o => o.value === 'blink') && ![...add.options].some(o => o.value === 'frames'), 'the list of kinds (no pictures for a label)');
+    pick(add, 'blink');
+    eq(JSON.stringify(M.selected().animate), '{"preset":"blink"}', 'one: an object');
+    ok(document.querySelector('#props .anim-card'), 'a card');
+    ok(!q('.animate.0.from'), 'a ready one has no from / to');
+    pick(q('.animate.add'), 'x');
     ok(Array.isArray(M.selected().animate) && M.selected().animate.length === 2, 'a second one makes a list');
+    const x = M.selected().animate[1];
+    eq(x.prop, 'x'); ok(typeof x.to === 'number' && x.playback === true, 'a moving one starts with a target and there and back');
+    const to = q('.animate.1.to'); to.value = '250'; to.dispatchEvent(new Event('change')); App.doRefresh();
+    eq(M.selected().animate[1].to, 250, 'to');
+    // the condition: a tag, then a comparison
+    const tag = M.tagNames()[0];
+    const wt = q('.animate.1.when'); wt.value = tag; wt.dispatchEvent(new Event('change')); App.doRefresh();
+    eq(M.selected().animate[1].when, tag, 'a bare tag');
+    pick(q('.animate.1.when.op'), 'gt');
+    const wv = q('.animate.1.when.value'); wv.value = '5'; wv.dispatchEvent(new Event('change')); App.doRefresh();
+    eq(JSON.stringify(M.selected().animate[1].when), JSON.stringify({ tag, gt: 5 }), 'a comparison');
+    // another kind keeps the condition
+    pick(q('.animate.1.kind'), 'bg_color');
+    eq(M.selected().animate[1].prop, 'bg_color'); eq(JSON.stringify(M.selected().animate[1].when), JSON.stringify({ tag, gt: 5 }), 'the condition stays');
+    ok(document.querySelector('#props [data-anim="1"] input[type=color]'), 'a color has a color picker');
     eq(App.problems.filter(p => /^animate/.test(p.text)).length, 0, 'no problems');
+    q('.animate.0.del').click(); App.doRefresh();
+    eq(M.selected().animate.prop, 'bg_color', 'the first removed: one left, an object again');
+    q('.animate.0.del').click(); App.doRefresh();
+    eq(M.selected().animate, undefined, 'the last removed: no key left');
     M.mutate(() => { M.selected().animate = { prop: 'colour', to: 1 }; }); App.doRefresh();
     ok(App.problems.some(p => /unknown prop "colour"/.test(p.text)), 'a wrong prop is a problem');
-    void w;
+    ok([...document.querySelectorAll('#props .warn')].some(e => /colour/.test(e.textContent)), 'and it is shown under the cards');
+    App.addWidget('image'); await frame();
+    ok([...q('.animate.add').options].some(o => o.value === 'frames'), 'pictures one after the other: for an image');
   });
 
   await test('font: the Japanese font that comes with the designer is put into the project', async () => {

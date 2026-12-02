@@ -734,6 +734,23 @@ Object.assign(I18N.TEXT_JA, {
     '自動で動かすもの: { "prop": "opa" | "x" | "y" | "w" | "h" | "rotation" | "zoom" | "bg_color" | "text_color" | "frames", "from", "to", "time"（ミリ秒）, "playback"（往復）, "repeat"（回数）, "path"（動き方）, "when": タグか条件 }、または { "preset": "blink"（点滅）| "pulse"（ゆっくり明滅）| "spin"（回転）}。その画面が表示されていて "when" が成り立つ間だけ動きます。キャンバスでは再生されません（Preview / Run で確かめます）',
 });
 I18N.PATTERNS_JA.push([/^animate: (.*)$/, 'アニメーション: $1']);
+Object.assign(I18N.TEXT_JA, {
+  'Blink': '点滅', 'Pulse (brighter and dimmer, slowly)': 'ゆっくり明滅', 'Spin (turns round and round)': '回転（くるくる回る）',
+  'Fade (opacity)': '薄くする（不透明度）', 'Move sideways (x)': '横に動かす（x）', 'Move up and down (y)': '縦に動かす（y）',
+  'Change the width': '幅を変える', 'Change the height': '高さを変える', 'Turn (degrees)': '回す（角度）', 'Grow and shrink': '拡大・縮小',
+  'Change the background color': '背景色を変える', 'Change the text color': '文字色を変える', 'Pictures one after the other': '絵を順に切り替える（コマ送り）',
+  'what moves': '動かすもの', 'remove this animation': 'このアニメーションを削除', 'earlier': '前へ',
+  'Time (ms)': '時間 (ms)', 'blink and pulse: the time of one way; spin: one turn': '点滅・明滅: 片道の時間、回転: 1 回転の時間',
+  'Pictures': '絵', '+ picture…': '+ 絵を追加…', 'remove this picture': 'この絵を外す', 'the time of one round of all the pictures': 'すべての絵を 1 巡する時間',
+  'From': '開始', 'To': '終了', 'now': '今の値', 'empty: from where it is': '空: 今の状態から', 'the time of one way': '片道の時間',
+  'There and back': '往復する', 'Motion': '動き方', 'Times': '回数', 'forever': '繰り返し続ける', 'how many times it runs; empty: again and again': '動く回数。空なら繰り返し続ける',
+  'Delay (ms)': '待ち (ms)', 'the time before it starts': '動き始めるまでの時間',
+  'Moves while': '動く条件', 'always': '常に', 'a tag: it moves while the tag is true (not 0), or while the comparison holds; empty: always': 'タグ: そのタグが真（0 以外）の間、または比較が成り立つ間だけ動く。空なら常に動く',
+  'it moves while the condition does NOT hold': '条件が成り立たない間に動く', 'Invert': '反転',
+  '+ add animation…': '+ アニメーションを追加…', 'JSON (all the keys)': 'JSON（すべてのキー）', 'one animation, or a list of them, as the project file has it': 'プロジェクトのファイルに書かれる形（1 つ、または一覧）',
+  'It moves while its screen is shown (and "Moves while" holds). The canvas does not play it: use Preview or Run.': 'その画面が表示されている間（と「動く条件」が成り立つ間）だけ動きます。キャンバスでは再生されないので、プレビューか実行で確かめてください。',
+});
+Object.assign(I18N.VALUES_JA, { linear: '一定の速さ', ease_in: 'だんだん速く', ease_out: 'だんだん遅く', ease_in_out: 'なめらかに', step: '途中なしで切り替え' });
 // ---- images
 Object.assign(I18N.KEYS_JA, { fit: '大きさの合わせ方', bg_image: '背景画像', bg_image_opa: '背景画像の不透明度', bg_image_tiled: '背景画像を敷き詰める' });
 Object.assign(I18N.VALUES_JA, { contain: '全体が入るように', stretch: '引き伸ばす', tile: '敷き詰める' });
