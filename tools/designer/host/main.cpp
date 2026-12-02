@@ -750,6 +750,34 @@ std::string save_file_dialog(void* parent, const std::string& title, const std::
 #endif
 }
 
+// ---------------------------------------------------------------- the close button
+// The window's close button asks the page first (App.closeRequested: "not saved - save, discard, cancel?"); the page
+// answers hml_quit to close. hml_closeAck says the page is alive: without it within a moment (a page that is broken or
+// still loading) the window closes as before, so that nothing can keep it open.
+#ifdef _WIN32
+WNDPROC          g_prev_proc = nullptr;
+webview::webview* g_close_w = nullptr;
+bool             g_close_allowed = false;
+bool             g_close_waiting = false;
+constexpr UINT_PTR kCloseTimer = 0x484D;
+
+LRESULT CALLBACK close_guard_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if(msg == WM_CLOSE && !g_close_allowed && g_close_w) {
+        g_close_waiting = true;
+        SetTimer(hwnd, kCloseTimer, 1500, nullptr);
+        g_close_w->eval("typeof App !== 'undefined' && App.closeRequested ? App.closeRequested() : (window.hml_quit && hml_quit())");
+        return 0;
+    }
+    if(msg == WM_TIMER && wp == kCloseTimer) {
+        KillTimer(hwnd, kCloseTimer);
+        if(g_close_waiting) { g_close_allowed = true; PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+        return 0;
+    }
+    return CallWindowProcW(g_prev_proc, hwnd, msg, wp, lp);
+}
+#endif
+
 // ---------------------------------------------------------------- the host
 struct Host {
     webview::webview* w = nullptr;
@@ -1784,6 +1812,23 @@ struct Host {
         auto str = [](const json& a, size_t i) { return (i < a.size() && a[i].is_string()) ? a[i].get<std::string>() : std::string(); };
 
         w->bind("hml_info", [this, args_of](const std::string&) { return info().dump(); });
+        // the close button (see close_guard_proc): the page is alive / the page says close
+        w->bind("hml_closeAck", [this](const std::string&) {
+#ifdef _WIN32
+            g_close_waiting = false;
+            if(HWND hwnd = static_cast<HWND>(window())) KillTimer(hwnd, kCloseTimer);
+#endif
+            return std::string("{\"ok\":true}");
+        });
+        w->bind("hml_quit", [this](const std::string&) {
+#ifdef _WIN32
+            g_close_allowed = true;
+            if(HWND hwnd = static_cast<HWND>(window())) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+#else
+            w->terminate();
+#endif
+            return std::string("{\"ok\":true}");
+        });
         w->bind("hml_readProject", [this, args_of, str](const std::string& req) {
             json a = args_of(req);
             return read_project(str(a, 0), a.size() > 1 && a[1].is_boolean() && a[1].get<bool>()).dump(-1, ' ', false, json::error_handler_t::replace);
@@ -2080,7 +2125,11 @@ int app_main(const std::vector<std::string>& args)
     w.set_size(1400, 860, WEBVIEW_HINT_NONE);
     h.bind_all();
 #ifdef _WIN32
-    if(HWND hwnd = static_cast<HWND>(h.window())) ShowWindow(hwnd, SW_MAXIMIZE);
+    if(HWND hwnd = static_cast<HWND>(h.window())) {
+        ShowWindow(hwnd, SW_MAXIMIZE);
+        g_close_w = &w;
+        g_prev_proc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&close_guard_proc)));
+    }
 #endif
     std::string url = "file:///" + ustr(h.renderer / "index.html");
     w.navigate(url);
