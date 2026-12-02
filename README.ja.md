@@ -347,6 +347,20 @@ sudo ./build-fbdev/bin/hml_runtime projects/demo/project.json
   使う場合は `display.input` か環境変数 `HML_INPUT` で指定します。
 - 終了は `Ctrl-C` (SIGINT/SIGTERM)、画面 JSON のホットリロードは `kill -HUP <pid>` または `kill -USR1 <pid>`。
 
+### 機械の忙しさを見る
+
+`top` のない機械では、`tools/rpi/hmlcpu.sh`（`sh` だけで動き、`/proc` を読みます）で、数秒間の CPU を見られます。
+機械全体（ユーザー、システム、割り込み）、`hml_runtime` とそのスレッドごと、いちばん忙しいカーネルのスレッドです:
+
+```
+sh hmlcpu.sh 5
+```
+
+`hml_runtime project.json --stats 5`（メインループの忙しさと、そのうち描画とタグの処理の割合）と合わせると、時間の使い道が
+わかります。メインループが忙しい → 描画かタグ。ランタイムは忙しいがメインループは暇 → 別のスレッド（ドライバー、スクリプト）。
+カーネルが忙しい → 画面へ絵を送る処理（SPI の LCD）。描画は 32 bit なので、16 bit の画面
+（`cat /sys/class/graphics/fb0/bits_per_pixel`）では描き直しのたびに変換が入ります。
+
 ### 3.5 インチ HDMI LCD (480x320) + ADS7846 タッチの例
 
 `tools/rpi/` に Raspberry Pi OS 用の設定一式があります。`projects/lcd35` は同じデモを 480x320 向けに

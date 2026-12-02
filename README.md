@@ -345,6 +345,20 @@ sudo ./build-fbdev/bin/hml_runtime projects/demo/project.json
   specify it with `display.input` or the environment variable `HML_INPUT`.
 - Exit with `Ctrl-C` (SIGINT/SIGTERM); hot reload of the screen JSON is `kill -HUP <pid>` or `kill -USR1 <pid>`.
 
+### How busy is the device
+
+On a device without `top`, `tools/rpi/hmlcpu.sh` (plain `sh`, reads `/proc`) shows for a few seconds the CPU of the whole
+machine (user, system, interrupts), of `hml_runtime` and each of its threads, and of the busiest kernel threads:
+
+```
+sh hmlcpu.sh 5
+```
+
+Together with `hml_runtime project.json --stats 5` (how busy the main loop is, and how much of that is drawing and how much
+the tags) it tells where the time goes: the main loop busy - drawing or tags; the runtime busy but not its main loop - another
+thread (drivers, scripts); the kernel busy - sending the picture to the display (an SPI LCD). The drawing is 32 bit: a 16 bit
+framebuffer (`cat /sys/class/graphics/fb0/bits_per_pixel`) is converted at every redraw.
+
 ### Example: a 3.5 inch HDMI LCD (480x320) with an ADS7846 touch panel
 
 `tools/rpi/` has a full set of settings for Raspberry Pi OS. `projects/lcd35` is the same demo rebuilt
