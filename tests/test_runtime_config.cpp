@@ -1,6 +1,10 @@
 // hml_runtime.json: how the runtime is started without arguments (src/runtime_config.hpp).
 #include <doctest.h>
 #include <cstdlib>
+#include <cstdio>
+#ifndef _WIN32
+#  include <unistd.h>
+#endif
 #include <filesystem>
 #include "runtime_config.hpp"
 
@@ -101,4 +105,59 @@ TEST_CASE("runtime config: found next to the executable; HML_CONFIG names anothe
     unset("HML_CONFIG");
     fs::remove_all(dir);
 }
+}
+
+TEST_SUITE("functional suitability") {
+TEST_CASE("runtime config: without a project named - what was deployed, else the only project in projects/")
+{
+    const fs::path home = fs::temp_directory_path() / "hml_test_default_project";
+    fs::remove_all(home);
+    auto project = [&](const char* name) {
+        fs::create_directories(home / "projects" / name);
+        std::FILE* f = std::fopen((home / "projects" / name / "project.json").string().c_str(), "wb");
+        std::fputs("{}", f);
+        std::fclose(f);
+    };
+    std::string from;
+    std::vector<std::string> looked;
+    CHECK(find_default_project(home.u8string(), &from, &looked).empty());           // nothing
+    CHECK(looked.size() == 2);
+    project("pump");
+    CHECK(fs::u8path(find_default_project(home.u8string(), &from, nullptr)) == home / "projects" / "pump" / "project.json");
+    CHECK(from.find("only project") != std::string::npos);
+    project("factory");
+    looked.clear();
+    CHECK(find_default_project(home.u8string(), &from, &looked).empty());           // two: which one is not guessed
+    CHECK(looked.back().find("there are 2") != std::string::npos);
+    { std::FILE* f = std::fopen((home / "active_project").string().c_str(), "wb"); std::fputs("projects/factory/project.json\n", f); std::fclose(f); }
+    CHECK(fs::u8path(find_default_project(home.u8string(), &from, nullptr)) == home / "projects" / "factory" / "project.json");
+    CHECK(from == "active_project");
+    fs::remove_all(home);
+}
+
+#ifndef _WIN32
+TEST_CASE("runtime config: the environment a service lacks - the session folder, and DISPLAY when an X server runs")
+{
+    const fs::path root = fs::temp_directory_path() / "hml_test_default_env";
+    fs::remove_all(root);
+    fs::create_directories(root / "run" / std::to_string(getuid()));
+    fs::create_directories(root / "x11");
+    const char* keep[] = { "XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY" };
+    std::string saved[3];
+    for(int i = 0; i < 3; i++) { saved[i] = getenv_s(keep[i]); unset(keep[i]); }
+    auto has = [](const std::vector<EnvDefault>& v, const char* n) { for(const auto& d : v) if(d.name == n) return d.value; return std::string(); };
+    std::vector<EnvDefault> d = default_env((root / "run").string(), (root / "x11").string());
+    CHECK(has(d, "XDG_RUNTIME_DIR") == (root / "run" / std::to_string(getuid())).string());
+    CHECK(has(d, "DISPLAY").empty());                            // no X server
+    { std::FILE* f = std::fopen((root / "x11" / "X0").string().c_str(), "wb"); std::fclose(f); }
+    d = default_env((root / "run").string(), (root / "x11").string());
+    CHECK(has(d, "DISPLAY") == ":0");
+    setenv("WAYLAND_DISPLAY", "wayland-0", 1);                   // Wayland named: left to it
+    setenv("XDG_RUNTIME_DIR", "/elsewhere", 1);                  // set already: left
+    d = default_env((root / "run").string(), (root / "x11").string());
+    CHECK(d.empty());
+    for(int i = 0; i < 3; i++) { if(saved[i].empty()) unset(keep[i]); else setenv(keep[i], saved[i].c_str(), 1); }
+    fs::remove_all(root);
+}
+#endif
 }

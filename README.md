@@ -506,28 +506,44 @@ build\bin\hml_runtime.exe projects\demo\project.json
 | `--click <x>,<y>,<ms>` | Click at the coordinates (x,y) `ms` after startup (can be given more than once; for automated UI tests) |
 | `--shot-at <ms>,<file>` | Save a screenshot at the given time (can be given more than once; PNG if `.png`) |
 
-### Starting with `./hml_runtime` alone (`hml_runtime.json`)
+### In production: `hml_runtime` without arguments
 
-Put `hml_runtime.json` next to the executable (or name another file with the environment variable `HML_CONFIG`; without either,
-the current folder is looked in too). Started **without arguments**, the runtime takes the project and the options from it;
-the environment variables in `env` are set before anything starts, also when there are arguments:
+On a device the runtime is started without arguments (debugging may name everything on the command line as before). It then
+finds its project in **its own folder**, whatever the current folder is:
+
+1. `active_project` - the project the designer deployed (Deploy writes it, with the project in `projects/<name>/`);
+2. `project` of `hml_runtime.json`, when there is one (below);
+3. the only project in `projects/` (`projects/<name>/project.json`) - copy a project there and it runs;
+4. for development, `project.json` and `projects/demo/project.json` in the current folder.
+
+Nothing found, or two projects in `projects/` and none named: it stops and says where it looked. The log says which project
+it took and why (`the project: .../projects/pump/project.json (from the only project in .../projects)`).
+
+With the SDL backend on Linux it sets what a service or an autostart often lacks, when it is not set: `XDG_RUNTIME_DIR`
+(`/run/user/<uid>`, when that folder is there) and `DISPLAY=:0` (when an X server or XWayland runs and no Wayland display is
+named). Most devices need nothing else.
+
+`hml_runtime --print-config` shows what `hml_runtime` alone would start with, in the form of `hml_runtime.json`. The runtime
+never writes that file itself: a device may have a read-only file system, and a file of defaults would keep old defaults after
+an update and hide what somebody chose.
+
+**`hml_runtime.json`**, only to change the defaults: next to the executable (or `$HML_CONFIG`):
 
 ```json
 {
   // comments are allowed
-  "project": "microgrid/project.json",
-  "env": { "SDL_VIDEODRIVER": "x11", "DISPLAY": ":0", "HML_INPUT_LOG": "1" },
-  "args": [ "--stats", "10" ]
+  "project": "projects/microgrid/project.json",
+  "env": { "SDL_VIDEODRIVER": "wayland", "HML_INPUT_LOG": "1" },
+  "args": [ "--stats", "60" ]
 }
 ```
 
-- `project` is relative to the file. `args` are any options of the table above.
-- The command line wins: with arguments, `project` and `args` are not used. A variable that is set already is not changed
-  (the log says so).
-- A project deployed from the designer (`active_project`) still comes first, as with a command line.
-- The log says what it started with: `started as set in .../hml_runtime.json: --stats 10 .../microgrid/project.json`. A wrong key
-  or value is reported, and the rest of the file is used.
-
+- `project` is relative to the file. `args` are any options of the table above. `env` is set before anything starts, also
+  when there are arguments, but never over a variable that is set already (the log says so).
+- The command line wins: with arguments, `project` and `args` are not used. A deployed project (`active_project`) comes first.
+- A wrong key or value is reported, and the rest of the file is used.
+- The Raspberry Pi service (`tools/rpi/hml.service`) still names the project on its command line; to start it without, remove
+  the project from `ExecStart=` in `/etc/systemd/system/hml.service` and run `sudo systemctl daemon-reload`.
 
 To try the Modbus connection of the demo, start the bundled test server in another terminal.
 
