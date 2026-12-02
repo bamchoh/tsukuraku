@@ -692,6 +692,7 @@ const Panels = {
     el.append(Props.section('Barcode / card reader', scOn,
       Props.row('Use a reader', scToggle, 'a barcode or card reader that types like a keyboard (USB): what it reads goes to sys.scan.code, wherever the focus is'),
       ...(scOn ? Props.fields(scHolder, [
+        { k: 'pcsc', t: 'bool', label: 'scanner_pcsc', hint: 'also IC card readers through PC/SC (PaSoRi, ACR122U ...): the number of a card put on the reader (Linux: pcscd and libpcsclite1 on the device)' },
         { k: 'tag', t: 'tag', label: 'scanner_tag', hint: 'also written into this tag (a string tag; optional)' },
         { k: 'on_scan', t: 'actions', label: 'on_scan', hint: 'what happens at each scan (optional)' },
         { k: 'end', t: 'select', o: ['', 'timeout'], empty: 'enter', hint: 'enter: the reader ends a code with Enter (most do). timeout: a pause ends it' },

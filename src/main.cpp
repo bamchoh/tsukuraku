@@ -579,6 +579,7 @@ int main(int argc, char** argv)
     hml::start_log_watch();                          // sys.log.error (the project was loaded before lv_init)
     hml::health_start();                             // sys.health.*
     hml::scanner().start();                          // a reader that types (the project was loaded before lv_init)
+    hml::scanner().start_devices();                  // IC card readers (PC/SC), when the project asks
     hml::sound().start();
     hml::mail().start();
     hml::uploads().start();

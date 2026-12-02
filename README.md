@@ -1815,6 +1815,12 @@ counts the scans, and `on_scan` runs:
 The reader must type a US keyboard layout (on Linux the runtime reads the keys of the keyboard itself). The keys still reach a
 focused text field. In the designer: Project tab > Barcode / card reader.
 
+**IC card readers (PC/SC).** With `"pcsc": true` the runtime also watches the PC/SC readers (Sony PaSoRi RC-S380, ACS
+ACR122U and the like): the number of a card put on a reader (FeliCa IDm, MIFARE / ISO 14443 UID) is read once per touch and
+takes the same way as a typed code - a user's card logs in, another number is a scan. Readers plugged in later are found. Windows
+uses winscard (part of Windows); on Linux install `pcscd` and `libpcsclite1` on the device (the runtime loads pcsc-lite when it
+starts; the log says `pcsc: <readers>` or why not).
+
 **Logging in with a card.** With `users` and a reader, a card logs its user in - also on the login screen, which then goes on
 to where it was going. A card's number is never a scan: it is not shown, logged or put into a tag. Register a card on the
 device: System > Users, tap the user, **Register card**, hold the card to the reader within 30 s (**Remove card** takes it

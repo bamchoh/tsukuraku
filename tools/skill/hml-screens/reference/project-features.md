@@ -491,6 +491,7 @@ wherever the focus is; `sys.scan.count` counts the scans (bind a widget or a con
 | `tag` | a string tag that also gets the code (optional) |
 | `on_scan` | actions run at each scan (optional) - as a button's |
 | `end` | `"enter"` (default: the reader ends a code with Enter) / `"timeout"` (a pause ends it) |
+| `pcsc` | `true`: also IC card readers through PC/SC (the number of a card put on the reader) |
 | `gap_ms` / `min_length` | at most this many ms between characters (default 50 - a person types slower), at least this many characters (default 3) |
 
 - A screen that shows what was read: a `label` or `text_display` bound to `sys.scan.code` (or `tag`).
