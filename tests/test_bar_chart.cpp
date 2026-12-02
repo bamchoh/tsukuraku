@@ -51,6 +51,8 @@ void fill(const std::string& db, int64_t midnight)
     sqlite3* h = nullptr;
     REQUIRE(sqlite3_open(db.c_str(), &h) == SQLITE_OK);
     sqlite3_exec(h, "CREATE TABLE IF NOT EXISTS sample(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, grp TEXT NOT NULL, data TEXT NOT NULL)", nullptr, nullptr, nullptr);
+    // one transaction: a commit for each row took 5 s on Windows in CI (the disk is synced at every commit)
+    sqlite3_exec(h, "BEGIN", nullptr, nullptr, nullptr);
     sqlite3_stmt* st = nullptr;
     sqlite3_prepare_v2(h, "INSERT INTO sample(ts, grp, data) VALUES(?1, 'prod', ?2)", -1, &st, nullptr);
     double c = 0;
@@ -65,6 +67,7 @@ void fill(const std::string& db, int64_t midnight)
         sqlite3_reset(st);
     }
     sqlite3_finalize(st);
+    sqlite3_exec(h, "COMMIT", nullptr, nullptr, nullptr);
     sqlite3_close(h);
 }
 
