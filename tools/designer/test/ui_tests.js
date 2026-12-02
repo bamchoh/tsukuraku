@@ -1173,6 +1173,37 @@
     ok([...q('.animate.add').options].some(o => o.value === 'frames'), 'pictures one after the other: for an image');
   });
 
+  await test('questions: the buttons say what they do; Esc is no; the close button asks when something is not saved', async () => {
+    const btns = () => [...document.querySelectorAll('#modal-buttons button')];
+    let p = App.ask('Delete screen "x"?', 'Delete', 'Keep it', true);
+    await frame();
+    eq(btns().map(b => b.dataset.label), ['Keep it', 'Delete'], 'named buttons, not OK / Cancel');
+    ok(btns()[1].classList.contains('danger'), 'what cannot be undone is red');
+    btns()[1].click();
+    eq(await p, true, 'yes');
+    p = App.ask('Restore them?', 'Restore', 'Discard them');
+    await frame();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    eq(await p, false, 'Esc: no');
+    // the close button: nothing unsaved - closes; unsaved - three choices, Cancel stays
+    const quit = host.quit, ack = host.closeAck;
+    let quits = 0;
+    host.quit = () => { quits++; return Promise.resolve({ ok: true }); };
+    host.closeAck = () => Promise.resolve({ ok: true });
+    try {
+      M.st.dirty = false;
+      await App.closeRequested();
+      eq(quits, 1, 'nothing unsaved: closed at once');
+      M.st.dirty = true;
+      const c = App.closeRequested();
+      await frame();
+      eq(btns().map(b => b.dataset.label), ['Cancel', 'Close without saving', 'Save and close']);
+      btns()[0].click();
+      await c;
+      eq([quits, M.st.dirty], [1, true], 'Cancel: still open, still not saved');
+    } finally { host.quit = quit; host.closeAck = ack; M.st.dirty = false; App.autosave(true); }
+  });
+
   await test('font: the Japanese font that comes with the designer is put into the project', async () => {
     ok(App.info.fontsDir, 'the host found the fonts');
     const before = M.st.project.font;

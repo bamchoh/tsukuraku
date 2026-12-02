@@ -9,6 +9,8 @@ const host = {
     return f(...args).catch(e => ({ ok: false, error: String(e) }));
   },
   info: () => host.call('hml_info'),
+  closeAck: () => host.call('hml_closeAck'),
+  quit: () => host.call('hml_quit'),
   readProject: (p, workingCopy) => host.call('hml_readProject', p, !!workingCopy),
   projectStamp: (dir, files) => host.call('hml_projectStamp', dir || '', files || []),
   openFolder: dir => host.call('hml_openFolder', dir || ''),
@@ -152,7 +154,7 @@ const App = {
     langSel.onchange = () => { I18N.set(langSel.value); host.settings({ lang: I18N.lang }); this.staticTexts(); this.doRefresh(); };
     this.staticTexts();
     if (this.info.argvProject) await this.open(this.info.argvProject);
-    else { M.newProject('New HMI', 800, 480); M.st.dirty = false; this.offerRecovery(); }
+    else { M.newProject('New HMI', 800, 480); M.st.dirty = false; await this.offerRecovery(); }
     this.refresh();
     if (!this.info.runtime) this.toast('hml_runtime not found next to the designer: Preview / Run are unavailable');
   },
@@ -522,14 +524,15 @@ const App = {
     if (now) run(); else this._autoTimer = setTimeout(run, 1500);
   },
   // called after a project was opened (or at start, without one): offer what was not saved
-  offerRecovery() {
+  async offerRecovery() {
     let rec = null;
     const key = this.recKey(M.st.path);
     try { rec = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { rec = null; }
     if (!rec || !rec.project || !Array.isArray(rec.screens) || !rec.screens.length) return;
-    if (this.ask(I18N.f('Changes that were not saved were found ({0}). Restore them?', new Date(rec.time).toLocaleString()))) {
+    if (await this.ask(I18N.f('Changes that were not saved were found ({0}). Restore them?', new Date(rec.time).toLocaleString()), 'Restore', 'Discard them')) {
       const st = M.st;
       st.project = rec.project; st.screens = rec.screens; st.cur = 0; st.sel = []; st.more = []; st.undo = []; st.redo = []; st.dirty = true;
+      this.doRefresh();
     } else { try { localStorage.removeItem(key); } catch (_) {} }
   },
 
@@ -570,7 +573,7 @@ const App = {
     const part = M.libraryPartFromSelection(name);
     if (!part) { this.toast('This cannot be kept as a part.', 2500); return; }
     const i = this.library.findIndex(p => p.name === part.name);
-    if (i >= 0) { if (!this.ask(I18N.f('The library has a part "{0}". Replace it?', part.name))) return; this.library[i] = part; }
+    if (i >= 0) { if (!(await this.ask(I18N.f('The library has a part "{0}". Replace it?', part.name), 'Replace the part', 'Keep the old one'))) return; this.library[i] = part; }
     else if (this.library.length >= M.LIBRARY_MAX) { this.toast('The library is full.', 2500); return; }
     else this.library.push(part);
     await this.saveLibrary();
@@ -586,7 +589,7 @@ const App = {
   },
   async removeLibraryPart(i) {
     const part = this.library[i];
-    if (!part || !this.ask(I18N.f('Remove the part "{0}" from the library?', part.name))) return;
+    if (!part || !(await this.ask(I18N.f('Remove the part "{0}" from the library?', part.name), 'Remove', 'Keep it', true))) return;
     this.library.splice(i, 1);
     await this.saveLibrary();
     this.doRefresh();
@@ -794,9 +797,10 @@ const App = {
     const body = document.getElementById('modal-body'); body.innerHTML = '';
     if (opt.body) body.append(opt.body);
     const btns = document.getElementById('modal-buttons'); btns.innerHTML = '';
+    this.modalDismiss = opt.onDismiss || null;              // (Esc closes the box: the one who asked is told)
     const close = () => { m.hidden = true; };
     for (const b of opt.buttons || [{ label: 'Close' }]) {
-      btns.append(U.el('button', { class: b.primary ? 'primary' : '', dataset: { label: b.label }, onclick: async () => { if (!b.onclick || (await b.onclick()) !== false) close(); } }, I18N.t(b.label)));
+      btns.append(U.el('button', { class: b.primary ? 'primary' : b.danger ? 'danger' : '', dataset: { label: b.label }, onclick: async () => { this.modalDismiss = null; if (!b.onclick || (await b.onclick()) !== false) close(); } }, I18N.t(b.label)));
     }
     m.hidden = false;
     const first = body.querySelector('input,textarea,select'); if (first) { first.focus(); if (first.select) first.select(); }
@@ -812,17 +816,44 @@ const App = {
   },
 
   // ---- project files -----------------------------------------------------
-  // a yes / no question, in the chosen language
-  ask(question) { return confirm(I18N.t(question)); },
-  confirmDiscard() {
+  // A question in the designer's own box (the browser's confirm() is titled "this page says" and only has OK / Cancel,
+  // which did not answer "Restore them?"). yes / no name what the buttons do; danger: the yes button is red.
+  // Resolves true for yes; no, Esc and closing the box resolve false.
+  ask(question, yes, no, danger) {
+    return new Promise(resolve => {
+      let done = false;
+      const answer = v => { if (!done) { done = true; resolve(v); } };
+      this.modal({ title: 'Please confirm', body: U.el('div', { class: 'ask-text' }, I18N.t(question)), onDismiss: () => answer(false), buttons: [
+        { label: no || 'Cancel', onclick: () => answer(false) },
+        { label: yes || 'OK', primary: !danger, danger: !!danger, onclick: () => answer(true) }] });
+    });
+  },
+  async confirmDiscard() {
     if (!M.st.dirty) return true;
-    if (!this.ask('Discard unsaved changes?')) return false;
+    if (!(await this.ask('The project has changes that are not saved. Discard them?', 'Discard the changes', 'Keep editing', true))) return false;
     M.st.dirty = false; this.autosave(true);                   // thrown away on purpose: no safety copy
     return true;
   },
+  // The close button of the window: the host holds the window and asks here first (hml_closeAck says the page is alive;
+  // without it the host closes after a moment, so that a broken page cannot keep the window open).
+  async closeRequested() {
+    host.closeAck();
+    if (!M.st.dirty) { host.quit(); return; }
+    const choice = await new Promise(resolve => {
+      this.modal({ title: 'Close the designer', body: U.el('div', { class: 'ask-text' }, I18N.t('The project has changes that are not saved.')),
+        onDismiss: () => resolve('cancel'), buttons: [
+          { label: 'Cancel', onclick: () => resolve('cancel') },
+          { label: 'Close without saving', danger: true, onclick: () => resolve('discard') },
+          { label: 'Save and close', primary: true, onclick: () => resolve('save') }] });
+    });
+    if (choice === 'cancel') return;
+    if (choice === 'save' && !(await this.save(false))) return;     // (not saved - a name not given: stay)
+    if (choice === 'discard') { M.st.dirty = false; this.autosave(true); }
+    host.quit();
+  },
 
-  newProjectDialog() {
-    if (!this.confirmDiscard()) return;
+  async newProjectDialog() {
+    if (!(await this.confirmDiscard())) return;
     const title = U.el('input', { type: 'text', value: 'My HMI' });
     const w = U.el('input', { type: 'number', value: 800 }), h = U.el('input', { type: 'number', value: 480 });
     // a preset also brings the touch correction of that display (kept while the size stays as it set it)
@@ -855,7 +886,7 @@ const App = {
   },
 
   async openDialog() {
-    if (!this.confirmDiscard()) return;
+    if (!(await this.confirmDiscard())) return;
     const p = await host.openDialog('project', M.st.path ? U.dirname(M.st.path) : '');
     if (p) await this.open(p);
   },
@@ -866,7 +897,7 @@ const App = {
     this.rememberTrust();
     await this.loadLocal();
     this.remember(path);
-    this.offerRecovery();
+    await this.offerRecovery();
     this.refresh();
     await this.takeStamp();
     setTimeout(() => this.zoomFit(), 50);
@@ -1009,7 +1040,7 @@ const App = {
     let close = null;
     if (!this.recent.length) body.append(U.el('div', { class: 'hint' }, 'No project was opened yet.'));
     for (const p of this.recent) {
-      body.append(U.el('div', { class: 'item', onclick: async () => { if (!this.confirmDiscard()) return; close(); await this.open(p); } },
+      body.append(U.el('div', { class: 'item', onclick: async () => { if (!(await this.confirmDiscard())) return; close(); await this.open(p); } },
         U.el('div', null, U.basename(/project\.json$/i.test(p) ? U.dirname(p) : p)), U.el('div', { class: 'where' }, p)));
     }
     close = this.modal({ title: 'Recent projects', body, buttons: [{ label: 'Close' }] });
@@ -1545,7 +1576,10 @@ const App = {
     if (ctrl && /^[12345678]$/.test(e.key)) { e.preventDefault(); Panels.showView(['screen', 'tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts'][Number(e.key) - 1]); return; }
     if (ctrl && e.key.toLowerCase() === 'z' && !inInput) { e.preventDefault(); if (e.shiftKey) M.redo(); else M.undo(); return; }
     if (ctrl && e.key.toLowerCase() === 'y' && !inInput) { e.preventDefault(); M.redo(); return; }
-    if (!document.getElementById('modal').hidden) { if (e.key === 'Escape') document.getElementById('modal').hidden = true; return; }
+    if (!document.getElementById('modal').hidden) {
+      if (e.key === 'Escape') { document.getElementById('modal').hidden = true; const f = this.modalDismiss; this.modalDismiss = null; if (f) f(); }
+      return;
+    }
     if (inInput || Panels.view !== 'screen') return;   // widget shortcuts only act on the canvas
     // Ctrl + / Ctrl - / Ctrl 0: the canvas, not the whole window (as Ctrl + wheel over the canvas)
     if (ctrl && (e.key === '+' || e.key === '=' || e.key === ';')) { e.preventDefault(); this.zoom(M.st.zoom * 1.25); return; }

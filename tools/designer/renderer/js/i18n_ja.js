@@ -977,3 +977,11 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push([/^(.*): a JSON message \((publish|subscribe)\) needs a topic$/, '$1: JSON メッセージ（$2）にトピックがありません']);
 I18N.PATTERNS_JA.push([/^(.*): "(.*)" is not a place in a message \(it starts with \/\)$/, '$1: "$2" はメッセージの中の場所ではありません（/ で始めます）']);
 I18N.PATTERNS_JA.push([/^(.*): a JSON message \((publish|subscribe)\) without tags$/, '$1: JSON メッセージ（$2）にタグがありません']);
+// ---- questions with buttons that say what they do; the close button
+Object.assign(I18N.TEXT_JA, {
+  'Please confirm': '確認', 'The project has changes that are not saved. Discard them?': 'プロジェクトに保存していない変更があります。変更を捨てますか？',
+  'Discard the changes': '変更を捨てる', 'Keep editing': '編集を続ける', 'Close the designer': 'デザイナーを閉じる',
+  'The project has changes that are not saved.': 'プロジェクトに保存していない変更があります。', 'Close without saving': '保存せずに閉じる', 'Save and close': '保存して閉じる',
+  'Restore': '復元する', 'Discard them': '捨てる', 'Replace the part': '部品を置き換える', 'Keep the old one': '今のままにする',
+  'Remove': '外す', 'Keep it': '残す', 'Delete': '削除する', 'Cancel': 'キャンセル', 'OK': 'OK',
+});

@@ -122,7 +122,7 @@ const Panels = {
         U.el('span', { class: 'grow scr-name' }, U.el('span', null, s.data.name), U.el('span', { class: 'dim', title: s.file }, s.file)),
         U.el('button', { class: 'mini', title: 'duplicate', dataset: { dup: String(i) }, onclick: e => { e.stopPropagation(); Panels.showView('screen'); M.duplicateScreen(i); App.toast('A copy of the screen was made. "Replace" changes its tags.', 3500); } }, '⧉'),
         U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name); if (n && !M.renameScreen(i, n)) App.toast('name already used or invalid'); } }, '✎'),
-        U.el('button', { class: 'mini danger', title: 'delete', onclick: e => { e.stopPropagation(); if (App.ask('Delete screen "' + s.data.name + '"?')) M.removeScreen(i); } }, '×')));
+        U.el('button', { class: 'mini danger', title: 'delete', onclick: async e => { e.stopPropagation(); if (await App.ask('Delete screen "' + s.data.name + '"?', 'Delete', 'Keep it', true)) M.removeScreen(i); } }, '×')));
     });
     el.append(list);
     // a new screen, plain or on a template (a screen that others are built on)
@@ -183,9 +183,9 @@ const Panels = {
         U.el('td', { class: 'uses' }, (uses.get(t.name) || []).length
           ? U.el('button', { class: 'mini', title: 'Show where this tag is used', onclick: () => App.usesDialog(t.name) }, String(uses.get(t.name).length))
           : U.el('span', { class: 'dim', title: 'This tag is not used anywhere' }, '0')),
-        U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: () => {
+        U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: async () => {
           const n = (uses.get(t.name) || []).length;
-          if (!n || App.ask(I18N.f('Tag "{0}" is used in {1} place(s). Delete it anyway?', t.name, n))) M.removeTag(i);
+          if (!n || await App.ask(I18N.f('Tag "{0}" is used in {1} place(s). Delete it anyway?', t.name, n), 'Delete', 'Keep it', true)) M.removeTag(i);
         } }, '×'))));
     });
     el.append(tbl);
@@ -299,7 +299,7 @@ const Panels = {
       list.append(U.el('div', { class: 'item' + (i === this.scriptSel ? ' sel' : ''), onclick: () => { this.scriptSel = i; this.renderScripts(); } },
         U.el('input', { type: 'checkbox', checked: s.enabled !== false, title: 'enabled', onclick: e => e.stopPropagation(), onchange: e => M.mutate(() => { if (e.target.checked) delete s.enabled; else s.enabled = false; }) }),
         U.el('span', { class: 'grow' }, s.name || '?', U.el('span', { class: 'dim' }, '  ' + this.scriptSummary(s))),
-        U.el('button', { class: 'mini danger', title: 'delete', onclick: e => { e.stopPropagation(); if (App.ask('Delete script "' + (s.name || '') + '"?')) M.removeScript(i); } }, '×')));
+        U.el('button', { class: 'mini danger', title: 'delete', onclick: async e => { e.stopPropagation(); if (await App.ask('Delete script "' + (s.name || '') + '"?', 'Delete', 'Keep it', true)) M.removeScript(i); } }, '×')));
     });
     side.append(list, U.el('div', { class: 'row' }, U.el('button', { class: 'primary', onclick: () => { this.scriptSel = M.addScript(); } }, '+ Add script')));
     side.append(U.el('div', { class: 'hint' }, 'Lua 5.4. All scripts share one Lua state: a function or variable defined by a startup script can be used by the others.'));
@@ -472,10 +472,10 @@ const Panels = {
         row.append(U.el('td', { class: v ? '' : 'missing' }, U.el('input', { type: 'text', value: v || '', dataset: { fk: fk + '.' + id + '.' + l },
           onchange: e => M.mutate(() => { p.texts[id] = p.texts[id] || {}; if (e.target.value === '') delete p.texts[id][l]; else p.texts[id][l] = e.target.value; }) })));
       }
-      row.append(U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: () => {
+      row.append(U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: async () => {
         // (as for a tag: a text in use is not removed without asking)
         const n = M.textUseCount(id);
-        if (n && !App.ask(I18N.f('The text "{0}" is used in {1} place(s). Delete it?', id, n))) return;
+        if (n && !(await App.ask(I18N.f('The text "{0}" is used in {1} place(s). Delete it?', id, n), 'Delete', 'Keep it', true))) return;
         M.mutate(() => { delete p.texts[id]; });
       } }, '×')));
       tbl.append(row);
@@ -507,7 +507,7 @@ const Panels = {
           onchange: e => { if (!M.renameRecipeBook(bi, e.target.value)) { App.toast('name already used or invalid'); App.doRefresh(); } } })),
         U.el('span', { class: 'grow' }),
         U.el('button', { onclick: () => App.recipesCsvDialog(bi) }, 'Import / export …'),
-        U.el('button', { class: 'mini danger', title: 'delete', onclick: () => { if (App.ask(I18N.f('Delete recipe book "{0}"?', b.name))) M.mutate(() => books.splice(bi, 1)); } }, '×')));
+        U.el('button', { class: 'mini danger', title: 'delete', onclick: async () => { if (await App.ask(I18N.f('Delete recipe book "{0}"?', b.name), 'Delete', 'Keep it', true)) M.mutate(() => books.splice(bi, 1)); } }, '×')));
       // (an item may be { "tag", "label", "unit" }: its label and unit stay when the list of tags is edited)
       sec.append(Props.row('items', U.el('input', { type: 'text', value: items.join(', '), placeholder: 'a, b, c', dataset: { fk: bfk + '.items' },
         onchange: e => M.setRecipeItems(b, e.target.value.split(',').map(x => x.trim()).filter(Boolean)) }), 'the tags of this book, comma separated'));

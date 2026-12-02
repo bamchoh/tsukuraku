@@ -505,3 +505,6 @@ table.cells td input { width: 100%; min-width: 90px; box-sizing: border-box; }
 .mqtt-msg-row > input.mono { flex: 1.2; }
 .mqtt-msg-row > input:not(.mono) { flex: 1; }
 .mqtt-msg h4 { margin: 10px 0 4px; }
+/* a question: its text, and a red button for what cannot be undone */
+.ask-text { max-width: 520px; line-height: 1.6; white-space: pre-wrap; }
+#modal-buttons button.danger { background: #c62828; color: #fff; border-color: #c62828; }
