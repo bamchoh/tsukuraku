@@ -292,6 +292,10 @@ export PKG_CONFIG_LIBDIR=/path/to/sysroot/usr/lib/aarch64-linux-gnu/pkgconfig:/p
 ./build.sh --sdl-builtin --cross aarch64 --clean
 ```
 
+パスは Debian の場合です。Yocto や Buildroot の sysroot では `.pc` ファイルは `usr/lib/pkgconfig` にあります（`find "$PKG_CONFIG_SYSROOT_DIR" -name wayland-client.pc`
+で探せます）。ビルドが止まったときは、pkg-config が見つけられなかったものと、探した場所が表示されます。メーカー製の EGL には `egl.pc` が
+付いていないことがよくあり、その場合は自分で書きます。`sudo` を付けてビルドしないでください（環境変数が引き継がれません）。
+
 **`sdl` 版でタッチを使う。** 起動時のログに、SDL が使う映像の方式と、見つけたタッチの機器が出ます（`SDL video driver wayland, 1 touch device(s)`
 と、機器ごとに 1 行）。タッチが効かないときは、`HML_INPUT_LOG=1` を付けて起動すると、タッチ（`input: finger down x 0.512 y 0.300 ... window 1`）と
 クリック（`input: mouse button 1 down at 410,144 ... (made of a touch)`）が 1 つずつログに出ます。タッチの機器が 0 で行も出ないなら、SDL が

@@ -176,7 +176,32 @@ option(HML_SDL_WAYLAND "SDL built in on Linux: require Wayland" ON)
 if(HML_BACKEND STREQUAL "sdl" AND HML_FETCH_SDL AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND HML_SDL_WAYLAND)
   get_directory_property(_hml_sdl_wayland DIRECTORY ${sdl2_SOURCE_DIR} DEFINITION HAVE_WAYLAND)
   if(NOT _hml_sdl_wayland)
+    # SDL asks pkg-config for all of them at once: say which one is missing, and where pkg-config looked
+    find_package(PkgConfig QUIET)
+    set(_hml_missing "")
+    if(NOT PKG_CONFIG_FOUND)
+      set(_hml_missing "pkg-config itself (the program, on the build machine)")
+    else()
+      foreach(_m "wayland-client>=1.18" "wayland-egl" "wayland-cursor" "egl" "xkbcommon>=0.5.0")
+        string(MAKE_C_IDENTIFIER "${_m}" _id)
+        pkg_check_modules(_HMLWL_${_id} QUIET "${_m}")
+        if(NOT _HMLWL_${_id}_FOUND)
+          list(APPEND _hml_missing "${_m}")
+        endif()
+      endforeach()
+      find_program(_hml_wl_scanner wayland-scanner)
+      if(NOT _hml_wl_scanner)
+        list(APPEND _hml_missing "wayland-scanner (a program of the build machine: libwayland-bin)")
+      endif()
+    endif()
+    list(JOIN _hml_missing ", " _hml_missing)
     message(FATAL_ERROR "SDL found no Wayland on this machine, and the runtime would not open a window on a Wayland desktop.
+"
+      "Not found: ${_hml_missing}
+"
+      "pkg-config looked with PKG_CONFIG_LIBDIR='$ENV{PKG_CONFIG_LIBDIR}' PKG_CONFIG_SYSROOT_DIR='$ENV{PKG_CONFIG_SYSROOT_DIR}' "
+      "PKG_CONFIG_PATH='$ENV{PKG_CONFIG_PATH}' (cross-compiling: the .pc files of the device's CPU; a Yocto / Buildroot sysroot has them "
+      "in usr/lib/pkgconfig, Debian in usr/lib/<triplet>/pkgconfig; a vendor's EGL often comes without egl.pc).
 "
       "Install: libwayland-dev libxkbcommon-dev wayland-protocols libegl1-mesa-dev (and libdecor-0-dev), then build again with --clean "
       "(./build.sh --sdl-builtin --clean; CMake keeps what it found).

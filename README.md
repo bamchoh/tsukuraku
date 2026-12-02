@@ -290,6 +290,11 @@ export PKG_CONFIG_LIBDIR=/path/to/sysroot/usr/lib/aarch64-linux-gnu/pkgconfig:/p
 ./build.sh --sdl-builtin --cross aarch64 --clean
 ```
 
+The paths are those of Debian; a Yocto or Buildroot sysroot has the `.pc` files in `usr/lib/pkgconfig` (find them with
+`find "$PKG_CONFIG_SYSROOT_DIR" -name wayland-client.pc`). When the build stops, it names what pkg-config did not find and where it
+looked. A vendor's EGL often comes without `egl.pc`: then write one for it. Do not run the build with `sudo` - it drops the
+variables.
+
 **A touch screen with the `sdl` build.** At the start the log says which video driver SDL uses and the touch devices it found
 (`SDL video driver wayland, 1 touch device(s)`, then one line each). When a touch does nothing, start the runtime with
 `HML_INPUT_LOG=1`: every touch (`input: finger down x 0.512 y 0.300 ... window 1`) and click (`input: mouse button 1 down at
