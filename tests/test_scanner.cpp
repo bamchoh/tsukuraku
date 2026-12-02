@@ -1,6 +1,7 @@
 // A barcode or card reader that types like a keyboard (src/scanner.hpp).
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "pcsc_reader.hpp"
 #include "scanner.hpp"
 #include "tag.hpp"
 
@@ -84,5 +85,30 @@ TEST_CASE("scanner: from the keys of a Linux keyboard to the tags - shift held f
     CHECK(tags().find("sys.scan.count")->get_number() == 2);
     scanner().clear();
     CHECK_FALSE(scanner().enabled());
+}
+}
+
+TEST_SUITE("functional suitability") {
+TEST_CASE("pcsc: the number in the answer to Get Data (UID, then 90 00) - upper-case hex; an error is no number")
+{
+    const uint8_t felica[] = { 0x01, 0x2E, 0x4C, 0xD3, 0x2A, 0x1B, 0x09, 0x7F, 0x90, 0x00 };
+    CHECK(pcsc_uid_hex(felica, sizeof(felica)) == "012E4CD32A1B097F");
+    const uint8_t mifare[] = { 0x04, 0xA1, 0xB2, 0xC3, 0x90, 0x00 };
+    CHECK(pcsc_uid_hex(mifare, sizeof(mifare)) == "04A1B2C3");
+    const uint8_t error[] = { 0x6A, 0x81 };
+    CHECK(pcsc_uid_hex(error, sizeof(error)).empty());
+    const uint8_t only_ok[] = { 0x90, 0x00 };
+    CHECK(pcsc_uid_hex(only_ok, sizeof(only_ok)).empty());
+}
+
+TEST_CASE("pcsc: a number from an IC card reader takes the scanner's way - a user's card logs in, another number is a scan")
+{
+    hmltest::Runtime rt;
+    const nlohmann::json cfg = nlohmann::json::parse(R"({ "pcsc": true })");
+    scanner().configure(&cfg);
+    scanner().deliver("012E4CD32A1B097F");                       // (from the reader's thread)
+    scanner().poll(0);
+    CHECK(tags().find("sys.scan.code")->get().str == "012E4CD32A1B097F");
+    scanner().clear();
 }
 }

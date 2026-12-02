@@ -4,6 +4,7 @@
 
 #include "lvgl.h"
 #include "tag.hpp"
+#include "pcsc_reader.hpp"
 #include "system_settings.hpp"
 #include "ui.hpp"
 #include "users.hpp"
@@ -111,6 +112,8 @@ void Scanner::configure(const nlohmann::json* cfg)
     det_.end_enter = jstr(*cfg, "end", "enter") != "timeout";
     tag_ = jstr(*cfg, "tag", "");
     if(const nlohmann::json* a = jget(*cfg, "on_scan")) on_scan_ = *a;
+    pcsc_ = jbool(*cfg, "pcsc", false);
+    if(devices_ && pcsc_) pcsc_reader().start();
     make_tags();
     start();
     HML_INFO("scanner: a reader that types is read (%s ends a code, %u ms between characters, %u or more)", det_.end_enter ? "Enter" : "a pause",
@@ -123,8 +126,16 @@ void Scanner::start()
     timer_ = lv_timer_create([](lv_timer_t*) { scanner().poll(lv_tick_get()); }, 20, nullptr);
 }
 
+void Scanner::start_devices()
+{
+    devices_ = true;
+    if(enabled_ && pcsc_) pcsc_reader().start();
+}
+
 void Scanner::clear()
 {
+    pcsc_reader().stop();
+    pcsc_ = false;
     if(timer_) { lv_timer_delete(static_cast<lv_timer_t*>(timer_)); timer_ = nullptr; }
     std::lock_guard<std::mutex> lock(mutex_);
     pending_.clear();
@@ -169,6 +180,13 @@ void Scanner::enter(uint32_t now)
     if(!enabled_) return;
     std::lock_guard<std::mutex> lock(mutex_);
     if(auto code = det_.enter(now)) pending_.push_back(*code);
+}
+
+void Scanner::deliver(const std::string& code)
+{
+    if(!enabled_ || code.empty()) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    pending_.push_back(code);
 }
 
 void Scanner::poll(uint32_t now)

@@ -998,3 +998,5 @@ Object.assign(I18N.TEXT_JA, {
 });
 Object.assign(I18N.KEYS_JA, { card_max_level: 'カードだけで入れる上限のレベル' });
 Object.assign(I18N.TEXT_JA, { 'the highest level a card alone logs in (a card reader, "scanner"); above it the PIN is needed (default: one below system_level)': 'カード（カードリーダー、scanner）だけでログインできる上限のレベル。これより上は PIN が要ります（既定: system_level の 1 つ下）' });
+Object.assign(I18N.KEYS_JA, { scanner_pcsc: 'IC カードリーダー（PC/SC）' });
+Object.assign(I18N.TEXT_JA, { 'also IC card readers through PC/SC (PaSoRi, ACR122U ...): the number of a card put on the reader (Linux: pcscd and libpcsclite1 on the device)': 'PC/SC の IC カードリーダー（PaSoRi、ACR122U など）も使う: 置いたカードの番号を読みます（Linux では装置に pcscd と libpcsclite1 が要ります）' });

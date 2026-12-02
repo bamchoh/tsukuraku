@@ -58,6 +58,8 @@ public:
     void character(char32_t c, uint32_t now);
     void enter(uint32_t now);
     void poll(uint32_t now);                      // (the timer) a pause that ends a code; the scans waiting
+    void deliver(const std::string& code);        // a code read whole (an IC card reader, pcsc_reader.hpp; any thread)
+    void start_devices();                         // (main) the readers that are not keyboards: PC/SC
     void scanned(const std::string& code);        // the code is a scan: tags, actions
 
 private:
@@ -71,6 +73,8 @@ private:
     void*            timer_ = nullptr;
     std::mutex       mutex_;                      // (SDL may give its events on another thread)
     std::vector<std::string> pending_;
+    bool             pcsc_ = false;               // "pcsc": true - IC card readers
+    bool             devices_ = false;            // the runtime runs (not --check): a project loaded again starts them too
 };
 
 Scanner& scanner();

@@ -1107,7 +1107,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
         if(!sc->is_object()) c.add("scanner", "an object { \"tag\": ..., \"on_scan\": [ ... ] }");
         else {
             for(auto k = sc->begin(); k != sc->end(); ++k) {
-                static const std::set<std::string> known{ "enabled", "tag", "on_scan", "gap_ms", "min_length", "end" };
+                static const std::set<std::string> known{ "enabled", "tag", "on_scan", "gap_ms", "min_length", "end", "pcsc" };
                 if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add("scanner", "unknown key \"" + k.key() + "\" (ignored by the runtime)");
             }
             if(sc->contains("tag")) c.need_tag("scanner", "tag", (*sc)["tag"]);
