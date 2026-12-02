@@ -254,6 +254,28 @@ ControlLogix が答えるとおりのルートの失敗（cpppo は仕様にな�
 | `drm`        | `/dev/dri/card0` (KMS) + evdev。vc4-kms-v3d 環境でティアリングを避けたい場合               | `libdrm-dev`   |
 | `sdl`        | デスクトップ Linux のウィンドウ表示（Windows と同じ）                                      | `libsdl2-dev`  |
 
+### Wayland（または X11）のデスクトップ
+
+`sdl` 版は、Wayland のデスクトップでウィンドウとして動きます。SDL2 が Wayland か X11 かを自分で選びます。Wayland を指定するには:
+
+```
+./build.sh sdl                                   # libsdl2-dev が入っている場合
+SDL_VIDEODRIVER=wayland ./build-sdl/bin/hml_runtime projects/demo/project.json
+```
+
+`libsdl2` を入れられない機械では、SDL2 をランタイムに組み込んでビルドします（Windows 版と同じ作り）。ビルドする機械には
+Wayland と X11 のヘッダーが要ります。動かす機械には、デスクトップのほかに何も要りません（Wayland と X11 のライブラリーは
+起動時に読み込みます）:
+
+```
+sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev libxkbcommon-dev wayland-protocols \
+  libegl1-mesa-dev libdecor-0-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev
+./build.sh --sdl-builtin                         # → build-sdl-builtin/bin/hml_runtime（libSDL2 は不要）
+```
+
+動かす機械と同じ CPU で、glibc が同じか古い機械でビルドしてください。CI でもこの方法でビルドし、画面のない Weston の上で
+起動しています（ジョブ「Linux (SDL built in, Wayland)」）。
+
 ### Raspberry Pi 上でビルドする（ネイティブ）
 
 Raspberry Pi OS (Bookworm, 32/64 bit どちらでも) で:
