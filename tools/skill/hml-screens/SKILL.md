@@ -1,6 +1,6 @@
 ---
 name: hml-screens
-description: Create or change screens of an HML (LVGL HMI runtime / designer) project: screen JSON, tags, bindings, actions. Use for requests like "make a screen like this", "add a button", "make this screen easier to read", and when working with project.json, screens/*.json or .hmlproj. Also for requests in Japanese: HML（LVGL HMI）のプロジェクトに画面を作る・直す。「こんな感じで画面を作って」「ボタンを足して」「この画面を見やすくして」のような依頼や、project.json・screens/*.json・.hmlproj を扱うときに使う。
+description: Create or change screens of a Tsukuraku (HMI designer and runtime; screens are HML JSON files) project: screen JSON, tags, bindings, actions. Use for requests like "make a screen like this", "add a button", "make this screen easier to read", and when working with project.json, screens/*.json or .hmlproj. Also for requests in Japanese: ツクラク（Tsukuraku）のプロジェクトに画面を作る・直す。「こんな感じで画面を作って」「ボタンを足して」「この画面を見やすくして」のような依頼や、project.json・screens/*.json・.hmlproj を扱うときに使う。
 ---
 
 # Making HML screens
