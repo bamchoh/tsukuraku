@@ -275,7 +275,8 @@ sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev lib
 (`SDL video driver wayland, 1 touch device(s)`, then one line each). When a touch does nothing, start the runtime with
 `HML_INPUT_LOG=1`: every touch (`input: finger down x 0.512 y 0.300 ... window 1`) and click (`input: mouse button 1 down at
 410,144 ... (made of a touch)`) is logged. No touch device and no lines: SDL does not see the touch screen (on X11 check
-`xinput list`; the desktop may take it as a mouse). Lines but the wrong place: the calibration of the desktop.
+`xinput list`; the desktop may take it as a mouse). Lines but the wrong place: the calibration of the desktop. `window 0` is a touch the system did not give a window: the runtime
+takes it as its own (older runtimes dropped it, and the touch did nothing).
 
 Build it on a machine with the same CPU and an equal or older glibc than the device. CI builds it this way and starts it on
 a headless Weston (the "Linux (SDL built in, Wayland)" job).
