@@ -143,6 +143,53 @@ jobs:
           path: build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
 
+  # Linux with a Wayland desktop, on a machine where no libsdl2 can be installed: SDL2 built into the runtime
+  # (HML_FETCH_SDL, as on Windows). It is started on a headless Weston with SDL's Wayland driver, and a picture is taken.
+  wayland:
+    name: Linux (SDL built in, Wayland)
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Wayland headers, Ninja and Weston
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build pkg-config libwayland-dev libxkbcommon-dev wayland-protocols             libegl1-mesa-dev libgles2-mesa-dev libdecor-0-dev weston
+      - name: Compiler cache
+        id: ccache
+        continue-on-error: true
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: wayland-${{ runner.os }}
+          max-size: 500M
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHML_BACKEND=sdl -DHML_FETCH_SDL=ON             -DHML_TESTS=OFF -DHML_DESIGNER=OFF             -DCMAKE_C_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'ccache' || '' }}             -DCMAKE_CXX_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'ccache' || '' }}
+          grep -E "SDL_WAYLAND|SDL_X11" build/CMakeCache.txt | head -6
+      - name: Build the runtime
+        run: cmake --build build --target hml_runtime
+      - name: No libSDL2 needed on the device
+        run: |
+          ldd build/bin/hml_runtime
+          if ldd build/bin/hml_runtime | grep -qi sdl; then echo "the runtime needs a libSDL2"; exit 1; fi
+      - name: Run on a headless Wayland compositor
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"; chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --socket=wl-hml --width=800 --height=480 --idle-time=0 &
+          for i in $(seq 1 50); do [ -S "$XDG_RUNTIME_DIR/wl-hml" ] && break; sleep 0.2; done
+          ls -l "$XDG_RUNTIME_DIR"
+          SDL_VIDEODRIVER=wayland WAYLAND_DISPLAY=wl-hml ./build/bin/hml_runtime projects/demo/project.json             --shot-at 3000,wayland.png --exit-after 3500 2>&1 | tee run.log
+          test -s wayland.png
+          ! grep -iE "error|cannot|failed" run.log | grep -viE "cannot connect|no answer|refused" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wayland-picture
+          path: |
+            wayland.png
+            run.log
+
   designer-js:
     name: Designer JS (node --test)
     runs-on: ubuntu-latest
