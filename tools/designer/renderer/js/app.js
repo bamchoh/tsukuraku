@@ -985,7 +985,7 @@ const App = {
     const ja = I18N.lang === 'ja';
     const skill = i.skillDir ? i.skillDir.replace(/\\/g, '/') + '/SKILL.md' : '(skill folder not found)';
     const lines = ja ? [
-      'HML（LVGL HMI）の画面を作ってください。',
+      'ツクラク（Tsukuraku）のプロジェクトの画面を作ってください。',
       'まず次の手引きを読み、それに従ってください: ' + skill,
       'プロジェクトのフォルダー: ' + (st.dir || '（プロジェクトを保存してから、もう一度このダイアログを開いてください）'),
       'ランタイム: ' + (i.runtime || '(hml_runtime が見つかりません)'),
@@ -994,7 +994,7 @@ const App = {
       '',
       '作りたい画面: （ここに書く。例: 上に今のアラーム、下に温度のトレンド、右に今の値を大きく。メイン画面から行けるように）',
     ] : [
-      'Please make a screen for an HML (LVGL HMI) project.',
+      'Please make a screen for a Tsukuraku project.',
       'First read this guide and follow it: ' + skill,
       'Project folder: ' + (st.dir || '(save the project first, then open this dialog again)'),
       'Runtime: ' + (i.runtime || '(hml_runtime not found)'),
