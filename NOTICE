@@ -4,6 +4,15 @@ Copyright 2026 bamchoh
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 
+Trademarks
+==========
+
+The names of devices and protocols (EtherNet/IP, CIP, SIMATIC, S7, OMRON, SYSMAC, MELSEC, SLMP, CC-Link,
+Modbus, OPC UA, VNC, RFB, Raspberry Pi and others) are trademarks of their owners; the owners are listed in
+the README ("Trademarks"). Tsukuraku is not affiliated with, endorsed by or certified by them, and claims no
+conformance with their specifications.
+
+
 Third-party software
 ====================
 
