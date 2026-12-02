@@ -275,7 +275,9 @@ sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev lib
 
 Wayland のヘッダーがないと、ビルドは足りないものを示して止まります（SDL は何も言わずに Wayland を外し、装置で
 `wayland not available` になるため）。入れたあとは `--clean` を付けてビルドし直してください（CMake は前に見つけた結果を覚えています）。
-X11 だけでよいなら `-DHML_SDL_WAYLAND=OFF`。
+X11 だけでよいなら `./build.sh --sdl-builtin --no-wayland`（CMake に直接なら `-DHML_SDL_WAYLAND=OFF -DSDL_WAYLAND=OFF`。`build.sh` は `--` のあとを
+そのまま CMake に渡します）。装置には `libX11` と `libXext`、タッチには `libXi` が要ります（ないとタッチパネルはマウスとしてだけ動きます）。
+`DISPLAY=:0` を付けて起動します（Wayland のデスクトップでは XWayland を通して動きます）。
 
 **クロスコンパイル**（`--cross aarch64`）: 手でリンクするものはありません（SDL は装置で起動したときに Wayland のライブラリーを読み込みます）。
 ビルドに要るのは、pkg-config が **装置の CPU 向けの** `wayland-client`、`wayland-egl`、`wayland-cursor`、`egl`、`xkbcommon` を見つけられることと、

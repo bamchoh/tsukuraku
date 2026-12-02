@@ -273,7 +273,9 @@ sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev lib
 
 Without the Wayland headers the build stops and names them (SDL would leave Wayland out without a word, and the runtime would
 say `wayland not available` on the device). After installing them, build again with `--clean`: CMake keeps what it found.
-An X11-only runtime: `-DHML_SDL_WAYLAND=OFF`.
+An X11-only runtime: `./build.sh --sdl-builtin --no-wayland` (or `-DHML_SDL_WAYLAND=OFF -DSDL_WAYLAND=OFF` to CMake; `build.sh` passes
+what follows `--` to CMake). On the device it needs `libX11` and `libXext`, and `libXi` for touches (without it a touch screen
+is only a mouse); start it with `DISPLAY=:0` (a Wayland desktop runs it through XWayland).
 
 **Cross-compiling it** (`--cross aarch64`): nothing is linked by hand - SDL loads the Wayland libraries on the device when it
 starts. What the build needs is pkg-config finding `wayland-client`, `wayland-egl`, `wayland-cursor`, `egl` and `xkbcommon`
