@@ -156,7 +156,7 @@ jobs:
       - name: Install Wayland headers, Ninja and Weston
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build pkg-config libwayland-dev libxkbcommon-dev wayland-protocols             libegl1-mesa-dev libgles2-mesa-dev libdecor-0-dev weston
+          sudo apt-get install -y -qq ninja-build pkg-config libwayland-dev libxkbcommon-dev wayland-protocols             libegl1-mesa-dev libgles2-mesa-dev libdecor-0-dev weston             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev
       - name: Compiler cache
         id: ccache
         continue-on-error: true
