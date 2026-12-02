@@ -507,27 +507,43 @@ build\bin\hml_runtime.exe projects\demo\project.json
 | `--click <x>,<y>,<ms>`      | 起動から `ms` 後に座標 (x,y) をクリック（複数指定可、UI 自動テスト用）                                            |
 | `--shot-at <ms>,<file>`     | 指定時刻にスクリーンショットを保存（複数指定可。`.png` なら PNG）                                                 |
 
-### `./hml_runtime` だけで起動する（`hml_runtime.json`）
+### 本番: 引数なしの `hml_runtime`
 
-実行ファイルと同じフォルダーに `hml_runtime.json` を置きます（環境変数 `HML_CONFIG` で別のファイルも指定できます。どちらもなければ、
-カレントフォルダーも探します）。**引数なしで**起動すると、プロジェクトとオプションをこのファイルから取ります。`env` の環境変数は、
-引数があってもなくても、起動の最初に設定されます:
+装置では、ランタイムを引数なしで起動します（デバッグでは、今までどおりコマンドラインで指定できます）。プロジェクトは、カレントフォルダー
+ではなく、**ランタイムのフォルダー**を基準に、次の順で探します:
+
+1. `active_project` - デザイナーからデプロイしたプロジェクト（デプロイが書きます。プロジェクトは `projects/<名前>/`）
+2. `hml_runtime.json` の `project`（ファイルがあれば。下記）
+3. `projects/` の中のただ 1 つのプロジェクト（`projects/<名前>/project.json`）- そこにコピーすれば動きます
+4. 開発用に、カレントフォルダーの `project.json` と `projects/demo/project.json`
+
+見つからないとき、`projects/` に 2 つあって指定がないときは、探した場所を示して止まります。どのプロジェクトを、なぜ選んだかはログに出ます
+（`the project: .../projects/pump/project.json (from the only project in .../projects)`）。
+
+SDL 版の Linux では、サービスや自動起動で欠けがちな環境変数を、設定されていなければ補います: `XDG_RUNTIME_DIR`（`/run/user/<uid>` が
+あれば）と `DISPLAY=:0`（X サーバーか XWayland が動いていて、Wayland の表示が指定されていなければ）。たいていの装置は、ほかに何も要りません。
+
+`hml_runtime --print-config` は、引数なしの `hml_runtime` が何で起動するかを、`hml_runtime.json` の形で表示します。ランタイムがこのファイルを
+自分で書くことはありません（読み取り専用のファイルシステムの装置があり、初期値を書いたファイルは、更新しても古い初期値を残し、人が選んだ値と
+区別がつかなくなるため）。
+
+**`hml_runtime.json`** は、初期値を変えたいときだけ使います。実行ファイルと同じフォルダー（または `$HML_CONFIG`）に置きます:
 
 ```json
 {
   // コメントも書けます
-  "project": "microgrid/project.json",
-  "env": { "SDL_VIDEODRIVER": "x11", "DISPLAY": ":0", "HML_INPUT_LOG": "1" },
-  "args": [ "--stats", "10" ]
+  "project": "projects/microgrid/project.json",
+  "env": { "SDL_VIDEODRIVER": "wayland", "HML_INPUT_LOG": "1" },
+  "args": [ "--stats", "60" ]
 }
 ```
 
-- `project` はこのファイルからの相対パスです。`args` には上の表のオプションを書けます。
-- コマンドラインが優先です。引数を付けて起動すると、`project` と `args` は使いません。すでに設定されている環境変数は変えません（ログに出ます）。
-- デザイナーからデプロイしたプロジェクト（`active_project`）は、コマンドラインと同じく、これより優先されます。
-- 何で起動したかはログに出ます（`started as set in .../hml_runtime.json: --stats 10 .../microgrid/project.json`）。間違ったキーや値は
-  ログに出て、ファイルの残りの部分は使われます。
-
+- `project` はこのファイルからの相対パスです。`args` には上の表のオプションを書けます。`env` は、引数があってもなくても起動の最初に
+  設定されますが、すでに設定されている変数は変えません（ログに出ます）。
+- コマンドラインが優先です。引数を付けて起動すると、`project` と `args` は使いません。デプロイしたプロジェクト（`active_project`）が最優先です。
+- 間違ったキーや値はログに出て、ファイルの残りの部分は使われます。
+- Raspberry Pi のサービス（`tools/rpi/hml.service`）は、今もコマンドラインでプロジェクトを指定しています。引数なしにするには、
+  `/etc/systemd/system/hml.service` の `ExecStart=` からプロジェクトを消し、`sudo systemctl daemon-reload` を実行します。
 
 デモの Modbus 接続を試すには、同梱のテストサーバーを別ターミナルで起動してください。
 

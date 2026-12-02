@@ -35,4 +35,16 @@ RuntimeConfig load_runtime_config(const std::string& exe_dir);
 // Sets the variables of "env" that are not set yet; returns the names of those that were (left as they are).
 std::vector<std::string> apply_runtime_env(const RuntimeConfig& cfg);
 
+// The project when none is named (production: "hml_runtime" alone), in the runtime's folder home:
+//   1. active_project (what the designer deployed), 2. the one project in projects/ (projects/<name>/project.json).
+// "" when neither; *from says which; *looked lists the places looked at (for the message when nothing is found).
+std::string find_default_project(const std::string& home, std::string* from, std::vector<std::string>* looked);
+
+// Environment variables a desktop session has but a service or an autostart often has not (SDL backend on Linux):
+// XDG_RUNTIME_DIR=<run_user>/<uid> when that folder is there; DISPLAY=:0 when the X server's socket <x11_dir>/X0 is
+// there and no Wayland display is named. Only names that are not set. {name, value, why}.
+struct EnvDefault { std::string name, value, why; };
+std::vector<EnvDefault> default_env(const std::string& run_user = "/run/user", const std::string& x11_dir = "/tmp/.X11-unix");
+void set_env(const std::string& name, const std::string& value);
+
 } // namespace hml

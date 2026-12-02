@@ -47,6 +47,7 @@
 #include "tag.hpp"
 #include "active_project.hpp"
 #include "runtime_config.hpp"
+#include <nlohmann/json.hpp>
 #include "check.hpp"
 #include "screenshot.hpp"
 #include "texts.hpp"
@@ -106,7 +107,7 @@ int usage(const char* argv0)
 {
     std::fprintf(stderr, "usage: %s <project.json> [--screen <name>] [--exit-after <ms>] [--screenshot <file.png|bmp>]\n"
                          "       [--reload-after <ms>] [--click <x>,<y>,<ms>[,<hold ms>]]... [--shot-at <ms>,<file.png|bmp>]...\n"
-                         "       [--stats <seconds>] [--ignore-active] [--lang <code>] [--set <tag>=<value>]...\n"
+                         "       [--stats <seconds>] [--ignore-active] [--print-config] [--lang <code>] [--set <tag>=<value>]...\n"
                          "       [--data-dir <folder>]   (where this device keeps its keys for System > Deploy; default: keys/ next to the executable)\n"
                          "       %s <project.json> --check [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
                          "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is)\n"
@@ -334,6 +335,16 @@ int main(int argc, char** argv)
             for(const std::string& k : kept) HML_INFO("  %s is set already: the value of %s is not used", k.c_str(), rcfg.path.c_str());
         }
     }
+    std::vector<hml::EnvDefault> env_defaults;
+#if defined(HML_BACKEND_SDL)
+    env_defaults = hml::default_env();
+    for(const hml::EnvDefault& d : env_defaults) hml::set_env(d.name, d.value);
+#endif
+    if(argc0 == 1) {
+        if(rcfg.path.empty()) HML_INFO("no hml_runtime.json next to the runtime: the defaults (hml_runtime --print-config shows them)");
+        for(const hml::EnvDefault& d : env_defaults) HML_INFO("  %s=%s (%s)", d.name.c_str(), d.value.c_str(), d.why.c_str());
+    }
+    bool print_config = false;
     std::string project_path, screenshot, screen, export_log, export_level = "info";
     std::string data_dir;             // --data-dir: where this device keeps its keys (deploy without SSH); "" = <exe>/keys
     std::string export_kind, export_file, export_group;      // --export-data-log / -alarm-log / -operation-log
@@ -352,6 +363,7 @@ int main(int argc, char** argv)
         auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
         if(a == "--exit-after") { const char* v = next(); if(!v) return usage(argv[0]); exit_after = static_cast<uint32_t>(std::atoi(v)); }
         else if(a == "--ignore-active") ignore_active = true;
+        else if(a == "--print-config") print_config = true;
         else if(a == "--stats") { const char* v = next(); if(!v) return usage(argv[0]); stats_s = static_cast<uint32_t>(std::atoi(v)); }
         else if(a == "--reload-after") { const char* v = next(); if(!v) return usage(argv[0]); reload_after = static_cast<uint32_t>(std::atoi(v)); }
         else if(a == "--screenshot") { const char* v = next(); if(!v) return usage(argv[0]); screenshot = v; }
@@ -405,12 +417,23 @@ int main(int argc, char** argv)
         else if(!a.empty() && a[0] == '-') { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return usage(argv[0]); }
         else project_path = a;
     }
+    // No project named (production: "hml_runtime" alone): what the designer deployed, the only project in projects/ (both
+    // in the runtime's folder, whatever the current one is), then - for development - the current folder.
+    std::string project_from = project_path.empty() ? "" : (argc0 == 1 ? rcfg.path : std::string("the command line"));
+    std::vector<std::string> looked;
+    if(project_path.empty()) project_path = hml::find_default_project(hml::install_dir(), &project_from, &looked);
     if(project_path.empty()) {
         for(const char* c : { "project.json", "projects/demo/project.json", "../projects/demo/project.json", "../../projects/demo/project.json" }) {
-            if(file_exists(c)) { project_path = c; break; }
+            if(file_exists(c)) { project_path = c; project_from = "the current folder"; break; }
         }
+        looked.push_back("project.json, projects/demo/project.json in the current folder");
     }
-    if(project_path.empty()) return usage(argv[0]);
+    if(project_path.empty()) {
+        std::fprintf(stderr, "hml_runtime: no project. Name one (hml_runtime <project.json>), deploy one from the designer, or put it "
+                             "in projects/<name>/ next to the runtime. Looked at:\n");
+        for(const std::string& l : looked) std::fprintf(stderr, "  %s\n", l.c_str());
+        return 2;
+    }
     // A project file (<name>.hmlproj) is unpacked into its working folder and run from there
     // (project_archive.hpp). Logs and this machine's settings live in that folder.
     std::string archive_note;
@@ -442,13 +465,33 @@ int main(int argc, char** argv)
     // about one project by name.
     const std::string home = hml::install_dir();
     std::string active_note;
-    if(!ignore_active && export_log.empty() && export_kind.empty()) project_path = hml::resolve_active_project(home, project_path, &active_note);
+    if(!ignore_active && export_log.empty() && export_kind.empty()) {
+        const std::string before = project_path;
+        project_path = hml::resolve_active_project(home, project_path, &active_note);
+        if(project_path != before) project_from = "active_project";
+    }
+    if(print_config) {
+        // (in the form of hml_runtime.json: save it there and change it)
+        nlohmann::ordered_json out = nlohmann::ordered_json::object(), env = nlohmann::ordered_json::object();
+        out["project"] = project_path;
+        for(const char* n : { "SDL_VIDEODRIVER", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "HML_INPUT_LOG", "HML_FBDEV", "HML_DRM", "HML_INPUT", "HML_CONSOLE" })
+            if(const char* v = std::getenv(n)) env[n] = v;
+        for(const auto& [n, v] : rcfg.env) if(const char* now = std::getenv(n.c_str())) env[n] = now;
+        out["env"] = env;
+        out["args"] = rcfg.args;
+        std::printf("// what \"hml_runtime\" without arguments starts with (save as %s/hml_runtime.json to change it)\n", home.c_str());
+        std::printf("// settings from: %s; the project from: %s\n", rcfg.path.empty() ? "none (defaults)" : rcfg.path.c_str(), project_from.c_str());
+        for(const hml::EnvDefault& d : env_defaults) std::printf("// %s set by the runtime: %s\n", d.name.c_str(), d.why.c_str());
+        std::printf("%s\n", out.dump(2).c_str());
+        return 0;
+    }
 
     // Capture the log from the first line on; it is written once the database is open.
     if(!splash && export_log.empty() && export_kind.empty()) hml::system_log().attach();
     hml::drivers().register_builtins();
     if(!archive_note.empty()) HML_INFO("%s", archive_note.c_str());
     if(!active_note.empty()) HML_INFO("%s", active_note.c_str());
+    if(argc0 == 1 && !project_from.empty()) HML_INFO("the project: %s (from %s)", project_path.c_str(), project_from.c_str());
     if(!splash && export_log.empty() && export_kind.empty())
         if(const std::string rec = hml::transfer_recover(project_path); !rec.empty()) HML_WARN("%s", rec.c_str());
     if(!hml::project().load(project_path)) return 2;
