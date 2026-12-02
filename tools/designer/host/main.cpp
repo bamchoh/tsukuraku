@@ -776,6 +776,40 @@ LRESULT CALLBACK close_guard_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     return CallWindowProcW(g_prev_proc, hwnd, msg, wp, lp);
 }
+
+// The webview library makes its window at the default size and shows it at once; it was then resized and maximized,
+// and a small window was seen for half a second at every start. The window is made off the screen instead (a CBT hook
+// while the library makes it), and put on the screen maximized when it is ready.
+LRESULT CALLBACK offscreen_window(int code, WPARAM wp, LPARAM lp)
+{
+    if(code == HCBT_CREATEWND) {
+        auto* cw = reinterpret_cast<CBT_CREATEWNDW*>(lp);
+        wchar_t cls[32] = {};
+        GetClassNameW(reinterpret_cast<HWND>(wp), cls, 32);
+        if(cw && cw->lpcs && !cw->lpcs->hwndParent && std::wcscmp(cls, L"webview") == 0) { cw->lpcs->x = -32000; cw->lpcs->y = -32000; }
+    }
+    return CallNextHookEx(nullptr, code, wp, lp);
+}
+
+// Maximized on the screen, with the size it gets back when it is restored in the middle of the work area.
+void show_maximized(HWND hwnd)
+{
+    RECT r{}, wa{};
+    GetWindowRect(hwnd, &r);
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    const int w = r.right - r.left, h = r.bottom - r.top;
+    const int aw = wa.right - wa.left, ah = wa.bottom - wa.top;
+    WINDOWPLACEMENT pl{};
+    pl.length = sizeof(pl);
+    GetWindowPlacement(hwnd, &pl);
+    const int x = std::max(0, (aw - w) / 2), y = std::max(0, (ah - h) / 2);   // (workspace coordinates)
+    pl.rcNormalPosition = RECT{ x, y, x + std::min(w, aw), y + std::min(h, ah) };
+    // (hidden while the place is set: set while shown, the window was drawn at its normal place for a moment first)
+    ShowWindow(hwnd, SW_HIDE);
+    pl.showCmd = SW_HIDE;
+    SetWindowPlacement(hwnd, &pl);
+    ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+}
 #endif
 
 // ---------------------------------------------------------------- the host
@@ -2119,14 +2153,20 @@ int app_main(const std::vector<std::string>& args)
     SetEnvironmentVariableW(L"WEBVIEW2_USER_DATA_FOLDER", (config_dir() / "webview2").wstring().c_str());
 #endif
 
+#ifdef _WIN32
+    HHOOK offscreen = SetWindowsHookExW(WH_CBT, &offscreen_window, nullptr, GetCurrentThreadId());
+#endif
     webview::webview w(debug, nullptr);
+#ifdef _WIN32
+    if(offscreen) UnhookWindowsHookEx(offscreen);
+#endif
     h.w = &w;
     w.set_title("Tsukuraku Designer");
     w.set_size(1400, 860, WEBVIEW_HINT_NONE);
     h.bind_all();
 #ifdef _WIN32
     if(HWND hwnd = static_cast<HWND>(h.window())) {
-        ShowWindow(hwnd, SW_MAXIMIZE);
+        show_maximized(hwnd);
         g_close_w = &w;
         g_prev_proc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&close_guard_proc)));
     }
