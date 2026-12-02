@@ -3,6 +3,7 @@
 #include "sys_tags.hpp"
 #include "project.hpp"
 #include "health.hpp"
+#include "scanner.hpp"
 #include "project_archive.hpp"
 #include "schedule.hpp"
 #include "alarm.hpp"
@@ -311,6 +312,7 @@ bool Project::load(const std::string& path)
     poll_clock_tags();
     update_sim_tag(root_);
     health_create_tags();                            // sys.health.* (health.hpp)
+    scanner().configure(jget(root_, "scanner"));    // a reader that types (scanner.hpp)
     // sys.log.error: 1 while a log cannot be written (a banner or an alarm can say it)
     {
         Value v = Value::number(0, TagType::Bool);
@@ -531,6 +533,7 @@ void Project::unload()
     mail().clear();
     uploads().clear();
     transfers().clear();
+    scanner().clear();
     // (load() asked to rebuild the screens on a switch of the language: a project unloaded kept being rebuilt - in the
     // tests, a later one's screen was rebuilt under it)
     texts().set_on_change(nullptr);

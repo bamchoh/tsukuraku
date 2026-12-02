@@ -1801,6 +1801,20 @@ How a date and a decimal number are written differs from country to country. `lo
 - Not yet: the order of the rollers of `datetime_input`, a 12-hour clock.
 - In the designer: Project tab > "Dates and numbers".
 
+## Barcode and card readers (`scanner`)
+
+A reader that types like a keyboard (USB HID - most barcode readers, many card readers) is read wherever the focus is: a code
+typed fast (at most `gap_ms`, default 50 ms, between characters - a person types slower), at least `min_length` (3) characters
+long and ended by Enter (`"end": "timeout"`: by a pause) is a scan. It goes to `sys.scan.code` (and to `tag`), `sys.scan.count`
+counts the scans, and `on_scan` runs:
+
+```json
+"scanner": { "tag": "lot", "on_scan": [ { "action": "call", "fn": "data_log.sample", "arg": "lots" } ] }
+```
+
+The reader must type a US keyboard layout (on Linux the runtime reads the keys of the keyboard itself). The keys still reach a
+focused text field. In the designer: Project tab > Barcode / card reader. Logging in with a card comes next.
+
 ## Schedules (actions that run by the clock)
 
 At a set time, the runtime runs the same actions as a button on a screen. Typical uses: enable operation at the start of work, switch the lights off at night,

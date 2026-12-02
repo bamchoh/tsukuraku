@@ -678,6 +678,25 @@ const Panels = {
         { k: 'date', t: 'select', o: ['', 'ymd', 'dmy', 'mdy'], empty: 'ymd', hint: 'how a date is written on the screens: ymd 2026-11-28, dmy 28.11.2026, mdy 11/28/2026' },
         { k: 'decimal', t: 'select', o: ['', '.', ','], empty: '.', hint: 'the decimal sign of numbers on the screens and of the number pad: 12.5 or 12,5' }], fk + '.locale'),
       U.el('div', { class: 'hint' }, 'Only what an operator reads and types. Logs, CSV exports and the values of tags keep one form.')));
+    // "scanner": a barcode or card reader that types like a keyboard (src/scanner.hpp)
+    const scHolder = new Proxy({}, {
+      get: (t, k) => (p.scanner || {})[k],
+      set: (t, k, v) => { p.scanner = Object.assign({}, p.scanner, { [k]: v }); return true; },
+      deleteProperty: (t, k) => { if (p.scanner) delete p.scanner[k]; return true; },
+      has: (t, k) => !!p.scanner && k in p.scanner,
+    });
+    const scOn = !!p.scanner;
+    const scToggle = U.el('input', { type: 'checkbox', checked: scOn, dataset: { fk: fk + '.scanner.on' },
+      onchange: e => M.mutate(() => { if (e.target.checked) p.scanner = p.scanner || {}; else delete p.scanner; }) });
+    el.append(Props.section('Barcode / card reader', scOn,
+      Props.row('Use a reader', scToggle, 'a barcode or card reader that types like a keyboard (USB): what it reads goes to sys.scan.code, wherever the focus is'),
+      ...(scOn ? Props.fields(scHolder, [
+        { k: 'tag', t: 'tag', label: 'scanner_tag', hint: 'also written into this tag (a string tag; optional)' },
+        { k: 'on_scan', t: 'actions', label: 'on_scan', hint: 'what happens at each scan (optional)' },
+        { k: 'end', t: 'select', o: ['', 'timeout'], empty: 'enter', hint: 'enter: the reader ends a code with Enter (most do). timeout: a pause ends it' },
+        { k: 'gap_ms', t: 'number', hint: 'ms between the characters of a reader at most (default 50): a person types slower' },
+        { k: 'min_length', t: 'number', hint: 'the shortest code (default 3)' }], fk + '.scanner') : []),
+      U.el('div', { class: 'hint' }, 'sys.scan.code holds the last code, sys.scan.count counts the scans (the same code twice is seen). The reader must type a US keyboard layout.')));
     // the system settings screens: their language, and the corner that opens them (src/system_access.hpp)
     const saHolder = new Proxy({}, {
       get: (t, k) => (k === 'system_language' ? p.system_language : (p.system_access || {})[k]),

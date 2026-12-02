@@ -1102,6 +1102,22 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
     }
 
     // ---- transfers: tags that exist, no rings
+    // a reader that types (scanner.hpp)
+    if(const json* sc = jget(root, "scanner")) {
+        if(!sc->is_object()) c.add("scanner", "an object { \"tag\": ..., \"on_scan\": [ ... ] }");
+        else {
+            for(auto k = sc->begin(); k != sc->end(); ++k) {
+                static const std::set<std::string> known{ "enabled", "tag", "on_scan", "gap_ms", "min_length", "end" };
+                if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add("scanner", "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+            }
+            if(sc->contains("tag")) c.need_tag("scanner", "tag", (*sc)["tag"]);
+            if(const json* e = jget(*sc, "end"); e && !(e->is_string() && (e->get<std::string>() == "enter" || e->get<std::string>() == "timeout")))
+                c.add("scanner", "end: \"enter\" (default) or \"timeout\"");
+            for(const char* n : { "gap_ms", "min_length" })
+                if(const json* v = jget(*sc, n); v && (!v->is_number() || v->get<double>() < 1)) c.add("scanner", std::string(n) + ": a number, 1 or more");
+            if(const json* a = jget(*sc, "on_scan")) c.check_actions("scanner", "on_scan", *a);
+        }
+    }
     if(const json* tr = jget(root, "transfers")) {
         if(!tr->is_array()) c.add("transfers", "a list is needed");
         else {

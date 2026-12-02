@@ -20,6 +20,7 @@
 #include "platform.hpp"
 #include "screenshot.hpp"
 #include "touch_filter.hpp"
+#include "scanner.hpp"
 #include <unordered_map>
 #include "util.hpp"
 
@@ -90,6 +91,7 @@ void on_evdev_discovered(lv_indev_t* indev, lv_evdev_type_t type, void*)
     if(type == LV_EVDEV_TYPE_KEY) {
         kind = "keyboard";
         if(lv_group_t* g = lv_group_get_default()) lv_indev_set_group(indev, g);
+        scanner().watch(indev);                         // (a barcode or card reader that types)
     }
     else if(type == LV_EVDEV_TYPE_ABS) {
         kind = "touch";

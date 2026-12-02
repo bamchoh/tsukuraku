@@ -1173,6 +1173,25 @@
     ok([...q('.animate.add').options].some(o => o.value === 'frames'), 'pictures one after the other: for an image');
   });
 
+  await test('reader: switched on on the Project tab; its tag is picked from the tags; switched off leaves nothing', async () => {
+    Panels.show('project'); App.doRefresh();
+    const field = fk => document.querySelector('[data-fk="' + fk + '"]');
+    const had = M.st.project.scanner;
+    M.mutate(() => { delete M.st.project.scanner; }); App.doRefresh();
+    const on = field('proj.scanner.on');
+    ok(on, 'the switch');
+    on.checked = true; on.dispatchEvent(new Event('change')); App.doRefresh();
+    eq(JSON.stringify(M.st.project.scanner), '{}', 'on: an empty scanner (the defaults)');
+    const tag = field('proj.scanner.tag');
+    ok(tag && tag.getAttribute('list') === 'dl-tags', 'the tag is picked from the tags');
+    tag.value = 'no_such_tag'; tag.dispatchEvent(new Event('change')); App.doRefresh();
+    ok(App.problems.some(p => /no_such_tag/.test(p.text)), 'an unknown tag is a problem');
+    field('proj.scanner.on').checked = false; field('proj.scanner.on').dispatchEvent(new Event('change')); App.doRefresh();
+    eq(M.st.project.scanner, undefined, 'off: nothing left');
+    if (had) M.mutate(() => { M.st.project.scanner = had; });
+    Panels.show('widgets');
+  });
+
   await test('right button: no browser menu (back, reload, print ...) - a text field keeps cut / copy / paste', async () => {
     const menu = el => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }); el.dispatchEvent(e); return e.defaultPrevented; };
     ok(menu(document.body), 'the page: none');

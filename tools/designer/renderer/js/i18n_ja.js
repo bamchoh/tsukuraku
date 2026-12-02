@@ -985,3 +985,14 @@ Object.assign(I18N.TEXT_JA, {
   'Restore': '復元する', 'Discard them': '捨てる', 'Replace the part': '部品を置き換える', 'Keep the old one': '今のままにする',
   'Remove': '外す', 'Keep it': '残す', 'Delete': '削除する', 'Cancel': 'キャンセル', 'OK': 'OK',
 });
+// ---- a reader that types
+Object.assign(I18N.KEYS_JA, { scanner_tag: '書き込むタグ', on_scan: '読み取ったとき', gap_ms: '文字の間隔 (ms)', min_length: '最短の長さ' });
+Object.assign(I18N.TEXT_JA, {
+  'Barcode / card reader': 'バーコード / カードリーダー', 'Use a reader': '読み取り機を使う',
+  'a barcode or card reader that types like a keyboard (USB): what it reads goes to sys.scan.code, wherever the focus is': 'キーボードとして動くバーコード / カードリーダー（USB）: 読んだものは、どこにフォーカスがあっても sys.scan.code に入ります',
+  'also written into this tag (a string tag; optional)': 'このタグにも書き込む（文字のタグ。省略可）', 'what happens at each scan (optional)': '読み取るたびに起こす動作（省略可）',
+  'enter: the reader ends a code with Enter (most do). timeout: a pause ends it': 'enter: 読み取り機が Enter で終える（ほとんどがこれ）。timeout: 間が空いたら終わり',
+  'ms between the characters of a reader at most (default 50): a person types slower': '読み取り機の文字の間隔の上限（ミリ秒、既定 50）。人が打つのはもっと遅い',
+  'the shortest code (default 3)': '最短の長さ（既定 3）',
+  'sys.scan.code holds the last code, sys.scan.count counts the scans (the same code twice is seen). The reader must type a US keyboard layout.': 'sys.scan.code に最後に読んだもの、sys.scan.count に読み取りの回数が入ります（同じものを続けて読んでも分かります）。読み取り機は英語配列のキーボードとして送る設定にしてください。',
+});
