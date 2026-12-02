@@ -168,6 +168,13 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHML_BACKEND=sdl -DHML_FETCH_SDL=ON             -DHML_TESTS=OFF -DHML_DESIGNER=OFF             -DCMAKE_C_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'ccache' || '' }}             -DCMAKE_CXX_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'ccache' || '' }}
           grep -E "SDL_WAYLAND|SDL_X11" build/CMakeCache.txt | head -6
+      - name: Without the Wayland headers the build stops (SDL would leave Wayland out without a word)
+        run: |
+          pc=$(pkg-config --variable=pcfiledir wayland-client); sudo mv "$pc/wayland-client.pc" /tmp/wayland-client.pc
+          if cmake -S . -B build-nowl -G Ninja -DHML_BACKEND=sdl -DHML_FETCH_SDL=ON -DHML_TESTS=OFF -DHML_DESIGNER=OFF > nowl.log 2>&1; then
+            echo "configured without Wayland"; tail -20 nowl.log; exit 1; fi
+          grep -q "SDL found no Wayland" nowl.log
+          sudo mv /tmp/wayland-client.pc "$pc/wayland-client.pc"
       - name: Build the runtime
         run: cmake --build build --target hml_runtime
       - name: No libSDL2 needed on the device
