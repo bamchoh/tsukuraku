@@ -271,6 +271,10 @@ sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev lib
 ./build.sh --sdl-builtin                         # → build-sdl-builtin/bin/hml_runtime (no libSDL2 needed)
 ```
 
+Without the Wayland headers the build stops and names them (SDL would leave Wayland out without a word, and the runtime would
+say `wayland not available` on the device). After installing them, build again with `--clean`: CMake keeps what it found.
+An X11-only runtime: `-DHML_SDL_WAYLAND=OFF`.
+
 **A touch screen with the `sdl` build.** At the start the log says which video driver SDL uses and the touch devices it found
 (`SDL video driver wayland, 1 touch device(s)`, then one line each). When a touch does nothing, start the runtime with
 `HML_INPUT_LOG=1`: every touch (`input: finger down x 0.512 y 0.300 ... window 1`) and click (`input: mouse button 1 down at

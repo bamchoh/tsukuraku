@@ -170,6 +170,21 @@ if(HML_OPCUA)
 endif()
 
 FetchContent_MakeAvailable(${_hml_fetch_targets} nlohmann_json lvgl lua sqlite)
+# SDL built in on Linux: SDL leaves Wayland out without a word when the headers are missing, and the runtime then stops
+# on the device with "wayland not available". Stop here instead (-DHML_SDL_WAYLAND=OFF: an X11-only runtime is wanted).
+option(HML_SDL_WAYLAND "SDL built in on Linux: require Wayland" ON)
+if(HML_BACKEND STREQUAL "sdl" AND HML_FETCH_SDL AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND HML_SDL_WAYLAND)
+  get_directory_property(_hml_sdl_wayland DIRECTORY ${sdl2_SOURCE_DIR} DEFINITION HAVE_WAYLAND)
+  if(NOT _hml_sdl_wayland)
+    message(FATAL_ERROR "SDL found no Wayland on this machine, and the runtime would not open a window on a Wayland desktop.
+"
+      "Install: libwayland-dev libxkbcommon-dev wayland-protocols libegl1-mesa-dev (and libdecor-0-dev), then build again with --clean "
+      "(./build.sh --sdl-builtin --clean; CMake keeps what it found).
+"
+      "Only X11 wanted: -DHML_SDL_WAYLAND=OFF.")
+  endif()
+  message(STATUS "SDL built in: Wayland found")
+endif()
 
 # Lua core + the sandbox-safe standard libraries (no io / os / package / debug). Compiled as C++
 # so that Lua errors are exceptions and unwind the runtime's C++ frames properly.

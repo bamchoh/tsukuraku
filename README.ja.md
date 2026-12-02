@@ -273,6 +273,10 @@ sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev lib
 ./build.sh --sdl-builtin                         # → build-sdl-builtin/bin/hml_runtime（libSDL2 は不要）
 ```
 
+Wayland のヘッダーがないと、ビルドは足りないものを示して止まります（SDL は何も言わずに Wayland を外し、装置で
+`wayland not available` になるため）。入れたあとは `--clean` を付けてビルドし直してください（CMake は前に見つけた結果を覚えています）。
+X11 だけでよいなら `-DHML_SDL_WAYLAND=OFF`。
+
 **`sdl` 版でタッチを使う。** 起動時のログに、SDL が使う映像の方式と、見つけたタッチの機器が出ます（`SDL video driver wayland, 1 touch device(s)`
 と、機器ごとに 1 行）。タッチが効かないときは、`HML_INPUT_LOG=1` を付けて起動すると、タッチ（`input: finger down x 0.512 y 0.300 ... window 1`）と
 クリック（`input: mouse button 1 down at 410,144 ... (made of a touch)`）が 1 つずつログに出ます。タッチの機器が 0 で行も出ないなら、SDL が
