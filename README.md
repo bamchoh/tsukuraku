@@ -278,6 +278,11 @@ sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev lib
 `xinput list`; the desktop may take it as a mouse). Lines but the wrong place: the calibration of the desktop. `window 0` is a touch the system did not give a window: the runtime
 takes it as its own (older runtimes dropped it, and the touch did nothing).
 
+**No window** (`cannot create SDL window`, SDL says `wayland not available`): the log goes on with the reason as far as it can be
+told - the video drivers this runtime has (no `wayland`: the build machine had no Wayland headers), whether the socket
+`$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` is there and may be used (and where one is), and which of the libraries SDL loads for
+Wayland (`libwayland-client`, `libwayland-egl`, `libwayland-cursor`, `libxkbcommon`) the device does not have.
+
 Build it on a machine with the same CPU and an equal or older glibc than the device. CI builds it this way and starts it on
 a headless Weston (the "Linux (SDL built in, Wayland)" job).
 

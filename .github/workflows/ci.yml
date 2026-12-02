@@ -183,6 +183,11 @@ jobs:
           SDL_VIDEODRIVER=wayland WAYLAND_DISPLAY=wl-hml ./build/bin/hml_runtime projects/demo/project.json             --shot-at 3000,wayland.png --exit-after 3500 2>&1 | tee run.log
           test -s wayland.png
           ! grep -iE "error|cannot|failed" run.log | grep -viE "cannot connect|no answer|refused" || true
+      - name: No window - the reason is in the log
+        run: |
+          (XDG_RUNTIME_DIR=/nonexistent WAYLAND_DISPLAY=wl-hml SDL_VIDEODRIVER=wayland ./build/bin/hml_runtime projects/demo/project.json             --exit-after 500 2>&1 || true) | tee nowindow.log
+          grep -q "built with the video drivers: .*wayland" nowindow.log
+          grep -q "no Wayland socket at /nonexistent/wl-hml" nowindow.log
       - uses: actions/upload-artifact@v4
         with:
           name: wayland-picture

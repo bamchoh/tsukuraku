@@ -280,6 +280,11 @@ sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev lib
 位置が違うなら、デスクトップのタッチの補正の問題です。`window 0` は、OS がどのウィンドウへのタッチかを付けずに送ってきたものです。ランタイムは
 自分のウィンドウへのタッチとして扱います（古いランタイムは捨てていたので、タッチが効きませんでした）。
 
+**ウィンドウが出ない**（`cannot create SDL window`、SDL が `wayland not available`）: ログに続けて、分かる範囲の理由が出ます。このランタイムに
+組み込まれた映像の方式（`wayland` がなければ、ビルドした機械に Wayland のヘッダーがなかった）、接続口 `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` が
+あって使えるか（なければ、見つかった接続口の場所）、SDL が Wayland で読み込むライブラリー（`libwayland-client`、`libwayland-egl`、
+`libwayland-cursor`、`libxkbcommon`）のうち、機械にないもの。
+
 動かす機械と同じ CPU で、glibc が同じか古い機械でビルドしてください。CI でもこの方法でビルドし、画面のない Weston の上で
 起動しています（ジョブ「Linux (SDL built in, Wayland)」）。
 
