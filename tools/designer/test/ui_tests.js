@@ -1173,6 +1173,15 @@
     ok([...q('.animate.add').options].some(o => o.value === 'frames'), 'pictures one after the other: for an image');
   });
 
+  await test('right button: no browser menu (back, reload, print ...) - a text field keeps cut / copy / paste', async () => {
+    const menu = el => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }); el.dispatchEvent(e); return e.defaultPrevented; };
+    ok(menu(document.body), 'the page: none');
+    ok(menu(document.getElementById('toolbar') || document.querySelector('button')), 'a button: none');
+    const field = document.querySelector('#props input[type=text], input[type=text]');
+    ok(field, 'a text field');
+    ok(!menu(field), 'a text field: the browser menu stays');
+  });
+
   await test('questions: the buttons say what they do; Esc is no; the close button asks when something is not saved', async () => {
     const btns = () => [...document.querySelectorAll('#modal-buttons button')];
     let p = App.ask('Delete screen "x"?', 'Delete', 'Keep it', true);
