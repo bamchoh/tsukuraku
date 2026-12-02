@@ -27,7 +27,8 @@ In the runtime (hml_runtime) and the designer (hml_designer):
   open62541 1.4.22           MPL-2.0                    https://github.com/open62541/open62541
     (linked unchanged; its source is available at the address above)
   SDL 2.32.8                 zlib                       https://github.com/libsdl-org/SDL
-    (the PC build of the runtime only)
+    (the PC build of the runtime, and the Linux runtime built with
+    ./build.sh --sdl-builtin)
 
 In the designer only:
 
