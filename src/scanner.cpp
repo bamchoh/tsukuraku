@@ -4,7 +4,9 @@
 
 #include "lvgl.h"
 #include "tag.hpp"
+#include "system_settings.hpp"
 #include "ui.hpp"
+#include "users.hpp"
 #include "jsonutil.hpp"
 #include "util.hpp"
 
@@ -182,6 +184,17 @@ void Scanner::poll(uint32_t now)
 
 void Scanner::scanned(const std::string& code)
 {
+    // a card: registered for the user waiting on System > Users, or its user logs in. Never handed on as a scan: the
+    // number of a person's card is not shown, logged or sent anywhere.
+    if(users().enabled()) {
+        if(!users().awaiting_card().empty()) {
+            const std::string msg = users().take_card(code);
+            system_settings().refresh("users");
+            if(Tag* t = tags().find(SystemSettings::tag_name("users", "status"))) t->set_string(msg, nullptr);
+            return;
+        }
+        if(users().login_card(code) != Users::CardResult::NotACard) return;
+    }
     if(Tag* t = tags().find("sys.scan.code")) t->set(Value::string(code), nullptr);
     if(Tag* t = tags().find("sys.scan.count")) t->set_number(t->get_number() + 1, nullptr);
     if(!tag_.empty()) {

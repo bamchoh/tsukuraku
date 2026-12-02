@@ -546,6 +546,7 @@ const Panels = {
     box.append(U.el('div', { class: 'drv-fields' }, ...Props.fields(u, [
       { k: 'levels', t: 'csv', hint: 'names of level 1, 2, 3 ... (default: Operator, Maintenance, Admin)' },
       { k: 'system_level', t: 'number', hint: 'level needed to open the system settings on the device (default: the highest level; 0 = no restriction)' },
+      { k: 'card_max_level', t: 'number', hint: 'the highest level a card alone logs in (a card reader, "scanner"); above it the PIN is needed (default: one below system_level)' },
       { k: 'auto_logout_s', t: 'number', hint: 'log out after this many seconds without input (default 300, 0 = never)' },
       { k: 'max_failures', t: 'number', hint: 'wrong PINs in a row before the user is locked (default 5)' },
       { k: 'lock_s', t: 'number', hint: 'how long a locked user must wait, in seconds (default 60)' }], fk)));

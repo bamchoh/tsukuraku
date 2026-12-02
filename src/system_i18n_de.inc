@@ -269,3 +269,8 @@
 { "After", "Nachher" },
 { "Source", "Quelle" },
 { "Message", "Meldung" },
+// ---- cards
+{ "card", "Karte" },
+{ "Register card", "Karte anmelden" },
+{ "Remove card", "Karte entfernen" },
+{ "No card reader is set up in the project (scanner).", "Im Projekt ist kein Kartenleser eingerichtet (scanner)." },

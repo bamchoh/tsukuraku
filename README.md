@@ -1813,7 +1813,15 @@ counts the scans, and `on_scan` runs:
 ```
 
 The reader must type a US keyboard layout (on Linux the runtime reads the keys of the keyboard itself). The keys still reach a
-focused text field. In the designer: Project tab > Barcode / card reader. Logging in with a card comes next.
+focused text field. In the designer: Project tab > Barcode / card reader.
+
+**Logging in with a card.** With `users` and a reader, a card logs its user in - also on the login screen, which then goes on
+to where it was going. A card's number is never a scan: it is not shown, logged or put into a tag. Register a card on the
+device: System > Users, tap the user, **Register card**, hold the card to the reader within 30 s (**Remove card** takes it
+away); or write `"card": "<number>"` in the user list of project.json. Only a salted hash of the number is kept (as with the
+PIN); a card can belong to one user only. A card alone logs in up to `users.card_max_level` (default: one below
+`system_level`): a user above it - who may open the system settings - logs in with the PIN, so that a lost or copied card does
+not open them. The operation log records `login (card)`, `card registered`, `card removed`, and a refused card.
 
 ## Schedules (actions that run by the clock)
 

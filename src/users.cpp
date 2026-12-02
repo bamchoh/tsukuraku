@@ -88,6 +88,17 @@ void Users::parse_list(const json* arr, std::vector<UserInfo>& out) const
             u.salt = new_salt();
             u.hash = hash_pin(u.salt, pin);
         }
+        // the card: written plainly in the project ("card"), or as kept on the device ("card_hash")
+        const std::string card_stored = jstr(j, "card_hash", "");
+        const size_t csep = card_stored.find('$');
+        if(csep != std::string::npos && card_stored.size() - csep - 1 == 64) {
+            u.card_salt = card_stored.substr(0, csep);
+            u.card_hash = card_stored.substr(csep + 1);
+        }
+        else if(const std::string card = jstr(j, "card", ""); !card.empty()) {
+            u.card_salt = new_salt();
+            u.card_hash = hash_pin(u.card_salt, "card:" + card);
+        }
         if(out.size() >= kMaxUsers) { HML_WARN("users: more than %d users, '%s' and the rest are skipped", static_cast<int>(kMaxUsers), u.name.c_str()); break; }
         out.push_back(std::move(u));
     }
@@ -110,6 +121,8 @@ void Users::load(const json* section, const json* local, const std::string& stor
         max_failures_ = std::max(1, static_cast<int>(jnum(*section, "max_failures", 5)));
         lock_s_ = std::max(1, static_cast<int>(jnum(*section, "lock_s", 60)));
         system_level_ = std::clamp(static_cast<int>(jnum(*section, "system_level", max_level())), 0, max_level());
+        // a card alone opens no more than one level below the system settings (they ask for the PIN)
+        card_max_level_ = std::clamp(static_cast<int>(jnum(*section, "card_max_level", system_level_ > 1 ? system_level_ - 1 : max_level())), 0, max_level());
         if(list_.empty()) HML_WARN("users: no user is defined: nobody can log in");
         else if(system_level_ > 0 && std::none_of(list_.begin(), list_.end(), [&](const UserInfo& u) { return u.level >= system_level_; }))
             HML_WARN("users: no user has level %d: nobody can open the system settings", system_level_);
@@ -131,6 +144,8 @@ void Users::clear()
     resume_.clear();
     auto_logout_s_ = 0;
     system_level_ = 0;
+    card_max_level_ = 0;
+    card_for_.clear();
 }
 
 std::string Users::level_name(int level) const
@@ -224,6 +239,64 @@ Users::LoginResult Users::login(const std::string& name, const std::string& pin,
     return LoginResult::Ok;
 }
 
+Users::CardResult Users::login_card(const std::string& code)
+{
+    if(!enabled_ || code.empty()) return CardResult::NotACard;
+    auto it = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& u) { return u.has_card() && hash_pin(u.card_salt, "card:" + code) == u.card_hash; });
+    if(it == list_.end()) return CardResult::NotACard;
+    if(it->level > card_max_level_) {
+        HML_WARN("users: the card of '%s' (level %d) is not enough above level %d: log in with the PIN", it->name.c_str(), it->level, card_max_level_);
+        operation_log().record("user", it->name, "", "card refused (level)");
+        return CardResult::TooHigh;
+    }
+    if(level_ > 0 && !same_name(name_, it->name)) logout("logout");
+    set_current(it->name, it->level);
+    HML_INFO("users: '%s' logged in with a card (level %d %s)", name_.c_str(), level_, level_name(level_).c_str());
+    operation_log().record("user", name_, "", "login (card)");
+    if(ui().current_screen().value_or("") == kLoginScreen) finish_login(true);
+    return CardResult::Ok;
+}
+
+void Users::await_card(const std::string& name)
+{
+    card_for_ = name;
+    card_until_ = now() + 30000;
+}
+
+std::string Users::awaiting_card()
+{
+    if(!card_for_.empty() && static_cast<int32_t>(card_until_ - now()) <= 0) card_for_.clear();
+    return card_for_;
+}
+
+std::string Users::take_card(const std::string& code)
+{
+    const std::string name = awaiting_card();
+    card_for_.clear();
+    if(name.empty()) return "";
+    const std::string err = set_card(name, code);
+    return err.empty() ? "The card is now '" + name + "''s." : err;
+}
+
+std::string Users::set_card(const std::string& name, const std::string& code)
+{
+    auto it = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& u) { return same_name(u.name, name); });
+    if(it == list_.end()) return "no user '" + name + "'";
+    if(!code.empty()) {
+        if(code.size() < 4) return "too short to be a card";
+        for(const UserInfo& u : list_)
+            if(&u != &*it && u.has_card() && hash_pin(u.card_salt, "card:" + code) == u.card_hash) return "the card is '" + u.name + "''s already";
+        it->card_salt = new_salt();
+        it->card_hash = hash_pin(it->card_salt, "card:" + code);
+    }
+    else { it->card_salt.clear(); it->card_hash.clear(); }
+    const std::string err = save_local();
+    if(!err.empty()) return err;
+    local_ = true;
+    operation_log().record("user", it->name, "", code.empty() ? "card removed" : "card registered");
+    return "";
+}
+
 void Users::logout(const char* reason)
 {
     if(level_ == 0) return;
@@ -274,7 +347,11 @@ std::string Users::save_local()
     if(store_.empty()) return "no place to store the users";
     json overlay = read_overlay(store_);
     json arr = json::array();
-    for(const UserInfo& u : list_) arr.push_back({ { "name", u.name }, { "level", u.level }, { "pin_hash", u.salt + "$" + u.hash } });
+    for(const UserInfo& u : list_) {
+        json o = { { "name", u.name }, { "level", u.level }, { "pin_hash", u.salt + "$" + u.hash } };
+        if(u.has_card()) o["card_hash"] = u.card_salt + "$" + u.card_hash;
+        arr.push_back(std::move(o));
+    }
     overlay["users"] = { { "list", arr } };
     std::string err;
     if(!write_file_atomic(store_, overlay.dump(2) + "\n", &err)) return err;   // (all or nothing: a power cut keeps the old file)
