@@ -345,7 +345,7 @@ WSL 側に写し（変わった所だけ）、そこでランタイムをビル�
 初回は 10 分ほど、ファイル 1 つの変更なら 30 秒ほどです:
 
 ```
-wsl -d Ubuntu -- bash -lc "/mnt/d/dev/lvgl-hml/tools/rpi/wsl_build.sh aarch64"
+wsl -d Ubuntu -- bash -lc "/mnt/d/dev/tsukuraku/tools/rpi/wsl_build.sh aarch64"
 ```
 
 ### Raspberry Pi で実行する

@@ -376,4 +376,4 @@ if(HML_TESTS)
   add_subdirectory(tests)
 endif()
 
-message(STATUS "HML backend: ${HML_BACKEND}  OPC UA: ${HML_OPCUA}  designer: ${HML_DESIGNER}  tests: ${HML_TESTS}  (system: ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR})")
+message(STATUS "Tsukuraku - backend: ${HML_BACKEND}  OPC UA: ${HML_OPCUA}  designer: ${HML_DESIGNER}  tests: ${HML_TESTS}  (system: ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR})")

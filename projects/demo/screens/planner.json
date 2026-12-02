@@ -68,7 +68,7 @@
           "on_click": { "action": "call", "fn": "upload.run", "arg": "nightly" } },
         { "type": "button", "align": "bottom_right", "w": 168, "h": 48, "text": "@send_test_mail",
           "style": { "bg_color": "#37474f" },
-          "on_click": { "action": "call", "fn": "mail.send", "arg": "HML demo: test mail\nPressure {pressure} bar, level {level} %" } }
+          "on_click": { "action": "call", "fn": "mail.send", "arg": "Tsukuraku demo: test mail\nPressure {pressure} bar, level {level} %" } }
       ]
     }
   ]

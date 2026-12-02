@@ -327,7 +327,7 @@ bool Mail::queue(const std::string& subject, const std::string& body, std::strin
     it.subject = smtp_header_text(subject);
     it.body = body.size() > kMailBodyMax ? body.substr(0, kMailBodyMax) : body;
     if(it.subject.empty() && it.body.empty()) return no("an empty mail");
-    if(it.subject.empty()) it.subject = m.title.empty() ? "HML" : m.title;
+    if(it.subject.empty()) it.subject = m.title.empty() ? "Tsukuraku" : m.title;
     it.time_s = m.now() / 1000;
     // full: the oldest gives way - but not the one that is being sent right now
     while(static_cast<int>(m.queue.size()) >= m.cfg.queue_max) {

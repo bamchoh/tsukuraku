@@ -524,7 +524,7 @@ bool VncServer::start(const json* section, const json* local, lv_display_t* disp
     m.store = store;
     m.cfg = vnc_settings(section, local);
     m.disp = disp;
-    m.title = title.empty() ? "HML" : title;
+    m.title = title.empty() ? "Tsukuraku" : title;
     if(m.cfg.project_password)
         HML_WARN("remote: the \"password\" in project.json is not used: who may connect is set on the device (System > Remote)");
     if(m.cfg.wanted && !m.cfg.allowed) HML_INFO("remote: VNC is turned off on this device (System > Remote)");

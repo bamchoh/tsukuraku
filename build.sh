@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the HML runtime on Linux (Raspberry Pi native or cross-compile).
+# Build the Tsukuraku runtime (hml_runtime) on Linux (Raspberry Pi native or cross-compile).
 #
 #   ./build.sh [sdl|fbdev|drm] [--sdl-builtin] [--no-wayland] [--cross aarch64|armhf] [--debug] [--clean] [-- <cmake args>]
 #

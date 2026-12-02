@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the Raspberry Pi runtime in WSL quickly, from a checkout on a Windows drive.
 #
-#   wsl -d Ubuntu -- bash -lc "/mnt/d/dev/lvgl-hml/tools/rpi/wsl_build.sh [aarch64|armhf]"
+#   wsl -d Ubuntu -- bash -lc "/mnt/d/dev/tsukuraku/tools/rpi/wsl_build.sh [aarch64|armhf]"
 #
 # Building straight from /mnt/<drive> is slow: every source and header is read across the
 # Windows file system (a one-file change took about 18 minutes). This copies the sources into

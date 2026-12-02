@@ -1,6 +1,6 @@
 [Unit]
 # A template: tools/rpi/install_service.sh fills in @USER@, @HML@ (the runtime's folder) and @PROJECT@.
-Description=HML runtime (LVGL HMI on /dev/fb0)
+Description=Tsukuraku runtime (hml_runtime on the display)
 After=multi-user.target getty@tty1.service hml-splash.service
 # tty1 belongs to the HMI: no login prompt there (use SSH), and the runtime puts the VT into
 # graphics mode so that kernel messages are not drawn over the screen.

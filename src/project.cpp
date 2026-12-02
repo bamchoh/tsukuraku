@@ -492,7 +492,7 @@ int Project::build_screens()
     if(built == 0) {
         HML_ERROR("no screens could be built");
         lv_obj_t* l = lv_label_create(lv_screen_active());   // keep something visible
-        lv_label_set_text(l, "HML: no screens loaded\n(check the console log, press F5 to retry)");
+        lv_label_set_text(l, "Tsukuraku: no screens loaded\n(check the console log, press F5 to retry)");
         lv_obj_center(l);
         return 0;
     }

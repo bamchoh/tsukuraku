@@ -67,7 +67,8 @@ TEST_CASE("system i18n: every fixed text of the system screens of the demo proje
         if(t[0] >= '0' && t[0] <= '9' && !sys_text_known(t, "ja")) continue;   // (an address of this machine: "10.1.0.57 (eth0)")
         if(static_cast<unsigned char>(t[0]) >= 0x80) continue;   // (an icon and a title: the title is looked at by itself)
         // names and values that are not language: tags, files, addresses, fingerprints, versions
-        if(t.find("SHA256:") != std::string::npos || t.find('/') != std::string::npos || t.find("HML ") == 0) continue;
+        if(t.find("SHA256:") != std::string::npos || t.find('/') != std::string::npos) continue;
+        if(t == p.info().title) continue;                         // (the project's title: a name, not a text of the system)
         if(names.count(t)) continue;                              // (a designer this machine has accepted: a name)
         n++;
         for(const std::string& lang : system_languages())
