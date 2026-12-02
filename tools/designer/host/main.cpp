@@ -718,7 +718,7 @@ std::string save_file_dialog(void* parent, const std::string& title, const std::
     wcsncpy(buf, wname.c_str(), std::size(buf) - 1);
     // one file (<name>.hmlproj), or the folder form (project.json with screens/ and assets/ next to it)
     const bool folder_form = default_name.size() > 5 && default_name.compare(default_name.size() - 5, 5, ".json") == 0;
-    std::wstring filter = std::wstring(L"HML project file (*.hmlproj)") + L'\0' + L"*.hmlproj" + L'\0' +
+    std::wstring filter = std::wstring(L"Tsukuraku project file (*.hmlproj)") + L'\0' + L"*.hmlproj" + L'\0' +
                           L"Project folder (project.json)" + L'\0' + L"project.json" + L'\0' + L"All files" + L'\0' + L"*.*" + L'\0' + L'\0';
     std::wstring wtitle = widen(title), wdir = widen(initial_dir);
     OPENFILENAMEW ofn{};
@@ -1895,7 +1895,7 @@ struct Host {
                 p = open_file_dialog(window(), "Choose the SSH private key", "All files", "*", dir);
             }
             else if(kind == "targetRuntime") p = open_file_dialog(window(), "Choose the hml_runtime built for the target (Linux)", "All files", "*", dir);
-            else p = open_file_dialog(window(), "Open a project", "HML project (*.hmlproj, project.json)", "*.hmlproj;*.json", dir);
+            else p = open_file_dialog(window(), "Open a project", "Tsukuraku project (*.hmlproj, project.json)", "*.hmlproj;*.json", dir);
             if(kind == "runtime" && !p.empty()) { settings["runtime"] = p; save_settings(); find_runtime(); }
             return json(p).dump();
         });

@@ -344,7 +344,7 @@ Windows file system (a one-file change took 18 minutes). `tools/rpi/wsl_build.sh
 The first build takes about 10 minutes, a one-file change about 30 seconds:
 
 ```
-wsl -d Ubuntu -- bash -lc "/mnt/d/dev/lvgl-hml/tools/rpi/wsl_build.sh aarch64"
+wsl -d Ubuntu -- bash -lc "/mnt/d/dev/tsukuraku/tools/rpi/wsl_build.sh aarch64"
 ```
 
 ### Running on the Raspberry Pi

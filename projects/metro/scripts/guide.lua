@@ -147,7 +147,7 @@ tag.door = G.phase == 0 and 0 or door
 if door == 1 then tag.door_text = pick("こちら側の\nドアが開きます", "こちらがわの\nドアが ひらきます", "Doors on this side\nwill open")
 else tag.door_text = pick("反対側の\nドアが開きます", "はんたいがわの\nドアが ひらきます", "Doors on the opposite\nside will open") end
 
-local ticker = mode == 2 and "This screen is a demo of the HML runtime.   The minutes and the side of the doors are made up.   Touch the top of the screen for the settings.        "
+local ticker = mode == 2 and "This screen is a demo of the Tsukuraku runtime.   The minutes and the side of the doors are made up.   Touch the top of the screen for the settings.        "
   or "この画面は HML ランタイムのデモです。　所要時間とドアの向きは架空のものです。　画面の上部に触れると設定が開きます。　　　　"
 if tag.ticker ~= ticker then tag.ticker = ticker end      -- (a new text starts the scrolling again)
 local clock = os.date("%H:%M")

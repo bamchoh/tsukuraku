@@ -1,5 +1,5 @@
 @echo off
-rem Build the HML runtime with MSVC + Ninja. Usage: build.cmd [Debug|Release]
+rem Build Tsukuraku (hml_runtime, hml_designer) with MSVC + Ninja. Usage: build.cmd [Debug|Release]
 setlocal
 set CFG=%1
 if "%CFG%"=="" set CFG=Release
