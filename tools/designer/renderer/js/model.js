@@ -336,6 +336,16 @@ const M = {
         if (act.action === 'script') lua(act, 'code', loc);
       }
     });
+    // a reader that types (scanner): its tag and what it does
+    if (p.scanner && typeof p.scanner === 'object') {
+      const loc = { view: 'project' };
+      prop(p.scanner, 'tag', loc, 'scanner');
+      for (const act of Array.isArray(p.scanner.on_scan) ? p.scanner.on_scan : [p.scanner.on_scan]) {
+        if (!act || typeof act !== 'object') continue;
+        if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, 'scanner');
+        if (act.action === 'script') lua(act, 'code', loc);
+      }
+    }
     (p.drivers || []).forEach((d, i) => {
       const loc = { view: 'drivers', index: i };
       for (const [k, v] of Object.entries(d || {})) {

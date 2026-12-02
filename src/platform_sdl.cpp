@@ -5,6 +5,7 @@
 #include "platform.hpp"
 #include "screenshot.hpp"
 #include "sdl_touch.hpp"
+#include "scanner.hpp"
 #include "util.hpp"
 #ifdef _WIN32
 #  define WIN32_LEAN_AND_MEAN
@@ -42,6 +43,19 @@ int SDLCALL event_filter(void*, SDL_Event* ev)
                      ev->button.x, ev->button.y, static_cast<unsigned>(ev->button.windowID), ev->button.which == SDL_TOUCH_MOUSEID ? " (made of a touch)" : "");
     }
     sdl_fix_finger(*ev, s_window_id, s_zoom);
+    // a barcode or card reader that types (scanner.hpp): the characters and Enter, with the time they were typed
+    if(ev->type == SDL_TEXTINPUT) {
+        for(const char* p = ev->text.text; *p;) {
+            const unsigned char b = static_cast<unsigned char>(*p);
+            const int n = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+            char32_t c = n == 1 ? b : n == 2 ? (b & 0x1F) : n == 3 ? (b & 0x0F) : (b & 0x07);
+            for(int i = 1; i < n && p[i]; i++) c = (c << 6) | (static_cast<unsigned char>(p[i]) & 0x3F);
+            scanner().character(c, ev->text.timestamp);
+            p += n;
+        }
+    }
+    else if(ev->type == SDL_KEYDOWN && !ev->key.repeat && (ev->key.keysym.sym == SDLK_RETURN || ev->key.keysym.sym == SDLK_KP_ENTER))
+        scanner().enter(ev->key.timestamp);
     if(ev->type == SDL_KEYDOWN) {
         if(ev->key.keysym.sym == SDLK_F5) { if(s_cb.reload) s_cb.reload(); return 0; }
         if(ev->key.keysym.sym == SDLK_ESCAPE) return quit();

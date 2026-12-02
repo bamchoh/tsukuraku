@@ -477,6 +477,26 @@ Active only when written (without it, anyone can operate everything). **Add it o
 - When asked "keep a record of operations", first see whether `operation_log` is already there (if it is, there is nothing to add. Report that).
   In a project with `users`, login, logout and failed logins are recorded too, and `user_tag` is not used (it does no harm if it remains. Do not delete it).
 
+## Barcode and card readers (`scanner`)
+
+A reader that types like a keyboard (USB HID: most barcode readers, many card readers). What it reads goes to `sys.scan.code`
+wherever the focus is; `sys.scan.count` counts the scans (bind a widget or a condition to it to react to the same code twice).
+
+```json
+"scanner": { "tag": "lot", "on_scan": [ { "action": "call", "fn": "data_log.sample", "arg": "lots" } ] }
+```
+
+| Key | |
+| --- | --- |
+| `tag` | a string tag that also gets the code (optional) |
+| `on_scan` | actions run at each scan (optional) - as a button's |
+| `end` | `"enter"` (default: the reader ends a code with Enter) / `"timeout"` (a pause ends it) |
+| `gap_ms` / `min_length` | at most this many ms between characters (default 50 - a person types slower), at least this many characters (default 3) |
+
+- A screen that shows what was read: a `label` or `text_display` bound to `sys.scan.code` (or `tag`).
+- To look up what a code means (a product, a recipe), use a script on `sys.scan.count` or `on_scan` with `script`.
+- The reader must type a US keyboard layout. `--check` reports an unknown key or tag and checks `on_scan`.
+
 ## Send to the device (deploy)
 
 **Only when asked.** Before sending, always pass `--check` and show the user the content of `--capabilities`.

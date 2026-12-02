@@ -48,6 +48,7 @@
 #include "active_project.hpp"
 #include "runtime_config.hpp"
 #include "health.hpp"
+#include "scanner.hpp"
 #include <nlohmann/json.hpp>
 #include "check.hpp"
 #include "screenshot.hpp"
@@ -577,6 +578,7 @@ int main(int argc, char** argv)
     hml::scheduler().start();
     hml::start_log_watch();                          // sys.log.error (the project was loaded before lv_init)
     hml::health_start();                             // sys.health.*
+    hml::scanner().start();                          // a reader that types (the project was loaded before lv_init)
     hml::sound().start();
     hml::mail().start();
     hml::uploads().start();
