@@ -140,6 +140,14 @@ const App = {
     q('t-in').onclick = () => { const p = M.st.sel; if (!p || !p.length) return; M.reparentWidget(p, 'in', drawnIn(p, p.slice(0, -1).concat(p[p.length - 1] - 1))); };
     q('t-out').onclick = () => { const p = M.st.sel; if (!p || p.length < 2) return; M.reparentWidget(p, 'out', drawnIn(p, p.slice(0, -2))); };
     document.addEventListener('keydown', e => this.onKey(e));
+    // The right button: the designer's own menu on a widget (canvas, tree); a text field keeps the browser's (cut, copy,
+    // paste); anywhere else nothing - the browser's menu (back, reload, save as, print ...) has nothing to do with the designer.
+    document.addEventListener('contextmenu', e => {
+      if (e.defaultPrevented) return;
+      const t = e.target;
+      const editable = t && t.closest && t.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]), textarea, [contenteditable]:not([contenteditable=false])');
+      if (!editable) e.preventDefault();
+    });
     window.addEventListener('resize', U.debounce(() => { this.status(); this.refit(); }, 200));
 
     this.info = (await host.info()) || {};
