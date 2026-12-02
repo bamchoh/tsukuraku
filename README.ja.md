@@ -1608,7 +1608,7 @@ python tools\opcua_client_test.py --write speed_sp=77   # 書き込み（型は�
 ## 遠隔表示と遠隔操作（VNC）
 
 装置の画面を、PC やスマートフォンの VNC ビューアー（RealVNC Viewer、TigerVNC、TightVNC など）で見て、操作できます。
-ランタイムが小さな VNC サーバー（RFB 3.3 / 3.7 / 3.8、Raw エンコーディング）を持っています。既定は無効です。
+ランタイムが、VNC のビューアーから接続できる小さなサーバー（Remote Framebuffer プロトコル、RFB 3.3 / 3.7 / 3.8、RFC 6143、Raw エンコーディング）を持っています。既定は無効です。
 
 ```json
 "remote": { "enabled": true, "port": 5900, "view_only": false }
@@ -3357,3 +3357,14 @@ Tsukuraku は [Apache License 2.0](LICENSE) です。ライセンスと表示を
 [NOTICE](NOTICE) にあります。実行ファイルを配るときは、このファイルも一緒に渡してください。
 
 Tsukuraku で作ったプロジェクト（画面、タグ、スクリプト）は、作った人のものです。
+
+## 商標
+
+EtherNet/IP と CIP は ODVA, Inc. の商標です。SIMATIC と S7 は Siemens AG の商標です。OMRON と SYSMAC はオムロン株式会社の商標です。
+MELSEC は三菱電機株式会社の商標、SLMP と CC-Link は CC-Link 協会の商標です。Modbus は Schneider Electric の登録商標で、Modbus
+Organization, Inc. に使用が許諾されています。OPC UA は OPC Foundation の商標です。VNC と RFB は RealVNC Limited の商標です。
+Raspberry Pi は Raspberry Pi Ltd の商標です。そのほかの名前は、それぞれの所有者の商標です。
+
+Tsukuraku は、これらの団体・会社と提携しておらず、推奨や認証も受けていません。名前は、つながる機器と通信方式を示すためだけに
+使っています。どのドライバーも適合試験を受けておらず、適合をうたうものではありません。各ドライバーが何に基づいているかは
+[docs/driver-sources.md](docs/driver-sources.md) にあります。

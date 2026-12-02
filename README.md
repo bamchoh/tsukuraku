@@ -1614,7 +1614,8 @@ python tools\opcua_client_test.py --write speed_sp=77   # write (the type is det
 ## Remote display and remote operation (VNC)
 
 You can see and operate the screen of the device with a VNC viewer (RealVNC Viewer, TigerVNC, TightVNC and others) on a PC or a smartphone.
-The runtime has a small VNC server (RFB 3.3 / 3.7 / 3.8, Raw encoding). It is off by default.
+The runtime has a small server of the Remote Framebuffer protocol (RFB 3.3 / 3.7 / 3.8, RFC 6143, Raw encoding), which VNC viewers
+connect to. It is off by default.
 
 ```json
 "remote": { "enabled": true, "port": 5900, "view_only": false }
@@ -3373,3 +3374,15 @@ products, as long as the licence and the notices stay with it. The programs cont
 licences (MIT, MPL-2.0, zlib, SIL OFL and others): they are listed in [NOTICE](NOTICE). Pass that file on with the binaries.
 
 The projects you make with it (screens, tags, scripts) are yours.
+
+## Trademarks
+
+EtherNet/IP and CIP are trademarks of ODVA, Inc. SIMATIC and S7 are trademarks of Siemens AG. OMRON and SYSMAC are trademarks
+of OMRON Corporation. MELSEC is a trademark of Mitsubishi Electric Corporation; SLMP and CC-Link are trademarks of the CC-Link
+Partner Association. Modbus is a registered trademark of Schneider Electric, licensed to the Modbus Organization, Inc.
+OPC UA is a trademark of the OPC Foundation. VNC and RFB are trademarks of RealVNC Limited. Raspberry Pi is a trademark of
+Raspberry Pi Ltd. Other names are trademarks of their owners.
+
+Tsukuraku is not affiliated with, endorsed by or certified by any of them. The names are used only to say which devices and
+protocols it works with; no driver has passed a conformance test, and none claims conformance. What each driver is built on is
+in [docs/driver-sources.md](docs/driver-sources.md).
