@@ -275,6 +275,21 @@ Without the Wayland headers the build stops and names them (SDL would leave Wayl
 say `wayland not available` on the device). After installing them, build again with `--clean`: CMake keeps what it found.
 An X11-only runtime: `-DHML_SDL_WAYLAND=OFF`.
 
+**Cross-compiling it** (`--cross aarch64`): nothing is linked by hand - SDL loads the Wayland libraries on the device when it
+starts. What the build needs is pkg-config finding `wayland-client`, `wayland-egl`, `wayland-cursor`, `egl` and `xkbcommon`
+*of the device's CPU*, and `wayland-scanner` of the build machine (`libwayland-bin`):
+
+```
+# Debian / Ubuntu multiarch
+sudo apt install libwayland-bin libwayland-dev:arm64 libxkbcommon-dev:arm64 libegl1-mesa-dev:arm64
+export PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+# or a copy of the device's file system
+export PKG_CONFIG_SYSROOT_DIR=/path/to/sysroot
+export PKG_CONFIG_LIBDIR=/path/to/sysroot/usr/lib/aarch64-linux-gnu/pkgconfig:/path/to/sysroot/usr/share/pkgconfig
+
+./build.sh --sdl-builtin --cross aarch64 --clean
+```
+
 **A touch screen with the `sdl` build.** At the start the log says which video driver SDL uses and the touch devices it found
 (`SDL video driver wayland, 1 touch device(s)`, then one line each). When a touch does nothing, start the runtime with
 `HML_INPUT_LOG=1`: every touch (`input: finger down x 0.512 y 0.300 ... window 1`) and click (`input: mouse button 1 down at
