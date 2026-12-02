@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Build the HML runtime on Linux (Raspberry Pi native or cross-compile).
 #
-#   ./build.sh [sdl|fbdev|drm] [--cross aarch64|armhf] [--debug] [--clean]
+#   ./build.sh [sdl|fbdev|drm] [--sdl-builtin] [--cross aarch64|armhf] [--debug] [--clean]
 #
-#   sdl    desktop window (needs: sudo apt install libsdl2-dev)
+#   sdl    desktop window, X11 or Wayland (needs: sudo apt install libsdl2-dev)
+#          --sdl-builtin: SDL2 built into the runtime, for a device without libsdl2 (build needs the
+#          Wayland/X11 headers: libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev)
 #   fbdev  Linux framebuffer + evdev, no extra packages   <- Raspberry Pi default
 #   drm    DRM/KMS + evdev (needs: sudo apt install libdrm-dev)
 #
@@ -15,13 +17,15 @@ BACKEND=fbdev
 CROSS=""
 CFG=Release
 CLEAN=0
+SDL_BUILTIN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     sdl|fbdev|drm) BACKEND=$1 ;;
+    --sdl-builtin) BACKEND=sdl; SDL_BUILTIN=1 ;;
     --cross) CROSS=$2; shift ;;
     --debug) CFG=Debug ;;
     --clean) CLEAN=1 ;;
-    -h|--help) sed -n 2,11p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
   shift
@@ -29,6 +33,7 @@ done
 
 BUILD=build-$BACKEND
 EXTRA=()
+if [ "$SDL_BUILTIN" = 1 ]; then BUILD=$BUILD-builtin; EXTRA+=(-DHML_FETCH_SDL=ON); fi
 case "$CROSS" in
   "") ;;
   aarch64) BUILD=$BUILD-aarch64; EXTRA+=(-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-aarch64-linux-gnu.cmake) ;;

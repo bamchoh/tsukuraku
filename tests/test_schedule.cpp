@@ -353,13 +353,14 @@ TEST_CASE("schedule: a list that is no list, entries that are no schedules, two 
     for(int i = 0; i < 300; i++) many += std::string(i ? "," : "") + J("\"name\": \"s" + std::to_string(i) + "\", \"at\": \"" + (i % 2 ? "08:00" : "09:00") + "\"");
     many += "]";
     CHECK(f.load(many) == 200);
-    // 200 schedules, a look every second for an hour over 8:00: quick, and each one once
+    // 200 schedules, a look every second for 10 minutes over 8:00: quick, and each one once (an hour took 2.6 s on
+    // Linux in CI - too long for a small test)
     const int64_t t = at(Y, MO, MON, 8, 0);
     const uint32_t t0 = millis();
-    f.run(t - 1800, t + 1800);
+    f.run(t - 300, t + 300);
     const uint32_t ms = millis() - t0;
     CHECK(f.ran.size() == 100);
-    MESSAGE("200 schedules looked at 3600 times: " << ms << " ms (" << (ms / 3600.0) << " ms per look)");
+    MESSAGE("200 schedules looked at 601 times: " << ms << " ms (" << (ms / 601.0) << " ms per look)");
     CHECK(ms < 20000);                                          // (loose: a debug build on a busy CI machine)
 }
 

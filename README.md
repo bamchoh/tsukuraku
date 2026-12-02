@@ -252,6 +252,28 @@ The display backend is chosen with `-DHML_BACKEND=` of CMake (`build.sh` switche
 | `drm` | `/dev/dri/card0` (KMS) + evdev. For avoiding tearing in a vc4-kms-v3d environment | `libdrm-dev` |
 | `sdl` | A window on desktop Linux (the same as Windows) | `libsdl2-dev` |
 
+### A Wayland (or X11) desktop
+
+The `sdl` build runs in a window on a Wayland desktop. SDL2 picks Wayland or X11 by itself; to ask for Wayland:
+
+```
+./build.sh sdl                                   # libsdl2-dev installed
+SDL_VIDEODRIVER=wayland ./build-sdl/bin/hml_runtime projects/demo/project.json
+```
+
+On a device where no `libsdl2` can be installed, build SDL2 into the runtime (as on Windows). The build machine needs the
+Wayland and X11 headers; the device needs nothing beyond its desktop (the Wayland and X11 libraries are loaded when the
+runtime starts):
+
+```
+sudo apt install build-essential cmake ninja-build pkg-config libwayland-dev libxkbcommon-dev wayland-protocols \
+  libegl1-mesa-dev libdecor-0-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev
+./build.sh --sdl-builtin                         # → build-sdl-builtin/bin/hml_runtime (no libSDL2 needed)
+```
+
+Build it on a machine with the same CPU and an equal or older glibc than the device. CI builds it this way and starts it on
+a headless Weston (the "Linux (SDL built in, Wayland)" job).
+
 ### Building on the Raspberry Pi (native)
 
 On Raspberry Pi OS (Bookworm, either 32 or 64 bit):
