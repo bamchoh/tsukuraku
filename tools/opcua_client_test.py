@@ -3,7 +3,7 @@
 
   python tools/opcua_client_test.py                          # list every tag under Objects/HML
   python tools/opcua_client_test.py --write speed_sp=77      # write a tag (type is taken from the node)
-  python tools/opcua_client_test.py --url opc.tcp://raspberrypi:4840 --ns urn:hml:runtime --folder HML
+  python tools/opcua_client_test.py --url opc.tcp://raspberrypi:4840 --ns urn:hml:runtime --folder Tsukuraku
 """
 import argparse
 import asyncio
@@ -44,6 +44,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--url", default="opc.tcp://127.0.0.1:4840")
     p.add_argument("--ns", default="urn:hml:runtime")
-    p.add_argument("--folder", default="HML")
+    p.add_argument("--folder", default="Tsukuraku")
     p.add_argument("--write", action="append", metavar="TAG=VALUE")
     asyncio.run(main(p.parse_args()))
