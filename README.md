@@ -511,7 +511,7 @@ build\bin\hml_runtime.exe projects\demo\project.json
 | Key / option | What it does |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `F5` | Hot reload of the screen JSON (tags and drivers are kept, the screen on display stays). On Linux fbdev/drm: `SIGHUP` / `SIGUSR1` |
-| `Esc` | Quit. On Linux fbdev/drm: `Ctrl-C` (`SIGINT` / `SIGTERM`) |
+| `Esc` | Quit, in a window only - not in full screen (a kiosk), and not while a text field is edited (it cancels the edit there); written to the operation log. On Linux fbdev/drm: `Ctrl-C` (`SIGINT` / `SIGTERM`) |
 | `F11` | Full screen / a window (a PC; kept as the choice of System > Display) |
 | `--fullscreen` / `--window` | Start in full screen / in a window (a PC). Wins over what was chosen at System > Display |
 | `SIGUSR2` (Linux fbdev/drm) | Restart the runtime (it shuts down cleanly and starts again with the same command line). The designer's Deploy uses this |
@@ -3035,7 +3035,7 @@ and when the alarm is acknowledged (`acked`).
 | `delay_ms`, `clear_delay_ms` | Raised only when the condition has held this long; cleared only when it has been gone this long (ms, default 0). Against a signal that wavers around the limit |
 | `deadband`            | Once raised, a comparison (`gt` `lt` `ge` `le`) clears only this far back over the limit: `gt` 80 with `deadband` 2 clears at 78 or below |
 | `suppress_tag`, `suppress_condition`, `suppress_value` | Suppression: while `suppress_tag` meets the condition (written as `condition`), the alarm is not raised ("Suppression and shelving" below) |
-| `shelvable`           | `false`: an operator cannot shelve it (an emergency stop, for example). Default `true` |
+| `shelvable`           | `false`: an operator cannot shelve it (an emergency stop, for example). Default `true`, `false` for `"severity": "critical"` |
 | `ack_level` (for all) | The user level needed to acknowledge (default 0 = anybody. For use with "Users"). If it is not enough, the login screen appears |
 | `shelve_level` (for all) | The user level needed to shelve an alarm (default: as `ack_level`) |
 | `shelve_minutes` (for all) | The times an operator can shelve an alarm for, in minutes (1 to 1440; default `[30, 60, 480]`) |

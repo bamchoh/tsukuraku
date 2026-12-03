@@ -293,6 +293,7 @@
 { "Picture not found", "找不到图片" },
 { "This alarm cannot be shelved.", "此报警不能搁置。" },
 { "Reason", "原因" },
+{ "(choose a reason)", "（选择原因）" },
 { "min", "分钟" },
 { "h", "小时" },
 { "Alarm flood: %d alarms in %d min", "报警泛滥：%d 条（%d 分钟内）" },

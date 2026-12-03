@@ -86,7 +86,7 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 - Suppression (an alarm that means nothing while the machine is stopped): on the item, `"suppress_tag": "running",
   "suppress_condition": "eq", "suppress_value": 0` (written as `condition` / `value`). Do not use it to hide a real problem.
 - Shelving: holding a row of `alarm_list` lets the operator keep an alarm away for a time (`shelve_minutes`, `shelve_reasons`,
-  `shelve_level` on `alarms`; `"shelvable": false` on safety alarms such as an emergency stop). `sys.alarm.shelved` is the number
+  `shelve_level` on `alarms`; `"shelvable": false` on safety alarms such as an emergency stop; a `"severity": "critical"` alarm is not shelvable unless `"shelvable": true`). `sys.alarm.shelved` is the number
   shelved; `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` opens the dialog from a button.
 - Flood: `flood_count` (default 10; 0 = off) alarms within `flood_minutes` (default 10) on `alarms` is a flood: the list puts the
   most severe and oldest first under a red line, mail goes once for the flood, `sys.alarm.flood` is 1.

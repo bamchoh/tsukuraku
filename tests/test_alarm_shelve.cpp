@@ -57,7 +57,7 @@ double tagnum(const char* name) { Tag* t = tags().find(name); return t ? t->get_
 const char* kCfg = R"~({ "shelve_minutes": [30, 60], "items": [
     { "name": "low_flow", "tag": "flow", "condition": "lt", "value": 5, "message": "Flow low",
       "suppress_tag": "running", "suppress_condition": "eq", "suppress_value": 0 },
-    { "name": "hot", "tag": "temp", "condition": "gt", "value": 50, "message": "Too hot", "severity": "critical" },
+    { "name": "hot", "tag": "temp", "condition": "gt", "value": 50, "message": "Too hot", "severity": "error" },
     { "name": "estop", "tag": "estop", "message": "Emergency stop", "severity": "critical", "shelvable": false } ] })~";
 
 } // namespace
@@ -327,6 +327,62 @@ TEST_CASE("alarm list: holding a row offers the shelving times; a choice shelves
     f.rt.advance(300);
     CHECK_FALSE(alarms().status("hot")->shelved);
     CHECK(alarms().active("hot"));
+}
+
+
+TEST_CASE("alarm shelving: a critical alarm cannot be shelved unless its item allows it (review 3 SAF-5)")
+{
+    Fixture f;
+    f.rt.tag("t", TagType::Float, 60);
+    REQUIRE(f.load(R"~({ "items": [
+        { "name": "fire", "tag": "t", "condition": "gt", "value": 50, "severity": "critical" },
+        { "name": "fire_ok", "tag": "t", "condition": "gt", "value": 50, "severity": "critical", "shelvable": true },
+        { "name": "warm", "tag": "t", "condition": "gt", "value": 50 } ] })~") == 3);
+    f.rt.advance(1600);
+    CHECK_FALSE(alarms().shelve("fire", 30, "bob"));
+    CHECK(alarms().active("fire"));
+    CHECK(alarms().shelve("fire_ok", 30, "bob"));
+    CHECK(alarms().shelve("warm", 30, "bob"));
+}
+
+TEST_CASE("alarm list: with reasons, none is chosen at first and the times wait for one (review 3 U3)")
+{
+    Fixture f;
+    f.rt.tag("temp", TagType::Float, 60);
+    REQUIRE(f.load(R"~({ "shelve_minutes": [30], "shelve_reasons": ["Maintenance", "Sensor fault"],
+        "items": [ { "name": "hot", "tag": "temp", "condition": "gt", "value": 50 } ] })~") == 1);
+    f.rt.advance(1600);
+    json scr = json::parse(R"~({ "name": "al2", "children": [ { "type": "alarm_list", "w": 600, "h": 300 } ] })~");
+    REQUIRE(ui().build_screen(scr, ""));
+    REQUIRE(ui().show_screen("al2", "none"));
+    f.rt.advance(300);
+    lv_obj_t* list = lv_obj_get_child(lv_screen_active(), 0);
+    const uint32_t before = lv_obj_get_child_count(lv_layer_top());
+    lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(list, 0), 0), LV_EVENT_LONG_PRESSED, nullptr);
+    REQUIRE(lv_obj_get_child_count(lv_layer_top()) >= before + 1);   // (the dialog; the list of its dropdown is put there too)
+    lv_obj_t* box = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(before)), 0);
+    lv_obj_t* buttons = lv_obj_get_child(box, -1);
+    lv_obj_t* min30 = lv_obj_get_child(buttons, 1);
+    lv_obj_t* dd = nullptr;
+    for(uint32_t i = 0; i < lv_obj_get_child_count(box) && !dd; i++) {
+        lv_obj_t* r = lv_obj_get_child(box, static_cast<int32_t>(i));
+        for(uint32_t j = 0; j < lv_obj_get_child_count(r); j++)
+            if(lv_obj_check_type(lv_obj_get_child(r, static_cast<int32_t>(j)), &lv_dropdown_class)) dd = lv_obj_get_child(r, static_cast<int32_t>(j));
+    }
+    REQUIRE(dd);
+    CHECK(lv_dropdown_get_selected(dd) == 0);               // "(choose a reason)"
+    CHECK(lv_obj_has_state(min30, LV_STATE_DISABLED));
+    lv_obj_send_event(min30, LV_EVENT_CLICKED, nullptr);
+    CHECK_FALSE(alarms().status("hot")->shelved);
+    lv_dropdown_set_selected(dd, 2);
+    lv_obj_send_event(dd, LV_EVENT_VALUE_CHANGED, nullptr);
+    CHECK_FALSE(lv_obj_has_state(min30, LV_STATE_DISABLED));
+    lv_obj_send_event(min30, LV_EVENT_CLICKED, nullptr);
+    f.rt.advance(300);
+    CHECK(alarms().status("hot")->shelved);
+    bool reason = false;
+    for(const AlarmEvent& e : alarms().query()) if(e.name == "hot" && e.event == "shelved" && e.value.find("Sensor fault") != std::string::npos) reason = true;
+    CHECK(reason);
 }
 
 } // TEST_SUITE

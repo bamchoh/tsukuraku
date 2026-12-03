@@ -616,6 +616,7 @@ struct ShelveDialog {
     lv_obj_t*   reason_dd = nullptr;
     std::string name;
     std::vector<int> minutes;                            // of the buttons, in order
+    std::vector<lv_obj_t*> time_buttons;                 // (greyed until a reason is chosen, when one is asked)
 
     static std::string duration(int m)
     {
@@ -643,6 +644,12 @@ struct ShelveDialog {
         if(alarms().unshelve(d->name, users().name())) operation_log().record("alarm", d->name, "", "unshelved");
         d->close();
     }
+    static void on_reason(lv_event_t* e)
+    {
+        auto* d = static_cast<ShelveDialog*>(lv_event_get_user_data(e));
+        const bool chosen = lv_dropdown_get_selected(d->reason_dd) > 0;
+        for(lv_obj_t* b : d->time_buttons) { if(chosen) lv_obj_remove_state(b, LV_STATE_DISABLED); else lv_obj_add_state(b, LV_STATE_DISABLED); }
+    }
     static void on_minutes(lv_event_t* e)
     {
         auto* d = static_cast<ShelveDialog*>(lv_event_get_user_data(e));
@@ -652,8 +659,9 @@ struct ShelveDialog {
         std::string reason;
         if(d->reason_dd) {
             const auto& rs = alarms().shelve_reasons();
-            const uint32_t sel = lv_dropdown_get_selected(d->reason_dd);
-            if(sel < rs.size()) reason = rs[sel];
+            const uint32_t sel = lv_dropdown_get_selected(d->reason_dd);   // (0: "(choose a reason)")
+            if(sel == 0 || sel > rs.size()) return;
+            reason = rs[sel - 1];
         }
         const int m = d->minutes[static_cast<size_t>(i)];
         if(alarms().shelve(d->name, m, users().name(), reason))
@@ -744,9 +752,11 @@ void open_shelve_dialog(const std::string& name_in)
         lv_obj_set_style_pad_column(rr, 8, 0);
         lv_label_set_text(lv_label_create(rr), sys_text("Reason").c_str());
         d->reason_dd = lv_dropdown_create(rr);
-        std::string opts;
-        for(const std::string& r : rs) opts += (opts.empty() ? "" : "\n") + alarm_text_line(texts().resolve(r), 60);
+        // (nothing chosen at first: the first reason was taken for every shelve that nobody chose one for)
+        std::string opts = sys_text("(choose a reason)");
+        for(const std::string& r : rs) opts += "\n" + alarm_text_line(texts().resolve(r), 60);
         lv_dropdown_set_options(d->reason_dd, opts.c_str());
+        lv_obj_add_event_cb(d->reason_dd, &ShelveDialog::on_reason, LV_EVENT_VALUE_CHANGED, d);
         lv_obj_set_height(d->reason_dd, 48);
         lv_obj_set_flex_grow(d->reason_dd, 1);
     }
@@ -757,6 +767,8 @@ void open_shelve_dialog(const std::string& name_in)
         lv_obj_t* b = ShelveDialog::button(row, ShelveDialog::duration(d->minutes[i]), true);
         lv_obj_set_user_data(b, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         lv_obj_add_event_cb(b, &ShelveDialog::on_minutes, LV_EVENT_CLICKED, d);
+        if(d->reason_dd) lv_obj_add_state(b, LV_STATE_DISABLED);
+        d->time_buttons.push_back(b);
     }
 }
 

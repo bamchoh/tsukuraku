@@ -293,6 +293,7 @@
 { "Picture not found", "写真が見つかりません" },
 { "This alarm cannot be shelved.", "このアラームはシェルビングできません。" },
 { "Reason", "理由" },
+{ "(choose a reason)", "（理由を選ぶ）" },
 { "min", "分" },
 { "h", "時間" },
 { "Alarm flood: %d alarms in %d min", "アラームの大量発生: %d 件（%d 分間）" },
