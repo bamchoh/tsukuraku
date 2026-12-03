@@ -570,6 +570,7 @@ int main(int argc, char** argv)
     // projects from the designer without SSH: only when it was switched on at this device
     // (System > Deploy). Its keys and settings are the device's: --data-dir, else <exe>/keys
     hml::deploy_service().open(hml::device_data_dir(data_dir));
+    hml::deploy_service().set_project_dir(info.dir);   // (what an accepted designer may ask for, to compare)
     {   // the program file a runtime sent by a designer would replace (System > Deploy > Runtime)
         std::string exe = std::filesystem::u8path(argv[0]).filename().u8string();
 #ifdef _WIN32

@@ -577,6 +577,7 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
     for(int n = 0; n < 4; n++) {
         std::string req;
         if(!c.read_line(req, 600, n == 0 ? 30000 : 10000)) return;
+        if(req == "GET") { give_project(c, name + " " + fp, from); return; }   // (the project this device runs: nothing more on this connection)
         unsigned long long size = 0;
         char verb[16] = "", hash[80] = "", fname[300] = "", option[32] = "";
         const int got_fields = std::sscanf(req.c_str(), "%15s %llu %64s %255s %31s", verb, &size, hash, fname, option);
@@ -688,6 +689,42 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         for(char& ch : answer) if(ch == '\n' || ch == '\r') ch = ' ';
         if(!c.write_line(answer) || answer != "INSTALLED") return;
     }
+}
+
+void DeployService::set_project_dir(const std::string& dir)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    project_dir_ = dir;
+}
+
+// "GET": the project this device runs, packed as when it is sent (no logs, no settings of this device, no certificates).
+void DeployService::give_project(DeployConn& c, const std::string& designer, const std::string& from)
+{
+    std::string dir;
+    { std::lock_guard<std::mutex> lock(mutex_); dir = project_dir_; }
+    if(dir.empty()) { c.write_line("ERROR this device runs no project"); return; }
+    const fs::path file = fs::u8path(dir_) / "outgoing.hmlproj";
+    struct Gone { fs::path p; ~Gone() { std::error_code e; fs::remove(p, e); } } gone{ file };
+    std::string err;
+    if(!pack_project(fs::u8path(dir), file, &err)) { c.write_line("ERROR cannot pack the project: " + err); return; }
+    std::error_code ec;
+    const auto size = fs::file_size(file, ec);
+    const std::string hash = deploy_file_sha256(file);
+    if(ec || size == 0 || hash.empty()) { c.write_line("ERROR cannot pack the project"); return; }
+    std::string base = fs::u8path(dir).filename().u8string() + kProjectArchiveExt;
+    for(char& ch : base) if(static_cast<unsigned char>(ch) <= 0x20 || ch == 0x7f) ch = '_';
+    if(!c.write_line("FILE " + std::to_string(size) + " " + hash + " " + base)) return;
+    std::ifstream f(file, std::ios::binary);
+    std::vector<char> buf(64 * 1024);
+    std::uintmax_t sent = 0;
+    while(sent < size) {
+        f.read(buf.data(), static_cast<std::streamsize>(std::min<std::uintmax_t>(buf.size(), size - sent)));
+        const std::streamsize n = f.gcount();
+        if(n <= 0 || !c.write(buf.data(), static_cast<size_t>(n))) return;
+        sent += static_cast<std::uintmax_t>(n);
+    }
+    HML_INFO("deploy: the project was given to %s (%s)", designer.c_str(), from.c_str());
+    security_note("deploy", "project read", "", designer + " (" + from + ")");
 }
 
 DeployService& deploy_service()

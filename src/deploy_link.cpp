@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -602,7 +603,7 @@ DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me)
     if(!req.probe) {
         if(!req.runtime_file.empty()) items.push_back({ "RUNTIME", true, req.runtime_file, "", 0 });
         if(!req.file.empty()) items.push_back({ "PUT", false, req.file, "", 0 });
-        if(items.empty()) return stop("nothing to send");
+        if(items.empty() && req.fetch_file.empty()) return stop("nothing to send");
         for(Item& it : items) {
             std::error_code ec;
             it.size = fs::file_size(fs::u8path(it.path), ec);
@@ -649,6 +650,45 @@ DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me)
         if(line.rfind("REJECTED", 0) == 0) return stop(line.size() > 9 ? "the device refused: " + line.substr(9) : "the operator of the device refused this designer");
         if(line == "TIMEOUT") return stop("nobody accepted this designer at the device in time");
         return stop(line.rfind("ERROR ", 0) == 0 ? "the device: " + line.substr(6) : "unexpected answer from the device");
+    }
+
+    if(!req.fetch_file.empty()) {
+        // ---- the project the device runs: "GET", "FILE <bytes> <sha256> <name>", the bytes
+        if(!c.write_line("GET")) return stop("the device closed the connection");
+        std::string line;
+        if(!c.read_line(line, 1024, 60000)) return stop("the device did not answer");
+        if(line == "ERROR unknown request") return stop("the device's runtime is older than 0.8: it cannot give its project (send the runtime along once)");
+        if(line.rfind("ERROR ", 0) == 0) return stop("the device: " + line.substr(6));
+        unsigned long long size = 0;
+        char verb[16] = "", hash[80] = "", fname[300] = "";
+        if(std::sscanf(line.c_str(), "%15s %llu %64s %255s", verb, &size, hash, fname) != 4 || std::strcmp(verb, "FILE") != 0 || std::strlen(hash) != 64)
+            return stop("unexpected answer from the device");
+        if(size == 0 || size > 512ull * 1024 * 1024) return stop("the device's project is too large");
+        state("receiving");
+        const fs::path dst = fs::u8path(req.fetch_file);
+        fs::path part = dst;
+        part += ".part";
+        std::error_code ec;
+        {
+            std::ofstream f(part, std::ios::binary | std::ios::trunc);
+            if(!f) return stop("cannot write " + part.u8string());
+            std::vector<char> buf(64 * 1024);
+            unsigned long long got = 0;
+            while(got < size) {
+                const int r = c.read_some(buf.data(), static_cast<size_t>(std::min<unsigned long long>(buf.size(), size - got)), 30000);
+                if(r <= 0) { f.close(); fs::remove(part, ec); return stop(req.cancel && req.cancel->load() ? "stopped" : "the connection broke while receiving the project"); }
+                f.write(buf.data(), r);
+                got += static_cast<unsigned long long>(r);
+            }
+            if(!f.good()) { f.close(); fs::remove(part, ec); return stop("cannot write " + part.u8string()); }
+        }
+        if(deploy_file_sha256(part) != hash) { fs::remove(part, ec); return stop("the device's project arrived damaged"); }
+        fs::remove(dst, ec);
+        fs::rename(part, dst, ec);
+        if(ec) return stop("cannot write " + dst.u8string());
+        state("received");
+        out.ok = true;
+        return out;
     }
 
     for(const Item& it : items) {

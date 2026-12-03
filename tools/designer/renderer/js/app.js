@@ -1580,11 +1580,12 @@ const App = {
     if (target && target.host) {
       sent = await host.deployedInfo(Object.assign({}, target, { project: M.runPath(), name: st.name }));
       const when = sent && sent.sent && sent.time ? new Date(sent.time * 1000).toLocaleString() : '';
+      sel.append(U.el('option', { value: 'device' }, I18N.f('What {0} runs now (asked from the target)', target.host)));
       sel.append(U.el('option', { value: 'deployed', disabled: !(sent && sent.sent) },
         sent && sent.sent ? I18N.f('What this PC sent last to {0} ({1})', target.host, when) : I18N.f('What this PC sent last to {0} (nothing yet)', target.host)));
     }
     sel.append(U.el('option', { value: 'git' }, I18N.t('The last commit (Git)')), U.el('option', { value: 'file' }, I18N.t('Another project file …')));
-    if (sent && sent.sent) sel.value = 'deployed'; else sel.value = 'git';
+    sel.value = target && target.host ? 'device' : 'git';
     const out = U.el('div', { class: 'cmp-out' });
     let result = null, label = '';
     const shots = [];                                       // for the record: { name, state, why, before, after } (data URLs, marked)
@@ -1630,6 +1631,7 @@ const App = {
     const run = async () => {
       let old = { kind: sel.value };
       if (sel.value === 'deployed') old = Object.assign({ kind: 'deployed', project: M.runPath(), name: st.name }, target);
+      if (sel.value === 'device') old = Object.assign({}, target, { kind: 'device', project: M.runPath(), name: st.name });
       if (sel.value === 'file') {
         const p = await host.openDialog('project', U.dirname(st.path || ''));
         if (!p) return;

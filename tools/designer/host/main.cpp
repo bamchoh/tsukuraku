@@ -1867,7 +1867,12 @@ struct Host {
         const fs::path old_dir = tmp / "old";
         fs::path old_proj = old_dir / "project.json";
         std::string label, e;
-        if(kind == "deployed") {
+        if(kind == "device") {
+            const std::string e2 = fetch_from_device(old, tmp, old_dir);
+            if(!e2.empty()) return err(e2);
+            label = "on the target now";
+        }
+        else if(kind == "deployed") {
             const std::string key = deployed_key(old, opt_str(old, "name"));
             const fs::path a = deployed_dir() / (key + hml::kProjectArchiveExt);
             if(!fs::is_regular_file(a, ec)) return err("nothing was sent to this target from this PC yet");
@@ -1905,6 +1910,60 @@ struct Host {
         json b = render_version(proj, tmp / "png", "new");
         if(!b.value("ok", false)) return b;
         return json{ { "ok", true }, { "label", label }, { "old", a }, { "new", b } };
+    }
+    // The project the target runs, into `dir`: Direct asks the runtime for it ("GET", deploy_link.hpp); over SSH it is
+    // packed there with tar (without logs/, pki/ and the target's own settings), copied with scp and unpacked here.
+    std::string fetch_from_device(const json& o, const fs::path& tmp, const fs::path& dir)
+    {
+        std::error_code ec;
+        if(opt_str(o, "method") == "ssh") {
+            Target t = target_of(o);
+            if(!t.error.empty()) return t.error;
+            std::vector<std::string> a = t.ssh_options();
+            const std::string rdir = (t.remote == "." ? std::string(".") : t.remote) + "/" + t.pdir();
+            a.insert(a.end(), { "-p", std::to_string(t.port), t.dest(),
+                "F=$(mktemp /tmp/hml_fetch.XXXXXX) || exit 1; cd " + rdir + " 2>/dev/null || { echo HML_NO_PROJECT; exit 0; };"
+                " tar czf \"$F\" --exclude=./logs --exclude=./pki --exclude=./project.local.json . && echo HML_FETCH \"$F\"" });
+            ProcResult pr = run_capture(ssh_tool("ssh"), a, {}, {}, 60000);
+            std::string failure = ssh_failure(pr, "connect", t.host);
+            if(!failure.empty()) return failure;
+            if(pr.output.find("HML_NO_PROJECT") != std::string::npos) return "the target has no copy of this project yet";
+            const size_t at = pr.output.find("HML_FETCH ");
+            if(at == std::string::npos) return "the target could not pack its project: " + trimmed(pr.output);
+            std::string remote_file = pr.output.substr(at + 10);
+            remote_file = remote_file.substr(0, remote_file.find_first_of("\r\n"));
+            if(!safe_token(remote_file, "/._-")) return "unexpected answer from the target";
+            std::vector<std::string> c = t.ssh_options();
+            c.insert(c.end(), { "-P", std::to_string(t.port), "-q", t.dest() + ":" + remote_file, "./old.tgz" });
+            ProcResult cp = run_capture(ssh_tool("scp"), c, {}, tmp, 180000);
+            std::vector<std::string> rm = t.ssh_options();
+            rm.insert(rm.end(), { "-p", std::to_string(t.port), t.dest(), "rm -f " + remote_file });
+            run_capture(ssh_tool("ssh"), rm, {}, {}, 30000);
+            failure = ssh_failure(cp, "copy", t.host);
+            if(!failure.empty()) return failure;
+            fs::create_directories(dir, ec);
+            ProcResult x = run_capture("tar", { "xzf", ustr(tmp / "old.tgz"), "-C", ustr(dir) }, {}, tmp, 60000);
+            if(!x.error.empty() || x.code != 0) return "cannot unpack what came from the target: " + (x.error.empty() ? trimmed(x.output) : x.error);
+            return "";
+        }
+        const Direct d = direct_of(o);
+        if(!d.error.empty()) return d.error;
+        const json known = known_devices();
+        const std::string expect = known.contains(d.key) && known[d.key].is_string() ? known[d.key].get<std::string>() : std::string();
+        if(expect.empty()) return "the target is not confirmed yet: press Check in the deploy dialog first";
+        hml::DeployIdentity me;
+        std::string e;
+        if(!hml::deploy_identity(keys_dir(), "designer", pc_name(), me, &e)) return e;
+        hml::DeploySend req;
+        req.host = d.host;
+        req.port = d.port;
+        req.expect_fingerprint = expect;
+        req.client_name = pc_name();
+        req.fetch_file = ustr(tmp / "device.hmlproj");
+        const hml::DeployOutcome out = hml::deploy_send(req, me);
+        if(!out.ok) return out.error;
+        if(!hml::unpack_project(tmp / "device.hmlproj", dir, &e)) return e;
+        return "";
     }
     void compare_async(const std::string& id, const json& opts)
     {
