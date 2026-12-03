@@ -19,7 +19,7 @@ made this screen. Its pictures and notes of every round are in [`projects/bottli
 
 The name is *tsukuru* (作る, to make) + *raku* (楽, easy).
 
-**New here? [The first five minutes](docs/quickstart.md)**: download, open the demo, let an AI make a screen. Version 0.x - see [Versions](#versions).
+**[Manual](https://bamchoh.github.io/tsukuraku/)** (Japanese; English is being written). **New here? [The first five minutes](docs/quickstart.md)**: download, open the demo, let an AI make a screen. Version 0.x - see [Versions](#versions).
 
 **Have a PLC on your desk?** The drivers for Siemens S7, EtherNet/IP (Rockwell, Omron NJ / NX), MELSEC and OMRON FINS have not met
 a real controller yet. [Trying them takes twenty minutes](docs/plc-testing.md): a ready test project per driver, read-only except

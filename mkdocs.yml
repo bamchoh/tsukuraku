@@ -1,0 +1,45 @@
+# The manual of Tsukuraku: docs/manual, built with MkDocs (Material) and published on GitHub Pages
+# (.github/workflows/manual.yml). Locally:  pip install mkdocs-material  &&  mkdocs serve
+site_name: Tsukuraku マニュアル
+site_description: AI が画面を描く HMI、ツクラク（Tsukuraku）のマニュアル
+repo_url: https://github.com/bamchoh/tsukuraku
+repo_name: bamchoh/tsukuraku
+docs_dir: docs/manual
+site_dir: build/site
+theme:
+  name: material
+  language: ja
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - content.code.copy
+  palette:
+    - scheme: slate
+      primary: blue
+      accent: amber
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+nav:
+  - はじめに: index.md
+  - 画面を作る人:
+      - デザイナーを始める: ja/designer/start.md
+      - 画面を作る: ja/designer/screen.md
+      - タグとドライバー: ja/designer/tags-drivers.md
+      - アラーム・トレンド・ログ: ja/designer/features.md
+      - AI に画面を作ってもらう: ja/designer/ai.md
+      - 装置へ送る: ja/designer/deploy.md
+  - 装置の前の人:
+      - 画面とログイン: ja/device/screens.md
+      - アラーム: ja/device/alarms.md
+      - システム設定: ja/device/system.md
+      - USB メモリー: ja/device/usb.md
+      - 困ったとき: ja/device/trouble.md
+  - English: en/index.md
