@@ -8,8 +8,9 @@ needs: aiohttp (pip install aiohttp); the designer built (build/bin/hml_designer
 The renderer files next to the exe are used: build first, or copy tools/designer/renderer/*
 to build/bin/designer/.
 
-The designer gets a browser profile of its own (WEBVIEW2_USER_DATA_FOLDER) and a free debugging
-port, so a designer that is already open is neither used nor disturbed. Run by CI (the job
+The designer gets a settings folder of its own (APPDATA: its settings and the profile of its
+browser are kept there) and a free debugging port, so a designer that is already open is neither
+used nor disturbed, and the settings of this PC play no part. Run by CI (the job
 "Designer UI" of .github/workflows/ci.yml).
 """
 import asyncio, json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request
@@ -103,11 +104,47 @@ def report(results):
     return failed
 
 
-def diagnostics(p, port, events, out_path):
+def windows_of(pid):
+    """The top-level windows of a process: (title, visible, (left, top, right, bottom))."""
+    import ctypes
+    from ctypes import wintypes
+    user32, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid:
+            title, r = ctypes.create_unicode_buffer(200), wintypes.RECT()
+            user32.GetWindowTextW(hwnd, title, 200)
+            user32.GetWindowRect(hwnd, ctypes.byref(r))
+            found.append((title.value, bool(user32.IsWindowVisible(hwnd)), (r.left, r.top, r.right, r.bottom)))
+        return True
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def diagnostics(p, port, events, out_path, profile):
     """What helps to find out why the tests did not run to the end."""
     print("---- the designer")
     print("process:", "running" if p.poll() is None else f"ended with exit code {p.returncode}")
     print("WebView2 runtime installed:", webview2_runtime() or "not found in the registry")
+    try:
+        print("windows of the designer:", windows_of(p.pid) if p.poll() is None else "-")
+    except Exception as e:
+        print("windows of the designer: not read:", e)
+    try:                                              # (the browser writes the port it listens on into its profile)
+        print("DevToolsActivePort of the browser:", open(os.path.join(profile, "EBWebView", "DevToolsActivePort")).read().split())
+    except OSError:
+        print("the browser has not written a DevToolsActivePort", "(profile: " + ", ".join(os.listdir(profile)) + ")" if os.path.isdir(profile) else "(it has made no profile: it did not start)")
+    try:
+        ps = subprocess.run(["powershell", "-NoProfile", "-Command",
+                             "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { '{0} (parent {1}) {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine }"],
+                            capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        lines = [l[:400] for l in ps.stdout.splitlines() if l.strip()]
+        print(f"browser processes (msedgewebview2.exe; the designer is process {p.pid}):" + ("".join("\n  " + l for l in lines) if lines else " (none)"))
+    except Exception as e:
+        print("browser processes: not read:", e)
     try:
         print("pages of the browser:", [(t.get("type"), t.get("url")) for t in http_json(port, "/json")])
     except Exception as e:
@@ -125,14 +162,18 @@ def main():
     exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "bin", "hml_designer.exe")
     if not os.path.exists(exe):
         error("designer not found: " + exe); return 2
-    work = tempfile.mkdtemp(prefix="hml-ui-test-")
+    work = os.path.realpath(tempfile.mkdtemp(prefix="hml-ui-test-"))    # (realpath: no 8.3 names such as RUNNER~1)
     proj = os.path.join(work, "demo")
     shutil.copytree(os.path.join(ROOT, "projects", "demo"), proj, ignore=shutil.ignore_patterns("logs", "project.local.json"))
     project = os.path.join(proj, "project.json").replace("\\", "/")
     port = free_port()
-    # a profile of its own: a browser process of its own, so the debugging port is ours even when another designer is open
-    env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={port}",
-               WEBVIEW2_USER_DATA_FOLDER=os.path.join(work, "webview2"))
+    # A settings folder of its own (the designer keeps its settings and the profile of its browser in %APPDATA%/hml_designer):
+    # a browser process of its own, so the debugging port is ours even when another designer is open, and the settings
+    # of this PC (language, recent projects) are neither used nor changed.
+    appdata = os.path.join(work, "appdata")
+    os.mkdir(appdata)
+    profile = os.path.join(appdata, "hml_designer", "webview2")
+    env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={port}", APPDATA=appdata)
     out_path = os.path.join(work, "designer.log")
     events = []
     t0 = time.monotonic()
@@ -149,7 +190,7 @@ def main():
                 pass
             if time.monotonic() > deadline or p.poll() is not None:
                 error(f"the designer page did not come up within {STARTUP_S} s" if p.poll() is None else f"the designer ended at once (exit code {p.returncode})")
-                diagnostics(p, port, events, out_path)
+                diagnostics(p, port, events, out_path, profile)
                 return 2
             time.sleep(0.5)
         try:
@@ -173,20 +214,15 @@ def main():
                 report(state["results"])
             now = f" (in the test: {state['now']})" if state and state.get("now") else ""
             error((f"the UI tests did not end within {RUN_S} s" if isinstance(e, TimeoutError) else f"the UI tests stopped: {e}") + now)
-            diagnostics(p, port, events, out_path)
+            diagnostics(p, port, events, out_path, profile)
             return 2
         failed = report(results)
         print(f"{len(results) - failed} passed, {failed} failed ({time.monotonic() - t1:.1f} s)")
         if not results:
             error("no test ran"); return 2
         if failed:
-            diagnostics(p, port, events, out_path)
+            diagnostics(p, port, events, out_path, profile)
         code = 1 if failed else 0
-        # the throw-away project does not belong in the list of recent projects
-        try:
-            asyncio.run(evaluate(port, "(async()=>{ App.recent = App.recent.filter(p => p.indexOf('hml-ui-test-') < 0); await host.settings({ recent: App.recent }); return true })()", 10))
-        except Exception as e:
-            print("(the list of recent projects was not cleaned:", e, ")")
     finally:
         p.kill(); p.wait()
         for _ in range(20):                           # (the browser processes let go of the profile a moment later)

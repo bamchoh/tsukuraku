@@ -24,8 +24,8 @@ python -I tools/designer/test/ui_test.py        # needs aiohttp and build/bin/hm
 ```
 
 Run it after changing the renderer; the files next to the exe are used, so build first (or copy
-`renderer/*` to `build/bin/designer/`). The designer it starts has a browser profile and a
-debugging port of its own: a designer you have open is left alone. `hml_runtime.exe` has to be
+`renderer/*` to `build/bin/designer/`). The designer it starts has a settings folder and a
+debugging port of its own: a designer you have open and your settings are left alone. `hml_runtime.exe` has to be
 next to the designer (one test presses Run, which opens the window of the runtime for a moment).
 
 Each test is listed with its time; the exit code is 0 when all passed, 1 when a test failed and
