@@ -363,6 +363,47 @@ TEST_CASE("the keyboard is not larger than a finger needs: the number pad and th
     CHECK(lv_obj_get_height(kb2) == lv_obj_get_content_height(s2) * 45 / 100);
 }
 
+TEST_CASE("a keyboard narrower than the screen opens beside the field (right, else left), else below or above it")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    json scr = { { "name", "near" }, { "children", J(R"json([
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 100, "h": 40 },
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 190, "y": 60, "w": 110, "h": 40 },
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 20, "w": 290, "h": 40 },
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 190, "w": 290, "h": 40 },
+        { "type": "keyboard", "align": "bottom_mid", "w": 120, "h": 100 }
+    ])json") } };
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("near", "none"));
+    lv_obj_set_style_pad_all(s, 0, 0);
+    lv_obj_t* kb = nth(s, 4);
+    auto open = [&](int i) {
+        lv_obj_t* f = nth(s, i);
+        send(f, LV_EVENT_FOCUSED);
+        send(f, LV_EVENT_CLICKED);
+        lv_obj_update_layout(s);
+        lv_area_t a;
+        lv_obj_get_coords(kb, &a);
+        send(f, LV_EVENT_CANCEL);
+        return a;
+    };
+    lv_area_t a = open(0);                                   // room on the right
+    CHECK(a.x1 == 118);
+    CHECK(a.y1 == 10);
+    a = open(1);                                             // no room on the right: left of it
+    CHECK(a.x2 == 190 - 8 - 1);
+    CHECK(a.y1 == 60);
+    a = open(2);                                             // as wide as the screen: below it
+    CHECK(a.y1 == 60 + 8);
+    a = open(3);                                             // at the bottom: above it
+    CHECK(a.y2 == 190 - 8 - 1);
+    // it never leaves the screen
+    CHECK(a.x1 >= 0);
+    CHECK(a.x2 < lv_obj_get_width(s));
+}
+
 namespace {
 int key_index(lv_obj_t* kb, const char* symbol)
 {
