@@ -112,7 +112,7 @@ TEST_CASE("every shipped project loads and builds all of its screens")
     }
 }
 
-TEST_CASE("the demo project's drivers reference existing tags")
+TEST_CASE("the demo project's drivers reference existing tags" * doctest::test_suite("maintainability"))
 {
     fs::path path = hmltest::source_dir() / "projects" / "demo" / "project.json";
     json raw = read_json(path);

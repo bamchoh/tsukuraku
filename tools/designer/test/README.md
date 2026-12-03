@@ -7,7 +7,10 @@ Drive the running designer through the Chrome DevTools Protocol (needs Python 3 
     python -I tools\designer\test\cdp.py "M.st.screens.length" "App.addWidget('button'); M.st.sel"
 
 Each argument is a JS expression evaluated in the page (promises are awaited).
-`shot.ps1 -Out file.png` captures the designer window.
+Check the page through CDP (DOM, sizes, texts), never by copying the desktop: a window that is not
+in front would show the user's own windows. For pictures of HMI screens use
+`hml_runtime <project> --check --render <screen>,<file.png>`; for the designer's pages, `tools/manual/shots.py`
+(CDP `Page.captureScreenshot`).
 
 ## UI tests (Windows, local)
 
