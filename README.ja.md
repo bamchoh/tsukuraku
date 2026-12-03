@@ -3602,11 +3602,11 @@ Linux ボードは上記の `fbdev` / `drm` バックエンドでそのまま動
 
 ### 拡張のしかた
 
-- **ウィジェットを追加**: `ui.cpp` の `Ui::Impl::build_widget()` に `type` の分岐を 1 つ足します。
-  バインド対象にするなら `Widget` 列挙と `Binding::apply_value()` / `on_widget_changed()` にも追加します。
+- **ウィジェットを追加**: `ui_widget.cpp` の `Ui::Impl::build_widget()` に `type` の分岐を 1 つ足します。
+  バインド対象にするなら `Widget` 列挙（`ui_internal.hpp`）と `Binding::apply_value()` / `on_widget_changed()`（`ui_binding.cpp`）にも追加します。
 - **ドライバーを追加**: `hml::Driver` を継承したクラスを書き、`DriverRegistry::register_builtins()`
   にファクトリを登録します（`driver_sim.cpp` が最小の例です）。
-- **アクションを追加**: `ui.cpp` の `ActionKind` と `parse_action()` / `run_actions()` に追加します。
+- **アクションを追加**: `ActionKind`（`ui_internal.hpp`）と `ui_action.cpp` の `parse_action()` / `run_actions()` に追加します。
 - **Lua の関数を追加**: `script.cpp` の `ScriptEngine::Impl::ensure_state()` の `funcs` に登録します
   （デザイナーの Scripts タブに出るヘルプは `panels.js` の `SCRIPT_HELP`）。
 

@@ -3602,11 +3602,11 @@ on a target without a file system, replace `read_file()` in `project.cpp`.
 
 ### Extending the runtime
 
-- **Adding a widget**: add one branch for the `type` to `Ui::Impl::build_widget()` in `ui.cpp`.
-  To make it a target of binding, also add it to the `Widget` enumeration and to `Binding::apply_value()` / `on_widget_changed()`.
+- **Adding a widget**: add one branch for the `type` to `Ui::Impl::build_widget()` in `ui_widget.cpp`.
+  To make it a target of binding, also add it to the `Widget` enumeration (`ui_internal.hpp`) and to `Binding::apply_value()` / `on_widget_changed()` (`ui_binding.cpp`).
 - **Adding a driver**: write a class derived from `hml::Driver` and register a factory in `DriverRegistry::register_builtins()`
   (`driver_sim.cpp` is the smallest example).
-- **Adding an action**: add it to `ActionKind` and to `parse_action()` / `run_actions()` in `ui.cpp`.
+- **Adding an action**: add it to `ActionKind` (`ui_internal.hpp`) and to `parse_action()` / `run_actions()` in `ui_action.cpp`.
 - **Adding a Lua function**: register it in `funcs` of `ScriptEngine::Impl::ensure_state()` in `script.cpp`
   (the help shown in the Scripts tab of the designer is `SCRIPT_HELP` in `panels.js`).
 
