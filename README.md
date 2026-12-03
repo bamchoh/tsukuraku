@@ -2990,6 +2990,8 @@ and when the alarm is acknowledged (`acked`).
 | `shelve_level` (for all) | The user level needed to shelve an alarm (default: as `ack_level`) |
 | `shelve_minutes` (for all) | The times an operator can shelve an alarm for, in minutes (1 to 1440; default `[30, 60, 480]`) |
 | `shelve_reasons` (for all) | Reasons to choose from when shelving (`"@ID"` of `texts` too). When given, one must be chosen |
+| `first_out`           | A first-out group name: of the alarms of a group, the first one raised is marked (`1ST`) ("Flood and first-out" below) |
+| `flood_count`, `flood_minutes` (for all) | `flood_count` alarms (default 10; 0 = off) within `flood_minutes` minutes (default 10) is an alarm flood |
 
 - The state (active or not, acknowledged or not) survives a restart (it is read back from the database). An alarm that
   was raised while the runtime was stopped is recorded as raised at the startup time, and an alarm that went away while it was stopped is recorded as cleared at the startup time.
@@ -3023,6 +3025,22 @@ What alarm management (ISA-18.2 / IEC 62682) asks for: alarms that mean nothing 
 - Suppressed and shelved alarms do not count as active or unacknowledged, and do not show in the banner, sound, send mail or wake
   the screen. Tag `sys.alarm.shelved` is the number shelved.
 - Words of the list: `shelved` (state column), `shelved_event`, `unshelved_event`, `suppressed_event` (history) in `labels`.
+
+#### Flood and first-out
+
+- **Alarm flood**: more than `flood_count` alarms (default 10 - what ISA-18.2 takes one operator to handle) within `flood_minutes`
+  (default 10) is a flood. Alarms with `"ack": false` (messages for the record, nothing to handle) are not counted. Meanwhile:
+  - The alarm list has a red line on top, "ALARM FLOOD: N alarms - most severe first" (`flood` in `labels`), and lists **the most
+    severe first, and of the same severity the oldest first**: the first ones are nearest the cause. The banner follows the same
+    order, with a mark in front.
+  - Mail is not sent for each alarm (raised, cleared) but once when the flood starts (`flood`) and once when it is over
+    (`flood_end`), whatever the severities the mail is limited to.
+  - The record has `flood` (value: the alarms in the window) and `flood_end` (value: the alarms during the flood) under the name
+    `(flood)`. Tag `sys.alarm.flood` is 1. It is over when the window holds less than half.
+- **First-out**: when one pump trip brings pressure, flow and temperature alarms one after the other, it tells the cause. Give
+  the alarms that belong together the same `first_out` (a group name): the first one raised while none of the group is there
+  gets `1ST` (`first_out` in `labels`) in the state column. When all of the group are cleared and acknowledged, the next one is
+  first again.
 
 #### Showing a summary on a screen: `alarm_summary`
 

@@ -84,6 +84,8 @@ struct Labels {
         { "raised", "raised" }, { "cleared_event", "cleared" }, { "acked_event", "acked" },
         { "shelved", "SHELVED" }, { "shelved_event", "shelved" }, { "unshelved_event", "back from shelf" },
         { "suppressed_event", "suppressed" },
+        { "flood", "ALARM FLOOD: %d alarms - most severe first" }, { "flood_event", "flood" }, { "flood_end_event", "flood over" },
+        { "first_out", "1ST" },
     };
     void load(const json& w)
     {
@@ -183,8 +185,27 @@ struct ListCtx {
     {
         std::vector<AlarmStatus> list = alarms().current();
         if(!severity.empty()) list.erase(std::remove_if(list.begin(), list.end(), [&](const AlarmStatus& a) { return !iequals(a.severity, severity); }), list.end());
+        // a flood: the most severe first, then the oldest (the first ones are the likely cause), under a line that says so
+        const bool flood = alarms().flood();
+        if(flood)
+            std::stable_sort(list.begin(), list.end(), [](const AlarmStatus& x, const AlarmStatus& y) {
+                const int a = Alarms::severity_rank(x.severity), b = Alarms::severity_rank(y.severity);
+                return a != b ? a > b : x.raised_ms != y.raised_ms ? x.raised_ms < y.raised_ms : x.seq < y.seq;
+            });
         // the shelved ones after the alarms (they are not alarms now, but they are not hidden either)
         std::stable_partition(list.begin(), list.end(), [](const AlarmStatus& a) { return !a.shelved; });
+        if(flood) {
+            const int n = static_cast<int>(std::count_if(list.begin(), list.end(), [](const AlarmStatus& a) { return !a.shelved; }));
+            std::string t = labels["flood"];
+            const size_t at = t.find("%d");                   // (a label of the project: never a printf format)
+            if(at != std::string::npos) t.replace(at, 2, std::to_string(n));
+            lv_obj_t* l = make_label(body, std::string(LV_SYMBOL_WARNING " ") + t, lv_color_white());
+            lv_obj_set_width(l, lv_pct(100));
+            lv_obj_set_style_bg_color(l, lv_palette_main(LV_PALETTE_RED), 0);
+            lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+            lv_obj_set_style_pad_all(l, 6, 0);
+            lv_obj_set_style_radius(l, 4, 0);
+        }
         if(list.empty()) { empty_row(labels["empty"]); return; }
         const size_t shown = std::min(list.size(), static_cast<size_t>(std::max(1, rows)));
         for(size_t i = 0; i < shown; i++) {
@@ -204,6 +225,7 @@ struct ListCtx {
                 else if(col == "state") state_label(r, a, fg);
             }
             row_names.push_back(a.name);
+            lv_obj_set_user_data(r, reinterpret_cast<void*>(static_cast<intptr_t>(row_names.size())));   // (1-based: its alarm)
             if((ack_on_tap && unacked) || shelve_on_hold) lv_obj_set_clickable(r, true);
             lv_obj_add_event_cb(r, &ListCtx::on_row_click, LV_EVENT_CLICKED, this);
             if(shelve_on_hold) lv_obj_add_event_cb(r, &ListCtx::on_row_hold, LV_EVENT_LONG_PRESSED, this);
@@ -251,8 +273,9 @@ struct ListCtx {
             make_label(r, std::string(LV_SYMBOL_PAUSE " ") + labels["shelved"] + (until.size() >= 5 ? " ~" + until.substr(0, 5) : ""), fg);
             return;
         }
-        std::string st = unacked ? std::string(LV_SYMBOL_BELL " ") + labels[cleared ? "cleared" : "unacked"]
-                       : std::string(LV_SYMBOL_OK " ") + labels["active"];
+        std::string first = a.first_out ? labels["first_out"] + " " : "";
+        std::string st = first + (unacked ? std::string(LV_SYMBOL_BELL " ") + labels[cleared ? "cleared" : "unacked"]
+                       : std::string(LV_SYMBOL_OK " ") + labels["active"]);
         make_label(r, st, fg);
     }
 
@@ -280,7 +303,8 @@ struct ListCtx {
                 else if(col == "state") {
                     std::string what = e.event == "raised" ? labels["raised"] : e.event == "cleared" ? labels["cleared_event"]
                                      : e.event == "shelved" ? labels["shelved_event"] : e.event == "unshelved" ? labels["unshelved_event"]
-                                     : e.event == "suppressed" ? labels["suppressed_event"] : labels["acked_event"];
+                                     : e.event == "suppressed" ? labels["suppressed_event"] : e.event == "flood" ? labels["flood_event"]
+                                     : e.event == "flood_end" ? labels["flood_end_event"] : labels["acked_event"];
                     if(e.event == "shelved") {
                         // value: "<until ms> <reason>"
                         const std::string until = short_time(std::atoll(e.value.c_str()), true);
@@ -300,7 +324,7 @@ struct ListCtx {
         ListCtx* c = static_cast<ListCtx*>(lv_event_get_user_data(e));
         lv_obj_t* r = lv_event_get_current_target_obj(e);
         if(c->history) return;
-        const int32_t idx = lv_obj_get_index(r);
+        const intptr_t idx = reinterpret_cast<intptr_t>(lv_obj_get_user_data(r)) - 1;
         if(idx < 0 || static_cast<size_t>(idx) >= c->row_names.size()) return;
         std::string name = c->row_names[static_cast<size_t>(idx)];   // (the list may be redrawn by the acknowledge)
         const auto st = alarms().status(name);
@@ -311,7 +335,7 @@ struct ListCtx {
     {
         ListCtx* c = static_cast<ListCtx*>(lv_event_get_user_data(e));
         if(c->history) return;
-        const int32_t idx = lv_obj_get_index(lv_event_get_current_target_obj(e));
+        const intptr_t idx = reinterpret_cast<intptr_t>(lv_obj_get_user_data(lv_event_get_current_target_obj(e))) - 1;
         if(idx < 0 || static_cast<size_t>(idx) >= c->row_names.size()) return;
         if(lv_indev_t* indev = lv_indev_active()) lv_indev_wait_release(indev);   // (no click after the hold)
         open_shelve_dialog(c->row_names[static_cast<size_t>(idx)]);
@@ -374,6 +398,8 @@ struct BannerCtx {
             idle_bg = lv_obj_get_style_bg_color(obj, LV_PART_MAIN);
             idle_opa = lv_obj_get_style_bg_opa(obj, LV_PART_MAIN);
             idle_fg = lv_obj_get_style_text_color(label, LV_PART_MAIN);
+            // one line, cut with dots: a long text wrapped, and the second line was cut off by the banner
+            lv_obj_set_height(label, lv_font_get_line_height(lv_obj_get_style_text_font(label, LV_PART_MAIN)));
             captured = true;
         }
         const uint64_t g = alarms().generation();
@@ -382,6 +408,12 @@ struct BannerCtx {
             std::vector<AlarmStatus> list = alarms().current();
             list.erase(std::remove_if(list.begin(), list.end(), [](const AlarmStatus& a) { return a.shelved; }), list.end());   // (not alarms now)
             const AlarmStatus* top = nullptr;
+            const bool flood = alarms().flood();
+            if(flood)                                    // a flood: the most severe, the oldest of them
+                std::stable_sort(list.begin(), list.end(), [](const AlarmStatus& x, const AlarmStatus& y) {
+                    const int a = Alarms::severity_rank(x.severity), b = Alarms::severity_rank(y.severity);
+                    return a != b ? a > b : x.raised_ms != y.raised_ms ? x.raised_ms < y.raised_ms : x.seq < y.seq;
+                });
             for(const AlarmStatus& a : list) if(!a.acked) { top = &a; break; }       // newest unacknowledged
             if(!top) for(const AlarmStatus& a : list) if(a.active) { top = &a; break; }
             on = top != nullptr;
@@ -389,6 +421,7 @@ struct BannerCtx {
             if(top) {
                 std::string text = std::string(severity_symbol(top->severity)) + " " + short_time(top->raised_ms, false) + "  " + alarm_text_line(top->message);
                 if(list.size() > 1) text += vformat("  (+%d)", static_cast<int>(list.size() - 1));
+                if(flood) text = std::string(LV_SYMBOL_WARNING " ") + labels["flood_event"] + "  " + text;
                 lv_label_set_text(label, text.c_str());
                 lv_obj_set_style_bg_color(obj, colors.of(top->severity), 0);
                 lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);

@@ -348,8 +348,11 @@ void Mail::on_alarm(const AlarmEvent& e)
     Impl& m = *impl_;
     if(!m.configured || m.read_only || !m.problems.empty() || !m.cfg.enabled) return;
     const MailConfig& c = m.cfg;
-    if(!((e.event == "raised" && c.on_raised) || (e.event == "cleared" && c.on_cleared) || (e.event == "acked" && c.on_acked))) return;
-    if(!c.severities.empty() && std::find(c.severities.begin(), c.severities.end(), e.severity) == c.severities.end()) return;
+    // an alarm flood: one mail when it starts (with the raises) and one when it is over - not one for every alarm in it
+    const bool flood_mail = (e.event == "flood" && c.on_raised) || (e.event == "flood_end" && c.on_cleared);
+    if((e.event == "raised" || e.event == "cleared") && alarms().flood()) return;
+    if(!flood_mail && !((e.event == "raised" && c.on_raised) || (e.event == "cleared" && c.on_cleared) || (e.event == "acked" && c.on_acked))) return;
+    if(!flood_mail && !c.severities.empty() && std::find(c.severities.begin(), c.severities.end(), e.severity) == c.severities.end()) return;
     // an alarm that flickers does not fill mailboxes
     const std::string key = e.name + "/" + e.event;
     const int64_t now = m.now();

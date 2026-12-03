@@ -283,3 +283,5 @@
 { "Reason", "理由" },
 { "min", "分" },
 { "h", "時間" },
+{ "Alarm flood: %d alarms in %d min", "アラームの大量発生: %d 件（%d 分間）" },
+{ "Alarm flood over: %d alarms", "アラームの大量発生が終わりました: %d 件" },

@@ -283,3 +283,5 @@
 { "Reason", "原因" },
 { "min", "分钟" },
 { "h", "小时" },
+{ "Alarm flood: %d alarms in %d min", "报警泛滥：%d 条（%d 分钟内）" },
+{ "Alarm flood over: %d alarms", "报警泛滥结束：%d 条" },

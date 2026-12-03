@@ -230,6 +230,33 @@ TEST_CASE("mail: which alarms - by severity and by event; \"alarms\": false mail
     CHECK(f.got.size() == 1);
 }
 
+TEST_CASE("mail: an alarm flood is one mail when it starts and one when it is over, not one for every alarm")
+{
+    Fixture f;
+    std::vector<Tag*> tg;
+    json items = json::array();
+    for(int i = 0; i < 6; i++) {
+        tg.push_back(f.rt.tag(("f" + std::to_string(i)).c_str(), TagType::Bool, 0));
+        items.push_back({ { "name", "f" + std::to_string(i) }, { "tag", "f" + std::to_string(i) }, { "severity", "warning" } });
+    }
+    alarms().set_clock([&f] { return f.now; });
+    const json a = json{ { "flood_count", 3 }, { "flood_minutes", 10 }, { "items", items } };
+    REQUIRE(alarms().load(&a, f.dir.generic_string()) == 6);
+    f.configure(R"~({ "host": "h", "from": "a@b.c", "to": "x@y.z", "alarms": { "events": ["raised", "cleared"], "min_interval_s": 0, "subject": "{alarm.name} {alarm.event}" } })~");
+    for(Tag* t : tg) f.set_alarm(t, true);                 // 6 raises: the 3rd starts the flood
+    f.run(1000);
+    std::vector<std::string> subjects;
+    for(const auto& m : f.got) subjects.push_back(m.subject);
+    CHECK(subjects == std::vector<std::string>{ "f0 raised", "f1 raised", "f2 raised", "(flood) flood" });
+    for(Tag* t : tg) f.set_alarm(t, false);                // cleared in the flood: not one by one either
+    f.now += 11 * 60000;
+    f.rt.advance(1100);
+    f.run(1000);
+    REQUIRE(f.got.size() == 5);
+    CHECK(f.got[4].subject == "(flood) flood_end");
+    alarms().set_clock(nullptr);
+}
+
 // ================================================================ security
 
 TEST_CASE("mail: a value that goes into the subject cannot add a header; the texts are bounded")
