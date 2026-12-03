@@ -132,6 +132,13 @@ const SCHEMA = {
     { k: 'x', t: 'number' }, { k: 'y', t: 'number' }, { k: 'w', t: 'size' }, { k: 'h', t: 'size' },
     { k: 'align', t: 'select', o: null /* aligns */ },
   ],
+  // Besides common / flags / flex / access, the props of its type, the style objects and the events, a widget
+  // takes these keys, a screen file those of screenKeys; typeExtraKeys: what a type takes that is edited only as
+  // JSON. A key that is none of them is ignored by the runtime: the designer's problems list and `hml_runtime --check`
+  // (src/check_schema.inc, made from this file) say so.
+  widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate'],
+  screenKeys: ['name', 'children', 'popup', 'dim', 'template', 'template_args'],
+  typeExtraKeys: { alarm_list: ['colors'], alarm_banner: ['colors'] },
   flags: [
     { k: 'hidden', t: 'bool' }, { k: 'disabled', t: 'bool' }, { k: 'clickable', t: 'bool' },
     { k: 'scrollable', t: 'bool' }, { k: 'scrollbar', t: 'select', o: ['', 'off', 'on', 'auto', 'active'] },
@@ -206,7 +213,7 @@ const SCHEMA = {
     inc:    [{ k: 'tag', t: 'tag' }, { k: 'by', t: 'number' }],
     dec:    [{ k: 'tag', t: 'tag' }, { k: 'by', t: 'number' }],
     goto:   [{ k: 'screen', t: 'screen' }, { k: 'anim', t: 'anim' }],
-    popup:  [{ k: 'screen', t: 'screen' }],          // + "set": { tag: value } in the JSON: written before it opens
+    popup:  [{ k: 'screen', t: 'screen' }, { k: 'set', t: 'tagvalues', hint: 'values written to tags before the popup opens (which unit the popup is for)' }],
     close:  [{ k: 'screen', t: 'screen', empty: '(the top one)' }],
     language: [{ k: 'lang', t: 'text', hint: 'a language code of the project, or "next"' }],
     back:   [], reload: [], exit: [],

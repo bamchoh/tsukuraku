@@ -137,6 +137,7 @@ const Props = {
         return U.el('span', { class: 'with-btn' }, txt, btn);
       }
       case 'cond': return this.condEditor(v, nv => this.setVal(obj, k, nv), fk + '.' + k);
+      case 'tagvalues': return this.tagValuesEditor(obj, k, fk + '.' + k);
       case 'json': return U.el('textarea', Object.assign(attrs, { rows: 4, value: v === undefined ? '' : JSON.stringify(v),
         onchange: e => { try { this.setVal(obj, k, e.target.value.trim() === '' ? undefined : JSON.parse(e.target.value)); } catch (err) { App.toast('JSON: ' + err.message); } } }));
       default: if (f.list) attrs.list = f.list;   // (suggestions: the functions of a call ...)
@@ -171,6 +172,29 @@ const Props = {
     const invBox = U.el('label', { class: 'cond-inv', title: I18N.t('true while the condition does NOT hold') },
       U.el('input', { type: 'checkbox', checked: inv, dataset: { fk: fk + '.invert' }, onchange: e => write(make(tag, op, val, e.target.checked)) }), I18N.t('Invert'));
     return U.el('div', { class: 'cond-ed' }, tagIn, U.el('div', { class: 'cond-line' }, opSel, valIn, invBox));
+  },
+
+  // { "tag": value, ... } (the "set" of a popup action): a line per tag - the tag (from the list of tags), the value, x -
+  // and "+ value". The value is taken as the tag takes it (M.tagValue: true / false, a number, a text). Empty: no key.
+  tagValuesEditor(obj, k, fk) {
+    const cur = () => (obj[k] && typeof obj[k] === 'object' && !Array.isArray(obj[k])) ? obj[k] : {};
+    const write = o => M.mutate(() => { if (Object.keys(o).length) obj[k] = o; else delete obj[k]; });
+    const shown = v => (v === undefined || v === null) ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    const rows = Object.keys(cur()).map((tag, i) => U.el('div', { class: 'tv-row' },
+      U.el('input', { type: 'text', class: 'tv-tag', list: 'dl-tags', value: tag, placeholder: 'tag', title: I18N.t('tag'), dataset: { fk: fk + '.' + i + '.tag' },
+        onchange: e => { const n = e.target.value.trim(), o = Object.assign({}, cur()); if (!n) { delete o[tag]; write(o); } else write(M.renameKey(o, tag, n)); } }),
+      U.el('input', { type: 'text', class: 'tv-val', value: shown(cur()[tag]), placeholder: I18N.t('value'), title: I18N.t('value'), dataset: { fk: fk + '.' + i + '.value' },
+        onchange: e => { const o = Object.assign({}, cur()); o[tag] = M.tagValue(tag, e.target.value); write(o); } }),
+      U.el('button', { class: 'mini danger', title: I18N.t('remove'), onclick: () => { const o = Object.assign({}, cur()); delete o[tag]; write(o); } }, '×')));
+    const add = U.el('button', { class: 'mini', dataset: { fk: fk + '.add' }, title: I18N.t('a tag and the value it gets before the popup opens'),
+      onclick: () => {
+        const o = Object.assign({}, cur()), name = M.tagNames().find(n => !(n in o));
+        if (name === undefined && '' in o) return;
+        const t = ((M.st.project && M.st.project.tags) || []).find(x => x && x.name === name);
+        o[name || ''] = !t ? 0 : t.type === 'bool' ? true : t.type === 'string' ? '' : 0;
+        write(o);
+      } }, '+ value');
+    return U.el('div', { class: 'tv-ed' }, ...rows, add);
   },
 
   // label: a property key or a fixed text. It is shown by its display name in the chosen
@@ -324,6 +348,7 @@ const Props = {
     el.append(U.el('div', { class: 'props-head' }, U.el('b', null, Tree.typeName(type)), ' ', U.el('span', { class: 'dim', title: 'type: ' + type }, type + '  #' + U.pathStr(path))));
     const specific = this.fields(w, sch.props, fk);
     if (sch.series) specific.push(this.seriesEditor(w, fk));
+    if (type === 'trend' || type === 'bar_chart') { const r = this.recordRow(w, path); if (r) specific.splice(2, 0, r); }
     if (specific.length) el.append(this.section('Widget', true, ...specific));
     // what it shows and what it does come first: that is what a widget is for. Where it is and
     // how it looks follow.
@@ -614,7 +639,7 @@ const Props = {
       const up = U.el('button', { class: 'mini', title: 'earlier', disabled: i === 0, onclick: () => commit(() => acts.splice(i - 1, 0, acts.splice(i, 1)[0])) }, '↑');
       const head = U.el('div', { class: 'row act-head' }, U.el('span', { class: 'act-no' }, String(i + 1)), sel, acts.length > 1 ? up : null, del);
       const fields = (SCHEMA.actions[a.action] || []).map(f =>
-        U.el('div', { class: 'row sub' }, U.el('label', { title: f.k }, I18N.label(f.k)), this.editor(a, f.k, f, fk + '.' + i)));
+        U.el('div', { class: 'row sub' + (f.t === 'tagvalues' ? ' tv' : '') }, U.el('label', { title: f.k + (f.hint ? '\n' + I18N.t(f.hint) : '') }, I18N.label(f.k)), this.editor(a, f.k, f, fk + '.' + i)));
       return U.el('div', { class: 'act-card' }, head, ...fields);
     });
     const add = U.el('button', { class: 'mini', dataset: { fk: fk + '.add' }, onclick: () => { commit(() => acts.push(M.firstSetAction())); if (afterAdd) afterAdd(); } }, '+ action');
@@ -653,6 +678,22 @@ const Props = {
       sel.focus();
       try { if (sel.showPicker) sel.showPicker(); } catch (e) { /* (needs a user gesture in some browsers: the focus is enough then) */ }
     }, 60);
+  },
+
+  // A trend / bar chart shows what a data log group records: one button makes the group from the widget's tags (or adds
+  // the tags it misses), instead of a trip to the Logs tab. null when there is nothing to do.
+  recordRow(w, path) {
+    const tags = M.widgetLogTags(w), groups = (M.st.project && M.st.project.data_log && M.st.project.data_log.groups) || [];
+    const g = w.group ? groups.find(x => x && x.name === w.group) : null;
+    const missing = g ? tags.filter(t => !(g.tags || []).includes(t)) : tags;
+    if (g && !missing.length) return null;
+    const what = w.type === 'trend' ? 'tags' : 'tag';
+    const label = !tags.length ? I18N.t(w.type === 'trend' ? 'Enter the tags: then a group can be made for them' : 'Enter the tag: then a group can be made for it')
+      : g ? I18N.f('Record {0} in "{1}"', missing.join(', '), g.name) : I18N.t('New log group for these tags');
+    const btn = U.el('button', { class: 'mini rec-group', disabled: !tags.length, dataset: { fk: 'rec-group' },
+      title: I18N.t('a data log group that records the ' + what + ' of this widget every second (Logs tab: when and how often)'),
+      onclick: () => { const n = M.recordWidgetTags(path); if (n) App.toast(I18N.f('Data log group "{0}" records the tags', n), 2500); } }, label);
+    return U.el('div', { class: 'row' }, U.el('label'), btn);
   },
 
   // ---- chart series ------------------------------------------------------
