@@ -211,6 +211,54 @@ TEST_CASE("transfer: the removable file systems in what lsblk says")
     CHECK(transfer_parse_lsblk("{}").empty());
 }
 
+TEST_CASE("transfer: an internal eMMC or the system's own disk is never a USB memory, whatever HOTPLUG says")
+{
+    // what a Raspberry Pi 4 said (2026-12-03): its own SD card is RM 0 but HOTPLUG 1; a USB memory "RPI"
+    const char* pi = R"({ "blockdevices": [
+        { "path": "/dev/sdb", "pkname": null, "rm": true, "hotplug": false, "tran": "usb", "type": "disk", "fstype": null, "label": null, "mountpoint": null, "children": [
+            { "path": "/dev/sdb1", "pkname": "sdb", "rm": true, "hotplug": false, "tran": null, "type": "part", "fstype": "vfat", "label": "RPI", "mountpoint": "/media/bamchoh/RPI" } ] },
+        { "path": "/dev/mmcblk0", "pkname": null, "rm": false, "hotplug": true, "tran": null, "type": "disk", "fstype": null, "label": null, "mountpoint": null, "children": [
+            { "path": "/dev/mmcblk0p1", "pkname": "mmcblk0", "rm": false, "hotplug": true, "type": "part", "fstype": "vfat", "label": "bootfs", "mountpoint": "/boot/firmware" },
+            { "path": "/dev/mmcblk0p2", "pkname": "mmcblk0", "rm": false, "hotplug": true, "type": "part", "fstype": "ext4", "label": "rootfs", "mountpoint": "/" },
+            { "path": "/dev/mmcblk0p3", "pkname": "mmcblk0", "rm": false, "hotplug": true, "type": "part", "fstype": "ext4", "label": "data", "mountpoint": null } ] },
+        { "path": "/dev/mmcblk1", "rm": false, "hotplug": true, "tran": "mmc", "type": "disk", "fstype": null, "children": [
+            { "path": "/dev/mmcblk1p1", "rm": false, "hotplug": true, "type": "part", "fstype": "ext4", "label": "emmc-data", "mountpoint": "/mnt/data" } ] },
+        { "path": "/dev/mmcblk2", "rm": true, "hotplug": true, "tran": "mmc", "type": "disk", "fstype": null, "children": [
+            { "path": "/dev/mmcblk2p1", "rm": true, "hotplug": true, "type": "part", "fstype": "exfat", "label": "CARD", "mountpoint": null } ] },
+        { "path": "/dev/sdc", "rm": false, "hotplug": true, "tran": "usb", "type": "disk", "fstype": null, "children": [
+            { "path": "/dev/sdc1", "rm": false, "hotplug": true, "type": "part", "fstype": "ext4", "label": "SSD", "mountpoint": null } ] },
+        { "path": "/dev/nvme0n1", "rm": false, "hotplug": false, "tran": "nvme", "type": "disk", "fstype": null, "children": [
+            { "path": "/dev/nvme0n1p1", "rm": false, "hotplug": false, "type": "part", "fstype": "ext4", "label": "store", "mountpoint": null } ] } ] })";
+    std::vector<UsbVolume> v = transfer_parse_lsblk(pi);
+    std::vector<std::string> devs;
+    for(const UsbVolume& x : v) devs.push_back(x.device);
+    CHECK(devs == std::vector<std::string>{ "/dev/sdb1", "/dev/mmcblk2p1", "/dev/sdc1" });   // the USB memory, the card in a slot, a USB SSD
+
+    // booting from a USB SSD: that SSD is the system's - not offered, not unmounted
+    const char* usb_root = R"({ "blockdevices": [
+        { "path": "/dev/sda", "rm": false, "hotplug": true, "tran": "usb", "type": "disk", "children": [
+            { "path": "/dev/sda1", "rm": false, "hotplug": true, "type": "part", "fstype": "vfat", "mountpoint": "/boot/firmware" },
+            { "path": "/dev/sda2", "rm": false, "hotplug": true, "type": "part", "fstype": "ext4", "mountpoint": "/" },
+            { "path": "/dev/sda3", "rm": false, "hotplug": true, "type": "part", "fstype": "ext4", "label": "logs", "mountpoint": null } ] },
+        { "path": "/dev/sdb", "rm": true, "hotplug": true, "tran": "usb", "type": "disk", "children": [
+            { "path": "/dev/sdb1", "rm": true, "hotplug": true, "type": "part", "fstype": "vfat", "label": "STICK", "mountpoint": null } ] } ] })";
+    v = transfer_parse_lsblk(usb_root);
+    REQUIRE(v.size() == 1);
+    CHECK(v[0].device == "/dev/sdb1");
+
+    // as the Pi's lsblk really prints it: a flat list, the parent by "pkname", "tran" only on the disk
+    const char* flat_pi = R"({ "blockdevices": [
+        { "path": "/dev/sdb", "pkname": null, "rm": true, "hotplug": false, "tran": "usb", "type": "disk", "fstype": null, "mountpoint": null },
+        { "path": "/dev/sdb1", "pkname": "sdb", "rm": true, "hotplug": false, "tran": null, "type": "part", "fstype": "vfat", "label": "RPI", "mountpoint": "/media/bamchoh/RPI" },
+        { "path": "/dev/mmcblk0", "pkname": null, "rm": false, "hotplug": true, "tran": "mmc", "type": "disk", "fstype": null, "mountpoint": null },
+        { "path": "/dev/mmcblk0p1", "pkname": "mmcblk0", "rm": false, "hotplug": true, "tran": "mmc", "type": "part", "fstype": "vfat", "label": "bootfs", "mountpoint": "/boot/firmware" },
+        { "path": "/dev/mmcblk0p2", "pkname": "mmcblk0", "rm": false, "hotplug": true, "tran": "mmc", "type": "part", "fstype": "ext4", "label": "rootfs", "mountpoint": "/" } ] })";
+    v = transfer_parse_lsblk(flat_pi);
+    REQUIRE(v.size() == 1);
+    CHECK(v[0].device == "/dev/sdb1");
+    CHECK(v[0].mountpoint == "/media/bamchoh/RPI");
+}
+
 TEST_CASE("transfer: a runtime started from a project file gets that file replaced")
 {
     Temp tmp;
