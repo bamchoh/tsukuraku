@@ -22,7 +22,7 @@ what the third quality review found.
 **Changed**
 
 - A project that raises more than 10 alarms within 10 minutes now has alarm floods: the list order and the mail change while
-  one lasts (see above). `"flood_count": 0` in `alarms` keeps the old behaviour.
+  one lasts (see "Added"). `"flood_count": 0` in `alarms` keeps the old behaviour.
 - Designer: animations are set in cards instead of JSON. Choose what moves (blink, pulse, spin, fade, move, width / height,
   turn, grow, a color, pictures one after the other) and only its settings are shown, with their units; "Moves while" is a tag
   and a comparison as in a bind. Problems are shown under the cards; the JSON is still there, closed.
