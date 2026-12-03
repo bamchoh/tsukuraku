@@ -330,7 +330,7 @@ TEST_CASE("opcua: a port that another program holds is not taken (the server doe
     { Client cl(port); UA_Variant v; CHECK(cl.read("x", &v) == UA_STATUSCODE_GOOD); UA_Variant_clear(&v); }
 }
 
-TEST_CASE("the 'opcua' alias creates the same driver")
+TEST_CASE("the 'opcua' alias creates the same driver" * doctest::test_suite("compatibility"))
 {
     Runtime rt;
     rt.tag("x", TagType::Int, 1);

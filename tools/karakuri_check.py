@@ -6,6 +6,10 @@ fakes that we wrote ourselves).
     1. start Karakuri (its window shows the address of the API, for example http://localhost:8765/api)
     2. python -I tools/karakuri_check.py [--api http://localhost:8765/api] [--runtime build/bin/hml_runtime.exe] [slmp modbus ...]
 
+Without --api the script tries http://localhost:8765/api and then http://localhost:8764/api. Without
+protocols it runs every check; a check that fails or stops with an error is reported and the
+others still run, and a summary at the end lists each check with its result.
+
 For each protocol: the server of Karakuri is started, values are put into its memory over the
 API, the runtime runs a small project for a few seconds (headless) whose script prints what
 the tags hold and then writes other values, and the memory of Karakuri is read back.
@@ -118,6 +122,10 @@ def run_project(runtime, tags, driver, expect, writes, seconds=7):
         shutil.rmtree(d, ignore_errors=True)
 
 
+# warnings that say nothing about the drivers: the pacing of the frames on a slow or headless PC
+ALWAYS_ALLOWED = ('display: a frame takes',)
+
+
 class Report:
     def __init__(self):
         self.bad = 0
@@ -132,7 +140,7 @@ class Report:
 
     def warnings(self, out, allow=()):
         for line in out.splitlines():
-            if ('WARN' in line or 'ERROR' in line) and not any(a in line for a in allow):
+            if ('WARN' in line or 'ERROR' in line) and not any(a in line for a in tuple(allow) + ALWAYS_ALLOWED):
                 self.n += 1
                 self.bad += 1
                 print('  FAIL the runtime said: ' + line.strip())
@@ -395,7 +403,7 @@ def check_device(api, runtime, rep):
 CHECKS['device'] = check_device
 
 
-# ---------------------------------------------------------------- HML's OPC UA server, asked by Karakuri's OPC UA client
+# ---------------------------------------------------------------- the runtime's OPC UA server, asked by Karakuri's OPC UA client
 def check_opcua_server(api, runtime, rep):
     import socket, time
     port = 48555
@@ -438,8 +446,8 @@ def check_opcua_server(api, runtime, rep):
 
         # the address space: the folder, the variables and their types
         top = api.call('GET', '/clients/%s/browse?parent=i%%3D85' % cid)
-        rep.check('Objects has the folder HML', any(e['address'] == 'ns=2;s=HML' for e in top), True)
-        kids = api.call('GET', '/clients/%s/browse?parent=ns%%3D2%%3Bs%%3DHML' % cid)
+        rep.check('Objects has the folder Tsukuraku', any(e['address'] == 'ns=2;s=Tsukuraku' for e in top), True)
+        kids = api.call('GET', '/clients/%s/browse?parent=ns%%3D2%%3Bs%%3DTsukuraku' % cid)
         rep.check('the variables and their types', sorted((e['address'], e['detail']) for e in kids),
                   sorted([(node('b'), 'Boolean'), (node('i'), 'Int64'), (node('f'), 'Double'), (node('s'), 'String'), (node('ro'), 'Int64')]))
         # reads
@@ -723,22 +731,46 @@ CHECKS['plc-import-opcua'] = check_plc_import_opcua
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--api', default='http://localhost:8765/api')
+    ap.add_argument('--api', help='the REST API of Karakuri (default: http://localhost:8765/api, then :8764)')
     ap.add_argument('--runtime', default=os.path.join(ROOT, 'build', 'bin', 'hml_runtime.exe' if os.name == 'nt' else 'hml_runtime'))
     ap.add_argument('protocols', nargs='*', default=[], help=' '.join(CHECKS))
     a = ap.parse_args()
-    api = Api(a.api)
-    try:
-        api.call('GET', '/servers')
-    except Exception as e:
-        print('Karakuri does not answer at %s (%s). Start it; its window shows the address of the API.' % (a.api, e))
-        return 2
-    rep = Report()
-    for name in (a.protocols or list(CHECKS)):
+    for name in a.protocols:
         if name not in CHECKS:
             print('unknown protocol %s (%s)' % (name, ' '.join(CHECKS)))
             return 2
-        CHECKS[name](api, a.runtime, rep)
+    if not os.path.exists(a.runtime):
+        print('%s is not built (build.cmd, or --runtime)' % a.runtime)
+        return 2
+    api = None
+    for base in ([a.api] if a.api else ['http://localhost:8765/api', 'http://localhost:8764/api']):
+        try:
+            Api(base).call('GET', '/servers')
+            api = Api(base)
+            break
+        except Exception as e:
+            print('Karakuri does not answer at %s (%s)' % (base, e))
+    if api is None:
+        print('Start Karakuri; its window shows the address of the API (--api).')
+        return 2
+    print('Karakuri at %s, runtime %s' % (api.base, a.runtime))
+    rep = Report()
+    results = []
+    for name in (a.protocols or list(CHECKS)):
+        bad, n = rep.bad, rep.n
+        try:
+            CHECKS[name](api, a.runtime, rep)
+            error = None
+        except Exception as e:                        # one check that stops must not hide the others
+            rep.n += 1
+            rep.bad += 1
+            error = '%s: %s' % (type(e).__name__, e)
+            print('  FAIL stopped: ' + error)
+        results.append((name, rep.n - n, rep.bad - bad, error))
+    print()
+    for name, n, bad, error in results:
+        print('  %-4s %-18s %d checks%s%s' % ('ok' if not bad else 'FAIL', name, n,
+                                             ', %d failed' % bad if bad else '', ' (stopped: %s)' % error if error else ''))
     print('%d checks, %d failed' % (rep.n, rep.bad))
     return 1 if rep.bad else 0
 

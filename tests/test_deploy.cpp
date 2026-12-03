@@ -1420,7 +1420,7 @@ TEST_CASE("system settings: Storage only for a person on its screen; settings pa
     operation_log().load(nullptr, "");
 }
 
-TEST_CASE("deploy: a device of 0.4.0 refuses the greeting \"HML-DEPLOY 2\": the designer greets it again the old way")
+TEST_CASE("deploy: a device of 0.4.0 refuses the greeting \"HML-DEPLOY 2\": the designer greets it again the old way" * doctest::test_suite("compatibility"))
 {
     // (the fallback was never tested: only a device of this version answered)
     DeployIdentity me;
