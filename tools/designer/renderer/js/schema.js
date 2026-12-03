@@ -115,6 +115,7 @@ const SCHEMA = {
     alarm_summary: { label: 'Alarm summary', def: { w: '100%', h: 300, days: 7 },
                      props: [{ k: 'days', t: 'number' }, { k: 'sort', t: 'select', o: ['', 'count', 'time'], empty: 'count' }, { k: 'rows', t: 'number' },
                              { k: 'severity', t: 'text' }, { k: 'bars', t: 'bool' }, { k: 'refresh_ms', t: 'number' },
+                             { k: 'kpis', t: 'bool', hint: 'the numbers of alarm management above the list - a day, the most in 10 min, in a flood, chattering, standing - each with its target, red when over' },
                              { k: 'labels', t: 'map', hint: 'the texts of the widget', keys: () => ['empty', 'alarm', 'count', 'time', 'day', 'week', 'month', 'all', 'by_count', 'by_time'] }] },
     alarm_list: { label: 'Alarm list', def: { w: '100%', h: 240, ack_on_tap: true },
                 props: [{ k: 'mode', t: 'select', o: ['', 'current', 'history'], empty: 'current' }, { k: 'rows', t: 'number' },

@@ -657,6 +657,12 @@ bool Alarms::unshelve(const std::string& name, const std::string& user)
     return false;
 }
 
+std::set<std::string> Alarms::message_names() const
+{
+    std::set<std::string> out;
+    for(const auto& a : impl_->items) if(!a->need_ack) out.insert(a->name);
+    return out;
+}
 bool Alarms::flood() const { return impl_->flood; }
 int Alarms::flood_count() const { return impl_->flood_count; }
 int Alarms::flood_minutes() const { return impl_->flood_minutes; }

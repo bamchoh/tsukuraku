@@ -40,6 +40,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 #include <functional>
@@ -112,6 +113,7 @@ public:
     int shelve_level() const;
     const std::vector<int>& shelve_minutes() const;        // the choices offered (default 30, 60, 480)
     const std::vector<std::string>& shelve_reasons() const;   // (empty: no reason asked)
+    std::set<std::string> message_names() const;           // the alarms with "ack": false (messages)
     bool flood() const;                                     // an alarm flood now
     int  flood_count() const;                               // raises that make a flood (0 = off)
     int  flood_minutes() const;

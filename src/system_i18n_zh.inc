@@ -285,3 +285,9 @@
 { "h", "小时" },
 { "Alarm flood: %d alarms in %d min", "报警泛滥：%d 条（%d 分钟内）" },
 { "Alarm flood over: %d alarms", "报警泛滥结束：%d 条" },
+// ---- alarms: performance
+{ "%s a day (target %s)", "每天 %s 条（目标 %s 以下）" },
+{ "%s in 10 min at most (target %s)", "10 分钟最多 %s 条（目标 %s 以下）" },
+{ "in a flood %s (target %s)", "报警泛滥 %s（目标 %s）" },
+{ "chattering %s (target %s)", "抖动 %s（目标 %s）" },
+{ "standing %s (target %s)", "长期存在 %s（目标 %s 以下）" },

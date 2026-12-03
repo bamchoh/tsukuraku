@@ -187,6 +187,37 @@ TEST_CASE("alarm stats: a log with holes and a clock that jumped never gives a n
     CHECK(st.size() == 1);                                       // (an alarm without a name is still one; unknown events are none)
 }
 
+TEST_CASE("alarm kpis: a day, the most in 10 minutes, the time in floods, chattering, standing - messages left out")
+{
+    std::vector<AlarmEvent> log;
+    // a quiet day: one raise an hour (24), and 12 raises within 5 minutes once (a flood)
+    for(int h = 0; h < 24; h++) log.push_back(ev(T0 + h * H, "steady", "raised"));
+    for(int i = 0; i < 12; i++) log.push_back(ev(T0 + 5 * H + 30 * MIN + i * 20 * S, ("burst" + std::to_string(i % 4)).c_str(), "raised"));
+    // "flicker" raised 3 times within 50 s; "msg" (a message) 100 times; "old" raised 3 days ago and still active
+    for(int i = 0; i < 3; i++) log.push_back(ev(T0 + 10 * H + i * 25 * S, "flicker", "raised"));
+    for(int i = 0; i < 100; i++) log.push_back(ev(T0 + 12 * H + i * S, "msg", "raised"));
+    log.insert(log.begin(), ev(T0 - 3 * DAY, "old", "raised"));
+    std::sort(log.begin(), log.end(), [](const AlarmEvent& a, const AlarmEvent& b) { return a.ts_ms < b.ts_ms; });
+
+    const AlarmKpis k = alarm_kpis(log, T0, T0 + DAY, T0 + DAY, { "old", "steady" }, { "msg" });
+    CHECK(k.span_ms == DAY);
+    CHECK(k.raised == 24 + 12 + 3);                       // ("old" was raised before the span; "msg" is a message)
+    CHECK(k.per_day == doctest::Approx(39));
+    CHECK(k.peak_10min == 12);                            // the burst (with the steady raise at 5:00 outside its 10 min)
+    CHECK(k.flood_pct == doctest::Approx(100.0 / 144));   // 1 of the 144 stretches of 10 minutes had more than 10
+    CHECK(k.chattering == 1);
+    CHECK(k.chattering_names == std::vector<std::string>{ "flicker" });
+    CHECK(k.standing == 1);                               // "old": active for 4 days; "steady" was raised an hour ago
+    CHECK(k.standing_names == std::vector<std::string>{ "old" });
+
+    const AlarmKpis none = alarm_kpis({}, T0, T0 + DAY, T0 + DAY, {}, {});
+    CHECK(none.raised == 0);
+    CHECK(none.per_day == 0);
+    CHECK(none.flood_pct == 0);
+    const AlarmKpis tiny = alarm_kpis({ ev(T0, "a", "raised") }, T0, T0 + MIN, T0 + MIN, {}, {});
+    CHECK(tiny.per_day == doctest::Approx(144));          // a span under 10 minutes counts as 10 minutes (not 1440 a day)
+}
+
 TEST_CASE("alarm stats: durations as text")
 {
     CHECK(alarm_duration_text(0) == "0:00:00");
@@ -554,4 +585,29 @@ TEST_CASE("alarms: a tag no driver reads is not raised on its initial value when
     CHECK(alarms().db().count("name = ?1", { std::string("low") }) == 0);   // "low": nothing raised, nothing cleared
     CHECK(alarms().db().count("name = ?1 AND event = ?2", { std::string("low2"), std::string("raised") }) == 1);
     alarms().load(nullptr, "");
+}
+
+TEST_CASE("alarm_summary: \"kpis\" puts the numbers of alarm management above the list, red when over the target")
+{
+    Runtime rt;
+    TempDir t;
+    rt.tag("door", TagType::Bool, 0);
+    const json cfg = json::parse(R"~({ "items": [ { "name": "door", "tag": "door", "message": "Door open" } ] })~");
+    REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 1);
+    const int64_t now = LogDb::now_ms();
+    for(int i = 0; i < 3; i++)                           // chattering: 3 within a minute
+        alarms().db().add(now - H + i * 10 * S, { std::string("door"), std::string("raised"), std::string("warning"), std::string("Door open"), std::string("1"), std::string("") });
+    alarms().db().flush();
+    lv_obj_t* s = ui().build_screen(json::parse(R"({ "name": "kpi", "children": [
+        { "type": "alarm_summary", "w": 600, "h": 300, "days": 1, "kpis": true } ] })"), "");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen("kpi", "none"));
+    for(int i = 0; i < 4; i++) { rt.advance(300); alarm_summary_wait_idle(); }
+    rt.advance(300);
+    lv_obj_t* box = lv_obj_get_child(lv_obj_get_child(s, 0), 1);
+    REQUIRE(lv_obj_get_child_count(box) == 5);
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(box, 0))).find("3 a day") != std::string::npos);
+    const std::string chat = lv_label_get_text(lv_obj_get_child(box, 3));
+    CHECK(chat.find("chattering 1") != std::string::npos);
+    CHECK(lv_obj_get_style_text_color(lv_obj_get_child(box, 3), LV_PART_MAIN).red == lv_palette_main(LV_PALETTE_RED).red);
 }

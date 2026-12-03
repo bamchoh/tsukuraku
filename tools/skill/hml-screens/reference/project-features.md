@@ -92,6 +92,8 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
   most severe and oldest first under a red line, mail goes once for the flood, `sys.alarm.flood` is 1.
 - First-out: the same `"first_out": "<group>"` on alarms that follow one cause (a pump trip and the pressure / flow alarms it
   brings): the first one raised is marked `1ST` in the list.
+- `alarm_summary` with `"kpis": true` shows the alarm management numbers (a day, the most in 10 min, in a flood, chattering,
+  standing) with their targets above its list; give it room (about 2 lines at 600 px wide, 5 at 360 px).
 - "When A and B" cannot be written with 1 alarm. Calculate a bool tag with a script and use that tag as `tag`.
 - In `--check --render`, it is raised when you `--set` a value that meets the condition (`--set oven_temperature=260`).
 

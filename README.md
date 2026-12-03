@@ -3059,6 +3059,17 @@ It counts from the alarm log on the spot.
 | `severity`   | This severity only (omitted: all)                                                             |
 | `bars`       | Shows a bar next to the number (the ratio to the largest value. Default `true`)               |
 | `refresh_ms` | The interval at which it counts again while shown (default 5000). When the state of an alarm changes, it counts again at once |
+| `kpis`       | `true`: the numbers of alarm management above the list, each with its target (ISA-18.2 / EEMUA 191), red when over (default `false`; the table below) |
+
+The numbers of `kpis` (for the span chosen; alarms with `"ack": false` are messages and are not counted):
+
+| Number | Target | What it says |
+|---|---|---|
+| A day | 144 or fewer (one in 10 minutes) | What one operator can handle calmly; over 288 is more than one can handle |
+| The most in 10 minutes | 10 or fewer | No 10 minutes had more |
+| In a flood | under 1 % | The share of the 10-minute stretches with more than 10 |
+| Chattering | 0 | Alarms raised 3 times or more within a minute (look at their deadband and delays) |
+| Standing | 5 or fewer | Alarms active for more than 24 hours (an alarm that means nothing, or a problem nobody fixes) |
 | `labels`     | The texts in the widget: `empty` `alarm` `count` `time` `day` `week` `month` `all` `by_count` `by_time` |
 
 - One row is the message of the alarm, the count, the time (`h:mm:ss`. It stays in hours beyond 24 hours) and the bar. The top right is the total
