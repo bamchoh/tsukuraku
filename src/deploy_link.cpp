@@ -657,7 +657,7 @@ DeployOutcome deploy_send(const DeploySend& req, const DeployIdentity& me)
         if(!c.write_line("GET")) return stop("the device closed the connection");
         std::string line;
         if(!c.read_line(line, 1024, 60000)) return stop("the device did not answer");
-        if(line == "ERROR unknown request") return stop("the device's runtime is older than 0.8: it cannot give its project (send the runtime along once)");
+        if(line == "ERROR unknown request") return stop("the device's runtime is older than 0.8: it cannot give its project (send the runtime along once, or compare with the last commit or another project file)");
         if(line.rfind("ERROR ", 0) == 0) return stop("the device: " + line.substr(6));
         unsigned long long size = 0;
         char verb[16] = "", hash[80] = "", fname[300] = "";

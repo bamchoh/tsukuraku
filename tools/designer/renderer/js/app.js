@@ -23,7 +23,6 @@ const host = {
   pickImage: dir => host.call('hml_pickImage', dir || ''),
   preview: (p, s) => host.call('hml_preview', p, s),
   compare: o => host.call('hml_compare', o),
-  deployedInfo: o => host.call('hml_deployedInfo', o),
   saveRecord: (name, text) => host.call('hml_saveRecord', name, text),
   launch: p => host.call('hml_launch', p),
   runLog: from => host.call('hml_runLog', from || 0),
@@ -1542,7 +1541,7 @@ const App = {
     runCheck();                                      // with remembered settings: look at the target right away
     this.modal({ title: 'Deploy to target', body, buttons: [{ label: 'Close', onclick: () => !busy },
       { label: 'Check', onclick: async () => { if (!busy) { busy = true; out.innerHTML = ''; await runCheck(); busy = false; } return false; } },
-      // what changed against what this PC sent last to the target (the screens before / after, the rest as a list)
+      // what changed against what the target runs now (the screens before / after, the rest as a list)
       { label: 'What changed …', onclick: () => { if (!busy) setTimeout(() => this.compareDialog(values(), () => this.deployDialog()), 0); } },
       { label: 'Deploy', primary: true, onclick: async () => {
       if (busy) return false;
@@ -1568,7 +1567,7 @@ const App = {
     } }] });
   },
   // ---- what changed: this project as saved, against an older version of it ----------------
-  // target: the options of the deploy dialog - "what this PC sent last to it" is offered first; back: reopens that dialog.
+  // target: the options of the deploy dialog - "what it runs now" is offered first; back: reopens that dialog.
   // The screens that changed are shown before / after (rendered by hml_runtime, the places that differ marked), the rest
   // of the changes as a list; "Save record" writes both into one HTML page (a record of what was sent).
   async compareDialog(target, back) {
@@ -1576,13 +1575,8 @@ const App = {
     if (!st.path) { this.toast(I18N.t('Save the project first'), 3000); return; }
     if (st.dirty && !(await this.save(false))) return;          // (what is compared is the project as saved)
     const sel = U.el('select', { dataset: { fk: 'cmp.source' } });
-    let sent = null;
     if (target && target.host) {
-      sent = await host.deployedInfo(Object.assign({}, target, { project: M.runPath(), name: st.name }));
-      const when = sent && sent.sent && sent.time ? new Date(sent.time * 1000).toLocaleString() : '';
       sel.append(U.el('option', { value: 'device' }, I18N.f('What {0} runs now (asked from the target)', target.host)));
-      sel.append(U.el('option', { value: 'deployed', disabled: !(sent && sent.sent) },
-        sent && sent.sent ? I18N.f('What this PC sent last to {0} ({1})', target.host, when) : I18N.f('What this PC sent last to {0} (nothing yet)', target.host)));
     }
     sel.append(U.el('option', { value: 'git' }, I18N.t('The last commit (Git)')), U.el('option', { value: 'file' }, I18N.t('Another project file …')));
     sel.value = target && target.host ? 'device' : 'git';
@@ -1632,7 +1626,6 @@ const App = {
     };
     const run = async () => {
       let old = { kind: sel.value };
-      if (sel.value === 'deployed') old = Object.assign({ kind: 'deployed', project: M.runPath(), name: st.name }, target);
       if (sel.value === 'device') old = Object.assign({}, target, { kind: 'device', project: M.runPath(), name: st.name });
       if (sel.value === 'file') {
         const p = await host.openDialog('project', U.dirname(st.path || ''));

@@ -1552,7 +1552,6 @@ struct Host {
         }
 
         json res{ { "ok", true } };
-        remember_deployed(deployed_key(o, pname), upath(S("project")), nullptr);
         std::string note;
         if(restart) {
             if(out.find("HML_NOT_RUNNING") != std::string::npos)
@@ -1764,51 +1763,11 @@ struct Host {
         if(out.local_kept) warn("the device's runtime is older: it kept its own settings (project.local.json). Send the runtime too, or use SSH");
         else if(req.clear_local) step("the device's own settings of the project were removed");
         step("installed: the runtime restarts with the project");
-        remember_deployed(deployed_key(o, name), proj, &file);
         json res{ { "ok", true }, { "log", log } };
         if(!warning.empty()) res["warning"] = warning;
         return res;
     }
-    // ---- what this PC sent last to each target, and the comparison before a deploy ----------
-    // After a deploy the project file that went is kept as <config>/deployed/<key>.hmlproj (with <key>.json: when).
-    // It is what "compare with what was sent last" shows as "before": the device itself cannot be asked for its project.
-    static std::string deployed_key(const json& o, const std::string& project_name)
-    {
-        const bool ssh = opt_str(o, "method") == "ssh";
-        auto num = [&](const char* k, int d) { return o.contains(k) && o[k].is_number() ? o[k].get<int>() : o.contains(k) && o[k].is_string() ? std::atoi(o[k].get<std::string>().c_str()) : d; };
-        std::string k = ssh ? "ssh_" + opt_str(o, "user") + "@" + opt_str(o, "host") + "_" + std::to_string(num("port", 22))
-                            : "direct_" + opt_str(o, "host") + "_" + std::to_string(num("directPort", hml::kDeployDefaultPort));
-        // (the name the deploy used: "name", else the project's folder - as both kinds of deploy do)
-        k += "_" + (project_name.empty() ? ustr(upath(opt_str(o, "project")).parent_path().filename()) : project_name);
-        for(char& c : k) if(!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_' || c == '@')) c = '_';
-        return k;
-    }
-    fs::path deployed_dir()
-    {
-        std::error_code ec;
-        fs::path p = config_dir() / "deployed";
-        fs::create_directories(p, ec);
-        return p;
-    }
-    void remember_deployed(const std::string& key, const fs::path& project_json, const fs::path* packed)
-    {
-        std::error_code ec;
-        const fs::path dst = deployed_dir() / (key + hml::kProjectArchiveExt);
-        bool ok = false;
-        if(packed) ok = fs::copy_file(*packed, dst, fs::copy_options::overwrite_existing, ec);
-        else ok = hml::pack_project(project_json.parent_path(), dst);
-        if(ok) write_text(deployed_dir() / (key + ".json"), json{ { "time", static_cast<long long>(std::time(nullptr)) }, { "project", ustr(project_json) } }.dump() + "\n");
-    }
-    json deployed_info(const json& o)
-    {
-        const std::string key = deployed_key(o, opt_str(o, "name"));
-        std::error_code ec;
-        if(!fs::is_regular_file(deployed_dir() / (key + hml::kProjectArchiveExt), ec)) return json{ { "ok", true }, { "sent", false } };
-        bool ok = false;
-        json meta = json::parse(read_text(deployed_dir() / (key + ".json"), &ok), nullptr, false);
-        return json{ { "ok", true }, { "sent", true }, { "time", meta.is_object() ? meta.value("time", 0LL) : 0LL } };
-    }
-
+    // ---- the comparison before a deploy ------------------------------------------------------
     // One version of a project rendered: every screen as a PNG (hml_runtime --check --render, the clock fixed so that
     // two renders do not differ by it), with the screen files and project.json as text for the comparison of the JSON.
     json render_version(const fs::path& proj, const fs::path& out_dir, const std::string& tag)
@@ -1849,8 +1808,9 @@ struct Host {
         return json{ { "ok", true }, { "project", text }, { "screens", screens }, { "log", pr.output } };
     }
 
-    // The project as saved (o.project) against an older version of it: o.old = { kind: "deployed", + the deploy
-    // options } | { kind: "git" } (HEAD of the repository the project is in) | { kind: "file", path } (.hmlproj or project.json).
+    // The project as saved (o.project) against an older version of it: o.old = { kind: "device", + the deploy options }
+    // (what the target runs now) | { kind: "git" } (HEAD of the repository the project is in) | { kind: "file", path }
+    // (.hmlproj or project.json).
     // -> { ok, label, old: {project, screens, log}, new: {...} }
     json compare_render(const json& o)
     {
@@ -1871,13 +1831,6 @@ struct Host {
             const std::string e2 = fetch_from_device(old, tmp, old_dir);
             if(!e2.empty()) return err(e2);
             label = "on the target now";
-        }
-        else if(kind == "deployed") {
-            const std::string key = deployed_key(old, opt_str(old, "name"));
-            const fs::path a = deployed_dir() / (key + hml::kProjectArchiveExt);
-            if(!fs::is_regular_file(a, ec)) return err("nothing was sent to this target from this PC yet");
-            if(!hml::unpack_project(a, old_dir, &e)) return err(e);
-            label = "sent last";
         }
         else if(kind == "file") {
             const fs::path f = upath(opt_str(old, "path"));
@@ -2204,10 +2157,6 @@ struct Host {
             json a = args_of(req);
             compare_async(id, a.size() > 0 && a[0].is_object() ? a[0] : json::object());
         }, nullptr);
-        w->bind("hml_deployedInfo", [this, args_of](const std::string& req) {
-            json a = args_of(req);
-            return deployed_info(a.size() > 0 && a[0].is_object() ? a[0] : json::object()).dump(-1, ' ', false, json::error_handler_t::replace);
-        });
         w->bind("hml_saveRecord", [this, args_of, str](const std::string& req) {
             json a = args_of(req);
             return save_record(str(a, 0), str(a, 1)).dump(-1, ' ', false, json::error_handler_t::replace);
