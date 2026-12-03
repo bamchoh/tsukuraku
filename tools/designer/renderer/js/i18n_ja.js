@@ -1098,3 +1098,98 @@ I18N.PATTERNS_JA.push(
   [/^(.*): allow_system_write: the system areas of the PLC \(SM \/ SD \.\.\.\) can be written$/, '$1: allow_system_write: PLC のシステム領域（SM / SD など）に書き込めます'],
   [/^(.*): no write_ranges: a wrong address in the map writes anywhere in the PLC \(give the ranges the HMI may write\)$/, '$1: write_ranges がありません: 割り付けのアドレスを間違えると PLC のどこにでも書き込みます（HMI が書いてよい範囲を入れてください）'],
 );
+Object.assign(I18N.TEXT_JA, { 'the OPC UA node id needs {path} or {name} (else every tag gets the same node)': 'OPC UA のノード ID には {path} か {name} が要ります（ないと、すべてのタグが同じノードになります）' });
+
+// ---- review 3 (D-U6): what was left in English
+Object.assign(I18N.TEXT_JA, {
+  // PLC files
+  'Not a file this can read: an L5X (Studio 5000), a TIA Portal tag table (XML, or the table pasted as text), GX Works labels / device comments (CSV) or PLCopen XML':
+    '読めない形式です: L5X（Studio 5000）、TIA Portal のタグテーブル（XML か、表を貼り付けた文字）、GX Works のラベル / デバイスコメント（CSV）、PLCopen XML が読めます',
+  'a comment is not closed': 'コメントが閉じていません', 'a CDATA section is not closed': 'CDATA が閉じていません', 'a tag is not closed': 'タグが閉じていません',
+  'a tag without a name': '名前のないタグがあります', 'not XML': 'XML ではありません',
+  'not an L5X file (no RSLogix5000Content)': 'L5X のファイルではありません（RSLogix5000Content がない）',
+  'the L5X has no Controller (export the whole controller, or a program, a routine or a tag)': 'L5X に Controller がありません（コントローラー全体、プログラム、ルーチン、タグのどれかを書き出してください）',
+  'the table needs the columns Name, Data Type and Logical Address': '表には Name、Data Type、Logical Address の列が要ります',
+  'no heading line (Label Name / Device Name)': '見出しの行（Label Name / Device Name）がありません',
+  'no column of the devices (Assign (Device/Label) / Device)': 'デバイスの列（Assign (Device/Label) / Device）がありません',
+  'not a PLCopen XML file (no project)': 'PLCopen XML のファイルではありません（project がない）',
+  'No file is read yet: choose an export of the PLC software, or paste its text.': 'まだファイルを読んでいません: PLC のソフトの書き出しを選ぶか、中身を貼り付けてください。',
+  // "What changed" (from the designer's host)
+  'hml_runtime not found': 'hml_runtime が見つかりません', 'project.json not found (save the project first)': 'project.json がありません（先にプロジェクトを保存してください）',
+  'choose a project file (.hmlproj) or a project.json': 'プロジェクトファイル（.hmlproj）か project.json を選んでください',
+  'the older version has no project.json': '比べる相手に project.json がありません', 'hml_runtime did not finish rendering (timeout)': 'hml_runtime が描き終わりませんでした（時間切れ）',
+  'the target has no copy of this project yet': '装置には、まだこのプロジェクトがありません', 'unexpected answer from the target': '装置から思わぬ返事がありました',
+  'on the target now': '装置で今動いている版',
+  // the run question (what a project can do) - the lines come from hml_runtime --capabilities-json
+  'It only draws screens.': '画面を描くだけです。',
+  // hints
+  'pixels a finger may wander without anything moving (0 = off; 12 for a resistive panel)': '指がこれだけ動いても何も動かさない距離（px。0 = なし。抵抗膜のパネルなら 12）',
+  'readings averaged (1 = as they come; 3)': '平均する読み取りの数（1 = そのまま。3 など）',
+  'first readings of a touch left out (0; 1)': 'タッチの最初に捨てる読み取りの数（0 か 1）',
+  'last readings of a touch left out (0; 1). Every reading is passed on that many samples late': 'タッチの最後に捨てる読み取りの数（0 か 1）。読み取りはその数だけ遅れて渡ります',
+  'a lift shorter than this is not a lift (0 = off; 60): a finger dragged over a resistive panel loses contact for a moment, and the drag became a tap': 'これより短い離れは離れと見なさない（ms。0 = なし。60 など）: 抵抗膜のパネルでは、なぞる指が一瞬離れ、なぞりがタップになっていました',
+  'pixels before a list scrolls (10; 8 with jitter, which already takes the wander out)': '一覧がスクロールし始めるまでの距離（px。10。jitter を使うなら 8）',
+  'one line per touch in the system log: how far the readings wandered': 'タッチごとに 1 行、システムログに読み取りのぶれを書く',
+  'the names under the chart (default on); a name that does not fit next to the buttons goes on below': 'グラフの下に名前を出す（既定: 出す）。ボタンの横に入らない名前は下の行へ',
+  'increase: what the tag grew by in each bar (a counter: production per hour); value: its last value in each bar': 'increase: 棒ごとのタグの増え分（カウンター: 1 時間ごとの生産数）。value: 棒ごとの最後の値',
+  'one bar = this many seconds, on the clock (3600 = whole hours)': '1 本の棒 = この秒数（時計に合わせる。3600 = 1 時間ごと）',
+  '1 .. 48, the newest on the right': '1〜48。右が新しい',
+  'now: the last bars up to now; day: from midnight on': 'now: 今までの直近の棒。day: 0 時から',
+  'the top of the scale (empty: the largest bar)': '目盛りの上限（空: いちばん大きい棒）',
+  'a line at this value': 'この値に線を引く',
+  'the time under each bar (strftime: %H = hour, %H:%M, %m/%d); empty: by bucket_s': '各棒の下の時刻（strftime: %H = 時、%H:%M、%m/%d）。空: bucket_s に合わせる',
+  'in this order, from: time, severity, equipment, message, state': 'この順に、time、severity、equipment、message、state から',
+  'its private key': 'その秘密鍵',
+  'sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read and change the values': 'sign_encrypt: 署名と暗号化のあるセッションだけ。sign: 署名だけも可。none: ネットワークの誰でも値を読み書きできる',
+  'the certificates (DER) of the clients it lets in, relative to project.json; more can be put in pki/trusted/ on the device. Nobody else gets in': '受け入れるクライアントの証明書（DER。project.json からの相対）。装置の pki/trusted/ にも置けます。ほかは入れません',
+  'the certificate of this server (DER). Empty: the device makes one at the first start (pki/own/opcua_server.der); the clients have to trust it': 'このサーバーの証明書（DER）。空: 装置が最初の起動で作ります（pki/own/opcua_server.der）。クライアントがそれを信頼する必要があります',
+  'must be the URI in the server certificate': 'サーバー証明書の URI と同じにします',
+  'a login instead of anonymous; the password is set on the device (System > Driver)': '匿名の代わりにログインを使う。パスワードは装置で決めます（システム設定 > ドライバー）',
+  'up': '上へ', 'down': '下へ', 'Remove this row (Ctrl+Z brings it back)': 'この行を消す（Ctrl+Z で戻せます）',
+  // F1
+  'Ctrl+N / Ctrl+O / Ctrl+S': 'Ctrl+N / Ctrl+O / Ctrl+S', 'Drag on the background': '背景をドラッグ', 'Right click': '右クリック',
+  'Ctrl+click, Shift+click': 'Ctrl+クリック、Shift+クリック', 'Drag onto a panel / out of it': 'パネルへ / パネルから外へドラッグ',
+  'Alt + drag': 'Alt + ドラッグ', 'Double-click a label / button': 'ラベル / ボタンをダブルクリック', 'Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0': 'Ctrl + ホイール、Ctrl+ / Ctrl- / Ctrl+0',
+});
+I18N.PATTERNS_JA.push(
+  // PLC files: the XML reader
+  [/^<\/(.*)> does not close what is open$/, '</$1> が、開いているものを閉じていません'], [/^<(.*)> is not closed$/, '<$1> が閉じていません'],
+  // "What changed"
+  [/^not in a Git repository \(or git is not installed\): ([\s\S]*)$/, 'Git のリポジトリーの中ではありません（または git が入っていません）: $1'],
+  [/^git archive: ([\s\S]*) \(is the project committed\?\)$/, 'git archive: $1（プロジェクトはコミットされていますか？）'],
+  [/^cannot read (.*)$/, '$1 を読めません'], [/^(.*): not a project \(JSON\)$/, '$1: プロジェクト（JSON）ではありません'],
+  [/^the target could not pack its project: ([\s\S]*)$/, '装置がプロジェクトをまとめられませんでした: $1'],
+  [/^cannot unpack what came from the target: ([\s\S]*)$/, '装置から来たものを展開できませんでした: $1'],
+  [/^Asking (.*) …$/, '$1 に問い合わせています …'],
+  [/^(.*): no client is trusted yet \(client_certs, or pki\/trusted\/ on the device\): every client is refused$/, '$1: 信頼するクライアントがまだありません（client_certs、または装置の pki/trusted/）: どのクライアントも断られます'],
+  // what a project can do (the run question; the same as on the device)
+  [/^(.*): can write (\d+) of (\d+) value\(s\) \((.*)\)$/, '$1: $3 個のうち $2 個の値を書き込める（$4）'],
+  [/^OPC UA server on port (\d+): anybody on the network can read and change the values \(no security\)$/, 'ポート $1 の OPC UA サーバー: ネットワークの誰でも値を読み書きできる（暗号なし）'],
+  [/^OPC UA server on port (\d+): the clients the device trusts can read and change the values$/, 'ポート $1 の OPC UA サーバー: 装置が信頼するクライアントが値を読み書きできる'],
+  [/^MQTT broker (.*): publishes (\d+) topic\(s\) with values of tags$/, 'MQTT ブローカー $1: $2 個のトピックにタグの値を送る'],
+  [/^MQTT broker (.*): takes values for tags from (\d+) topic\(s\)$/, 'MQTT ブローカー $1: $2 個のトピックからタグに値を受け取る'],
+  [/^mail through (.*) to (.*): alarms, with values of tags$/, 'メール（$1 経由で $2 へ）: アラームとタグの値'], [/^mail through (.*) to (.*)$/, 'メール（$1 経由で $2 へ）'],
+  [/^uploads the recorded logs to (.*)$/, '記録したログを $1 へ送る'],
+  [/^VNC on port (\d+) \(view only\), from other machines once a password is set on the device$/, 'ポート $1 の VNC（見るだけ）。装置でパスワードを決めるとほかの機械から'],
+  [/^VNC on port (\d+): the screen can be operated, from other machines once a password is set on the device$/, 'ポート $1 の VNC: 画面を操作できる。装置でパスワードを決めるとほかの機械から'],
+  [/^(\d+) script\(s\) run by themselves and can write any tag: (.*)$/, '$1 本のスクリプトがひとりでに動き、どのタグにも書き込める: $2'],
+  [/^(\d+) transfer\(s\) copy values from tag to tag: (.*)$/, '$1 件の転送がタグからタグへ値をコピーする: $2'],
+  [/^(\d+) simulated value\(s\) change by themselves: (.*)$/, '$1 個のシミュレーションの値がひとりでに変わる: $2'],
+  [/^(\d+) script\(s\) on the screens run when a button is pressed and can write any tag$/, '画面の $1 本のスクリプトがボタンで動き、どのタグにも書き込める'],
+  [/^schedule (.*) at (.*)$/, 'スケジュール $1（$2）'],
+);
+Object.assign(I18N.TEXT_JA, {
+  'a function of the runtime (choose from the list): alarm.ack, data_log.export, recipe.write, sound.play, mail.send ... - README "call"': 'ランタイムの関数（一覧から選べます）: alarm.ack、data_log.export、recipe.write、sound.play、mail.send など。README の「call」',
+  'what the function takes (an alarm, a group, "book,recipe" ...)': '関数に渡すもの（アラーム名、グループ名、"ブック,レシピ" など）',
+});
+Object.assign(I18N.TEXT_JA, { 'Removed (Ctrl+Z brings it back)': '消しました（Ctrl+Z で戻せます）', 'delete': '削除' });
+I18N.PATTERNS_JA.push([/^Delete the driver "(.*)" with its (\d+) row\(s\)\?$/, 'ドライバー「$1」を、割り付けの $2 行と一緒に消しますか？'], [/^Delete the user "(.*)"\?$/, 'ユーザー「$1」を消しますか？']);
+Object.assign(I18N.TEXT_JA, {
+  'recipe table: choose its recipe book (book)': 'レシピ表: レシピブック（book）を選んでください',
+  'What changed against the last commit (Git) or another project file: the screens before and after, and the other changes (saves the project first)':
+    '前のコミット（Git）や別のプロジェクトファイルと比べて、何が変わったか: 画面の前と後、それ以外の変更（先にプロジェクトを保存します）',
+});
+I18N.PATTERNS_JA.push(
+  [/^alarm "(.*)": the procedure has no steps \(it is not shown\)$/, 'アラーム「$1」: 対処手順に手順がありません（出ません）'],
+  [/^alarm "(.*)": a step of the procedure has neither text nor picture$/, 'アラーム「$1」: 対処手順に、文も写真もない手順があります'],
+);

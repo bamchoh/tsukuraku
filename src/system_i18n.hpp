@@ -22,6 +22,8 @@ const std::string& system_language();
 // The text in the language of the system screens: an entry of the table, a pattern with values
 // in it ("Driver: plc" -> "ドライバー: plc"), or the text itself.
 std::string sys_text(const std::string& english);
+// Each line of a text made of lines (ProjectCapabilities::brief()) through sys_text.
+std::string sys_text_lines(const std::string& english);
 // Is there a translation for this text (the table or a pattern)? For the test that looks for
 // texts that were forgotten.
 bool sys_text_known(const std::string& english, const std::string& lang = "ja");

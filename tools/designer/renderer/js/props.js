@@ -139,7 +139,8 @@ const Props = {
       case 'cond': return this.condEditor(v, nv => this.setVal(obj, k, nv), fk + '.' + k);
       case 'json': return U.el('textarea', Object.assign(attrs, { rows: 4, value: v === undefined ? '' : JSON.stringify(v),
         onchange: e => { try { this.setVal(obj, k, e.target.value.trim() === '' ? undefined : JSON.parse(e.target.value)); } catch (err) { App.toast('JSON: ' + err.message); } } }));
-      default: return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
+      default: if (f.list) attrs.list = f.list;   // (suggestions: the functions of a call ...)
+        return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
         oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, e.target.value) }));
     }
   },

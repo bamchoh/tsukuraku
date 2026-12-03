@@ -22,6 +22,9 @@ const U = {
         else e.setAttribute(k, v);
       }
     }
+    // a row or a tile that does something when clicked (the tree, the lists of screens, drivers, scripts, recent projects):
+    // reached with Tab and pressed with Enter / Space like a button (onKey in app.js), not by the mouse only
+    if (attrs && typeof attrs.onclick === 'function' && /^(div|li|span|tr)$/.test(tag) && attrs.tabindex === undefined) { e.tabIndex = 0; e.setAttribute('role', 'button'); }
     for (const c of children.flat()) {
       if (c === undefined || c === null || c === false) continue;
       e.append(c instanceof Node ? c : document.createTextNode(chrome && typeof c === 'string' ? tr.t(c) : String(c)));

@@ -2430,8 +2430,8 @@ test('PLCI: PLCopen XML (CODESYS) gives opcua_client rows - GVLs, structs, enums
   M.newProject('T', 800, 480);
   M.importPlc('opcua_client', -1, r.items.filter(it => it.plc === 'GVL.Speed' || it.plc === 'GVL_Const.MaxSpeed'));
   deq(M.st.project.drivers[0].map, [{ tag: 'GVL_Speed', node: by['GVL.Speed'].addr, access: 'rw' }, { tag: 'GVL_Const_MaxSpeed', node: by['GVL_Const.MaxSpeed'].addr, access: 'ro' }]);
-  M.importPlc('opcua_client', 0, [by['GVL.Speed']], true);
-  assert.equal(M.st.project.drivers[0].map[0].access, 'ro');
+  M.importPlc('opcua_client', 0, [by['GVL.Speed']], true);     // (again: a row that is there keeps its access)
+  assert.equal(M.st.project.drivers[0].map[0].access, 'rw');
 });
 
 test('M procedure of an alarm: steps added, moved, removed; empty fields dropped; the procedure goes with its last step', () => {
@@ -2563,4 +2563,50 @@ test('M.problems: risky PLC driver settings - no write_ranges with writable rows
   assert.ok(!M.problems().some(p => p.text.startsWith('plc: no write_ranges')));
   M.st.project.drivers[0].allow_system_write = true;
   assert.ok(M.problems().some(p => p.text.startsWith('plc: allow_system_write')));
+});
+
+test('M.addWidget at a place: a "100%" wide widget starts at the left edge; one its defaults align keeps that', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const list = M.addWidget('alarm_list', [], { x: 340, y: 120 });
+  deq([list.x, list.y, list.w], [0, 120, '100%']);
+  const kb = M.addWidget('keyboard', [], { x: 356, y: 236 });
+  deq([kb.align, kb.x, kb.y], ['bottom_mid', undefined, undefined]);
+  const b = M.addWidget('button', [], { x: 50, y: 60 });
+  deq([b.x, b.y], [50, 60]);
+});
+
+test('PLCI: a PLCopen node pattern without {path} or {name} is refused (every tag would get the same node)', () => {
+  const { PLCI } = loadPlc();
+  const r = PLCI.parse(plcFile('line2_codesys.xml'), 'x.xml', { node: 'ns=4;s=MyDevice' });
+  assert.match(r.error, /needs \{path\} or \{name\}/);
+  assert.equal(r.items.length, 0);
+});
+
+test('problems: a procedure without steps, a step without text or picture, a recipe table without a book', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 't', type: 'int' }];
+  M.st.project.alarms = { items: [{ name: 'a', tag: 't', procedure: { contact: 'x' } }, { name: 'b', tag: 't', procedure: { steps: [{ text: 'ok' }, {}] } }] };
+  M.screen().children = [{ type: 'recipe_table' }];
+  const texts = M.problems().map(p => p.text);
+  assert.ok(texts.includes('alarm "a": the procedure has no steps (it is not shown)'));
+  assert.ok(texts.includes('alarm "b": a step of the procedure has neither text nor picture'));
+  assert.ok(texts.includes('recipe table: choose its recipe book (book)'));
+});
+
+test('M.importPlc again keeps the access chosen by hand for a row (read only or writable); new rows follow the choice', () => {
+  const { M, PLCI } = loadPlc();
+  M.newProject('T', 800, 480);
+  const items = PLCI.parse(plcFile('gx3_labels.csv'), 'x.csv').items;
+  M.importPlc('slmp', -1, items, true);
+  const map = M.st.project.drivers[0].map, row = n => map.find(r => r.tag === n);
+  assert.equal(row('Speed').access, 'ro');
+  M.mutate(() => { row('Speed').access = 'rw'; });            // made writable by hand
+  M.importPlc('slmp', 0, items, true);                         // again, "read only" ticked
+  assert.equal(row('Speed').access, 'rw');
+  M.mutate(() => { delete row('Speed').access; row('Out').access = 'ro'; });
+  M.importPlc('slmp', 0, items, false);                        // again, not ticked: Out stays read only
+  assert.equal(row('Out').access, 'ro');
+  assert.equal(row('Speed').access, undefined);
 });

@@ -1241,7 +1241,8 @@ const M = {
     // recipe tables need a book that exists
     this.st.screens.forEach((s, si) => {
       const walk = (w, path) => {
-        if (w.type === 'recipe_table' && !books.some(b => b.name === w.book)) out.push({ text: 'recipe table: no recipe book "' + (w.book || '') + '"', screen: si, path });
+        if (w.type === 'recipe_table' && !w.book) out.push({ text: 'recipe table: choose its recipe book (book)', screen: si, path });
+        else if (w.type === 'recipe_table' && !books.some(b => b.name === w.book)) out.push({ text: 'recipe table: no recipe book "' + w.book + '"', screen: si, path });
         (w.children || []).forEach((c, i) => walk(c, path.concat(i)));
       };
       walk(s.data, []);
@@ -1394,6 +1395,13 @@ const M = {
       // (as --check: a delay or a deadband below 0 is no setting)
       if (a && typeof a === 'object') for (const k of ['delay_ms', 'clear_delay_ms', 'deadband'])
         if (a[k] !== undefined && a[k] !== '' && !(Number(a[k]) >= 0)) out.push({ text: 'alarm "' + (a.name || i + 1) + '": ' + k + ' is a number of 0 or more', view: 'logs' });
+      // (as --check: a procedure without steps is none; a step needs a text or a picture)
+      const pr = a && typeof a === 'object' ? a.procedure : null;
+      if (pr && typeof pr === 'object') {
+        const steps = Array.isArray(pr.steps) ? pr.steps : [];
+        if (!steps.length) out.push({ text: 'alarm "' + (a.name || i + 1) + '": the procedure has no steps (it is not shown)', view: 'logs' });
+        else if (steps.some(s => !s || (typeof s === 'object' && !s.text && !s.image))) out.push({ text: 'alarm "' + (a.name || i + 1) + '": a step of the procedure has neither text nor picture', view: 'logs' });
+      }
     });
     (((p.data_log || {}).groups) || []).forEach((g, i) => { if (g && typeof g === 'object' && !g.name) out.push({ text: 'data log group ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' }); });
     // mail: a server, addresses that are addresses; no password in the project file
@@ -1725,7 +1733,12 @@ const M = {
       const parent = this.get(cp);
       parent.children = parent.children || [];
       const w = this.newWidget(type);
-      if (pos && !parent.flex) { delete w.align; w.x = Math.max(0, Math.round(pos.x)); w.y = Math.max(0, Math.round(pos.y)); }
+      // (a widget its defaults align - the keyboard at the bottom - keeps that; one "100%" wide starts at the left edge: it
+      // was put at x 340 and stood out of the screen by as much)
+      if (pos && !parent.flex && w.align === undefined) {
+        w.x = typeof w.w === 'string' && /%$/.test(w.w) ? 0 : Math.max(0, Math.round(pos.x));
+        w.y = Math.max(0, Math.round(pos.y));
+      }
       else if (!parent.flex && w.align === undefined && w.x === undefined) {
         const n = parent.children.length;
         w.x = 10 + (n % 6) * 12; w.y = 10 + (n % 6) * 12;
@@ -1947,9 +1960,12 @@ const M = {
         const row = ua ? { tag: name, node: it.addr } : { tag: name, addr: it.addr };
         if (it.dtype) row.dtype = it.dtype;
         if (it.length) row.length = it.length;
-        const access = readOnly ? 'ro' : it.access || (ua ? 'rw' : '');
-        if (access) row.access = access;
         const old = map.findIndex(r => r && r.tag === name);
+        // a new row: read only when asked (or when the PLC says so). A row that is there keeps the access chosen for it by hand
+        // - importing again made a stop that was set read only writable, or one made writable read only - unless the PLC now
+        // says read only.
+        const access = old >= 0 ? (it.access === 'ro' ? 'ro' : map[old].access) : readOnly ? 'ro' : it.access || (ua ? 'rw' : '');
+        if (access) row.access = access;
         if (old >= 0) { const keep = Object.assign({}, map[old]); for (const k of ['dtype', 'length', 'access']) delete keep[k]; map[old] = Object.assign(keep, row); } else map.push(row);
         res.rows++;
       }
