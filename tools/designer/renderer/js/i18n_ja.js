@@ -1093,3 +1093,4 @@ I18N.PATTERNS_JA.push(
   [/^(\d+) screen\(s\) changed, (\d+) other change\(s\)\.$/, '変わった画面 $1、画面以外の変更 $2。'],
   [/^template (.*)$/, 'テンプレート $1'], [/^Deploy record: (.*)$/, 'デプロイの記録: $1'], [/^Saved: (.*)$/s, '保存しました: $1'],
 );
+I18N.PATTERNS_JA.push([/^more than (\d+) tags in the file: export a part of the program \(a program or some tags\)$/, 'ファイルのタグが $1 個を超えています: プログラムの一部（1 つのプログラムや一部のタグ）を書き出してください']);

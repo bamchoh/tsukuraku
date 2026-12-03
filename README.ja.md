@@ -2928,6 +2928,9 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 
 画面からは `{ "action": "call", "fn": "data_log.export", "arg": "process" }`（`arg` は `グループ` または
 `グループ,出力先`。出力先を省くとデータベースと同じフォルダ、`arg` が空なら全グループ）。
+出力先（ここと `alarm_log.export` / `operation_log.export`、`recipe.export` / `recipe.import`）は、プロジェクトのフォルダーの中の
+`.csv`（`exports/day.csv`）か、USB メモリーの中だけです。それ以外は断り、`security.log` に残します（プロジェクトが装置自身の
+ファイルを上書きできないように）。`recipes.path` はプロジェクトの中のフォルダーです。`--check` では何も書き出しません。
 
 #### 画面で見る: `trend`（トレンド履歴）
 

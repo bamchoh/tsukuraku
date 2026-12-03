@@ -60,6 +60,7 @@ public:
     static constexpr size_t kMaxFileBytes = 4 * 1024 * 1024;
 
     int  load(const json* section, const std::string& base_dir);
+    const std::string& base_dir() const { return base_dir_; }   // the project's folder
     void clear();
 
     int level() const { return level_; }

@@ -91,7 +91,7 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
             if(!d.is_object() || !jbool(d, "enabled", true)) continue;
             const std::string type = jstr(d, "type", "");
             if(type.empty() || type == "sim") continue;
-            if(type == "opcua_server") {
+            if(type == "opcua_server" || type == "opcua") {         // ("opcua": the server too - src/driver.cpp)
                 const int port = static_cast<int>(jnum(d, "port", 4840));
                 const std::string sec = jstr(d, "security", "sign_encrypt");
                 c.listens.push_back("OPC UA server on port " + std::to_string(port) + (sec == "none" ? ": anybody on the network can read and change the values (no security)"

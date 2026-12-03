@@ -2949,6 +2949,9 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 
 From a screen: `{ "action": "call", "fn": "data_log.export", "arg": "process" }` (`arg` is `group` or
 `group,destination`. Without a destination, the folder of the database; with an empty `arg`, all groups).
+A destination - here, for `alarm_log.export` / `operation_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
+inside the project folder (`exports/day.csv`) or on a USB drive; anything else is refused and noted in `security.log`, so that a
+project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing.
 
 #### Viewing on a screen: `trend` (trend history)
 

@@ -94,7 +94,7 @@ std::vector<ProjectFile> project_files(const fs::path& dir)
     auto add = [&](const std::string& rel_in) {
         std::string rel;
         if(!safe_rel(rel_in, rel)) return false;
-        if(rel == "project.local.json" || rel.rfind("logs/", 0) == 0 || rel.rfind("pki/", 0) == 0) return false;
+        if(device_owned(rel)) return false;                 // (in any case of letters: "PKI/own.key" is pki/ on Windows)
         fs::path file = dir / fs::u8path(rel);
         if(!fs::is_regular_file(file, ec)) return false;
         for(const auto& o : out) if(o.rel == rel) return true;
