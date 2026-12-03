@@ -1093,6 +1093,8 @@ I18N.PATTERNS_JA.push(
   [/^(\d+) screen\(s\) changed, (\d+) other change\(s\)\.$/, '変わった画面 $1、画面以外の変更 $2。'],
   [/^template (.*)$/, 'テンプレート $1'], [/^Deploy record: (.*)$/, 'デプロイの記録: $1'], [/^Saved: (.*)$/s, '保存しました: $1'],
 );
+Object.assign(I18N.KEYS_JA, { comm_warning: '通信が切れたら知らせる' });
+Object.assign(I18N.TEXT_JA, { 'a red "No connection" badge on every screen while a PLC / device does not answer (default on; values of it are greyed either way)': 'PLC・機器が答えない間、どの画面にも赤い「通信できません」を出す（既定: 出す。その値はどちらでも薄く表示）' });
 I18N.PATTERNS_JA.push([/^more than (\d+) tags in the file: export a part of the program \(a program or some tags\)$/, 'ファイルのタグが $1 個を超えています: プログラムの一部（1 つのプログラムや一部のタグ）を書き出してください']);
 Object.assign(I18N.TEXT_JA, { 'the OPC UA node id needs {path} or {name} (else every tag gets the same node)': 'OPC UA のノード ID には {path} か {name} が要ります（ないと、すべてのタグが同じノードになります）' });
 

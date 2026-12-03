@@ -2,7 +2,7 @@
 'use strict';
 
 const Props = {
-  el: null, styleSel: 'style', TRUE_DEFAULT: ['adjustable', 'clickable', 'scrollable', 'enabled', 'ack', 'blink', 'dim', 'wake_on_alarm', 'tls', 'verify', 'no_points', 'send_alarms'],
+  el: null, styleSel: 'style', TRUE_DEFAULT: ['adjustable', 'clickable', 'scrollable', 'enabled', 'ack', 'blink', 'dim', 'wake_on_alarm', 'tls', 'verify', 'no_points', 'send_alarms', 'comm_warning', 'procedure', 'shelve_on_hold'],
 
   init() { this.el = document.getElementById('props'); },
 

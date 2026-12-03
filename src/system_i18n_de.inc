@@ -278,6 +278,7 @@
 { "Shelve", "Zurückstellen" },
 { "Not raised for the time chosen, then it comes back by itself.", "Für die gewählte Zeit nicht gemeldet, danach kommt er von selbst zurück." },
 { "Shelved until", "Zurückgestellt bis" },
+{ "No connection", "Keine Verbindung" },
 { "Bring back now", "Jetzt zurückholen" },
 { "Show as (F11 switches)", "Anzeige (F11 schaltet um)" },
 { "Window", "Fenster" },
