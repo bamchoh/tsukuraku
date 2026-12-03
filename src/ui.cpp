@@ -277,6 +277,7 @@ enum : uintptr_t {
     MARK_TAP_PENDING = 2,   // edit session, see Ui::Impl::on_widget_focus and friends
     MARK_EDITING     = 4,
     MARK_REPLACE     = 8,
+    MARK_KEEP_CLEAR  = 16,  // alarm_list / alarm_banner: a keyboard that opens next to a field never covers it
 };
 bool has_mark(lv_obj_t* obj, uintptr_t m) { return (reinterpret_cast<uintptr_t>(lv_obj_get_user_data(obj)) & m) != 0; }
 void set_mark(lv_obj_t* obj, uintptr_t m, bool on)
@@ -1362,7 +1363,8 @@ struct Ui::Impl {
         bool edge = align == LV_ALIGN_BOTTOM_MID || align == LV_ALIGN_TOP_MID;
         lv_obj_update_layout(scr->obj);
         // A keyboard at an edge that is narrower than the screen (a large display: size_keyboard() made it smaller) opens next
-        // to the field instead - beside it, else below or above it: the eyes and the finger stay where the value is. A keyboard as wide as the screen stays at its edge (moved to the other one if it hides the field).
+        // to the field instead - beside it, else below or above it, where it covers no button and no alarm (keep_clear): the
+        // eyes and the finger stay where the value is. Where every place covers something it stays where the screen put it. A keyboard as wide as the screen stays at its edge (moved to the other one if it hides the field).
         if(edge && near_field(scr, ta)) { if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true); return; }
         int32_t kb_h = lv_obj_get_height(kb);
         int32_t scr_h = lv_obj_get_height(scr->obj);
@@ -1405,6 +1407,26 @@ struct Ui::Impl {
         lv_obj_update_layout(scr->obj);
         lv_obj_align_to(scr->kb_echo, kb, edge && align == LV_ALIGN_TOP_MID ? LV_ALIGN_OUT_BOTTOM_MID : LV_ALIGN_OUT_TOP_MID, 0, 0);
     }
+    // What a keyboard opened next to a field must not cover: what a person presses (buttons, switches, sliders, lists,
+    // fields, anything with an action - a stop button above all) and the alarms (list, banner). Their areas, on the screen.
+    static void keep_clear(lv_obj_t* obj, const Screen* scr, lv_obj_t* ta, std::vector<lv_area_t>& out)
+    {
+        if(obj == scr->keyboard || obj == scr->kb_echo || obj == ta || lv_obj_is_hidden(obj)) return;
+        bool pressed = has_mark(obj, MARK_KEEP_CLEAR);
+        static const lv_obj_class_t* const kinds[] = { &lv_button_class, &lv_switch_class, &lv_slider_class, &lv_arc_class, &lv_dropdown_class,
+                                                       &lv_roller_class, &lv_textarea_class, &lv_checkbox_class, &lv_buttonmatrix_class };
+        for(const lv_obj_class_t* k : kinds) pressed = pressed || lv_obj_check_type(obj, k);
+        if(!pressed && lv_obj_has_flag(obj, LV_OBJ_FLAG_CLICKABLE))
+            for(uint32_t i = 0; i < lv_obj_get_event_count(obj); i++)
+                if(lv_event_dsc_get_cb(lv_obj_get_event_dsc(obj, i)) == &Impl::on_action_event) { pressed = true; break; }
+        if(pressed) {
+            lv_area_t a;
+            lv_obj_get_coords(obj, &a);
+            out.push_back(a);
+            return;                                                  // (what is in it is covered with it)
+        }
+        for(uint32_t i = 0; i < lv_obj_get_child_count(obj); i++) keep_clear(lv_obj_get_child(obj, static_cast<int32_t>(i)), scr, ta, out);
+    }
     static bool near_field(Screen* scr, lv_obj_t* ta)
     {
         lv_obj_t* kb = scr->keyboard;
@@ -1416,21 +1438,27 @@ struct Ui::Impl {
         lv_obj_get_coords(ta, &a);
         lv_obj_get_coords(scr->obj, &s);
         const int32_t ax1 = a.x1 - s.x1, ax2 = a.x2 + 1 - s.x1, ay1 = a.y1 - s.y1, ay2 = a.y2 + 1 - s.y1;   // (x2 / y2: the last pixel)
-        // beside the field first (a form is a column of fields: the next one stays free to tap), then below, then above
-        int32_t x, y;
+        // the places, in this order: beside the field (a form is a column of fields), then below it, then above it
         const int32_t y_side = std::clamp(ay1, gap, std::max(gap, sh - kh - gap));
-        if(ax2 + gap + kw <= sw - gap) { x = ax2 + gap; y = y_side; }                 // right of it
-        else if(ax1 - gap - kw >= gap) { x = ax1 - gap - kw; y = y_side; }           // left of it
-        else {
-            x = std::clamp((ax1 + ax2) / 2 - kw / 2, gap, sw - kw - gap);
-            if(ay2 + gap + kh <= sh) y = ay2 + gap;                                    // below the field
-            else if(ay1 - gap - kh >= 0) y = ay1 - gap - kh;                          // above it
-            else return false;                                                         // neither: the edge, with the echo of the text
+        const int32_t x_mid = std::clamp((ax1 + ax2) / 2 - kw / 2, gap, std::max(gap, sw - kw - gap));
+        std::vector<lv_point_t> places;
+        if(ax2 + gap + kw <= sw - gap) places.push_back({ ax2 + gap, y_side });
+        if(ax1 - gap - kw >= gap) places.push_back({ ax1 - gap - kw, y_side });
+        if(ay2 + gap + kh <= sh) places.push_back({ x_mid, ay2 + gap });
+        if(ay1 - gap - kh >= 0) places.push_back({ x_mid, ay1 - gap - kh });
+        std::vector<lv_area_t> clear;
+        keep_clear(scr->obj, scr, ta, clear);
+        for(const lv_point_t& p : places) {
+            const lv_area_t k{ s.x1 + p.x, s.y1 + p.y, s.x1 + p.x + kw - 1, s.y1 + p.y + kh - 1 };
+            bool covers = false;
+            for(const lv_area_t& c : clear) covers = covers || (k.x1 <= c.x2 && c.x1 <= k.x2 && k.y1 <= c.y2 && c.y1 <= k.y2);
+            if(covers) continue;
+            lv_obj_set_align(kb, LV_ALIGN_TOP_LEFT);
+            lv_obj_set_pos(kb, p.x, p.y);
+            lv_obj_move_foreground(kb);
+            return true;
         }
-        lv_obj_set_align(kb, LV_ALIGN_TOP_LEFT);
-        lv_obj_set_pos(kb, x, y);
-        lv_obj_move_foreground(kb);
-        return true;
+        return false;                                                // every place covers something: where the screen put it
     }
     static void update_echo(Screen* scr, lv_obj_t* ta)
     {
@@ -2308,6 +2336,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
     }
     else if(iequals(type, "alarm_list")) {
         obj = build_alarm_list(parent, w);
+        if(obj) set_mark(obj, MARK_KEEP_CLEAR, true);
     }
     else if(iequals(type, "log_view")) {
         obj = build_log_view(parent, w);
@@ -2331,6 +2360,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
     }
     else if(iequals(type, "alarm_banner")) {
         obj = build_alarm_banner(parent, w);
+        if(obj) set_mark(obj, MARK_KEEP_CLEAR, true);
     }
     else if(iequals(type, "line")) {
         wk = Widget::Line;

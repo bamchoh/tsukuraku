@@ -2601,7 +2601,7 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 | `image`               | 画像: `src`（project.json からの相対パス。PNG / JPEG / BMP / GIF）, `fit`, `zoom`, `rotation`（下記「画像」）            |
 | `chart`               | `chart_type` (`line`/`bar`), `points`, `min`, `max`（小数も可）, `sample_ms`, `hdiv`, `vdiv`, `series: [{ "tag", "color", "scale" }]`。軸に数字は出ないので、横に `label` を置く |
 | `spinner`             | `time`, `angle`                                                                                                           |
-| `keyboard`            | 画面に 1 つ置くと、textarea / 入力可能な表示器のタップ時に表示される（`numeric_display` ではテンキー）。✓ で確定、× で閉じる（入力は破棄）。`bottom_mid` / `top_mid` 配置なら、入力欄を隠す場合は反対側の端に出る。キーの大きさは `h` と `style_items: { "font": 18 }`、`style: { "pad", "pad_gap" }` で調整。大きな画面でも指に要る以上には大きくならない: 文字は最大 1000 x 340、テンキーは最大 480 x 320（130 dpi のとき。それより高い `dpi` では `dpi` / 130 倍）。画面より細いキーボードは、入力中の欄のすぐ横（右、無理なら左、それも無理なら下か上）に開き、値とキーが一か所に並ぶ。画面と同じ幅のキーボードは今までどおり端に出る |
+| `keyboard`            | 画面に 1 つ置くと、textarea / 入力可能な表示器のタップ時に表示される（`numeric_display` ではテンキー）。✓ で確定、× で閉じる（入力は破棄）。`bottom_mid` / `top_mid` 配置なら、入力欄を隠す場合は反対側の端に出る。キーの大きさは `h` と `style_items: { "font": 18 }`、`style: { "pad", "pad_gap" }` で調整。大きな画面でも指に要る以上には大きくならない: 文字は最大 1000 x 340、テンキーは最大 480 x 320（130 dpi のとき。それより高い `dpi` では `dpi` / 130 倍）。画面より細いキーボードは、入力中の欄のすぐ横（右、無理なら左、それも無理なら下か上）に開き、値とキーが一か所に並ぶ。ただし、ボタン・スイッチ・ほかの入力欄・動作のある部品・アラーム（`alarm_list`、`alarm_banner`）の上には開かない。どこに開いても何かを覆うときと、画面と同じ幅のキーボードは、画面に置いた端に出る |
 | `line`                | `points: [[x,y], ...]`                                                                                                    |
 
 #### データ表示器 (`numeric_display` / `text_display` / `password_display`)
