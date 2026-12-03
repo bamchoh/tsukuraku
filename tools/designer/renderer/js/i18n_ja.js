@@ -870,8 +870,8 @@ Object.assign(I18N.TEXT_JA, {
   'a schedule that runs every upload of this list at 02:00 every day (change the time under Schedules)': '毎日 2:00 に、この一覧のアップロードをすべて実行するスケジュールを足します（時刻は「スケジュール」で変えられます）',
 });
 Object.assign(I18N.TEXT_JA, {
-  'trend: choose a data log group (group). A group is made in the Logs tab: it records the tags the trend shows': 'トレンド: ロギンググループ（group）を選んでください。グループは「ログ」タブで作ります。トレンドに出すタグを記録するものです',
-  'bar_chart: choose a data log group (group). A group is made in the Logs tab: it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選んでください。グループは「ログ」タブで作ります。グラフに出すタグを記録するものです',
+  'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows': 'トレンド: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。トレンドに出すタグを記録するものです',
+  'bar_chart: choose a data log group (group), or enter the tag and press "New log group for these tags": it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。グラフに出すタグを記録するものです',
   'Add tag "{0}"': 'タグ「{0}」を追加',
   'Tag "{0}" was added ({1}). Connect it to a device in the Tags tab': 'タグ「{0}」を追加しました（{1}）。機器とのつなぎ方は「タグ」タブで設定します',
 });
@@ -1194,4 +1194,23 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^alarm "(.*)": the procedure has no steps \(it is not shown\)$/, 'アラーム「$1」: 対処手順に手順がありません（出ません）'],
   [/^alarm "(.*)": a step of the procedure has neither text nor picture$/, 'アラーム「$1」: 対処手順に、文も写真もない手順があります'],
+);
+// review 3 (#393): unknown keys, the "set" of a popup, a log group from a trend
+Object.assign(I18N.KEYS_JA, { set: '開く前に書き込む値' });
+Object.assign(I18N.TEXT_JA, {
+  'value': '値', '+ value': '+ 値', 'a widget without "type"': '"type" のない部品',
+  'a tag and the value it gets before the popup opens': 'ポップアップが開く前に書き込むタグと値',
+  'values written to tags before the popup opens (which unit the popup is for)': 'ポップアップが開く前にタグへ書き込む値（どの号機のポップアップか、など）',
+  'New log group for these tags': 'このタグのロギンググループを作る',
+  'Enter the tags: then a group can be made for them': 'タグを入れると、それを記録するグループを作れます',
+  'Enter the tag: then a group can be made for it': 'タグを入れると、それを記録するグループを作れます',
+  'Record {0} in "{1}"': '{0} も「{1}」で記録する',
+  'Data log group "{0}" records the tags': 'ロギンググループ「{0}」がタグを記録します',
+  'a data log group that records the tags of this widget every second (Logs tab: when and how often)': 'この部品のタグを 1 秒ごとに記録するロギンググループ（いつ・どの間隔で記録するかは「ログ」タブで変えられます）',
+  'a data log group that records the tag of this widget every second (Logs tab: when and how often)': 'この部品のタグを 1 秒ごとに記録するロギンググループ（いつ・どの間隔で記録するかは「ログ」タブで変えられます）',
+});
+I18N.PATTERNS_JA.push(
+  [/^unknown key "(.*)" \(ignored by the runtime\)$/, '知らないキー「$1」（ランタイムは無視します）'],
+  [/^(.*): unknown style property "(.*)"$/, '$1: 知らないスタイル項目「$2」'],
+  [/^unknown widget type "(.*)"$/, '知らない部品の種類「$1」'],
 );

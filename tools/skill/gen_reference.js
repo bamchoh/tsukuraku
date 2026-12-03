@@ -26,7 +26,7 @@ function fieldType(f, S) {
   if (f.t === 'map') return 'object: ' + (f.vt === 'number' ? 'a number' : 'a text') + ' per key (' + f.hint + ')';
   return { text: 'text', number: 'number', bool: 'true / false', color: 'color', size: 'size', lines: 'array of texts', points: '[[x, y], ...]',
            image: 'image path', tag: 'tag name', csv: 'array of texts', loggroup: 'data log group name', recipebook: 'recipe book name',
-           screen: 'screen name', anim: 'animation', script: 'script name', code: 'Lua code' }[f.t] || f.t;
+           screen: 'screen name', anim: 'animation', script: 'script name', code: 'Lua code', tagvalues: '`{ "tag": value, ... }`' }[f.t] || f.t;
 }
 const jsonValue = v => code(JSON.stringify(v));
 // keys the runtime takes that the designer edits elsewhere (or only as JSON)
@@ -128,8 +128,8 @@ function generateInc() {
   const S = loadSchema();
   const keys = l => l.map(f => f.k);
   const data = {
-    types: Object.fromEntries(Object.entries(S.types).map(([n, t]) => [n, keys(t.props).concat(t.series ? ['series'] : [])])),
-    common: keys(S.common).concat(keys(S.flags), keys(S.flex), keys(S.access)),
+    types: Object.fromEntries(Object.entries(S.types).map(([n, t]) => [n, keys(t.props).concat(t.series ? ['series'] : [], S.typeExtraKeys[n] || [])])),
+    common: keys(S.common).concat(keys(S.flags), keys(S.flex), keys(S.access)), widget: S.widgetKeys, screen: S.screenKeys,
     selectors: S.styleSelectors, style: Object.keys(S.styleKeys), events: S.events, bind: S.bindKinds, conditions: S.bindOps.filter(Boolean),
     actions: Object.fromEntries(Object.entries(S.actions).map(([n, f]) => [n, keys(f)])), anims: S.anims,
     animate: { props: S.animate.props, presets: S.animate.presets, paths: S.animate.paths, keys: S.animate.keys },
