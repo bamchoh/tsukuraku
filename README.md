@@ -851,7 +851,7 @@ build\bin\hml_designer.exe line1.hmlproj                  # start with a project
 | Preview | Saves, then starts `hml_runtime` without a window (`SDL_VIDEODRIVER=dummy`) and shows a screenshot of that screen. The canvas is an approximation, so make the final check here |
 | Run | Saves and starts `hml_runtime` normally. The log of the runtime appears in the panel at the bottom of the designer (stop, copy, hide; show it again with "Runtime" in the status bar). Another Run closes the previous runtime and then starts |
 | Deploy | Saves, sends the project (and optionally the runtime) to the target (a Raspberry Pi and the like) over SSH, and restarts the runtime → "Deploying to a target" |
-| Center: Logs tab | Settings of the data log (groups), alarms, operation log and system log. Only those that are checked are recorded |
+| Center: Logs tab | Settings of the data log (groups), alarms, operation log and system log. Only those that are checked are recorded. A trend or a bar chart makes its own group from its properties: "New log group for these tags" |
 | Center: Users tab | Users: level names, users (name, level, PIN), settings for automatic logout and lockout → "Users" |
 | Center: Scripts tab | Adding and deleting Lua scripts, editing the trigger (at startup / periodic / tag change / a screen shown or hidden / manual) and the code. Assign one to a widget event with the `script` action |
 | ⋯ (More) | What is needed now and then: **Find and replace** (below), **Screen JSON** (edit the JSON of the current screen directly and apply it), **Keyboard shortcuts** (F1) |
@@ -2871,7 +2871,7 @@ When a screen file has `"popup": true`, that screen becomes a **popup** that ope
 - It is closed by `close` (the topmost one. `"screen"` can also name one), by `back` (inside a popup it closes that popup) and by
   a change of screen (`goto` / `back` / the login screen).
 - `"set": { "tag": value }` of `popup` writes to tags before the popup opens. Use it to pass which unit the details are for
-  (the widgets in the popup show those tags, or tags that a script prepares from them).
+  (the widgets in the popup show those tags, or tags that a script prepares from them). In the designer it is a line per tag under the action: the tag and its value.
 - `level` is the same as for a screen: if it is not enough, the login screen appears and the popup does not open.
 - A popup that was created once is kept after it is closed and is used again, so memory does not grow however often it is opened and closed. While it is closed its widgets are not updated;
   they get the latest values when it opens.
@@ -3019,6 +3019,8 @@ It shows a group of the data log as lines, for a chosen window of time.
   A long period where one interval is 1 minute or more reads this summary, and reads the records themselves only for the parts that have no summary yet (the current minute, and periods recorded by an earlier version).
   Even a million records are drawn in some tens of ms (a few seconds without the summary).
 - Reading is done on another thread, so the screen does not stop even when a long period is shown.
+- In the designer: enter the `tags` of a new trend and press "New log group for these tags" under them. It makes a group that records them every second
+  (`trend`, `trend2` ...; change when and how often in the Logs tab), switches the data log on and sets `group`. A tag the group does not record yet is added the same way.
 
 #### Viewing on a screen: `bar_chart` (production per hour)
 

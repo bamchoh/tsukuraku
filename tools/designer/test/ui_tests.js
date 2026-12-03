@@ -1462,6 +1462,79 @@
     panel.hidden = true;
   });
 
+  // ---- review 3 (#393)
+  await test('a key the runtime does not know (colour) is in the problems list, in Japanese (D-U11)', async () => {
+    App.addWidget('label'); await frame();
+    const p = M.st.sel;
+    eq(App.problems.filter(x => /unknown key/.test(x.text)).length, 0, 'none before');
+    M.mutate(() => { M.selected().colour = '#f00'; M.selected().style = { colour: '#0f0' }; }); App.doRefresh();
+    const pr = App.problems.filter(x => /colour/.test(x.text));
+    eq(pr.map(x => x.text), ['unknown key "colour" (ignored by the runtime)', 'style: unknown style property "colour"']);
+    eq(pr[0].path, p, 'it points at the widget');
+    document.getElementById('status-prob').click(); await frame();
+    ok([...document.querySelectorAll('#modal .prob-list .item')].some(e => /知らないキー「colour」/.test(e.textContent)), 'shown in Japanese');
+    closeModal();
+  });
+
+  await test('the "set" of a popup action: tag and value rows, no JSON (D-U15)', async () => {
+    App.addWidget('button'); await frame();
+    M.mutate(() => { M.selected().on_click = [{ action: 'popup', screen: 'temp_detail' }]; }); App.doRefresh(); await frame();
+    const ed = document.querySelector('#props .act-card .tv-ed');
+    ok(ed, 'an editor for "set"');
+    ok(!document.querySelector('#props .act-card textarea'), 'no JSON box');
+    ed.querySelector('button').click(); await frame();                    // + value
+    const a = () => M.selected().on_click[0];
+    const first = Object.keys(a().set)[0];
+    ok(first && M.tagNames().includes(first), 'a tag of the project: ' + first);
+    const tagIn = document.querySelector('#props .tv-row .tv-tag');
+    ok(tagIn.getAttribute('list') === 'dl-tags', 'the tag field offers the tags');
+    M.mutate(() => { M.st.project.tags.push({ name: 'unit_no', type: 'int' }); });
+    tagIn.value = 'unit_no'; tagIn.dispatchEvent(new Event('change')); await frame();
+    const val = document.querySelector('#props .tv-row .tv-val');
+    val.value = '2'; val.dispatchEvent(new Event('change')); await frame();
+    eq(a().set, { unit_no: 2 }, 'a number for an int tag');
+    document.querySelector('#props .tv-row button.danger').click(); await frame();
+    eq(a().set, undefined, 'the last one removed: no "set"');
+  });
+
+  await test('a trend gets its data log group from its tags with one button (FR8)', async () => {
+    App.addWidget('trend'); await frame();
+    const btn = () => document.querySelector('#props button.rec-group');
+    ok(btn() && btn().disabled, 'offered, but off until there are tags');
+    ok(App.problems.some(x => /^trend: choose a data log group/.test(x.text)), 'a problem until then');
+    const tags = document.querySelector('#props input[data-fk$=".tags"]');
+    tags.value = 'temp, level'; tags.dispatchEvent(new Event('change')); await frame();
+    const before = (M.st.project.data_log.groups || []).length;
+    btn().click(); await frame();
+    const g = M.st.project.data_log.groups[before];
+    eq([g.name, g.trigger, g.interval_ms, g.tags], [M.selected().group, 'interval', 1000, ['temp', 'level']]);
+    eq(App.problems.filter(x => /trend/.test(x.text)).length, 0, 'no problems');
+    ok(!btn(), 'nothing left to do: the button is gone');
+    M.undo(); App.doRefresh();
+    eq(M.st.project.data_log.groups.length, before, 'one undo step');
+  });
+
+  await test('names of fields and hints are 14 px or more; the primary button 4.5:1 (D-U16)', async () => {
+    App.addWidget('trend'); await frame();
+    const px = e => parseFloat(getComputedStyle(e).fontSize);
+    const labels = [...document.querySelectorAll('#props .row > label, #props .half > label, #props details.sec > summary')];
+    ok(labels.length > 10, 'labels');
+    eq(labels.filter(e => px(e) < 14).map(e => e.textContent).slice(0, 5), [], 'smaller than 14 px');
+    Panels.showView('logs'); App.doRefresh();
+    const hints = [...document.querySelectorAll('.hint')].filter(e => e.offsetParent);
+    ok(hints.length > 0, 'hints');
+    eq(hints.filter(e => px(e) < 14).length, 0, 'hints smaller than 14 px');
+    Panels.showView('screen'); App.doRefresh();
+    const b = U.el('button', { class: 'primary' }, 'OK');
+    document.body.append(b);
+    const rgb = s => s.match(/\d+/g).slice(0, 3).map(Number);
+    const lum = c => { const v = c.map(x => x / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const a = lum(rgb(getComputedStyle(b).color)), bg = lum(rgb(getComputedStyle(b).backgroundColor));
+    b.remove();
+    const ratio = (Math.max(a, bg) + 0.05) / (Math.min(a, bg) + 0.05);
+    ok(ratio >= 4.5, 'contrast ' + ratio.toFixed(2));
+  });
+
   reset();
   M.st.dirty = false; App.autosave(true);
   setLang(lang);

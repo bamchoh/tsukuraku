@@ -135,7 +135,7 @@ Events: `on_click`, `on_press`, `on_release`, `on_long_press`, `on_long_press_re
 | `inc` | `tag` (tag name), `by` (number) |
 | `dec` | `tag` (tag name), `by` (number) |
 | `goto` | `screen` (screen name), `anim` (animation) |
-| `popup` | `screen` (screen name) |
+| `popup` | `screen` (screen name), `set` (`{ "tag": value, ... }`) |
 | `close` | `screen` (screen name) |
 | `language` | `lang` (text) |
 | `back` | - |

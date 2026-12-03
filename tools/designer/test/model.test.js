@@ -2610,3 +2610,106 @@ test('M.importPlc again keeps the access chosen by hand for a row (read only or 
   assert.equal(row('Out').access, 'ro');
   assert.equal(row('Speed').access, undefined);
 });
+
+// ---------------------------------------------------------------- review 3 (#393)
+test('problems: keys a widget or a screen does not take (colour), unknown style properties - as hml_runtime --check (D-U11)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const scr = M.screen();
+  scr.colour = 'red';                                                    // a screen file: no such key
+  scr.popup = false; scr._note = 'a comment'; scr['//'] = 'also one';    // known, and comments
+  scr.children = [
+    { type: 'label', text: 'a', colour: '#f00', style: { text_color: '#fff', colour: '#0f0' }, on_click: { action: 'back' } },
+    { type: 'alarm_list', colors: { critical: '#f00' }, _id: 3, animate: 'blink' },   // colors: edited as JSON only
+    { type: 'panel', children: [{ type: 'button', text: 'b', checkable: true, bind: 'x', level: 0, flex_grow: 1, scrollbar: 'off' }] },
+    { type: 'gauge' },
+  ];
+  const texts = M.problems().filter(p => /unknown (key|style|widget)/.test(p.text)).map(p => [p.text, p.screen, p.path]);
+  deq(texts, [
+    ['unknown key "colour" (ignored by the runtime)', 0, []],
+    ['unknown key "colour" (ignored by the runtime)', 0, [0]],
+    ['style: unknown style property "colour"', 0, [0]],
+    ['unknown widget type "gauge"', 0, [3]],
+  ]);
+  // one source: the lists are those of `hml_runtime --check` (src/check_schema.inc is made from schema.js)
+  const inc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'check_schema.inc'), 'utf8');
+  const S = JSON.parse(/R"hmlschema\((.*)\)hmlschema"/s.exec(inc)[1]);
+  deq(S.widget, SCHEMA.widgetKeys);
+  deq(S.screen, SCHEMA.screenKeys);
+  assert.ok(S.types.alarm_list.includes('colors'));
+  assert.ok(S.actions.popup.includes('set'));
+});
+
+test('popup "set": tags with values, typed as the tag takes them; renamed and checked like the other tag uses (D-U15)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'unit', type: 'int' }, { name: 'run', type: 'bool' }, { name: 'who', type: 'string' }, { name: 'sp', type: 'float' }];
+  M.addScreen('detail');
+  M.st.screens[1].data.popup = true;
+  M.st.cur = 0;
+  assert.equal(M.tagValue('unit', ' 2 '), 2);
+  assert.equal(M.tagValue('sp', '1.5'), 1.5);
+  assert.equal(M.tagValue('run', 'on'), true);
+  assert.equal(M.tagValue('run', '0'), false);
+  assert.equal(M.tagValue('who', ' 12 '), ' 12 ');                   // a string tag: the text as typed
+  assert.equal(M.tagValue('nope', '3'), 3);                          // not defined: a number when it is one
+  assert.equal(M.tagValue('nope', 'true'), true);
+  assert.equal(M.tagValue('nope', 'abc'), 'abc');
+  M.screen().children = [{ type: 'button', on_click: { action: 'popup', screen: 'detail', set: { unit: 2, ghost: 1, run: true } } }];
+  assert.ok(M.problems().some(p => p.text === 'unknown tag "ghost" (popup set)'));
+  M.renameTag(0, 'unit_no');
+  deq(Object.keys(M.screen().children[0].on_click.set), ['unit_no', 'ghost', 'run']);   // renamed in its place
+  deq(M.renameKey({ a: 1, b: 2, c: 3 }, 'b', 'x'), { a: 1, x: 2, c: 3 });
+  deq(M.renameKey({ a: 1, b: 2 }, 'a', 'b'), { b: 1 });                // onto another key: that one goes
+});
+
+test('a trend or a bar chart makes its data log group from its tags, or adds the tags it misses (FR8)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'temp', type: 'float' }, { name: 'press', type: 'float' }, { name: 'count', type: 'int' }];
+  M.addWidget('trend', []);
+  const tr = M.screen().children[0];
+  assert.equal(M.recordWidgetTags([0]), '');                         // no tags yet: nothing to make
+  assert.ok(M.problems().some(p => /^trend: choose a data log group/.test(p.text)));
+  tr.tags = ['temp', { tag: 'press', color: '#e91e63' }];
+  const undo = M.st.undo.length;
+  assert.equal(M.recordWidgetTags([0]), 'trend');
+  assert.equal(M.st.undo.length, undo + 1, 'one undo step');
+  deq(M.st.project.data_log, { groups: [{ name: 'trend', trigger: 'interval', interval_ms: 1000, tags: ['temp', 'press'] }] });
+  assert.equal(tr.group, 'trend');
+  assert.ok(M.logOn('data_log'));
+  assert.ok(!M.problems().some(p => /^trend:/.test(p.text)));
+  tr.tags.push('count');                                             // a tag the group does not record yet: added
+  assert.equal(M.recordWidgetTags([0]), 'trend');
+  deq(M.st.project.data_log.groups[0].tags, ['temp', 'press', 'count']);
+  // a second one gets a name of its own; a bar chart its one tag
+  M.addWidget('trend', []);
+  M.screen().children[1].tags = ['count'];
+  assert.equal(M.recordWidgetTags([1]), 'trend2');
+  M.addWidget('bar_chart', []);
+  M.screen().children[2].tag = 'count';
+  assert.equal(M.recordWidgetTags([2]), 'bars');
+  deq(M.st.project.data_log.groups.map(g => [g.name, g.tags]), [['trend', ['temp', 'press', 'count']], ['trend2', ['count']], ['bars', ['count']]]);
+  // a data log that was switched off is switched on again (its settings kept)
+  M.st.project.data_log.enabled = false;
+  M.screen().children[1].tags = ['temp'];
+  M.recordWidgetTags([1]);
+  assert.equal(M.st.project.data_log.enabled, undefined);
+  M.undo();
+  assert.equal(M.st.project.data_log.enabled, false);
+});
+
+test('I18N: the texts of review 3 (#393) have a Japanese form', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.equal(I18N.t('unknown key "colour" (ignored by the runtime)'), '知らないキー「colour」（ランタイムは無視します）');
+  assert.equal(I18N.t('style: unknown style property "colour"'), 'style: 知らないスタイル項目「colour」');
+  assert.equal(I18N.t('unknown widget type "gauge"'), '知らない部品の種類「gauge」');
+  assert.equal(I18N.t('unknown tag "ghost" (popup set)'), '未定義のタグ「ghost」(popup set)');
+  assert.equal(I18N.f('Record {0} in "{1}"', 'temp', 'g'), 'temp も「g」で記録する');
+  for (const t of ['New log group for these tags', '+ value', 'values written to tags before the popup opens (which unit the popup is for)',
+    'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows']) assert.notEqual(I18N.t(t), t, t);
+  assert.equal(I18N.label('set'), '開く前に書き込む値');
+});

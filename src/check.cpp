@@ -213,7 +213,6 @@ struct Checker {
             const std::string what = ev + " (" + name + ")";
             std::set<std::string> keys = str_set(known[name]);
             keys.insert("action");
-            if(name == "popup") keys.insert("set");
             for(auto k = a.begin(); k != a.end(); ++k) if(!keys.count(k.key())) add(where, what + ": unknown key \"" + k.key() + "\"");
             if(name == "set" || name == "toggle" || name == "inc" || name == "dec") need_tag(where, what, a.value("tag", json("")));
             if(name == "set" && a.contains("value")) check_value_for(where, what + ": value", jstr(a, "tag", ""), a["value"]);
@@ -309,8 +308,7 @@ struct Checker {
     {
         const json& S = schema();
         static const std::set<std::string> common = str_set(S["common"]), selectors = str_set(S["selectors"]), events = str_set(S["events"]);
-        static const std::set<std::string> any{ "type", "name", "children", "bind", "labels", "checked", "checkable", "animate" };
-        static const std::set<std::string> screen_keys{ "name", "children", "popup", "dim", "template", "template_args" };
+        static const std::set<std::string> any = str_set(S["widget"]), screen_keys = str_set(S["screen"]);
         if(!w.is_object()) { add(path, "a widget is an object { \"type\": ... }"); return; }
         std::string type = screen ? "" : jstr(w, "type", "");
         if(type == "container") type = "panel";
@@ -320,11 +318,6 @@ struct Checker {
             if(type.empty()) { add(where, "no \"type\""); return; }
             if(!S["types"].contains(type)) { add(where, "unknown widget type \"" + type + "\""); return; }
             own = str_set(S["types"][type]);
-            if(type == "log_view") own.insert("widths");                         // (an object: edited as JSON)
-            if(type == "meter") own.insert("zones");
-            if(type == "table") { own.insert("columns"); own.insert("rows"); }
-            if(type == "xy_chart") own.insert("series");
-            if(type == "alarm_list" || type == "alarm_banner") own.insert("colors");   // (an object: colours per severity)
         }
         for(auto it = w.begin(); it != w.end(); ++it) {
             const std::string& k = it.key();
