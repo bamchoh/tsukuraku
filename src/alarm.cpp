@@ -19,6 +19,8 @@ enum class Cond { True, False, Eq, Ne, Gt, Lt, Ge, Le };
 
 struct Alarm {
     std::string name, message, severity, equipment;
+    std::vector<AlarmProcedureStep> steps;  // "procedure" (texts as written: resolved when shown)
+    std::string contact;
     Tag*        tag = nullptr;
     Cond        cond = Cond::True;
     bool        value_is_str = false;
@@ -128,6 +130,7 @@ struct Alarm {
         s.equipment = equipment.empty() ? "" : texts().resolve(equipment);
         s.active = active; s.acked = acked; s.need_ack = need_ack;
         s.shelved = shelved; s.shelvable = shelvable; s.suppressed = suppressed_by_state(); s.first_out = first_out;
+        s.has_procedure = !steps.empty();
         s.shelved_until_ms = shelved_until; s.shelved_by = shelved_by; s.shelve_reason = shelve_reason;
         s.raised_ms = raised_ms; s.cleared_ms = cleared_ms; s.acked_ms = acked_ms; s.seq = seq;
         return s;
@@ -163,6 +166,7 @@ struct Alarms::Impl {
     LogDb db{ "alarm log", "alarm", { { "name", "TEXT NOT NULL" }, { "event", "TEXT NOT NULL" }, { "severity", "TEXT NOT NULL" },
                                       { "message", "TEXT NOT NULL" }, { "value", "TEXT" }, { "user", "TEXT" } }, "name, ts" };
     std::vector<std::unique_ptr<Alarm>> items;
+    std::string base_dir;                       // the project folder (images of the procedures)
     uint64_t gen = 1;
     uint64_t seq = 0;
     int      ack_level = 0;
@@ -434,6 +438,7 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
 {
     Impl& m = *impl_;
     clear();
+    m.base_dir = base_dir;
     LogDbConfig cfg = parse_log_config(section, base_dir, "logs/alarm.db", 100000);
     // (events, not samples: written every second unless commit_s says otherwise - a kill lost 5 s of alarms and acks)
     if(!section || !section->is_object() || !jget(*section, "commit_s")) cfg.commit_s = 1;
@@ -491,6 +496,20 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
             a->deadband = std::max(0.0, jnum(aj, "deadband", 0));
             a->shelvable = jbool(aj, "shelvable", true);
             a->first_out_group = jstr(aj, "first_out", "");
+            if(const json* p = jget(aj, "procedure")) {
+                // { "steps": [ { "text", "image" } | "text", ... ], "contact": "..." }
+                const json* st = p->is_object() ? jget(*p, "steps") : nullptr;
+                if(!st || !st->is_array()) HML_WARN("alarm '%s': procedure needs \"steps\" (a list of { \"text\", \"image\" })", a->name.c_str());
+                else for(const json& s : *st) {
+                    AlarmProcedureStep step;
+                    if(s.is_string()) step.text = s.get<std::string>();
+                    else if(s.is_object()) { step.text = jstr(s, "text", ""); step.image = jstr(s, "image", ""); }
+                    if(step.text.empty() && step.image.empty()) continue;
+                    if(a->steps.size() >= kAlarmProcedureMaxSteps) { HML_WARN("alarm '%s': procedure: more than %d steps, the rest left out", a->name.c_str(), static_cast<int>(kAlarmProcedureMaxSteps)); break; }
+                    a->steps.push_back(std::move(step));
+                }
+                if(p->is_object()) a->contact = jstr(*p, "contact", "");
+            }
             if(auto st = jstr_opt(aj, "suppress_tag"); st && !st->empty()) {
                 a->sup_tag = tags().find(*st);
                 if(!a->sup_tag) HML_WARN("alarm '%s': unknown suppress_tag '%s' (never suppressed)", a->name.c_str(), st->c_str());
@@ -569,6 +588,20 @@ std::vector<AlarmStatus> Alarms::current() const
     });
     return out;
 }
+
+std::optional<AlarmProcedure> Alarms::procedure(const std::string& name) const
+{
+    for(const auto& a : impl_->items) {
+        if(a->name != name) continue;
+        if(a->steps.empty()) return std::nullopt;
+        AlarmProcedure p;
+        for(const AlarmProcedureStep& s : a->steps) p.steps.push_back({ s.text.empty() ? "" : texts().resolve(s.text), s.image });
+        p.contact = a->contact.empty() ? "" : texts().resolve(a->contact);
+        return p;
+    }
+    return std::nullopt;
+}
+const std::string& Alarms::base_dir() const { return impl_->base_dir; }
 
 std::optional<AlarmStatus> Alarms::status(const std::string& name) const
 {

@@ -623,3 +623,33 @@ TEST_CASE("check: an alarm's unknown key and the values of its delays")
     CHECK(has(l, "unknown key \"delay\""));
     CHECK(has(l, "deadband: a number of 0 or more"));
 }
+
+TEST_CASE("check: the procedure of an alarm - pictures that are there, texts that are ids, steps and keys")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "v", "type": "float" } ],
+      "languages": ["en"], "texts": { "valve": { "en": "Open valve V-3" } },
+      "alarms": { "items": [
+        { "name": "ok", "tag": "v", "procedure": { "steps": [ { "text": "@valve", "image": "assets/v3.png" }, "Call maintenance" ], "contact": "ext. 123" } },
+        { "name": "bad", "tag": "v", "procedure": { "steps": [ { "text": "@nope", "image": "assets/none.png", "photo": "x" }, { "text": "" }, 5 ],
+                                                    "contact": "@who", "phone": "1" } },
+        { "name": "empty", "tag": "v", "procedure": { "contact": "x" } },
+        { "name": "outside", "tag": "v", "procedure": { "steps": [ { "image": "../secret.png" } ] } } ] } })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    fs::create_directories(p.dir / "assets");
+    p.write("assets/v3.png", "(a picture)");
+    const auto l = p.check();
+    CHECK_FALSE(has(l, "(ok)"));
+    for(const char* want : { "(bad): procedure.steps[0].text: \"@nope\" is not an id",
+                             "(bad): procedure.steps[0].image: no file \"assets/none.png\"",
+                             "(bad): procedure.steps[0]: unknown key \"photo\"",
+                             "(bad): procedure.steps[1]: neither text nor image",
+                             "(bad): procedure.steps[2]: a text, or { \"text\", \"image\" }",
+                             "(bad): procedure.contact: \"@who\" is not an id",
+                             "(bad): procedure: unknown key \"phone\"",
+                             "(empty): procedure: needs \"steps\"",
+                             "(outside): procedure.steps[0].image: \"../secret.png\" is outside the project folder" }) {
+        CAPTURE(want);
+        CHECK(has(l, want));
+    }
+}

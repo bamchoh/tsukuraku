@@ -1055,3 +1055,15 @@ I18N.PATTERNS_JA.push(
   [/^device (.*) is not one SLMP reads$/, 'デバイス $1 は SLMP で読めません'],
   [/^type (.*) is not in the file$/, '型 $1 がファイルにありません'],
 );
+// ---- the procedure of an alarm
+Object.assign(I18N.KEYS_JA, { procedure: '対処手順の印' });
+Object.assign(I18N.TEXT_JA, {
+  'alarms with a procedure get a mark; a tap on it opens the steps (default on)': '対処手順のあるアラームに印を出し、押すと手順が開きます（既定: 出す）',
+  '(no picture)': '（写真なし）', 'Procedure': '手順', 'Step': '手順', 'Picture': '写真', '+ Step': '+ 手順', 'Contact': '連絡先',
+  'e.g. Check that valve V-3 is open': '例: バルブ V-3 が開いているか見る', 'e.g. Maintenance, ext. 123': '例: 保全 内線 123',
+  'Procedure: what the operator can do about this alarm (steps with a text and a picture, a contact) - shown on the device from the alarm list and the banner':
+    '対処手順: このアラームのときに作業者ができること（文と写真の手順、連絡先）。装置ではアラーム一覧とバナーから開きます',
+  'What the operator can do before calling maintenance, one step per page on the device: a text (or @id of the texts) and a picture of the project (PNG is fitted to the panel; a JPEG is shown in its own size). The alarm list and the banner mark the alarm; a tap on the mark opens it. Opening it and finishing it are written to the operation log.':
+    '保全の人を呼ぶ前に作業者ができることを、装置で 1 ページに 1 手順ずつ出します: 文（多言語テキストの @ID も可）と、プロジェクトの写真（PNG は画面に合わせて縮めます。JPEG はそのままの大きさ）。アラーム一覧とバナーでそのアラームに印が付き、押すと開きます。開いたことと最後まで進めたことは操作ログに残ります。',
+});
+I18N.PATTERNS_JA.push([/^(\d+) steps$/, '手順 $1'], [/^Procedure of "(.*)"$/, '「$1」の対処手順']);

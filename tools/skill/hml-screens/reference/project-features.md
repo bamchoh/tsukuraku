@@ -90,6 +90,11 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
   shelved; `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` opens the dialog from a button.
 - Flood: `flood_count` (default 10; 0 = off) alarms within `flood_minutes` (default 10) on `alarms` is a flood: the list puts the
   most severe and oldest first under a red line, mail goes once for the flood, `sys.alarm.flood` is 1.
+- Procedure (what the operator can do, shown on the device): on the item, `"procedure": { "steps": [ { "text": "@proc_1", "image": "assets/procedures/v3.png" }, "a step of text only" ], "contact": "Maintenance, ext. 123" }`
+  (texts may be `@ID`; pictures are files of the project - PNG is fitted, JPEG shown in its own size; up to 20 steps). `alarm_list` and
+  `alarm_banner` show a "Procedure" button on such alarms (`"procedure": false` on the widget hides it); `{ "action": "call", "fn":
+  "alarm.procedure", "arg": "<name>" }` opens it from a button. Write the steps only from what the user gave (never invent a repair step);
+  do not make pictures - name the ones needed.
 - First-out: the same `"first_out": "<group>"` on alarms that follow one cause (a pump trip and the pressure / flow alarms it
   brings): the first one raised is marked `1ST` in the list.
 - `alarm_summary` with `"kpis": true` shows the alarm management numbers (a day, the most in 10 min, in a flood, chattering,

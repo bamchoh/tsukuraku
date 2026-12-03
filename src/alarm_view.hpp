@@ -10,6 +10,8 @@
 //     "days": 0,                  // history: only the last N days (0 = all)
 //     "labels": { "unacked": "UNACK", "active": "ACTIVE", "cleared": "CLEARED", "empty": "No alarms", ... } }
 //
+//   "procedure": true            // (both) alarms with a procedure get a mark at the end of the row; a tap on it opens it
+//
 //   { "type": "alarm_banner", "w": "100%", "h": 36, "blink": true, "ack_on_tap": false,
 //     "labels": { "idle": "No alarms" } }
 //     The newest unacknowledged alarm (else the newest active one) with the number of others;
@@ -39,7 +41,12 @@ int ack_alarms_as_operator(const std::string& name, bool all = false);
 // name "" = the newest alarm that is not acknowledged, else the newest active one.
 void open_shelve_dialog(const std::string& name);
 
-// Register the alarm.ack / alarm.ack_all / alarm.shelve actions.
+// The procedure of an alarm ("procedure" of its item): its steps one page at a time (text and picture), the contact,
+// Back / Next / Done. Recorded in the operation log (opened, done). name "" = the newest unacknowledged alarm that
+// has one, else the newest active one. Nothing happens for an alarm without a procedure.
+void open_alarm_procedure(const std::string& name);
+
+// Register the alarm.ack / alarm.ack_all / alarm.shelve / alarm.procedure actions.
 void register_alarm_actions();
 
 } // namespace hml

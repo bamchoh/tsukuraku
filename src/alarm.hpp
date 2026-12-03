@@ -33,6 +33,10 @@
 // First-out: alarms with the same "first_out" (a group name) - the first one raised while none of the group is
 // current is marked first_out (the cause; the others came after it).
 //
+// Procedure: "procedure": { "steps": [ { "text": "Is valve V-3 open?", "image": "assets/proc/v3.png" }, "Clean the filter" ],
+// "contact": "Maintenance, ext. 123" } on an item - what the operator can do before calling maintenance. Texts may be
+// "@id" of the texts; images are files of the project. The lists mark such alarms; a tap on the mark opens it (alarm_view).
+//
 // Tags kept up to date: sys.alarm.active (number of active alarms), sys.alarm.unacked (number not
 // acknowledged), sys.alarm.shelved, sys.alarm.flood, sys.alarm.latest (message of the newest unacknowledged alarm, else of the newest
 // active one, else ""), sys.alarm.latest_severity. See README.md ("アラーム").
@@ -64,6 +68,7 @@ struct AlarmStatus {
     bool        shelvable = true;
     bool        suppressed = false;      // by its suppress condition, now
     bool        first_out = false;       // the first of its first_out group (raised while none of the group was current)
+    bool        has_procedure = false;   // "procedure" with at least one step
     int64_t     shelved_until_ms = 0;
     std::string shelved_by, shelve_reason;
     int64_t     raised_ms = 0, cleared_ms = 0, acked_ms = 0;
@@ -71,6 +76,11 @@ struct AlarmStatus {
 
     bool current() const { return active || !acked; }     // shown in the list of current alarms
 };
+
+// What the operator can do (texts resolved in the language now; image as written, relative to the project).
+struct AlarmProcedureStep { std::string text, image; };
+struct AlarmProcedure { std::vector<AlarmProcedureStep> steps; std::string contact; };
+constexpr size_t kAlarmProcedureMaxSteps = 20;
 
 class Alarms {
 public:
@@ -100,6 +110,9 @@ public:
     // "equipment" of an alarm as the project defines it now (texts resolved; "" = none or unknown).
     // The history has no column for it: its rows show what the alarm is set to now.
     std::string equipment_of(const std::string& name) const;
+    // the procedure of an alarm (nullopt: unknown alarm, or it has none), and the project folder its images are in
+    std::optional<AlarmProcedure> procedure(const std::string& name) const;
+    const std::string& base_dir() const;
 
     // Acknowledge (records "acked" with the user). false: unknown, or nothing to acknowledge.
     bool ack(const std::string& name, const std::string& user);

@@ -121,9 +121,10 @@ const SCHEMA = {
                 props: [{ k: 'mode', t: 'select', o: ['', 'current', 'history'], empty: 'current' }, { k: 'rows', t: 'number' },
                         { k: 'row_height', t: 'number' }, { k: 'columns', t: 'csv', hint: 'in this order, from: time, severity, equipment, message, state' }, { k: 'ack_on_tap', t: 'bool' },
                         { k: 'shelve_on_hold', t: 'bool', hint: 'holding a row offers to shelve the alarm (default on)' },
+                        { k: 'procedure', t: 'bool', hint: 'alarms with a procedure get a mark; a tap on it opens the steps (default on)' },
                         { k: 'severity', t: 'text' }, { k: 'days', t: 'number' }] },
     alarm_banner: { label: 'Alarm banner', def: { w: '100%', h: 36 },
-                props: [{ k: 'blink', t: 'bool' }, { k: 'ack_on_tap', t: 'bool' }] },
+                props: [{ k: 'blink', t: 'bool' }, { k: 'ack_on_tap', t: 'bool' }, { k: 'procedure', t: 'bool', hint: 'alarms with a procedure get a mark; a tap on it opens the steps (default on)' }] },
   },
 
   // keys of the widget object that are not "props" (handled by dedicated editors)

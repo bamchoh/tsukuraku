@@ -2768,4 +2768,11 @@ Ui& ui()
 
 bool ui_number_pad(lv_obj_t* textarea) { return has_mark(textarea, MARK_NUMBER_PAD); }
 
+const char* ui_image_src(const std::string& base_dir, const std::string& src, bool* own_size)
+{
+    if(own_size) *own_size = own_size_only(src);
+    const std::string path = image_path(base_dir, src);
+    return path.empty() ? nullptr : keep_path(path);
+}
+
 } // namespace hml

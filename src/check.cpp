@@ -2,6 +2,7 @@
 #include "sys_tags.hpp"
 #include "system_settings.hpp"
 #include "check.hpp"
+#include "alarm.hpp"
 #include "data_transfer.hpp"
 #include "mail.hpp"
 #include "upload.hpp"
@@ -924,7 +925,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             // (a misspelt "delay_ms" or "deadband" did nothing, and was not said)
             static const std::set<std::string> keys{ "name", "tag", "condition", "value", "value_tag", "message", "severity", "equipment", "ack",
                                                      "enabled", "delay_ms", "clear_delay_ms", "deadband", "shelvable", "first_out",
-                                                     "suppress_tag", "suppress_condition", "suppress_value" };
+                                                     "suppress_tag", "suppress_condition", "suppress_value", "procedure" };
             for(auto k = a.begin(); k != a.end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !keys.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
             for(const char* k : { "delay_ms", "clear_delay_ms", "deadband" })
                 if(const json* v = jget(a, k); v && (!v->is_number() || v->get<double>() < 0)) c.add(where, std::string(k) + ": a number of 0 or more");
@@ -937,6 +938,28 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                 else if(sc != "true" && sc != "false" && !a.contains("suppress_value")) c.add(where, "suppress_condition \"" + sc + "\" needs \"suppress_value\" (it compares with 0)");
             }
             else if(a.contains("suppress_condition") || a.contains("suppress_value")) c.add(where, "suppress_condition / suppress_value without suppress_tag: never suppressed");
+            // the procedure: steps of a text and / or a picture of the project, a contact
+            if(const json* p = jget(a, "procedure")) {
+                const json* steps = p->is_object() ? jget(*p, "steps") : nullptr;
+                if(!steps || !steps->is_array() || steps->empty()) c.add(where, "procedure: needs \"steps\", a list of { \"text\", \"image\" }");
+                else {
+                    if(steps->size() > kAlarmProcedureMaxSteps) c.add(where, "procedure: more than " + std::to_string(kAlarmProcedureMaxSteps) + " steps (the rest are not shown)");
+                    for(size_t k = 0; k < steps->size(); k++) {
+                        const json& st = (*steps)[k];
+                        const std::string sw = "procedure.steps[" + std::to_string(k) + "]";
+                        if(st.is_string()) { c.text_id(where, sw, st); continue; }
+                        if(!st.is_object()) { c.add(where, sw + ": a text, or { \"text\", \"image\" }"); continue; }
+                        for(auto it = st.begin(); it != st.end(); ++it) if(it.key() != "text" && it.key() != "image" && it.key()[0] != '_') c.add(where, sw + ": unknown key \"" + it.key() + "\" (ignored by the runtime)");
+                        if(jstr(st, "text", "").empty() && jstr(st, "image", "").empty()) c.add(where, sw + ": neither text nor image (left out)");
+                        if(const json* t = jget(st, "text")) c.text_id(where, sw + ".text", *t);
+                        c.need_image(where, sw + ".image", jstr(st, "image", ""));
+                    }
+                }
+                if(p->is_object()) {
+                    for(auto it = p->begin(); it != p->end(); ++it) if(it.key() != "steps" && it.key() != "contact" && it.key()[0] != '_') c.add(where, "procedure: unknown key \"" + it.key() + "\" (ignored by the runtime)");
+                    if(const json* ct = jget(*p, "contact")) c.text_id(where, "procedure.contact", *ct);
+                }
+            }
             const std::string cond = jstr(a, "condition", "true");
             if(!conds.count(cond)) { c.add(where, "condition: \"" + cond + "\" is not true, false, eq, ne, gt, lt, ge or le"); continue; }
             const bool compare = cond != "true" && cond != "false";
