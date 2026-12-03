@@ -669,7 +669,8 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | ランタイムのタグ | そのプロジェクトのランタイムにない `sys.` のタグ（つづりの間違い、`sound` がないのに `sys.sound.*`） |
 | 動作 | 知らない動作・キー、ないタグ・画面・スクリプト・言語・アニメーション、ポップアップでない画面への `popup` |
 | 参照 | `texts` にない `"@ID"`、ない画像・フォントのファイル、トレンドのグループとタグ、レシピのブック、アラームの設定がない |
-| ドライバー | 表（`map`、`items`、`publish` …）と `status_tag` のないタグ |
+| ドライバー | 表（`map`、`items`、`publish` …）と `status_tag` のないタグ。`write_ranges` なしで書き込む PLC ドライバー、`allow_system_write` |
+| 節 | 最上位と `display`、`theme`、`tags`、`alarms`、`data_log`、`users`、各ログの知らないキー（書き間違い: `flood_cout`）。`bool` / `int` / `float` / `string` でないタグの `type` |
 | 文字 | フォント（と組み込みフォント）にない文字 |
 | `runtime:` の行 | 実際に読み込んで全画面を作ったときにランタイムが出した警告とエラー |
 

@@ -671,7 +671,8 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | Tags of the runtime | A `sys.` tag that the runtime does not have with this project (a spelling mistake, or `sys.sound.*` without `sound`) |
 | Actions | Unknown action or key, missing tag, screen, script, language or animation, `popup` to a screen that is not a popup |
 | References | An `"@ID"` that is not in `texts`, a missing image or font file, the group and tags of a trend, the book of a recipe, missing alarm settings |
-| Drivers | Missing tags in the tables (`map`, `items`, `publish` …) and in `status_tag` |
+| Drivers | Missing tags in the tables (`map`, `items`, `publish` …) and in `status_tag`; a PLC driver that writes without `write_ranges`, `allow_system_write` |
+| Sections | An unknown key at the top and in `display`, `theme`, `tags`, `alarms`, `data_log`, `users`, the logs … (a spelling mistake: `flood_cout`); a tag `type` that is not `bool` / `int` / `float` / `string` |
 | Characters | Characters that are not in the font (nor in the built-in fonts) |
 | `runtime:` lines | Warnings and errors the runtime gives when it actually loads the project and builds every screen |
 
