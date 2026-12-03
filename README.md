@@ -3586,7 +3586,7 @@ DB Browser for SQLite (table `log`).
 | `tools/opcua_client_test.py` | OPC UA client for checking operation (asyncua) |
 | `tools/bmp2png.py` | Converts screenshots from BMP to PNG |
 | `tools/readme_parallel.js` | Checks that README.md (the base) and README.ja.md are line-parallel: line N of one is the same kind of line as line N of the other (CI, workflow Docs) |
-| `tools/designer/host/main.cpp` | The host of the designer (webview, file dialogs, starting the runtime) |
+| `tools/designer/host/` | The host of the designer (webview, file dialogs, starting the runtime, deploying): `main.cpp` and one file per part, listed in `host.hpp` |
 | `tools/designer/renderer/` | The screens of the designer (HTML / CSS / JS, no build needed) |
 | `tools/rpi/` | LCD setup scripts for the Raspberry Pi, systemd unit, checking raw touch data |
 

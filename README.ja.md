@@ -3586,7 +3586,7 @@ DB Browser for SQLite でも直接見られます（テーブル `log`）。
 | `tools/opcua_client_test.py`   | OPC UA 動作確認クライアント（asyncua）                                                              |
 | `tools/bmp2png.py`             | スクリーンショット BMP → PNG 変換                                                                   |
 | `tools/readme_parallel.js`     | README.md（基準）と README.ja.md が行で揃っているか（N 行目どうしが同じ種類の行か）を確かめる（CI のワークフロー Docs） |
-| `tools/designer/host/main.cpp` | デザイナーのホスト（webview、ファイルダイアログ、ランタイム起動）                                   |
+| `tools/designer/host/` | デザイナーのホスト（webview、ファイルダイアログ、ランタイム起動、デプロイ）: `main.cpp` と部分ごとのファイル（一覧は `host.hpp`） |
 | `tools/designer/renderer/`     | デザイナーの画面（HTML / CSS / JS、ビルド不要）                                                     |
 | `tools/rpi/`                   | Raspberry Pi の LCD 設定スクリプト、systemd ユニット、タッチ生データ確認                            |
 
