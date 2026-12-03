@@ -1,6 +1,7 @@
 // A touch made right for LVGL's SDL input driver (src/sdl_touch.hpp). Only in an SDL build.
 #include <doctest.h>
 #include "sdl_touch.hpp"
+#include <cmath>
 
 #if defined(HML_BACKEND_SDL)
 using namespace hml;
@@ -52,6 +53,33 @@ TEST_CASE("sdl touch: a finger without the window's id is made one of ours (LVGL
     mouse.button.x = 10;
     CHECK_FALSE(sdl_fix_finger(mouse, 7, 2.0f));
     CHECK(mouse.button.x == 10);
+}
+
+TEST_CASE("sdl touch: full screen - a finger in the scaled project lands where it is seen; the black bars give the edge")
+{
+    // an 800x480 project on a 1920x1080 screen: scaled 2.25 times to 1800x1080, black bars of 60 px left and right
+    SDL_Event ev = finger(SDL_FINGERDOWN, 0.5f, 0.5f, 7);
+    CHECK(sdl_letterbox_finger(ev, 1920, 1080, 800, 480));
+    CHECK(lvgl_x(ev, 800, 1) == 400);                                   // the middle stays the middle
+    ev = finger(SDL_FINGERDOWN, (60.0f + 1800.0f * 0.25f) / 1920.0f, 0.1f, 7);   // a quarter into the picture
+    sdl_letterbox_finger(ev, 1920, 1080, 800, 480);
+    CHECK(lvgl_x(ev, 800, 1) == 200);
+    CHECK(static_cast<int>(480 * ev.tfinger.y) == 48);
+    ev = finger(SDL_FINGERUP, 10.0f / 1920.0f, 0.5f, 7);                // on the black bar: the edge of the picture
+    sdl_letterbox_finger(ev, 1920, 1080, 800, 480);
+    CHECK(ev.tfinger.x == 0.0f);
+    // a 5:4 screen: 1280x1024 shows the project 1.6 times, 1280x768 from y 128 - bars at top and bottom
+    ev = finger(SDL_FINGERMOTION, 0.5f, (128.0f + 768.0f * 0.25f) / 1024.0f, 7);
+    sdl_letterbox_finger(ev, 1280, 1024, 800, 480);
+    CHECK(std::abs(ev.tfinger.y - 0.25f) < 0.001f);
+    CHECK(std::abs(ev.tfinger.x - 0.5f) < 0.001f);
+    // a window as large as the project, and what is not a finger: unchanged
+    ev = finger(SDL_FINGERDOWN, 0.3f, 0.3f, 7);
+    CHECK_FALSE(sdl_letterbox_finger(ev, 800, 480, 800, 480));
+    CHECK(ev.tfinger.x == 0.3f);
+    SDL_Event key{};
+    key.type = SDL_KEYDOWN;
+    CHECK_FALSE(sdl_letterbox_finger(key, 1920, 1080, 800, 480));
 }
 }
 #endif

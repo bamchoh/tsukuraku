@@ -3,6 +3,7 @@
 #include "alarm.hpp"
 #include "lvgl_fixture.hpp"
 #include "screen_saver.hpp"
+#include "window_mode.hpp"
 #include "system_settings.hpp"
 #include "users.hpp"
 #include "util.hpp"
@@ -244,4 +245,60 @@ TEST_CASE("screen saver: the time set on the device is kept in project.local.jso
     screen_saver().configure(&c, &l, local.generic_string());
     CHECK(screen_saver().after_s() == 30);
     CHECK(screen_saver().project_after_s() == 60);
+}
+
+TEST_CASE("window: System > Display offers full screen on a PC; kept for the project on this machine; the command line wins")
+{
+    Fixture f;
+    const fs::path local = f.dir / "project.local.json";
+    // a display that cannot (the console backends, no window): nothing offered
+    window_mode_bind({});
+    CHECK_FALSE(window_mode_available());
+    for(const SettingField& x : make_display_page()->fields()) CHECK(x.key != "window");
+
+    bool full = false;
+    std::vector<bool> calls;
+    window_mode_bind({ [] { return true; }, [&] { return full; }, [&](bool on) { calls.push_back(on); full = on; return true; } });
+    window_mode_start(nullptr, local.generic_string(), -1);
+    CHECK(calls.empty());                                        // nothing kept, nothing said: a window
+    auto page = make_display_page();
+    const SettingField* w = nullptr;
+    auto fields = page->fields();
+    for(const SettingField& x : fields) if(x.key == "window") w = &x;
+    REQUIRE(w);
+    CHECK(w->value == "Window");
+    CHECK(w->options == std::vector<std::string>{ "Window", "Full screen" });
+
+    // chosen on the page: switched and kept, next to what else the device keeps
+    CHECK(page->apply({ { "after_s", "120" }, { "window", "Full screen" } }) == "");
+    CHECK(full);
+    json saved = json::parse(*read_file(local.generic_string(), 1 << 16));
+    CHECK(saved["window"]["fullscreen"] == true);
+    CHECK(saved["screen_saver"]["after_s"] == 120);
+    // after a restart: full screen again
+    full = false; calls.clear();
+    window_mode_start(&saved["window"], local.generic_string(), -1);
+    CHECK(calls == std::vector<bool>{ true });
+    // the command line wins over what is kept
+    full = false; calls.clear();
+    window_mode_start(&saved["window"], local.generic_string(), 0);
+    CHECK(calls.empty());
+    calls.clear();
+    window_mode_start(nullptr, local.generic_string(), 1);
+    CHECK(calls == std::vector<bool>{ true });
+    // back to a window: the setting goes, the other one stays
+    CHECK(page->apply({ { "after_s", "120" }, { "window", "Window" } }) == "");
+    CHECK_FALSE(full);
+    saved = json::parse(*read_file(local.generic_string(), 1 << 16));
+    CHECK_FALSE(saved.contains("window"));
+    CHECK(saved["screen_saver"]["after_s"] == 120);
+    // F11: what it switched to is kept
+    window_mode_switched(true);
+    CHECK(json::parse(*read_file(local.generic_string(), 1 << 16))["window"]["fullscreen"] == true);
+    // a display that refuses: said, nothing kept
+    window_mode_switched(false);
+    window_mode_bind({ [] { return true; }, [] { return false; }, [](bool) { return false; } });
+    CHECK(page->apply({ { "after_s", "120" }, { "window", "Full screen" } }) != "");
+    CHECK_FALSE(json::parse(*read_file(local.generic_string(), 1 << 16)).contains("window"));
+    window_mode_bind({});
 }

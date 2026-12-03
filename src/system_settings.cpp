@@ -759,10 +759,14 @@ std::vector<json> SystemSettings::screens(int width, int height) const
                 case SettingField::Type::Bool:
                     widget = json{ { "type", "switch" }, { "bind", tag } };
                     break;
-                case SettingField::Type::Select:
-                    widget = json{ { "type", "dropdown" }, { "options", f.options }, { "flex_grow", 1 }, { "bind", tag }, { "style", { { "font", font } } } };
+                case SettingField::Type::Select: {
+                    // (shown in the language of the system screens; the value is the place in the list, so apply() gets the English text)
+                    json shown = json::array();
+                    for(const std::string& o : f.options) shown.push_back(f.live_options ? o : sys_text(o));
+                    widget = json{ { "type", "dropdown" }, { "options", shown }, { "flex_grow", 1 }, { "bind", tag }, { "style", { { "font", font } } } };
                     if(f.live_options) widget["bind"] = { { "value", tag }, { "options", tag + "__options" } };
                     break;
+                }
                 default:   // Info
                     widget = json{ { "type", "label" }, { "flex_grow", 1 }, { "long_mode", "wrap" }, { "bind", { { "text", tag } } },
                                    { "style", { { "font", font }, { "text_color", text } } } };

@@ -17,6 +17,7 @@ struct Callbacks {
     std::function<void()> reload;
     std::function<void()> quit;
     std::function<void()> restart;   // restart the application (SIGUSR2: a new version was deployed)
+    std::function<void(bool)> fullscreen_changed;   // F11 switched full screen (the setting is kept)
 };
 
 // Create the display and the input devices. *kb_out receives the keyboard indev when
@@ -37,6 +38,12 @@ void deinit();
 // success; returns false when nothing could be done.
 bool restart(RestartTarget what, int argc, char** argv);
 
+// Full screen (SDL on a desktop: Windows, X11, Wayland, macOS - not without a window, not on the console backends, where
+// the screen is the display anyway). The project keeps its size: it is scaled to the screen with its proportions kept, the
+// rest black, and touches and clicks still land where they are seen. F11 switches too.
+bool can_fullscreen();
+bool fullscreen();
+bool set_fullscreen(bool on);        // false: this backend cannot (nothing changes)
 const char* name();
 const char* hint();   // human readable: how to reload / quit on this backend
 

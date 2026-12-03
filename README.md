@@ -512,6 +512,8 @@ build\bin\hml_runtime.exe projects\demo\project.json
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `F5` | Hot reload of the screen JSON (tags and drivers are kept, the screen on display stays). On Linux fbdev/drm: `SIGHUP` / `SIGUSR1` |
 | `Esc` | Quit. On Linux fbdev/drm: `Ctrl-C` (`SIGINT` / `SIGTERM`) |
+| `F11` | Full screen / a window (a PC; kept as the choice of System > Display) |
+| `--fullscreen` / `--window` | Start in full screen / in a window (a PC). Wins over what was chosen at System > Display |
 | `SIGUSR2` (Linux fbdev/drm) | Restart the runtime (it shuts down cleanly and starts again with the same command line). The designer's Deploy uses this |
 | `--screen <name>` | The screen to show at startup |
 | `--screenshot <file>` | Save a screenshot after startup. PNG if the name ends in `.png`, BMP otherwise |
@@ -1820,6 +1822,19 @@ The screen turns off when a set time passes without any operation.
 - Tag `sys.screen.off`: 1 while the screen is off. Writing 1 turns the screen off at once, 0 turns it on (for a "Screen off" button, for example).
 - The time can be changed on the device in the system settings, **System > Display**. The changed value stays in `project.local.json` (`"screen_saver": { "after_s": N }`),
   and disappears when it is set back to the value of the project. A deploy does not overwrite it.
+
+## Full screen (the runtime on a PC)
+
+On Windows (and a Linux desktop) the runtime opens a window of the project's size. **System > Display > Show as** switches it to
+**Full screen** and back (`F11` does the same).
+
+- The project keeps its size: it is scaled to the whole screen with its proportions kept (black bars where the shapes differ),
+  so nothing is laid out again; clicks and touches land where they are seen.
+- The choice stays for this project on this PC in `project.local.json` (`"window": { "fullscreen": true }`), so the runtime starts
+  that way the next time. A deploy does not overwrite it.
+- `--fullscreen` / `--window` on the command line (or in `"args"` of `hml_runtime.json`) win over the choice: a kiosk PC that
+  must always start in full screen.
+- Not on the Raspberry Pi console backends (fbdev / drm): there the screen is the display anyway; the choice is not offered.
 
 ## Date and time
 

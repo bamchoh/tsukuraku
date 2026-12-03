@@ -236,6 +236,11 @@ void deinit()
     console_restore();
 }
 
+// the console backends draw on the whole display already
+bool can_fullscreen() { return false; }
+bool fullscreen() { return false; }
+bool set_fullscreen(bool) { return false; }
+
 const char* name()
 {
 #if defined(HML_BACKEND_FBDEV)
