@@ -564,6 +564,52 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             }
         }
     }
+    // ---- misspelled keys (review 3 MD1 / FR3): "flood_cout", "mni" ... were taken silently by the sections below.
+    // (A key that starts with "_" is a note. The keys of the other sections are looked at where those are checked.)
+    {
+        auto unknown = [&c](const std::string& where, const json& o, const std::set<std::string>& known) {
+            if(!o.is_object()) return;
+            for(auto k = o.begin(); k != o.end(); ++k)
+                if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+        };
+        static const std::set<std::string> top{ "title", "start_screen", "tags", "drivers", "screens", "font", "theme", "display", "locale",
+            "alarms", "data_log", "operation_log", "system_log", "users", "mail", "uploads", "recipes", "scanner", "schedules", "screen_saver",
+            "scripts", "sound", "system_access", "simulation", "transfers", "remote", "texts", "languages", "language", "system_language",
+            "key_management", "comm_warning" };
+        unknown("", root, top);
+        static const std::set<std::string> log_db{ "enabled", "path", "retention_days", "max_rows", "max_size_mb", "commit_s" };
+        auto with_db = [](std::set<std::string> s) { s.insert(log_db.begin(), log_db.end()); return s; };
+        if(const json* s = jget(root, "display")) unknown("display", *s, { "width", "height", "zoom", "rotation", "max_fps", "dpi", "draw_share",
+                                                                            "console", "drm", "fbdev", "input", "splash", "splash_bg", "touch" });
+        if(const json* s = jget(root, "theme")) unknown("theme", *s, { "dark", "primary", "secondary", "font" });
+        if(const json* s = jget(root, "alarms"))
+            unknown("alarms", *s, with_db({ "items", "ack_level", "flood_count", "flood_minutes", "shelve_level", "shelve_minutes", "shelve_reasons" }));
+        if(const json* s = jget(root, "data_log")) {
+            unknown("data_log", *s, with_db({ "groups" }));
+            if(const json* gs = jget(*s, "groups"); gs && gs->is_array())
+                for(size_t i = 0; i < gs->size(); i++)
+                    unknown("data_log.groups[" + std::to_string(i) + "]", (*gs)[i], { "name", "tags", "interval_ms", "trigger", "trigger_tag", "enabled" });
+        }
+        if(const json* s = jget(root, "operation_log")) unknown("operation_log", *s, with_db({ "user_tag" }));
+        if(const json* s = jget(root, "system_log")) unknown("system_log", *s, with_db({ "level" }));
+        if(const json* s = jget(root, "users")) {
+            unknown("users", *s, { "enabled", "levels", "list", "auto_logout_s", "card_max_level", "lock_s", "max_failures", "system_level" });
+            if(const json* l = jget(*s, "list"); l && l->is_array())
+                for(size_t i = 0; i < l->size(); i++) unknown("users.list[" + std::to_string(i) + "]", (*l)[i], { "name", "level", "pin", "pin_hash", "card", "card_hash" });
+        }
+        if(const json* tl = jget(root, "tags"); tl && tl->is_array())
+            for(size_t i = 0; i < tl->size(); i++) {
+                const json& t = (*tl)[i];
+                if(!t.is_object()) continue;
+                const std::string where = "tags[" + std::to_string(i) + "] (" + jstr(t, "name", "?") + ")";
+                unknown(where, t, { "name", "type", "init", "min", "max", "comment" });
+                // (an unknown type was taken as float without a word)
+                static const char* const types[]{ "bool", "boolean", "int", "integer", "float", "real", "number", "string", "text" };
+                if(const json* ty = jget(t, "type");
+                   ty && (!ty->is_string() || std::none_of(std::begin(types), std::end(types), [ty](const char* n) { return iequals(ty->get<std::string>(), n); })))
+                    c.add(where, "type " + ty->dump() + " is not bool, int, float or string (it is taken as float)");
+            }
+    }
     c.languages = str_set(root.value("languages", json::array()));
     if(const json* tx = jget(root, "texts"); tx && tx->is_object()) {
         c.has_texts = true;

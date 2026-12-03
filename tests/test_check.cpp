@@ -653,3 +653,29 @@ TEST_CASE("check: the procedure of an alarm - pictures that are there, texts tha
         CHECK(has(l, want));
     }
 }
+
+TEST_CASE("check: misspelled keys of the sections and an unknown tag type (review 3 MD1 / FR3)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "titel": "x", "_note": "fine",
+      "display": { "width": 800, "heigth": 480 }, "theme": { "dark": true, "primay": "#fff" },
+      "tags": [ { "name": "x", "type": "int", "mni": 0 }, { "name": "y", "type": "double" }, { "name": "z", "type": "Integer", "comment": "ok" } ],
+      "alarms": { "flood_cout": 5, "retention_days": 7, "items": [] },
+      "data_log": { "groups": [ { "name": "g", "tags": [ "x" ], "intervall_ms": 1000 } ], "max_rows": 10 },
+      "users": { "levles": [], "list": [ { "name": "a", "level": 1, "pn": "1234" } ] },
+      "operation_log": { "user_tg": "x" }, "system_log": { "level": "warn", "retention": 3 } })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const auto l = p.check();
+    for(const auto& x : l) MESSAGE(x);
+    for(const char* want : { "unknown key \"titel\"", "display: unknown key \"heigth\"", "theme: unknown key \"primay\"", "tags[0] (x): unknown key \"mni\"",
+                             "tags[1] (y): type \"double\" is not bool", "alarms: unknown key \"flood_cout\"", "data_log.groups[0]: unknown key \"intervall_ms\"",
+                             "users: unknown key \"levles\"", "users.list[0]: unknown key \"pn\"", "operation_log: unknown key \"user_tg\"",
+                             "system_log: unknown key \"retention\"" }) {
+        CAPTURE(want);
+        CHECK(has(l, want));
+    }
+    for(const char* not_want : { "_note", "tags[2]", "retention_days", "max_rows" }) {
+        CAPTURE(not_want);
+        CHECK_FALSE(has(l, not_want));
+    }
+}
