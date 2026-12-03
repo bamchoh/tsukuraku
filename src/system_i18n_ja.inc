@@ -278,6 +278,7 @@
 { "Shelve", "シェルビング" },
 { "Not raised for the time chosen, then it comes back by itself.", "選んだ時間だけ出さず、時間が来たら自動で戻ります。" },
 { "Shelved until", "シェルビング中。戻る時刻:" },
+{ "It only draws screens.", "画面を描くだけです。" },
 { "Bring back now", "今すぐ戻す" },
 { "Show as (F11 switches)", "表示（F11 でも切り替え）" },
 { "Window", "ウィンドウ" },

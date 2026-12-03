@@ -27,6 +27,27 @@ const Language& japanese()
 #include "system_i18n_ja.inc"
         },
         {
+        // what a project can do (capabilities.hpp): a line of brief() is "<what>: <item>[ (+N more)]"
+        { std::regex(R"(^Writes to: ([\s\S]*)$)"), "書き込む先: $t1" },
+        { std::regex(R"(^Sends: ([\s\S]*)$)"), "送り先: $t1" },
+        { std::regex(R"(^Opens: ([\s\S]*)$)"), "開くポート: $t1" },
+        { std::regex(R"(^By itself: ([\s\S]*)$)"), "ひとりでに動くもの: $t1" },
+        { std::regex(R"(^([\s\S]*) \(\+(\d+) more\)$)"), "$t1（ほか $2 件）" },
+        { std::regex(R"(^(.*): can write (\d+) of (\d+) value\(s\) \((.*)\)$)"), "$1: $3 個のうち $2 個の値を書き込める（$4）" },
+        { std::regex(R"(^OPC UA server on port (\d+): anybody on the network can read and change the values \(no security\)$)"), "ポート $1 の OPC UA サーバー: ネットワークの誰でも値を読み書きできる（暗号なし）" },
+        { std::regex(R"(^OPC UA server on port (\d+): the clients the device trusts can read and change the values$)"), "ポート $1 の OPC UA サーバー: 装置が信頼するクライアントが値を読み書きできる" },
+        { std::regex(R"(^MQTT broker (.*): publishes (\d+) topic\(s\) with values of tags$)"), "MQTT ブローカー $1: $2 個のトピックにタグの値を送る" },
+        { std::regex(R"(^MQTT broker (.*): takes values for tags from (\d+) topic\(s\)$)"), "MQTT ブローカー $1: $2 個のトピックからタグに値を受け取る" },
+        { std::regex(R"(^mail through (.*) to (.*): alarms, with values of tags$)"), "メール（$1 経由で $2 へ）: アラームとタグの値" },
+        { std::regex(R"(^mail through (.*) to (.*)$)"), "メール（$1 経由で $2 へ）" },
+        { std::regex(R"(^uploads the recorded logs to (.*)$)"), "記録したログを $1 へ送る" },
+        { std::regex(R"(^VNC on port (\d+) \(view only\), from other machines once a password is set on the device$)"), "ポート $1 の VNC（見るだけ）。装置でパスワードを決めるとほかの機械から" },
+        { std::regex(R"(^VNC on port (\d+): the screen can be operated, from other machines once a password is set on the device$)"), "ポート $1 の VNC: 画面を操作できる。装置でパスワードを決めるとほかの機械から" },
+        { std::regex(R"(^(\d+) script\(s\) run by themselves and can write any tag: (.*)$)"), "$1 本のスクリプトがひとりでに動き、どのタグにも書き込める: $2" },
+        { std::regex(R"(^(\d+) transfer\(s\) copy values from tag to tag: (.*)$)"), "$1 件の転送がタグからタグへ値をコピーする: $2" },
+        { std::regex(R"(^(\d+) simulated value\(s\) change by themselves: (.*)$)"), "$1 個のシミュレーションの値がひとりでに変わる: $2" },
+        { std::regex(R"(^(\d+) script\(s\) on the screens run when a button is pressed and can write any tag$)"), "画面の $1 本のスクリプトがボタンで動き、どのタグにも書き込める" },
+        { std::regex(R"(^schedule (.*) at (.*)$)"), "スケジュール $1（$2）" },
         { std::regex(R"(^A runtime was received but not installed: ([\s\S]*)$)"), "ランタイムを受け取りましたが、入れ替えられませんでした: $t1" },
         { std::regex(R"(^device (.*) has no NetworkManager connection$)"), "ネットワーク機器 $1 に NetworkManager の接続がありません" },
         { std::regex(R"(^nmcli: ([\s\S]*)$)"), "ネットワークの設定を変えられませんでした（nmcli: $1）" },
@@ -265,6 +286,21 @@ bool sys_text_known(const std::string& english, const std::string& lang)
     if(l->table.count(english)) return true;
     for(const Pattern& p : l->patterns) if(std::regex_match(english, p.re)) return true;
     return false;
+}
+
+std::string sys_text_lines(const std::string& english)
+{
+    std::string out;
+    size_t from = 0;
+    while(from <= english.size()) {
+        const size_t nl = english.find('\n', from);
+        const std::string line = english.substr(from, nl == std::string::npos ? std::string::npos : nl - from);
+        out += sys_text(line);
+        if(nl == std::string::npos) break;
+        out += "\n";
+        from = nl + 1;
+    }
+    return out;
 }
 
 std::string sys_text(const std::string& english)

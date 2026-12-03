@@ -84,7 +84,7 @@ public:
                                  "\n" + T("Install replaces the program and restarts; the one before is kept as hml_runtime.prev.") +
                                  "\n" + T("Install it only if it was sent from that PC on purpose.") :
                              vformat(T("The project '%s' arrived from %s.").c_str(), held_.name.c_str(), who(held_).c_str()) +
-                                                       (held_more_ ? " " + T("It can do other things than the project that runs now:") + "\n" + held_caps_.brief() +
+                                                       (held_more_ ? " " + T("It can do other things than the project that runs now:") + "\n" + sys_text_lines(held_caps_.brief()) +
                                                                      (held_caps_.unattended_writes() ? "\n" + T("! Values can reach a device without anybody at the screen.") : "") : std::string()) +
                                                        (held_.clear_local ? "\n" + T("! It also removes the settings made on this device for the project (System > Driver, users, passwords ...: project.local.json).") : "") +
                                                        "\n" + T("Install it only if you expect this."));

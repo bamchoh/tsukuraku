@@ -397,6 +397,24 @@
     ok(document.querySelector('#view-drivers input[placeholder="D100 / M0 / X1F / D10.3"]'), 'the address field shows examples');
   });
 
+  await test('drivers: looking at an OPC UA server does not change the project; its last published row removed means all tags again', async () => {
+    // (looking wrote "tags": [] - and an empty list publishes nothing: saved, the server published 0 tags)
+    M.mutate(() => { M.st.project.drivers = (M.st.project.drivers || []).concat([{ type: 'opcua_server', port: 4840 }]); });
+    const i = M.st.project.drivers.length - 1, d = M.st.project.drivers[i];
+    M.st.dirty = false;
+    const undo = M.st.undo.length;
+    Panels.showView('drivers'); Panels.driverSel = i; App.doRefresh();
+    ok(document.querySelector('#view-drivers').textContent.includes('Published') || document.querySelector('#view-drivers').textContent.includes('公開'), 'its table is shown');
+    eq(d.tags, undefined, 'nothing written by looking');
+    eq([M.st.dirty, M.st.undo.length], [false, undo], 'not changed');
+    [...document.querySelectorAll('#view-drivers button')].find(b => b.textContent === '+ row' || b.textContent === '+ 行').click();
+    App.doRefresh();
+    eq(d.tags.length, 1, 'a row added makes the list');
+    [...document.querySelectorAll('#view-drivers td.act button.danger')].pop().click();
+    App.doRefresh();
+    eq(d.tags, undefined, 'the last row removed: all tags again (no empty list)');
+  });
+
   await test('drivers: an MQTT driver with TLS on, a publish and a subscribe table; no TLS is a problem', async () => {
     Panels.showView('drivers'); App.doRefresh();
     const sel = [...document.querySelectorAll('#view-drivers select')].find(s => [...s.options].some(o => o.value === 'mqtt'));
