@@ -35,7 +35,7 @@ public:
     std::string summary() override
     {
         KeyService& ks = key_service();
-        return ks.listening() ? "Accepting a key" : vformat("%d key(s)", static_cast<int>(ks.list().size()));
+        return ks.listening() ? "Accepting a key" : (ks.list().size() == 1 ? std::string("1 key") : vformat("%d keys", static_cast<int>(ks.list().size())));
     }
     bool has_apply() const override { return false; }
 
@@ -73,7 +73,7 @@ public:
                                    (keys_.size() == 1 ? "\n" + T("It is the last key: nobody can log in with a key (deploy) until a new one is registered here.") : "")
                                  : "");
 
-        info("count", keys_.empty() ? T("No key is registered.") : vformat(T("%d registered key(s) in %s").c_str(), static_cast<int>(keys_.size()), ks.file().c_str()) +
+        info("count", keys_.empty() ? T("No key is registered.") : vformat(T(keys_.size() == 1 ? "%d registered key in %s" : "%d registered keys in %s").c_str(), static_cast<int>(keys_.size()), ks.file().c_str()) +
                                                     (selected_.empty() ? "\n" + T("Tap a key to delete it.") : std::string()));
         bool chosen = false;
         for(int i = 0; i < kSlots; i++) {

@@ -10,6 +10,7 @@
 #include "users.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 
 using namespace hml;
@@ -383,6 +384,31 @@ TEST_CASE("alarm list: with reasons, none is chosen at first and the times wait 
     bool reason = false;
     for(const AlarmEvent& e : alarms().query()) if(e.name == "hot" && e.event == "shelved" && e.value.find("Sensor fault") != std::string::npos) reason = true;
     CHECK(reason);
+}
+
+TEST_CASE("alarm dialogs: the button that is not the main one is readable - white on a dark grey, 4.5:1 at least (review 3 U11)")
+{
+    Fixture f;
+    f.rt.tag("flow", TagType::Float, 10);
+    f.rt.tag("running", TagType::Bool, 1);
+    f.rt.tag("temp", TagType::Float, 60);
+    f.rt.tag("estop", TagType::Bool, 0);
+    REQUIRE(f.load(kCfg) == 3);
+    f.rt.advance(1600);
+    open_shelve_dialog("hot");
+    REQUIRE(lv_obj_get_child_count(lv_layer_top()) == 1);
+    lv_obj_t* box = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+    lv_obj_t* cancel = lv_obj_get_child(lv_obj_get_child(box, -1), 0);
+    auto lum = [](lv_color_t c) {
+        auto ch = [](uint8_t v) { const double x = v / 255.0; return x <= 0.04045 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4); };
+        return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue);
+    };
+    const double bg = lum(lv_obj_get_style_bg_color(cancel, LV_PART_MAIN));
+    const double fg = lum(lv_obj_get_style_text_color(lv_obj_get_child(cancel, 0), LV_PART_MAIN));
+    const double ratio = (std::max(bg, fg) + 0.05) / (std::min(bg, fg) + 0.05);
+    CAPTURE(ratio);
+    CHECK(ratio >= 4.5);
+    lv_obj_clean(lv_layer_top());
 }
 
 } // TEST_SUITE

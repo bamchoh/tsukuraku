@@ -481,6 +481,26 @@ namespace {
 
 constexpr int kRows = 5;
 
+// The state as the page shows it: a word that starts with a capital, in the language of the system screens (review 3
+// U17: "source offline" in English and in small letters also in Japanese). The log keeps transfer_state_text().
+std::string state_shown(TransferState s)
+{
+    switch(s) {
+        case TransferState::Ok:             return sys_text("OK");
+        case TransferState::Disabled:       return sys_text("Off");
+        case TransferState::Ring:           return sys_text("Ring: not run");
+        case TransferState::NoTag:          return sys_text("Unknown tag");
+        case TransferState::SourceOffline:  return sys_text("Source offline");
+        case TransferState::SourceWait:     return sys_text("Source: reading");
+        case TransferState::DestOffline:    return sys_text("Destination offline");
+        case TransferState::DestWait:       return sys_text("Destination: reading");
+        case TransferState::ConditionFalse: return sys_text("Condition not met");
+        case TransferState::BadValue:       return sys_text("Not a number");
+        case TransferState::OutOfRange:     return sys_text("Out of range");
+    }
+    return "?";
+}
+
 class TransfersPage final : public SettingsPage {
 public:
     std::string id() const override { return "transfers"; }
@@ -504,12 +524,12 @@ public:
         // (--check reads no drivers, so no transfers either: "no transfers" for a project that has some misled a preview)
         const json* defined = project().section("transfers");
         const bool waiting = n == 0 && defined && defined->is_array() && !defined->empty();
-        info("range", waiting ? sys_text("the transfers are listed while the project runs") : n == 0 ? sys_text("no transfers") : vformat("%d - %d / %d    %s", first_ + 1, std::min(first_ + kRows, n), n, bad ? vformat(sys_text("%d do not run").c_str(), bad).c_str() : sys_text("all run").c_str()));
+        info("range", waiting ? sys_text("The transfers are listed while the project runs.") : n == 0 ? sys_text("No transfers") : vformat("%d - %d / %d    %s", first_ + 1, std::min(first_ + kRows, n), n, bad ? vformat(sys_text("%d do not run").c_str(), bad).c_str() : sys_text("All run").c_str()));
         flag("more", n > kRows);
         // the row tapped, whole: its name may be cut in the list
         const TransferItem* pk = picked_ >= 0 && picked_ < n ? &list[static_cast<size_t>(picked_)] : nullptr;
         flag("picked_on", pk != nullptr);
-        info("picked", pk ? pk->name + ":  " + pk->from + " > " + pk->to + "    " + transfer_state_text(pk->state) : "");
+        info("picked", pk ? pk->name + ":  " + pk->from + " > " + pk->to + "    " + state_shown(pk->state) : "");
         shown_.clear();
         for(int i = 0; i < kRows; i++) {
             const TransferItem* t = first_ + i < n ? &list[static_cast<size_t>(first_ + i)] : nullptr;
@@ -519,7 +539,7 @@ public:
             info("p" + k, t ? t->from + " > " + t->to : "");
             std::string st;
             if(t) {
-                st = transfer_state_text(t->state);
+                st = state_shown(t->state);
                 if((t->state == TransferState::SourceOffline || t->state == TransferState::SourceWait) && !t->from_driver.empty()) st += " (" + t->from_driver + ")";
                 if((t->state == TransferState::DestOffline || t->state == TransferState::DestWait) && !t->to_driver.empty()) st += " (" + t->to_driver + ")";
                 if(t->state == TransferState::Ok) st += vformat("  %llu", static_cast<unsigned long long>(t->written));

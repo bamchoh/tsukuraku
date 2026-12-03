@@ -284,4 +284,31 @@ TEST_CASE("alarm procedure: a long text on the small display - the step area scr
     CHECK_FALSE(lv_obj_is_hidden(d.button(4)));          // one step: Done at once
 }
 
+TEST_CASE("alarm procedure: a procedure of short texts gets a box as high as its longest step, not the whole display (review 3 U13)")
+{
+    Fixture f;
+    f.rt.tag("temp", TagType::Float, 70);
+    f.rt.tag("door", TagType::Bool, 0);
+    json cfg = { { "items", json::array({ { { "name", "hot" }, { "tag", "temp" }, { "condition", "gt" }, { "value", 50 },
+        { "procedure", { { "steps", json::array({ "Close the valve V-3.", "Call the shift leader. Then check the pump P-1 and its seal." }) } } } } }) } };
+    REQUIRE(alarms().load(&cfg, f.base()) == 1);
+    f.rt.advance(1600);
+    open_alarm_procedure("hot");
+    REQUIRE(overlay() != nullptr);
+    Dialog d(overlay());
+    lv_obj_update_layout(overlay());
+    const int32_t dh = lv_display_get_vertical_resolution(lv_obj_get_display(overlay()));
+    const int32_t h1 = lv_obj_get_height(d.box);
+    CHECK(h1 < dh - 16 - 40);                            // (it was the whole display less 16 px)
+    CHECK(lv_obj_get_scroll_bottom(d.content()) <= 0);  // the step is seen whole
+    lv_area_t a;
+    lv_obj_get_coords(d.button(0), &a);
+    CHECK(a.y2 <= dh);
+    lv_obj_send_event(d.button(3), LV_EVENT_CLICKED, nullptr);    // Next: the longer step, the same box
+    lv_obj_update_layout(overlay());
+    CHECK(d.step() == "Step 2 / 2");
+    CHECK(lv_obj_get_height(d.box) == h1);
+    CHECK(lv_obj_get_scroll_bottom(d.content()) <= 0);
+}
+
 } // TEST_SUITE
