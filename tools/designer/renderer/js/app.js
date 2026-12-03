@@ -514,7 +514,13 @@ const App = {
     const drvSel = U.el('select');
     const ro = U.el('input', { type: 'checkbox', checked: true });
     let last = null;                                     // [text, file name]: read again when the node pattern changes
-    const nodeInp = U.el('input', { type: 'text', value: PLCI.nodePattern, style: { flex: 1 }, onchange: () => { if (last) read(last[0], last[1]); } });
+    // (the pattern: kept on this PC - the name of the device in it is typed once)
+    let keptNode = '';
+    try { keptNode = localStorage.getItem('hml.plcopen.node') || ''; } catch (_) {}
+    const nodeInp = U.el('input', { type: 'text', value: keptNode || PLCI.nodePattern, style: { flex: 1 }, onchange: () => {
+      try { localStorage.setItem('hml.plcopen.node', nodeInp.value); } catch (_) {}
+      if (last) read(last[0], last[1]);
+    } });
     const nodeRow = U.el('div', { hidden: true }, U.el('div', { class: 'row' }, U.el('span', null, I18N.t('OPC UA node id') + ' '), nodeInp),
       U.el('div', { class: 'hint' }, I18N.t('{path} = GVL.Var, {name} = Var. CODESYS: put the name of the device in, and the variables in the Symbol Configuration (only those are published)')));
     const filter = U.el('input', { type: 'search', placeholder: I18N.t('filter'), oninput: e => { q = e.target.value.toLowerCase(); draw(); } });
@@ -571,7 +577,8 @@ const App = {
     this.modal({ title: 'Tags from a PLC file', body, buttons: [
       { label: 'Close' },
       { label: 'Import', primary: true, onclick: () => {
-        if (!parsed || parsed.error) return false;
+        if (!parsed) { out.innerHTML = ''; out.append(U.el('div', { class: 'warn' }, I18N.t('No file is read yet: choose an export of the PLC software, or paste its text.'))); return false; }
+        if (parsed.error) return false;
         const items = [...chosen].sort((a, b) => a - b).map(i => parsed.items[i]);
         if (!items.length) { this.toast(I18N.t('No tag is chosen'), 2500); return false; }
         const r = M.importPlc(parsed.driver, Number(drvSel.value), items, ro.checked);
@@ -624,11 +631,13 @@ const App = {
     const key = this.recKey(M.st.path);
     try { rec = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { rec = null; }
     if (!rec || !rec.project || !Array.isArray(rec.screens) || !rec.screens.length) return;
-    if (await this.ask(I18N.f('Changes that were not saved were found ({0}). Restore them?', new Date(rec.time).toLocaleString()), 'Restore', 'Discard them')) {
+    // (Esc / closing the box decides nothing: the copy stays and is offered again - it threw the unsaved work away)
+    const r = await this.ask(I18N.f('Changes that were not saved were found ({0}). Restore them?', new Date(rec.time).toLocaleString()), 'Restore', 'Discard them', false, null);
+    if (r === true) {
       const st = M.st;
       st.project = rec.project; st.screens = rec.screens; st.cur = 0; st.sel = []; st.more = []; st.undo = []; st.redo = []; st.dirty = true;
       this.doRefresh();
-    } else { try { localStorage.removeItem(key); } catch (_) {} }
+    } else if (r === false) { try { localStorage.removeItem(key); } catch (_) {} }
   },
 
   // ---- tags: rename with everything that uses the tag, and where it is used ------
@@ -893,6 +902,7 @@ const App = {
     if (opt.body) body.append(opt.body);
     const btns = document.getElementById('modal-buttons'); btns.innerHTML = '';
     this.modalDismiss = opt.onDismiss || null;              // (Esc closes the box: the one who asked is told)
+    this.modalCanClose = opt.canClose || null;
     const close = () => { m.hidden = true; };
     for (const b of opt.buttons || [{ label: 'Close' }]) {
       btns.append(U.el('button', { class: b.primary ? 'primary' : b.danger ? 'danger' : '', dataset: { label: b.label }, onclick: async () => { this.modalDismiss = null; if (!b.onclick || (await b.onclick()) !== false) close(); } }, I18N.t(b.label)));
@@ -914,11 +924,12 @@ const App = {
   // A question in the designer's own box (the browser's confirm() is titled "this page says" and only has OK / Cancel,
   // which did not answer "Restore them?"). yes / no name what the buttons do; danger: the yes button is red.
   // Resolves true for yes; no, Esc and closing the box resolve false.
-  ask(question, yes, no, danger) {
+  // dismissed: what Esc / closing the box answers (default false; null = "not decided" for a question whose no loses something)
+  ask(question, yes, no, danger, dismissed) {
     return new Promise(resolve => {
       let done = false;
       const answer = v => { if (!done) { done = true; resolve(v); } };
-      this.modal({ title: 'Please confirm', body: U.el('div', { class: 'ask-text' }, I18N.t(question)), onDismiss: () => answer(false), buttons: [
+      this.modal({ title: 'Please confirm', body: U.el('div', { class: 'ask-text' }, I18N.t(question)), onDismiss: () => answer(dismissed === undefined ? false : dismissed), buttons: [
         { label: no || 'Cancel', onclick: () => answer(false) },
         { label: yes || 'OK', primary: !danger, danger: !!danger, onclick: () => answer(true) }] });
     });
@@ -1127,7 +1138,7 @@ const App = {
   ],
   shortcutsDialog() {
     const tb = U.el('table', { class: 'keys' });
-    for (const [k, what] of this.SHORTCUTS) tb.append(U.el('tr', null, U.el('td', { class: 'k' }, k), U.el('td', null, I18N.t(what))));
+    for (const [k, what] of this.SHORTCUTS) tb.append(U.el('tr', null, U.el('td', { class: 'k' }, I18N.t(k)), U.el('td', null, I18N.t(what))));
     this.modal({ title: 'Keyboard shortcuts', body: tb, buttons: [{ label: 'Close' }] });
   },
   recentDialog() {
@@ -1240,7 +1251,7 @@ const App = {
     const nothing = !(c.devices.length || c.sends.length || c.listens.length || c.automatic.length);
     if (st.trusted || nothing || approved[st.path] === c.fingerprint) { agree(); return true; }
     return new Promise(resolve => {
-      const list = (title, items) => items.length ? [U.el('h4', null, title), U.el('ul', null, ...items.map(x => U.el('li', null, x)))] : [];
+      const list = (title, items) => items.length ? [U.el('h4', null, title), U.el('ul', null, ...items.map(x => U.el('li', null, I18N.t(x))))] : [];
       const body = U.el('div', { class: 'deploy' },
         U.el('div', { class: 'hint' }, 'This project was not started on this PC before. A project is a program: starting it runs what is listed here, on this PC and on the devices it connects to. Start it only if you know where it comes from.'),
         ...list('Writes to devices', c.devices), ...list('Sends data out', c.sends), ...list('Opens ports for others', c.listens), ...list('Runs by itself', c.automatic),
@@ -1539,7 +1550,7 @@ const App = {
       if (r && r.ok) runCheck();
     };
     runCheck();                                      // with remembered settings: look at the target right away
-    this.modal({ title: 'Deploy to target', body, buttons: [{ label: 'Close', onclick: () => !busy },
+    this.modal({ title: 'Deploy to target', body, canClose: () => !busy, buttons: [{ label: 'Close', onclick: () => !busy },
       { label: 'Check', onclick: async () => { if (!busy) { busy = true; out.innerHTML = ''; await runCheck(); busy = false; } return false; } },
       // what changed against what the target runs now (the screens before / after, the rest as a list)
       { label: 'What changed …', onclick: () => { if (!busy) setTimeout(() => this.compareDialog(values(), () => this.deployDialog()), 0); } },
@@ -1771,6 +1782,16 @@ const App = {
   onKey(e) {
     const inInput = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     const ctrl = e.ctrlKey || e.metaKey;
+    // a clickable row / tile that has the focus (U.el gives it role="button"): Enter or Space presses it
+    if ((e.key === 'Enter' || e.key === ' ') && !inInput && e.target && e.target.getAttribute && e.target.getAttribute('role') === 'button' && e.target.tagName !== 'BUTTON') {
+      e.preventDefault(); e.target.click(); return;
+    }
+    // the browser's own keys do nothing here: F5 / Ctrl+R reloaded the page (the undo history gone), Ctrl+P printed it,
+    // Alt+Left went back, Ctrl+F / Ctrl+G searched the page, Ctrl+U showed its source (Ctrl +/- zoom the canvas, below)
+    const k = e.key.toLowerCase();
+    if (e.key === 'F5' || e.key === 'BrowserRefresh' || e.key === 'BrowserBack' || e.key === 'BrowserForward' || e.key === 'F3' || e.key === 'F7'
+        || (ctrl && ['r', 'p', 'f', 'g', 'u', 'j', 'h'].includes(k))
+        || (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) { e.preventDefault(); return; }
     if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(e.shiftKey); return; }
     if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); this.openDialog(); return; }
     if (e.key === 'Escape' && document.getElementById('ctx-menu')) { this.closeMenu(); return; }
@@ -1783,7 +1804,8 @@ const App = {
     if (ctrl && e.key.toLowerCase() === 'z' && !inInput) { e.preventDefault(); if (e.shiftKey) M.redo(); else M.undo(); return; }
     if (ctrl && e.key.toLowerCase() === 'y' && !inInput) { e.preventDefault(); M.redo(); return; }
     if (!document.getElementById('modal').hidden) {
-      if (e.key === 'Escape') { document.getElementById('modal').hidden = true; const f = this.modalDismiss; this.modalDismiss = null; if (f) f(); }
+      // (a box that is busy - a deploy, a check - says so with canClose: Esc would hide its result)
+      if (e.key === 'Escape' && !(this.modalCanClose && !this.modalCanClose())) { document.getElementById('modal').hidden = true; const f = this.modalDismiss; this.modalDismiss = null; if (f) f(); }
       return;
     }
     if (inInput || Panels.view !== 'screen') return;   // widget shortcuts only act on the canvas

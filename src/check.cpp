@@ -218,7 +218,7 @@ struct Checker {
             if(name == "set" || name == "toggle" || name == "inc" || name == "dec") need_tag(where, what, a.value("tag", json("")));
             if(name == "set" && a.contains("value")) check_value_for(where, what + ": value", jstr(a, "tag", ""), a["value"]);
             if(name == "call") {
-                static const std::set<std::string> fns{ "alarm.ack", "alarm.ack_all", "alarm.shelve", "alarm.export_summary", "alarm_log.export", "data_log.export", "data_log.sample",
+                static const std::set<std::string> fns{ "alarm.ack", "alarm.ack_all", "alarm.shelve", "alarm.procedure", "alarm.export_summary", "alarm_log.export", "data_log.export", "data_log.sample",
                     "lang.set", "mail.send", "mail.test", "operation_log.export", "recipe.delete", "recipe.export", "recipe.import", "recipe.save", "recipe.select",
                     "recipe.write", "sound.play", "sound.silence", "sound.stop", "system.apply", "system.do", "system.refresh", "system_log.export", "upload.run",
                     "user.cancel", "user.key", "user.login", "user.logout", "user.select" };

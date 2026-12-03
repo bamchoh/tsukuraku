@@ -213,7 +213,7 @@ const SCHEMA = {
     restart: [{ k: 'what', t: 'select', o: ['', 'app', 'system'] }],
     system: [{ k: 'anim', t: 'anim' }],
     login:  [], logout: [],                        // user management: open the login screen / log out
-    call:   [{ k: 'fn', t: 'text' }, { k: 'arg', t: 'text' }],
+    call:   [{ k: 'fn', t: 'text', list: 'dl-fns', hint: 'a function of the runtime (choose from the list): alarm.ack, data_log.export, recipe.write, sound.play, mail.send ... - README "call"' }, { k: 'arg', t: 'text', hint: 'what the function takes (an alarm, a group, "book,recipe" ...)' }],
     script: [{ k: 'name', t: 'script' }, { k: 'code', t: 'code' }],   // a project script by name, or inline Lua
   },
 
@@ -385,7 +385,7 @@ const SCHEMA = {
                { k: 'key_file', t: 'text', hint: 'its private key' },
                { k: 'application_uri', t: 'text', placeholder: 'urn:hml:runtime:server', hint: 'must be the URI in the server certificate' },
                { k: 'username', t: 'text', hint: 'a login instead of anonymous; the password is set on the device (System > Driver)' }],
-      table: { key: 'tags', label: 'Published tags (empty = all tags, read/write)', columns: [
+      table: { key: 'tags', emptyMeansAll: true, label: 'Published tags (empty = all tags, read/write)', columns: [
         { k: 'tag', t: 'tag' }, { k: 'access', t: 'select', o: ['rw', 'ro'] }], stringItems: true },
     },
   },
