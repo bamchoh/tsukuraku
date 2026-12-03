@@ -90,6 +90,79 @@ const M = {
     const t = tags.find(x => (x.type || '') === 'bool') || tags[0];
     return { action: 'set', tag: t ? t.name : '', value: !t || (t.type || '') === 'bool' ? true : 0 };
   },
+  // an object with one key renamed, in the same place (the order is what the user sees)
+  renameKey(o, from, to) {
+    if (from === to || !Object.prototype.hasOwnProperty.call(o, from)) return o;
+    const out = {};
+    for (const [k, v] of Object.entries(o)) { if (k === to) continue; out[k === from ? to : k] = v; }
+    return out;
+  },
+  // What is typed for the value of a tag, as the tag takes it: a bool tag true / false (on, 1 ...), a number tag a number,
+  // a string tag the text. A tag that is not defined: a number when it reads as one, else true / false, else the text.
+  tagValue(tag, text) {
+    const t = ((this.st.project && this.st.project.tags) || []).find(x => x && x.name === tag), type = t ? (t.type || 'float') : '';
+    const s = String(text).trim();
+    const bool = /^(true|on|yes|1)$/i.test(s) ? true : /^(false|off|no|0)$/i.test(s) ? false : undefined;
+    if (type === 'string') return String(text);
+    if (type === 'bool') return bool === undefined ? s : bool;
+    if (s !== '' && Number.isFinite(Number(s))) return Number(s);
+    if (!type && /^(true|false)$/i.test(s)) return /^true$/i.test(s);
+    return s;
+  },
+  // The keys of a widget (or of a screen file) that the runtime does not know: they do nothing. The same lists as
+  // `hml_runtime --check` (schema.js -> src/check_schema.inc). -> [text]
+  unknownKeys(w, screen) {
+    const out = [];
+    if (!w || typeof w !== 'object' || Array.isArray(w)) return out;
+    const type = screen ? '' : (w.type === 'container' ? 'panel' : w.type);
+    const t = SCHEMA.types[type];
+    if (!screen && !t) { out.push(w.type ? 'unknown widget type "' + w.type + '"' : 'a widget without "type"'); return out; }
+    const known = new Set([].concat(SCHEMA.common, SCHEMA.flags, SCHEMA.flex, SCHEMA.access).map(f => f.k)
+      .concat(screen ? SCHEMA.screenKeys : SCHEMA.widgetKeys.concat(t.props.map(f => f.k), t.series ? ['series'] : [], SCHEMA.typeExtraKeys[type] || [], SCHEMA.events)));
+    for (const k of Object.keys(w)) {
+      if (!k || k[0] === '_' || k[0] === '/') continue;                 // "_note", "//": comments
+      if (SCHEMA.styleSelectors.includes(k)) {
+        const st = w[k];
+        if (st && typeof st === 'object' && !Array.isArray(st))
+          for (const sk of Object.keys(st)) if (sk && sk[0] !== '_' && !Object.prototype.hasOwnProperty.call(SCHEMA.styleKeys, sk)) out.push(k + ': unknown style property "' + sk + '"');
+      } else if (!known.has(k)) out.push('unknown key "' + k + '" (ignored by the runtime)');
+    }
+    return out;
+  },
+  // The data log group of a trend or a bar chart, made or completed from what the widget shows (FR8: a trend was
+  // 8 to 10 steps through the Logs tab). No group yet: a new one records the widget's tags every second and the
+  // widget is set to it; a group that misses some of the tags gets them. The data log is switched on. One undo step.
+  // -> the name of the group, or '' when the widget names no tag
+  recordWidgetTags(path) {
+    const w = this.get(path);
+    if (!w || !['trend', 'bar_chart'].includes(w.type)) return '';
+    const tags = this.widgetLogTags(w);
+    if (!tags.length) return '';
+    let name = '';
+    this.mutate(() => {
+      const p = this.st.project;
+      if (!p.data_log || typeof p.data_log !== 'object') p.data_log = {};
+      delete p.data_log.enabled;
+      const groups = p.data_log.groups = Array.isArray(p.data_log.groups) ? p.data_log.groups : [];
+      let g = groups.find(x => x && x.name === w.group && w.group);
+      if (!g) {
+        const used = new Set(groups.map(x => x && x.name));
+        name = w.group && !used.has(w.group) ? w.group : (() => { const b = w.type === 'trend' ? 'trend' : 'bars'; if (!used.has(b)) return b; let i = 2; while (used.has(b + i)) i++; return b + i; })();
+        g = { name, trigger: 'interval', interval_ms: 1000, tags: [] };
+        groups.push(g);
+        w.group = name;
+      }
+      name = g.name;
+      g.tags = Array.isArray(g.tags) ? g.tags : [];
+      for (const t of tags) if (!g.tags.includes(t)) g.tags.push(t);
+    });
+    return name;
+  },
+  // the tags a trend / bar chart shows (by name)
+  widgetLogTags(w) {
+    if (w.type === 'bar_chart') return w.tag ? [w.tag] : [];
+    return (Array.isArray(w.tags) ? w.tags : []).map(t => typeof t === 'string' ? t : t && t.tag).filter(Boolean);
+  },
   display() { const d = (this.st.project && this.st.project.display) || {}; return { w: U.num(d.width, 800), h: U.num(d.height, 480) }; },
 
   get(path) {
@@ -300,6 +373,9 @@ const M = {
             if (!act || typeof act !== 'object') continue;
             if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, act.action);
             if (act.action === 'script') lua(act, 'code', loc);
+            // "set": { "tag": value } of a popup: the keys are tags (a rename keeps the order)
+            if (act.action === 'popup' && act.set && typeof act.set === 'object' && !Array.isArray(act.set))
+              for (const name of Object.keys(act.set)) if (name) cb(name, n => { act.set = this.renameKey(act.set, name, n); }, loc, 'popup set', false);
           }
         }
         // "animate": { "when": ... } (an unknown tag there is reported with the other animate problems)
@@ -1205,7 +1281,7 @@ const M = {
       const walk = (w, path) => {
         if (w.type === 'trend') {
           const g = groups.find(x => x.name === w.group);
-          if (!g) out.push({ text: !w.group ? 'trend: choose a data log group (group). A group is made in the Logs tab: it records the tags the trend shows'
+          if (!g) out.push({ text: !w.group ? 'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows'
             : 'trend: no data log group "' + w.group + '"', screen: si, path });
           else for (const t of Array.isArray(w.tags) ? w.tags : []) {
             const n = typeof t === 'string' ? t : t && t.tag;
@@ -1214,7 +1290,7 @@ const M = {
         }
         if (w.type === 'bar_chart') {
           const g = groups.find(x => x.name === w.group);
-          if (!g) out.push({ text: !w.group ? 'bar_chart: choose a data log group (group). A group is made in the Logs tab: it records the tag the chart shows'
+          if (!g) out.push({ text: !w.group ? 'bar_chart: choose a data log group (group), or enter the tag and press "New log group for these tags": it records the tag the chart shows'
             : 'bar_chart: no data log group "' + w.group + '"', screen: si, path });
           else if (!w.tag) out.push({ text: 'bar_chart: no tag', screen: si, path });
           else if (!(g.tags || []).includes(w.tag)) out.push({ text: 'bar_chart: data log group "' + g.name + '" does not record "' + w.tag + '"', screen: si, path });
@@ -1550,6 +1626,7 @@ const M = {
         }
         if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));
         for (const t of this.animateProblems(w, tags)) out.push(Object.assign({ text: 'animate: ' + t }, at));
+        for (const t of this.unknownKeys(w, !path.length)) out.push(Object.assign({ text: t }, at));
         (w.children || []).forEach((c, i) => visit(c, path.concat(i)));
       };
       visit(s.data, []);
