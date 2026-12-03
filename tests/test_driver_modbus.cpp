@@ -431,7 +431,7 @@ TEST_CASE("modbus: writes from the UI are sent with the right function code and 
     CHECK(srv.count(0x05) == 1);
 }
 
-TEST_CASE("modbus: a value outside the tag's limits is shown as the device holds it, writes are clamped")
+TEST_CASE("modbus: a value outside the tag's limits is shown as the device holds it, writes are clamped" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeModbusServer srv;

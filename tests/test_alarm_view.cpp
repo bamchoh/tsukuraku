@@ -225,7 +225,7 @@ TEST_CASE("alarm state survives a restart without recording what did not change"
     CHECK(alarms().current().size() == 1);
 }
 
-TEST_CASE("log database: a table from an older version gets the new column")
+TEST_CASE("log database: a table from an older version gets the new column" * doctest::test_suite("compatibility"))
 {
     Runtime rt;
     TempDir t;

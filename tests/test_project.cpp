@@ -72,7 +72,7 @@ TEST_CASE("Project::load fails on a missing or malformed file")
     CHECK(user_tag_count() == 0);
 }
 
-TEST_CASE("Project::load tolerates comments and a UTF-8 BOM")
+TEST_CASE("Project::load tolerates comments and a UTF-8 BOM" * doctest::test_suite("portability"))
 {
     Runtime rt;
     TempProject tp;
