@@ -148,6 +148,10 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
 - For alarms, trends, hourly bar charts and recipes, use the dedicated widgets (`alarm_list` / `alarm_banner`, `trend`, `bar_chart`, `recipe_table`).
   Each needs settings on the `project.json` side (`alarms`, a group of `data_log`, `recipes`) (how to write them is in `reference/project-features.md`).
 - Date and time: `bind` `sys.date` / `sys.time` / `sys.datetime` (string tags) to a `label`.
+- The device's health (a service page): `sys.health.cpu` `sys.health.memory` `sys.health.disk_free` `sys.health.temperature` `sys.health.uptime`
+  `sys.health.loop_busy` (numbers, read only; `reference/project-features.md`, "Alarms").
+- A screen that is slow to draw on a small device: make it lighter (fewer moving things); `display.max_fps` / `display.draw_share` limit the
+  drawing (`reference/project-features.md`, "Basis of the look"). Leave them out unless asked.
 - Even if the request has a tag like `alarm_count`, do not make the number of alarms; use `sys.alarm.active` (`sys.alarm.unacked` for unacknowledged ones) and say so in the report.
 - Without equipment, values stay at the `init` of `tags` and do not move. Show them moving only when asked ("Moving values without equipment" in `project-features.md`).
 
@@ -179,6 +183,8 @@ rendered: overview -> C:\...\overview.png
      (if only the popup's name is written, it opens on top of the project's `start_screen`).
    - `--at 600`: the picture about 600 milliseconds after the screen appears (to see the middle of an `animate`. 200 if omitted).
    - `--lang en`: render in that language. **For a project with more than one language, render in every language** (lengths differ by translation, and only one may overflow).
+   - `--time "2026-11-22 08:30:00"`: `sys.date` / `sys.time` / `sys.datetime` show this time instead of the clock (a clock in the header
+     then looks the same in every render, and two renders can be compared).
    - `--set temp=34.5 --set run=true`: render with tag values changed. Use it for screens whose look changes with values.
      An alarm appears when the values make the condition in `alarms` true (example: `temp` greater than `temp_hi`).
 4. Leave the final pictures in a place where they can be shown to the user (unless told otherwise, the `out` folder **next to** the project folder.

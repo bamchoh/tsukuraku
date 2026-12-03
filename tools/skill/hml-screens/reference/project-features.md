@@ -83,6 +83,10 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 - A PLC that does not answer: the runtime itself shows a red "No connection" badge and greys the driver's values (do not build
   that yourself); `sys.comm.down` / `sys.comm.drivers` say which. `"comm_warning": false` (top level) only for a project with its own lamp.
   `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
+- The device's own health, every 5 s (for a service page, or to send on with MQTT / the OPC UA server like any tag; read only):
+  `sys.health.uptime` (s), `sys.health.cpu` (% of one core), `sys.health.memory` (MB held), `sys.health.disk_free` (MB),
+  `sys.health.temperature` (°C of the CPU; Linux only, else the tag is not there), `sys.health.loop_busy` (% of the main loop busy).
+  An alarm on `sys.health.disk_free` (low) or `sys.health.temperature` (high) is a good use.
 - A value from a PLC that is not a number (NaN) leaves the alarm as it is until a number comes.
 - Action to acknowledge: `{ "action": "call", "fn": "alarm.ack_all" }` (pressing a row of `alarm_list` acknowledges too).
 - Suppression (an alarm that means nothing while the machine is stopped): on the item, `"suppress_tag": "running",
@@ -213,8 +217,8 @@ String tags that the runtime has: `sys.date` (`2026-11-22`), `sys.time` (`13:05:
 They are the time of the device (the local time of its region) and change every second. A clock in the header is `{ "type": "label", "bind": { "text": "sys.datetime" } }`.
 
 - When another form is needed (`13:05`, with the day of the week), make a string tag and write `tag.clock = os.date("%H:%M")` in a periodic script.
-- The picture of `--check --render` has the time when it was run. To render at a fixed time, `--set "sys.datetime=2026-11-22 08:30:00"`
-  (`--set` changes only that tag. If `sys.date` / `sys.time` are shown too, `--set` each of them).
+- The picture of `--check --render` has the time when it was run. To render at a fixed time, add `--time "2026-11-22 08:30:00"`:
+  `sys.date`, `sys.time` and `sys.datetime` all show it (`--set "sys.datetime=..."` changes only that one tag).
 
 ## Moving values without equipment
 
@@ -425,6 +429,10 @@ in `font.file` (without it, it stays English).
   On your own screens too, make "confirm, save, next" this colour, and use **red only for operations that cannot be undone and for alarms**.
 - `theme.font`: the default size of text. `font.file`: the font that shows Japanese and the like (without it, only the built-in Latin).
 - `display.touch` (`swap_axes`, `calibration`, `jitter` and so on) and `display.fbdev` / `input` are the wiring and adjustment values of that device. **Do not touch them**.
+- `display.max_fps` (frames per second at most, default 60) and `display.draw_share` (% of the time drawing may take at most, 10..100, default 50;
+  100 = no limit): on a small device a screen heavy to draw is drawn less often so that touches, tags and scripts keep their time. Leave them
+  out unless asked; a screen that is heavy (many moving things on a large display) is better made lighter. The system log says
+  `display: a frame takes N ms to draw` when frames stay limited.
 
 ## Dates and numbers as the operator reads them (`locale`)
 

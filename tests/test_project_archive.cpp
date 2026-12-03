@@ -259,7 +259,7 @@ TEST_CASE("project file: one working folder per file")
     CHECK(a.parent_path().filename() == "work");
 }
 
-TEST_CASE("project file: names Windows takes for the device's own files are refused or kept out")
+TEST_CASE("project file: names Windows takes for the device's own files are refused or kept out" * doctest::test_suite("portability"))
 {
     // (on Windows "Project.Local.json", "project.local.json." and "project.local.json " are the device's
     // project.local.json: a deployed project replaced its users and opened its VNC to the network)

@@ -172,7 +172,7 @@ TEST_CASE("check: broken files and a broken project")
     CHECK(has(e.check(), "the project has no screens"));
 }
 
-TEST_CASE("check: the shipped projects and the skill's example have no problems")
+TEST_CASE("check: the shipped projects and the skill's example have no problems" * doctest::test_suite("maintainability"))
 {
     const fs::path root = hmltest::source_dir();
     for(const char* rel : { "projects/demo", "projects/lcd35", "projects/bottling", "projects/microgrid", "tools/skill/hml-screens/examples",
@@ -613,7 +613,7 @@ TEST_CASE("check: driver settings the runtime took silently")
     }
 }
 
-TEST_CASE("check: risky PLC settings - writable rows without write_ranges, allow_system_write (review 3 SAF-4)")
+TEST_CASE("check: risky PLC settings - writable rows without write_ranges, allow_system_write (review 3 SAF-4)" * doctest::test_suite("safety"))
 {
     Proj p;
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
