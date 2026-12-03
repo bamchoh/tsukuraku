@@ -315,6 +315,54 @@ TEST_CASE("the on-screen keyboard switches to the number pad for numeric inputs"
     CHECK(lv_obj_is_hidden(kb));
 }
 
+TEST_CASE("the keyboard is not larger than a finger needs: the number pad and the letters each have their most; smaller stays")
+{
+    // (on a 1920x1080 display "100%" x "45%" made a number pad of four keys 480 px wide; the test display is small, so
+    // the keyboard asks for more pixels than it shows)
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    rt.tag("t", std::string("x"));
+    lv_obj_t* s = build_widgets(J(R"json([
+        { "type": "numeric_display", "bind": "n", "input": true },
+        { "type": "text_display", "bind": "t", "input": true },
+        { "type": "keyboard", "align": "bottom_mid", "w": 1400, "h": 700 }
+    ])json"));
+    lv_obj_t* num = nth(s, 0);
+    lv_obj_t* txt = nth(s, 1);
+    lv_obj_t* kb = nth(s, 2);
+    const float k = std::max(1.0f, static_cast<float>(lv_display_get_dpi(lv_obj_get_display(kb))) / 130.0f);
+    send(num, LV_EVENT_FOCUSED);
+    send(num, LV_EVENT_CLICKED);
+    lv_obj_update_layout(s);
+    CHECK(lv_obj_get_width(kb) == static_cast<int32_t>(480 * k));
+    CHECK(lv_obj_get_height(kb) == static_cast<int32_t>(320 * k));
+    send(num, LV_EVENT_CANCEL);
+    send(txt, LV_EVENT_FOCUSED);                             // letters: wider than the number pad
+    lv_obj_update_layout(s);
+    CHECK(lv_obj_get_width(kb) == static_cast<int32_t>(1000 * k));
+    CHECK(lv_obj_get_height(kb) == static_cast<int32_t>(340 * k));
+    send(txt, LV_EVENT_CANCEL);
+    send(num, LV_EVENT_FOCUSED);                             // and back: the number pad's size again
+    send(num, LV_EVENT_CLICKED);
+    lv_obj_update_layout(s);
+    CHECK(lv_obj_get_width(kb) == static_cast<int32_t>(480 * k));
+
+    // what the screen asks for and is smaller is kept ("100%" x "45%" of a small display)
+    json scr2 = { { "name", "s2" }, { "children", J(R"json([
+        { "type": "numeric_display", "bind": "n", "input": true },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" }
+    ])json") } };
+    lv_obj_t* s2 = ui().build_screen(scr2, "");
+    REQUIRE(s2 != nullptr);
+    REQUIRE(ui().show_screen("s2", "none"));
+    lv_obj_t* kb2 = nth(s2, 1);
+    send(nth(s2, 0), LV_EVENT_FOCUSED);
+    send(nth(s2, 0), LV_EVENT_CLICKED);
+    lv_obj_update_layout(s2);
+    CHECK(lv_obj_get_width(kb2) == lv_obj_get_content_width(s2));
+    CHECK(lv_obj_get_height(kb2) == lv_obj_get_content_height(s2) * 45 / 100);
+}
+
 namespace {
 int key_index(lv_obj_t* kb, const char* symbol)
 {

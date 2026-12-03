@@ -890,6 +890,8 @@ struct Screen {
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   keyboard = nullptr;   // optional on-screen keyboard
     lv_obj_t*   kb_echo = nullptr;    // shows the edited text next to the keyboard when it hides the field
+    int32_t     kb_req_w = 0, kb_req_h = 0;   // the keyboard's size as the screen asks for it (may be "100%"), kept at the first use
+    bool        kb_req_known = false;
     // "popup": true - shown over the current screen (action "popup"), never as a screen itself.
     // obj is then a box on `backdrop`, a full-size object on the top layer that takes every touch.
     bool        popup = false;
@@ -1312,14 +1314,36 @@ struct Ui::Impl {
         if(code == LV_EVENT_FOCUSED || code == LV_EVENT_CLICKED) {
             lv_keyboard_set_textarea(scr->keyboard, ta);
             // numeric_display marks itself: give it the number pad
-            lv_keyboard_set_mode(scr->keyboard, has_mark(ta, MARK_NUMBER_PAD) ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
+            const bool number = has_mark(ta, MARK_NUMBER_PAD);
+            lv_keyboard_set_mode(scr->keyboard, number ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
             lv_obj_set_hidden(scr->keyboard, false);
+            size_keyboard(scr, number);
             place_keyboard(scr, ta);
         }
         else if(code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
             lv_obj_set_hidden(scr->keyboard, true);
             if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true);
         }
+    }
+    // The keyboard as large as the screen asks for ("100%" wide, "45%" high), but not larger than a finger needs: on a
+    // 1920x1080 display the number pad was 1920 px wide, four keys of 480 px. The most a key needs (at the dpi of the
+    // display: larger on a panel of fine pixels) gives the most the keyboard may be; it stays centred where it was aligned.
+    static void size_keyboard(Screen* scr, bool number)
+    {
+        lv_obj_t* kb = scr->keyboard;
+        if(!scr->kb_req_known) {
+            scr->kb_req_w = lv_obj_get_style_width(kb, LV_PART_MAIN);
+            scr->kb_req_h = lv_obj_get_style_height(kb, LV_PART_MAIN);
+            scr->kb_req_known = true;
+        }
+        lv_obj_set_size(kb, scr->kb_req_w, scr->kb_req_h);
+        lv_obj_update_layout(scr->obj);
+        const int32_t w = lv_obj_get_width(kb), h = lv_obj_get_height(kb);
+        lv_display_t* d = lv_obj_get_display(kb);
+        const float k = std::max(1.0f, static_cast<float>(d ? lv_display_get_dpi(d) : 130) / 130.0f);
+        // number pad: 4 columns (5 units: 96 px each), 4 rows of 80 px; letters: 13 columns of about 77 px, 4 rows of 85 px
+        const int32_t max_w = static_cast<int32_t>((number ? 480.0f : 1000.0f) * k), max_h = static_cast<int32_t>((number ? 320.0f : 340.0f) * k);
+        if(w > max_w || h > max_h) lv_obj_set_size(kb, std::min(w, max_w), std::min(h, max_h));
     }
     // A keyboard aligned to the bottom (or top) edge moves to the opposite edge when it would hide
     // the field being edited, so the operator can see what is typed. When the field is hidden either

@@ -300,6 +300,11 @@ const Canvas = {
     const cw = U.cssSize(w.w !== undefined ? w.w : dw), ch = U.cssSize(w.h !== undefined ? w.h : dh);
     if (cw) s.width = cw;
     if (ch) s.height = ch;
+    if (w.type === 'keyboard') {
+      // as on the device: not larger than a finger needs (the letters: 1000 x 340 at 130 dpi; the number pad is smaller still)
+      const d = M.st.project && M.st.project.display, k = Math.max(1, U.num(d && d.dpi, 130) / 130);
+      s.maxWidth = Math.round(1000 * k) + 'px'; s.maxHeight = Math.round(340 * k) + 'px';
+    }
     if (parentFlex) {
       s.position = 'relative';
       if (w.flex_grow) s.flexGrow = w.flex_grow;
