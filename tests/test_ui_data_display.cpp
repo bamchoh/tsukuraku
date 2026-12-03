@@ -363,24 +363,24 @@ TEST_CASE("the keyboard is not larger than a finger needs: the number pad and th
     CHECK(lv_obj_get_height(kb2) == lv_obj_get_content_height(s2) * 45 / 100);
 }
 
-TEST_CASE("a keyboard narrower than the screen opens beside the field (right, else left), else below or above it")
+TEST_CASE("a keyboard narrower than the screen opens beside the field (right, else left), else below or above it - never over a button or the alarms")
 {
     Runtime rt;
     rt.tag("n", TagType::Float, 1);
-    json scr = { { "name", "near" }, { "children", J(R"json([
-        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 100, "h": 40 },
-        { "type": "numeric_display", "bind": "n", "input": true, "x": 190, "y": 60, "w": 110, "h": 40 },
-        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 20, "w": 290, "h": 40 },
-        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 190, "w": 290, "h": 40 },
-        { "type": "keyboard", "align": "bottom_mid", "w": 120, "h": 100 }
-    ])json") } };
-    lv_obj_t* s = ui().build_screen(scr, "");
-    REQUIRE(s != nullptr);
-    REQUIRE(ui().show_screen("near", "none"));
-    lv_obj_set_style_pad_all(s, 0, 0);
-    lv_obj_t* kb = nth(s, 4);
-    auto open = [&](int i) {
-        lv_obj_t* f = nth(s, i);
+    int screens = 0;
+    // one screen with the field and what else is given; -> where the keyboard opened
+    auto open = [&](const char* field, const char* others) {
+        const std::string name = "near" + std::to_string(screens++);
+        json children = json::array({ J(field) });
+        for(const json& o : J(others)) children.push_back(o);
+        children.push_back(J(R"json({ "type": "keyboard", "align": "bottom_mid", "w": 120, "h": 100 })json"));
+        json scr = { { "name", name }, { "children", children } };
+        lv_obj_t* s = ui().build_screen(scr, "");
+        REQUIRE(s != nullptr);
+        REQUIRE(ui().show_screen(name, "none"));
+        lv_obj_set_style_pad_all(s, 0, 0);
+        lv_obj_t* f = nth(s, 0);
+        lv_obj_t* kb = nth(s, static_cast<int32_t>(children.size()) - 1);
         send(f, LV_EVENT_FOCUSED);
         send(f, LV_EVENT_CLICKED);
         lv_obj_update_layout(s);
@@ -389,19 +389,31 @@ TEST_CASE("a keyboard narrower than the screen opens beside the field (right, el
         send(f, LV_EVENT_CANCEL);
         return a;
     };
-    lv_area_t a = open(0);                                   // room on the right
+    const char* small = R"json({ "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 100, "h": 40 })json";
+    lv_area_t a = open(small, "[]");                         // room on the right
     CHECK(a.x1 == 118);
     CHECK(a.y1 == 10);
-    a = open(1);                                             // no room on the right: left of it
-    CHECK(a.x2 == 190 - 8 - 1);
+    a = open(R"json({ "type": "numeric_display", "bind": "n", "input": true, "x": 190, "y": 60, "w": 110, "h": 40 })json", "[]");
+    CHECK(a.x2 == 190 - 8 - 1);                              // no room on the right: left of it
     CHECK(a.y1 == 60);
-    a = open(2);                                             // as wide as the screen: below it
-    CHECK(a.y1 == 60 + 8);
-    a = open(3);                                             // at the bottom: above it
-    CHECK(a.y2 == 190 - 8 - 1);
-    // it never leaves the screen
+    a = open(R"json({ "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 20, "w": 290, "h": 40 })json", "[]");
+    CHECK(a.y1 == 60 + 8);                                   // as wide as the screen: below it
+    a = open(R"json({ "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 190, "w": 290, "h": 40 })json", "[]");
+    CHECK(a.y2 == 190 - 8 - 1);                              // at the bottom: above it
     CHECK(a.x1 >= 0);
-    CHECK(a.x2 < lv_obj_get_width(s));
+    // a stop button right of the field: not covered - below the field instead
+    a = open(small, R"json([ { "type": "button", "x": 130, "y": 10, "w": 80, "h": 48, "text": "STOP",
+                               "on_click": { "action": "set", "tag": "n", "value": 0 } } ])json");
+    CHECK(a.y1 == 50 + 8);
+    CHECK(a.x2 < 130);
+    // the next field below and a banner below that: right of the field is free - there, covering neither
+    a = open(small, R"json([ { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 60, "w": 100, "h": 40 },
+                             { "type": "alarm_banner", "x": 0, "y": 200, "w": 320, "h": 36 } ])json");
+    CHECK(a.x1 == 118);
+    // every place covers a button: where the screen put it (the bottom edge)
+    a = open(small, R"json([ { "type": "button", "x": 112, "y": 0, "w": 208, "h": 240, "on_click": { "action": "set", "tag": "n", "value": 0 } },
+                             { "type": "button", "x": 0, "y": 52, "w": 112, "h": 188, "on_click": { "action": "set", "tag": "n", "value": 0 } } ])json");
+    CHECK(a.y2 == 240 - 1);
 }
 
 namespace {
