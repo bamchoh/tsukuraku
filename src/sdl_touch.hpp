@@ -9,6 +9,7 @@
 
 #if defined(HML_BACKEND_SDL)
 #include <SDL2/SDL.h>
+#include <algorithm>
 #include <cstdint>
 
 namespace hml {
@@ -30,5 +31,20 @@ inline bool sdl_fix_finger(SDL_Event& ev, uint32_t window_id, float zoom)
     return changed;
 }
 
+// The window is larger than what is drawn in it (full screen: the project scaled with its proportions kept, black bars at the
+// sides or at top and bottom): a finger's place, a part (0..1) of the window, made a part of the drawn area. SDL does this for
+// the mouse itself (SDL_RenderSetLogicalSize), not for fingers. win_w / win_h: the window, draw_w / draw_h: the logical size.
+inline bool sdl_letterbox_finger(SDL_Event& ev, int win_w, int win_h, int draw_w, int draw_h)
+{
+    if(ev.type != SDL_FINGERDOWN && ev.type != SDL_FINGERUP && ev.type != SDL_FINGERMOTION) return false;
+    if(win_w <= 0 || win_h <= 0 || draw_w <= 0 || draw_h <= 0 || (win_w == draw_w && win_h == draw_h)) return false;
+    const float scale = std::min(static_cast<float>(win_w) / static_cast<float>(draw_w), static_cast<float>(win_h) / static_cast<float>(draw_h));
+    const float vw = static_cast<float>(draw_w) * scale, vh = static_cast<float>(draw_h) * scale;
+    const float vx = (static_cast<float>(win_w) - vw) / 2, vy = (static_cast<float>(win_h) - vh) / 2;
+    auto clamp01 = [](float v) { return v < 0 ? 0.0f : v > 1 ? 1.0f : v; };
+    ev.tfinger.x = clamp01((ev.tfinger.x * static_cast<float>(win_w) - vx) / vw);
+    ev.tfinger.y = clamp01((ev.tfinger.y * static_cast<float>(win_h) - vy) / vh);
+    return true;
+}
 } // namespace hml
 #endif

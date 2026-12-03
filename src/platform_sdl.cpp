@@ -26,6 +26,11 @@ namespace {
 Callbacks s_cb;
 uint32_t  s_window_id = 0;           // the runtime's window (a finger of another one is made ours: see sdl_touch.hpp)
 float     s_zoom = 1.0f;
+SDL_Window* s_window = nullptr;
+int       s_draw_w = 0, s_draw_h = 0;      // the size of the window as the project wants it (its logical size)
+bool      s_fullscreen = false;
+bool      s_toggle = false;                // F11 was pressed (switched in poll(), not inside SDL's event pump)
+lv_display_t* s_disp = nullptr;
 bool      s_input_log = false;       // HML_INPUT_LOG=1: every touch and click in the log (to find out why a touch does nothing)
 
 // Runs when SDL queues an event, before LVGL's driver polls it. Returning 0 drops the event.
@@ -41,6 +46,14 @@ int SDLCALL event_filter(void*, SDL_Event* ev)
         else if(ev->type == SDL_MOUSEBUTTONDOWN || ev->type == SDL_MOUSEBUTTONUP)
             HML_INFO("input: mouse button %d %s at %d,%d window %u%s", ev->button.button, ev->type == SDL_MOUSEBUTTONDOWN ? "down" : "up",
                      ev->button.x, ev->button.y, static_cast<unsigned>(ev->button.windowID), ev->button.which == SDL_TOUCH_MOUSEID ? " (made of a touch)" : "");
+    }
+    // (LVGL takes the new size of a window as the new size of the display: full screen would lay the project out again on
+    // the whole screen. The size stays the project's; SDL scales it to the window - SIZE_CHANGED still reaches SDL's renderer)
+    if(ev->type == SDL_WINDOWEVENT && ev->window.event == SDL_WINDOWEVENT_RESIZED && s_window && ev->window.windowID == s_window_id) return 0;
+    if(s_window && (ev->type == SDL_FINGERDOWN || ev->type == SDL_FINGERUP || ev->type == SDL_FINGERMOTION)) {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(s_window, &w, &h);
+        sdl_letterbox_finger(*ev, w, h, s_draw_w, s_draw_h);
     }
     sdl_fix_finger(*ev, s_window_id, s_zoom);
     // a barcode or card reader that types (scanner.hpp): the characters and Enter, with the time they were typed
@@ -58,6 +71,7 @@ int SDLCALL event_filter(void*, SDL_Event* ev)
         scanner().enter(ev->key.timestamp);
     if(ev->type == SDL_KEYDOWN) {
         if(ev->key.keysym.sym == SDLK_F5) { if(s_cb.reload) s_cb.reload(); return 0; }
+        if(ev->key.keysym.sym == SDLK_F11 && !ev->key.repeat) { s_toggle = true; return 0; }
         if(ev->key.keysym.sym == SDLK_ESCAPE) return quit();
     }
     return 1;
@@ -129,7 +143,16 @@ lv_display_t* init(const ProjectInfo& info, Callbacks cb, lv_indev_t** kb_out)
     lv_sdl_mousewheel_create();
     lv_indev_t* kb = lv_sdl_keyboard_create();
     if(kb_out) *kb_out = kb;
-    if(SDL_Window* win = lv_sdl_window_get_window(disp)) s_window_id = SDL_GetWindowID(win);
+    if(SDL_Window* win = lv_sdl_window_get_window(disp)) {
+        s_window_id = SDL_GetWindowID(win);
+        // the size the project is drawn at: scaled (proportions kept) when the window is larger - full screen
+        const char* drv = SDL_GetCurrentVideoDriver();
+        const bool real = drv && SDL_strcasecmp(drv, "dummy") != 0 && SDL_strcasecmp(drv, "offscreen") != 0 && SDL_strcasecmp(drv, "KMSDRM") != 0;
+        SDL_GetWindowSize(win, &s_draw_w, &s_draw_h);
+        if(SDL_Renderer* r = SDL_GetRenderer(win)) SDL_RenderSetLogicalSize(r, s_draw_w, s_draw_h);
+        if(real) s_window = win;
+    }
+    s_disp = disp;
     s_zoom = lv_sdl_window_get_zoom(disp);
     const char* log = SDL_getenv("HML_INPUT_LOG");
     s_input_log = log && *log && *log != '0';
@@ -148,7 +171,29 @@ lv_display_t* init(const ProjectInfo& info, Callbacks cb, lv_indev_t** kb_out)
     return disp;
 }
 
-void poll() {}
+void poll()
+{
+    if(s_toggle) { s_toggle = false; set_fullscreen(!s_fullscreen); if(s_cb.fullscreen_changed) s_cb.fullscreen_changed(s_fullscreen); }
+}
+
+bool can_fullscreen() { return s_window != nullptr; }
+bool fullscreen() { return s_fullscreen; }
+bool set_fullscreen(bool on)
+{
+    if(!s_window) return false;
+    if(on == s_fullscreen) return true;
+    // the desktop's size, without changing the display mode (the other windows stay as they are)
+    if(SDL_SetWindowFullscreen(s_window, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+        HML_WARN("window: cannot switch to %s: %s", on ? "full screen" : "a window", SDL_GetError());
+        return false;
+    }
+    if(!on) SDL_SetWindowSize(s_window, s_draw_w, s_draw_h);
+    s_fullscreen = on;
+    SDL_ShowCursor(SDL_ENABLE);
+    if(s_disp) lv_obj_invalidate(lv_display_get_screen_active(s_disp));   // drawn again in the new place
+    HML_INFO("window: %s", on ? "full screen" : "a window");
+    return true;
+}
 
 // Rendered with lv_snapshot rather than read back from the SDL renderer, so that it also works
 // with SDL_VIDEODRIVER=dummy (headless previews for the designer).
@@ -184,7 +229,7 @@ bool restart(RestartTarget what, int argc, char** argv)
 }
 
 const char* name() { return "sdl"; }
-const char* hint() { return "F5 = reload screens, Esc = quit"; }
+const char* hint() { return "F5 = reload screens, F11 = full screen / window, Esc = quit"; }
 
 } // namespace hml::platform
 

@@ -1,4 +1,5 @@
 #include "screen_saver.hpp"
+#include "window_mode.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -238,10 +239,22 @@ public:
         p.key = "project"; p.label = "Project setting"; p.type = SettingField::Type::Info;
         p.value = screen_saver().project_after_s() > 0 ? std::to_string(screen_saver().project_after_s()) + " s" : "never";
         out.push_back(p);
+        // a PC: full screen or a window (F11 switches too; kept for this project on this machine)
+        if(window_mode_available()) {
+            SettingField w;
+            w.key = "window"; w.label = "Show as (F11 switches)"; w.type = SettingField::Type::Select;
+            w.options = { "Window", "Full screen" };
+            w.value = window_mode_fullscreen() ? "Full screen" : "Window";
+            out.push_back(w);
+        }
         return out;
     }
     std::string apply(const std::map<std::string, std::string>& values) override
     {
+        if(auto w = values.find("window"); w != values.end() && window_mode_available()) {
+            const bool full = w->second == "Full screen";
+            if(full != window_mode_fullscreen()) if(std::string e = window_mode_set(full); !e.empty()) return e;
+        }
         auto it = values.find("after_s");
         if(it == values.end()) return "";
         const double s = std::atof(it->second.c_str());

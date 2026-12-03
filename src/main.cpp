@@ -43,6 +43,7 @@
 #include "system_settings.hpp"
 #include "recipe.hpp"
 #include "clock_tags.hpp"
+#include "window_mode.hpp"
 #include "screen_saver.hpp"
 #include "tag.hpp"
 #include "active_project.hpp"
@@ -112,6 +113,7 @@ int usage(const char* argv0)
     std::fprintf(stderr, "usage: %s <project.json> [--screen <name>] [--exit-after <ms>] [--screenshot <file.png|bmp>]\n"
                          "       [--reload-after <ms>] [--click <x>,<y>,<ms>[,<hold ms>]]... [--shot-at <ms>,<file.png|bmp>]...\n"
                          "       [--stats <seconds>] [--ignore-active] [--print-config] [--lang <code>] [--set <tag>=<value>]...\n"
+                         "       [--fullscreen | --window]   (a PC: full screen or a window; else as chosen at System > Display, F11 switches)\n"
                          "       [--data-dir <folder>]   (where this device keeps its keys for System > Deploy; default: keys/ next to the executable)\n"
                          "       %s <project.json> --check [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
                          "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime show this time, not the clock)\n"
@@ -355,6 +357,7 @@ int main(int argc, char** argv)
     std::string export_kind, export_file, export_group;      // --export-data-log / -alarm-log / -operation-log
     uint32_t exit_after = 0, reload_after = 0, stats_s = 0;
     bool ignore_active = false;
+    int  window_cmdline = -1;         // --fullscreen 1 / --window 0 (window_mode.hpp)
     bool splash = false;
     bool check = false;
     int  capabilities = 0;            // --capabilities (1: for a person) / --capabilities-json (2)
@@ -369,6 +372,8 @@ int main(int argc, char** argv)
         if(a == "--exit-after") { const char* v = next(); if(!v) return usage(argv[0]); exit_after = static_cast<uint32_t>(std::atoi(v)); }
         else if(a == "--ignore-active") ignore_active = true;
         else if(a == "--print-config") print_config = true;
+        else if(a == "--fullscreen") window_cmdline = 1;
+        else if(a == "--window") window_cmdline = 0;
         else if(a == "--stats") { const char* v = next(); if(!v) return usage(argv[0]); stats_s = static_cast<uint32_t>(std::atoi(v)); }
         else if(a == "--reload-after") { const char* v = next(); if(!v) return usage(argv[0]); reload_after = static_cast<uint32_t>(std::atoi(v)); }
         else if(a == "--screenshot") { const char* v = next(); if(!v) return usage(argv[0]); screenshot = v; }
@@ -548,11 +553,18 @@ int main(int argc, char** argv)
                                       HML_INFO("restart requested (SIGUSR2)");
                                       s_restart = static_cast<int>(hml::RestartTarget::App);
                                       s_quit = true;
-                                  } };
+                                  },
+                                  [](bool on) { hml::window_mode_switched(on); } };
     lv_indev_t* kb = nullptr;
     lv_display_t* disp = hml::platform::init(info, pcb, &kb);
     if(!disp) { HML_ERROR("cannot initialise the '%s' display backend", hml::platform::name()); return 3; }
     if(splash) return run_splash(disp, info, screenshot, exit_after);
+    hml::window_mode_bind({ [] { return hml::platform::can_fullscreen(); }, [] { return hml::platform::fullscreen(); }, [](bool on) { return hml::platform::set_fullscreen(on); } });
+    hml::window_mode_start(hml::project().local_window(), hml::project().local_overlay_path(), window_cmdline);   // (System > Display, F11)
+    if(hml::window_mode_available()) {               // (System > Display was made before the display existed: made again, with "Show as")
+        hml::system_settings().create_tags();
+        for(const auto& s : hml::system_settings().screens(info.width, info.height)) hml::ui().replace_source(s);
+    }
     if(!s_clicks.empty()) {
         lv_indev_t* script = lv_indev_create();
         lv_indev_set_type(script, LV_INDEV_TYPE_POINTER);
