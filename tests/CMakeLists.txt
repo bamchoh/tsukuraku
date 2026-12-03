@@ -53,6 +53,7 @@ add_executable(hml_tests
   test_runtime_config.cpp
   test_health.cpp
   test_render_stats.cpp
+  test_frame_pacer.cpp
   test_system_logs.cpp
   test_scanner.cpp
   test_card_login.cpp

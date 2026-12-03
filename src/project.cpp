@@ -242,6 +242,16 @@ bool Project::load(const std::string& path)
         HML_WARN("display.dpi must be 50..600 (got %d); using 130", info_.dpi);
         info_.dpi = 130;
     }
+    info_.max_fps = static_cast<int>(jnum(d, "max_fps", 60));
+    if(info_.max_fps < 1 || info_.max_fps > 120) {
+        HML_WARN("display.max_fps must be 1..120 (got %d); using 60", info_.max_fps);
+        info_.max_fps = 60;
+    }
+    info_.draw_share = static_cast<int>(jnum(d, "draw_share", 50));
+    if(info_.draw_share < 10 || info_.draw_share > 100) {
+        HML_WARN("display.draw_share must be 10..100 (got %d); using 50", info_.draw_share);
+        info_.draw_share = 50;
+    }
     info_.fbdev = jstr(d, "fbdev", "");
     info_.drm = jstr(d, "drm", "");
     info_.input = jstr(d, "input", "");

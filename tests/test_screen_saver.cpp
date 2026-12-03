@@ -130,6 +130,33 @@ TEST_CASE("screen saver: a screen that changes by itself while it is dark does n
     CHECK(screen_saver().dark());
 }
 
+TEST_CASE("screen saver: nothing is drawn while it is dark; waking draws the screen as it is now")
+{
+    Fixture f;
+    auto& lv = hmltest::Lvgl::get();
+    f.idle = 60000;
+    screen_saver().poll();
+    REQUIRE(screen_saver().dark());
+    f.rt.advance(50);                                           // the frame with the black layer
+    CHECK(screen_saver().frozen());
+    const int before = lv.flushes;
+    lv_label_set_text(lv_obj_get_child(f.button, 0), "changed while dark");
+    lv_obj_invalidate(f.button);
+    f.rt.advance(200);
+    lv.render();
+    CHECK(lv.flushes == before);                                // nothing drawn
+    screen_saver().wake();
+    CHECK_FALSE(screen_saver().frozen());
+    f.rt.advance(50);
+    CHECK(lv.flushes > before);                                 // the whole screen again
+    screen_saver().blank();                                     // dark again, and a reload wakes and unfreezes it
+    f.rt.advance(50);
+    CHECK(screen_saver().frozen());
+    screen_saver().clear();
+    CHECK_FALSE(screen_saver().frozen());
+    CHECK(lv_display_is_invalidation_enabled(lv.disp));
+}
+
 TEST_CASE("screen saver: the tag switches it; after_s 0 never; logout when it goes dark")
 {
     Fixture f(R"~({ "after_s": 0, "logout": true })~");

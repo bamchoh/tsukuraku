@@ -49,6 +49,7 @@
 #include "runtime_config.hpp"
 #include "health.hpp"
 #include "render_stats.hpp"
+#include "frame_pacer.hpp"
 #include "scanner.hpp"
 #include <nlohmann/json.hpp>
 #include "check.hpp"
@@ -606,6 +607,9 @@ int main(int argc, char** argv)
     hml::project().build_screens();
     if(!screen.empty()) hml::ui().show_screen(screen, "none");
     HML_INFO("running (%s backend). %s", hml::platform::name(), hml::platform::hint());
+    // drawing never takes the whole main loop: touch, tags and scripts keep their time
+    hml::frame_pacer().configure(hml::project().info().max_fps, hml::project().info().draw_share);
+    hml::frame_pacer().attach(disp);
 
     const uint32_t t_start = hml::millis();
     s_t_start = t_start;
