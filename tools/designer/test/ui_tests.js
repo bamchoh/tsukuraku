@@ -329,7 +329,7 @@
     const scr = (n, t, x) => ({ name: n, file: 'screens/' + n + '.json', text: t, image: img(x) });
     const compare = host.compare;
     try {
-      host.compare = async () => ({ ok: true, label: 'sent last',
+      host.compare = async () => ({ ok: true, label: 'on the target now',
         old: { project: '{"tags":[{"name":"a","type":"int"}]}', screens: [scr('main', '{"name":"main","children":[{"type":"led","x":10}]}', 10), scr('same', '{"name":"same"}', 0)] },
         new: { project: '{"tags":[{"name":"a","type":"int"},{"name":"b","type":"bool"}]}', screens: [scr('main', '{"name":"main","children":[{"type":"led","x":40}]}', 40), scr('same', '{"name":"same"}', 0)] } });
       [...document.querySelectorAll('#modal-buttons button')].find(b => b.dataset.label === 'Compare').click();
