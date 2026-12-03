@@ -36,9 +36,26 @@ void update_clock_tags(std::time_t now)
     set_text("sys.datetime", local_time_text(std::string(date) + " " + time));
 }
 
+namespace { std::time_t s_pinned = 0; }
+
+void pin_clock(std::time_t t) { s_pinned = t; }
+
+std::time_t parse_local_time(const std::string& text)
+{
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0, s = 0;
+    char sep = 0;
+    const int n = std::sscanf(text.c_str(), "%d-%d-%d%c%d:%d:%d", &y, &mo, &d, &sep, &h, &mi, &s);
+    if(n != 3 && n < 6) return -1;
+    if(n >= 4 && sep != ' ' && sep != 'T') return -1;
+    if(y < 1970 || y > 2999 || mo < 1 || mo > 12 || d < 1 || d > 31 || h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 60) return -1;
+    std::tm tm{};
+    tm.tm_year = y - 1900; tm.tm_mon = mo - 1; tm.tm_mday = d; tm.tm_hour = h; tm.tm_min = mi; tm.tm_sec = s; tm.tm_isdst = -1;
+    return std::mktime(&tm);
+}
+
 void poll_clock_tags()
 {
-    update_clock_tags(std::time(nullptr));
+    update_clock_tags(s_pinned ? s_pinned : std::time(nullptr));
 }
 
 } // namespace hml

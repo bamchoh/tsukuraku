@@ -1067,3 +1067,27 @@ Object.assign(I18N.TEXT_JA, {
     '保全の人を呼ぶ前に作業者ができることを、装置で 1 ページに 1 手順ずつ出します: 文（多言語テキストの @ID も可）と、プロジェクトの写真（PNG は画面に合わせて縮めます。JPEG はそのままの大きさ）。アラーム一覧とバナーでそのアラームに印が付き、押すと開きます。開いたことと最後まで進めたことは操作ログに残ります。',
 });
 I18N.PATTERNS_JA.push([/^(\d+) steps$/, '手順 $1'], [/^Procedure of "(.*)"$/, '「$1」の対処手順']);
+// ---- what changed (before a deploy)
+Object.assign(I18N.TEXT_JA, {
+  'Compare versions': '版を比べる', 'What changed …': '変更を見る …', 'What changed': '変更の内容',
+  'What changed against the last commit (Git) or another project file: the screens before and after, and the other changes':
+    '前のコミット（Git）や別のプロジェクトファイルと比べて、何が変わったか: 画面の前と後、それ以外の変更',
+  'The last commit (Git)': '前のコミット（Git）', 'Another project file …': '別のプロジェクトファイル …',
+  'Could not compare:': '比べられませんでした:', 'Nothing changed.': '変わったところはありません。', 'new screen': '新しい画面',
+  'Before': '前', 'After': '後', '(not there)': '（なし）', 'Other changes': '画面以外の変更',
+  'area': '種類', 'change': '変更', 'name': '名前', 'what': '内容', 'added': '追加', 'changed': '変更', 'removed': '削除',
+  'screen': '画面', 'tags': 'タグ', 'alarms': 'アラーム', 'drivers': 'ドライバー', 'scripts': 'スクリプト', 'schedules': 'スケジュール',
+  'data log groups': 'データログのグループ', 'recipe books': 'レシピのブック', 'users': 'ユーザー', 'project': 'プロジェクト', 'texts': '多言語テキスト',
+  'theme': 'テーマ', 'display': '画面の大きさ', 'font': 'フォント', 'languages': '言語', 'language': '言語', 'locale': '地域の書式', 'styles': 'スタイル',
+  'Rendering both versions …': '両方の版を描いています …', 'Compare first': '先に比べてください', 'date': '日時', 'target': '送り先',
+  'approved by': '承認した人', 'No screen changed.': '変わった画面はありません。', 'before': '比べる相手', 'Compare': '比べる',
+  'Save record …': '記録を保存 …', 'Save the project first': '先にプロジェクトを保存してください', 'sent last': 'この PC から前回送った版',
+  'nothing was sent to this target from this PC yet': 'この PC からこの送り先へは、まだ何も送っていません',
+});
+I18N.PATTERNS_JA.push(
+  [/^What this PC sent last to (.*) \(nothing yet\)$/, 'この PC から $1 へ前回送った版（まだなし）'], [/^Git HEAD (.*)$/, '前のコミット（Git） $1'],
+  [/^What this PC sent last to (.*) \((.*)\)$/, 'この PC から $1 へ前回送った版（$2）'],
+  [/^Before: (.*)\. After: this project as saved\.$/, '前: $t1。後: 保存した今のプロジェクト。'],
+  [/^(\d+) screen\(s\) changed, (\d+) other change\(s\)\.$/, '変わった画面 $1、画面以外の変更 $2。'],
+  [/^template (.*)$/, 'テンプレート $1'], [/^Deploy record: (.*)$/, 'デプロイの記録: $1'], [/^Saved: (.*)$/s, '保存しました: $1'],
+);

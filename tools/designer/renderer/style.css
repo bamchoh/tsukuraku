@@ -518,3 +518,12 @@ table.cells td input { width: 100%; min-width: 90px; box-sizing: border-box; }
 .proc-dlg { width: min(640px, 86vw); }
 .proc-dlg .proc-step { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 8px 0; }
 .proc-dlg textarea { width: 100%; box-sizing: border-box; }
+/* what changed (before a deploy) */
+.cmp { width: min(1180px, 90vw); }
+.cmp .cmp-pair { display: flex; gap: 12px; flex-wrap: wrap; }
+.cmp figure { margin: 0; flex: 1 1 360px; }
+.cmp figcaption { font-size: 11px; color: var(--dim); }
+.cmp canvas.cmp-img { width: 100%; height: auto; border: 1px solid var(--line); }
+.cmp .cmp-none { padding: 40px; text-align: center; border: 1px dashed var(--line); }
+.cmp .cmp-screen { margin: 12px 0 18px; }
+.cmp td.cmp-added { color: #81c784; } .cmp td.cmp-removed { color: #e57373; } .cmp td.cmp-changed { color: #ffb74d; }

@@ -2463,3 +2463,78 @@ test('M procedure of an alarm: steps added, moved, removed; empty fields dropped
   assert.equal(M.st.undo.length, n - 1);
   assert.equal(M.st.project.alarms.items[0].procedure.contact, 'ext. 123');
 });
+
+// ---------------------------------------------------------------- what changed (compare.js)
+function loadCmp() {
+  const ctx = vm.createContext({ console });
+  for (const f of ['util.js', 'compare.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  return vm.runInContext('CMP', ctx);
+}
+const ver = (project, screens) => ({ project: JSON.stringify(project), screens: screens.map(([name, data, file]) => ({ name, file: file || 'screens/' + name + '.json', text: JSON.stringify(data), image: '' })) });
+
+test('CMP.screens: changed by the screen, by its template, by a project setting that changes every look; added, removed; formatting is no change', () => {
+  const CMP = loadCmp();
+  const p = { theme: { dark: true }, tags: [{ name: 'a', type: 'int' }] };
+  const frame = { name: 'frame', children: [{ type: 'label', text: 'Title' }] };
+  const main = { name: 'main', template: 'frame', children: [{ type: 'button', x: 10, text: 'Go' }] };
+  const old = ver(p, [['frame', frame], ['main', main], ['other', { name: 'other', children: [] }], ['gone', { name: 'gone' }]]);
+  // the same screen written another way (key order, comments): no change
+  const same = ver(p, [['frame', frame], ['main', main], ['other', { name: 'other', children: [] }], ['gone', { name: 'gone' }]]);
+  same.screens[1].text = '{ "children": [ { "text": "Go", "x": 10, "type": "button" } ], // a comment\n "template": "frame", "name": "main" }';
+  deq(CMP.screens(old, same).map(s => s.state), ['same', 'same', 'same', 'same']);
+  // the template changed: main changes with it; a new screen; one gone; one moved button
+  const nw = ver(p, [['frame', { name: 'frame', children: [{ type: 'label', text: 'Title 2' }] }], ['main', main],
+    ['other', { name: 'other', children: [{ type: 'led' }] }], ['added', { name: 'added' }]]);
+  deq(CMP.screens(old, nw).map(s => [s.name, s.state, s.why]),
+    [['frame', 'changed', ['screen']], ['main', 'changed', ['template frame']], ['other', 'changed', ['screen']], ['added', 'added', []], ['gone', 'removed', []]]);
+  // a theme or a tag's start value: every screen may look different
+  const themed = ver(Object.assign({}, p, { theme: { dark: false } }), [['frame', frame], ['main', main], ['other', { name: 'other', children: [] }], ['gone', { name: 'gone' }]]);
+  deq(CMP.screens(old, themed).map(s => s.why), [['theme'], ['theme'], ['theme'], ['theme']]);
+  // a new tag changes no look; another start value of a tag may
+  const moreTags = ver(Object.assign({}, p, { tags: p.tags.concat([{ name: 'b', type: 'bool' }]) }), [['frame', frame], ['main', main], ['other', { name: 'other', children: [] }], ['gone', { name: 'gone' }]]);
+  deq(CMP.screens(old, moreTags).map(s => s.state), ['same', 'same', 'same', 'same']);
+  const initChanged = ver(Object.assign({}, p, { tags: [{ name: 'a', type: 'int', init: 5 }] }), [['frame', frame], ['main', main], ['other', { name: 'other', children: [] }], ['gone', { name: 'gone' }]]);
+  deq(CMP.screens(old, initChanged).map(s => s.why), [['tags'], ['tags'], ['tags'], ['tags']]);
+});
+
+test('CMP.changes: tags, alarms, drivers (settings and map rows), scripts, users without their secrets, other keys, texts', () => {
+  const CMP = loadCmp();
+  const a = { title: 'A', tags: [{ name: 't', type: 'int', init: 0 }, { name: 'gone', type: 'bool' }],
+    alarms: { ack_level: 1, items: [{ name: 'hot', tag: 't', condition: 'gt', value: 80 }] },
+    drivers: [{ type: 'slmp', host: '10.0.0.1', map: [{ tag: 't', addr: 'D100' }] }],
+    scripts: [{ name: 's', code: 'x = 1' }], users: { list: [{ name: 'op', level: 1, pin: '1111' }] }, texts: { hi: { en: 'Hi' } } };
+  const b = { title: 'B', tags: [{ name: 't', type: 'float', init: 0 }, { name: 'new', type: 'int' }],
+    alarms: { ack_level: 2, items: [{ name: 'hot', tag: 't', condition: 'gt', value: 90 }, { name: 'cold', tag: 't' }] },
+    drivers: [{ type: 'slmp', host: '10.0.0.2', map: [{ tag: 't', addr: 'D100' }, { tag: 'new', addr: 'D102' }] }, { type: 'mqtt', host: 'b' }],
+    scripts: [{ name: 's', code: 'x = 2' }], users: { list: [{ name: 'op', level: 2, pin: '9999' }] }, texts: { hi: { en: 'Hello' }, bye: { en: 'Bye' } }, mail: { host: 'm' } };
+  const c = CMP.changes(JSON.stringify(a), JSON.stringify(b));
+  const has = (area, kind, name, detail) => c.some(x => x.area === area && x.kind === kind && x.name === name && (detail === undefined || x.detail === detail));
+  assert.ok(has('tags', 'changed', 't', 'type: int → float'));
+  assert.ok(has('tags', 'added', 'new'));
+  assert.ok(has('tags', 'removed', 'gone'));
+  assert.ok(has('alarms', 'changed', 'hot', 'value: 80 → 90'));
+  assert.ok(has('alarms', 'added', 'cold'));
+  assert.ok(has('alarms', 'changed', '(settings)', 'ack_level'));
+  assert.ok(has('drivers', 'changed', 'slmp #1', 'host: 10.0.0.1 → 10.0.0.2, map: +1 rows'));
+  assert.ok(has('drivers', 'added', 'mqtt #2'));
+  assert.ok(has('scripts', 'changed', 's', 'code'));
+  assert.ok(has('users', 'changed', 'op', 'level: 1 → 2, pin (changed)'));
+  assert.ok(!JSON.stringify(c).includes('9999') && !JSON.stringify(c).includes('1111'), 'no PIN in the list');
+  assert.ok(has('project', 'changed', 'title'));
+  assert.ok(has('project', 'added', 'mail'));
+  assert.ok(has('texts', 'changed', '2 id(s)', 'bye, hi'));
+  deq(CMP.changes(JSON.stringify(a), JSON.stringify(a)), []);
+});
+
+test('CMP.boxes: the cells that differ, joined into rectangles; small differences in colour are none', () => {
+  const CMP = loadCmp();
+  const w = 64, h = 32, img = () => new Uint8ClampedArray(w * h * 4).fill(40);
+  const a = img(), b = img();
+  const put = (x, y, v) => { const i = (y * w + x) * 4; b[i] = v; b[i + 1] = v; b[i + 2] = v; };
+  deq(CMP.boxes(a, b, w, h), []);
+  put(3, 3, 50);                                            // within the tolerance
+  deq(CMP.boxes(a, b, w, h), []);
+  put(3, 3, 255); put(9, 4, 255);                           // two cells side by side: one rectangle
+  put(60, 30, 0);                                           // another, apart
+  deq(CMP.boxes(a, b, w, h), [{ x: 0, y: 0, w: 16, h: 8 }, { x: 56, y: 24, w: 8, h: 8 }]);
+});
