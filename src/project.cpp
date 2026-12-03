@@ -5,6 +5,7 @@
 #include "health.hpp"
 #include "scanner.hpp"
 #include "project_archive.hpp"
+#include "project_files.hpp"
 #include "schedule.hpp"
 #include "alarm.hpp"
 #include "clock_tags.hpp"
@@ -386,9 +387,13 @@ int Project::start_drivers()
 void Project::start_logs(bool read_only, const std::string& log_dir)
 {
     const std::string& dir = log_dir.empty() ? info_.dir : log_dir;
+    // --check (log_dir: a folder that is thrown away) runs the project's scripts as on the device, but nothing of it may
+    // leave the check: no mail queued in the project, no upload, no file exported or written (another project's scripts
+    // run on the designer's PC when "What changed" renders it)
+    const bool check = !log_dir.empty();
     data_log().load(jget(root_, "data_log"), dir, read_only);
-    uploads().set_read_only(read_only);
-    mail().set_read_only(read_only);                             // (before the alarms are looked at: an alarm of a check mails nobody)
+    uploads().set_read_only(read_only || check);
+    mail().set_read_only(read_only || check);                    // (before the alarms are looked at: an alarm of a check mails nobody)
     // the tags a PLC driver reads: they hold their initial value until it answers (the alarms wait for it)
     if(!read_only) mark_device_fed_tags(jget(root_, "drivers"));
     alarms().load(jget(root_, "alarms"), dir, read_only);
@@ -399,9 +404,19 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
 
     // { "action": "call", "fn": "data_log.export", "arg": "<group>" } or "<group>,<file.csv>";
     // without a file the CSV goes next to the database. The other two take the file (or nothing).
-    ui().register_action("data_log.export", [](const std::string& arg) {
+    // (where the file goes: project_files.hpp - not anywhere the runtime may write)
+    auto target = [this](const std::string& requested, const char* what, std::string& out) {
+        std::string why;
+        out = project_csv_path(requested, info_.dir, &why);
+        if(why.empty()) return true;
+        HML_WARN("%s: not exported: %s", what, why.c_str());
+        security_note("project", std::string(what) + " export refused", "", why);
+        return false;
+    };
+    ui().register_action("data_log.export", [target](const std::string& arg) {
         size_t comma = arg.find(',');
-        std::string group = arg.substr(0, comma), path = comma == std::string::npos ? "" : arg.substr(comma + 1);
+        std::string group = arg.substr(0, comma), path;
+        if(!target(comma == std::string::npos ? "" : arg.substr(comma + 1), "data log", path)) return;
         std::vector<std::string> groups = group.empty() ? data_log().groups() : std::vector<std::string>{ group };
         for(const std::string& g : groups) {
             int64_t n = data_log().export_csv(g, path);
@@ -414,14 +429,22 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     register_sound_actions();
     register_mail_actions();
     register_upload_actions();
-    ui().register_action("alarm_log.export", [](const std::string& arg) {
-        int64_t n = alarms().export_csv(arg);
+    ui().register_action("alarm_log.export", [target](const std::string& arg) {
+        std::string path;
+        if(!target(arg, "alarm log", path)) return;
+        int64_t n = alarms().export_csv(path);
         if(n >= 0) HML_INFO("alarm log: %lld rows exported", static_cast<long long>(n));
     });
-    ui().register_action("operation_log.export", [](const std::string& arg) {
-        int64_t n = operation_log().export_csv(arg);
+    ui().register_action("operation_log.export", [target](const std::string& arg) {
+        std::string path;
+        if(!target(arg, "operation log", path)) return;
+        int64_t n = operation_log().export_csv(path);
         if(n >= 0) HML_INFO("operation log: %lld rows exported", static_cast<long long>(n));
     });
+    if(check)
+        for(const char* name : { "data_log.export", "alarm_log.export", "operation_log.export", "alarm.export_summary", "mail.send",
+                                 "upload.run", "recipe.save", "recipe.delete", "recipe.import", "recipe.export" })
+            ui().register_action(name, [n = std::string(name)](const std::string&) { HML_INFO("--check: %s is not run (it would write or send)", n.c_str()); });
 }
 
 void Project::stop_logs()

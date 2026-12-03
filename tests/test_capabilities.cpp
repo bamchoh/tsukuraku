@@ -187,3 +187,11 @@ TEST_CASE("capabilities: the fingerprint follows the code of the scripts, not on
     // a project without code: as before (what a device agreed to stays agreed)
     CHECK(project_capabilities(json::parse(R"({ "tags": [] })")).code.empty());
 }
+
+TEST_CASE("capabilities: the driver type \"opcua\" (another name of the OPC UA server) opens its port too")
+{
+    // (it started the server, but the list a device decides by said "nothing")
+    const ProjectCapabilities c = caps(R"({ "drivers": [ { "type": "opcua", "port": 4843, "security": "none" } ] })");
+    REQUIRE(c.listens.size() == 1);
+    CHECK(c.listens[0].find("OPC UA server on port 4843: anybody on the network") != std::string::npos);
+}

@@ -80,7 +80,7 @@ Qwen Code、TRAE、Kimi Code 等工具也能读取这种格式。但 Tsukuraku �
 | `fins` | 欧姆龙 PLC（CS / CJ / CP / NJ / NX，FINS/TCP） |
 | `s7` | 西门子 S7-300 / 400 / 1200 / 1500（S7-1200 / 1500 需要在 CPU 中允许 "PUT/GET 通信"）。只用模拟 PLC 和 Snap7 服务器测试过，尚未用真实的 PLC 测试 |
 | `enip` | EtherNet/IP（CIP 显式消息）：罗克韦尔 ControlLogix / CompactLogix、欧姆龙 NJ / NX 的变量（按名称，如 Studio 5000 中的写法）。只用模拟 PLC 和 cpppo 的模拟器测试过，尚未用真实的控制器测试 |
-| `opcua` | OPC UA 服务器（客户端）。运行程序自身也可以作为 OPC UA 服务器 |
+| `opcua_client` / `opcua_server` | OPC UA 客户端（连接到 OPC UA 服务器）/ 运行程序自身作为 OPC UA 服务器 |
 | `mqtt` | MQTT broker |
 | `sim` | 没有设备时的模拟 |
 

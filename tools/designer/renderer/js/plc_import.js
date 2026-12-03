@@ -20,6 +20,16 @@ const PLCI = {
     plcopen: { label: 'PLCopen XML (CODESYS ...)', driver: 'opcua_client' },
   },
   maxArray: 1000,          // elements of one array listed one by one; a longer array is one item with a reason
+  maxItems: 100000,        // in all: a small file with arrays in arrays named millions of tags (the page ran out of memory)
+  // the list of a file's items: more than maxItems stops the reading with what to do
+  list() {
+    const a = [], push = a.push, max = this.maxItems;
+    a.push = function (...x) {
+      if (this.length + x.length > max) throw new Error('more than ' + max + ' tags in the file: export a part of the program (a program or some tags)');
+      return push.apply(this, x);
+    };
+    return a;
+  },
 
   // ---- a small XML reader: elements, attributes, text, CDATA (no DTD) ----------------
   // -> { name, attrs, children, text } of the root; names without their namespace prefix
@@ -134,7 +144,7 @@ const PLCI = {
         .filter(m => m.attrs.Hidden !== 'true')
         .map(m => ({ name: m.attrs.Name, type: m.attrs.DataType, dim: m.attrs.Dimension, access: m.attrs.ExternalAccess, comment: this.l5xText(m) }));
     }
-    const items = [];
+    const items = this.list();
     const desc = n => this.l5xText(n);
     const add = (plc, type, dims, access, comment, depth) => {
       // an array: its elements one by one (up to maxArray)
@@ -266,7 +276,7 @@ const PLCI = {
     let cc = col(/comment|コメント/);
     if (cc < 0) cc = col(/display\s*target|表示対象/);         // GX Works3: the comment in the language shown
     if (cd < 0) throw new Error('no column of the devices (Assign (Device/Label) / Device)');
-    const items = [];
+    const items = this.list();
     for (const l of lines.slice(hi + 1)) {
       const c = this.cells(l), devText = (c[cd] || '').trim(), plc = (cl >= 0 ? c[cl] : '') || devText;
       if (!plc) continue;
@@ -320,7 +330,7 @@ const PLCI = {
       if (first) types[dt.attrs.name] = first;                   // struct, enum, array, a type ...
     }
     const doc = v => { const d = this.kid(v, 'documentation'); return d ? this.all(d, 'xhtml').map(x => x.text).join(' ').trim() || d.text.trim() : ''; };
-    const items = [], seen = new Set();
+    const items = this.list(), seen = new Set();
     const add = (path, name, t, comment, ro, depth) => {
       if (!t) { items.push({ plc: path, reason: 'no type' }); return; }
       const k = t.name;

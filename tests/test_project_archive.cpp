@@ -114,6 +114,25 @@ TEST_CASE("project file: a project is the files it names plus assets/, nothing e
     CHECK(project_files(empty.dir).empty());
 }
 
+TEST_CASE("project file: what the device keeps for itself is never packed, in any case of letters")
+{
+    // (on Windows "PKI/own.key" is pki/own.key: a project that names it in another case brought the device's key along)
+    TempDir t;
+    t.write("project.json", R"({ "screens": ["screens/s.json"], "splash": "Project.Local.json", "font": { "file": "PKI/own.key" }, "x": "Logs/security.log" })");
+    t.write("screens/s.json", R"({ "name": "s" })");
+    t.write("Project.Local.json", "{ \"secret\": 1 }");
+    t.write("PKI/own.key", "KEY");
+    t.write("Logs/security.log", "LOG");
+    for(const std::string& n : names(project_files(t.dir))) {
+        CAPTURE(n);
+        std::string l = n;
+        for(char& c : l) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        CHECK(l != "project.local.json");
+        CHECK(l.rfind("pki/", 0) != 0);
+        CHECK(l.rfind("logs/", 0) != 0);
+    }
+}
+
 TEST_CASE("project file: pack and unpack give the same project back")
 {
     TempDir src, out, where;
