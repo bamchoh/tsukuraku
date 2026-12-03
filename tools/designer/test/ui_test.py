@@ -141,7 +141,12 @@ def diagnostics(p, port, events, out_path, profile):
         ps = subprocess.run(["powershell", "-NoProfile", "-Command",
                              "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { '{0} (parent {1}) {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine }"],
                             capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-        lines = [l[:400] for l in ps.stdout.splitlines() if l.strip()]
+        # (the browser itself - the child of the designer - in full: its arguments say whether it was given the port)
+        lines = [l if f"(parent {p.pid})" in l else l[:200] for l in ps.stdout.splitlines() if l.strip()]
+        for key in (r"HKLM\SOFTWARE\Policies\Microsoft\Edge", r"HKCU\SOFTWARE\Policies\Microsoft\Edge"):
+            q = subprocess.run(["reg", "query", key, "/s"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+            print("policies " + key + ":", q.stdout.strip() or "(none)")
+        print("WEBVIEW2 variables here:", {k: v for k, v in os.environ.items() if "WEBVIEW" in k.upper()})
         print(f"browser processes (msedgewebview2.exe; the designer is process {p.pid}):" + ("".join("\n  " + l for l in lines) if lines else " (none)"))
     except Exception as e:
         print("browser processes: not read:", e)
