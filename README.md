@@ -1764,6 +1764,8 @@ The screen turns off when a set time passes without any operation.
   (Linux: `/sys/class/backlight/*/bl_power`, or else the blanking of the framebuffer. On a display where neither works, and
   on a PC, the screen only goes black).
 - **The touch that turns the screen on presses nothing** (the black layer receives that touch to its end).
+- Only a touch, a new alarm (`wake_on_alarm`) and `sys.screen.off` turn it on. A screen changed by a script, a schedule or an action
+  stays dark (an alarm that changes the screen turns it on because of the alarm: `"wake_on_alarm": false` keeps it dark).
 - Tag `sys.screen.off`: 1 while the screen is off. Writing 1 turns the screen off at once, 0 turns it on (for a "Screen off" button, for example).
 - The time can be changed on the device in the system settings, **System > Display**. The changed value stays in `project.local.json` (`"screen_saver": { "after_s": N }`),
   and disappears when it is set back to the value of the project. A deploy does not overwrite it.
