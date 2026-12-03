@@ -257,9 +257,8 @@ jobs:
         run: cmake --build build --target hml_designer_renderer hml_runtime
       # Any failed test fails the step (exit code 1; 2 = the designer did not come up, or the time limit of ui_test.py).
       # What failed, the designer's output and the errors on the console of the page are in the log.
-      - name: TEMPORARY probe
-        shell: pwsh
-        run: ./tools/designer/test/_probe.ps1
+      # (The runner works as an elevated administrator, and there WebView2 takes no browser arguments from the
+      # environment: ui_test.py gives it the debugging port through the machine's policy key for the time of the run.)
       - name: Run the designer's UI tests
         timeout-minutes: 10
         shell: bash

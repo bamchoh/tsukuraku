@@ -37,3 +37,9 @@ CI runs it on every pull request and push that changes more than docs: the job "
 `.github/workflows/ci.yml` builds the designer and the runtime on a Windows runner (WebView2 is
 installed there, and the runner has a desktop session) and runs the script. A failed test fails
 the job.
+
+From an elevated console (as on the runner) WebView2 takes no browser arguments from the
+environment, so the script writes the debugging port to the machine's policy key
+(`HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`, value
+`hml_designer.exe`) for the time of the run and takes it out again. A normal console needs none
+of that.

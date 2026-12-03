@@ -10,7 +10,14 @@ to build/bin/designer/.
 
 The designer gets a settings folder of its own (APPDATA: its settings and the profile of its
 browser are kept there) and a free debugging port, so a designer that is already open is neither
-used nor disturbed, and the settings of this PC play no part. Run by CI (the job
+used nor disturbed, and the settings of this PC play no part.
+
+WebView2 is given the port with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS. A process that runs as an
+elevated administrator (the CI runner; a console "as administrator") does not get its browser
+arguments from the environment - WebView2 ignores the variable and the user's registry key there -
+so for the time of the run the port is written to the machine's key
+HKLM/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments (value hml_designer.exe)
+and taken out again at the end. Run by CI (the job
 "Designer UI" of .github/workflows/ci.yml).
 """
 import asyncio, json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request
@@ -104,6 +111,51 @@ def report(results):
     return failed
 
 
+POLICY = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+
+
+def elevated():
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+class machine_arguments:
+    """Browser arguments for the WebView2 of one program, in the machine's policy key, for the time of a "with" block:
+    the only place an elevated process takes them from. What was there before is put back."""
+    def __init__(self, exe_name, arguments):
+        self.name, self.arguments = exe_name, arguments
+
+    def __enter__(self):
+        import winreg
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, POLICY))
+            self.made = False
+        except OSError:
+            self.made = True
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, POLICY, 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
+            try:
+                self.before = winreg.QueryValueEx(k, self.name)
+            except OSError:
+                self.before = None
+            winreg.SetValueEx(k, self.name, 0, winreg.REG_SZ, self.arguments)
+        return self
+
+    def __exit__(self, *exc):
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, POLICY, 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
+            if self.before:
+                winreg.SetValueEx(k, self.name, 0, self.before[1], self.before[0])
+            else:
+                winreg.DeleteValue(k, self.name)
+            empty = winreg.QueryInfoKey(k)[:2] == (0, 0)
+        if self.made and empty:
+            winreg.DeleteKey(winreg.HKEY_LOCAL_MACHINE, POLICY)
+        return False
+
+
 def windows_of(pid):
     """The top-level windows of a process: (title, visible, (left, top, right, bottom))."""
     import ctypes
@@ -124,29 +176,22 @@ def windows_of(pid):
     return found
 
 
-def diagnostics(p, port, events, out_path, profile):
+def diagnostics(p, port, events, out_path):
     """What helps to find out why the tests did not run to the end."""
     print("---- the designer")
+    print("elevated:", elevated())
     print("process:", "running" if p.poll() is None else f"ended with exit code {p.returncode}")
     print("WebView2 runtime installed:", webview2_runtime() or "not found in the registry")
     try:
         print("windows of the designer:", windows_of(p.pid) if p.poll() is None else "-")
     except Exception as e:
         print("windows of the designer: not read:", e)
-    try:                                              # (the browser writes the port it listens on into its profile)
-        print("DevToolsActivePort of the browser:", open(os.path.join(profile, "EBWebView", "DevToolsActivePort")).read().split())
-    except OSError:
-        print("the browser has not written a DevToolsActivePort", "(profile: " + ", ".join(os.listdir(profile)) + ")" if os.path.isdir(profile) else "(it has made no profile: it did not start)")
     try:
         ps = subprocess.run(["powershell", "-NoProfile", "-Command",
                              "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { '{0} (parent {1}) {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine }"],
                             capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
         # (the browser itself - the child of the designer - in full: its arguments say whether it was given the port)
         lines = [l if f"(parent {p.pid})" in l else l[:200] for l in ps.stdout.splitlines() if l.strip()]
-        for key in (r"HKLM\SOFTWARE\Policies\Microsoft\Edge", r"HKCU\SOFTWARE\Policies\Microsoft\Edge"):
-            q = subprocess.run(["reg", "query", key, "/s"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-            print("policies " + key + ":", q.stdout.strip() or "(none)")
-        print("WEBVIEW2 variables here:", {k: v for k, v in os.environ.items() if "WEBVIEW" in k.upper()})
         print(f"browser processes (msedgewebview2.exe; the designer is process {p.pid}):" + ("".join("\n  " + l for l in lines) if lines else " (none)"))
     except Exception as e:
         print("browser processes: not read:", e)
@@ -167,18 +212,25 @@ def main():
     exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "bin", "hml_designer.exe")
     if not os.path.exists(exe):
         error("designer not found: " + exe); return 2
+    port = free_port()
+    arguments = f"--remote-debugging-port={port}"
+    if elevated():
+        with machine_arguments(os.path.basename(exe), arguments):
+            return run(exe, port, arguments)
+    return run(exe, port, arguments)
+
+
+def run(exe, port, arguments):
     work = os.path.realpath(tempfile.mkdtemp(prefix="hml-ui-test-"))    # (realpath: no 8.3 names such as RUNNER~1)
     proj = os.path.join(work, "demo")
     shutil.copytree(os.path.join(ROOT, "projects", "demo"), proj, ignore=shutil.ignore_patterns("logs", "project.local.json"))
     project = os.path.join(proj, "project.json").replace("\\", "/")
-    port = free_port()
     # A settings folder of its own (the designer keeps its settings and the profile of its browser in %APPDATA%/hml_designer):
     # a browser process of its own, so the debugging port is ours even when another designer is open, and the settings
     # of this PC (language, recent projects) are neither used nor changed.
     appdata = os.path.join(work, "appdata")
     os.mkdir(appdata)
-    profile = os.path.join(appdata, "hml_designer", "webview2")
-    env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={port}", APPDATA=appdata)
+    env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=arguments, APPDATA=appdata)
     out_path = os.path.join(work, "designer.log")
     events = []
     t0 = time.monotonic()
@@ -195,7 +247,7 @@ def main():
                 pass
             if time.monotonic() > deadline or p.poll() is not None:
                 error(f"the designer page did not come up within {STARTUP_S} s" if p.poll() is None else f"the designer ended at once (exit code {p.returncode})")
-                diagnostics(p, port, events, out_path, profile)
+                diagnostics(p, port, events, out_path)
                 return 2
             time.sleep(0.5)
         try:
@@ -219,14 +271,14 @@ def main():
                 report(state["results"])
             now = f" (in the test: {state['now']})" if state and state.get("now") else ""
             error((f"the UI tests did not end within {RUN_S} s" if isinstance(e, TimeoutError) else f"the UI tests stopped: {e}") + now)
-            diagnostics(p, port, events, out_path, profile)
+            diagnostics(p, port, events, out_path)
             return 2
         failed = report(results)
         print(f"{len(results) - failed} passed, {failed} failed ({time.monotonic() - t1:.1f} s)")
         if not results:
             error("no test ran"); return 2
         if failed:
-            diagnostics(p, port, events, out_path, profile)
+            diagnostics(p, port, events, out_path)
         code = 1 if failed else 0
     finally:
         p.kill(); p.wait()
