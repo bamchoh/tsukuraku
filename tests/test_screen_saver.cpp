@@ -109,6 +109,27 @@ TEST_CASE("screen saver: dark after the time without input; the waking touch pre
     CHECK(f.count->get_number() == 2);
 }
 
+TEST_CASE("screen saver: a screen that changes by itself while it is dark does not wake it")
+{
+    Fixture f;
+    json other = json::parse(R"~({ "name": "other", "children": [ { "type": "label", "text": "changed" } ] })~");
+    REQUIRE(ui().build_screen(other, ""));
+    f.idle = 60000;
+    screen_saver().poll();
+    REQUIRE(screen_saver().dark());
+    // a script, a schedule or an action changes the screen - nobody touched anything
+    REQUIRE(ui().run_actions(json::parse(R"~({ "action": "goto", "screen": "other" })~")) >= 0);
+    f.rt.advance(400);
+    CHECK(ui().current_screen().value_or("") == "other");
+    screen_saver().poll();
+    CHECK(screen_saver().dark());                               // still dark
+    CHECK(f.tag("sys.screen.off") == 1);
+    ui().show_screen("main", "fade");                           // (also with an animation)
+    f.rt.advance(400);
+    screen_saver().poll();
+    CHECK(screen_saver().dark());
+}
+
 TEST_CASE("screen saver: the tag switches it; after_s 0 never; logout when it goes dark")
 {
     Fixture f(R"~({ "after_s": 0, "logout": true })~");
