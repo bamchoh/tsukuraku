@@ -1,6 +1,7 @@
 #include "capabilities.hpp"
 #include "data_transfer.hpp"
 #include <algorithm>
+#include <cctype>
 #include <set>
 
 #include <filesystem>
@@ -110,21 +111,32 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
                 if(sub) c.devices.push_back("MQTT broker " + endpoint(d) + ": takes values for tags from " + std::to_string(sub) + " topic(s)");
                 continue;
             }
-            // a device driver: the rows that are not read-only can be written
+            // a device driver: the rows the driver really writes - not read-only ones, not the inputs
+            // of a Modbus device, not a bit of a word on SLMP (review 3 SAF-9: input registers were counted)
+            auto can_write = [&type](const json& row) {
+                if(!row.is_object() || jstr(row, "access", "") == "ro") return false;
+                if(type.rfind("modbus", 0) == 0) {
+                    std::string area = jstr(row, "area", "holding");
+                    for(char& ch : area) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    if(area == "input" || area == "ir" || area == "discrete" || area == "di") return false;
+                }
+                if(type == "slmp" && jstr(row, "addr", "").find('.') != std::string::npos) return false;
+                return true;
+            };
             std::vector<std::string> writable;
             size_t rows = 0;
             if(const json* map = jget(d, "map"); map && map->is_array())
                 for(const json& row : *map) {
                     if(!row.is_object()) continue;
                     rows++;
-                    if(jstr(row, "access", "") != "ro") writable.push_back(jstr(row, "tag", "?"));
+                    if(can_write(row)) writable.push_back(jstr(row, "tag", "?"));
                 }
             if(!writable.empty())
                 c.devices.push_back(type + " " + endpoint(d) + ": can write " + std::to_string(writable.size()) + " of " + std::to_string(rows) + " value(s) (" + some(writable) + ")");
             if(!writable.empty()) {
                 json w{ { "driver", type + " " + endpoint(d) }, { "rows", json::array() } };
                 if(const json* map = jget(d, "map"); map && map->is_array())
-                    for(const json& row : *map) if(row.is_object() && jstr(row, "access", "") != "ro") w["rows"].push_back(row);
+                    for(const json& row : *map) if(can_write(row)) w["rows"].push_back(row);
                 if(const json* r = jget(d, "write_ranges")) w["write_ranges"] = *r;
                 if(const json* a = jget(d, "allow_system_write")) w["allow_system_write"] = *a;
                 c.writes.push_back(std::move(w));

@@ -40,6 +40,26 @@ TEST_CASE("frame pacer: draw_share 100 never limits; max_fps sets the fastest; a
     CHECK(p.base_period() == 8);
 }
 
+TEST_CASE("frame pacer: a slow start and a still screen are no warning; a screen that stays slow is")
+{
+    // (review 3 PCP2: "a frame takes 25 ms" at every start, on a screen that did not move)
+    FramePacer p;
+    p.configure(60, 50);
+    uint32_t t = 1000;
+    for(int i = 0; i < FramePacer::kStartFrames; i++) p.note_frame(300, t += 20);   // the first frames: not measured
+    CHECK(p.period() == 17);
+    CHECK_FALSE(p.limited());
+    // then a few slow frames far apart (a value changes now and then): limited, but no warning however long it lasts
+    for(int i = 0; i < 40; i++) p.note_frame(30, t += 1000);
+    CHECK(p.limited());
+    CHECK_FALSE(p.warned());
+    // frames that keep coming slow for more than 5 s: said
+    for(int i = 0; i < FramePacer::kWarnFrames; i++) p.note_frame(30, t += p.period());
+    CHECK(p.warned());
+    for(int i = 0; i < 30; i++) p.note_frame(2, t += 17);
+    CHECK_FALSE(p.warned());
+}
+
 TEST_CASE("frame pacer: attached, it sets the display's refresh period from the frames it sees")
 {
     hmltest::Runtime rt;

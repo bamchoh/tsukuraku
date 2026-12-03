@@ -444,16 +444,15 @@ void DeployConn::reset()
 
 void DeployConn::set_deadline(int ms) { impl_->deadline = ms > 0 ? Clock::now() + std::chrono::milliseconds(ms) : Clock::time_point::max(); }
 
-bool DeployConn::connect(const std::string& host, int port, const DeployIdentity& me, int timeout_ms, std::string* error)
+std::intptr_t tcp_connect_within(const std::string& host, int port, int timeout_ms, const std::atomic<bool>* cancel, std::string* error)
 {
-    Impl& m = *impl_;
     sockets_init();
     addrinfo hints{}, *res = nullptr;
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
-    if(getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) return fail(error, "unknown host '" + host + "'");
+    if(getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) { fail(error, "unknown host '" + host + "'"); return -1; }
     dsock_t s = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if(s == kNoSock) { freeaddrinfo(res); return fail(error, "cannot create a socket"); }
+    if(s == kNoSock) { freeaddrinfo(res); fail(error, "cannot create a socket"); return -1; }
     // connect with a time limit: not blocking, wait until it can be written to
 #ifdef _WIN32
     u_long nb = 1;
@@ -466,7 +465,7 @@ bool DeployConn::connect(const std::string& host, int port, const DeployIdentity
     freeaddrinfo(res);
     if(!ok) {
         const auto until = Clock::now() + std::chrono::milliseconds(timeout_ms);
-        while(!ok && Clock::now() < until && !m.cancelled()) {
+        while(!ok && Clock::now() < until && !(cancel && cancel->load())) {
             fd_set w, e;
             FD_ZERO(&w); FD_ZERO(&e);
             FD_SET(s, &w); FD_SET(s, &e);
@@ -483,13 +482,30 @@ bool DeployConn::connect(const std::string& host, int port, const DeployIdentity
             ok = FD_ISSET(s, &w) != 0;
         }
     }
-    if(!ok) { dsock_close(s); return fail(error, "cannot connect to " + host + ":" + std::to_string(port) + " (is \"Receive projects\" on at the device, System > Deploy?)"); }
+    if(!ok) { dsock_close(s); fail(error, "cannot connect to " + host + ":" + std::to_string(port)); return -1; }
 #ifdef _WIN32
     nb = 0;
     ioctlsocket(s, FIONBIO, &nb);
 #else
     fcntl(s, F_SETFL, fl);
 #endif
+    return static_cast<std::intptr_t>(s);
+}
+
+void tcp_close(std::intptr_t sock)
+{
+    if(sock != -1) dsock_close(static_cast<dsock_t>(sock));
+}
+
+bool DeployConn::connect(const std::string& host, int port, const DeployIdentity& me, int timeout_ms, std::string* error)
+{
+    Impl& m = *impl_;
+    const std::intptr_t sock = tcp_connect_within(host, port, timeout_ms, m.cancel, error);
+    if(sock == -1) {
+        if(error && error->rfind("cannot connect", 0) == 0) *error += " (is \"Receive projects\" on at the device, System > Deploy?)";
+        return false;
+    }
+    const dsock_t s = static_cast<dsock_t>(sock);
     m.sock = s;
     m.own_sock = true;
     set_timeouts(s, 30000);

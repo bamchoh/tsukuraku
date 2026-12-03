@@ -240,6 +240,8 @@ void deinit()
 bool can_fullscreen() { return false; }
 bool fullscreen() { return false; }
 bool set_fullscreen(bool) { return false; }
+bool window_position(int&, int&) { return false; }
+void set_window_position(int, int) {}
 
 const char* name()
 {

@@ -20,6 +20,8 @@ void FramePacer::configure(int max_fps, int draw_share)
     if(base_ < 1) base_ = 1;
     avg_ms_ = 0;
     limited_ = warned_ = false;
+    frames_ = limited_frames_ = 0;
+    last_frame_ms_ = 0;
     period_ = base_;
     if(disp_) lv_timer_set_period(lv_display_get_refr_timer(disp_), period_);
 }
@@ -41,8 +43,11 @@ void FramePacer::detach()
     s_in_frame = false;
 }
 
-uint32_t FramePacer::note_frame(double ms)
+uint32_t FramePacer::note_frame(double ms, uint32_t now_ms)
 {
+    // the first frames draw the whole screen and load fonts and images: not what a frame costs (review 3 PCP2: a
+    // "a frame takes 25 ms" warning at every start, on a screen that did not move)
+    if(frames_ < kStartFrames) { frames_++; return period_; }
     avg_ms_ = avg_ms_ <= 0 ? ms : avg_ms_ * 0.7 + ms * 0.3;
     uint32_t p = base_;
     if(share_ < 100) p = std::max(base_, static_cast<uint32_t>(std::ceil(avg_ms_ * 100.0 / share_)));
@@ -53,10 +58,15 @@ uint32_t FramePacer::note_frame(double ms)
     }
     // limited: clearly slower than max_fps (a little hysteresis, so that it does not say so at every frame)
     const bool now_limited = limited_ ? period_ > base_ + base_ / 4 : period_ > base_ + base_ / 2;
-    const uint32_t t = millis();
-    if(now_limited && !limited_) limited_since_ = t;
+    const uint32_t t = now_ms ? now_ms : millis();
+    if(now_limited && !limited_) { limited_since_ = t; limited_frames_ = 0; }
     limited_ = now_limited;
-    if(limited_ && !warned_ && t - limited_since_ >= 5000) {
+    // frames one after the other, held back by the period: a screen that would draw more if it could. A slow frame
+    // now and then on a still screen (far apart) is no slow screen.
+    if(limited_) limited_frames_ = t - last_frame_ms_ <= 2 * period_ + 50 ? limited_frames_ + 1 : 0;
+    last_frame_ms_ = t;
+    // said when it lasts: 5 s and many frames in a row
+    if(limited_ && !warned_ && t - limited_since_ >= 5000 && limited_frames_ >= kWarnFrames) {
         warned_ = true;
         HML_WARN("display: a frame takes %.0f ms to draw - frames limited to %.1f/s so that touch, tags and "
                  "scripts keep %d%% of the time (display.draw_share). A smaller screen or fewer moving things "

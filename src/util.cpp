@@ -35,9 +35,17 @@ void sleep_ms(uint32_t ms)
 namespace {
 std::atomic<LogSink> s_log_sink{ nullptr };
 std::atomic<bool> s_log_quiet{ false };
+std::mutex s_errors_mu;
+std::vector<std::string> s_errors;               // the last few error lines
 }
 
 void set_log_quiet(bool quiet) { s_log_quiet = quiet; }
+
+std::vector<std::string> recent_log_errors()
+{
+    std::lock_guard<std::mutex> l(s_errors_mu);
+    return s_errors;
+}
 
 void set_log_sink(LogSink sink)
 {
@@ -47,6 +55,11 @@ void set_log_sink(LogSink sink)
 void log(LogLevel level, const std::string& msg)
 {
     const char* name = level == LogLevel::Info ? "INFO" : level == LogLevel::Warn ? "WARN" : "ERROR";
+    if(level == LogLevel::Error) {
+        std::lock_guard<std::mutex> l(s_errors_mu);
+        s_errors.push_back(msg);
+        if(s_errors.size() > 6) s_errors.erase(s_errors.begin());
+    }
     if(!s_log_quiet) {
         // The same line again and again (a script that fails every second) filled hml.log on a Pi with 65 MB a day
         // (review 3 PCP1): a repeat is counted, not printed, and said once when another line comes or after 10 minutes.

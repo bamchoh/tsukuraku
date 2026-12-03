@@ -7,6 +7,9 @@
 #endif
 #include <filesystem>
 #include "runtime_config.hpp"
+#include "start_message.hpp"
+#include "system_i18n.hpp"
+#include "util.hpp"
 
 using namespace hml;
 namespace fs = std::filesystem;
@@ -160,4 +163,24 @@ TEST_CASE("runtime config: the environment a service lacks - the session folder,
     fs::remove_all(root);
 }
 #endif
+}
+
+TEST_CASE("start by a double click: the options that print keep the console; the message box texts are translated" * doctest::test_suite("portability"))
+{
+    // (review 3 PCP4: a double click opened a black console, and with no project the explanation vanished with it)
+    auto cli = [](std::vector<const char*> a) { a.insert(a.begin(), "hml_runtime"); return start_message_cli(static_cast<int>(a.size()), const_cast<char**>(a.data())); };
+    CHECK_FALSE(cli({}));                                    // a double click: no arguments
+    CHECK_FALSE(cli({ "projects/demo/project.json" }));
+    CHECK_FALSE(cli({ "--fullscreen", "p.json" }));
+    for(const char* o : { "--help", "--version", "--check", "--render", "--capabilities", "--capabilities-json", "--print-config", "--list-serial-ports", "--export-alarm-log" })
+        CHECK_MESSAGE(cli({ "p.json", o }), o);
+    // a start from a terminal or from ctest is not alone: nothing changes, nothing pops up
+    start_message_begin(false);
+    CHECK_FALSE(start_message_alone());
+    start_message_fail("The runtime cannot start", "No project to run.");       // (not alone: does nothing)
+    CHECK(recent_log_errors().size() <= 6);
+    for(const char* lang : { "ja", "de", "zh" })
+        for(const char* s : { "The runtime cannot start", "No project to run.", "Looked at:", "The project file cannot be opened:", "The project cannot be started:", "The window cannot be opened:",
+                              "Name one (hml_runtime <project.json>), deploy one from the designer, or put it in projects/<name>/ next to the runtime." })
+            CHECK_MESSAGE(sys_text_known(s, lang), lang << ": " << s);
 }

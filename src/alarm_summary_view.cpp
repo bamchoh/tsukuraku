@@ -85,7 +85,7 @@ struct Ctx {
         const std::string sev = severity;
         const bool want_kpis = kpis;
         const std::set<std::string> messages = want_kpis ? alarms().message_names() : std::set<std::string>{};
-        const int flood_count = alarms().flood_count() > 0 ? alarms().flood_count() : 10;
+        const int flood_count = alarms().flood_count() > 0 ? alarms().flood_count() : kAlarmFloodCount;
         BackgroundWorker::get().post([shared, g, d, so, sev, active, want_kpis, messages, flood_count] {
             std::vector<AlarmStat> st = alarm_stats_recent(d, active, so, sev);
             AlarmKpis k = want_kpis ? alarm_kpis_recent(d, active, messages, flood_count) : AlarmKpis{};

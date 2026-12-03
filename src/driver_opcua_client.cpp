@@ -275,7 +275,7 @@ bool OpcUaClientDriver::own_certificate(Bytes& cert, Bytes& key)
         std::error_code ec;
         if(!fs::exists(fs::u8path(cf), ec)) {
             HML_INFO("opcua_client: making this device's certificate (%s)", app_uri_.c_str());
-            UA_String subject[] = { UA_STRING_STATIC("O=HML"), UA_STRING_STATIC("CN=HML OPC UA client") };
+            UA_String subject[] = { UA_STRING_STATIC("O=Tsukuraku"), UA_STRING_STATIC("CN=Tsukuraku OPC UA client") };
             const std::string san_uri = "URI:" + app_uri_;
             UA_String san[] = { UA_STRING(const_cast<char*>(san_uri.c_str())) };
             UA_KeyValueMap params = UA_KEYVALUEMAP_NULL;

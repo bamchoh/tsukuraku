@@ -2,6 +2,15 @@
 // A text that is not here is shown in English. tests/test_system_i18n.cpp lists the fixed
 // texts of the screens that have no entry.
 
+// ---- a start by a double click that fails: a message box (start_message.hpp)
+{ "The runtime cannot start", "Die Runtime kann nicht starten" },
+{ "No project to run.", "Kein Projekt zum Ausführen." },
+{ "Name one (hml_runtime <project.json>), deploy one from the designer, or put it in projects/<name>/ next to the runtime.", "Ein Projekt angeben (hml_runtime <project.json>), eines aus dem Designer übertragen oder es in projects/<Name>/ neben die Runtime legen." },
+{ "Looked at:", "Gesucht in:" },
+{ "The project file cannot be opened:", "Die Projektdatei kann nicht geöffnet werden:" },
+{ "The project cannot be started:", "Das Projekt kann nicht gestartet werden:" },
+{ "The window cannot be opened:", "Das Fenster kann nicht geöffnet werden:" },
+
 // ---- the frame
 { "System", "Systemeinstellungen" },
 { "Apply", "Übernehmen" },

@@ -3,9 +3,14 @@
 // Chosen on the device at System > Display ("Window" / "Full screen") or with F11, and kept for this project on this
 // machine: project.local.json "window": { "fullscreen": true } (a deploy keeps it, as the other settings made on the
 // device). The command line wins: --fullscreen / --window (also as "args" of hml_runtime.json).
+//
+// Where the window is, too (review 3 PCP5): moved by the person, its place is kept at the end ("window": { "x", "y" })
+// and it opens there the next time - on that display, so full screen goes to the display the window was on (move the
+// window to the other monitor, F11). A place on a display that is not there any more: the first display.
 #pragma once
 #include <functional>
 #include <string>
+#include <vector>
 #include "jsonutil.hpp"
 
 namespace hml {
@@ -15,6 +20,8 @@ struct WindowModeBackend {
     std::function<bool()>     available;
     std::function<bool()>     fullscreen;
     std::function<bool(bool)> set;
+    std::function<bool(int&, int&)> position;      // where the window is (as a window, not full screen); false: none
+    std::function<void(int, int)>   move;          // put it there (kept on a display that is there)
 };
 void window_mode_bind(WindowModeBackend backend);
 
@@ -29,5 +36,16 @@ std::string window_mode_set(bool fullscreen);
 void window_mode_switched(bool fullscreen);
 // What is kept in the overlay for this choice (tests): the overlay json changed in place
 void window_mode_store(json& overlay, bool fullscreen);
+// At the end: the place of the window kept, when it was moved.
+void window_mode_stop();
+
+// A rectangle in the coordinates of the desktop (all displays).
+struct WindowRect { int x = 0, y = 0, w = 0, h = 0; };
+struct WindowBorders { int top = 0, left = 0, bottom = 0, right = 0; };   // the frame around the inside (the title bar: top)
+// Where a window whose inside is want (its top left corner at want.x, want.y) goes: on the display that has that corner,
+// else in the middle of the first one; smaller - proportions kept - when it does not fit; moved so that all of it, the
+// title bar too, is on that display. displays: their usable areas (without the task bar). (Review 3 PCP3: a project
+// larger than the screen opened with its title bar off the screen.)
+WindowRect window_fit(WindowRect want, const std::vector<WindowRect>& displays, WindowBorders b);
 
 } // namespace hml

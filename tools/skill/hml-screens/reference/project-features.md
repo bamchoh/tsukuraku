@@ -94,7 +94,7 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 - Shelving: holding a row of `alarm_list` lets the operator keep an alarm away for a time (`shelve_minutes`, `shelve_reasons`,
   `shelve_level` on `alarms`; `"shelvable": false` on safety alarms such as an emergency stop; a `"severity": "critical"` alarm is not shelvable unless `"shelvable": true`). `sys.alarm.shelved` is the number
   shelved; `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` opens the dialog from a button.
-- Flood: `flood_count` (default 10; 0 = off) alarms within `flood_minutes` (default 10) on `alarms` is a flood: the list puts the
+- Flood: `flood_count` or more (default 10; 0 = off) alarms within `flood_minutes` (default 10) on `alarms` is a flood: the list puts the
   most severe and oldest first under a red line, mail goes once for the flood, `sys.alarm.flood` is 1.
 - Procedure (what the operator can do, shown on the device): on the item, `"procedure": { "steps": [ { "text": "@proc_1", "image": "assets/procedures/v3.png" }, "a step of text only" ], "contact": "Maintenance, ext. 123" }`
   (texts may be `@ID`; pictures are files of the project - PNG is fitted, JPEG shown in its own size; up to 20 steps). `alarm_list` and
@@ -432,7 +432,10 @@ in `font.file` (without it, it stays English).
 - `display.max_fps` (frames per second at most, default 60) and `display.draw_share` (% of the time drawing may take at most, 10..100, default 50;
   100 = no limit): on a small device a screen heavy to draw is drawn less often so that touches, tags and scripts keep their time. Leave them
   out unless asked; a screen that is heavy (many moving things on a large display) is better made lighter. The system log says
-  `display: a frame takes N ms to draw` when frames stay limited.
+  `display: a frame takes N ms to draw` when frames stay limited (not for the first frames, nor for a slow frame now and then).
+- On a PC the window of a project larger than the screen is made smaller to fit; the window opens where it was moved to last
+  time (`project.local.json` `"window": { "x", "y" }`), and full screen (`F11`) goes to the monitor the window is on. Nothing to
+  write in the project for it.
 
 ## Dates and numbers as the operator reads them (`locale`)
 

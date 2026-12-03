@@ -26,8 +26,8 @@
 // "unshelved" (user "" = the time ran out). When the suppression ends and the condition holds, it is a new alarm.
 // Shelving lasts over a restart. Shelved alarms stay in current() (shelved = true), not counted as active.
 //
-// Flood: more than "flood_count" raises (default 10; 0 = off) within "flood_minutes" (default 10) is an alarm flood
-// (ISA-18.2: more than one operator can handle). Alarms with "ack": false (messages, nothing to handle) are not counted. Recorded as "flood" / "flood_end" under the name "(flood)" (value: the
+// Flood: "flood_count" raises or more (default 10; 0 = off) within "flood_minutes" (default 10) is an alarm flood
+// (ISA-18.2: about what one operator can handle; alarm_flood_reached is the one definition - the KPIs use it too). Alarms with "ack": false (messages, nothing to handle) are not counted. Recorded as "flood" / "flood_end" under the name "(flood)" (value: the
 // raises in the window / during the flood); sys.alarm.flood is 1 meanwhile; the lists put the most severe and the
 // oldest first, and mail is sent for the flood instead of every raise. It ends when the window holds less than half.
 // First-out: alarms with the same "first_out" (a group name) - the first one raised while none of the group is
@@ -81,6 +81,14 @@ struct AlarmStatus {
 struct AlarmProcedureStep { std::string text, image; };
 struct AlarmProcedure { std::vector<AlarmProcedureStep> steps; std::string contact; };
 constexpr size_t kAlarmProcedureMaxSteps = 20;
+
+// The defaults of the "alarms" section, in one place (the alarms and their statistics use them; review 3 MD11).
+constexpr int kAlarmFloodCount = 10;                 // "flood_count"
+constexpr int kAlarmFloodMinutes = 10;               // "flood_minutes"
+inline std::vector<int> alarm_default_shelve_minutes() { return { 30, 60, 480 }; }    // "shelve_minutes"
+// The start of an alarm flood: flood_count raises or more within the window (review 3 FR5: the runtime said "at
+// least", the KPIs "more than"). flood_count <= 0: never.
+inline bool alarm_flood_reached(int raises, int flood_count) { return flood_count > 0 && raises >= flood_count; }
 
 class Alarms {
 public:

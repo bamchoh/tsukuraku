@@ -192,6 +192,22 @@ TEST_CASE("capabilities: the fingerprint follows the code of the scripts, not on
     CHECK(project_capabilities(json::parse(R"({ "tags": [] })")).code.empty());
 }
 
+TEST_CASE("capabilities: inputs of a device are not counted as written" * doctest::test_suite("safety"))
+{
+    // (review 3 SAF-9: an input register without "access": "ro" was "can write")
+    const ProjectCapabilities c = caps(R"json({ "drivers": [
+        { "type": "modbus_tcp", "host": "10.0.0.1", "map": [ { "tag": "a", "area": "input", "addr": 0 }, { "tag": "b", "area": "DI", "addr": 1 },
+            { "tag": "c", "area": "ir", "addr": 2 }, { "tag": "d", "area": "discrete", "addr": 3 }, { "tag": "sp", "area": "holding", "addr": 4 } ] },
+        { "type": "modbus_rtu", "port": "COM3", "map": [ { "tag": "t", "area": "input", "addr": 0 } ] },
+        { "type": "slmp", "host": "10.0.0.2", "map": [ { "tag": "bit", "addr": "D120.3" }, { "tag": "w", "addr": "D100" } ] } ] })json");
+    REQUIRE(c.devices.size() == 2);
+    CHECK(has(c.devices, "modbus_tcp 10.0.0.1: can write 1 of 5 value(s) (sp)"));
+    CHECK(has(c.devices, "can write 1 of 2 value(s) (w)"));
+    REQUIRE(c.writes.size() == 2);
+    CHECK(c.writes[0]["rows"].size() == 1);
+    CHECK(c.writes[1]["rows"].size() == 1);
+}
+
 TEST_CASE("capabilities: the driver type \"opcua\" (another name of the OPC UA server) opens its port too")
 {
     // (it started the server, but the list a device decides by said "nothing")

@@ -204,7 +204,7 @@ TEST_CASE("alarm kpis: a day, the most in 10 minutes, the time in floods, chatte
     CHECK(k.raised == 24 + 12 + 3);                       // ("old" was raised before the span; "msg" is a message)
     CHECK(k.per_day == doctest::Approx(39));
     CHECK(k.peak_10min == 12);                            // the burst (with the steady raise at 5:00 outside its 10 min)
-    CHECK(k.flood_pct == doctest::Approx(100.0 / 144));   // 1 of the 144 stretches of 10 minutes had more than 10
+    CHECK(k.flood_pct == doctest::Approx(100.0 / 144));   // 1 of the 144 stretches of 10 minutes had 10 or more
     CHECK(k.chattering == 1);
     CHECK(k.chattering_names == std::vector<std::string>{ "flicker" });
     CHECK(k.standing == 1);                               // "old": active for 4 days; "steady" was raised an hour ago
@@ -216,6 +216,22 @@ TEST_CASE("alarm kpis: a day, the most in 10 minutes, the time in floods, chatte
     CHECK(none.flood_pct == 0);
     const AlarmKpis tiny = alarm_kpis({ ev(T0, "a", "raised") }, T0, T0 + MIN, T0 + MIN, {}, {});
     CHECK(tiny.per_day == doctest::Approx(144));          // a span under 10 minutes counts as 10 minutes (not 1440 a day)
+}
+
+TEST_CASE("alarm kpis: a flood starts where the runtime's flood starts - flood_count raises, not one more" * doctest::test_suite("functional suitability"))
+{
+    // (review 3 FR5: the runtime called 10 in 10 minutes a flood, the KPI only 11)
+    CHECK_FALSE(alarm_flood_reached(9, 10));
+    CHECK(alarm_flood_reached(10, 10));
+    CHECK_FALSE(alarm_flood_reached(1000, 0));                 // 0 = off
+    std::vector<AlarmEvent> log;
+    for(int i = 0; i < kAlarmFloodCount; i++) log.push_back(ev(T0 + i * 10 * S, ("a" + std::to_string(i)).c_str(), "raised"));
+    const AlarmKpis k = alarm_kpis(log, T0, T0 + DAY, T0 + DAY, {}, {});
+    CHECK(k.flood_pct == doctest::Approx(100.0 / 144));
+    log.pop_back();
+    CHECK(alarm_kpis(log, T0, T0 + DAY, T0 + DAY, {}, {}).flood_pct == 0);
+    // as many as flood_count of the project
+    CHECK(alarm_kpis(log, T0, T0 + DAY, T0 + DAY, {}, {}, kAlarmFloodCount - 1).flood_pct == doctest::Approx(100.0 / 144));
 }
 
 TEST_CASE("alarm stats: durations as text")
@@ -555,7 +571,16 @@ TEST_CASE("alarms: \"enabled\": false (record switched off) records nothing, but
     TempDir t;
     rt.tag("v", TagType::Float, 0);
     const json cfg = json::parse(R"~({ "enabled": false, "items": [ { "name": "hi", "tag": "v", "condition": "gt", "value": 50 } ] })~");
+    static std::vector<std::string> said;
+    said.clear();
+    set_log_sink([](LogLevel, const std::string& m) { said.push_back(m); });
     REQUIRE(alarms().load(&cfg, t.dir.generic_string()) == 1);
+    set_log_sink(nullptr);
+    // the log says one thing: not "not recorded" and then "recording to alarm.db" (review 3 SAF-10)
+    bool not_recorded = false, recording = false;
+    for(const std::string& m : said) { not_recorded = not_recorded || m.find("not recorded") != std::string::npos; recording = recording || m.find("recording to") != std::string::npos; }
+    CHECK(not_recorded);
+    CHECK_FALSE(recording);
     tags().find("v")->set_number(60, nullptr);
     tags().dispatch(false);
     rt.advance(100);
