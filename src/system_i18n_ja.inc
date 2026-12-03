@@ -285,3 +285,9 @@
 { "h", "時間" },
 { "Alarm flood: %d alarms in %d min", "アラームの大量発生: %d 件（%d 分間）" },
 { "Alarm flood over: %d alarms", "アラームの大量発生が終わりました: %d 件" },
+// ---- alarms: performance
+{ "%s a day (target %s)", "1 日 %s 件（目安 %s 以下）" },
+{ "%s in 10 min at most (target %s)", "10 分の最大 %s 件（目安 %s 以下）" },
+{ "in a flood %s (target %s)", "大量発生 %s（目安 %s）" },
+{ "chattering %s (target %s)", "ばたつき %s（目安 %s）" },
+{ "standing %s (target %s)", "出っぱなし %s（目安 %s 以下）" },

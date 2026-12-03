@@ -8,6 +8,7 @@
 #include "alarm.hpp"
 #include "alarm_stats.hpp"
 #include "background_worker.hpp"
+#include "system_i18n.hpp"
 #include "log_query.hpp"
 #include "texts.hpp"
 #include "ui.hpp"
@@ -23,6 +24,7 @@ struct Shared {                       // between the widget (UI thread) and the 
     bool       busy = false, ready = false;
     uint64_t   gen = 0;
     std::vector<AlarmStat> stats;
+    AlarmKpis  kpis;
 };
 
 lv_color_t severity_color(const std::string& sev)
@@ -39,6 +41,8 @@ struct Ctx {
     lv_obj_t*   period_dd = nullptr;
     lv_obj_t*   sort_dd = nullptr;
     lv_obj_t*   total = nullptr;
+    lv_obj_t*   kpi_box = nullptr;               // the numbers against the targets of alarm management ("kpis": true)
+    bool        kpis = false;
     lv_timer_t* timer = nullptr;
     std::vector<int> periods{ 1, 7, 30, 0 };
     int         days = 7;
@@ -79,10 +83,15 @@ struct Ctx {
         const int d = days;
         const AlarmSort so = sort;
         const std::string sev = severity;
-        BackgroundWorker::get().post([shared, g, d, so, sev, active] {
+        const bool want_kpis = kpis;
+        const std::set<std::string> messages = want_kpis ? alarms().message_names() : std::set<std::string>{};
+        const int flood_count = alarms().flood_count() > 0 ? alarms().flood_count() : 10;
+        BackgroundWorker::get().post([shared, g, d, so, sev, active, want_kpis, messages, flood_count] {
             std::vector<AlarmStat> st = alarm_stats_recent(d, active, so, sev);
+            AlarmKpis k = want_kpis ? alarm_kpis_recent(d, active, messages, flood_count) : AlarmKpis{};
             std::lock_guard<std::mutex> l(shared->mu);
             shared->stats = std::move(st);
+            shared->kpis = std::move(k);
             shared->gen = g;
             shared->ready = true;
             shared->busy = false;
@@ -160,16 +169,37 @@ struct Ctx {
         lv_label_set_text(total, vformat("%lld / %s", static_cast<long long>(all_count), alarm_duration_text(all_ms).c_str()).c_str());
     }
 
+    // one line of numbers, each with its target; red when it is over it
+    void draw_kpis(const AlarmKpis& k)
+    {
+        lv_obj_clean(kpi_box);
+        auto item = [&](const char* fmt, const std::string& value, const char* target, bool over) {
+            lv_obj_t* l = lv_label_create(kpi_box);
+            std::string t = sys_text(fmt);
+            for(const std::string* v : { &value }) { const size_t at = t.find("%s"); if(at != std::string::npos) t.replace(at, 2, *v); }
+            const size_t at = t.find("%s");
+            if(at != std::string::npos) t.replace(at, 2, target);
+            lv_label_set_text(l, ((over ? LV_SYMBOL_WARNING " " : "") + t).c_str());
+            if(over) lv_obj_set_style_text_color(l, lv_palette_main(LV_PALETTE_RED), 0);
+        };
+        item("%s a day (target %s)", vformat("%.0f", k.per_day), "144", k.per_day > 144);
+        item("%s in 10 min at most (target %s)", std::to_string(k.peak_10min), "10", k.peak_10min > 10);
+        item("in a flood %s (target %s)", vformat("%.1f%%", k.flood_pct), "<1%", k.flood_pct >= 1);
+        item("chattering %s (target %s)", std::to_string(k.chattering), "0", k.chattering > 0);
+        item("standing %s (target %s)", std::to_string(k.standing), "5", k.standing > 5);
+    }
+
     void tick()
     {
         if(!hml_widget_shown(obj)) { dirty = true; return; }
         std::vector<AlarmStat> st;
+        AlarmKpis k;
         bool have = false;
         {
             std::lock_guard<std::mutex> l(sh->mu);
-            if(sh->ready) { sh->ready = false; if(sh->gen == asked) { st = std::move(sh->stats); have = true; } }
+            if(sh->ready) { sh->ready = false; if(sh->gen == asked) { st = std::move(sh->stats); k = std::move(sh->kpis); have = true; } }
         }
-        if(have) draw(st);
+        if(have) { if(kpis) draw_kpis(k); draw(st); }
         // counted again when an alarm changed, and now and then (the time of an active alarm grows)
         if(!dirty && (alarms().generation() != alarm_gen || (refresh_ms > 0 && lv_tick_elaps(asked_at) >= refresh_ms))) dirty = true;
         if(dirty) ask();
@@ -195,6 +225,7 @@ lv_obj_t* build_alarm_summary(lv_obj_t* parent, const json& w)
     c->bars = jbool(w, "bars", true);
     c->severity = jstr(w, "severity", "");
     c->refresh_ms = static_cast<uint32_t>(std::max(0.0, jnum(w, "refresh_ms", 5000)));
+    c->kpis = jbool(w, "kpis", false);
     if(c->refresh_ms > 0 && c->refresh_ms < 1000) c->refresh_ms = 1000;
     if(const json* l = jget(w, "labels"); l && l->is_object())
         for(auto it = l->begin(); it != l->end(); ++it) if(it.value().is_string()) c->labels[it.key()] = log_view_text(texts().resolve(it.value().get<std::string>()), 64);
@@ -238,6 +269,17 @@ lv_obj_t* build_alarm_summary(lv_obj_t* parent, const json& w)
     lv_obj_set_flex_grow(c->total, 1);
     lv_obj_set_style_text_align(c->total, LV_TEXT_ALIGN_RIGHT, 0);
     lv_label_set_long_mode(c->total, LV_LABEL_LONG_MODE_DOTS);
+
+    if(c->kpis) {
+        c->kpi_box = lv_obj_create(obj);
+        lv_obj_remove_style_all(c->kpi_box);
+        lv_obj_set_size(c->kpi_box, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(c->kpi_box, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_style_pad_column(c->kpi_box, 16, 0);
+        lv_obj_set_style_pad_row(c->kpi_box, 2, 0);
+        lv_obj_set_style_pad_hor(c->kpi_box, 8, 0);
+        lv_obj_set_scrollable(c->kpi_box, false);
+    }
 
     c->body = lv_obj_create(obj);
     lv_obj_remove_style_all(c->body);

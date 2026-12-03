@@ -285,3 +285,9 @@
 { "h", "h" },
 { "Alarm flood: %d alarms in %d min", "Alarmflut: %d Alarme in %d min" },
 { "Alarm flood over: %d alarms", "Alarmflut vorbei: %d Alarme" },
+// ---- alarms: performance
+{ "%s a day (target %s)", "%s pro Tag (Ziel %s)" },
+{ "%s in 10 min at most (target %s)", "höchstens %s in 10 min (Ziel %s)" },
+{ "in a flood %s (target %s)", "in Alarmflut %s (Ziel %s)" },
+{ "chattering %s (target %s)", "flatternd %s (Ziel %s)" },
+{ "standing %s (target %s)", "stehend %s (Ziel %s)" },

@@ -51,6 +51,27 @@ std::vector<AlarmStat> alarm_stats(const std::vector<AlarmEvent>& events, int64_
 std::vector<AlarmStat> alarm_stats_recent(int days, const std::set<std::string>& active_now, AlarmSort sort = AlarmSort::Count,
                                           const std::string& severity = "", int64_t now_ms = 0);
 
+// How the alarms of a span did against the targets of alarm management (ISA-18.2 / EEMUA 191): what one operator can
+// handle. Messages ("ack": false) are left out: they ask nothing of anybody.
+struct AlarmKpis {
+    int64_t span_ms = 0;             // the span looked at
+    int     raised = 0;              // raises in the span
+    double  per_day = 0;             // target: 144 or fewer (one in 10 minutes) - 288 at most
+    int     peak_10min = 0;          // the most in any 10 minutes; target: 10 or fewer
+    double  flood_pct = 0;           // % of the 10-minute stretches with more than 10; target: under 1 %
+    int     chattering = 0;          // alarms raised 3 times or more within a minute; target: none
+    int     standing = 0;            // alarms active now for more than 24 h; target: 5 or fewer
+    std::vector<std::string> chattering_names, standing_names;
+};
+// events: as alarm_stats (oldest first). messages: names of alarms that need no acknowledgement. flood_count: the
+// number per 10 minutes over which a stretch counts as a flood (10).
+AlarmKpis alarm_kpis(const std::vector<AlarmEvent>& events, int64_t from_ms, int64_t to_ms, int64_t now_ms,
+                     const std::set<std::string>& active_now, const std::set<std::string>& messages, int flood_count = 10);
+// The same from the alarm log of the running project, for the last `days` days (0 = everything). Thread safe as
+// alarm_stats_recent; the caller passes what belongs to the UI thread.
+AlarmKpis alarm_kpis_recent(int days, const std::set<std::string>& active_now, const std::set<std::string>& messages,
+                            int flood_count = 10, int64_t now_ms = 0);
+
 // "1:02:03" (hours do not stop at 24), "0:00:07"
 std::string alarm_duration_text(int64_t ms);
 

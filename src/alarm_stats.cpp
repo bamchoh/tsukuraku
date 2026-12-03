@@ -87,6 +87,73 @@ std::vector<AlarmStat> alarm_stats_recent(int days, const std::set<std::string>&
     return alarm_stats(events, from, 0, now_ms, active_now, sort, severity, alarms().off_periods(from, now_ms));
 }
 
+AlarmKpis alarm_kpis(const std::vector<AlarmEvent>& events, int64_t from_ms, int64_t to_ms, int64_t now_ms,
+                     const std::set<std::string>& active_now, const std::set<std::string>& messages, int flood_count)
+{
+    AlarmKpis k;
+    if(to_ms <= 0 || to_ms > now_ms) to_ms = now_ms;
+    if(from_ms <= 0) from_ms = events.empty() ? to_ms : std::min(events.front().ts_ms, to_ms);
+    k.span_ms = std::max<int64_t>(0, to_ms - from_ms);
+    constexpr int64_t kWindow = 600000, kMinute = 60000, kDay = 86400000;
+    std::vector<int64_t> raises;                              // in the span, in order
+    std::map<std::string, std::vector<int64_t>> by_name;
+    std::map<std::string, int64_t> last_raise;                // (any time: an alarm active for days was raised before the span)
+    for(const AlarmEvent& e : events) {
+        if(e.event != "raised" || messages.count(e.name)) continue;
+        last_raise[e.name] = e.ts_ms;
+        if(e.ts_ms < from_ms || e.ts_ms > to_ms) continue;
+        raises.push_back(e.ts_ms);
+        by_name[e.name].push_back(e.ts_ms);
+    }
+    std::sort(raises.begin(), raises.end());                  // (a clock set back: the order of writing is not the order of time)
+    k.raised = static_cast<int>(raises.size());
+    if(k.span_ms > 0) k.per_day = static_cast<double>(k.raised) * kDay / static_cast<double>(std::max<int64_t>(k.span_ms, kWindow));
+    // the most within any 10 minutes (a window that moves from raise to raise)
+    for(size_t i = 0, j = 0; i < raises.size(); i++) {
+        while(raises[i] - raises[j] >= kWindow) j++;
+        k.peak_10min = std::max(k.peak_10min, static_cast<int>(i - j + 1));
+    }
+    // the 10-minute stretches of the span with more than flood_count
+    const int64_t stretches = std::max<int64_t>(1, (k.span_ms + kWindow - 1) / kWindow);
+    std::map<int64_t, int> per_stretch;
+    for(int64_t t : raises) per_stretch[(t - from_ms) / kWindow]++;
+    int64_t flooded = 0;
+    for(const auto& [s, n] : per_stretch) if(flood_count > 0 && n > flood_count) flooded++;
+    k.flood_pct = k.raised ? 100.0 * static_cast<double>(flooded) / static_cast<double>(stretches) : 0;
+    // chattering: 3 raises within a minute
+    for(auto& [name, ts] : by_name) {
+        std::sort(ts.begin(), ts.end());
+        for(size_t i = 2; i < ts.size(); i++)
+            if(ts[i] - ts[i - 2] < kMinute) { k.chattering_names.push_back(name); break; }
+    }
+    // standing: active now, raised more than a day ago
+    for(const std::string& name : active_now) {
+        if(messages.count(name)) continue;
+        auto it = last_raise.find(name);
+        if(it != last_raise.end() && now_ms - it->second > kDay) k.standing_names.push_back(name);
+    }
+    std::sort(k.standing_names.begin(), k.standing_names.end());
+    k.chattering = static_cast<int>(k.chattering_names.size());
+    k.standing = static_cast<int>(k.standing_names.size());
+    return k;
+}
+
+AlarmKpis alarm_kpis_recent(int days, const std::set<std::string>& active_now, const std::set<std::string>& messages, int flood_count, int64_t now_ms)
+{
+    if(!alarms().enabled()) return {};
+    if(now_ms <= 0) now_ms = LogDb::now_ms();
+    const int64_t from = days > 0 ? now_ms - static_cast<int64_t>(days) * 86400000LL : 0;
+    std::vector<AlarmEvent> events;
+    for(const LogRow& r : alarms().db().query("ts <= ?1 AND event = 'raised'", { now_ms }, 0, false)) {
+        if(r.size() < 4) continue;
+        AlarmEvent e;
+        e.ts_ms = r[1].i;
+        e.name = r[2].str(); e.event = r[3].str();
+        events.push_back(std::move(e));
+    }
+    return alarm_kpis(events, from, 0, now_ms, active_now, messages, flood_count);
+}
+
 std::string alarm_duration_text(int64_t ms)
 {
     if(ms < 0) ms = 0;
