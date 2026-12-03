@@ -208,7 +208,12 @@ const Panels = {
       list.append(U.el('div', { class: 'item' + (i === this.driverSel ? ' sel' : ''), onclick: () => { this.driverSel = i; this.renderDrivers(); } },
         U.el('input', { type: 'checkbox', checked: d.enabled !== false, title: 'enabled', onclick: e => e.stopPropagation(), onchange: e => M.mutate(() => { if (e.target.checked) delete d.enabled; else d.enabled = false; }) }),
         U.el('span', { class: 'grow' }, d.type || '?', U.el('span', { class: 'dim' }, ' ' + this.driverSummary(d))),
-        U.el('button', { class: 'mini danger', onclick: e => { e.stopPropagation(); M.removeDriver(i); } }, '×')));
+        U.el('button', { class: 'mini danger', title: I18N.t('delete'), onclick: async e => {
+          e.stopPropagation();
+          // (a driver goes with its whole map: asked, as a screen or a script is)
+          const rows = ['map', 'items', 'publish', 'subscribe', 'tags'].reduce((n, k) => n + (Array.isArray(d[k]) ? d[k].length : 0), 0);
+          if (!rows || await App.ask(I18N.f('Delete the driver "{0}" with its {1} row(s)?', d.name || d.type, rows), 'Delete', 'Keep it', true)) M.removeDriver(i);
+        } }, '×')));
     });
     side.append(list);
     const addSel = U.el('select', { style: { flex: '1' } });
@@ -357,8 +362,9 @@ const Panels = {
 
   // generic array-of-objects editor (driver items / register map / published tags)
   tableEditor(obj, tdef, fk) {
-    if (!Array.isArray(obj[tdef.key])) obj[tdef.key] = [];
-    const items = obj[tdef.key];
+    // (looking must not change the project: a table that is not there stays away until a row is added - for the OPC UA
+    // server an empty "tags" publishes nothing, none at all publishes every tag)
+    const items = Array.isArray(obj[tdef.key]) ? obj[tdef.key] : [];
     // "tags": ["temp", {"tag": "x", "access": "ro"}] - edit everything in object form (the runtime accepts both)
     items.forEach((it, i) => { if (typeof it === 'string') items[i] = { tag: it }; });
     const tbl = U.el('table', { class: 'grid' });
@@ -386,11 +392,13 @@ const Panels = {
         : tdef.detail === 'alarm_procedure' ? U.el('button', { class: 'mini' + (M.procedureSteps(it) ? ' on' : ''), dataset: { fk: fk + '.' + tdef.key + '.' + i + '.procedure' },
           title: I18N.t('Procedure: what the operator can do about this alarm (steps with a text and a picture, a contact) - shown on the device from the alarm list and the banner'),
           onclick: () => this.alarmProcedureDialog(it) }, M.procedureSteps(it) ? I18N.f('{0} steps', M.procedureSteps(it)) : I18N.t('Procedure')) : null;
-      tbl.append(U.el('tr', null, ...cells, U.el('td', { class: 'act' }, more, U.el('button', { class: 'mini danger', onclick: () => M.mutate(() => items.splice(i, 1)) }, '×'))));
+      tbl.append(U.el('tr', null, ...cells, U.el('td', { class: 'act' }, more, U.el('button', { class: 'mini danger', title: I18N.t('Remove this row (Ctrl+Z brings it back)'),
+        onclick: () => { M.mutate(() => { items.splice(i, 1); if (!items.length && tdef.emptyMeansAll) delete obj[tdef.key]; }); App.toast(I18N.t('Removed (Ctrl+Z brings it back)'), 2500); } }, '×'))));
     });
     const add = U.el('button', { class: 'mini', onclick: () => M.mutate(() => {
       const it = {};
       for (const c of tdef.columns) if (c.opt) continue; else if (c.t === 'tag') it[c.k] = M.tagNames()[0] || ''; else if (c.t === 'select' && c.o && c.o[0]) it[c.k] = c.o[0];
+      if (!Array.isArray(obj[tdef.key])) obj[tdef.key] = items;
       items.push(it);
     }) }, '+ row');
     // the whole table to and from a spreadsheet (a register map of a few hundred rows is kept in one)
@@ -428,11 +436,13 @@ const Panels = {
           onchange: e => M.setProcedureContact(alarm, e.target.value) })));
     };
     draw();
-    App.modal({ title: I18N.f('Procedure of "{0}"', alarm.name || ''), body, buttons: [{ label: 'Close', onclick: () => {
+    // (closed by the button or by Esc: steps left without text and picture go - Esc kept them)
+    const tidy = () => {
       const p = alarm.procedure;
       if (p && Array.isArray(p.steps) && p.steps.some(s => s && typeof s === 'object' && !s.text && !s.image))
         M.procedureEdit(alarm, q => { q.steps = q.steps.filter(s => s.text || s.image); });
-    } }] });
+    };
+    App.modal({ title: I18N.f('Procedure of "{0}"', alarm.name || ''), body, onDismiss: tidy, buttons: [{ label: 'Close', onclick: tidy }] });
   },
 
   // A row of an MQTT driver as one JSON message of several tags: the places in the message (JSON pointers, "/oven/temp")
@@ -560,7 +570,7 @@ const Panels = {
           U.el('td', null, U.el('input', { type: 'text', value: rc.name || '', dataset: { fk: rfk + '.name' }, onchange: e => M.mutate(() => { rc.name = e.target.value.trim(); }) })),
           ...items.map(t => U.el('td', null, U.el('input', { type: 'text', value: rc.values[t] === undefined ? '' : String(rc.values[t]), dataset: { fk: rfk + '.' + t },
             onchange: e => M.setRecipeValue(bi, ri, t, e.target.value) }))),
-          U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: () => M.mutate(() => list.splice(ri, 1)) }, '×'))));
+          U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: I18N.t('Remove this row (Ctrl+Z brings it back)'), onclick: () => { M.mutate(() => list.splice(ri, 1)); App.toast(I18N.t('Removed (Ctrl+Z brings it back)'), 2500); } }, '×'))));
       });
       sec.append(tbl, U.el('div', { class: 'row' }, U.el('button', { class: 'mini', onclick: () => M.addRecipe(bi) }, '+ Add recipe')));
       page.append(sec);
@@ -604,7 +614,7 @@ const Panels = {
         dataset: { fk: lf + '.pin' }, onchange: e => { const v = e.target.value.trim(); if (v === '') return; if (!M.setUserPin(i, v)) { App.toast('PIN: 4 to 8 digits'); e.target.value = ''; } } });
       tbl.append(U.el('tr', null,
         U.el('td', null, Props.editor(x, 'name', { t: 'text' }, lf)), U.el('td', null, level), U.el('td', null, pin),
-        U.el('td', null, U.el('button', { class: 'mini danger', onclick: () => M.removeUser(i) }, '×'))));
+        U.el('td', null, U.el('button', { class: 'mini danger', title: I18N.t('delete'), onclick: async () => { if (await App.ask(I18N.f('Delete the user "{0}"?', x.name || ''), 'Delete', 'Keep it', true)) M.removeUser(i); } }, '×'))));
     });
     box.append(U.el('h4', null, 'Users'), tbl, U.el('div', { class: 'row' }, U.el('button', { class: 'mini', onclick: () => M.addUser() }, '+ user')));
     for (const w of M.userProblems()) box.append(U.el('div', { class: 'warn' }, w));

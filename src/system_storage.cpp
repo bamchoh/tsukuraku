@@ -138,7 +138,7 @@ public:
                 if(transfer_capabilities(t, picked_file(), caps).empty()) {
                     install_fp_ = caps.fingerprint();
                     const bool same = project_capabilities_of(proj_.info().path, now) && now.fingerprint() == install_fp_;
-                    install_note_ = "\n" + T("It can:") + " " + caps.brief() + (caps.unattended_writes() ? "\n" + T("! Values can reach a device without anybody at the screen.") : "") +
+                    install_note_ = "\n" + T("It can:") + " " + sys_text_lines(caps.brief()) + (caps.unattended_writes() ? "\n" + T("! Values can reach a device without anybody at the screen.") : "") +
                                     (same || caps.empty() ? "" : "\n" + T("(Other things than the project that runs now.)"));
                 }
             }

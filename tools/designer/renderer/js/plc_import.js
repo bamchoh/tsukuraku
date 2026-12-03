@@ -324,6 +324,7 @@ const PLCI = {
     const root = this.xml(text);
     if (root.name !== 'project') throw new Error('not a PLCopen XML file (no project)');
     const pattern = String(opts.node || this.nodePattern);
+    if (!/\{(path|name)\}/.test(pattern)) throw new Error('the OPC UA node id needs {path} or {name} (else every tag gets the same node)');
     const types = {};
     for (const dt of this.all(root, 'dataType')) {
       const bt = this.kid(dt, 'baseType'), first = bt && bt.children[0];

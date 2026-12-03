@@ -1,6 +1,7 @@
 // The system screens in Japanese (system_i18n.hpp): which language is chosen, and that no text
 // of a screen was forgotten in the table.
 #include <doctest.h>
+#include "capabilities.hpp"
 #include "deploy_service.hpp"
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
@@ -9,6 +10,7 @@
 #include "tag.hpp"
 #include "texts.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <set>
 
@@ -208,4 +210,24 @@ TEST_CASE("system i18n: the reason after \"... was received but not installed:\"
     set_system_language("zh");
     CHECK(sys_text("A runtime was received but not installed: no network device") == "已接收运行时，但未安装：没有网络设备");
     set_system_language("en");
+}
+
+TEST_CASE("system i18n: what a project can do, as the device asks about it, is in the language of the system screens")
+{
+    // (review 3 U4: "Writes to: modbus_tcp ...: can write 7 of 7 value(s)" stayed English on a Japanese device)
+    const ProjectCapabilities c = project_capabilities(json::parse(R"({
+        "tags": [ { "name": "a", "type": "int" }, { "name": "b", "type": "int" } ],
+        "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.1", "map": [ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1 } ] },
+                     { "type": "opcua_server", "security": "none" } ],
+        "scripts": [ { "name": "s", "trigger": "interval", "code": "tag.a = 1" } ] })"));
+    set_system_language("ja");
+    const std::string ja = sys_text_lines(c.brief());
+    set_system_language("en");
+    CHECK(ja.find("書き込む先: modbus_tcp 10.0.0.1: 2 個のうち 2 個の値を書き込める（a, b）") != std::string::npos);
+    CHECK(ja.find("開くポート: ポート 4840 の OPC UA サーバー: ネットワークの誰でも値を読み書きできる（暗号なし）") != std::string::npos);
+    CHECK(ja.find("ひとりでに動くもの: 1 本のスクリプトがひとりでに動き") != std::string::npos);
+    CHECK(ja.find("Writes") == std::string::npos);
+    const std::string en = c.brief();
+    CHECK(std::count(ja.begin(), ja.end(), '\n') == std::count(en.begin(), en.end(), '\n'));
+    CHECK(sys_text_lines(en) == en);                             // (English: as it is)
 }
