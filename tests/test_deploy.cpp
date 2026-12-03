@@ -1446,3 +1446,58 @@ TEST_CASE("deploy: a device of 0.4.0 refuses the greeting \"HML-DEPLOY 2\": the 
     CHECK(got);                                                   // the project went over the second connection
     CHECK(out.device_version.empty());                            // a device of 0.4.0 does not say its version
 }
+
+TEST_CASE("deploy: an accepted designer gets the project the device runs (GET) - packed as sent, without logs and local settings")
+{
+    DeployIdentity me;
+    REQUIRE(deploy_make_identity("pc", me));
+    Device d;
+    d.on();
+    Temp pc;
+    DeploySend req;
+    req.host = "127.0.0.1";
+    req.port = d.svc.port();
+    req.expect_fingerprint = d.svc.fingerprint();
+    req.fetch_file = (pc.dir / "device.hmlproj").u8string();
+    req.approve_timeout_ms = 3000;
+
+    // a designer the device has not accepted gets nothing
+    DeployOutcome out = deploy_send(req, me);
+    CHECK_FALSE(out.ok);
+    CHECK(out.error.find("not accepted") != std::string::npos);
+    CHECK_FALSE(fs::exists(pc.dir / "device.hmlproj"));
+
+    d.svc.stop();
+    accept_beforehand(d, me);
+    req.port = d.svc.port();
+    req.expect_fingerprint = d.svc.fingerprint();
+    // no project yet (as on a device that has not been given one)
+    out = deploy_send(req, me);
+    CHECK_FALSE(out.ok);
+    CHECK(out.error.find("runs no project") != std::string::npos);
+
+    // the project the device runs, with what the device recorded and set itself
+    const fs::path proj = d.tmp.dir / "projects" / "line1";
+    make_project(proj, "Line 1");
+    write(proj / "logs" / "data.db", "recorded here");
+    write(proj / "project.local.json", "{ \"drivers\": { \"slmp\": { \"host\": \"10.0.0.9\" } } }");
+    write(proj / "pki" / "own" / "key.der", "secret");
+    d.svc.set_project_dir(proj.u8string());
+    out = deploy_send(req, me);
+    REQUIRE_MESSAGE(out.ok, out.error);
+    REQUIRE(fs::exists(pc.dir / "device.hmlproj"));
+    CHECK_FALSE(fs::exists(pc.dir / "device.hmlproj.part"));
+    const fs::path got = pc.dir / "unpacked";
+    std::string err;
+    REQUIRE_MESSAGE(unpack_project(pc.dir / "device.hmlproj", got, &err), err);
+    CHECK(title_of(got) == "Line 1");
+    CHECK(read(got / "screens" / "s.json") == read(proj / "screens" / "s.json"));
+    CHECK_FALSE(fs::exists(got / "logs"));
+    CHECK_FALSE(fs::exists(got / "project.local.json"));
+    CHECK_FALSE(fs::exists(got / "pki"));
+    CHECK_FALSE(fs::exists(d.keys() / "outgoing.hmlproj"));       // the packed copy on the device is gone
+    // nothing was installed or changed on the device
+    DeployService::Received r;
+    CHECK_FALSE(d.svc.received(r));
+    CHECK(title_of(proj) == "Line 1");
+}

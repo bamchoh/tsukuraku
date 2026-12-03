@@ -14,6 +14,9 @@
 //     that runs by itself) is not installed by itself: the operator sees the list and decides
 //     (System > Deploy; "Ask before ..." can be switched off there). What was agreed to is
 //     remembered by its fingerprint, so the next project with the same list just goes in.
+//   - An accepted designer may also ask for the project the device runs ("GET"), to compare it with its own before a
+//     deploy: whoever may replace the project may read it. Logs, the device's own settings and certificates are not in it;
+//     that it was read goes into the security log.
 //   - The runtime itself (the program) is taken only from a designer that the operator has
 //     allowed to replace it, one by one (System > Deploy > Runtime; off for every designer
 //     until then): whoever may replace the program can do anything on the device. What
@@ -94,6 +97,8 @@ public:
     std::string set_runtime_allowed(const std::string& fingerprint, bool on);
     // The program file a runtime that arrives replaces ("" = this device cannot: nothing is taken).
     void set_runtime_path(const std::string& exe);
+    // The folder of the project this device runs: what an accepted designer gets when it asks for it ("GET").
+    void set_project_dir(const std::string& dir);
     std::string runtime_path() const;
     void set_adding(bool on) { adding_ = on; }       // new designers are offered to the operator
     // Answer as a runtime of 0.4.0 does: only the greeting "HML-DEPLOY 1" (a test of the designer's fallback)
@@ -128,9 +133,11 @@ public:
 private:
     void run();
     void serve(std::intptr_t client, const std::string& from);
+    void give_project(DeployConn& c, const std::string& designer, const std::string& from);
     std::string save();
     bool known(const std::string& fingerprint) const;
 
+    std::string project_dir_;                        // (mutex_)
     mutable std::mutex mutex_;
     std::condition_variable cv_;
     std::string dir_;

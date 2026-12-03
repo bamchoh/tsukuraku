@@ -21,6 +21,12 @@
 //   device:   "RECEIVED"                                    complete and unchanged
 //             "ASKING"                                      (the operator is asked first: the project can do more than the one before)
 //             "INSTALLED"  |  "ERROR <why>"                 checked and put in place; the runtime restarts
+//   Instead of sending, the designer may ask for the project the device runs (to compare it with its own before a deploy):
+//   designer: "GET"
+//   device:   "FILE <bytes> <sha256 hex> <file name>", the bytes of the project file (.hmlproj: what the device has made of it
+//             - logs, its own settings and certificates are not in it)   |  "ERROR <why>"
+//             (a device older than 0.8 says "ERROR unknown request")
+//   Any designer the device accepted may ask: whoever may replace the project may read it.
 //   Before the project, or instead of it, the designer may send the runtime itself:
 //   designer: "RUNTIME <bytes> <sha256 hex> <file name>", and after "SEND" the bytes
 //   device:   "RECEIVED", then "INSTALLED" | "ERROR <why>"  (only from a designer the device allows to)
@@ -104,6 +110,7 @@ struct DeploySend {
     bool        probe = false;           // only find out the fingerprint of the device; nothing is sent
     std::string file;                    // the project file (.hmlproj); "" with runtime_file: the runtime only
     std::string runtime_file;            // the runtime for the device, sent first ("" = not sent)
+    std::string fetch_file;              // instead of sending: the project the device runs is written here ("GET")
     std::string client_name;             // shown on the device next to the fingerprint
     bool        clear_local = false;     // the device removes its own settings of the project (project.local.json)
     int         connect_timeout_ms = 8000;

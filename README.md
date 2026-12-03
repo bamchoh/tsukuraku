@@ -1079,8 +1079,9 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   driver already uses gets `_2`. The rows are read only (`ro`) unless you untick it; importing again updates the addresses.
   Ctrl+Z undoes it all.
 - **What changed, before a deploy**: the deploy dialog's **What changed …** (also ⋯ > **Compare versions**) shows the project as
-  saved against an older version - what this PC sent last to that target (kept on the PC after every deploy; the device itself
-  is not asked), the last Git commit, or another project file. Every screen that changed is shown before / after (both rendered
+  saved against an older version - **what the target runs now** (asked from it: Direct gets it from the runtime, 0.8 and later,
+  from a designer the target has accepted; SSH packs it there without logs and local settings), what this PC sent last to that
+  target (kept on the PC after every deploy), the last Git commit, or another project file. Every screen that changed is shown before / after (both rendered
   by `hml_runtime --check --render` with the clock fixed by `--time`), the places that differ marked in red; a screen counts as
   changed when its JSON, its template, or a setting that changes every look (theme, texts, a tag's start value, font, display)
   differs. Tags, alarms, drivers (settings and map rows), scripts, users (never their PINs) and other settings that changed are

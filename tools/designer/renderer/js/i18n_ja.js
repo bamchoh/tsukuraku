@@ -1083,8 +1083,12 @@ Object.assign(I18N.TEXT_JA, {
   'approved by': '承認した人', 'No screen changed.': '変わった画面はありません。', 'before': '比べる相手', 'Compare': '比べる',
   'Save record …': '記録を保存 …', 'Save the project first': '先にプロジェクトを保存してください', 'sent last': 'この PC から前回送った版',
   'nothing was sent to this target from this PC yet': 'この PC からこの送り先へは、まだ何も送っていません',
+  'on the target now': '装置で今動いている版', 'the target has no copy of this project yet': '装置には、まだこのプロジェクトがありません',
+  'the target is not confirmed yet: press Check in the deploy dialog first': '送り先がまだ確かめられていません: 先にデプロイのダイアログで「確認」を押してください',
+  "the device's runtime is older than 0.8: it cannot give its project (send the runtime along once)": '装置のランタイムが 0.8 より古く、プロジェクトを取り出せません（一度ランタイムも一緒に送ってください）。「この PC から前回送った版」とは比べられます',
 });
 I18N.PATTERNS_JA.push(
+  [/^What (.*) runs now \(asked from the target\)$/, '$1 で今動いている版（装置から取り出す）'],
   [/^What this PC sent last to (.*) \(nothing yet\)$/, 'この PC から $1 へ前回送った版（まだなし）'], [/^Git HEAD (.*)$/, '前のコミット（Git） $1'],
   [/^What this PC sent last to (.*) \((.*)\)$/, 'この PC から $1 へ前回送った版（$2）'],
   [/^Before: (.*)\. After: this project as saved\.$/, '前: $t1。後: 保存した今のプロジェクト。'],
