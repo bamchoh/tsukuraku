@@ -1,0 +1,23 @@
+name: Docs
+
+# README.md (English, the base) and README.ja.md stay line-parallel: line N of one is the same kind of line as line N of
+# the other (tools/readme_parallel.js). CI skips pull requests that change only Markdown, so this small job runs on its own.
+on:
+  push:
+    branches: [main]
+    paths: ['README.md', 'README.ja.md', 'tools/readme_parallel.js', '.github/workflows/docs.yml']
+  pull_request:
+    paths: ['README.md', 'README.ja.md', 'tools/readme_parallel.js', '.github/workflows/docs.yml']
+  workflow_dispatch:
+
+jobs:
+  readme:
+    name: README en / ja line-parallel
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/readme_parallel.js

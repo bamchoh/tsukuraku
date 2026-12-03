@@ -2,6 +2,8 @@
 
 **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
+> This English README is the base. The translations follow it; where one says something else, this one is right.
+
 [![CI](https://github.com/bamchoh/tsukuraku/actions/workflows/ci.yml/badge.svg)](https://github.com/bamchoh/tsukuraku/actions/workflows/ci.yml)
 
 > **Leave the drawing to an AI: HMI screens the easy way.**
@@ -110,6 +112,10 @@ The tests come in sizes (as Google sorts them), and each size has its time to ru
 The medium ones are the files listed in `tests/CMakeLists.txt`; a new test file is small. A small test that takes more than
 2 s fails the small run, with its name: it belongs in a medium file.
 
+Many tests also belong to a test suite named after a quality characteristic of ISO/IEC 25010: `functional suitability`,
+`performance efficiency`, `compatibility`, `usability`, `reliability`, `security`, `maintainability`, `portability` and
+`safety`. `hml_tests -ts=safety` runs one of them; `hml_tests -lts` lists them.
+
 | Test | What it covers |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `test_util.cpp`, `test_jsonutil.cpp`, `test_tag.cpp` | Helpers, JSON accessors, the tag store (type conversion, limits, notification) |
@@ -166,6 +172,19 @@ The medium ones are the files listed in `tests/CMakeLists.txt`; a new test file 
 | `test_system_i18n.cpp` | The system screens in Japanese: every fixed text has an entry, the language follows the project and its switching |
 | `test_project_archive.cpp` | Project files (the list of member files, creating and extracting, rejection of paths that leave the project, protection of the per-PC files) |
 | `test_script.cpp` | Lua scripts (reading and writing tags, every trigger, the sandbox, timeouts, **a script that takes too much memory fails and nothing else does**, hot reload) |
+| `test_alarm_procedure.cpp` | Procedures of an alarm (read from the item, texts resolved, the mark in the list and the banner opens them without acknowledging, pages, Back / Next / Done, the operation log, a long text scrolls on a small display) |
+| `test_alarm_shelve.cpp` | Suppression, shelving (by hand and until a time, also over a restart, reasons, critical alarms), alarm floods and first-out, and how the alarm list shows them |
+| `test_card_login.cpp` | Logging in with a card (never taken as a scan, `card_max_level`, a card registered on the device kept only as a salted hash) |
+| `test_comm_watch.cpp` | A PLC that does not answer (the mark on every screen after the grace time, its values greyed, `sys.comm.*`) |
+| `test_frame_pacer.cpp` | Frame pacing (`display.draw_share`, `display.max_fps`: light frames at full rate, heavy frames spread out, the limits) |
+| `test_health.cpp` | Device health tags `sys.health.*` (memory, disk, uptime, CPU, temperature) |
+| `test_render_stats.cpp` | What `--stats` says about drawing (frames, the area drawn, the biggest area; nothing when nothing changed) |
+| `test_runtime_config.cpp` | `hml_runtime.json` and finding the project without arguments (deployed, the only one in `projects/`), the environment a service lacks, a file that is wrong |
+| `test_scanner.cpp` | Code and card readers (a reader's fast keys versus a person typing, Linux key codes, the number from a PC/SC card reader, a card that logs in) |
+| `test_sdl_touch.cpp` | Touch with the SDL backend (a zoom, a finger without the window's id, full screen with black bars) |
+| `test_system_logs.cpp` | The Operation log and System log pages of the system settings |
+| `run_small.cmake` | Runs the small tests and fails a test that takes more than 2 s, with its name |
+| `check_nonascii.cmake` | `hml_runtime --check` on a copy of the demo in a folder whose name has Japanese letters and a space |
 | `tools/designer/test/model.test.js` | util / schema / model of the designer (`node --test`, no dependency packages) |
 | `smoke_runtime.cmake` | Starts the executable `hml_runtime` headless with the demo project (the SDL dummy driver) and checks the screenshot and the exit code |
 
@@ -194,6 +213,7 @@ python -I tools/karakuri_check.py --api http://localhost:8765/api slmp     # slm
 
 For each protocol it starts the server of Karakuri, puts values into its memory through the REST API, runs the runtime for a few seconds and has it
 print the tag values, then has it write values to tags, reads them back from the memory of Karakuri and compares them.
+Without `--api` it tries ports 8765 and 8764. A check that fails or stops with an error does not stop the others; a summary lists each.
 
 | Check | What it covers |
 | ------------- | ------------------------------------------------------------------------------------------------- |
@@ -1002,6 +1022,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
     (Windows: `%APPDATA%\hml_designer\keys`; `designer.crt`, `designer.key`, `known_devices.json`). A designer unpacked again in
     another folder, or a newer version, keeps the same identity: it need not be accepted again. Up to 0.3.1 the keys were in `keys/`
     next to the executable; found there, they are taken over once.
+
   The private keys are not encrypted: anybody who can read these files can pose as that end. Deleting `device.*` or
   `designer.*` gives a new identity, which the other end has to accept again.
 - The project always becomes the one the target runs.
@@ -2399,6 +2420,12 @@ go before the end does nothing.
 - The corner is a square of 1/8 of the shorter side of the screen, at least 48 px (480x320: 48 px, 800x480: 60 px).
 - It is the same door as `{ "action": "system" }`: with `users`, the login for `users.system_level` comes first. Without `users`
   anybody at the device can open the settings this way - as with a button. Add users, or set `"hold": "none"`, where that matters.
+- When the menu opens, the rest of that touch is dropped: a button under the finger gets no click. What a widget does while it is
+  held (`repeat`, a long press) has happened by then: do not put such a widget into that corner, or choose another corner.
+- The touch that wakes a dark screen does not count, nor a touch that slides out of the corner, nor one on the system screens.
+- `--check` says so when a project sets `"hold": "none"` and has no `{ "action": "system" }` anywhere: nobody could open the
+  system settings on the device then.
+- To try it without a touch panel: `hml_runtime <project.json> --click 5,5,500,3300` (a press at 5,5 from 0.5 s on, held for 3.3 s).
 
 **Light or dark.** The system screens follow the theme of the project: with `"theme": { "dark": false }` they are light
 (light backgrounds, dark text), otherwise dark. What is chosen or pressed has the `primary` colour of the project in both.
@@ -2409,12 +2436,6 @@ languages - Japanese when the title of the project is written in Japanese. `"sys
 `project.json` fixes it. Japanese needs a font file of the project (`font.file`) that has the characters; without one the
 screens stay in English instead of showing empty boxes. Names that come from the project or the machine (tags, drivers, host
 names, fingerprints) are shown as they are.
-- When the menu opens, the rest of that touch is dropped: a button under the finger gets no click. What a widget does while it is
-  held (`repeat`, a long press) has happened by then: do not put such a widget into that corner, or choose another corner.
-- The touch that wakes a dark screen does not count, nor a touch that slides out of the corner, nor one on the system screens.
-- `--check` says so when a project sets `"hold": "none"` and has no `{ "action": "system" }` anywhere: nobody could open the
-  system settings on the device then.
-- To try it without a touch panel: `hml_runtime <project.json> --click 5,5,500,3300` (a press at 5,5 from 0.5 s on, held for 3.3 s).
 
 | Page | Meaning |
 |---|---|
@@ -3560,6 +3581,7 @@ DB Browser for SQLite (table `log`).
 | `tools/enip_check.py` | Checking the EtherNet/IP driver against the Logix simulator of cpppo |
 | `tools/opcua_client_test.py` | OPC UA client for checking operation (asyncua) |
 | `tools/bmp2png.py` | Converts screenshots from BMP to PNG |
+| `tools/readme_parallel.js` | Checks that README.md (the base) and README.ja.md are line-parallel: line N of one is the same kind of line as line N of the other (CI, workflow Docs) |
 | `tools/designer/host/main.cpp` | The host of the designer (webview, file dialogs, starting the runtime) |
 | `tools/designer/renderer/` | The screens of the designer (HTML / CSS / JS, no build needed) |
 | `tools/rpi/` | LCD setup scripts for the Raspberry Pi, systemd unit, checking raw touch data |

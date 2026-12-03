@@ -161,6 +161,11 @@ what the third quality review found.
   The choice is kept for the project on that PC (`project.local.json`, `"window": { "fullscreen": true }`);
   `--fullscreen` / `--window` on the command line win over it.
 - System settings: the choices of a list are shown in the language of the system screens.
+- `tools/rpi/hmlcpu.sh`: how busy a device is, for one without `top` (plain `sh`, reads `/proc`): the whole machine (user,
+  system, interrupts), `hml_runtime` and each of its threads, and the busiest kernel threads over a few seconds
+  (`sh hmlcpu.sh 5`). The README says how to read it together with `--stats`.
+- README and NOTICE: a trademark notice. The device and protocol names (EtherNet/IP, S7, FINS, SLMP, Modbus, OPC UA, VNC,
+  Raspberry Pi ...) belong to their owners; Tsukuraku is not affiliated with or certified by them and claims no conformance.
 
 **Security**
 
