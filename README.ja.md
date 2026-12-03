@@ -684,11 +684,18 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 ```
 hml_runtime project.json --stats 5
 [hml INFO ] stats: 5.0 s, 724 passes (145/s), busy 20%, longest pass 31.2 ms, 0 of 50 ms or more; tags avg 0.79 max 20.1 ms, lvgl avg 0.62 max 11.1 ms
+[hml INFO ] draw: 28 frames/s, area avg 5% of the screen, biggest 484x176 at 28,228; per frame: layout 0.02, render 0.10, flush 1.20 ms (longest frame 3.9 ms)
 ```
 
 - メインループの 1 周は「タグ変化の通知（`tags`）」と「LVGL の処理（`lvgl`: タイマー、入力、描画）」です。
   1 周のあいだは他の処理が待たされるので、`longest pass` がタッチやタグ変化に対する最悪の遅れの目安になります。
 - `busy` はメインループが処理に使っている時間の割合です。100% に近づくと、周回数（`passes`）が落ちて表示の更新が遅れます。
+- 下の `draw:` の行は、`lvgl` のうちの描画の中身です。1 秒あたりに描いた回数、1 回で描いた面積の平均（画面に対する割合）、
+  いちばん大きく描いた範囲（大きさと位置。画面全体を描き直させる部品があると、画面全体になります）、1 回あたりのレイアウト・
+  描画（`render`）・画面へ渡す処理（`flush`: フレームバッファーへの写し、SDL のテクスチャー）の時間です。面積が小さいのに
+  `flush` が大きい → 毎回画面全体を送っています（SDL はそうします）。面積が 100% 近くで `render` が大きい → 何かが毎回画面
+  全体を描き直させています。1 回の描画が描き直しの周期（16 ms）より長いと、それが 1 秒あたりの回数の上限になるので、
+  フレームレートの設定を下げても、その上限より下げるまでは何も変わりません。
 
 規模が大きくても重くなりにくいよう、次のようにしています。
 

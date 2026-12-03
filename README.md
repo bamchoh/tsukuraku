@@ -685,11 +685,18 @@ How busy the device gets with a large project can be checked with `--stats`.
 ```
 hml_runtime project.json --stats 5
 [hml INFO ] stats: 5.0 s, 724 passes (145/s), busy 20%, longest pass 31.2 ms, 0 of 50 ms or more; tags avg 0.79 max 20.1 ms, lvgl avg 0.62 max 11.1 ms
+[hml INFO ] draw: 28 frames/s, area avg 5% of the screen, biggest 484x176 at 28,228; per frame: layout 0.02, render 0.10, flush 1.20 ms (longest frame 3.9 ms)
 ```
 
 - One pass of the main loop is "notification of tag changes (`tags`)" and "the work of LVGL (`lvgl`: timers, input, drawing)".
   Everything else waits during a pass, so `longest pass` is a measure of the worst delay in responding to a touch or a tag change.
 - `busy` is the share of time the main loop spends working. As it approaches 100%, the number of passes (`passes`) drops and display updates fall behind.
+- The `draw:` line under it says what the drawing in `lvgl` was: frames drawn per second, how much of the screen a frame drew
+  on average, the biggest single area (size and place: a widget that makes the whole screen be drawn shows as the whole
+  screen), and per frame the time of the layout, of drawing (`render`) and of handing the picture to the screen (`flush`: the
+  copy to the frame buffer, the SDL texture). A big `flush` with a small area: the screen is sent whole at every frame (SDL
+  does that); a big `render` with an area near 100%: something redraws the whole screen. A frame that takes longer than the
+  refresh period (16 ms) caps the frames per second, so a lower frame rate setting changes nothing until it is below that.
 
 The following keeps the runtime from getting heavy even with a large project.
 

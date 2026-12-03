@@ -48,6 +48,7 @@
 #include "active_project.hpp"
 #include "runtime_config.hpp"
 #include "health.hpp"
+#include "render_stats.hpp"
 #include "scanner.hpp"
 #include <nlohmann/json.hpp>
 #include "check.hpp"
@@ -618,6 +619,7 @@ int main(int argc, char** argv)
         double   dispatch_us = 0, lvgl_us = 0, max_dispatch_us = 0, max_lvgl_us = 0, max_pass_us = 0;
     } stats;
     clock::time_point stats_from = clock::now();
+    if(stats_s) hml::render_stats_attach(disp);            // (and what the drawing in it costs)
     auto us_since = [](clock::time_point t) { return std::chrono::duration<double, std::micro>(clock::now() - t).count(); };
     while(!s_quit) {
         const clock::time_point t0 = clock::now();
@@ -642,6 +644,7 @@ int main(int argc, char** argv)
                          "tags avg %.2f max %.1f ms, lvgl avg %.2f max %.1f ms",
                          span, stats.loops, stats.loops / span, (stats.dispatch_us + stats.lvgl_us) / (span * 1e4), stats.max_pass_us / 1000, stats.slow,
                          stats.dispatch_us / stats.loops / 1000, stats.max_dispatch_us / 1000, stats.lvgl_us / stats.loops / 1000, stats.max_lvgl_us / 1000);
+                HML_INFO("%s", hml::render_stats_line(hml::render_stats_take(), span, disp).c_str());
                 stats = LoopStats{};
                 stats_from = clock::now();
             }
