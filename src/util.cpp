@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <mutex>
 #include <thread>
 
 namespace hml {
@@ -47,8 +48,27 @@ void log(LogLevel level, const std::string& msg)
 {
     const char* name = level == LogLevel::Info ? "INFO" : level == LogLevel::Warn ? "WARN" : "ERROR";
     if(!s_log_quiet) {
-        std::printf("[hml %-5s] %s\n", name, msg.c_str());
-        std::fflush(stdout);
+        // The same line again and again (a script that fails every second) filled hml.log on a Pi with 65 MB a day
+        // (review 3 PCP1): a repeat is counted, not printed, and said once when another line comes or after 10 minutes.
+        // (The system log folds repeats into one row in its own way.)
+        static std::mutex mu;
+        static std::string last;
+        static LogLevel last_level = LogLevel::Info;
+        static unsigned repeats = 0;
+        static uint32_t since = 0;
+        std::lock_guard<std::mutex> l(mu);
+        const uint32_t now = millis();
+        const bool same = msg == last && level == last_level;
+        if(same && now - since < 600000) repeats++;
+        else {
+            if(repeats) std::printf("[hml %-5s] (the line above came %u more time(s))\n", name, repeats);
+            last = msg;
+            last_level = level;
+            since = now;
+            repeats = 0;
+            std::printf("[hml %-5s] %s\n", name, msg.c_str());
+            std::fflush(stdout);
+        }
     }
     if(LogSink sink = s_log_sink.load()) sink(level, msg);
 }

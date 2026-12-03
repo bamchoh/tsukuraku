@@ -109,8 +109,11 @@ lv_obj_t* make_label(lv_obj_t* parent, const std::string& text, lv_color_t color
     lv_obj_set_style_text_color(l, color, 0);
     if(grow) {
         lv_obj_set_flex_grow(l, 1);
-        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_set_width(l, 10);                           // (grows; dots instead of wrapping)
+        lv_obj_set_width(l, 10);                           // (grows)
+        // one line: a long message wrapped and the row cut its first and last lines, both half (review 3 U12). Its first
+        // line is shown whole (clipped, not dotted: dots would change the text of the label).
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_CLIP);
+        lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
     }
     lv_obj_set_clickable(l, false);
     return l;
@@ -125,15 +128,18 @@ void on_procedure_mark(lv_event_t* e)
     if(name) open_alarm_procedure(*name);
 }
 void on_procedure_mark_delete(lv_event_t* e) { delete static_cast<std::string*>(lv_event_get_user_data(e)); }
-lv_obj_t* procedure_mark(lv_obj_t* parent, const std::string& name, int32_t h)
+lv_obj_t* procedure_mark(lv_obj_t* parent, const std::string& name, int32_t h, int32_t room)
 {
     lv_obj_t* b = lv_button_create(parent);
     lv_obj_set_size(b, LV_SIZE_CONTENT, h);              // the symbol and the word: what it is, not only an icon
-    lv_obj_set_style_min_width(b, 56, 0);
+    lv_obj_set_style_min_width(b, 48, 0);
     lv_obj_set_style_pad_ver(b, 0, 0);
     lv_obj_set_style_pad_hor(b, 10, 0);
     lv_obj_t* l = lv_label_create(b);
-    lv_label_set_text(l, (LV_SYMBOL_LIST " " + sys_text("Procedure")).c_str());
+    // Where there is little room (a banner or a list under 600 px) only the symbol: the word took the room of the
+    // message, and on a 220 px banner nothing of it was left (review 3 SAF-6). The message is what matters there.
+    const bool narrow = room > 0 && room < 600;
+    lv_label_set_text(l, narrow ? LV_SYMBOL_LIST : (LV_SYMBOL_LIST " " + sys_text("Procedure")).c_str());
     lv_obj_center(l);
     auto* n = new std::string(name);
     lv_obj_add_event_cb(b, &on_procedure_mark, LV_EVENT_CLICKED, n);
@@ -232,6 +238,8 @@ struct ListCtx {
         }
         if(list.empty()) { empty_row(labels["empty"]); return; }
         const size_t shown = std::min(list.size(), static_cast<size_t>(std::max(1, rows)));
+        int32_t room = lv_obj_get_width(obj);              // (the procedure mark: the word only where there is room)
+        if(room <= 0) { lv_obj_update_layout(obj); room = lv_obj_get_width(obj); }
         for(size_t i = 0; i < shown; i++) {
             const AlarmStatus& a = list[i];
             const lv_color_t sc = colors.of(a.severity);
@@ -253,7 +261,7 @@ struct ListCtx {
             if((ack_on_tap && unacked) || shelve_on_hold) lv_obj_set_clickable(r, true);
             lv_obj_add_event_cb(r, &ListCtx::on_row_click, LV_EVENT_CLICKED, this);
             if(shelve_on_hold) lv_obj_add_event_cb(r, &ListCtx::on_row_hold, LV_EVENT_LONG_PRESSED, this);
-            if(procedure && a.has_procedure) procedure_mark(r, a.name, std::max<int32_t>(row_h - 4, 24));
+            if(procedure && a.has_procedure) procedure_mark(r, a.name, std::max<int32_t>(row_h - 4, 24), room);
         }
         if(list.size() > shown) {
             // (the label comes from the project: put the number in by hand, never use it as a printf format)
@@ -450,10 +458,15 @@ struct BannerCtx {
             if(want != mark_for) {
                 if(mark) { lv_obj_delete(mark); mark = nullptr; }
                 mark_for = want;
-                if(!want.empty()) mark = procedure_mark(obj, want, lv_pct(100));
+                if(!want.empty()) {
+                    if(lv_obj_get_width(obj) <= 0) lv_obj_update_layout(obj);
+                    mark = procedure_mark(obj, want, lv_pct(100), lv_obj_get_width(obj));
+                }
             }
             if(top) {
-                std::string text = std::string(severity_symbol(top->severity)) + " " + short_time(top->raised_ms, false) + "  " + alarm_text_line(top->message);
+                // (a narrow banner: the message without the time - the list has it; review 3 SAF-6)
+                const bool narrow = lv_obj_get_width(obj) > 0 && lv_obj_get_width(obj) < 400;
+                std::string text = std::string(severity_symbol(top->severity)) + " " + (narrow ? "" : short_time(top->raised_ms, false) + "  ") + alarm_text_line(top->message);
                 if(list.size() > 1) text += vformat("  (+%d)", static_cast<int>(list.size() - 1));
                 if(flood) text = std::string(LV_SYMBOL_WARNING " ") + labels["flood_event"] + "  " + text;
                 lv_label_set_text(label, text.c_str());
@@ -616,6 +629,7 @@ struct ShelveDialog {
     lv_obj_t*   reason_dd = nullptr;
     std::string name;
     std::vector<int> minutes;                            // of the buttons, in order
+    std::vector<lv_obj_t*> time_buttons;                 // (greyed until a reason is chosen, when one is asked)
 
     static std::string duration(int m)
     {
@@ -643,6 +657,12 @@ struct ShelveDialog {
         if(alarms().unshelve(d->name, users().name())) operation_log().record("alarm", d->name, "", "unshelved");
         d->close();
     }
+    static void on_reason(lv_event_t* e)
+    {
+        auto* d = static_cast<ShelveDialog*>(lv_event_get_user_data(e));
+        const bool chosen = lv_dropdown_get_selected(d->reason_dd) > 0;
+        for(lv_obj_t* b : d->time_buttons) { if(chosen) lv_obj_remove_state(b, LV_STATE_DISABLED); else lv_obj_add_state(b, LV_STATE_DISABLED); }
+    }
     static void on_minutes(lv_event_t* e)
     {
         auto* d = static_cast<ShelveDialog*>(lv_event_get_user_data(e));
@@ -652,8 +672,9 @@ struct ShelveDialog {
         std::string reason;
         if(d->reason_dd) {
             const auto& rs = alarms().shelve_reasons();
-            const uint32_t sel = lv_dropdown_get_selected(d->reason_dd);
-            if(sel < rs.size()) reason = rs[sel];
+            const uint32_t sel = lv_dropdown_get_selected(d->reason_dd);   // (0: "(choose a reason)")
+            if(sel == 0 || sel > rs.size()) return;
+            reason = rs[sel - 1];
         }
         const int m = d->minutes[static_cast<size_t>(i)];
         if(alarms().shelve(d->name, m, users().name(), reason))
@@ -744,9 +765,11 @@ void open_shelve_dialog(const std::string& name_in)
         lv_obj_set_style_pad_column(rr, 8, 0);
         lv_label_set_text(lv_label_create(rr), sys_text("Reason").c_str());
         d->reason_dd = lv_dropdown_create(rr);
-        std::string opts;
-        for(const std::string& r : rs) opts += (opts.empty() ? "" : "\n") + alarm_text_line(texts().resolve(r), 60);
+        // (nothing chosen at first: the first reason was taken for every shelve that nobody chose one for)
+        std::string opts = sys_text("(choose a reason)");
+        for(const std::string& r : rs) opts += "\n" + alarm_text_line(texts().resolve(r), 60);
         lv_dropdown_set_options(d->reason_dd, opts.c_str());
+        lv_obj_add_event_cb(d->reason_dd, &ShelveDialog::on_reason, LV_EVENT_VALUE_CHANGED, d);
         lv_obj_set_height(d->reason_dd, 48);
         lv_obj_set_flex_grow(d->reason_dd, 1);
     }
@@ -757,6 +780,8 @@ void open_shelve_dialog(const std::string& name_in)
         lv_obj_t* b = ShelveDialog::button(row, ShelveDialog::duration(d->minutes[i]), true);
         lv_obj_set_user_data(b, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         lv_obj_add_event_cb(b, &ShelveDialog::on_minutes, LV_EVENT_CLICKED, d);
+        if(d->reason_dd) lv_obj_add_state(b, LV_STATE_DISABLED);
+        d->time_buttons.push_back(b);
     }
 }
 

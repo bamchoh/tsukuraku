@@ -329,3 +329,16 @@ TEST_CASE("system_log: script errors, log() and warn() end up in the log")
     CHECK(rows[2].level == LogLevel::Warn);
     CHECK(rows[2].message == "[script] careful");
 }
+
+TEST_CASE("system_log: a damaged file is set aside and a new one is started (review 3 FR1)")
+{
+    TempLog t;
+    fs::create_directories(t.dir / "logs");
+    { std::ofstream f(t.dir / "logs" / "hml.db", std::ios::binary); f << std::string(4096, 'x'); }
+    REQUIRE(t.store.open(t.config()));
+    t.store.add(LogLevel::Info, "after");
+    CHECK(t.store.query().size() >= 1);
+    int kept = 0;
+    for(const auto& e : fs::directory_iterator(t.dir / "logs")) if(e.path().filename().string().find("hml.db.damaged-") == 0) kept++;
+    CHECK(kept == 1);
+}

@@ -613,6 +613,23 @@ TEST_CASE("check: driver settings the runtime took silently")
     }
 }
 
+TEST_CASE("check: risky PLC settings - writable rows without write_ranges, allow_system_write (review 3 SAF-4)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "x", "type": "int" } ],
+      "drivers": [
+        { "type": "slmp", "host": "h", "map": [ { "tag": "x", "addr": "D100" } ] },
+        { "type": "slmp", "host": "h2", "map": [ { "tag": "x", "addr": "D100", "access": "ro" } ] },
+        { "type": "slmp", "host": "h3", "write_ranges": [ "D0-D999" ], "allow_system_write": true, "map": [ { "tag": "x", "addr": "D101" } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const auto l = p.check();
+    CHECK(has(l, "drivers[0] (slmp): no write_ranges"));
+    CHECK_FALSE(has(l, "drivers[1] (slmp): no write_ranges"));
+    CHECK_FALSE(has(l, "drivers[2] (slmp): no write_ranges"));
+    CHECK(has(l, "drivers[2] (slmp): allow_system_write"));
+}
+
 TEST_CASE("check: an alarm's unknown key and the values of its delays")
 {
     Proj p;

@@ -282,6 +282,7 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
         }
     }
     if(!ok) {
+        const int code = m.db ? (sqlite3_errcode(m.db) & 0xff) : SQLITE_ERROR;
         sqlite3_finalize(m.ins);
         sqlite3_finalize(m.upd);
         m.ins = m.upd = nullptr;
@@ -290,6 +291,24 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
         dl.unlock();
         m.stop_capture();
         HML_ERROR("system log: cannot open '%s': %s", cfg.path.c_str(), err.c_str());
+        // A damaged file stopped the system log for good (review 3 FR1): set aside, kept for a look, and a new one is
+        // started, once - as the other logs do (LogDb).
+        static thread_local bool retrying = false;
+        if(!read_only && !retrying && (code == SQLITE_NOTADB || code == SQLITE_CORRUPT)) {
+            std::time_t now = std::time(nullptr);
+            char stamp[32];
+            std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
+            std::error_code rec;
+            for(const char* ext : { "", "-wal", "-shm" }) {
+                const auto from = std::filesystem::u8path(cfg.path + ext);
+                if(std::filesystem::exists(from, rec)) std::filesystem::rename(from, std::filesystem::u8path(cfg.path + ".damaged-" + stamp + ext), rec);
+            }
+            HML_ERROR("system log: '%s' is damaged: kept as %s.damaged-%s, a new one is started", cfg.path.c_str(), cfg.path.c_str(), stamp);
+            retrying = true;
+            const bool again = open(cfg, read_only);
+            retrying = false;
+            return again;
+        }
         return false;
     }
     m.opened = true;

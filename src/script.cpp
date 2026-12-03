@@ -27,6 +27,7 @@ namespace {
 enum class Trigger { Manual, Startup, Interval, Tag, ScreenShow, ScreenHide };
 
 constexpr int kMaxDepth = 8;            // script -> goto_screen -> screen_show script -> ...
+constexpr int kStopAfterTimeouts = 3;  // a script that timed out this many times in a row is stopped
 constexpr int kHookCount = 10000;       // VM instructions between two timeout checks
 constexpr size_t kMemoryLimit = 32u * 1024u * 1024u;   // what the Lua state of a project may hold
 
@@ -71,6 +72,8 @@ struct ScriptEngine::Impl {
         std::string screen;                 // screen_show / screen_hide: "" = any screen
         lv_timer_t* timer = nullptr;
         Impl*       owner = nullptr;
+        int         timeouts = 0;           // timed out in a row
+        bool        stopped = false;        // after kStopAfterTimeouts: an endless loop is not run again
     };
 
     lua_State* L = nullptr;
@@ -187,7 +190,7 @@ struct ScriptEngine::Impl {
         Impl* m = self(L);
         Script* s = m->find(name);
         if(!s) luaL_error(L, "run: unknown script '%s'", name.c_str());
-        lua_pushboolean(L, m->call(s->ref, s->name, Event{}, s));
+        lua_pushboolean(L, m->run_script(s, Event{}));
         return 1;
     }
     static int l_millis(lua_State* L)
@@ -426,12 +429,28 @@ struct ScriptEngine::Impl {
         return ok;
     }
 
+    // A script of the project. One that never ends (an endless loop) was cut after timeout_ms at each run and run again
+    // at once: the screen nearly stood still, touches a second late (review 3 FR2). Timed out kStopAfterTimeouts times in
+    // a row, it is stopped until the project is loaded again, and the system log says so.
+    bool run_script(Script* s, const Event& ev)
+    {
+        if(s->stopped) return false;
+        const bool ok = call(s->ref, s->name, ev, s);
+        if(ok || last_error.find("timed out (ran longer than") == std::string::npos) { s->timeouts = 0; return ok; }
+        if(++s->timeouts >= kStopAfterTimeouts) {
+            s->stopped = true;
+            if(s->timer) lv_timer_pause(s->timer);
+            report(s->name, "stopped: it timed out " + std::to_string(kStopAfterTimeouts) + " times in a row (an endless loop?); it runs again when the project is loaded again");
+        }
+        return false;
+    }
+
     static void on_timer(lv_timer_t* t)
     {
         Script* s = static_cast<Script*>(lv_timer_get_user_data(t));
         Event ev;
         ev.trigger = "interval";
-        s->owner->call(s->ref, s->name, ev, s);
+        s->owner->run_script(s, ev);
     }
 };
 
@@ -545,7 +564,7 @@ int ScriptEngine::load(const json* list, const std::string& base_dir)
                     ev.trigger = "tag";
                     ev.tag = tag.name();
                     ev.value = &v;
-                    mp->call(raw->ref, raw->name, ev, raw);
+                    mp->run_script(raw, ev);
                 });
             }
         }
@@ -570,7 +589,7 @@ void ScriptEngine::run_startup()
         if(s->trigger != Trigger::Startup) continue;
         Event ev;
         ev.trigger = "startup";
-        m.call(s->ref, s->name, ev, s);
+        m.run_script(s, ev);
     }
 }
 
@@ -581,7 +600,7 @@ bool ScriptEngine::run(const std::string& name)
     if(!s) { HML_WARN("script: unknown script '%s'", name.c_str()); return false; }
     Event ev;
     ev.trigger = "action";
-    return m.call(s->ref, s->name, ev, s);
+    return m.run_script(s, ev);
 }
 
 bool ScriptEngine::has(const std::string& name) const
@@ -619,7 +638,7 @@ void ScriptEngine::on_screen(const std::string& name, bool shown)
         Event ev;
         ev.trigger = shown ? "screen_show" : "screen_hide";
         ev.screen = name;
-        m.call(s->ref, s->name, ev, s);
+        m.run_script(s, ev);
     }
 }
 

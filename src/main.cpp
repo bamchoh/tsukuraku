@@ -549,7 +549,7 @@ int main(int argc, char** argv)
     if(!splash) hml::system_log().open(info.system_log);
 
     lv_init();
-    hml::platform::Callbacks pcb{ [] { s_reload = true; }, [] { s_quit = true; },
+    hml::platform::Callbacks pcb{ [] { s_reload = true; }, [] { hml::operation_log().record("system", "runtime", "", "quit (Esc or the window closed)"); s_quit = true; },
                                   [] {
                                       HML_INFO("restart requested (SIGUSR2)");
                                       s_restart = static_cast<int>(hml::RestartTarget::App);

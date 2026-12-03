@@ -1579,6 +1579,13 @@ const M = {
         if (d.password) out.push(Object.assign({ text: n + ': the password is in project.json; better enter it on the device (System > Driver)' }, at));
         if (!!d.cert_file !== !!d.key_file) out.push(Object.assign({ text: n + ': cert_file and key_file go together' }, at));
       }
+      // risky settings (review 3 SAF-4; --check says the same)
+      if (['slmp', 'fins', 's7', 'enip', 'ethernet_ip'].includes(d.type)) {
+        const n = d.name || d.type, at = { view: 'drivers', index: i };
+        if (d.allow_system_write === true) out.push(Object.assign({ text: n + ': allow_system_write: the system areas of the PLC (SM / SD ...) can be written' }, at));
+        if (d.write_ranges === undefined && (d.map || []).some(r => r && typeof r === 'object' && r.access !== 'ro'))
+          out.push(Object.assign({ text: n + ': no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)' }, at));
+      }
       if (d.type === 'mqtt') {
         const n = d.name || d.type, at = { view: 'drivers', index: i };
         if (!d.host) out.push(Object.assign({ text: n + ': no host is set' }, at));

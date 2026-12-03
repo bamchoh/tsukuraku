@@ -121,6 +121,14 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
                 }
             if(!writable.empty())
                 c.devices.push_back(type + " " + endpoint(d) + ": can write " + std::to_string(writable.size()) + " of " + std::to_string(rows) + " value(s) (" + some(writable) + ")");
+            if(!writable.empty()) {
+                json w{ { "driver", type + " " + endpoint(d) }, { "rows", json::array() } };
+                if(const json* map = jget(d, "map"); map && map->is_array())
+                    for(const json& row : *map) if(row.is_object() && jstr(row, "access", "") != "ro") w["rows"].push_back(row);
+                if(const json* r = jget(d, "write_ranges")) w["write_ranges"] = *r;
+                if(const json* a = jget(d, "allow_system_write")) w["allow_system_write"] = *a;
+                c.writes.push_back(std::move(w));
+            }
         }
     }
 
@@ -249,6 +257,7 @@ std::string ProjectCapabilities::fingerprint() const
 {
     json j{ { "devices", devices }, { "sends", sends }, { "listens", listens }, { "automatic", automatic } };
     if(!code.empty()) j["code"] = code;                          // (no code: the fingerprint of earlier versions stays)
+    if(!writes.empty()) j["writes"] = writes;
     const std::string s = j.dump();
     unsigned char h[32];
     mbedtls_sha256(reinterpret_cast<const unsigned char*>(s.data()), s.size(), h, 0);

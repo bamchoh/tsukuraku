@@ -55,7 +55,8 @@ const Props = {
           } }));
       }
       case 'bool': {
-        const dflt = this.TRUE_DEFAULT.includes(k);   // undefined means true for these keys
+        // undefined means true for these keys; an alarm can be shelved by default unless it is critical (as the runtime)
+        const dflt = this.TRUE_DEFAULT.includes(k) || (k === 'shelvable' && !/^critical$/i.test(String(obj.severity || '')));
         return U.el('input', Object.assign(attrs, { type: 'checkbox', checked: v === undefined ? dflt : !!v,
           onchange: e => this.setVal(obj, k, e.target.checked ? (dflt ? undefined : true) : (dflt ? false : undefined)) }));
       }

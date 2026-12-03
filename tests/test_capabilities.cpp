@@ -106,6 +106,10 @@ TEST_CASE("capabilities: the fingerprint follows the list, not the screens")
     CHECK(caps(R"json({ "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.1", "map": [ { "tag": "run", "area": "coil", "addr": 0 } ] } ],
         "scripts": [ { "name": "s", "trigger": "startup", "code": "" } ] })json").fingerprint() != fp);
     CHECK(caps("{}").fingerprint() != fp);
+    // the same list, but another address, write_ranges or allow_system_write: asked again (review 3 SAF-7)
+    CHECK(caps(R"json({ "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.1", "map": [ { "tag": "run", "area": "coil", "addr": 100 } ] } ] })json").fingerprint() != fp);
+    CHECK(caps(R"json({ "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.1", "write_ranges": [ "coil 0-9" ], "map": [ { "tag": "run", "area": "coil", "addr": 0 } ] } ] })json").fingerprint() != fp);
+    CHECK(caps(R"json({ "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.1", "allow_system_write": true, "map": [ { "tag": "run", "area": "coil", "addr": 0 } ] } ] })json").fingerprint() != fp);
     // nonsense is no list, and no crash
     CHECK(caps(R"json({ "drivers": "x", "scripts": 3, "schedules": {}, "mail": [], "uploads": "y", "remote": 1, "transfers": null })json").empty());
     CHECK(caps("[]").empty());

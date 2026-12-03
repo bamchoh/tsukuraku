@@ -145,13 +145,20 @@ TEST_CASE("numeric_display with input: writes on confirmation, clamps, reverts o
         CHECK(sp->get_number() == doctest::Approx(10));
         CHECK(ta_text(in) == "10.0 rpm");
     }
-    SUBCASE("min / max clamp what was typed and show the stored value") {
+    SUBCASE("a value out of min / max is not written: the field shows the tag again and a red note the range (review 3 U2)") {
         type_and_confirm(in, "150");
-        CHECK(sp->get_number() == doctest::Approx(100));
-        CHECK(ta_text(in) == "100.0 rpm");
+        CHECK(sp->get_number() == doctest::Approx(10));
+        CHECK(ta_text(in) == "10.0 rpm");
+        REQUIRE(lv_obj_get_child_count(lv_layer_top()) >= 1);
+        const std::string note = lv_label_get_text(lv_obj_get_child(lv_layer_top(), -1));
+        CHECK(note.find("out of range") != std::string::npos);
+        CHECK(note.find("0 - 100") != std::string::npos);
         type_and_confirm(in, "-5");
-        CHECK(sp->get_number() == doctest::Approx(0));
-        CHECK(ta_text(in) == "0.0 rpm");
+        CHECK(sp->get_number() == doctest::Approx(10));
+        type_and_confirm(in, "100");                         // the limit itself is fine
+        CHECK(sp->get_number() == doctest::Approx(100));
+        rt.advance(4500);                                    // the note goes by itself
+        CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);
     }
     SUBCASE("focusing selects the whole value; the first key replaces it; confirming untouched keeps it") {
         send(in, LV_EVENT_FOCUSED);
@@ -205,9 +212,9 @@ TEST_CASE("numeric_display with input: writes on confirmation, clamps, reverts o
         type_and_confirm(li, "12.7");
         CHECK(lim->get_number() == doctest::Approx(13));
         CHECK(ta_text(li) == "13");
-        type_and_confirm(li, "80");
-        CHECK(lim->get_number() == doctest::Approx(50));
-        CHECK(ta_text(li) == "50");
+        type_and_confirm(li, "80");                          // out of the tag's limits: not written
+        CHECK(lim->get_number() == doctest::Approx(13));
+        CHECK(ta_text(li) == "13");
     }
     SUBCASE("an explicit two_way:false in the bind keeps it read-only even with input") {
         type_and_confirm(nth(s, 3), "77");

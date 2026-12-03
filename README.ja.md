@@ -511,7 +511,7 @@ build\bin\hml_runtime.exe projects\demo\project.json
 | キー / オプション           | 動作                                                                                                              |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `F5`                        | 画面 JSON をホットリロード（タグ・ドライバーは維持、表示中の画面を保つ）。Linux fbdev/drm では `SIGHUP` / `SIGUSR1` |
-| `Esc`                       | 終了。Linux fbdev/drm では `Ctrl-C` (`SIGINT` / `SIGTERM`)                                                        |
+| `Esc`                       | 終了（ウィンドウのときだけ。フルスクリーン（キオスク）では終わらず、入力欄の編集中は編集の取り消し）。操作ログに残る。Linux fbdev/drm では `Ctrl-C` (`SIGINT` / `SIGTERM`) |
 | `F11`                       | フルスクリーン / ウィンドウの切り替え（PC。システム設定の「画面」の選択として残る）                                |
 | `--fullscreen` / `--window` | フルスクリーン / ウィンドウで起動（PC）。システム設定の「画面」で選んだものより優先                              |
 | `SIGUSR2`（Linux fbdev/drm）| ランタイムを再起動（終了処理をしてから同じコマンドラインで起動し直す）。デザイナーの Deploy が使う                |
@@ -3027,7 +3027,7 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 | `delay_ms`, `clear_delay_ms` | 条件がこの時間続いてから発生、外れてこの時間たってから復帰（ms、既定 0）。しきい値の前後でばたつく信号のため |
 | `deadband`            | 発生したあと、比較（`gt` `lt` `ge` `le`）はしきい値からこの幅だけ戻るまで復帰しません。`gt` 80 で `deadband` 2 なら 78 以下で復帰 |
 | `suppress_tag`, `suppress_condition`, `suppress_value` | 抑制の条件。`suppress_tag` が条件（`condition` と同じ書き方）を満たす間は、このアラームを出さない（下の「抑制とシェルビング」） |
-| `shelvable`           | `false`: 作業者がシェルビングできない（非常停止など）。既定 `true` |
+| `shelvable`           | `false`: 作業者がシェルビングできない（非常停止など）。既定 `true`（`"severity": "critical"` は `false`） |
 | `ack_level`（全体）   | 確認に必要なユーザーレベル（既定 0 = 誰でも。ユーザー管理を使うとき）。足りなければログイン画面が出る |
 | `shelve_level`（全体） | シェルビングに必要なユーザーレベル（既定 = `ack_level`） |
 | `shelve_minutes`（全体） | 作業者が選べるシェルビングの時間（分。1〜1440。既定 `[30, 60, 480]`） |

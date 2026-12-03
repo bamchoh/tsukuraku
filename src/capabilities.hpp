@@ -27,6 +27,10 @@ struct ProjectCapabilities {
     // The code the project runs (its scripts, script files, the scripts of its buttons): part of the fingerprint, so
     // a project whose script does something else is asked about again even when the list above reads the same
     std::string code;
+    // Where it writes: the writable rows of each device driver (their addresses), its "write_ranges" and
+    // "allow_system_write". Part of the fingerprint: a project that writes to other addresses, or anywhere, is asked
+    // about again even when the list reads the same (review 3 SAF-7: "can write 7 of 7 values" hid D100 becoming D0).
+    json writes = json::array();
 
     bool empty() const { return devices.empty() && sends.empty() && listens.empty() && automatic.empty(); }
     // Values can reach a device without anybody at the screen: it writes to one, and something runs by itself.

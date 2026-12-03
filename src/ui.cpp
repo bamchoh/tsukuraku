@@ -619,7 +619,44 @@ struct Binding {
     void tag_event(const Value& v, const void* source);
     void on_widget_changed(lv_obj_t* target);
     void write_from_widget(lv_obj_t* target);
+    // What may be typed into a number field: "min"/"max" of the widget and the limits of the tag, in the widget's units
+    // ("lo – hi", "≥ lo", "≤ hi"; "" = anything).
+    bool range(double& lo, double& hi, bool& has_lo, bool& has_hi) const;
+    std::string range_text() const;
 };
+
+// A short note next to a field, on the top layer (what may be typed; a value that was not written). One at a time.
+static lv_obj_t* s_note = nullptr;
+static lv_timer_t* s_note_timer = nullptr;
+static bool s_note_error = false;                 // (a refusal outlives the keyboard closing)
+static std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range above the number pad)
+static void hide_note()
+{
+    if(s_note_timer) { lv_timer_delete(s_note_timer); s_note_timer = nullptr; }
+    if(s_note) { lv_obj_delete(s_note); s_note = nullptr; }
+}
+static void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
+{
+    hide_note();
+    if(!near || text.empty()) return;
+    s_note_error = error;
+    s_note = lv_label_create(lv_layer_top());
+    lv_label_set_text(s_note, text.c_str());
+    lv_obj_remove_flag(s_note, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_opa(s_note, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_note, error ? lv_color_hex(0xC62828) : lv_color_hex(0x37474F), LV_PART_MAIN);
+    lv_obj_set_style_text_color(s_note, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(s_note, 8, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(s_note, 4, LV_PART_MAIN);
+    lv_obj_set_style_radius(s_note, 4, LV_PART_MAIN);
+    lv_obj_update_layout(s_note);
+    lv_area_t a;
+    lv_obj_get_coords(near, &a);
+    const int32_t h = lv_obj_get_height(s_note);
+    lv_obj_align_to(s_note, near, a.y1 - h - 2 >= 0 ? LV_ALIGN_OUT_TOP_LEFT : LV_ALIGN_OUT_BOTTOM_LEFT, 0, -2);
+    if(ms) s_note_timer = lv_timer_create([](lv_timer_t*) { s_note_timer = nullptr; if(s_note) { lv_obj_delete(s_note); s_note = nullptr; } }, ms, nullptr),
+           lv_timer_set_repeat_count(s_note_timer, 1);
+}
 
 static bool compare_numbers(Cmp cmp, double a, double b)
 {
@@ -782,6 +819,30 @@ void Binding::on_widget_changed(lv_obj_t* target)
     operation_log().record("write", tag->name(), secret ? "***" : before.format(), secret ? "***" : after.format());
 }
 
+bool Binding::range(double& lo, double& hi, bool& has_lo, bool& has_hi) const
+{
+    has_lo = has_hi = false;
+    double tmin = 0, tmax = 0;
+    if(tag && tag->limits(tmin, tmax)) { lo = tmin; hi = tmax; has_lo = has_hi = true; }
+    if(vmin && (!has_lo || *vmin > lo)) { lo = *vmin; has_lo = true; }
+    if(vmax && (!has_hi || *vmax < hi)) { hi = *vmax; has_hi = true; }
+    return has_lo || has_hi;
+}
+
+std::string Binding::range_text() const
+{
+    double lo = 0, hi = 0;
+    bool has_lo = false, has_hi = false;
+    if(!range(lo, hi, has_lo, has_hi)) return "";
+    // in the units of the field (widget = tag * scale + offset)
+    double wlo = lo * scale + offset, whi = hi * scale + offset;
+    bool wl = has_lo, wh = has_hi;
+    if(scale < 0) { std::swap(wlo, whi); std::swap(wl, wh); }
+    auto num = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%g", v); return local_number_text(b); };
+    if(wl && wh) return num(wlo) + " - " + num(whi);
+    return wl ? ">= " + num(wlo) : "<= " + num(whi);
+}
+
 void Binding::write_from_widget(lv_obj_t* target)
 {
     if(commit_on_ready) end_edit_session(target);   // edit session over
@@ -817,6 +878,17 @@ void Binding::write_from_widget(lv_obj_t* target)
             default: return;
         }
         double tv = scale != 0 ? (wv - offset) / scale : wv;
+        if(wk == Widget::Textarea) {
+            // A typed value out of the range was written as the nearest limit, without a word (review 3 U2): it is not
+            // written, the field shows the tag again and a red note says what may be typed.
+            double lo = 0, hi = 0;
+            bool has_lo = false, has_hi = false;
+            if(range(lo, hi, has_lo, has_hi) && ((has_lo && tv < lo) || (has_hi && tv > hi))) {
+                if(commit_on_ready) apply_value(tag->get_number());
+                show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
+                return;
+            }
+        }
         if(vmin && tv < *vmin) tv = *vmin;
         if(vmax && tv > *vmax) tv = *vmax;
         tag->set_number(tv, this);
@@ -1322,8 +1394,12 @@ struct Ui::Impl {
             lv_obj_set_hidden(scr->keyboard, false);
             size_keyboard(scr, number);
             place_keyboard(scr, ta);
+            // what may be typed, above the field while it is edited (review 3 U2: the pad showed no range)
+            auto f = s_number_fields.find(ta);
+            if(f != s_number_fields.end()) show_note(ta, f->second->range_text(), false, 0);
         }
         else if(code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
+            if(s_note && !s_note_error) hide_note();
             lv_obj_set_hidden(scr->keyboard, true);
             if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true);
         }
@@ -1729,6 +1805,10 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
         lv_obj_add_event_cb(obj, &Impl::on_widget_cancel, LV_EVENT_CANCEL, raw);
     }
     else if(two_way) lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_VALUE_CHANGED, raw);
+    if(two_way && wk == Widget::Textarea && kind == BindKind::Value && !raw->range_text().empty()) {
+        s_number_fields[obj] = raw;
+        lv_obj_add_event_cb(obj, [](lv_event_t* e) { s_number_fields.erase(lv_event_get_target_obj(e)); if(s_note) hide_note(); }, LV_EVENT_DELETE, nullptr);
+    }
 
     raw->on_tag_changed(tag->get(), nullptr);   // initial value
     return raw;

@@ -494,7 +494,8 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
             a->delay_ms = static_cast<uint32_t>(std::clamp(jnum(aj, "delay_ms", 0), 0.0, 3600000.0));
             a->clear_delay_ms = static_cast<uint32_t>(std::clamp(jnum(aj, "clear_delay_ms", 0), 0.0, 3600000.0));
             a->deadband = std::max(0.0, jnum(aj, "deadband", 0));
-            a->shelvable = jbool(aj, "shelvable", true);
+            // (a critical alarm - a fire, an emergency stop - is not kept away for hours by a long press, unless its item says so)
+            a->shelvable = jbool(aj, "shelvable", !iequals(a->severity, "critical"));
             a->first_out_group = jstr(aj, "first_out", "");
             if(const json* p = jget(aj, "procedure")) {
                 // { "steps": [ { "text", "image" } | "text", ... ], "contact": "..." }

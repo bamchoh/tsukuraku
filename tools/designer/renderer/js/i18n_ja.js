@@ -1096,6 +1096,10 @@ I18N.PATTERNS_JA.push(
 Object.assign(I18N.KEYS_JA, { comm_warning: '通信が切れたら知らせる' });
 Object.assign(I18N.TEXT_JA, { 'a red "No connection" badge on every screen while a PLC / device does not answer (default on; values of it are greyed either way)': 'PLC・機器が答えない間、どの画面にも赤い「通信できません」を出す（既定: 出す。その値はどちらでも薄く表示）' });
 I18N.PATTERNS_JA.push([/^more than (\d+) tags in the file: export a part of the program \(a program or some tags\)$/, 'ファイルのタグが $1 個を超えています: プログラムの一部（1 つのプログラムや一部のタグ）を書き出してください']);
+I18N.PATTERNS_JA.push(
+  [/^(.*): allow_system_write: the system areas of the PLC \(SM \/ SD \.\.\.\) can be written$/, '$1: allow_system_write: PLC のシステム領域（SM / SD など）に書き込めます'],
+  [/^(.*): no write_ranges: a wrong address in the map writes anywhere in the PLC \(give the ranges the HMI may write\)$/, '$1: write_ranges がありません: 割り付けのアドレスを間違えると PLC のどこにでも書き込みます（HMI が書いてよい範囲を入れてください）'],
+);
 Object.assign(I18N.TEXT_JA, { 'the OPC UA node id needs {path} or {name} (else every tag gets the same node)': 'OPC UA のノード ID には {path} か {name} が要ります（ないと、すべてのタグが同じノードになります）' });
 
 // ---- review 3 (D-U6): what was left in English
