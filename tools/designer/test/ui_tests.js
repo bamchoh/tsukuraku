@@ -13,9 +13,14 @@
   const key = (k, more) => document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, more || {})));
   const closeModal = () => { document.getElementById('modal').hidden = true; };
   const reset = () => { closeModal(); while (M.st.undo.length) M.undo(); M.st.cur = 0; M.st.sel = []; M.st.more = []; Panels.showView('screen'); App.doRefresh(); };
+  // (what has run so far is kept in the page: ui_test.py reads it when the tests do not come to an end)
+  const progress = window.__uiTests = { results, now: '' };
   const test = async (name, fn) => {
-    try { reset(); await fn(); results.push({ name, ok: true }); }
-    catch (e) { results.push({ name, ok: false, msg: String(e && e.message || e) }); }
+    const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
+    progress.now = name;
+    try { reset(); await fn(); results.push({ name, ok: true, ms: ms() }); }
+    catch (e) { results.push({ name, ok: false, ms: ms(), msg: String(e && e.message || e) }); }
+    progress.now = '';
   };
   const lang = I18N.lang;
   const setLang = l => { I18N.set(l); App.staticTexts(); App.doRefresh(); };    // (not saved: the select's handler is not used)

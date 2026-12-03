@@ -101,7 +101,7 @@ See the checklist in section 3 (it applies to both U and D-U).
 | Reusability | Shared code is shared (`hml_core`, condition editors, action cards), not copied. |
 | Analysability | A problem on a device can be found from its logs (system log, `HML_INPUT_LOG`, `--stats`, `--print-config`); messages say what and where. |
 | Modifiability | A change of a default or a name is in one place (the designer's schema and the runtime agree; `gen_reference.js` keeps the skill in step). |
-| Testability | Each characteristic has tests (`TEST_SUITE` names), the small tests stay under 2 s each, the designer UI tests pass (not in CI: run them). |
+| Testability | Each characteristic has tests (`TEST_SUITE` names), the small tests stay under 2 s each, the designer UI tests pass (CI runs them in the job "Designer UI"; run them locally while working on the page). |
 
 ### Portability
 
@@ -153,5 +153,5 @@ Walk these scenarios end to end, as a person, and record what happens:
 
 - One GitHub issue: 「品質レビュー N 周目（<version>）: ISO/IEC 25010」, the findings, what could not be checked, and the hardware checks asked of the user.
 - Fix in grouped PRs (commit, PR, CI green, merge - the repository's usual flow); tick the issue's boxes with the PR numbers.
-- Every fixed finding gets a test: runtime `TEST_SUITE("usability")` (or the matching characteristic) in `tests/`, designer `tools/designer/test/ui_tests.js` (run `python -I tools/designer/test/ui_test.py`; it is not in CI).
+- Every fixed finding gets a test: runtime `TEST_SUITE("usability")` (or the matching characteristic) in `tests/`, designer `tools/designer/test/ui_tests.js` (run `python -I tools/designer/test/ui_test.py`; CI runs it too, in the job "Designer UI").
 - Leftovers go to one follow-up issue (as #318).

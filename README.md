@@ -186,6 +186,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `run_small.cmake` | Runs the small tests and fails a test that takes more than 2 s, with its name |
 | `check_nonascii.cmake` | `hml_runtime --check` on a copy of the demo in a folder whose name has Japanese letters and a space |
 | `tools/designer/test/model.test.js` | util / schema / model of the designer (`node --test`, no dependency packages) |
+| `tools/designer/test/ui_tests.js` | The designer's UI tests (Windows, not part of CTest): mouse, keyboard and buttons on the page of the real designer - `python -I tools/designer/test/ui_test.py` (see `tools/designer/test/README.md`) |
 | `smoke_runtime.cmake` | Starts the executable `hml_runtime` headless with the demo project (the SDL dummy driver) and checks the screenshot and the exit code |
 
 ```
@@ -198,7 +199,7 @@ On Linux, run `build-<backend>/bin/hml_tests` after `./build.sh`.
 To leave the tests out, add `-DHML_TESTS=OFF`.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the tests on Windows (MSVC, sdl) and Linux (gcc, fbdev) on every push / PR,
-and then also does a full build of the runtime and the designer.
+and then also does a full build of the runtime and the designer. A Windows job of its own runs the designer's UI tests.
 
 ### Checking the drivers against a PLC simulator (Karakuri)
 
