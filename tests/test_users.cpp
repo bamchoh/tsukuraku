@@ -12,6 +12,7 @@
 #include "util.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <sstream>
 
@@ -632,3 +633,49 @@ TEST_CASE("users: each lock in a row is longer")
     CHECK(users().login("op", "1111") == Users::LoginResult::Ok);    // a good PIN: back to the first length
     users().logout("test");
 }
+
+TEST_SUITE("usability") {
+
+TEST_CASE("login screen: Back and Logout 48 px with 14 px text at 480x320; a column in the middle at 1920x1080 (review 3 U6, U7)")
+{
+    Runtime rt;
+    json cfg = json::parse(kUsers);
+    users().load(&cfg, nullptr, "");
+    REQUIRE(users().enabled());
+    // every font of the screen, every button of its header
+    std::function<void(const json&, int&)> smallest_font = [&](const json& w, int& out) {
+        if(w.is_array()) { for(const json& c : w) smallest_font(c, out); return; }
+        if(!w.is_object()) return;
+        for(const char* sel : { "style", "style_label" })
+            if(const json* st = jget(w, sel); st && st->is_object() && st->contains("font") && (*st)["font"].is_number()) out = std::min(out, (*st)["font"].get<int>());
+        if(w.contains("children")) smallest_font(w["children"], out);
+    };
+    {
+        const std::vector<json> s = login_screens(480, 320);
+        REQUIRE(s.size() == 1);
+        const json& header = s[0]["children"][0];
+        int buttons = 0;
+        for(const json& c : header["children"])
+            if(jstr(c, "type", "") == "button") { buttons++; CHECK(c["h"].get<int>() >= 48); }
+        CHECK(buttons == 2);                                             // Back, Logout
+        int font = 99;
+        smallest_font(s[0], font);
+        CHECK(font >= 14);
+    }
+    {
+        const std::vector<json> s = login_screens(1920, 1080);
+        REQUIRE(s.size() == 1);
+        int left = 1920, right = 0;
+        for(const json& c : s[0]["children"]) {
+            if(!c["x"].is_number() || !c["w"].is_number()) continue;    // (the header: the whole width, as on the system pages)
+            left = std::min(left, c["x"].get<int>());
+            right = std::max(right, c["x"].get<int>() + c["w"].get<int>());
+        }
+        CHECK(right - left <= 1040);                                     // as wide as the column of the system pages
+        CHECK(left >= 400);                                              // and in the middle
+        CHECK(1920 - right >= 400);
+    }
+    users().clear();
+}
+
+} // TEST_SUITE

@@ -91,7 +91,8 @@ TEST_CASE("system i18n: a text is translated only in Japanese, a text without an
     CHECK(system_language() == "ja");
     CHECK(sys_text("Apply") == "適用");
     CHECK(sys_text("Driver: plc") == "ドライバー: plc");
-    CHECK(sys_text("3 key(s)") == "鍵 3 個");
+    CHECK(sys_text("3 keys") == "鍵 3 個");
+    CHECK(sys_text("1 key") == "鍵 1 個");
     CHECK(sys_text("pump_1") == "pump_1");
     CHECK(sys_text("Admin or higher is needed.") == "Admin 以上のレベルが必要です。");
     CHECK(sys_text("Wrong PIN (2 more tries).") == "PIN が違います（あと 2 回）。");
@@ -178,7 +179,7 @@ TEST_CASE("system i18n: the questions and messages an operator reads are in ever
         "A new runtime (the program of this device) arrived from %s, %.1f MB.", "Install it only if it was sent from that PC on purpose.",
         "The project '%s' arrived from %s.", "Install it only if you expect this.", "A new designer asks to send projects to this device:",
         "Accept it only if the designer shows the same fingerprint.", "Remove this designer? It cannot send projects any more.",
-        "Delete this key?", "Replace the project with '%s'? The runtime restarts.", "0 to 86400 seconds", "mail is switched off", "all run",
+        "Delete this key?", "Replace the project with '%s'? The runtime restarts.", "0 to 86400 seconds", "mail is switched off", "All run",
         "Your changes are not applied yet: press Apply first (this used the settings as they were).",
     };
     for(const char* lang : { "ja", "de", "zh" }) {

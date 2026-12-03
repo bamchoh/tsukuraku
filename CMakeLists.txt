@@ -109,6 +109,8 @@ set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(lvgl
   URL https://github.com/lvgl/lvgl/archive/refs/tags/v9.6.0.tar.gz
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  # Japanese / Chinese line breaking: no "。" or "、" at the start of a line (see the script)
+  PATCH_COMMAND ${CMAKE_COMMAND} -DLVGL_SRC=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/lvgl_kinsoku.cmake
 )
 
 # ---------------------------------------------------------------- Lua 5.4 (scripts, MIT)

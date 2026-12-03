@@ -84,7 +84,7 @@ LogViewPage log_view_fetch(const LogViewQuery& q, int64_t now_ms)
     const int64_t from = since(q, now_ms);
 
     if(q.source == "system") {
-        if(!system_log().is_open()) { page.problem = "The system log is not recorded (\"system_log\" in project.json)."; return page; }
+        if(!system_log().is_open()) { page.problem = "This project does not record the system log."; return page; }
         SystemLogQuery sq;
         sq.min_level = q.min_level >= 2 ? LogLevel::Error : q.min_level == 1 ? LogLevel::Warn : LogLevel::Info;
         sq.text = q.text;
@@ -110,7 +110,7 @@ LogViewPage log_view_fetch(const LogViewQuery& q, int64_t now_ms)
     }
 
     if(q.source == "operation") {
-        if(!operation_log().enabled()) { page.problem = "The operation log is not recorded (\"operation_log\" in project.json)."; return page; }
+        if(!operation_log().enabled()) { page.problem = "This project does not record the operation log."; return page; }
         // (every value goes through a bind: what the operator types never becomes SQL)
         const std::string where = "(?1 = 0 OR ts >= ?1) AND (?2 = '' OR instr(user, ?2) > 0 OR instr(screen, ?2) > 0 OR instr(kind, ?2) > 0"
                                   " OR instr(target, ?2) > 0 OR instr(old_value, ?2) > 0 OR instr(new_value, ?2) > 0)";
@@ -136,10 +136,10 @@ LogViewPage log_view_fetch(const LogViewQuery& q, int64_t now_ms)
     }
 
     if(q.source == "data") {
-        if(!data_log().enabled()) { page.problem = "The data log is not recorded (\"data_log\" in project.json)."; return page; }
+        if(!data_log().enabled()) { page.problem = "This project does not record the data log."; return page; }
         const std::vector<std::string> groups = data_log().groups();
         if(std::find(groups.begin(), groups.end(), q.group) == groups.end()) {
-            page.problem = q.group.empty() ? "No group of the data log is named (\"group\")." : "The data log has no group '" + log_view_text(q.group, 40) + "'.";
+            page.problem = q.group.empty() ? "No group of the data log is chosen for this list." : "The data log has no group '" + log_view_text(q.group, 40) + "'.";
             return page;
         }
         const std::string where = "grp = ?1 AND (?2 = 0 OR ts >= ?2)";

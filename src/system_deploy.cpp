@@ -53,7 +53,7 @@ public:
     {
         DeployService& ds = deploy_service();
         if(!ds.listening()) return "Off";
-        return vformat("Receiving, %d designer(s)", static_cast<int>(ds.designers().size()));
+        return vformat(ds.designers().size() == 1 ? "Receiving, %d designer" : "Receiving, %d designers", static_cast<int>(ds.designers().size()));
     }
     bool has_apply() const override { return false; }
 
@@ -115,7 +115,7 @@ public:
                                      T("(Without this, a runtime it sends is shown here to be installed or not.) Whoever uses that PC can then run anything here. Only for a PC you trust as much as this device.") + "\n" + describe(*rt) : "");
 
         info("count", list_.empty() ? T("No designer is accepted.") :
-                      sys_text(vformat("%d accepted designer(s)", static_cast<int>(list_.size()))) +
+                      sys_text(vformat(list_.size() == 1 ? "%d accepted designer" : "%d accepted designers", static_cast<int>(list_.size()))) +
                           (selected_.empty() ? "\n" + T("Tap a designer to remove it or to let it replace the runtime.") : std::string()));
         bool chosen = false;
         for(int i = 0; i < kSlots; i++) {

@@ -627,7 +627,10 @@ std::vector<json> SystemSettings::screens(int width, int height) const
     const int header_h = compact ? 52 : large ? 68 : 56;
     const int font = large ? 16 : 14;
     const int title_font = compact ? 18 : large ? 24 : 20;
-    const int kb_h = height * (compact ? 60 : 45) / 100;
+    // The keyboard: rows of keys as high as what else is touched (review 3 U16: 43 px at 480x320). Narrow gaps on a small
+    // screen give the keys the width there is - twelve keys in a row of 480 px are still only about 35 px wide.
+    const int kb_pad = compact ? 3 : 6, kb_gap = compact ? 3 : 6;
+    const int kb_h = std::max(height * (compact ? 60 : 45) / 100, 4 * touch_h + 3 * kb_gap + 2 * kb_pad);
     const int margin = compact ? 8 : large ? 16 : 12;
     const int gutter = compact ? 22 : large ? 36 : 30;   // the strip at the right edge of a list: for scrolling, nothing to press
     const int gap = compact ? 6 : large ? 10 : 8;
@@ -753,7 +756,7 @@ std::vector<json> SystemSettings::screens(int width, int height) const
                                    { "style", { { "font", font }, { "pad", 6 } } } };
                     break;
                 case SettingField::Type::Number:
-                    widget = json{ { "type", "numeric_display" }, { "input", true }, { "w", compact ? 110 : 150 }, { "decimals", f.decimals }, { "unit", f.unit },
+                    widget = json{ { "type", "numeric_display" }, { "input", true }, { "w", compact ? 110 : 150 }, { "decimals", f.decimals }, { "unit", sys_text(f.unit) },
                                    { "bind", tag }, { "style", { { "font", font }, { "pad", 6 } } } };
                     break;
                 case SettingField::Type::Bool:
@@ -875,7 +878,7 @@ std::vector<json> SystemSettings::screens(int width, int height) const
                                      }) } });
         }
         children.push_back(json{ { "type", "keyboard" }, { "align", "bottom_mid" }, { "w", "100%" }, { "h", kb_h },
-                                 { "style", { { "pad", compact ? 4 : 6 }, { "pad_gap", compact ? 4 : 6 } } }, { "style_items", { { "font", 18 } } } });
+                                 { "style", { { "pad", kb_pad }, { "pad_gap", kb_gap } } }, { "style_items", { { "font", 18 } } } });
         out.push_back(json{ { "name", page_screen(id) }, { "level", level }, { "scrollable", false }, { "style", { { "bg_color", bg }, { "pad", 0 } } }, { "children", children } });
     }
     if(light_) for(json& scr : out) system_light_palette(scr);
@@ -1136,6 +1139,52 @@ std::vector<const char*> device_only_keys(const json& cfg)
     return {};
 }
 
+} // namespace
+
+// The name of a setting of a driver on its page: words, not the key of project.json (review 3 U8: "poll_ms",
+// "status_tag" in English). A key that is not in the list: its words ("keepalive_s" -> "Keepalive (s)").
+namespace {
+const std::map<std::string, std::string>& driver_labels()
+{
+    static const std::map<std::string, std::string> kLabels = {
+        { "host", "Host" }, { "port", "Port" }, { "poll_ms", "Poll interval (ms)" }, { "timeout_ms", "Timeout (ms)" },
+        { "reconnect_ms", "Reconnect after (ms)" }, { "unit_id", "Unit ID" }, { "status_tag", "Connection status tag" },
+        { "namespace", "Namespace" }, { "folder", "Folder name" }, { "security", "Security" }, { "policy", "Security policy" },
+        { "username", "User name" }, { "password", "Password" }, { "device", "Serial port" }, { "baud", "Baud rate" },
+        { "data_bits", "Data bits" }, { "stop_bits", "Stop bits" }, { "parity", "Parity" }, { "slot", "Slot" }, { "rack", "Rack" },
+        { "path", "Path" }, { "endpoint", "Endpoint" }, { "client_id", "Client ID" }, { "topic_prefix", "Topic prefix" },
+        { "status_topic", "Status topic" }, { "publish_ms", "Publish interval (ms)" }, { "keepalive_s", "Keep alive (s)" },
+        { "qos", "QoS" }, { "retain", "Retain" }, { "tls", "TLS" }, { "verify", "Verify the server" }, { "ca_file", "CA file" },
+        { "cert_file", "Certificate file" }, { "key_file", "Key file" }, { "server_cert", "Server certificate" },
+        { "application_uri", "Application URI" }, { "allow_system_write", "Allow writing system areas" },
+        { "network", "Network" }, { "node", "Node" }, { "station", "Station" }, { "pc", "PC number" }, { "io", "I/O number" },
+        { "frame", "Frame" }, { "dest_network", "Destination network" }, { "dest_node", "Destination node" }, { "dest_unit", "Destination unit" },
+        { "payload", "Payload" },
+    };
+    return kLabels;
+}
+} // namespace
+
+std::vector<std::string> driver_field_labels()
+{
+    std::vector<std::string> out;
+    for(const auto& [key, label] : driver_labels()) out.push_back(label);
+    return out;
+}
+
+std::string driver_field_label(const std::string& key)
+{
+    if(auto it = driver_labels().find(key); it != driver_labels().end()) return it->second;
+    std::string k = key, unit;
+    for(const char* u : { "_ms", "_s" })
+        if(k.size() > std::strlen(u) && k.compare(k.size() - std::strlen(u), std::string::npos, u) == 0) { unit = u + 1; k.resize(k.size() - std::strlen(u)); break; }
+    for(char& c : k) if(c == '_') c = ' ';
+    if(!k.empty()) k[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(k[0])));
+    return unit.empty() ? k : k + " (" + unit + ")";
+}
+
+namespace {
+
 class DriverPage final : public SettingsPage {
 public:
     DriverPage(Project& proj, std::string key, std::string title)
@@ -1171,7 +1220,7 @@ public:
             if(k == "type" || k == "name" || k == "enabled") continue;
             SettingField f;
             f.key = k;
-            f.label = k;
+            f.label = driver_field_label(k);
             if(k == "device" && v.is_string()) {
                 // a serial port: nobody should have to type /dev/serial/by-id/usb-... on a touch keyboard
                 f.type = SettingField::Type::Select;
@@ -1189,7 +1238,7 @@ public:
                 if(std::find(f.options.begin(), f.options.end(), f.value) == f.options.end()) f.options.insert(f.options.begin(), f.value);   // what is set now, even if not found
                 out.push_back(f);
                 SettingField info;
-                info.key = "device_ports"; info.label = "ports found"; info.type = SettingField::Type::Info;
+                info.key = "device_ports"; info.label = "Ports found"; info.type = SettingField::Type::Info;
                 info.value = found.empty() ? "none" : found;
                 out.push_back(info);
                 continue;
@@ -1213,7 +1262,8 @@ public:
         for(const char* k : device_only_keys(*cfg)) {
             if(cfg->contains(k)) continue;
             SettingField f;
-            f.key = f.label = k;
+            f.key = k;
+            f.label = driver_field_label(k);
             f.password = std::string(k) == "password";
             out.push_back(f);
         }

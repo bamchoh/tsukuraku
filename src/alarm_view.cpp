@@ -18,6 +18,10 @@ namespace {
 
 constexpr uint32_t kPollMs = 250;
 
+// The colour of a button of the dialogs that is not the main one (Cancel, Close, Back): a dark blue grey. White text on
+// it is 7:1; on the grey of the palette it was 2.7:1 (review 3 U11, WCAG asks for 4.5:1).
+lv_color_t neutral_button_color() { return lv_color_hex(0x455a64); }
+
 lv_color_t default_severity_color(const std::string& sev)
 {
     if(iequals(sev, "critical") || iequals(sev, "error") || iequals(sev, "alarm")) return lv_palette_main(LV_PALETTE_RED);
@@ -643,7 +647,7 @@ struct ShelveDialog {
         lv_obj_t* b = lv_button_create(parent);
         lv_obj_set_height(b, 48);
         lv_obj_set_style_min_width(b, 96, 0);
-        if(!primary) lv_obj_set_style_bg_color(b, lv_palette_main(LV_PALETTE_GREY), 0);
+        if(!primary) { lv_obj_set_style_bg_color(b, neutral_button_color(), 0); lv_obj_set_style_text_color(b, lv_color_white(), 0); }
         lv_obj_t* l = lv_label_create(b);
         lv_label_set_text(l, text.c_str());
         lv_obj_center(l);
@@ -809,7 +813,7 @@ struct ProcedureDialog {
         lv_obj_t* b = lv_button_create(parent);
         lv_obj_set_height(b, 48);
         lv_obj_set_style_min_width(b, 96, 0);
-        if(!primary) lv_obj_set_style_bg_color(b, lv_palette_main(LV_PALETTE_GREY), 0);
+        if(!primary) { lv_obj_set_style_bg_color(b, neutral_button_color(), 0); lv_obj_set_style_text_color(b, lv_color_white(), 0); }
         lv_obj_t* l = lv_label_create(b);
         lv_label_set_text(l, text.c_str());
         lv_obj_center(l);
@@ -901,7 +905,10 @@ void open_alarm_procedure(const std::string& name_in)
     const int32_t dw = lv_display_get_horizontal_resolution(disp), dh = lv_display_get_vertical_resolution(disp);
     d->wide = dw >= 640 && dw > dh;
     lv_obj_t* box = lv_obj_create(d->overlay);
-    lv_obj_set_size(box, std::min<int32_t>(dw - 16, 960), dh - 16);
+    // (review 3 U13: at 1920x1080 it was 960x1064 for three lines of text. At most 3:4 of its width high - a picture
+    // still has the room - and a procedure of text alone only as high as its longest step: see the end)
+    const int32_t box_w = std::min<int32_t>(dw - 16, 960), box_h = std::min<int32_t>(dh - 16, std::max<int32_t>(box_w * 3 / 4, 240));
+    lv_obj_set_size(box, box_w, box_h);
     lv_obj_center(box);
     lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(box, dw < 640 ? 8 : 12, 0);
@@ -955,6 +962,23 @@ void open_alarm_procedure(const std::string& name_in)
     lv_obj_add_event_cb(d->next, &ProcedureDialog::on_next, LV_EVENT_CLICKED, d);
     d->done = ProcedureDialog::button(row, LV_SYMBOL_OK " " + sys_text("Done"), true);
     lv_obj_add_event_cb(d->done, &ProcedureDialog::on_done, LV_EVENT_CLICKED, d);
+    // Text alone: the box as high as the longest step needs (the same for every step: the buttons do not jump while
+    // paging), never higher than above. A step with a picture keeps all the room.
+    if(std::none_of(d->proc.steps.begin(), d->proc.steps.end(), [](const AlarmProcedureStep& s) { return !s.image.empty(); })) {
+        lv_obj_update_layout(d->overlay);
+        const int32_t room = lv_obj_get_content_height(d->content);
+        lv_obj_t* probe = lv_label_create(d->content);
+        lv_label_set_long_mode(probe, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_width(probe, lv_obj_get_content_width(d->content));
+        int32_t need = 2 * lv_font_get_line_height(lv_obj_get_style_text_font(probe, LV_PART_MAIN));
+        for(const AlarmProcedureStep& s : d->proc.steps) {
+            lv_label_set_text(probe, s.text.c_str());
+            lv_obj_update_layout(probe);
+            need = std::max(need, lv_obj_get_height(probe));
+        }
+        lv_obj_delete(probe);
+        if(need < room) lv_obj_set_height(box, box_h - (room - need));
+    }
     d->show();
 }
 

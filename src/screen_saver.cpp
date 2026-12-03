@@ -232,7 +232,7 @@ public:
     {
         std::vector<SettingField> out;
         SettingField f;
-        f.key = "after_s"; f.label = "Screen off after (0 = never)"; f.type = SettingField::Type::Number; f.unit = "s";
+        f.key = "after_s"; f.label = "Screen off after (0 = never)"; f.type = SettingField::Type::Number; f.unit = " s";   // ("600 s", as everywhere else on the pages - review 3 U17)
         f.value = std::to_string(screen_saver().after_s());
         out.push_back(f);
         SettingField p;

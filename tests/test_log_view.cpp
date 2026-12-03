@@ -8,6 +8,7 @@
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
 #include "project.hpp"
+#include "system_i18n.hpp"
 #include "system_log.hpp"
 #include "ui.hpp"
 #include "util.hpp"
@@ -239,7 +240,8 @@ TEST_CASE("log_view: a log that is not recorded, and a source that does not exis
         const LogViewPage p = log_view_fetch(q);
         CHECK(p.rows.empty());
         CHECK(p.total == 0);
-        CHECK(p.problem.find("not recorded") != std::string::npos);
+        CHECK(p.problem.find("does not record") != std::string::npos);
+        CHECK(p.problem.find('"') == std::string::npos);              // (a sentence, no key of project.json)
     }
     q.source = "alarm";
     CHECK(log_view_fetch(q).problem.find("system, operation or data") != std::string::npos);
@@ -250,11 +252,32 @@ TEST_CASE("log_view: a log that is not recorded, and a source that does not exis
     lv_obj_t* v = show_view("none", R"({ "type": "log_view", "w": 600, "h": 300, "source": "operation" })");
     settle(rt);
     CHECK(rows_of(v) == 1);                                        // the titles only
-    CHECK(std::string(lv_label_get_text(info_of(v))).find("not recorded") != std::string::npos);
+    CHECK(std::string(lv_label_get_text(info_of(v))).find("does not record") != std::string::npos);
     CHECK_FALSE(lv_obj_has_flag(info_of(v), LV_OBJ_FLAG_HIDDEN));
     CHECK(page_text(v) == "0 - 0 / 0");
     ui().unload_all();
 }
+
+TEST_SUITE("usability") {
+
+TEST_CASE("log_view: a log that is not recorded is said in the language of the system screens, without keys of project.json (review 3 U9)")
+{
+    Runtime rt;
+    operation_log().clear();
+    set_system_language("ja");
+    lv_obj_t* v = show_view("none", R"({ "type": "log_view", "w": 600, "h": 300, "source": "operation" })");
+    settle(rt);
+    const std::string said = lv_label_get_text(info_of(v));
+    set_system_language("en");
+    CAPTURE(said);
+    CHECK(said != "This project does not record the operation log.");
+    CHECK(said.find("operation_log") == std::string::npos);
+    CHECK(said.find("project.json") == std::string::npos);
+    CHECK(static_cast<unsigned char>(said[0]) >= 0xE3);              // Japanese
+    ui().unload_all();
+}
+
+} // TEST_SUITE
 
 // ================================================================ security
 
