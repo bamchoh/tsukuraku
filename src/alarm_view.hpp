@@ -34,7 +34,12 @@ lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w);
 // records it. name "" = every alarm that is not acknowledged. Returns how many were acknowledged.
 int ack_alarms_as_operator(const std::string& name, bool all = false);
 
-// Register the alarm.ack / alarm.ack_all actions.
+// Shelve an alarm (or bring a shelved one back): checks the shelve level (login screen if too low), then a dialog over
+// the screen offers the times of alarms.shelve_minutes (and a reason of shelve_reasons). Recorded in the operation log.
+// name "" = the newest alarm that is not acknowledged, else the newest active one.
+void open_shelve_dialog(const std::string& name);
+
+// Register the alarm.ack / alarm.ack_all / alarm.shelve actions.
 void register_alarm_actions();
 
 } // namespace hml

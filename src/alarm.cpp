@@ -32,6 +32,19 @@ struct Alarm {
     bool        pending = false, pending_to = false;   // a change waits for its delay
     uint32_t    pending_since = 0;
 
+    // suppressed by design while suppress_tag meets its condition
+    Tag*        sup_tag = nullptr;
+    Cond        sup_cond = Cond::True;
+    bool        sup_is_str = false;
+    double      sup_num = 0;
+    std::string sup_str;
+    bool        shelvable = true;
+    // shelved by an operator
+    bool        shelved = false;
+    int64_t     shelved_until = 0;
+    std::string shelved_by, shelve_reason;
+    bool        hit = false;                // the condition held while suppressed: recorded once until it goes
+
     // state
     bool        active = false;
     bool        acked = true;
@@ -84,12 +97,34 @@ struct Alarm {
         }
     }
 
+    bool suppressed_by_state() const
+    {
+        if(!sup_tag) return false;
+        const Value v = sup_tag->get();
+        if(sup_cond == Cond::True) return v.truthy();
+        if(sup_cond == Cond::False) return !v.truthy();
+        if(sup_is_str && v.is_string()) return sup_cond == Cond::Eq ? v.str == sup_str : sup_cond == Cond::Ne ? v.str != sup_str : false;
+        const double a = v.as_number(), b = sup_num;
+        switch(sup_cond) {
+            case Cond::Eq: return a == b;
+            case Cond::Ne: return a != b;
+            case Cond::Gt: return a > b;
+            case Cond::Lt: return a < b;
+            case Cond::Ge: return a >= b;
+            case Cond::Le: return a <= b;
+            default: return false;
+        }
+    }
+    bool blocked() const { return shelved || suppressed_by_state(); }
+
     AlarmStatus status() const
     {
         AlarmStatus s;
         s.name = name; s.message = texts().resolve(message); s.severity = severity; s.value = value; s.acked_by = acked_by;
         s.equipment = equipment.empty() ? "" : texts().resolve(equipment);
         s.active = active; s.acked = acked; s.need_ack = need_ack;
+        s.shelved = shelved; s.shelvable = shelvable; s.suppressed = suppressed_by_state();
+        s.shelved_until_ms = shelved_until; s.shelved_by = shelved_by; s.shelve_reason = shelve_reason;
         s.raised_ms = raised_ms; s.cleared_ms = cleared_ms; s.acked_ms = acked_ms; s.seq = seq;
         return s;
     }
@@ -127,6 +162,12 @@ struct Alarms::Impl {
     uint64_t gen = 1;
     uint64_t seq = 0;
     int      ack_level = 0;
+    int      shelve_level = 0;
+    std::vector<int> shelve_minutes{ 30, 60, 480 };
+    std::vector<std::string> shelve_reasons;
+    lv_timer_t* shelve_timer = nullptr;         // brings shelved alarms back when their time is up
+    std::function<int64_t()> clock;             // (tests)
+    int64_t now() const { return clock ? clock() : LogDb::now_ms(); }
     lv_timer_t* hold_timer = nullptr;
     lv_timer_t* delay_timer = nullptr;          // looks at the alarms whose change waits for a delay
     uint32_t    hold_since = 0;
@@ -136,13 +177,14 @@ struct Alarms::Impl {
 
     std::function<void(const AlarmEvent&)> listener;
 
-    void record(Alarm& a, int64_t ts, const char* event, const std::string& user = "")
+    void record(Alarm& a, int64_t ts, const char* event, const std::string& user = "") { record_value(a, ts, event, a.value, user); }
+    void record_value(Alarm& a, int64_t ts, const char* event, const std::string& value, const std::string& user)
     {
         const std::string message = texts().resolve(a.message);
-        db.add(ts, { a.name, event, a.severity, message, a.value, user });
+        db.add(ts, { a.name, event, a.severity, message, value, user });
         if(listener) {
             AlarmEvent e;
-            e.ts_ms = ts; e.name = a.name; e.event = event; e.severity = a.severity; e.message = message; e.value = a.value; e.user = user;
+            e.ts_ms = ts; e.name = a.name; e.event = event; e.severity = a.severity; e.message = message; e.value = value; e.user = user;
             listener(e);
         }
     }
@@ -150,9 +192,10 @@ struct Alarms::Impl {
     void changed()
     {
         gen++;
-        size_t active = 0, unacked = 0;
+        size_t active = 0, unacked = 0, shelved = 0;
         const Alarm* latest = nullptr;           // newest unacknowledged, else newest active
         for(const auto& a : items) {
+            if(a->shelved) shelved++;
             if(a->active) active++;
             if(!a->acked) unacked++;
             if(!a->current()) continue;
@@ -161,6 +204,7 @@ struct Alarms::Impl {
         }
         set_sys_tag("sys.alarm.active", TagType::Int, Value::number(static_cast<double>(active), TagType::Int));
         set_sys_tag("sys.alarm.unacked", TagType::Int, Value::number(static_cast<double>(unacked), TagType::Int));
+        set_sys_tag("sys.alarm.shelved", TagType::Int, Value::number(static_cast<double>(shelved), TagType::Int));
         set_sys_tag("sys.alarm.latest", TagType::String, Value::string(latest ? texts().resolve(latest->message) : ""));
         set_sys_tag("sys.alarm.latest_severity", TagType::String, Value::string(latest ? latest->severity : ""));
     }
@@ -181,8 +225,14 @@ struct Alarms::Impl {
         }
         a.nan_said = false;
         bool now = a.evaluate();
-        if(now == a.active) { a.pending = false; return; }
-        if(const uint32_t d = now ? a.delay_ms : a.clear_delay_ms; d > 0) {
+        const bool blocked = a.blocked();
+        // not raised while suppressed; that the condition held is recorded (after a clear it causes), once until it goes
+        const bool note = blocked && now && !a.hit;
+        if(blocked) { a.hit = now; now = false; }
+        else a.hit = false;
+        auto noted = [&] { if(note) record_value(a, LogDb::now_ms(), "suppressed", a.tag->get().format(), a.shelved ? a.shelved_by : ""); };
+        if(now == a.active) { a.pending = false; noted(); return; }
+        if(const uint32_t d = now ? a.delay_ms : a.clear_delay_ms; d > 0 && !blocked) {
             if(!a.pending || a.pending_to != now) { a.pending = true; a.pending_to = now; a.pending_since = lv_tick_get(); }
             if(lv_tick_elaps(a.pending_since) < d) return;          // (the delay timer looks again)
         }
@@ -199,6 +249,7 @@ struct Alarms::Impl {
         }
         else a.cleared_ms = ts;
         record(a, ts, now ? "raised" : "cleared");
+        noted();
         changed();
     }
 
@@ -207,10 +258,26 @@ struct Alarms::Impl {
     void restore(Alarm& a)
     {
         a.active = false; a.acked = true;
-        std::vector<LogRow> rows = db.query("name = ?1", { a.name }, 4, true);
-        bool cleared = false, acked = false;
+        a.shelved = false; a.shelved_until = 0; a.shelved_by.clear(); a.shelve_reason.clear();
+        // (a few rows of shelving and suppression can come after the newest raise)
+        std::vector<LogRow> rows = db.query("name = ?1", { a.name }, 16, true);
+        bool cleared = false, acked = false, shelving_seen = false;
         for(const LogRow& r : rows) {
             AlarmEvent e = to_event(r);
+            if(e.event == "shelved" || e.event == "unshelved") {
+                if(shelving_seen) continue;
+                shelving_seen = true;
+                if(e.event == "shelved") {
+                    const int64_t until = std::atoll(e.value.c_str());
+                    if(until > now() && a.shelvable) {
+                        a.shelved = true; a.shelved_until = until; a.shelved_by = e.user;
+                        const size_t sp = e.value.find(' ');
+                        if(sp != std::string::npos) a.shelve_reason = e.value.substr(sp + 1);
+                    }
+                }
+                continue;
+            }
+            if(e.event == "suppressed") continue;
             if(e.event == "cleared") { if(!cleared) { cleared = true; a.cleared_ms = e.ts_ms; } }
             else if(e.event == "acked") { if(!acked) { acked = true; a.acked_ms = e.ts_ms; a.acked_by = e.user; } }
             else if(e.event == "raised") {
@@ -235,7 +302,7 @@ struct Alarms::Impl {
         // read from a PLC that has not answered yet: as it was at the last stop until it does (an active alarm was
         // recorded "cleared" 10 s after a start with the PLC away; an alarm true on the initial value was "raised")
         if(waiting(a)) { a.held = true; return; }
-        const bool now = a.evaluate();
+        const bool now = a.evaluate() && !a.blocked();
         if(now == a.active) return;
         if(a.active && !now) { a.held = true; return; }
         // A tag that no driver reads - a script's, a schedule's - holds its initial value until the project writes it, a
@@ -245,6 +312,33 @@ struct Alarms::Impl {
         update(a);
     }
     static constexpr uint32_t kSettleMs = 1500;
+
+    void unshelve(Alarm& a, const std::string& user)
+    {
+        a.shelved = false;
+        a.shelved_until = 0;
+        record_value(a, LogDb::now_ms(), "unshelved", "", user);
+        a.shelved_by.clear();
+        a.shelve_reason.clear();
+        a.hit = false;
+        if(!a.held) update(a);                  // the condition holds: a new alarm, to acknowledge
+        changed();
+    }
+    // a timer while something is shelved: its time is up -> back
+    void watch_shelving()
+    {
+        const bool any = std::any_of(items.begin(), items.end(), [](const auto& a) { return a->shelved; });
+        if(any && !shelve_timer)
+            shelve_timer = lv_timer_create([](lv_timer_t* t) {
+                Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
+                const int64_t now = mp->now();
+                for(auto& a : mp->items) if(a->shelved && now >= a->shelved_until) mp->unshelve(*a, "");
+                if(std::none_of(mp->items.begin(), mp->items.end(), [](const auto& a) { return a->shelved; })) {
+                    mp->shelve_timer = nullptr;
+                    lv_timer_delete(t);
+                }
+            }, 1000, this);
+    }
 };
 
 Alarms::Alarms() : impl_(std::make_unique<Impl>()) {}
@@ -256,7 +350,11 @@ void Alarms::clear()
     if(!m.items.empty()) tags().unsubscribe_group(SubGroup::Alarm);
     if(m.hold_timer) { lv_timer_delete(m.hold_timer); m.hold_timer = nullptr; }
     if(m.delay_timer) { lv_timer_delete(m.delay_timer); m.delay_timer = nullptr; }
+    if(m.shelve_timer) { lv_timer_delete(m.shelve_timer); m.shelve_timer = nullptr; }
     m.items.clear();
+    m.shelve_level = 0;
+    m.shelve_minutes = { 30, 60, 480 };
+    m.shelve_reasons.clear();
     m.db.close();
     m.runs.close();
     m.ack_level = 0;
@@ -281,6 +379,14 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     else if(!m.db.open(cfg)) HML_ERROR("alarms: the alarm history cannot be recorded ('%s'); the alarms are watched and shown all the same", cfg.path.c_str());
     else m.runs.open(cfg, false);
     m.ack_level = std::max(0, static_cast<int>(jnum(*section, "ack_level", 0)));
+    m.shelve_level = std::max(0, static_cast<int>(jnum(*section, "shelve_level", m.ack_level)));
+    if(const json* sm = jget(*section, "shelve_minutes"); sm && sm->is_array()) {
+        m.shelve_minutes.clear();
+        for(const json& v : *sm) if(v.is_number()) { const int n = static_cast<int>(v.get<double>()); if(n >= 1 && n <= 1440) m.shelve_minutes.push_back(n); }
+        if(m.shelve_minutes.empty()) m.shelve_minutes = { 30, 60, 480 };
+    }
+    if(const json* sr = jget(*section, "shelve_reasons"); sr && sr->is_array())
+        for(const json& v : *sr) if(v.is_string() && !v.get<std::string>().empty()) m.shelve_reasons.push_back(v.get<std::string>());
 
     const json* list = jget(*section, "items");
     if(list && list->is_array()) {
@@ -312,16 +418,30 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
             a->delay_ms = static_cast<uint32_t>(std::clamp(jnum(aj, "delay_ms", 0), 0.0, 3600000.0));
             a->clear_delay_ms = static_cast<uint32_t>(std::clamp(jnum(aj, "clear_delay_ms", 0), 0.0, 3600000.0));
             a->deadband = std::max(0.0, jnum(aj, "deadband", 0));
+            a->shelvable = jbool(aj, "shelvable", true);
+            if(auto st = jstr_opt(aj, "suppress_tag"); st && !st->empty()) {
+                a->sup_tag = tags().find(*st);
+                if(!a->sup_tag) HML_WARN("alarm '%s': unknown suppress_tag '%s' (never suppressed)", a->name.c_str(), st->c_str());
+                const std::string sc = jstr(aj, "suppress_condition", "true");
+                if(a->sup_tag && !parse_cond(sc, a->sup_cond)) { HML_WARN("alarm '%s': unknown suppress_condition '%s' (never suppressed)", a->name.c_str(), sc.c_str()); a->sup_tag = nullptr; }
+                if(const json* v = jget(aj, "suppress_value")) {
+                    if(v->is_string()) { a->sup_is_str = true; a->sup_str = v->get<std::string>(); a->sup_num = std::atof(a->sup_str.c_str()); }
+                    else a->sup_num = jscalar_to_number(*v);
+                }
+            }
 
             Alarm* raw = a.get();
             Impl* mp = &m;
             a->tag->subscribe(SubGroup::Alarm, [mp, raw](Tag&, const Value&, const void*) { mp->update(*raw); });
             if(a->value_tag) a->value_tag->subscribe(SubGroup::Alarm, [mp, raw](Tag&, const Value&, const void*) { mp->update(*raw); });
+            if(a->sup_tag && a->sup_tag != a->tag && a->sup_tag != a->value_tag)
+                a->sup_tag->subscribe(SubGroup::Alarm, [mp, raw](Tag&, const Value&, const void*) { mp->update(*raw); });
             m.items.push_back(std::move(a));
         }
     }
     for(auto& a : m.items) m.restore(*a);
     for(auto& a : m.items) m.start(*a);
+    m.watch_shelving();
     if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->delay_ms > 0 || a->clear_delay_ms > 0; }))
         m.delay_timer = lv_timer_create([](lv_timer_t* t) {
             Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
@@ -371,7 +491,7 @@ std::vector<std::string> Alarms::active_names() const
 std::vector<AlarmStatus> Alarms::current() const
 {
     std::vector<AlarmStatus> out;
-    for(const auto& a : impl_->items) if(a->current()) out.push_back(a->status());
+    for(const auto& a : impl_->items) if(a->current() || a->shelved) out.push_back(a->status());
     std::stable_sort(out.begin(), out.end(), [](const AlarmStatus& x, const AlarmStatus& y) {
         return x.raised_ms != y.raised_ms ? x.raised_ms > y.raised_ms : x.seq > y.seq;
     });
@@ -425,6 +545,51 @@ int Alarms::ack_all(const std::string& user)
     for(const std::string& name : names) n += ack(name, user) ? 1 : 0;
     return n;
 }
+
+bool Alarms::shelve(const std::string& name, int minutes, const std::string& user, const std::string& reason)
+{
+    Impl& m = *impl_;
+    if(minutes < 1 || minutes > 1440) return false;
+    if(!m.shelve_reasons.empty() && std::find(m.shelve_reasons.begin(), m.shelve_reasons.end(), reason) == m.shelve_reasons.end()) return false;
+    for(auto& a : m.items) {
+        if(a->name != name) continue;
+        if(!a->shelvable || a->shelved) return false;
+        const int64_t ts = LogDb::now_ms();
+        // the operator has seen it: it is acknowledged by who shelves it
+        if(!a->acked) {
+            a->acked = true; a->acked_ms = ts; a->acked_by = user;
+            m.record(*a, ts, "acked", user);
+        }
+        a->shelved = true;
+        a->shelved_until = m.now() + static_cast<int64_t>(minutes) * 60000;
+        a->shelved_by = user;
+        a->shelve_reason = reason;
+        m.record_value(*a, ts, "shelved", std::to_string(a->shelved_until) + (reason.empty() ? "" : " " + reason), user);
+        if(!a->held) m.update(*a);              // an active one is cleared now
+        m.changed();
+        m.watch_shelving();
+        return true;
+    }
+    return false;
+}
+
+bool Alarms::unshelve(const std::string& name, const std::string& user)
+{
+    Impl& m = *impl_;
+    for(auto& a : m.items) {
+        if(a->name != name) continue;
+        if(!a->shelved) return false;
+        m.unshelve(*a, user);
+        return true;
+    }
+    return false;
+}
+
+void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::move(now_ms); }
+size_t Alarms::shelved_count() const { size_t n = 0; for(const auto& a : impl_->items) n += a->shelved ? 1 : 0; return n; }
+int Alarms::shelve_level() const { return impl_->shelve_level; }
+const std::vector<int>& Alarms::shelve_minutes() const { return impl_->shelve_minutes; }
+const std::vector<std::string>& Alarms::shelve_reasons() const { return impl_->shelve_reasons; }
 
 std::vector<AlarmEvent> Alarms::query(int limit, bool newest_first)
 {

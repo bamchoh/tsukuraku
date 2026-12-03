@@ -217,7 +217,7 @@ struct Checker {
             if(name == "set" || name == "toggle" || name == "inc" || name == "dec") need_tag(where, what, a.value("tag", json("")));
             if(name == "set" && a.contains("value")) check_value_for(where, what + ": value", jstr(a, "tag", ""), a["value"]);
             if(name == "call") {
-                static const std::set<std::string> fns{ "alarm.ack", "alarm.ack_all", "alarm.export_summary", "alarm_log.export", "data_log.export", "data_log.sample",
+                static const std::set<std::string> fns{ "alarm.ack", "alarm.ack_all", "alarm.shelve", "alarm.export_summary", "alarm_log.export", "data_log.export", "data_log.sample",
                     "lang.set", "mail.send", "mail.test", "operation_log.export", "recipe.delete", "recipe.export", "recipe.import", "recipe.save", "recipe.select",
                     "recipe.write", "sound.play", "sound.silence", "sound.stop", "system.apply", "system.do", "system.refresh", "system_log.export", "upload.run",
                     "user.cancel", "user.key", "user.login", "user.logout", "user.select" };
@@ -923,12 +923,21 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             const std::string where = "alarms.items[" + std::to_string(i) + "] (" + jstr(a, "name", "?") + ")";
             // (a misspelt "delay_ms" or "deadband" did nothing, and was not said)
             static const std::set<std::string> keys{ "name", "tag", "condition", "value", "value_tag", "message", "severity", "equipment", "ack",
-                                                     "enabled", "delay_ms", "clear_delay_ms", "deadband" };
+                                                     "enabled", "delay_ms", "clear_delay_ms", "deadband", "shelvable",
+                                                     "suppress_tag", "suppress_condition", "suppress_value" };
             for(auto k = a.begin(); k != a.end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !keys.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
             for(const char* k : { "delay_ms", "clear_delay_ms", "deadband" })
                 if(const json* v = jget(a, k); v && (!v->is_number() || v->get<double>() < 0)) c.add(where, std::string(k) + ": a number of 0 or more");
-            const std::string cond = jstr(a, "condition", "true");
             static const std::set<std::string> conds{ "true", "false", "eq", "ne", "gt", "lt", "ge", "le" };
+            // suppressed by design: a tag that is known, and a condition that is one
+            if(const json* st = jget(a, "suppress_tag"); st && st->is_string() && !st->get<std::string>().empty()) {
+                c.need_tag(where, "suppress_tag", *st);
+                const std::string sc = jstr(a, "suppress_condition", "true");
+                if(!conds.count(sc)) c.add(where, "suppress_condition: \"" + sc + "\" is not true, false, eq, ne, gt, lt, ge or le");
+                else if(sc != "true" && sc != "false" && !a.contains("suppress_value")) c.add(where, "suppress_condition \"" + sc + "\" needs \"suppress_value\" (it compares with 0)");
+            }
+            else if(a.contains("suppress_condition") || a.contains("suppress_value")) c.add(where, "suppress_condition / suppress_value without suppress_tag: never suppressed");
+            const std::string cond = jstr(a, "condition", "true");
             if(!conds.count(cond)) { c.add(where, "condition: \"" + cond + "\" is not true, false, eq, ne, gt, lt, ge or le"); continue; }
             const bool compare = cond != "true" && cond != "false";
             if(compare && !a.contains("value") && !a.contains("value_tag")) c.add(where, "condition \"" + cond + "\" needs \"value\" or \"value_tag\" (it compares with 0)");

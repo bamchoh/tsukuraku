@@ -8,6 +8,7 @@
 #include "alarm.hpp"
 #include "texts.hpp"
 #include "operation_log.hpp"
+#include "system_i18n.hpp"
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
@@ -81,6 +82,8 @@ struct Labels {
         { "unacked", "UNACK" }, { "active", "ACTIVE" }, { "cleared", "CLEARED" }, { "acked", "ACK" },
         { "empty", "No alarms" }, { "idle", "No alarms" }, { "all", "All" }, { "more", "+%d more" },
         { "raised", "raised" }, { "cleared_event", "cleared" }, { "acked_event", "acked" },
+        { "shelved", "SHELVED" }, { "shelved_event", "shelved" }, { "unshelved_event", "back from shelf" },
+        { "suppressed_event", "suppressed" },
     };
     void load(const json& w)
     {
@@ -125,6 +128,7 @@ struct ListCtx {
     int         rows = 50;
     int32_t     row_h = 40;
     bool        ack_on_tap = true;
+    bool        shelve_on_hold = true;                   // holding a row offers to shelve it
     std::string severity;
     int         days = 0;
     std::vector<std::string> columns{ "time", "message", "state" };
@@ -179,6 +183,8 @@ struct ListCtx {
     {
         std::vector<AlarmStatus> list = alarms().current();
         if(!severity.empty()) list.erase(std::remove_if(list.begin(), list.end(), [&](const AlarmStatus& a) { return !iequals(a.severity, severity); }), list.end());
+        // the shelved ones after the alarms (they are not alarms now, but they are not hidden either)
+        std::stable_partition(list.begin(), list.end(), [](const AlarmStatus& a) { return !a.shelved; });
         if(list.empty()) { empty_row(labels["empty"]); return; }
         const size_t shown = std::min(list.size(), static_cast<size_t>(std::max(1, rows)));
         for(size_t i = 0; i < shown; i++) {
@@ -186,7 +192,8 @@ struct ListCtx {
             const lv_color_t sc = colors.of(a.severity);
             // unacknowledged: filled; acknowledged but active: tinted; cleared, not acknowledged: grey with the colour at the edge
             const bool unacked = !a.acked, cleared = !a.active;
-            lv_obj_t* r = cleared ? row(colors.cleared, LV_OPA_COVER, sc)
+            lv_obj_t* r = a.shelved ? row(colors.cleared, LV_OPA_50, sc)
+                        : cleared ? row(colors.cleared, LV_OPA_COVER, sc)
                         : unacked ? row(sc, LV_OPA_COVER, sc) : row(sc, LV_OPA_40, sc);
             const lv_color_t fg = cleared ? colors.history_text : colors.text;
             for(const std::string& col : columns) {
@@ -197,8 +204,9 @@ struct ListCtx {
                 else if(col == "state") state_label(r, a, fg);
             }
             row_names.push_back(a.name);
-            if(ack_on_tap && unacked) lv_obj_set_clickable(r, true);
+            if((ack_on_tap && unacked) || shelve_on_hold) lv_obj_set_clickable(r, true);
             lv_obj_add_event_cb(r, &ListCtx::on_row_click, LV_EVENT_CLICKED, this);
+            if(shelve_on_hold) lv_obj_add_event_cb(r, &ListCtx::on_row_hold, LV_EVENT_LONG_PRESSED, this);
         }
         if(list.size() > shown) {
             // (the label comes from the project: put the number in by hand, never use it as a printf format)
@@ -238,6 +246,11 @@ struct ListCtx {
     {
         // the state also in words and with a symbol: not only by colour
         const bool unacked = !a.acked, cleared = !a.active;
+        if(a.shelved) {
+            const std::string until = short_time(a.shelved_until_ms, false);
+            make_label(r, std::string(LV_SYMBOL_PAUSE " ") + labels["shelved"] + (until.size() >= 5 ? " ~" + until.substr(0, 5) : ""), fg);
+            return;
+        }
         std::string st = unacked ? std::string(LV_SYMBOL_BELL " ") + labels[cleared ? "cleared" : "unacked"]
                        : std::string(LV_SYMBOL_OK " ") + labels["active"];
         make_label(r, st, fg);
@@ -265,8 +278,16 @@ struct ListCtx {
                 else if(col == "equipment") make_label(r, alarm_text_line(alarms().equipment_of(e.name), 48), fg);
                 else if(col == "message") make_label(r, alarm_text_line(e.message), fg, true);
                 else if(col == "state") {
-                    std::string what = e.event == "raised" ? labels["raised"] : e.event == "cleared" ? labels["cleared_event"] : labels["acked_event"];
-                    if(e.event == "acked" && !e.user.empty()) what += " (" + alarm_text_line(e.user, 32) + ")";
+                    std::string what = e.event == "raised" ? labels["raised"] : e.event == "cleared" ? labels["cleared_event"]
+                                     : e.event == "shelved" ? labels["shelved_event"] : e.event == "unshelved" ? labels["unshelved_event"]
+                                     : e.event == "suppressed" ? labels["suppressed_event"] : labels["acked_event"];
+                    if(e.event == "shelved") {
+                        // value: "<until ms> <reason>"
+                        const std::string until = short_time(std::atoll(e.value.c_str()), true);
+                        if(!until.empty()) what += " ~" + until;
+                        if(const size_t sp = e.value.find(' '); sp != std::string::npos) what += " " + alarm_text_line(e.value.substr(sp + 1), 40);
+                    }
+                    if((e.event == "acked" || e.event == "shelved" || e.event == "unshelved") && !e.user.empty()) what += " (" + alarm_text_line(e.user, 32) + ")";
                     make_label(r, what, fg);
                 }
             }
@@ -278,11 +299,22 @@ struct ListCtx {
     {
         ListCtx* c = static_cast<ListCtx*>(lv_event_get_user_data(e));
         lv_obj_t* r = lv_event_get_current_target_obj(e);
-        if(!c->ack_on_tap || c->history) return;
+        if(c->history) return;
         const int32_t idx = lv_obj_get_index(r);
         if(idx < 0 || static_cast<size_t>(idx) >= c->row_names.size()) return;
         std::string name = c->row_names[static_cast<size_t>(idx)];   // (the list may be redrawn by the acknowledge)
-        ack_alarms_as_operator(name);
+        const auto st = alarms().status(name);
+        if(st && st->shelved) { if(c->shelve_on_hold) open_shelve_dialog(name); return; }
+        if(c->ack_on_tap) ack_alarms_as_operator(name);
+    }
+    static void on_row_hold(lv_event_t* e)
+    {
+        ListCtx* c = static_cast<ListCtx*>(lv_event_get_user_data(e));
+        if(c->history) return;
+        const int32_t idx = lv_obj_get_index(lv_event_get_current_target_obj(e));
+        if(idx < 0 || static_cast<size_t>(idx) >= c->row_names.size()) return;
+        if(lv_indev_t* indev = lv_indev_active()) lv_indev_wait_release(indev);   // (no click after the hold)
+        open_shelve_dialog(c->row_names[static_cast<size_t>(idx)]);
     }
     static void on_timer(lv_timer_t* t) { static_cast<ListCtx*>(lv_timer_get_user_data(t))->refresh(); }
     static void on_delete(lv_event_t* e)
@@ -348,6 +380,7 @@ struct BannerCtx {
         if(g != seen) {
             seen = g;
             std::vector<AlarmStatus> list = alarms().current();
+            list.erase(std::remove_if(list.begin(), list.end(), [](const AlarmStatus& a) { return a.shelved; }), list.end());   // (not alarms now)
             const AlarmStatus* top = nullptr;
             for(const AlarmStatus& a : list) if(!a.acked) { top = &a; break; }       // newest unacknowledged
             if(!top) for(const AlarmStatus& a : list) if(a.active) { top = &a; break; }
@@ -403,6 +436,7 @@ lv_obj_t* build_alarm_list(lv_obj_t* parent, const json& w)
     c->rows = std::clamp(static_cast<int>(jnum(w, "rows", c->history ? 20 : 50)), 1, 500);
     c->row_h = std::clamp(static_cast<int32_t>(jnum(w, "row_height", 40)), 16, 200);
     c->ack_on_tap = jbool(w, "ack_on_tap", true);
+    c->shelve_on_hold = jbool(w, "shelve_on_hold", true);
     c->severity = jstr(w, "severity", "");
     c->days = std::max(0, static_cast<int>(jnum(w, "days", 0)));
     c->labels.load(w);
@@ -500,10 +534,164 @@ int ack_alarms_as_operator(const std::string& name, bool all)
     return n;
 }
 
+// ================================================================ shelving
+
+namespace {
+
+struct ShelveDialog {
+    lv_obj_t*   overlay = nullptr;
+    lv_obj_t*   reason_dd = nullptr;
+    std::string name;
+    std::vector<int> minutes;                            // of the buttons, in order
+
+    static std::string duration(int m)
+    {
+        if(m % 60 == 0) return std::to_string(m / 60) + " " + sys_text("h");
+        return std::to_string(m) + " " + sys_text("min");
+    }
+    void close() { if(overlay) lv_obj_delete_async(overlay); overlay = nullptr; }
+
+    static lv_obj_t* button(lv_obj_t* parent, const std::string& text, bool primary)
+    {
+        lv_obj_t* b = lv_button_create(parent);
+        lv_obj_set_height(b, 48);
+        lv_obj_set_style_min_width(b, 96, 0);
+        if(!primary) lv_obj_set_style_bg_color(b, lv_palette_main(LV_PALETTE_GREY), 0);
+        lv_obj_t* l = lv_label_create(b);
+        lv_label_set_text(l, text.c_str());
+        lv_obj_center(l);
+        return b;
+    }
+    static void on_delete(lv_event_t* e) { delete static_cast<ShelveDialog*>(lv_event_get_user_data(e)); }
+    static void on_cancel(lv_event_t* e) { static_cast<ShelveDialog*>(lv_event_get_user_data(e))->close(); }
+    static void on_back(lv_event_t* e)
+    {
+        auto* d = static_cast<ShelveDialog*>(lv_event_get_user_data(e));
+        if(alarms().unshelve(d->name, users().name())) operation_log().record("alarm", d->name, "", "unshelved");
+        d->close();
+    }
+    static void on_minutes(lv_event_t* e)
+    {
+        auto* d = static_cast<ShelveDialog*>(lv_event_get_user_data(e));
+        lv_obj_t* b = lv_event_get_current_target_obj(e);
+        const int i = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(b)));
+        if(i < 0 || static_cast<size_t>(i) >= d->minutes.size()) return;
+        std::string reason;
+        if(d->reason_dd) {
+            const auto& rs = alarms().shelve_reasons();
+            const uint32_t sel = lv_dropdown_get_selected(d->reason_dd);
+            if(sel < rs.size()) reason = rs[sel];
+        }
+        const int m = d->minutes[static_cast<size_t>(i)];
+        if(alarms().shelve(d->name, m, users().name(), reason))
+            operation_log().record("alarm", d->name, "", "shelved " + std::to_string(m) + " min" + (reason.empty() ? "" : ": " + reason));
+        d->close();
+    }
+};
+
+} // namespace
+
+void open_shelve_dialog(const std::string& name_in)
+{
+    std::string name = name_in;
+    if(name.empty()) {                                   // the newest unacknowledged, else the newest active
+        for(const AlarmStatus& a : alarms().current()) if(!a.acked && !a.shelved) { name = a.name; break; }
+        if(name.empty()) for(const AlarmStatus& a : alarms().current()) if(a.active) { name = a.name; break; }
+    }
+    const auto st = alarms().status(name);
+    if(!st) return;
+    const int level = alarms().shelve_level();
+    if(!users().allowed(level)) {
+        if(lv_indev_t* indev = lv_indev_active()) lv_indev_wait_release(indev);
+        users().request_login(level);
+        return;
+    }
+    auto* d = new ShelveDialog();
+    d->name = name;
+    // over the screen and its popups: a dimmed layer that takes every touch, and a box in the middle
+    d->overlay = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(d->overlay);
+    lv_obj_set_size(d->overlay, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(d->overlay, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(d->overlay, LV_OPA_50, 0);
+    lv_obj_set_clickable(d->overlay, true);
+    lv_obj_add_event_cb(d->overlay, &ShelveDialog::on_delete, LV_EVENT_DELETE, d);
+    lv_obj_t* box = lv_obj_create(d->overlay);
+    const int32_t w = lv_display_get_horizontal_resolution(lv_obj_get_display(d->overlay));
+    lv_obj_set_width(box, std::min<int32_t>(w - 32, 560));
+    lv_obj_set_height(box, LV_SIZE_CONTENT);
+    lv_obj_center(box);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(box, 16, 0);
+    lv_obj_set_style_pad_row(box, 12, 0);
+    lv_obj_set_scrollable(box, false);
+
+    lv_obj_t* title = lv_label_create(box);
+    lv_obj_set_width(title, lv_pct(100));
+    lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(title, (std::string(severity_symbol(st->severity)) + " " + alarm_text_line(st->message)).c_str());
+    lv_obj_t* text = lv_label_create(box);
+    lv_obj_set_width(text, lv_pct(100));
+    lv_label_set_long_mode(text, LV_LABEL_LONG_MODE_WRAP);
+
+    // the buttons: the last row of the box (a reason, when one is asked, comes before them)
+    auto button_row = [box] {
+        lv_obj_t* row = lv_obj_create(box);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_style_pad_column(row, 8, 0);
+        lv_obj_set_style_pad_row(row, 8, 0);
+        return row;
+    };
+
+    if(st->shelved) {
+        lv_obj_t* row = button_row();
+        std::string t = sys_text("Shelved until") + " " + short_time(st->shelved_until_ms, true);
+        if(!st->shelved_by.empty()) t += " (" + alarm_text_line(st->shelved_by, 32) + ")";
+        if(!st->shelve_reason.empty()) t += "\n" + alarm_text_line(st->shelve_reason, 80);
+        lv_label_set_text(text, t.c_str());
+        lv_obj_add_event_cb(ShelveDialog::button(row, sys_text("Cancel"), false), &ShelveDialog::on_cancel, LV_EVENT_CLICKED, d);
+        lv_obj_add_event_cb(ShelveDialog::button(row, sys_text("Bring back now"), true), &ShelveDialog::on_back, LV_EVENT_CLICKED, d);
+        return;
+    }
+    if(!st->shelvable) {
+        lv_obj_t* row = button_row();
+        lv_label_set_text(text, sys_text("This alarm cannot be shelved.").c_str());
+        lv_obj_add_event_cb(ShelveDialog::button(row, sys_text("Close"), false), &ShelveDialog::on_cancel, LV_EVENT_CLICKED, d);
+        return;
+    }
+    lv_label_set_text(text, (sys_text("Shelve") + ": " + sys_text("Not raised for the time chosen, then it comes back by itself.")).c_str());
+    if(const auto& rs = alarms().shelve_reasons(); !rs.empty()) {
+        lv_obj_t* rr = lv_obj_create(box);
+        lv_obj_remove_style_all(rr);
+        lv_obj_set_size(rr, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(rr, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(rr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(rr, 8, 0);
+        lv_label_set_text(lv_label_create(rr), sys_text("Reason").c_str());
+        d->reason_dd = lv_dropdown_create(rr);
+        std::string opts;
+        for(const std::string& r : rs) opts += (opts.empty() ? "" : "\n") + alarm_text_line(texts().resolve(r), 60);
+        lv_dropdown_set_options(d->reason_dd, opts.c_str());
+        lv_obj_set_height(d->reason_dd, 48);
+        lv_obj_set_flex_grow(d->reason_dd, 1);
+    }
+    lv_obj_t* row = button_row();
+    lv_obj_add_event_cb(ShelveDialog::button(row, sys_text("Cancel"), false), &ShelveDialog::on_cancel, LV_EVENT_CLICKED, d);
+    d->minutes = alarms().shelve_minutes();
+    for(size_t i = 0; i < d->minutes.size(); i++) {
+        lv_obj_t* b = ShelveDialog::button(row, ShelveDialog::duration(d->minutes[i]), true);
+        lv_obj_set_user_data(b, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_add_event_cb(b, &ShelveDialog::on_minutes, LV_EVENT_CLICKED, d);
+    }
+}
+
 void register_alarm_actions()
 {
     ui().register_action("alarm.ack", [](const std::string& arg) { ack_alarms_as_operator(arg); });
     ui().register_action("alarm.ack_all", [](const std::string&) { ack_alarms_as_operator("", true); });
+    ui().register_action("alarm.shelve", [](const std::string& arg) { open_shelve_dialog(arg); });
 }
 
 } // namespace hml

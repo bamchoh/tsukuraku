@@ -119,6 +119,7 @@ const SCHEMA = {
     alarm_list: { label: 'Alarm list', def: { w: '100%', h: 240, ack_on_tap: true },
                 props: [{ k: 'mode', t: 'select', o: ['', 'current', 'history'], empty: 'current' }, { k: 'rows', t: 'number' },
                         { k: 'row_height', t: 'number' }, { k: 'columns', t: 'csv', hint: 'in this order, from: time, severity, equipment, message, state' }, { k: 'ack_on_tap', t: 'bool' },
+                        { k: 'shelve_on_hold', t: 'bool', hint: 'holding a row offers to shelve the alarm (default on)' },
                         { k: 'severity', t: 'text' }, { k: 'days', t: 'number' }] },
     alarm_banner: { label: 'Alarm banner', def: { w: '100%', h: 36 },
                 props: [{ k: 'blink', t: 'bool' }, { k: 'ack_on_tap', t: 'bool' }] },

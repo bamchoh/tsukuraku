@@ -83,6 +83,11 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
   `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
 - A value from a PLC that is not a number (NaN) leaves the alarm as it is until a number comes.
 - Action to acknowledge: `{ "action": "call", "fn": "alarm.ack_all" }` (pressing a row of `alarm_list` acknowledges too).
+- Suppression (an alarm that means nothing while the machine is stopped): on the item, `"suppress_tag": "running",
+  "suppress_condition": "eq", "suppress_value": 0` (written as `condition` / `value`). Do not use it to hide a real problem.
+- Shelving: holding a row of `alarm_list` lets the operator keep an alarm away for a time (`shelve_minutes`, `shelve_reasons`,
+  `shelve_level` on `alarms`; `"shelvable": false` on safety alarms such as an emergency stop). `sys.alarm.shelved` is the number
+  shelved; `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` opens the dialog from a button.
 - "When A and B" cannot be written with 1 alarm. Calculate a bool tag with a script and use that tag as `tag`.
 - In `--check --render`, it is raised when you `--set` a value that meets the condition (`--set oven_temperature=260`).
 

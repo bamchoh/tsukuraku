@@ -164,7 +164,11 @@
         "empty": "@no_alarms",
         "raised": "@al_raised",
         "cleared_event": "@al_cleared",
-        "acked_event": "@al_acked"
+        "acked_event": "@al_acked",
+        "shelved": "@al_shelved",
+        "shelved_event": "@al_shelved_event",
+        "unshelved_event": "@al_unshelved",
+        "suppressed_event": "@al_suppressed"
       }
     },
     {
@@ -198,7 +202,11 @@
         "empty": "@no_alarms",
         "raised": "@al_raised",
         "cleared_event": "@al_cleared",
-        "acked_event": "@al_acked"
+        "acked_event": "@al_acked",
+        "shelved": "@al_shelved",
+        "shelved_event": "@al_shelved_event",
+        "unshelved_event": "@al_unshelved",
+        "suppressed_event": "@al_suppressed"
       }
     },
     {

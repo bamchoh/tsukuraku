@@ -202,7 +202,7 @@ On an event (`on_click` and so on), write one action or an array (run in order).
 - Write the `value` of `set` as a JSON value that matches the type of the tag (`true` / `false`, a number, a string).
 - ON only while pressed: `set` true in `on_press`, `set` false in `on_release`.
 - Events can be written on any widget (a `panel` or a `label` also becomes pressable when an event is written on it).
-- `fn` of `call` (actions registered in the runtime): `alarm.ack_all` (acknowledges all alarms), `data_log.sample` (group name
+- `fn` of `call` (actions registered in the runtime): `alarm.ack_all` (acknowledges all alarms), `alarm.shelve` (`arg`: an alarm name; opens the shelving dialog), `data_log.sample` (group name
   in `arg`. Records the current values), recipe operations such as `recipe.write` (usually done by `recipe_table`),
   `system_log.export` / `data_log.export` / `alarm_log.export` / `operation_log.export` (export to CSV),
   `alarm.export_summary` (the alarm summary to CSV. `arg` is the number of days),
