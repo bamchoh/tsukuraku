@@ -8,6 +8,8 @@
 #include <filesystem>
 #include "logdb.hpp"
 #include "operation_log.hpp"
+#include "project_archive.hpp"
+#include "project_files.hpp"
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
@@ -137,7 +139,10 @@ int Recipes::load(const json* section, const std::string& base_dir)
             else HML_WARN("recipes: messages: unknown key '%s'", it.key().c_str());
         }
     }
-    dir_ = base_dir + "/" + jstr(*section, "path", "recipes");
+    // (inside the project: "../" would make saving a recipe write anywhere the runtime may)
+    std::string rel = jstr(*section, "path", "recipes");
+    if(!project_rel_path(rel, &rel)) { HML_WARN("recipes: path '%s' is not a folder inside the project: 'recipes' is used", jstr(*section, "path", "").c_str()); rel = "recipes"; }
+    dir_ = base_dir + "/" + rel;
     const json* list = jget(*section, "books");
     if(!list || !list->is_array()) return 0;
     for(const json& bj : *list) {
@@ -520,8 +525,23 @@ void register_recipe_actions()
     ui().register_action("recipe.write", [](const std::string& arg) { if(allowed()) { auto [b, n] = split_arg(arg); recipes().write(b, n); } });
     ui().register_action("recipe.save", [](const std::string& arg) { if(allowed()) { auto [b, n] = split_arg(arg); recipes().save_current(b, n); } });
     ui().register_action("recipe.delete", [](const std::string& arg) { if(allowed()) { auto [b, n] = split_arg(arg); recipes().remove(b, n); } });
-    ui().register_action("recipe.export", [](const std::string& arg) { auto [b, f] = split_arg(arg); recipes().export_csv(b, f); });
-    ui().register_action("recipe.import", [](const std::string& arg) { if(allowed()) { auto [b, f] = split_arg(arg); recipes().import_csv(b, f); } });
+    // (the file: project_files.hpp - a .csv in the project or on a USB drive, not any file of the device)
+    auto file = [](const std::string& requested, std::string& out) {
+        std::string why;
+        out = project_csv_path(requested, recipes().base_dir(), &why);
+        if(why.empty()) return true;
+        HML_WARN("recipes: %s", why.c_str());
+        security_note("project", "recipe file refused", "", why);
+        return false;
+    };
+    ui().register_action("recipe.export", [file](const std::string& arg) { auto [b, f] = split_arg(arg); std::string p; if(file(f, p)) recipes().export_csv(b, p); });
+    ui().register_action("recipe.import", [file](const std::string& arg) {
+        if(!allowed()) return;
+        auto [b, f] = split_arg(arg);
+        std::string p;
+        if(f.empty()) { HML_WARN("recipes: import needs a file"); return; }
+        if(file(f, p)) recipes().import_csv(b, p);
+    });
 }
 
 } // namespace hml

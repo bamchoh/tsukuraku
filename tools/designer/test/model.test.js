@@ -2538,3 +2538,16 @@ test('CMP.boxes: the cells that differ, joined into rectangles; small difference
   put(60, 30, 0);                                           // another, apart
   deq(CMP.boxes(a, b, w, h), [{ x: 0, y: 0, w: 16, h: 8 }, { x: 56, y: 24, w: 8, h: 8 }]);
 });
+
+test('PLCI: a small file that names millions of tags (arrays in arrays) stops with what to do, without running out of memory', () => {
+  const { PLCI } = loadPlc();
+  const l5x = '<RSLogix5000Content><Controller Name="C"><DataTypes>'
+    + '<DataType Name="A"><Members><Member Name="m" DataType="DINT" Dimension="1000" ExternalAccess="Read/Write"/></Members></DataType>'
+    + '<DataType Name="B"><Members><Member Name="a" DataType="A" Dimension="1000" ExternalAccess="Read/Write"/></Members></DataType>'
+    + '</DataTypes><Tags><Tag Name="t" TagType="Base" DataType="B" Dimensions="1000" ExternalAccess="Read/Write"/></Tags></Controller></RSLogix5000Content>';
+  const t0 = Date.now();
+  const r = PLCI.parse(l5x, 'bomb.L5X');
+  assert.match(r.error, /more than 100000 tags/);
+  assert.equal(r.items.length, 0);
+  assert.ok(Date.now() - t0 < 5000, 'quickly');
+});

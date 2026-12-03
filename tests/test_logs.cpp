@@ -5,6 +5,8 @@
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
 #include "project.hpp"
+#include "recipe.hpp"
+#include "ui.hpp"
 #include "script.hpp"
 #include <sqlite3.h>
 
@@ -676,4 +678,65 @@ TEST_CASE("logs: sys.log.error is 1 while a log of the project cannot be opened,
     project().stop_logs();
     rt.advance(600);
     CHECK(tags().find("sys.log.error")->get_number() == 0);
+}
+
+TEST_SUITE("security") {
+TEST_CASE("logs: a project exports only a .csv inside its folder or on a USB drive; --check exports and mails nothing")
+{
+    Runtime rt;
+    TempDir t;
+    TempDir outside;
+    std::ofstream(outside.file("victim.txt"), std::ios::binary) << "IMPORTANT";
+    std::ofstream(t.file("project.json"), std::ios::binary) << R"~({
+      "tags": [ { "name": "temp", "type": "float", "init": 20 } ],
+      "data_log": { "groups": [ { "name": "g", "trigger": "manual", "tags": ["temp"] } ] },
+      "operation_log": {}, "recipes": { "path": "../escape", "books": [ { "name": "b", "items": ["temp"] } ] }
+    })~";
+    REQUIRE(project().load(t.file("project.json")));
+    project().start_logs();
+    operation_log().record("screen", "x");
+    // another file of the device: refused, the file stays
+    ui().call_action("operation_log.export", outside.file("victim.txt"));
+    ui().call_action("operation_log.export", outside.file("victim.csv"));
+    ui().call_action("data_log.export", "g," + outside.file("d.csv"));
+    ui().call_action("alarm_log.export", "../out.csv");
+    CHECK(read_all(outside.file("victim.txt")) == "IMPORTANT");
+    CHECK_FALSE(fs::exists(outside.dir / "victim.csv"));
+    CHECK_FALSE(fs::exists(outside.dir / "d.csv"));
+    CHECK_FALSE(fs::exists(t.dir.parent_path() / "out.csv"));
+    // inside the project (relative, or absolute in it): written there
+    ui().call_action("operation_log.export", "exports/o.csv");
+    ui().call_action("data_log.export", "g," + t.file("d.csv"));
+    CHECK(fs::exists(t.dir / "exports" / "o.csv"));
+    CHECK(fs::exists(t.dir / "d.csv"));
+    // a recipe folder outside the project is not used: saving goes into recipes/ of the project
+    CHECK(recipes().base_dir() == t.dir.generic_string());
+    ui().call_action("recipe.export", "b," + outside.file("r.csv"));
+    CHECK_FALSE(fs::exists(outside.dir / "r.csv"));
+    // on a USB drive (the transfer folder): allowed
+    TempDir usb;
+#ifdef _WIN32
+    _putenv_s("HML_TRANSFER_DIR", usb.dir.generic_string().c_str());
+#else
+    setenv("HML_TRANSFER_DIR", usb.dir.generic_string().c_str(), 1);
+#endif
+    ui().call_action("operation_log.export", usb.file("o.csv"));
+    CHECK(fs::exists(usb.dir / "o.csv"));
+#ifdef _WIN32
+    _putenv_s("HML_TRANSFER_DIR", "");
+#else
+    unsetenv("HML_TRANSFER_DIR");
+#endif
+    project().stop_logs();
+
+    // --check: the scripts run, but nothing is exported (not even inside the project)
+    TempDir scratch;
+    REQUIRE(project().load(t.file("project.json")));
+    project().start_logs(false, scratch.dir.generic_string());
+    ui().call_action("operation_log.export", "check.csv");
+    CHECK_FALSE(fs::exists(t.dir / "check.csv"));
+    ui().call_action("mail.send", "hello");
+    CHECK_FALSE(fs::exists(t.dir / "logs" / "mail_queue.json"));
+    project().stop_logs();
+}
 }

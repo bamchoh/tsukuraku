@@ -1095,3 +1095,4 @@ I18N.PATTERNS_JA.push(
 );
 Object.assign(I18N.KEYS_JA, { comm_warning: '通信が切れたら知らせる' });
 Object.assign(I18N.TEXT_JA, { 'a red "No connection" badge on every screen while a PLC / device does not answer (default on; values of it are greyed either way)': 'PLC・機器が答えない間、どの画面にも赤い「通信できません」を出す（既定: 出す。その値はどちらでも薄く表示）' });
+I18N.PATTERNS_JA.push([/^more than (\d+) tags in the file: export a part of the program \(a program or some tags\)$/, 'ファイルのタグが $1 個を超えています: プログラムの一部（1 つのプログラムや一部のタグ）を書き出してください']);

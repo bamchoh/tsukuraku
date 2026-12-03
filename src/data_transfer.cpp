@@ -165,7 +165,7 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
     for(const json& d : *drivers) {
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;
         const std::string type = jstr(d, "type", "");
-        if(type.empty() || type == "sim" || type == "opcua_server") continue;        // (no connection to lose)
+        if(type.empty() || type == "sim" || type == "opcua_server" || type == "opcua") continue;        // (no connection to lose)
         const std::string name = jstr(d, "name", type);
         for(auto it = d.begin(); it != d.end(); ++it) {
             if(!it.value().is_array()) continue;

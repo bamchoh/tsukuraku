@@ -53,7 +53,7 @@ const CMP = {
   changes(oldText, newText) {
     const op = (typeof oldText === 'string' ? this.parse(oldText) : oldText) || {}, np = (typeof newText === 'string' ? this.parse(newText) : newText) || {};
     const out = [];
-    const secret = k => /pin|pass|secret|key_file|token/i.test(k);
+    const secret = k => /pin|pass|secret|key_file|token|card/i.test(k);   // (a card's number is as secret as a PIN)
     const keysDiff = (a, b) => {
       const ks = [...new Set(Object.keys(a || {}).concat(Object.keys(b || {})))].sort();
       return ks.filter(k => !this.same((a || {})[k], (b || {})[k]));

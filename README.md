@@ -2636,7 +2636,7 @@ When a screen has `"template": "<name of another screen>"`, **the widgets of tha
 | `image`               | Image: `src` (a path relative to project.json. PNG / JPEG / BMP / GIF), `fit`, `zoom`, `rotation` (see "Images" below)    |
 | `chart`               | `chart_type` (`line`/`bar`), `points`, `min`, `max` (may have decimals), `sample_ms`, `hdiv`, `vdiv`, `series: [{ "tag", "color", "scale" }]`. No numbers on the axes: put `label`s beside it |
 | `spinner`             | `time`, `angle`                                                                                                           |
-| `keyboard`            | Put one on a screen and it appears when a textarea or a display that accepts input is tapped (a numeric keypad for `numeric_display`). ✓ confirms, × closes (the input is discarded). With the `bottom_mid` / `top_mid` alignment, it appears at the opposite edge when it would hide the input field. The size of the keys is adjusted with `h`, `style_items: { "font": 18 }` and `style: { "pad", "pad_gap" }`. On a large display it is never larger than a finger needs: the letters at most 1000 x 340, the number pad at most 480 x 320 (at 130 dpi; times `dpi` / 130 above that). Such a smaller keyboard opens next to the field being edited - to its right, else its left, else below or above it - so the value and the keys are in one place; a keyboard as wide as the screen stays at its edge |
+| `keyboard`            | Put one on a screen and it appears when a textarea or a display that accepts input is tapped (a numeric keypad for `numeric_display`). ✓ confirms, × closes (the input is discarded). With the `bottom_mid` / `top_mid` alignment, it appears at the opposite edge when it would hide the input field. The size of the keys is adjusted with `h`, `style_items: { "font": 18 }` and `style: { "pad", "pad_gap" }`. On a large display it is never larger than a finger needs: the letters at most 1000 x 340, the number pad at most 480 x 320 (at 130 dpi; times `dpi` / 130 above that). Such a smaller keyboard opens next to the field being edited - to its right, else its left, else below or above it - so the value and the keys are in one place, but never over a button, a switch, another field, anything with an action or the alarms (`alarm_list`, `alarm_banner`): where every place would cover one, and for a keyboard as wide as the screen, it stays at the edge where the screen put it |
 | `line`                | `points: [[x,y], ...]`                                                                                                    |
 
 #### Data displays (`numeric_display` / `text_display` / `password_display`)
@@ -2963,6 +2963,9 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 
 From a screen: `{ "action": "call", "fn": "data_log.export", "arg": "process" }` (`arg` is `group` or
 `group,destination`. Without a destination, the folder of the database; with an empty `arg`, all groups).
+A destination - here, for `alarm_log.export` / `operation_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
+inside the project folder (`exports/day.csv`) or on a USB drive; anything else is refused and noted in `security.log`, so that a
+project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing.
 
 #### Viewing on a screen: `trend` (trend history)
 
