@@ -7,6 +7,7 @@
 #include <vector>
 #include "background_worker.hpp"
 #include "log_query.hpp"
+#include "system_i18n.hpp"
 #include "tag.hpp"
 #include "texts.hpp"
 #include "ui.hpp"
@@ -126,7 +127,8 @@ struct Ctx {
         }
         layout();
         const bool none = p.rows.empty();
-        lv_label_set_text(info, !p.problem.empty() ? p.problem.c_str() : labels["empty"].c_str());
+        // (in the language of the system screens: in Japanese it was an English sentence with the keys of project.json - review 3 U9)
+        lv_label_set_text(info, !p.problem.empty() ? sys_text(p.problem).c_str() : labels["empty"].c_str());
         lv_obj_set_hidden(info, !none);
         const int first = none ? 0 : page * q.limit + 1, last = page * q.limit + static_cast<int>(p.rows.size());
         lv_label_set_text(page_label, vformat("%d - %d / %lld", first, last, static_cast<long long>(total)).c_str());

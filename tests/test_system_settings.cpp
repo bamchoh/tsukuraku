@@ -1103,3 +1103,86 @@ TEST_CASE("network: a static address is checked before it is applied")
     CHECK(network_problem("192.168.0.8/24", "192.168.0.1", "dns.example") != "");
     CHECK(network_problem("10.1.2.3/8", "10.0.0.1", "") == "");
 }
+
+TEST_SUITE("usability") {
+
+TEST_CASE("driver page: the settings have names, not the keys of project.json - in every language (review 3 U8)")
+{
+    Runtime rt;
+    TempProject tp;
+    Project p;
+    REQUIRE(p.load(tp.write("project.json", R"json({
+        "tags": [ { "name": "x" } ], "key_management": { "enabled": false },
+        "drivers": [ { "type": "modbus", "name": "plc", "host": "10.0.0.9", "port": 502, "poll_ms": 200, "timeout_ms": 500, "unit_id": 1,
+                       "keepalive_s": 30, "enabled": false, "map": [] } ]
+    })json")));
+    SettingsPage* page = system_settings().page("driver_plc");
+    REQUIRE(page != nullptr);
+    std::map<std::string, std::string> label;
+    for(const SettingField& f : page->fields()) label[f.key] = f.label;
+    CHECK(label["host"] == "Host");
+    CHECK(label["poll_ms"] == "Poll interval (ms)");
+    CHECK(label["unit_id"] == "Unit ID");
+    CHECK(label["keepalive_s"] == "Keep alive (s)");
+    for(const auto& [key, text] : label) { CAPTURE(key); CHECK(text != key); }
+    CHECK(driver_field_label("some_new_key_ms") == "Some new key (ms)");   // (a key nobody named yet: still words)
+    // every name of the list has its translation
+    std::string missing;
+    for(const char* lang : { "ja", "de", "zh" })
+        for(const std::string& t : driver_field_labels()) if(!sys_text_known(t, lang)) missing += std::string(" [") + lang + "] " + t;
+    CHECK_MESSAGE(missing.empty(), "no translation for:" << missing);
+}
+
+TEST_CASE("system pages at 480x320: the rows of the keyboard are 48 px high (review 3 U16)")
+{
+    Runtime rt;
+    TempProject tp;
+    Project p;
+    REQUIRE(p.load(tp.write("project.json", R"json({ "tags": [ { "name": "x" } ], "key_management": { "enabled": false } })json")));
+    bool seen = false;
+    for(const json& scr : system_settings().screens(480, 320)) {
+        if(jstr(scr, "name", "") != SystemSettings::page_screen("display")) continue;
+        lv_obj_t* s = ui().build_screen(scr, "");
+        REQUIRE(s != nullptr);
+        lv_obj_t* kb = nullptr;
+        for(uint32_t i = 0; i < lv_obj_get_child_count(s); i++)
+            if(lv_obj_check_type(lv_obj_get_child(s, static_cast<int32_t>(i)), &lv_keyboard_class)) kb = lv_obj_get_child(s, static_cast<int32_t>(i));
+        REQUIRE(kb != nullptr);
+        lv_obj_update_layout(s);
+        const int32_t row = (lv_obj_get_content_height(kb) - 3 * lv_obj_get_style_pad_row(kb, LV_PART_MAIN)) / 4;
+        CAPTURE(row);
+        CHECK(row >= 48);
+        CHECK(lv_obj_get_height(kb) <= 320 * 2 / 3);         // (the header and the field stay above it)
+        seen = true;
+    }
+    CHECK(seen);
+    ui().unload_all();
+}
+
+TEST_CASE("Display page: seconds written as on the rest of the pages - \"600 s\", also in Japanese (review 3 U17)")
+{
+    Runtime rt;
+    TempProject tp;
+    Project p;
+    REQUIRE(p.load(tp.write("project.json", R"json({ "tags": [ { "name": "x" } ], "key_management": { "enabled": false } })json")));
+    auto unit = [] {
+        std::string found = "(no page)";
+        for(const json& scr : system_settings().screens(800, 480)) {
+            if(jstr(scr, "name", "") != SystemSettings::page_screen("display")) continue;
+            std::function<void(const json&)> walk = [&](const json& w) {
+                if(w.is_array()) { for(const json& c : w) walk(c); return; }
+                if(!w.is_object()) return;
+                if(jstr(w, "type", "") == "numeric_display") found = jstr(w, "unit", "?");
+                if(w.contains("children")) walk(w["children"]);
+            };
+            walk(scr);
+        }
+        return found;
+    };
+    CHECK(unit() == " s");
+    set_system_language("ja");
+    CHECK(unit() == " \xE7\xA7\x92");                                  // " 秒"
+    set_system_language("en");
+}
+
+} // TEST_SUITE

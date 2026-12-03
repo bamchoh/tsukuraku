@@ -121,15 +121,20 @@ std::vector<json> login_screens(int width, int height)
     refresh_login_tags();
     // (480x320: the keys, the users and Back / Logout were 30 to 34 px high - about 5 mm on a 3.5 inch screen. On a small
     // screen the user and the PIN share a line, and the room goes to the keys: about 42 px at 480x320)
+    // (review 3 U6: Back and Logout were 40 px high with 12 px text at 480x320 - now 48 px and 14 px, as on the system pages.
+    // U7: on a wide display the screen is a column in the middle, as wide as the system pages, not stretched edge to edge)
     const bool compact = width < 600;
-    const int header_h = compact ? 46 : 56;
-    const int font = compact ? 12 : 14;
-    const int pad = 8, gap = compact ? 5 : 8;
+    const bool large = width >= 1100;
+    const int header_h = compact ? 52 : large ? 68 : 56;
+    const int button_h = std::max(48, header_h - 6);
+    const int font = large ? 16 : 14;
+    const int pad = compact ? 6 : 8, gap = compact ? 5 : 8;
+    const int col_w = std::min(width, large ? 1040 : 880), col_x = (width - col_w) / 2;
     const int body_y = header_h + pad, body_h = height - header_h - 2 * pad;
-    const int list_w = (width - 3 * pad) * 38 / 100, pad_w = width - 3 * pad - list_w;
-    const int texts_h = compact ? 24 + 30 + 2 * 3 : 0;     // the user and PIN line, two lines of message, their gaps
+    const int list_w = (col_w - 3 * pad) * 38 / 100, pad_w = col_w - 3 * pad - list_w;
+    const int texts_h = compact ? 24 + 34 + 2 * 3 : 0;     // the user and PIN line, two lines of message, their gaps
     const int key_w = (pad_w - 2 * pad - 2 * gap) / 3,
-              key_h = compact ? std::clamp((body_h - 2 * pad - texts_h - 3 * gap) / 4, 34, 50) : 50;
+              key_h = compact ? std::clamp((body_h - 2 * pad - texts_h - 3 * gap) / 4, 34, 50) : large ? 64 : 50;
     const char* bg = "#141a22";
     const char* card = "#1b2430";
     auto call = [](const char* fn, const std::string& arg = "") { return json{ { "action", "call" }, { "fn", fn }, { "arg", arg } }; };
@@ -152,17 +157,18 @@ std::vector<json> login_screens(int width, int height)
         { "name", "__login" }, { "scrollable", false }, { "style", { { "bg_color", bg }, { "pad", 0 } } },
         { "children", json::array({
             json{ { "type", "panel" }, { "x", 0 }, { "y", 0 }, { "w", "100%" }, { "h", header_h }, { "scrollable", false },
-                  { "style", { { "bg_color", "#1f2a38" }, { "radius", 0 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 } } },
+                  { "style", { { "bg_color", "#1f2a38" }, { "radius", 0 }, { "border_width", 0 }, { "pad_left", col_x + 8 }, { "pad_right", col_x + 8 }, { "pad_top", 0 }, { "pad_bottom", 0 } } },
                   { "children", json::array({
-                      json{ { "type", "button" }, { "align", "left_mid" }, { "text", sys_text("< Back") }, { "h", header_h - 6 }, { "style_label", { { "font", font } } },
-                            { "on_click", call("user.cancel") } },
-                      json{ { "type", "label" }, { "align", "center" }, { "text", sys_text("Login") }, { "style", { { "font", compact ? 16 : 20 }, { "text_color", "#ffffff" } } } },
-                      json{ { "type", "button" }, { "align", "right_mid" }, { "text", sys_text("Logout") }, { "h", header_h - 6 }, { "style", { { "bg_color", "#c62828" } } },
-                            { "style_label", { { "font", font } } }, { "bind", { { "visible", "sys.user.logged_in" } } }, { "on_click", call("user.logout") } },
+                      json{ { "type", "button" }, { "align", "left_mid" }, { "text", sys_text("< Back") }, { "h", button_h }, { "style", { { "pad_left", 16 }, { "pad_right", 16 } } },
+                            { "style_label", { { "font", font + 2 } } }, { "on_click", call("user.cancel") } },
+                      json{ { "type", "label" }, { "align", "center" }, { "text", sys_text("Login") }, { "style", { { "font", compact ? 18 : large ? 24 : 20 }, { "text_color", "#ffffff" } } } },
+                      json{ { "type", "button" }, { "align", "right_mid" }, { "text", sys_text("Logout") }, { "h", button_h }, { "style", { { "bg_color", "#c62828" }, { "pad_left", 16 }, { "pad_right", 16 } } },
+                            { "style_label", { { "font", font + 2 } } }, { "bind", { { "visible", "sys.user.logged_in" } } }, { "on_click", call("user.logout") } },
                   }) } },
-            json{ { "type", "panel" }, { "x", pad }, { "y", body_y }, { "w", list_w }, { "h", body_h }, { "flex", "column" }, { "scrollbar", "auto" },
+            json{ { "type", "panel" }, { "x", col_x + pad }, { "y", body_y }, { "w", list_w }, { "h", body_h }, { "flex", "column" }, { "scrollbar", "auto" },
                   { "style", { { "bg_color", card }, { "radius", 8 }, { "border_width", 0 }, { "pad", 6 }, { "pad_row", gap } } }, { "children", names } },
-            json{ { "type", "panel" }, { "x", 2 * pad + list_w }, { "y", body_y }, { "w", pad_w }, { "h", body_h }, { "flex", "column" }, { "flex_cross", "center" },
+            json{ { "type", "panel" }, { "x", col_x + 2 * pad + list_w }, { "y", body_y }, { "w", pad_w }, { "h", body_h }, { "flex", "column" }, { "flex_cross", "center" },
+                  { "flex_main", compact ? "start" : "center" },
                   { "scrollable", false }, { "style", { { "bg_color", card }, { "radius", 8 }, { "border_width", 0 }, { "pad", pad }, { "pad_row", compact ? 3 : 6 } } },
                   { "children", compact ? json::array({
                       json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "flex", "row" }, { "flex_main", "center" }, { "flex_cross", "center" }, { "scrollable", false },
@@ -221,7 +227,7 @@ public:
         if(!del) confirm_.clear();
         flag("confirm", del != nullptr);
         info("confirm_text", del ? "Delete the user '" + del->name + "'?" : "");
-        info("count", sys_text(vformat("%d user(s)%s", static_cast<int>(list.size()), us.local_list() ? ", edited on this device" : ", as defined in the project")) +
+        info("count", sys_text(vformat(list.size() == 1 ? "%d user%s" : "%d users%s", static_cast<int>(list.size()), us.local_list() ? ", edited on this device" : ", as defined in the project")) +
                       (selected_.empty() && !list.empty() ? "\n" + sys_text("Tap a user to change or delete it.") : std::string()));
         bool chosen = false;
         for(int i = 0; i < kSlots; i++) {

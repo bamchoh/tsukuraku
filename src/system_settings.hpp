@@ -185,6 +185,10 @@ void choose_system_language(Project& proj);
 // this puts the light ones in their place (backgrounds, texts, what is pressed), in one spot.
 void system_light_palette(json& screen);
 
+// The name of a setting of a driver on System > Driver: words for the key of project.json ("poll_ms" -> "Poll interval (ms)")
+std::string driver_field_label(const std::string& key);
+std::vector<std::string> driver_field_labels();               // every name of the list (for the test of the translations)
+
 // Overlay keys of the drivers array: "name" or "type", "#n" appended for duplicates.
 std::vector<std::string> driver_keys(const json* drivers);
 

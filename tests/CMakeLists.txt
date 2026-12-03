@@ -55,6 +55,7 @@ add_executable(hml_tests
   test_render_stats.cpp
   test_frame_pacer.cpp
   test_alarm_shelve.cpp
+  test_line_break.cpp
   test_system_logs.cpp
   test_scanner.cpp
   test_card_login.cpp

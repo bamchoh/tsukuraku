@@ -608,20 +608,20 @@ TEST_CASE("System > Transfers: what runs, and for what does not run, why")
     sys.refresh("transfers");
     CHECK(text("n1") == "speed");
     CHECK(text("p1") == "a1 > b1");
-    CHECK(text("s1") == "ok  1");
+    CHECK(text("s1") == "OK  1");
     CHECK_FALSE(on("b1"));
-    CHECK(text("s2") == "out of range");
+    CHECK(text("s2") == "Out of range");
     CHECK(on("b2"));
-    CHECK(text("s3") == "condition not met");
+    CHECK(text("s3") == "Condition not met");
     CHECK_FALSE(on("b3"));                                       // (as it is meant to be: no warning)
-    CHECK(text("s4") == "off");
-    CHECK(text("s5") == "source offline (mq)");
+    CHECK(text("s4") == "Off");
+    CHECK(text("s5") == "Source offline (mq)");
     CHECK(on("b5"));
     CHECK(on("more"));
     CHECK(text("range") == "1 - 5 / 7    3 do not run");
     sys.command("transfers", "next");
     CHECK(text("n1") == "six");
-    CHECK(text("s1") == "destination offline (mq)");
+    CHECK(text("s1") == "Destination offline (mq)");
     CHECK(text("n2") == "seven");
     CHECK_FALSE(on("r3_used"));
     sys.command("transfers", "next");
@@ -633,7 +633,7 @@ TEST_CASE("System > Transfers: what runs, and for what does not run, why")
     f.a->up(false);
     f.run(300);
     sys.refresh("transfers");
-    CHECK(text("s1") == "source offline (plc_a)");
+    CHECK(text("s1") == "Source offline (plc_a)");
     for(const json& scr : sys.screens(480, 320)) REQUIRE(ui().build_screen(scr, ""));
     REQUIRE(ui().show_screen(SystemSettings::page_screen("transfers"), "none"));
     f.rt.advance(300);
