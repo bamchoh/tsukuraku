@@ -1587,7 +1587,7 @@ const App = {
     sel.append(U.el('option', { value: 'git' }, I18N.t('The last commit (Git)')), U.el('option', { value: 'file' }, I18N.t('Another project file …')));
     sel.value = target && target.host ? 'device' : 'git';
     const out = U.el('div', { class: 'cmp-out' });
-    let result = null, label = '';
+    let result = null, label = '', seq = 0;            // seq: the newest comparison (an older one that ends later is dropped)
     const shots = [];                                       // for the record: { name, state, why, before, after } (data URLs, marked)
     const load = src => new Promise(res => { if (!src) { res(null); return; } const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
     const canvasOf = im => { const c = U.el('canvas', { class: 'cmp-img' }); if (im) { c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); } return c; };
@@ -1596,7 +1596,8 @@ const App = {
       g.lineWidth = 3; g.strokeStyle = '#ff1744';
       for (const b of boxes) g.strokeRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
     };
-    const draw = async r => {
+    const draw = async (r, my) => {
+      if (my !== seq) return;
       out.innerHTML = ''; shots.length = 0;
       if (!r || !r.ok) { out.append(U.el('div', { class: 'warn' }, I18N.t('Could not compare:') + ' ' + I18N.t((r && r.error) || 'unknown error'))); return; }
       const screens = CMP.screens(r.old, r.new).filter(s => s.state !== 'same');
@@ -1607,6 +1608,7 @@ const App = {
       if (!screens.length && !changes.length) out.append(U.el('div', { class: 'ok' }, I18N.t('Nothing changed.')));
       for (const s of screens) {
         const [bi, ai] = await Promise.all([load(s.old && s.old.image), load(s.new && s.new.image)]);
+        if (my !== seq) return;
         const bc = canvasOf(bi), ac = canvasOf(ai);
         if (bi && ai && bi.width === ai.width && bi.height === ai.height) {
           const w = bi.width, h = bi.height;
@@ -1637,10 +1639,12 @@ const App = {
         if (!p) return;
         old = { kind: 'file', path: p };
       }
+      const my = ++seq;
       out.innerHTML = '';
       out.append(U.el('div', { class: 'hint' }, I18N.t('Rendering both versions …')));
       result = null;
-      await draw(await host.compare({ project: M.runPath(), old }));
+      const r = await host.compare({ project: M.runPath(), old });
+      await draw(r, my);
     };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const record = async () => {

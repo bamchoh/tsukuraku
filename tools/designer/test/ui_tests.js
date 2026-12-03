@@ -337,6 +337,19 @@
       eq([...document.querySelectorAll('#modal .cmp-screen')].map(e => e.dataset.screen), ['main'], 'only the screen that changed');
       eq(document.querySelectorAll('#modal .cmp-screen canvas').length, 2, 'before and after');
       ok(/b/.test(document.querySelector('#modal .cmp-changes').textContent), 'the new tag is listed');
+      // a slow comparison that ends after a newer one: its result is not shown over the newer one
+      const answer = host.compare;
+      let first = true;
+      host.compare = async o => {
+        const slow = first; first = false;
+        const r = await answer(o);
+        if (slow) { await new Promise(res => setTimeout(res, 800)); r.new.screens[0].name = 'stale'; }
+        return r;
+      };
+      const btn = [...document.querySelectorAll('#modal-buttons button')].find(b => b.dataset.label === 'Compare');
+      btn.click(); btn.click();
+      await new Promise(res => setTimeout(res, 1500));
+      eq([...document.querySelectorAll('#modal .cmp-screen')].map(e => e.dataset.screen), ['main'], 'the newer comparison stays');
     } finally { host.compare = compare; }
     closeModal();
   });
