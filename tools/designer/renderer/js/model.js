@@ -1936,10 +1936,12 @@ const M = {
         if (t) { if (t.type !== it.type) { t.type = it.type; if (t.init !== undefined && typeof t.init !== (it.type === 'string' ? 'string' : it.type === 'bool' ? 'boolean' : 'number')) delete t.init; } res.updated++; }
         else { t = { name, type: it.type }; tags.push(t); res.added++; }
         if (it.comment) t.comment = it.comment;
-        const row = { tag: name, addr: it.addr };
+        const ua = type === 'opcua_client';                // (its rows name a node; without access they only read)
+        const row = ua ? { tag: name, node: it.addr } : { tag: name, addr: it.addr };
         if (it.dtype) row.dtype = it.dtype;
         if (it.length) row.length = it.length;
-        if (readOnly || it.access) row.access = readOnly ? 'ro' : it.access;
+        const access = readOnly ? 'ro' : it.access || (ua ? 'rw' : '');
+        if (access) row.access = access;
         const old = map.findIndex(r => r && r.tag === name);
         if (old >= 0) { const keep = Object.assign({}, map[old]); for (const k of ['dtype', 'length', 'access']) delete keep[k]; map[old] = Object.assign(keep, row); } else map.push(row);
         res.rows++;

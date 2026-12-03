@@ -79,11 +79,12 @@ EtherNet/IP: a STRING of Logix (up to 82 characters) is read and written without
 ## An export of the PLC program (L5X, TIA Portal, GX Works)
 
 When the user has the PLC program, the designer reads its export: Tags > "From a PLC file …" (an L5X of Studio 5000 -> `enip`; a
-TIA Portal PLC tag table, XML or the table as text -> `s7`; GX Works global labels or device comments, CSV -> `slmp`). It makes the
+TIA Portal PLC tag table, XML or the table as text -> `s7`; GX Works global labels or device comments, CSV -> `slmp`; PLCopen XML of CODESYS -> `opcua_client`, node ids from a pattern
+`ns=4;s=|var|<device>.Application.{path}`). It makes the
 tags and the map rows of the tags the user ticks, read only by default. Point the user there for a long list instead of writing
 hundreds of rows by hand; then add only what the screens need (write rows, `write_ranges`, scale). If you are given such a file
 yourself, read the same things from it: L5X `<Tag Name DataType Dimensions ExternalAccess>` (program tags are
-`Program:<name>.<tag>`), TIA `<SW.Tags.PlcTag>` with `LogicalAddress` (`%MW10` -> `MW10`), GX Works `Assign (Device/Label)`.
+`Program:<name>.<tag>`), TIA `<SW.Tags.PlcTag>` with `LogicalAddress` (`%MW10` -> `MW10`), GX Works `Assign (Device/Label)`, PLCopen `<globalVars name><variable name><type>`.
 
 ## How to write addresses
 

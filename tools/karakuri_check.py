@@ -677,6 +677,50 @@ def check_plc_import(api, runtime, rep):
 CHECKS['plc-import'] = check_plc_import
 
 
+def check_plc_import_opcua(api, runtime, rep):
+    """PLCopen XML (CODESYS) imported the way the designer does it, read and written over OPC UA.
+    Karakuri's variables are named after the PLC's (hml_Speed; it does not publish names with dots) and the node
+    pattern {name} points there."""
+    s = api.ensure_server('opcua')
+    ns = s.get('namespace', 'urn:karakuri:plc')
+    src = os.path.join(ROOT, 'tools', 'designer', 'test', 'plc', 'line2_codesys.xml')
+    cli = os.path.join(ROOT, 'tools', 'designer', 'test', 'plc_import_cli.js')
+    r = subprocess.run(['node', cli, src, 'nsu=%s;s=hml_{name}' % ns], capture_output=True)
+    if r.returncode != 0:
+        rep.check('plc_import_cli.js', r.stderr.decode('utf-8', 'replace').strip(), 'a project')
+        return
+    imp = json.loads(r.stdout.decode('utf-8'))
+    have = {v['name'] for v in (api.call('GET', '/variables') or [])}
+    plc = {'GVL.Speed': ('INT', -1234), 'GVL.Temp': ('REAL', 12.5), 'GVL.Run': ('BOOL', False), 'GVL.Lot': ('STRING[20]', 'LOT-7'),
+           'GVL.Motor.Current': ('REAL', 3.25), 'PLC_PRG.Count': ('DINT', 100000)}
+    for path, (typ, value) in plc.items():
+        name = 'hml_' + path.split('.')[-1]
+        if name not in have:
+            api.call('POST', '/variables', {'name': name, 'dataType': typ, 'value': value})
+        api.call('PUT', '/variables/%s/node-publishings/opcua' % name, {'enabled': True, 'accessMode': 'readwrite'})
+        api.call('PUT', '/variables/%s/value' % name, {'value': value})
+    rows = [m for m in imp['map'] if m['tag'] in {p.replace('.', '_') for p in plc}]   # (the tag of GVL.Speed is GVL_Speed)
+    print('plc import: %s -> %s, %d of %d rows (port %s)' % (os.path.basename(src), imp['driver'], len(rows), len(imp['map']), s['port']))
+    tags = [t for t in imp['tags'] if any(m['tag'] == t['name'] for m in rows)]
+    driver = {'type': 'opcua_client', 'endpoint': 'opc.tcp://127.0.0.1:%s' % s['port'], 'security': 'none', 'publish_ms': 100, 'map': rows}
+    writes = {'GVL_Speed': 55, 'GVL_Run': True, 'GVL_Lot': 'NEW'}
+    got, out = run_project(runtime, tags, driver, ['online', 'GVL_Speed', 'GVL_Temp', 'GVL_Run', 'GVL_Lot', 'GVL_Motor_Current', 'PLC_PRG_Count'], writes, seconds=8)
+    value = lambda n: (lambda v: v['value'] if isinstance(v, dict) and 'value' in v else v)(api.call('GET', '/variables/%s/value' % n))
+    rep.check('online', got.get('online'), 'true')
+    rep.check('GVL.Speed -> GVL_Speed', got.get('GVL_Speed'), '-1234')
+    rep.check('GVL.Temp -> GVL_Temp', got.get('GVL_Temp'), 12.5, 1e-6)
+    rep.check('GVL.Run -> GVL_Run', got.get('GVL_Run'), 'false')
+    rep.check('GVL.Lot -> GVL_Lot', got.get('GVL_Lot'), 'LOT-7')
+    rep.check('GVL.Motor.Current (struct)', got.get('GVL_Motor_Current'), 3.25, 1e-6)
+    rep.check('PLC_PRG.Count (program)', got.get('PLC_PRG_Count'), '100000')
+    rep.check('GVL_Speed -> GVL.Speed', value('hml_Speed'), 55)
+    rep.check('GVL_Run -> GVL.Run', value('hml_Run'), True)
+    rep.check('GVL_Lot -> GVL.Lot', value('hml_Lot'), 'NEW')
+    rep.warnings(out, allow=('security', 'encrypt', 'verify', 'certificate', 'plain'))
+
+CHECKS['plc-import-opcua'] = check_plc_import_opcua
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--api', default='http://localhost:8765/api')

@@ -3,10 +3,12 @@
 //   TIA Portal PLC tag table     Siemens (Openness XML, or the
 //                                exported table pasted as text)   -> s7
 //   GX Works labels / comments   Mitsubishi (CSV / TSV)           -> slmp
-// PLCI.parse(text, fileName) -> { format, driver, label, items, error }; every item is
+//   PLCopen XML                  CODESYS and others               -> opcua_client
+// PLCI.parse(text, fileName, opts) -> { format, driver, label, items, error }; every item is
 //   { name, plc, type, dtype, addr, access, length, comment, reason }
 // name: a tag name the project can use, plc: the name in the PLC, type: the tag type (bool, int,
-// float, string), dtype / addr / access / length: the row of the driver's map. An item with a
+// float, string), dtype / addr / access / length: the row of the driver's map (for opcua_client addr is
+// the node id, made from opts.node: {path} = GVL.Var, {name} = Var). An item with a
 // reason cannot be imported (a type the driver does not read, no address ...): it is listed with it.
 'use strict';
 
@@ -15,6 +17,7 @@ const PLCI = {
     l5x: { label: 'Rockwell L5X (Studio 5000)', driver: 'enip' },
     tia: { label: 'Siemens TIA Portal tag table', driver: 's7' },
     gxworks: { label: 'Mitsubishi GX Works labels / device comments', driver: 'slmp' },
+    plcopen: { label: 'PLCopen XML (CODESYS ...)', driver: 'opcua_client' },
   },
   maxArray: 1000,          // elements of one array listed one by one; a longer array is one item with a reason
 
@@ -92,6 +95,7 @@ const PLCI = {
     const s = String(text || '').replace(/^﻿/, '').trimStart(), f = String(fileName || '').toLowerCase();
     if (f.endsWith('.l5x') || /<RSLogix5000Content[\s>]/.test(s.slice(0, 4000))) return 'l5x';
     if (/<SW\.Tags\.PlcTag(Table)?[\s>]/.test(s)) return 'tia';
+    if (/plcopen\.org\/xml\/tc6/.test(s.slice(0, 4000))) return 'plcopen';
     if (s[0] === '<') return '';
     const head = s.split(/\r?\n/).slice(0, 5).join('\n');
     if (/logical\s*address|logische\s*adresse/i.test(head)) return 'tia';
@@ -99,11 +103,11 @@ const PLCI = {
     return '';
   },
 
-  parse(text, fileName) {
+  parse(text, fileName, opts) {
     const format = this.detect(text, fileName);
     const res = { format, driver: format ? this.formats[format].driver : '', label: format ? this.formats[format].label : '', items: [], error: '' };
-    if (!format) { res.error = 'Not a file this can read: an L5X (Studio 5000), a TIA Portal tag table (XML, or the table pasted as text), or GX Works labels / device comments (CSV)'; return res; }
-    try { res.items = this[format](text); }
+    if (!format) { res.error = 'Not a file this can read: an L5X (Studio 5000), a TIA Portal tag table (XML, or the table pasted as text), GX Works labels / device comments (CSV) or PLCopen XML'; return res; }
+    try { res.items = this[format](text, opts || {}); }
     catch (e) { res.error = String(e.message || e); res.items = []; }
     if (!res.error && !res.items.length) res.error = 'There are no tags in it';
     return res;
@@ -298,6 +302,77 @@ const PLCI = {
     }
     return items;
   },
+
+  // ---- PLCopen XML (TC6) -> opcua_client ---------------------------------------------
+  // Global variable lists (also those CODESYS puts in addData) and the variables of programs,
+  // read by name over OPC UA. The node id comes from a pattern: CODESYS publishes a variable of the
+  // symbol configuration as ns=4;s=|var|<device>.Application.GVL.Var.
+  nodePattern: 'ns=4;s=|var|CODESYS Control Win V3 x64.Application.{path}',
+  plcopenAtomic: { BOOL: 'bool', SINT: 'int', INT: 'int', DINT: 'int', LINT: 'int', USINT: 'int', UINT: 'int', UDINT: 'int', ULINT: 'int',
+    BYTE: 'int', WORD: 'int', DWORD: 'int', LWORD: 'int', TIME: 'int', REAL: 'float', LREAL: 'float', STRING: 'string', WSTRING: 'string' },
+  plcopen(text, opts) {
+    const root = this.xml(text);
+    if (root.name !== 'project') throw new Error('not a PLCopen XML file (no project)');
+    const pattern = String(opts.node || this.nodePattern);
+    const types = {};
+    for (const dt of this.all(root, 'dataType')) {
+      const bt = this.kid(dt, 'baseType'), first = bt && bt.children[0];
+      if (first) types[dt.attrs.name] = first;                   // struct, enum, array, a type ...
+    }
+    const doc = v => { const d = this.kid(v, 'documentation'); return d ? this.all(d, 'xhtml').map(x => x.text).join(' ').trim() || d.text.trim() : ''; };
+    const items = [], seen = new Set();
+    const add = (path, name, t, comment, ro, depth) => {
+      if (!t) { items.push({ plc: path, reason: 'no type' }); return; }
+      const k = t.name;
+      if (k === 'derived') {
+        const d = types[t.attrs.name];
+        if (!d) { items.push({ plc: path, comment, reason: 'type ' + t.attrs.name + ' is not in the file' }); return; }
+        return add(path, name, d, comment, ro, depth);
+      }
+      if (k === 'struct') {
+        if (depth >= 8) { items.push({ plc: path, reason: 'nested too deep' }); return; }
+        for (const m of this.kids(t, 'variable')) add(path + '.' + m.attrs.name, m.attrs.name, (this.kid(m, 'type') || { children: [] }).children[0], doc(m) || comment, ro, depth + 1);
+        return;
+      }
+      if (k === 'enum') { items.push({ plc: path, type: 'int', dtype: '', addr: this.node(pattern, path, name), access: ro ? 'ro' : '', comment }); return; }
+      if (k === 'array') {
+        const dims = this.kids(t, 'dimension').map(d => [Number(d.attrs.lower), Number(d.attrs.upper)]);
+        const base = (this.kid(t, 'baseType') || { children: [] }).children[0];
+        const count = dims.reduce((a, [l, u]) => a * (u - l + 1), 1);
+        if (!dims.length || dims.some(([l, u]) => !Number.isFinite(l) || !Number.isFinite(u) || u < l)) { items.push({ plc: path, reason: 'an array with bounds that are not numbers' }); return; }
+        if (count > this.maxArray) { items.push({ plc: path, reason: 'an array of ' + count + ' elements: map the elements you need by hand' }); return; }
+        const idx = dims.map(([l]) => l);
+        for (let n = 0; n < count; n++) {
+          add(path + '[' + idx.join(',') + ']', name + '[' + idx.join(',') + ']', base, comment, ro, depth + 1);
+          for (let j = dims.length - 1; j >= 0; j--) { if (++idx[j] <= dims[j][1]) break; idx[j] = dims[j][0]; }
+        }
+        return;
+      }
+      const at = this.plcopenAtomic[k.toUpperCase()];
+      if (!at) { items.push({ plc: path, comment, reason: 'type ' + k + ' is not read by the driver' }); return; }
+      items.push({ plc: path, type: at, dtype: '', addr: this.node(pattern, path, name), access: ro ? 'ro' : '', comment });
+    };
+    const docs = {};                                              // a comment from any copy of the list
+    for (const g of this.all(root, 'globalVars')) for (const v of this.kids(g, 'variable')) { const d = doc(v); if (d) docs[(g.attrs.name ? g.attrs.name + '.' : '') + v.attrs.name] = d; }
+    const vars = (list, prefix) => {
+      const ro = list.attrs.constant === 'true';
+      for (const v of this.kids(list, 'variable')) {
+        const path = prefix + v.attrs.name;
+        if (seen.has(path)) continue;                             // (CODESYS writes a list twice: in instances and in addData)
+        seen.add(path);
+        add(path, v.attrs.name, (this.kid(v, 'type') || { children: [] }).children[0], doc(v) || docs[path] || '', ro, 0);
+      }
+    };
+    for (const g of this.all(root, 'globalVars')) if (g.attrs.name) vars(g, g.attrs.name + '.');
+    for (const g of this.all(root, 'globalVars')) if (!g.attrs.name) vars(g, '');
+    for (const pou of this.all(root, 'pou')) {
+      if (pou.attrs.pouType !== 'program') continue;
+      const iface = this.kid(pou, 'interface');
+      for (const kind of ['inputVars', 'outputVars', 'inOutVars', 'localVars']) for (const l of this.kids(iface, kind)) vars(l, pou.attrs.name + '.');
+    }
+    return items.map(it => Object.assign({ name: this.tagName(it.plc) }, it));
+  },
+  node(pattern, path, name) { return pattern.replace(/\{path\}/g, path).replace(/\{name\}/g, name); },
 
   // the cells of a line: tabs, or commas with "quoted, cells"
   cells(line) {

@@ -1063,10 +1063,13 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   | L5X (Studio 5000) | Rockwell Logix | `enip`: controller and program tags, members of user types, TIMER / COUNTER, array elements |
   | PLC tag table (TIA Portal, Openness XML, or the table copied as text) | Siemens S7-1200 / 1500 | `s7`: tags at I, Q and M |
   | Global labels or device comments (GX Works2 / 3, CSV or TSV) | Mitsubishi MELSEC | `slmp`: labels with a device, arrays, strings |
+  | PLCopen XML | CODESYS and others | `opcua_client`: global variable lists and program variables, struct members, enums, array elements |
 
   The list shows every tag before anything changes: choose some (a filter helps with thousands), pick the driver (or a new one).
   What cannot be read is listed with the reason (a type the driver does not read, External Access None, a label without a device,
-  data blocks of TIA). Names are made fit for tags (`Program:Main.Count` -> `Main_Count`, `Values[3]` -> `Values_3`); a name another
+  data blocks of TIA, function block instances of PLCopen). For PLCopen the OPC UA node id comes from a pattern:
+  `ns=4;s=|var|CODESYS Control Win V3 x64.Application.{path}` (`{path}` = `GVL.Var`, `{name}` = `Var`) - put your device's name in;
+  CODESYS publishes only the variables of its Symbol Configuration. Names are made fit for tags (`Program:Main.Count` -> `Main_Count`, `Values[3]` -> `Values_3`); a name another
   driver already uses gets `_2`. The rows are read only (`ro`) unless you untick it; importing again updates the addresses.
   Ctrl+Z undoes it all.
 - **Into a panel and out**: drop a widget with its middle over a panel and it goes into the panel; drag it out and it goes back to the

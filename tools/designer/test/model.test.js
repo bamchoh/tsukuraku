@@ -2411,3 +2411,25 @@ test('M.importPlc makes tags and map rows in one undo step; names that clash get
   M.importPlc('s7', -1, items, true);
   deq(M.st.project.drivers[1].map.map(r => r.access), ['ro', 'ro', 'ro', 'ro']);
 });
+
+test('PLCI: PLCopen XML (CODESYS) gives opcua_client rows - GVLs, structs, enums, arrays, programs; the node id from a pattern', () => {
+  const { PLCI, M } = loadPlc();
+  const r = PLCI.parse(plcFile('line2_codesys.xml'), 'line2.xml');
+  assert.equal(r.format, 'plcopen'); assert.equal(r.driver, 'opcua_client'); assert.equal(r.error, '');
+  const by = Object.fromEntries(r.items.map(it => [it.plc, it]));
+  deq(by['GVL.Speed'], { name: 'GVL_Speed', plc: 'GVL.Speed', type: 'int', dtype: '', addr: 'ns=4;s=|var|CODESYS Control Win V3 x64.Application.GVL.Speed', access: '', comment: 'Line speed' });
+  assert.equal(r.items.filter(it => it.plc === 'GVL.Speed').length, 1);   // the list is in the file twice
+  deq(['GVL.Lot', 'GVL.Setpoints[3]', 'GVL.Motor.Run', 'GVL.Mode', 'PLC_PRG.Count'].map(n => by[n].type), ['string', 'float', 'bool', 'int', 'int']);
+  assert.equal(by['GVL.Motor.Run'].comment, 'Running');
+  assert.equal(by['GVL_Const.MaxSpeed'].access, 'ro');
+  for (const n of ['GVL.History', 'GVL.Ptr', 'PLC_PRG.Timer1']) assert.ok(by[n].reason, n + ' has a reason');
+  assert.ok(!r.items.some(it => /Inner/.test(it.plc)), 'a function block is not a place of variables');
+  const k = PLCI.parse(plcFile('line2_codesys.xml'), '', { node: 'nsu=urn:x;s={name}' });
+  assert.equal(k.items.find(it => it.plc === 'GVL.Setpoints[2]').addr, 'nsu=urn:x;s=Setpoints[2]');
+  // into an OPC UA client: rows name the node; not read only = rw (its rows only read without access)
+  M.newProject('T', 800, 480);
+  M.importPlc('opcua_client', -1, r.items.filter(it => it.plc === 'GVL.Speed' || it.plc === 'GVL_Const.MaxSpeed'));
+  deq(M.st.project.drivers[0].map, [{ tag: 'GVL_Speed', node: by['GVL.Speed'].addr, access: 'rw' }, { tag: 'GVL_Const_MaxSpeed', node: by['GVL_Const.MaxSpeed'].addr, access: 'ro' }]);
+  M.importPlc('opcua_client', 0, [by['GVL.Speed']], true);
+  assert.equal(M.st.project.drivers[0].map[0].access, 'ro');
+});

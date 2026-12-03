@@ -510,6 +510,10 @@ const App = {
     const ta = U.el('textarea', { class: 'csv', spellcheck: false, placeholder: I18N.t('… or paste the exported text here') });
     const drvSel = U.el('select');
     const ro = U.el('input', { type: 'checkbox', checked: true });
+    let last = null;                                     // [text, file name]: read again when the node pattern changes
+    const nodeInp = U.el('input', { type: 'text', value: PLCI.nodePattern, style: { flex: 1 }, onchange: () => { if (last) read(last[0], last[1]); } });
+    const nodeRow = U.el('div', { hidden: true }, U.el('div', { class: 'row' }, U.el('span', null, I18N.t('OPC UA node id') + ' '), nodeInp),
+      U.el('div', { class: 'hint' }, I18N.t('{path} = GVL.Var, {name} = Var. CODESYS: put the name of the device in, and the variables in the Symbol Configuration (only those are published)')));
     const filter = U.el('input', { type: 'search', placeholder: I18N.t('filter'), oninput: e => { q = e.target.value.toLowerCase(); draw(); } });
     const file = U.el('input', { type: 'file', accept: '.l5x,.xml,.csv,.txt,.tsv', onchange: () => {
       const f = file.files && file.files[0];
@@ -521,7 +525,9 @@ const App = {
     ta.addEventListener('input', () => { clearTimeout(ta._t); ta._t = setTimeout(() => read(ta.value, ''), 300); });
     const visible = () => parsed.items.map((it, i) => i).filter(i => { const it = parsed.items[i]; return !q || (it.plc + ' ' + (it.name || '') + ' ' + (it.addr || '') + ' ' + (it.comment || '')).toLowerCase().includes(q); });
     const read = (text, name) => {
-      parsed = PLCI.parse(text, name);
+      last = [text, name];
+      parsed = PLCI.parse(text, name, { node: nodeInp.value });
+      nodeRow.hidden = parsed.format !== 'plcopen';
       chosen = new Set(parsed.items.map((it, i) => it.reason ? -1 : i).filter(i => i >= 0));
       drvSel.innerHTML = '';
       const drivers = (M.st.project && M.st.project.drivers) || [];
@@ -556,9 +562,9 @@ const App = {
       setTimeout(() => filter.focus(), 0);
     };
     const body = U.el('div', { class: 'plc-import' },
-      U.el('div', { class: 'hint' }, I18N.t('Read the tags and their addresses from what the PLC software exports: an L5X of Studio 5000 (EtherNet/IP), a tag table of TIA Portal (XML, or the table copied as text; S7), the global labels or device comments of GX Works (CSV; SLMP). Choose the tags, then Import: the tags are made and the rows go into the driver\'s map. Ctrl+Z undoes it.')),
-      U.el('div', { class: 'row' }, file), ta, out, list,
-      U.el('label', { class: 'row' }, ro, I18N.t('Read only (ro): make the rows that write rw afterwards, and give them write_ranges')));
+      U.el('div', { class: 'hint' }, I18N.t('Read the tags and their addresses from what the PLC software exports: an L5X of Studio 5000 (EtherNet/IP), a tag table of TIA Portal (XML, or the table copied as text; S7), the global labels or device comments of GX Works (CSV; SLMP), PLCopen XML of CODESYS and others (OPC UA). Choose the tags, then Import: the tags are made and the rows go into the driver\'s map. Ctrl+Z undoes it.')),
+      U.el('div', { class: 'row' }, file), ta, nodeRow, out, list,
+      U.el('label', { class: 'row' }, ro, I18N.t('Read only (ro): make the rows that write rw afterwards (and put them in write_ranges, where the driver has it)')));
     this.modal({ title: 'Tags from a PLC file', body, buttons: [
       { label: 'Close' },
       { label: 'Import', primary: true, onclick: () => {
