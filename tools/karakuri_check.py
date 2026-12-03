@@ -634,6 +634,49 @@ def check_transfer(api, runtime, rep):
 CHECKS['transfer'] = check_transfer
 
 
+# ---------------------------------------------------------------- tags from a PLC file (designer)
+def check_plc_import(api, runtime, rep):
+    """GX Works labels imported the way the designer does it (node), then read and written over SLMP."""
+    src = os.path.join(ROOT, 'tools', 'designer', 'test', 'plc', 'gx3_labels.csv')
+    cli = os.path.join(ROOT, 'tools', 'designer', 'test', 'plc_import_cli.js')
+    r = subprocess.run(['node', cli, src], capture_output=True)
+    if r.returncode != 0:
+        rep.check('plc_import_cli.js', r.stderr.decode('utf-8', 'replace').strip(), 'a project')
+        return
+    imp = json.loads(r.stdout.decode('utf-8'))
+    s = api.ensure_server('slmp')
+    print('plc import: %s -> %s, %d tags (port %s)' % (os.path.basename(src), imp['driver'], len(imp['tags']), s['port']))
+    P = 'slmp'
+    api.put_words(P, 'D', 100, [(-1234) & 0xFFFF])
+    api.put_words(P, 'D', 102, u32_words(100000))
+    api.put_words(P, 'D', 104, float_words(12.5))
+    api.put_words(P, 'D', 110, [0x4F4C, 0x2D54, 0x0037, 0, 0, 0, 0, 0])   # "LOT-7"
+    api.put_words(P, 'D', 200, [1, 2, 3])
+    api.put_words(P, 'D', 10, [0x0008])
+    api.put_bit(P, 'X', 0, True)
+    api.put_bit(P, 'Y', 0x1F, False)
+    driver = {'type': 'slmp', 'host': '127.0.0.1', 'port': s['port'], 'map': imp['map']}
+    writes = {'Speed': 55, 'Levels_1': 99, 'Out': True, 'Lot': 'NEW'}
+    got, out = run_project(runtime, imp['tags'], driver, ['online', 'StartPB', 'Speed', 'Total', 'Temp', 'Lot', 'Levels_0', 'Levels_2', 'Alarm3', 'Out'], writes)
+    rep.check('online', got.get('online'), 'true')
+    rep.check('X0 -> StartPB', got.get('StartPB'), 'true')
+    rep.check('D100 -> Speed', got.get('Speed'), '-1234')
+    rep.check('D102 -> Total (Double Word)', got.get('Total'), '100000')
+    rep.check('D104 -> Temp (FLOAT)', got.get('Temp'), 12.5, 1e-6)
+    rep.check('D110 -> Lot (String(16))', got.get('Lot'), 'LOT-7')
+    rep.check('D200 -> Levels_0', got.get('Levels_0'), '1')
+    rep.check('D202 -> Levels_2', got.get('Levels_2'), '3')
+    rep.check('D10.3 -> Alarm3', got.get('Alarm3'), 'true')
+    rep.check('Y1F -> Out', got.get('Out'), 'false')
+    rep.check('Speed -> D100', api.get_words(P, 'D', 100, 1)[0], 55)
+    rep.check('Levels_1 -> D201', api.get_words(P, 'D', 201, 1)[0], 99)
+    rep.check('Out -> Y1F', api.get_bit(P, 'Y', 0x1F), True)
+    rep.check('Lot -> D110', api.get_words(P, 'D', 110, 2), [0x454E, 0x0057])
+    rep.warnings(out)
+
+CHECKS['plc-import'] = check_plc_import
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--api', default='http://localhost:8765/api')

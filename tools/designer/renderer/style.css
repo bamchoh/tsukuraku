@@ -508,3 +508,9 @@ table.cells td input { width: 100%; min-width: 90px; box-sizing: border-box; }
 /* a question: its text, and a red button for what cannot be undone */
 .ask-text { max-width: 520px; line-height: 1.6; white-space: pre-wrap; }
 #modal-buttons button.danger { background: #c62828; color: #fff; border-color: #c62828; }
+/* tags from a PLC file */
+.plc-import { width: min(980px, 86vw); }
+.plc-import textarea.csv { height: 70px; }
+.plc-import .plc-list { max-height: 46vh; overflow: auto; }
+.plc-import .plc-list td { white-space: nowrap; font-size: 12px; }
+.plc-import .plc-list tr.dim td { color: var(--dim); }

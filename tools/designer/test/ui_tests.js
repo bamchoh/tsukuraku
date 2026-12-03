@@ -288,6 +288,36 @@
     eq(localStorage.getItem(App.recKey(M.st.path)), null, 'nothing unsaved: no safety copy');
   });
 
+  await test('tags from a PLC file: the list, a tag left out, into a new driver, read only; one undo', async () => {
+    Panels.showView('tags'); App.doRefresh();
+    const nTags = M.st.project.tags.length, nDrv = (M.st.project.drivers || []).length;
+    [...document.querySelectorAll('#view-tags .page-head button')].find(b => /PLC/.test(b.textContent)).click();
+    const ta = document.querySelector('#modal .plc-import textarea');
+    ta.value = '<?xml version="1.0"?><RSLogix5000Content><Controller Name="C"><Tags>'
+      + '<Tag Name="plc_level" TagType="Base" DataType="REAL" ExternalAccess="Read/Write"><Description><![CDATA[Level]]></Description></Tag>'
+      + '<Tag Name="plc_run" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write"/>'
+      + '<Tag Name="plc_hidden" TagType="Base" DataType="DINT" ExternalAccess="None"/>'
+      + '<Tag Name="plc_arr" TagType="Base" DataType="INT" Dimensions="2" ExternalAccess="Read/Write"/>'
+      + '</Tags></Controller></RSLogix5000Content>';
+    ta.dispatchEvent(new Event('input'));
+    await new Promise(r => setTimeout(r, 450));
+    const rows = [...document.querySelectorAll('#modal .plc-list tr')].slice(1);
+    eq(rows.length, 5, 'every tag listed');
+    ok(/None/.test(rows[2].textContent) && !rows[2].querySelector('input'), 'what cannot be read: a reason, no check box');
+    rows[1].querySelector('input').click();                                       // plc_run left out
+    eq(document.querySelector('#modal select').value, '-1', 'a new driver');
+    [...document.querySelectorAll('#modal-buttons button')].find(b => b.textContent === '取り込む').click();
+    await frame();
+    ok(document.getElementById('modal').hidden, 'closed');
+    eq(M.st.project.tags.length, nTags + 3, 'tags made');
+    ok(!M.st.project.tags.some(t => t.name === 'plc_run'), 'the one left out is not made');
+    const d = M.st.project.drivers[nDrv];
+    eq([d.type, d.map.map(r => r.tag + '=' + r.addr + ':' + r.access)], ['enip', ['plc_level=plc_level:ro', 'plc_arr_0=plc_arr[0]:ro', 'plc_arr_1=plc_arr[1]:ro']]);
+    eq(M.st.undo.length, 1, 'one undo step');
+    M.undo();
+    eq([M.st.project.tags.length, (M.st.project.drivers || []).length], [nTags, nDrv], 'undone');
+  });
+
   await test('recipes: the page edits books and values, the recipe table shows the book', async () => {
     key('7', { ctrlKey: true }); App.doRefresh();
     eq(Panels.view, 'recipes');

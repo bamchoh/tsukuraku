@@ -76,6 +76,15 @@ S7: the address is where the STRING starts (`DB1.DBB20`; in TIA Portal the offse
 The string takes `length` + 2 bytes (the two length bytes come first). WString and Array of Char are not read.
 EtherNet/IP: a STRING of Logix (up to 82 characters) is read and written without `length`; the strings of Omron NJ / NX are read only. Other string types (STRING_20 and the like) are not read: ask.
 
+## An export of the PLC program (L5X, TIA Portal, GX Works)
+
+When the user has the PLC program, the designer reads its export: Tags > "From a PLC file …" (an L5X of Studio 5000 -> `enip`; a
+TIA Portal PLC tag table, XML or the table as text -> `s7`; GX Works global labels or device comments, CSV -> `slmp`). It makes the
+tags and the map rows of the tags the user ticks, read only by default. Point the user there for a long list instead of writing
+hundreds of rows by hand; then add only what the screens need (write rows, `write_ranges`, scale). If you are given such a file
+yourself, read the same things from it: L5X `<Tag Name DataType Dimensions ExternalAccess>` (program tags are
+`Program:<name>.<tag>`), TIA `<SW.Tags.PlcTag>` with `LogicalAddress` (`%MW10` -> `MW10`), GX Works `Assign (Device/Label)`.
+
 ## How to write addresses
 
 - **Modbus** (`modbus_tcp` / `modbus_rtu` / `modbus_ascii`): `area` and `addr` (a number counted from 0). If the table has 5-digit / 6-digit numbers,

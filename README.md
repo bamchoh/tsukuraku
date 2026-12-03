@@ -1055,6 +1055,20 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Tables to and from a spreadsheet**: every table of the designer that has rows (a driver's map, alarms, simulated values ...) has
   "Import / export …": copy the rows into Excel, or paste rows from it (tabs or commas; a first line may name the columns in another order).
   The pasted rows replace the table; tags the rows name that the project does not have can be made at once (their type from `dtype`).
+- **Tags from a PLC file**: Tags > "From a PLC file …" reads what the PLC software exports and makes the tags and the rows of the
+  driver's map in one go - no typing of hundreds of addresses:
+
+  | Export | PLC | Driver |
+  | --- | --- | --- |
+  | L5X (Studio 5000) | Rockwell Logix | `enip`: controller and program tags, members of user types, TIMER / COUNTER, array elements |
+  | PLC tag table (TIA Portal, Openness XML, or the table copied as text) | Siemens S7-1200 / 1500 | `s7`: tags at I, Q and M |
+  | Global labels or device comments (GX Works2 / 3, CSV or TSV) | Mitsubishi MELSEC | `slmp`: labels with a device, arrays, strings |
+
+  The list shows every tag before anything changes: choose some (a filter helps with thousands), pick the driver (or a new one).
+  What cannot be read is listed with the reason (a type the driver does not read, External Access None, a label without a device,
+  data blocks of TIA). Names are made fit for tags (`Program:Main.Count` -> `Main_Count`, `Values[3]` -> `Values_3`); a name another
+  driver already uses gets `_2`. The rows are read only (`ro`) unless you untick it; importing again updates the addresses.
+  Ctrl+Z undoes it all.
 - **Into a panel and out**: drop a widget with its middle over a panel and it goes into the panel; drag it out and it goes back to the
   screen - it stays where it is seen, and one undo takes it all back. The panel it would go into is lit while dragging; Alt + drag only moves.
 - **Texts on the canvas**: a double-click on a label, button or check box opens its text right there. Enter keeps it (Shift+Enter: a new

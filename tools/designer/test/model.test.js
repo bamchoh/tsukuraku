@@ -2297,3 +2297,117 @@ test('problems: what --check finds in alarms and schedules, the designer finds t
   assert.ok(texts.includes('schedule "s": goto without a screen'));
   assert.ok(!texts.some(t => /undefined/.test(t)));
 });
+
+// ---------------------------------------------------------------- tags from a PLC file (plc_import.js)
+function loadPlc() {
+  const g = load();
+  const ctx = vm.createContext({ console });
+  for (const f of ['util.js', 'plc_import.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  g.PLCI = vm.runInContext('PLCI', ctx);
+  return g;
+}
+const plcFile = f => fs.readFileSync(path.join(__dirname, 'plc', f), 'utf8');
+const ok = r => r.items.filter(it => !it.reason);
+
+test('PLCI.xml reads elements, attributes, CDATA and entities', () => {
+  const { PLCI } = loadPlc();
+  const r = PLCI.xml('<?xml version="1.0"?><!-- c --><a x="1 &amp; 2" y=\'q\'><b/><ns:c>t &lt;x&gt; <![CDATA[<raw>]]></ns:c></a>');
+  assert.equal(r.name, 'a');
+  deq(r.attrs, { x: '1 & 2', y: 'q' });
+  assert.equal(r.children.length, 2);
+  assert.equal(r.children[1].name, 'c');
+  assert.equal(r.children[1].text, 't <x> <raw>');
+  assert.throws(() => PLCI.xml('<a><b></a>'));
+  assert.throws(() => PLCI.xml('<a>'));
+  assert.equal(PLCI.tagName('Program:Main.Count'), 'Main_Count');
+  assert.equal(PLCI.tagName('Values[1,2]'), 'Values_1_2');
+  assert.equal(PLCI.tagName('Start button'), 'Start_button');
+  assert.equal(PLCI.tagName('1st'), '_1st');
+  assert.equal(PLCI.tagName('温度'), 'tag');
+});
+
+test('PLCI: an L5X gives enip rows - UDT members, TIMER, arrays, program tags; what it cannot read has a reason', () => {
+  const { PLCI, U } = loadPlc();
+  const r = PLCI.parse(plcFile('line1.L5X'), 'line1.L5X');
+  assert.equal(r.format, 'l5x'); assert.equal(r.driver, 'enip'); assert.equal(r.error, '');
+  const by = Object.fromEntries(r.items.map(it => [it.plc, it]));
+  deq(by.Tank_Level, { name: 'Tank_Level', plc: 'Tank_Level', type: 'float', dtype: 'real', addr: 'Tank_Level', access: '', comment: 'Level of tank 1 (%)' });
+  assert.equal(by.Max_Speed.access, 'ro');                       // a constant
+  assert.equal(by['Motor1.Fault'].access, 'ro');                 // a member that is Read Only
+  assert.equal(by['Motor1.Run'].type, 'bool');                   // a BIT member (the hidden SINT is not listed)
+  assert.ok(!r.items.some(it => /ZZZZ/.test(it.plc)));
+  assert.equal(by['Setpoints[2]'].name, 'Setpoints_2');
+  assert.equal(by['Fill_Timer.PRE'].dtype, 'dint');
+  assert.equal(by['Program:MainProgram.Count'].comment, 'Bottles & caps');
+  assert.equal(by['Program:MainProgram.Count'].name, 'MainProgram_Count');
+  for (const n of ['Secret', 'Start_PB', 'Axis1', 'History']) assert.ok(by[n].reason, n + ' has a reason');
+  for (const it of ok(r)) assert.ok(U.enipAddress(it.addr), it.addr + ' is an enip address');
+});
+
+test('PLCI: a TIA Portal tag table (XML and the table as text) gives s7 rows', () => {
+  const { PLCI, U } = loadPlc();
+  const x = PLCI.parse(plcFile('tags_tia.xml'), 'tags.xml');
+  assert.equal(x.format, 'tia'); assert.equal(x.driver, 's7');
+  deq(ok(x).map(it => [it.name, it.type, it.dtype, it.addr, it.access]),
+    [['Start_button', 'bool', 'bool', 'I0.0', ''], ['Speed', 'int', 'int16', 'MW10', 'ro'], ['Temperature', 'float', 'float', 'MD20', ''], ['Lamp', 'bool', 'bool', 'Q0.1', '']]);
+  assert.equal(ok(x)[0].comment, 'Green button on the panel');
+  assert.match(x.items.find(it => it.plc === 'Big').reason, /LReal/);
+  assert.match(x.items.find(it => it.plc === 'Analog_In').reason, /I, Q, M/);
+  assert.ok(!x.items.some(it => it.plc === 'MAX_ITEMS'));         // a user constant is not a tag
+  const t = PLCI.parse(plcFile('tags_tia.txt'), '');
+  assert.equal(t.format, 'tia');
+  deq(ok(t).map(it => [it.name, it.dtype, it.addr, it.access, it.comment]), [['Motor_On', 'bool', 'Q0.0', '', 'Motor contactor'], ['Counter', 'int32', 'MD100', 'ro', '']]);
+  for (const it of ok(x).concat(ok(t))) assert.ok(U.s7Address(it.addr), it.addr + ' is an s7 address');
+});
+
+test('PLCI: GX Works labels and device comments give slmp rows', () => {
+  const { PLCI, U } = loadPlc();
+  const g = PLCI.parse(plcFile('gx3_labels.csv'), 'labels.csv');
+  assert.equal(g.format, 'gxworks'); assert.equal(g.driver, 'slmp');
+  const by = Object.fromEntries(g.items.map(it => [it.plc, it]));
+  deq([by.StartPB.type, by.StartPB.addr, by.StartPB.comment], ['bool', 'X0', 'Start push button']);
+  deq([by.Total.dtype, by.Temp.dtype, by.Lot.dtype, by.Lot.length], ['int32', 'float', 'string', 16]);
+  deq(['Levels[0]', 'Levels[1]', 'Levels[2]'].map(n => by[n].addr), ['D200', 'D201', 'D202']);
+  deq([by.Alarm3.type, by.Alarm3.addr], ['bool', 'D10.3']);
+  assert.equal(by.Out.addr, 'Y1F');                               // X / Y are hexadecimal
+  assert.match(by.Work.reason, /no device/);
+  const c = PLCI.parse(plcFile('gx2_comments.txt'), '');
+  deq(c.items.map(it => [it.name, it.type, it.addr, it.comment]), [['M0', 'bool', 'M0', '運転'], ['D500', 'int', 'D500', '目標値'], ['X10', 'bool', 'X10', '非常停止']]);
+  for (const it of ok(g).concat(ok(c))) assert.ok(U.slmpAddress(it.addr), it.addr + ' is an slmp address');
+  assert.match(PLCI.parse('hello', '').error, /Not a file/);
+  assert.match(PLCI.parse('<a><b></a>', 'x.l5x').error, /does not close/);
+});
+
+test('M.importPlc makes tags and map rows in one undo step; names that clash get _2; a second import updates', () => {
+  const { M, PLCI } = loadPlc();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'Speed', type: 'float', init: 1.5 }, { name: 'Lamp', type: 'bool' }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', map: [{ tag: 'Lamp', area: 'coil', addr: 0 }] }];
+  const items = PLCI.parse(plcFile('tags_tia.xml'), 'x.xml').items;
+  const undo = M.st.undo.length;
+  const r = M.importPlc('s7', -1, items);
+  assert.equal(M.st.undo.length, undo + 1);
+  deq([r.driver, r.added, r.updated, r.rows], [1, 3, 1, 4]);
+  deq(r.renamed, [['Lamp', 'Lamp_2']]);                           // Lamp is read by the Modbus driver
+  const d = M.st.project.drivers[1];
+  assert.equal(d.type, 's7'); assert.equal(d.host, '192.168.0.1');
+  deq(d.map, [{ tag: 'Start_button', addr: 'I0.0', dtype: 'bool' }, { tag: 'Speed', addr: 'MW10', dtype: 'int16', access: 'ro' },
+    { tag: 'Temperature', addr: 'MD20', dtype: 'float' }, { tag: 'Lamp_2', addr: 'Q0.1', dtype: 'bool' }]);
+  const speed = M.st.project.tags.find(t => t.name === 'Speed');
+  deq(speed, { name: 'Speed', type: 'int', init: 1.5 });          // the type follows the PLC
+  assert.equal(M.st.project.tags.find(t => t.name === 'Start_button').comment, 'Green button on the panel');
+  // again into the same driver: rows replaced (a scale set by hand stays), nothing doubled
+  d.map[1].scale = 0.1;
+  const r2 = M.importPlc('s7', 1, items);
+  deq([r2.added, r2.updated, r2.rows, d.map.length], [0, 4, 4, 4]);
+  deq(d.map[1], { tag: 'Speed', addr: 'MW10', dtype: 'int16', access: 'ro', scale: 0.1 });
+  M.undo(); M.undo();
+  assert.equal(M.st.project.drivers.length, 1);
+  assert.equal(M.st.project.tags.length, 2);
+  // nothing importable: nothing changes
+  const r3 = M.importPlc('s7', -1, items.filter(it => it.reason));
+  assert.equal(r3.rows, 0); assert.equal(M.st.project.drivers.length, 1);
+  // read only: every row ro
+  M.importPlc('s7', -1, items, true);
+  deq(M.st.project.drivers[1].map.map(r => r.access), ['ro', 'ro', 'ro', 'ro']);
+});
