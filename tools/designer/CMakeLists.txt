@@ -21,7 +21,11 @@ FetchContent_MakeAvailable(webview)
 
 # (project_archive.cpp: the project file format, shared with the runtime)
 # (deploy_link.cpp: deploying without SSH - the certificates and the TLS connection, shared with the runtime)
-add_executable(hml_designer WIN32 host/main.cpp ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp)
+# (host/: one file per part of the host - host/host.hpp lists them)
+add_executable(hml_designer WIN32
+  host/main.cpp host/bindings.cpp host/project.cpp host/run.cpp host/deploy_ssh.cpp host/deploy_direct.cpp
+  host/compare.cpp host/window.cpp host/util.cpp host/host.hpp
+  ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp)
 hml_version_resource(hml_designer "Tsukuraku designer")
 target_include_directories(hml_designer PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(hml_designer PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
