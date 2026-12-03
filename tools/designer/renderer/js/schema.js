@@ -1,4 +1,4 @@
-// What the HML runtime understands (mirrors src/ui.cpp, src/project.cpp and the drivers).
+// What the HML runtime understands (mirrors src/ui.cpp and src/ui_*.cpp, src/project.cpp and the drivers).
 // Field types: text, number, bool, select, color, size, lines (array of strings), points, image, json
 'use strict';
 

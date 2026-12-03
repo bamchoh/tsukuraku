@@ -16,7 +16,7 @@
 // ("card": "<number>" or "card_hash"); only a salted hash of its number is kept, like the PIN's.
 //
 // A user has a name, a level and a PIN (digits). Screens and widgets ask for a minimum level
-// ("level": 2 in their JSON, see ui.cpp); the system settings screens ask for system_level.
+// ("level": 2 in their JSON, see ui_action.cpp); the system settings screens ask for system_level.
 // Without a "users" section nothing is restricted.
 //
 // The list can also be edited on the device (System > Users). Such a change is stored in

@@ -1,0 +1,564 @@
+// UI loader, bindings: what a tag does to a widget (text, value, checked, visible, colours, options ...) and what a
+// widget writes back, the conditions ("eq", "gt" ...), the range of a number field, and "animate".
+// (The parts of the UI loader: see ui_internal.hpp.)
+#include "ui_internal.hpp"
+#include "meter_view.hpp"
+
+namespace hml {
+inline namespace ui_detail {
+
+static bool compare_numbers(Cmp cmp, double a, double b)
+{
+    switch(cmp) {
+        case Cmp::Eq: return a == b;
+        case Cmp::Ne: return a != b;
+        case Cmp::Gt: return a > b;
+        case Cmp::Lt: return a < b;
+        case Cmp::Ge: return a >= b;
+        case Cmp::Le: return a <= b;
+        default: return false;
+    }
+}
+
+static bool compare_strings(Cmp cmp, const std::string& a, const std::string& b)
+{
+    return (cmp == Cmp::Eq) ? a == b : (cmp == Cmp::Ne) ? a != b : false;
+}
+
+bool Binding::condition(const Value& v) const
+{
+    bool r;
+    if(cmp == Cmp::None) r = v.truthy();
+    else if(cmp_tag) {
+        Value other = cmp_tag->get();
+        if(v.is_string() && other.is_string()) r = compare_strings(cmp, v.str, other.str);
+        else r = compare_numbers(cmp, v.as_number(), other.as_number());
+    }
+    else if(cmp_is_str) r = compare_strings(cmp, v.is_string() ? v.str : std::string(), cmp_str);
+    else r = compare_numbers(cmp, v.as_number(), cmp_num);
+    return invert ? !r : r;
+}
+
+std::optional<lv_color_t> Binding::map_color(const Value& v) const
+{
+    if(const lv_color_t* c = color_map.find(v)) return *c;
+    return std::nullopt;
+}
+
+void Binding::apply_value(double n)
+{
+    int32_t iv = static_cast<int32_t>(std::llround(n * scale + offset));
+    switch(wk) {
+        case Widget::Slider:   lv_slider_set_value(obj, iv, LV_ANIM_OFF); break;
+        case Widget::Bar:      lv_bar_set_value(obj, iv, LV_ANIM_ON); break;
+        case Widget::Arc:      lv_arc_set_value(obj, iv); break;
+        case Widget::Meter:    meter_set_value(obj, n * scale + offset); break;
+        case Widget::Dropdown: lv_dropdown_set_selected(obj, static_cast<uint32_t>(iv < 0 ? 0 : iv)); break;
+        case Widget::Roller:   lv_roller_set_selected(obj, static_cast<uint32_t>(iv < 0 ? 0 : iv), LV_ANIM_OFF); break;
+        case Widget::Led:      lv_led_set_brightness(obj, static_cast<uint8_t>(iv < 0 ? 0 : iv > 255 ? 255 : iv)); break;
+        default: {
+            std::string text = local_number_text(Value::number(n * scale + offset).format(format));
+            if(wk == Widget::Textarea) ta_show(obj, text);
+            else if(wk == Widget::Checkbox) lv_checkbox_set_text(obj, text.c_str());
+            else if(lv_obj_check_type(obj, &lv_label_class)) lv_label_set_text(obj, text.c_str());   // (nothing else has a text)
+            break;
+        }
+    }
+}
+
+void Binding::on_tag_changed(const Value& v, const void* source)
+{
+    if(source == this) return;   // our own write echoed back
+    switch(kind) {
+        case BindKind::Text: {
+            // "scale" / "offset" apply to a shown number too (they did only to widget values: a text
+            // binding with "scale": 10 showed the tag as it was); a map still looks at the tag's value
+            const bool scaled = (scale != 1 || offset != 0) && (v.type == TagType::Float || v.type == TagType::Int);
+            const Value shown = scaled ? Value::number(v.as_number() * scale + offset) : v;
+            std::string text = shown.format(format);
+            if(shown.type == TagType::Float || (shown.type == TagType::Int && !format.empty())) text = local_number_text(text);   // (a number: its decimal sign)
+            if(!text_map.empty() && wk != Widget::Image && wk != Widget::Textarea) {
+                if(const std::string* t = text_map.find(v)) text = *t;
+            }
+            if(wk == Widget::Textarea) ta_show(obj, text);
+            else if(wk == Widget::Checkbox) lv_checkbox_set_text(obj, text.c_str());
+            else if(wk == Widget::Image) {
+                // the file: by the map (value -> file), else the tag's text; inside the project folder.
+                // (a text that starts with "A:" is taken as it is, as before)
+                std::string file = text;
+                if(has_src_map) {
+                    file = default_src;
+                    const double n = v.is_string() ? std::atof(v.str.c_str()) : v.num;
+                    for(const auto& [key, f] : src_map) if(key == n) { file = f; break; }
+                }
+                if(file.rfind("A:", 0) == 0) lv_image_set_src(obj, keep_path(file));
+                else {
+                    const std::string path = image_path(base_dir, file);
+                    if(path.empty()) lv_obj_set_hidden(obj, true);          // nothing to show for this value
+                    else { lv_image_set_src(obj, keep_path(path)); lv_obj_set_hidden(obj, false); }
+                }
+            }
+            else if(lv_obj_check_type(obj, &lv_label_class)) lv_label_set_text(obj, text.c_str());   // (nothing else has a text)
+            break;
+        }
+        case BindKind::Value:
+            apply_value(v.as_number());
+            break;
+        case BindKind::Checked: {
+            bool on = condition(v);
+            if(wk == Widget::Led) { if(on) lv_led_on(obj); else lv_led_off(obj); }
+            else if(on) lv_obj_add_state(obj, LV_STATE_CHECKED);
+            else lv_obj_remove_state(obj, LV_STATE_CHECKED);
+            break;
+        }
+        case BindKind::Visible:
+            if(condition(v)) lv_obj_set_hidden(obj, false);
+            else lv_obj_set_hidden(obj, true);
+            break;
+        case BindKind::Enabled:
+            if(condition(v)) lv_obj_remove_state(obj, LV_STATE_DISABLED);
+            else lv_obj_add_state(obj, LV_STATE_DISABLED);
+            break;
+        case BindKind::BgColor:
+            if(auto c = map_color(v)) {
+                lv_obj_set_style_bg_color(obj, *c, part);
+                lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, part);
+            }
+            break;
+        case BindKind::TextColor:
+            if(auto c = map_color(v)) lv_obj_set_style_text_color(obj, *c, part);
+            break;
+        case BindKind::BorderColor:
+            // (the width comes from the style: a widget without a border shows nothing)
+            if(auto c = map_color(v)) { lv_obj_set_style_border_color(obj, *c, part); lv_obj_set_style_border_opa(obj, LV_OPA_COVER, part); }
+            break;
+        case BindKind::ImageRecolor:
+            if(auto c = map_color(v)) { lv_obj_set_style_image_recolor(obj, *c, 0); lv_obj_set_style_image_recolor_opa(obj, LV_OPA_COVER, 0); }
+            break;
+        case BindKind::Anim:
+            if(anim) { anim->cond = condition(v); anim->update(); }
+            break;
+        case BindKind::Options:
+            // new options reset the selection: keep the selected index (the value binding only
+            // speaks up when its own tag changes)
+            if(wk == Widget::Dropdown) {
+                uint32_t sel = lv_dropdown_get_selected(obj);
+                lv_dropdown_set_options(obj, v.str.c_str());
+                lv_dropdown_set_selected(obj, sel < lv_dropdown_get_option_count(obj) ? sel : 0);
+            }
+            else if(wk == Widget::Roller) {
+                uint32_t sel = lv_roller_get_selected(obj);
+                lv_roller_set_options(obj, v.str.c_str(), LV_ROLLER_MODE_NORMAL);
+                lv_roller_set_selected(obj, sel < lv_roller_get_option_count(obj) ? sel : 0, LV_ANIM_OFF);
+            }
+            break;
+    }
+}
+
+// widget -> tag (two-way bindings)
+void Binding::on_widget_changed(lv_obj_t* target)
+{
+    if(!operation_log().enabled()) { write_from_widget(target); return; }
+    const Value before = tag->get();
+    write_from_widget(target);
+    const Value after = tag->get();
+    if(before.num == after.num && before.str == after.str) return;
+    // never store what was typed into a password field
+    const bool secret = wk == Widget::Textarea && lv_textarea_get_password_mode(target);
+    operation_log().record("write", tag->name(), secret ? "***" : before.format(), secret ? "***" : after.format());
+}
+
+bool Binding::range(double& lo, double& hi, bool& has_lo, bool& has_hi) const
+{
+    has_lo = has_hi = false;
+    double tmin = 0, tmax = 0;
+    if(tag && tag->limits(tmin, tmax)) { lo = tmin; hi = tmax; has_lo = has_hi = true; }
+    if(vmin && (!has_lo || *vmin > lo)) { lo = *vmin; has_lo = true; }
+    if(vmax && (!has_hi || *vmax < hi)) { hi = *vmax; has_hi = true; }
+    return has_lo || has_hi;
+}
+
+std::string Binding::range_text() const
+{
+    double lo = 0, hi = 0;
+    bool has_lo = false, has_hi = false;
+    if(!range(lo, hi, has_lo, has_hi)) return "";
+    // in the units of the field (widget = tag * scale + offset)
+    double wlo = lo * scale + offset, whi = hi * scale + offset;
+    bool wl = has_lo, wh = has_hi;
+    if(scale < 0) { std::swap(wlo, whi); std::swap(wl, wh); }
+    auto num = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%g", v); return local_number_text(b); };
+    if(wl && wh) return num(wlo) + " - " + num(whi);
+    return wl ? ">= " + num(wlo) : "<= " + num(whi);
+}
+
+void Binding::write_from_widget(lv_obj_t* target)
+{
+    if(commit_on_ready) end_edit_session(target);   // edit session over
+    if(commit_on_ready && wk == Widget::Textarea && lv_textarea_get_text(target)[0] == '\0') {
+        on_tag_changed(tag->get(), nullptr);    // the field was cleared on focus and nothing was typed
+        return;
+    }
+    if(kind == BindKind::Checked) {
+        bool on = lv_obj_has_state(target, LV_STATE_CHECKED);
+        if(invert) on = !on;
+        if(cmp == Cmp::Eq && cmp_tag) { if(on) tag->set(cmp_tag->get(), this); }          // radio button: copy the compared tag
+        else if(cmp == Cmp::Eq && !cmp_is_str) { if(on) tag->set_number(cmp_num, this); }
+        else tag->set_number(on ? 1 : 0, this);
+        return;
+    }
+    if(kind == BindKind::Text) {
+        if(wk == Widget::Textarea) {
+            // (a number is typed with the decimal sign of the locale, and read with a point)
+            const bool number = tag->type() == TagType::Float || tag->type() == TagType::Int;
+            tag->set_string(number ? plain_number_text(lv_textarea_get_text(target)) : std::string(lv_textarea_get_text(target)), this);
+            if(commit_on_ready) ta_show(target, number ? local_number_text(tag->get().format(format)) : tag->get().format(format));   // normalised echo
+        }
+        return;
+    }
+    if(kind == BindKind::Value) {
+        double wv = 0;
+        switch(wk) {
+            case Widget::Slider:   wv = lv_slider_get_value(target); break;
+            case Widget::Arc:      wv = lv_arc_get_value(target); break;
+            case Widget::Dropdown: wv = lv_dropdown_get_selected(target); break;
+            case Widget::Roller:   wv = lv_roller_get_selected(target); break;
+            case Widget::Textarea: wv = std::atof(plain_number_text(lv_textarea_get_text(target)).c_str()); break;
+            default: return;
+        }
+        double tv = scale != 0 ? (wv - offset) / scale : wv;
+        if(wk == Widget::Textarea) {
+            // A typed value out of the range was written as the nearest limit, without a word (review 3 U2): it is not
+            // written, the field shows the tag again and a red note says what may be typed.
+            double lo = 0, hi = 0;
+            bool has_lo = false, has_hi = false;
+            if(range(lo, hi, has_lo, has_hi) && ((has_lo && tv < lo) || (has_hi && tv > hi))) {
+                if(commit_on_ready) apply_value(tag->get_number());
+                show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
+                return;
+            }
+        }
+        if(vmin && tv < *vmin) tv = *vmin;
+        if(vmax && tv > *vmax) tv = *vmax;
+        tag->set_number(tv, this);
+        // show what was actually stored (clamped by min/max and the tag limits, formatted)
+        if(commit_on_ready) apply_value(tag->get_number());
+    }
+}
+
+void AnimSpec::update()
+{
+    const bool want = cond && (!screen || screen->shown);
+    if(want) start();
+    else stop();
+}
+
+// While no screen is shown at all (screens built for a test, or between unload and the first
+// show) every widget is kept up to date.
+bool s_some_screen_shown = false;
+
+void Binding::tag_event(const Value& v, const void* source)
+{
+    if(screen && !screen->shown && s_some_screen_shown) { if(source != this) stale = true; return; }
+    on_tag_changed(v, source);
+}
+
+} // namespace ui_detail
+
+void Ui::Impl::on_widget_value_changed(lv_event_t* e)
+{
+    Binding* b = static_cast<Binding*>(lv_event_get_user_data(e));
+    if(ui().impl_->denied(lv_event_get_target_obj(e))) { b->on_tag_changed(b->tag->get(), nullptr); return; }   // show the tag again
+    b->on_widget_changed(lv_event_get_target_obj(e));
+}
+
+// ---------------------------------------------------------------- bindings
+
+void Ui::Impl::parse_cmp(Binding& b, const json& spec)
+{
+    static const struct { const char* k; Cmp c; } tbl[] = {
+        { "eq", Cmp::Eq }, { "ne", Cmp::Ne }, { "gt", Cmp::Gt }, { "lt", Cmp::Lt }, { "ge", Cmp::Ge }, { "le", Cmp::Le },
+    };
+    for(const auto& t : tbl) {
+        const json* v = jget(spec, t.k);
+        if(!v) continue;
+        b.cmp = t.c;
+        if(v->is_object()) {
+            // { "gt": { "tag": "temp_hi" } } - compare with another tag, re-evaluated when either changes
+            std::string other = jstr(*v, "tag", "");
+            b.cmp_tag = tags().find(other);
+            if(!b.cmp_tag) { HML_WARN("bind: unknown compare tag '%s'", other.c_str()); b.cmp = Cmp::None; }
+            return;
+        }
+        if(v->is_string()) {
+            b.cmp_is_str = true;
+            b.cmp_str = v->get<std::string>();
+            // allow "eq": "3" on numeric tags
+            if(b.tag->type() != TagType::String) { b.cmp_is_str = false; b.cmp_num = std::atof(b.cmp_str.c_str()); }
+        }
+        else b.cmp_num = jscalar_to_number(*v);
+        return;
+    }
+}
+
+// "animate": one object or a list of them.
+//   prop      opa (0-100) | x | y | w | h (px) | rotation (degrees) | zoom (1 = as it is) | bg_color | text_color
+//             | frames ("files": pictures shown one after the other; image widgets)
+//   from, to  the two ends ("from" default: what the widget has now)
+//   time      ms for one way (default 1000);  delay ms;  playback: true = there and back
+//   repeat    how many times (default: for ever)
+//   path      linear (default) | ease_in | ease_out | ease_in_out | step (jumps at the end of "time")
+//   when      a tag ("alarm") or a condition ({ "tag": "state", "eq": 2 }): it runs only while that holds
+//   preset    "blink" | "pulse" | "spin": the keys above filled in (they can still be given)
+// Something that flashes faster than 3 times a second can trigger seizures: opa and colour
+// animations are slowed down to that.
+void Ui::Impl::parse_animate(lv_obj_t* obj, Widget wk, const json& w)
+{
+    const json* list = jget(w, "animate");
+    if(!list) return;
+    for(json j : list->is_array() ? *list : json::array({ *list })) {
+        if(j.is_string()) j = json{ { "preset", j } };
+        if(!j.is_object()) { HML_WARN("animate: an animation is an object { \"prop\": ... }"); continue; }
+        const std::string preset = jstr(j, "preset", "");
+        auto dflt = [&](const char* k, const json& v) { if(!j.contains(k)) j[k] = v; };
+        if(iequals(preset, "blink")) { dflt("prop", "opa"); dflt("to", 0); dflt("time", 500); dflt("playback", true); dflt("path", "step"); }
+        else if(iequals(preset, "pulse")) { dflt("prop", "opa"); dflt("to", 35); dflt("time", 700); dflt("playback", true); dflt("path", "ease_in_out"); }
+        else if(iequals(preset, "spin")) { dflt("prop", "rotation"); dflt("from", 0); dflt("to", 360); dflt("time", 2000); }
+        else if(!preset.empty()) { HML_WARN("animate: unknown preset '%s' (blink, pulse, spin)", preset.c_str()); continue; }
+
+        auto a = std::make_unique<AnimSpec>();
+        a->obj = obj;
+        a->screen = building;
+        a->image = wk == Widget::Image;
+        const std::string prop = jstr(j, "prop", "");
+        using P = AnimSpec::Prop;
+        static const std::pair<const char*, P> props[] = { { "opa", P::Opa }, { "x", P::X }, { "y", P::Y }, { "w", P::W }, { "h", P::H }, { "rotation", P::Rotation },
+            { "zoom", P::Zoom }, { "bg_color", P::BgColor }, { "text_color", P::TextColor }, { "frames", P::Frames } };
+        bool known = false;
+        for(const auto& [n, p] : props) if(iequals(prop, n)) { a->prop = p; known = true; }
+        if(!known) { HML_WARN("animate: unknown prop '%s' (opa, x, y, w, h, rotation, zoom, bg_color, text_color, frames)", prop.c_str()); continue; }
+
+        a->time = static_cast<uint32_t>(std::clamp(jnum(j, "time", 1000), 20.0, 3600000.0));
+        a->delay = static_cast<uint32_t>(std::clamp(jnum(j, "delay", 0), 0.0, 3600000.0));
+        a->playback = jbool(j, "playback", false);
+        a->repeat = static_cast<uint32_t>(std::clamp(jnum(j, "repeat", 0), 0.0, 65000.0));
+        const std::string path = jstr(j, "path", "linear");
+        a->path = iequals(path, "ease_in") ? lv_anim_path_ease_in : iequals(path, "ease_out") ? lv_anim_path_ease_out
+                : iequals(path, "ease_in_out") ? lv_anim_path_ease_in_out : iequals(path, "step") ? lv_anim_path_step : lv_anim_path_linear;
+        if(!iequals(path, "linear") && a->path == lv_anim_path_linear) HML_WARN("animate: unknown path '%s' (linear, ease_in, ease_out, ease_in_out, step)", path.c_str());
+
+        const bool has_from = j.contains("from");
+        if(!j.contains("to") && a->prop != P::Frames) { HML_WARN("animate: '%s' needs \"to\"", prop.c_str()); continue; }
+        switch(a->prop) {
+            case P::Opa:
+                a->rest = lv_obj_get_style_opa(obj, LV_PART_MAIN);
+                a->from = has_from ? pct_to_opa(static_cast<int32_t>(jnum(j, "from", 100))) : a->rest;
+                a->to = pct_to_opa(static_cast<int32_t>(jnum(j, "to", 0)));
+                break;
+            case P::X: case P::Y: case P::W: case P::H:
+                a->rest = a->prop == P::X ? lv_obj_get_style_x(obj, LV_PART_MAIN) : a->prop == P::Y ? lv_obj_get_style_y(obj, LV_PART_MAIN)
+                        : a->prop == P::W ? lv_obj_get_style_width(obj, LV_PART_MAIN) : lv_obj_get_style_height(obj, LV_PART_MAIN);
+                a->from = has_from ? static_cast<int32_t>(jnum(j, "from", 0)) : a->rest;
+                a->to = static_cast<int32_t>(jnum(j, "to", 0));
+                break;
+            case P::Rotation:
+                a->rest = a->image ? lv_image_get_rotation(obj) : 0;
+                a->from = has_from ? static_cast<int32_t>(jnum(j, "from", 0) * 10) : a->rest;
+                a->to = static_cast<int32_t>(jnum(j, "to", 0) * 10);
+                if(!a->image) { lv_obj_set_style_transform_pivot_x(obj, lv_pct(50), LV_PART_MAIN); lv_obj_set_style_transform_pivot_y(obj, lv_pct(50), LV_PART_MAIN); }
+                break;
+            case P::Zoom:
+                a->rest = a->image ? static_cast<int32_t>(lv_image_get_scale(obj)) : 256;
+                a->from = has_from ? static_cast<int32_t>(jnum(j, "from", 1) * 256) : a->rest;
+                a->to = static_cast<int32_t>(jnum(j, "to", 1) * 256);
+                if(!a->image) { lv_obj_set_style_transform_pivot_x(obj, lv_pct(50), LV_PART_MAIN); lv_obj_set_style_transform_pivot_y(obj, lv_pct(50), LV_PART_MAIN); }
+                break;
+            case P::BgColor: case P::TextColor:
+                a->c_rest = a->prop == P::BgColor ? lv_obj_get_style_bg_color(obj, LV_PART_MAIN) : lv_obj_get_style_text_color(obj, LV_PART_MAIN);
+                a->c_from = has_from ? parse_color(jstr(j, "from", ""), a->c_rest) : a->c_rest;
+                a->c_to = parse_color(jstr(j, "to", ""), a->c_rest);
+                a->from = 0; a->to = 255;
+                break;
+            case P::Frames: {
+                if(!a->image) { HML_WARN("animate: \"frames\" is for image widgets"); break; }
+                if(const json* fl = jget(j, "files"); fl && fl->is_array())
+                    for(const json& f : *fl) if(f.is_string()) { const std::string p = image_path(base_dir, f.get<std::string>()); if(!p.empty()) a->files.push_back(keep_path(p)); }
+                if(const void* src = lv_image_get_src(obj)) a->rest_file = static_cast<const char*>(src);
+                a->from = 0; a->to = static_cast<int32_t>(a->files.size());
+                a->playback = false;
+                a->path = lv_anim_path_linear;
+                break;
+            }
+        }
+        if(a->prop == P::Frames && a->files.size() < 2) { HML_WARN("animate: \"frames\" needs \"files\" with two pictures or more"); continue; }
+        // at most three flashes a second
+        if(a->prop == P::Opa || a->prop == P::BgColor || a->prop == P::TextColor) {
+            const uint32_t min_time = a->playback ? 167 : 334;
+            if(a->time < min_time) { HML_WARN("animate: %u ms flashes faster than 3 times a second; %u ms is used", static_cast<unsigned>(a->time), static_cast<unsigned>(min_time)); a->time = min_time; }
+        }
+
+        AnimSpec* raw = a.get();
+        anims.push_back(std::move(a));
+        if(const json* when = jget(j, "when")) {
+            raw->cond = false;
+            BindOpts saved = bind_opts;
+            bind_opts = BindOpts{};
+            bind_opts.anim = raw;
+            if(!add_binding(obj, wk, BindKind::Anim, *when, false)) HML_WARN("animate: it never runs (its \"when\" names no tag)");
+            bind_opts = saved;
+        }
+        raw->update();
+    }
+}
+
+lv_style_t* stale_style()
+{
+    static lv_style_t st;
+    static bool made = false;
+    if(!made) { lv_style_init(&st); lv_style_set_opa(&st, LV_OPA_40); made = true; }
+    return &st;
+}
+
+Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const json& spec, bool two_way)
+{
+    std::string tagname = spec.is_string() ? spec.get<std::string>() : jstr(spec, "tag", "");
+    Tag* tag = tags().find(tagname);
+    if(!tag) { HML_WARN("bind: unknown tag '%s'", tagname.c_str()); return nullptr; }
+
+    auto b = std::make_unique<Binding>();
+    b->obj = obj; b->wk = wk; b->kind = kind; b->tag = tag;
+    b->format = bind_opts.format;
+    b->vmin = bind_opts.vmin;
+    b->vmax = bind_opts.vmax;
+    b->commit_on_ready = bind_opts.commit_on_ready;
+    b->anim = bind_opts.anim;
+    if(spec.is_object()) {
+        b->format = jstr(spec, "format", bind_opts.format);
+        b->invert = jbool(spec, "invert", false);
+        b->scale = jnum(spec, "scale", 1);
+        b->offset = jnum(spec, "offset", 0);
+        std::string part = jstr(spec, "part", "main");
+        if(iequals(part, "indicator")) b->part = LV_PART_INDICATOR;
+        else if(iequals(part, "knob")) b->part = LV_PART_KNOB;
+        parse_cmp(*b, spec);
+        const json* map = jget(spec, "map");
+        if(map && !map->is_object()) map = nullptr;
+        if(map && wk == Widget::Image && kind == BindKind::Text) {          // (bind.src: value -> file)
+            b->has_src_map = true;
+            for(auto it = map->begin(); it != map->end(); ++it) {
+                if(!it.value().is_string()) continue;
+                if(iequals(it.key(), "default")) b->default_src = it.value().get<std::string>();
+                else b->src_map.emplace_back(iequals(it.key(), "true") ? 1 : iequals(it.key(), "false") ? 0 : std::atof(it.key().c_str()), it.value().get<std::string>());
+            }
+        }
+        else if(map && kind == BindKind::Text) {
+            // value -> text ("@ID" in the language of the screens: they are rebuilt on a switch)
+            for(auto it = map->begin(); it != map->end(); ++it) {
+                std::string t;
+                if(it.value().is_string()) t = texts().resolve(it.value().get<std::string>());
+                else if(it.value().is_number() || it.value().is_boolean()) t = it.value().dump();
+                else continue;
+                b->text_map.add(iequals(it.key(), "default") ? "default" : it.key(), std::move(t));
+            }
+        }
+        else if(map) {
+            for(auto it = map->begin(); it != map->end(); ++it) {
+                if(!it.value().is_string()) continue;
+                lv_color_t c = parse_color(it.value().get<std::string>(), lv_color_black());
+                b->color_map.add(iequals(it.key(), "default") ? "default" : it.key(), c);
+            }
+        }
+        two_way = jbool(spec, "two_way", two_way);
+    }
+    b->two_way = two_way;
+    b->base_dir = base_dir;
+
+    Binding* raw = b.get();
+    raw->screen = building;
+    if(building) building->bindings.push_back(raw);
+    // a value a PLC / device gives: greyed while its driver is not connected (show_stale) - an old value is not shown as now
+    if(!tag->device_driver().empty() && (kind == BindKind::Text || kind == BindKind::Value || kind == BindKind::Checked))
+        lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);
+    bindings.push_back(std::move(b));
+    tag->subscribe(SubGroup::UI, [raw](Tag&, const Value& v, const void* src) { raw->tag_event(v, src); });
+    if(raw->cmp_tag) {
+        // the condition depends on a second tag: re-evaluate with the bound tag's current value
+        raw->cmp_tag->subscribe(SubGroup::UI, [raw](Tag&, const Value&, const void*) { raw->tag_event(raw->tag->get(), nullptr); });
+    }
+    if(two_way && raw->commit_on_ready) {
+        lv_obj_add_event_cb(obj, &Impl::on_widget_focus, LV_EVENT_FOCUSED, raw);
+        lv_obj_add_event_cb(obj, &Impl::on_widget_press, LV_EVENT_PRESSED, raw);
+        lv_obj_add_event_cb(obj, &Impl::on_widget_click, LV_EVENT_CLICKED, raw);
+        lv_obj_add_event_cb(obj, &Impl::on_widget_insert, LV_EVENT_INSERT, raw);
+        lv_obj_add_event_cb(obj, &Impl::on_widget_edited, LV_EVENT_VALUE_CHANGED, raw);
+        lv_obj_add_event_cb(obj, &Impl::on_widget_blur, LV_EVENT_DEFOCUSED, raw);
+        lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_READY, raw);      // keyboard OK / Enter
+        lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_DEFOCUSED, raw);
+        lv_obj_add_event_cb(obj, &Impl::on_widget_cancel, LV_EVENT_CANCEL, raw);
+    }
+    else if(two_way) lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_VALUE_CHANGED, raw);
+    if(two_way && wk == Widget::Textarea && kind == BindKind::Value && !raw->range_text().empty()) {
+        s_number_fields[obj] = raw;
+        lv_obj_add_event_cb(obj, [](lv_event_t* e) { s_number_fields.erase(lv_event_get_target_obj(e)); if(s_note) hide_note(); }, LV_EVENT_DELETE, nullptr);
+    }
+
+    raw->on_tag_changed(tag->get(), nullptr);   // initial value
+    return raw;
+}
+
+// bind property with inverted meaning ("hidden", "disabled")
+void Ui::Impl::add_binding_inverted(lv_obj_t* obj, Widget wk, BindKind kind, const json& spec)
+{
+    Binding* b = add_binding(obj, wk, kind, spec, false);
+    if(!b) return;
+    b->invert = !b->invert;
+    b->on_tag_changed(b->tag->get(), nullptr);
+}
+
+void Ui::Impl::parse_bindings(lv_obj_t* obj, lv_obj_t* text_obj, Widget wk, const json& w)
+{
+    const json* bind = jget(w, "bind");
+    if(!bind) return;
+    lv_obj_t* tobj = text_obj ? text_obj : obj;
+    const bool ta_two_way = bind_opts.has_natural ? bind_opts.natural_two_way : true;   // textarea-based widgets
+    if(bind->is_string()) {
+        // "bind": "tag" - pick the natural property of the widget
+        if(bind_opts.has_natural) { add_binding(obj, wk, bind_opts.natural, *bind, bind_opts.natural_two_way); return; }
+        switch(wk) {
+            case Widget::Switch: case Widget::Checkbox: case Widget::Led: add_binding(obj, wk, BindKind::Checked, *bind, wk != Widget::Led); break;
+            case Widget::Button: add_binding(obj, wk, BindKind::Checked, *bind, true); break;
+            case Widget::Slider: case Widget::Bar: case Widget::Arc: case Widget::Dropdown: case Widget::Roller: case Widget::Meter:
+                add_binding(obj, wk, BindKind::Value, *bind, wk != Widget::Bar && wk != Widget::Meter); break;
+            case Widget::Textarea: add_binding(obj, wk, BindKind::Text, *bind, true); break;
+            case Widget::DateTime: break;                    // (the widget reads and writes its tag itself)
+            case Widget::Panel: case Widget::Spinner: add_binding(obj, wk, BindKind::Visible, *bind, false); break;
+            default: add_binding(tobj, wk, BindKind::Text, *bind, false); break;
+        }
+        return;
+    }
+    if(!bind->is_object()) return;
+    for(auto it = bind->begin(); it != bind->end(); ++it) {
+        const std::string& k = it.key();
+        const json& spec = it.value();
+        if(iequals(k, "text")) add_binding(tobj, wk, BindKind::Text, spec, wk == Widget::Textarea && ta_two_way);
+        else if(iequals(k, "value") && wk == Widget::DateTime) continue;
+        else if(iequals(k, "value")) add_binding(obj, wk, BindKind::Value, spec, wk == Widget::Slider || wk == Widget::Arc || wk == Widget::Dropdown || wk == Widget::Roller || (wk == Widget::Textarea && ta_two_way));
+        else if(iequals(k, "checked") || iequals(k, "on")) add_binding(obj, wk, BindKind::Checked, spec, wk == Widget::Switch || wk == Widget::Checkbox || wk == Widget::Button);
+        else if(iequals(k, "visible")) add_binding(obj, wk, BindKind::Visible, spec, false);
+        else if(iequals(k, "hidden")) add_binding_inverted(obj, wk, BindKind::Visible, spec);
+        else if(iequals(k, "enabled")) add_binding(obj, wk, BindKind::Enabled, spec, false);
+        else if(iequals(k, "disabled")) add_binding_inverted(obj, wk, BindKind::Enabled, spec);
+        else if(iequals(k, "bg_color")) add_binding(obj, wk, BindKind::BgColor, spec, false);
+        else if(iequals(k, "text_color")) add_binding(tobj, wk, BindKind::TextColor, spec, false);
+        else if(iequals(k, "border_color")) add_binding(obj, wk, BindKind::BorderColor, spec, false);
+        else if(iequals(k, "image_recolor")) {
+            if(wk == Widget::Image) add_binding(obj, wk, BindKind::ImageRecolor, spec, false);
+            else HML_WARN("bind: image_recolor is for image widgets");
+        }
+        else if(iequals(k, "options")) add_binding(obj, wk, BindKind::Options, spec, false);
+        else if(iequals(k, "src")) add_binding(obj, wk, BindKind::Text, spec, false);
+        else HML_WARN("bind: unknown property '%s'", k.c_str());
+    }
+}
+
+} // namespace hml
