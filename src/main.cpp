@@ -43,6 +43,7 @@
 #include "system_settings.hpp"
 #include "recipe.hpp"
 #include "clock_tags.hpp"
+#include "comm_watch.hpp"
 #include "window_mode.hpp"
 #include "screen_saver.hpp"
 #include "tag.hpp"
@@ -600,6 +601,8 @@ int main(int argc, char** argv)
     hml::scheduler().start();
     hml::start_log_watch();                          // sys.log.error (the project was loaded before lv_init)
     hml::health_start();                             // sys.health.*
+    hml::comm_watch_configure(hml::project().section("comm_warning"));
+    hml::comm_watch_start();                         // "No connection" badge, greyed values, sys.comm.*
     hml::scanner().start();                          // a reader that types (the project was loaded before lv_init)
     hml::scanner().start_devices();                  // IC card readers (PC/SC), when the project asks
     hml::sound().start();

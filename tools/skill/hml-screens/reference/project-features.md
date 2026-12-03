@@ -80,6 +80,8 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 | `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb`, `commit_s` | Settings of the record (may be omitted. Default `logs/alarm.db`, 30 days, 100,000 rows, written every second). `enabled: false` records nothing, but the alarms are still watched and shown |
 
 - Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the newest one).
+- A PLC that does not answer: the runtime itself shows a red "No connection" badge and greys the driver's values (do not build
+  that yourself); `sys.comm.down` / `sys.comm.drivers` say which. `"comm_warning": false` (top level) only for a project with its own lamp.
   `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
 - A value from a PLC that is not a number (NaN) leaves the alarm as it is until a number comes.
 - Action to acknowledge: `{ "action": "call", "fn": "alarm.ack_all" }` (pressing a row of `alarm_list` acknowledges too).

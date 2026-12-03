@@ -278,6 +278,7 @@
 { "Shelve", "搁置" },
 { "Not raised for the time chosen, then it comes back by itself.", "在所选时间内不报警，之后自动恢复。" },
 { "Shelved until", "搁置至" },
+{ "No connection", "无法通信" },
 { "Bring back now", "立即恢复" },
 { "Show as (F11 switches)", "显示方式（F11 切换）" },
 { "Window", "窗口" },

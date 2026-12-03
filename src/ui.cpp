@@ -1615,6 +1615,14 @@ void Ui::Impl::parse_animate(lv_obj_t* obj, Widget wk, const json& w)
     }
 }
 
+lv_style_t* stale_style()
+{
+    static lv_style_t st;
+    static bool made = false;
+    if(!made) { lv_style_init(&st); lv_style_set_opa(&st, LV_OPA_40); made = true; }
+    return &st;
+}
+
 Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const json& spec, bool two_way)
 {
     std::string tagname = spec.is_string() ? spec.get<std::string>() : jstr(spec, "tag", "");
@@ -1672,6 +1680,9 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
     Binding* raw = b.get();
     raw->screen = building;
     if(building) building->bindings.push_back(raw);
+    // a value a PLC / device gives: greyed while its driver is not connected (show_stale) - an old value is not shown as now
+    if(!tag->device_driver().empty() && (kind == BindKind::Text || kind == BindKind::Value || kind == BindKind::Checked))
+        lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);
     bindings.push_back(std::move(b));
     tag->subscribe(SubGroup::UI, [raw](Tag&, const Value& v, const void* src) { raw->tag_event(v, src); });
     if(raw->cmp_tag) {
@@ -2491,6 +2502,19 @@ void Ui::set_light_theme(bool light)
     if(light) lv_style_set_text_color(&m.style_disabled, lv_color_hex(0x16202b));
     else lv_style_remove_prop(&m.style_disabled, LV_STYLE_TEXT_COLOR);
     lv_obj_report_style_change(&m.style_disabled);
+}
+
+void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
+{
+    for(auto& scr : impl_->screens) {
+        if(!scr->obj) continue;
+        for(Binding* b : scr->bindings) {
+            if(!b->obj || !b->tag || b->tag->device_driver().empty()) continue;
+            if(b->kind != BindKind::Text && b->kind != BindKind::Value && b->kind != BindKind::Checked) continue;
+            const bool off = offline(*b->tag);
+            if(off != lv_obj_has_state(b->obj, LV_STATE_USER_4)) { if(off) lv_obj_add_state(b->obj, LV_STATE_USER_4); else lv_obj_remove_state(b->obj, LV_STATE_USER_4); }
+        }
+    }
 }
 
 void Ui::register_action(const std::string& name, std::function<void(const std::string& arg)> fn)

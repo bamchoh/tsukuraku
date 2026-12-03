@@ -1797,6 +1797,20 @@ In the designer: **Project > Remote display (VNC)** (turning it on writes `"enab
 - It is checked with a small client inside the tests (the authentication values are compared with the results of OpenSSL).
   With TigerVNC Viewer 1.16.2 (Windows), a connection with a password and the display of the screen were checked. Clicks from the viewer, and other viewers, are not checked.
 
+## When a PLC does not answer
+
+When a driver's connection to its PLC or device is down for 3 seconds (not there at the start, a cable pulled), every screen
+says so without the project doing anything:
+
+- a red badge in the top right corner: "⚠ No connection: modbus_tcp" (the drivers' names; the system screens' language). It
+  does not take touches. `"comm_warning": false` in project.json leaves it out - for a project that shows its own lamp from
+  the driver's `status_tag`.
+- the values its tags give (texts, bars, lamps bound to them) are drawn greyed at once: an old value is not taken for the
+  present one. They are drawn as usual again when the driver answers.
+- tags `sys.comm.down` (how many drivers are down) and `sys.comm.drivers` (their names) - for an alarm or a lamp of the project.
+
+Not in `--check` and the designer's preview (nothing connects there).
+
 ## Screen saver
 
 The screen turns off when a set time passes without any operation.
