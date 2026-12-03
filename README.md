@@ -47,7 +47,12 @@ request, and wrote 21 screens with the alarms, trends, recipes, data log and the
    (`tools/skill/hml-screens/reference/drivers-guide.md`): read-only first, writes only where you allow them, no passwords in the files.
    `--check` lets each driver read its own addresses and reports a wrong device, a tag or an address used twice, a text on a number register.
    The connection itself is yours to try: the AI never connects to a device.
-5. **The designer follows.** It reloads the files the AI changed, shows its own list of problems, and you move, restyle or rewrite anything.
+5. **From a photo of the old HMI.** Replacing an HMI? Take a photo of each screen of the one running today (or draw it on paper) and give it
+   to the AI: it makes the same screen - the same things in the same places, the same words and colour meanings, in the project's look -
+   and ends with a table of what a picture cannot tell (where each value comes from, what a button really does) instead of guessing
+   (`tools/skill/hml-screens/reference/from-photo.md`). Tried with fresh AIs on a clean screenshot, a tilted photo with a reflection and
+   a hand sketch - pictures made by a script for the trial, not photos of a real machine yet (`tests/ai_trials/from_photo/`).
+6. **The designer follows.** It reloads the files the AI changed, shows its own list of problems, and you move, restyle or rewrite anything.
 
 What it does not do: an AI does not set up the connection to your PLC (drivers, users and the settings of the device stay with you), and what a screen
 *means* (the right tag, the right unit) still needs a person's eye. The trial behind the demo was one run with one model. → "Having an AI make screens (the skill)"
