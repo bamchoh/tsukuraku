@@ -1,5 +1,5 @@
 // What the designer's "Tags from a PLC file" makes of an export, without the designer (developer only):
-//   node tools/designer/test/plc_import_cli.js <file>   ->  JSON { format, driver, tags, map, skipped }
+//   node tools/designer/test/plc_import_cli.js <file> [<OPC UA node pattern>]   ->  JSON { format, driver, tags, map, skipped }
 // tools/karakuri_check.py (plc-import) runs the result against a PLC simulator.
 'use strict';
 const fs = require('node:fs');
@@ -13,7 +13,7 @@ const ctx = vm.createContext({ console, refreshes: 0 });
 vm.runInContext('var App = { refresh() {} };', ctx);
 for (const f of ['util.js', 'schema.js', 'model.js', 'plc_import.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
 const { M, PLCI } = vm.runInContext('({ M, PLCI })', ctx);
-const r = PLCI.parse(fs.readFileSync(file, 'utf8'), path.basename(file));
+const r = PLCI.parse(fs.readFileSync(file, 'utf8'), path.basename(file), { node: process.argv[3] });
 if (r.error) { console.error(r.error); process.exit(1); }
 M.newProject('plc', 320, 240);
 M.st.project.tags = [];

@@ -1024,13 +1024,16 @@ Object.assign(I18N.TEXT_JA, {
   'filter': '絞り込み', 'into': '取り込み先', 'all / none (of those shown)': '全部 / なし（表示中のもの）',
   'in the PLC': 'PLC での名前', 'type': '型', 'address': 'アドレス', 'comment': 'コメント',
   'No tag is chosen': 'タグが選ばれていません',
-  'Read only (ro): make the rows that write rw afterwards, and give them write_ranges': '読むだけ（ro）にする: 書く行は、あとで rw にして write_ranges に入れてください',
+  'OPC UA node id': 'OPC UA のノード ID', 'PLCopen XML (CODESYS ...)': 'PLCopen XML（CODESYS など）',
+  'no type': '型がありません', 'nested too deep': '入れ子が深すぎます', 'an array with bounds that are not numbers': '範囲が数でない配列です',
+  'Read only (ro): make the rows that write rw afterwards (and put them in write_ranges, where the driver has it)': '読むだけ（ro）にする: 書く行は、あとで rw にしてください（ドライバーに write_ranges があれば、そこにも入れます）',
+  '{path} = GVL.Var, {name} = Var. CODESYS: put the name of the device in, and the variables in the Symbol Configuration (only those are published)': '{path} = GVL.変数、{name} = 変数。CODESYS では、デバイスの名前を入れ、変数をシンボル設定に入れてください（入れたものだけが公開されます）',
   'Rockwell L5X (Studio 5000)': 'Rockwell L5X（Studio 5000）', 'Siemens TIA Portal tag table': 'Siemens TIA Portal のタグテーブル',
   'Mitsubishi GX Works labels / device comments': '三菱 GX Works のラベル / デバイスコメント',
-  'Read the tags and their addresses from what the PLC software exports: an L5X of Studio 5000 (EtherNet/IP), a tag table of TIA Portal (XML, or the table copied as text; S7), the global labels or device comments of GX Works (CSV; SLMP). Choose the tags, then Import: the tags are made and the rows go into the driver\'s map. Ctrl+Z undoes it.':
-    'PLC のソフトが書き出したファイルから、タグとアドレスを読み込みます: Studio 5000 の L5X（EtherNet/IP）、TIA Portal のタグテーブル（XML か、表をコピーした文字。S7）、GX Works のグローバルラベルかデバイスコメント（CSV。SLMP）。タグを選んで「取り込む」を押すと、タグができ、ドライバーの割り付けに行が入ります。Ctrl+Z で元に戻せます。',
-  'Not a file this can read: an L5X (Studio 5000), a TIA Portal tag table (XML, or the table pasted as text), or GX Works labels / device comments (CSV)':
-    '読めない形式です: L5X（Studio 5000）、TIA Portal のタグテーブル（XML か、表を貼り付けた文字）、GX Works のラベル / デバイスコメント（CSV）が読めます',
+  'Read the tags and their addresses from what the PLC software exports: an L5X of Studio 5000 (EtherNet/IP), a tag table of TIA Portal (XML, or the table copied as text; S7), the global labels or device comments of GX Works (CSV; SLMP), PLCopen XML of CODESYS and others (OPC UA). Choose the tags, then Import: the tags are made and the rows go into the driver\'s map. Ctrl+Z undoes it.':
+    'PLC のソフトが書き出したファイルから、タグとアドレスを読み込みます: Studio 5000 の L5X（EtherNet/IP）、TIA Portal のタグテーブル（XML か、表をコピーした文字。S7）、GX Works のグローバルラベルかデバイスコメント（CSV。SLMP）、CODESYS などの PLCopen XML（OPC UA）。タグを選んで「取り込む」を押すと、タグができ、ドライバーの割り付けに行が入ります。Ctrl+Z で元に戻せます。',
+  'Not a file this can read: an L5X (Studio 5000), a TIA Portal tag table (XML, or the table pasted as text), or GX Works labels / device comments (CSV) or PLCopen XML':
+    '読めない形式です: L5X（Studio 5000）、TIA Portal のタグテーブル（XML か、表を貼り付けた文字）、GX Works のラベル / デバイスコメント（CSV）、PLCopen XML が読めます',
   'There are no tags in it': 'タグがありません',
   'External Access is None: the HMI cannot read it': 'External Access が None です: HMI からは読めません',
   'no address': 'アドレスがありません',
@@ -1050,4 +1053,5 @@ I18N.PATTERNS_JA.push(
   [/^type (.*) is not read by the driver$/, '型 $1 はドライバーが読めません'],
   [/^address (.*) is not one of I, Q, M \(peripheral and DB addresses are mapped by hand\)$/, 'アドレス $1 は I、Q、M ではありません（周辺機器と DB のアドレスは手で割り付けてください）'],
   [/^device (.*) is not one SLMP reads$/, 'デバイス $1 は SLMP で読めません'],
+  [/^type (.*) is not in the file$/, '型 $1 がファイルにありません'],
 );
