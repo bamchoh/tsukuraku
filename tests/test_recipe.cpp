@@ -404,13 +404,16 @@ TEST_CASE("recipes: not written while the PLC of its tags is away - nothing goes
     Fixture f;
     REQUIRE(f.load() == 1);
     DriverRegistry& reg = drivers();
-    reg.register_builtins();
-    // a Modbus driver to a port nothing listens on: its connection is down
-    json arr = json::parse(R"([{ "type": "modbus_tcp", "name": "plc", "host": "127.0.0.1", "port": 1, "timeout_ms": 200,
-                                 "map": [ { "tag": "temp_sp", "area": "holding", "addr": 0 } ] }])");
-    REQUIRE(reg.load(&arr) == 1);
+    // a driver whose connection is down (a real one to a closed port took 2 s on Windows to say so: CI's limit)
+    struct Down : Driver {
+        Down() { set_name("plc"); link_set(false); }
+        const char* type() const override { return "down"; }
+        bool start() override { return true; }
+        void stop() override {}
+    };
+    reg.stop_all();
+    reg.add(std::make_unique<Down>());
     f.temp->set_device_driver("plc");
-    for(int i = 0; i < 100 && reg.all()[0]->link_state() != 0; i++) sleep_ms(20);
     REQUIRE(reg.all()[0]->link_state() == 0);
     const std::string err = recipes().write("product", "A");
     CHECK(err.find("PLC is not connected (temp_sp)") != std::string::npos);
