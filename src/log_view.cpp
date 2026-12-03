@@ -178,7 +178,7 @@ void go(Ctx* c, int by)
 lv_obj_t* tool_button(lv_obj_t* parent, const char* symbol)
 {
     lv_obj_t* b = lv_button_create(parent);
-    lv_obj_set_size(b, 56, 40);
+    lv_obj_set_size(b, 56, 48);                         // (48 px: a finger; 40 was below the rule of the device screens)
     lv_obj_t* l = lv_label_create(b);
     lv_label_set_text(l, symbol);
     lv_obj_center(l);
@@ -248,7 +248,7 @@ lv_obj_t* build_log_view(lv_obj_t* parent, const json& w)
         c->level_dd = lv_dropdown_create(bar);
         lv_dropdown_set_options(c->level_dd, "INFO\nWARN\nERROR");
         lv_dropdown_set_selected(c->level_dd, static_cast<uint32_t>(c->q.min_level));
-        lv_obj_set_size(c->level_dd, 120, 40);
+        lv_obj_set_size(c->level_dd, 120, 48);
         lv_obj_add_event_cb(c->level_dd, [](lv_event_t* e) {
             auto* cx = static_cast<Ctx*>(lv_event_get_user_data(e));
             cx->q.min_level = static_cast<int>(lv_dropdown_get_selected(cx->level_dd));

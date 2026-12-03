@@ -131,6 +131,29 @@ TEST_CASE("script: a runaway script is aborted by the timeout")
     scripts().set_timeout_ms(500);
 }
 
+TEST_CASE("script: a script that times out 3 times in a row is stopped until the project is loaded again (review 3 FR2)")
+{
+    Runtime rt;
+    Tag* x = rt.tag("x", TagType::Int, 0);
+    scripts().set_timeout_ms(30);
+    REQUIRE(load(R"~([ { "name": "loop", "trigger": "manual", "code": "if tag.x == 0 then while true do end end" },
+                      { "name": "ok", "trigger": "manual", "code": "tag.x = tag.x + 10" } ])~") == 2);
+    CHECK_FALSE(scripts().run("loop"));
+    CHECK_FALSE(scripts().run("loop"));
+    CHECK(scripts().run("ok"));                              // another script between: the count is the script's own
+    x->set_number(0, nullptr);
+    CHECK_FALSE(scripts().run("loop"));
+    CHECK(scripts().last_error().find("stopped: it timed out 3 times in a row") != std::string::npos);
+    const int errors = scripts().error_count();
+    x->set_number(1, nullptr);                               // would end now - but it is stopped
+    CHECK_FALSE(scripts().run("loop"));
+    CHECK(scripts().error_count() == errors);
+    REQUIRE(load(R"~([ { "name": "loop", "trigger": "manual", "code": "if tag.x == 0 then while true do end end" } ])~") == 1);
+    CHECK(scripts().run("loop"));                            // loaded again: runs
+    scripts().set_timeout_ms(500);
+    scripts().clear();
+}
+
 TEST_CASE("script: a script that takes too much memory fails; the runtime and later scripts go on")
 {
     Runtime rt;

@@ -380,9 +380,9 @@ TEST_CASE("log_view widget: pages, the level, the filter tag; it follows the log
     CHECK(lv_obj_has_flag(info_of(v), LV_OBJ_FLAG_HIDDEN));
     // the buttons are big enough for a finger
     lv_obj_update_layout(v);
-    CHECK(lv_obj_get_height(next) >= 40);
+    CHECK(lv_obj_get_height(next) >= 48);                    // (review 3 U5: 40 was below the 48 px of the device screens)
     CHECK(lv_obj_get_width(next) >= 48);
-    CHECK(lv_obj_get_height(level) >= 40);
+    CHECK(lv_obj_get_height(level) >= 48);
 
     lv_obj_send_event(next, LV_EVENT_CLICKED, nullptr);
     settle(rt);

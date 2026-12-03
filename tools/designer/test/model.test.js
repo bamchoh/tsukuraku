@@ -1700,7 +1700,7 @@ test('U.slmpAddress agrees with the runtime parser; M.problems names wrong SLMP 
   deq(U.slmpAddress('X1F'), { dev: 'X', number: 31, bit: -1 });
   M.newProject('T', 800, 480);
   M.st.project.tags = [{ name: 'a', type: 'int' }];
-  M.st.project.drivers = [{ type: 'slmp', name: 'plc', map: [{ tag: 'a', addr: 'D100' }, { tag: 'a', addr: 'D1A' }, { tag: 'b', addr: 'M0' }] }];
+  M.st.project.drivers = [{ type: 'slmp', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'D100' }, { tag: 'a', addr: 'D1A' }, { tag: 'b', addr: 'M0' }] }];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), ['plc: "D1A" is not a device address', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
 });
@@ -1715,7 +1715,7 @@ test('U.finsAddress agrees with the runtime parser; M.problems names wrong FINS 
   deq(U.finsAddress('e1_050'), { area: 'E1', number: 50, bit: -1 });
   M.newProject('T', 800, 480);
   M.st.project.tags = [{ name: 'a', type: 'int' }];
-  M.st.project.drivers = [{ type: 'fins', name: 'plc', map: [{ tag: 'a', addr: 'D100' }, { tag: 'a', addr: 'Q5' }, { tag: 'b', addr: 'W0.00' }] }];
+  M.st.project.drivers = [{ type: 'fins', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'D100' }, { tag: 'a', addr: 'Q5' }, { tag: 'b', addr: 'W0.00' }] }];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), ['plc: "Q5" is not a device address', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
 });
@@ -1734,7 +1734,7 @@ test('U.s7Address agrees with the runtime parser; M.problems names wrong S7 addr
   deq(U.s7Address('AW6'), { area: 'Q', db: 0, number: 6, bit: -1, size: 2 });
   M.newProject('T', 800, 480);
   M.st.project.tags = [{ name: 'a', type: 'int' }];
-  M.st.project.drivers = [{ type: 's7', name: 'plc', map: [{ tag: 'a', addr: 'DB1.DBW4' }, { tag: 'a', addr: 'D100' }, { tag: 'b', addr: 'M0.0' }] }];
+  M.st.project.drivers = [{ type: 's7', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'DB1.DBW4' }, { tag: 'a', addr: 'D100' }, { tag: 'b', addr: 'M0.0' }] }];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), ['plc: "D100" is not a device address', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
   // the form of the driver: its own keys, the same names as the other PLC drivers, and a default to start from
@@ -1758,7 +1758,7 @@ test('U.enipAddress agrees with the runtime parser; M.problems names wrong tag n
   deq(U.enipAddress('Grid[1,2].X.7'), { segments: [{ name: 'Grid', index: [1, 2] }, { name: 'X', index: [] }], bit: 7 });
   M.newProject('T', 800, 480);
   M.st.project.tags = [{ name: 'a', type: 'int' }];
-  M.st.project.drivers = [{ type: 'enip', name: 'plc', map: [{ tag: 'a', addr: 'Tank_Level' }, { tag: 'a', addr: 'Values[3' }, { tag: 'b', addr: 'Line.Speed' }] }];
+  M.st.project.drivers = [{ type: 'enip', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'Tank_Level' }, { tag: 'a', addr: 'Values[3' }, { tag: 'b', addr: 'Line.Speed' }] }];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), ['plc: "Values[3" is not a tag name', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
   // the form of the driver: its own keys, the same names as the other PLC drivers, and a default to start from
@@ -2550,4 +2550,17 @@ test('PLCI: a small file that names millions of tags (arrays in arrays) stops wi
   assert.match(r.error, /more than 100000 tags/);
   assert.equal(r.items.length, 0);
   assert.ok(Date.now() - t0 < 5000, 'quickly');
+});
+
+test('M.problems: risky PLC driver settings - no write_ranges with writable rows, allow_system_write (review 3 SAF-4)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'a', type: 'int' }];
+  M.st.project.drivers = [{ type: 'slmp', name: 'plc', host: 'h', map: [{ tag: 'a', addr: 'D100' }] }];
+  let texts = M.problems().map(p => p.text);
+  assert.ok(texts.some(t => t.startsWith('plc: no write_ranges')));
+  M.st.project.drivers[0].map[0].access = 'ro';                     // nothing written: nothing to say
+  assert.ok(!M.problems().some(p => p.text.startsWith('plc: no write_ranges')));
+  M.st.project.drivers[0].allow_system_write = true;
+  assert.ok(M.problems().some(p => p.text.startsWith('plc: allow_system_write')));
 });

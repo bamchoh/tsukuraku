@@ -293,6 +293,7 @@
 { "Picture not found", "写真が見つかりません" },
 { "This alarm cannot be shelved.", "このアラームはシェルビングできません。" },
 { "Reason", "理由" },
+{ "Not written: out of range", "書きませんでした: 範囲の外です" },
 { "(choose a reason)", "（理由を選ぶ）" },
 { "min", "分" },
 { "h", "時間" },

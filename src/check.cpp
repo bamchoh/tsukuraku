@@ -699,6 +699,12 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             if(const json* st = jget(d, "status_tag"); st && st->is_string())
                 if(auto t = c.tag_types.find(st->get<std::string>()); t != c.tag_types.end() && t->second != "bool")
                     c.add(where, "status_tag \"" + t->first + "\" is " + t->second + " (it is set to 1 / 0: a bool tag)");
+            // risky settings (review 3 SAF-4): said, as the designer's problem list says them
+            if(jbool(d, "allow_system_write", false))
+                c.add(where, "allow_system_write: the system areas of the PLC (SM / SD ...) can be written");
+            if((type == "slmp" || type == "fins" || type == "s7" || type == "enip" || type == "ethernet_ip") && !d.contains("write_ranges"))
+                if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [](const json& r) { return r.is_object() && jstr(r, "access", "") != "ro"; }))
+                    c.add(where, "no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)");
             const json* map = jget(d, "map");
             if(!map || !map->is_array()) continue;
             static const std::set<std::string> modbus_keys{ "tag", "addr", "area", "dtype", "scale", "offset", "access", "unit_id", "swap_words", "length", "bit" };

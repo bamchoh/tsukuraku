@@ -167,6 +167,8 @@ TEST_CASE("alarm procedure: the mark in the list opens it (no acknowledge); page
     REQUIRE(hot); REQUIRE(door);
     CHECK(lv_obj_get_child_count(hot) == 3);
     CHECK(lv_obj_check_type(lv_obj_get_child(hot, 2), &lv_button_class));
+    // a list of 300 px: the symbol only, the message keeps the room (review 3 SAF-6)
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(hot, 2), 0))) == LV_SYMBOL_LIST);
     CHECK(lv_obj_get_child_count(door) == 2);
     // the message column is as wide in both rows (the mark does not break the alignment of the columns)
     CHECK(lv_obj_get_width(lv_obj_get_child(hot, 1)) == lv_obj_get_width(lv_obj_get_child(door, 1)));

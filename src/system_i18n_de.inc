@@ -293,6 +293,7 @@
 { "Picture not found", "Bild nicht gefunden" },
 { "This alarm cannot be shelved.", "Dieser Alarm kann nicht zurückgestellt werden." },
 { "Reason", "Grund" },
+{ "Not written: out of range", "Nicht geschrieben: außerhalb des Bereichs" },
 { "(choose a reason)", "(Grund wählen)" },
 { "min", "min" },
 { "h", "h" },
