@@ -13,6 +13,218 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.8.0 - 2026-12-04
+
+The HMI says when a PLC does not answer, a project can be taken from a device and compared before a deploy, alarm floods,
+first-out, shelving and procedures, tags from a PLC export, screens from a photo, a keyboard that opens next to the field, and
+what the third quality review found.
+
+**Changed**
+
+- A project that raises more than 10 alarms within 10 minutes now has alarm floods: the list order and the mail change while
+  one lasts (see "Added"). `"flood_count": 0` in `alarms` keeps the old behaviour.
+- Designer: animations are set in cards instead of JSON. Choose what moves (blink, pulse, spin, fade, move, width / height,
+  turn, grow, a color, pictures one after the other) and only its settings are shown, with their units; "Moves while" is a tag
+  and a comparison as in a bind. Problems are shown under the cards; the JSON is still there, closed.
+- Designer: the window's close button asks when the project has changes that are not saved: save and close, close without
+  saving, or cancel.
+- Designer: questions are asked in the designer's own box with buttons that say what they do ("Restore" / "Discard them",
+  "Delete" / "Keep it" ...) instead of the browser's "this page says" box with OK / Cancel, which did not fit the questions.
+- Designer: the condition of a data transfer is a form (a tag, a comparison, "invert"), as the condition of an animation.
+- Designer: an MQTT publish / subscribe row as one JSON message of several tags is set in a dialog (the `{ }` button of the
+  row): the places in the message and their tags, fixed values and the place of the time. Problems list a place that does not
+  start with `/`, a message without a topic and one without tags.
+- A screen that is heavy to draw no longer takes the whole main loop. The runtime measures each frame and draws less often
+  when drawing would take more than half of the time (`display.draw_share`, 50 by default; `display.max_fps`, 60 by default),
+  so that touches, tags and scripts keep their time. A 1080p screen with many moving things that took 57 ms a frame on a
+  small device kept the main loop 98% busy at 17 frames/s; it is now drawn about 9 times a second. Light screens do not
+  change. When frames stay limited for 5 s, the system log says so. Both settings are in the designer, Project > Display.
+- Nothing is drawn while the screen saver has the screen dark (it drew everything behind the black layer before); turning the
+  screen on draws it as it is then.
+- A keyboard narrower than the screen (a large display, or the number pad on 800x480) opens next to the field being edited -
+  to its right, else its left, else below or above it - instead of at the bottom edge far from the field. It never opens over
+  a button, a switch, another field, anything with an action or the alarms; where every place would cover one it stays at the
+  edge where the screen put it, as does a keyboard as wide as the screen.
+- The on-screen keyboard is never larger than a finger needs: at most 1000 x 340 for the letters and 480 x 320 for the number
+  pad (at 130 dpi; more on a display with a higher `dpi`), centred where it is aligned. On a 1920x1080 display "100%" x "45%"
+  made a number pad 1920 px wide. A smaller size asked for is kept; on an 800x480 display the number pad is now 480 px wide
+  instead of the whole width. The designer draws the keyboard with the same limit.
+- `hml_runtime` without arguments (production) finds its project in its own folder: the deployed one (`active_project`),
+  `hml_runtime.json`, then the only project in `projects/`. It stopped before looking at `active_project` when the current
+  folder had no `project.json`. Nothing found: it says where it looked.
+- The old name "HML" is gone from what people see: the designer's open / save dialogs ("Tsukuraku project"), the screen
+  shown when no screen loads, the default mail subject and VNC desktop name ("Tsukuraku"), the demo projects' titles and texts,
+  and the Raspberry Pi service's description. The file format (`.hmlproj`) and the program names stay (the OPC UA
+  server's folder: below).
+- OPC UA server: the default folder under `Objects/` is `Tsukuraku` (was `HML`); the demo projects use it too. A client that
+  looked for `Objects/HML` needs the new name, or `"folder": "HML"` in the project.
+- Esc ends the runtime only in a window: in full screen (a kiosk) it does nothing, in a text field it cancels the edit. A
+  quit is written to the operation log.
+- A `"severity": "critical"` alarm cannot be shelved unless its item says `"shelvable": true`.
+- `./build.sh --sdl-builtin` (Linux) stops when SDL finds no Wayland on the build machine and names the packages to install.
+  SDL left Wayland out without a word, and the runtime said `wayland not available` on the device. `-DHML_SDL_WAYLAND=OFF`
+  for an X11-only runtime.
+- `./build.sh --sdl-builtin` (Linux): when SDL finds no Wayland, the build names what pkg-config did not find (of
+  `wayland-client`, `wayland-egl`, `wayland-cursor`, `egl`, `xkbcommon`, and `wayland-scanner`) and the `PKG_CONFIG_*` it looked
+  with - for a cross build, where one of them is missing was not to be seen.
+
+**Added**
+
+- Skill: a screen from a photo of the HMI in use today, a screenshot or a sketch on paper (`reference/from-photo.md`): what
+  to read from the picture, what to ask instead of guessing (addresses, what a button does), another screen size, empty
+  placeholders for the screens the navigation names, and comparing the render with the picture. Tried with fresh AIs on a
+  clean screenshot, a tilted photo with a reflection and a hand sketch (`tests/ai_trials/from_photo/`).
+- Alarm management, part 2 of #371:
+  - Alarm flood: more than `flood_count` alarms (default 10; 0 = off) within `flood_minutes` (default 10). The alarm list shows
+    a red line and puts the most severe and the oldest first; the banner too; mail goes once when the flood starts and once
+    when it is over instead of for every alarm; recorded as `flood` / `flood_end`; tag `sys.alarm.flood`.
+  - First-out: alarms with the same `first_out` group mark the first one raised (`1ST`): the cause, not what followed it.
+- Alarm management, part 3 of #371: `"kpis": true` on the alarm summary shows the numbers of alarm management for the span
+  chosen, each with its target (ISA-18.2 / EEMUA 191) and red when over it - alarms a day (144), the most in 10 minutes (10),
+  the share of time in floods (under 1 %), chattering alarms (0) and standing alarms (5). Messages (`"ack": false`) are not
+  counted. In the designer: "Alarm summary" > kpis.
+- Alarms: a procedure per alarm - `"procedure": { "steps": [ { "text", "image" } ], "contact" }` - what the operator can do
+  before calling maintenance. `alarm_list` and `alarm_banner` show a "Procedure" button on such alarms; it opens the steps one
+  page at a time (text and picture, the contact on every page, Back / Next / Done; it fits 480x320). Opening and finishing are
+  written to the operation log. Action `alarm.procedure`. `--check` finds missing pictures and texts. In the designer: the
+  Procedure button of a row of the alarm table. The demo's "temperature high" alarm has one.
+- Alarm management (ISA-18.2 / IEC 62682), part 1 of #371:
+  - Suppression by design: `suppress_tag` / `suppress_condition` / `suppress_value` on an alarm keep it away while the machine
+    is stopped, during a changeover and so on.
+  - Shelving by the operator: holding a row of the alarm list keeps that alarm away for a time (`shelve_minutes`, a reason of
+    `shelve_reasons`, `shelve_level`); it comes back by itself, and as a new alarm if its condition holds. Shelved alarms stay
+    in the list in grey; "Bring back now" on a tap. `"shelvable": false` forbids it (an emergency stop). Lasts over a restart.
+  - Recorded: `suppressed` (the condition held meanwhile), `shelved`, `unshelved`; the operation log has who shelved what.
+    Tag `sys.alarm.shelved`; action `call alarm.shelve`. Both are in the designer (the alarm table and the alarm settings).
+- `./build.sh --sdl-builtin --no-wayland`: an X11-only runtime (the build stopped without Wayland since it was required);
+  `build.sh` passes what follows `--` to CMake.
+- Logging in with a card (a card reader that types, `scanner`): a card logs its user in, also on the login screen. Cards are
+  registered on the device (System > Users > Register card / Remove card) or written as `"card"` in the user list; only a
+  salted hash is kept. A card alone logs in up to `users.card_max_level` (default: one below `system_level`) - the system
+  settings still ask for the PIN. A card's number is never handed on as a scan.
+- A PLC or device that does not answer is said on every screen without the project doing anything: a red "No connection:
+  <driver>" badge in the top right corner after 3 s, and the values its tags give are greyed at once, so that an old value is
+  not taken for the present one. Tags `sys.comm.down` and `sys.comm.drivers`. `"comm_warning": false` leaves the badge out.
+  Before, nothing on the screen changed (only the log said so) unless the project showed a `status_tag` itself.
+- Designer: what changed, before a deploy - the deploy dialog's "What changed …" (and ⋯ > "Compare versions") shows the
+  project against what the target runs now, the last Git commit or another project file: the screens that
+  changed before / after with the places that differ marked, the other changes (tags, alarms, drivers, scripts, users without
+  their PINs ...) as a list, and "Save record …" writes it all into one HTML page with the date, the target and an "approved
+  by" line.
+- Runtime: `--check --time "YYYY-MM-DD HH:MM:SS"` - the clock tags show that time, so that two renders can be compared.
+- Deploy: "What changed …" compares with what the target runs now. Direct asks the runtime for its project (new request
+  `GET` of the deploy protocol: only from a designer the device has accepted; logs, the device's own settings and certificates
+  are left out; recorded in the security log). Over SSH it is packed on the target and copied. A runtime older than 0.8 cannot
+  give its project: send the runtime along once, or compare with the last Git commit or another project file.
+- `sys.health.*` tags, every 5 s: uptime, CPU and memory of the runtime, free disk of the project, CPU temperature (Linux),
+  how busy the main loop is. Shown on a screen or sent on by the MQTT driver / OPC UA server like any tag.
+- A manual (Japanese first): a site on GitHub Pages, https://bamchoh.github.io/tsukuraku/, built from `docs/manual` with
+  MkDocs. One part for those who make screens in the designer (start, screens, tags and drivers, alarms / trends / logs, AI,
+  deploy), one for those at the device (screens and login, alarms, system settings, USB memory, when something is wrong). The
+  pictures are made again with `python -I tools/manual/shots.py`: the runtime draws the device screens, and the designer's own
+  page is taken through its debugging port - never the desktop, and the addresses and folders of the PC become examples.
+- `hml_runtime --print-config`: what `hml_runtime` alone starts with, as a `hml_runtime.json`.
+- SDL on Linux: `XDG_RUNTIME_DIR` and `DISPLAY=:0` are set when missing and the session or the X server is there (a service or
+  an autostart often lacks them).
+- IC card readers through PC/SC (Sony PaSoRi RC-S380, ACS ACR122U ...): `"scanner": { "pcsc": true }` (designer: Project tab >
+  Barcode / card reader). The number of a card put on a reader logs its user in, or is a scan. Windows: winscard; Linux:
+  pcsc-lite, loaded when the runtime starts (`pcscd`, `libpcsclite1` on the device).
+- Designer: "From a PLC file …" also reads PLCopen XML (CODESYS and others) into an OPC UA client: global variable lists and
+  program variables, struct members, enums and array elements; the node id is made from a pattern
+  (`ns=4;s=|var|<device>.Application.{path}`). `tools/karakuri_check.py plc-import-opcua` reads and writes them over OPC UA.
+- Designer: tags and their addresses from a PLC program's export - Tags > "From a PLC file …" reads an L5X of Studio 5000
+  (EtherNet/IP), a PLC tag table of TIA Portal (S7) or the global labels / device comments of GX Works (SLMP). The tags to
+  import are chosen from a list (what cannot be read is shown with the reason); the tags and the driver's map rows are made
+  in one undo step, read only by default. `tools/karakuri_check.py plc-import` reads and writes the imported GX Works labels
+  over SLMP.
+- `hml_runtime.json` next to the runtime (or `$HML_CONFIG`): `./hml_runtime` alone starts with the project and options written
+  there, and its `env` sets environment variables (`SDL_VIDEODRIVER`, `DISPLAY`, `HML_INPUT_LOG` ...) before anything starts.
+  The command line and variables that are set already win; a deployed project still comes first.
+- Barcode and card readers that type like a keyboard (`scanner` in project.json; designer: Project tab > Barcode / card
+  reader): a code typed fast and ended by Enter is read wherever the focus is, into `sys.scan.code` (and a tag of the
+  project), `sys.scan.count` counts the scans, and `on_scan` runs actions. On Linux the keys of the keyboard are read by the
+  runtime (US layout, shift for capitals). `--check` checks the section.
+- SDL build: when no window can be made (`wayland not available`), the log says why as far as it can be told: the video
+  drivers the runtime was built with, whether the Wayland socket is there and may be used (and where one is), and which of
+  the libraries SDL loads for Wayland the device does not have.
+- SDL build: the log says the video driver and the touch devices SDL found; `HML_INPUT_LOG=1` logs every touch and click.
+- System settings: Operation log and System log pages (under Service), when the project records them - the logs newest first,
+  a page at a time, the system log with a level filter. Read only.
+- `--stats` also says what the drawing costs, in a `draw:` line under each `stats:` line: frames per second, the share of the
+  screen a frame draws, the biggest area drawn (where), and per frame the time of layout, drawing and handing the picture to
+  the screen (flush). It tells a screen that is redrawn whole from one that is sent whole, as on a device where the main loop
+  was 98% busy with 55 ms frames.
+- Linux: `./build.sh --sdl-builtin` builds the runtime with SDL2 inside, for a Wayland (or X11) desktop on a device where no
+  libsdl2 can be installed. README: how to run on Wayland (`SDL_VIDEODRIVER=wayland`).
+- Runtime on a PC (Windows, a Linux desktop): full screen - System > Display > "Show as" (Window / Full screen) or `F11`. The
+  project keeps its size and is scaled to the screen with its proportions kept; clicks and touches land where they are seen.
+  The choice is kept for the project on that PC (`project.local.json`, `"window": { "fullscreen": true }`);
+  `--fullscreen` / `--window` on the command line win over it.
+- System settings: the choices of a list are shown in the language of the system screens.
+
+**Security**
+
+- A project could make the runtime overwrite any file it may write (the exports of the logs and recipes, `recipes.path`)
+  and read any file (`recipe.import`): the device's keys, its runtime, its settings. A destination is now a `.csv` inside the
+  project folder or on a USB drive; anything else is refused and noted in `security.log`. `recipes.path` must be a folder
+  inside the project.
+- `--check` (and so the designer's "What changed", which renders another project) ran the project's scripts with their
+  exports, mail and uploads: they are not run there any more.
+- Packing a project on Windows left `Project.Local.json`, `PKI/` and `Logs/` in when written in other letters: excluded in any case.
+- Reading a PLC file stops at 100,000 tags: a small crafted L5X (arrays in arrays) made the designer run out of memory.
+- "What changed" and its record showed a user's card number: hidden like the PIN.
+- The driver type `"opcua"` (another name of the OPC UA server) was left out of what a project can do (`--capabilities`, the
+  question before running another project): its open port is listed now.
+
+**Fixed**
+
+- Designer: the text the AI button gives (and the skill's description) named the product "HML (LVGL HMI)"; it says Tsukuraku.
+- `--check` said nothing about a misspelled key at the top of project.json and in `display`, `theme`, `tags`, `alarms`,
+  `data_log` (and its groups), `users` (and its list), `operation_log` and `system_log` (`flood_cout`, `mni` ...), nor
+  about a tag `type` it does not know (taken as float): it does now.
+- Designer: the right button no longer opens the browser's menu (back, reload, save as, print ...). A widget still has the
+  designer's own menu, and a text field keeps cut / copy / paste.
+- Designer (Windows): no small window for half a second at the start - the window comes up maximized at once, and is
+  restored to the middle of the screen.
+- Designer: looking at an OPC UA server driver wrote `"tags": []` into the project - saved, the server published no tag at
+  all. A table that is not there stays away until a row is added; removing the last published row means all tags again.
+- Designer: Esc on "Changes that were not saved were found" threw the unsaved work away; it now decides nothing (asked again).
+- Designer: F5 / Ctrl+R reloaded the designer's page (the undo history gone), Ctrl+P printed it, Alt+Left went back: these keys
+  do nothing now.
+- Designer: a "100%" wide widget put from the palette stood 340 px out of the screen, and the keyboard lost its bottom
+  alignment: such a widget starts at the left edge, one its defaults align keeps that.
+- Designer: a PLCopen node id pattern without `{path}` / `{name}` gave every tag the same node: refused. The pattern is kept on
+  the PC. Importing a PLC file again keeps the access chosen by hand for each row.
+- Designer: Japanese texts for what was left in English (PLC file errors, "What changed", what a project can do before it is
+  run - also on the device when a deploy asks, the touch / OPC UA server / bar chart hints, the F1 list ...).
+- Designer: a driver with rows and a user are deleted only after a question; a removed table row says Ctrl+Z brings it back.
+  A row or a tile that opens something on a click is reached with Tab and pressed with Enter.
+- Designer: the "call" action offers the runtime's functions; `--check` knew `alarm.procedure` as no function.
+- Designer: a procedure step left empty by Esc, a procedure without steps and a recipe table without a book are in the
+  problem list; Esc no longer closes the deploy dialog while it is busy.
+- Shelving with reasons took the first reason when nobody chose one: no reason is chosen at first, and the times wait for one.
+- A number typed out of the range of a field (its `min` / `max`, the tag's limits) was written as the nearest limit without
+  a word: it is not written, and a red note says the range. The range is shown above the field while it is edited.
+- A damaged `logs/system.db` stopped the system log for good: it is set aside and a new one is started, as the other logs do.
+- A script that never ends was cut every time and run again, and the screen nearly stood still: after 3 timeouts in a row it
+  is stopped until the project is loaded again (the system log says so).
+- The same log line again and again (a failing script) filled `hml.log`: repeats are counted and said in one line.
+- The log page's paging buttons and level choice are 48 px high (were 40).
+- An alarm with a procedure on a narrow banner or list: the procedure button shows only its symbol and a narrow banner
+  leaves out the time, so the message can be read; a long message in the list is one line instead of two half ones.
+- The deploy asks again when a project writes to other addresses, or its `write_ranges` / `allow_system_write` change (the
+  fingerprint covers them; a project that writes to a device is asked about once more after this update).
+- `--check` and the designer's problem list name a PLC driver that writes without `write_ranges`, and `allow_system_write`.
+- SDL build (PC, Linux desktop, Wayland): with `display.zoom` other than 1 every touch landed at the wrong place (LVGL divided
+  a finger's position by the zoom once more), and a touch whose event did not name the window did nothing. Both are made right
+  before LVGL sees them.
+- System > Storage (Linux): an internal eMMC (or NVMe / SATA disk) mounted under `/mnt` or `/media` was listed as a USB
+  memory, and an unmounted partition of it - or of the system's own SD card, which says HOTPLUG - was mounted by the runtime
+  as one. Now only USB devices and cards in a slot are, never the disk the system runs from (`lsblk`'s TRAN and the parent
+  disk); without `lsblk` the folders are listed as before.
+- A project that was unloaded kept being asked to rebuild its screens when the language was switched (in the runtime's
+  own tests, a later screen was rebuilt under them).
+
 ## 0.7.0 - 2026-12-02
 
 Everything that is pressed is at least 48 px high, also in the 480x320 samples, and what remained of the two quality reviews.
