@@ -54,6 +54,7 @@ void ScreenSaver::clear()
     wake_on_alarm_ = true;
     logout_ = false;
     store_.clear();
+    unfreeze();
     if(layer_ && lv_is_initialized()) lv_obj_delete(layer_);
     layer_ = nullptr;
 }
@@ -125,16 +126,47 @@ void ScreenSaver::blank()
     lv_obj_move_foreground(layer_);
     lv_obj_update_layout(layer_);                  // full size now: a touch right after must hit it
     dark_ = true;
+    // nothing is drawn while dark: when the frame with the black layer is done, the display stops taking redraws
+    if(lv_display_t* d = lv_obj_get_display(layer_)) {
+        lv_display_remove_event_cb_with_user_data(d, on_refr_ready, this);     // (once)
+        lv_display_add_event_cb(d, on_refr_ready, LV_EVENT_REFR_READY, this);
+        freeze_pending_ = true;
+    }
     backlight(false);
     update_tag();
     if(logout_ && users().enabled() && users().level() > 0) users().logout("screen off");
     HML_INFO("screen saver: dark");
 }
 
+void ScreenSaver::on_refr_ready(lv_event_t* e)
+{
+    auto* self = static_cast<ScreenSaver*>(lv_event_get_user_data(e));
+    if(!self->freeze_pending_) return;
+    self->freeze_pending_ = false;
+    if(!self->dark_ || self->frozen_) return;
+    self->frozen_disp_ = static_cast<lv_display_t*>(lv_event_get_target(e));
+    lv_display_enable_invalidation(self->frozen_disp_, false);
+    self->frozen_ = true;
+}
+
+void ScreenSaver::unfreeze()
+{
+    freeze_pending_ = false;
+    if(!frozen_) return;
+    frozen_ = false;
+    if(frozen_disp_) {
+        lv_display_enable_invalidation(frozen_disp_, true);
+        // what changed while dark was not drawn: all of it now
+        if(lv_obj_t* scr = lv_display_get_screen_active(frozen_disp_)) lv_obj_invalidate(scr);
+    }
+    frozen_disp_ = nullptr;
+}
+
 void ScreenSaver::wake()
 {
     if(!dark_) return;
     dark_ = false;
+    unfreeze();
     if(layer_) lv_obj_set_hidden(layer_, true);
     backlight(true);
     if(lv_display_t* d = lv_display_get_default()) lv_display_trigger_activity(d);

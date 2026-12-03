@@ -648,7 +648,8 @@ const Panels = {
       Props.row('display preset', preset, I18N.t('Sets the size and the touch correction for a known display.')),
       U.el('div', { class: 'row' }, U.el('button', { dataset: { fk: fk + '.resize' }, title: 'Scale every screen for a display of another size', onclick: () => App.resizeDialog() }, 'Convert to another size…')),
       ...Props.fields(d, [{ k: 'width', t: 'number' }, { k: 'height', t: 'number' }, { k: 'zoom', t: 'number', hint: 'SDL window zoom (PC only)' },
-        { k: 'rotation', t: 'select', o: ['', '0', '90', '180', '270'] }, { k: 'dpi', t: 'number', hint: 'theme scale, default 130' }], fk + '.display')));
+        { k: 'rotation', t: 'select', o: ['', '0', '90', '180', '270'] }, { k: 'dpi', t: 'number', hint: 'theme scale, default 130' },
+        { k: 'max_fps', t: 'number', hint: 'frames per second at most (default 60)' }, { k: 'draw_share', t: 'number', hint: '% of the time drawing may take at most, so that touch, tags and scripts keep the rest (default 50; 100 = no limit)' }], fk + '.display')));
     // touch correction: resistive panels report raw values that have to be mapped to the screen
     const cal = Array.isArray(touch.calibration) && touch.calibration.length === 4 ? touch.calibration : ['', '', '', ''];
     const calib = U.el('div', { class: 'calib' }, ...['left edge', 'top edge', 'right edge', 'bottom edge'].map((name, i) =>

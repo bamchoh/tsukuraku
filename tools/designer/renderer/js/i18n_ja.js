@@ -39,6 +39,8 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- project tab
   'SDL window zoom (PC only)': 'PC で動かすときのウィンドウ拡大率', 'theme scale, default 130': 'テーマの拡大基準（既定 130）',
+  'frames per second at most (default 60)': '1 秒に描く回数の上限（既定 60）',
+  '% of the time drawing may take at most, so that touch, tags and scripts keep the rest (default 50; 100 = no limit)': '描画に使ってよい時間の割合。残りはタッチ・タグ・スクリプトのため（既定 50。100 = 制限なし）',
   'the panel reports X where the screen has Y': 'タッチパネルの X が画面の Y にあたる場合にオン',
   'empty = auto detect': '空欄 = 自動検出',
   'Shown during boot by hml-splash.service (hml_runtime --splash) until the HMI starts. PNG, centred and shrunk to fit; empty = the project title. Background default: black.':

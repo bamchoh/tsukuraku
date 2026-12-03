@@ -437,6 +437,8 @@ The `display` settings for Linux:
   "width": 800, "height": 480,
   "rotation": 0,                       // 0 / 90 / 180 / 270
   "dpi": 130,                          // reference for the padding and corner radii of the theme (130 if omitted = the same as Windows/SDL)
+  "max_fps": 60,                       // frames per second at most (60 if omitted)
+  "draw_share": 50,                    // % of the time drawing may take at most (50 if omitted; 100 = no limit). "When drawing is heavy" below
   "fbdev": "/dev/fb0",                 // device of the fbdev backend (optional)
   "drm":   "/dev/dri/card0",           // device of the drm backend (optional)
   "input": "",                         // empty = automatic detection, e.g. "/dev/input/event0"
@@ -697,6 +699,14 @@ hml_runtime project.json --stats 5
   copy to the frame buffer, the SDL texture). A big `flush` with a small area: the screen is sent whole at every frame (SDL
   does that); a big `render` with an area near 100%: something redraws the whole screen. A frame that takes longer than the
   refresh period (16 ms) caps the frames per second, so a lower frame rate setting changes nothing until it is below that.
+
+**When drawing is heavy.** While a frame is drawn the main loop does nothing else: touches, tag changes and scripts wait.
+The runtime measures how long a frame takes and spreads the frames so that drawing takes at most `display.draw_share` of the
+time (50% by default). For example, a 1920x1080 screen where things keep moving that takes 57 ms a frame on a small CPU is
+drawn about 9 times a second, and half of the time stays for touches, tags and scripts. A light screen keeps
+`display.max_fps` (60 by default) and nothing changes. When frames stay limited for 5 seconds the system log says
+"display: a frame takes N ms to draw - frames limited to ...". To draw faster: a smaller screen, fewer things that keep
+moving (animations, images that turn with a recolor), or more drawing threads (a build setting).
 
 The following keeps the runtime from getting heavy even with a large project.
 
@@ -1771,6 +1781,8 @@ The screen turns off when a set time passes without any operation.
   (Linux: `/sys/class/backlight/*/bl_power`, or else the blanking of the framebuffer. On a display where neither works, and
   on a PC, the screen only goes black).
 - **The touch that turns the screen on presses nothing** (the black layer receives that touch to its end).
+- **Nothing is drawn while the screen is off.** Once the black screen is drawn, values and animations that change are not
+  drawn, so drawing takes no CPU; turning the screen on draws the whole screen as it is then.
 - Only a touch, a new alarm (`wake_on_alarm`) and `sys.screen.off` turn it on. A screen changed by a script, a schedule or an action
   stays dark (an alarm that changes the screen turns it on because of the alarm: `"wake_on_alarm": false` keeps it dark).
 - Tag `sys.screen.off`: 1 while the screen is off. Writing 1 turns the screen off at once, 0 turns it on (for a "Screen off" button, for example).

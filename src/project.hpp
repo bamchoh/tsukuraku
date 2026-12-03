@@ -14,6 +14,8 @@ struct ProjectInfo {
     double zoom = 1.0;
     int    rotation = 0;            // 0, 90, 180, 270 (degrees)
     int    dpi = 130;               // theme scale (padding, radius, default sizes); 130 = LVGL default
+    int    max_fps = 60;            // frames per second at most
+    int    draw_share = 50;         // % of the time drawing may take at most (frame_pacer.hpp); 100 = no limit
     // Linux backends (fbdev / drm): device paths, empty = default
     std::string fbdev;              // "/dev/fb0"
     std::string drm;                // "/dev/dri/card0"

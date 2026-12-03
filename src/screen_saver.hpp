@@ -6,6 +6,8 @@
 // (screens, popups, dialogs) and the backlight is switched off where the system allows it
 // (Linux: /sys/class/backlight/*, else the framebuffer is blanked; neither on the PC).
 //
+// - Nothing is drawn while it is dark: once the black frame is on the screen, the display stops taking redraws
+//   (what changes meanwhile - values, animations - costs no drawing); waking draws the whole screen as it is now.
 // - The touch that wakes the screen is not passed on: no button under it is pressed.
 // - A new alarm (raised, or not acknowledged) wakes it (wake_on_alarm, default true).
 // - "logout": true logs the user out when it goes dark.
@@ -34,6 +36,7 @@ public:
     std::string set_after_s(int s);
 
     bool dark() const { return dark_; }
+    bool frozen() const { return frozen_; }                 // (dark, and the display takes no redraws)
     void blank();
     void wake();
 
@@ -45,10 +48,14 @@ public:
 private:
     void backlight(bool on);
     void update_tag();
+    void unfreeze();
+    static void on_refr_ready(lv_event_t* e);
 
     int  after_s_ = 0, base_after_s_ = 0;
     bool wake_on_alarm_ = true, logout_ = false;
     bool dark_ = false, updating_ = false;
+    bool freeze_pending_ = false, frozen_ = false;
+    lv_display_t* frozen_disp_ = nullptr;
     std::string store_;
     lv_obj_t* layer_ = nullptr;
     size_t seen_active_ = 0, seen_unacked_ = 0;
