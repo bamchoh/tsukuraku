@@ -1017,3 +1017,37 @@ Object.assign(I18N.KEYS_JA, { card_max_level: 'カードだけで入れる上限
 Object.assign(I18N.TEXT_JA, { 'the highest level a card alone logs in (a card reader, "scanner"); above it the PIN is needed (default: one below system_level)': 'カード（カードリーダー、scanner）だけでログインできる上限のレベル。これより上は PIN が要ります（既定: system_level の 1 つ下）' });
 Object.assign(I18N.KEYS_JA, { scanner_pcsc: 'IC カードリーダー（PC/SC）' });
 Object.assign(I18N.TEXT_JA, { 'also IC card readers through PC/SC (PaSoRi, ACR122U ...): the number of a card put on the reader (Linux: pcscd and libpcsclite1 on the device)': 'PC/SC の IC カードリーダー（PaSoRi、ACR122U など）も使う: 置いたカードの番号を読みます（Linux では装置に pcscd と libpcsclite1 が要ります）' });
+// ---- tags from a PLC file (plc_import.js)
+Object.assign(I18N.TEXT_JA, {
+  'From a PLC file …': 'PLC のファイルから …', 'Tags from a PLC file': 'PLC のファイルからタグを取り込む',
+  '… or paste the exported text here': '… または書き出した文字をここに貼り付け',
+  'filter': '絞り込み', 'into': '取り込み先', 'all / none (of those shown)': '全部 / なし（表示中のもの）',
+  'in the PLC': 'PLC での名前', 'type': '型', 'address': 'アドレス', 'comment': 'コメント',
+  'No tag is chosen': 'タグが選ばれていません',
+  'Read only (ro): make the rows that write rw afterwards, and give them write_ranges': '読むだけ（ro）にする: 書く行は、あとで rw にして write_ranges に入れてください',
+  'Rockwell L5X (Studio 5000)': 'Rockwell L5X（Studio 5000）', 'Siemens TIA Portal tag table': 'Siemens TIA Portal のタグテーブル',
+  'Mitsubishi GX Works labels / device comments': '三菱 GX Works のラベル / デバイスコメント',
+  'Read the tags and their addresses from what the PLC software exports: an L5X of Studio 5000 (EtherNet/IP), a tag table of TIA Portal (XML, or the table copied as text; S7), the global labels or device comments of GX Works (CSV; SLMP). Choose the tags, then Import: the tags are made and the rows go into the driver\'s map. Ctrl+Z undoes it.':
+    'PLC のソフトが書き出したファイルから、タグとアドレスを読み込みます: Studio 5000 の L5X（EtherNet/IP）、TIA Portal のタグテーブル（XML か、表をコピーした文字。S7）、GX Works のグローバルラベルかデバイスコメント（CSV。SLMP）。タグを選んで「取り込む」を押すと、タグができ、ドライバーの割り付けに行が入ります。Ctrl+Z で元に戻せます。',
+  'Not a file this can read: an L5X (Studio 5000), a TIA Portal tag table (XML, or the table pasted as text), or GX Works labels / device comments (CSV)':
+    '読めない形式です: L5X（Studio 5000）、TIA Portal のタグテーブル（XML か、表を貼り付けた文字）、GX Works のラベル / デバイスコメント（CSV）が読めます',
+  'There are no tags in it': 'タグがありません',
+  'External Access is None: the HMI cannot read it': 'External Access が None です: HMI からは読めません',
+  'no address': 'アドレスがありません',
+  'no device assigned (SLMP reads devices: assign one in GX Works)': 'デバイスが割り付けられていません（SLMP はデバイスを読みます。GX Works で割り付けてください）',
+  'a bit label on a word device: write the bit, e.g. D10.3': 'ワードデバイスにビットのラベルです: D10.3 のようにビットを書いてください',
+  'an array of bits of a word: map them by hand': 'ワードのビットの配列です: 手で割り付けてください',
+  'an InOut parameter (a reference to another tag)': 'InOut パラメーターです（別のタグへの参照）',
+});
+I18N.PATTERNS_JA.push(
+  [/^a new (.*) driver$/, '新しい $1 ドライバー'], [/^(\d+) chosen$/, '$1 個を選択'],
+  [/^(\d+) tag\(s\), (\d+) cannot be imported$/, '$1 個のタグ、うち $2 個は取り込めません'],
+  [/^(\d+) more: narrow the filter to see them$/, 'ほかに $1 個: 絞り込むと出ます'],
+  [/^(\d+) row\(s\) in (.*)$/, '$2 に $1 行'], [/^renamed: (.*)$/s, '名前を変えたもの: $1'],
+  [/^an array of (\d+) elements: map the elements you need by hand$/, '要素が $1 個の配列です: 要る要素を手で割り付けてください'],
+  [/^an alias \(of (.*)\): its type is not in the file - map it by hand$/, '別名（$1 の）です: 型がファイルにないので、手で割り付けてください'],
+  [/^type (.*) is not read by the driver \(map its members by hand\)$/, '型 $1 はドライバーが読めません（メンバーを手で割り付けてください）'],
+  [/^type (.*) is not read by the driver$/, '型 $1 はドライバーが読めません'],
+  [/^address (.*) is not one of I, Q, M \(peripheral and DB addresses are mapped by hand\)$/, 'アドレス $1 は I、Q、M ではありません（周辺機器と DB のアドレスは手で割り付けてください）'],
+  [/^device (.*) is not one SLMP reads$/, 'デバイス $1 は SLMP で読めません'],
+);

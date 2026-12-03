@@ -1906,6 +1906,48 @@ const M = {
       if (!tags.some(t => t.name === name)) tags.push(type === 'int' ? { name, type, init: 0 } : { name, type });
     });
   },
+  // Tags and map rows from a PLC export (PLCI.parse; the items chosen, those with a reason are
+  // skipped) into driver drv of that type, or into a new one when drv < 0. One undo step.
+  // A tag of the same name is used again (its type set) unless another driver already reads it:
+  // then, as for two items of the same name, the name gets _2, _3 ... Its row in this driver is
+  // replaced (importing the file again updates the addresses).
+  // readOnly: every row "ro" (the rows that write are made rw by hand).
+  // -> { driver, added, updated, rows, renamed: [[plc name, tag name]] }
+  importPlc(type, drv, items, readOnly) {
+    const res = { driver: drv, added: 0, updated: 0, rows: 0, renamed: [] };
+    const ok = (items || []).filter(it => !it.reason && it.addr);
+    if (!ok.length) return res;
+    this.mutate(() => {
+      const p = this.st.project, tags = p.tags = p.tags || [], drivers = p.drivers = p.drivers || [];
+      if (!(drv >= 0 && drivers[drv] && drivers[drv].type === type)) {
+        drivers.push(U.clone(SCHEMA.driverDefaults[type]) || { type, map: [] });
+        drv = drivers.length - 1;
+      }
+      const d = drivers[drv], map = d.map = d.map || [];
+      const elsewhere = new Set();                       // tags another driver reads or writes
+      drivers.forEach((o, i) => { if (i !== drv) for (const r of (o.map || o.items || [])) if (r && r.tag) elsewhere.add(r.tag); });
+      const taken = new Set();                           // names given in this import
+      for (const it of ok) {
+        let name = it.name, n = 2;
+        while (taken.has(name) || elsewhere.has(name)) name = it.name + '_' + n++;
+        taken.add(name);
+        if (name !== it.name) res.renamed.push([it.plc, name]);
+        let t = tags.find(x => x.name === name);
+        if (t) { if (t.type !== it.type) { t.type = it.type; if (t.init !== undefined && typeof t.init !== (it.type === 'string' ? 'string' : it.type === 'bool' ? 'boolean' : 'number')) delete t.init; } res.updated++; }
+        else { t = { name, type: it.type }; tags.push(t); res.added++; }
+        if (it.comment) t.comment = it.comment;
+        const row = { tag: name, addr: it.addr };
+        if (it.dtype) row.dtype = it.dtype;
+        if (it.length) row.length = it.length;
+        if (readOnly || it.access) row.access = readOnly ? 'ro' : it.access;
+        const old = map.findIndex(r => r && r.tag === name);
+        if (old >= 0) { const keep = Object.assign({}, map[old]); for (const k of ['dtype', 'length', 'access']) delete keep[k]; map[old] = Object.assign(keep, row); } else map.push(row);
+        res.rows++;
+      }
+      res.driver = drv;
+    });
+    return res;
+  },
   addDriver(type) {
     this.mutate(() => {
       const d = this.st.project.drivers = this.st.project.drivers || [];

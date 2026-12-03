@@ -153,7 +153,7 @@ const Panels = {
       if (inp) { inp.scrollIntoView({ block: 'nearest' }); inp.focus(); inp.select(); }
     };
     el.append(U.el('div', { class: 'page-head' }, U.el('h3', { style: { margin: 0 } }, 'Tags'), U.el('span', { class: 'dim' }, tags.length + ' tags'),
-      U.el('span', { class: 'grow' }), filter, U.el('button', { onclick: () => App.tagsCsvDialog() }, 'Import / export …'), U.el('button', { class: 'primary', onclick: add }, '+ Add tag')));
+      U.el('span', { class: 'grow' }), filter, U.el('button', { onclick: () => App.tagsCsvDialog() }, 'Import / export …'), U.el('button', { onclick: () => App.plcImportDialog() }, 'From a PLC file …'), U.el('button', { class: 'primary', onclick: add }, '+ Add tag')));
     const tbl = U.el('table', { class: 'grid' });
     tbl.append(U.el('tr', null, ...['#', 'name', 'type', 'init', 'min', 'max', 'used', ''].map(h => U.el('th', null, I18N.label(h)))));
     const uses = M.tagUses();

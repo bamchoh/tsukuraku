@@ -1,0 +1,3 @@
+Name	Path	Data Type	Logical Address	Comment	Hmi Visible	Hmi Accessible	Hmi Writeable	Typeobject ID	Version ID
+Motor_On	Default tag table	Bool	%Q0.0	Motor contactor	True	True	True		
+Counter	Default tag table	DInt	%MD100		True	True	False		
