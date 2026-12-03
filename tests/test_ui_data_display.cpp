@@ -315,6 +315,95 @@ TEST_CASE("the on-screen keyboard switches to the number pad for numeric inputs"
     CHECK(lv_obj_is_hidden(kb));
 }
 
+TEST_CASE("the keyboard is not larger than a finger needs: the number pad and the letters each have their most; smaller stays")
+{
+    // (on a 1920x1080 display "100%" x "45%" made a number pad of four keys 480 px wide; the test display is small, so
+    // the keyboard asks for more pixels than it shows)
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    rt.tag("t", std::string("x"));
+    lv_obj_t* s = build_widgets(J(R"json([
+        { "type": "numeric_display", "bind": "n", "input": true },
+        { "type": "text_display", "bind": "t", "input": true },
+        { "type": "keyboard", "align": "bottom_mid", "w": 1400, "h": 700 }
+    ])json"));
+    lv_obj_t* num = nth(s, 0);
+    lv_obj_t* txt = nth(s, 1);
+    lv_obj_t* kb = nth(s, 2);
+    const float k = std::max(1.0f, static_cast<float>(lv_display_get_dpi(lv_obj_get_display(kb))) / 130.0f);
+    send(num, LV_EVENT_FOCUSED);
+    send(num, LV_EVENT_CLICKED);
+    lv_obj_update_layout(s);
+    CHECK(lv_obj_get_width(kb) == static_cast<int32_t>(480 * k));
+    CHECK(lv_obj_get_height(kb) == static_cast<int32_t>(320 * k));
+    send(num, LV_EVENT_CANCEL);
+    send(txt, LV_EVENT_FOCUSED);                             // letters: wider than the number pad
+    lv_obj_update_layout(s);
+    CHECK(lv_obj_get_width(kb) == static_cast<int32_t>(1000 * k));
+    CHECK(lv_obj_get_height(kb) == static_cast<int32_t>(340 * k));
+    send(txt, LV_EVENT_CANCEL);
+    send(num, LV_EVENT_FOCUSED);                             // and back: the number pad's size again
+    send(num, LV_EVENT_CLICKED);
+    lv_obj_update_layout(s);
+    CHECK(lv_obj_get_width(kb) == static_cast<int32_t>(480 * k));
+
+    // what the screen asks for and is smaller is kept ("100%" x "45%" of a small display)
+    json scr2 = { { "name", "s2" }, { "children", J(R"json([
+        { "type": "numeric_display", "bind": "n", "input": true },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" }
+    ])json") } };
+    lv_obj_t* s2 = ui().build_screen(scr2, "");
+    REQUIRE(s2 != nullptr);
+    REQUIRE(ui().show_screen("s2", "none"));
+    lv_obj_t* kb2 = nth(s2, 1);
+    send(nth(s2, 0), LV_EVENT_FOCUSED);
+    send(nth(s2, 0), LV_EVENT_CLICKED);
+    lv_obj_update_layout(s2);
+    CHECK(lv_obj_get_width(kb2) == lv_obj_get_content_width(s2));
+    CHECK(lv_obj_get_height(kb2) == lv_obj_get_content_height(s2) * 45 / 100);
+}
+
+TEST_CASE("a keyboard narrower than the screen opens beside the field (right, else left), else below or above it")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    json scr = { { "name", "near" }, { "children", J(R"json([
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 100, "h": 40 },
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 190, "y": 60, "w": 110, "h": 40 },
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 20, "w": 290, "h": 40 },
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 190, "w": 290, "h": 40 },
+        { "type": "keyboard", "align": "bottom_mid", "w": 120, "h": 100 }
+    ])json") } };
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("near", "none"));
+    lv_obj_set_style_pad_all(s, 0, 0);
+    lv_obj_t* kb = nth(s, 4);
+    auto open = [&](int i) {
+        lv_obj_t* f = nth(s, i);
+        send(f, LV_EVENT_FOCUSED);
+        send(f, LV_EVENT_CLICKED);
+        lv_obj_update_layout(s);
+        lv_area_t a;
+        lv_obj_get_coords(kb, &a);
+        send(f, LV_EVENT_CANCEL);
+        return a;
+    };
+    lv_area_t a = open(0);                                   // room on the right
+    CHECK(a.x1 == 118);
+    CHECK(a.y1 == 10);
+    a = open(1);                                             // no room on the right: left of it
+    CHECK(a.x2 == 190 - 8 - 1);
+    CHECK(a.y1 == 60);
+    a = open(2);                                             // as wide as the screen: below it
+    CHECK(a.y1 == 60 + 8);
+    a = open(3);                                             // at the bottom: above it
+    CHECK(a.y2 == 190 - 8 - 1);
+    // it never leaves the screen
+    CHECK(a.x1 >= 0);
+    CHECK(a.x2 < lv_obj_get_width(s));
+}
+
 namespace {
 int key_index(lv_obj_t* kb, const char* symbol)
 {

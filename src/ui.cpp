@@ -890,6 +890,10 @@ struct Screen {
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   keyboard = nullptr;   // optional on-screen keyboard
     lv_obj_t*   kb_echo = nullptr;    // shows the edited text next to the keyboard when it hides the field
+    int32_t     kb_req_w = 0, kb_req_h = 0;   // the keyboard's size as the screen asks for it (may be "100%"), kept at the first use
+    int32_t     kb_req_x = 0, kb_req_y = 0;   // ... its place and alignment (a keyboard near the field is moved: put back first)
+    lv_align_t  kb_req_align = LV_ALIGN_DEFAULT;
+    bool        kb_req_known = false;
     // "popup": true - shown over the current screen (action "popup"), never as a screen itself.
     // obj is then a box on `backdrop`, a full-size object on the top layer that takes every touch.
     bool        popup = false;
@@ -1312,14 +1316,41 @@ struct Ui::Impl {
         if(code == LV_EVENT_FOCUSED || code == LV_EVENT_CLICKED) {
             lv_keyboard_set_textarea(scr->keyboard, ta);
             // numeric_display marks itself: give it the number pad
-            lv_keyboard_set_mode(scr->keyboard, has_mark(ta, MARK_NUMBER_PAD) ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
+            const bool number = has_mark(ta, MARK_NUMBER_PAD);
+            lv_keyboard_set_mode(scr->keyboard, number ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
             lv_obj_set_hidden(scr->keyboard, false);
+            size_keyboard(scr, number);
             place_keyboard(scr, ta);
         }
         else if(code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
             lv_obj_set_hidden(scr->keyboard, true);
             if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true);
         }
+    }
+    // The keyboard as large as the screen asks for ("100%" wide, "45%" high), but not larger than a finger needs: on a
+    // 1920x1080 display the number pad was 1920 px wide, four keys of 480 px. The most a key needs (at the dpi of the
+    // display: larger on a panel of fine pixels) gives the most the keyboard may be; it stays centred where it was aligned.
+    static void size_keyboard(Screen* scr, bool number)
+    {
+        lv_obj_t* kb = scr->keyboard;
+        if(!scr->kb_req_known) {
+            scr->kb_req_w = lv_obj_get_style_width(kb, LV_PART_MAIN);
+            scr->kb_req_h = lv_obj_get_style_height(kb, LV_PART_MAIN);
+            scr->kb_req_x = lv_obj_get_style_x(kb, LV_PART_MAIN);
+            scr->kb_req_y = lv_obj_get_style_y(kb, LV_PART_MAIN);
+            scr->kb_req_align = lv_obj_get_style_align(kb, LV_PART_MAIN);
+            scr->kb_req_known = true;
+        }
+        lv_obj_set_align(kb, scr->kb_req_align);
+        lv_obj_set_pos(kb, scr->kb_req_x, scr->kb_req_y);
+        lv_obj_set_size(kb, scr->kb_req_w, scr->kb_req_h);
+        lv_obj_update_layout(scr->obj);
+        const int32_t w = lv_obj_get_width(kb), h = lv_obj_get_height(kb);
+        lv_display_t* d = lv_obj_get_display(kb);
+        const float k = std::max(1.0f, static_cast<float>(d ? lv_display_get_dpi(d) : 130) / 130.0f);
+        // number pad: 4 columns (5 units: 96 px each), 4 rows of 80 px; letters: 13 columns of about 77 px, 4 rows of 85 px
+        const int32_t max_w = static_cast<int32_t>((number ? 480.0f : 1000.0f) * k), max_h = static_cast<int32_t>((number ? 320.0f : 340.0f) * k);
+        if(w > max_w || h > max_h) lv_obj_set_size(kb, std::min(w, max_w), std::min(h, max_h));
     }
     // A keyboard aligned to the bottom (or top) edge moves to the opposite edge when it would hide
     // the field being edited, so the operator can see what is typed. When the field is hidden either
@@ -1330,6 +1361,9 @@ struct Ui::Impl {
         lv_align_t align = lv_obj_get_style_align(kb, LV_PART_MAIN);
         bool edge = align == LV_ALIGN_BOTTOM_MID || align == LV_ALIGN_TOP_MID;
         lv_obj_update_layout(scr->obj);
+        // A keyboard at an edge that is narrower than the screen (a large display: size_keyboard() made it smaller) opens next
+        // to the field instead - beside it, else below or above it: the eyes and the finger stay where the value is. A keyboard as wide as the screen stays at its edge (moved to the other one if it hides the field).
+        if(edge && near_field(scr, ta)) { if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true); return; }
         int32_t kb_h = lv_obj_get_height(kb);
         int32_t scr_h = lv_obj_get_height(scr->obj);
         lv_area_t a;
@@ -1370,6 +1404,33 @@ struct Ui::Impl {
         update_echo(scr, ta);
         lv_obj_update_layout(scr->obj);
         lv_obj_align_to(scr->kb_echo, kb, edge && align == LV_ALIGN_TOP_MID ? LV_ALIGN_OUT_BOTTOM_MID : LV_ALIGN_OUT_TOP_MID, 0, 0);
+    }
+    static bool near_field(Screen* scr, lv_obj_t* ta)
+    {
+        lv_obj_t* kb = scr->keyboard;
+        const int32_t sw = lv_obj_get_width(scr->obj), sh = lv_obj_get_height(scr->obj);
+        const int32_t kw = lv_obj_get_width(kb), kh = lv_obj_get_height(kb);
+        const int32_t gap = 8;
+        if(kw + 2 * gap > sw) return false;                          // as wide as the screen: its edge
+        lv_area_t a, s;
+        lv_obj_get_coords(ta, &a);
+        lv_obj_get_coords(scr->obj, &s);
+        const int32_t ax1 = a.x1 - s.x1, ax2 = a.x2 + 1 - s.x1, ay1 = a.y1 - s.y1, ay2 = a.y2 + 1 - s.y1;   // (x2 / y2: the last pixel)
+        // beside the field first (a form is a column of fields: the next one stays free to tap), then below, then above
+        int32_t x, y;
+        const int32_t y_side = std::clamp(ay1, gap, std::max(gap, sh - kh - gap));
+        if(ax2 + gap + kw <= sw - gap) { x = ax2 + gap; y = y_side; }                 // right of it
+        else if(ax1 - gap - kw >= gap) { x = ax1 - gap - kw; y = y_side; }           // left of it
+        else {
+            x = std::clamp((ax1 + ax2) / 2 - kw / 2, gap, sw - kw - gap);
+            if(ay2 + gap + kh <= sh) y = ay2 + gap;                                    // below the field
+            else if(ay1 - gap - kh >= 0) y = ay1 - gap - kh;                          // above it
+            else return false;                                                         // neither: the edge, with the echo of the text
+        }
+        lv_obj_set_align(kb, LV_ALIGN_TOP_LEFT);
+        lv_obj_set_pos(kb, x, y);
+        lv_obj_move_foreground(kb);
+        return true;
     }
     static void update_echo(Screen* scr, lv_obj_t* ta)
     {
