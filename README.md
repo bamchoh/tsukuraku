@@ -2399,7 +2399,9 @@ At a site without a network, the Storage page replaces the project by means of a
   not installed, and the current project does not change.**
 - What belongs to the device (`logs/`, `pki/`, `project.local.json`) stays after an installation.
 - One copy of the project from before the replacement is kept next to the project folder as `<folder name>.previous.hmlproj`.
-- The list shows as USB memories: on Linux, what is mounted under `/media`, `/run/media` and `/mnt`; on Windows, the removable drives.
+- The list shows as USB memories: on Linux, the mounted file systems of USB devices and of cards in a slot (removable, by `lsblk`) - never an
+  internal eMMC, NVMe or SATA disk nor the disk the system runs from, wherever they are mounted (without `lsblk`: what is mounted under
+  `/media`, `/run/media` and `/mnt`); on Windows, the removable drives.
   When the environment variable `HML_TRANSFER_DIR` holds a folder, that folder is listed too (for checking on a PC, and
   for devices that mount at a fixed place).
 - **Linux without a desktop (Raspberry Pi OS Lite and others) does not mount a USB memory automatically.** The runtime mounts an inserted

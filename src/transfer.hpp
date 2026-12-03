@@ -27,7 +27,8 @@ struct UsbVolume {
     std::string label;
     std::string mountpoint;   // "" = not mounted
 };
-// The removable file systems in the output of "lsblk -J -o PATH,RM,HOTPLUG,TYPE,FSTYPE,LABEL,MOUNTPOINT".
+// The removable file systems in the output of "lsblk -J -o PATH,PKNAME,RM,HOTPLUG,TRAN,TYPE,FSTYPE,LABEL,MOUNTPOINT": a USB
+// device, or a card in a slot (RM) - not an internal eMMC / NVMe / SATA disk, nor the disk the system runs from.
 std::vector<UsbVolume> transfer_parse_lsblk(const std::string& json_text);
 // Why a volume could not be mounted, for the operator: from what "udisksctl mount" printed.
 std::string transfer_mount_problem(const UsbVolume& v, const std::string& output);

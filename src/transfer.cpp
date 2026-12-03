@@ -4,6 +4,8 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 #include "check.hpp"
 #include "jsonutil.hpp"
@@ -97,6 +99,9 @@ void copy_tree(const fs::path& from, const fs::path& to)
 } // namespace
 
 namespace { std::string s_archive; }
+#ifndef _WIN32
+namespace { std::vector<UsbVolume> usb_volumes(int* rc_out = nullptr); }   // (below: lsblk)
+#endif
 void transfer_set_archive(const std::string& archive) { s_archive = archive; }
 const std::string& transfer_archive() { return s_archive; }
 
@@ -118,8 +123,15 @@ std::vector<std::string> transfer_locations()
         if(GetDriveTypeA(root) == DRIVE_REMOVABLE) add(fs::path(root));
     }
 #else
-    // where desktops and udisks mount (/media/<user>/<label>, /run/media/<user>/<label>) and where
-    // a hand-written fstab or a udev rule usually does (/media/<label>, /mnt/<label>)
+    // What is mounted of the removable volumes (usb_volumes: a USB device or a card in a slot, never the disk the system
+    // runs from). Listing the folders under /media and /mnt showed whatever was mounted there - an internal eMMC too.
+    int rc = 0;
+    const std::vector<UsbVolume> vols = usb_volumes(&rc);
+    if(rc == 0) {
+        for(const UsbVolume& v : vols) if(!v.mountpoint.empty()) add(fs::u8path(v.mountpoint));
+        return out;
+    }
+    // (no lsblk - a system without util-linux: where desktops, udisks, an fstab or a udev rule usually mount)
     for(const char* base : { "/media", "/run/media", "/mnt" }) {
         for(const auto& e : fs::directory_iterator(base, ec)) {
             if(!e.is_directory(ec)) continue;
@@ -135,7 +147,9 @@ std::vector<std::string> transfer_locations()
 }
 
 namespace {
-void lsblk_walk(const json& list, std::vector<UsbVolume>& out)
+struct BlockDev { std::string path, pk, type, fstype, label, mountpoint, tran; bool rm = false, hotplug = false; };
+
+void lsblk_flatten(const json& list, const std::string& parent, std::vector<BlockDev>& out)
 {
     if(!list.is_array()) return;
     auto truth = [](const json& o, const char* key) {
@@ -151,21 +165,61 @@ void lsblk_walk(const json& list, std::vector<UsbVolume>& out)
     };
     for(const json& d : list) {
         if(!d.is_object()) continue;
-        const std::string fs_type = text(d, "fstype"), type = text(d, "type");
-        if((truth(d, "rm") || truth(d, "hotplug")) && (type == "part" || type == "disk") && !fs_type.empty() && fs_type != "swap") {
-            UsbVolume v;
-            v.device = text(d, "path");
-            v.fstype = fs_type;
-            v.label = text(d, "label");
-            v.mountpoint = text(d, "mountpoint");
-            // the device goes into a command line: nothing but what a device node is made of
-            const bool plain = v.device.rfind("/dev/", 0) == 0 && v.device.size() <= 64 &&
-                               v.device.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_-") == std::string::npos &&
-                               v.device.find("..") == std::string::npos;
-            if(plain) out.push_back(std::move(v));
-        }
-        if(const json* c = jget(d, "children")) lsblk_walk(*c, out);
+        BlockDev b;
+        b.path = text(d, "path");
+        b.pk = text(d, "pkname");
+        if(!b.pk.empty() && b.pk.rfind("/dev/", 0) != 0) b.pk = "/dev/" + b.pk;
+        if(b.pk.empty()) b.pk = parent;
+        b.type = text(d, "type");
+        b.fstype = text(d, "fstype");
+        b.label = text(d, "label");
+        b.mountpoint = text(d, "mountpoint");
+        b.tran = text(d, "tran");
+        b.rm = truth(d, "rm");
+        b.hotplug = truth(d, "hotplug");
+        out.push_back(b);
+        if(const json* c = jget(d, "children")) lsblk_flatten(*c, b.path, out);
     }
+}
+
+// Removable: a USB device, or a card in a slot (RM). An internal eMMC, NVMe or SATA disk is not, whatever its HOTPLUG says
+// (a Raspberry Pi's own SD card and an eMMC say HOTPLUG 1); nor any disk the system runs from (/, /boot).
+std::vector<UsbVolume> removable_volumes(const std::vector<BlockDev>& devs)
+{
+    std::map<std::string, const BlockDev*> by_path;
+    for(const BlockDev& d : devs) by_path[d.path] = &d;
+    auto root_of = [&](const BlockDev& d) {
+        const BlockDev* r = &d;
+        for(int i = 0; i < 8 && !r->pk.empty(); i++) { auto it = by_path.find(r->pk); if(it == by_path.end()) break; r = it->second; }
+        return r;
+    };
+    std::set<std::string> system_disks;
+    for(const BlockDev& d : devs)
+        if(d.mountpoint == "/" || d.mountpoint == "/boot" || d.mountpoint.rfind("/boot/", 0) == 0) system_disks.insert(root_of(d)->path);
+    std::vector<UsbVolume> out;
+    for(const BlockDev& d : devs) {
+        if(d.type != "part" && d.type != "disk") continue;
+        if(d.fstype.empty() || d.fstype == "swap") continue;
+        const BlockDev* root = root_of(d);
+        if(system_disks.count(root->path)) continue;
+        std::string tran = !d.tran.empty() ? d.tran : root->tran;
+        if(tran.empty() && root->path.rfind("/dev/mmcblk", 0) == 0) tran = "mmc";
+        if(tran.empty() && root->path.rfind("/dev/nvme", 0) == 0) tran = "nvme";
+        const bool removable = tran == "usb" ? true : !tran.empty() ? (d.rm || root->rm) : (d.rm || d.hotplug || root->rm || root->hotplug);
+        if(!removable) continue;
+        // the device goes into a command line: nothing but what a device node is made of
+        const bool plain = d.path.rfind("/dev/", 0) == 0 && d.path.size() <= 64 &&
+                           d.path.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_-") == std::string::npos &&
+                           d.path.find("..") == std::string::npos;
+        if(!plain) continue;
+        UsbVolume v;
+        v.device = d.path;
+        v.fstype = d.fstype;
+        v.label = d.label;
+        v.mountpoint = d.mountpoint;
+        out.push_back(std::move(v));
+    }
+    return out;
 }
 
 #ifndef _WIN32
@@ -180,10 +234,11 @@ std::string run(const std::string& cmd, int* rc)
     if(rc) *rc = st;
     return out;
 }
-std::vector<UsbVolume> usb_volumes()
+std::vector<UsbVolume> usb_volumes(int* rc_out)
 {
     int rc = 0;
-    const std::string text = run("lsblk -J -o PATH,RM,HOTPLUG,TYPE,FSTYPE,LABEL,MOUNTPOINT", &rc);
+    const std::string text = run("lsblk -J -o PATH,PKNAME,RM,HOTPLUG,TRAN,TYPE,FSTYPE,LABEL,MOUNTPOINT", &rc);
+    if(rc_out) *rc_out = rc;
     return rc == 0 ? transfer_parse_lsblk(text) : std::vector<UsbVolume>();
 }
 std::set<std::string>& usb_refused() { static std::set<std::string> s; return s; }    // could not be mounted: said once
@@ -193,10 +248,10 @@ std::set<std::string>& usb_ejected() { static std::set<std::string> s; return s;
 
 std::vector<UsbVolume> transfer_parse_lsblk(const std::string& json_text)
 {
-    std::vector<UsbVolume> out;
+    std::vector<BlockDev> devs;
     const json j = json::parse(json_text, nullptr, false);
-    if(j.is_object()) if(const json* list = jget(j, "blockdevices")) lsblk_walk(*list, out);
-    return out;
+    if(j.is_object()) if(const json* list = jget(j, "blockdevices")) lsblk_flatten(*list, "", devs);
+    return removable_volumes(devs);
 }
 
 std::string transfer_mount_problem(const UsbVolume& v, const std::string& output)
