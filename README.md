@@ -1870,6 +1870,10 @@ On Windows (and a Linux desktop) the runtime opens a window of the project's siz
   that way the next time. A deploy does not overwrite it.
 - `--fullscreen` / `--window` on the command line (or in `"args"` of `hml_runtime.json`) win over the choice: a kiosk PC that
   must always start in full screen.
+- A project larger than the screen opens in a smaller window (proportions kept) with its title bar on the screen.
+- The window opens where it was moved to the last time (`"window": { "x", "y" }`, kept when the runtime ends), on a display that
+  is there. Full screen goes to the display the window is on: move the window to the other monitor, then `F11`.
+- A double click on `hml_runtime.exe` (Windows) shows no console; when the start fails (no project ...) a message box says why.
 - Not on the Raspberry Pi console backends (fbdev / drm): there the screen is the display anyway; the choice is not offered.
 
 ## Date and time
