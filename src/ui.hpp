@@ -116,5 +116,8 @@ const char*      keyboard_done_text();
 const char*      keyboard_accents_text();
 // Does this text field of a screen take numbers (numeric_display)? Its keyboard is the number pad.
 bool             ui_number_pad(lv_obj_t* textarea);
+// An image file of the project for lv_image_set_src ("A:..."), or nullptr (a warning says why: outside the project,
+// missing, not an image, too large). own_size: a JPEG / BMP, which is shown in its own size (no scaling).
+const char* ui_image_src(const std::string& base_dir, const std::string& src, bool* own_size = nullptr);
 
 } // namespace hml

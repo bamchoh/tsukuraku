@@ -118,6 +118,29 @@ lv_obj_t* make_label(lv_obj_t* parent, const std::string& text, lv_color_t color
 
 // ================================================================ alarm_list
 
+// The mark of an alarm with a procedure: a button at the end of its row / of the banner; a tap opens the procedure.
+void on_procedure_mark(lv_event_t* e)
+{
+    const std::string* name = static_cast<const std::string*>(lv_event_get_user_data(e));
+    if(name) open_alarm_procedure(*name);
+}
+void on_procedure_mark_delete(lv_event_t* e) { delete static_cast<std::string*>(lv_event_get_user_data(e)); }
+lv_obj_t* procedure_mark(lv_obj_t* parent, const std::string& name, int32_t h)
+{
+    lv_obj_t* b = lv_button_create(parent);
+    lv_obj_set_size(b, LV_SIZE_CONTENT, h);              // the symbol and the word: what it is, not only an icon
+    lv_obj_set_style_min_width(b, 56, 0);
+    lv_obj_set_style_pad_ver(b, 0, 0);
+    lv_obj_set_style_pad_hor(b, 10, 0);
+    lv_obj_t* l = lv_label_create(b);
+    lv_label_set_text(l, (LV_SYMBOL_LIST " " + sys_text("Procedure")).c_str());
+    lv_obj_center(l);
+    auto* n = new std::string(name);
+    lv_obj_add_event_cb(b, &on_procedure_mark, LV_EVENT_CLICKED, n);
+    lv_obj_add_event_cb(b, &on_procedure_mark_delete, LV_EVENT_DELETE, n);
+    return b;
+}
+
 struct ListCtx {
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   body = nullptr;
@@ -131,6 +154,7 @@ struct ListCtx {
     int32_t     row_h = 40;
     bool        ack_on_tap = true;
     bool        shelve_on_hold = true;                   // holding a row offers to shelve it
+    bool        procedure = true;                        // a mark on the rows of alarms with a procedure (a tap opens it)
     std::string severity;
     int         days = 0;
     std::vector<std::string> columns{ "time", "message", "state" };
@@ -229,6 +253,7 @@ struct ListCtx {
             if((ack_on_tap && unacked) || shelve_on_hold) lv_obj_set_clickable(r, true);
             lv_obj_add_event_cb(r, &ListCtx::on_row_click, LV_EVENT_CLICKED, this);
             if(shelve_on_hold) lv_obj_add_event_cb(r, &ListCtx::on_row_hold, LV_EVENT_LONG_PRESSED, this);
+            if(procedure && a.has_procedure) procedure_mark(r, a.name, std::max<int32_t>(row_h - 4, 24));
         }
         if(list.size() > shown) {
             // (the label comes from the project: put the number in by hand, never use it as a printf format)
@@ -250,7 +275,7 @@ struct ListCtx {
             int32_t widest = 0;
             for(uint32_t i = 0; i < n; i++) {
                 lv_obj_t* r = lv_obj_get_child(body, static_cast<int32_t>(i));
-                if(lv_obj_get_child_count(r) != columns.size()) continue;            // ("+3 more", "No alarms")
+                if(lv_obj_get_child_count(r) < columns.size()) continue;             // ("+3 more", "No alarms"; a procedure mark comes after the columns)
                 lv_obj_t* l = lv_obj_get_child(r, static_cast<int32_t>(c));
                 lv_point_t size;
                 lv_text_get_size(&size, lv_label_get_text(l), lv_obj_get_style_text_font(l, LV_PART_MAIN),
@@ -259,7 +284,7 @@ struct ListCtx {
             }
             for(uint32_t i = 0; i < n; i++) {
                 lv_obj_t* r = lv_obj_get_child(body, static_cast<int32_t>(i));
-                if(lv_obj_get_child_count(r) == columns.size()) lv_obj_set_width(lv_obj_get_child(r, static_cast<int32_t>(c)), widest);
+                if(lv_obj_get_child_count(r) >= columns.size()) lv_obj_set_width(lv_obj_get_child(r, static_cast<int32_t>(c)), widest);
             }
         }
     }
@@ -380,6 +405,9 @@ lv_obj_t* footer_button(lv_obj_t* parent, const char* text, ListCtx* c)
 struct BannerCtx {
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   label = nullptr;
+    lv_obj_t*   mark = nullptr;                          // the procedure of the alarm shown (hidden when it has none)
+    std::string mark_for;
+    bool        procedure = true;
     lv_timer_t* timer = nullptr;
     bool        blink = true;
     bool        ack_on_tap = false;
@@ -418,6 +446,12 @@ struct BannerCtx {
             if(!top) for(const AlarmStatus& a : list) if(a.active) { top = &a; break; }
             on = top != nullptr;
             shown = top ? top->name : "";
+            const std::string want = top && top->has_procedure && procedure ? top->name : "";
+            if(want != mark_for) {
+                if(mark) { lv_obj_delete(mark); mark = nullptr; }
+                mark_for = want;
+                if(!want.empty()) mark = procedure_mark(obj, want, lv_pct(100));
+            }
             if(top) {
                 std::string text = std::string(severity_symbol(top->severity)) + " " + short_time(top->raised_ms, false) + "  " + alarm_text_line(top->message);
                 if(list.size() > 1) text += vformat("  (+%d)", static_cast<int>(list.size() - 1));
@@ -470,6 +504,7 @@ lv_obj_t* build_alarm_list(lv_obj_t* parent, const json& w)
     c->row_h = std::clamp(static_cast<int32_t>(jnum(w, "row_height", 40)), 16, 200);
     c->ack_on_tap = jbool(w, "ack_on_tap", true);
     c->shelve_on_hold = jbool(w, "shelve_on_hold", true);
+    c->procedure = jbool(w, "procedure", true);
     c->severity = jstr(w, "severity", "");
     c->days = std::max(0, static_cast<int>(jnum(w, "days", 0)));
     c->labels.load(w);
@@ -529,6 +564,7 @@ lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w)
     auto* c = new BannerCtx();
     c->blink = jbool(w, "blink", true);
     c->ack_on_tap = jbool(w, "ack_on_tap", false);
+    c->procedure = jbool(w, "procedure", true);
     c->labels.load(w);
     c->colors.load(w);
     lv_obj_t* obj = lv_obj_create(parent);
@@ -537,10 +573,14 @@ lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w)
     lv_obj_set_style_pad_hor(obj, 10, 0);
     lv_obj_set_style_pad_ver(obj, 0, 0);
     lv_obj_set_scrollable(obj, false);
+    // the text, then (when the alarm shown has a procedure) its mark at the right end
+    lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(obj, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(obj, 8, 0);
     c->label = lv_label_create(obj);
     lv_label_set_long_mode(c->label, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_width(c->label, lv_pct(100));
-    lv_obj_align(c->label, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_set_width(c->label, 1);
+    lv_obj_set_flex_grow(c->label, 1);
     lv_label_set_text(c->label, c->labels["idle"].c_str());
     c->timer = lv_timer_create(&BannerCtx::on_timer, kPollMs, c);
     lv_obj_add_event_cb(obj, &BannerCtx::on_click, LV_EVENT_CLICKED, c);
@@ -720,11 +760,185 @@ void open_shelve_dialog(const std::string& name_in)
     }
 }
 
+// ================================================================ procedure
+
+namespace {
+
+struct ProcedureDialog {
+    lv_obj_t*      overlay = nullptr;
+    lv_obj_t*      step_label = nullptr;              // "Step 2 / 4"
+    lv_obj_t*      content = nullptr;                 // the text and the picture of the step
+    lv_obj_t*      back = nullptr;
+    lv_obj_t*      next = nullptr;
+    lv_obj_t*      done = nullptr;
+    std::string    name;
+    AlarmProcedure proc;
+    std::string    base_dir;
+    size_t         page = 0;
+    bool           wide = false;                      // text and picture side by side
+
+    void close() { if(overlay) lv_obj_delete_async(overlay); overlay = nullptr; }
+
+    static lv_obj_t* button(lv_obj_t* parent, const std::string& text, bool primary)
+    {
+        lv_obj_t* b = lv_button_create(parent);
+        lv_obj_set_height(b, 48);
+        lv_obj_set_style_min_width(b, 96, 0);
+        if(!primary) lv_obj_set_style_bg_color(b, lv_palette_main(LV_PALETTE_GREY), 0);
+        lv_obj_t* l = lv_label_create(b);
+        lv_label_set_text(l, text.c_str());
+        lv_obj_center(l);
+        return b;
+    }
+
+    void show()
+    {
+        const size_t n = proc.steps.size();
+        page = std::min(page, n - 1);
+        lv_label_set_text(step_label, (sys_text("Step") + " " + std::to_string(page + 1) + " / " + std::to_string(n)).c_str());
+        if(page == 0) lv_obj_add_state(back, LV_STATE_DISABLED); else lv_obj_remove_state(back, LV_STATE_DISABLED);
+        const bool last = page + 1 >= n;
+        lv_obj_set_hidden(next, last);
+        lv_obj_set_hidden(done, !last);
+        lv_obj_clean(content);
+        lv_obj_scroll_to(content, 0, 0, LV_ANIM_OFF);
+        const AlarmProcedureStep& st = proc.steps[page];
+        lv_obj_update_layout(overlay);
+        const int32_t cw = lv_obj_get_content_width(content), ch = lv_obj_get_content_height(content);
+        if(!st.text.empty()) {
+            lv_obj_t* t = lv_label_create(content);
+            lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_WRAP);
+            lv_label_set_text(t, st.text.c_str());
+            lv_obj_set_width(t, st.image.empty() || !wide ? lv_pct(100) : lv_pct(42));
+        }
+        if(st.image.empty()) return;
+        bool own = false;
+        const char* src = ui_image_src(base_dir, st.image, &own);
+        if(!src) { lv_label_set_text(lv_label_create(content), (LV_SYMBOL_IMAGE " " + sys_text("Picture not found") + ": " + alarm_text_line(st.image, 80)).c_str()); return; }
+        lv_obj_t* img = lv_image_create(content);
+        lv_image_set_src(img, src);
+        if(own) return;                                   // a JPEG / BMP: its own size (the area scrolls)
+        // a PNG: as large as fits, without going past the area (its proportions kept)
+        lv_image_header_t h;
+        if(lv_image_decoder_get_info(src, &h) != LV_RESULT_OK || h.w == 0 || h.h == 0) return;
+        const int32_t pad = lv_obj_get_style_pad_column(content, LV_PART_MAIN);
+        const int32_t aw = wide && !st.text.empty() ? cw - cw * 42 / 100 - pad : cw;
+        int32_t ah = ch;
+        if(!wide && !st.text.empty()) {                   // below the text: what is left, but at least half the area
+            lv_obj_update_layout(content);
+            ah = std::max<int32_t>(ch / 2, ch - lv_obj_get_height(lv_obj_get_child(content, 0)) - lv_obj_get_style_pad_row(content, LV_PART_MAIN));
+        }
+        const double k = std::min(static_cast<double>(aw) / h.w, static_cast<double>(ah) / h.h);
+        lv_obj_set_size(img, std::max<int32_t>(1, static_cast<int32_t>(h.w * k)), std::max<int32_t>(1, static_cast<int32_t>(h.h * k)));
+        lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
+    }
+
+    static void on_delete(lv_event_t* e) { delete static_cast<ProcedureDialog*>(lv_event_get_user_data(e)); }
+    static void on_close(lv_event_t* e) { static_cast<ProcedureDialog*>(lv_event_get_user_data(e))->close(); }
+    static void on_back(lv_event_t* e) { auto* d = static_cast<ProcedureDialog*>(lv_event_get_user_data(e)); if(d->page > 0) { d->page--; d->show(); } }
+    static void on_next(lv_event_t* e) { auto* d = static_cast<ProcedureDialog*>(lv_event_get_user_data(e)); d->page++; d->show(); }
+    static void on_done(lv_event_t* e)
+    {
+        auto* d = static_cast<ProcedureDialog*>(lv_event_get_user_data(e));
+        operation_log().record("alarm", d->name, "", "procedure done");
+        d->close();
+    }
+};
+
+} // namespace
+
+void open_alarm_procedure(const std::string& name_in)
+{
+    std::string name = name_in;
+    if(name.empty()) {                                   // the newest unacknowledged with a procedure, else the newest active one
+        for(const AlarmStatus& a : alarms().current()) if(!a.acked && !a.shelved && a.has_procedure) { name = a.name; break; }
+        if(name.empty()) for(const AlarmStatus& a : alarms().current()) if(a.active && a.has_procedure) { name = a.name; break; }
+    }
+    const auto st = alarms().status(name);
+    auto proc = alarms().procedure(name);
+    if(!st || !proc || proc->steps.empty()) return;
+    if(lv_indev_t* indev = lv_indev_active()) lv_indev_wait_release(indev);   // (the tap that opened it does not press a button of it)
+    operation_log().record("alarm", name, "", "procedure opened");
+
+    auto* d = new ProcedureDialog();
+    d->name = name;
+    d->proc = std::move(*proc);
+    d->base_dir = alarms().base_dir();
+    // over everything, nearly the whole display: a small panel (480x320) needs the room for the text and the picture
+    d->overlay = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(d->overlay);
+    lv_obj_set_size(d->overlay, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(d->overlay, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(d->overlay, LV_OPA_50, 0);
+    lv_obj_set_clickable(d->overlay, true);
+    lv_obj_add_event_cb(d->overlay, &ProcedureDialog::on_delete, LV_EVENT_DELETE, d);
+    lv_display_t* disp = lv_obj_get_display(d->overlay);
+    const int32_t dw = lv_display_get_horizontal_resolution(disp), dh = lv_display_get_vertical_resolution(disp);
+    d->wide = dw >= 640 && dw > dh;
+    lv_obj_t* box = lv_obj_create(d->overlay);
+    lv_obj_set_size(box, std::min<int32_t>(dw - 16, 960), dh - 16);
+    lv_obj_center(box);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(box, dw < 640 ? 8 : 12, 0);
+    lv_obj_set_style_pad_row(box, 6, 0);
+    lv_obj_set_scrollable(box, false);
+
+    // the alarm and which step
+    lv_obj_t* head = lv_obj_create(box);
+    lv_obj_remove_style_all(head);
+    lv_obj_set_size(head, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(head, 8, 0);
+    lv_obj_t* title = lv_label_create(head);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_width(title, 1);
+    lv_obj_set_flex_grow(title, 1);
+    lv_label_set_text(title, (std::string(severity_symbol(st->severity)) + " " + alarm_text_line(st->message)).c_str());
+    lv_obj_set_style_text_color(title, default_severity_color(st->severity), 0);
+    d->step_label = lv_label_create(head);
+
+    d->content = lv_obj_create(box);
+    lv_obj_remove_style_all(d->content);
+    lv_obj_set_width(d->content, lv_pct(100));
+    lv_obj_set_flex_grow(d->content, 1);
+    lv_obj_set_flex_flow(d->content, d->wide ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(d->content, 6, 0);
+    lv_obj_set_style_pad_column(d->content, 12, 0);
+    lv_obj_set_scrollable(d->content, true);
+
+    if(!d->proc.contact.empty()) {
+        lv_obj_t* c = lv_label_create(box);
+        lv_obj_set_width(c, lv_pct(100));
+        lv_label_set_long_mode(c, LV_LABEL_LONG_MODE_DOTS);
+        lv_label_set_text(c, (LV_SYMBOL_CALL " " + sys_text("Contact") + ": " + alarm_text_line(d->proc.contact, 120)).c_str());
+    }
+
+    lv_obj_t* row = lv_obj_create(box);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, 8, 0);
+    lv_obj_add_event_cb(ProcedureDialog::button(row, sys_text("Close"), false), &ProcedureDialog::on_close, LV_EVENT_CLICKED, d);
+    lv_obj_t* gap = lv_obj_create(row);
+    lv_obj_remove_style_all(gap);
+    lv_obj_set_size(gap, 1, 1);
+    lv_obj_set_flex_grow(gap, 1);
+    d->back = ProcedureDialog::button(row, LV_SYMBOL_LEFT " " + sys_text("Back"), false);
+    lv_obj_add_event_cb(d->back, &ProcedureDialog::on_back, LV_EVENT_CLICKED, d);
+    d->next = ProcedureDialog::button(row, sys_text("Next") + " " LV_SYMBOL_RIGHT, true);
+    lv_obj_add_event_cb(d->next, &ProcedureDialog::on_next, LV_EVENT_CLICKED, d);
+    d->done = ProcedureDialog::button(row, LV_SYMBOL_OK " " + sys_text("Done"), true);
+    lv_obj_add_event_cb(d->done, &ProcedureDialog::on_done, LV_EVENT_CLICKED, d);
+    d->show();
+}
+
 void register_alarm_actions()
 {
     ui().register_action("alarm.ack", [](const std::string& arg) { ack_alarms_as_operator(arg); });
     ui().register_action("alarm.ack_all", [](const std::string&) { ack_alarms_as_operator("", true); });
     ui().register_action("alarm.shelve", [](const std::string& arg) { open_shelve_dialog(arg); });
+    ui().register_action("alarm.procedure", [](const std::string& arg) { open_alarm_procedure(arg); });
 }
 
 } // namespace hml

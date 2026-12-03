@@ -2433,3 +2433,33 @@ test('PLCI: PLCopen XML (CODESYS) gives opcua_client rows - GVLs, structs, enums
   M.importPlc('opcua_client', 0, [by['GVL.Speed']], true);
   assert.equal(M.st.project.drivers[0].map[0].access, 'ro');
 });
+
+test('M procedure of an alarm: steps added, moved, removed; empty fields dropped; the procedure goes with its last step', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const a = { name: 'hot', tag: 't' };
+  M.st.project.alarms = { items: [a] };
+  assert.equal(M.procedureSteps(a), 0);
+  M.addProcedureStep(a);
+  M.setProcedureStep(a, 0, 'text', 'Open valve V-3\r\nslowly');
+  M.addProcedureStep(a);
+  M.setProcedureStep(a, 1, 'image', 'assets/f2.png');
+  M.setProcedureContact(a, '  ext. 123 ');
+  deq(a.procedure, { steps: [{ text: 'Open valve V-3\nslowly' }, { image: 'assets/f2.png' }], contact: 'ext. 123' });
+  assert.equal(M.procedureSteps(a), 2);
+  M.moveProcedureStep(a, 1, -1);
+  deq(a.procedure.steps.map(s => s.image || s.text), ['assets/f2.png', 'Open valve V-3\nslowly']);
+  M.moveProcedureStep(a, 0, -1);                                 // (nowhere to go: unchanged)
+  assert.equal(a.procedure.steps[0].image, 'assets/f2.png');
+  a.procedure.steps.push('a step written as a text');            // (the runtime takes a text as a step too)
+  M.removeProcedureStep(a, 0);
+  deq(a.procedure.steps, [{ text: 'Open valve V-3\nslowly' }, { text: 'a step written as a text' }]);
+  M.removeProcedureStep(a, 0); M.removeProcedureStep(a, 0);
+  deq(a.procedure, { contact: 'ext. 123' });
+  M.setProcedureContact(a, '');
+  assert.equal(a.procedure, undefined);
+  const n = M.st.undo.length;
+  M.undo();
+  assert.equal(M.st.undo.length, n - 1);
+  assert.equal(M.st.project.alarms.items[0].procedure.contact, 'ext. 123');
+});

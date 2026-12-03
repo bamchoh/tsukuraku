@@ -2993,6 +2993,7 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 | `shelve_minutes`（全体） | 作業者が選べるシェルビングの時間（分。1〜1440。既定 `[30, 60, 480]`） |
 | `shelve_reasons`（全体） | シェルビングのときに選ぶ理由（`texts` の `"@ID"` も可）。書くと、どれかを選ばないとシェルビングできない |
 | `first_out`           | ファーストアウトのグループ名。同じグループで最初に出たアラームに印（`1ST`）が付く（下の「大量発生とファーストアウト」） |
+| `procedure`           | 作業者ができる対処: `{ "steps": [ { "text", "image" } ], "contact" }`（下の「対処手順」） |
 | `flood_count`, `flood_minutes`（全体） | `flood_minutes` 分（既定 10）のうちに `flood_count` 件（既定 10。0 = 見ない）出たら大量発生 |
 
 - 状態（発生中か、確認済みか）は再起動しても残ります（データベースから読み戻します）。止まっている間に
@@ -3041,6 +3042,28 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 - **ファーストアウト**: 1 台のポンプのトリップで、圧力・流量・温度のアラームが続けて出るような場合に、原因を見分けます。
   関係するアラームに同じ `first_out`（グループ名）を付けると、グループのアラームがひとつも出ていないときに最初に出たものに、
   状態の列で `1ST`（`labels` の `first_out`）の印が付きます。グループがすべて復帰・確認されると、次に出たものがまた最初になります。
+
+#### 対処手順: アラームのときにすること
+
+新人や夜勤の人が、保全の人を呼ぶ前にできることを、装置の画面で 1 ページに 1 手順ずつ出します:
+
+```json
+{ "name": "temp_high", "tag": "temp", "condition": "gt", "value_tag": "temp_hi", "message": "@alarm_temp_high",
+  "procedure": { "steps": [ { "text": "@proc_valve", "image": "assets/procedures/valve_v3.png" },
+                            { "text": "@proc_filter", "image": "assets/procedures/filter_f2.png" },
+                            "10 分たっても下がらなければ、保全を呼んでください。" ],
+                 "contact": "保全 内線 123" } }
+```
+
+- 1 つの手順は、文（`texts` の `"@ID"` も可）、プロジェクトの写真、またはその両方です。文字列だけなら文の手順です。20 手順まで。
+- `alarm_list` と `alarm_banner` は、手順のあるアラームの行の右端に **手順** ボタンを出します（部品に `"procedure": false` で出さない）。
+  押すと画面の上に手順が開きます: アラーム、「手順 2 / 3」、文と横に写真（幅の狭い画面では下に）、どのページにも連絡先、
+  **戻る** / **次へ**、最後のページで **終わった**。長い文はスクロールし、ボタンは 480x320 でも同じ場所に残ります。
+- PNG は場所いっぱいに縦横比を保って大きくします。JPEG / BMP はそのままの大きさです（小さくしておいてください）。写真がないと、
+  そのページにそう出ます。`--check` で先に見つかります。
+- 操作ログに「procedure opened」「procedure done」が、ユーザーと一緒に残ります。
+- ボタンから: `{ "action": "call", "fn": "alarm.procedure", "arg": "temp_high" }`（`""`: 手順のある、確認していない一番新しいアラーム）。
+- デザイナーでは、アラームの表の行の **手順** ボタンで、手順を順に（文、写真は画像と同じ選び方）と連絡先を書きます。
 
 #### 集計を画面に出す: `alarm_summary`
 

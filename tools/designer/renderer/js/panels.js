@@ -381,7 +381,11 @@ const Panels = {
       // (an MQTT row can be one JSON message of several tags: its places and tags in a dialog)
       const more = tdef.detail === 'mqtt_message' ? U.el('button', { class: 'mini' + (it.fields ? ' on' : ''), dataset: { fk: fk + '.' + tdef.key + '.' + i + '.message' },
         title: I18N.t('One JSON message of several tags: the places in the message and their tags'),
-        onclick: () => this.mqttMessageDialog(it, tdef.key === 'publish') }, it.fields ? I18N.f('{0} tags', Object.keys(it.fields).length) : '{ }') : null;
+        onclick: () => this.mqttMessageDialog(it, tdef.key === 'publish') }, it.fields ? I18N.f('{0} tags', Object.keys(it.fields).length) : '{ }')
+        // (an alarm can have a procedure: steps of a text and a picture, a contact - shown on the device)
+        : tdef.detail === 'alarm_procedure' ? U.el('button', { class: 'mini' + (M.procedureSteps(it) ? ' on' : ''), dataset: { fk: fk + '.' + tdef.key + '.' + i + '.procedure' },
+          title: I18N.t('Procedure: what the operator can do about this alarm (steps with a text and a picture, a contact) - shown on the device from the alarm list and the banner'),
+          onclick: () => this.alarmProcedureDialog(it) }, M.procedureSteps(it) ? I18N.f('{0} steps', M.procedureSteps(it)) : I18N.t('Procedure')) : null;
       tbl.append(U.el('tr', null, ...cells, U.el('td', { class: 'act' }, more, U.el('button', { class: 'mini danger', onclick: () => M.mutate(() => items.splice(i, 1)) }, '×'))));
     });
     const add = U.el('button', { class: 'mini', onclick: () => M.mutate(() => {
@@ -393,6 +397,42 @@ const Panels = {
     const io = U.el('button', { class: 'mini', title: 'The rows as lines of text: copy them into a spreadsheet, or paste lines from one',
       onclick: () => App.rowsCsvDialog(obj, tdef) }, 'Import / export …');
     return U.el('div', null, U.el('h4', null, tdef.label), tbl, U.el('div', { class: 'row' }, add, io));
+  },
+
+  // The procedure of an alarm: its steps (a text, a picture of the project) in order, and a contact. Every change goes
+  // into the project at once (one undo step each); steps left without text and picture are dropped on Close.
+  alarmProcedureDialog(alarm) {
+    const body = U.el('div', { class: 'proc-dlg' });
+    const draw = () => {
+      body.innerHTML = '';
+      const p = alarm.procedure || {}, steps = Array.isArray(p.steps) ? p.steps : [];
+      body.append(U.el('div', { class: 'hint' }, I18N.t('What the operator can do before calling maintenance, one step per page on the device: a text (or @id of the texts) and a picture of the project (PNG is fitted to the panel; a JPEG is shown in its own size). The alarm list and the banner mark the alarm; a tap on the mark opens it. Opening it and finishing it are written to the operation log.')));
+      steps.forEach((s0, i) => {
+        const s = typeof s0 === 'string' ? { text: s0 } : s0;
+        body.append(U.el('div', { class: 'proc-step' },
+          U.el('div', { class: 'row' }, U.el('b', null, I18N.t('Step') + ' ' + (i + 1)), U.el('span', { class: 'grow' }),
+            U.el('button', { class: 'mini', title: 'up', disabled: i === 0, onclick: () => { M.moveProcedureStep(alarm, i, -1); draw(); } }, '↑'),
+            U.el('button', { class: 'mini', title: 'down', disabled: i === steps.length - 1, onclick: () => { M.moveProcedureStep(alarm, i, 1); draw(); } }, '↓'),
+            U.el('button', { class: 'mini danger', title: 'remove', onclick: () => { M.removeProcedureStep(alarm, i); draw(); } }, '×')),
+          U.el('textarea', { rows: 3, value: s.text || '', placeholder: I18N.t('e.g. Check that valve V-3 is open'), dataset: { fk: 'proc.' + i + '.text' },
+            onchange: e => M.setProcedureStep(alarm, i, 'text', e.target.value) }),
+          U.el('div', { class: 'row' }, U.el('span', null, I18N.t('Picture') + ' '),
+            U.el('input', { type: 'text', value: s.image || '', placeholder: I18N.t('(no picture)'), dataset: { fk: 'proc.' + i + '.image' }, style: { flex: 1 },
+              onchange: e => M.setProcedureStep(alarm, i, 'image', e.target.value.trim()) }),
+            U.el('button', { class: 'mini', title: 'choose an image: PNG, JPEG, BMP or GIF (copied into the project)',
+              onclick: async () => { const rel = await App.pickImage(); if (rel) { M.setProcedureStep(alarm, i, 'image', rel); draw(); } } }, '…'))));
+      });
+      body.append(U.el('div', { class: 'row' }, U.el('button', { dataset: { fk: 'proc.add' }, onclick: () => { M.addProcedureStep(alarm); draw(); } }, I18N.t('+ Step'))));
+      body.append(U.el('div', { class: 'row' }, U.el('span', null, I18N.t('Contact') + ' '),
+        U.el('input', { type: 'text', value: p.contact || '', placeholder: I18N.t('e.g. Maintenance, ext. 123'), dataset: { fk: 'proc.contact' }, style: { flex: 1 },
+          onchange: e => M.setProcedureContact(alarm, e.target.value) })));
+    };
+    draw();
+    App.modal({ title: I18N.f('Procedure of "{0}"', alarm.name || ''), body, buttons: [{ label: 'Close', onclick: () => {
+      const p = alarm.procedure;
+      if (p && Array.isArray(p.steps) && p.steps.some(s => s && typeof s === 'object' && !s.text && !s.image))
+        M.procedureEdit(alarm, q => { q.steps = q.steps.filter(s => s.text || s.image); });
+    } }] });
   },
 
   // A row of an MQTT driver as one JSON message of several tags: the places in the message (JSON pointers, "/oven/temp")
@@ -613,7 +653,7 @@ const Panels = {
           { k: 'flood_count', t: 'number', placeholder: '10', hint: 'this many alarms within flood_minutes is an alarm flood (default 10; 0 = off)' },
           { k: 'flood_minutes', t: 'number', placeholder: '10', hint: 'the window of flood_count, in minutes (default 10)' }]
           .concat(this.LOG_DB_FIELDS('logs/alarm.db', 100000)), fk)),
-        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'latch', 'delay_ms', 'clear_delay_ms', 'level', 'group', 'sound', 'shelvable', 'suppress_tag', 'suppress_condition', 'suppress_value', 'first_out'],
+        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', detail: 'alarm_procedure', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'latch', 'delay_ms', 'clear_delay_ms', 'level', 'group', 'sound', 'shelvable', 'suppress_tag', 'suppress_condition', 'suppress_value', 'first_out'],
           // "true" / "false" compare with nothing; with a tag to compare with, the value is not read; the deadband is for
           // the comparisons of size (gt lt ge le)
           uses: it => ['true', 'false', undefined, ''].includes(it.condition) ? [] : (it.value_tag ? ['value_tag'] : ['value', 'value_tag'])

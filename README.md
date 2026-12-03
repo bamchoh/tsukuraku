@@ -3013,6 +3013,7 @@ and when the alarm is acknowledged (`acked`).
 | `shelve_minutes` (for all) | The times an operator can shelve an alarm for, in minutes (1 to 1440; default `[30, 60, 480]`) |
 | `shelve_reasons` (for all) | Reasons to choose from when shelving (`"@ID"` of `texts` too). When given, one must be chosen |
 | `first_out`           | A first-out group name: of the alarms of a group, the first one raised is marked (`1ST`) ("Flood and first-out" below) |
+| `procedure`           | What the operator can do: `{ "steps": [ { "text", "image" } ], "contact" }` ("Procedures" below) |
 | `flood_count`, `flood_minutes` (for all) | `flood_count` alarms (default 10; 0 = off) within `flood_minutes` minutes (default 10) is an alarm flood |
 
 - The state (active or not, acknowledged or not) survives a restart (it is read back from the database). An alarm that
@@ -3063,6 +3064,29 @@ What alarm management (ISA-18.2 / IEC 62682) asks for: alarms that mean nothing 
   the alarms that belong together the same `first_out` (a group name): the first one raised while none of the group is there
   gets `1ST` (`first_out` in `labels`) in the state column. When all of the group are cleared and acknowledged, the next one is
   first again.
+
+#### Procedures: what to do about an alarm
+
+What a new operator or the night shift can do before calling maintenance, on the device itself, one step per page:
+
+```json
+{ "name": "temp_high", "tag": "temp", "condition": "gt", "value_tag": "temp_hi", "message": "@alarm_temp_high",
+  "procedure": { "steps": [ { "text": "@proc_valve", "image": "assets/procedures/valve_v3.png" },
+                            { "text": "@proc_filter", "image": "assets/procedures/filter_f2.png" },
+                            "If it does not come down within 10 minutes, call maintenance." ],
+                 "contact": "Maintenance, ext. 123" } }
+```
+
+- A step is a text (`"@ID"` of `texts` too), a picture of the project, or both; a plain string is a step of text. Up to 20 steps.
+- `alarm_list` and `alarm_banner` put a **Procedure** button at the end of the row of such an alarm (`"procedure": false` on the
+  widget leaves it out). A tap opens the steps over the screen: the alarm, "Step 2 / 3", the text with the picture beside it
+  (below it on a narrow display), the contact on every page, **Back** / **Next**, **Done** on the last page. A long text scrolls;
+  the buttons stay where they are, also on 480x320.
+- A PNG is made as large as the area allows, its proportions kept; a JPEG / BMP is shown in its own size (keep it small). A picture
+  that is not there says so on its page; `--check` finds it first.
+- The operation log gets "procedure opened" and "procedure done" with the user.
+- From a button: `{ "action": "call", "fn": "alarm.procedure", "arg": "temp_high" }` (`""`: the newest unacknowledged alarm that has one).
+- In the designer: the **Procedure** button of a row of the alarm table: the steps in order (text, picture chosen like any image), the contact.
 
 #### Showing a summary on a screen: `alarm_summary`
 

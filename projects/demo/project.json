@@ -291,7 +291,15 @@
         "condition": "gt",
         "value_tag": "temp_hi",
         "severity": "warning",
-        "message": "@alarm_temp_high"
+        "message": "@alarm_temp_high",
+        "procedure": {
+          "steps": [
+            { "text": "@proc_temp_high_1", "image": "assets/procedures/valve_v3.png" },
+            { "text": "@proc_temp_high_2", "image": "assets/procedures/filter_f2.png" },
+            { "text": "@proc_temp_high_3" }
+          ],
+          "contact": "@proc_contact"
+        }
       },
       {
         "name": "temp_low",
@@ -499,6 +507,22 @@
     "alarm_temp_high": {
       "ja": "温度が高い",
       "en": "Temperature high"
+    },
+    "proc_temp_high_1": {
+      "ja": "冷却水のバルブ V-3 が開いているか見てください。ハンドルが配管と同じ向きなら開いています。",
+      "en": "Check that cooling water valve V-3 is open: the handle in line with the pipe means open."
+    },
+    "proc_temp_high_2": {
+      "ja": "フィルター F-2 の差圧計の針が赤い範囲なら、フィルターを交換してください。",
+      "en": "If the needle of the gauge of filter F-2 is in the red, change the filter."
+    },
+    "proc_temp_high_3": {
+      "ja": "10 分たっても温度が下がらなければ、保全を呼んでください。",
+      "en": "If the temperature does not come down within 10 minutes, call maintenance."
+    },
+    "proc_contact": {
+      "ja": "保全 内線 123",
+      "en": "Maintenance, ext. 123"
     },
     "alarm_temp_low": {
       "ja": "温度が低い",

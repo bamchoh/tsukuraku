@@ -1950,6 +1950,28 @@ const M = {
     });
     return res;
   },
+  // ---- the procedure of an alarm ("procedure": { steps: [{ text, image }], contact }) ------------
+  // Each change is one undo step; a procedure without steps and contact is removed from the alarm.
+  procedureEdit(alarm, fn) {
+    this.mutate(() => {
+      const p = alarm.procedure = alarm.procedure && typeof alarm.procedure === 'object' ? alarm.procedure : {};
+      p.steps = Array.isArray(p.steps) ? p.steps.map(s => (typeof s === 'string' ? { text: s } : s)) : [];
+      fn(p);
+      for (const s of p.steps) for (const k of ['text', 'image']) if (s[k] === '' || s[k] === undefined) delete s[k];
+      if (!p.contact) delete p.contact;
+      if (!p.steps.length) delete p.steps;
+      if (!p.steps && !p.contact) delete alarm.procedure;
+    });
+  },
+  addProcedureStep(alarm) { this.procedureEdit(alarm, p => p.steps.push({ text: '' })); },
+  removeProcedureStep(alarm, i) { this.procedureEdit(alarm, p => p.steps.splice(i, 1)); },
+  moveProcedureStep(alarm, i, d) {
+    this.procedureEdit(alarm, p => { const j = i + d; if (j < 0 || j >= p.steps.length) return; const [s] = p.steps.splice(i, 1); p.steps.splice(j, 0, s); });
+  },
+  setProcedureStep(alarm, i, k, v) { this.procedureEdit(alarm, p => { if (p.steps[i]) p.steps[i][k] = typeof v === 'string' ? v.split(String.fromCharCode(13)).join('') : v; }); },
+  setProcedureContact(alarm, v) { this.procedureEdit(alarm, p => { p.contact = String(v || '').trim(); }); },
+  procedureSteps(alarm) { const p = alarm && alarm.procedure; return p && Array.isArray(p.steps) ? p.steps.length : 0; },
+
   addDriver(type) {
     this.mutate(() => {
       const d = this.st.project.drivers = this.st.project.drivers || [];
