@@ -1750,7 +1750,7 @@ reaches the screens and the other drivers (Modbus and so on). The implementation
 - A client for checking the operation is included (it needs `pip install asyncua`).
 
 ```
-python tools\opcua_client_test.py                       # list the tags under Objects/HML
+python tools\opcua_client_test.py                       # list the tags under Objects/Tsukuraku
 python tools\opcua_client_test.py --write speed_sp=77   # write (the type is determined from the node automatically)
 ```
 
@@ -3094,7 +3094,7 @@ What alarm management (ISA-18.2 / IEC 62682) asks for: alarms that mean nothing 
 
 #### Flood and first-out
 
-- **Alarm flood**: more than `flood_count` alarms (default 10 - what ISA-18.2 takes one operator to handle) within `flood_minutes`
+- **Alarm flood**: `flood_count` alarms or more (default 10 - what ISA-18.2 takes one operator to handle) within `flood_minutes`
   (default 10) is a flood. Alarms with `"ack": false` (messages for the record, nothing to handle) are not counted. Meanwhile:
   - The alarm list has a red line on top, "ALARM FLOOD: N alarms - most severe first" (`flood` in `labels`), and lists **the most
     severe first, and of the same severity the oldest first**: the first ones are nearest the cause. The banner follows the same
@@ -3156,7 +3156,7 @@ The numbers of `kpis` (for the span chosen; alarms with `"ack": false` are messa
 |---|---|---|
 | A day | 144 or fewer (one in 10 minutes) | What one operator can handle calmly; over 288 is more than one can handle |
 | The most in 10 minutes | 10 or fewer | No 10 minutes had more |
-| In a flood | under 1 % | The share of the 10-minute stretches with more than 10 |
+| In a flood | under 1 % | The share of the 10-minute stretches with a flood (`flood_count` alarms or more, 10 by default) |
 | Chattering | 0 | Alarms raised 3 times or more within a minute (look at their deadband and delays) |
 | Standing | 5 or fewer | Alarms active for more than 24 hours (an alarm that means nothing, or a problem nobody fixes) |
 | `labels`     | The texts in the widget: `empty` `alarm` `count` `time` `day` `week` `month` `all` `by_count` `by_time` |

@@ -67,6 +67,12 @@ bool deploy_make_identity(const std::string& common_name, DeployIdentity& out, s
 // readable by its owner only). An unreadable or half pair is an error, never replaced silently.
 bool deploy_identity(const std::filesystem::path& dir, const std::string& base, const std::string& common_name, DeployIdentity& out, std::string* error = nullptr);
 
+// A TCP connection to host:port (IPv4) that gives up after timeout_ms or when *cancel becomes true (a blocking
+// connect waited ~21 s on Windows where nothing answers). Returns a blocking socket, -1 with *error set when
+// none. Close it with tcp_close. (The deploy and the designer's key offer share it.)
+std::intptr_t tcp_connect_within(const std::string& host, int port, int timeout_ms, const std::atomic<bool>* cancel = nullptr, std::string* error = nullptr);
+void tcp_close(std::intptr_t sock);
+
 // One TLS connection. Every wait ends when *cancel becomes true.
 class DeployConn {
 public:

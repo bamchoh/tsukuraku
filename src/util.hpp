@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace hml {
 
@@ -18,6 +19,8 @@ void log(LogLevel level, const std::string& msg);
 using LogSink = void (*)(LogLevel level, const std::string& msg);
 void set_log_sink(LogSink sink);
 void set_log_quiet(bool quiet);     // true: nothing is printed (the sink still gets every line)
+// The last few error lines (newest last): what a message box says when the start fails (start_message.hpp).
+std::vector<std::string> recent_log_errors();
 
 #if defined(__GNUC__)
 __attribute__((format(printf, 1, 2)))

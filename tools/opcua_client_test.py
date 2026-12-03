@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Small OPC UA client for the HML runtime's opcua_server driver (needs: pip install asyncua).
+"""Small OPC UA client for the Tsukuraku runtime's opcua_server driver (needs: pip install asyncua).
 
-  python tools/opcua_client_test.py                          # list every tag under Objects/HML
+  python tools/opcua_client_test.py                          # list every tag under Objects/Tsukuraku
   python tools/opcua_client_test.py --write speed_sp=77      # write a tag (type is taken from the node)
   python tools/opcua_client_test.py --url opc.tcp://raspberrypi:4840 --ns urn:hml:runtime --folder Tsukuraku
 """

@@ -44,6 +44,10 @@ bool restart(RestartTarget what, int argc, char** argv);
 bool can_fullscreen();
 bool fullscreen();
 bool set_fullscreen(bool on);        // false: this backend cannot (nothing changes)
+// Where the window is as a window (not full screen), in desktop coordinates; false: no window that can be moved.
+bool window_position(int& x, int& y);
+// Move it there: kept on a display that is there and made to fit it (window_fit). Nothing without such a window.
+void set_window_position(int x, int y);
 const char* name();
 const char* hint();   // human readable: how to reload / quit on this backend
 

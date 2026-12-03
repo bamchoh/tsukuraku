@@ -69,6 +69,7 @@
 #include "deploy_service.hpp"
 #include "system_access.hpp"
 #include "capabilities.hpp"
+#include "start_message.hpp"
 #include "serial_ports.hpp"
 #include "ui.hpp"
 #include "users.hpp"
@@ -107,6 +108,14 @@ void script_pointer_read(lv_indev_t*, lv_indev_data_t* data)
 bool file_exists(const std::string& p)
 {
     return std::ifstream(p, std::ios::binary).good();
+}
+
+// The start failed: what the log said last, in a message box when started by a double click (start_message.hpp)
+void fail_box(const char* what)
+{
+    std::string text = what;
+    for(const std::string& e : hml::recent_log_errors()) text += "\n" + e;
+    hml::start_message_fail("The runtime cannot start", text);
 }
 
 int usage(const char* argv0)
@@ -305,6 +314,8 @@ int main(int argc, char** argv)
     // the runtime (the write fails instead).
     std::signal(SIGPIPE, SIG_IGN);
 #endif
+    // a double click on Windows: no black console beside the HMI; a start that fails says why in a message box
+    hml::start_message_begin(hml::start_message_cli(argc, argv));
     // hml_runtime --list-serial-ports: the serial ports of this machine, one per line:
     //   <device> TAB <stable name (Linux USB adapters) or empty> TAB <description>
     if(argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) { usage(argv[0]); return 0; }
@@ -449,6 +460,9 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "hml_runtime: no project. Name one (hml_runtime <project.json>), deploy one from the designer, or put it "
                              "in projects/<name>/ next to the runtime. Looked at:\n");
         for(const std::string& l : looked) std::fprintf(stderr, "  %s\n", l.c_str());
+        std::string text = "No project to run.\nName one (hml_runtime <project.json>), deploy one from the designer, or put it in projects/<name>/ next to the runtime.\nLooked at:";
+        for(const std::string& l : looked) text += "\n  " + l;
+        hml::start_message_fail("The runtime cannot start", text);
         return 2;
     }
     // A project file (<name>.hmlproj) is unpacked into its working folder and run from there
@@ -457,7 +471,11 @@ int main(int argc, char** argv)
     if(hml::is_project_archive(project_path)) {
         const std::filesystem::path archive = std::filesystem::u8path(project_path), work = hml::archive_work_dir(archive);
         std::string err;
-        if(!hml::unpack_project(archive, work, &err)) { std::fprintf(stderr, "hml_runtime: %s\n", err.c_str()); return 2; }
+        if(!hml::unpack_project(archive, work, &err)) {
+            std::fprintf(stderr, "hml_runtime: %s\n", err.c_str());
+            hml::start_message_fail("The runtime cannot start", "The project file cannot be opened:\n" + err);
+            return 2;
+        }
         archive_note = "project file '" + project_path + "' unpacked into " + work.generic_u8string();
         hml::transfer_set_archive(archive.generic_u8string());
         project_path = (work / "project.json").generic_u8string();
@@ -511,7 +529,7 @@ int main(int argc, char** argv)
     if(argc0 == 1 && !project_from.empty()) HML_INFO("the project: %s (from %s)", project_path.c_str(), project_from.c_str());
     if(!splash && export_log.empty() && export_kind.empty())
         if(const std::string rec = hml::transfer_recover(project_path); !rec.empty()) HML_WARN("%s", rec.c_str());
-    if(!hml::project().load(project_path)) return 2;
+    if(!hml::project().load(project_path)) { fail_box("The project cannot be started:"); return 2; }
     if(!splash && export_log.empty() && export_kind.empty()) hml::note_running_project(home, project_path);
     const hml::ProjectInfo& info = hml::project().info();
 
@@ -558,9 +576,10 @@ int main(int argc, char** argv)
                                   [](bool on) { hml::window_mode_switched(on); } };
     lv_indev_t* kb = nullptr;
     lv_display_t* disp = hml::platform::init(info, pcb, &kb);
-    if(!disp) { HML_ERROR("cannot initialise the '%s' display backend", hml::platform::name()); return 3; }
+    if(!disp) { HML_ERROR("cannot initialise the '%s' display backend", hml::platform::name()); fail_box("The window cannot be opened:"); return 3; }
     if(splash) return run_splash(disp, info, screenshot, exit_after);
-    hml::window_mode_bind({ [] { return hml::platform::can_fullscreen(); }, [] { return hml::platform::fullscreen(); }, [](bool on) { return hml::platform::set_fullscreen(on); } });
+    hml::window_mode_bind({ [] { return hml::platform::can_fullscreen(); }, [] { return hml::platform::fullscreen(); }, [](bool on) { return hml::platform::set_fullscreen(on); },
+                            [](int& x, int& y) { return hml::platform::window_position(x, y); }, [](int x, int y) { hml::platform::set_window_position(x, y); } });
     hml::window_mode_start(hml::project().local_window(), hml::project().local_overlay_path(), window_cmdline);   // (System > Display, F11)
     if(hml::window_mode_available()) {               // (System > Display was made before the display existed: made again, with "Show as")
         hml::system_settings().create_tags();
@@ -702,6 +721,7 @@ int main(int argc, char** argv)
     }
 
     HML_INFO("shutting down");
+    hml::window_mode_stop();                         // (the window's place, when it was moved)
     hml::vnc_server().stop();
     hml::deploy_service().stop();
     hml::transfers().clear();

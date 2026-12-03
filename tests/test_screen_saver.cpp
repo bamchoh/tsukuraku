@@ -9,6 +9,7 @@
 #include "util.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 
 using namespace hml;
@@ -300,5 +301,56 @@ TEST_CASE("window: System > Display offers full screen on a PC; kept for the pro
     window_mode_bind({ [] { return true; }, [] { return false; }, [](bool) { return false; } });
     CHECK(page->apply({ { "after_s", "120" }, { "window", "Full screen" } }) != "");
     CHECK_FALSE(json::parse(*read_file(local.generic_string(), 1 << 16)).contains("window"));
+    window_mode_bind({});
+}
+
+TEST_CASE("window: a window larger than the screen fits it, title bar and all; a place off every display comes back" * doctest::test_suite("portability"))
+{
+    // (review 3 PCP3: a 1920x1080 project on a 1366x768 laptop opened with its title bar above the screen)
+    const std::vector<WindowRect> one{ { 0, 0, 1366, 728 } };                      // (usable: without the task bar)
+    const WindowBorders b{ 31, 8, 8, 8 };
+    WindowRect r = window_fit({ 26, 26, 1920, 1080 }, one, b);
+    CHECK(r.w <= 1366 - 16);
+    CHECK(r.h <= 728 - 39);
+    CHECK(std::abs(static_cast<double>(r.w) / r.h - 1920.0 / 1080) < 0.01);        // proportions kept
+    CHECK(r.y - b.top >= 0);                                                         // the title bar on the screen
+    CHECK(r.x - b.left >= 0);
+    CHECK(r.x + r.w + b.right <= 1366);
+    // a window that fits stays as it is, where it is
+    r = window_fit({ 100, 80, 800, 480 }, one, b);
+    CHECK((r.x == 100 && r.y == 80 && r.w == 800 && r.h == 480));
+    // half off the right edge: moved in, not made smaller
+    r = window_fit({ 1000, 80, 800, 480 }, one, b);
+    CHECK((r.x == 1366 - 8 - 800 && r.w == 800));
+    // a second display on the left; a place kept for a display that is gone: in the middle of the first one
+    const std::vector<WindowRect> two{ { 0, 0, 1920, 1040 }, { -1280, 0, 1280, 984 } };
+    r = window_fit({ -1000, 100, 800, 480 }, two, b);
+    CHECK((r.x == -1000 && r.y == 100));                                             // on the second display: stays
+    r = window_fit({ 5000, 3000, 800, 480 }, two, b);
+    CHECK((r.x == 8 + (1920 - 16 - 800) / 2 && r.y == 31 + (1040 - 39 - 480) / 2));
+    CHECK(window_fit({ 1, 2, 3, 4 }, {}, b).w == 3);                                // no display known: as it was
+}
+
+TEST_CASE("window: where it was moved to is kept, and it opens there again; not moved, nothing is written" * doctest::test_suite("portability"))
+{
+    // (review 3 PCP5: the window did not remember where it was, so full screen could not go to another monitor)
+    Fixture f;
+    const fs::path local = f.dir / "project.local.json";
+    int x = 100, y = 50;
+    std::vector<std::pair<int, int>> moves;
+    window_mode_bind({ [] { return true; }, [] { return false; }, [](bool) { return true; },
+                       [&](int& ox, int& oy) { ox = x; oy = y; return true; }, [&](int nx, int ny) { moves.emplace_back(nx, ny); x = nx; y = ny; } });
+    window_mode_start(nullptr, local.generic_string(), -1);
+    window_mode_stop();
+    CHECK_FALSE(fs::exists(local));                                                  // not moved: no file
+    x = -1500; y = 200;                                                              // dragged to the monitor on the left
+    window_mode_stop();
+    json saved = json::parse(*read_file(local.generic_string(), 1 << 16));
+    CHECK(saved["window"]["x"] == -1500);
+    CHECK(saved["window"]["y"] == 200);
+    window_mode_start(&saved["window"], local.generic_string(), -1);                 // the next start: there again
+    CHECK(moves == std::vector<std::pair<int, int>>{ { -1500, 200 } });
+    window_mode_switched(false);                                                     // (a window again: the place stays)
+    CHECK(json::parse(*read_file(local.generic_string(), 1 << 16))["window"]["x"] == -1500);
     window_mode_bind({});
 }

@@ -1738,7 +1738,7 @@ OPC UA クライアントから読み書きでき、クライアントからの�
 - 動作確認用のクライアントを同梱しています（`pip install asyncua` が必要）。
 
 ```
-python tools\opcua_client_test.py                       # Objects/HML 配下のタグを一覧
+python tools\opcua_client_test.py                       # Objects/Tsukuraku 配下のタグを一覧
 python tools\opcua_client_test.py --write speed_sp=77   # 書き込み（型はノードから自動判定）
 ```
 
@@ -3072,7 +3072,7 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 #### 大量発生とファーストアウト
 
 - **大量発生（アラームフラッド）**: 決めた時間（`flood_minutes`、既定 10 分）のうちに決めた件数（`flood_count`、既定 10 件。
-  ISA-18.2 で 1 人の作業者が扱える目安）を超えて出ると、大量発生とみなします。確認の要らないアラーム（`"ack": false`。
+  ISA-18.2 で 1 人の作業者が扱える目安）以上出ると、大量発生とみなします。確認の要らないアラーム（`"ack": false`。
   記録のためのお知らせ）は数えません。その間は:
   - アラーム一覧のいちばん上に赤い行「ALARM FLOOD: N alarms - most severe first」（`labels` の `flood`）が出て、
     **重い順、同じ重さなら古い順**に並びます。最初に出たものほど原因に近いからです。バナーも同じ順で、頭に印が付きます。
@@ -3131,7 +3131,7 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 |---|---|---|
 | 1 日の件数 | 144 以下（10 分に 1 件） | 1 人の作業者が落ち着いて扱える数。288 を超えると扱いきれない |
 | 10 分の最大 | 10 以下 | どの 10 分を取っても、これより多く出ていない |
-| 大量発生 | 1% 未満 | 10 分に 10 件を超えた 10 分間の割合 |
+| 大量発生 | 1% 未満 | 大量発生（`flood_count` 件以上。既定 10 件）があった 10 分間の割合 |
 | ばたつき | 0 | 1 分のうちに 3 回以上出たアラームの数（不感帯・遅れの設定を見直す） |
 | 出っぱなし | 5 以下 | 24 時間より長く出たままのアラームの数（意味のないアラームか、直されていない問題） |
 | `labels`     | 部品の中の文字: `empty` `alarm` `count` `time` `day` `week` `month` `all` `by_count` `by_time` |

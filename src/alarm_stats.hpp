@@ -58,19 +58,19 @@ struct AlarmKpis {
     int     raised = 0;              // raises in the span
     double  per_day = 0;             // target: 144 or fewer (one in 10 minutes) - 288 at most
     int     peak_10min = 0;          // the most in any 10 minutes; target: 10 or fewer
-    double  flood_pct = 0;           // % of the 10-minute stretches with more than 10; target: under 1 %
+    double  flood_pct = 0;           // % of the 10-minute stretches with a flood (10 or more: alarm_flood_reached); target: under 1 %
     int     chattering = 0;          // alarms raised 3 times or more within a minute; target: none
     int     standing = 0;            // alarms active now for more than 24 h; target: 5 or fewer
     std::vector<std::string> chattering_names, standing_names;
 };
 // events: as alarm_stats (oldest first). messages: names of alarms that need no acknowledgement. flood_count: the
-// number per 10 minutes over which a stretch counts as a flood (10).
+// number per 10 minutes from which on a stretch counts as a flood (alarm_flood_reached).
 AlarmKpis alarm_kpis(const std::vector<AlarmEvent>& events, int64_t from_ms, int64_t to_ms, int64_t now_ms,
-                     const std::set<std::string>& active_now, const std::set<std::string>& messages, int flood_count = 10);
+                     const std::set<std::string>& active_now, const std::set<std::string>& messages, int flood_count = kAlarmFloodCount);
 // The same from the alarm log of the running project, for the last `days` days (0 = everything). Thread safe as
 // alarm_stats_recent; the caller passes what belongs to the UI thread.
 AlarmKpis alarm_kpis_recent(int days, const std::set<std::string>& active_now, const std::set<std::string>& messages,
-                            int flood_count = 10, int64_t now_ms = 0);
+                            int flood_count = kAlarmFloodCount, int64_t now_ms = 0);
 
 // "1:02:03" (hours do not stop at 24), "0:00:07"
 std::string alarm_duration_text(int64_t ms);

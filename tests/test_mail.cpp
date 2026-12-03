@@ -76,7 +76,9 @@ struct Fixture {
     }
     void with_alarms(const char* items = R"~([ { "name": "hot", "tag": "hot", "message": "Tank too hot", "severity": "critical" } ])~")
     {
-        const json a = json{ { "items", json::parse(items) } };
+        // (not recorded: no SQLite file and its writer threads - on Windows CI a test that only mails took 3.9 s now and then;
+        // the alarms are watched and the listener told all the same)
+        const json a = json{ { "enabled", false }, { "items", json::parse(items) } };
         REQUIRE(alarms().load(&a, dir.generic_string()) >= 1);
     }
     // (not "raise": on Linux ARM doctest breaks into the debugger with raise(SIGTRAP), which found this one)
@@ -240,7 +242,7 @@ TEST_CASE("mail: an alarm flood is one mail when it starts and one when it is ov
         items.push_back({ { "name", "f" + std::to_string(i) }, { "tag", "f" + std::to_string(i) }, { "severity", "warning" } });
     }
     alarms().set_clock([&f] { return f.now; });
-    const json a = json{ { "flood_count", 3 }, { "flood_minutes", 10 }, { "items", items } };
+    const json a = json{ { "enabled", false }, { "flood_count", 3 }, { "flood_minutes", 10 }, { "items", items } };
     REQUIRE(alarms().load(&a, f.dir.generic_string()) == 6);
     f.configure(R"~({ "host": "h", "from": "a@b.c", "to": "x@y.z", "alarms": { "events": ["raised", "cleared"], "min_interval_s": 0, "subject": "{alarm.name} {alarm.event}" } })~");
     for(Tag* t : tg) f.set_alarm(t, true);                 // 6 raises: the 3rd starts the flood

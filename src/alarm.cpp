@@ -171,12 +171,12 @@ struct Alarms::Impl {
     uint64_t seq = 0;
     int      ack_level = 0;
     int      shelve_level = 0;
-    std::vector<int> shelve_minutes{ 30, 60, 480 };
+    std::vector<int> shelve_minutes = alarm_default_shelve_minutes();
     std::vector<std::string> shelve_reasons;
     lv_timer_t* shelve_timer = nullptr;         // brings shelved alarms back when their time is up
     std::function<int64_t()> clock;             // (tests)
     // flood
-    int      flood_count = 10, flood_minutes = 10;
+    int      flood_count = kAlarmFloodCount, flood_minutes = kAlarmFloodMinutes;
     std::deque<int64_t> raises;                 // the raises in the window
     bool     flood = false;
     int      flood_raised = 0;
@@ -300,7 +300,7 @@ struct Alarms::Impl {
         raises.push_back(now());
         prune();
         if(flood) { flood_raised++; return; }
-        if(static_cast<int>(raises.size()) < flood_count) return;
+        if(!alarm_flood_reached(static_cast<int>(raises.size()), flood_count)) return;
         flood = true;
         flood_raised = static_cast<int>(raises.size());
         HML_INFO("alarms: an alarm flood - %d alarms within %d minutes", flood_raised, flood_minutes);   // (the plant's, not the project's)
@@ -422,11 +422,11 @@ void Alarms::clear()
     m.raises.clear();
     m.flood = false;
     m.flood_raised = 0;
-    m.flood_count = 10;
-    m.flood_minutes = 10;
+    m.flood_count = kAlarmFloodCount;
+    m.flood_minutes = kAlarmFloodMinutes;
     m.items.clear();
     m.shelve_level = 0;
-    m.shelve_minutes = { 30, 60, 480 };
+    m.shelve_minutes = alarm_default_shelve_minutes();
     m.shelve_reasons.clear();
     m.db.close();
     m.runs.close();
@@ -457,10 +457,10 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
     if(const json* sm = jget(*section, "shelve_minutes"); sm && sm->is_array()) {
         m.shelve_minutes.clear();
         for(const json& v : *sm) if(v.is_number()) { const int n = static_cast<int>(v.get<double>()); if(n >= 1 && n <= 1440) m.shelve_minutes.push_back(n); }
-        if(m.shelve_minutes.empty()) m.shelve_minutes = { 30, 60, 480 };
+        if(m.shelve_minutes.empty()) m.shelve_minutes = alarm_default_shelve_minutes();
     }
-    m.flood_count = std::clamp(static_cast<int>(jnum(*section, "flood_count", 10)), 0, 10000);
-    m.flood_minutes = std::clamp(static_cast<int>(jnum(*section, "flood_minutes", 10)), 1, 1440);
+    m.flood_count = std::clamp(static_cast<int>(jnum(*section, "flood_count", kAlarmFloodCount)), 0, 10000);
+    m.flood_minutes = std::clamp(static_cast<int>(jnum(*section, "flood_minutes", kAlarmFloodMinutes)), 1, 1440);
     if(const json* sr = jget(*section, "shelve_reasons"); sr && sr->is_array())
         for(const json& v : *sr) if(v.is_string() && !v.get<std::string>().empty()) m.shelve_reasons.push_back(v.get<std::string>());
 
@@ -556,7 +556,9 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
         }, 250, &m);
     }
     m.changed();
-    HML_INFO("alarms: %d defined, recording to '%s'", static_cast<int>(m.items.size()), cfg.path.c_str());
+    // (review 3 SAF-10: "recording to alarm.db" right after "not recorded")
+    if(m.db.is_open()) HML_INFO("alarms: %d defined, recording to '%s'", static_cast<int>(m.items.size()), cfg.path.c_str());
+    else HML_INFO("alarms: %d defined, watched and shown, not recorded", static_cast<int>(m.items.size()));
     return static_cast<int>(m.items.size());
 }
 

@@ -2,6 +2,15 @@
 // A text that is not here is shown in English. tests/test_system_i18n.cpp lists the fixed
 // texts of the screens that have no entry.
 
+// ---- a start by a double click that fails: a message box (start_message.hpp)
+{ "The runtime cannot start", "ランタイムを起動できません" },
+{ "No project to run.", "動かすプロジェクトがありません。" },
+{ "Name one (hml_runtime <project.json>), deploy one from the designer, or put it in projects/<name>/ next to the runtime.", "プロジェクトを指定する（hml_runtime <project.json>）、デザイナーから転送する、またはランタイムの隣の projects/<名前>/ に置いてください。" },
+{ "Looked at:", "探した場所:" },
+{ "The project file cannot be opened:", "プロジェクトファイルを開けません:" },
+{ "The project cannot be started:", "プロジェクトを起動できません:" },
+{ "The window cannot be opened:", "ウィンドウを開けません:" },
+
 // ---- the frame
 { "System", "システム設定" },
 { "Apply", "適用" },

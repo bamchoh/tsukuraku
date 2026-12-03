@@ -113,12 +113,12 @@ AlarmKpis alarm_kpis(const std::vector<AlarmEvent>& events, int64_t from_ms, int
         while(raises[i] - raises[j] >= kWindow) j++;
         k.peak_10min = std::max(k.peak_10min, static_cast<int>(i - j + 1));
     }
-    // the 10-minute stretches of the span with more than flood_count
+    // the 10-minute stretches of the span that hold a flood: flood_count raises or more, as the runtime counts
     const int64_t stretches = std::max<int64_t>(1, (k.span_ms + kWindow - 1) / kWindow);
     std::map<int64_t, int> per_stretch;
     for(int64_t t : raises) per_stretch[(t - from_ms) / kWindow]++;
     int64_t flooded = 0;
-    for(const auto& [s, n] : per_stretch) if(flood_count > 0 && n > flood_count) flooded++;
+    for(const auto& [s, n] : per_stretch) if(alarm_flood_reached(n, flood_count)) flooded++;
     k.flood_pct = k.raised ? 100.0 * static_cast<double>(flooded) / static_cast<double>(stretches) : 0;
     // chattering: 3 raises within a minute
     for(auto& [name, ts] : by_name) {

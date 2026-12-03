@@ -570,48 +570,20 @@ std::string offer_key(const std::string& host, int port, const std::string& key_
 {
 #ifdef _WIN32
     using sock_t = SOCKET;
-    const sock_t bad = INVALID_SOCKET;
-    auto sclose = [](sock_t s) { closesocket(s); };
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
 #else
     using sock_t = int;
-    const sock_t bad = -1;
-    auto sclose = [](sock_t s) { close(s); };
 #endif
-    addrinfo hints{}, *res = nullptr;
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    if(getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) { *error = "cannot resolve " + host; return {}; }
-    sock_t s = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if(s == bad) { freeaddrinfo(res); *error = "cannot create a socket"; return {}; }
-    // connect with a timeout: non-blocking, then wait until writable
-#ifdef _WIN32
-    u_long nb = 1;
-    ioctlsocket(s, FIONBIO, &nb);
-#else
-    fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
-#endif
-    connect(s, res->ai_addr, static_cast<int>(res->ai_addrlen));
-    freeaddrinfo(res);
-    fd_set wr, ex;
-    FD_ZERO(&wr); FD_SET(s, &wr);
-    FD_ZERO(&ex); FD_SET(s, &ex);
-    timeval tv{ 5, 0 };
-    int so_err = 0;
-#ifdef _WIN32
-    int len = sizeof(so_err);
-#else
-    socklen_t len = sizeof(so_err);
-#endif
-    bool connected = select(static_cast<int>(s) + 1, nullptr, &wr, &ex, &tv) > 0 && FD_ISSET(s, &wr) &&
-                     getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&so_err), &len) == 0 && so_err == 0;
-    if(!connected) {
-        sclose(s);
-        *error = "nothing answers on " + host + " port " + std::to_string(port) +
-                 ": turn on Key management on the target's screen (System > Keys) and try again";
+    // (the connect with a time limit the deploy uses - src/deploy_link.cpp)
+    std::string why;
+    const std::intptr_t sock = tcp_connect_within(host, port, 5000, nullptr, &why);
+    if(sock == -1) {
+        *error = why.rfind("cannot connect", 0) == 0 ? "nothing answers on " + host + " port " + std::to_string(port) +
+                                                         ": turn on Key management on the target's screen (System > Keys) and try again"
+                                                     : why;
         return {};
     }
+    const sock_t s = static_cast<sock_t>(sock);
+    auto sclose = [](sock_t x) { tcp_close(static_cast<std::intptr_t>(x)); };
     std::string out = "HML-KEY 1\n" + key_line + "\n";
     send(s, out.data(), static_cast<int>(out.size()), 0);
 

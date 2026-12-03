@@ -7,6 +7,7 @@
 #include "sdl_touch.hpp"
 #include "scanner.hpp"
 #include "util.hpp"
+#include "window_mode.hpp"
 #ifdef _WIN32
 #  define WIN32_LEAN_AND_MEAN
 #  include <windows.h>
@@ -19,6 +20,7 @@
 #endif
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace hml::platform {
 namespace {
@@ -32,6 +34,39 @@ bool      s_fullscreen = false;
 bool      s_toggle = false;                // F11 was pressed (switched in poll(), not inside SDL's event pump)
 lv_display_t* s_disp = nullptr;
 bool      s_input_log = false;       // HML_INPUT_LOG=1: every touch and click in the log (to find out why a touch does nothing)
+int       s_win_w = 0, s_win_h = 0;        // the window's size as a window (the project's, or smaller to fit the screen)
+int       s_win_x = 0, s_win_y = 0;        // and its place (kept while it is full screen)
+
+// the usable areas of the displays (without the task bar)
+std::vector<WindowRect> usable_displays()
+{
+    std::vector<WindowRect> out;
+    for(int i = 0; i < SDL_GetNumVideoDisplays(); i++) {
+        SDL_Rect r;
+        if(SDL_GetDisplayUsableBounds(i, &r) == 0 && r.w > 0 && r.h > 0) out.push_back({ r.x, r.y, r.w, r.h });
+    }
+    return out;
+}
+
+// The window at (x, y), its inside the project's size - or smaller, on a display that is there (window_fit)
+void place_window(int x, int y)
+{
+    if(!s_window || s_fullscreen) return;
+    WindowBorders b;
+    if(SDL_GetWindowBordersSize(s_window, &b.top, &b.left, &b.bottom, &b.right) != 0 || b.top <= 0) b = { 32, 8, 8, 8 };   // (not told: as Windows 10/11)
+    const WindowRect r = window_fit({ x, y, s_draw_w, s_draw_h }, usable_displays(), b);
+    if(r.w != s_win_w || r.h != s_win_h) {
+        SDL_SetWindowSize(s_window, r.w, r.h);
+        if(r.w != s_draw_w || r.h != s_draw_h)
+            HML_INFO("window: the project (%dx%d) is larger than the screen: shown at %dx%d (F11: full screen)", s_draw_w, s_draw_h, r.w, r.h);
+    }
+    int now_x = 0, now_y = 0;
+    SDL_GetWindowPosition(s_window, &now_x, &now_y);
+    if(r.x != now_x || r.y != now_y) SDL_SetWindowPosition(s_window, r.x, r.y);
+    s_win_w = r.w;
+    s_win_h = r.h;
+    SDL_GetWindowPosition(s_window, &s_win_x, &s_win_y);
+}
 
 // Runs when SDL queues an event, before LVGL's driver polls it. Returning 0 drops the event.
 int SDLCALL event_filter(void*, SDL_Event* ev)
@@ -158,7 +193,14 @@ lv_display_t* init(const ProjectInfo& info, Callbacks cb, lv_indev_t** kb_out)
         const bool real = drv && SDL_strcasecmp(drv, "dummy") != 0 && SDL_strcasecmp(drv, "offscreen") != 0 && SDL_strcasecmp(drv, "KMSDRM") != 0;
         SDL_GetWindowSize(win, &s_draw_w, &s_draw_h);
         if(SDL_Renderer* r = SDL_GetRenderer(win)) SDL_RenderSetLogicalSize(r, s_draw_w, s_draw_h);
-        if(real) s_window = win;
+        s_win_w = s_draw_w;
+        s_win_h = s_draw_h;
+        if(real) {
+            s_window = win;
+            int x = 0, y = 0;
+            SDL_GetWindowPosition(win, &x, &y);
+            place_window(x, y);                     // (larger than the screen: smaller, the title bar on the screen)
+        }
     }
     s_disp = disp;
     s_zoom = lv_sdl_window_get_zoom(disp);
@@ -190,18 +232,31 @@ bool set_fullscreen(bool on)
 {
     if(!s_window) return false;
     if(on == s_fullscreen) return true;
-    // the desktop's size, without changing the display mode (the other windows stay as they are)
+    if(on) SDL_GetWindowPosition(s_window, &s_win_x, &s_win_y);      // (where it goes back to; kept at the end)
+    // the desktop's size, without changing the display mode (the other windows stay as they are) - on the display the
+    // window is on
     if(SDL_SetWindowFullscreen(s_window, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
         HML_WARN("window: cannot switch to %s: %s", on ? "full screen" : "a window", SDL_GetError());
         return false;
     }
-    if(!on) SDL_SetWindowSize(s_window, s_draw_w, s_draw_h);
+    if(!on) SDL_SetWindowSize(s_window, s_win_w, s_win_h);
     s_fullscreen = on;
     SDL_ShowCursor(SDL_ENABLE);
     if(s_disp) lv_obj_invalidate(lv_display_get_screen_active(s_disp));   // drawn again in the new place
     HML_INFO("window: %s", on ? "full screen" : "a window");
     return true;
 }
+
+bool window_position(int& x, int& y)
+{
+    if(!s_window) return false;
+    if(!s_fullscreen) SDL_GetWindowPosition(s_window, &s_win_x, &s_win_y);
+    x = s_win_x;
+    y = s_win_y;
+    return true;
+}
+
+void set_window_position(int x, int y) { place_window(x, y); }
 
 // Rendered with lv_snapshot rather than read back from the SDL renderer, so that it also works
 // with SDL_VIDEODRIVER=dummy (headless previews for the designer).
