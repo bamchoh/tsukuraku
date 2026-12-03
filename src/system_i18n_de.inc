@@ -283,3 +283,5 @@
 { "Reason", "Grund" },
 { "min", "min" },
 { "h", "h" },
+{ "Alarm flood: %d alarms in %d min", "Alarmflut: %d Alarme in %d min" },
+{ "Alarm flood over: %d alarms", "Alarmflut vorbei: %d Alarme" },

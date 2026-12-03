@@ -178,9 +178,119 @@ TEST_CASE("alarm shelving: a reason of the list is needed when the project has r
     CHECK(alarms().shelve("hot", 30, "bob", "Maintenance"));
 }
 
+TEST_CASE("alarm flood: flood_count raises within flood_minutes is a flood; recorded; over when the window holds less than half")
+{
+    Fixture f;
+    std::string items;
+    std::vector<Tag*> tg;
+    for(int i = 0; i < 8; i++) {
+        tg.push_back(f.rt.tag(("b" + std::to_string(i)).c_str(), TagType::Bool, 0));
+        items += std::string(i ? "," : "") + R"({ "name": "a)" + std::to_string(i) + R"(", "tag": "b)" + std::to_string(i) + R"(" })";
+    }
+    const std::string cfg = R"({ "flood_count": 5, "flood_minutes": 10, "items": [)" + items + "] }";
+    REQUIRE(f.load(cfg.c_str()) == 8);
+    f.rt.advance(1600);
+    for(int i = 0; i < 4; i++) { tg[i]->set_number(1, nullptr); f.rt.pump(); f.now += 1000; }
+    CHECK_FALSE(alarms().flood());
+    CHECK(tagnum("sys.alarm.flood") == 0);
+    tg[4]->set_number(1, nullptr); f.rt.pump();
+    CHECK(alarms().flood());
+    CHECK(tagnum("sys.alarm.flood") == 1);
+    REQUIRE(events_of("(flood)") == std::vector<std::string>{ "flood" });
+    tg[5]->set_number(1, nullptr); f.rt.pump();             // more in the flood
+    f.now += 5 * 60000;
+    f.rt.advance(1100);
+    CHECK(alarms().flood());                                // still 6 in the window
+    f.now += 6 * 60000;                                     // the first ones leave the window
+    f.rt.advance(1100);
+    CHECK_FALSE(alarms().flood());
+    CHECK(tagnum("sys.alarm.flood") == 0);
+    CHECK(events_of("(flood)") == std::vector<std::string>{ "flood", "flood_end" });
+    std::string end_value;
+    for(const AlarmEvent& e : alarms().query()) if(e.event == "flood_end") end_value = e.value;
+    CHECK(end_value == "6");                                // the raises during the flood
+    CHECK(alarms().status("(flood)") == std::nullopt);      // (not an alarm of its own)
+
+    // alarms that need no acknowledgement are messages: not counted
+    std::string quiet;
+    for(int i = 0; i < 8; i++) quiet += std::string(i ? "," : "") + R"({ "name": "a)" + std::to_string(i) + R"(", "tag": "b)" + std::to_string(i) + R"(", "ack": false })";
+    for(Tag* t : tg) { t->set_number(0, nullptr); }
+    f.rt.pump();
+    REQUIRE(f.load((R"({ "flood_count": 5, "items": [)" + quiet + "] }").c_str()) == 8);
+    f.rt.advance(1600);
+    for(Tag* t : tg) { t->set_number(1, nullptr); f.rt.pump(); }
+    CHECK_FALSE(alarms().flood());
+
+    REQUIRE(f.load(R"({ "flood_count": 0, "items": [ { "name": "a0", "tag": "b0" } ] })") == 1);
+    CHECK(alarms().flood_count() == 0);                     // 0 = off
+}
+
+TEST_CASE("alarm first-out: the first alarm of a group is marked; those that follow are not; a new start marks again")
+{
+    Fixture f;
+    Tag* trip = f.rt.tag("trip", TagType::Bool, 0);
+    Tag* press = f.rt.tag("press", TagType::Bool, 0);
+    Tag* other = f.rt.tag("other", TagType::Bool, 0);
+    REQUIRE(f.load(R"({ "items": [
+        { "name": "pump_trip", "tag": "trip", "first_out": "pump1" },
+        { "name": "pump_pressure", "tag": "press", "first_out": "pump1" },
+        { "name": "other", "tag": "other" } ] })") == 3);
+    f.rt.advance(1600);
+    press->set_number(1, nullptr); f.rt.pump();
+    trip->set_number(1, nullptr); f.rt.pump();
+    other->set_number(1, nullptr); f.rt.pump();
+    CHECK(alarms().status("pump_pressure")->first_out);
+    CHECK_FALSE(alarms().status("pump_trip")->first_out);
+    CHECK_FALSE(alarms().status("other")->first_out);      // (no group)
+    // all of the group gone (cleared and acknowledged): the next one is first again
+    press->set_number(0, nullptr); trip->set_number(0, nullptr); f.rt.pump();
+    alarms().ack_all("op");
+    trip->set_number(1, nullptr); f.rt.pump();
+    press->set_number(1, nullptr); f.rt.pump();
+    CHECK(alarms().status("pump_trip")->first_out);
+    CHECK_FALSE(alarms().status("pump_pressure")->first_out);
+}
+
 } // TEST_SUITE
 
 TEST_SUITE("usability") {
+
+TEST_CASE("alarm list in a flood: a red line with the number, the most severe and the oldest first, 1ST on the first-out")
+{
+    Fixture f;
+    Tag* w1 = f.rt.tag("w1", TagType::Bool, 0);
+    Tag* c1 = f.rt.tag("c1", TagType::Bool, 0);
+    Tag* w2 = f.rt.tag("w2", TagType::Bool, 0);
+    REQUIRE(f.load(R"({ "flood_count": 3, "items": [
+        { "name": "w1", "tag": "w1", "message": "warn one", "first_out": "g" },
+        { "name": "c1", "tag": "c1", "message": "crit one", "severity": "critical", "first_out": "g" },
+        { "name": "w2", "tag": "w2", "message": "warn two" } ] })") == 3);
+    f.rt.advance(1600);
+    json scr = json::parse(R"~({ "name": "al", "children": [ { "type": "alarm_list", "w": 600, "h": 300 } ] })~");
+    REQUIRE(ui().build_screen(scr, ""));
+    REQUIRE(ui().show_screen("al", "none"));
+    w1->set_number(1, nullptr); f.rt.pump(); f.rt.advance(20);
+    c1->set_number(1, nullptr); f.rt.pump(); f.rt.advance(20);
+    w2->set_number(1, nullptr); f.rt.pump();
+    REQUIRE(alarms().flood());
+    f.rt.advance(300);
+    lv_obj_t* body = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 0), 0);
+    REQUIRE(lv_obj_get_child_count(body) == 4);
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(body, 0))).find("3 alarms") != std::string::npos);
+    auto row_text = [&](int i) {
+        std::string s;
+        lv_obj_t* r = lv_obj_get_child(body, i);
+        for(uint32_t k = 0; k < lv_obj_get_child_count(r); k++) s += std::string("|") + lv_label_get_text(lv_obj_get_child(r, static_cast<int32_t>(k)));
+        return s;
+    };
+    CHECK(row_text(1).find("crit one") != std::string::npos);  // the most severe
+    CHECK(row_text(2).find("warn one") != std::string::npos);  // then the oldest
+    CHECK(row_text(2).find("1ST") != std::string::npos);       // the first of group g
+    CHECK(row_text(3).find("warn two") != std::string::npos);
+    lv_obj_send_event(lv_obj_get_child(body, 1), LV_EVENT_CLICKED, nullptr);   // a tap acknowledges its own alarm
+    CHECK(alarms().status("c1")->acked);
+    CHECK_FALSE(alarms().status("w1")->acked);
+}
 
 TEST_CASE("alarm list: holding a row offers the shelving times; a choice shelves it; tapping a shelved row brings it back")
 {

@@ -46,7 +46,8 @@
           "h": 36,
           "labels": {
             "idle": "@no_alarms",
-            "more": "@alarm_more"
+            "more": "@alarm_more",
+            "flood_event": "@al_flood_event"
           }
         },
         {
@@ -168,7 +169,11 @@
         "shelved": "@al_shelved",
         "shelved_event": "@al_shelved_event",
         "unshelved_event": "@al_unshelved",
-        "suppressed_event": "@al_suppressed"
+        "suppressed_event": "@al_suppressed",
+        "flood": "@al_flood",
+        "flood_event": "@al_flood_event",
+        "flood_end_event": "@al_flood_end",
+        "first_out": "@al_first_out"
       }
     },
     {
@@ -206,7 +211,11 @@
         "shelved": "@al_shelved",
         "shelved_event": "@al_shelved_event",
         "unshelved_event": "@al_unshelved",
-        "suppressed_event": "@al_suppressed"
+        "suppressed_event": "@al_suppressed",
+        "flood": "@al_flood",
+        "flood_event": "@al_flood_event",
+        "flood_end_event": "@al_flood_end",
+        "first_out": "@al_first_out"
       }
     },
     {

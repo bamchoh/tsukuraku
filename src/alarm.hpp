@@ -26,8 +26,15 @@
 // "unshelved" (user "" = the time ran out). When the suppression ends and the condition holds, it is a new alarm.
 // Shelving lasts over a restart. Shelved alarms stay in current() (shelved = true), not counted as active.
 //
+// Flood: more than "flood_count" raises (default 10; 0 = off) within "flood_minutes" (default 10) is an alarm flood
+// (ISA-18.2: more than one operator can handle). Alarms with "ack": false (messages, nothing to handle) are not counted. Recorded as "flood" / "flood_end" under the name "(flood)" (value: the
+// raises in the window / during the flood); sys.alarm.flood is 1 meanwhile; the lists put the most severe and the
+// oldest first, and mail is sent for the flood instead of every raise. It ends when the window holds less than half.
+// First-out: alarms with the same "first_out" (a group name) - the first one raised while none of the group is
+// current is marked first_out (the cause; the others came after it).
+//
 // Tags kept up to date: sys.alarm.active (number of active alarms), sys.alarm.unacked (number not
-// acknowledged), sys.alarm.shelved, sys.alarm.latest (message of the newest unacknowledged alarm, else of the newest
+// acknowledged), sys.alarm.shelved, sys.alarm.flood, sys.alarm.latest (message of the newest unacknowledged alarm, else of the newest
 // active one, else ""), sys.alarm.latest_severity. See README.md ("アラーム").
 #pragma once
 #include <cstdint>
@@ -55,6 +62,7 @@ struct AlarmStatus {
     bool        shelved = false;         // by an operator, until shelved_until_ms
     bool        shelvable = true;
     bool        suppressed = false;      // by its suppress condition, now
+    bool        first_out = false;       // the first of its first_out group (raised while none of the group was current)
     int64_t     shelved_until_ms = 0;
     std::string shelved_by, shelve_reason;
     int64_t     raised_ms = 0, cleared_ms = 0, acked_ms = 0;
@@ -104,6 +112,12 @@ public:
     int shelve_level() const;
     const std::vector<int>& shelve_minutes() const;        // the choices offered (default 30, 60, 480)
     const std::vector<std::string>& shelve_reasons() const;   // (empty: no reason asked)
+    bool flood() const;                                     // an alarm flood now
+    int  flood_count() const;                               // raises that make a flood (0 = off)
+    int  flood_minutes() const;
+    // the order of a flood: the most severe first, then the oldest (the first ones are the likely cause)
+    static int severity_rank(const std::string& severity);
+
     // (tests) the clock shelving runs on, in ms since the epoch; nullptr = the real one
     void set_clock(std::function<int64_t()> now_ms);
 

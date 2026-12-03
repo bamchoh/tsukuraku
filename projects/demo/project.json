@@ -628,6 +628,22 @@
       "ja": "確認",
       "en": "ACKED"
     },
+    "al_flood": {
+      "ja": "アラーム大量発生: %d 件（重い順）",
+      "en": "ALARM FLOOD: %d alarms - most severe first"
+    },
+    "al_flood_event": {
+      "ja": "大量発生",
+      "en": "flood"
+    },
+    "al_flood_end": {
+      "ja": "大量発生 終了",
+      "en": "flood over"
+    },
+    "al_first_out": {
+      "ja": "1ST",
+      "en": "1ST"
+    },
     "al_shelved": {
       "ja": "シェルビング中",
       "en": "SHELVED"

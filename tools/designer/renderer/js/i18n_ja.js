@@ -474,8 +474,12 @@ I18N.PATTERNS_JA.push(
 Object.assign(I18N.KEYS_JA, { rows: '行数', row_height: '行の高さ', columns: '表示する列', ack_on_tap: 'タップで確認', severity: '重要度', days: '期間 (日)',
   blink: '点滅', ack: '確認が必要', ack_level: '確認に必要なレベル', labels: '表示文字',
   shelve_on_hold: '長押しでシェルビング', shelve_level: 'シェルビングに必要なレベル', shelve_minutes: 'シェルビングの時間 (分)', shelve_reasons: 'シェルビングの理由',
-  shelvable: 'シェルビング可', suppress_tag: '抑制のタグ', suppress_condition: '抑制の条件', suppress_value: '抑制の値' });
+  shelvable: 'シェルビング可', suppress_tag: '抑制のタグ', suppress_condition: '抑制の条件', suppress_value: '抑制の値',
+  flood_count: '大量発生とみなす件数', flood_minutes: '大量発生を数える時間 (分)', first_out: 'ファーストアウトのグループ' });
 Object.assign(I18N.TEXT_JA, {
+  'this many alarms within flood_minutes is an alarm flood (default 10; 0 = off)': '大量発生を数える時間のうちにこの件数のアラームが出たら、大量発生とみなします（既定 10。0 = 見ない）',
+  'the window of flood_count, in minutes (default 10)': '大量発生の件数を数える時間（分。既定 10）',
+  'Alarm flood: when more alarms come within flood_minutes than flood_count, the lists show the most severe and the oldest first under a red line, and mail is sent once for the flood instead of for every alarm (tag sys.alarm.flood). first_out: a group name - of the alarms of a group, the first one raised is marked "1ST" (the cause; the others followed it).': '大量発生: 決めた時間のうちに決めた件数を超えてアラームが出ると、一覧は赤い行の下に、重い順・古い順に並びます。メールはアラームごとではなく、大量発生として 1 通だけ送ります（タグ sys.alarm.flood）。ファーストアウト: グループの名前。同じグループのアラームのうち、最初に出たものに「1ST」の印が付きます（原因。ほかはそのあとに出たもの）。',
   'holding a row offers to shelve the alarm (default on)': '行を長押しすると、そのアラームのシェルビングを選べます（既定でオン）',
   'user level needed to shelve an alarm (empty = as ack_level)': 'アラームをシェルビングするのに必要なレベル（空 = 確認に必要なレベルと同じ）',
   'the times an operator can shelve an alarm for, in minutes (1 to 1440)': '作業者が選べるシェルビングの時間（分。1〜1440）',

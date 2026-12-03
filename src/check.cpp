@@ -923,7 +923,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             const std::string where = "alarms.items[" + std::to_string(i) + "] (" + jstr(a, "name", "?") + ")";
             // (a misspelt "delay_ms" or "deadband" did nothing, and was not said)
             static const std::set<std::string> keys{ "name", "tag", "condition", "value", "value_tag", "message", "severity", "equipment", "ack",
-                                                     "enabled", "delay_ms", "clear_delay_ms", "deadband", "shelvable",
+                                                     "enabled", "delay_ms", "clear_delay_ms", "deadband", "shelvable", "first_out",
                                                      "suppress_tag", "suppress_condition", "suppress_value" };
             for(auto k = a.begin(); k != a.end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !keys.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
             for(const char* k : { "delay_ms", "clear_delay_ms", "deadband" })

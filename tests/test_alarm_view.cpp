@@ -355,7 +355,7 @@ TEST_CASE("alarm widgets: empty list, more than fit, history pages, deleting the
         rt.tag("b" + std::to_string(i), TagType::Bool, 1);
         items.push_back({ { "name", "a" + std::to_string(i) }, { "tag", "b" + std::to_string(i) }, { "severity", i % 2 ? "warning" : "info" } });
     }
-    json cfg = { { "items", items } };
+    json cfg = { { "items", items }, { "flood_count", 0 } };       // (30 at once is a flood: not what this looks at)
     REQUIRE(alarms().load(&cfg, t.base()) == 30);
     rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
     lv_obj_t* s = show("lists", J(R"~([ { "type": "alarm_list", "rows": 10, "labels": { "more": "%d more %s" } },
@@ -497,7 +497,8 @@ TEST_CASE("alarm list: 1000 alarms, 200 active - redrawing stays quick")
     CHECK(alarms().current().size() == 200);
     lv_obj_t* s = show("big", J(R"~([ { "type": "alarm_list" }, { "type": "alarm_banner" } ])~"));
     rt.advance(300);
-    CHECK(lv_obj_get_child_count(body_of(lv_obj_get_child(s, 0))) == 51);   // 50 rows + "150 more"
+    CHECK(alarms().flood());                                 // (200 at once)
+    CHECK(lv_obj_get_child_count(body_of(lv_obj_get_child(s, 0))) == 52);   // the flood line + 50 rows + "150 more"
 
     t0 = std::chrono::steady_clock::now();
     for(int i = 200; i < 260; i++) { tg[static_cast<size_t>(i)]->set_number(1, nullptr); rt.pump(); rt.advance(250, 250); }
@@ -536,7 +537,7 @@ TEST_CASE("alarm widgets: random messages and severities do not break anything")
                                       { "type": "alarm_list", "mode": "history" }, { "type": "alarm_banner" } ])~"));
     rt.advance(300);
     hmltest::Lvgl::get().render();
-    CHECK(lv_obj_get_child_count(body_of(lv_obj_get_child(s, 0))) == 40);
+    CHECK(lv_obj_get_child_count(body_of(lv_obj_get_child(s, 0))) == 41);   // (40 at once: a flood, its line first)
     CHECK(alarms().ack_all("") == 40);
     rt.advance(300);
     hmltest::Lvgl::get().render();

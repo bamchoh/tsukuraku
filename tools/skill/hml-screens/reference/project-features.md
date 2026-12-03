@@ -88,6 +88,10 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 - Shelving: holding a row of `alarm_list` lets the operator keep an alarm away for a time (`shelve_minutes`, `shelve_reasons`,
   `shelve_level` on `alarms`; `"shelvable": false` on safety alarms such as an emergency stop). `sys.alarm.shelved` is the number
   shelved; `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` opens the dialog from a button.
+- Flood: `flood_count` (default 10; 0 = off) alarms within `flood_minutes` (default 10) on `alarms` is a flood: the list puts the
+  most severe and oldest first under a red line, mail goes once for the flood, `sys.alarm.flood` is 1.
+- First-out: the same `"first_out": "<group>"` on alarms that follow one cause (a pump trip and the pressure / flow alarms it
+  brings): the first one raised is marked `1ST` in the list.
 - "When A and B" cannot be written with 1 alarm. Calculate a bool tag with a script and use that tag as `tag`.
 - In `--check --render`, it is raised when you `--set` a value that meets the condition (`--set oven_temperature=260`).
 

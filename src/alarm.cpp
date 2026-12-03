@@ -9,6 +9,8 @@
 #include "util.hpp"
 #include "lvgl.h"
 #include "run_log.hpp"
+#include "system_i18n.hpp"
+#include <deque>
 
 namespace hml {
 namespace {
@@ -39,6 +41,8 @@ struct Alarm {
     double      sup_num = 0;
     std::string sup_str;
     bool        shelvable = true;
+    std::string first_out_group;            // "first_out"
+    bool        first_out = false;
     // shelved by an operator
     bool        shelved = false;
     int64_t     shelved_until = 0;
@@ -123,7 +127,7 @@ struct Alarm {
         s.name = name; s.message = texts().resolve(message); s.severity = severity; s.value = value; s.acked_by = acked_by;
         s.equipment = equipment.empty() ? "" : texts().resolve(equipment);
         s.active = active; s.acked = acked; s.need_ack = need_ack;
-        s.shelved = shelved; s.shelvable = shelvable; s.suppressed = suppressed_by_state();
+        s.shelved = shelved; s.shelvable = shelvable; s.suppressed = suppressed_by_state(); s.first_out = first_out;
         s.shelved_until_ms = shelved_until; s.shelved_by = shelved_by; s.shelve_reason = shelve_reason;
         s.raised_ms = raised_ms; s.cleared_ms = cleared_ms; s.acked_ms = acked_ms; s.seq = seq;
         return s;
@@ -167,6 +171,12 @@ struct Alarms::Impl {
     std::vector<std::string> shelve_reasons;
     lv_timer_t* shelve_timer = nullptr;         // brings shelved alarms back when their time is up
     std::function<int64_t()> clock;             // (tests)
+    // flood
+    int      flood_count = 10, flood_minutes = 10;
+    std::deque<int64_t> raises;                 // the raises in the window
+    bool     flood = false;
+    int      flood_raised = 0;
+    lv_timer_t* flood_timer = nullptr;
     int64_t now() const { return clock ? clock() : LogDb::now_ms(); }
     lv_timer_t* hold_timer = nullptr;
     lv_timer_t* delay_timer = nullptr;          // looks at the alarms whose change waits for a delay
@@ -205,6 +215,7 @@ struct Alarms::Impl {
         set_sys_tag("sys.alarm.active", TagType::Int, Value::number(static_cast<double>(active), TagType::Int));
         set_sys_tag("sys.alarm.unacked", TagType::Int, Value::number(static_cast<double>(unacked), TagType::Int));
         set_sys_tag("sys.alarm.shelved", TagType::Int, Value::number(static_cast<double>(shelved), TagType::Int));
+        set_sys_tag("sys.alarm.flood", TagType::Int, Value::number(flood ? 1 : 0, TagType::Int));
         set_sys_tag("sys.alarm.latest", TagType::String, Value::string(latest ? texts().resolve(latest->message) : ""));
         set_sys_tag("sys.alarm.latest_severity", TagType::String, Value::string(latest ? latest->severity : ""));
     }
@@ -243,6 +254,13 @@ struct Alarms::Impl {
         if(now) {
             a.raised_ms = ts;
             a.seq = ++seq;
+            // first-out: the first of its group, when none of the group is there yet
+            if(!a.first_out_group.empty()) {
+                bool other = false;
+                for(const auto& b : items)
+                    if(b.get() != &a && b->first_out_group == a.first_out_group && b->current() && !b->shelved) other = true;
+                a.first_out = !other;
+            }
             a.acked = !a.need_ack;              // a new occurrence has to be acknowledged again
             a.acked_ms = 0;
             a.acked_by.clear();
@@ -250,7 +268,52 @@ struct Alarms::Impl {
         else a.cleared_ms = ts;
         record(a, ts, now ? "raised" : "cleared");
         noted();
+        if(now && a.need_ack) note_raise();         // ("ack": false is a message for the record, nothing to handle)
         changed();
+    }
+
+    // ---- flood: the raises within the window
+    void prune()
+    {
+        const int64_t from = now() - static_cast<int64_t>(flood_minutes) * 60000;
+        while(!raises.empty() && raises.front() < from) raises.pop_front();
+    }
+    void record_flood(const char* event, int value)
+    {
+        const int64_t ts = LogDb::now_ms();
+        const std::string msg = vformat(sys_text(event == std::string("flood") ? "Alarm flood: %d alarms in %d min" : "Alarm flood over: %d alarms").c_str(),
+                                        value, flood_minutes);
+        db.add(ts, { "(flood)", event, "flood", msg, std::to_string(value), "" });
+        if(listener) {
+            AlarmEvent e;
+            e.ts_ms = ts; e.name = "(flood)"; e.event = event; e.severity = "flood"; e.message = msg; e.value = std::to_string(value);
+            listener(e);
+        }
+    }
+    void note_raise()
+    {
+        if(flood_count <= 0) return;
+        raises.push_back(now());
+        prune();
+        if(flood) { flood_raised++; return; }
+        if(static_cast<int>(raises.size()) < flood_count) return;
+        flood = true;
+        flood_raised = static_cast<int>(raises.size());
+        HML_INFO("alarms: an alarm flood - %d alarms within %d minutes", flood_raised, flood_minutes);   // (the plant's, not the project's)
+        record_flood("flood", flood_raised);
+        if(!flood_timer)
+            flood_timer = lv_timer_create([](lv_timer_t* t) {
+                Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
+                mp->prune();
+                // over when the window holds less than half (it does not go on and off at the limit)
+                if(static_cast<int>(mp->raises.size()) * 2 >= mp->flood_count) return;
+                mp->flood = false;
+                HML_INFO("alarms: the alarm flood is over (%d alarms)", mp->flood_raised);
+                mp->record_flood("flood_end", mp->flood_raised);
+                mp->flood_timer = nullptr;
+                lv_timer_delete(t);
+                mp->changed();
+            }, 1000, this);
     }
 
     // The state at the end of the last run, from its newest events. After the newest "raised"
@@ -351,6 +414,12 @@ void Alarms::clear()
     if(m.hold_timer) { lv_timer_delete(m.hold_timer); m.hold_timer = nullptr; }
     if(m.delay_timer) { lv_timer_delete(m.delay_timer); m.delay_timer = nullptr; }
     if(m.shelve_timer) { lv_timer_delete(m.shelve_timer); m.shelve_timer = nullptr; }
+    if(m.flood_timer) { lv_timer_delete(m.flood_timer); m.flood_timer = nullptr; }
+    m.raises.clear();
+    m.flood = false;
+    m.flood_raised = 0;
+    m.flood_count = 10;
+    m.flood_minutes = 10;
     m.items.clear();
     m.shelve_level = 0;
     m.shelve_minutes = { 30, 60, 480 };
@@ -385,6 +454,8 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
         for(const json& v : *sm) if(v.is_number()) { const int n = static_cast<int>(v.get<double>()); if(n >= 1 && n <= 1440) m.shelve_minutes.push_back(n); }
         if(m.shelve_minutes.empty()) m.shelve_minutes = { 30, 60, 480 };
     }
+    m.flood_count = std::clamp(static_cast<int>(jnum(*section, "flood_count", 10)), 0, 10000);
+    m.flood_minutes = std::clamp(static_cast<int>(jnum(*section, "flood_minutes", 10)), 1, 1440);
     if(const json* sr = jget(*section, "shelve_reasons"); sr && sr->is_array())
         for(const json& v : *sr) if(v.is_string() && !v.get<std::string>().empty()) m.shelve_reasons.push_back(v.get<std::string>());
 
@@ -419,6 +490,7 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
             a->clear_delay_ms = static_cast<uint32_t>(std::clamp(jnum(aj, "clear_delay_ms", 0), 0.0, 3600000.0));
             a->deadband = std::max(0.0, jnum(aj, "deadband", 0));
             a->shelvable = jbool(aj, "shelvable", true);
+            a->first_out_group = jstr(aj, "first_out", "");
             if(auto st = jstr_opt(aj, "suppress_tag"); st && !st->empty()) {
                 a->sup_tag = tags().find(*st);
                 if(!a->sup_tag) HML_WARN("alarm '%s': unknown suppress_tag '%s' (never suppressed)", a->name.c_str(), st->c_str());
@@ -583,6 +655,17 @@ bool Alarms::unshelve(const std::string& name, const std::string& user)
         return true;
     }
     return false;
+}
+
+bool Alarms::flood() const { return impl_->flood; }
+int Alarms::flood_count() const { return impl_->flood_count; }
+int Alarms::flood_minutes() const { return impl_->flood_minutes; }
+int Alarms::severity_rank(const std::string& s)
+{
+    if(iequals(s, "critical")) return 4;
+    if(iequals(s, "error") || iequals(s, "alarm")) return 3;
+    if(iequals(s, "info")) return 1;
+    return 2;                                               // warning, and a name of the project's own
 }
 
 void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::move(now_ms); }
