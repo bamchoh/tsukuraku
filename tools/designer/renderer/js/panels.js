@@ -606,16 +606,22 @@ const Panels = {
         this.tableEditor(o, { key: 'groups', label: 'Groups', onRename: (a, b) => M.renameDataLogGroupRefs(a, b), columns: [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers },
           { k: 'interval_ms', t: 'number', opt: true }, { k: 'tags', t: 'csv', opt: true }, { k: 'trigger_tag', t: 'tag', opt: true }] }, fk)]);
     section('alarms', 'Alarms', 'A condition on a tag: while it holds, the alarm is raised; every raise and clear is recorded. "true" means the tag is on; the others compare the tag with a value, or with another tag. To take the records out as a CSV file, put the action call alarm_log.export on a button.',
-      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, [{ k: 'ack_level', t: 'number', hint: 'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)' }]
+      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, [{ k: 'ack_level', t: 'number', hint: 'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)' },
+          { k: 'shelve_level', t: 'number', hint: 'user level needed to shelve an alarm (empty = as ack_level)' },
+          { k: 'shelve_minutes', t: 'csv', placeholder: '30, 60, 480', hint: 'the times an operator can shelve an alarm for, in minutes (1 to 1440)' },
+          { k: 'shelve_reasons', t: 'csv', hint: 'reasons to choose from when shelving (empty = no reason asked)' }]
           .concat(this.LOG_DB_FIELDS('logs/alarm.db', 100000)), fk)),
-        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'latch', 'delay_ms', 'clear_delay_ms', 'level', 'group', 'sound'],
+        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'latch', 'delay_ms', 'clear_delay_ms', 'level', 'group', 'sound', 'shelvable', 'suppress_tag', 'suppress_condition', 'suppress_value'],
           // "true" / "false" compare with nothing; with a tag to compare with, the value is not read; the deadband is for
           // the comparisons of size (gt lt ge le)
           uses: it => ['true', 'false', undefined, ''].includes(it.condition) ? [] : (it.value_tag ? ['value_tag'] : ['value', 'value_tag'])
             .concat(['gt', 'lt', 'ge', 'le'].includes(it.condition) ? ['deadband'] : []), columns: [{ k: 'name', t: 'text' }, { k: 'tag', t: 'tag' }, { k: 'condition', t: 'select', o: SCHEMA.alarmConditions },
           { k: 'value', t: 'text', opt: true }, { k: 'value_tag', t: 'tag', opt: true }, { k: 'severity', t: 'select', o: SCHEMA.alarmSeverities }, { k: 'message', t: 'text', opt: true },
           { k: 'equipment', t: 'text', opt: true }, { k: 'ack', t: 'bool', opt: true },
-          { k: 'delay_ms', t: 'number', opt: true }, { k: 'clear_delay_ms', t: 'number', opt: true }, { k: 'deadband', t: 'number', opt: true }] }, fk),
+          { k: 'delay_ms', t: 'number', opt: true }, { k: 'clear_delay_ms', t: 'number', opt: true }, { k: 'deadband', t: 'number', opt: true },
+          { k: 'shelvable', t: 'bool', opt: true }, { k: 'suppress_tag', t: 'tag', opt: true }, { k: 'suppress_condition', t: 'select', o: SCHEMA.alarmConditions, opt: true },
+          { k: 'suppress_value', t: 'text', opt: true }] }, fk),
+        U.el('div', { class: 'hint' }, 'Suppression: while suppress_tag meets suppress_condition (with suppress_value; e.g. the machine is stopped), the alarm is not raised - only recorded as "suppressed". Shelving: an operator holds a row of the alarm list to keep an alarm away for a time; it comes back by itself (shelvable: off forbids it). Tag sys.alarm.shelved; action call "alarm.shelve".'),
         U.el('div', { class: 'hint' }, 'Against a value that wavers around its limit: delay_ms - raised only when the condition has held this long (ms); clear_delay_ms - cleared only when it has been gone this long; deadband - once raised, a comparison (gt lt ge le) clears only this far back over the value (gt 80 with 2: cleared at 78).'),
         U.el('div', { class: 'hint' }, 'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".')]);
     section('operation_log', 'Operation log', 'What the operator did on the screens: values written (old and new), screen changes, scripts and functions started from buttons. What is typed into a password field is never stored. To take the records out as a CSV file, put the action call operation_log.export on a button.',
@@ -626,7 +632,7 @@ const Panels = {
         .concat(this.LOG_DB_FIELDS('logs/system.db', 100000)), fk))]);
     const names = M.tagNames(), unknown = new Set();
     for (const g of (p.data_log && p.data_log.groups) || []) for (const t of [].concat(g.tags || [], g.trigger_tag || [])) if (!names.includes(t)) unknown.add(t);
-    for (const a of (p.alarms && p.alarms.items) || []) for (const t of [].concat(a.tag || [], a.value_tag || [])) if (!names.includes(t)) unknown.add(t);
+    for (const a of (p.alarms && p.alarms.items) || []) for (const t of [].concat(a.tag || [], a.value_tag || [], a.suppress_tag || [])) if (!names.includes(t)) unknown.add(t);
     if (p.operation_log && p.operation_log.user_tag && !names.includes(p.operation_log.user_tag)) unknown.add(p.operation_log.user_tag);
     if (unknown.size) page.append(U.el('div', { class: 'warn' }, 'unknown tags: ' + [...unknown].join(', ')));
   },

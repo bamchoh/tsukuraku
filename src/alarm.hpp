@@ -16,8 +16,18 @@
 // user level needed to acknowledge (users; 0 = anybody). The state survives a restart: it is
 // read back from the database.
 //
+// Suppression (ISA-18.2 / IEC 62682): an alarm is not raised while it is suppressed -
+//   by design: "suppress_tag" / "suppress_condition" / "suppress_value" (compared as the alarm's own condition; the
+//     machine stopped, a changeover: alarms that mean nothing then), or
+//   by the operator: shelve(name, minutes) - for a time, then it comes back by itself ("shelvable": false on an item
+//     forbids it; "shelve_level", "shelve_minutes" (the choices), "shelve_reasons" (one must be chosen) on the section).
+// An active alarm that becomes suppressed is cleared (and a shelved one acknowledged by who shelved it). That its
+// condition held while suppressed is recorded ("suppressed"), and so are "shelved" (value: "<until ms> <reason>") and
+// "unshelved" (user "" = the time ran out). When the suppression ends and the condition holds, it is a new alarm.
+// Shelving lasts over a restart. Shelved alarms stay in current() (shelved = true), not counted as active.
+//
 // Tags kept up to date: sys.alarm.active (number of active alarms), sys.alarm.unacked (number not
-// acknowledged), sys.alarm.latest (message of the newest unacknowledged alarm, else of the newest
+// acknowledged), sys.alarm.shelved, sys.alarm.latest (message of the newest unacknowledged alarm, else of the newest
 // active one, else ""), sys.alarm.latest_severity. See README.md ("アラーム").
 #pragma once
 #include <cstdint>
@@ -42,6 +52,11 @@ struct AlarmStatus {
     bool        active = false;
     bool        acked = true;            // nothing to acknowledge
     bool        need_ack = true;
+    bool        shelved = false;         // by an operator, until shelved_until_ms
+    bool        shelvable = true;
+    bool        suppressed = false;      // by its suppress condition, now
+    int64_t     shelved_until_ms = 0;
+    std::string shelved_by, shelve_reason;
     int64_t     raised_ms = 0, cleared_ms = 0, acked_ms = 0;
     uint64_t    seq = 0;                 // order of the raises within this run
 
@@ -80,6 +95,17 @@ public:
     // Acknowledge (records "acked" with the user). false: unknown, or nothing to acknowledge.
     bool ack(const std::string& name, const std::string& user);
     int  ack_all(const std::string& user);                 // returns how many were acknowledged
+
+    // Shelve for `minutes` (1 .. 1440) / bring back now. false: unknown, not shelvable, already so, or a reason is
+    // needed (shelve_reasons) and none of them was given.
+    bool shelve(const std::string& name, int minutes, const std::string& user, const std::string& reason = "");
+    bool unshelve(const std::string& name, const std::string& user);
+    size_t shelved_count() const;
+    int shelve_level() const;
+    const std::vector<int>& shelve_minutes() const;        // the choices offered (default 30, 60, 480)
+    const std::vector<std::string>& shelve_reasons() const;   // (empty: no reason asked)
+    // (tests) the clock shelving runs on, in ms since the epoch; nullptr = the real one
+    void set_clock(std::function<int64_t()> now_ms);
 
     std::vector<AlarmEvent> query(int limit = 0, bool newest_first = false);
     // The history, newest first: events since since_ms (0 = all), of one severity ("" = all).

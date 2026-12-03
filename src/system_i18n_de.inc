@@ -274,3 +274,12 @@
 { "Register card", "Karte anmelden" },
 { "Remove card", "Karte entfernen" },
 { "No card reader is set up in the project (scanner).", "Im Projekt ist kein Kartenleser eingerichtet (scanner)." },
+// ---- alarms: shelving
+{ "Shelve", "Zurückstellen" },
+{ "Not raised for the time chosen, then it comes back by itself.", "Für die gewählte Zeit nicht gemeldet, danach kommt er von selbst zurück." },
+{ "Shelved until", "Zurückgestellt bis" },
+{ "Bring back now", "Jetzt zurückholen" },
+{ "This alarm cannot be shelved.", "Dieser Alarm kann nicht zurückgestellt werden." },
+{ "Reason", "Grund" },
+{ "min", "min" },
+{ "h", "h" },

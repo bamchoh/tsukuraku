@@ -132,7 +132,8 @@ void health_update()
     set("sys.health.memory", round1(process_memory_mb()));
     std::error_code ec;
     const std::string& dir = project().info().dir;
-    const fs::space_info sp = fs::space(dir.empty() ? fs::current_path(ec) : fs::u8path(dir), ec);
+    fs::space_info sp = fs::space(dir.empty() ? fs::current_path(ec) : fs::u8path(dir), ec);
+    if(ec && !dir.empty()) { ec.clear(); sp = fs::space(fs::current_path(ec), ec); }   // (the folder is gone: where it runs)
     if(!ec) set("sys.health.disk_free", std::floor(static_cast<double>(sp.available) / (1024.0 * 1024.0)));
     if(tags().find("sys.health.temperature")) {
         const double t = health_read_temperature(kTemperatureFile);

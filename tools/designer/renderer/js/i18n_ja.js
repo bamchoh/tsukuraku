@@ -472,7 +472,16 @@ I18N.PATTERNS_JA.push(
 );
 // ---- alarm widgets
 Object.assign(I18N.KEYS_JA, { rows: '行数', row_height: '行の高さ', columns: '表示する列', ack_on_tap: 'タップで確認', severity: '重要度', days: '期間 (日)',
-  blink: '点滅', ack: '確認が必要', ack_level: '確認に必要なレベル', labels: '表示文字' });
+  blink: '点滅', ack: '確認が必要', ack_level: '確認に必要なレベル', labels: '表示文字',
+  shelve_on_hold: '長押しでシェルビング', shelve_level: 'シェルビングに必要なレベル', shelve_minutes: 'シェルビングの時間 (分)', shelve_reasons: 'シェルビングの理由',
+  shelvable: 'シェルビング可', suppress_tag: '抑制のタグ', suppress_condition: '抑制の条件', suppress_value: '抑制の値' });
+Object.assign(I18N.TEXT_JA, {
+  'holding a row offers to shelve the alarm (default on)': '行を長押しすると、そのアラームのシェルビングを選べます（既定でオン）',
+  'user level needed to shelve an alarm (empty = as ack_level)': 'アラームをシェルビングするのに必要なレベル（空 = 確認に必要なレベルと同じ）',
+  'the times an operator can shelve an alarm for, in minutes (1 to 1440)': '作業者が選べるシェルビングの時間（分。1〜1440）',
+  'reasons to choose from when shelving (empty = no reason asked)': 'シェルビングのときに選ぶ理由（空 = 理由を聞かない）',
+  'Suppression: while suppress_tag meets suppress_condition (with suppress_value; e.g. the machine is stopped), the alarm is not raised - only recorded as "suppressed". Shelving: an operator holds a row of the alarm list to keep an alarm away for a time; it comes back by itself (shelvable: off forbids it). Tag sys.alarm.shelved; action call "alarm.shelve".': '抑制: 抑制のタグが抑制の条件を満たす間（抑制の値と比べる。例: 装置の停止中）、アラームは出ません。記録には「suppressed」として残ります。シェルビング: 作業者がアラーム一覧の行を長押しすると、選んだ時間だけアラームを出さないようにでき、時間が来たら自動で戻ります（シェルビング可をオフにすると禁止）。タグ sys.alarm.shelved、動作 call "alarm.shelve"。',
+});
 Object.assign(I18N.VALUES_JA, { current: '発生中のアラーム', history: '履歴' });
 Object.assign(I18N.TEXT_JA, {
   'Alarm list': 'アラーム一覧', 'Alarm banner': 'アラームバナー',

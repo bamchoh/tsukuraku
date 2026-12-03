@@ -274,3 +274,12 @@
 { "Register card", "カードを登録" },
 { "Remove card", "カードを外す" },
 { "No card reader is set up in the project (scanner).", "プロジェクトにカードリーダーの設定がありません（scanner）。" },
+// ---- alarms: shelving
+{ "Shelve", "シェルビング" },
+{ "Not raised for the time chosen, then it comes back by itself.", "選んだ時間だけ出さず、時間が来たら自動で戻ります。" },
+{ "Shelved until", "シェルビング中。戻る時刻:" },
+{ "Bring back now", "今すぐ戻す" },
+{ "This alarm cannot be shelved.", "このアラームはシェルビングできません。" },
+{ "Reason", "理由" },
+{ "min", "分" },
+{ "h", "時間" },

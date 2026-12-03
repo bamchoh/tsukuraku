@@ -2966,7 +2966,12 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 | `ack`                 | `true`（既定）: 確認されるまで「発生中のアラーム」に残る。`false`: 復帰すれば消える（確認は不要）    |
 | `delay_ms`, `clear_delay_ms` | 条件がこの時間続いてから発生、外れてこの時間たってから復帰（ms、既定 0）。しきい値の前後でばたつく信号のため |
 | `deadband`            | 発生したあと、比較（`gt` `lt` `ge` `le`）はしきい値からこの幅だけ戻るまで復帰しません。`gt` 80 で `deadband` 2 なら 78 以下で復帰 |
+| `suppress_tag`, `suppress_condition`, `suppress_value` | 抑制の条件。`suppress_tag` が条件（`condition` と同じ書き方）を満たす間は、このアラームを出さない（下の「抑制とシェルビング」） |
+| `shelvable`           | `false`: 作業者がシェルビングできない（非常停止など）。既定 `true` |
 | `ack_level`（全体）   | 確認に必要なユーザーレベル（既定 0 = 誰でも。ユーザー管理を使うとき）。足りなければログイン画面が出る |
+| `shelve_level`（全体） | シェルビングに必要なユーザーレベル（既定 = `ack_level`） |
+| `shelve_minutes`（全体） | 作業者が選べるシェルビングの時間（分。1〜1440。既定 `[30, 60, 480]`） |
+| `shelve_reasons`（全体） | シェルビングのときに選ぶ理由（`texts` の `"@ID"` も可）。書くと、どれかを選ばないとシェルビングできない |
 
 - 状態（発生中か、確認済みか）は再起動しても残ります（データベースから読み戻します）。止まっている間に
   発生していたアラームは起動時刻で発生、止まっている間に消えたアラームは起動時刻で復帰として記録されます。
@@ -2981,7 +2986,24 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 - タグ: `sys.alarm.active`（発生中の数）、`sys.alarm.unacked`（未確認の数）、`sys.alarm.latest`（いちばん新しい未確認の
   アラーム、なければ発生中のアラームのメッセージ）、`sys.alarm.latest_severity`。
 - 動作: `{ "action": "call", "fn": "alarm.ack", "arg": "<名前>" }`（`arg` 省略 = いちばん新しい未確認）、
-  `{ "action": "call", "fn": "alarm.ack_all" }`。
+  `{ "action": "call", "fn": "alarm.ack_all" }`、`{ "action": "call", "fn": "alarm.shelve", "arg": "<名前>" }`（シェルビングの画面を開く）。
+
+#### 抑制とシェルビング
+
+アラーム管理の規格（ISA-18.2 / IEC 62682）の、出すべきでないアラームを出さない仕組みです。
+
+- **抑制（設計で決める）**: 装置の停止中・段取り中など、出ても意味のないアラームを条件で止めます。
+  例: `"suppress_tag": "running", "suppress_condition": "eq", "suppress_value": 0` なら、止まっている間は「流量が低い」を出しません。
+- **シェルビング（作業者が決める）**: アラーム一覧の行を**長押し**すると、そのアラームを選んだ時間だけ出さないようにできます
+  （理由を選ぶ設定もあります）。時間が来ると自動で戻り、条件が成り立っていれば新しいアラームとして出ます（確認が要ります）。
+  シェルビング中の行を押すと「今すぐ戻す」を選べます。シェルビング中のアラームは一覧の下に灰色で残り、隠れません。
+  再起動しても続きます。一覧の `shelve_on_hold: false` で長押しを止められます。
+- どちらも、出ていたアラームは復帰になります（シェルビングは、した人の確認も記録します）。抑制・シェルビングの間に条件が成り立った
+  ことは `suppressed` として記録に残ります（成り立つたびに 1 行）。ほかに `shelved`（値は「戻る時刻 ms と理由」）、`unshelved`
+  （人の名前がなければ時間切れ）を記録します。シェルビングと解除は操作ログにも残ります。
+- 抑制・シェルビング中のアラームは、発生中・未確認の数、バナー、音、メール、画面消灯からの復帰に数えません。
+  タグ `sys.alarm.shelved` はシェルビング中の数です。
+- 一覧の表示文字: `labels` の `shelved`（状態の列）、`shelved_event`、`unshelved_event`、`suppressed_event`（履歴）。
 
 #### 集計を画面に出す: `alarm_summary`
 

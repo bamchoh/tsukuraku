@@ -2984,7 +2984,12 @@ and when the alarm is acknowledged (`acked`).
 | `ack`                 | `true` (default): stays in the "active alarms" until it is acknowledged. `false`: disappears when it clears (no acknowledgment needed) |
 | `delay_ms`, `clear_delay_ms` | Raised only when the condition has held this long; cleared only when it has been gone this long (ms, default 0). Against a signal that wavers around the limit |
 | `deadband`            | Once raised, a comparison (`gt` `lt` `ge` `le`) clears only this far back over the limit: `gt` 80 with `deadband` 2 clears at 78 or below |
+| `suppress_tag`, `suppress_condition`, `suppress_value` | Suppression: while `suppress_tag` meets the condition (written as `condition`), the alarm is not raised ("Suppression and shelving" below) |
+| `shelvable`           | `false`: an operator cannot shelve it (an emergency stop, for example). Default `true` |
 | `ack_level` (for all) | The user level needed to acknowledge (default 0 = anybody. For use with "Users"). If it is not enough, the login screen appears |
+| `shelve_level` (for all) | The user level needed to shelve an alarm (default: as `ack_level`) |
+| `shelve_minutes` (for all) | The times an operator can shelve an alarm for, in minutes (1 to 1440; default `[30, 60, 480]`) |
+| `shelve_reasons` (for all) | Reasons to choose from when shelving (`"@ID"` of `texts` too). When given, one must be chosen |
 
 - The state (active or not, acknowledged or not) survives a restart (it is read back from the database). An alarm that
   was raised while the runtime was stopped is recorded as raised at the startup time, and an alarm that went away while it was stopped is recorded as cleared at the startup time.
@@ -3000,7 +3005,24 @@ and when the alarm is acknowledged (`acked`).
 - Tags: `sys.alarm.active` (the number of active alarms), `sys.alarm.unacked` (the number of unacknowledged alarms), `sys.alarm.latest` (the message of the newest unacknowledged
   alarm, or of an active alarm if there is none), `sys.alarm.latest_severity`.
 - Actions: `{ "action": "call", "fn": "alarm.ack", "arg": "<name>" }` (`arg` omitted = the newest unacknowledged one),
-  `{ "action": "call", "fn": "alarm.ack_all" }`.
+  `{ "action": "call", "fn": "alarm.ack_all" }`, `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` (opens the shelving dialog).
+
+#### Suppression and shelving
+
+What alarm management (ISA-18.2 / IEC 62682) asks for: alarms that mean nothing are not raised.
+
+- **Suppression (by design)**: a condition keeps an alarm away while the machine is stopped, during a changeover and so on.
+  For example `"suppress_tag": "running", "suppress_condition": "eq", "suppress_value": 0` keeps "flow low" away while it is stopped.
+- **Shelving (by the operator)**: **holding** a row of the alarm list keeps that alarm away for the time chosen (a reason can be
+  asked for). When the time is up it comes back by itself, and if its condition holds it is a new alarm, to acknowledge. Tapping a
+  shelved row offers "Bring back now". Shelved alarms stay at the bottom of the list in grey: they are not hidden. Shelving lasts over
+  a restart. `shelve_on_hold: false` on the list turns the hold off.
+- Either way, an alarm that was raised is cleared (shelving also records the acknowledge of who shelved it). That its condition held
+  while suppressed or shelved is recorded as `suppressed` (one row each time it comes); also `shelved` (value: the time it comes
+  back, in ms, and the reason) and `unshelved` (no user: the time ran out). Shelving and bringing back are in the operation log too.
+- Suppressed and shelved alarms do not count as active or unacknowledged, and do not show in the banner, sound, send mail or wake
+  the screen. Tag `sys.alarm.shelved` is the number shelved.
+- Words of the list: `shelved` (state column), `shelved_event`, `unshelved_event`, `suppressed_event` (history) in `labels`.
 
 #### Showing a summary on a screen: `alarm_summary`
 

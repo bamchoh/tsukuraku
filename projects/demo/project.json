@@ -628,6 +628,22 @@
       "ja": "確認",
       "en": "ACKED"
     },
+    "al_shelved": {
+      "ja": "シェルビング中",
+      "en": "SHELVED"
+    },
+    "al_shelved_event": {
+      "ja": "シェルビング",
+      "en": "shelved"
+    },
+    "al_unshelved": {
+      "ja": "シェルビング解除",
+      "en": "back from shelf"
+    },
+    "al_suppressed": {
+      "ja": "抑制中に発生",
+      "en": "suppressed"
+    },
     "current_alarms": {
       "ja": "発生中（行をタップで確認）",
       "en": "Current (tap a row to acknowledge)"
