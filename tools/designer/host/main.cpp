@@ -575,7 +575,7 @@ std::string offer_key(const std::string& host, int port, const std::string& key_
 #endif
     // (the connect with a time limit the deploy uses - src/deploy_link.cpp)
     std::string why;
-    const std::intptr_t sock = tcp_connect_within(host, port, 5000, nullptr, &why);
+    const std::intptr_t sock = hml::tcp_connect_within(host, port, 5000, nullptr, &why);
     if(sock == -1) {
         *error = why.rfind("cannot connect", 0) == 0 ? "nothing answers on " + host + " port " + std::to_string(port) +
                                                          ": turn on Key management on the target's screen (System > Keys) and try again"
@@ -583,7 +583,7 @@ std::string offer_key(const std::string& host, int port, const std::string& key_
         return {};
     }
     const sock_t s = static_cast<sock_t>(sock);
-    auto sclose = [](sock_t x) { tcp_close(static_cast<std::intptr_t>(x)); };
+    auto sclose = [](sock_t x) { hml::tcp_close(static_cast<std::intptr_t>(x)); };
     std::string out = "HML-KEY 1\n" + key_line + "\n";
     send(s, out.data(), static_cast<int>(out.size()), 0);
 
