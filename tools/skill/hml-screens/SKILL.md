@@ -22,6 +22,8 @@ and render them with the runtime (`hml_runtime`) in the same folder as the desig
 
 1. From the request, decide "what the screen shows and what it lets the operator do". Ask only when missing information decides the content of the screen
    (which tags to show, and the like). Decide details of the look without asking, and show the picture afterwards.
+   **When the request comes with a picture of a screen** (a photo of the HMI in use today, a screenshot, a sketch on paper):
+   also follow `reference/from-photo.md` (what to read from it, what to ask instead of guessing, another screen size, comparing the render with it).
 2. Decide the tags to use. **Use what exists; add what does not to `tags` in `project.json`** (report what you added).
    A value that nothing provides yet (a running time, a count per shift) needs a source: the PLC, or a script. Add the tag, show it,
    and **say in the report that it stays at its start value until the user decides where it comes from** - do not invent a script for it.
