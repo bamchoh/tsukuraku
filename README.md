@@ -674,6 +674,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | `runtime:` lines | Warnings and errors the runtime gives when it actually loads the project and builds every screen |
 
 - `--at <ms>`: `--render` draws the picture as it is about that long after the screen is shown (in the middle of an animation. Default 200).
+- `--time "YYYY-MM-DD HH:MM:SS"`: `sys.date` / `sys.time` / `sys.datetime` show this time instead of the clock (two renders that are compared do not differ by it).
 - `--render <screen>,<file>`: draws that screen and saves it (can be given more than once). `<screen>+<popup>` means the state with the popup
   open on top of that screen (with only the name of a popup, on top of `start_screen`).
   `--lang <language>` draws it in that language, and `--set <tag>=<value>` with the tag changed to that value (these two also work in a normal start).
@@ -1077,6 +1078,14 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   CODESYS publishes only the variables of its Symbol Configuration. Names are made fit for tags (`Program:Main.Count` -> `Main_Count`, `Values[3]` -> `Values_3`); a name another
   driver already uses gets `_2`. The rows are read only (`ro`) unless you untick it; importing again updates the addresses.
   Ctrl+Z undoes it all.
+- **What changed, before a deploy**: the deploy dialog's **What changed …** (also ⋯ > **Compare versions**) shows the project as
+  saved against an older version - what this PC sent last to that target (kept on the PC after every deploy; the device itself
+  is not asked), the last Git commit, or another project file. Every screen that changed is shown before / after (both rendered
+  by `hml_runtime --check --render` with the clock fixed by `--time`), the places that differ marked in red; a screen counts as
+  changed when its JSON, its template, or a setting that changes every look (theme, texts, a tag's start value, font, display)
+  differs. Tags, alarms, drivers (settings and map rows), scripts, users (never their PINs) and other settings that changed are
+  listed. **Save record …** writes both into one HTML page with the date, the target and an "approved by" line: a record of
+  what was sent.
 - **Into a panel and out**: drop a widget with its middle over a panel and it goes into the panel; drag it out and it goes back to the
   screen - it stays where it is seen, and one undo takes it all back. The panel it would go into is lit while dragging; Alt + drag only moves.
 - **Texts on the canvas**: a double-click on a label, button or check box opens its text right there. Enter keeps it (Shift+Enter: a new

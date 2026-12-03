@@ -718,7 +718,9 @@ std::string save_file_dialog(void* parent, const std::string& title, const std::
     wcsncpy(buf, wname.c_str(), std::size(buf) - 1);
     // one file (<name>.hmlproj), or the folder form (project.json with screens/ and assets/ next to it)
     const bool folder_form = default_name.size() > 5 && default_name.compare(default_name.size() - 5, 5, ".json") == 0;
-    std::wstring filter = std::wstring(L"Tsukuraku project file (*.hmlproj)") + L'\0' + L"*.hmlproj" + L'\0' +
+    const bool html = default_name.size() > 5 && default_name.compare(default_name.size() - 5, 5, ".html") == 0;   // (a deploy record)
+    std::wstring filter = html ? std::wstring(L"Web page (*.html)") + L'\0' + L"*.html" + L'\0' + L'\0'
+                        : std::wstring(L"Tsukuraku project file (*.hmlproj)") + L'\0' + L"*.hmlproj" + L'\0' +
                           L"Project folder (project.json)" + L'\0' + L"project.json" + L'\0' + L"All files" + L'\0' + L"*.*" + L'\0' + L'\0';
     std::wstring wtitle = widen(title), wdir = widen(initial_dir);
     OPENFILENAMEW ofn{};
@@ -728,8 +730,8 @@ std::string save_file_dialog(void* parent, const std::string& title, const std::
     ofn.nMaxFile = static_cast<DWORD>(std::size(buf));
     ofn.lpstrFilter = filter.c_str();
     ofn.lpstrTitle = wtitle.c_str();
-    ofn.lpstrDefExt = folder_form ? L"json" : L"hmlproj";
-    ofn.nFilterIndex = folder_form ? 2 : 1;
+    ofn.lpstrDefExt = html ? L"html" : folder_form ? L"json" : L"hmlproj";
+    ofn.nFilterIndex = folder_form && !html ? 2 : 1;
     ofn.lpstrInitialDir = wdir.empty() ? nullptr : wdir.c_str();
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
     if(!GetSaveFileNameW(&ofn)) return {};
@@ -1550,6 +1552,7 @@ struct Host {
         }
 
         json res{ { "ok", true } };
+        remember_deployed(deployed_key(o, pname), upath(S("project")), nullptr);
         std::string note;
         if(restart) {
             if(out.find("HML_NOT_RUNNING") != std::string::npos)
@@ -1761,10 +1764,164 @@ struct Host {
         if(out.local_kept) warn("the device's runtime is older: it kept its own settings (project.local.json). Send the runtime too, or use SSH");
         else if(req.clear_local) step("the device's own settings of the project were removed");
         step("installed: the runtime restarts with the project");
+        remember_deployed(deployed_key(o, name), proj, &file);
         json res{ { "ok", true }, { "log", log } };
         if(!warning.empty()) res["warning"] = warning;
         return res;
     }
+    // ---- what this PC sent last to each target, and the comparison before a deploy ----------
+    // After a deploy the project file that went is kept as <config>/deployed/<key>.hmlproj (with <key>.json: when).
+    // It is what "compare with what was sent last" shows as "before": the device itself cannot be asked for its project.
+    static std::string deployed_key(const json& o, const std::string& project_name)
+    {
+        const bool ssh = opt_str(o, "method") == "ssh";
+        auto num = [&](const char* k, int d) { return o.contains(k) && o[k].is_number() ? o[k].get<int>() : o.contains(k) && o[k].is_string() ? std::atoi(o[k].get<std::string>().c_str()) : d; };
+        std::string k = ssh ? "ssh_" + opt_str(o, "user") + "@" + opt_str(o, "host") + "_" + std::to_string(num("port", 22))
+                            : "direct_" + opt_str(o, "host") + "_" + std::to_string(num("directPort", hml::kDeployDefaultPort));
+        // (the name the deploy used: "name", else the project's folder - as both kinds of deploy do)
+        k += "_" + (project_name.empty() ? ustr(upath(opt_str(o, "project")).parent_path().filename()) : project_name);
+        for(char& c : k) if(!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_' || c == '@')) c = '_';
+        return k;
+    }
+    fs::path deployed_dir()
+    {
+        std::error_code ec;
+        fs::path p = config_dir() / "deployed";
+        fs::create_directories(p, ec);
+        return p;
+    }
+    void remember_deployed(const std::string& key, const fs::path& project_json, const fs::path* packed)
+    {
+        std::error_code ec;
+        const fs::path dst = deployed_dir() / (key + hml::kProjectArchiveExt);
+        bool ok = false;
+        if(packed) ok = fs::copy_file(*packed, dst, fs::copy_options::overwrite_existing, ec);
+        else ok = hml::pack_project(project_json.parent_path(), dst);
+        if(ok) write_text(deployed_dir() / (key + ".json"), json{ { "time", static_cast<long long>(std::time(nullptr)) }, { "project", ustr(project_json) } }.dump() + "\n");
+    }
+    json deployed_info(const json& o)
+    {
+        const std::string key = deployed_key(o, opt_str(o, "name"));
+        std::error_code ec;
+        if(!fs::is_regular_file(deployed_dir() / (key + hml::kProjectArchiveExt), ec)) return json{ { "ok", true }, { "sent", false } };
+        bool ok = false;
+        json meta = json::parse(read_text(deployed_dir() / (key + ".json"), &ok), nullptr, false);
+        return json{ { "ok", true }, { "sent", true }, { "time", meta.is_object() ? meta.value("time", 0LL) : 0LL } };
+    }
+
+    // One version of a project rendered: every screen as a PNG (hml_runtime --check --render, the clock fixed so that
+    // two renders do not differ by it), with the screen files and project.json as text for the comparison of the JSON.
+    json render_version(const fs::path& proj, const fs::path& out_dir, const std::string& tag)
+    {
+        bool ok = false;
+        const std::string text = read_text(proj, &ok);
+        if(!ok) return err("cannot read " + ustr(proj));
+        json pj = json::parse(text, nullptr, false, true);
+        if(!pj.is_object()) return err(ustr(proj) + ": not a project (JSON)");
+        json screens = json::array();
+        std::vector<std::string> args{ ustr(proj), "--check", "--time", "2026-01-01 08:00:00" };
+        std::error_code ec;
+        fs::create_directories(out_dir, ec);
+        int i = 0;
+        if(pj.contains("screens") && pj["screens"].is_array())
+            for(const json& sref : pj["screens"]) {
+                if(!sref.is_string()) continue;
+                std::string rel;
+                if(!hml::project_rel_path(sref.get<std::string>(), &rel)) continue;
+                bool sok = false;
+                const std::string st = read_text(proj.parent_path() / upath(rel), &sok);
+                json sj = sok ? json::parse(st, nullptr, false, true) : json();
+                std::string name = sj.is_object() && sj.contains("name") && sj["name"].is_string() ? sj["name"].get<std::string>() : ustr(upath(rel).stem());
+                const fs::path png = out_dir / (tag + "_" + std::to_string(i++) + ".png");
+                args.push_back("--render");
+                args.push_back(name + "," + ustr(png));
+                screens.push_back(json{ { "name", name }, { "file", rel }, { "text", sok ? st : std::string() }, { "png", ustr(png) } });
+            }
+        ProcResult pr = run_capture(runtime, args, { { "SDL_VIDEODRIVER", "dummy" } }, proj.parent_path(), 120000);
+        if(!pr.error.empty()) return err(pr.error);
+        if(pr.timed_out) return err("hml_runtime did not finish rendering (timeout)");
+        for(json& sc : screens) {
+            bool iok = false;
+            const std::string data = read_text(upath(sc["png"].get<std::string>()), &iok);
+            sc["image"] = iok && !data.empty() ? "data:image/png;base64," + base64(data) : "";
+            sc.erase("png");
+        }
+        return json{ { "ok", true }, { "project", text }, { "screens", screens }, { "log", pr.output } };
+    }
+
+    // The project as saved (o.project) against an older version of it: o.old = { kind: "deployed", + the deploy
+    // options } | { kind: "git" } (HEAD of the repository the project is in) | { kind: "file", path } (.hmlproj or project.json).
+    // -> { ok, label, old: {project, screens, log}, new: {...} }
+    json compare_render(const json& o)
+    {
+        if(runtime.empty()) return err("hml_runtime not found");
+        const fs::path proj = upath(opt_str(o, "project"));
+        std::error_code ec;
+        if(!fs::is_regular_file(proj, ec)) return err("project.json not found (save the project first)");
+        const json old = o.contains("old") && o["old"].is_object() ? o["old"] : json::object();
+        const std::string kind = opt_str(old, "kind");
+        static std::atomic<int> seq{ 0 };
+        const fs::path tmp = fs::temp_directory_path(ec) / ("hml_compare_" + std::to_string(static_cast<long long>(std::time(nullptr))) + "_" + std::to_string(++seq));
+        struct Cleanup { fs::path p; ~Cleanup() { std::error_code c; fs::remove_all(p, c); } } cleanup{ tmp };
+        fs::create_directories(tmp, ec);
+        const fs::path old_dir = tmp / "old";
+        fs::path old_proj = old_dir / "project.json";
+        std::string label, e;
+        if(kind == "deployed") {
+            const std::string key = deployed_key(old, opt_str(old, "name"));
+            const fs::path a = deployed_dir() / (key + hml::kProjectArchiveExt);
+            if(!fs::is_regular_file(a, ec)) return err("nothing was sent to this target from this PC yet");
+            if(!hml::unpack_project(a, old_dir, &e)) return err(e);
+            label = "sent last";
+        }
+        else if(kind == "file") {
+            const fs::path f = upath(opt_str(old, "path"));
+            if(hml::is_project_archive(ustr(f))) { if(!hml::unpack_project(f, old_dir, &e)) return err(e); }
+            else if(f.filename() == "project.json" && fs::is_regular_file(f, ec)) old_proj = f;
+            else return err("choose a project file (.hmlproj) or a project.json");
+            label = ustr(f);
+        }
+        else if(kind == "git") {
+            const fs::path dir = proj.parent_path();
+            ProcResult top = run_capture("git", { "rev-parse", "--show-toplevel" }, {}, dir, 15000);
+            if(!top.error.empty() || top.code != 0) return err("not in a Git repository (or git is not installed): " + (top.error.empty() ? top.output : top.error));
+            std::string root = top.output;
+            while(!root.empty() && (root.back() == '\n' || root.back() == '\r' || root.back() == ' ')) root.pop_back();
+            fs::path rel = fs::relative(dir, upath(root), ec);
+            std::string relp = ec ? std::string() : rel.generic_u8string();
+            if(relp == ".") relp.clear();
+            const fs::path zip = tmp / "old.zip";
+            ProcResult ar = run_capture("git", { "archive", "--format=zip", "-o", ustr(zip), relp.empty() ? "HEAD" : "HEAD:" + relp }, {}, upath(root), 60000);
+            if(!ar.error.empty() || ar.code != 0) return err("git archive: " + (ar.error.empty() ? ar.output : ar.error) + " (is the project committed?)");
+            if(!hml::unpack_project(zip, old_dir, &e)) return err(e);
+            ProcResult lg = run_capture("git", { "log", "-1", "--format=%h %ad %s", "--date=short" }, {}, upath(root), 15000);
+            label = "Git HEAD " + (lg.code == 0 ? lg.output : std::string());
+            while(!label.empty() && (label.back() == '\n' || label.back() == '\r')) label.pop_back();
+        }
+        else return err("unknown comparison: " + kind);
+        if(!fs::is_regular_file(old_proj, ec)) return err("the older version has no project.json");
+        json a = render_version(old_proj, tmp / "png", "old");
+        if(!a.value("ok", false)) return a;
+        json b = render_version(proj, tmp / "png", "new");
+        if(!b.value("ok", false)) return b;
+        return json{ { "ok", true }, { "label", label }, { "old", a }, { "new", b } };
+    }
+    void compare_async(const std::string& id, const json& opts)
+    {
+        std::thread([this, id, opts] {
+            std::string dump = compare_render(opts).dump(-1, ' ', false, json::error_handler_t::replace);
+            w->dispatch([this, id, dump] { w->resolve(id, 0, dump); });
+        }).detach();
+    }
+    // A deploy record: the user chooses where, the text (an HTML page made by the designer) is written there.
+    json save_record(const std::string& name, const std::string& text)
+    {
+        const std::string p = save_file_dialog(window(), "Save the record of this deploy", name, "");
+        if(p.empty()) return json{ { "ok", false }, { "error", "cancelled" } };
+        if(!write_text(upath(p), text)) return err("cannot write " + p);
+        return json{ { "ok", true }, { "path", p } };
+    }
+
     // What a project can do beyond drawing screens (hml_runtime --capabilities-json): asked
     // before a project that came from somewhere else is run on this PC.
     json capabilities(const std::string& project)
@@ -1984,6 +2141,18 @@ struct Host {
             json a = args_of(req);
             check_async(id, a.size() > 0 && a[0].is_object() ? a[0] : json::object());
         }, nullptr);
+        w->bind("hml_compare", [this, args_of](const std::string& id, const std::string& req, void*) {
+            json a = args_of(req);
+            compare_async(id, a.size() > 0 && a[0].is_object() ? a[0] : json::object());
+        }, nullptr);
+        w->bind("hml_deployedInfo", [this, args_of](const std::string& req) {
+            json a = args_of(req);
+            return deployed_info(a.size() > 0 && a[0].is_object() ? a[0] : json::object()).dump(-1, ' ', false, json::error_handler_t::replace);
+        });
+        w->bind("hml_saveRecord", [this, args_of, str](const std::string& req) {
+            json a = args_of(req);
+            return save_record(str(a, 0), str(a, 1)).dump(-1, ' ', false, json::error_handler_t::replace);
+        });
         w->bind("hml_preview", [this, args_of, str](const std::string& id, const std::string& req, void*) {
             json a = args_of(req);
             preview_async(id, str(a, 0), str(a, 1));

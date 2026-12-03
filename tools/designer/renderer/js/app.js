@@ -22,6 +22,9 @@ const host = {
   saveDialog: (name, dir) => host.call('hml_saveDialog', name, dir || ''),
   pickImage: dir => host.call('hml_pickImage', dir || ''),
   preview: (p, s) => host.call('hml_preview', p, s),
+  compare: o => host.call('hml_compare', o),
+  deployedInfo: o => host.call('hml_deployedInfo', o),
+  saveRecord: (name, text) => host.call('hml_saveRecord', name, text),
   launch: p => host.call('hml_launch', p),
   runLog: from => host.call('hml_runLog', from || 0),
   runStop: () => host.call('hml_runStop'),
@@ -95,6 +98,7 @@ const App = {
     q('b-saveas').onclick = () => this.save(true);
     q('b-undo').onclick = () => M.undo();
     q('b-redo').onclick = () => M.redo();
+    q('b-compare').onclick = () => this.compareDialog(null);
     q('b-saveas2').onclick = () => q('b-saveas').click();             // (in the ... menu when the window is narrow)
     // the grid: kept on this PC; 0 = none
     const gsel = q('sel-grid');
@@ -1538,6 +1542,8 @@ const App = {
     runCheck();                                      // with remembered settings: look at the target right away
     this.modal({ title: 'Deploy to target', body, buttons: [{ label: 'Close', onclick: () => !busy },
       { label: 'Check', onclick: async () => { if (!busy) { busy = true; out.innerHTML = ''; await runCheck(); busy = false; } return false; } },
+      // what changed against what this PC sent last to the target (the screens before / after, the rest as a list)
+      { label: 'What changed …', onclick: () => { if (!busy) setTimeout(() => this.compareDialog(values(), () => this.deployDialog()), 0); } },
       { label: 'Deploy', primary: true, onclick: async () => {
       if (busy) return false;
       const v = values();
@@ -1561,6 +1567,115 @@ const App = {
       return false;
     } }] });
   },
+  // ---- what changed: this project as saved, against an older version of it ----------------
+  // target: the options of the deploy dialog - "what this PC sent last to it" is offered first; back: reopens that dialog.
+  // The screens that changed are shown before / after (rendered by hml_runtime, the places that differ marked), the rest
+  // of the changes as a list; "Save record" writes both into one HTML page (a record of what was sent).
+  async compareDialog(target, back) {
+    const st = M.st;
+    if (!st.path) { this.toast(I18N.t('Save the project first'), 3000); return; }
+    if (st.dirty && !(await this.save(false))) return;          // (what is compared is the project as saved)
+    const sel = U.el('select', { dataset: { fk: 'cmp.source' } });
+    let sent = null;
+    if (target && target.host) {
+      sent = await host.deployedInfo(Object.assign({}, target, { project: M.runPath(), name: st.name }));
+      const when = sent && sent.sent && sent.time ? new Date(sent.time * 1000).toLocaleString() : '';
+      sel.append(U.el('option', { value: 'deployed', disabled: !(sent && sent.sent) },
+        sent && sent.sent ? I18N.f('What this PC sent last to {0} ({1})', target.host, when) : I18N.f('What this PC sent last to {0} (nothing yet)', target.host)));
+    }
+    sel.append(U.el('option', { value: 'git' }, I18N.t('The last commit (Git)')), U.el('option', { value: 'file' }, I18N.t('Another project file …')));
+    if (sent && sent.sent) sel.value = 'deployed'; else sel.value = 'git';
+    const out = U.el('div', { class: 'cmp-out' });
+    let result = null, label = '';
+    const shots = [];                                       // for the record: { name, state, why, before, after } (data URLs, marked)
+    const load = src => new Promise(res => { if (!src) { res(null); return; } const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+    const canvasOf = im => { const c = U.el('canvas', { class: 'cmp-img' }); if (im) { c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); } return c; };
+    const mark = (c, boxes) => {
+      const g = c.getContext('2d');
+      g.lineWidth = 3; g.strokeStyle = '#ff1744';
+      for (const b of boxes) g.strokeRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+    };
+    const draw = async r => {
+      out.innerHTML = ''; shots.length = 0;
+      if (!r || !r.ok) { out.append(U.el('div', { class: 'warn' }, I18N.t('Could not compare:') + ' ' + I18N.t((r && r.error) || 'unknown error'))); return; }
+      const screens = CMP.screens(r.old, r.new).filter(s => s.state !== 'same');
+      const changes = CMP.changes(r.old.project, r.new.project);
+      label = r.label;
+      out.append(U.el('div', { class: 'hint' }, I18N.f('Before: {0}. After: this project as saved.', I18N.t(r.label))),
+        U.el('div', { class: 'hint' }, I18N.f('{0} screen(s) changed, {1} other change(s).', screens.length, changes.length)));
+      if (!screens.length && !changes.length) out.append(U.el('div', { class: 'ok' }, I18N.t('Nothing changed.')));
+      for (const s of screens) {
+        const [bi, ai] = await Promise.all([load(s.old && s.old.image), load(s.new && s.new.image)]);
+        const bc = canvasOf(bi), ac = canvasOf(ai);
+        if (bi && ai && bi.width === ai.width && bi.height === ai.height) {
+          const w = bi.width, h = bi.height;
+          const boxes = CMP.boxes(bc.getContext('2d').getImageData(0, 0, w, h).data, ac.getContext('2d').getImageData(0, 0, w, h).data, w, h);
+          mark(bc, boxes); mark(ac, boxes);
+        }
+        const what = s.state === 'added' ? I18N.t('new screen') : s.state === 'removed' ? I18N.t('removed') : s.why.map(x => I18N.t(x)).join(', ');
+        out.append(U.el('div', { class: 'cmp-screen', dataset: { screen: s.name } },
+          U.el('h4', null, s.name + '  ', U.el('span', { class: 'dim' }, what)),
+          U.el('div', { class: 'cmp-pair' },
+            U.el('figure', null, U.el('figcaption', null, I18N.t('Before')), bi ? bc : U.el('div', { class: 'dim cmp-none' }, I18N.t('(not there)'))),
+            U.el('figure', null, U.el('figcaption', null, I18N.t('After')), ai ? ac : U.el('div', { class: 'dim cmp-none' }, I18N.t('(not there)'))))));
+        shots.push({ name: s.name, what, before: bi ? bc.toDataURL('image/png') : '', after: ai ? ac.toDataURL('image/png') : '' });
+      }
+      if (changes.length) {
+        out.append(U.el('h4', null, I18N.t('Other changes')));
+        out.append(U.el('table', { class: 'grid cmp-changes' }, U.el('tr', null, ...['area', 'change', 'name', 'what'].map(h => U.el('th', null, I18N.t(h)))),
+          ...changes.map(c => U.el('tr', null, U.el('td', null, I18N.t(c.area)), U.el('td', { class: 'cmp-' + c.kind }, I18N.t(c.kind)), U.el('td', null, c.name), U.el('td', { class: 'dim' }, c.detail)))));
+      }
+      result = { screens: shots, changes };
+    };
+    const run = async () => {
+      let old = { kind: sel.value };
+      if (sel.value === 'deployed') old = Object.assign({ kind: 'deployed', project: M.runPath(), name: st.name }, target);
+      if (sel.value === 'file') {
+        const p = await host.openDialog('project', U.dirname(st.path || ''));
+        if (!p) return;
+        old = { kind: 'file', path: p };
+      }
+      out.innerHTML = '';
+      out.append(U.el('div', { class: 'hint' }, I18N.t('Rendering both versions …')));
+      result = null;
+      await draw(await host.compare({ project: M.runPath(), old }));
+    };
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const record = async () => {
+      if (!result) { this.toast(I18N.t('Compare first'), 2500); return; }
+      const now = new Date(), two = n => String(n).padStart(2, '0');
+      const stamp = now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + '-' + two(now.getHours()) + two(now.getMinutes());   // (local time)
+      const title = I18N.f('Deploy record: {0}', st.name || U.basename(U.dirname(st.path)));
+      const html = '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>'
+        + 'body{font-family:system-ui,sans-serif;margin:24px;color:#222}h1{font-size:20px}h2{font-size:16px;margin-top:28px}'
+        + '.pair{display:flex;gap:16px;flex-wrap:wrap}figure{margin:0}figcaption{font-size:12px;color:#666}img{max-width:46vw;border:1px solid #ccc}'
+        + 'table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;font-size:13px;text-align:left}.meta td:first-child{color:#666}</style></head><body>'
+        + '<h1>' + esc(title) + '</h1><table class="meta">'
+        + '<tr><td>' + esc(I18N.t('date')) + '</td><td>' + esc(now.toLocaleString()) + '</td></tr>'
+        + '<tr><td>' + esc(I18N.t('project')) + '</td><td>' + esc(st.path) + '</td></tr>'
+        + (target && target.host ? '<tr><td>' + esc(I18N.t('target')) + '</td><td>' + esc(target.host) + '</td></tr>' : '')
+        + '<tr><td>' + esc(I18N.t('Before')) + '</td><td>' + esc(I18N.t(label)) + '</td></tr>'
+        + '<tr><td>' + esc(I18N.t('approved by')) + '</td><td>&nbsp;</td></tr></table>'
+        + (result.screens.length ? '' : '<p>' + esc(I18N.t('No screen changed.')) + '</p>')
+        + result.screens.map(s => '<h2>' + esc(s.name) + ' <small>' + esc(s.what) + '</small></h2><div class="pair">'
+          + '<figure><figcaption>' + esc(I18N.t('Before')) + '</figcaption>' + (s.before ? '<img src="' + s.before + '">' : esc(I18N.t('(not there)'))) + '</figure>'
+          + '<figure><figcaption>' + esc(I18N.t('After')) + '</figcaption>' + (s.after ? '<img src="' + s.after + '">' : esc(I18N.t('(not there)'))) + '</figure></div>').join('')
+        + (result.changes.length ? '<h2>' + esc(I18N.t('Other changes')) + '</h2><table><tr><th>' + ['area', 'change', 'name', 'what'].map(h => esc(I18N.t(h))).join('</th><th>') + '</th></tr>'
+          + result.changes.map(c => '<tr><td>' + esc(I18N.t(c.area)) + '</td><td>' + esc(I18N.t(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.detail) + '</td></tr>').join('') + '</table>' : '')
+        + '</body></html>\n';
+      const r = await host.saveRecord('deploy-record-' + stamp + '.html', html);
+      if (r && r.ok) this.toast(I18N.f('Saved: {0}', r.path), 4000);
+      else if (r && r.error && r.error !== 'cancelled') this.toast(r.error, 4000);
+    };
+    const body = U.el('div', { class: 'cmp' }, U.el('div', { class: 'row' }, U.el('label', null, I18N.t('before')), sel), out);
+    sel.addEventListener('change', () => run());
+    this.modal({ title: 'What changed', body, buttons: [
+      { label: 'Close', onclick: () => { if (back) setTimeout(back, 0); } },
+      { label: 'Save record …', onclick: () => { record(); return false; } },
+      { label: 'Compare', primary: true, onclick: () => { run(); return false; } }] });
+    run();
+  },
+
   async run() {
     if (!(await this.save(false))) return;
     if (!(await this.mayStart())) return;

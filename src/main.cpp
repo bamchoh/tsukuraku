@@ -114,6 +114,7 @@ int usage(const char* argv0)
                          "       [--stats <seconds>] [--ignore-active] [--print-config] [--lang <code>] [--set <tag>=<value>]...\n"
                          "       [--data-dir <folder>]   (where this device keeps its keys for System > Deploy; default: keys/ next to the executable)\n"
                          "       %s <project.json> --check [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
+                         "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime show this time, not the clock)\n"
                          "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is)\n"
                          "       %s <project.json> --capabilities | --capabilities-json\n"
                          "           (what the project can do beyond drawing screens: devices it writes to, where it sends data,\n"
@@ -387,6 +388,12 @@ int main(int argc, char** argv)
         }
         else if(a == "--at") { const char* v = next(); if(!v) return usage(argv[0]); render_at_ms = static_cast<uint32_t>(std::clamp(std::atoi(v), 5, 60000)); }
         else if(a == "--lang") { const char* v = next(); if(!v) return usage(argv[0]); check_lang = v; }
+        else if(a == "--time") {
+            const char* v = next();
+            const std::time_t t = v ? hml::parse_local_time(v) : -1;
+            if(t <= 0) { std::fprintf(stderr, "--time: \"%s\" is not YYYY-MM-DD HH:MM:SS\n", v ? v : ""); return 1; }
+            hml::pin_clock(t);
+        }
         else if(a == "--set") {
             const char* v = next();
             const std::string s = v ? v : "";

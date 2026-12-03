@@ -318,6 +318,29 @@
     eq([M.st.project.tags.length, (M.st.project.drivers || []).length], [nTags, nDrv], 'undone');
   });
 
+  await test('what changed: the menu opens it; a project outside Git says so; changes are drawn before / after with marks', async () => {
+    const wait = async (fn, what) => { for (let i = 0; i < 600; i++) { const v = fn(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timeout: ' + what); };
+    document.getElementById('b-compare').click();
+    // (the copy of the demo the UI tests run on is not in a Git repository)
+    const warn = await wait(() => document.querySelector('#modal .cmp-out .warn'), 'the answer');
+    ok(/Git/.test(warn.textContent), warn.textContent);
+    // the drawing, with two versions the host would give (a red square moved)
+    const img = (x) => { const c = document.createElement('canvas'); c.width = 80; c.height = 60; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 80, 60); g.fillStyle = '#f00'; g.fillRect(x, 10, 10, 10); return c.toDataURL(); };
+    const scr = (n, t, x) => ({ name: n, file: 'screens/' + n + '.json', text: t, image: img(x) });
+    const compare = host.compare;
+    try {
+      host.compare = async () => ({ ok: true, label: 'sent last',
+        old: { project: '{"tags":[{"name":"a","type":"int"}]}', screens: [scr('main', '{"name":"main","children":[{"type":"led","x":10}]}', 10), scr('same', '{"name":"same"}', 0)] },
+        new: { project: '{"tags":[{"name":"a","type":"int"},{"name":"b","type":"bool"}]}', screens: [scr('main', '{"name":"main","children":[{"type":"led","x":40}]}', 40), scr('same', '{"name":"same"}', 0)] } });
+      [...document.querySelectorAll('#modal-buttons button')].find(b => b.dataset.label === 'Compare').click();
+      await wait(() => document.querySelector('#modal .cmp-changes'), 'the result');
+      eq([...document.querySelectorAll('#modal .cmp-screen')].map(e => e.dataset.screen), ['main'], 'only the screen that changed');
+      eq(document.querySelectorAll('#modal .cmp-screen canvas').length, 2, 'before and after');
+      ok(/b/.test(document.querySelector('#modal .cmp-changes').textContent), 'the new tag is listed');
+    } finally { host.compare = compare; }
+    closeModal();
+  });
+
   await test('recipes: the page edits books and values, the recipe table shows the book', async () => {
     key('7', { ctrlKey: true }); App.doRefresh();
     eq(Panels.view, 'recipes');

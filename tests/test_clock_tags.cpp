@@ -65,3 +65,24 @@ TEST_CASE("clock tags: a tag is only written when its text changes")
     tags().clear();
 }
 }
+
+TEST_SUITE("functional suitability") {
+TEST_CASE("clock: --time pins the clock tags; the text it takes")
+{
+    CHECK(parse_local_time("2026-12-03 08:00:00") == local(2026, 12, 3, 8, 0, 0));
+    CHECK(parse_local_time("2026-12-03T08:05") == local(2026, 12, 3, 8, 5, 0));
+    CHECK(parse_local_time("2026-12-03") == local(2026, 12, 3, 0, 0, 0));
+    for(const char* bad : { "", "nope", "2026-13-01 00:00:00", "2026-12-03 25:00:00", "2026-12-03x08:00:00", "1969-01-01" }) {
+        CAPTURE(bad);
+        CHECK(parse_local_time(bad) == -1);
+    }
+    pin_clock(local(2026, 1, 2, 3, 4, 5));
+    poll_clock_tags();
+    CHECK(text("sys.time") == "03:04:05");
+    CHECK(text("sys.date") == "2026-01-02");
+    pin_clock(0);                                        // the clock again
+    poll_clock_tags();
+    CHECK(text("sys.date") != "2026-01-02");
+    tags().clear();
+}
+}
