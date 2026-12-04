@@ -20,6 +20,9 @@
 #include "lua.h"
 #include "lauxlib.h"
 #include "lualib.h"
+#include "capabilities.hpp"
+#include "lua_guard.hpp"
+#include "project_files.hpp"
 
 namespace hml {
 namespace {
@@ -29,6 +32,12 @@ enum class Trigger { Manual, Startup, Interval, Tag, ScreenShow, ScreenHide };
 constexpr int kMaxDepth = 8;            // script -> goto_screen -> screen_show script -> ...
 constexpr int kStopAfterTimeouts = 3;  // a script that timed out this many times in a row is stopped
 constexpr int kHookCount = 10000;       // VM instructions between two timeout checks
+constexpr int kHookCountTimedOut = 100; // ... once the run has timed out: every piece of code still running ends quickly
+constexpr int kStepsPerCheck = 256;     // steps of Lua's own loops (lua_guard.hpp) between two timeout checks
+// string.find / match / gmatch / gsub: what they take. A plain search compares the pattern at every place of the
+// text - 16 MB against 8 MB kept the processor for hours, with no step to count.
+constexpr size_t kMaxSubject = 1024u * 1024u;
+constexpr size_t kMaxPattern = 1024;
 constexpr size_t kMemoryLimit = 32u * 1024u * 1024u;   // what the Lua state of a project may hold
 
 struct Event {
@@ -82,6 +91,11 @@ struct ScriptEngine::Impl {
     int         depth = 0;
     uint32_t    t_start = 0;
     uint32_t    timeout_ms = 500;
+    // The run has timed out. From then on the error is raised again and again until the outermost call has
+    // returned: a script that caught it (pcall, a coroutine) and went on kept the HMI frozen (review 4 SEC13).
+    bool        timed_out = false;
+    bool        closing = false;                // lua_close is running the finalizers (__gc): they get no more time either
+    int         steps = 0;                      // of Lua's own loops, since the last look at the clock
     size_t      mem_used = 0;                   // bytes the Lua state holds now
     size_t      mem_limit = kMemoryLimit;       // 0 = no limit
     const void* source = nullptr;               // "source" of tag writes made by the running script
@@ -114,6 +128,8 @@ struct ScriptEngine::Impl {
     {
         Tag* t = check_tag(L);
         const void* src = self(L)->source;
+        // the fields of the system settings pages that decide who may change the device are typed by a person on that page
+        if(t->guarded()) return luaL_error(L, "tag '%s' is a field of the system settings: only a person on that page can change it", t->name().c_str());
         // what the runtime reports (the screen shown, the alarms, the clock ...) is not the script's to write
         if(hml_runtime_owned_tag(t->name())) return luaL_error(L, "tag '%s' is reported by the runtime: a script cannot write it", t->name().c_str());
         // a value that does not fit the tag is an error of the script, not a silent 0 / false / nan
@@ -181,6 +197,8 @@ struct ScriptEngine::Impl {
     static int l_call(lua_State* L)
     {
         std::string fn = luaL_checkstring(L, 1), arg = luaL_optstring(L, 2, "");
+        // the keys of the login screen: a script that pressed them tried PINs, or locked a user out with wrong ones
+        if(fn == "user.key" || fn == "user.select") return luaL_error(L, "call: '%s' is a key of the login screen: a script cannot press it", fn.c_str());
         if(!ui().call_action_from_script(fn, arg)) luaL_error(L, "call: unknown action '%s'", fn.c_str());
         return 0;
     }
@@ -291,12 +309,110 @@ struct ScriptEngine::Impl {
         luaL_pushresult(&out);
         return 1;
     }
-    static void l_hook(lua_State* L, lua_Debug*)
+    // The timeout. Once it is reached it stays: every look at the clock raises the error again, and the hook comes
+    // sooner (this coroutine's; another one's at its next look), so that whatever catches it gets nowhere.
+    void check_time(lua_State* at)
+    {
+        if(depth <= 0 && !closing) return;
+        if(!timed_out && millis() - t_start <= timeout_ms) return;
+        timed_out = true;
+        lua_sethook(at, l_hook, LUA_MASKCOUNT, kHookCountTimedOut);
+        luaL_error(at, "timed out (ran longer than %d ms)", static_cast<int>(timeout_ms));
+    }
+    static void l_hook(lua_State* L, lua_Debug*) { self(L)->check_time(L); }
+    // a step of one of Lua's own loops (lua_guard.hpp): no VM instruction runs there, so the hook does not come
+    static void l_step(lua_State* L, size_t weight)
     {
         Impl* m = self(L);
-        if(m->depth > 0 && millis() - m->t_start > m->timeout_ms) {
-            luaL_error(L, "timed out (ran longer than %d ms)", static_cast<int>(m->timeout_ms));
+        m->steps += 1 + static_cast<int>(std::min<size_t>(weight / 4096, kStepsPerCheck));
+        if(m->steps < kStepsPerCheck) return;
+        m->steps = 0;
+        m->check_time(L);
+    }
+    // pcall, xpcall, coroutine.resume, coroutine.close (upvalue 1: Lua's own): what they caught is given back as
+    // it was - but not the timeout, that goes on to the caller.
+    static int after_catching(lua_State* L, int, lua_KContext)
+    {
+        Impl* m = self(L);
+        if(m->timed_out) return luaL_error(L, "timed out (ran longer than %d ms)", static_cast<int>(m->timeout_ms));
+        return lua_gettop(L);
+    }
+    static int l_catching(lua_State* L)
+    {
+        const int n = lua_gettop(L);
+        lua_pushvalue(L, lua_upvalueindex(1));
+        lua_insert(L, 1);
+        lua_callk(L, n, LUA_MULTRET, 0, after_catching);
+        return after_catching(L, LUA_OK, 0);
+    }
+    // xpcall: its message handler is not run for the timeout. (Lua runs a handler for an error raised in the hook
+    // with the hook switched off: a handler with an endless loop was never interrupted again.)
+    static int l_msgh(lua_State* L)
+    {
+        if(self(L)->timed_out) { lua_settop(L, 1); return 1; }
+        lua_pushvalue(L, lua_upvalueindex(1));
+        lua_insert(L, 1);
+        lua_call(L, lua_gettop(L) - 1, 1);
+        return 1;
+    }
+    static int l_xpcall(lua_State* L)
+    {
+        luaL_checktype(L, 2, LUA_TFUNCTION);
+        lua_pushvalue(L, 2);
+        lua_pushcclosure(L, l_msgh, 1);
+        lua_replace(L, 2);
+        return l_catching(L);
+    }
+    // setmetatable (upvalue 1: Lua's own): no finalizers. Lua runs __gc with the hook switched off - one with an
+    // endless loop could not be stopped, neither in a run nor when the project is unloaded.
+    static int l_setmetatable(lua_State* L)
+    {
+        if(lua_type(L, 2) == LUA_TTABLE) {
+            lua_pushliteral(L, "__gc");
+            const bool gc = lua_rawget(L, 2) != LUA_TNIL;
+            lua_pop(L, 1);
+            if(gc) return luaL_error(L, "setmetatable: __gc (a finalizer) is not available in the scripts of a project");
         }
+        const int n = lua_gettop(L);
+        lua_pushvalue(L, lua_upvalueindex(1));
+        lua_insert(L, 1);
+        lua_call(L, n, LUA_MULTRET);
+        return lua_gettop(L);
+    }
+    // string.find, match, gmatch, gsub (upvalue 1: Lua's own): a text and a pattern of a size they can get through
+    static int l_pattern(lua_State* L)
+    {
+        size_t ls = 0, lp = 0;
+        luaL_checklstring(L, 1, &ls);
+        luaL_checklstring(L, 2, &lp);
+        if(ls > kMaxSubject) return luaL_error(L, "the text is too long for a search (%d bytes, at most %d)", static_cast<int>(ls), static_cast<int>(kMaxSubject));
+        if(lp > kMaxPattern) return luaL_error(L, "the pattern is too long (%d bytes, at most %d)", static_cast<int>(lp), static_cast<int>(kMaxPattern));
+        const int n = lua_gettop(L);
+        lua_pushvalue(L, lua_upvalueindex(1));
+        lua_insert(L, 1);
+        lua_call(L, n, LUA_MULTRET);
+        return lua_gettop(L);
+    }
+    // string.rep (upvalue 1: Lua's own): "" repeated 1e18 times is "", not 1e18 copies of nothing
+    static int l_rep(lua_State* L)
+    {
+        size_t l = 0, lsep = 0;
+        luaL_checklstring(L, 1, &l);
+        luaL_checkinteger(L, 2);
+        luaL_optlstring(L, 3, "", &lsep);
+        if(l == 0 && lsep == 0) { lua_pushliteral(L, ""); return 1; }
+        const int n = lua_gettop(L);
+        lua_pushvalue(L, lua_upvalueindex(1));
+        lua_insert(L, 1);
+        lua_call(L, n, LUA_MULTRET);
+        return lua_gettop(L);
+    }
+    // put `wrapper` (with the function it replaces as its upvalue) where table.name is; table: on top of the stack
+    static void wrap(lua_State* L, const char* name, lua_CFunction wrapper)
+    {
+        lua_getfield(L, -1, name);
+        lua_pushcclosure(L, wrapper, 1);
+        lua_setfield(L, -2, name);
     }
 
     // The memory of the Lua state, counted. While a script runs, a request that would take the
@@ -337,6 +453,9 @@ struct ScriptEngine::Impl {
         if(!L) { HML_ERROR("script: cannot create the Lua state (out of memory)"); return; }
         lua_atpanic(L, l_panic);
         *static_cast<Impl**>(lua_getextraspace(L)) = this;
+        hml_lua_step = l_step;
+        timed_out = false;
+        steps = 0;
 
         static const luaL_Reg libs[] = {
             { LUA_GNAME, luaopen_base }, { LUA_STRLIBNAME, luaopen_string }, { LUA_TABLIBNAME, luaopen_table },
@@ -351,6 +470,19 @@ struct ScriptEngine::Impl {
             lua_pushnil(L);
             lua_setglobal(L, name);
         }
+        // what catches errors lets the timeout through; what loops inside Lua's libraries is bounded (see above)
+        lua_pushglobaltable(L);
+        wrap(L, "pcall", l_catching);
+        wrap(L, "xpcall", l_xpcall);
+        wrap(L, "setmetatable", l_setmetatable);
+        lua_pop(L, 1);
+        lua_getglobal(L, LUA_COLIBNAME);
+        for(const char* name : { "resume", "close" }) wrap(L, name, l_catching);
+        lua_pop(L, 1);
+        lua_getglobal(L, LUA_STRLIBNAME);
+        for(const char* name : { "find", "match", "gmatch", "gsub" }) wrap(L, name, l_pattern);
+        wrap(L, "rep", l_rep);
+        lua_pop(L, 1);
 
         static const luaL_Reg funcs[] = {
             { "print", l_print }, { "log", l_print }, { "warn", l_warn }, { "goto_screen", l_goto_screen }, { "back", l_back },
@@ -375,6 +507,21 @@ struct ScriptEngine::Impl {
         lua_newtable(L);
         lua_setglobal(L, "event");
         lua_sethook(L, l_hook, LUA_MASKCOUNT, kHookCount);
+    }
+
+    // Closing the state runs the finalizers (__gc) the scripts left: they get the time of one run together, then
+    // each is cut short (one with an endless loop kept the runtime from loading the project again, or from ending).
+    void close()
+    {
+        closing = true;
+        timed_out = false;
+        t_start = millis();
+        steps = 0;
+        lua_sethook(L, l_hook, LUA_MASKCOUNT, kHookCount);
+        lua_close(L);
+        L = nullptr;
+        closing = false;
+        timed_out = false;
     }
 
     Script* find(const std::string& name)
@@ -414,7 +561,11 @@ struct ScriptEngine::Impl {
 
         const void* saved_source = source;
         source = src;
-        if(depth == 0) t_start = millis();
+        if(depth == 0) {
+            t_start = millis();
+            steps = 0;
+            if(timed_out) { timed_out = false; lua_sethook(L, l_hook, LUA_MASKCOUNT, kHookCount); }
+        }
         depth++;
         lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
         bool ok = lua_pcall(L, 0, 0, 0) == LUA_OK;
@@ -456,17 +607,6 @@ struct ScriptEngine::Impl {
 
 namespace {
 
-std::optional<std::string> read_text(const std::string& path)
-{
-    std::ifstream f(path, std::ios::binary);
-    if(!f) return std::nullopt;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    std::string text = ss.str();
-    if(text.compare(0, 3, "\xEF\xBB\xBF") == 0) text.erase(0, 3);
-    return text;
-}
-
 // "code": "..." or ["line 1", "line 2"] (JSON has no multi-line strings), or "file": "scripts/x.lua"
 std::optional<std::string> script_source(const json& j, const std::string& base_dir, const std::string& name)
 {
@@ -481,19 +621,18 @@ std::optional<std::string> script_source(const json& j, const std::string& base_
     std::string file = jstr(j, "file", "");
     if(file.empty()) { HML_WARN("script '%s' has neither \"code\" nor \"file\"", name.c_str()); return std::nullopt; }
     // only a file inside the project folder, as for pictures: a project is a folder that is checked,
-    // deployed and shared as one (a "../other.lua" ran code that came with none of it)
-    std::string norm = file;
-    for(char& c : norm) if(c == '\\') c = '/';
-    while(norm.rfind("./", 0) == 0) norm.erase(0, 2);
-    if(norm.empty() || norm[0] == '/' || (norm.size() > 1 && norm[1] == ':') || norm == ".." || norm.rfind("../", 0) == 0
-       || norm.find("/../") != std::string::npos || (norm.size() >= 3 && norm.compare(norm.size() - 3, 3, "/..") == 0)) {
-        HML_ERROR("script '%s': '%s' is outside the project folder (not run)", name.c_str(), file.c_str());
-        return std::nullopt;
+    // deployed and shared as one (a "../other.lua" ran code that came with none of it). Read by the function
+    // the list of what the project can do reads it with (capabilities.hpp): what runs is what was shown and agreed
+    // to - "s.lua." (Windows opens s.lua) ran while the fingerprint knew nothing of the file (review 4 SEC12).
+    // (the validator of every file a project names: project_files.hpp - it says the refusal in the log)
+    if(project_file_path(file, base_dir, ("script '" + name + "'").c_str()).empty()) return std::nullopt;
+    std::string text;
+    switch(project_script_text(base_dir, file, text)) {
+        case ScriptFile::Ok: return text;
+        case ScriptFile::Outside: HML_ERROR("script '%s': '%s' is not the name of a file inside the project folder (not run)", name.c_str(), file.c_str()); break;
+        case ScriptFile::Unreadable: HML_ERROR("script '%s': cannot read '%s'", name.c_str(), (base_dir + "/" + file).c_str()); break;
     }
-    std::string path = base_dir + "/" + norm;
-    auto text = read_text(path);
-    if(!text) HML_ERROR("script '%s': cannot read '%s'", name.c_str(), path.c_str());
-    return text;
+    return std::nullopt;
 }
 
 } // namespace
@@ -501,7 +640,7 @@ std::optional<std::string> script_source(const json& j, const std::string& base_
 ScriptEngine::ScriptEngine() : impl_(std::make_unique<Impl>()) {}
 ScriptEngine::~ScriptEngine()
 {
-    if(impl_->L) lua_close(impl_->L);       // timers / subscriptions belong to LVGL and the tag store: see clear()
+    if(impl_->L) impl_->close();            // timers / subscriptions belong to LVGL and the tag store: see clear()
 }
 
 void ScriptEngine::clear()
@@ -512,7 +651,7 @@ void ScriptEngine::clear()
     for(auto& s : m.scripts) if(s->timer) lv_timer_delete(s->timer);
     m.scripts.clear();
     m.inline_cache.clear();
-    if(m.L) { lua_close(m.L); m.L = nullptr; }
+    if(m.L) m.close();
     m.errors = 0;
     m.last_error.clear();
 }
@@ -643,6 +782,7 @@ void ScriptEngine::on_screen(const std::string& name, bool shown)
 }
 
 size_t ScriptEngine::count() const { return impl_->scripts.size(); }
+bool ScriptEngine::running() const { return impl_->depth > 0; }
 int ScriptEngine::error_count() const { return impl_->errors; }
 const std::string& ScriptEngine::last_error() const { return impl_->last_error; }
 void ScriptEngine::set_timeout_ms(uint32_t ms) { impl_->timeout_ms = ms; }

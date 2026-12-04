@@ -142,7 +142,7 @@ private:
 };
 
 // ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.
-enum class WriteProblem { NotConnected, Refused, NoAnswer };
+enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed };     // (NotAllowed: outside the driver's "write_ranges")
 struct WriteNotice { std::string driver, tag; WriteProblem why; uint32_t at; };
 void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why);
 std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     // the newest of each tag, oldest first

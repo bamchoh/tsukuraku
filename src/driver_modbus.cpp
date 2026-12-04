@@ -30,6 +30,8 @@
 // dtype:  bool | u16 | s16 | u32 | s32 | float   (32-bit types occupy two registers, big-endian
 //         word order unless "swap_words" is true)
 // access: "rw" (default for coil/holding) | "ro" | "wo"
+// "write_ranges": ["holding:100-199", "coil:0-15"]   optional: only these registers and coils may be written (as
+//         with slmp / fins / s7 / enip: a list that is there and names no valid range lets nothing be written)
 //
 // Reads run on a worker thread; UI writes to a mapped tag are queued and sent by the same thread.
 //
@@ -87,6 +89,7 @@ private:
         uint16_t addr = 0;
         double   scale = 1, offset = 0;
         bool     readable = true, writable = false, swap_words = false;
+        bool     blocked = false;      // it would be written, but "write_ranges" does not let it (said on the screen when tried)
         int      pending_writes = 0;   // guarded by qlock_: reads are ignored while a write is queued
         int      regs() const { return (dtype == DType::U32 || dtype == DType::S32 || dtype == DType::Float) ? 2 : 1; }
     };
@@ -104,6 +107,7 @@ private:
     static double decode(const Item& it, const uint8_t* b);
     static void   encode(const Item& it, double raw, uint8_t* b);
     void set_online(bool on);
+    bool write_allowed(Area area, uint32_t addr, int count, std::string& why) const;
     bool link_polls_cyclically() const override { return true; }
     bool writes_waiting() override
     {
@@ -124,6 +128,9 @@ private:
     uint32_t    poll_ms_ = 200, timeout_ms_ = 1000;
     Tag*        status_tag_ = nullptr;
     std::vector<Item> items_;
+    struct Range { Area area; uint32_t from, to; };
+    std::vector<Range> write_ranges_;
+    bool               write_limited_ = false;   // "write_ranges" is there: only what it lists is written (nothing, if it lists nothing valid)
 
     std::mutex        qlock_;
     std::deque<Write> queue_;
@@ -156,6 +163,38 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         // (as the other drivers: a name that is no tag is said - " gv" from the System > Driver page left the PLC lamp dark silently)
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("%s: unknown status_tag '%s'", type(), st->c_str());
+    }
+
+    // "write_ranges" limits what may be written, as for the other PLC drivers (it was taken without a word and
+    // limited nothing: review 4 SEC18). A list that is there but names no valid range allows NOTHING.
+    if(const json* wr = jget(cfg, "write_ranges")) {
+        write_limited_ = true;
+        if(!wr->is_array()) HML_WARN("%s: write_ranges is not a list of ranges: nothing can be written", type());
+        for(const json& r : wr->is_array() ? *wr : json::array()) {
+            // <area>:<first>[-<last>], the area as in an address of the System > Addresses page
+            std::string s = r.is_string() ? r.get<std::string>() : "";
+            std::string t = s;
+            for(char& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            t.erase(std::remove(t.begin(), t.end(), ' '), t.end());
+            const size_t colon = t.find(':'), dash = t.find('-', colon == std::string::npos ? 0 : colon);
+            const std::string area = t.substr(0, colon);
+            auto number = [](const std::string& text, long& out) {
+                char* end = nullptr;
+                out = text.empty() ? -1 : std::strtol(text.c_str(), &end, 10);
+                return !text.empty() && end && *end == '\0' && text.find_first_not_of("0123456789") == std::string::npos && out >= 0 && out <= 65535;
+            };
+            long from = -1, to = -1;
+            const bool holding = area == "holding" || area == "hr", coil = area == "coil";
+            const bool ok = colon != std::string::npos && (holding || coil)
+                            && number(t.substr(colon + 1, dash == std::string::npos ? dash : dash - colon - 1), from)
+                            && (dash == std::string::npos ? (to = from, true) : number(t.substr(dash + 1), to)) && to >= from;
+            if(!ok) {
+                HML_WARN("%s: write_ranges: \"%s\" is not a range like \"holding:100-199\" or \"coil:0-15\"", type(), s.c_str());
+                continue;
+            }
+            write_ranges_.push_back({ holding ? Area::Holding : Area::Coil, static_cast<uint32_t>(from), static_cast<uint32_t>(to) });
+        }
+        if(write_ranges_.empty()) HML_WARN("%s: write_ranges has no valid range: nothing can be written", type());
     }
 
     const std::string device = jstr(cfg, "device", "");
@@ -208,6 +247,13 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         std::string access = jstr(m, "access", can_write ? "rw" : "ro");
         it.readable = !iequals(access, "wo");
         it.writable = can_write && !iequals(access, "ro");
+        std::string why;
+        if(it.writable && !write_allowed(it.area, it.addr, it.regs(), why)) {
+            HML_WARN("%s: tag '%s': %s:%d is not written (%s)", type(), tagname.c_str(), it.area == Area::Coil ? "coil" : "holding", static_cast<int>(it.addr), why.c_str());
+            it.writable = false;
+            it.blocked = true;
+        }
+        if(!it.readable && !it.writable && !it.blocked) continue;
         items_.push_back(it);
     }
     ok_ = true;
@@ -216,7 +262,7 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
 bool ModbusDriver::start()
 {
     for(auto& it : items_) {
-        if(it.writable) {
+        if(it.writable || it.blocked) {
             it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
         }
     }
@@ -445,6 +491,15 @@ int ModbusDriver::write_item(const Item& it, double value)
     return (n == kFatal || n == kNoAnswer || n == kException) ? n : 1;
 }
 
+bool ModbusDriver::write_allowed(Area area, uint32_t addr, int count, std::string& why) const
+{
+    if(!write_limited_) return true;
+    const uint32_t last = addr + static_cast<uint32_t>(count > 0 ? count - 1 : 0);
+    for(const Range& r : write_ranges_) if(r.area == area && addr >= r.from && last <= r.to) return true;
+    why = "outside \"write_ranges\"";
+    return false;
+}
+
 // An address no tag is mapped to ("holding:100", "coil:3@2"): one read or one write, answered
 // with text. Returns what transact() does (1 = the unit answered, also with an exception).
 int ModbusDriver::device_do(const DeviceRequest& rq, DeviceResult& rs)
@@ -482,6 +537,7 @@ int ModbusDriver::device_do(const DeviceRequest& rq, DeviceResult& rs)
     const int total = rq.write ? words : words * count;
     if(number + total - 1 > 65535) { rs.error = "this goes past the last address"; return 1; }
     if(rq.write && (ar == Area::Input || ar == Area::Discrete)) { rs.error = "inputs cannot be written"; return 1; }
+    if(std::string why; rq.write && !write_allowed(ar, static_cast<uint32_t>(number), total, why)) { rs.error = "not written: " + why; return 1; }
 
     uint8_t pdu[16], resp[260];
     pdu[1] = static_cast<uint8_t>(number >> 8); pdu[2] = static_cast<uint8_t>(number & 0xFF);
@@ -686,6 +742,8 @@ void ModbusDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     if(source == this) return;
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
+        // (outside "write_ranges": not sent, and the screen says so - the log said it once, when the project was loaded)
+        if(it.tag == &tag && it.blocked) write_notice_post(name(), tag.name(), WriteProblem::NotAllowed);
         if(it.tag != &tag || !it.writable) continue;
         if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
         {

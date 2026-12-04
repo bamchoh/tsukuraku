@@ -792,8 +792,8 @@ fingerprint 97f74c7877d557c0
   a device and something in it runs without anybody pressing a button.
 - What is switched off in the project (`"enabled": false`) is not listed. `--capabilities-json` gives the same as JSON
   (`devices`, `sends`, `listens`, `automatic`, `unattended_writes`, `fingerprint`), for tools and for an AI.
-- The fingerprint is a hash of the list: it stays the same while the screens change, and changes when the project gets
-  another device, another address to send to, another port or another thing that runs by itself.
+- The fingerprint is a hash of the list, of all the code (script files, every script of an action - a button, a schedule, a scan) and of all the settings of what writes, sends, listens or runs by itself (every driver, schedules, transfers, mail, uploads, the limits of the tags a driver speaks of):
+  it stays the same while the screens change, and changes with another device, unit, address, topic, limit, receiver, port or thing that runs by itself. Nothing is started to make the list: no script runs, no driver connects, nothing is written.
 
 **Where the list is shown without asking for it**
 
@@ -1308,6 +1308,7 @@ How to use it:
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
 | `access` | `rw` (default for coil/holding), `ro`, `wo` |
 | `status_tag` | A bool tag that receives the connection state (optional) |
+| `write_ranges` | The registers and coils where writes are allowed: `["holding:100-199", "coil:0-15"]`. When omitted, every coil and holding register of the map can be written (`--check` and the designer say so). A list without a valid range allows nothing. It applies to the Addresses page too |
 | `timeout_ms` | How long to wait for an answer (default 1000). Also the longest wait to connect - at least 1 s (2.5 s on Windows); the same for FINS, SLMP, S7 and EtherNet/IP |
 
 - Reads run periodically on a worker thread. Writes from the UI are queued, and the same thread sends them.
@@ -2384,7 +2385,7 @@ The Users page of the system settings adds, changes (level, PIN) and deletes use
   touch on their own screen: a project's button, a script or a schedule cannot press them (it could otherwise accept a designer,
   install a runtime or a project from a USB memory, or copy the device's passwords to it by itself). The other pages that change
   settings (network, mail, uploads, drivers ...) act for a person's touch, also on a button of a project screen, but not for a
-  script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open to scripts.
+  script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open to scripts. The fields of those five pages (`sys.remote.password`, `sys.users.pin` ...) are written only by typing on the page: a write from a project's script, action, binding, schedule, transfer or recipe, from the OPC UA server or MQTT is refused and noted in the system log; a script cannot press the keys of the login screen (`user.key`) either.
   Project screens named `__...` are skipped: those names are the runtime's own.
 - Once the users are edited on the device, that device uses its own list of users (`users` in `project.local.json`), and
   **the `list` of project.json is no longer used**. The list of the device stays after a deploy. The Deploy dialog of the designer
@@ -2948,7 +2949,7 @@ Define them in `scripts` of project.json and choose with `trigger` when they run
 - A hot reload (F5 / `SIGHUP`) reads the scripts again too. The Lua global variables are reset and the `startup`
   scripts run once more (the tag values are kept).
 - An error (a syntax error, an undefined tag and so on) is written to the log as `[hml ERROR] script '<name>': <name>:<line>: ...`,
-  and only the run of that script is aborted. A script that keeps running for more than 500 ms (an endless loop, for example) is cut off too.
+  and only the run of that script is aborted. A script that keeps running for more than 500 ms (an endless loop, for example) is cut off too - `pcall` and coroutines do not catch that, a search (`string.find` ...) takes a text of up to 1 MB and a pattern of up to 1024 bytes, and finalizers (`__gc`) are not available.
   The memory of the scripts has a limit as well (32 MB for all scripts of a project together): a script that asks for more
   (a string or a table that keeps growing) fails with "not enough memory", and the runtime and the other scripts go on.
 - A script with the `tag` trigger is not run again by a tag change that it wrote itself (the other scripts are run).

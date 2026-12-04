@@ -326,6 +326,7 @@
 { "Not sent", "Nicht gesendet" },
 { "no connection", "keine Verbindung" },
 { "refused by the device", "vom Gerät abgelehnt" },
+{ "not in write_ranges", "nicht in write_ranges" },
 { "no answer", "keine Antwort" },
 { "Bring back now", "Jetzt zurückholen" },
 { "Show as (F11 switches)", "Anzeige (F11 schaltet um)" },

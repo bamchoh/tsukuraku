@@ -668,6 +668,86 @@ TEST_CASE("modbus: a value that does not fit the register is not written; a sile
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 65535; }, 3000));
 }
 
+// ================================================================ write_ranges (review 4 SEC18: Modbus took it without a word and limited nothing)
+
+TEST_CASE("modbus: write_ranges - only the registers and coils it lists are written, by a tag or from System > Addresses" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    MLog log;
+    FakeModbusServer srv;
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "in", "out", "wide", "c_in", "c_out" }) rt.tag(n, TagType::Int);
+    json cfg = modbus_cfg(srv, json::parse(R"([
+        { "tag": "in",    "area": "holding", "addr": 10 },
+        { "tag": "out",   "area": "holding", "addr": 20 },
+        { "tag": "wide",  "area": "holding", "addr": 19, "dtype": "u32" },
+        { "tag": "c_in",  "area": "coil",    "addr": 3 },
+        { "tag": "c_out", "area": "coil",    "addr": 8 } ])"));
+    cfg["write_ranges"] = json::array({ "holding:10-19", "Coil: 0-7", "holding:30", "nonsense" });
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    // said once when the project is loaded, as the other PLC drivers say it
+    CHECK(log.count("tag 'out': holding:20 is not written (outside \"write_ranges\")") == 1);
+    CHECK(log.count("tag 'wide': holding:19 is not written (outside \"write_ranges\")") == 1);     // (its second register is 20)
+    CHECK(log.count("tag 'c_out': coil:8 is not written (outside \"write_ranges\")") == 1);
+    CHECK(log.count("write_ranges: \"nonsense\" is not a range like") == 1);
+
+    for(const char* n : { "in", "out", "wide", "c_in", "c_out" }) tags().find(n)->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[10] == 1 && srv.coils[3]; }));
+    wait_for([] { return false; }, 300);                        // (time for the others to go out, if they would)
+    {
+        auto g = srv.lock();
+        CHECK(srv.holding[20] == 0);
+        CHECK(srv.holding[19] == 0);
+        CHECK_FALSE(srv.coils[8]);
+    }
+    CHECK(srv.count(0x06) == 1);
+    CHECK(srv.count(0x10) == 0);
+    CHECK(srv.count(0x05) == 1);
+    {   // ... and the screen can say which writes did not go out, and why
+        int blocked = 0;
+        for(const WriteNotice& n : write_notices(millis(), 10000)) if(n.why == WriteProblem::NotAllowed) blocked++;
+        CHECK(blocked == 3);                                    // out, wide, c_out
+    }
+    write_notices_clear();
+
+    // an address typed on the device: the same rule, and the page says why
+    Driver* d = rt.drivers.all().at(0);
+    CHECK(put(d, "holding:15", "7").ok);
+    CHECK(put(d, "holding:30", "8").ok);
+    CHECK(put(d, "coil:7", "1").ok);
+    CHECK(put(d, "holding:20", "9").error == "not written: outside \"write_ranges\"");
+    CHECK(put(d, "holding:19", "9", "uint32").error == "not written: outside \"write_ranges\"");
+    CHECK(put(d, "coil:8", "1").error == "not written: outside \"write_ranges\"");
+    CHECK(ask(d, "holding:20").ok);                            // reading is not limited
+    auto g = srv.lock();
+    CHECK(srv.holding[15] == 7);
+    CHECK(srv.holding[30] == 8);
+    CHECK(srv.coils[7]);
+    CHECK(srv.holding[20] == 0);
+}
+
+TEST_CASE("modbus: write_ranges that names no valid range allows nothing (it does not turn into everything)" * doctest::test_suite("safety"))
+{
+    for(const json& ranges : { json::array({ "nonsense" }), json::array(), json("holding:0-99"), json::array({ "input:0-9" }), json::array({ "holding:9-0" }),
+                               json::array({ "holding:0-70000" }), json::array({ 5 }) }) {
+        Runtime rt;
+        FakeModbusServer srv;
+        rt.tag("online", TagType::Bool);
+        rt.tag("h0", TagType::Int);
+        json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "h0", "area": "holding", "addr": 0 } ])"));
+        cfg["write_ranges"] = ranges;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        REQUIRE(wait_for([] { return tagv("online") == 1; }));
+        Driver* d = rt.drivers.all().at(0);
+        CHECK_MESSAGE(put(d, "holding:5", "1").error.find("write_ranges") != std::string::npos, ranges.dump());
+        tags().find("h0")->set_number(7, nullptr);                  // a tag of the map is not written either
+        wait_for([] { return false; }, 300);
+        CHECK_MESSAGE(srv.count(0x06) + srv.count(0x10) + srv.count(0x05) + srv.count(0x0F) == 0, ranges.dump());
+        rt.drivers.stop_all();
+    }
+}
+
 TEST_CASE("modbus link: connecting to a closed port says \"refused\", and gives up within the wait")
 {
     // (Windows tells "refused" only after about 2 s: with a 1 s wait it said "no answer - check the cable")

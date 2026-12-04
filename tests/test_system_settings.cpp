@@ -6,6 +6,7 @@
 #include "operation_log.hpp"
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
+#include "script.hpp"
 #include "serial_ports.hpp"
 #include "system_settings.hpp"
 #include "system_i18n.hpp"
@@ -16,6 +17,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <thread>
 
 using namespace hml;
 using hmltest::Runtime;
@@ -1186,3 +1188,149 @@ TEST_CASE("Display page: seconds written as on the rest of the pages - \"600 s\"
 }
 
 } // TEST_SUITE
+
+// ================================================================ security: the fields of the guarded pages (review 4 SEC5)
+
+namespace {
+// a value the tag does not hold now
+Value another(const Tag& t)
+{
+    switch(t.type()) {
+        case TagType::Bool: return Value::number(t.get_number() != 0 ? 0 : 1, TagType::Bool);
+        case TagType::String: return Value::string(t.get().str + "evil1234");
+        default: return Value::number(t.get_number() + 1);
+    }
+}
+void textareas(lv_obj_t* o, std::vector<lv_obj_t*>& out)
+{
+    if(lv_obj_check_type(o, &lv_textarea_class)) out.push_back(o);
+    for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) textareas(lv_obj_get_child(o, static_cast<int32_t>(i)), out);
+}
+} // namespace
+
+TEST_CASE("the fields of the guarded system pages are typed by a person on the page and written by nothing else - every page, every field (review 4 SEC5)"
+          * doctest::test_suite("security"))
+{
+    Runtime rt;
+    TempProject t;
+    t.write("project.json", R"json({ "display": { "width": 800, "height": 480 }, "start_screen": "main",
+        "tags": [ { "name": "a", "type": "int" } ],
+        "remote": { "enabled": false, "port": 46021 },
+        "users": { "system_level": 0, "list": [ { "name": "op", "level": 1, "pin": "1111" } ] },
+        "screens": [ { "name": "main", "children": [ { "type": "textarea", "name": "ta", "bind": { "value": "sys.remote.password" } } ] } ] })json");
+    Project p;
+    REQUIRE(p.load((t.dir / "project.json").generic_string()));
+    REQUIRE(p.build_screens() >= 1);
+    SystemSettings& sys = system_settings();
+    static const std::set<std::string> status{ "status", "status_kind", "status_on", "status_warn", "summary" };
+
+    std::set<std::string> walked;
+    int fields = 0;
+    for(Tag* tg : tags().all()) {
+        const std::string name = tg->name();
+        if(name.rfind("sys.", 0) != 0 || name.find('.', 4) == std::string::npos) continue;
+        const std::string page = name.substr(4, name.find('.', 4) - 4), key = name.substr(name.find('.', 4) + 1);
+        if(!sys.page(page)) continue;
+        CAPTURE(name);
+        // the fields of the pages that decide who may change the device, and no others
+        CHECK(tg->guarded() == (SystemSettings::guarded_page(page) && !status.count(key)));
+        if(!tg->guarded()) continue;
+        walked.insert(page);
+        fields++;
+        const std::string before = tg->get().format();
+        const Value evil = another(*tg);
+        // a script: told so
+        const std::string lua = tg->type() == TagType::String ? "'evil1234'" : tg->type() == TagType::Bool ? "not tag['" + name + "']" : "tag['" + name + "'] + 1";
+        CHECK_FALSE(scripts().exec("tag['" + name + "'] = " + lua, "evil"));
+        CHECK(scripts().last_error().find("only a person") != std::string::npos);
+        CHECK(scripts().exec("pcall(function() tag['" + name + "'] = " + lua + " end)", "evil"));
+        // an action of the project (a button of its screens, a schedule, a scan)
+        ui().run_actions(json{ { "action", "set" }, { "tag", name }, { "value", evil.is_string() ? json(evil.str) : json(evil.num) } });
+        if(tg->type() == TagType::Bool) ui().run_actions(json{ { "action", "toggle" }, { "tag", name } });
+        // whatever else writes tags on the HMI side: a transfer, a recipe, a client of the OPC UA server
+        tg->set(evil, nullptr);
+        tg->set(evil, &sys);
+        // a device or a broker, on its own thread - also while a person's touch is being handled
+        std::thread([&] { tg->set_from_device(evil, &sys); tg->set(evil, &sys); }).join();
+        rt.pump();
+        CHECK(tg->get().format() == before);
+        // the page itself writes its fields (what it shows after Apply or a command)
+        { TagGuardPass page_writes; tg->set(evil, nullptr); }
+        CHECK(tg->get().format() != before);
+        { TagGuardPass page_writes; tg->set(*Value::parse(tg->type(), before.empty() && tg->type() != TagType::String ? "0" : before), nullptr); }
+    }
+    CHECK(fields >= 8);
+    for(const char* page : { "deploy", "remote", "users", "storage" }) CHECK_MESSAGE(walked.count(page) == 1, page);
+    for(const std::string& id : sys.page_ids())
+        if(SystemSettings::guarded_page(id)) CHECK_MESSAGE(walked.count(id) == 1, id);       // (a page that is guarded has fields that are)
+
+    // a field of the project's own screen bound to such a tag: what is typed there does not get in
+    Tag* pw = tags().find("sys.remote.password");
+    REQUIRE(pw);
+    const std::string pw_before = pw->get().format();
+    REQUIRE(ui().show_screen("main", "none"));
+    {
+        std::vector<lv_obj_t*> tas;
+        textareas(lv_screen_active(), tas);
+        REQUIRE(tas.size() == 1);
+        lv_textarea_set_text(tas[0], "evil1234");
+        lv_obj_send_event(tas[0], LV_EVENT_READY, nullptr);
+        CHECK(pw->get().format() == pw_before);
+    }
+    // the same on the page itself, by the person in front of it: taken
+    REQUIRE(ui().show_screen("__system_users", "none"));
+    {
+        std::vector<lv_obj_t*> tas;
+        textareas(lv_screen_active(), tas);
+        REQUIRE(!tas.empty());
+        for(lv_obj_t* ta : tas) { lv_textarea_set_text(ta, "4321"); lv_obj_send_event(ta, LV_EVENT_READY, nullptr); }
+        CHECK(tags().find("sys.users.name")->get().format() == "4321");
+        // ... but not by a script that runs because of that touch (a screen_show script, a button's script)
+        CHECK_FALSE(scripts().exec("tag['sys.users.name'] = 'evil'", "evil"));
+        CHECK(tags().find("sys.users.name")->get().format() == "4321");
+    }
+}
+
+namespace {
+// a guarded page that writes its own tags where the real ones do: in poll, in a command, in apply
+class OwnWrites final : public SettingsPage {
+public:
+    std::string id() const override { return "remote"; }
+    std::string title() const override { return "Remote"; }
+    std::vector<SettingField> fields() override
+    {
+        std::vector<SettingField> out;
+        SettingField i; i.key = "state"; i.label = "State"; i.type = SettingField::Type::Info; i.value = "start"; out.push_back(i);
+        SettingField t; t.key = "password"; t.label = "Password"; t.type = SettingField::Type::Text; t.value = ""; out.push_back(t);
+        return out;
+    }
+    void say(const std::string& s) { if(Tag* t = tags().find(SystemSettings::tag_name(id(), "state"))) t->set_string(s, nullptr); }
+    std::string apply(const std::map<std::string, std::string>&) override { say("applied"); return ""; }
+    void command(const std::string& cmd, const std::string&) override { say("command " + cmd); }
+    bool poll() override { say("polled"); return false; }
+};
+} // namespace
+
+TEST_CASE("a guarded page still writes its own tags - in poll, in a command, in apply (review 4 SEC5)" * doctest::test_suite("security"))
+{
+    Runtime rt;
+    SystemSettings& sys = system_settings();
+    sys.clear();
+    sys.add_page(std::make_unique<OwnWrites>());
+    sys.create_tags();
+    Tag* state = tags().find("sys.remote.state");
+    REQUIRE(state);
+    REQUIRE(state->guarded());
+    CHECK(state->get().str == "start");
+    state->set_string("from the project", nullptr);
+    CHECK(state->get().str == "start");
+    sys.poll();
+    CHECK(state->get().str == "polled");
+    sys.command("remote", "x");
+    CHECK(state->get().str == "start");                          // (a command reads the page again)
+    sys.apply("remote");
+    CHECK(state->get().str == "start");
+    sys.poll();
+    CHECK(state->get().str == "polled");
+    sys.clear();
+}

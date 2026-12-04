@@ -184,18 +184,37 @@ double Tag::get_number() const
 }
 
 namespace {
-thread_local int t_must_arrive = 0, t_echo = 0;
+thread_local int t_guard_pass = 0, t_must_arrive = 0, t_echo = 0;
 }
 MustArrive::MustArrive() { t_must_arrive++; }
 MustArrive::~MustArrive() { t_must_arrive--; }
 TagEcho::TagEcho() { t_echo++; }
 TagEcho::~TagEcho() { t_echo--; }
+TagGuardPass::TagGuardPass() { t_guard_pass++; }
+TagGuardPass::~TagGuardPass() { t_guard_pass--; }
 
-bool Tag::set(const Value& v, const void* source) { return store(coerce(v, true), source); }
-bool Tag::set_if_changed(const Value& v, const void* source) { return store(coerce(v, true), source, false, false); }
+void TagStore::set_guard(Guard g) { guard_ = std::move(g); }
+
+bool Tag::refused(const void* source) const
+{
+    if(!guarded_ || t_guard_pass > 0) return false;
+    return !store_.guard_ || !store_.guard_(*this, source);
+}
+
+bool Tag::set(const Value& v, const void* source)
+{
+    if(refused(source)) return false;
+    return store(coerce(v, true), source);
+}
+bool Tag::set_if_changed(const Value& v, const void* source)
+{
+    if(refused(source)) return false;
+    return store(coerce(v, true), source, false, false);
+}
 
 bool Tag::set_from_device(const Value& v, const void* source)
 {
+    if(refused(source)) return false;
     device_seen_ = true;
     Value nv = coerce(v, false);
     bool numeric = type_ == TagType::Int || type_ == TagType::Float;
