@@ -14,7 +14,8 @@
 //   "qos": 0, "retain": false, "payload": "value",          // defaults of "publish"; payload "json": {"v":..,"ts":..}
 //   "publish": [ { "tag": "temp", "topic": "temp", "mode": "change" },        // or "interval" + "interval_ms"
 //                { "tag": "state", "qos": 1, "retain": true } ],           // topic default: the tag name
-//   "subscribe": [ { "tag": "speed_sp", "topic": "cmd/speed_sp" } ]          // only these tags can be written
+//   "subscribe": [ { "tag": "speed_sp", "topic": "cmd/speed_sp" } ],         // only these tags can be written
+//   "accept_retained": false        // default of the "subscribe" entries (each can say its own): see below
 // }
 // JSON messages of several tags (the format of the other side: a cloud, an MES ...):
 //   publish:   { "topic": "line1/status", "fields": { "/oven/temp": "oven_temperature", "/count": "production_count" },
@@ -27,7 +28,10 @@
 //
 // A value that arrives for a subscribed tag is checked (a number for numeric tags, true / false /
 // 1 / 0 for bools, at most 256 bytes of text, the tag's min / max) and written; anything else is
-// refused and logged. While the broker cannot be reached the newest value of each "change"
+// refused and logged. A RETAINED message on a subscribed topic is ignored (logged once per topic): the broker
+// hands its copy out again at every connect, so an old command would be written to the PLC after each
+// reconnect or restart. "accept_retained": true (driver or entry) takes them, for a topic that holds a state
+// (a set point that is to be restored), not a command. While the broker cannot be reached the newest value of each "change"
 // topic is kept and sent when the connection is back (older ones are dropped). QoS 1 messages
 // that were not acknowledged are sent again after a reconnect.
 #include "driver.hpp"
@@ -68,7 +72,13 @@ struct Sub {
     bool message = false;
     std::vector<Field> fields;
     std::string topic;
+    bool accept_retained = false;       // a retained message (the broker's copy, sent at every subscribe) is a command too
+    bool retained_said = false;         // "ignored" is logged once per topic
 };
+
+// A message of the broker is nested a few levels (the places of "fields"); one nested thousands deep is an attack
+// on whatever walks it.
+constexpr int kMaxDepth = 32;
 
 class MqttDriver final : public Driver {
 public:
@@ -165,6 +175,7 @@ MqttDriver::MqttDriver(const json& cfg)
     }
     const uint8_t qos = static_cast<uint8_t>(std::clamp(jnum(cfg, "qos", 0), 0.0, 1.0));
     const bool retain = jbool(cfg, "retain", false);
+    const bool accept_retained = jbool(cfg, "accept_retained", false);
     // "fields": { "<JSON pointer>": "<tag>" } of a message (a pointer that is wrong, a tag that does not exist: left out)
     auto fields_of = [](const json& f, const char* what, std::vector<Field>& out) {
         for(auto it = f.begin(); it != f.end(); ++it) {
@@ -226,6 +237,7 @@ MqttDriver::MqttDriver(const json& cfg)
                 s.topic = prefix_ + jstr(sj, "topic", "");
                 if(jstr(sj, "topic", "").empty() || !mqtt::valid_topic(s.topic)) { HML_WARN("mqtt: subscribe: a message needs an exact \"topic\" (wildcards are not allowed)"); continue; }
                 if(s.fields.empty()) { HML_WARN("mqtt: subscribe '%s': no fields", s.topic.c_str()); continue; }
+                s.accept_retained = jbool(sj, "accept_retained", accept_retained);
                 subs_.push_back(std::move(s));
                 continue;
             }
@@ -235,6 +247,7 @@ MqttDriver::MqttDriver(const json& cfg)
             s.topic = prefix_ + (sj.is_object() ? jstr(sj, "topic", tn) : tn);
             // exact topics only: every tag that can be written from outside is listed by name
             if(!mqtt::valid_topic(s.topic)) { HML_WARN("mqtt: subscribe: '%s' is not an exact topic (wildcards are not allowed)", s.topic.c_str()); continue; }
+            s.accept_retained = sj.is_object() ? jbool(sj, "accept_retained", accept_retained) : accept_retained;
             subs_.push_back(s);
         }
     }
@@ -307,7 +320,7 @@ std::string MqttDriver::message_of(const Pub& p) const
 // fields that are not in it, or null, leave their tags as they are.
 void MqttDriver::apply_message(const Sub& s, const std::string& payload)
 {
-    json j = json::parse(payload, nullptr, false);
+    json j = parse_json_bounded(payload, mqtt::kMaxIncoming, false, kMaxDepth);
     if(j.is_discarded() || !(j.is_object() || j.is_array())) { HML_WARN("mqtt: '%s' refused: not a JSON object", s.topic.c_str()); return; }
     for(const Field& f : s.fields) {
         if(!j.contains(f.at)) continue;
@@ -323,7 +336,11 @@ bool MqttDriver::apply_command(const Sub& s, const std::string& raw)
     std::string payload = raw;
     // a JSON object {"v": ...} is taken too (what payload "json" sends)
     if(!payload.empty() && payload.front() == '{') {
-        json j = json::parse(payload, nullptr, false);
+        json j = parse_json_bounded(payload, mqtt::kMaxIncoming, false, kMaxDepth);
+        if(j.is_object() && j.contains("v") && (j["v"].is_object() || j["v"].is_array())) {
+            HML_WARN("mqtt: '%s' -> %s refused: \"v\" is not a value", s.topic.c_str(), s.tag->name().c_str());
+            return false;
+        }
         if(j.is_object() && j.contains("v")) payload = j["v"].is_string() ? j["v"].get<std::string>() : j["v"].dump();
     }
     return apply_text(s.tag, s.topic, payload);
@@ -457,7 +474,16 @@ bool MqttDriver::session()
         if(r > 0) {
             last_in = t;
             if(p->type == mqtt::PUBLISH) {
-                for(const Sub& s : subs_) if(s.topic == p->topic) { if(s.message) apply_message(s, p->payload); else apply_command(s, p->payload); }
+                for(Sub& s : subs_) {
+                    if(s.topic != p->topic) continue;
+                    if(p->retain && !s.accept_retained) {
+                        // the broker's stored copy, not somebody's command now: it would be written again at every connect
+                        if(!s.retained_said) HML_WARN("mqtt: '%s': a retained message is ignored (it would be written again at every connect); \"accept_retained\": true takes it", s.topic.c_str());
+                        s.retained_said = true;
+                        continue;
+                    }
+                    if(s.message) apply_message(s, p->payload); else apply_command(s, p->payload);
+                }
                 if(p->qos == 1 && !send(mqtt::puback(p->packet_id))) return false;
             }
             else if(p->type == mqtt::PUBACK) inflight_.erase(p->packet_id);

@@ -11,6 +11,7 @@
 #include <sstream>
 
 #include <nlohmann/json.hpp>
+#include "jsonutil.hpp"
 #include "miniz.h"
 
 namespace fs = std::filesystem;
@@ -111,7 +112,7 @@ std::vector<ProjectFile> project_files(const fs::path& dir)
     };
     auto parse = [&](const fs::path& file) {
         std::string text;
-        return read_file(file, text) ? json::parse(text, nullptr, false, true) : json(json::value_t::discarded);
+        return read_file(file, text) ? parse_json_bounded(text, 64u * 1024 * 1024, true) : json(json::value_t::discarded);
     };
     add("project.json");
     json proj = parse(dir / "project.json");

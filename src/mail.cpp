@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "alarm.hpp"
+#include "jsonutil.hpp"
 #include "logdb.hpp"
 #include "operation_log.hpp"
 #include "system_settings.hpp"
@@ -196,7 +197,7 @@ struct Mail::Impl {
         if(f.empty()) return;
         const auto text = read_file(f, 8u * 1024 * 1024);
         if(!text) return;
-        const json j = json::parse(*text, nullptr, false, true);
+        const json j = parse_json_bounded(*text, 8u * 1024 * 1024, true);
         const json* list = j.is_object() ? jget(j, "mails") : nullptr;
         if(!list || !list->is_array()) return;
         for(const json& m : *list) {

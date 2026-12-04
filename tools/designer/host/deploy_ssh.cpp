@@ -2,6 +2,7 @@
 // sending and installing (deploy), the key for the login (key_info / key_send: offered to the
 // target's key management), and the serial ports of this PC and of the target.
 #include "host.hpp"
+#include "jsonutil.hpp"
 
 namespace designer_host {
 
@@ -293,7 +294,7 @@ json Host::check(const json& o)
     json proj = json::parse(read_text(t.proj, &ok), nullptr, false, true);
     json drivers = proj.is_object() && proj.contains("drivers") ? proj["drivers"] : json::array();
     std::vector<std::string> keys = driver_keys(drivers);
-    json overlay = json::parse(section("HML_LOCAL"), nullptr, false, true);
+    json overlay = hml::parse_json_bounded(section("HML_LOCAL"), 16u * 1024 * 1024, true);     // (the device's answer)
     if(overlay.is_object() && overlay.contains("drivers") && overlay["drivers"].is_object()) {
         for(auto& [dkey, entries] : overlay["drivers"].items()) {
             if(!entries.is_object()) continue;

@@ -18,7 +18,7 @@ nlohmann::json read_overlay(const std::string& path)
     ss << f.rdbuf();
     f.close();
     const std::string text = ss.str();
-    json j = json::parse(text, nullptr, false, true);
+    json j = parse_json_bounded(text, 16u * 1024 * 1024, true);
     if(j.is_object()) return j;
     std::time_t now = std::time(nullptr);
     char stamp[32];

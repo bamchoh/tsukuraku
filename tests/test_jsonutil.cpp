@@ -2,7 +2,12 @@
 #include "jsonutil.hpp"
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
+
+#ifndef HML_TEST_SOURCE_DIR
+#  error "HML_TEST_SOURCE_DIR must point at the repository root"
+#endif
 
 using namespace hml;
 using nlohmann::json;
@@ -36,6 +41,83 @@ TEST_CASE("jget returns the child or nullptr")
         CHECK(jget(jget(o, "missing"), "a") == nullptr);
     }
 }
+
+TEST_SUITE("security") {
+// (review 4, SEC3) JSON from outside: bounded in length and in nesting before it is parsed
+TEST_CASE("parse_json_bounded: too long or nested too deep is discarded")
+{
+    CHECK(parse_json_bounded(R"({"a": [1, {"b": 2}]})", 100)["a"][1]["b"] == 2);
+    CHECK(parse_json_bounded("12", 100) == 12);
+    CHECK(parse_json_bounded("{", 100).is_discarded());                        // broken JSON, as before
+    CHECK(parse_json_bounded(R"({"a": 1})", 5).is_discarded());                // longer than allowed
+    const std::string deep = std::string(32700, '[') + std::string(32700, ']');
+    CHECK(parse_json_bounded(deep, 1 << 20).is_discarded());
+    CHECK(parse_json_bounded("{\"v\":" + deep + "}", 1 << 20).is_discarded());
+    // exactly at the limit, one over
+    CHECK(parse_json_bounded(std::string(kJsonMaxDepth, '[') + std::string(kJsonMaxDepth, ']'), 1 << 20).is_array());
+    CHECK(parse_json_bounded(std::string(kJsonMaxDepth + 1, '[') + std::string(kJsonMaxDepth + 1, ']'), 1 << 20).is_discarded());
+    CHECK(parse_json_bounded("[[[1]]]", 100, false, 2).is_discarded());
+    // brackets in strings do not count (an escaped quote does not end the string); wide is not deep
+    CHECK(parse_json_bounded(R"(["[[[[[[", "\"[[[[", "\\", [1]])", 100, false, 2).is_array());
+    std::string wide = "[";
+    for(int i = 0; i < 1000; i++) wide += "[1],";
+    CHECK(parse_json_bounded(wide + "[1]]", 1 << 20, false, 2).size() == 1001);
+    // comments: only where they are allowed, and what is in them does not hide or add depth
+    CHECK(parse_json_bounded("[1] // [[[[", 100, true, 1).is_array());
+    CHECK(parse_json_bounded("/* \" */ [[[1]]]", 100, true, 2).is_discarded());
+    CHECK(parse_json_bounded("// \"\n[[[1]]]", 100, true, 2).is_discarded());
+    CHECK(parse_json_bounded("/* [[[ */ [1]", 100, true, 1).is_array());
+    CHECK(parse_json_bounded("[1] // x", 100, false).is_discarded());
+}
+
+// The class, not the instance: every json::parse in the runtime is either parse_json_bounded or one of the few listed
+// here with the reason. A new one fails this test: use parse_json_bounded for whatever comes from outside the device.
+TEST_CASE("every json::parse of the runtime is bounded, or listed here with its reason")
+{
+    namespace fs = std::filesystem;
+    const char* env = std::getenv("HML_TEST_SOURCE_DIR");
+    const fs::path src = fs::u8path(std::string(env && *env ? env : HML_TEST_SOURCE_DIR)) / "src";
+    REQUIRE(fs::is_directory(src));
+    const std::map<std::string, int> allowed{
+        { "jsonutil.hpp", 1 },        // parse_json_bounded itself
+        { "project.cpp", 1 },         // the project's own files, with the parser's message for the author (their nesting: check_screens / ui)
+        { "check.cpp", 2 },           // a constant of the program; the project's files, as project.cpp
+        { "capabilities.cpp", 2 },    // the project's files, as project.cpp
+        { "runtime_config.cpp", 1 },  // after json_depth_ok, with the parser's message
+        { "data_log.cpp", 2 },        // rows of the device's own database: one level, written by data_log itself
+        { "log_query.cpp", 1 },       // the same rows
+    };
+    std::map<std::string, int> found;
+    for(const auto& e : fs::directory_iterator(src)) {
+        const std::string name = e.path().filename().u8string(), ext = e.path().extension().u8string();
+        if(ext != ".cpp" && ext != ".hpp" && ext != ".inc") continue;
+        std::ifstream f(e.path(), std::ios::binary);
+        std::string line;
+        while(std::getline(f, line))
+            if(line.find("json::parse(") != std::string::npos && line.find("json::parse(") < line.find("//")) found[name]++;
+    }
+    for(const auto& [name, n] : found) {
+        const auto it = allowed.find(name);
+        CHECK_MESSAGE((it != allowed.end() && n <= it->second), name << ": " << n << " json::parse - data from outside goes through parse_json_bounded (jsonutil.hpp)");
+    }
+    CHECK(found.count("jsonutil.hpp") == 1);                      // (the walk really read the sources)
+    CHECK(found.count("driver_mqtt.cpp") == 0);
+}
+
+TEST_CASE("read_overlay: a file nested thousands deep is kept aside, not used")
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "hml_overlay_deep";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const fs::path file = dir / "project.local.json";
+    { std::ofstream(file, std::ios::binary) << "{\"a\":" << std::string(20000, '[') << std::string(20000, ']') << "}"; }
+    const json j = read_overlay(file.u8string());
+    CHECK(j.is_object());
+    CHECK(j.empty());
+    fs::remove_all(dir);
+}
+} // TEST_SUITE
 
 TEST_CASE("jhas is true for any present key, even null")
 {

@@ -1,5 +1,6 @@
 #include "runtime_config.hpp"
 #include "active_project.hpp"
+#include "jsonutil.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -21,6 +22,7 @@ RuntimeConfig parse_runtime_config(const std::string& text, const std::string& d
 {
     RuntimeConfig c;
     json j;
+    if(!json_depth_ok(text, kJsonMaxDepth, true)) { c.problems.push_back("not JSON: nested too deep"); return c; }
     try { j = json::parse(text, nullptr, true, true); }                 // (comments allowed)
     catch(const json::exception& e) { c.problems.push_back(std::string("not JSON: ") + e.what()); return c; }
     if(!j.is_object()) { c.problems.push_back("not a JSON object { ... }"); return c; }
