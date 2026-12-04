@@ -13,6 +13,446 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.9.0 - 2026-12-05
+
+What the fourth quality review found, on security and safety first: a project, a script or a network peer reaches less of
+the device, a write that did not reach the PLC is said on the screen, a held button is released when its connection or its
+screen goes, and nothing is shown as a current value that is not. The "No connection" badge can be put away, the keyboard
+closes with a press beside it, and a screen of 10 000 widgets opens in about a second on a Raspberry Pi 4.
+**Read "Changed": several defaults are stricter.**
+
+**Changed**
+
+- The "No connection" badge (and "No value", "Alarms not checked", "Not sent", "Release waiting to be sent") can be put
+  away: a tap on it folds all of it to a small ⚠ symbol in the same corner (with the number of problems when there are
+  several), a tap on the symbol opens it again. It lay over the Apply button and the clock of the system settings and
+  over the title of the login screen, with no way to move it. It is never gone while the problem lasts: folded, it
+  opens again by itself when something new goes wrong (another driver lost, a write not sent, a connection lost again
+  after it came back) and after 10 minutes - `"comm_warning_reopen_min"` in project.json changes the time (0 = only
+  when something new goes wrong; the designer has the field under Project). The badge takes the tap now: a button of
+  a project under the top right corner is not pressed through it any more - move such a button, or fold the badge.
+- On the system settings pages and the login screen the badge has a place of its own in the header: the symbol,
+  between the title and the clock (beside the title on the login screen), where it covers nothing. The text opens under
+  the header with a tap on the symbol, or by itself when something new goes wrong while such a screen is shown. The
+  titles of the system pages have 52 px less room for that (56 px on a display of 600 px or more).
+- No double message: while an `alarm_banner` on the screen shows the "No connection" alarm of a driver, the badge does
+  not say the same sentence beside it - only the symbol is shown (a tap shows the text). With another alarm in the
+  banner, or on a screen without one, the badge is open as before.
+- The badge is a line for each kind of problem, each as wide as its text and at most 60 % of the width of the display
+  (a longer text takes a second line and is cut with "..." after that): a long text had as many lines as it needed
+  before. Several drivers are "No connection: a, b (+2)";
+  `sys.comm.drivers` still has all the names.
+- The tags of **every** system settings page (`sys.<page>.<key>`) are written only by a person on the system settings
+  screens - not only those of Deploy, Keys, Remote, Users and Storage. **A project that wrote them no longer can**: a
+  screen of its own with fields or switches bound to `sys.network.*`, `sys.driver_<name>.*`, `sys.mail.*`,
+  `sys.upload.*`, `sys.display.*`, `sys.schedule.*`, `sys.monitor.*`, `sys.device.*` ..., an action `set` / `toggle` /
+  `inc` / `dec` on one, a script, a schedule. The write is refused (the tag keeps its value; a line in the system log
+  and the operation log), and `--check` and the designer's problem list name the actions and input widgets that would
+  write one. What to do: open the page with `{ "action": "system" }` and let the person enter it there (a button with
+  `system.apply` / `system.do` still works for a person's touch and uses what the page holds). Reading these tags - a
+  label that shows `sys.network.ip` - is unchanged. `sys.sound.mute` and `sys.sound.volume` stay writable by a project
+  (a mute button, a volume control).
+- Keyboard: while the on-screen keyboard (letters or number pad) is open, nothing else on the screen can be pressed. The
+  rest of the screen is drawn slightly dark, and a press beside the keyboard closes it as its "Close" key does - what was
+  typed is discarded (a red note says so), only "OK" writes - without reaching the widget under the finger: neither the
+  press nor its release, so the tap that closes never works a "Run", a "Stop" or a button that is ON while held. Pressing
+  another input field still moves the input to that field. The same in a popup (also beside its box), on the system
+  settings pages and for the field a `recipe_table` opens for a value. Before, every button stayed live while the
+  keyboard was open. A screen that relies on that - a "Send" or "Apply" button pressed while a value is being typed, a
+  list scrolled with the keyboard open - now needs two presses, and the first one discards the value: confirm with "OK"
+  on the keyboard (an `on_ready` on the field does what should follow), then press the button.
+- `tools/designer/test/shot.ps1` is removed: it copied the desktop, which can show other windows. Check the designer through CDP
+  (`tools/designer/test/cdp.py`) and device screens with `hml_runtime --check --render`.
+- Alarm flood: the alarm management numbers (the "in a flood" share of `alarm_summary`) count a 10-minute stretch with
+  `flood_count` alarms or more, as the runtime does (they counted only more than `flood_count`). README and the designer's
+  hint say the same now.
+- `--capabilities` counts only the values a driver really writes: Modbus input registers and discrete inputs and SLMP bits
+  of a word are not "can write" any more. The fingerprint of such a project changes once, so a device asks once again.
+- Raspberry Pi: the boot splash (`hml-splash.service`) runs as the user of the service, not as root: it starts the runtime,
+  a file a deploy can replace. `hml.log` is opened by the user (systemd opened it as root, in a folder the user can write),
+  and the password-free `sudo` covers the two `nmcli` commands of System > Network only, not `nmcli` with any arguments.
+  Run `sudo ./tools/rpi/install_service.sh` again in the runtime's folder: it renews the service, and the boot splash and
+  the sudoers file where they are installed. Until then a device keeps what it has.
+- A write of the HMI side (an action, a widget, a script, a schedule, a recipe, a command over MQTT or OPC UA) is sent to the
+  PLC also when the tag holds that value already. Before, `set` 1 to a bit the PLC program had cleared was not sent until the
+  HMI had read the 0. A script that writes the same value on every tick now sends it on every tick: write only when needed if
+  that is too much for the PLC. Transfers between devices still send changes only.
+- A button's `set` / `toggle` / `inc` / `dec` for a tag whose driver has no connection is refused: the tag keeps its value
+  and the screen says "Not sent". Before, the tag took the new value on the HMI and nothing was sent. A project whose logic
+  relied on the tag changing without the PLC should use a tag that is not mapped to a driver.
+- Nothing is written to a PLC before it was read completely for the first time (a `startup` script, `--set`, a schedule that
+  catches up). It was sent or not, depending on how fast the PLC answered. Write such values from a script with an `interval`
+  or `tag` trigger, after the driver's `status_tag` is true.
+- `on_release` of a button that is disabled, hidden or removed while it is held runs at once (only its `set`, `toggle`,
+  `inc`, `dec` and `script` actions), not when the finger is lifted - and not a second time then.
+- A number field (`"input": true`, a `textarea` bound to a tag) on a whole-number (`int`) tag does not round a typed
+  fraction any more: 12.7 was written as 13. Nothing is written and a red note says "Not written: whole numbers only"
+  (a field with `scale` is judged in the units of the tag: 12.7 on a field that shows tenths is 127 and is written). Make
+  the tag `float` where fractions are meant.
+- `datetime_input` on a number tag with `min` / `max`: a date or time outside them is not written as the nearest limit
+  any more. The rollers show the tag again and a red note shows the range ("Not written: out of range  06:00 - 18:00").
+- The device names of Windows are no names of a project's files or folders, on any system: `con.json`, `nul.txt`,
+  `aux/x.png`, `COM1`, `LPT1` (CON, PRN, AUX, NUL, COM0-9, LPT0-9, in any case of letters, whatever follows the first
+  dot). Such a screen file, font, script, image or sound is not read, a project file (`.hmlproj`) that contains one is
+  refused, and the designer does not save or show one. A project made on Linux with such a name: rename the file.
+- Designer: a `designer.crt` / `designer.key` in `keys/` next to the program is never taken over (it was, when the
+  designer had no identity yet - versions up to 0.3.1 kept it there). The designer makes its own identity in the
+  settings folder; the deploy dialog and the deploy log say that the keys next to the program are not used. To go on
+  with an identity of 0.3.1 or earlier, close the designer and copy the two files into `%APPDATA%\hml_designer\keys`
+  yourself - else the devices ask once more whether to accept this designer.
+- Remote viewing (VNC) is opened only by what was set **on this device**: `"remote"` in a `project.local.json` that the
+  device did not write itself - the file came with a project folder (a zip, a git clone) or was edited by hand - is not
+  used any more. What to do: a device that had remote viewing before keeps it at the first start of this version when
+  its project is in `projects/` next to the runtime and its `keys/` folder is there (a deployed device that a designer
+  was accepted on, or that has a `security.log`). Anywhere else - a project folder run on a PC, a hand-written file, a
+  device without that folder - set the password again at System > Remote. The log, `--check` and `--capabilities` say when such
+  a file is there.
+- A device that starts in full screen (the choice kept at System > Display, or `--fullscreen`) and has `users`: `F11`
+  (to a window) and `Esc` (quit) work only for a user who may open the system settings (`users.system_level`). Log in
+  first, or use System > Display. Without `users`, and when started in a window, nothing changes.
+- `user.key` and `user.select` (the keys of the built-in login screen) are refused when a schedule, the scanner's
+  `on_scan` or a button of a project screen calls them, as they already were from a script. A project that built its
+  own keypad on them: open the built-in login screen with `{ "action": "login" }`.
+- `max_rows` of a log (`alarms`, `data_log`, `operation_log`, `system_log`) from 1 to 999 is raised to 1000, and
+  `--check` reports it. `0` (no limit) is unchanged.
+- A screen with more than 10 000 widgets is not built, and `--check` reports it, as it reports a project with more than
+  100 000. Nothing a person draws comes near (the "extreme" stress project has 150 on each of 60 screens).
+- The designer does not take over a `known_devices.json` found in `keys/` next to the program any more (only the
+  identity `designer.crt` / `designer.key`, as before): a device that was listed only there is shown with its
+  fingerprint and asked about again at the next deploy.
+- A `pin_hash` written by the designer or the device now reads `pbkdf2-sha256$20000$<salt>$<hash>`. The older form
+  (`<salt>$<sha256>`) still logs in; a tool of your own that wrote `pin_hash` should write the new form (or `"pin"`).
+- Raspberry Pi: the password-free `sudo` of the runtime's user no longer names `nmcli`. System > Network > Apply asks a small
+  program of root's, `/usr/local/sbin/hml-net` (`tools/rpi/hml-net`), which takes exactly the connection, the method, the
+  address, the gateway and the DNS servers, checks each and runs the two `nmcli` commands itself. The rule on `nmcli` let any
+  further setting follow the DNS servers (`... ipv4.dns 192.168.0.1 connection.autoconnect no`), and `nmcli connection up
+  <name> ifname ...`. **Update the runtime and run `sudo ./tools/rpi/install_service.sh` again in the runtime's folder, both**:
+  it installs the helper and the new rule (and removes `/etc/sudoers.d/hml-reboot` of older versions). A new runtime with the
+  rule of before still applies the network; a runtime of before with the new rule does not (it says to run the script).
+- Alarms: every driver with a connection (Modbus, SLMP, FINS, S7, EtherNet/IP, MQTT, the OPC UA client) now has an alarm of
+  its own, "No connection: <driver name>" (`comm.<driver name>`, critical), in every project that has `alarms`: raised after
+  5 s without a connection, cleared 5 s after it is back, in the alarm list, the banner, the history, the sound and the mail
+  like any alarm. Loss of communication was a badge only, which `"comm_warning": false` takes away. A project that already
+  raises its own alarm from `status_tag` gets a second one: remove its own, or put `"comm_alarm": false` on the driver
+  (`"comm_alarm": { "severity": ..., "message": ..., "delay_ms": ... }` changes it). Mail rules by severity will send
+  it. `--check` and the designer say when neither the badge nor the alarm is there.
+- System > Tags: a value outside the limits of the tag is not written any more (it was written as the nearest limit, and
+  said afterwards). The same for `--set tag=value`, for a code the scanner writes into a number tag (a code that is no
+  number wrote 0), and for a text field bound with `bind.text` to a number tag. Type a value inside the limits.
+- Recipes: a value with a fraction for a whole-number (`int`) tag is refused when the recipe is saved, imported or written
+  (12.7 was written, and saved, as 13). Correct such values in `recipes` of project.json.
+- MQTT: a retained message on a subscribed topic is ignored (a warning in the log, once per topic). The broker hands a retained
+  message out again at every connect, so an old command was written to the PLC after every reconnect and every restart.
+  What to do: publish commands without the retain flag. For a topic that holds a state to restore (a set point), write
+  `"accept_retained": true` on that `subscribe` entry, or on the driver for all of them.
+- OPC UA server: with `"security": "none"` clients can only read; a write is refused (`BadNotWritable`). Anybody on the network
+  could change the tags, and through them the PLC. What to do: use security (the default) for clients that write; or, on a
+  closed network, write `"allow_insecure_write": true` - `--check`, the designer's problem list and the list of what a project
+  can do then say it. The fingerprint of a project with `"security": "none"` changes once, so a device asks once again.
+- OPC UA server: a value outside the `min` / `max` of the tag is refused with `BadOutOfRange` (it was limited to the range and
+  answered `Good`, so the client thought its value was taken).
+- VNC: a button held by a viewer is released when nothing comes from the viewer for 3 seconds (a tablet out of WiFi range, a
+  frozen viewer) or the connection ends. While a button is held the server sends a small update every second, which a viewer
+  answers by asking for the next one; a viewer that never asks for updates cannot hold a button longer than 3 seconds.
+- VNC: a password shorter than 6 characters written into `project.local.json` by hand is not used (as on System > Remote): only
+  the device itself can connect until a longer one is set.
+- Direct deploy: one accepted designer is served at a time. A second one is told "the device is busy with another designer"
+  at once (it waited without a word, up to 5 minutes); a second new designer is told that the operator is being asked about another.
+- Files named with an absolute path or `..` are not used any more: a font, a splash picture or a screen file outside the
+  project folder, `ca_file` / `cert_file` / `key_file` / `server_cert` / `client_certs` of a driver, `ca_file` of mail and
+  uploads. Copy the file into the project folder (for example `certs/`) and name it from `project.json`; `--check` lists
+  each such name. A driver, the mail or an upload whose certificate is refused does not start, so that it never trusts
+  another CA than the one meant. `key_management.file` outside the project falls back to `~/.ssh/authorized_keys`.
+- `system_log.export` with a destination outside the project folder and USB drives is refused (as the other exports).
+- Exported CSV files: texts that begin with `=` `+` `-` `@` now start with `'`. A program that reads these files back
+  has to take that character off.
+- The fingerprint of what a project can do (`--capabilities`, the question on the device when a project arrives) covers
+  more: every script an action carries (a button, a schedule's `do`, the scanner's `on_scan`, also written `"Script"`),
+  and all the settings of what writes, sends, listens or runs by itself (every driver with its unit, topics and node ids,
+  schedules, transfers, mail, uploads, remote viewing, the limits of the tags a driver speaks of). **A project that has
+  any of these gets a new fingerprint once: a device asks once again when it arrives, and the designer asks once again
+  whether you trust it.** From then on a change of a poll time, a topic or a limit asks again too.
+- Modbus honours `write_ranges` (`["holding:100-199", "coil:0-15"]`), as SLMP, FINS, S7 and EtherNet/IP do: with it, only
+  those registers and coils are written, by a tag or from the Addresses page; a list without a valid range allows
+  nothing; a write of a tag outside them is said on the screen ("Not sent: <tag> (not in write_ranges)"). It was accepted and ignored before - **a project that has `write_ranges` on a Modbus driver in another form
+  writes nothing now until it is written this way.** `--check` and the designer's problem list say "no write_ranges" for
+  a Modbus driver with coils or holding registers that are not `ro`: add the ranges (the demo projects have them now).
+- Scripts: `setmetatable` refuses a metatable with `__gc` (finalizers ran where the time limit could not stop them), and
+  `string.find` / `match` / `gmatch` / `gsub` take a text of up to 1 MB and a pattern of up to 1024 bytes. A script that
+  used a longer text has to cut it into pieces.
+- A script file whose name Windows would take for another one (`"s.lua."`, `"s.lua "`, an 8.3 name like `"SCRIPT~1.LUA"`)
+  is not run: write the real name.
+- Number and text fields with `"input": true` (`numeric_display`, `text_display` ...): **only OK / Enter writes the value**.
+  The focus leaving the field (a touch on anything else) wrote it too - a half-typed number went to the PLC, and that touch
+  acted as well. Leaving now discards what was typed, with a red note "Not written: confirm with OK". Tell operators to
+  confirm with OK; a screen whose workflow relied on "type, then press a button" needs the OK in between.
+- Recipes: "written and checked" is said only for values the driver has read from the PLC after the write. With the
+  connection lost in the middle of a download it was said for a recipe of which two of five values had arrived; now the
+  status is "NOT checked: connection lost" with the items, and when the PLC is back it names the values that did not
+  arrive. `sys.recipe.<book>.written` is set when the check has succeeded (empty while it runs and when it fails), for
+  recipes of PLC tags with `verify_ms`: a screen or script that reads it right after `recipe.write` must wait for it.
+  New key `not_checked` in `recipes.messages`.
+- S7 and EtherNet/IP: a value that does not fit its address is not written (as Modbus, FINS and SLMP did). S7 wrote what
+  was left after wrap-around (40000 into an INT arrived as -25536, 300 into a BYTE as 44), EtherNet/IP limited it to the
+  range without a word. A text longer than its address (S7, FINS, SLMP, Logix STRING) is not written either - it was cut.
+  The log says by how much, and the badge names the tag ("Not sent: speed (does not fit the address)"). Give such tags
+  `min` / `max` so that the value cannot be entered at all.
+- Alarm banner and `sys.alarm.latest`: the most severe alarm first, then an unacknowledged one, then the newest. It was
+  the newest unacknowledged one whatever its severity: a warning took the place of a critical alarm.
+- Text that is not a whole number is no number: `Value::parse` and everything on it (the System monitor page, recipe
+  values typed or imported, MQTT payloads, `--set`) took the part it understood ("1.2.3" was 1.2, "12abc" was 12).
+- `--check` says when a screen would take a Raspberry Pi 4 more than about 2 s to open ("the screen has 5200 widgets,
+  4500 of them data displays, text fields or meters: a Raspberry Pi 4 needs about 2.3 s to open it"): about 0.1 ms for
+  a label, a bar, an LED or a button, 0.5 ms for a data display, a text field or a meter. The screen is built and
+  works; split it, or accept the time. The limit of 10 000 widgets on a screen stays (a Raspberry Pi 4 opens 9900
+  labels in 1.1 - 1.4 s).
+
+**Added**
+
+- Designer: the list of problems says, as `--check` does, when a screen would take a Raspberry Pi 4 more than about
+  2 s to open ("the screen has 5200 widgets, 4500 of them data displays, text fields or meters: a Raspberry Pi 4 needs
+  about 2.3 s to open it"), and when a screen has more than 10 000 widgets (the device does not build it). A click
+  goes to the screen. The screen works; split it, or accept the time. The designer and the runtime count with the
+  same numbers (`openCost` in `schema.js`, which `src/check_schema.inc` carries to `--check`).
+- Designer: a trend or a bar chart makes its data log group from its properties. Enter the tags and press "New log group
+  for these tags": a group that records them every second is made, the data log is switched on and the widget is set to the
+  group. A tag the group does not record yet is added with the same button. It took 8 to 10 steps through the Logs tab.
+- Designer: the `set` of a popup action (values written to tags before the popup opens) is edited as a line per tag - the
+  tag, from the list of tags, and its value - instead of only in the JSON. The value is taken as the tag takes it (true / false,
+  a number, a text); a renamed tag is renamed there too, and an unknown one is in the list of problems.
+- Skill: the device's health tags (`sys.health.*`), `display.max_fps` / `display.draw_share` for a screen that is heavy to draw,
+  and `--check --time` to render with a fixed clock.
+- Tests: suites for every quality characteristic of ISO/IEC 25010, also compatibility, maintainability, portability and safety
+  (`hml_tests -ts=safety`). README (en / ja) is checked to stay line-parallel (`tools/readme_parallel.js`, CI).
+- The runtime window remembers where it was moved to (project.local.json `"window": { "x", "y" }`) and opens there again,
+  on a display that is there. Full screen goes to the display the window is on: move the window to the other monitor and
+  press F11 (kept as well).
+
+**Security**
+
+- A script (or an action, a binding of a project screen, a schedule, a transfer, a recipe, a client of the OPC UA
+  server, an MQTT message) could fill the fields of the system settings pages that were left open in the last fix -
+  Network, Display, the Driver pages, Mail, Uploads, Transfers, Schedule, Tags, Addresses: another PLC's address on a
+  Driver page, another recipient on the Mail page, another server on the Upload page - and a person who pressed Apply
+  applied the script's values. It could also write a page's status line (`sys.<page>.status`) and show "Saved." where
+  nothing was. Every tag of every page is closed now, the status lines and `sys.mail.waiting` / `sys.mail.error` /
+  `sys.upload.waiting` / `sys.upload.error` included, and a page added later is closed without anybody listing it; only
+  the tags on a short allow-list (`sys.sound.mute`, `sys.sound.volume`) stay open. The actions of a project that run
+  while a page works (a schedule, a scan) do not get the page's right to write either.
+- Designer: the window stays on the designer's own page. A web page that got into the window - through a link, or a file
+  dropped where the designer takes no drop - could use the designer's functions: write files, start programs, deploy. A
+  navigation to any other document is cancelled now, no second window opens, a drop outside the canvas and the tree does
+  nothing, the page loads and runs nothing but its own files (a Content-Security-Policy), and the functions answer the
+  designer's page only.
+- Designer: a picture (`src`, `bg_image`) with `..`, a drive or a share in its path is not loaded on the canvas - as on the
+  device, where it was never shown. A project from somebody else could make the designer read any picture of the PC, or ask
+  a share for one.
+- Designer: "What changed" hides a password, PIN or token also where it sits inside a setting of a driver, a tag or an alarm,
+  not only at the top of it.
+- Designer: the folder on the target of a deploy over SSH takes no `..`; the command line of the programs the designer starts
+  (the runtime, ssh, git) is quoted as Windows reads it back, also for a folder whose name ends with `\`.
+- Build: every source the build downloads (LVGL, SDL, Lua, SQLite, miniz, Mbed TLS, open62541, nlohmann/json, webview, the
+  WebView2 headers, doctest) is checked against its SHA-256. The GitHub Actions of the workflows are named by their commit;
+  the workflows have read-only rights, and the release is signed in a job of its own that runs GitHub's own actions only.
+- Packages: `licenses/` has the licences of the fonts compiled into LVGL (Montserrat, Font Awesome) and the notices of what
+  open62541 brings along.
+- Designer: whoever could write the folder of the program - or packed the zip it came in - could put a key pair into
+  `keys/` there; a designer without an identity took it for its own, and the planter, who knows the private key, could
+  then act as this designer towards every device that accepted it. Nothing next to the program is used any more.
+- `con.json`, `nul.txt`, `aux/x.png` and the like passed the check of the names of a project's files: on Windows they
+  are devices (a read of `aux` waits for a serial port, a write to `nul` is lost). Refused by the runtime, `--check`,
+  the project file and the designer, with one list of names the runtime and the designer are both tested with.
+- PINs and card numbers were kept as one SHA-256 of salt and PIN: whoever got the file tried all PINs in a moment. They
+  are kept with PBKDF2-HMAC-SHA256 now (20 000 rounds: about 20 ms on a PC, about 0.1 s on a Raspberry Pi 4). A user
+  with a hash in the older form logs in as before; the device writes its own list (`project.local.json`) anew at that
+  login, and the designer's Users tab asks for a PIN in the older form to be typed again.
+- Wrong PINs in a row and a running lock were forgotten at a restart or a reload - five new tries each time. They are
+  kept in the device's keys folder now (`login_locks.json`), not in the project.
+- A schedule, the scanner's `on_scan` or a button of a project screen could type PINs on the login screen
+  (`user.key`, `user.select`) - try them, or lock every user out. Only a person on the login screen presses its keys.
+- A project folder that shipped its own `project.local.json` opened VNC on the PC or device that ran it, with its
+  author's password (see Changed). `hml_runtime --capabilities`, the designer's question before a project is started
+  and `--check` name such a file and what else it sets.
+- On a device in full screen, `F11` and then `Esc` ended the HMI for anybody with a keyboard (see Changed).
+- `"max_rows": 1` for the operation log left no trail of who did what (see Changed).
+- The lines a project may cause in `security.log` were counted for each run of the runtime: a project that made it
+  start again and again got them anew and could push the history out. The budget is kept next to the log now
+  (`security.state`): 10 lines an hour and 100 in 30 days, however often the runtime starts.
+- A `known_devices.json` put next to the designer (by whoever may write that folder, or whoever packed the zip) made
+  the designer send projects to that device without asking (see Changed).
+- Windows: `deploy.json` (who may send projects and runtimes to the device) and the files the device keeps about itself
+  took the access rights of their folder. Only the user the runtime runs as, and the system, may read or change them
+  now, as `device.key`.
+- A runtime sent over SSH from the designer ("send runtime") was put in place with one `mv`: one built for another kind of
+  device, or a damaged one, left the device without a runtime that starts. It is started once on the target (`--help`) before
+  anything is changed - a runtime that does not start changes nothing, not even the project -, the one in use stays as
+  `hml_runtime.prev`, and the new one is on trial (`hml_runtime.trial`): on a Raspberry Pi with the service, a runtime that
+  does not start 3 times is replaced by the one before again. The same as a direct deploy does, with the same files.
+- MQTT: one message of 64 KB, nested thousands of levels deep, ended the runtime (stack overflow). JSON from outside the device
+  (MQTT messages, the device's own settings and recipe files, the mail queue, deploy settings, projects in an archive, the answer
+  of a device to the designer) is now limited in length and in nesting before it is parsed; MQTT messages to 32 levels.
+- Direct deploy: a connection that said nothing, or sent a byte now and then, kept every designer out, and a few such connections
+  opened again and again did so without end. Each connection is served on its own; one that has not sent its first byte within
+  3 seconds is closed, and of those that have not shown an accepted certificate only a few are kept (the oldest goes).
+- Direct deploy: while the device waited for its operator it did not notice that the designer had left, and kept the next one
+  out for up to 5 minutes. It notices now: the question goes away and the next designer is served.
+- VNC: wrong passwords are counted per address. Five wrong passwords from anywhere kept everybody out for 30 seconds, again and
+  again; now only the address they came from waits (after 20 in a row from anywhere, everybody waits 5 seconds).
+- VNC: TCP keep-alive on the viewer's connection, so that a viewer that is gone without closing is noticed.
+- A file a project names is inside its folder - one rule for all of them. `font.file`, `display.splash` and the files in
+  `screens` took an absolute path, `..` or the name of a share of another PC as it was written: opening a project had any
+  file of the PC read, and on Windows a share name made the PC log in there with the user's account. The certificates and
+  keys of MQTT and OPC UA, `ca_file` of mail and uploads and `key_management.file` follow the same rule now, and `--check`
+  no longer looks outside the project for any of them.
+- `system_log.export` took any path: a script could write lines of its choosing over any file the runtime may write. It
+  goes where the other exports go - a `.csv` inside the project folder or on a USB drive -, a refusal is noted in
+  `security.log`, and `--check` does not run it.
+- CSV files: a cell that begins with `=` `+` `-` `@` (a tab, a carriage return) gets a `'` in front in every export - the
+  data log (also the names of tags in its first row), the alarm log, the operation log, the system log - as the alarm
+  summary and the recipes did already. A spreadsheet ran such a cell as a formula. Numbers stay numbers.
+- A project file nested thousands of levels deep ended `--check`, the designer's check and the runtime (stack overflow).
+  JSON files of a project are read up to 200 levels, widgets up to 64 levels of `children`; beyond that the file or the
+  screen is refused with a message.
+- `display.width` / `height` are whole numbers from 1 to 8192. 60000 x 60000 or 200000 ended the runtime; such a project
+  is not started now, and `--check` says why. A `zoom` outside 0.25 .. 8 is taken as 1.
+- `security.log`: a project could fill it (a script asking for a refused export in a loop wrote 2 MB in seconds) and push
+  out what happened before. A line that comes again within a minute is counted instead of written, a field is cut at
+  256 bytes, and what a project causes is limited to 10 lines an hour and 100 in a run; what was left out is counted.
+  What the device itself notes (deploy, keys, users, remote viewing) is not limited by that.
+- `security.log` is written also on a device that never had a key or a designer (its folder did not exist yet).
+- The fields of the system settings pages Deploy, Keys, Remote, Users and Storage (`sys.remote.password`,
+  `sys.users.pin` ...) could be written by a script (or an action, a binding, a schedule, a transfer, a recipe, a client
+  of the OPC UA server, an MQTT message); a person who then pressed Apply on the page applied them - remote viewing open
+  with a password the script chose. They are written only by typing on the page itself now; every other write is
+  refused and noted in the system log and the operation log.
+- A script could freeze the HMI: it caught the time limit with `pcall` or a coroutine and went on, or kept the processor
+  inside `string.find` with a pattern that backtracks, `table.move` over 1e15 elements, a `__gc` or `__close` handler
+  with an endless loop. The time limit cannot be caught any more and reaches those places.
+- A script cannot press the keys of the login screen (`call('user.key', ...)`, `user.select`): it could try PINs or lock
+  a user out.
+- `--capabilities` missed what the runtime runs under another spelling or in another place: an action written
+  `"Script"`, the code of a schedule, what a scan does, a driver type in capitals (`"OPCUA_SERVER"`, `"MQTT"`) - such a
+  project was installed without the question. The list and `--check` find actions as the runtime does.
+- `hml_runtime <file>.hmlproj --capabilities` unpacked the project file into its working folder (over what Run uses).
+  It reads a copy that is thrown away; a test proves that asking starts no script and no driver and writes nothing.
+
+**Fixed**
+
+- Designer: a key a widget or a screen does not take (`colour`, a spelling mistake) and an unknown style property were not
+  in the list of problems, although `hml_runtime --check` reported them. Both now use the same lists, made from the
+  designer's schema.
+- Designer: the names of fields, the hints and the section heads are 14 px (they were 12 - 13 px); the filled buttons have
+  a contrast of 4.9:1 with their text (3.3:1), and the grey texts at least 4.6:1.
+- Login screen: Back and Logout are 48 px high with 14 px text on a 480x320 display (they were 40 px and 12 px). On a wide
+  display the screen is a column in the middle, as wide as the system pages, instead of stretching across the display.
+- System > Driver: the settings have names ("Poll interval (ms)", "Connection status tag") instead of the keys of
+  project.json, in English, Japanese, German and Chinese.
+- A log list (`log_view`, System > Operation log / System log) for a log the project does not record says so in a plain
+  sentence in the language of the system screens. It was an English sentence with keys of project.json.
+- Alarm dialogs (shelving, procedure): the grey buttons (Cancel, Close, Back) are a dark grey with white text, 7:1
+  instead of 2.7:1.
+- Alarm procedure: on a large display the dialog is at most 3:4 of its width high, and a procedure of text alone is only
+  as high as its longest step (at 1920x1080 it was 960x1064 with the lower 60 % empty).
+- Japanese and Chinese text no longer starts a line with "。", "、", "」" or a small kana, nor ends one with "「" (line
+  breaking rules, kinsoku). This holds for every label: procedures, alarm texts, system pages.
+- System pages on 480x320: the rows of the on-screen keyboard are 48 px high (were 43 px). The keys of a row of twelve stay
+  about 35 px wide: the gaps between them are narrower now.
+- Wording on the system pages: "600 s" (was "600s") and "600 秒" in Japanese, "1 key" / "3 keys" (was "0 key(s)"), the same
+  for designers and users, and the transfer states start with a capital and are translated ("Source offline", "OK").
+- `tools/karakuri_check.py` without arguments: it looked for the OPC UA server's old folder `HML`, failed on the warning about
+  slow frames, and a check that stopped took the remaining checks with it. Each check is now run and reported, with a summary.
+- README.ja.md: the list about the corner of the system settings was cut in two by the paragraphs on light / dark and language
+  (in the English README too); the unit test table lists the new test files.
+- A project larger than the screen opened with `--window` had its title bar off the screen: the window is made smaller
+  (proportions kept) to fit the free area of the display.
+- Windows: a double click on hml_runtime.exe left a black console beside the HMI, and with no project the explanation
+  vanished at once. Started alone, the runtime lets the console go and says what stops the start in a message box
+  (in the language of Windows). From a terminal, a script or the designer nothing changes.
+- "a frame takes 25 ms to draw" appeared at every start on a still screen: the first frames are not measured and the
+  warning needs frames that keep coming slow.
+- With `"alarms": { "enabled": false }` the log said "not recorded" and then "recording to alarm.db"; it says one thing now.
+- The OPC UA client certificate is named Tsukuraku (it was HML); README says Objects/Tsukuraku.
+- Safety: a command that is ON only while a button is pressed stayed ON in the PLC when the connection failed while the
+  button was held: the OFF of `on_release` was dropped like every write made without a connection. It is now kept (the
+  newest value of each tag) and sent first when the connection is back; the screen shows "Release waiting to be sent"
+  meanwhile. Modbus, FINS, SLMP, S7, EtherNet/IP and the OPC UA client. Every other write made without a connection is
+  still dropped.
+- Safety: `on_release` did not run when the held button was disabled (`bind.enabled`, `level` after a logout), hidden, its
+  screen left or its popup closed, when the screens were reloaded (F5, `reload`, a deploy) or the runtime stopped (Esc,
+  `exit`, a restart). It runs now, and at a stop the drivers get up to a second to send what waits.
+- A write that did not reach the PLC was said in the log only. An orange badge under "No connection" now names the tag and
+  why: no connection, refused by the device (a Modbus exception, an end code), no answer.
+- README and the skill: the heartbeat as the recommended design for jog commands.
+- `--check` and the designer's list of problems name a constant that an action cannot write as it stands: a `set`
+  (also a popup's `set`, a schedule's `do`, the scanner's `on_scan`) with a value outside the tag's `min` / `max` (the
+  nearest limit is written on the device) or with a fraction for an `int` tag (it is rounded).
+- A project that was unloaded or loaded again while screens still waited to be built in the background left the timer
+  that builds them running (two of them after a reload); a rebuild of the screens queued by a switch of the language
+  ran after the project was unloaded. Both stop with the project.
+- Tests: the fixture of the unit tests now fails a test that leaves something behind - an LVGL timer, a schedule, a
+  driver, a loaded project, an object on the top layer. It found the timer above, a project left loaded by one test
+  (a later test's "Apply" of a driver page read it again) and a queued rebuild; the workarounds in later tests are
+  gone. The driver tests wait until the driver takes writes (`Runtime::wait_writable`) before the first write: "online"
+  comes before the first complete read, and a write in that gap is not sent ("slmp: writes, 4E frame" failed now and
+  then on a loaded machine).
+- `hml_runtime --check` of a project with half a million widgets took more than a minute; it says at once that there
+  are too many (under a second).
+- The designer hung or stopped with "Maximum call stack size exceeded" on a project file, a screen file or a library
+  file nested thousands of levels deep. Such a file is refused with a message (JSON nested deeper than 200 levels,
+  widgets deeper than 64 - the limits of the runtime).
+- `hml_runtime project.json --capabilities` (a project named without a folder) did not read the screens' scripts.
+- README.zh-CN.md (the overview in Simplified Chinese) says what changed for a project since 0.8.0.
+- Drivers: a write that was waiting in a driver's queue at the moment the connection went, or that lost its place in a
+  full queue, was thrown away without a word. It is named in the orange badge now ("Not sent: <tag> (no connection)" /
+  "(too many writes waiting)") and in the log, in every PLC driver. The OFF of a held button is still kept and sent first.
+- System > Drivers "Apply" while a button with `on_release` is held: the release runs first and goes out through the old
+  driver, as at exit and reload (the PLC kept the ON).
+- FINS, SLMP, S7, EtherNet/IP and the OPC UA client: a tag whose address the PLC refuses - an end code, an item or request
+  error, a CIP status, a bad status or a missing node - also after it had been read before, is greyed and counted as
+  "No value" (and its alarm as "not checked"), as with Modbus. It kept its last value, shown as good.
+- The widgets that read their tags themselves - `chart`, `trend`, `bar_chart`, `xy_chart`, `table`, `datetime_input`,
+  `recipe_table` - are greyed while the device of one of their tags is away or gives no value, as the widgets with `bind`.
+- A slider, an arc, a dropdown or a roller whose own range is wider than the limits of its tag shows the value the tag
+  took (it stayed on 80 while the tag held 50).
+- Remote display (VNC): a viewer that connected and said nothing kept every other viewer out for 10 s and more, again and
+  again. Each new viewer's handshake runs by itself now; at most 8 wait, the oldest gives way.
+- MQTT: a packet of the largest size (64 KiB) followed at once by more data ended the connection ("too much data from the
+  broker").
+- A text from a PLC, a broker or a reader that is not UTF-8 (Shift-JIS, random bytes) ended the runtime when the data log
+  recorded it or MQTT published it as JSON (seen as exit code 0xC0000409 with an SLMP text tag in a data log group). The
+  bytes are recorded as U+FFFD now. The same for the settings the device saves, `--capabilities` on a script file that
+  is not UTF-8, and the designer showing the output of a run.
+- `--check`: two logs given the same file (`data_log.path` and `operation_log.path` ...) are pointed out.
+- A switch, slider or input field of a tag whose PLC is away changed the tag on the HMI as if the PLC had it. The write
+  is refused like a button's `set`: the tag keeps its value, the widget shows it again, the badge says "Not sent".
+- A number field wrote 0 for "-" or "." and 1.2 for "1.2.3". Nothing is written now ("Not written: not a number"); a
+  `textarea` on a number tag no longer writes 0 while "-5" is typed or when it is emptied.
+- A tag whose address the PLC refuses (a Modbus exception) kept its initial value, shown as good, and its alarm waited
+  for ever. Such a tag - and any tag that got no value although the driver has read everything - is greyed like an
+  offline one and named in the badge ("No value: ..."), `sys.comm.no_value` counts them, and an alarm on it says
+  "NOT CHECKED" in the log and in the badge (`sys.alarm.unchecked`).
+- While a PLC is away, lamps made with `bind.bg_color` / `text_color` / `border_color`, `visible`, `enabled`, an
+  `animate` `when` or a condition comparing with a PLC tag stayed bright on the old value: every kind of binding is
+  greyed now, as texts and bars were.
+- Alarm shelving: with the clock set back, a shelved alarm stayed shelved for as long as the clock went back. A shelving
+  never ends later than its own length from now (also when read back after a restart); the list shows the day when
+  the end is not today.
+- NaN or an infinity written to a bool or int tag (0/0 in a script, a broken value from a device) became "true" / an
+  arbitrary integer. It is not written; the tag keeps its value and the log says so.
+- Large screens: the time to open a screen grew with the square of the number of its widgets. A screen of 9900 labels,
+  bars and LEDs took 3.4 s on a PC and 49 s on a Raspberry Pi 4 (9900 labels that are all seen: 8 s and 147 s; 4000
+  numeric displays: 1.1 s and 27 s) - now 0.35 s and 1.05 s (0.38 s and 1.4 s; 0.4 s and 2.0 s). While such a screen
+  runs, a frame in which 1000 labels show a new value spent 140 ms in the layout on a PC, now 2 ms. Three places in
+  LVGL went through all widgets for each widget: a display event for every label that waits for a layout, the
+  scrollbars of a parent for every child that gets its size, and a walk over the whole screen whenever a text area or
+  a meter asks for its layout. A screen is laid out when it is built now, not at its first frame. The README has the
+  table ("Checking the load") and what keeps a screen with thousands of values light.
+- Values of a device that is away: a greyed widget was translucent, so a widget placed under it showed through - a "HIGH"
+  lamp shown over a "NORMAL" one read as both while the PLC was away. A greyed widget with a background or a picture is
+  as solid as before now, its colours go towards grey; a text or lines alone are drawn faint as well.
+- Styles: `bg_opa`, `opa` and the other opacities above 100 (255 written for "solid") wrapped around and gave a
+  translucent widget. They are limited to 0 - 100 now.
+
 ## 0.8.0 - 2026-12-04
 
 The HMI says when a PLC does not answer, a project can be taken from a device and compared before a deploy, alarm floods,

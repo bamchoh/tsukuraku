@@ -63,7 +63,7 @@ function main(args) {
   if (problems.length) { for (const p of problems) console.error('changelog.d/' + p); return 1; }
   if (args[0] === '--check') { console.log(list.length + ' piece(s) in changelog.d/, all well formed'); return 0; }
   if (args[0] === '--show') { process.stdout.write(list.length ? section(sections) : '(no pieces in changelog.d/)\n'); return 0; }
-  const version = args[0], date = args[1] || new Date().toISOString().slice(0, 10);
+  const version = args[0], date = args[1] || localDate();
   if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version || '')) { console.error('usage: node tools/changelog.js --check | --show | <version> [date]'); return 2; }
   if (!list.length) { console.error('no pieces in changelog.d/: nothing to release'); return 1; }
   const text = fs.readFileSync(LOG, 'utf8');
@@ -85,3 +85,9 @@ function main(args) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 module.exports = { parse, section };
+
+// today where the release is made (toISOString is UTC: a release in the morning in Japan got the day before)
+function localDate() {
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}

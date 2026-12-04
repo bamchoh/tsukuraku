@@ -746,7 +746,7 @@ moving (animations, images that turn with a recolor), or more drawing threads (a
 
 **How long a screen takes to open** grows with the number of its widgets, not faster (measured: `--check` of a project with one screen, the time of the whole run).
 
-| Screen | PC, 0.8.0 | PC, now | Raspberry Pi 4, 0.8.0 | Raspberry Pi 4, now |
+| Screen | PC, 0.8.0 | PC, 0.9.0 | Raspberry Pi 4, 0.8.0 | Raspberry Pi 4, 0.9.0 |
 | --- | --- | --- | --- | --- |
 | 1000 labels, bars and LEDs in a panel that scrolls (480x320) | 0.19 s | 0.17 s | 0.51 s | 0.32 s |
 | 2500 of them | 0.35 s | 0.18 s | 1.67 s | 0.45 s |
