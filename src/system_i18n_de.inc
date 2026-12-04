@@ -327,6 +327,7 @@
 { "no connection", "keine Verbindung" },
 { "refused by the device", "vom Gerät abgelehnt" },
 { "does not fit the address", "passt nicht in die Adresse" },
+{ "not in write_ranges", "nicht in write_ranges" },
 { "no answer", "keine Antwort" },
 { "Bring back now", "Jetzt zurückholen" },
 { "Show as (F11 switches)", "Anzeige (F11 schaltet um)" },

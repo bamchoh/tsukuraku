@@ -99,6 +99,13 @@ public:
     // commands: also called for a write of the HMI side that did not change the value (see set())
     void subscribe(SubGroup group, Callback cb, bool commands = false);
 
+    // A guarded tag is written only while a TagGuardPass is open on this thread, or when the store's guard says so
+    // (TagStore::set_guard): the fields of the system settings pages that decide who may change the device. Every
+    // other write - a script, an action or a binding of the project, a schedule, a transfer, a recipe, a client of
+    // the OPC UA server, a broker, a device - is refused: the value stays, set() returns false.
+    void set_guarded(bool on) { guarded_ = on; }
+    bool guarded() const { return guarded_; }
+
     // Read from a PLC by a driver: until the first value comes (set_from_device), what the tag holds is its initial value,
     // not the machine's - alarms wait for it (an alarm raised or cleared on that value was false).
     void set_device_fed(bool on) { device_fed_ = on; }
@@ -121,6 +128,7 @@ private:
     Tag(TagStore& store, std::string name, TagType type, bool has_limits, double min, double max);
     Value coerce(const Value& in, bool clamp = true) const;
     bool  not_a_number(const Value& in);         // for a bool / int tag (said once)
+    bool  refused(const void* source) const;      // a guarded tag, and this write is not let through
     bool  store(Value nv, const void* source, bool from_device = false, bool command = true);
 
     TagStore&   store_;
@@ -134,6 +142,7 @@ private:
     std::atomic<bool> device_refused_{ false };                      // see set_device_refused()
     std::atomic<bool> nan_reported_{ false };                        // set(): "not a number" said once
     std::string       device_driver_;                                // (UI thread)
+    std::atomic<bool> guarded_{ false };
     bool        dirty_ = false;          // initial values are pulled by the UI, never pushed to drivers
     const void* last_source_ = nullptr;
     bool        last_from_device_ = false;   // the pending change is what a device reported (not a write of the HMI side)
@@ -163,13 +172,27 @@ public:
 
     void clear();
 
+    // Who may write a guarded tag when no TagGuardPass is open: asked on the writing thread, with the source of the
+    // write. It also notes what it refuses. None set: nobody.
+    using Guard = std::function<bool(const Tag& tag, const void* source)>;
+    void set_guard(Guard g);
+
 private:
     friend class Tag;
     mutable std::mutex mutex_;
     std::vector<std::unique_ptr<Tag>> tags_;
     std::unordered_map<std::string, Tag*> index_;      // by name: find() is used for every binding and every script access
+    Guard guard_;
     bool delivering_must_arrive_ = false;
     std::atomic<uint64_t> passes_{ 0 };
+};
+
+// While one lives, this thread writes guarded tags (the runtime itself: the page that owns the fields).
+struct TagGuardPass {
+    TagGuardPass();
+    ~TagGuardPass();
+    TagGuardPass(const TagGuardPass&) = delete;
+    TagGuardPass& operator=(const TagGuardPass&) = delete;
 };
 
 TagStore& tags();

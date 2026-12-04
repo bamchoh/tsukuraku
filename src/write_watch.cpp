@@ -45,6 +45,7 @@ const char* why_text(WriteProblem w)
         case WriteProblem::Refused: return "refused by the device";
         case WriteProblem::NoAnswer: return "no answer";
         case WriteProblem::DoesNotFit: return "does not fit the address";
+        case WriteProblem::NotAllowed: return "not in write_ranges";
         default: return "no connection";
     }
 }

@@ -327,6 +327,7 @@
 { "no connection", "无法通信" },
 { "refused by the device", "设备拒绝" },
 { "does not fit the address", "超出地址范围" },
+{ "not in write_ranges", "不在 write_ranges 内" },
 { "no answer", "无应答" },
 { "Bring back now", "立即恢复" },
 { "Show as (F11 switches)", "显示方式（F11 切换）" },

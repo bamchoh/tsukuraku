@@ -384,6 +384,7 @@ void Ui::unload_all()
 {
     Impl& m = *impl_;
     m.release_all("the screens are closed");                  // (before the widgets go: a reload)
+    hide_note();                                              // (a note belongs to a field of these screens)
     tags().unsubscribe_group(SubGroup::UI);
     for(auto& c : m.charts) if(c->timer) lv_timer_delete(c->timer);
     m.charts.clear();

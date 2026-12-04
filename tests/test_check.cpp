@@ -696,3 +696,43 @@ TEST_CASE("check: misspelled keys of the sections and an unknown tag type (revie
         CHECK_FALSE(has(l, not_want));
     }
 }
+
+TEST_CASE("check: Modbus is a PLC driver that writes - no write_ranges is said for it too; a range that is none (review 4 SEC18)" * doctest::test_suite("safety"))
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "x", "type": "int" }, { "name": "y", "type": "int" } ],
+      "drivers": [
+        { "type": "modbus_tcp", "name": "writes", "host": "h", "map": [ { "tag": "x", "area": "holding", "addr": 100 } ] },
+        { "type": "modbus_rtu", "name": "coil", "device": "COM3", "map": [ { "tag": "x", "area": "coil", "addr": 1 } ] },
+        { "type": "modbus_tcp", "name": "reads", "host": "h2", "map": [ { "tag": "x", "area": "input", "addr": 1 }, { "tag": "y", "area": "holding", "addr": 2, "access": "ro" } ] },
+        { "type": "modbus_ascii", "name": "limited", "device": "COM4", "write_ranges": [ "holding:100-199", "coil:0-15", "D0-D99", "holding:5-1" ],
+          "map": [ { "tag": "y", "area": "holding", "addr": 100 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const auto l = p.check();
+    CHECK(has(l, "drivers[0] (writes): no write_ranges"));
+    CHECK(has(l, "drivers[1] (coil): no write_ranges"));
+    CHECK_FALSE(has(l, "drivers[2] (reads): no write_ranges"));
+    CHECK_FALSE(has(l, "drivers[3] (limited): no write_ranges"));
+    CHECK(has(l, "drivers[3] (limited): write_ranges: \"D0-D99\" is not a range like"));
+    CHECK(has(l, "drivers[3] (limited): write_ranges: \"holding:5-1\" is not a range like"));
+    CHECK_FALSE(has(l, "\"holding:100-199\" is not a range"));
+    CHECK_FALSE(has(l, "\"coil:0-15\" is not a range"));
+}
+
+TEST_CASE("check: an action is known under every spelling the runtime runs it by - \"Script\" is a script (review 4 SEC11)" * doctest::test_suite("security"))
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "x", "type": "int" } ],
+      "scripts": [ { "name": "s", "code": "tag.x = 1" } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "button", "text": "a", "on_click": [ { "action": "Script", "name": "s" }, { "action": "SET", "tag": "x", "value": 1 }, { "action": "Script", "name": "nope" },
+                                                       { "action": "Set", "tag": "nope", "value": 1 }, { "action": "Scrypt" } ] } ] })json");
+    const auto l = p.check();
+    CHECK_FALSE(has(l, "unknown action \"script\""));
+    CHECK_FALSE(has(l, "unknown action \"Script\""));
+    CHECK_FALSE(has(l, "unknown action \"set\""));
+    CHECK(has(l, "unknown script \"nope\""));                    // ... and checked as what it is
+    CHECK(has(l, "nope"));
+    CHECK(has(l, "unknown action \"scrypt\""));
+}
