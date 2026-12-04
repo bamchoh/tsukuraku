@@ -3572,7 +3572,7 @@ DB Browser for SQLite (table `log`).
 | `src/driver_opcua.cpp` | OPC UA server (open62541, exposes tags with DataSource callbacks) |
 | `src/driver_opcua_client.cpp` | OPC UA client (open62541 + mbedTLS, reads by subscription and writes only the `rw` rows) |
 | `src/mqtt.[ch]pp` / `src/driver_mqtt.cpp` | MQTT 3.1.1 packets (no I/O) and the connection (TCP / TLS with mbedTLS), the MQTT client driver |
-| `src/check.[ch]pp` / `src/check_schema.inc` | Checking a project (`hml_runtime --check`). The list of known widgets and keys is generated from `schema.js` |
+| `src/check.[ch]pp` / `src/check_*.cpp` / `src/check_schema.inc` | Checking a project (`hml_runtime --check`; the parts are listed in `src/check_internal.hpp`). The list of known widgets and keys is generated from `schema.js` |
 | `src/jsonutil.[ch]pp` | nlohmann/json and accessors that absorb missing keys and wrong types with default values (`jstr` / `jnum` / `jbool`) |
 | `src/util.[ch]pp` | Logging (`HML_INFO` and so on), `iequals`, monotonic clock |
 | `legacy_c/` | The C version from before the rewrite (for reference, not built. Can be deleted if not needed) |
