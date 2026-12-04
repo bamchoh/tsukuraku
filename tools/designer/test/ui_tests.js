@@ -12,7 +12,11 @@
   const clickAt = (path, more) => { const r = el(path).getBoundingClientRect(); mouse(el(path), 'mousedown', r.left + 4, r.top + 4, more); mouse(document, 'mouseup', r.left + 4, r.top + 4, more); };
   const key = (k, more) => document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, more || {})));
   const closeModal = () => { document.getElementById('modal').hidden = true; };
-  const reset = () => { closeModal(); while (M.st.undo.length) M.undo(); M.st.cur = 0; M.st.sel = []; M.st.more = []; Panels.showView('screen'); App.doRefresh(); };
+  // Every test at zoom 1, whatever the size of the window: the designer starts with the screen fitted into the window,
+  // and a mouse event has whole pixels - at a zoom such as 0.55 (a small desktop) "23 units down" is 12.65 px, taken as
+  // 13 px, which the canvas reads as 24 units.
+  const zoom0 = { z: M.st.zoom, fitted: App.fitted };
+  const reset = () => { closeModal(); while (M.st.undo.length) M.undo(); M.st.cur = 0; M.st.sel = []; M.st.more = []; Panels.showView('screen'); if (M.st.zoom !== 1) App.zoom(1); App.doRefresh(); };
   // (what has run so far is kept in the page: ui_test.py reads it when the tests do not come to an end)
   const progress = window.__uiTests = { results, now: '' };
   const test = async (name, fn) => {
@@ -1541,6 +1545,7 @@
   });
 
   reset();
+  App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);
   setLang(lang);
   return results;
