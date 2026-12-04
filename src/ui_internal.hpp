@@ -233,6 +233,7 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
 // The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
 // a tag a driver reads - or a condition that compares with such a tag.
 bool binding_shows_stale(const Binding& b);
+lv_style_t* stale_style();              // how a stale widget looks (state LV_STATE_USER_4)
 
 // Widget-level binding options set by build_widget() for the current widget (data displays).
 struct BindOpts {
@@ -309,6 +310,7 @@ struct Screen {
     std::string base_dir;
     std::vector<Binding*> bindings;   // of the widgets on this screen
     std::set<lv_obj_t*> stale_objs;   // the widgets that have the "stale" style (Ui::show_stale)
+    std::vector<std::pair<lv_obj_t*, std::vector<Tag*>>> own_tags;   // widgets that read device tags themselves (ui_shows_tags)
     int         level = 0;            // "level": minimum user level to see the screen
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   keyboard = nullptr;   // optional on-screen keyboard

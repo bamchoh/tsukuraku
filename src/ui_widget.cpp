@@ -58,6 +58,7 @@ void Ui::Impl::build_chart(lv_obj_t* chart, const json& w)
         c->series.push_back({ lv_chart_add_series(chart, col, LV_CHART_AXIS_PRIMARY_Y), tag, jnum(s, "scale", 1) });
     }
     if(c->series.empty()) return;
+    { std::vector<Tag*> shown; for(const auto& s : c->series) shown.push_back(s.tag); ui_shows_tags(chart, shown); }
     uint32_t sample_ms = static_cast<uint32_t>(jnum(w, "sample_ms", 500));
     c->timer = lv_timer_create(&Impl::on_chart_timer, sample_ms ? sample_ms : 500, c.get());
     c->tick();

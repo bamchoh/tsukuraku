@@ -504,6 +504,9 @@ S7Driver::Result S7Driver::read_request(size_t q)
             HML_WARN("s7: reading %s ...: the PLC refused: %s", block_name(blocks_[parts_[list[0]].block]).c_str(), why.c_str());
             request_error_[q] = code;
         }
+        // the tags of this request do not hold the machine's values any more: shown greyed, their alarms "not checked"
+        // (they kept the last value, shown as good - review 4, SAF11; taken back by the next value)
+        for(size_t p : list) for(size_t i : blocks_[parts_[p].block].items) items_[i].tag->set_device_refused(true);
         return res;
     }
     request_error_[q] = 0;
@@ -517,6 +520,7 @@ S7Driver::Result S7Driver::read_request(size_t q)
                 HML_WARN("s7: reading %s (%d bytes): the PLC refused: %s", block_name(bl).c_str(), bl.bytes, s7_item_error_text(got[k].code).c_str());
                 bl.last_code = got[k].code;
             }
+            for(size_t i : bl.items) items_[i].tag->set_device_refused(true);      // (as above)
             continue;
         }
         if(static_cast<int>(got[k].data.size()) != pt.bytes) {
@@ -727,10 +731,14 @@ void S7Driver::set_online(bool on)
 {
     link_set(on);
     if(!on) {
-        // what was waiting to be written when the connection went is not sent when it is back
-        std::lock_guard<std::mutex> lock(qlock_);
-        for(const Write& w : queue_) items_[w.item].pending_writes--;
-        queue_.clear();
+        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
+        std::deque<Write> lost;
+        {
+            std::lock_guard<std::mutex> lock(qlock_);
+            for(const Write& w : queue_) items_[w.item].pending_writes--;
+            lost.swap(queue_);
+        }
+        for(const Write& w : lost) write_dropped(*items_[w.item].tag, w.value);
     }
     if(online_ == (on ? 1 : 0)) return;
     // never reached since the start (a wrong address, a PLC that is off): why, as a warning - the log said only
@@ -832,6 +840,7 @@ void S7Driver::on_tag_changed(Tag& tag, const Value& v, const void* source)
         if(old != queue_.rend()) { old->value = v; continue; }
         if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         items_[queue_.front().item].pending_writes--;
+        write_dropped(*items_[queue_.front().item].tag, queue_.front().value, true);
         queue_.pop_front();
         queue_.push_back({ i, v });
         it.pending_writes++;

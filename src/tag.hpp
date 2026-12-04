@@ -71,6 +71,11 @@ public:
     const std::string& name() const { return name_; }
     TagType type() const { return type_; }
     bool limits(double& min, double& max) const { min = min_; max = max_; return has_limits_; }
+    // A number that comes from outside the project - typed by a person, given on the command line, scanned - and that the
+    // limits of the tag do not allow: why ("120 is outside 0 .. 100"), or "". set() writes the nearest limit instead,
+    // which is right for a slider and wrong for what somebody asked for: who takes such a value asks here first and
+    // does not write it (review 4, SAF17).
+    std::string outside_limits(double n) const;
 
     Value  get() const;
     double get_number() const;

@@ -70,6 +70,11 @@ protected:
     bool accept_write(Tag& tag, const Value& v);
     // The driver's thread: a write taken from the queue was sent, was refused by the device, or got no answer.
     void write_done(const Tag& tag, const Value& v, WriteResult r);
+    // Any thread: a write that was taken (accept_write said yes) is thrown away by the driver without having been sent -
+    // it waited in the queue when the connection went, or the queue is full. It is said on the screen as every other
+    // write that does not reach the device ("Not sent: <tag>") - it was lost without a word. A kept one (MustArrive) is
+    // not lost: it waits for the connection again.
+    void write_dropped(const Tag& tag, const Value& v, bool queue_full = false);
     // Put a write that was kept into the queue now (accept_write is asked again and says yes).
     virtual void requeue_write(Tag& tag, const Value& v) { (void)tag; (void)v; }
     // A value for a PLC word that does not fit its type ("u8", "s8", "u16", "s16", "u32", "s32", "u64", "s64", "float",
@@ -160,7 +165,9 @@ private:
 };
 
 // ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.
-enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit };   // (NotAllowed: outside the driver's "write_ranges"; DoesNotFit: the driver did not send it - Driver::refuse_write)
+// (NotAllowed: outside the driver's "write_ranges"; DoesNotFit: the driver did not send it - Driver::refuse_write;
+// QueueFull: too many writes were waiting and this one gave its place - Driver::write_dropped)
+enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit, QueueFull };
 struct WriteNotice { std::string driver, tag; WriteProblem why; uint32_t at; };
 void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why);
 std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     // the newest of each tag, oldest first

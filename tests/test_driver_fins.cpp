@@ -599,8 +599,11 @@ TEST_CASE("fins: end codes, silence, garbage and a dropped connection")
     CHECK(tagv("online") == 1);
     CHECK(tagv("v") == 1);
     CHECK(srv.connections == 1);
+    // ... and the tag says that it is not the machine's: greyed, its alarm "not checked" (it was shown as good - review 4, SAF11)
+    CHECK(tags().find("v")->device_refused());
     srv.end_code = 0;
     REQUIRE(wait_for([] { return tagv("v") == 2; }));
+    CHECK_FALSE(tags().find("v")->device_refused());
     CHECK(srv.reads > before);
 
     // the flags a CPU with an error sets in the end code do not make the answer an error

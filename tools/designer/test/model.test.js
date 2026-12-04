@@ -2913,3 +2913,24 @@ test('I18N: the texts of review 4, the low findings (#417) have a Japanese form'
   }
   assert.equal(I18N.t('parse error: screens/a.json: nested deeper than 200 levels'), '読み込みエラー: screens/a.json: 入れ子が 200 段を超えています');
 });
+
+test('M.problems: a lost connection that nothing says - the badge is off and the driver has no alarm (review 4 SAF16)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const said = () => M.problems().some(p => p.text.startsWith('plc: a lost connection is said nowhere'));
+  M.st.project.drivers = [{ type: 'modbus_tcp', name: 'plc', write_ranges: [], map: [] }];
+  assert.ok(!said());                                   // the badge is on (the default)
+  M.st.project.comm_warning = false;
+  assert.ok(said());                                    // no badge, no "alarms"
+  M.st.project.alarms = { items: [] };
+  assert.ok(!said());                                   // the alarm of the driver
+  M.st.project.drivers[0].comm_alarm = false;
+  assert.ok(said());
+  M.st.project.drivers[0].enabled = false;
+  assert.ok(!said());
+  M.st.project.drivers = [{ type: 'sim', items: [] }];
+  assert.ok(!said());                                   // nothing to lose
+  for (const t of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins', 's7', 'enip', 'mqtt', 'opcua_client'])
+    assert.ok(SCHEMA.drivers[t].fields.some(f => f.k === 'comm_alarm'), t);
+  assert.ok(!SCHEMA.drivers.opcua_server.fields.some(f => f.k === 'comm_alarm'));
+});

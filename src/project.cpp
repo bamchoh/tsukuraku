@@ -219,6 +219,13 @@ static int load_drivers_and_transfers(const json& root)
 
 int Project::restart_drivers()
 {
+    // A button that is held now (by another finger, a viewer of the remote display): its on_release runs first, and what
+    // it writes is handed to the drivers, which let it go out before they stop (DriverRegistry::stop_all) - as when the
+    // runtime stops or the screens are built again. The new drivers knew nothing of the press, and the PLC kept the ON.
+    {
+        TagGuardSuspend not_the_page;                // (this runs inside a page's "Apply": the actions are the project's)
+        if(ui().release_held("the drivers are started again")) tags().dispatch(false);
+    }
     transfers().clear();
     drivers().stop_all();
     json fresh = parse_json_file(info_.path);
@@ -421,7 +428,7 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     mail().set_read_only(read_only || check);                    // (before the alarms are looked at: an alarm of a check mails nobody)
     // the tags a PLC driver reads: they hold their initial value until it answers (the alarms wait for it)
     if(!read_only) mark_device_fed_tags(jget(root_, "drivers"));
-    alarms().load(jget(root_, "alarms"), dir, read_only);
+    alarms().load(jget(root_, "alarms"), dir, read_only, jget(root_, "drivers"));
     operation_log().load(jget(root_, "operation_log"), dir, read_only);
     if(read_only) return;
     recipes().load(jget(root_, "recipes"), info_.dir);

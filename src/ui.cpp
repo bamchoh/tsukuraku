@@ -165,9 +165,35 @@ void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
             auto it = off.emplace(b->obj, stale).first;
             it->second = it->second || stale;
         }
+        // the widgets that read their tags themselves (a trend, a table, a date / time input ...: ui_shows_tags) -
+        // they stayed bright on old values (review 4, SAF14)
+        for(const auto& [obj, shown] : scr->own_tags) {
+            bool stale = false;
+            for(const Tag* t : shown) if(offline(*t)) { stale = true; break; }
+            auto it = off.emplace(obj, stale).first;
+            it->second = it->second || stale;
+        }
         for(const auto& [obj, stale] : off)
             if(stale != lv_obj_has_state(obj, LV_STATE_USER_4)) { if(stale) lv_obj_add_state(obj, LV_STATE_USER_4); else lv_obj_remove_state(obj, LV_STATE_USER_4); }
     }
+}
+
+void ui_shows_tags(lv_obj_t* widget, const std::vector<Tag*>& shown)
+{
+    Screen* scr = ui().impl_->building;
+    if(!widget || !scr) return;
+    std::vector<Tag*> device;
+    for(Tag* t : shown) if(t && !t->device_driver().empty() && std::find(device.begin(), device.end(), t) == device.end()) device.push_back(t);
+    if(device.empty()) return;
+    if(scr->stale_objs.insert(widget).second) lv_obj_add_style(widget, stale_style(), LV_STATE_USER_4);
+    scr->own_tags.emplace_back(widget, std::move(device));
+}
+
+void ui_shows_tags(lv_obj_t* widget, const std::vector<std::string>& tag_names)
+{
+    std::vector<Tag*> shown;
+    for(const std::string& n : tag_names) shown.push_back(tags().find(n));
+    ui_shows_tags(widget, shown);
 }
 
 void Ui::register_action(const std::string& name, std::function<void(const std::string& arg)> fn)

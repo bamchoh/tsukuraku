@@ -696,6 +696,8 @@ TEST_CASE("input: a text tag written by a driver's thread while the data log sam
         }
     }
     catch(...) { threw = true; }
+    // (the other thread did write meanwhile: waited for, not counted on - on a loaded machine it had not got 100 turns)
+    for(int i = 0; i < 5000 && writes <= 100; i++) sleep_ms(1);
     stop = true;
     driver.join();
     CHECK_FALSE(threw);

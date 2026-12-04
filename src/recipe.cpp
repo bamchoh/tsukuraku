@@ -281,6 +281,8 @@ std::string Recipes::check_value(const std::string& item, const Value& v) const
     if(v.is_string()) return "'" + item + "': not a number";
     if(!std::isfinite(v.num)) return "'" + item + "': not a number";
     if(t->type() == TagType::Bool && v.num != 0 && v.num != 1) return "'" + item + "': 0 or 1";
+    // (12.7 for a whole-number tag was written - and saved - as 13, and the table said "saved": review 4, SAF17)
+    if(t->type() == TagType::Int && v.num != std::floor(v.num)) return "'" + item + "': " + vformat("%g", v.num) + " is not a whole number";
     double mn, mx;
     if(t->limits(mn, mx) && (v.num < mn || v.num > mx))
         return "'" + item + "': " + v.format() + " is outside " + Value::number(mn).format() + ".." + Value::number(mx).format();

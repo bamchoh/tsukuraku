@@ -83,8 +83,12 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 
 - Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the one to look at first: the most severe, of those an unacknowledged one, of those the newest), `sys.alarm.unchecked` (alarms whose tag the connected PLC gives no value for).
 - A PLC that does not answer: the runtime itself shows a red "No connection" badge and greys everything bound to the driver's tags - texts, bars, and lamps made with
-  `bind.bg_color`, `visible`, `enabled` ... (do not build that yourself); `sys.comm.down` / `sys.comm.drivers` say which. A tag the connected PLC
+  `bind.bg_color`, `visible`, `enabled` ..., and charts, trends, tables, `datetime_input`, `recipe_table` (do not build that yourself); `sys.comm.down` / `sys.comm.drivers` say which. A tag the connected PLC
   gives no value for (a refused address) is greyed too, with "No value: <tag>" in the badge (`sys.comm.no_value`, `sys.comm.no_value_tags`). `"comm_warning": false` (top level) only for a project with its own lamp.
+  With `alarms` in the project (`"alarms": {}` is enough) every driver with a connection also has an alarm of its own, without an item: "No connection: <driver name>"
+  (`comm.<driver name>`, critical, after 5 s without a connection, cleared 5 s after it is back; list, banner, history, sound, mail as any alarm). Do not make an
+  alarm on `status_tag` for that. On the driver: `"comm_alarm": false` = none, or `"comm_alarm": { "severity": "warning", "message": "@id", "delay_ms": 10000 }`
+  (also `clear_delay_ms`, `ack`, `shelvable`, `equipment`, `first_out`, `procedure`). Never both `"comm_warning": false` and no alarm: `--check` reports it.
   `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
 - The device's own health, every 5 s (for a service page, or to send on with MQTT / the OPC UA server like any tag; read only):
   `sys.health.uptime` (s), `sys.health.cpu` (% of one core), `sys.health.memory` (MB held), `sys.health.disk_free` (MB),
