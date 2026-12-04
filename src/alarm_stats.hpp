@@ -77,10 +77,8 @@ std::string alarm_duration_text(int64_t ms);
 
 // CSV of the statistics: name,message,severity,count,active_s,longest_s,active_now. Empty path =
 // next to the alarm database ("alarm-summary-YYYYMMDD-HHMMSS.csv"). Returns the rows written,
-// -1 on failure. Texts that a spreadsheet would run as a formula are made harmless.
+// -1 on failure. Texts that a spreadsheet would run as a formula are made harmless (csv_field, util.hpp: as in
+// every CSV the runtime writes).
 int64_t alarm_stats_export(const std::vector<AlarmStat>& stats, std::string path = "", std::string* written = nullptr);
-// A text cell for a CSV that people open in a spreadsheet: one that starts with = + - @ (or a
-// tab / carriage return) gets a ' in front, so that it is shown and not calculated.
-std::string csv_safe_text(const std::string& s);
 
 } // namespace hml

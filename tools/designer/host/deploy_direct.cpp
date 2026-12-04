@@ -41,7 +41,7 @@ fs::path Host::keys_dir()
             if(!have.is_object()) have = json::object();
             bool added = false;
             if(was.is_object()) for(auto it = was.begin(); it != was.end(); ++it) if(!have.contains(it.key())) { have[it.key()] = it.value(); added = true; }
-            if(added && !write_text(mine / "known_devices.json", have.dump(2) + "\n")) kept = false;
+            if(added && !write_text(mine / "known_devices.json", have.dump(2, ' ', false, json::error_handler_t::replace) + "\n")) kept = false;
         }
         // (only once all is safe here: else they stay and the next start tries again)
         if(kept) for(const char* f : { "designer.crt", "designer.key", "known_devices.json" }) fs::remove(old / f, ec);
@@ -122,7 +122,7 @@ json Host::direct_deploy(const json& o)
     const std::string trust = opt_str(o, "trust");
     if(!trust.empty()) {
         known[d.key] = trust;
-        if(!write_text(keys_dir() / "known_devices.json", known.dump(2) + "\n")) return fail("cannot write into " + ustr(keys_dir()));
+        if(!write_text(keys_dir() / "known_devices.json", known.dump(2, ' ', false, json::error_handler_t::replace) + "\n")) return fail("cannot write into " + ustr(keys_dir()));
     }
     const std::string expect = known.contains(d.key) && known[d.key].is_string() ? known[d.key].get<std::string>() : std::string();
     if(expect.empty()) return fail("the device is not known yet: its fingerprint has to be confirmed first");

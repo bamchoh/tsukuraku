@@ -43,7 +43,7 @@ void check_opcua_server(Checker& c, const json& root)
             if(jstr(d, "cert_file", "").empty() != jstr(d, "key_file", "").empty()) c.add(w, "cert_file and key_file go together");
             auto need_file = [&](const std::string& what, const std::string& f) {
                 std::error_code ec;
-                if(!f.empty() && !fs::is_regular_file(c.dir / fs::u8path(f), ec) && !fs::is_regular_file(fs::u8path(f), ec)) c.add(w, what + ": no file \"" + f + "\"");
+                if(!f.empty() && c.inside(f) && !fs::is_regular_file(c.dir / fs::u8path(f), ec)) c.add(w, what + ": no file \"" + f + "\"");
             };
             need_file("cert_file", jstr(d, "cert_file", ""));
             need_file("key_file", jstr(d, "key_file", ""));
@@ -281,7 +281,7 @@ void check_script_writes(Checker& c, const json& root, const std::map<std::strin
                 if(cd->is_string()) code = cd->get<std::string>();
                 else if(cd->is_array()) for(const json& l : *cd) if(l.is_string()) code += l.get<std::string>() + "\n";
             }
-            else if(const std::string f = jstr(s, "file", ""); !f.empty()) {
+            else if(const std::string f = jstr(s, "file", ""); !f.empty() && c.inside(f)) {      // (nothing outside the project is read)
                 if(auto t = read_file((c.dir / fs::u8path(f)).generic_u8string(), 1u << 20)) code = *t;
             }
             for(const auto& [tag, fd] : from_device) {

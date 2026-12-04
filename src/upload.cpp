@@ -15,6 +15,7 @@
 #include "data_log.hpp"
 #include "logdb.hpp"
 #include "operation_log.hpp"
+#include "project_files.hpp"
 #include "system_log.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
@@ -255,8 +256,12 @@ void Uploads::configure(const json* section, const json* local, const std::strin
         const std::string n = j.is_object() ? jstr(j, "name", "") : "";
         if(!upload_parse(j, jget(m.local, n.c_str()), t, &err)) { HML_WARN("uploads: an entry is left out: %s", err.c_str()); continue; }
         if(!names.insert(t.name).second) { HML_WARN("uploads: '%s' is defined twice: the second is left out", t.name.c_str()); continue; }
-        // "ca_file" is a file of the project unless it says where else it is
-        if(!t.tls.ca_file.empty() && !fs::u8path(t.tls.ca_file).is_absolute()) t.tls.ca_file = (fs::u8path(project_dir) / fs::u8path(t.tls.ca_file)).generic_u8string();
+        // "ca_file" is a file of the project (inside its folder: project_files.hpp). One that is refused: the upload is
+        // left out - not the system's CAs in its place, which would trust another server than the project meant.
+        if(!t.tls.ca_file.empty()) {
+            t.tls.ca_file = project_file_path(t.tls.ca_file, project_dir, ("upload '" + t.name + "': ca_file").c_str());
+            if(t.tls.ca_file.empty()) continue;
+        }
         if(!t.url.secure())
             HML_WARN("upload '%s': %s is not secured: the files%s can be read on the network", t.name.c_str(), t.url.shown().c_str(), t.username.empty() ? "" : ", the user name and the password");
         else if(!t.tls.verify)
@@ -399,7 +404,7 @@ std::string Uploads::set_local(const std::string& name, bool enabled, const std:
         else overlay["uploads"] = all;
         std::string err;
         if(overlay.empty()) { std::error_code ec; fs::remove(fs::u8path(m.store), ec); }
-        else if(!write_file_atomic(m.store, overlay.dump(2) + "\n", &err)) return err;
+        else if(!write_file_atomic(m.store, json_text(overlay, 2) + "\n", &err)) return err;
     }
     if(enabled != t->enabled) operation_log().record("upload", name + " enabled", t->enabled ? "on" : "off", enabled ? "on" : "off");
     if(username != t->username) operation_log().record("upload", name + " username", t->username, username);

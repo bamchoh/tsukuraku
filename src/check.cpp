@@ -33,14 +33,16 @@ json Checker::read(const std::string& rel)
     std::string err;
     auto text = read_file((dir / fs::u8path(rel)).generic_u8string(), 16u << 20, &err);
     if(!text) { out.push_back({ rel, "", "cannot be read (" + err + ")" }); return nullptr; }
-    try {
-        return json::parse(*text, nullptr, true, true);
-    }
-    catch(const json::exception& e) {
-        out.push_back({ rel, "", std::string("JSON syntax error: ") + e.what() });
-        return nullptr;
-    }
+    // (nested deeper than kMaxJsonDepth: not read - the check itself walks the JSON level by level)
+    std::string why;
+    json j = parse_json_text(*text, &why);
+    if(!j.is_discarded()) return j;
+    out.push_back({ rel, "", why });
+    return nullptr;
 }
+
+// a file the project names is inside its folder (project_files.hpp): nothing else is looked at, here or by the runtime
+bool Checker::inside(const std::string& name) { return project_rel_path(name); }
 
 bool Checker::tag_ok(const std::string& t, const std::string& where, const std::string& what)
 {
@@ -214,8 +216,41 @@ void check_definitions(Checker& c, const json& root)
     if(const json* f = jget(root, "font")) {
         const std::string ff = jstr(*f, "file", "");
         std::error_code ec;
-        if(!ff.empty() && !fs::is_regular_file(c.dir / fs::u8path(ff), ec)) c.add("font", "no file \"" + ff + "\"");
+        if(!ff.empty() && c.inside(ff) && !fs::is_regular_file(c.dir / fs::u8path(ff), ec)) c.add("font", "no file \"" + ff + "\"");
     }
+    check_files_and_display(c, root);
+}
+
+// ---- the files the project names, the size of the display
+void check_files_and_display(Checker& c, const json& root)
+{
+    // A name that is not inside the project folder is not used by the runtime (an absolute path, "..", a share of
+    // another PC): said here for every key that names a file. (A script: check_scripts says it.)
+    for(const ProjectFileKey& k : project_file_keys(root))
+        if(k.where.rfind("scripts[", 0) != 0 && !c.inside(k.name))
+            c.add(k.where, "\"" + k.name + "\" is not a file inside the project folder (no absolute path, no \"..\"): it is not used");
+    // two logs in one file: each makes its own tables there and thins "its" file out
+    {
+        static const std::pair<const char*, const char*> logs[]{ { "system_log", "logs/system.db" }, { "data_log", "logs/data.db" },
+                                                                 { "alarms", "logs/alarm.db" }, { "operation_log", "logs/operation.db" } };
+        std::map<std::string, std::string> seen;                 // the file (as Windows compares names) -> the section
+        for(const auto& [section, dflt] : logs) {
+            const json* s = jget(root, section);
+            if(!s || !s->is_object()) continue;
+            std::string rel = jstr(*s, "path", dflt), norm;
+            if(!project_rel_path(rel, &norm)) norm = dflt;       // (the runtime then uses its default)
+            std::transform(norm.begin(), norm.end(), norm.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+            auto [it, fresh] = seen.emplace(norm, section);
+            if(!fresh) c.add(section, "path: \"" + rel + "\" is also the file of \"" + it->second + "\": each log needs a file of its own");
+        }
+    }
+    // the size of the display: the runtime does not start a project outside 1 .. 8192
+    if(const json* d = jget(root, "display"); d && d->is_object())
+        for(const char* k : { "width", "height" })
+            if(const json* v = jget(*d, k)) {
+                const double n = jscalar_to_number(*v, -1);
+                if(!(n >= 1 && n <= 8192) || n != std::floor(n)) c.add("display", std::string(k) + ": " + json_text(*v) + " is not a whole number 1 .. 8192 (the project is not started)");
+            }
 }
 
 } // namespace check_detail

@@ -3,10 +3,20 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include "json_safe.hpp"
 
 namespace hml {
 
 using json = nlohmann::json;
+
+// (JSON from outside - parse_json_text: not nested deeper than kMaxJsonDepth; json_text: dump() that does not throw on
+// text that is not UTF-8 - is in json_safe.hpp)
+
+// How deep the widgets of a screen may be nested ("children" in "children" ...): building them, laying them out and
+// drawing them calls itself once per level.
+constexpr int kMaxWidgetDepth = 64;
+// True when the "children" under w go deeper than `limit` levels (looks no further than that).
+bool children_deeper_than(const json& w, int limit = kMaxWidgetDepth);
 
 // The device's own settings (project.local.json), to change one section and write it back: {} when there is none.
 // A file that cannot be read as an object is first kept as <path>.damaged-<time> (and said in the log): written back,

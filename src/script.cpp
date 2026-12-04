@@ -22,6 +22,7 @@
 #include "lualib.h"
 #include "capabilities.hpp"
 #include "lua_guard.hpp"
+#include "project_files.hpp"
 
 namespace hml {
 namespace {
@@ -623,6 +624,8 @@ std::optional<std::string> script_source(const json& j, const std::string& base_
     // deployed and shared as one (a "../other.lua" ran code that came with none of it). Read by the function
     // the list of what the project can do reads it with (capabilities.hpp): what runs is what was shown and agreed
     // to - "s.lua." (Windows opens s.lua) ran while the fingerprint knew nothing of the file (review 4 SEC12).
+    // (the validator of every file a project names: project_files.hpp - it says the refusal in the log)
+    if(project_file_path(file, base_dir, ("script '" + name + "'").c_str()).empty()) return std::nullopt;
     std::string text;
     switch(project_script_text(base_dir, file, text)) {
         case ScriptFile::Ok: return text;

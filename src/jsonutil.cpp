@@ -8,6 +8,16 @@
 
 namespace hml {
 
+bool children_deeper_than(const json& w, int limit)
+{
+    if(!w.is_object()) return false;
+    const json* ch = jget(w, "children");
+    if(!ch || !ch->is_array() || ch->empty()) return false;
+    if(limit <= 0) return true;
+    for(const json& c : *ch) if(children_deeper_than(c, limit - 1)) return true;
+    return false;
+}
+
 nlohmann::json read_overlay(const std::string& path)
 {
     namespace fs = std::filesystem;
@@ -18,7 +28,7 @@ nlohmann::json read_overlay(const std::string& path)
     ss << f.rdbuf();
     f.close();
     const std::string text = ss.str();
-    json j = json::parse(text, nullptr, false, true);
+    json j = parse_json_text(text);
     if(j.is_object()) return j;
     std::time_t now = std::time(nullptr);
     char stamp[32];

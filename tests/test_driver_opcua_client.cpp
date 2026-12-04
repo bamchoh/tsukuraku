@@ -42,6 +42,16 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// The same file as the project names it: a certificate is a file inside the project folder (review 4 SEC1), which is the
+// folder of the test certificates here.
+std::string asset(const char* name);
+std::string rel_asset(const char* name)
+{
+    const std::string full = asset(name);
+    project().set_dir(full.substr(0, full.find_last_of('/')));
+    return name;
+}
+
 std::string asset(const char* name)
 {
     const char* env = std::getenv("HML_TEST_SOURCE_DIR");
@@ -240,9 +250,9 @@ json base_cfg(const TestServer& s)
 json secure_cfg(const TestServer& s, const char* trusted = "server.der")
 {
     json c = base_cfg(s);
-    c["server_cert"] = asset(trusted);
-    c["cert_file"] = asset("client.der");
-    c["key_file"] = asset("client.key");
+    c["server_cert"] = rel_asset(trusted);
+    c["cert_file"] = rel_asset("client.der");
+    c["key_file"] = rel_asset("client.key");
     c["application_uri"] = "urn:hml:test:client";
     if(const char* pol = std::getenv("HML_TEST_UA_POLICY")) c["policy"] = pol;
     return c;
@@ -447,10 +457,11 @@ TEST_CASE("opcua_client: without cert_file the device makes its certificate once
     json pj = {
         { "tags", json::array({ json{ { "name", "temp" }, { "type", "float" } }, json{ { "name", "online" }, { "type", "bool" } } }) },
         { "key_management", json{ { "enabled", false } } },
-        { "drivers", json::array({ json{ { "type", "opcua_client" }, { "endpoint", server.url() }, { "server_cert", asset("server.der") },
+        { "drivers", json::array({ json{ { "type", "opcua_client" }, { "endpoint", server.url() }, { "server_cert", "server.der" },
                                          { "status_tag", "online" }, { "publish_ms", 50 }, { "reconnect_ms", 100 },
                                          { "map", json::array({ json{ { "tag", "temp" }, { "node", server.node("Temp") } } }) } } }) } };
     { std::ofstream f(dir / "project.json"); f << pj.dump(); }
+    fs::copy_file(fs::u8path(asset("server.der")), dir / "server.der");         // (a file of the project)
     static const bool registered = [] { drivers().register_builtins(); return true; }();   // (main() does this for the runtime)
     (void)registered;
     {

@@ -365,14 +365,19 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     }
 }
 
-void Checker::walk(const json& w, const std::string& path, bool screen)
+void Checker::walk(const json& w, const std::string& path, bool screen, int depth)
 {
     check_widget(w, path, screen);
     if(!w.is_object()) return;
     const json* ch = jget(w, "children");
     if(!ch) return;
     if(!ch->is_array()) { add(path, "\"children\" is not an array"); return; }
-    for(size_t i = 0; i < ch->size(); i++) walk((*ch)[i], (path.empty() ? std::string() : path + ".") + "children[" + std::to_string(i) + "]", false);
+    // (the runtime does not build such a screen; and this walk calls itself once per level too)
+    if(depth >= kMaxWidgetDepth && !ch->empty()) {
+        add(path, "\"children\": widgets are nested deeper than " + std::to_string(kMaxWidgetDepth) + " levels (the screen is not built)");
+        return;
+    }
+    for(size_t i = 0; i < ch->size(); i++) walk((*ch)[i], (path.empty() ? std::string() : path + ".") + "children[" + std::to_string(i) + "]", false, depth + 1);
 }
 
 // ================================================================ the screens of a project
@@ -385,6 +390,7 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
     else for(size_t i = 0; i < sl->size(); i++) {
         const json& s = (*sl)[i];
         if(s.is_string()) {
+            if(!c.inside(s.get<std::string>())) continue;        // (said by check_files_and_display; nothing outside the project is read)
             json def = c.read(s.get<std::string>());
             if(!def.is_null()) screens.push_back({ s.get<std::string>(), std::move(def) });
         }
