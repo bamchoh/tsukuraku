@@ -33,6 +33,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number |  |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `swap_words` | true / false |  |
 
 `map` (Register map): an array of rows. Columns:
@@ -61,6 +62,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number | how long to wait for an answer (default 500) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `host` | text | serial gateway: its address (only without device) |
 | `port` | number | serial gateway: its TCP port |
 
@@ -90,6 +92,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number | how long to wait for an answer (default 500) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `host` | text | serial gateway: its address (only without device) |
 | `port` | number | serial gateway: its TCP port |
 

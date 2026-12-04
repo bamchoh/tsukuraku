@@ -401,6 +401,7 @@ Object.assign(I18N.TEXT_JA, {
   'route: request destination module I/O number (default 1023 = 0x3FF, the CPU)': '経路: 要求先ユニット I/O 番号（既定 1023 = 0x3FF、CPU）',
   'route: request destination station number (default 0)': '経路: 要求先局番（既定 0）',
   'only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD)': 'ここに書いた範囲だけ書き込める。例: D0-D999, M0-M99（空欄 = SM / SD 以外すべて）',
+  'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)': 'ここに書いた範囲だけ書き込める。例: holding:100-199, coil:0-15（空欄 = 割り付けにあるコイルと保持レジスタのすべて）',
   "also write SM / SD (the CPU's own relays and registers)": 'SM / SD（CPU 自身の特殊リレー・特殊レジスタ）にも書き込む',
   'D100 / M0 / X1F / D10.3': 'D100 / M0 / X1F / D10.3',
 });

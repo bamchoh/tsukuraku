@@ -9,7 +9,7 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
 - **Do not guess**: take the destination (IP address, port, model, station number / unit number, broker, endpoint) and the addresses from the request or from the
   address table the user handed over (CSV, spreadsheet, the PLC's label list). If there is none, do not make them up; ask. Do not write "probably D100".
 - **Start read-only**: newly made rows are `"access": "ro"`. Rows that write (setpoints, run commands) are `rw` only for those the user approved for writing
-  (`wo` for those that are not read back, such as a command that is ON only while pressed). For SLMP, FINS, S7 and EtherNet/IP, put only the ranges that may be written into `write_ranges`
+  (`wo` for those that are not read back, such as a command that is ON only while pressed). For Modbus (`"holding:100-199"`, `"coil:0-15"`), SLMP, FINS, S7 and EtherNet/IP, put only the ranges that may be written into `write_ranges`
   (`["D100-D199", "M0-M15"]`; S7: bytes, `["DB1.DBB0-DB1.DBB19", "MB10-MB11"]`; EtherNet/IP: the tag names of the rows that write, `["Setpoint", "HMI_Start"]`).
   Do not write the system areas (SM / SD, A of FINS, the inputs I of S7) (do not add `allow_system_write`).
 - **Do not write passwords or keys**: up to the user name may be written. The password is entered on the device's System screen (`--check` tells you).

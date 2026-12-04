@@ -214,6 +214,10 @@
       "poll_ms": 200,
       "timeout_ms": 1000,
       "status_tag": "plc_online",
+      "write_ranges": [
+        "holding:0-3",
+        "coil:0-1"
+      ],
       "map": [
         {
           "tag": "speed_sp",

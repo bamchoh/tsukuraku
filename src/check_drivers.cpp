@@ -2,6 +2,8 @@
 // the settings the runtime took silently and the risky ones, the maps of device drivers (a tag twice, an address
 // twice, a type that cannot fit), simulated values, and scripts that write what a device gives.
 // (The parts of the check: see check_internal.hpp.)
+#include <algorithm>
+#include <cctype>
 #include "check_internal.hpp"
 
 namespace hml {
@@ -112,9 +114,28 @@ void check_driver_settings(Checker& c, const json& root)
             // risky settings (review 3 SAF-4): said, as the designer's problem list says them
             if(jbool(d, "allow_system_write", false))
                 c.add(where, "allow_system_write: the system areas of the PLC (SM / SD ...) can be written");
-            if((type == "slmp" || type == "fins" || type == "s7" || type == "enip" || type == "ethernet_ip") && !d.contains("write_ranges"))
-                if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [](const json& r) { return r.is_object() && jstr(r, "access", "") != "ro"; }))
+            // (Modbus too - review 4 SEC18; there the rows that can write are the coils and holding registers)
+            const bool modbus = type.rfind("modbus", 0) == 0;
+            if((modbus || type == "slmp" || type == "fins" || type == "s7" || type == "enip" || type == "ethernet_ip") && !d.contains("write_ranges"))
+                if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [modbus](const json& r) {
+                       if(!r.is_object() || jstr(r, "access", "") == "ro") return false;
+                       const std::string area = jstr(r, "area", "holding");
+                       return !modbus || !(iequals(area, "input") || iequals(area, "ir") || iequals(area, "discrete") || iequals(area, "di"));
+                   }))
                     c.add(where, "no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)");
+            if(modbus)
+                if(const json* wr = jget(d, "write_ranges"); wr && wr->is_array())
+                    for(const json& r : *wr) {
+                        std::string t = r.is_string() ? r.get<std::string>() : "";
+                        for(char& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                        t.erase(std::remove(t.begin(), t.end(), ' '), t.end());
+                        const size_t colon = t.find(':'), dash = t.find('-');
+                        const std::string area = t.substr(0, colon), from = colon == std::string::npos ? "" : t.substr(colon + 1, dash == std::string::npos ? dash : dash - colon - 1),
+                                          to = dash == std::string::npos ? from : t.substr(dash + 1);
+                        auto num = [](const std::string& s) { return !s.empty() && s.size() <= 5 && s.find_first_not_of("0123456789") == std::string::npos && std::stol(s) <= 65535; };
+                        if((area != "holding" && area != "hr" && area != "coil") || !num(from) || !num(to) || std::stol(to) < std::stol(from))
+                            c.add(where, "write_ranges: " + r.dump() + " is not a range like \"holding:100-199\" or \"coil:0-15\" (nothing of it can be written)");
+                    }
             const json* map = jget(d, "map");
             if(!map || !map->is_array()) continue;
             static const std::set<std::string> modbus_keys{ "tag", "addr", "area", "dtype", "scale", "offset", "access", "unit_id", "swap_words", "length", "bit" };
