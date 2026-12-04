@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <thread>
 
@@ -201,7 +202,10 @@ std::string SystemSettings::apply(const std::string& page_id)
             default: values[f.key] = v.is_string() ? v.str : v.format(); break;
         }
     }
-    std::string msg = p->apply(values);
+    // (a page writes its own tags - a line that shows a state, its status - also when it is a guarded one: here, in
+    // a command and in poll. Only a guarded page: the Tags page writes the tag it is told, for a script too.)
+    std::string msg;
+    { std::optional<TagGuardPass> page_writes; if(guarded_page(page_id)) page_writes.emplace(); msg = p->apply(values); }
     refresh(page_id);
     set_status(page_id, msg.empty() ? "Applied" : msg, !msg.empty());
     if(msg.empty()) HML_INFO("system: page '%s' applied", page_id.c_str());
@@ -277,7 +281,7 @@ void SystemSettings::command(const std::string& page_id, const std::string& cmd,
     // threw it away without a word, and ran with the settings as they were. It is kept, and the page says so.
     const std::vector<std::pair<std::string, Value>> typed = this->typed(page_id);
     leave_warned_.clear();
-    p->command(cmd, arg);
+    { std::optional<TagGuardPass> page_writes; if(guarded_page(page_id)) page_writes.emplace(); p->command(cmd, arg); }
     // A row was picked on a page whose form is at the top of its list: on a small screen the
     // list may be scrolled so far that the form is out of sight, and nothing would seem to happen.
     if(p->picks_row(cmd))
@@ -345,7 +349,12 @@ void SystemSettings::set_status(const std::string& page_id, const std::string& e
 
 void SystemSettings::poll()
 {
-    for(const auto& p : pages_) { if(p->poll()) refresh(p->id()); translate_status(p->id()); }
+    for(const auto& p : pages_) {
+        bool changed = false;
+        { std::optional<TagGuardPass> page_writes; if(guarded_page(p->id())) page_writes.emplace(); changed = p->poll(); }
+        if(changed) refresh(p->id());
+        translate_status(p->id());
+    }
     for(auto it = status_until_.begin(); it != status_until_.end();) {
         if(std::chrono::steady_clock::now() < it->second) { ++it; continue; }
         const std::string page_id = it->first;

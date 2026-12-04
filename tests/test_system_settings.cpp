@@ -1290,3 +1290,47 @@ TEST_CASE("the fields of the guarded system pages are typed by a person on the p
         CHECK(tags().find("sys.users.name")->get().format() == "4321");
     }
 }
+
+namespace {
+// a guarded page that writes its own tags where the real ones do: in poll, in a command, in apply
+class OwnWrites final : public SettingsPage {
+public:
+    std::string id() const override { return "remote"; }
+    std::string title() const override { return "Remote"; }
+    std::vector<SettingField> fields() override
+    {
+        std::vector<SettingField> out;
+        SettingField i; i.key = "state"; i.label = "State"; i.type = SettingField::Type::Info; i.value = "start"; out.push_back(i);
+        SettingField t; t.key = "password"; t.label = "Password"; t.type = SettingField::Type::Text; t.value = ""; out.push_back(t);
+        return out;
+    }
+    void say(const std::string& s) { if(Tag* t = tags().find(SystemSettings::tag_name(id(), "state"))) t->set_string(s, nullptr); }
+    std::string apply(const std::map<std::string, std::string>&) override { say("applied"); return ""; }
+    void command(const std::string& cmd, const std::string&) override { say("command " + cmd); }
+    bool poll() override { say("polled"); return false; }
+};
+} // namespace
+
+TEST_CASE("a guarded page still writes its own tags - in poll, in a command, in apply (review 4 SEC5)" * doctest::test_suite("security"))
+{
+    Runtime rt;
+    SystemSettings& sys = system_settings();
+    sys.clear();
+    sys.add_page(std::make_unique<OwnWrites>());
+    sys.create_tags();
+    Tag* state = tags().find("sys.remote.state");
+    REQUIRE(state);
+    REQUIRE(state->guarded());
+    CHECK(state->get().str == "start");
+    state->set_string("from the project", nullptr);
+    CHECK(state->get().str == "start");
+    sys.poll();
+    CHECK(state->get().str == "polled");
+    sys.command("remote", "x");
+    CHECK(state->get().str == "start");                          // (a command reads the page again)
+    sys.apply("remote");
+    CHECK(state->get().str == "start");
+    sys.poll();
+    CHECK(state->get().str == "polled");
+    sys.clear();
+}
