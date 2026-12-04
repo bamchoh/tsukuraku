@@ -128,10 +128,10 @@ std::optional<Value> Value::parse(TagType type, const std::string& text)
             if(iequals(text, "false") || iequals(text, "off") || iequals(text, "0")) return Value::number(0, type);
             return std::nullopt;
         default: {
-            char* end = nullptr;
-            double d = std::strtod(text.c_str(), &end);
-            if(end == text.c_str()) return std::nullopt;
-            return Value::number(d, type);
+            // the whole text, or nothing ("1.2.3" was 1.2, "12abc" was 12: util.hpp parse_number)
+            const auto d = parse_number(text);
+            if(!d) return std::nullopt;
+            return Value::number(*d, type);
         }
     }
 }
@@ -183,11 +183,27 @@ double Tag::get_number() const
     return value_.as_number();
 }
 
-bool Tag::set(const Value& v, const void* source) { return store(coerce(v, true), source); }
+bool Tag::not_a_number(const Value& in)
+{
+    if(type_ != TagType::Bool && type_ != TagType::Int) return false;
+    // (an int tag holds what a 64 bit integer does: beyond it llround gave an integer nobody chose)
+    if(in.is_string() || (std::isfinite(in.num) && (type_ == TagType::Bool || std::fabs(in.num) < 9.2e18))) return false;
+    if(!nan_reported_.exchange(true))
+        HML_WARN("tag '%s' (%s): %s is not a number it can hold - not written, the tag keeps its value", name_.c_str(), type_name(type_), vformat("%g", in.num).c_str());
+    return true;
+}
+
+bool Tag::set(const Value& v, const void* source)
+{
+    if(not_a_number(v)) return false;
+    return store(coerce(v, true), source);
+}
 
 bool Tag::set_from_device(const Value& v, const void* source)
 {
+    if(not_a_number(v)) return false;            // (the value is no better than none: the tag stays as it is)
     device_seen_ = true;
+    device_refused_ = false;
     Value nv = coerce(v, false);
     bool numeric = type_ == TagType::Int || type_ == TagType::Float;
     if(numeric && has_limits_ && (nv.num < min_ || nv.num > max_) && !range_reported_.exchange(true)) {

@@ -150,18 +150,26 @@ void Ui::set_light_theme(bool light)
     lv_obj_report_style_change(&m.style_disabled);
 }
 
+// Every kind of binding (review 4 SAF14: only text / value / checked were - a lamp made with bind.bg_color, a colour
+// map, "visible" or an animation "when" stayed bright on the old value). A widget is greyed when any of its bindings
+// - or the tag a condition compares with - is stale.
 void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
 {
     for(auto& scr : impl_->screens) {
         if(!scr->obj) continue;
+        std::map<lv_obj_t*, bool> off;                    // widget -> one of its bindings is stale
         for(Binding* b : scr->bindings) {
-            if(!b->obj || !b->tag || b->tag->device_driver().empty()) continue;
-            if(b->kind != BindKind::Text && b->kind != BindKind::Value && b->kind != BindKind::Checked) continue;
-            const bool off = offline(*b->tag);
-            if(off != lv_obj_has_state(b->obj, LV_STATE_USER_4)) { if(off) lv_obj_add_state(b->obj, LV_STATE_USER_4); else lv_obj_remove_state(b->obj, LV_STATE_USER_4); }
+            if(!b->obj || !b->tag || !binding_shows_stale(*b)) continue;
+            const bool stale = (!b->tag->device_driver().empty() && offline(*b->tag)) || (b->cmp_tag && !b->cmp_tag->device_driver().empty() && offline(*b->cmp_tag));
+            auto it = off.emplace(b->obj, stale).first;
+            it->second = it->second || stale;
         }
+        for(const auto& [obj, stale] : off)
+            if(stale != lv_obj_has_state(obj, LV_STATE_USER_4)) { if(stale) lv_obj_add_state(obj, LV_STATE_USER_4); else lv_obj_remove_state(obj, LV_STATE_USER_4); }
     }
 }
+
+void Ui::show_message(const std::string& text, bool error) { show_screen_note(text, error, 5000); }
 
 void Ui::register_action(const std::string& name, std::function<void(const std::string& arg)> fn)
 {

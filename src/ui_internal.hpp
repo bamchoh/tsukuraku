@@ -205,7 +205,7 @@ struct Binding {
     lv_style_selector_t part = LV_PART_MAIN;
     bool        two_way = false;
     std::optional<double> vmin, vmax;     // numeric_display "min"/"max": clamp what the operator typed
-    bool        commit_on_ready = false;  // data displays: write on READY / DEFOCUSED, revert on CANCEL
+    bool        commit_on_ready = false;  // data displays: write on READY (OK / Enter) only; CANCEL and DEFOCUSED show the tag again
 
     bool condition(const Value& v) const;
     std::optional<lv_color_t> map_color(const Value& v) const;
@@ -217,6 +217,7 @@ struct Binding {
     void tag_event(const Value& v, const void* source);
     void on_widget_changed(lv_obj_t* target);
     void write_from_widget(lv_obj_t* target);
+    std::optional<double> typed_number(lv_obj_t* target);     // what a number field holds: the whole text is a number, else nothing (said)
     // What may be typed into a number field: "min"/"max" of the widget and the limits of the tag, in the widget's units
     // ("lo – hi", "≥ lo", "≤ hi"; "" = anything).
     bool range(double& lo, double& hi, bool& has_lo, bool& has_hi) const;
@@ -227,7 +228,13 @@ struct Binding {
 extern lv_obj_t* s_note;
 extern std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range above the number pad)
 void hide_note();
+bool s_note_is_error();                 // the note shown is a red one (a value that was not written)
 void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms);
+// The same note at the bottom of the display (no field it belongs to: a write a driver did not send).
+void show_screen_note(const std::string& text, bool error, uint32_t ms);
+// The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
+// a tag a driver reads - or a condition that compares with such a tag.
+bool binding_shows_stale(const Binding& b);
 
 // Widget-level binding options set by build_widget() for the current widget (data displays).
 struct BindOpts {
@@ -291,6 +298,7 @@ struct Screen {
     json        source;               // its description (for rebuild_all)
     std::string base_dir;
     std::vector<Binding*> bindings;   // of the widgets on this screen
+    std::set<lv_obj_t*> stale_objs;   // the widgets that have the "stale" style (Ui::show_stale)
     int         level = 0;            // "level": minimum user level to see the screen
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   keyboard = nullptr;   // optional on-screen keyboard

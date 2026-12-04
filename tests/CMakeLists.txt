@@ -74,6 +74,7 @@ add_executable(hml_tests
   test_alarm_view.cpp
   test_alarm_procedure.cpp
   test_comm_watch.cpp
+  test_values_display.cpp
   test_key_service.cpp
   test_users.cpp
   test_texts.cpp

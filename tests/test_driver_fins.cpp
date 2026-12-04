@@ -545,11 +545,42 @@ TEST_CASE("fins: a value that does not fit into BCD is not written")
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 10) = 0x0042; }
     REQUIRE(wait_for([] { return tagv("bcd") == 42; }));
+    std::string t, why;
+    int more = 0;
+    while(take_not_written(t, why, more)) {}
     tags().find("bcd")->set_number(10000, nullptr);
     tags().find("sp")->set_number(7, nullptr);
     REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.word(kD, 11) == 7; }));
-    std::lock_guard<std::mutex> g(srv.mutex);
-    CHECK(srv.word(kD, 10) == 0x0042);
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        CHECK(srv.word(kD, 10) == 0x0042);
+    }
+    CHECK(take_not_written(t, why, more));                  // said on the screen too
+    CHECK(t == "bcd");
+    CHECK(why == "10000 does not fit into BCD (0..9999)");
+}
+
+TEST_CASE("fins: a text longer than the address holds is not written - it was cut without a word" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeFinsServer srv;
+    rt.tag("online", TagType::Bool);
+    rt.tag("name", std::string(""));
+    rt.tag("sp", TagType::Int);
+    REQUIRE(start(rt, fins_cfg(srv, json::parse(R"([{ "tag": "name", "addr": "D310", "dtype": "string", "length": 6 }, { "tag": "sp", "addr": "D11" }])"))) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    std::string t, why;
+    int more = 0;
+    while(take_not_written(t, why, more)) {}
+    tags().find("name")->set_string("TOOLONG", nullptr);
+    tags().find("sp")->set_number(7, nullptr);
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.word(kD, 11) == 7; }));
+    { std::lock_guard<std::mutex> g(srv.mutex); CHECK(srv.word(kD, 310) == 0); CHECK(srv.word(kD, 312) == 0); }
+    CHECK(take_not_written(t, why, more));
+    CHECK(t == "name");
+    CHECK(why == "the text has 7 characters, the address holds 6");
+    tags().find("name")->set_string("SIXSIX", nullptr);     // the full length fits
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.word(kD, 310) == 0x5349 && srv.word(kD, 312) == 0x4958; }));
 }
 
 // ================================================================ reliability

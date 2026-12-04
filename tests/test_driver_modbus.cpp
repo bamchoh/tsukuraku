@@ -529,10 +529,21 @@ TEST_CASE("modbus: an exception response keeps the connection and the other item
     CHECK(tagv("h") == 0);                                  // FC3 answered with an exception
     CHECK(tagv("online") == 1);
     CHECK(srv.connections == 1);
+    // the tag does not hold the machine's value, and says so: the display greys it, its alarm is "not checked"
+    // (review 4 SAF11: it kept its initial value, shown as good)
+    CHECK(tags().find("h")->device_refused());
+    CHECK_FALSE(tags().find("in")->device_refused());
 
     srv.exception_fc = 0;
     CHECK(wait_for([] { return tagv("h") == 11; }));
+    CHECK_FALSE(tags().find("h")->device_refused());
     CHECK(srv.connections == 1);
+    // refused again later, with a value already read: said too (the value shown is an old one)
+    srv.exception_fc = 0x04;
+    CHECK(wait_for([] { return tags().find("in")->device_refused(); }));
+    CHECK_FALSE(tags().find("h")->device_refused());
+    srv.exception_fc = 0;
+    CHECK(wait_for([] { return !tags().find("in")->device_refused(); }));
 }
 
 TEST_CASE("modbus: reconnects after the server drops the connection")

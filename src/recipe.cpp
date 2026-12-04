@@ -10,12 +10,20 @@
 #include "operation_log.hpp"
 #include "project_archive.hpp"
 #include "project_files.hpp"
+#include "system_i18n.hpp"
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
 
 namespace hml {
 namespace {
+
+Driver* driver_named(const std::string& name)
+{
+    if(name.empty()) return nullptr;
+    for(Driver* d : drivers().all()) if(d->name() == name) return d;
+    return nullptr;
+}
 
 void set_sys_tag(const std::string& name, const std::string& value)
 {
@@ -99,6 +107,7 @@ const std::map<std::string, std::string>& recipe_default_messages()
         { "written_checking", "'{name}' written, checking ..." },
         { "checked", "'{name}' written and checked" },
         { "differs", "'{name}': the PLC holds other values: {values}" },
+        { "not_checked", "'{name}' NOT checked: {error} - not confirmed: {values}" },
         { "saved", "'{name}' saved" },
         { "deleted", "'{name}' deleted" },
         { "not_written", "recipe '{name}' not written: {error}" },
@@ -313,29 +322,84 @@ std::string Recipes::write(const std::string& bk, const std::string& name0)
         Tag* t = tags().find(item);
         t->set(it->second, nullptr);
         verify_.expected[item] = t->get();
+        // the connection this value goes out on, as it is now: the check only believes what was read after this
+        if(Driver* d = driver_named(t->device_driver()); d && d->link_state() >= 0 && !verify_.links.count(d->name()))
+            verify_.links[d->name()] = { d->link_epoch(), d->link_polls(), false };
     }
     b->selected = name;
-    b->written = name;
+    // "written" (in use) only when it is known to be so: at once when nothing goes to a device or nothing is checked,
+    // else when the check has read the values back. Until then no recipe is in use - the device may hold a mix.
+    const bool checked_later = verify_ms_ > 0 && !verify_.links.empty();
+    b->written = checked_later ? "" : name;
     update_tags(*b);
     operation_log().record("recipe", bk, "", "write " + name);
-    if(verify_ms_ > 0) { verify_.active = true; verify_.due = now() + verify_ms_; verify_.book = bk; verify_.name = name; }
+    if(verify_ms_ > 0) {
+        verify_.active = true; verify_.due = now() + verify_ms_; verify_.book = bk; verify_.name = name;
+        verify_.give_up = verify_.due + std::max<uint32_t>(verify_ms_, kVerifyWaitMs);
+    }
     return ok(say(verify_ms_ > 0 ? "written_checking" : "written", { { "name", name } }));
 }
 
+// The check after a write. It compared the tags with what was written - and with the connection lost in the middle of
+// the write the tags hold exactly what the HMI put into them: "written and checked", while the PLC had two of five
+// values (review 4 SAF5). A value counts only when the driver has read it from the device after the write: the
+// connection is up, and two complete rounds of reading were made since the write (or since the connection came back -
+// what is read then is the device's again, and a value that did not arrive shows as a difference). Else: not checked -
+// said at once, and the check is made when the connection is back (late): then the status names the values that
+// did not arrive, or says "checked".
 void Recipes::poll()
 {
-    if(!verify_.active || static_cast<int32_t>(now() - verify_.due) < 0) return;
-    verify_.active = false;
-    std::vector<std::string> wrong;
+    if(!verify_.active && !verify_.late) return;
+    for(auto& [name, l] : verify_.links)
+        if(Driver* d = driver_named(name); d && d->link_epoch() != l.epoch) { l.epoch = d->link_epoch(); l.polls = d->link_polls(); l.lost = true; }
+    if(verify_.active && static_cast<int32_t>(now() - verify_.due) < 0) return;
+    std::vector<std::string> wrong, unread;
+    bool away = false, lost = false;
     for(const auto& [item, v] : verify_.expected) {
         Tag* t = tags().find(item);
-        if(t && !same(t->get(), v)) wrong.push_back(item + " = " + t->get().format() + " (not " + v.format() + ")");
+        if(!t) continue;
+        if(auto l = verify_.links.find(t->device_driver()); l != verify_.links.end()) {
+            Driver* d = driver_named(l->first);
+            const bool up = d && d->link_state() == 1;
+            // (a driver that does not read in rounds - OPC UA, MQTT - is believed while its connection never dropped)
+            const bool read = up && !t->device_refused() && (d->link_polls_cyclically() ? d->link_polls() >= l->second.polls + 2 : !l->second.lost);
+            if(!read) {
+                unread.push_back(item);
+                away = away || !up || !d->link_polls_cyclically();
+                lost = lost || !up || l->second.lost;
+                continue;
+            }
+        }
+        if(!same(t->get(), v)) wrong.push_back(item + " = " + t->get().format() + " (not " + v.format() + ")");
     }
-    if(wrong.empty()) { ok(say("checked", { { "name", verify_.name } })); return; }
-    std::string values;
-    for(size_t i = 0; i < wrong.size() && i < 5; i++) values += (i ? ", " : "") + wrong[i];
-    if(wrong.size() > 5) values += vformat(" and %d more", static_cast<int>(wrong.size() - 5));
-    fail(say("differs", { { "name", verify_.name }, { "values", values } }));
+    if(verify_.late) {
+        if(!unread.empty()) return;                              // (still away)
+        verify_.late = false;
+    }
+    // connected, the rounds are not through yet (a slow line, many tags): a little longer
+    else if(!unread.empty() && !away && static_cast<int32_t>(now() - verify_.give_up) < 0) return;
+    verify_.active = false;
+    auto list = [](const std::vector<std::string>& names) {
+        std::string out;
+        for(size_t i = 0; i < names.size() && i < 5; i++) out += (i ? ", " : "") + names[i];
+        if(names.size() > 5) out += vformat(" and %d more", static_cast<int>(names.size() - 5));
+        return out;
+    };
+    RecipeBook* b = book_mut(verify_.book);
+    if(!unread.empty()) {
+        if(!wrong.empty()) unread.insert(unread.end(), wrong.begin(), wrong.end());
+        fail(say("not_checked", { { "name", verify_.name }, { "error", sys_text(lost ? "connection lost" : "no answer from the device") }, { "values", list(unread) } }));
+        gen_++;
+        verify_.late = true;                                     // (looked at again when the values can be read)
+        return;
+    }
+    if(wrong.empty()) {
+        if(b && b->written != verify_.name) { b->written = verify_.name; update_tags(*b); }
+        ok(say("checked", { { "name", verify_.name } }));
+        return;
+    }
+    fail(say("differs", { { "name", verify_.name }, { "values", list(wrong) } }));
+    gen_++;
 }
 
 std::string Recipes::save(const std::string& bk, const std::string& name, const std::map<std::string, Value>& values)

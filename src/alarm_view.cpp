@@ -45,6 +45,20 @@ std::string short_time(int64_t ms, bool with_date)
     return t.size() >= 19 ? (with_date ? local_time_text(t.substr(5, 14)) : t.substr(11, 8)) : t;
 }
 
+} // namespace
+
+// When a shelving ends, for a list: the time ("14:30"), with the day when that is not today ("12-05 14:30", in the
+// order of the display's locale) - "~14:30" for an end weeks away read as this afternoon.
+std::string shelved_until_text(int64_t until_ms, int64_t now_ms)
+{
+    if(until_ms <= 0) return "";
+    const std::string t = LogDb::format_time(until_ms), today = LogDb::format_time(now_ms);      // YYYY-MM-DD HH:MM:SS.mmm
+    if(t.size() < 16) return t;
+    if(t.compare(0, 10, today, 0, 10) == 0) return t.substr(11, 5);
+    return (t.compare(0, 4, today, 0, 4) == 0 ? local_time_text(t.substr(5, 5)) : local_time_text(t.substr(0, 10))) + " " + t.substr(11, 5);
+}
+
+namespace {
 std::string to_lower(std::string s)
 {
     for(char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -306,8 +320,8 @@ struct ListCtx {
         // the state also in words and with a symbol: not only by colour
         const bool unacked = !a.acked, cleared = !a.active;
         if(a.shelved) {
-            const std::string until = short_time(a.shelved_until_ms, false);
-            make_label(r, std::string(LV_SYMBOL_PAUSE " ") + labels["shelved"] + (until.size() >= 5 ? " ~" + until.substr(0, 5) : ""), fg);
+            const std::string until = shelved_until_text(a.shelved_until_ms, LogDb::now_ms());
+            make_label(r, std::string(LV_SYMBOL_PAUSE " ") + labels["shelved"] + (until.empty() ? "" : " ~" + until), fg);
             return;
         }
         std::string first = a.first_out ? labels["first_out"] + " " : "";
@@ -447,15 +461,18 @@ struct BannerCtx {
             seen = g;
             std::vector<AlarmStatus> list = alarms().current();
             list.erase(std::remove_if(list.begin(), list.end(), [](const AlarmStatus& a) { return a.shelved; }), list.end());   // (not alarms now)
-            const AlarmStatus* top = nullptr;
             const bool flood = alarms().flood();
-            if(flood)                                    // a flood: the most severe, the oldest of them
-                std::stable_sort(list.begin(), list.end(), [](const AlarmStatus& x, const AlarmStatus& y) {
-                    const int a = Alarms::severity_rank(x.severity), b = Alarms::severity_rank(y.severity);
-                    return a != b ? a > b : x.raised_ms != y.raised_ms ? x.raised_ms < y.raised_ms : x.seq < y.seq;
-                });
-            for(const AlarmStatus& a : list) if(!a.acked) { top = &a; break; }       // newest unacknowledged
-            if(!top) for(const AlarmStatus& a : list) if(a.active) { top = &a; break; }
+            // The one shown: the most severe; of those an unacknowledged one; of those the newest (in a flood the
+            // oldest: the first ones are the likely cause). It was the newest unacknowledged whatever its severity -
+            // a warning that came after a critical alarm took its place (review 4 SAF15).
+            std::stable_sort(list.begin(), list.end(), [flood](const AlarmStatus& x, const AlarmStatus& y) {
+                const int a = Alarms::severity_rank(x.severity), b = Alarms::severity_rank(y.severity);
+                if(a != b) return a > b;
+                if(x.acked != y.acked) return !x.acked;
+                if(x.raised_ms != y.raised_ms) return flood ? x.raised_ms < y.raised_ms : x.raised_ms > y.raised_ms;
+                return flood ? x.seq < y.seq : x.seq > y.seq;
+            });
+            const AlarmStatus* top = list.empty() ? nullptr : &list.front();
             on = top != nullptr;
             shown = top ? top->name : "";
             const std::string want = top && top->has_procedure && procedure ? top->name : "";

@@ -9,6 +9,10 @@
 namespace hml {
 
 bool     iequals(std::string_view a, std::string_view b);
+// The whole text is one finite number ("12", "-0.5", "+3", "1e3"; spaces around it are fine): its value. Anything
+// else is none: "", "-", ".", "1.2.3", "12abc", "nan", "inf", "0x10". For everything a person types or a peer sends
+// that ends in a PLC: atof / strtod took the part they understood ("-" was 0, "1.2.3" was 1.2) - a value nobody chose.
+std::optional<double> parse_number(std::string_view text);
 uint32_t millis();                 // monotonic, wraps after ~49 days (only differences are used)
 void     sleep_ms(uint32_t ms);
 

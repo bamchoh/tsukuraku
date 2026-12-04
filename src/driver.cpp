@@ -134,6 +134,39 @@ void Driver::device_fail_all(const std::string& why)
     while(device_out_.size() > 32) device_out_.pop_front();
 }
 
+namespace {
+std::mutex s_note_lock;
+std::string s_note_tag, s_note_why;
+int s_note_count = 0;
+} // namespace
+
+void note_not_written(const std::string& tag, const std::string& why)
+{
+    std::lock_guard<std::mutex> lock(s_note_lock);
+    s_note_tag = tag;
+    s_note_why = why;
+    s_note_count++;
+}
+
+bool take_not_written(std::string& tag, std::string& why, int& more)
+{
+    std::lock_guard<std::mutex> lock(s_note_lock);
+    if(!s_note_count) return false;
+    tag = s_note_tag;
+    why = s_note_why;
+    more = s_note_count - 1;
+    s_note_count = 0;
+    return true;
+}
+
+bool Driver::refuse_write(const std::string& tag, const std::string& why) const
+{
+    if(why.empty()) return false;
+    HML_WARN("%s: writing '%s': %s - not written", type(), tag.c_str(), why.c_str());
+    note_not_written(tag, why);
+    return true;
+}
+
 bool tag_device_offline(const Tag& t)
 {
     const std::string& name = t.device_driver();

@@ -25,6 +25,7 @@
 // condition held while suppressed is recorded ("suppressed"), and so are "shelved" (value: "<until ms> <reason>") and
 // "unshelved" (user "" = the time ran out). When the suppression ends and the condition holds, it is a new alarm.
 // Shelving lasts over a restart. Shelved alarms stay in current() (shelved = true), not counted as active.
+// It never ends later than its own length from now (a clock that was set back: Impl::cap_shelving).
 //
 // Flood: "flood_count" raises or more (default 10; 0 = off) within "flood_minutes" (default 10) is an alarm flood
 // (ISA-18.2: about what one operator can handle; alarm_flood_reached is the one definition - the KPIs use it too). Alarms with "ack": false (messages, nothing to handle) are not counted. Recorded as "flood" / "flood_end" under the name "(flood)" (value: the
@@ -38,8 +39,9 @@
 // "@id" of the texts; images are files of the project. The lists mark such alarms; a tap on the mark opens it (alarm_view).
 //
 // Tags kept up to date: sys.alarm.active (number of active alarms), sys.alarm.unacked (number not
-// acknowledged), sys.alarm.shelved, sys.alarm.flood, sys.alarm.latest (message of the newest unacknowledged alarm, else of the newest
-// active one, else ""), sys.alarm.latest_severity. See README.md ("アラーム").
+// acknowledged), sys.alarm.shelved, sys.alarm.flood, sys.alarm.unchecked (alarms whose tag the connected device gives
+// no value for), sys.alarm.latest (the message of the alarm to look at first: the most severe current one; among
+// those an unacknowledged one; among those the newest; else ""), sys.alarm.latest_severity. See README.md ("アラーム").
 #pragma once
 #include <cstdint>
 #include <memory>
@@ -51,6 +53,8 @@
 #include "logdb.hpp"
 
 namespace hml {
+
+class Tag;
 
 struct AlarmEvent {
     int64_t     ts_ms = 0;
@@ -140,6 +144,12 @@ public:
     int  flood_minutes() const;
     // the order of a flood: the most severe first, then the oldest (the first ones are the likely cause)
     static int severity_rank(const std::string& severity);
+
+    // Alarms that cannot be checked: the device is connected and gives no value for their tag (comm_watch.hpp calls it
+    // with what it knows, every half second). Each is said once in the log (and once more when it is checked again);
+    // sys.alarm.unchecked counts them, and the badge of comm_watch shows the number. Returns how many.
+    size_t watch_unchecked(const std::function<bool(const Tag&)>& no_value);
+    size_t unchecked_count() const;
 
     // (tests) the clock shelving runs on, in ms since the epoch; nullptr = the real one
     void set_clock(std::function<int64_t()> now_ms);

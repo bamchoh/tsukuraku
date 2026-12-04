@@ -454,7 +454,7 @@ TEST_CASE("slmp: writes, 4E frame, write protection")
     big->set_number(-100000, nullptr);
     fl->set_number(2.5, nullptr);
     run->set_number(1, nullptr);
-    txt->set_string("ABCDEFG", nullptr);                         // cut to 5 characters
+    txt->set_string("ABCDE", nullptr);                           // all 5 characters of the address
     sys->set_number(9, nullptr);
     outside->set_number(9, nullptr);
     bitw->set_number(1, nullptr);
@@ -479,6 +479,21 @@ TEST_CASE("slmp: writes, 4E frame, write protection")
     }
     // the value read back is what was written
     REQUIRE(wait_for([] { return tagv("big") == -100000 && tagv("sp") == doctest::Approx(12.3); }));
+    // a text longer than the address holds is not written (it was cut to 5 characters without a word): said
+    {
+        std::string t, why;
+        int more = 0;
+        while(take_not_written(t, why, more)) {}
+        txt->set_string("ABCDEFG", nullptr);
+        sp->set_number(45.6, nullptr);
+        REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.word(kD, 10) == 456; }));
+        std::lock_guard<std::mutex> g(srv.mutex);
+        CHECK(srv.word(kD, 40) == ('A' | ('B' << 8)));
+        CHECK(srv.word(kD, 42) == 'E');
+        CHECK(take_not_written(t, why, more));
+        CHECK(t == "txt");
+        CHECK(why == "the text has 7 characters, the address holds 5");
+    }
     rt.drivers.stop_all();
 }
 

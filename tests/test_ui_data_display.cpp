@@ -133,11 +133,50 @@ TEST_CASE("numeric_display with input: writes on confirmation, clamps, reverts o
         rt.pump();
         CHECK(ta_text(nth(s, 1)) == "428");                  // 42.26 * 10 + 5 = 427.6
     }
-    SUBCASE("losing focus confirms too") {
+    SUBCASE("losing the focus cancels: what was typed is not written, the tag is shown again, a note says so (review 4 SAF8)") {
+        // (it confirmed: "9" on the way to "950" went to the PLC when the operator touched anything else)
         type_and_confirm(in, "7");
+        CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);
+        send(in, LV_EVENT_FOCUSED);
         lv_textarea_set_text(in, "8");
         send(in, LV_EVENT_DEFOCUSED);
-        CHECK(sp->get_number() == doctest::Approx(8));
+        CHECK(sp->get_number() == doctest::Approx(7));
+        CHECK(ta_text(in) == "7.0 rpm");
+        REQUIRE(lv_obj_get_child_count(lv_layer_top()) >= 1);
+        CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_layer_top(), -1))).find("Not written") != std::string::npos);
+        rt.advance(4500);
+        CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);
+        // nothing typed: leaving says nothing
+        send(in, LV_EVENT_FOCUSED);
+        send(in, LV_EVENT_DEFOCUSED);
+        CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);
+        // the same for every kind of field that is confirmed: a text, a scaled value
+        lv_obj_t* scaled = nth(s, 1);
+        send(scaled, LV_EVENT_FOCUSED);
+        lv_textarea_set_text(scaled, "505");
+        send(scaled, LV_EVENT_DEFOCUSED);
+        CHECK(sp->get_number() == doctest::Approx(7));
+        CHECK(ta_text(scaled) == "75");
+    }
+    SUBCASE("what is typed must be a number, the whole of it: \"-\" and \".\" wrote 0, \"1.2.3\" wrote 1.2 (review 4 SAF9)") {
+        for(const char* bad : { "-", ".", "+", "-.", "1.2.3", "1-2", "5..", "--5", "+-" }) {
+            CAPTURE(bad);
+            for(lv_obj_t* field : { in, nth(s, 1), nth(s, 2) }) {
+                type_and_confirm(field, bad);
+                CHECK(sp->get_number() == doctest::Approx(10));
+                CHECK(lim->get_number() == 5);
+                REQUIRE(lv_obj_get_child_count(lv_layer_top()) >= 1);
+                const std::string note = lv_label_get_text(lv_obj_get_child(lv_layer_top(), -1));
+                CHECK(note.find("not a number") != std::string::npos);
+                CHECK(note.find(bad) != std::string::npos);
+            }
+            CHECK(ta_text(in) == "10.0 rpm");                    // the tag again
+        }
+        type_and_confirm(in, "-0");                              // a number: written, and the note goes
+        CHECK(sp->get_number() == doctest::Approx(0));
+        CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);
+        type_and_confirm(in, ".5");
+        CHECK(sp->get_number() == doctest::Approx(0.5));
     }
     SUBCASE("cancel restores the tag value") {
         lv_textarea_set_text(in, "999");

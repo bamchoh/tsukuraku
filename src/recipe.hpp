@@ -16,12 +16,14 @@
 // atomically; a deploy does not touch it (like logs/). Once that file exists it is the book.
 //
 // Writing a recipe checks every value first (type, the tag's min / max): if one is wrong,
-// nothing is written. After "verify_ms" the tags are compared with what was written (a driver
-// writes them to the PLC and reads them back); differences are reported in sys.recipe.status.
+// nothing is written. After "verify_ms" the values are compared with what the driver has read back
+// from the PLC since the write; differences are reported in sys.recipe.status. A value that was not
+// read back (the connection was lost) is "not checked" - never "checked" (Recipes::poll).
 // Every write / save / delete / import is recorded in the operation log.
 //
 // Tags: sys.recipe.status (text of the last action), sys.recipe.<book>.selected (the recipe picked
-// in the list), sys.recipe.<book>.written (the recipe written last; "" until one is written).
+// in the list), sys.recipe.<book>.written (the recipe written last; "" until one is written - and, for
+// tags of a PLC with "verify_ms", until the check has read the values back: "" while it runs and when it fails).
 // Actions (call fn, arg): recipe.select "book,name" | recipe.write "book[,name]" |
 // recipe.save "book,name" (the tags' current values) | recipe.delete "book[,name]" |
 // recipe.export "book[,file.csv]" | recipe.import "book,file.csv". See README.md ("レシピ").
@@ -58,6 +60,7 @@ public:
     static constexpr size_t kMaxRecipes = 1000;
     static constexpr size_t kMaxItems = 500;
     static constexpr size_t kMaxFileBytes = 4 * 1024 * 1024;
+    static constexpr uint32_t kVerifyWaitMs = 10000;    // the most the check waits (after verify_ms) for a connected driver to read the values back
 
     int  load(const json* section, const std::string& base_dir);
     const std::string& base_dir() const { return base_dir_; }   // the project's folder
@@ -113,9 +116,13 @@ private:
     uint64_t gen_ = 1;
     struct Verify {
         bool active = false;
-        uint32_t due = 0;
+        bool late = false;                   // "not checked" was said: compared when the device can be read again
+        uint32_t due = 0, give_up = 0;       // when to compare; until when to wait for the driver's reads
         std::string book, name;
         std::map<std::string, Value> expected;
+        // driver name -> its connection at the write (Driver::link_epoch / link_polls), and whether it was lost since
+        struct Link { uint64_t epoch = 0, polls = 0; bool lost = false; };
+        std::map<std::string, Link> links;
     } verify_;
     std::function<uint32_t()> now_fn_;
 };

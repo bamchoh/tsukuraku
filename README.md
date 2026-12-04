@@ -176,6 +176,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_alarm_shelve.cpp` | Suppression, shelving (by hand and until a time, also over a restart, reasons, critical alarms), alarm floods and first-out, and how the alarm list shows them |
 | `test_card_login.cpp` | Logging in with a card (never taken as a scan, `card_max_level`, a card registered on the device kept only as a salted hash) |
 | `test_comm_watch.cpp` | A PLC that does not answer (the mark on every screen after the grace time, its values greyed, `sys.comm.*`) |
+| `test_values_display.cpp` | What is shown and written is the machine's / the operator's, or it says that it is not: **every kind of binding greyed while its PLC is away**, **a tag the PLC gives no value for (greyed, counted, its alarm "not checked")**, **a recipe is "checked" only against values read after the write**, **a value that does not fit its address is not written, for every type**, a number field writes whole numbers only, NaN to a bool / int tag, shelving and a clock set back, which alarm the banner shows |
 | `test_frame_pacer.cpp` | Frame pacing (`display.draw_share`, `display.max_fps`: light frames at full rate, heavy frames spread out, the limits) |
 | `test_health.cpp` | Device health tags `sys.health.*` (memory, disk, uptime, CPU, temperature) |
 | `test_render_stats.cpp` | What `--stats` says about drawing (frames, the area drawn, the biggest area; nothing when nothing changed) |
@@ -1311,7 +1312,7 @@ How to use it:
 - Reads run periodically on a worker thread. Writes from the UI are queued, and the same thread sends them.
 - **A write made while there is no connection is not sent** (Modbus, SLMP, FINS, S7, EtherNet/IP, as the OPC UA client and the transfers):
   it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once; the value
-  comes back from the device at the next read. A value that does not fit the address's type (a uint16 written 70000) is not written either.
+  comes back from the device at the next read. A value that does not fit the address's type (a uint16 written 70000, an S7 INT written 40000, 300 for a BYTE; also after `scale`) is not written either, with every driver, nor is a text longer than its address holds: the log says so, and a red note at the bottom of the screen ("Not written: 40000 does not fit s16 (-32768 .. 32767)").
 - The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence).
 - After a disconnect, the driver reconnects with exponential backoff (0.5s → 5s).
 
@@ -1596,7 +1597,7 @@ controller, Rockwell or Omron.** Try it on a controller that controls nothing be
   so the controller changes that bit alone and the other bits written by the PLC program meanwhile are not lost. A controller without that service refuses it
   (`service not supported`); the driver then does not write the whole integer instead.
 - Writes: Write Tag, one value per request, in the type of the tag (a Logix controller refuses another type: `the type in the request is not the type of the tag`).
-  A number outside the range of the type is limited to it. While there is no connection nothing is written (see above).
+  A number outside the range of the type is not written (the log and a note on the screen say so; it was limited to the range), nor is a text of more than 82 characters. While there is no connection nothing is written (see above).
 - Reads are grouped: each tag of the PLC is read once however many rows name it (also the bits of one integer), elements of one array near each other (up to 8 apart)
   are one Read Tag of several elements once their type is known, and as many Read Tags as fit go into one **Multiple Service Packet**, kept within 500 bytes for the
   request and for the reply (an unconnected message carries about 504). The first round after a start takes more requests, as the types are not known yet.
@@ -1828,9 +1829,10 @@ says so without the project doing anything:
 - a red badge in the top right corner: "⚠ No connection: modbus_tcp" (the drivers' names; the system screens' language). It
   does not take touches. `"comm_warning": false` in project.json leaves it out - for a project that shows its own lamp from
   the driver's `status_tag`.
-- the values its tags give (texts, bars, lamps bound to them) are drawn greyed at once: an old value is not taken for the
+- everything its tags give is drawn greyed at once - texts, bars, switches, and lamps made with `bind.bg_color` / `text_color` / `border_color`, `visible`, `enabled`, an `animate` `when` or a condition that compares with such a tag: an old value is not taken for the
   present one. They are drawn as usual again when the driver answers.
 - tags `sys.comm.down` (how many drivers are down) and `sys.comm.drivers` (their names) - for an alarm or a lamp of the project.
+- **a tag the connected PLC gives no value for** - the read is refused (a Modbus exception: an address the PLC does not have), or nothing came although the driver has read everything twice (10 s for OPC UA) - is greyed the same way, and the badge says "No value: <tags>"; when alarms watch such a tag, "Alarms not checked: n" (once in the log per alarm, tag `sys.alarm.unchecked`). Tags `sys.comm.no_value` (how many) and `sys.comm.no_value_tags` (the first names). Such a tag held its initial value before, shown as good, and its alarm never came. Per-address refusals of the other PLC drivers after a first good read are not marked yet.
 
 Not in `--check` and the designer's preview (nothing connects there).
 
@@ -2681,7 +2683,7 @@ with `"input": true` they become input fields (`password_display` accepts input 
 
 | Property | Meaning |
 |---|---|
-| `input` | true makes it accept input. A tap selects the whole current value, and the first key replaces it. On confirmation (OK / Enter on the keyboard, or when the focus leaves) the value is written to the tag; cancel restores the original value. Unlike `textarea`, it does not write on every character |
+| `input` | true makes it accept input. A tap selects the whole current value, and the first key replaces it. **Only OK / Enter on the keyboard writes the value to the tag**; cancel, or the focus leaving the field (a touch somewhere else), restores the value and writes nothing - a red note "Not written: confirm with OK" says so when something was typed. What is typed must be a whole number (`-`, `.`, `1.2.3` are not written: "Not written: not a number"). Unlike `textarea`, it does not write on every character |
 | `decimals` / `format` / `unit` | The display format of the number. `decimals: 1` is the same as `%.1f`. If `format` is written, it has priority. `unit` is appended at the end (e.g. `" rpm"`). A `format` on the `bind` side has the highest priority |
 | `min` / `max` | The range of the input value. An input outside the range is clamped, and the clamped value is shown (the `min`/`max` of the tag are applied separately as well) |
 | `accepted_chars` | The characters that can be entered. The default of `numeric_display` is `0123456789.-+`. An input field that accepts only digits and `.` `-` `+` gets the numeric keypad even if it is a text input field (a PIN, for example) |
@@ -3098,8 +3100,8 @@ and when the alarm is acknowledged (`acked`).
 - The recorded columns are the time, the name, `raised` / `cleared` / `acked`, the severity, the message, the tag value at that moment, and who acknowledged it.
   A database made by an earlier version gets the columns added when it is opened.
 - An acknowledgment is recorded in the operation log too (kind `alarm`).
-- Tags: `sys.alarm.active` (the number of active alarms), `sys.alarm.unacked` (the number of unacknowledged alarms), `sys.alarm.latest` (the message of the newest unacknowledged
-  alarm, or of an active alarm if there is none), `sys.alarm.latest_severity`.
+- Tags: `sys.alarm.active` (the number of active alarms), `sys.alarm.unacked` (the number of unacknowledged alarms), `sys.alarm.unchecked` (alarms whose tag the connected PLC gives no value for), `sys.alarm.latest` (the message of the alarm to look at first:
+  the most severe current one; among those an unacknowledged one; among those the newest), `sys.alarm.latest_severity`.
 - Actions: `{ "action": "call", "fn": "alarm.ack", "arg": "<name>" }` (`arg` omitted = the newest unacknowledged one),
   `{ "action": "call", "fn": "alarm.ack_all" }`, `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` (opens the shelving dialog).
 
@@ -3112,7 +3114,7 @@ What alarm management (ISA-18.2 / IEC 62682) asks for: alarms that mean nothing 
 - **Shelving (by the operator)**: **holding** a row of the alarm list keeps that alarm away for the time chosen (a reason can be
   asked for). When the time is up it comes back by itself, and if its condition holds it is a new alarm, to acknowledge. Tapping a
   shelved row offers "Bring back now". Shelved alarms stay at the bottom of the list in grey: they are not hidden. Shelving lasts over
-  a restart. `shelve_on_hold: false` on the list turns the hold off.
+  a restart. `shelve_on_hold: false` on the list turns the hold off. A shelving never ends later than its own length from now: when the clock is set back, the end moves with it (recorded, and said in the log). The list shows the day with the time when the end is not today.
 - Either way, an alarm that was raised is cleared (shelving also records the acknowledge of who shelved it). That its condition held
   while suppressed or shelved is recorded as `suppressed` (one row each time it comes); also `shelved` (value: the time it comes
   back, in ms, and the reason) and `unshelved` (no user: the time ran out). Shelving and bringing back are in the operation log too.
@@ -3228,7 +3230,7 @@ The numbers of `kpis` (for the span chosen; alarms with `"ack": false` are messa
 
 - The color is the severity (`critical` red / `warning` amber / `info` blue, or `colors`); the state is shown by the fill (unacknowledged = filled, acknowledged = faint,
   cleared and unacknowledged = grey with a color band) and also by text and an icon (it does not rely on color alone).
-- The banner shows the newest unacknowledged alarm (or an active alarm if there is none) and the number of the others. `on_click` can
+- The banner shows the most severe alarm (among those an unacknowledged one, among those the newest) and the number of the others. `on_click` can
   hold a `goto` to the alarm screen and the like.
 - The list is redrawn only while it is on the screen being shown (it checks for changes every 250 ms).
 - The font of the displayed texts is Montserrat, so using Japanese in `labels` needs a font that contains the Japanese glyphs
@@ -3259,12 +3261,12 @@ A set of tag values, such as the setpoints of a product type, is given a name an
 | Key          | Description                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------ |
 | `level`      | The user level needed to write, save and delete recipes on the device (default 0 = anybody. Not needed just to select) |
-| `verify_ms`  | This time (ms) after the write, the tag values are compared with the written values (default 2000, 0 = no comparison) |
-| `messages`   | The texts of `sys.recipe.status`, in your language or as `"@ID"` of `texts`: `written` `written_checking` `checked` `differs` `saved` `deleted` `not_written` `not_saved` `not_deleted` `no_recipe` `unknown_book` `bad_name` `too_many` (`{name}`, `{book}`, `{error}`, `{values}`, `{count}` are filled in). A key not given stays English |
+| `verify_ms`  | This time (ms) after the write, the values the driver has read back from the PLC since the write are compared with the written values (default 2000, 0 = no comparison) |
+| `messages`   | The texts of `sys.recipe.status`, in your language or as `"@ID"` of `texts`: `written` `written_checking` `checked` `differs` `not_checked` `saved` `deleted` `not_written` `not_saved` `not_deleted` `no_recipe` `unknown_book` `bad_name` `too_many` (`{name}`, `{book}`, `{error}`, `{values}`, `{count}` are filled in). A key not given stays English |
 | `books`      | Recipe books: `name` (1 to 32 characters, `/ \ : * ? " < > | .` not allowed), `items` (tags; an item can be `{ "tag": "temp_sp", "label": "Temperature", "unit": "°C" }`: the recipe table shows "Temperature (°C)", `label` can be `@ID`), `recipes` (the initial recipes) |
 
 - **Writing**: first all values are checked against the type and the `min` / `max` of the tags. If even one is out of range, nothing is written.
-  When `verify_ms` has passed after the write, the values are compared, and any value the PLC did not accept is reported in `sys.recipe.status`.
+  When `verify_ms` has passed after the write, the values are compared, and any value the PLC did not accept is reported in `sys.recipe.status`. Only values read from the PLC after the write count (two complete rounds of reading; the check waits up to 10 s more for them): when the connection was lost meanwhile the status is "NOT checked: connection lost" with the items that are not confirmed - never "written and checked" - and when the PLC is back the values are compared after all and the status names those that did not arrive.
 - **Saving on the device**: recipes saved, changed or deleted on the device are stored in `recipes/<book name>.json` next to project.json
   (it is written to a temporary file that then replaces the old one, so a power loss during the save does not corrupt it. The format is `{ "version": 1, "recipes": [...] }`).
   Once this file exists, it is used instead of the recipes of the project. A deploy does not overwrite it (like `logs/`).
@@ -3273,7 +3275,7 @@ A set of tag values, such as the setpoints of a product type, is given a name an
   the names and values are valid, and the size (up to 4 MB); if there is even one problem, nothing is changed.
 - Write, save, delete, import and export are recorded in the operation log (kind `recipe`).
 - Tags: `sys.recipe.status` (the result of the last operation), `sys.recipe.<book name>.selected` (the recipe picked in the list),
-  `sys.recipe.<book name>.written` (the recipe written last, the one in use; empty until one is written).
+  `sys.recipe.<book name>.written` (the recipe written last, the one in use; empty until one is written - with tags of a PLC and `verify_ms`, it is set when the check has succeeded, and empty while it runs and when it fails).
 - Actions (`call`): `recipe.select` (`"book,name"`), `recipe.write` (`"book[,name]"`, the selected one when omitted),
   `recipe.save` (`"book,name"`: saves the current tag values), `recipe.delete`, `recipe.export` (`"book[,file]"`), `recipe.import` (`"book,file"`).
 

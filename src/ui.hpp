@@ -50,6 +50,8 @@ public:
     // Values a PLC / device gives (tags a driver reads) are drawn greyed while offline() says their driver is not connected:
     // an old value is not taken for the present one (comm_watch.hpp calls it).
     void show_stale(const std::function<bool(const Tag&)>& offline);
+    // A short note at the bottom of the display, over every screen, for a few seconds (a write that was not sent).
+    void show_message(const std::string& text, bool error);
     void register_action(const std::string& name, std::function<void(const std::string& arg)> fn);
     bool call_action(const std::string& name, const std::string& arg);   // false if the name is unknown
     // True only while the actions of a widget of the runtime's own system settings screens run - a person pressed

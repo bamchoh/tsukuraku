@@ -963,6 +963,83 @@ TEST_CASE("s7: writes every data type byte for byte, a bit as one bit; write pro
     CHECK(srv.too_long == 0);
 }
 
+TEST_CASE("s7: a value that does not fit the address is not written - it wrapped around (40000 -> INT -25536, 300 -> BYTE 44)" * doctest::test_suite("safety"))
+{
+    // (review 4 SAF6; Modbus, FINS and SLMP refused such a value, S7 wrote what was left of it)
+    Runtime rt;
+    FakeS7Plc srv;
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        Bytes& d = srv.db(1, 64);
+        d[1] = 10;
+        set(d, 4, { 0x00, 0x64 });                                      // INT 100
+        set(d, 30, { 6, 3, 'O', 'L', 'D', 0, 0, 0, 'X' });
+    }
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "u8", "s8", "s16", "u16", "s32", "u32" }) rt.tag(n, TagType::Int);
+    for(const char* n : { "f", "scaled" }) rt.tag(n, TagType::Float);
+    rt.tag("name", std::string(""));
+    json map = json::parse(R"([
+        { "tag": "u8", "addr": "DB1.DBB1" }, { "tag": "s8", "addr": "DB1.DBB2", "dtype": "int8" },
+        { "tag": "s16", "addr": "DB1.DBW4" }, { "tag": "u16", "addr": "DB1.DBW6", "dtype": "uint16" },
+        { "tag": "s32", "addr": "DB1.DBD8" }, { "tag": "u32", "addr": "DB1.DBD12", "dtype": "uint32" },
+        { "tag": "f", "addr": "DB1.DBD16", "dtype": "float" }, { "tag": "scaled", "addr": "DB1.DBW20", "scale": 0.1 },
+        { "tag": "name", "addr": "DB1.DBB30", "dtype": "string", "length": 6 }
+    ])");
+    LogCapture log;
+    REQUIRE(start(rt, s7_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("s16") == 100 && tagv("u8") == 10; }));
+    Bytes before;
+    { std::lock_guard<std::mutex> g(srv.mutex); before = srv.db(1); }
+    std::string t, why;
+    int more = 0;
+    while(take_not_written(t, why, more)) {}
+
+    struct Bad { const char* tag; double v; const char* says; };
+    const Bad bad[] = {
+        { "u8", 300, "300 does not fit u8 (0 .. 255)" }, { "u8", -1, "-1 does not fit u8" },
+        { "s8", 128, "128 does not fit s8 (-128 .. 127)" }, { "s8", -129, "-129 does not fit s8" },
+        { "s16", 40000, "40000 does not fit s16 (-32768 .. 32767)" }, { "s16", -32769, "-32769 does not fit s16" },
+        { "u16", 65536, "65536 does not fit u16 (0 .. 65535)" }, { "u16", -1, "-1 does not fit u16" },
+        { "s32", 3e9, "3e+09 does not fit s32" }, { "s32", -3e9, "-3e+09 does not fit s32" },
+        { "u32", 5e9, "5e+09 does not fit u32" }, { "u32", -1, "-1 does not fit u32" },
+        { "f", 1e39, "1e+39 does not fit a float" }, { "f", std::nan(""), "not a finite number" },
+        { "scaled", 4000, "40000 does not fit s16" },                   // 4000 / 0.1
+    };
+    for(const Bad& b : bad) {
+        CAPTURE(b.tag); CAPTURE(b.v);
+        tags().find(b.tag)->set_number(b.v, nullptr);
+        tags().dispatch(false);
+        CHECK(log.has(std::string("s7: writing '") + b.tag + "': " + b.says));
+    }
+    tags().find("name")->set_string("TOOLONG", nullptr);                // 7 characters for STRING[6]: it was cut to "TOOLON"
+    tags().dispatch(false);
+    CHECK(log.has("s7: writing 'name': the text has 7 characters, the address holds 6 - not written"));
+    CHECK(take_not_written(t, why, more));                              // (for the note on the screen)
+    CHECK(t == "name");
+    CHECK(more == static_cast<int>(std::size(bad)));
+    // the tags show what the PLC holds again (the next read)
+    REQUIRE(wait_for([] { return tagv("s16") == 100 && tagv("u8") == 10 && tags().find("name")->get().format() == "OLD"; }));
+
+    // the edges fit, and so does a text of the full length
+    tags().find("u8")->set_number(255, nullptr); tags().dispatch(false);
+    tags().find("s8")->set_number(-128, nullptr); tags().dispatch(false);
+    tags().find("s16")->set_number(-32768, nullptr); tags().dispatch(false);
+    tags().find("u16")->set_number(65535, nullptr); tags().dispatch(false);
+    tags().find("name")->set_string("SIXSIX", nullptr); tags().dispatch(false);
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.db(1)[1] == 255 && srv.db(1)[6] == 0xFF && srv.db(1)[32] == 'S' && srv.db(1)[37] == 'X'; }));
+    std::lock_guard<std::mutex> g(srv.mutex);
+    const Bytes& d = srv.db(1);
+    CHECK(d[2] == 0x80);
+    CHECK(get(d, 4, 2) == Bytes{ 0x80, 0x00 });
+    CHECK(get(d, 6, 2) == Bytes{ 0xFF, 0xFF });
+    CHECK(get(d, 8, 14) == get(before, 8, 14));                         // nothing else was touched
+    CHECK(get(d, 30, 9) == Bytes{ 6, 6, 'S', 'I', 'X', 'S', 'I', 'X', 'X' });
+    int writes = 0;
+    for(const Bytes& f : srv.frames) if(f.size() > 10 && f[10] == 0x05) writes++;
+    CHECK(writes == 5);                                                 // the five that fit; none for the sixteen that did not
+}
+
 TEST_CASE("s7: the inputs are written with allow_system_write; write_ranges without a valid range lets nothing through")
 {
     Runtime rt;

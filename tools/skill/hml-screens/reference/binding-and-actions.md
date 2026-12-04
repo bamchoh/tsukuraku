@@ -269,7 +269,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
 
 | Widget | What it needs | Example |
 | --- | --- | --- |
-| `alarm_banner` | `alarms` in `project.json` | `{ "type": "alarm_banner", "align": "top_mid", "w": "100%", "h": 36 }` (shows the newest unacknowledged alarm as a band) |
+| `alarm_banner` | `alarms` in `project.json` | `{ "type": "alarm_banner", "align": "top_mid", "w": "100%", "h": 36 }` (shows the most severe alarm - of those an unacknowledged one, the newest - as a band) |
 | `alarm_summary` | `alarms` | `{ "type": "alarm_summary", "w": "100%", "h": 300, "days": 7 }` (count and time per alarm) |
 | `alarm_list` | `alarms` | `{ "type": "alarm_list", "w": "100%", "h": 300, "mode": "current" }` (`history` for the history) |
 | `log_view` | The settings of the log to show (`system_log` / `operation_log` / `data_log`) | `{ "type": "log_view", "w": "100%", "h": 300, "source": "system" }` (`operation`, `data` + `group`) |
@@ -295,7 +295,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
 
 ### `alarm_list` / `alarm_banner`
 
-- "The alarm that is active now, in 1 line" is `alarm_banner` (the newest unacknowledged one. If there is none, the `idle` text).
+- "The alarm that is active now, in 1 line" is `alarm_banner` (the most severe one; of those an unacknowledged one, the newest. If there is none, the `idle` text).
   "As a list" is `alarm_list`.
 - The equipment of an alarm is `equipment` of its item in `alarms` (`"Oven 1"`); the `equipment` column shows it. In the history it is what the alarm is set to now.
 - `columns` of `alarm_list`: choose and order from `time` `severity` `equipment` `message` `state` (when omitted, `["time", "message", "state"]`).

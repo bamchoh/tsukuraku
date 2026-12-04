@@ -392,7 +392,8 @@ int ModbusDriver::read_item(Item& it)
         pdu[4] = 1;
         int n = transact(it.unit, pdu, 5, resp, sizeof(resp));
         if(n == kFatal || n == kNoAnswer) return n;
-        if(n >= 3 && !write_pending()) it.tag->set_number_from_device((resp[2] & 1) ? 1 : 0, this);
+        if(n < 3) it.tag->set_device_refused(true);      // an exception: the tag does not hold the machine's value (greyed, comm_watch.hpp)
+        else if(!write_pending()) it.tag->set_number_from_device((resp[2] & 1) ? 1 : 0, this);
         return 1;
     }
     int nregs = it.regs();
@@ -400,7 +401,8 @@ int ModbusDriver::read_item(Item& it)
     pdu[4] = static_cast<uint8_t>(nregs);
     int n = transact(it.unit, pdu, 5, resp, sizeof(resp));
     if(n == kFatal || n == kNoAnswer) return n;
-    if(n >= 2 + nregs * 2 && !write_pending()) {
+    if(n < 2 + nregs * 2) it.tag->set_device_refused(true);      // (as above)
+    else if(!write_pending()) {
         uint8_t b[4] = { 0, 0, 0, 0 };
         std::memcpy(b, resp + 2, static_cast<size_t>(nregs) * 2);
         it.tag->set_number_from_device(decode(it, b) * it.scale + it.offset, this);
@@ -684,10 +686,7 @@ void ModbusDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
             // a value that does not fit the PLC word is not written (it wrapped around)
             auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };
             const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
-            if(const std::string why = raw_range_problem(tname(it.dtype), raw); !why.empty() && !v.is_string()) {
-                HML_WARN("%s: writing '%s': %s - not written", type(), tag.name().c_str(), why.c_str());
-                continue;
-            }
+            if(!v.is_string() && refuse_write(tag.name(), raw_range_problem(tname(it.dtype), raw))) continue;      // (the log, and a note on the screen)
         }
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) {

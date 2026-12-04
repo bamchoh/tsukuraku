@@ -52,20 +52,38 @@ protected:
     // back - a button press 13 s late, setpoints from minutes ago, in order. (The OPC UA client and the
     // transfers did so already.) The value comes back from the device at the next read. True: drop it;
     // said once for each time the connection is away.
-    // A value for a PLC word that does not fit its type ("u16", "s16", "u32", "s32", "float"; anything else: no check):
-    // why, or "". A u16 written 70000 went out as 4464, an s16 40000 came back -25536 - without a word.
+    // A value for a PLC word that does not fit its type ("u8", "s8", "u16", "s16", "u32", "s32", "u64", "s64", "float",
+    // "double"; anything else: no check): why, or "". A u16 written 70000 went out as 4464, an s16 40000 came back
+    // -25536 - without a word. Every driver asks here before it writes a number (tests: "a value that does not fit").
+    // (public: the tests walk the types)
+public:
     static std::string raw_range_problem(const char* type, double raw)
     {
         const std::string t = type;
         if(!std::isfinite(raw)) return "not a finite number";
-        auto out = [&](double lo, double hi) { return raw < lo - 0.5 || raw > hi + 0.5 ? vformat("%g does not fit %s (%.0f .. %.0f)", raw, type, lo, hi) : std::string(); };
+        // (what rounds to a value of the type fits: 65535.4 is 65535; 65535.5 is 65536 and does not)
+        auto out = [&](double lo, double hi) { return raw <= lo - 0.5 || raw >= hi + 0.5 ? vformat("%g does not fit %s (%.0f .. %.0f)", raw, type, lo, hi) : std::string(); };
+        if(t == "u8") return out(0, 255);
+        if(t == "s8") return out(-128, 127);
         if(t == "u16") return out(0, 65535);
         if(t == "s16") return out(-32768, 32767);
         if(t == "u32") return out(0, 4294967295.0);
         if(t == "s32") return out(-2147483648.0, 2147483647.0);
+        // (a double holds every whole number up to 2^53 only: the ends are the nearest ones below 2^63 / 2^64)
+        if(t == "u64") return raw <= -0.5 || raw >= 18446744073709551616.0 ? vformat("%g does not fit %s (0 .. 18446744073709551615)", raw, type) : std::string();
+        if(t == "s64") return raw < -9223372036854775808.0 || raw >= 9223372036854775808.0 ? vformat("%g does not fit %s (-9223372036854775808 .. 9223372036854775807)", raw, type) : std::string();
         if(t == "float") return std::fabs(raw) > 3.4028234663852886e38 ? vformat("%g does not fit a float", raw) : std::string();
         return "";
     }
+    // A text for an address that holds `length` characters: why it does not fit, or "". (It was cut without a word:
+    // "LOT-2026-A" in 8 characters went to the PLC as "LOT-2026".)
+    static std::string text_length_problem(const std::string& text, int length)
+    {
+        return static_cast<int>(text.size()) > length ? vformat("the text has %d characters, the address holds %d", static_cast<int>(text.size()), length) : std::string();
+    }
+protected:
+    // why != "": the write is not sent - said in the log and on the screen (note_not_written). True: do not write.
+    bool refuse_write(const std::string& tag, const std::string& why) const;
     bool drop_while_offline(const char* who, const std::string& tag)
     {
         if(link_.load() == 1) return false;
@@ -114,6 +132,11 @@ private:
 };
 
 DriverRegistry& drivers();
+
+// A write that was not sent (the value does not fit the address ...): for the screen to say so. Any thread; the newest
+// is kept. The UI takes it (comm_watch_poll) and shows a short note; `count` further ones came with it.
+void note_not_written(const std::string& tag, const std::string& why);
+bool take_not_written(std::string& tag, std::string& why, int& more);
 
 // The tag belongs to a driver whose connection is down now: what is written to it is not sent (UI thread).
 class Tag;

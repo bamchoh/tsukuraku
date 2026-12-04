@@ -33,7 +33,8 @@ struct Value {
     bool   truthy() const;                                 // non-empty string / non-zero number
     // printf-style format with a single conversion (%d %x %.1f %s ...). Empty = sensible default.
     std::string format(const std::string& fmt = {}) const;
-    // Parse text into a value of the given type ("true", "12.5", ...).
+    // Parse text into a value of the given type ("true", "12.5", ...). A number is the whole text (parse_number), else
+    // nullopt.
     static std::optional<Value> parse(TagType type, const std::string& text);
 };
 
@@ -57,6 +58,9 @@ public:
     // Set and mark dirty. The value is coerced to the tag's type and clamped to its limits.
     // Returns true if the stored value changed. This is the write path of everything on the
     // HMI side: widgets, actions, scripts, clients of the OPC UA server.
+    // What is not a number (NaN, an infinity: 0/0 in a script) is not written to a bool or an int tag: it became
+    // "true", and an integer nobody chose - nor is a number beyond 64 bits to an int tag. The tag keeps its value;
+    // said in the log (once per tag).
     bool set(const Value& v, const void* source);
     // A value read from a device (PLC): coerced to the tag's type but NOT clamped, so that the
     // HMI shows what the device really holds. The limits only restrict what the HMI writes.
@@ -75,6 +79,11 @@ public:
     void set_device_fed(bool on) { device_fed_ = on; }
     bool waiting_for_device() const { return device_fed_ && !device_seen_; }
     bool device_fed() const { return device_fed_; }
+    // The device refuses to give this tag's value (a Modbus exception, an address / a name the PLC does not have): what
+    // the tag holds is not the machine's. Set by the driver at every refused read, taken back by the next value
+    // (set_from_device). The display greys such a tag as it does an offline one (comm_watch.hpp). Any thread.
+    void set_device_refused(bool on) { device_refused_ = on; }
+    bool device_refused() const { return device_refused_; }
     // The name of the driver that reads / writes this tag ("" = none): to tell whether a write can reach the device now
     // (driver.hpp: tag_device_offline)
     void set_device_driver(const std::string& name) { device_driver_ = name; }
@@ -86,6 +95,7 @@ private:
 
     Tag(TagStore& store, std::string name, TagType type, bool has_limits, double min, double max);
     Value coerce(const Value& in, bool clamp = true) const;
+    bool  not_a_number(const Value& in);         // for a bool / int tag (said once)
     bool  store(Value nv, const void* source, bool from_device = false);
 
     TagStore&   store_;
@@ -96,6 +106,8 @@ private:
     double      min_, max_;
     std::atomic<bool> range_reported_{ false };   // set_from_device: out-of-limits warning given
     std::atomic<bool> device_fed_{ false }, device_seen_{ false };   // see waiting_for_device()
+    std::atomic<bool> device_refused_{ false };                      // see set_device_refused()
+    std::atomic<bool> nan_reported_{ false };                        // set(): "not a number" said once
     std::string       device_driver_;                                // (UI thread)
     bool        dirty_ = false;          // initial values are pulled by the UI, never pushed to drivers
     const void* last_source_ = nullptr;

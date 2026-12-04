@@ -48,7 +48,9 @@ struct Alarm {
     // shelved by an operator
     bool        shelved = false;
     int64_t     shelved_until = 0;
+    int64_t     shelve_ms = 0;              // for how long it was shelved (never ends later than now + this: cap_shelving)
     std::string shelved_by, shelve_reason;
+    bool        unchecked_said = false;     // "is not checked" is in the log (Alarms::watch_unchecked)
     bool        hit = false;                // the condition held while suppressed: recorded once until it goes
 
     // state
@@ -175,6 +177,7 @@ struct Alarms::Impl {
     std::vector<std::string> shelve_reasons;
     lv_timer_t* shelve_timer = nullptr;         // brings shelved alarms back when their time is up
     std::function<int64_t()> clock;             // (tests)
+    size_t   unchecked = 0;                     // alarms whose tag the device gives no value for (watch_unchecked)
     // flood
     int      flood_count = kAlarmFloodCount, flood_minutes = kAlarmFloodMinutes;
     std::deque<int64_t> raises;                 // the raises in the window
@@ -207,19 +210,22 @@ struct Alarms::Impl {
     {
         gen++;
         size_t active = 0, unacked = 0, shelved = 0;
-        const Alarm* latest = nullptr;           // newest unacknowledged, else newest active
+        // the one to look at first: the most severe; of those an unacknowledged one; of those the newest (it was the
+        // newest unacknowledged whatever it was - a warning hid a critical alarm that came before it)
+        const Alarm* latest = nullptr;
         for(const auto& a : items) {
             if(a->shelved) shelved++;
             if(a->active) active++;
             if(!a->acked) unacked++;
             if(!a->current()) continue;
-            auto rank = [](const Alarm* x) { return std::make_tuple(!x->acked ? 1 : 0, x->raised_ms, x->seq); };
+            auto rank = [](const Alarm* x) { return std::make_tuple(Alarms::severity_rank(x->severity), !x->acked ? 1 : 0, x->raised_ms, x->seq); };
             if(!latest || rank(a.get()) > rank(latest)) latest = a.get();
         }
         set_sys_tag("sys.alarm.active", TagType::Int, Value::number(static_cast<double>(active), TagType::Int));
         set_sys_tag("sys.alarm.unacked", TagType::Int, Value::number(static_cast<double>(unacked), TagType::Int));
         set_sys_tag("sys.alarm.shelved", TagType::Int, Value::number(static_cast<double>(shelved), TagType::Int));
         set_sys_tag("sys.alarm.flood", TagType::Int, Value::number(flood ? 1 : 0, TagType::Int));
+        set_sys_tag("sys.alarm.unchecked", TagType::Int, Value::number(static_cast<double>(unchecked), TagType::Int));
         set_sys_tag("sys.alarm.latest", TagType::String, Value::string(latest ? texts().resolve(latest->message) : ""));
         set_sys_tag("sys.alarm.latest_severity", TagType::String, Value::string(latest ? latest->severity : ""));
     }
@@ -340,6 +346,11 @@ struct Alarms::Impl {
                         a.shelved = true; a.shelved_until = until; a.shelved_by = e.user;
                         const size_t sp = e.value.find(' ');
                         if(sp != std::string::npos) a.shelve_reason = e.value.substr(sp + 1);
+                        // how long it was shelved for (the row's own time to its end); what makes no sense - a clock
+                        // that jumped - is the longest shelving there is
+                        const int64_t len = until - e.ts_ms;
+                        a.shelve_ms = len >= 60000 && len <= kMaxShelveMs ? len : kMaxShelveMs;
+                        cap_shelving(a);
                     }
                 }
                 continue;
@@ -380,6 +391,23 @@ struct Alarms::Impl {
     }
     static constexpr uint32_t kSettleMs = 1500;
 
+    // A shelving never ends later than its own length from now. With the clock set back (a dead battery and then
+    // NTP, a hand in the settings, a restore on another day) "until" lay as far ahead as the clock went back: an
+    // alarm shelved for 30 minutes stayed away for a year, and nobody saw it. Looked at when the state is read back
+    // and at every check of the timer; the new end is recorded (it holds over the next restart) and said in the log.
+    static constexpr int64_t kMaxShelveMs = 1440LL * 60000;
+    void cap_shelving(Alarm& a)
+    {
+        if(!a.shelved) return;
+        const int64_t len = a.shelve_ms > 0 && a.shelve_ms <= kMaxShelveMs ? a.shelve_ms : kMaxShelveMs;
+        const int64_t most = now() + len;
+        if(a.shelved_until <= most + 1000) return;               // (the same moment, read twice)
+        HML_WARN("alarm '%s': shelved until %s, more than the %lld min it was shelved for from now (the clock was set back?) - it ends at %s",
+                 a.name.c_str(), LogDb::format_time(a.shelved_until).c_str(), static_cast<long long>(len / 60000), LogDb::format_time(most).c_str());
+        a.shelved_until = most;
+        record_value(a, LogDb::now_ms(), "shelved", std::to_string(most) + (a.shelve_reason.empty() ? "" : " " + a.shelve_reason), a.shelved_by);
+        gen++;
+    }
     void unshelve(Alarm& a, const std::string& user)
     {
         a.shelved = false;
@@ -398,6 +426,7 @@ struct Alarms::Impl {
         if(any && !shelve_timer)
             shelve_timer = lv_timer_create([](lv_timer_t* t) {
                 Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
+                for(auto& a : mp->items) mp->cap_shelving(*a);
                 const int64_t now = mp->now();
                 for(auto& a : mp->items) if(a->shelved && now >= a->shelved_until) mp->unshelve(*a, "");
                 if(std::none_of(mp->items.begin(), mp->items.end(), [](const auto& a) { return a->shelved; })) {
@@ -428,6 +457,7 @@ void Alarms::clear()
     m.shelve_level = 0;
     m.shelve_minutes = alarm_default_shelve_minutes();
     m.shelve_reasons.clear();
+    m.unchecked = 0;
     m.db.close();
     m.runs.close();
     m.ack_level = 0;
@@ -669,7 +699,8 @@ bool Alarms::shelve(const std::string& name, int minutes, const std::string& use
             m.record(*a, ts, "acked", user);
         }
         a->shelved = true;
-        a->shelved_until = m.now() + static_cast<int64_t>(minutes) * 60000;
+        a->shelve_ms = static_cast<int64_t>(minutes) * 60000;
+        a->shelved_until = m.now() + a->shelve_ms;
         a->shelved_by = user;
         a->shelve_reason = reason;
         m.record_value(*a, ts, "shelved", std::to_string(a->shelved_until) + (reason.empty() ? "" : " " + reason), user);
@@ -711,6 +742,24 @@ int Alarms::severity_rank(const std::string& s)
 }
 
 void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::move(now_ms); }
+
+size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value)
+{
+    Impl& m = *impl_;
+    size_t n = 0;
+    for(auto& a : m.items) {
+        const Tag* none = no_value(*a->tag) ? a->tag : a->value_tag && no_value(*a->value_tag) ? a->value_tag : nullptr;
+        if(none) {
+            n++;
+            if(!a->unchecked_said) HML_ERROR("alarm '%s' is NOT CHECKED: the device gives no value for its tag '%s'", a->name.c_str(), none->name().c_str());
+        }
+        else if(a->unchecked_said) HML_INFO("alarm '%s' is checked again", a->name.c_str());
+        a->unchecked_said = none != nullptr;
+    }
+    if(n != m.unchecked) { m.unchecked = n; m.changed(); }
+    return n;
+}
+size_t Alarms::unchecked_count() const { return impl_->unchecked; }
 size_t Alarms::shelved_count() const { size_t n = 0; for(const auto& a : impl_->items) n += a->shelved ? 1 : 0; return n; }
 int Alarms::shelve_level() const { return impl_->shelve_level; }
 const std::vector<int>& Alarms::shelve_minutes() const { return impl_->shelve_minutes; }
