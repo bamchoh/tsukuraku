@@ -100,6 +100,7 @@ add_executable(hml_tests
   test_system_i18n.cpp
   test_security_input.cpp
   test_screen_build.cpp
+  test_lvgl_patches.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
 # (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)
@@ -120,7 +121,7 @@ set(HML_MEDIUM_TEST_FILES
   test_driver_enip.cpp test_driver_s7.cpp test_driver_fins.cpp test_driver_slmp.cpp test_driver_modbus.cpp
   test_driver_modbus_serial.cpp test_driver_mqtt.cpp test_driver_opcua.cpp test_driver_opcua_client.cpp
   test_deploy.cpp test_vnc.cpp test_key_service.cpp test_net_upload.cpp test_smtp.cpp test_smtp_socket.cpp
-  test_logs.cpp test_trend.cpp test_demo_projects.cpp)
+  test_logs.cpp test_trend.cpp test_demo_projects.cpp test_screen_build.cpp)
 list(TRANSFORM HML_MEDIUM_TEST_FILES PREPEND "*")
 list(JOIN HML_MEDIUM_TEST_FILES "," HML_MEDIUM_FILTER)
 add_test(NAME hml_tests_small COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_tests> -DMEDIUM=${HML_MEDIUM_FILTER} -DLIMIT=2

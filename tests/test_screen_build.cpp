@@ -4,7 +4,9 @@
 //   - every label that waits for the next layout had an event callback of its own on the display, and every event of
 //     the display walked them all (cmake/lvgl_label_refr.cmake: one list instead);
 //   - a parent that can scroll looked at all its children for every child that got its size or its place
-//     (ui.cpp first_layout(): the scrollbars of large parents are off during the first layout).
+//     (ui.cpp first_layout(): the scrollbars of large parents are off during the first layout);
+//   - a layout update walked the whole screen, and a text area asks for one several times whenever its text is set,
+//     a meter when it is built (cmake/lvgl_layout_walk.cmake: the walk goes only where something is marked).
 // The tests compare the time of 1000 widgets with the time of 8000: eight times as long is what it should be, 30 to 60
 // times is what it was. Only the ratio is looked at (a slow machine is slow at both), and the best of several runs.
 #include <doctest.h>
@@ -34,17 +36,23 @@ double best_ms(int runs, const std::function<void()>& before, const std::functio
 
 std::string tag_name(int i) { return "t" + std::to_string(i); }
 
-enum class Kind { Labels, Bars, Mixed };
+enum class Kind { Labels, Bars, Mixed, Fields, Meters };
 
 // Labels: n labels, each at its own place on a screen that does not scroll, each showing a tag - their size follows the text.
 // Bars:   n bars in a panel that wraps them into rows and scrolls (no label at all).
 // Mixed:  labels, bars and LEDs bound to tags in such a panel (what tools/make_stress_project.py makes).
+// Fields: n numeric displays (text areas), each at its own place, tall enough for their text.
+// Meters: n meters, each at its own place.
 json screen_of(Kind kind, int n)
 {
     json cells = json::array();
     for(int i = 0; i < n; i++) {
         const std::string t = tag_name(i);
-        if(kind == Kind::Labels)
+        if(kind == Kind::Fields)
+            cells.push_back({ { "type", "numeric_display" }, { "x", (i % 40) * 95 }, { "y", (i / 40) * 52 }, { "w", 90 }, { "h", 48 }, { "bind", t }, { "format", "%.1f" } });
+        else if(kind == Kind::Meters)
+            cells.push_back({ { "type", "meter" }, { "x", (i % 40) * 64 }, { "y", (i / 40) * 64 }, { "w", 60 }, { "h", 60 }, { "bind", t } });
+        else if(kind == Kind::Labels)
             cells.push_back({ { "type", "label" }, { "x", (i % 40) * 30 }, { "y", (i / 40) * 14 }, { "bind", { { "text", { { "tag", t }, { "format", "%.1f" } } } } } });
         else if(kind == Kind::Bars || i % 4 == 2)
             cells.push_back({ { "type", "bar" }, { "w", 40 }, { "h", 12 }, { "min", 0 }, { "max", 100 }, { "bind", t } });
@@ -53,7 +61,7 @@ json screen_of(Kind kind, int n)
         else
             cells.push_back({ { "type", "label" }, { "w", 40 }, { "h", 16 }, { "bind", { { "text", { { "tag", t }, { "format", "%.1f" } } } } } });
     }
-    if(kind == Kind::Labels) return { { "name", "s" }, { "scrollable", false }, { "children", cells } };
+    if(kind == Kind::Labels || kind == Kind::Fields || kind == Kind::Meters) return { { "name", "s" }, { "scrollable", false }, { "children", cells } };
     return { { "name", "s" }, { "scrollable", false },
              { "children", json::array({ { { "type", "panel" }, { "x", 0 }, { "y", 0 }, { "w", 320 }, { "h", 240 }, { "flex", "row_wrap" }, { "children", cells } } }) } };
 }
@@ -129,6 +137,28 @@ TEST_CASE("a frame in which 8000 labels show a new value takes about eight times
     CHECK(b / a < kBound);
 }
 
+TEST_CASE("a screen of 4000 numeric displays opens in about eight times the time of 500 (issue 424)")
+{
+    Runtime rt;
+    make_tags(rt);
+    const double a = open_ms(rt, Kind::Fields, 500, 5), b = open_ms(rt, Kind::Fields, 4000, 3);
+    MESSAGE("numeric displays: 500 open in " << a << " ms, 4000 in " << b << " ms (x " << b / a << ")");
+    CHECK(b / a < kBound);
+    // (not held to the bound: every new value starts short animations in the text area, and LVGL goes through the
+    // list of all animations for each)
+    const double fa = frame_ms(rt, Kind::Fields, 500, 3), fb = frame_ms(rt, Kind::Fields, 4000, 3);
+    MESSAGE("numeric displays, every value changed: a frame of 500 takes " << fa << " ms, of 4000 " << fb << " ms (x " << fb / fa << ")");
+}
+
+TEST_CASE("a screen of 2000 meters opens in about eight times the time of 250 (issue 424)")
+{
+    Runtime rt;
+    make_tags(rt);
+    const double a = open_ms(rt, Kind::Meters, 250, 5), b = open_ms(rt, Kind::Meters, 2000, 3);
+    MESSAGE("meters: 250 open in " << a << " ms, 2000 in " << b << " ms (x " << b / a << ")");
+    CHECK(b / a < kBound);
+}
+
 // What the first layout must not change: the scrollbars are back, and the widgets are where they belong.
 TEST_CASE("the first layout of a screen: the scrollbar of a large panel is as the screen says, and its children have their places")
 {
@@ -157,46 +187,6 @@ TEST_CASE("the first layout of a screen: the scrollbar of a large panel is as th
         CHECK(lv_obj_get_y(last) == y_built);                 // (the frame moved nothing)
         CHECK(lv_obj_get_scrollbar_mode(panel) == want);
     }
-}
-
-// The labels that wait for a layout are in a list of the display (cmake/lvgl_label_refr.cmake): the display has no
-// event callback for each of them, a label that is deleted while it waits leaves the list, and all get their text.
-TEST_CASE("labels that wait for the layout: one callback of the display for all of them, none for a deleted one")
-{
-    Runtime rt;
-    lv_display_t* disp = hmltest::Lvgl::get().disp;
-    lv_obj_t* scr = lv_obj_create(nullptr);
-    const uint32_t before = lv_display_get_event_count(disp);
-    std::vector<lv_obj_t*> labels;
-    for(int i = 0; i < 300; i++) {
-        lv_obj_t* l = lv_label_create(scr);
-        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_set_size(l, 30, 16);
-        lv_label_set_text(l, "a long text that does not fit");
-        labels.push_back(l);
-    }
-    CHECK(lv_display_get_event_count(disp) <= before + 2);    // (it was + 300)
-    // some are deleted while they wait - the first ones, the last ones, some in the middle
-    for(int i : { 0, 1, 299, 298, 150, 151, 2 }) { lv_obj_delete(labels[static_cast<size_t>(i)]); labels[static_cast<size_t>(i)] = nullptr; }
-    lv_obj_update_layout(scr);
-    for(lv_obj_t* l : labels) {
-        if(!l) continue;
-        const std::string shown = lv_label_get_text(l);
-        CHECK(shown.find("...") != std::string::npos);          // (measured after the layout: cut to the 30 px)
-        if(shown.find("...") == std::string::npos) break;
-    }
-    // a text set later is measured at the next layout, as ever
-    lv_label_set_text(labels[10], "another long text for it");
-    CHECK(std::string(lv_label_get_text(labels[10])) == "another long text for it");
-    lv_obj_update_layout(scr);
-    CHECK(std::string(lv_label_get_text(labels[10])).find("...") != std::string::npos);
-    CHECK(lv_display_get_event_count(disp) <= before + 2);
-    // a whole screen of waiting labels is deleted: nothing of them is left to be refreshed
-    for(lv_obj_t* l : labels) if(l) lv_label_set_text(l, "changed again, and then the screen goes");
-    lv_obj_delete(scr);
-    lv_obj_t* other = lv_obj_create(nullptr);
-    lv_obj_update_layout(other);                              // (would touch the deleted labels)
-    lv_obj_delete(other);
 }
 
 }
