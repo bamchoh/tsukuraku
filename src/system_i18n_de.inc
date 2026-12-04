@@ -347,6 +347,7 @@
 { "Reason", "Grund" },
 { "Not written: out of range", "Nicht geschrieben: außerhalb des Bereichs" },
 { "Not written: not a number", "Nicht geschrieben: keine Zahl" },
+{ "Not written: whole numbers only", "Nicht geschrieben: nur ganze Zahlen" },
 { "Not written: confirm with OK", "Nicht geschrieben: mit OK bestätigen" },
 { "No value", "Kein Wert" },
 { "Alarms not checked", "Nicht überwachte Alarme" },

@@ -141,7 +141,7 @@ void check_recipes(Checker& c, const json& root)
                     for(auto v = vals->begin(); v != vals->end(); ++v) {
                         const std::string at = "recipe \"" + rn + "\": " + v.key();
                         if(!items.count(v.key())) { c.add(where, at + " is not an item of the book (never written)"); continue; }
-                        c.check_value_for(where, at, v.key(), v.value());
+                        c.check_value_for(where, at, v.key(), v.value(), false);
                         if(auto rg = c.tag_range.find(v.key()); rg != c.tag_range.end() && v.value().is_number()) {
                             const double x = v.value().get<double>();
                             if(x < rg->second.first || x > rg->second.second) c.add(where, at + ": " + v.value().dump() + " is outside the tag's min .. max (the recipe is not written)");

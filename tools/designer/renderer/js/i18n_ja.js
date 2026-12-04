@@ -156,6 +156,8 @@ Object.assign(I18N.TEXT_JA, {
   'This designer': 'このデザイナー', 'The target': 'ターゲット',
   'A target that sees this designer for the first time asks its operator: on its screen switch on System > Deploy > Add a designer, deploy, and accept it there if it shows this fingerprint.':
     'このデザイナーを初めて見るターゲットは、操作者に確認を求めます。ターゲットの画面でシステム設定の「保守」>「デプロイ」>「デザイナーを追加」をオンにしてからデプロイし、同じ指紋が表示されていたら「承認」を押してください。',
+  'designer.crt / designer.key next to the program are not used: who put them there knows that private key. This designer has its own identity. If they are your keys of an earlier version, close the designer and copy the two files into the second folder yourself; else delete them.':
+    'プログラムの隣にある designer.crt / designer.key は使いません。そこに置いた人は、その秘密鍵を知っているからです。このデザイナーは自分の身元を持っています。以前のバージョンで使っていた自分の鍵なら、デザイナーを閉じて、2 つのファイルを下の 2 番目のフォルダーへ自分でコピーしてください。そうでなければ削除してください。',
   'This is the target that was confirmed before.': '前に確認したターゲットです。',
   'This is NOT the target that was confirmed before at this address (reinstalled, or another device). Deploy only if its screen (System > Deploy) shows this fingerprint.':
     'このアドレスで前に確認したターゲットとは違います（入れ直したか、別の装置です）。ターゲットの画面（System > Deploy）に同じ指紋が出ているときだけデプロイしてください。',
@@ -909,6 +911,9 @@ I18N.PATTERNS_JA.push(
   [/^schedule (.*): no day is named$/, 'スケジュール $1: 曜日が 1 つもありません（空欄にすると毎日）'],
   [/^schedule (.*): "do" is an action of a screen, or a list of them$/, 'スケジュール $1: 動作がありません（「+ 動作を追加」で選びます）'],
   [/^schedule (.*): unknown screen "(.*)"$/, 'スケジュール $1: 画面「$2」がありません'],
+  [/^schedule (.*): ((?:popup )?set: .*)$/, 'スケジュール $1: $2'], [/^scanner: ((?:popup )?set: .*)$/, 'スキャナー: $1'],
+  [/^(popup set|set): (.*) is outside the limits of "(.*)" \((.*) \.\. (.*)\): the nearest limit is written$/, '$1: $2 はタグ「$3」の範囲（$4 〜 $5）の外です。装置では、近いほうの限界値が書き込まれます'],
+  [/^(popup set|set): (.*) has a fraction, "(.*)" is int: it is rounded$/, '$1: $2 には小数があります。タグ「$3」は整数なので、四捨五入されます'],
   [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
   [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
   [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],

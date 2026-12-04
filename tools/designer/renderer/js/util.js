@@ -291,10 +291,16 @@ const U = {
   },
   dirname(p) { const s = String(p).replace(/\\/g, '/'); const i = s.lastIndexOf('/'); return i < 0 ? '.' : s.slice(0, i); },
   joinPath(a, b) { return String(a).replace(/[\\/]+$/, '') + '/' + String(b).replace(/^[\\/]+/, ''); },
-  // true for a path that leaves the project folder (absolute, a drive, a scheme, "..", a share)
+  // One part of a path that Windows takes for a device, not a file: CON, PRN, AUX, NUL, COM0-9, LPT0-9 - whatever
+  // follows the first dot, in any case of letters ("con.json", "NUL.txt", "aux .png"). As windows_device_name of the
+  // runtime (src/project_archive.cpp).
+  windowsDeviceName(part) {
+    return /^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(COM|LPT)[0-9¹²³])$/.test(String(part).split('.')[0].replace(/ +$/, '').toUpperCase());
+  },
+  // true for a path that leaves the project folder (absolute, a drive, a scheme, "..", a share), or names a device
   pathLeavesProject(p) {
     const s = String(p).replace(/\\/g, '/');
-    return /^\//.test(s) || /^[A-Za-z]:/.test(s) || /^[a-z][a-z0-9+.-]*:/i.test(s) || s.split('/').some(part => part === '..');
+    return /^\//.test(s) || /^[A-Za-z]:/.test(s) || /^[a-z][a-z0-9+.-]*:/i.test(s) || s.split('/').some(part => part === '..' || U.windowsDeviceName(part));
   },
   // The file:// address of a file of the project (an image on the canvas), or '' when the path leaves the project folder:
   // the runtime shows only files inside it (image_path in src/ui_style.cpp), and the designer reads no other file

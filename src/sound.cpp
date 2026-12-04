@@ -11,6 +11,7 @@
 #include <lvgl.h>
 
 #include "alarm.hpp"
+#include "project_archive.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
@@ -140,7 +141,7 @@ bool sound_file_name_ok(const std::string& rel)
     if(n[0] == '/' || n.find(':') != std::string::npos) return false;
     std::stringstream ss(n);
     std::string part;
-    while(std::getline(ss, part, '/')) if(part == ".." || part == ".") return false;
+    while(std::getline(ss, part, '/')) if(part == ".." || part == "." || windows_device_name(part)) return false;
     if(n.size() < 5) return false;
     std::string ext = n.substr(n.size() - 4);
     for(char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));

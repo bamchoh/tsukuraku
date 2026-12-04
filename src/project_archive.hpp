@@ -28,6 +28,10 @@ struct ProjectFile {
 // for the user (the designer: the screens) asks this first: a project somebody else made must
 // not reach files outside its own folder. normalised: the path with '/', without "." parts.
 bool project_rel_path(const std::string& path, std::string* normalised = nullptr);
+// One part of a path that Windows takes for a device, whatever follows its first dot and in any case of letters: CON,
+// PRN, AUX, NUL, COM0-9, LPT0-9 ("con.json", "NUL.txt", "aux .png", "Com1"). No file of a project has such a name, on
+// any system (project_rel_path, the images and sounds of the screens; the designer: U.pathLeavesProject).
+bool windows_device_name(const std::string& component);
 
 // Is this the name of a project file (by its extension)?
 bool is_project_archive(const std::string& path);

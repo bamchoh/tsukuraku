@@ -2934,3 +2934,41 @@ test('M.problems: a lost connection that nothing says - the badge is off and the
     assert.ok(SCHEMA.drivers[t].fields.some(f => f.k === 'comm_alarm'), t);
   assert.ok(!SCHEMA.drivers.opcua_server.fields.some(f => f.k === 'comm_alarm'));
 });
+
+// ---------------------------------------------------------------- #423: constants the tag does not take as they are; device names
+test('M problems: a constant of "set" outside the tag\'s limits, or with a fraction for an int tag - a widget, a popup\'s set, a schedule, the scanner (#423)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'sp', type: 'int', min: 0, max: 100 }, { name: 'f', type: 'float', min: 0, max: 1 }, { name: 'i', type: 'int' }, 'plain', { name: 'b', type: 'bool' }];
+  M.st.project.schedules = [{ name: 'night', at: '22:00', do: [{ action: 'set', tag: 'sp', value: 101 }, { action: 'set', tag: 'i', value: 3 }] }];
+  M.st.project.scanner = { on_scan: [{ action: 'set', tag: 'i', value: '2.5' }] };
+  M.screen().children = [{ type: 'button', on_click: [
+    { action: 'set', tag: 'sp', value: 500 }, { action: 'set', tag: 'sp', value: -1 }, { action: 'set', tag: 'sp', value: 100 }, { action: 'set', tag: 'sp', value: 0 },
+    { action: 'set', tag: 'sp', value: 12.7 }, { action: 'set', tag: 'f', value: 0.5 }, { action: 'set', tag: 'f', value: '1.5' }, { action: 'set', tag: 'i', value: 1e9 },
+    { action: 'set', tag: 'plain', value: -12.5 }, { action: 'set', tag: 'b', value: true }, { action: 'set', tag: 'b', value: 5 }] }];
+  const texts = M.problems().map(p => p.text);
+  for (const t of ['set: 500 is outside the limits of "sp" (0 .. 100): the nearest limit is written', 'set: -1 is outside the limits of "sp" (0 .. 100): the nearest limit is written',
+    'set: 12.7 has a fraction, "sp" is int: it is rounded', 'set: "1.5" is outside the limits of "f" (0 .. 1): the nearest limit is written',
+    'schedule "night": set: 101 is outside the limits of "sp" (0 .. 100): the nearest limit is written', 'scanner: set: "2.5" has a fraction, "i" is int: it is rounded'])
+    assert.ok(texts.includes(t), t + ' / ' + texts.join(' | '));
+  assert.equal(texts.filter(t => /outside the limits|has a fraction/.test(t)).length, 6, texts.join(' | '));   // the limits themselves, a float's fraction, a tag without limits: fine
+  const at = M.problems().find(x => /12\.7/.test(x.text));
+  deq([at.screen, at.path], [0, [0]]);
+  // in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of texts.filter(t => /outside the limits|has a fraction/.test(t))) assert.notEqual(I18N.t(t), t, t);
+});
+
+test('U.windowsDeviceName: CON, PRN, AUX, NUL, COM0-9, LPT0-9 - with an extension, in any case, with spaces before the dot (#423)', () => {
+  const { U } = load();
+  for (const n of ['con', 'CON', 'Con.json', 'nul.txt', 'NUL.tar.gz', 'prn', 'aux', 'aux .png', 'com1', 'COM9.log', 'lpt1', 'Lpt9.x', 'com0', 'conin$', 'CONOUT$', 'COM²'])
+    assert.equal(U.windowsDeviceName(n), true, n);
+  for (const n of ['', 'co', 'cons', 'com', 'com10', 'lpt', 'lpt10', 'nul1', 'auxiliary', 'x.con', 'a.nul.b', 'com1x', '_con'])
+    assert.equal(U.windowsDeviceName(n), false, n);
+  assert.equal(U.pathLeavesProject('assets/aux/x.png'), true);
+  assert.equal(U.pathLeavesProject('assets\\NUL.png'), true);
+  assert.equal(U.pathLeavesProject('assets/console.png'), false);
+});
