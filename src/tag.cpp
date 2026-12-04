@@ -183,7 +183,16 @@ double Tag::get_number() const
     return value_.as_number();
 }
 
+namespace {
+thread_local int t_must_arrive = 0, t_echo = 0;
+}
+MustArrive::MustArrive() { t_must_arrive++; }
+MustArrive::~MustArrive() { t_must_arrive--; }
+TagEcho::TagEcho() { t_echo++; }
+TagEcho::~TagEcho() { t_echo--; }
+
 bool Tag::set(const Value& v, const void* source) { return store(coerce(v, true), source); }
+bool Tag::set_if_changed(const Value& v, const void* source) { return store(coerce(v, true), source, false, false); }
 
 bool Tag::set_from_device(const Value& v, const void* source)
 {
@@ -198,14 +207,14 @@ bool Tag::set_from_device(const Value& v, const void* source)
     return store(std::move(nv), source, true);
 }
 
-bool Tag::store(Value nv, const void* source, bool from_device)
+bool Tag::store(Value nv, const void* source, bool from_device, bool command)
 {
     std::lock_guard<std::mutex> lock(store_.mutex_);
     // A write of the HMI side (a button, a script, a transfer) that the drivers have not been told
     // yet: the value a device reports now is older than it. Taking it would put the old value
     // back and the write would never reach the device (the driver sees "its own" value at the
     // next dispatch and has nothing to send).
-    if(from_device && dirty_ && last_source_ != source && !last_from_device_) return false;
+    if(from_device && (dirty_ || command_) && last_source_ != source && !last_from_device_) return false;
     bool changed = (type_ == TagType::String) ? value_.str != nv.str : value_.num != nv.num;
     if(changed) {
         value_ = std::move(nv);
@@ -213,13 +222,26 @@ bool Tag::store(Value nv, const void* source, bool from_device)
         last_source_ = source;
         last_from_device_ = from_device;
     }
+    // A write of the HMI side is a command for the device also when the tag held that value already (the PLC may hold
+    // another one by now: a register its program clears, a value another panel changed since the last read). Not what
+    // a widget "writes" while it is brought up to date with the tag, and nothing when no driver asked for it.
+    if(!from_device) {
+        if(command && command_subs_ && t_echo == 0) {
+            command_ = true;
+            last_source_ = source;
+            last_from_device_ = false;
+            must_arrive_ = t_must_arrive > 0;
+        }
+        else if(changed) must_arrive_ = t_must_arrive > 0;
+    }
     return changed;
 }
 
-void Tag::subscribe(SubGroup group, Callback cb)
+void Tag::subscribe(SubGroup group, Callback cb, bool commands)
 {
     std::lock_guard<std::mutex> lock(store_.mutex_);
-    subs_.push_back({ group, std::move(cb) });
+    subs_.push_back({ group, std::move(cb), commands });
+    if(commands) command_subs_ = true;
 }
 
 // ---------------------------------------------------------------- TagStore
@@ -269,6 +291,8 @@ void TagStore::unsubscribe_group(SubGroup group)
         subs.erase(std::remove_if(subs.begin(), subs.end(),
                                   [group](const Tag::Subscriber& s) { return s.group == group; }),
                    subs.end());
+        t->command_subs_ = std::any_of(subs.begin(), subs.end(), [](const Tag::Subscriber& s) { return s.commands; });
+        if(!t->command_subs_) t->command_ = false;
     }
 }
 
@@ -280,17 +304,23 @@ void TagStore::dispatch(bool force_ui)
         std::lock_guard<std::mutex> lock(mutex_);
         n = tags_.size();
     }
+    if(!force_ui) passes_++;
     for(size_t i = 0; i < n; i++) {
         Tag* t = nullptr;
         Value v;
         const void* src;
         std::vector<Tag::Subscriber> subs;
+        bool changed = false, must = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if(i >= tags_.size()) break;
             t = tags_[i].get();
-            if(!t->dirty_ && !force_ui) continue;
-            if(!force_ui) t->dirty_ = false;     // a forced refresh keeps pending driver notifications
+            if(!t->dirty_ && !t->command_ && !force_ui) continue;
+            changed = t->dirty_;
+            if(!force_ui) {                      // a forced refresh keeps pending driver notifications
+                must = t->must_arrive_;
+                t->dirty_ = t->command_ = t->must_arrive_ = false;
+            }
             v = t->value_;
             src = force_ui ? nullptr : t->last_source_;
             subs = t->subs_;
@@ -298,7 +328,11 @@ void TagStore::dispatch(bool force_ui)
         for(const auto& s : subs) {
             // a forced refresh is for the UI only: drivers must not re-write unchanged values
             if(force_ui && s.group != SubGroup::UI) continue;
+            // a write that changed nothing is for those who send commands to a device only
+            if(!force_ui && !changed && !s.commands) continue;
+            delivering_must_arrive_ = must;
             s.cb(*t, v, src);
+            delivering_must_arrive_ = false;
         }
     }
 }
@@ -308,6 +342,7 @@ void TagStore::clear()
     std::lock_guard<std::mutex> lock(mutex_);
     tags_.clear();
     index_.clear();
+    passes_ = 0;
 }
 
 TagStore& tags()

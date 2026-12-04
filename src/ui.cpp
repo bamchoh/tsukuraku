@@ -132,6 +132,7 @@ void Ui::init(lv_indev_t* keyboard_indev, AppCallbacks cb)
         m.disabled_ready = true;
         set_light_theme(s_kb_light);
         m.group = lv_group_create();
+        lv_timer_create([](lv_timer_t*) { ui().impl_->check_held(); }, 20, nullptr);      // (ui_internal.hpp: Held)
         lv_group_set_default(m.group);
         if(m.kb_indev) lv_indev_set_group(m.kb_indev, m.group);
     }
@@ -362,9 +363,12 @@ void Ui::request_restart(RestartTarget what)
     if(impl_->app.request_restart) impl_->app.request_restart(what);
 }
 
+int Ui::release_held(const char* why) { return impl_->release_all(why); }
+
 void Ui::unload_all()
 {
     Impl& m = *impl_;
+    m.release_all("the screens are closed");                  // (before the widgets go: a reload)
     tags().unsubscribe_group(SubGroup::UI);
     for(auto& c : m.charts) if(c->timer) lv_timer_delete(c->timer);
     m.charts.clear();

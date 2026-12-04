@@ -123,6 +123,7 @@ class OpcUaClientDriver final : public Driver {
 public:
     explicit OpcUaClientDriver(const json& cfg);
     ~OpcUaClientDriver() override { stop(); }
+    bool writes_waiting() override { std::lock_guard<std::mutex> l(mu_); return !writes_.empty() || writing_; }
     bool ok() const { return ok_; }
     const char* type() const override { return "opcua_client"; }
     bool start() override;
@@ -135,6 +136,17 @@ private:
     bool resolve(UA_Client* c, Item& it);
     void on_value(size_t i, const UA_DataValue* v);
     void do_write(UA_Client* c, const Write& w);
+    void queue_write(size_t i, Tag& tag, const Value& v)       // UI thread
+    {
+        if(!accept_write(tag, v)) return;                      // (no connection: driver.hpp)
+        std::lock_guard<std::mutex> l(mu_);
+        if(writes_.size() >= 1000) { HML_WARN("opcua_client: write queue full, '%s' dropped", tag.name().c_str()); return; }
+        writes_.push_back({ i, v });
+    }
+    void requeue_write(Tag& tag, const Value& v) override
+    {
+        for(size_t i = 0; i < items_.size(); i++) if(items_[i].tag == &tag && items_[i].writable) queue_write(i, tag, v);
+    }
     void set_online(bool on);
     void thread_main();
     static void data_change(UA_Client*, UA_UInt32, void*, UA_UInt32, void* ctx, UA_DataValue* v);
@@ -154,6 +166,7 @@ private:
     int online_ = -1;
     std::mutex mu_;
     std::deque<Write> writes_;
+    bool writing_ = false;                                 // (mu_) writes taken from the queue are on their way
     bool ok_ = false;
 };
 
@@ -234,12 +247,10 @@ bool OpcUaClientDriver::start()
     for(size_t i = 0; i < items_.size(); i++) ctx_.push_back({ this, i });
     for(size_t i = 0; i < items_.size(); i++) {
         if(!items_[i].writable) continue;
-        items_[i].tag->subscribe(SubGroup::Driver, [this, i](Tag&, const Value& v, const void* src) {
+        items_[i].tag->subscribe(SubGroup::Driver, [this, i](Tag& t, const Value& v, const void* src) {
             if(src == this) return;                        // (a value that came from the server)
-            std::lock_guard<std::mutex> l(mu_);
-            if(writes_.size() >= 1000) { HML_WARN("opcua_client: write queue full, '%s' dropped", items_[i].tag->name().c_str()); return; }
-            writes_.push_back({ i, v });
-        });
+            queue_write(i, t, v);
+        }, true);
     }
     running_ = true;
     thread_ = std::thread([this] { thread_main(); });
@@ -467,11 +478,19 @@ void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
         }
         default: why = std::string("data type ") + t->typeName + " cannot be written";
     }
+    bool lost = false;
     if(why.empty()) {
         const UA_StatusCode rc = UA_Client_writeValueAttribute(c, it.node, &var);
-        if(rc != UA_STATUSCODE_GOOD) why = std::string("the server answered ") + UA_StatusCode_name(rc);
+        if(rc != UA_STATUSCODE_GOOD) {
+            why = std::string("the server answered ") + UA_StatusCode_name(rc);
+            UA_SecureChannelState ch;
+            UA_SessionState ss;
+            UA_Client_getState(c, &ch, &ss, nullptr);
+            lost = ss != UA_SESSIONSTATE_ACTIVATED;        // (not an answer: the connection went)
+        }
     }
     UA_String_clear(&s);
+    write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : lost ? WriteResult::NoAnswer : WriteResult::Refused);
     if(!why.empty()) {
         HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
         // the tag shows what the server holds again (the subscription sends changes only: the refused value
@@ -516,8 +535,8 @@ bool OpcUaClientDriver::session(UA_Client* c)
         UA_MonitoredItemCreateResult r = UA_Client_MonitoredItems_createDataChange(c, sub, UA_TIMESTAMPSTORETURN_SOURCE, mr, &ctx_[i], data_change, nullptr);
         if(r.statusCode != UA_STATUSCODE_GOOD) HML_WARN("opcua_client: '%s': %s", items_[i].node_text.c_str(), UA_StatusCode_name(r.statusCode));
     }
-    set_online(true);
     { std::lock_guard<std::mutex> l(mu_); writes_.clear(); }      // (changes made while offline are not sent late)
+    set_online(true);
     while(running_) {
         rc = UA_Client_run_iterate(c, 20);
         UA_Client_getState(c, &ch, &ss, &status);
@@ -526,8 +545,9 @@ bool OpcUaClientDriver::session(UA_Client* c)
             return false;
         }
         std::deque<Write> todo;
-        { std::lock_guard<std::mutex> l(mu_); todo.swap(writes_); }
+        { std::lock_guard<std::mutex> l(mu_); todo.swap(writes_); writing_ = !todo.empty(); }
         for(const Write& w : todo) do_write(c, w);
+        if(!todo.empty()) { std::lock_guard<std::mutex> l(mu_); writing_ = false; }
     }
     return true;
 }
