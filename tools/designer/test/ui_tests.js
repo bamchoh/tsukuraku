@@ -5,8 +5,10 @@
 (async () => {
   const results = [];
   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error((what || 'value') + ': ' + JSON.stringify(a) + ' != ' + JSON.stringify(b)); };
-  const ok = (v, what) => { if (!v) throw new Error(what || 'expected a true value'); };
+  // (the dialog that is open goes into the message where the check fails: a test's own "finally" closes it before
+  // the failure is recorded - #408 failed twice without saying which dialog it was)
+  const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error((what || 'value') + ': ' + JSON.stringify(a) + ' != ' + JSON.stringify(b) + openDialog()); };
+  const ok = (v, what) => { if (!v) throw new Error((what || 'expected a true value') + openDialog()); };
   const el = path => Canvas.root.querySelector('[data-path="' + path + '"]');
   const mouse = (target, type, x, y, more) => target.dispatchEvent(new MouseEvent(type, Object.assign({ bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }, more || {})));
   const clickAt = (path, more) => { const r = el(path).getBoundingClientRect(); mouse(el(path), 'mousedown', r.left + 4, r.top + 4, more); mouse(document, 'mouseup', r.left + 4, r.top + 4, more); };
@@ -16,7 +18,7 @@
   // reason for a test that fails once in many runs)
   const openDialog = () => {
     const m = document.getElementById('modal');
-    return m && !m.hidden ? ' [open dialog: ' + m.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) + ']' : '';
+    return m && !m.hidden ? ' [open dialog: ' + m.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) + '; selected: ' + JSON.stringify(M.st.sel) + ' ' + JSON.stringify(M.st.more) + ']' : '';
   };
   // Every test at zoom 1, whatever the size of the window: the designer starts with the screen fitted into the window,
   // and a mouse event has whole pixels - at a zoom such as 0.55 (a small desktop) "23 units down" is 12.65 px, taken as
@@ -29,7 +31,7 @@
     const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
     progress.now = name;
     try { reset(); await fn(); results.push({ name, ok: true, ms: ms() }); }
-    catch (e) { results.push({ name, ok: false, ms: ms(), msg: String(e && e.message || e) + openDialog() }); }
+    catch (e) { results.push({ name, ok: false, ms: ms(), msg: String(e && e.message || e) }); }
     progress.now = '';
   };
   const lang = I18N.lang;
