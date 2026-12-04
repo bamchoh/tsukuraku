@@ -235,6 +235,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `payload` | `value` / `json` | value: 21.5 / json: {"v": 21.5, "ts": ms} |
 | `qos` | `0` / `1` | default of the published tags |
 | `retain` | true / false | default of the published tags |
+| `accept_retained` | true / false | take a retained message of a subscribed topic as a command too. Off (default): it is ignored - the broker hands it out again at every connect, and it would be written again each time |
 | `keepalive_s` | number |  |
 | `timeout_ms` | number | connect / handshake (default 5000) |
 | `reconnect_ms` | number | first wait before connecting again; doubles up to 30 s (default 1000) |
@@ -256,6 +257,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | --- | --- | --- |
 | `tag` | tag name |  |
 | `topic` | text | e.g. (the tag name) |
+| `accept_retained` | true / false | optional.  |
 
 ## `opcua_client` — OPC UA client
 
@@ -289,7 +291,8 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `port` | number |  |
 | `namespace` | text |  |
 | `folder` | text |  |
-| `security` | `sign_encrypt` / `sign` / `none` | sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read and change the values |
+| `security` | `sign_encrypt` / `sign` / `none` | sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read the values (writing is refused, unless allow_insecure_write is on) |
+| `allow_insecure_write` | true / false | with security "none" only: clients may change the values too. Anybody on the network can then write the tags, and through them the PLC |
 | `client_certs` | array of texts | the certificates (DER) of the clients it lets in, relative to project.json; more can be put in pki/trusted/ on the device. Nobody else gets in |
 | `cert_file` | text | the certificate of this server (DER). Empty: the device makes one at the first start (pki/own/opcua_server.der); the clients have to trust it |
 | `key_file` | text | its private key |

@@ -24,6 +24,14 @@
 //     place, so that a file for another kind of device changes nothing; the runtime it
 //     replaces stays next to it as "<name>.prev".
 //
+// Connections: each one is served on a thread of its own, so that one that says nothing, or sends a byte now and
+// then, keeps nobody else out (review 4 SEC7: the handshake was done on the one accepting thread). Before a
+// designer has shown who it is, only a few connections are held (kMaxPreAuth, kMaxPreAuthPerAddress); when one more
+// comes, the oldest of them goes - a silent one first. A connection must send its first byte within a few seconds.
+// One accepted designer is served at a time: a second one is told that the device is busy instead of waiting
+// without a word. While the device waits for its operator (or for the installing), it notices that the designer
+// has left, and stops waiting (SEC8).
+//
 // What the device keeps for this lies in its data folder (never in a project, never in
 // ~/.ssh): the folder given with --data-dir, else "keys" next to the executable.
 //   device.crt, device.key     the device's own certificate and private key
@@ -33,6 +41,8 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <list>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -67,6 +77,9 @@ class DeployService {
 public:
     static constexpr uint64_t kMaxBytes = 512ull * 1024 * 1024;
     static constexpr uint64_t kMaxRuntimeBytes = 256ull * 1024 * 1024;
+    static constexpr int kMaxPreAuth = 12;             // connections that have not shown an accepted certificate yet
+    static constexpr int kMaxPreAuthPerAddress = 4;    // ... from one address
+    static constexpr int kMaxConnections = 32;         // all of them, those that are just ending too (one more is closed)
 
     DeployService();
     ~DeployService();
@@ -129,10 +142,16 @@ public:
     // Tell the sender how it went ("" = installed) and forget the file.
     void finish(const std::string& error);
     void set_install_timeout(int seconds) { install_timeout_s_ = seconds; }
+    // How long a connection may stay silent before its first byte (default 3000 ms)
+    void set_first_byte_timeout(int ms) { first_byte_ms_ = ms; }
+    int  connections() const;                        // connections being served now
 
 private:
+    struct Conn;
     void run();
-    void serve(std::intptr_t client, const std::string& from);
+    void admit(std::intptr_t client, const std::string& from);
+    void reap(bool all);
+    void serve(Conn& conn);
     void give_project(DeployConn& c, const std::string& designer, const std::string& from);
     std::string save();
     bool known(const std::string& fingerprint) const;
@@ -160,6 +179,13 @@ private:
     std::atomic<int>  port_{ 0 };
     std::atomic<int>  offer_timeout_s_{ 120 };
     std::atomic<int>  install_timeout_s_{ 300 };     // (the operator may have to answer first)
+    std::atomic<int>  first_byte_ms_{ 3000 };
+
+    mutable std::mutex conns_mutex_;
+    std::list<std::unique_ptr<Conn>> conns_;         // (conns_mutex_) oldest first
+    bool session_ = false;                           // (mutex_) an accepted designer is being served: one at a time
+    // (mutex_) files of a transfer that was given up: removed by the UI thread, which may be reading one (received())
+    mutable std::vector<std::string> abandoned_;
     std::intptr_t listen_sock_ = -1;
 
     bool  has_offer_ = false;

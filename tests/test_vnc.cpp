@@ -762,3 +762,187 @@ TEST_CASE("vnc: taking the picture and finding what changed is quick")
     CHECK(diff_ms < 50);
     CHECK(convert_ms < 100);
 }
+
+// ================================================================ review 4
+
+TEST_SUITE("security") {
+// (SEC9: one count for everybody - five wrong passwords from anywhere kept the real viewer out, 30 s at a time)
+TEST_CASE("vnc: wrong passwords are counted per address; a short pause for everybody after many in a row")
+{
+    using namespace std::chrono;
+    VncLockout l;
+    const auto t0 = VncLockout::Clock::now();
+    const uint32_t bad = 0xC0A80005, good = 0xC0A80009;
+    for(int i = 0; i < VncLockout::kLimit - 1; i++) l.wrong(bad, t0);
+    CHECK_FALSE(l.locked(bad, t0));
+    l.wrong(bad, t0);
+    CHECK(l.locked(bad, t0));
+    CHECK(l.locked(bad, t0 + milliseconds(VncLockout::kPauseMs - 1)));
+    CHECK_FALSE(l.locked(bad, t0 + milliseconds(VncLockout::kPauseMs)));
+    CHECK_FALSE(l.locked(good, t0));                              // the real viewer is not kept out
+    // a right password starts the count of that address again
+    for(int i = 0; i < VncLockout::kLimit - 1; i++) l.wrong(good, t0);
+    l.right(good);
+    for(int i = 0; i < VncLockout::kLimit - 1; i++) l.wrong(good, t0);
+    CHECK_FALSE(l.locked(good, t0));
+    // guessing from many addresses: everybody waits, but only for a moment
+    VncLockout m;
+    for(int i = 0; i < VncLockout::kLimitAll; i++) m.wrong(0x0A000000u + static_cast<uint32_t>(i), t0);
+    CHECK(m.locked(good, t0));
+    CHECK_FALSE(m.locked(good, t0 + milliseconds(VncLockout::kPauseAllMs)));
+    CHECK(VncLockout::kPauseAllMs <= 5000);
+    // and what is remembered stays small
+    for(uint32_t i = 0; i < 5000; i++) m.wrong(0x0B000000u + i, t0 + milliseconds(i));
+    CHECK(m.remembered() <= VncLockout::kAddresses);
+}
+
+TEST_CASE("vnc: five wrong passwords from one address do not keep a viewer from another address out")
+{
+    Runtime rt;
+    rt.tag("clicks", TagType::Int);
+    show_test_screen();
+    rt.advance(50);
+    VncServer srv;
+    const json cfg = remote();
+    REQUIRE(srv.start(&cfg, &kDevice, lv_display_get_default(), "T"));
+    // "another address": 127.0.0.2, where this system lets a socket be bound to it
+    auto from2 = [&](Client& c) {
+        c.s = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in me{};
+        me.sin_family = AF_INET;
+        inet_pton(AF_INET, "127.0.0.2", &me.sin_addr);
+        if(bind(c.s, reinterpret_cast<sockaddr*>(&me), sizeof(me)) != 0) return false;
+        sockaddr_in a = me;                                       // (to itself: Windows does not route 127.0.0.2 -> 127.0.0.1)
+        a.sin_port = htons(static_cast<uint16_t>(srv.port()));
+        return connect(c.s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0;
+    };
+    bool can = false;
+    int sixth = -1, other = -1, same = -1;
+    std::string reason;
+    with_client(rt, [&] {
+        { Client probe; can = from2(probe) && probe.login("secret12") == 0; }
+        if(!can) return;
+        for(int i = 0; i < VncLockout::kLimit; i++) { Client c; if(from2(c)) c.login("nope"); }
+        { Client c; if(from2(c)) sixth = c.login("secret12", "RFB 003.008\n", &reason); }       // that address waits now
+        { Client c; if(c.connect_to(srv.port())) other = c.login("secret12"); }                // 127.0.0.1 does not
+        { Client c; if(from2(c)) same = c.login("secret12"); }
+    });
+    if(!can) { MESSAGE("no second loopback address (127.0.0.2) on this system: not tried"); return; }
+    CHECK(sixth == 1);
+    CHECK(reason.find("Too many wrong passwords") != std::string::npos);
+    CHECK(other == 0);
+    CHECK(same == 1);
+}
+
+TEST_CASE("vnc: a password shorter than 6 characters in project.local.json is not used")
+{
+    // (System > Remote refuses one; a file edited by hand opened the device with "1")
+    const json proj = json::parse(R"({ "enabled": true, "port": 0 })");
+    for(const char* pw : { "1", "abc", "12345" }) {
+        const json dev = json{ { "password", pw } };
+        const VncSettings s = vnc_settings(&proj, &dev);
+        CHECK(s.password.empty());
+        CHECK(s.short_password);
+        CHECK(s.enabled);
+    }
+    const json six = json{ { "password", "123456" } };
+    CHECK(vnc_settings(&proj, &six).password == "123456");
+    CHECK_FALSE(vnc_settings(&proj, &six).short_password);
+    CHECK_FALSE(vnc_settings(&proj, nullptr).short_password);
+
+    Runtime rt;
+    rt.tag("clicks", TagType::Int);
+    show_test_screen();
+    rt.advance(50);
+    VncServer srv;
+    const json dev = json{ { "password", "abc" } };
+    REQUIRE(srv.start(&proj, &dev, lv_display_get_default(), "T"));
+    CHECK_FALSE(srv.open_to_network());                           // only this machine itself, as without a password
+    if(has_network()) CHECK_FALSE(reachable_from_network(srv.port()));
+}
+} // TEST_SUITE
+
+TEST_SUITE("safety") {
+// (SAF13: a viewer that went silent with a button held - a tablet out of range - left the button pressed for as long
+// as the socket lived: minutes)
+TEST_CASE("vnc: a press held by a viewer that goes silent is released; a viewer that is alive keeps it")
+{
+    Runtime rt;
+    rt.tag("jog", TagType::Bool);
+    lv_obj_t* s = ui().build_screen(json::parse(R"~({ "name": "j", "style": { "pad": 0 }, "children": [
+        { "type": "button", "x": 0, "y": 0, "w": 96, "h": 64, "text": "",
+          "on_press": { "action": "set", "tag": "jog", "value": true }, "on_release": { "action": "set", "tag": "jog", "value": false } } ] })~"), "");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen("j", "none"));
+    rt.advance(50);
+    VncServer srv;
+    srv.set_press_silence_ms(600);
+    const json cfg = remote();
+    REQUIRE(srv.start(&cfg, &kDevice, lv_display_get_default(), "T"));
+    Tag* jog = tags().find("jog");
+
+    bool held = false, kept = false, released = false, still_connected = false, again = false;
+    int beats = 0;
+    with_client(rt, [&] {
+        Client c;
+        if(!c.connect_to(srv.port()) || c.login("secret12") != 0) return;
+        Client::Init init = c.init();
+        c.request(false, init.w, init.h);
+        c.update();
+        c.pointer(true, 20, 20);
+        for(int i = 0; i < 100 && !held; i++) { sleep_ms(10); held = jog->get_number() == 1; }
+        // alive: it asks for the next picture whenever one came (the server sends one in time, though nothing changes)
+        const uint32_t t0 = millis();
+        while(millis() - t0 < 1500 && !c.failed) {
+            c.request(true, init.w, init.h);
+            if(!c.update(4, 1000).empty()) beats++;
+        }
+        kept = jog->get_number() == 1 && srv.pointer_pressed();
+        // silent now, the socket stays open
+        for(int i = 0; i < 300 && !released; i++) { sleep_ms(10); released = jog->get_number() == 0; }
+        still_connected = srv.client_connected();
+        // it comes back: a new press works
+        c.pointer(false, 20, 20);
+        c.pointer(true, 20, 20);
+        for(int i = 0; i < 100 && !again; i++) { sleep_ms(10); again = jog->get_number() == 1; }
+        c.pointer(false, 20, 20);
+        sleep_ms(200);
+    });
+    CHECK(held);
+    CHECK(beats >= 2);
+    CHECK(kept);                                                  // (held for 1.5 s with a limit of 0.6 s)
+    CHECK(released);
+    CHECK(still_connected);
+    CHECK(again);
+    CHECK(jog->get_number() == 0);
+}
+
+TEST_CASE("vnc: a press ends with the connection of the viewer")
+{
+    Runtime rt;
+    rt.tag("jog", TagType::Bool);
+    lv_obj_t* s = ui().build_screen(json::parse(R"~({ "name": "j", "style": { "pad": 0 }, "children": [
+        { "type": "button", "x": 0, "y": 0, "w": 96, "h": 64, "text": "",
+          "on_press": { "action": "set", "tag": "jog", "value": true }, "on_release": { "action": "set", "tag": "jog", "value": false } } ] })~"), "");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen("j", "none"));
+    rt.advance(50);
+    VncServer srv;
+    const json cfg = remote();
+    REQUIRE(srv.start(&cfg, &kDevice, lv_display_get_default(), "T"));
+    Tag* jog = tags().find("jog");
+    bool held = false, released = false;
+    with_client(rt, [&] {
+        {
+            Client c;
+            if(!c.connect_to(srv.port()) || c.login("secret12") != 0) return;
+            c.init();
+            c.pointer(true, 20, 20);
+            for(int i = 0; i < 100 && !held; i++) { sleep_ms(10); held = jog->get_number() == 1; }
+        }                                                         // closed with the button down
+        for(int i = 0; i < 200 && !released; i++) { sleep_ms(10); released = jog->get_number() == 0; }
+    });
+    CHECK(held);
+    CHECK(released);
+}
+} // TEST_SUITE

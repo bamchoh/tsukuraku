@@ -532,6 +532,106 @@ TEST_CASE("mqtt: commands are checked before they are written")
     CHECK(broker.online());                                       // bad values do not cost the connection
 }
 
+TEST_SUITE("security") {
+// (review 4, SEC3: one message of 64 KB, nested 32700 deep, ended the runtime with a stack overflow)
+TEST_CASE("mqtt: a message nested thousands deep is refused, not walked")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    Runtime rt;
+    Tag* sp = rt.tag("sp", TagType::Int, 1, 0, 100);
+    Tag* name = rt.tag("name", "a");
+    Tag* f1 = rt.tag("f1", TagType::Int, 1, 0, 100);
+    json cfg = plain_cfg(broker.port);
+    cfg["subscribe"] = json::array({ "sp", "name", json{ { "topic", "msg" }, { "fields", { { "/a/b", "f1" } } } } });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return broker.subscriptions().size() == 3; }));
+    const std::string deep = std::string(32700, '[') + std::string(32700, ']');
+    const std::string deep_obj = "{\"v\":" + deep + "}";
+    std::string deep_o;
+    for(int i = 0; i < 9000; i++) deep_o += "{\"a\":";
+    deep_o += "1" + std::string(9000, '}');
+    auto refused = [] {
+        std::lock_guard<std::mutex> l(g_log_mu);
+        int n = 0;
+        for(const auto& m : g_log) if(m.find("refused") != std::string::npos) n++;
+        return n;
+    };
+    int n = 0;
+    for(const char* topic : { "plant/p1/sp", "plant/p1/name", "plant/p1/msg" })
+        for(const std::string& bad : { deep, deep_obj, deep_o }) {
+            broker.send(mqtt::publish(topic, bad, 0, false, 0));
+            n++;
+            REQUIRE(wait_for(rt, [&] { return refused() >= n; }));        // (one at a time: each fills the buffer for incoming data)
+        }
+    broker.send(mqtt::publish("plant/p1/sp", "{\"v\":[[7]]}", 0, false, 0));      // "v" has to be a value
+    broker.send(mqtt::publish("plant/p1/msg", "{\"a\":{\"b\":40}}", 0, false, 0));
+    REQUIRE(wait_for(rt, [&] { return f1->get_number() == 40; }));                 // still there, still working
+    CHECK(sp->get_number() == 1);
+    CHECK(name->get().str == "a");
+    CHECK(log.has("refused: not a JSON object"));
+    CHECK(log.has("\"v\" is not a value"));
+    CHECK(broker.online());
+}
+} // TEST_SUITE
+
+TEST_SUITE("safety") {
+// (review 4, SAF4: the broker hands its retained copy out at every subscribe: an old "start" was written to the PLC
+// after each reconnect and each restart)
+TEST_CASE("mqtt: a retained message on a subscribed topic is not a command, unless the project says so")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    Runtime rt;
+    Tag* run = rt.tag("run", TagType::Bool, 0);
+    Tag* sp = rt.tag("sp", TagType::Int, 1, 0, 100);
+    Tag* f1 = rt.tag("f1", TagType::Int, 1, 0, 100);
+    Tag* keep = rt.tag("keep", TagType::Int, 1, 0, 100);
+    json cfg = plain_cfg(broker.port);
+    cfg["subscribe"] = json::array({ "run", "sp", json{ { "topic", "msg" }, { "fields", { { "/x", "f1" } } } },
+                                     json{ { "tag", "keep" }, { "accept_retained", true } } });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return broker.subscriptions().size() == 4; }));
+    broker.send(mqtt::publish("plant/p1/run", "true", 0, true, 0));               // RETAIN set: the broker's stored copy
+    broker.send(mqtt::publish("plant/p1/run", "true", 1, true, 9));
+    broker.send(mqtt::publish("plant/p1/msg", "{\"x\":50}", 0, true, 0));
+    broker.send(mqtt::publish("plant/p1/keep", "60", 0, true, 0));                // this entry asked for them
+    broker.send(mqtt::publish("plant/p1/sp", "70", 0, false, 0));                 // a command of now
+    REQUIRE(wait_for(rt, [&] { return sp->get_number() == 70 && keep->get_number() == 60; }));
+    CHECK(run->get_number() == 0);
+    CHECK(f1->get_number() == 1);
+    CHECK(broker.pubacks == 1);                                                   // (QoS 1 is acknowledged all the same)
+    CHECK(log.has("'plant/p1/run': a retained message is ignored"));
+    CHECK(log.has("'plant/p1/msg': a retained message is ignored"));
+    {
+        std::lock_guard<std::mutex> l(g_log_mu);
+        int said = 0;
+        for(const auto& m : g_log) if(m.find("'plant/p1/run': a retained message is ignored") != std::string::npos) said++;
+        CHECK(said == 1);                                                         // once per topic
+    }
+    // the same message without the flag (published while we are subscribed) is a command
+    broker.send(mqtt::publish("plant/p1/run", "true", 0, false, 0));
+    CHECK(wait_for(rt, [&] { return run->get_number() == 1; }));
+}
+
+TEST_CASE("mqtt: \"accept_retained\" for the whole driver")
+{
+    FakeBroker broker(false);
+    Runtime rt;
+    Tag* sp = rt.tag("sp", TagType::Int, 1, 0, 100);
+    Tag* no = rt.tag("no", TagType::Int, 1, 0, 100);
+    json cfg = plain_cfg(broker.port);
+    cfg["accept_retained"] = true;
+    cfg["subscribe"] = json::array({ "sp", json{ { "tag", "no" }, { "accept_retained", false } } });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return broker.subscriptions().size() == 2; }));
+    broker.send(mqtt::publish("plant/p1/no", "30", 0, true, 0));
+    broker.send(mqtt::publish("plant/p1/sp", "20", 0, true, 0));
+    REQUIRE(wait_for(rt, [&] { return sp->get_number() == 20; }));
+    CHECK(no->get_number() == 1);
+}
+} // TEST_SUITE
+
 TEST_CASE("mqtt: a broken packet from the broker ends the connection; nothing is written")
 {
     LogCapture log;

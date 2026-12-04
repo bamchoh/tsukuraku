@@ -58,7 +58,7 @@ bool read_display(const fs::path& project_json, int& w, int& h, std::string& err
     std::ifstream f(project_json, std::ios::binary);
     std::stringstream ss;
     ss << f.rdbuf();
-    json j = json::parse(ss.str(), nullptr, false, true);
+    json j = parse_json_bounded(ss.str(), 64u * 1024 * 1024, true);
     if(!j.is_object()) { err = "project.json cannot be read"; return false; }
     const json* d = jget(j, "display");
     w = d ? static_cast<int>(jnum(*d, "width", 0)) : 0;
@@ -249,7 +249,7 @@ std::set<std::string>& usb_ejected() { static std::set<std::string> s; return s;
 std::vector<UsbVolume> transfer_parse_lsblk(const std::string& json_text)
 {
     std::vector<BlockDev> devs;
-    const json j = json::parse(json_text, nullptr, false);
+    const json j = parse_json_bounded(json_text, 4u * 1024 * 1024);
     if(j.is_object()) if(const json* list = jget(j, "blockdevices")) lsblk_flatten(*list, "", devs);
     return removable_volumes(devs);
 }

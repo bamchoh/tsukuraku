@@ -35,6 +35,7 @@ const Language& japanese()
         { std::regex(R"(^([\s\S]*) \(\+(\d+) more\)$)"), "$t1（ほか $2 件）" },
         { std::regex(R"(^(.*): can write (\d+) of (\d+) value\(s\) \((.*)\)$)"), "$1: $3 個のうち $2 個の値を書き込める（$4）" },
         { std::regex(R"(^OPC UA server on port (\d+): anybody on the network can read and change the values \(no security\)$)"), "ポート $1 の OPC UA サーバー: ネットワークの誰でも値を読み書きできる（暗号なし）" },
+        { std::regex(R"(^OPC UA server on port (\d+): anybody on the network can read the values \(no security; writing is refused\)$)"), "ポート $1 の OPC UA サーバー: ネットワークの誰でも値を読める（暗号なし。書き込みは断る）" },
         { std::regex(R"(^OPC UA server on port (\d+): the clients the device trusts can read and change the values$)"), "ポート $1 の OPC UA サーバー: 装置が信頼するクライアントが値を読み書きできる" },
         { std::regex(R"(^MQTT broker (.*): publishes (\d+) topic\(s\) with values of tags$)"), "MQTT ブローカー $1: $2 個のトピックにタグの値を送る" },
         { std::regex(R"(^MQTT broker (.*): takes values for tags from (\d+) topic\(s\)$)"), "MQTT ブローカー $1: $2 個のトピックからタグに値を受け取る" },
