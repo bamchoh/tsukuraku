@@ -2,6 +2,8 @@
 // held buttons at System > Drivers "Apply", the widgets that read their tags themselves while the device is away, the
 // "No connection" alarm of every driver, and values that were limited without a word where somebody had asked for them.
 #include <doctest.h>
+#include "screenshot.hpp"
+#include <cstdlib>
 #include "alarm.hpp"
 #include "check.hpp"
 #include "comm_watch.hpp"
@@ -297,10 +299,23 @@ TEST_CASE("stale: the widgets that read their tags themselves - chart, trend, ba
     for(size_t i = 0; i < children.size(); i++) { CAPTURE(i); CHECK_FALSE(stale(i)); }
     plc->link(false);
     comm_watch_poll(2000);
+    if(const char* shots = std::getenv("HML_STALE_SHOTS"); shots && *shots) {          // (to look at them: a picture, each in its cell)
+        lv_display_set_resolution(hmltest::Lvgl::get().disp, 800, 480);
+        for(uint32_t i = 0; i < lv_obj_get_child_count(s); i++) {
+            lv_obj_t* o = lv_obj_get_child(s, static_cast<int32_t>(i));
+            if(lv_obj_check_type(o, &lv_dropdownlist_class)) continue;
+            lv_obj_set_pos(o, static_cast<int32_t>(i % 5) * 160 + 4, static_cast<int32_t>(i / 5) * 118 + 4);
+            if(lv_obj_get_width(o) > 152) lv_obj_set_width(o, 152);
+            if(lv_obj_get_height(o) > 110) lv_obj_set_height(o, 110);
+        }
+        hmltest::Lvgl::get().render();
+        save_screenshot(hmltest::Lvgl::get().disp, std::string(shots) + "/own.png");
+        lv_display_set_resolution(hmltest::Lvgl::get().disp, 320, 240);
+    }
     for(size_t i = 0; i < kinds.size(); i++) {
         CAPTURE(kinds[i].first);
         CHECK(stale(i));
-        CHECK(lv_obj_get_style_opa(lv_obj_get_child(s, static_cast<int32_t>(i)), LV_PART_MAIN) < LV_OPA_COVER);      // drawn greyed, as the widgets with "bind"
+        CHECK(lv_obj_get_style_recolor_opa(lv_obj_get_child(s, static_cast<int32_t>(i)), LV_PART_MAIN) > LV_OPA_TRANSP);      // drawn greyed, as the widgets with "bind"
     }
     for(size_t i = first_local; i < children.size(); i++) { CAPTURE(i); CHECK_FALSE(stale(i)); }
     plc->link(true);

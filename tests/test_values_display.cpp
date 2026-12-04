@@ -1,6 +1,8 @@
 // What the HMI shows as a value, and what it writes, is what the machine holds / what the operator chose - or it
 // says that it is not (review 4, the safety findings SAF5, SAF6, SAF8, SAF9, SAF11, SAF12, SAF14, SAF15, S18).
 #include <doctest.h>
+#include "screenshot.hpp"
+#include <cstdlib>
 #include "alarm.hpp"
 #include "alarm_view.hpp"
 #include "comm_watch.hpp"
@@ -18,6 +20,9 @@
 #include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <vector>
 #include <limits>
 
 using namespace hml;
@@ -148,15 +153,111 @@ TEST_CASE("stale: every kind of binding of a device tag is greyed while its driv
     for(size_t i = 0; i <= kinds.size(); i++) { CAPTURE(i); CHECK_FALSE(stale(i)); }
     drv->link(false);
     comm_watch_poll(2000);
+    if(const char* shots = std::getenv("HML_STALE_SHOTS"); shots && *shots) {          // (to look at them: a picture, each in its cell)
+        lv_display_set_resolution(hmltest::Lvgl::get().disp, 800, 480);
+        for(uint32_t i = 0; i < lv_obj_get_child_count(s); i++) {
+            lv_obj_t* o = lv_obj_get_child(s, static_cast<int32_t>(i));
+            if(lv_obj_check_type(o, &lv_dropdownlist_class)) continue;
+            lv_obj_set_pos(o, static_cast<int32_t>(i % 5) * 160 + 4, static_cast<int32_t>(i / 5) * 118 + 4);
+            if(lv_obj_get_width(o) > 152) lv_obj_set_width(o, 152);
+            if(lv_obj_get_height(o) > 110) lv_obj_set_height(o, 110);
+        }
+        hmltest::Lvgl::get().render();
+        save_screenshot(hmltest::Lvgl::get().disp, std::string(shots) + "/bindings.png");
+        lv_display_set_resolution(hmltest::Lvgl::get().disp, 320, 240);
+    }
     for(size_t i = 0; i < kinds.size(); i++) {
         CAPTURE(kinds[i].first);
         CHECK(stale(i));
-        CHECK(lv_obj_get_style_opa(widgets[i], LV_PART_MAIN) < LV_OPA_COVER);  // drawn greyed
+        CHECK(lv_obj_get_style_recolor_opa(widgets[i], LV_PART_MAIN) > LV_OPA_TRANSP);  // drawn greyed
     }
     CHECK_FALSE(stale(kinds.size()));                                          // (a tag no driver reads: never)
     drv->link(true);
     comm_watch_poll(3000);
     for(size_t i = 0; i < kinds.size(); i++) { CAPTURE(kinds[i].first); CHECK_FALSE(stale(i)); }
+
+    comm_watch_configure(nullptr);
+    ui().unload_all();
+    drivers().stop_all();
+}
+
+// ================================================================ a stale widget hides what it covers (issue 423)
+
+TEST_CASE("stale: a greyed lamp is as solid as before - the one it covers does not show through; a text alone is drawn faint")
+{
+    Runtime rt;
+    rt.tag("run", TagType::Bool, 1);
+    tags().find("run")->set_device_driver("plc");
+    LinkDriver* drv = add_driver("plc");
+    drv->link(true);
+    comm_watch_configure(nullptr);
+    // "HIGH" (red, shown while run) lies on "NORMAL" (green): the usual way to make a lamp of two states
+    json scr = json::parse(R"({ "name": "lamp", "style": { "bg_color": "#ffffff" }, "children": [
+        { "type": "label", "text": "NORMAL", "x": 10, "y": 10, "w": 100, "h": 40, "style": { "bg_color": "#00ff00", "bg_opa": 100, "radius": 0 } },
+        { "type": "panel", "x": 10, "y": 10, "w": 100, "h": 40, "style": { "bg_color": "#ff0000", "bg_opa": 100, "radius": 0, "border_width": 0 },
+          "bind": { "visible": "run" }, "children": [ { "type": "label", "text": "HIGH", "align": "center" } ] },
+        { "type": "panel", "x": 10, "y": 60, "w": 100, "h": 40, "style": { "bg_opa": 0, "border_width": 0 },
+          "bind": { "visible": "run" }, "children": [ { "type": "label", "text": "A", "style": { "bg_color": "#0000ff", "bg_opa": 100 } } ] },
+        { "type": "label", "x": 10, "y": 110, "bind": { "text": "run" } }
+    ] })");
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("lamp", "none"));
+    lv_obj_t* high = lv_obj_get_child(s, 1);
+    lv_obj_t* group = lv_obj_get_child(s, 2);
+    lv_obj_t* text = lv_obj_get_child(s, 3);
+
+    // the colour of one point of the picture (a 24 bit BMP, the last row first)
+    struct Rgb { int r, g, b; };
+    auto pixel = [&](int x, int y) {
+        hmltest::Lvgl& lv = hmltest::Lvgl::get();
+        lv.render();
+        const std::filesystem::path out = std::filesystem::temp_directory_path() / "hml_stale_lamp.bmp";
+        REQUIRE(save_screenshot_bmp(lv.disp, out.generic_string()));
+        std::ifstream f(out, std::ios::binary);
+        const std::vector<unsigned char> bmp((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        f.close();
+        std::error_code ec;
+        std::filesystem::remove(out, ec);
+        const int w = lv_display_get_horizontal_resolution(lv.disp), h = lv_display_get_vertical_resolution(lv.disp);
+        const size_t row = (static_cast<size_t>(w) * 3 + 3) & ~static_cast<size_t>(3);
+        REQUIRE(bmp.size() == 54 + row * static_cast<size_t>(h));
+        const unsigned char* p = &bmp[54 + row * static_cast<size_t>(h - 1 - y) + static_cast<size_t>(x) * 3];
+        return Rgb{ p[2], p[1], p[0] };
+    };
+
+    comm_watch_poll(1000);
+    Rgb c = pixel(14, 30);                              // (left of the text)
+    CHECK(c.r == 255);
+    CHECK(c.g == 0);
+
+    drv->link(false);
+    comm_watch_poll(2000);
+    REQUIRE(lv_obj_has_state(high, LV_STATE_USER_4));
+    CHECK(lv_obj_get_style_opa(high, LV_PART_MAIN) == LV_OPA_COVER);            // solid
+    c = pixel(14, 30);
+    CHECK(c.r < 230);                                   // greyed: red on its way to grey ...
+    CHECK(c.r > 150);
+    CHECK(c.g < 110);                                   // ... and none of the green below it (40 % of red over green: 153)
+    CHECK(c.b < 110);
+    // something in it fills a place: solid too
+    REQUIRE(lv_obj_has_state(group, LV_STATE_USER_4));
+    CHECK(lv_obj_get_style_opa(group, LV_PART_MAIN) == LV_OPA_COVER);
+    // a text and nothing else: faint as well - a grey text alone would read as a value
+    REQUIRE(lv_obj_has_state(text, LV_STATE_USER_4));
+    CHECK(lv_obj_get_style_opa(text, LV_PART_MAIN) < LV_OPA_COVER);
+    CHECK(lv_obj_get_style_recolor_opa(text, LV_PART_MAIN) > LV_OPA_TRANSP);
+
+    drv->link(true);
+    comm_watch_poll(3000);
+    c = pixel(14, 30);
+    CHECK(c.r == 255);
+    CHECK(c.g == 0);
+    for(lv_obj_t* o : { high, group, text }) {
+        CHECK_FALSE(lv_obj_has_state(o, LV_STATE_USER_4));
+        CHECK(lv_obj_get_style_opa(o, LV_PART_MAIN) == LV_OPA_COVER);
+        CHECK(lv_obj_get_style_recolor_opa(o, LV_PART_MAIN) == LV_OPA_TRANSP);
+    }
 
     comm_watch_configure(nullptr);
     ui().unload_all();

@@ -54,7 +54,7 @@ TEST_CASE("comm: a PLC that does not answer - a badge on every screen after the 
     // not connected from the start: greyed at once; the badge after the grace time (it may be connecting)
     comm_watch_poll(1000);
     CHECK(lv_obj_has_state(plc_value, LV_STATE_USER_4));
-    CHECK(lv_obj_get_style_opa(plc_value, LV_PART_MAIN) < LV_OPA_COVER);
+    CHECK(lv_obj_get_style_recolor_opa(plc_value, LV_PART_MAIN) > LV_OPA_TRANSP);
     CHECK_FALSE(lv_obj_has_state(local_value, LV_STATE_USER_4));        // (a tag no driver reads: never)
     CHECK(comm_watch_text().empty());
     CHECK(badge() == nullptr);
@@ -69,7 +69,7 @@ TEST_CASE("comm: a PLC that does not answer - a badge on every screen after the 
     drv->link(true);
     comm_watch_poll(9000);
     CHECK_FALSE(lv_obj_has_state(plc_value, LV_STATE_USER_4));
-    CHECK(lv_obj_get_style_opa(plc_value, LV_PART_MAIN) == LV_OPA_COVER);
+    CHECK(lv_obj_get_style_recolor_opa(plc_value, LV_PART_MAIN) == LV_OPA_TRANSP);
     CHECK(badge() == nullptr);
     CHECK(tags().find("sys.comm.down")->get_number() == 0);
     // dropped again: greyed at once, the badge only after the grace time (a short drop says nothing)

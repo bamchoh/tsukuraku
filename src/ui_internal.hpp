@@ -234,7 +234,13 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
 // The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
 // a tag a driver reads - or a condition that compares with such a tag.
 bool binding_shows_stale(const Binding& b);
-lv_style_t* stale_style();              // how a stale widget looks (state LV_STATE_USER_4)
+// How a stale widget looks (state LV_STATE_USER_4): its colours go towards grey. One that fills a place - a background,
+// a picture, in it or in one of its children - stays as solid as it was: what it covers must not show through (a
+// "HIGH" lamp over the "NORMAL" one). One that is a text or lines only is drawn faint as well (LV_STATE_USER_3): there
+// is nothing a colour could go grey on.
+lv_style_t* stale_style();
+void add_stale_styles(lv_obj_t* obj);   // once per widget, when it is made
+void set_stale(lv_obj_t* obj, bool stale);
 
 // Widget-level binding options set by build_widget() for the current widget (data displays).
 struct BindOpts {
