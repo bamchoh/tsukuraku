@@ -12,6 +12,12 @@
   const clickAt = (path, more) => { const r = el(path).getBoundingClientRect(); mouse(el(path), 'mousedown', r.left + 4, r.top + 4, more); mouse(document, 'mouseup', r.left + 4, r.top + 4, more); };
   const key = (k, more) => document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, more || {})));
   const closeModal = () => { document.getElementById('modal').hidden = true; };
+  // (a failure names the dialog that is open: one that came by itself - a timer, an answer of the host - is the usual
+  // reason for a test that fails once in many runs)
+  const openDialog = () => {
+    const m = document.getElementById('modal');
+    return m && !m.hidden ? ' [open dialog: ' + m.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) + ']' : '';
+  };
   // Every test at zoom 1, whatever the size of the window: the designer starts with the screen fitted into the window,
   // and a mouse event has whole pixels - at a zoom such as 0.55 (a small desktop) "23 units down" is 12.65 px, taken as
   // 13 px, which the canvas reads as 24 units.
@@ -23,7 +29,7 @@
     const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
     progress.now = name;
     try { reset(); await fn(); results.push({ name, ok: true, ms: ms() }); }
-    catch (e) { results.push({ name, ok: false, ms: ms(), msg: String(e && e.message || e) }); }
+    catch (e) { results.push({ name, ok: false, ms: ms(), msg: String(e && e.message || e) + openDialog() }); }
     progress.now = '';
   };
   const lang = I18N.lang;
