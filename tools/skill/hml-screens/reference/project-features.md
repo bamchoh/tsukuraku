@@ -13,6 +13,7 @@ Contents: [Template screens](#template-screens) / [Alarms](#alarms-alarms) / [Da
 [Operation log and system log](#operation-log-and-system-log-operation_log--system_log) / [Send to the device](#send-to-the-device-deploy)
 
 The files listed in `screens` are relative paths **inside the project folder** only (`..`, absolute paths and drive letters are not allowed. The designer does not open it).
+The same holds for **every file a project names** - `font.file`, `display.splash`, certificates and keys of the drivers (`ca_file`, `cert_file`, `key_file`, `server_cert`, `client_certs`), `ca_file` of mail and uploads: a name outside the folder is not used, and `--check` says so. `display.width` / `height` are whole numbers 1 to 8192 (otherwise the project does not start); widgets nest at most 64 levels of `children`.
 
 When asked for an alarm, trend or recipe screen, you may also add the settings that widget needs (`alarms`, a group of `data_log`, `recipes`) as something that was asked for.
 If the project already has the settings, **add in the same style** (do not delete existing items, do not rename them). Report what you added.
@@ -202,7 +203,7 @@ Available in Lua: `tag.name` (read and write. `sys.` tags are `tag["sys.alarm.ac
 `current_screen()`, `run("script")`, `call("fn", "arg")` (the same as the `call` action), `log(...)` / `warn(...)`, `millis()`,
 `os.time()` / `os.time{ year=, month=, day=, hour=, min=, sec= }` / `os.date(format [, time])` (`"!..."` for UTC, `"*t"` for a table; a conversion
 that C does not have, `%Q`, is an error of the script) / `os.difftime(a, b)` / `os.clock()`, `event.trigger` / `event.tag` / `event.value` / `event.screen`.
-The libraries are `string` `table` `math` `utf8` `coroutine` (files and processes cannot be used). A run that exceeds 500 ms is stopped.
+The libraries are `string` `table` `math` `utf8` `coroutine` (files and processes cannot be used). A run that exceeds 500 ms is stopped (`pcall` does not catch that; no `__gc`; a search takes a text of up to 1 MB). A script cannot write the fields of the system pages Deploy, Keys, Remote, Users, Storage (`sys.remote.*` ...) nor call `user.key`.
 Memory is up to 32 MB for all scripts together (the script that exceeds it fails with "not enough memory"). Do not pile up large tables or strings in globals.
 
 - A value that does not fit the tag is an error of the script (a word into a number tag, `nan` / `inf`, `"yes"` into a bool: `true` / `false` / `on` / `off` /

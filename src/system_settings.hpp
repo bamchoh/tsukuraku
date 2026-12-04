@@ -103,6 +103,8 @@ public:
 
     static std::string tag_name(const std::string& page, const std::string& key) { return "sys." + page + "." + key; }
     static bool is_system_tag(const std::string& name) { return name.rfind("sys.", 0) == 0; }
+    // A page that acts, and whose fields are written, only for a person on its own screen (system_settings.cpp)
+    static bool guarded_page(const std::string& page_id);
 
     // Create (or update) the "sys.*" tags from the pages' current values.
     void create_tags();

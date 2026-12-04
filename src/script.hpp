@@ -41,6 +41,7 @@ public:
     void on_screen(const std::string& name, bool shown);
 
     size_t count() const;
+    bool   running() const;                     // a script is running now (what is written now, a script writes)
     int    error_count() const;                 // compile + runtime errors since the last load() / clear()
     const std::string& last_error() const;
     void   set_timeout_ms(uint32_t ms);         // per top-level run, default 500

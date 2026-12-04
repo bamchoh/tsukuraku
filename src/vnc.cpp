@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <random>
 #include <sstream>
@@ -26,6 +27,7 @@ static const sock_t kBadSock = INVALID_SOCKET;
 static void close_sock(sock_t s) { closesocket(s); }
 static void cut_sock(sock_t s) { shutdown(s, SD_BOTH); }
 static void send_timeout(sock_t s, int ms) { DWORD t = static_cast<DWORD>(ms); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&t), sizeof(t)); }
+using sockopt_int = DWORD;
 #else
 #  include <arpa/inet.h>
 #  include <netinet/in.h>
@@ -38,7 +40,28 @@ static const sock_t kBadSock = -1;
 static void close_sock(sock_t s) { close(s); }
 static void cut_sock(sock_t s) { shutdown(s, SHUT_RDWR); }
 static void send_timeout(sock_t s, int ms) { timeval t{ ms / 1000, (ms % 1000) * 1000 }; setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof(t)); }
+using sockopt_int = int;
 #endif
+
+// TCP keep-alive on the viewer's socket: a viewer that is gone without closing (cable out, WiFi out of range) is
+// found by the system after about 10 s (5 s idle, then 3 probes 2 s apart) and the connection ends.
+static void keep_alive(sock_t s)
+{
+    sockopt_int on = 1;
+    setsockopt(s, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const char*>(&on), sizeof(on));
+#ifdef TCP_KEEPIDLE
+    sockopt_int idle = 5;
+    setsockopt(s, IPPROTO_TCP, TCP_KEEPIDLE, reinterpret_cast<const char*>(&idle), sizeof(idle));
+#endif
+#ifdef TCP_KEEPINTVL
+    sockopt_int intvl = 2;
+    setsockopt(s, IPPROTO_TCP, TCP_KEEPINTVL, reinterpret_cast<const char*>(&intvl), sizeof(intvl));
+#endif
+#ifdef TCP_KEEPCNT
+    sockopt_int cnt = 3;
+    setsockopt(s, IPPROTO_TCP, TCP_KEEPCNT, reinterpret_cast<const char*>(&cnt), sizeof(cnt));
+#endif
+}
 
 namespace hml {
 
@@ -60,6 +83,33 @@ std::vector<uint8_t> vnc_auth_response(const uint8_t challenge[16], const std::s
     mbedtls_des_crypt_ecb(&ctx, challenge + 8, out.data() + 8);
     mbedtls_des_free(&ctx);
     return out;
+}
+
+bool VncLockout::locked(uint32_t addr, Clock::time_point now) const
+{
+    if(now < all_until_) return true;
+    const auto it = fails_.find(addr);
+    return it != fails_.end() && now < it->second.until;
+}
+
+void VncLockout::wrong(uint32_t addr, Clock::time_point now)
+{
+    if(fails_.size() >= kAddresses && !fails_.count(addr)) {
+        // (bounded: the one that failed longest ago goes)
+        auto oldest = fails_.begin();
+        for(auto it = fails_.begin(); it != fails_.end(); ++it) if(it->second.last < oldest->second.last) oldest = it;
+        fails_.erase(oldest);
+    }
+    Fail& f = fails_[addr];
+    f.last = now;
+    if(++f.n >= kLimit) { f.n = 0; f.until = now + std::chrono::milliseconds(kPauseMs); }
+    if(++in_a_row_ >= kLimitAll) { in_a_row_ = 0; all_until_ = now + std::chrono::milliseconds(kPauseAllMs); }
+}
+
+void VncLockout::right(uint32_t addr)
+{
+    fails_.erase(addr);
+    in_a_row_ = 0;
 }
 
 void VncPixelFormat::write(uint8_t o[16]) const
@@ -209,8 +259,7 @@ bool capture_display(lv_display_t* disp, std::vector<uint8_t>& xrgb, int& width,
 
 namespace {
 
-constexpr int kFailLimit = 5;            // wrong passwords before a pause
-constexpr int kFailPauseMs = 30000;
+constexpr int kPressBeatMs = 1000;       // while a button is held: an update at least this often (the viewer answers)
 
 bool wait_readable(sock_t s, int ms)
 {
@@ -234,6 +283,8 @@ VncSettings vnc_settings(const json* section, const json* local)
     if(has) s.port = static_cast<int>(std::clamp(jnum(*section, "port", 5900), 0.0, 65535.0));
     s.project_password = has && !jstr(*section, "password", "").empty();
     if(mine) s.password = jstr(*local, "password", "");
+    // (System > Remote takes no shorter one; a file edited by hand must not open the device with "1")
+    if(!s.password.empty() && s.password.size() < kVncMinPassword) { s.password.clear(); s.short_password = true; }
     s.view_only = (has && jbool(*section, "view_only", false)) || (mine && jbool(*local, "view_only", false));
     return s;
 }
@@ -273,8 +324,8 @@ struct VncServer::Impl {
     uint32_t    last_capture = 0;
     std::vector<uint8_t> scratch;
 
-    int         failures = 0;
-    std::chrono::steady_clock::time_point locked_until{};
+    VncLockout  lockout;                 // wrong passwords, per address of the viewer (server thread)
+    std::atomic<int> press_silence_ms{ kVncPressSilenceMs };
 
     // ---- UI thread
     static void on_timer(lv_timer_t* t) { static_cast<Impl*>(lv_timer_get_user_data(t))->tick(); }
@@ -348,10 +399,11 @@ struct VncServer::Impl {
             // a viewer that stops reading: a frame that cannot be sent in 5 s ends the connection (it held
             // the server, and with it the stop of the runtime and the restart after a deploy)
             send_timeout(c, 5000);
+            keep_alive(c);
             { std::lock_guard<std::mutex> l(mu); peer = ip; }
             client_sock = c;
             if(!running) cut_sock(c);                   // (stop() came between accept and here)
-            serve(c);
+            serve(c, ntohl(addr.sin_addr.s_addr));
             client_sock = kBadSock;
             connected = false;
             want_frame = false;
@@ -361,7 +413,7 @@ struct VncServer::Impl {
     }
 
     // RFB version, security, ClientInit / ServerInit. False = the viewer is not let in.
-    bool handshake(sock_t c)
+    bool handshake(sock_t c, uint32_t from)
     {
         if(!send_all(c, reinterpret_cast<const uint8_t*>("RFB 003.008\n"), 12)) return false;
         uint8_t v[12];
@@ -377,7 +429,7 @@ struct VncServer::Impl {
         bool ok = true;
         std::string reason;
         if(type == 2) {
-            if(std::chrono::steady_clock::now() < locked_until) { ok = false; reason = "Too many wrong passwords. Try again later."; }
+            if(lockout.locked(from, std::chrono::steady_clock::now())) { ok = false; reason = "Too many wrong passwords. Try again later."; }
             uint8_t challenge[16], answer[16];
             std::random_device rd;
             for(uint8_t& b : challenge) b = static_cast<uint8_t>(rd());
@@ -389,11 +441,11 @@ struct VncServer::Impl {
                 ok = diff == 0;
                 if(!ok) {
                     reason = "Wrong password.";
-                    if(++failures >= kFailLimit) { failures = 0; locked_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(kFailPauseMs); }
-                    HML_WARN("remote: wrong password from a viewer");
+                    lockout.wrong(from, std::chrono::steady_clock::now());   // (counted for this address: the others are not kept out)
+                    { std::lock_guard<std::mutex> l(mu); HML_WARN("remote: wrong password from a viewer (%s)", peer.c_str()); }
                     for(int i = 0; i < 20 && running; i++) sleep_ms(100);      // (guessing is slow)
                 }
-                else failures = 0;
+                else lockout.right(from);
             }
         }
         if(type == 2 || minor == 8) {
@@ -415,10 +467,11 @@ struct VncServer::Impl {
         return send_all(c, init);
     }
 
-    void serve(sock_t c)
+    void serve(sock_t c, uint32_t from)
     {
-        if(!handshake(c)) return;
+        if(!handshake(c, from)) return;
         connected = true;
+        auto heard = std::chrono::steady_clock::now(), beat = heard;      // the last message of the viewer; our last update
         VncPixelFormat pf;
         std::vector<uint8_t> sent;                   // what the viewer has
         uint64_t sent_seq = 0;
@@ -429,6 +482,7 @@ struct VncServer::Impl {
             if(wait_readable(c, pending ? 30 : 200)) {
                 uint8_t type = 0, b[24];
                 if(!read_exact(c, &type, 1, 5000)) return;
+                heard = std::chrono::steady_clock::now();
                 switch(type) {
                     case 0:                             // SetPixelFormat
                         if(!read_exact(c, b, 19, 5000)) return;
@@ -462,7 +516,9 @@ struct VncServer::Impl {
                         if(!view_only) {
                             px = std::clamp((b[1] << 8) | b[2], 0, width - 1);
                             py = std::clamp((b[3] << 8) | b[4], 0, height - 1);
-                            pressed = (b[0] & 1) != 0;
+                            const bool down = (b[0] & 1) != 0;
+                            if(down && !pressed) beat = heard;
+                            pressed = down;
                         }
                         break;
                     }
@@ -479,12 +535,22 @@ struct VncServer::Impl {
                         return;
                 }
             }
+            // A held button and a viewer that has said nothing for too long (frozen, out of range - the socket may
+            // stay open for minutes): the press ends. (review 4 SAF13: the button stayed pressed, the PLC kept jogging)
+            const auto now = std::chrono::steady_clock::now();
+            if(pressed && now - heard > std::chrono::milliseconds(press_silence_ms.load())) {
+                pressed = false;
+                HML_WARN("remote: the viewer held a button and said nothing for %.1f s: the press is released", press_silence_ms.load() / 1000.0);
+            }
             if(!pending) continue;
             want_frame = true;                           // the UI thread captures while somebody waits
+            // (while a button is held, an update goes out every second even when the picture stays the same: a
+            // viewer that is alive asks for the next one, and that is how it is heard)
+            const bool beat_due = pressed && now - beat > std::chrono::milliseconds(std::min(kPressBeatMs, press_silence_ms.load() / 3));
             uint64_t seq_now = 0;
             {
                 std::lock_guard<std::mutex> l(mu);
-                if(seq == 0 || (seq == sent_seq && !full)) continue;
+                if(seq == 0 || (seq == sent_seq && !full && !beat_due)) continue;
                 cur = frame;
                 seq_now = seq;
             }
@@ -493,7 +559,9 @@ struct VncServer::Impl {
             else rects = vnc_diff(sent.data(), cur.data(), width, height);
             sent_seq = seq_now;
             const bool with_cursor = cursor_wanted && !cursor_sent;
+            if(rects.empty() && beat_due) rects.push_back({ 0, 0, 1, 1 });       // (one pixel, as it is)
             if(rects.empty() && !with_cursor) continue;
+            beat = now;
             msg.clear();
             msg.push_back(0); msg.push_back(0);
             put16(msg, static_cast<int>(rects.size()) + (with_cursor ? 1 : 0));
@@ -536,6 +604,8 @@ bool VncServer::start(const json* section, const json* local, lv_display_t* disp
     m.width = lv_display_get_horizontal_resolution(disp);
     m.height = lv_display_get_vertical_resolution(disp);
     if(m.password.size() > 8) HML_WARN("remote: VNC uses the first 8 characters of the password only");
+    if(m.cfg.short_password)
+        HML_WARN("remote: the password in project.local.json is shorter than %d characters: it is not used, only this machine itself can connect (set one in System > Remote)", static_cast<int>(kVncMinPassword));
 
 #ifdef _WIN32
     WSADATA wsa;
@@ -599,6 +669,8 @@ int  VncServer::port() const { return impl_->bound_port; }
 bool VncServer::client_connected() const { return impl_->connected; }
 bool VncServer::open_to_network() const { return impl_->running && !impl_->password.empty(); }
 const VncSettings& VncServer::settings() const { return impl_->cfg; }
+bool VncServer::pointer_pressed() const { return impl_->pressed && impl_->connected; }
+void VncServer::set_press_silence_ms(int ms) { impl_->press_silence_ms = std::max(ms, 30); }
 
 std::string VncServer::set_local(bool allowed, const std::string& password, bool view_only, bool remove_password)
 {
@@ -622,7 +694,7 @@ std::string VncServer::set_local(bool allowed, const std::string& password, bool
         else overlay["remote"] = mine;
         std::string err;
         if(overlay.empty()) { std::error_code ec; std::filesystem::remove(std::filesystem::u8path(m.store), ec); }
-        else if(!write_file_atomic(m.store, overlay.dump(2) + "\n", &err)) return err;
+        else if(!write_file_atomic(m.store, json_text(overlay, 2) + "\n", &err)) return err;
     }
     // who changed what (never the password itself)
     const VncSettings now = vnc_settings(&m.section, &mine);

@@ -484,7 +484,8 @@ TEST_CASE("deploy: garbage, a damaged file, a wrong kind of file, a stalled send
 
     // received, but the UI never installs it: the sender is told, the file is not kept
     CHECK(put("PUT 3 " + good + " p.hmlproj", "abc") == "RECEIVED");
-    CHECK(until([&] { return !fs::exists(d.keys() / "incoming.hmlproj"); }));
+    // (the file is removed on the thread that would install it - the UI's, which asks received() all the time)
+    CHECK(until([&] { return !d.svc.received(r) && !fs::exists(d.keys() / "incoming.hmlproj"); }));
     CHECK_FALSE(d.svc.received(r));
 
     // and after all that an honest project still gets through
@@ -1501,3 +1502,166 @@ TEST_CASE("deploy: an accepted designer gets the project the device runs (GET) -
     CHECK_FALSE(d.svc.received(r));
     CHECK(title_of(proj) == "Line 1");
 }
+
+// ================================================================ review 4: connections that keep others out
+
+TEST_SUITE("security") {
+// (SEC7: the handshake was done on the one accepting thread - a connection that said nothing, or a few of them opened
+// again and again, kept every designer out)
+TEST_CASE("deploy: silent and half-open connections keep no designer out, and do not pile up")
+{
+    DeployIdentity me;
+    REQUIRE(deploy_make_identity("pc", me));
+    Device d;
+    accept_beforehand(d, me);
+    d.svc.set_first_byte_timeout(1500);
+    const int port = d.svc.port();
+    auto greet = [&](std::string& line) {
+        DeployConn c;
+        std::string err;
+        if(!c.connect("127.0.0.1", port, me, 5000, &err)) { line = "(no connection: " + err + ")"; return 0u; }
+        const uint32_t t0 = millis();
+        c.write_line("HML-DEPLOY 2 pc");
+        if(!c.read_line(line, 200, 5000)) line = "(closed)";
+        return millis() - t0;
+    };
+    std::string line;
+    greet(line);
+    REQUIRE(line.rfind("READY", 0) == 0);
+
+    // connections that say nothing, and ones that start a TLS record and stop: many more than are held
+    std::vector<tsock_t> idle;
+    for(int i = 0; i < 40; i++) {
+        idle.push_back(tcp_connect(port));
+        if(i % 2) send(idle.back(), "\x16\x03\x01\x40\x00", 5, kTestSendFlags);
+        if(i % 8 == 7) {
+            // a designer in between is answered at once
+            const uint32_t t0 = millis();
+            const uint32_t took = greet(line);
+            CHECK(line.rfind("READY", 0) == 0);
+            CHECK(took < 2000);
+            CHECK(millis() - t0 < 4000);
+        }
+    }
+    CHECK(d.svc.connections() <= DeployService::kMaxConnections);
+    // the silent ones are closed by the device after the short wait, the half-open ones within the handshake's time
+    CHECK(until([&] { return d.svc.connections() == 0; }));
+    for(tsock_t s : idle) tsock_close(s);
+    greet(line);
+    CHECK(line.rfind("READY", 0) == 0);
+    d.svc.stop();
+    CHECK(d.svc.connections() == 0);
+}
+
+// (SEC8: while the device waited for its operator - up to 5 minutes - nobody else was served, and a designer that had
+// left was still waited for)
+TEST_CASE("deploy: while one designer waits for the operator a second one is told \"busy\"; a designer that leaves is not waited for")
+{
+    DeployIdentity me, other;
+    REQUIRE(deploy_make_identity("pc", me));
+    REQUIRE(deploy_make_identity("pc2", other));
+    Device d;
+    accept_beforehand(d, me);
+    {   // the second designer is accepted too
+        d.svc.set_adding(true);
+        std::thread accepter([&] { DeployService::Offer o; if(until([&] { return d.svc.pending(o); })) d.svc.accept(); });
+        DeployConn c;
+        std::string err, l;
+        REQUIRE_MESSAGE(c.connect("127.0.0.1", d.svc.port(), other, 5000, &err), err);
+        REQUIRE(c.write_line("HML-DEPLOY 2 pc2"));
+        REQUIRE(c.read_line(l, 200, 5000));
+        REQUIRE(c.read_line(l, 200, 10000));
+        CHECK(l.rfind("READY", 0) == 0);
+        accepter.join();
+        d.svc.set_adding(false);
+    }
+    REQUIRE(until([&] { return !d.svc.serving(); }));
+    d.svc.set_install_timeout(300);                              // (the real one: nothing here may wait for it)
+    const int port = d.svc.port();
+    const std::string good = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";   // of "abc"
+    DeployService::Received r;
+    {
+        DeployConn first;
+        std::string err, l;
+        REQUIRE_MESSAGE(first.connect("127.0.0.1", port, me, 5000, &err), err);
+        REQUIRE(first.write_line("HML-DEPLOY 2 pc"));
+        REQUIRE(first.read_line(l, 200, 5000));
+        REQUIRE(first.write_line("PUT 3 " + good + " p.hmlproj"));
+        REQUIRE(first.read_line(l, 200, 5000));
+        REQUIRE(l == "SEND");
+        REQUIRE(first.write("abc", 3));
+        REQUIRE(first.read_line(l, 200, 5000));
+        REQUIRE(l == "RECEIVED");
+        REQUIRE(until([&] { return d.svc.received(r); }));
+        d.svc.set_asking(true);                                   // (the page asks the operator)
+        REQUIRE(first.read_line(l, 200, 5000));
+        CHECK(l == "ASKING");
+
+        // a second designer: a clear answer, soon - not a wait of minutes behind the first
+        DeploySend req;
+        req.host = "127.0.0.1";
+        req.port = port;
+        req.expect_fingerprint = d.svc.fingerprint();
+        Temp pc;
+        write(pc.dir / "q.hmlproj", "abc");
+        req.file = (pc.dir / "q.hmlproj").u8string();
+        const uint32_t t0 = millis();
+        const DeployOutcome out = deploy_send(req, other);
+        CHECK_FALSE(out.ok);
+        CHECK(out.error.find("busy with another designer") != std::string::npos);
+        CHECK(millis() - t0 < 6000);
+        CHECK(d.svc.received(r));                                 // the first one's is still waiting for its answer
+        CHECK(r.name == "p.hmlproj");
+    }                                                             // ... and now the first designer leaves
+    // the question goes away at once (not after the 300 s), and the file with it
+    const uint32_t t0 = millis();
+    CHECK(until([&] { return !d.svc.received(r); }));
+    CHECK(until([&] { d.svc.received(r); return !fs::exists(d.keys() / "incoming.hmlproj"); }));
+    CHECK(millis() - t0 < 5000);
+    CHECK(until([&] { return !d.svc.serving(); }));
+    d.svc.set_asking(false);
+    // the second designer gets through now
+    Temp pc;
+    write(pc.dir / "q.hmlproj", "abc");
+    Sender s;
+    s.me = other;
+    s.req.host = "127.0.0.1";
+    s.req.port = port;
+    s.req.file = (pc.dir / "q.hmlproj").u8string();
+    s.req.expect_fingerprint = d.svc.fingerprint();
+    s.go();
+    REQUIRE(until([&] { return d.svc.received(r); }));
+    CHECK(r.name == "q.hmlproj");
+    d.svc.finish("");
+    REQUIRE(until([&] { return s.done.load(); }));
+    s.join();
+    CHECK_MESSAGE(s.out.ok, s.out.error);
+}
+
+TEST_CASE("deploy: a second new designer does not wait behind the one the operator is asked about")
+{
+    DeployIdentity a, b;
+    REQUIRE(deploy_make_identity("pc-a", a));
+    REQUIRE(deploy_make_identity("pc-b", b));
+    Device d;
+    d.on();
+    d.svc.set_adding(true);
+    DeployConn first;
+    std::string err, l;
+    REQUIRE_MESSAGE(first.connect("127.0.0.1", d.svc.port(), a, 5000, &err), err);
+    REQUIRE(first.write_line("HML-DEPLOY 2 pc-a"));
+    REQUIRE(first.read_line(l, 200, 5000));
+    CHECK(l.rfind("PENDING ", 0) == 0);
+    DeployConn second;
+    REQUIRE_MESSAGE(second.connect("127.0.0.1", d.svc.port(), b, 5000, &err), err);
+    REQUIRE(second.write_line("HML-DEPLOY 2 pc-b"));
+    REQUIRE(second.read_line(l, 200, 5000));
+    CHECK(l.find("asking its operator about another designer") != std::string::npos);
+    DeployService::Offer o;
+    REQUIRE(d.svc.pending(o));
+    CHECK(o.name == "pc-a");                                      // the question on the screen is still the first one's
+    d.svc.reject();
+    REQUIRE(first.read_line(l, 200, 5000));
+    CHECK(l == "REJECTED");
+}
+} // TEST_SUITE

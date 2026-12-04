@@ -2,15 +2,18 @@
 // screen file and run; and "level" - who may operate a widget, and what the others get.
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
+#include "driver.hpp"
 
 namespace hml {
 
 // ---------------------------------------------------------------- actions
 
-void Ui::Impl::run_actions(const ActionList& list)
+void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
 {
     OperationLog& oplog = operation_log();
     for(const Action& a : list.actions) {
+        if(only_writes && a.kind != ActionKind::Set && a.kind != ActionKind::Toggle && a.kind != ActionKind::Inc && a.kind != ActionKind::Dec
+           && a.kind != ActionKind::Script) continue;
         switch(a.kind) {
             case ActionKind::Goto:   oplog.record("screen", a.screen); show_screen(a.screen, a.anim); break;
             case ActionKind::Back:   oplog.record("screen", "(back)"); ui().back(); break;
@@ -24,6 +27,15 @@ void Ui::Impl::run_actions(const ActionList& list)
             case ActionKind::Inc:
             case ActionKind::Dec: {
                 if(hml_runtime_owned_tag(a.tag->name())) { HML_WARN("%s: '%s' is reported by the runtime; it is not written", a.kind == ActionKind::Set ? "set" : "action", a.tag->name().c_str()); break; }
+                // No connection to the tag's device: the write would not be sent. The tag keeps its value - it showed the
+                // new one, as if the PLC had it - and the screen says so (write_watch.cpp). Not the OFF of a held button:
+                // the driver keeps that one and sends it first when the connection is back.
+                if(!list.release && tag_device_offline(*a.tag)) {
+                    HML_WARN("action: '%s' is not written: no connection to '%s'", a.tag->name().c_str(), a.tag->device_driver().c_str());
+                    write_notice_post(a.tag->device_driver(), a.tag->name(), WriteProblem::NotConnected);
+                    oplog.record("write", a.tag->name(), a.tag->get().format(), "(not written: no connection)");
+                    break;
+                }
                 const Value before = a.tag->get();
                 if(a.kind == ActionKind::Set) a.tag->set(a.value, nullptr);
                 else if(a.kind == ActionKind::Toggle) a.tag->set_number(a.tag->get_number() != 0 ? 0 : 1, nullptr);
@@ -56,15 +68,86 @@ void Ui::Impl::run_actions(const ActionList& list)
 
 void Ui::Impl::on_action_event(lv_event_t* e)
 {
-    if(ui().impl_->denied(lv_event_get_current_target_obj(e))) return;
+    lv_obj_t* obj = lv_event_get_current_target_obj(e);
     const ActionList& list = *static_cast<ActionList*>(lv_event_get_user_data(e));
     Impl& m = *ui().impl_;
+    std::optional<MustArrive> must;
+    if(list.release) {
+        // the release of a press that was taken: it runs whoever is logged in by now
+        auto h = std::find_if(m.held.begin(), m.held.end(), [&](const Held& x) { return x.obj == obj && x.list == &list; });
+        if(h != m.held.end()) m.held.erase(h);
+        else if(list.forced || m.denied(obj)) return;       // (it ran already when the widget was taken away)
+        must.emplace();                                      // what it writes must reach the device (tag.hpp)
+    }
+    else if(m.denied(obj)) return;
     const bool was = m.system_touch, was_person = m.person_touch;
     m.system_touch = list.system_screen;
     m.person_touch = true;
     m.run_actions(list);
     m.system_touch = was;
     m.person_touch = was_person;
+}
+
+// ---------------------------------------------------------------- held widgets (see Held)
+
+void Ui::Impl::on_held_event(lv_event_t* e)
+{
+    lv_obj_t* obj = lv_event_get_current_target_obj(e);
+    ActionList* list = static_cast<ActionList*>(lv_event_get_user_data(e));
+    Impl& m = *ui().impl_;
+    const auto h = std::find_if(m.held.begin(), m.held.end(), [&](const Held& x) { return x.obj == obj && x.list == list; });
+    const lv_event_code_t code = lv_event_get_code(e);
+    if(code == LV_EVENT_PRESSED) {
+        if(m.denied(obj)) return;
+        list->forced = false;
+        if(h == m.held.end()) m.held.push_back({ obj, list });
+        return;
+    }
+    if(h == m.held.end()) return;
+    // PRESS_LOST: the press was taken from the widget (the finger slid to another one, something asked LVGL to wait
+    // for the release): no RELEASED follows. DELETE: the widget goes.
+    m.force_release(static_cast<size_t>(h - m.held.begin()), code == LV_EVENT_DELETE ? "it was deleted" : "the press was taken from it");
+}
+
+void Ui::Impl::force_release(size_t i, const char* why)
+{
+    const Held h = held[i];
+    held.erase(held.begin() + static_cast<std::ptrdiff_t>(i));
+    h.list->forced = true;
+    HML_WARN("a widget was pressed and %s: its on_release runs now", why);
+    MustArrive must;
+    const bool was = system_touch, was_person = person_touch;
+    system_touch = h.list->system_screen;
+    person_touch = true;
+    run_actions(*h.list, true);
+    system_touch = was;
+    person_touch = was_person;
+}
+
+int Ui::Impl::release_all(const char* why)
+{
+    int n = 0;
+    while(!held.empty()) { force_release(held.size() - 1, why); n++; }
+    return n;
+}
+
+void Ui::Impl::check_held()
+{
+    for(size_t i = held.size(); i-- > 0;) {
+        if(i >= held.size()) continue;                       // (a release may run a script that releases others)
+        lv_obj_t* obj = held[i].obj;
+        const char* why = nullptr;
+        if(!lv_obj_is_valid(obj)) why = "it was deleted";
+        else if(lv_obj_has_state(obj, LV_STATE_DISABLED)) why = "it was disabled";
+        else {
+            for(lv_obj_t* p = obj; p && !why; p = lv_obj_get_parent(p)) if(lv_obj_is_hidden(p)) why = "it was hidden";
+            lv_display_t* d = lv_obj_get_display(obj);
+            lv_obj_t* scr = lv_obj_get_screen(obj);
+            if(!why && d && scr != lv_display_get_screen_active(d) && scr != lv_display_get_layer_top(d) && scr != lv_display_get_layer_sys(d)
+               && scr != lv_display_get_layer_bottom(d)) why = "its screen was left";
+        }
+        if(why) force_release(i, why);
+    }
 }
 
 // Before the widget itself sees the press: a user who may not operate it gets no click, no
@@ -223,6 +306,10 @@ void Ui::Impl::parse_actions(lv_obj_t* obj, const json& w)
         }
         lv_obj_set_clickable(obj, true);
         lv_obj_add_event_cb(obj, &Impl::on_action_event, t.ev, list.get());
+        if(t.ev == LV_EVENT_RELEASED) {
+            list->release = true;
+            for(lv_event_code_t ev : { LV_EVENT_PRESSED, LV_EVENT_PRESS_LOST, LV_EVENT_DELETE }) lv_obj_add_event_cb(obj, &Impl::on_held_event, ev, list.get());
+        }
         action_lists.push_back(std::move(list));
     }
 }

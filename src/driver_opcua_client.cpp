@@ -22,6 +22,7 @@
 // again (session, subscription) after reconnect_ms, doubling up to 30 s.
 #include "driver.hpp"
 #include "project.hpp"
+#include "project_files.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 
@@ -123,6 +124,7 @@ class OpcUaClientDriver final : public Driver {
 public:
     explicit OpcUaClientDriver(const json& cfg);
     ~OpcUaClientDriver() override { stop(); }
+    bool writes_waiting() override { std::lock_guard<std::mutex> l(mu_); return !writes_.empty() || writing_; }
     bool ok() const { return ok_; }
     const char* type() const override { return "opcua_client"; }
     bool start() override;
@@ -135,6 +137,17 @@ private:
     bool resolve(UA_Client* c, Item& it);
     void on_value(size_t i, const UA_DataValue* v);
     void do_write(UA_Client* c, const Write& w);
+    void queue_write(size_t i, Tag& tag, const Value& v)       // UI thread
+    {
+        if(!accept_write(tag, v)) return;                      // (no connection: driver.hpp)
+        std::lock_guard<std::mutex> l(mu_);
+        if(writes_.size() >= 1000) { HML_WARN("opcua_client: write queue full, '%s' dropped", tag.name().c_str()); return; }
+        writes_.push_back({ i, v });
+    }
+    void requeue_write(Tag& tag, const Value& v) override
+    {
+        for(size_t i = 0; i < items_.size(); i++) if(items_[i].tag == &tag && items_[i].writable) queue_write(i, tag, v);
+    }
     void set_online(bool on);
     void thread_main();
     static void data_change(UA_Client*, UA_UInt32, void*, UA_UInt32, void* ctx, UA_DataValue* v);
@@ -154,16 +167,12 @@ private:
     int online_ = -1;
     std::mutex mu_;
     std::deque<Write> writes_;
+    bool writing_ = false;                                 // (mu_) writes taken from the queue are on their way
     bool ok_ = false;
 };
 
-std::string resolve_path(const std::string& p)
-{
-    if(p.empty()) return p;
-    fs::path f = fs::u8path(p);
-    if(f.is_absolute()) return p;
-    return (fs::u8path(project().info().dir) / f).generic_string();
-}
+// a certificate or key file of the project: inside its folder, or "" and an error (project_files.hpp)
+std::string resolve_path(const std::string& p, const char* what) { return project_file_path(p, project().info().dir, what); }
 
 OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
 {
@@ -179,9 +188,14 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
     if(!policy_.empty() && policy_.find("://") == std::string::npos) policy_ = "http://opcfoundation.org/UA/SecurityPolicy#" + policy_;
     verify_ = jbool(cfg, "verify", true);
     app_uri_ = jstr(cfg, "application_uri", "urn:hml:opcua_client");
-    cert_file_ = resolve_path(jstr(cfg, "cert_file", ""));
-    key_file_ = resolve_path(jstr(cfg, "key_file", ""));
+    cert_file_ = jstr(cfg, "cert_file", "");
+    key_file_ = jstr(cfg, "key_file", "");
     if(cert_file_.empty() != key_file_.empty()) { HML_ERROR("opcua_client: cert_file and key_file go together"); return; }
+    if(!cert_file_.empty()) {
+        cert_file_ = resolve_path(cert_file_, "opcua_client: cert_file");
+        key_file_ = resolve_path(key_file_, "opcua_client: key_file");
+        if(cert_file_.empty() || key_file_.empty()) return;                 // (a file that was refused: not another certificate in its place)
+    }
     user_ = jstr(cfg, "username", "");
     pass_ = jstr(cfg, "password", "");
     publish_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "publish_ms", 500), 50.0, 60000.0));
@@ -199,8 +213,9 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
     else {
         // the certificates the server may show: server_cert (one or a list) and pki/trusted/*
         const json* sc = jget(cfg, "server_cert");
-        if(sc && sc->is_string() && !sc->get<std::string>().empty()) trusted_.push_back(resolve_path(sc->get<std::string>()));
-        if(sc && sc->is_array()) for(const json& s : *sc) if(s.is_string() && !s.get<std::string>().empty()) trusted_.push_back(resolve_path(s.get<std::string>()));
+        auto trust = [this](const json& s) { if(s.is_string()) if(const std::string f = resolve_path(s.get<std::string>(), "opcua_client: server_cert"); !f.empty()) trusted_.push_back(f); };
+        if(sc && sc->is_string()) trust(*sc);
+        if(sc && sc->is_array()) for(const json& s : *sc) trust(s);
         std::error_code ec;
         const fs::path dir = fs::u8path(project().info().dir) / "pki" / "trusted";
         for(auto it = fs::directory_iterator(dir, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
@@ -234,12 +249,10 @@ bool OpcUaClientDriver::start()
     for(size_t i = 0; i < items_.size(); i++) ctx_.push_back({ this, i });
     for(size_t i = 0; i < items_.size(); i++) {
         if(!items_[i].writable) continue;
-        items_[i].tag->subscribe(SubGroup::Driver, [this, i](Tag&, const Value& v, const void* src) {
+        items_[i].tag->subscribe(SubGroup::Driver, [this, i](Tag& t, const Value& v, const void* src) {
             if(src == this) return;                        // (a value that came from the server)
-            std::lock_guard<std::mutex> l(mu_);
-            if(writes_.size() >= 1000) { HML_WARN("opcua_client: write queue full, '%s' dropped", items_[i].tag->name().c_str()); return; }
-            writes_.push_back({ i, v });
-        });
+            queue_write(i, t, v);
+        }, true);
     }
     running_ = true;
     thread_ = std::thread([this] { thread_main(); });
@@ -467,11 +480,19 @@ void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
         }
         default: why = std::string("data type ") + t->typeName + " cannot be written";
     }
+    bool lost = false;
     if(why.empty()) {
         const UA_StatusCode rc = UA_Client_writeValueAttribute(c, it.node, &var);
-        if(rc != UA_STATUSCODE_GOOD) why = std::string("the server answered ") + UA_StatusCode_name(rc);
+        if(rc != UA_STATUSCODE_GOOD) {
+            why = std::string("the server answered ") + UA_StatusCode_name(rc);
+            UA_SecureChannelState ch;
+            UA_SessionState ss;
+            UA_Client_getState(c, &ch, &ss, nullptr);
+            lost = ss != UA_SESSIONSTATE_ACTIVATED;        // (not an answer: the connection went)
+        }
     }
     UA_String_clear(&s);
+    write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : lost ? WriteResult::NoAnswer : WriteResult::Refused);
     if(!why.empty()) {
         HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
         // the tag shows what the server holds again (the subscription sends changes only: the refused value
@@ -516,8 +537,8 @@ bool OpcUaClientDriver::session(UA_Client* c)
         UA_MonitoredItemCreateResult r = UA_Client_MonitoredItems_createDataChange(c, sub, UA_TIMESTAMPSTORETURN_SOURCE, mr, &ctx_[i], data_change, nullptr);
         if(r.statusCode != UA_STATUSCODE_GOOD) HML_WARN("opcua_client: '%s': %s", items_[i].node_text.c_str(), UA_StatusCode_name(r.statusCode));
     }
-    set_online(true);
     { std::lock_guard<std::mutex> l(mu_); writes_.clear(); }      // (changes made while offline are not sent late)
+    set_online(true);
     while(running_) {
         rc = UA_Client_run_iterate(c, 20);
         UA_Client_getState(c, &ch, &ss, &status);
@@ -526,8 +547,9 @@ bool OpcUaClientDriver::session(UA_Client* c)
             return false;
         }
         std::deque<Write> todo;
-        { std::lock_guard<std::mutex> l(mu_); todo.swap(writes_); }
+        { std::lock_guard<std::mutex> l(mu_); todo.swap(writes_); writing_ = !todo.empty(); }
         for(const Write& w : todo) do_write(c, w);
+        if(!todo.empty()) { std::lock_guard<std::mutex> l(mu_); writing_ = false; }
     }
     return true;
 }

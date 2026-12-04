@@ -277,7 +277,7 @@ void Host::preview_async(const std::string& id, const std::string& project, cons
             else res = json{ { "ok", true }, { "image", "data:image/bmp;base64," + base64(data) } };
             res["log"] = pr.output;
         }
-        std::string dump = res.dump();
+        std::string dump = res.dump(-1, ' ', false, json::error_handler_t::replace);   // (the log of the runtime may hold bytes that are not UTF-8)
         w->dispatch([this, id, dump] { w->resolve(id, 0, dump); });
     }).detach();
 }

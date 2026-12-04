@@ -212,7 +212,7 @@ public:
             std::filesystem::remove(std::filesystem::u8path(overlay_), ec);
             if(ec) return "cannot remove " + overlay_;
         }
-        else if(std::string err; !write_file_atomic(overlay_, overlay.dump(2) + "\n", &err)) return err;   // (all or nothing: a power cut keeps the old file)
+        else if(std::string err; !write_file_atomic(overlay_, json_text(overlay, 2) + "\n", &err)) return err;   // (all or nothing: a power cut keeps the old file)
 
         int running = proj_.restart_drivers();
         HML_INFO("system: driver settings saved to %s, %d driver(s) running", overlay_.c_str(), running);

@@ -35,6 +35,7 @@
 
 #include <nlohmann/json.hpp>
 #include "webview/webview.h"
+#include "json_safe.hpp"           // parse_json_text: project files are not nested without end
 #include "project_archive.hpp"     // the project file format and what a project is made of (shared with the runtime)
 
 #ifdef _WIN32

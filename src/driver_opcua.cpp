@@ -7,7 +7,9 @@
 //   "folder": "Tsukuraku",              // object folder under Objects/ that holds the variables
 //   "tags": [ "temp", { "tag": "setpoint", "access": "rw" }, { "tag": "alarm", "access": "ro" } ],
 //            // optional; omitted = every tag, read/write
-//   "security": "sign_encrypt",         // default; "sign" also takes signed-only; "none": no security (warned)
+//   "security": "sign_encrypt",         // default; "sign" also takes signed-only; "none": no security (warned):
+//                                       //   everybody can read, nobody can write - unless
+//   "allow_insecure_write": true,       //   this says that anybody on the network may change the values
 //   "cert_file": "", "key_file": "",    // the server's certificate; empty = pki/own/opcua_server.der (made once)
 //   "client_certs": ["certs/scada.der"],// clients it trusts (DER); more in pki/trusted/. No other client gets in
 //   "application_uri": "urn:hml:runtime:server",
@@ -20,10 +22,12 @@
 // Every tag becomes a variable node  ns=<namespace>;s=<tag name>  under Objects/<folder>:
 //   bool -> Boolean, int -> Int64, float -> Double, string -> String.
 // Reads are served live from the tag store. A client writes in the type of the node (another
-// type is refused by the server with BadTypeMismatch); the value then takes the limits of the tag.
+// type is refused by the server with BadTypeMismatch); a value outside the min / max of the tag is refused
+// with BadOutOfRange (as MQTT does; it was clamped and answered Good: the client thought its value was taken).
 // The server runs on its own thread; the tag store is thread-safe, so no queueing is needed.
 #include "driver.hpp"
 #include "project.hpp"
+#include "project_files.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 
@@ -58,11 +62,8 @@ namespace hml {
 namespace {
 
 std::string project_dir() { return project().info().dir; }
-std::string project_path(const std::string& p)
-{
-    const std::filesystem::path f = std::filesystem::u8path(p);
-    return f.is_absolute() ? p : (std::filesystem::u8path(project_dir()) / f).generic_u8string();
-}
+// a certificate or key file of the project: inside its folder, or "" and an error (project_files.hpp)
+std::string project_path(const std::string& p, const char* what) { return project_file_path(p, project_dir(), what); }
 
 // a file into a UA_ByteString (empty on failure, with the reason)
 UA_ByteString load_bytes(const std::string& path, std::string* err)
@@ -102,6 +103,7 @@ private:
 
     uint16_t    port_ = 4840;
     Security    security_ = Security::SignEncrypt;
+    bool        insecure_write_ = false;         // "allow_insecure_write": clients write without any security
     std::string cert_file_, key_file_, app_uri_ = "urn:hml:runtime:server", user_, pass_;
     std::vector<std::string> trusted_;
     std::string ns_uri_ = "urn:hml:runtime";
@@ -124,14 +126,17 @@ OpcUaServerDriver::OpcUaServerDriver(const json& cfg)
     else if(!iequals(sec, "sign_encrypt")) { HML_ERROR("opcua: security '%s' (sign_encrypt, sign, none)", sec.c_str()); return; }
     cert_file_ = jstr(cfg, "cert_file", "");
     key_file_ = jstr(cfg, "key_file", "");
-    if(!cert_file_.empty()) cert_file_ = project_path(cert_file_);
-    if(!key_file_.empty()) key_file_ = project_path(key_file_);
     if(cert_file_.empty() != key_file_.empty()) { HML_ERROR("opcua: cert_file and key_file go together"); return; }
+    if(!cert_file_.empty()) {
+        cert_file_ = project_path(cert_file_, "opcua: cert_file");
+        key_file_ = project_path(key_file_, "opcua: key_file");
+        if(cert_file_.empty() || key_file_.empty()) return;                 // (a file that was refused: not another certificate in its place)
+    }
     app_uri_ = jstr(cfg, "application_uri", app_uri_);
     user_ = jstr(cfg, "username", "");
     pass_ = jstr(cfg, "password", "");
     if(const json* cc = jget(cfg, "client_certs"); cc && cc->is_array())
-        for(const json& c : *cc) if(c.is_string() && !c.get<std::string>().empty()) trusted_.push_back(project_path(c.get<std::string>()));
+        for(const json& c : *cc) if(c.is_string()) if(const std::string f = project_path(c.get<std::string>(), "opcua: client_certs"); !f.empty()) trusted_.push_back(f);
     {
         std::error_code ec;
         const std::filesystem::path dir = std::filesystem::u8path(project_dir()) / "pki" / "trusted";
@@ -155,6 +160,10 @@ OpcUaServerDriver::OpcUaServerDriver(const json& cfg)
             nodes_.push_back(std::make_unique<Node>(Node{ tag, true }));
         }
     }
+    // without security nobody is known: reading stays, a write (it ends in the PLC) needs the project's word
+    insecure_write_ = jbool(cfg, "allow_insecure_write", false);
+    if(security_ == Security::None && !insecure_write_)
+        for(auto& n : nodes_) n->writable = false;
     ok_ = true;
 }
 
@@ -215,6 +224,9 @@ UA_StatusCode OpcUaServerDriver::on_write(UA_Server*, const UA_NodeId*, void*, c
         default: return UA_STATUSCODE_BADTYPEMISMATCH;
     }
     if(!v.is_string() && !std::isfinite(v.num)) return UA_STATUSCODE_BADOUTOFRANGE;  // (NaN and inf were taken into tags)
+    double mn, mx;
+    if(!v.is_string() && node->tag->type() != TagType::Bool && node->tag->limits(mn, mx) && (v.num < mn || v.num > mx))
+        return UA_STATUSCODE_BADOUTOFRANGE;                                          // (was clamped, and answered Good)
     // `this` is not available in a static callback; the node pointer identifies the driver well enough
     // as a write source (the driver never subscribes to tags, so echo suppression is not needed).
     node->tag->set(v, node);
@@ -350,7 +362,8 @@ bool OpcUaServerDriver::start()
     UA_StatusCode rc;
     if(security_ == Security::None) {
         rc = UA_ServerConfig_setMinimal(&config, port_, nullptr);
-        HML_WARN("opcua: no security (\"security\": \"none\"): values can be read and changed by anybody on the network");
+        if(insecure_write_) HML_WARN("opcua: no security (\"security\": \"none\") and \"allow_insecure_write\": values can be read and changed by anybody on the network");
+        else HML_WARN("opcua: no security (\"security\": \"none\"): values can be read by anybody on the network; writing is refused (\"allow_insecure_write\": true would let anybody change them)");
     }
     else {
         UA_ByteString cert = UA_BYTESTRING_NULL, key = UA_BYTESTRING_NULL;

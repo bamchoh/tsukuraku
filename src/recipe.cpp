@@ -170,7 +170,7 @@ int Recipes::load(const json* section, const std::string& base_dir)
         json rlist;
         std::string err;
         if(auto text = read_file(b.file, kMaxFileBytes, &err)) {
-            json dev = json::parse(*text, nullptr, false);
+            json dev = parse_json_bounded(*text, kMaxFileBytes);
             if(dev.is_object() && jhas(dev, "recipes")) rlist = dev["recipes"];
             else {
                 // (the recipes saved on this device: silently replaced by the project's, and the next save wrote over them)
@@ -406,21 +406,8 @@ std::string Recipes::remove(const std::string& bk, const std::string& name0)
 
 // ================================================================ CSV
 
-std::string Recipes::csv_cell(const std::string& s0)
-{
-    std::string s = s0;
-    // a spreadsheet takes =, +, -, @ (and tab / CR) at the start of a cell as a formula
-    if(!s.empty() && std::string("=+-@\t\r").find(s[0]) != std::string::npos) {
-        char* end = nullptr;
-        std::strtod(s.c_str(), &end);
-        const bool number = end && *end == '\0' && (s[0] == '-' || s[0] == '+');
-        if(!number) s = "'" + s;
-    }
-    if(s.find_first_of(",\"\r\n") == std::string::npos) return s;
-    std::string q = "\"";
-    for(char c : s) { if(c == '"') q += '"'; q += c; }
-    return q + "\"";
-}
+// (a spreadsheet takes =, +, -, @ at the start of a cell as a formula: csv_field of util.hpp, as every export)
+std::string Recipes::csv_cell(const std::string& s) { return csv_field(s); }
 
 int64_t Recipes::export_csv(const std::string& bk, std::string path)
 {

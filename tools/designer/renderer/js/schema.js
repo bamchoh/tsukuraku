@@ -239,7 +239,8 @@ const SCHEMA = {
     modbus_tcp: {
       label: 'Modbus TCP client',
       fields: [{ k: 'host', t: 'text' }, { k: 'port', t: 'number' }, { k: 'unit_id', t: 'number' }, { k: 'poll_ms', t: 'number' },
-               { k: 'timeout_ms', t: 'number' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' }, { k: 'swap_words', t: 'bool' }],
+               { k: 'timeout_ms', t: 'number' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'swap_words', t: 'bool' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
@@ -255,6 +256,7 @@ const SCHEMA = {
                { k: 'stop_bits', t: 'select', o: ['', '1', '2'], empty: '1' },
                { k: 'unit_id', t: 'number', hint: 'unit (slave) address; a row of the map may name another one' }, { k: 'poll_ms', t: 'number' },
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 500)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
@@ -271,6 +273,7 @@ const SCHEMA = {
                { k: 'stop_bits', t: 'select', o: ['', '1', '2'], empty: '1' },
                { k: 'unit_id', t: 'number', hint: 'unit (slave) address; a row of the map may name another one' }, { k: 'poll_ms', t: 'number' },
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 500)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
@@ -355,6 +358,7 @@ const SCHEMA = {
                { k: 'payload', t: 'select', o: ['', 'value', 'json'], empty: 'value', hint: 'value: 21.5 / json: {"v": 21.5, "ts": ms}' },
                { k: 'qos', t: 'select', o: ['', '0', '1'], empty: '0', hint: 'default of the published tags' },
                { k: 'retain', t: 'bool', hint: 'default of the published tags' },
+               { k: 'accept_retained', t: 'bool', hint: 'take a retained message of a subscribed topic as a command too. Off (default): it is ignored - the broker hands it out again at every connect, and it would be written again each time' },
                { k: 'keepalive_s', t: 'number' }, { k: 'timeout_ms', t: 'number', hint: 'connect / handshake (default 5000)' },
                { k: 'reconnect_ms', t: 'number', hint: 'first wait before connecting again; doubles up to 30 s (default 1000)' }],
       tables: [
@@ -362,7 +366,7 @@ const SCHEMA = {
           { k: 'tag', t: 'tag' }, { k: 'topic', t: 'text', placeholder: '(the tag name)' }, { k: 'mode', t: 'select', o: ['', 'change', 'interval'] },
           { k: 'interval_ms', t: 'number' }, { k: 'qos', t: 'select', o: ['', '0', '1'] }, { k: 'retain', t: 'bool', opt: true }], stringItems: true },
         { key: 'subscribe', detail: 'mqtt_message', label: 'Subscribe (commands: only these tags can be written; { }: the values of one JSON message - "fields")', columns: [
-          { k: 'tag', t: 'tag' }, { k: 'topic', t: 'text', placeholder: '(the tag name)' }], stringItems: true },
+          { k: 'tag', t: 'tag' }, { k: 'topic', t: 'text', placeholder: '(the tag name)' }, { k: 'accept_retained', t: 'bool', opt: true }], stringItems: true },
       ],
     },
     opcua_client: {
@@ -386,7 +390,8 @@ const SCHEMA = {
     opcua_server: {
       label: 'OPC UA server',
       fields: [{ k: 'port', t: 'number' }, { k: 'namespace', t: 'text' }, { k: 'folder', t: 'text' },
-               { k: 'security', t: 'select', o: ['', 'sign_encrypt', 'sign', 'none'], empty: 'sign_encrypt (default)', hint: 'sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read and change the values' },
+               { k: 'security', t: 'select', o: ['', 'sign_encrypt', 'sign', 'none'], empty: 'sign_encrypt (default)', hint: 'sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read the values (writing is refused, unless allow_insecure_write is on)' },
+               { k: 'allow_insecure_write', t: 'bool', hint: 'with security "none" only: clients may change the values too. Anybody on the network can then write the tags, and through them the PLC' },
                { k: 'client_certs', t: 'csv', hint: 'the certificates (DER) of the clients it lets in, relative to project.json; more can be put in pki/trusted/ on the device. Nobody else gets in' },
                { k: 'cert_file', t: 'text', hint: 'the certificate of this server (DER). Empty: the device makes one at the first start (pki/own/opcua_server.der); the clients have to trust it' },
                { k: 'key_file', t: 'text', hint: 'its private key' },

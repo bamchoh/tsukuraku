@@ -225,7 +225,7 @@ TEST_CASE("system i18n: what a project can do, as the device asks about it, is i
     const std::string ja = sys_text_lines(c.brief());
     set_system_language("en");
     CHECK(ja.find("書き込む先: modbus_tcp 10.0.0.1: 2 個のうち 2 個の値を書き込める（a, b）") != std::string::npos);
-    CHECK(ja.find("開くポート: ポート 4840 の OPC UA サーバー: ネットワークの誰でも値を読み書きできる（暗号なし）") != std::string::npos);
+    CHECK(ja.find("開くポート: ポート 4840 の OPC UA サーバー: ネットワークの誰でも値を読める（暗号なし。書き込みは断る）") != std::string::npos);
     CHECK(ja.find("ひとりでに動くもの: 1 本のスクリプトがひとりでに動き") != std::string::npos);
     CHECK(ja.find("Writes") == std::string::npos);
     const std::string en = c.brief();

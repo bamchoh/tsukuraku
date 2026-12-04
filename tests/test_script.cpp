@@ -1,8 +1,10 @@
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "capabilities.hpp"
 #include "project.hpp"
 #include "script.hpp"
 #include "ui.hpp"
+#include "util.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -535,4 +537,146 @@ TEST_CASE("script: a file outside the project folder is not run")
     CHECK(load(R"([ { "name": "in", "trigger": "startup", "file": "./in.lua" } ])", t.dir.generic_string()) == 1);
     std::error_code ec;
     fs::remove(t.dir.parent_path() / "hml_outside_test.lua", ec);
+}
+
+// ================================================================ security: a script cannot freeze the HMI (review 4 SEC13)
+
+TEST_CASE("script: the timeout cannot be caught - pcall, xpcall, coroutines, finalizers (review 4 SEC13)" * doctest::test_suite("security"))
+{
+    Runtime rt;
+    Tag* x = rt.tag("x", TagType::Int, 0);
+    scripts().set_timeout_ms(50);
+    for(const char* code : {
+            "while true do pcall(function() while true do end end) end",
+            "while true do xpcall(function() while true do end end, function() while true do end end) end",
+            "while true do local co = coroutine.create(function() while true do end end) coroutine.resume(co) end",
+            "while true do local f = coroutine.wrap(function() while true do end end) pcall(f) end",
+            "while true do pcall(pcall, pcall, function() while true do end end) end",
+            // a handler that runs when a variable goes out of scope - also in a coroutine the timeout ended
+            "local mt = {} local t = setmetatable({}, mt) mt.__close = function() while true do end end local x <close> = t while true do end",
+            "local mt = {} local t = setmetatable({}, mt) mt.__close = function() while true do end end "
+            "local f = coroutine.wrap(function() local x <close> = t while true do end end) f()",
+            "local mt = {} local t = setmetatable({}, mt) mt.__close = function() while true do end end "
+            "local co = coroutine.create(function() local x <close> = t while true do end end) pcall(coroutine.resume, co) coroutine.close(co)",
+            "pcall(function() while true do end end) tag.x = 5 while true do pcall(function() tag.x = 5 end) end" }) {
+        CAPTURE(code);
+        const uint32_t t0 = millis();
+        CHECK_FALSE(scripts().exec(code, "loop"));
+        CHECK(millis() - t0 < 1000);
+        CHECK(scripts().last_error().find("timed out") != std::string::npos);
+        CHECK(x->get_number() == 0);                 // nothing of the script runs after its time is up
+    }
+    // what catches errors still catches errors, and a coroutine may still yield inside a pcall
+    CHECK(scripts().exec("local ok, e = pcall(error, 'boom') tag.x = (not ok and e == 'boom') and 2 or 1", "pcall"));
+    CHECK(x->get_number() == 2);
+    CHECK(scripts().exec("local ok, e = xpcall(function() error('a') end, function(m) return 'h:' .. m end) tag.x = (not ok and e:find('^h:')) and 3 or 1", "xpcall"));
+    CHECK(x->get_number() == 3);
+    CHECK(scripts().exec("local co = coroutine.wrap(function() pcall(function() coroutine.yield(7) end) return 8 end) tag.x = co() + co()", "yield"));
+    CHECK(x->get_number() == 15);
+    CHECK(scripts().exec("local co = coroutine.create(function(a) local b = coroutine.yield(a + 1) return b * 2 end) "
+                         "local _, p = coroutine.resume(co, 1) local _, q = coroutine.resume(co, 10) tag.x = p + q", "resume"));
+    CHECK(x->get_number() == 22);
+    scripts().set_timeout_ms(500);
+}
+
+TEST_CASE("script: the loops inside Lua's own libraries end with the timeout - patterns, table functions (review 4 SEC13)" * doctest::test_suite("security"))
+{
+    Runtime rt;
+    Tag* x = rt.tag("x", TagType::Int, 0);
+    scripts().set_timeout_ms(50);
+    for(const char* code : {
+            "string.find(string.rep('a', 4000), string.rep('a-', 8) .. 'b')",                 // a pattern that backtracks
+            "string.match(string.rep('a', 4000), string.rep('a*', 8) .. 'b')",
+            "string.gsub(string.rep('a', 4000), string.rep('a-', 8) .. 'b', '')",
+            "for _ in string.gmatch(string.rep('a', 4000), string.rep('a-', 8) .. 'b') do end",
+            "while true do pcall(string.find, string.rep('a', 4000), string.rep('a-', 8) .. 'b') end",
+            "table.move({}, 1, 1e15, 2)",                                                      // as many elements as it is told
+            "table.concat(setmetatable({}, { __index = table.concat }), '', 1, 1e15)",
+            "table.remove(setmetatable({}, { __len = function() return 1e15 end }), 1)",
+            "table.insert(setmetatable({}, { __len = function() return 1e15 end }), 1, 0)" }) {
+        CAPTURE(code);
+        const uint32_t t0 = millis();
+        CHECK_FALSE(scripts().exec(code, "loop"));
+        CHECK(millis() - t0 < 1000);
+        CHECK(scripts().last_error().find("timed out") != std::string::npos);
+    }
+    // a search through more than the library can get through in time is refused, not started
+    CHECK_FALSE(scripts().exec("string.find(string.rep('a', 2 * 1024 * 1024), 'b', 1, true)", "long"));
+    CHECK(scripts().last_error().find("too long") != std::string::npos);
+    CHECK_FALSE(scripts().exec("string.find('abc', string.rep('a', 2000))", "long"));
+    CHECK(scripts().last_error().find("too long") != std::string::npos);
+    CHECK_FALSE(scripts().exec("local s = string.rep('a', 2 * 1024 * 1024) s:gsub('a', 'b')", "method"));      // (s:gsub is string.gsub)
+    {   // nothing repeated is nothing, at once
+        const uint32_t t0 = millis();
+        CHECK(scripts().exec("tag.x = #string.rep('', 1e18) + #string.rep('ab', 3, '-')", "rep"));
+        CHECK(millis() - t0 < 1000);
+        CHECK(x->get_number() == 8);
+    }
+    // the usual things work as before
+    CHECK(scripts().exec("local a, b = string.find('hello world', 'o w') local n = select(2, string.gsub('a,b,c', ',', ';')) "
+                         "local t = { 3, 1, 2 } table.sort(t) table.insert(t, 1, 0) table.remove(t) local m = table.move({ 1, 2, 3 }, 1, 3, 2) "
+                         "tag.x = a + b + n + #t + #m + #table.concat({ 'a', 'b' }, '-') + #('k=v'):match('^(.-)=')", "usual"));
+    CHECK(x->get_number() == 5 + 7 + 2 + 3 + 4 + 3 + 1);
+    scripts().set_timeout_ms(500);
+}
+
+TEST_CASE("script: no finalizers - Lua runs __gc where the timeout cannot reach (review 4 SEC13)" * doctest::test_suite("security"))
+{
+    Runtime rt;
+    Tag* x = rt.tag("x", TagType::Int, 0);
+    scripts().set_timeout_ms(50);
+    const uint32_t t0 = millis();
+    CHECK_FALSE(scripts().exec("keep = setmetatable({}, { __gc = function() while true do end end }) keep = nil collectgarbage()", "gc"));
+    CHECK(scripts().last_error().find("__gc") != std::string::npos);
+    CHECK_FALSE(scripts().exec("local mt = {} mt.__gc = function() while true do end end setmetatable({}, mt)", "gc"));
+    scripts().clear();                                           // (unloading the project ran the finalizers)
+    CHECK(millis() - t0 < 1000);
+    // the other metamethods are what they were
+    CHECK(scripts().exec("local t = setmetatable({}, { __index = function(_, k) return k * 2 end, __len = function() return 5 end }) tag.x = t[4] + #t", "meta"));
+    CHECK(x->get_number() == 13);
+    scripts().set_timeout_ms(500);
+}
+
+TEST_CASE("script: the keys of the login screen are not a script's to press (review 4 SEC25)" * doctest::test_suite("security"))
+{
+    Runtime rt;
+    int pressed = 0;
+    ui().register_action("user.key", [&pressed](const std::string&) { pressed++; });
+    ui().register_action("user.select", [&pressed](const std::string&) { pressed++; });
+    CHECK_FALSE(scripts().exec("call('user.key', '1')", "pin"));
+    CHECK(scripts().last_error().find("login screen") != std::string::npos);
+    CHECK_FALSE(scripts().exec("call('user.select', '1')", "pin"));
+    CHECK(scripts().exec("for i = 1, 5 do pcall(call, 'user.key', '9') end", "pin"));
+    CHECK(pressed == 0);
+    CHECK(ui().call_action("user.key", "1"));                   // (a button of the login screen)
+    CHECK(pressed == 1);
+}
+
+TEST_CASE("script: a file is run only under a name the fingerprint reads it by (review 4 SEC12)" * doctest::test_suite("security"))
+{
+    Runtime rt;
+    rt.tag("x", TagType::Int, 0);
+    TempDir t;
+    t.write("in.lua", "tag.x = tag.x + 1");
+    // Windows opens "in.lua" for these names; the list of what the project can do would not have read the file
+    for(const char* name : { "in.lua.", "in.lua ", "IN~1.LUA", "in.lua::$DATA", "screens/../in.lua." }) {
+        CAPTURE(name);
+        const json list = json::array({ json{ { "name", "s" }, { "trigger", "startup" }, { "file", name } } });
+        CHECK(scripts().load(&list, t.dir.generic_string()) == 0);
+        scripts().run_startup();
+        CHECK(tags().find("x")->get_number() == 0);
+        std::string text;
+        CHECK(project_script_text(t.dir.generic_string(), name, text) == ScriptFile::Outside);
+    }
+    // and what is run is what is hashed: the same function, the same text
+    for(const char* name : { "in.lua", "./in.lua", "screens/../in.lua" }) {
+        CAPTURE(name);
+        std::string text;
+        CHECK(project_script_text(t.dir.generic_string(), name, text) == ScriptFile::Ok);
+        CHECK(text == "tag.x = tag.x + 1");
+        const json list = json::array({ json{ { "name", "s" }, { "trigger", "startup" }, { "file", name } } });
+        CHECK(scripts().load(&list, t.dir.generic_string()) == 1);
+        const json root{ { "scripts", list } };
+        CHECK(project_capabilities(root, t.dir.generic_string()).code.find("tag.x = tag.x + 1") != std::string::npos);
+    }
 }

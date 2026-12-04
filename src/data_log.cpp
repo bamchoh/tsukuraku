@@ -42,7 +42,7 @@ struct DataLog::Impl {
         if(g.minute < 0 || g.acc.empty() || !sum.is_open()) { g.acc.clear(); return; }
         json o = json::object();
         for(const auto& [k, v] : g.acc) o[k] = json::array({ v[0], v[1], v[2] });
-        sum.add(g.minute, { g.name, o.dump() });
+        sum.add(g.minute, { g.name, json_text(o) });
         g.acc.clear();
     }
     std::vector<std::unique_ptr<Group>> groups;
@@ -75,7 +75,7 @@ struct DataLog::Impl {
             if(it == g.acc.end()) g.acc[t->name()] = { x, x, x };
             else { it->second[0] = std::min(it->second[0], x); it->second[1] = std::max(it->second[1], x); it->second[2] = x; }
         }
-        db.add(now, { g.name, o.dump() });
+        db.add(now, { g.name, json_text(o) });      // (a text from a PLC that is not UTF-8: dump() throws, and that ended the program)
         g.dirty = false;
         g.sampled = true;
         g.last_sample = millis();

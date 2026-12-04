@@ -6,8 +6,10 @@
 
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include "mbedtls/sha256.h"
+#include "json_safe.hpp"
 #include "project_archive.hpp"
 
 namespace fs = std::filesystem;
@@ -46,15 +48,40 @@ std::string endpoint(const json& d)
     return host;
 }
 
-// how many scripts the buttons and events of a screen carry ({ "action": "script", "code": ... })
+std::string lower(std::string s)
+{
+    for(char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return s;
+}
+
+// how many scripts the actions in a piece of a project carry ({ "action": "script", "code": ... }), their code
+// added to *code
 int inline_scripts(const json& w, std::string* code = nullptr)
 {
     int n = 0;
-    if(w.is_array()) { for(const json& c : w) n += inline_scripts(c, code); return n; }
-    if(!w.is_object()) return 0;
-    if(jstr(w, "action", "") == "script" && w.contains("code")) { n++; if(code) *code += w["code"].dump() + "\n"; }
-    for(auto it = w.begin(); it != w.end(); ++it) if(it.value().is_structured()) n += inline_scripts(it.value(), code);
+    for_each_action(w, [&](const std::string& kind, const json& a) {
+        if(kind != "script" || !a.contains("code")) return;
+        n++;
+        if(code) *code += a["code"].dump() + "\n";
+    });
     return n;
+}
+
+// the names of the tags a piece of settings speaks of ("tag": "x", "tags": ["x", { "tag": "y" }])
+void tags_named(const json& j, std::set<std::string>& out)
+{
+    std::vector<const json*> todo{ &j };
+    while(!todo.empty()) {
+        const json* w = todo.back();
+        todo.pop_back();
+        if(w->is_array()) { for(const json& c : *w) if(c.is_structured()) todo.push_back(&c); continue; }
+        if(!w->is_object()) continue;
+        for(auto it = w->begin(); it != w->end(); ++it) {
+            if(it.key() == "tag" && it.value().is_string()) out.insert(it.value().get<std::string>());
+            if(it.key() == "tags" && it.value().is_array()) for(const json& t : it.value()) if(t.is_string()) out.insert(t.get<std::string>());
+            if(it.value().is_structured()) todo.push_back(&it.value());
+        }
+    }
 }
 
 std::string what_action_does(const json& a)
@@ -69,7 +96,7 @@ std::string what_action_does(const json& a)
         return out;
     }
     if(!a.is_object()) return "";
-    const std::string kind = jstr(a, "action", "");
+    const std::string kind = lower(jstr(a, "action", ""));        // (the runtime takes "Script" for "script": ui_action.cpp)
     if(kind == "set" || kind == "toggle" || kind == "inc" || kind == "dec") return "writes " + jstr(a, "tag", "?");
     if(kind == "script") return a.contains("name") ? "runs the script " + jstr(a, "name", "?") : "runs a script";
     if(kind == "call") return "calls " + jstr(a, "fn", "?");
@@ -78,10 +105,32 @@ std::string what_action_does(const json& a)
 
 } // namespace
 
+void for_each_action(const json& piece, const std::function<void(const std::string& kind, const json& action)>& fn)
+{
+    // (not by calling itself: a screen may be nested as deep as its file is long)
+    std::vector<const json*> todo{ &piece };
+    while(!todo.empty()) {
+        const json* w = todo.back();
+        todo.pop_back();
+        if(w->is_object())
+            if(const json* a = jget(*w, "action"); a && a->is_string()) fn(lower(a->get<std::string>()), *w);
+        if(w->is_structured()) for(const json& c : *w) if(c.is_structured()) todo.push_back(&c);
+    }
+}
+
+ScriptFile project_script_text(const std::string& dir, const std::string& file, std::string& text)
+{
+    std::string rel;
+    if(!project_rel_path(file, &rel)) return ScriptFile::Outside;
+    return read_text(fs::u8path(dir) / fs::u8path(rel), text) ? ScriptFile::Ok : ScriptFile::Unreadable;
+}
+
 ProjectCapabilities project_capabilities(const json& root, const std::string& dir)
 {
     ProjectCapabilities c;
     if(!root.is_object()) return c;
+    std::set<std::string> driver_tags;          // the tags the drivers below speak of: their limits are part of what is agreed to
+    bool all_tags = false;
     std::set<std::string> tag_names;
     if(const json* tl = jget(root, "tags"); tl && tl->is_array())
         for(const json& t : *tl) tag_names.insert(t.is_string() ? t.get<std::string>() : jstr(t, "name", ""));
@@ -90,25 +139,33 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
     if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
         for(const json& d : *dl) {
             if(!d.is_object() || !jbool(d, "enabled", true)) continue;
-            const std::string type = jstr(d, "type", "");
+            // (as the runtime looks a driver up - src/driver.cpp: "OPCUA_SERVER" and "MQTT" are started, and were not in the list)
+            const std::string type = lower(jstr(d, "type", ""));
             if(type.empty() || type == "sim") continue;
+            // All its settings are part of the fingerprint: the unit of a Modbus line, the topics of a broker, the node
+            // ids, what its rows are scaled by - another device, or another value on it, is another project to agree to.
+            c.settings["drivers"].push_back(d);
+            tags_named(d, driver_tags);
             if(type == "opcua_server" || type == "opcua") {         // ("opcua": the server too - src/driver.cpp)
+                if(!jget(d, "tags")) all_tags = true;               // (no list: every tag is offered)
                 const int port = static_cast<int>(jnum(d, "port", 4840));
-                const std::string sec = jstr(d, "security", "sign_encrypt");
-                c.listens.push_back("OPC UA server on port " + std::to_string(port) + (sec == "none" ? ": anybody on the network can read and change the values (no security)"
+                const std::string sec = lower(jstr(d, "security", "sign_encrypt"));     // ("NONE" is none: driver_opcua.cpp)
+                c.listens.push_back("OPC UA server on port " + std::to_string(port) + (sec == "none" ? (jbool(d, "allow_insecure_write", false) ? ": anybody on the network can read and change the values (no security)"
+                                                                                                                                                                : ": anybody on the network can read the values (no security; writing is refused)")
                                                                                                       : ": the clients the device trusts can read and change the values"));
                 continue;
             }
             if(type == "mqtt") {
-                size_t pub = 0, sub = 0;
-                if(const json* p = jget(d, "publish"); p && p->is_array()) pub = p->size();
+                std::vector<std::string> pub, sub;
+                if(const json* p = jget(d, "publish"); p && p->is_array())
+                    for(const json& x : *p) pub.push_back(x.is_object() ? jstr(x, "topic", "?") : "?");
                 if(const json* s = jget(d, "subscribe"); s && s->is_array())
                     for(const json& x : *s) {
                         const std::string topic = x.is_object() ? jstr(x, "topic", "") : "";
-                        if(topic.find_first_of("+#") == std::string::npos) sub++;      // (the driver refuses + and #)
+                        if(topic.find_first_of("+#") == std::string::npos) sub.push_back(topic);      // (the driver refuses + and #)
                     }
-                if(pub) c.sends.push_back("MQTT broker " + endpoint(d) + ": publishes " + std::to_string(pub) + " topic(s) with values of tags");
-                if(sub) c.devices.push_back("MQTT broker " + endpoint(d) + ": takes values for tags from " + std::to_string(sub) + " topic(s)");
+                if(!pub.empty()) c.sends.push_back("MQTT broker " + endpoint(d) + ": publishes " + std::to_string(pub.size()) + " topic(s) with values of tags (" + some(pub) + ")");
+                if(!sub.empty()) c.devices.push_back("MQTT broker " + endpoint(d) + ": takes values for tags from " + std::to_string(sub.size()) + " topic(s) (" + some(sub) + ")");
                 continue;
             }
             // a device driver: the rows the driver really writes - not read-only ones, not the inputs
@@ -116,8 +173,7 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
             auto can_write = [&type](const json& row) {
                 if(!row.is_object() || jstr(row, "access", "") == "ro") return false;
                 if(type.rfind("modbus", 0) == 0) {
-                    std::string area = jstr(row, "area", "holding");
-                    for(char& ch : area) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    const std::string area = lower(jstr(row, "area", "holding"));
                     if(area == "input" || area == "ir" || area == "discrete" || area == "di") return false;
                 }
                 if(type == "slmp" && jstr(row, "addr", "").find('.') != std::string::npos) return false;
@@ -146,6 +202,7 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
 
     // ---- sending on its own
     if(const json* ml = jget(root, "mail"); ml && ml->is_object() && jbool(*ml, "enabled", true) && !jstr(*ml, "host", "").empty()) {
+        c.settings["mail"] = *ml;                                  // (the list below names four receivers; all of them count)
         std::vector<std::string> to;
         if(const json* t = jget(*ml, "to")) {
             if(t->is_string()) to.push_back(t->get<std::string>());
@@ -157,12 +214,14 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
     if(const json* up = jget(root, "uploads"); up && up->is_array())
         for(const json& u : *up) {
             if(!u.is_object() || !jbool(u, "enabled", true)) continue;
+            c.settings["uploads"].push_back(u);
             std::vector<std::string> logs;
             if(const json* l = jget(u, "logs"); l && l->is_array()) for(const json& x : *l) if(x.is_string()) logs.push_back(x.get<std::string>());
             c.sends.push_back("uploads the recorded logs to " + jstr(u, "url", "(no address)") + (logs.empty() ? "" : " (" + some(logs) + ")"));
         }
 
     // ---- ports for others
+    if(const json* rm = jget(root, "remote"); rm && rm->is_object() && jbool(*rm, "enabled", false)) c.settings["remote"] = *rm;
     if(const json* rm = jget(root, "remote"); rm && rm->is_object() && jbool(*rm, "enabled", false))
         c.listens.push_back("VNC on port " + std::to_string(static_cast<int>(jnum(*rm, "port", 5900))) + (jbool(*rm, "view_only", false) ? " (view only)" : ": the screen can be operated") +
                             ", from other machines once a password is set on the device");
@@ -172,9 +231,10 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
         c.code += sc->dump() + "\n";
         if(!dir.empty())
             for(const json& s : *sc) {
+                // (read by the function the runtime runs it from: script.cpp)
                 const std::string f = jstr(s, "file", "");
                 std::string text;
-                if(!f.empty() && project_rel_path(f) && read_text(fs::u8path(dir) / fs::u8path(f), text)) c.code += f + "\n" + text + "\n";
+                if(!f.empty() && project_script_text(dir, f, text) == ScriptFile::Ok) c.code += f + "\n" + text + "\n";
             }
     }
 
@@ -183,7 +243,7 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
         std::vector<std::string> names;
         for(const json& s : *sc) {
             if(!s.is_object() || !jbool(s, "enabled", true)) continue;
-            const std::string trig = jstr(s, "trigger", "manual");
+            const std::string trig = lower(jstr(s, "trigger", "manual"));
             if(trig == "manual" || trig == "none") continue;      // (run by a button: not by itself)
             if(trig == "tag") {                                    // (on tags the project does not have: it never runs)
                 bool any = false;
@@ -198,6 +258,7 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
     if(const json* sl = jget(root, "schedules"); sl && sl->is_array())
         for(const json& s : *sl) {
             if(!s.is_object() || !jbool(s, "enabled", true)) continue;
+            c.settings["schedules"].push_back(s);                  // (when, on which days, and all it does)
             const std::string does = what_action_does(s.contains("do") ? s["do"] : json());
             std::string days;
             if(const json* d = jget(s, "days")) {
@@ -209,7 +270,7 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
     if(const json* tr = jget(root, "transfers"); tr && tr->is_array() && !tr->empty()) {
         std::vector<std::string> names;
         std::vector<TransferItem> items;
-        for(const json& t : *tr) { TransferItem it; if(t.is_object() && jbool(t, "enabled", true) && transfer_parse(t, it)) items.push_back(it); }
+        for(const json& t : *tr) { TransferItem it; if(t.is_object() && jbool(t, "enabled", true) && transfer_parse(t, it)) { items.push_back(it); c.settings["transfers"].push_back(t); } }
         const std::vector<std::string> ring = transfer_rings(items);
         for(const TransferItem& it : items) {
             if(std::find(ring.begin(), ring.end(), it.name) != ring.end()) continue;          // (a ring is not run)
@@ -225,26 +286,46 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
         if(sim && sim->is_object() && jbool(*sim, "enabled", true))
             if(const json* it = jget(*sim, "items"); it && it->is_array()) for(const json& x : *it) if(x.is_object()) names.push_back(jstr(x, "tag", "?"));
         if(const json* dl = jget(root, "drivers"); dl && dl->is_array())
-            for(const json& d : *dl) if(d.is_object() && jstr(d, "type", "") == "sim" && jbool(d, "enabled", true))
+            for(const json& d : *dl) if(d.is_object() && lower(jstr(d, "type", "")) == "sim" && jbool(d, "enabled", true))
                 for(const char* k : { "items", "tags" }) if(const json* it = jget(d, k); it && it->is_array())
                     for(const json& x : *it) names.push_back(x.is_string() ? x.get<std::string>() : jstr(x, "tag", "?"));
         if(!names.empty()) c.automatic.push_back(std::to_string(names.size()) + " simulated value(s) change by themselves: " + some(names));
     }
 
-    // ---- the scripts buttons carry (they run when pressed; listed because they are code, too)
-    if(!dir.empty()) {
-        int n = 0;
-        if(const json* screens = jget(root, "screens"); screens && screens->is_array())
-            for(const json& s : *screens) {
-                if(s.is_object()) { n += inline_scripts(s, &c.code); continue; }
-                if(!s.is_string() || !project_rel_path(s.get<std::string>())) continue;     // (nothing outside the project is read)
-                std::string text;
-                if(!read_text(fs::u8path(dir) / fs::u8path(s.get<std::string>()), text)) continue;
-                const json def = json::parse(text, nullptr, false, true);
-                if(!def.is_discarded()) n += inline_scripts(def, &c.code);
-            }
-        if(n) c.automatic.push_back(std::to_string(n) + " script(s) on the screens run when a button is pressed and can write any tag");
+    // ---- what a scan does (a reader on the device: nobody has to be at the screen)
+    if(const json* sc = jget(root, "scanner"); sc && sc->is_object() && jbool(*sc, "enabled", true))
+        if(const json* a = jget(*sc, "on_scan")) {
+            c.settings["scanner"] = *sc;
+            const std::string does = what_action_does(*a);
+            if(!does.empty()) c.automatic.push_back("a scanned code (barcode, card): " + does);
+        }
+
+    // ---- the scripts the actions carry: of a button, of a schedule, of the scanner - every action anywhere in the
+    // project, found as the runtime finds it (they are code, too; a schedule's { "action": "Script", "code": ... }
+    // was run and neither listed nor in the fingerprint: review 4 SEC11)
+    {
+        int n = inline_scripts(root, &c.code);
+        if(!dir.empty())
+            if(const json* screens = jget(root, "screens"); screens && screens->is_array())
+                for(const json& s : *screens) {
+                    if(!s.is_string() || !project_rel_path(s.get<std::string>())) continue;     // (nothing outside the project is read)
+                    std::string text;
+                    if(!read_text(fs::u8path(dir) / fs::u8path(s.get<std::string>()), text)) continue;
+                    const json def = parse_json_text(text);
+                    if(!def.is_discarded()) n += inline_scripts(def, &c.code);
+                }
+        if(n) c.automatic.push_back(std::to_string(n) + " script(s) in actions (of a button, a schedule, a scan) run with them and can write any tag");
     }
+
+    // ---- how far a value may go: the limits of the tags the drivers above speak of (max 100 made 10000 is
+    // another project for the machine)
+    if(const json* tl = jget(root, "tags"); tl && tl->is_array() && c.settings.contains("drivers"))
+        for(const json& t : *tl) {
+            if(!t.is_object() || (!t.contains("min") && !t.contains("max"))) continue;
+            const std::string name = jstr(t, "name", "");
+            if(!all_tags && !driver_tags.count(name)) continue;
+            c.settings["limits"].push_back(json{ { "tag", name }, { "min", t.contains("min") ? t["min"] : json() }, { "max", t.contains("max") ? t["max"] : json() } });
+        }
     return c;
 }
 
@@ -253,7 +334,7 @@ bool project_capabilities_of(const std::string& project_json, ProjectCapabilitie
     std::string text;
     const fs::path p = fs::u8path(project_json);
     if(!read_text(p, text)) { if(error) *error = "cannot read " + project_json; return false; }
-    const json root = json::parse(text, nullptr, false, true);
+    const json root = parse_json_text(text);
     if(root.is_discarded() || !root.is_object()) { if(error) *error = project_json + " is not valid JSON"; return false; }
     out = project_capabilities(root, p.parent_path().u8string());
     return true;
@@ -270,7 +351,8 @@ std::string ProjectCapabilities::fingerprint() const
     json j{ { "devices", devices }, { "sends", sends }, { "listens", listens }, { "automatic", automatic } };
     if(!code.empty()) j["code"] = code;                          // (no code: the fingerprint of earlier versions stays)
     if(!writes.empty()) j["writes"] = writes;
-    const std::string s = j.dump();
+    if(!settings.empty()) j["settings"] = settings;
+    const std::string s = json_text(j);                          // (a script file that is not UTF-8: dump() throws)
     unsigned char h[32];
     mbedtls_sha256(reinterpret_cast<const unsigned char*>(s.data()), s.size(), h, 0);
     static const char* hex = "0123456789abcdef";

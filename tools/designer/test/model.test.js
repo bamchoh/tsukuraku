@@ -851,7 +851,7 @@ function tagProject() {
     { type: 'chart', series: [{ tag: 'temp' }] },
     { type: 'panel', children: [{ type: 'label', text: 'a' }, { type: 'label', text: 'b' }] },
   ];
-  p.drivers = [{ type: 'modbus_tcp', status_tag: 'run', map: [{ tag: 'temp', addr: 0 }] }, { type: 'opcua_server', client_certs: ['certs/scada.der'], tags: ['temp'] }];
+  p.drivers = [{ type: 'modbus_tcp', status_tag: 'run', write_ranges: ['holding:0'], map: [{ tag: 'temp', addr: 0 }] }, { type: 'opcua_server', client_certs: ['certs/scada.der'], tags: ['temp'] }];
   p.scripts = [{ name: 's', trigger: 'tag', tags: ['run'], code: 'if tag.run then tag.temp = 0 end' }];
   p.data_log = { groups: [{ name: 'g', tags: ['temp', 'run'], trigger_tag: 'run' }] };
   p.alarms = { items: [{ name: 'a', tag: 'temp', value_tag: 'temp' }] };
@@ -2565,6 +2565,32 @@ test('M.problems: risky PLC driver settings - no write_ranges with writable rows
   assert.ok(M.problems().some(p => p.text.startsWith('plc: allow_system_write')));
 });
 
+test('M.problems: an OPC UA server that lets anybody write (security none + allow_insecure_write) is said; the fields are in the schema (review 4 SEC6, SAF4)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'a', type: 'int' }];
+  M.st.project.drivers = [{ type: 'opcua_server', name: 'ua', security: 'none' }];
+  assert.ok(!M.problems().some(p => p.text.startsWith('ua: allow_insecure_write')));     // read only: the hint and the runtime say it
+  M.st.project.drivers[0].allow_insecure_write = true;
+  const hit = M.problems().find(p => p.text.startsWith('ua: allow_insecure_write with "security": "none": anybody on the network can change the values'));
+  assert.ok(hit);
+  deq([hit.view, hit.index], ['drivers', 0]);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of [hit.text, 'OPC UA server on port 4840: anybody on the network can read the values (no security; writing is refused)',
+    'the device is busy with another designer. Try again in a moment', 'the device is asking its operator about another designer. Try again afterwards',
+    ...SCHEMA.drivers.opcua_server.fields.filter(f => f.k === 'allow_insecure_write' || f.k === 'security').map(f => f.hint),
+    ...SCHEMA.drivers.mqtt.fields.filter(f => f.k === 'accept_retained').map(f => f.hint)]) assert.notEqual(I18N.t(t), t, t);
+  assert.ok(I18N.named('accept_retained') && I18N.named('allow_insecure_write'));
+  M.st.project.drivers[0].security = 'sign_encrypt';                                    // with security: the clients are known
+  assert.ok(!M.problems().some(p => p.text.startsWith('ua: allow_insecure_write')));
+  assert.ok(SCHEMA.drivers.opcua_server.fields.some(f => f.k === 'allow_insecure_write' && f.t === 'bool'));
+  assert.ok(SCHEMA.drivers.mqtt.fields.some(f => f.k === 'accept_retained' && f.t === 'bool'));
+  assert.ok(SCHEMA.drivers.mqtt.tables.find(t => t.key === 'subscribe').columns.some(c => c.k === 'accept_retained'));
+});
+
 test('M.addWidget at a place: a "100%" wide widget starts at the left edge; one its defaults align keeps that', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -2766,4 +2792,27 @@ test('CMP.changes: a secret inside a setting that is an object or a list is not 
   const only = CMP.changes(JSON.stringify(a), JSON.stringify(d));
   assert.equal(only.length, 1);
   assert.ok(!/SECRET/.test(JSON.stringify(only)) && /will/.test(only[0].detail), JSON.stringify(only));
+});
+
+test('M.problems: Modbus is a PLC driver that writes - no write_ranges is said for coils and holding registers (review 4 SEC18)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'a', type: 'int' }, { name: 'b', type: 'int' }];
+  const said = () => M.problems().some(p => p.text.startsWith('plc: no write_ranges'));
+  for (const type of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii']) {
+    M.st.project.drivers = [{ type, name: 'plc', host: 'h', map: [{ tag: 'a', area: 'holding', addr: 100 }] }];
+    assert.ok(said(), type);
+    M.st.project.drivers[0].map = [{ tag: 'a', addr: 100 }];                 // (no area: holding)
+    assert.ok(said(), type);
+    M.st.project.drivers[0].map = [{ tag: 'a', area: 'coil', addr: 1 }];
+    assert.ok(said(), type);
+    M.st.project.drivers[0].write_ranges = ['coil:0-15'];
+    assert.ok(!said(), type);
+    delete M.st.project.drivers[0].write_ranges;
+    // what cannot be written is nothing to say: inputs, read-only rows
+    M.st.project.drivers[0].map = [{ tag: 'a', area: 'input', addr: 1 }, { tag: 'b', area: 'Discrete', addr: 2 }, { tag: 'b', area: 'holding', addr: 3, access: 'ro' }];
+    assert.ok(!said(), type);
+  }
+  const keys = type => SCHEMA.drivers[type].fields.map(f => f.k);
+  for (const type of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii']) assert.ok(keys(type).includes('write_ranges'), type);
 });

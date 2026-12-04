@@ -50,6 +50,11 @@ private:
 OperationLog& operation_log();
 
 // One line into <the device's data folder>/security.log (from any thread): who tried to change the device, and what changed.
+// The folder is made when it is not there. A line that comes again within a minute is counted, and what a project
+// causes has a budget (operation_log.cpp): a project cannot fill the file and push out what happened before.
 void security_note(const std::string& kind, const std::string& target, const std::string& old_value, const std::string& new_value);
+// (for tests: the same at a given time; and the counts of the budget forgotten)
+void security_note_at(int64_t now_ms, const std::string& kind, const std::string& target, const std::string& old_value, const std::string& new_value);
+void security_note_reset();
 
 } // namespace hml

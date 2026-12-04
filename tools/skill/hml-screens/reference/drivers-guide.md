@@ -9,7 +9,7 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
 - **Do not guess**: take the destination (IP address, port, model, station number / unit number, broker, endpoint) and the addresses from the request or from the
   address table the user handed over (CSV, spreadsheet, the PLC's label list). If there is none, do not make them up; ask. Do not write "probably D100".
 - **Start read-only**: newly made rows are `"access": "ro"`. Rows that write (setpoints, run commands) are `rw` only for those the user approved for writing
-  (`wo` for those that are not read back, such as a command that is ON only while pressed). For SLMP, FINS, S7 and EtherNet/IP, put only the ranges that may be written into `write_ranges`
+  (`wo` for those that are not read back, such as a command that is ON only while pressed). For Modbus (`"holding:100-199"`, `"coil:0-15"`), SLMP, FINS, S7 and EtherNet/IP, put only the ranges that may be written into `write_ranges`
   (`["D100-D199", "M0-M15"]`; S7: bytes, `["DB1.DBB0-DB1.DBB19", "MB10-MB11"]`; EtherNet/IP: the tag names of the rows that write, `["Setpoint", "HMI_Start"]`).
   Do not write the system areas (SM / SD, A of FINS, the inputs I of S7) (do not add `allow_system_write`).
 - **Do not write passwords or keys**: up to the user name may be written. The password is entered on the device's System screen (`--check` tells you).
@@ -68,6 +68,27 @@ Write true on the button's `on_press` and false on `on_release` (`"access": "wo"
 (it does not forget to stop). For an operation with a confirmation popup, put these two on the popup's "Execute" button.
 Have the PLC side act on the rising edge (say so in the report).
 
+For a command that must be ON for as long as the button is held (jog, inching), the runtime writes the OFF of `on_release` also
+when the button is disabled, hidden, its screen left or its popup closed while it is held, when the screens are reloaded and
+when the runtime stops; when the connection is down at the release, the OFF is kept and sent first when it is back (the screen
+shows "Release waiting to be sent"). That does not cover a power cut of the HMI or a cable that stays out, so **add a heartbeat
+whenever you make a jog button** and say in the report what the PLC has to do with it:
+
+```json
+"scripts": [ { "name": "heartbeat", "trigger": "interval", "interval_ms": 500, "code": "tag.hmi_beat = (tag.hmi_beat + 1) % 1000" } ]
+```
+
+`hmi_beat` is an int tag mapped to a register (`rw` or `wo`). The PLC program resets the jog bits when the register has not
+changed for 1.5 s.
+
+Other rules of writing that a screen design depends on:
+
+- A button's `set` / `toggle` / `inc` / `dec` for a tag whose driver is not connected is refused (the tag keeps its value, the
+  screen says "Not sent: <tag> (no connection)"). Do not build logic that expects the tag to change without the PLC.
+- A `set` is sent also when the tag holds that value already: a "START" button that sets 1 works every time, also when the PLC
+  program clears the bit by itself.
+- Nothing is written before the device was read for the first time: a `startup` script cannot preset a PLC value.
+
 ## Strings
 
 `"dtype": "string"` of SLMP / FINS / S7 is 1 byte per character (ASCII. 2 characters in 1 word: for SLMP the low byte comes first, for FINS the high byte comes first); `length` is the number of characters. Japanese (Shift-JIS and the like) cannot be read.
@@ -108,10 +129,15 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   network ("Publish Only" / "Input" / "Output"). The driver has been tested against a fake PLC and against cpppo's simulator, not yet against a real controller: say so in the report.
 - **OPC UA server** (`opcua_server`: shows tags to SCADA and the like): signing and encryption by default. Put the certificates of the clients to accept in `client_certs`
   (put the files received from the user into the project. If there are none, ask. With none at all, no client can get in). `"security": "none"` only
-  when asked (write it in the report). If login is needed, write only `username` and have the password set on the device. Narrow the tags shown down with `tags`, and
+  when asked (write it in the report): clients can then read, not write. Writing without security needs `"allow_insecure_write": true` as well - anybody on the
+  network can then change the tags and through them the PLC: only when the user asks for exactly that, and say so in the report. A client's value outside the
+  `min` / `max` of the tag is refused (`BadOutOfRange`). If login is needed, write only `username` and have the password set on the device. Narrow the tags shown down with `tags`, and
   tags that must not be written are `"access": "ro"`.
 - **OPC UA client**: `node` on each row of `map` (a node ID like `ns=2;s=Line1.Temp`). Put the server's certificate in `server_cert`.
 - **MQTT**: `publish` (tag → broker) and `subscribe` (broker → tag. Only the tags written here are written from outside). The topic is `topic_prefix` + `topic`.
+  - A **retained** message on a subscribed topic is ignored (the broker would hand it out at every connect, and an old command would be written again). For a
+    topic that holds a state to restore (a set point), not a command: `"accept_retained": true` on that `subscribe` entry (or on the driver). Tell the user to
+    publish commands without the retain flag.
   - 1 value per topic: `{ "tag": "temp", "topic": "oven/temp" }` (the value as it is, as a string. With `"payload": "json"`, `{"v": 21.5, "ts": ...}`).
   - **JSON decided by the other side** (there is a message specification or a sample): on 1 row, `"topic"` and `"fields": { "<JSON Pointer>": "<tag>" }`.
     publish can also have `const` (fixed values: `{ "/device": "line1" }`) and `ts` (the place to put the time: `"/ts"`). subscribe writes only the fields that are in the message.

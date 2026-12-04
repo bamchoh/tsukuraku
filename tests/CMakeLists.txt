@@ -76,6 +76,7 @@ add_executable(hml_tests
   test_alarm_view.cpp
   test_alarm_procedure.cpp
   test_comm_watch.cpp
+  test_held_buttons.cpp
   test_key_service.cpp
   test_users.cpp
   test_texts.cpp
@@ -93,6 +94,7 @@ add_executable(hml_tests
   test_system_access.cpp
   test_capabilities.cpp
   test_system_i18n.cpp
+  test_security_input.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
 # (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)
@@ -155,6 +157,15 @@ set_tests_properties(hml_runtime_check PROPERTIES TIMEOUT 120 PASS_REGULAR_EXPRE
 add_test(NAME hml_runtime_check_nonascii COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
   -DSRC=${CMAKE_SOURCE_DIR}/projects/demo -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_nonascii.cmake)
 set_tests_properties(hml_runtime_check_nonascii PROPERTIES TIMEOUT 120)
+
+# hml_runtime --capabilities / --capabilities-json read the project and start nothing (review 4 SEC21)
+set(_hml_caps_run 0)
+if(HML_BACKEND STREQUAL "sdl")
+  set(_hml_caps_run 1)
+endif()
+add_test(NAME hml_runtime_capabilities_static COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime> -DOUT=${CMAKE_BINARY_DIR}
+  -DRUN=${_hml_caps_run} -P ${CMAKE_CURRENT_SOURCE_DIR}/capabilities_static.cmake)
+set_tests_properties(hml_runtime_capabilities_static PROPERTIES TIMEOUT 120)
 
 # The runtime trial of the Raspberry Pi service (tools/rpi/hml.service): its shell, as systemd runs it
 if(NOT WIN32)
