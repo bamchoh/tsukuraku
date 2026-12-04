@@ -171,6 +171,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_system_access.cpp` | Opening the system settings by holding a corner (a tap stays a tap, letting go early, the countdown, **the button under the finger gets no click**, other places / sliding out do not count, the corner and the time of the project, `"none"`, the login with users, the touch that wakes the dark screen) |
 | `test_system_i18n.cpp` | The system screens in Japanese: every fixed text has an entry, the language follows the project and its switching |
 | `test_security_input.cpp` | A project and what a PLC sends as input: every key that names a file, every action that takes a file name, every CSV, nesting, the size of the display, `security.log` under a flood, text that is not UTF-8 |
+| `test_access_hardening.cpp` | Who gets in: PINs and cards kept with PBKDF2 (the older form still logs in and is rewritten), wrong PINs and locks over a restart, the keys of the login screen pressed by a person only, a `project.local.json` that came with a folder, `F11` / `Esc` on a device in full screen, logs that would forget at once, screens and projects with too many widgets, the budget of `security.log` over restarts, the access rights of the device's own files |
 | `test_project_archive.cpp` | Project files (the list of member files, creating and extracting, rejection of paths that leave the project, protection of the per-PC files) |
 | `test_script.cpp` | Lua scripts (reading and writing tags, every trigger, the sandbox, timeouts, **a script that takes too much memory fails and nothing else does**, hot reload) |
 | `test_alarm_procedure.cpp` | Procedures of an alarm (read from the item, texts resolved, the mark in the list and the banner opens them without acknowledging, pages, Back / Next / Done, the operation log, a long text scrolls on a small display) |
@@ -535,8 +536,8 @@ build\bin\hml_runtime.exe projects\demo\project.json
 | Key / option | What it does |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `F5` | Hot reload of the screen JSON (tags and drivers are kept, the screen on display stays). On Linux fbdev/drm: `SIGHUP` / `SIGUSR1` |
-| `Esc` | Quit, in a window only - not in full screen (a kiosk), and not while a text field is edited (it cancels the edit there); written to the operation log. On Linux fbdev/drm: `Ctrl-C` (`SIGINT` / `SIGTERM`) |
-| `F11` | Full screen / a window (a PC; kept as the choice of System > Display) |
+| `Esc` | Quit, in a window only - not in full screen (a kiosk), and not while a text field is edited (it cancels the edit there); written to the operation log. On a device that was started in full screen, with `users`: only for a user who may open the system settings. On Linux fbdev/drm: `Ctrl-C` (`SIGINT` / `SIGTERM`) |
+| `F11` | Full screen / a window (a PC; kept as the choice of System > Display). On a device that was started in full screen, with `users`: to a window only for a user who may open the system settings |
 | `--fullscreen` / `--window` | Start in full screen / in a window (a PC). Wins over what was chosen at System > Display |
 | `SIGUSR2` (Linux fbdev/drm) | Restart the runtime (it shuts down cleanly and starts again with the same command line). The designer's Deploy uses this |
 | `--screen <name>` | The screen to show at startup |
@@ -689,14 +690,14 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 
 | What it finds | Examples |
 | --- | --- |
-| Files | Cannot be read, JSON syntax error, no screens, duplicate screen names, no `start_screen` |
-| Widgets | Unknown `type`, unknown key (a spelling mistake; the runtime silently ignores it), unknown style key |
+| Files | Cannot be read, JSON syntax error, no screens, duplicate screen names, no `start_screen`; a `project.local.json` with remote viewing (VNC) that this device did not set (it came with the folder) |
+| Widgets | Unknown `type`, unknown key (a spelling mistake; the runtime silently ignores it), unknown style key; widgets nested deeper than 64 levels, more than 10 000 widgets on a screen or 100 000 in the project (such a screen is not built, and its widgets are not checked) |
 | `bind` | Unknown kind, missing tag, unknown key |
 | Tags of the runtime | A `sys.` tag that the runtime does not have with this project (a spelling mistake, or `sys.sound.*` without `sound`); an action or an input widget that writes a tag of a system settings page (`sys.<page>.<key>`: only a person on that page changes it) |
 | Actions | Unknown action or key, missing tag, screen, script, language or animation, `popup` to a screen that is not a popup |
 | References | An `"@ID"` that is not in `texts`, a missing image or font file, the group and tags of a trend, the book of a recipe, missing alarm settings |
 | Drivers | Missing tags in the tables (`map`, `items`, `publish` …) and in `status_tag`; a PLC driver that writes without `write_ranges`, `allow_system_write` |
-| Sections | An unknown key at the top and in `display`, `theme`, `tags`, `alarms`, `data_log`, `users`, the logs … (a spelling mistake: `flood_cout`); a tag `type` that is not `bool` / `int` / `float` / `string` |
+| Sections | An unknown key at the top and in `display`, `theme`, `tags`, `alarms`, `data_log`, `users`, the logs … (a spelling mistake: `flood_cout`); a tag `type` that is not `bool` / `int` / `float` / `string`; `max_rows` of a log from 1 to 999 (a log keeps at least 1000 rows) |
 | Characters | Characters that are not in the font (nor in the built-in fonts) |
 | `runtime:` lines | Warnings and errors the runtime gives when it actually loads the project and builds every screen |
 
@@ -793,6 +794,9 @@ fingerprint 97f74c7877d557c0
   a device and something in it runs without anybody pressing a button.
 - What is switched off in the project (`"enabled": false`) is not listed. `--capabilities-json` gives the same as JSON
   (`devices`, `sends`, `listens`, `automatic`, `unattended_writes`, `fingerprint`), for tools and for an AI.
+- A project folder that brings its own `project.local.json` (a zip, a git clone - `.hmlproj`, deploy and USB never carry it)
+  with remote viewing (VNC) in it is listed as "Settings that came with the folder" (`local` in the JSON), with what else the
+  file sets. That remote viewing is not used - see "Remote display and remote operation (VNC)" - and the list changes the fingerprint.
 - The fingerprint is a hash of the list, of all the code (script files, every script of an action - a button, a schedule, a scan) and of all the settings of what writes, sends, listens or runs by itself (every driver, schedules, transfers, mail, uploads, the limits of the tags a driver speaks of):
   it stays the same while the screens change, and changes with another device, unit, address, topic, limit, receiver, port or thing that runs by itself. Nothing is started to make the list: no script runs, no driver connects, nothing is written.
 
@@ -1027,11 +1031,11 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   moment). While the target waits for its operator, it notices a designer that has left: the question on its screen goes away.
 - **Where the keys are kept** - never in `~/.ssh`:
   - the runtime: the folder given with `hml_runtime … --data-dir <folder>`, else `keys/` next to the executable
-    (`device.crt`, `device.key`, `deploy.json` with the setting and the accepted designers);
+    (`device.crt`, `device.key`, `deploy.json` with the setting and the accepted designers - on Windows readable and writable by the runtime's own user only);
   - the designer: the folder given with `hml_designer --data-dir <folder>`, else the settings folder of the PC's user
     (Windows: `%APPDATA%\hml_designer\keys`; `designer.crt`, `designer.key`, `known_devices.json`). A designer unpacked again in
     another folder, or a newer version, keeps the same identity: it need not be accepted again. Up to 0.3.1 the keys were in `keys/`
-    next to the executable; found there, they are taken over once.
+    next to the executable; found there, they are taken over once (not a `known_devices.json`: a device listed only there is asked about again).
 
   The private keys are not encrypted: anybody who can read these files can pose as that end. Deleting `device.*` or
   `designer.*` gives a new identity, which the other end has to accept again.
@@ -1055,7 +1059,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - A project of at most 512 MB. One designer at a time. Connections, accepted and removed designers and installed projects are
   recorded in the log and the operation log (`deploy`). These, and the changes of SSH keys, remote viewing and users, are also
   kept by the device itself in `security.log` in its keys folder (tab separated; 1 MB, then `security.log.1`), whatever the
-  project says about an operation log. A line that repeats is counted, and refusals a project causes are limited (10 an hour): it cannot push out the history.
+  project says about an operation log. A line that repeats is counted, and refusals a project causes are limited (10 an hour, 100 in 30 days, counted over restarts): it cannot push out the history.
 - From the command line: `hml_designer --deploy <project.json> --direct --host <target> [--direct-port 4856] [--data-dir <folder>]`.
   A target seen for the first time is only named; run again with `--trust <its fingerprint>` once it matches the target's screen.
   With `--check` nothing is sent: it prints the two fingerprints and whether the target is the one confirmed before.
@@ -1208,7 +1212,7 @@ How to use it:
 ```
 
 - `tags[].type`: `bool` / `int` / `float` / `string`. With `min` / `max`, a write from the HMI side (a widget, an action, a script, an OPC UA client)
-  is clamped to that range. A value read from a device (Modbus) is not clamped; the value the device holds is shown as it is.
+  is clamped to that range. A value read from a device (Modbus) is not clamped; the value the device holds is shown as it is. A value somebody asked for is not clamped but refused, with a message: one typed into a field or in System > Tags, a scanned code for the scanner's `tag`, `--set`, a message of MQTT, a write of an OPC UA client; a slider, an arc or a list whose own range is wider shows the value the tag took.
   When a value outside the range is read, a warning goes to the log once per tag.
 - `screens` takes file paths (relative to project.json), or screen objects written in place.
 
@@ -1822,6 +1826,9 @@ In the designer: **Project > Remote display (VNC)** (turning it on writes `"enab
 - On the same page the device can turn the server off and make it view only (`"enabled": false`, `"view_only": true` in
   `project.local.json`). It cannot be made more open than the project asks for. "Remove the password" goes back to
   "the device itself only". The changes take effect at once and are recorded in the operation log (never the password itself).
+- Only what **this device** set counts. A `"remote"` in a `project.local.json` that came with a project folder (a zip, a git clone) or
+  was written by hand is not used - its author's password would open the device to them: the log, `--check` and `--capabilities` say so,
+  and it is set again at System > Remote. (The device remembers what it wrote in `local_settings.json` in its keys folder. A device that had remote viewing before 0.9 keeps it at its first start with 0.9, for a project in `projects/` next to the runtime; elsewhere - a project folder run on a PC - set the password again.)
 - The password is in `project.local.json` in plain text, so anybody who can read the files of the device can read it.
 - The viewer shows the same picture as a screenshot (the screen, and the dialogs and the screen saver above it). The runtime captures
   the screen only while a viewer is connected, and sends only the parts that changed.
@@ -1853,10 +1860,11 @@ says so without the project doing anything:
 - a red badge in the top right corner: "⚠ No connection: modbus_tcp" (the drivers' names; the system screens' language). It
   does not take touches. `"comm_warning": false` in project.json leaves it out - for a project that shows its own lamp from
   the driver's `status_tag`.
-- everything its tags give is drawn greyed at once - texts, bars, switches, and lamps made with `bind.bg_color` / `text_color` / `border_color`, `visible`, `enabled`, an `animate` `when` or a condition that compares with such a tag: an old value is not taken for the
+- everything its tags give is drawn greyed at once - texts, bars, switches, and lamps made with `bind.bg_color` / `text_color` / `border_color`, `visible`, `enabled`, an `animate` `when` or a condition that compares with such a tag, and the widgets that read their tags themselves (`chart`, `trend`, `bar_chart`, `xy_chart`, `table`, `datetime_input`, `recipe_table`): an old value is not taken for the
   present one. They are drawn as usual again when the driver answers.
 - tags `sys.comm.down` (how many drivers are down) and `sys.comm.drivers` (their names) - for an alarm or a lamp of the project.
-- **a tag the connected PLC gives no value for** - the read is refused (a Modbus exception: an address the PLC does not have), or nothing came although the driver has read everything twice (10 s for OPC UA) - is greyed the same way, and the badge says "No value: <tags>"; when alarms watch such a tag, "Alarms not checked: n" (once in the log per alarm, tag `sys.alarm.unchecked`). Tags `sys.comm.no_value` (how many) and `sys.comm.no_value_tags` (the first names). Such a tag held its initial value before, shown as good, and its alarm never came. Per-address refusals of the other PLC drivers after a first good read are not marked yet.
+- **an alarm of its own**, when the project has `alarms` (`"alarms": {}` is enough): "No connection: <driver name>" (name `comm.<driver name>`, severity `critical`) is raised when the connection of a driver has been away for 5 seconds and cleared when it has been back for 5 seconds - a link that comes and goes is one alarm, not a flood. It is an alarm like the project's own: the alarm list, the banner, the history, the sound, mail, acknowledge. On the driver, `"comm_alarm": false` leaves it out, and `"comm_alarm": { "severity": "warning", "message": "@plc_lost", "delay_ms": 10000, "clear_delay_ms": 0, "ack": false, "shelvable": true, "equipment": "Line 1", "first_out": "line1", "procedure": { ... } }` changes what it names (the keys of an alarm item; a critical alarm cannot be shelved unless `shelvable` says so). It watches the tag `sys.comm.lost.<driver name>` (1 = not connected now). Every driver with a connection has one: Modbus, SLMP, FINS, S7, EtherNet/IP, MQTT, the OPC UA client. `--check` and the designer's problem list say when `comm_warning` is false and a driver has no such alarm (a lost connection would be said nowhere).
+- **a tag the connected PLC gives no value for** - the read is refused (an address the PLC does not have or does not give: a Modbus exception, an end code of FINS / SLMP, an error of an S7 item or request, an EtherNet/IP status, a bad status or a missing node of an OPC UA server - also after values were read before), or nothing came although the driver has read everything twice (10 s for OPC UA) - is greyed the same way, and the badge says "No value: <tags>"; when alarms watch such a tag, "Alarms not checked: n" (once in the log per alarm, tag `sys.alarm.unchecked`). Tags `sys.comm.no_value` (how many) and `sys.comm.no_value_tags` (the first names). Such a tag held its initial value (or the last one read) before, shown as good, and its alarm never came.
 
 Not in `--check` and the designer's preview (nothing connects there).
 
@@ -1867,7 +1875,7 @@ A second, orange badge under it says when a write did not arrive - not only the 
 - "⚠ Not sent: run (no connection)" - a button's `set` / `toggle` / `inc` / `dec` for a tag whose driver has no connection is
   refused, and so is what a widget writes (a switch, a slider, a field): the tag keeps its value (it does not show the new one as if the PLC had it) and the widget shows it again. Writes of scripts made
   without a connection are dropped by the driver and named the same way. "(refused by the device)": the PLC answered a write
-  with an error (a Modbus exception, an end code). "(no answer)": the answer to a write did not come. "(does not fit the address)": the driver did not send a value outside what the address holds (the log says by how much). It goes after 10 s.
+  with an error (a Modbus exception, an end code). "(no answer)": the answer to a write did not come. "(does not fit the address)": the driver did not send a value outside what the address holds (the log says by how much). A write that was waiting in the driver's queue when the connection went is named too ("(no connection)"), and one that gave its place because too many were waiting ("(too many writes waiting)"). It goes after 10 s.
 - "⚠ Release waiting to be sent: jog" - see below. It stays for as long as the release waits.
 
 This badge is shown also with `"comm_warning": false`.
@@ -1930,7 +1938,7 @@ On Windows (and a Linux desktop) the runtime opens a window of the project's siz
 - The choice stays for this project on this PC in `project.local.json` (`"window": { "fullscreen": true }`), so the runtime starts
   that way the next time. A deploy does not overwrite it.
 - `--fullscreen` / `--window` on the command line (or in `"args"` of `hml_runtime.json`) win over the choice: a kiosk PC that
-  must always start in full screen.
+  must always start in full screen. Started in full screen (by the kept choice or `--fullscreen`), with `users` in the project, `F11` (to a window) and `Esc` are for a user who may open the system settings (`system_level`): `F11` and then `Esc` ended the HMI for anybody with a keyboard. Without `users` nothing is restricted.
 - A project larger than the screen opens in a smaller window (proportions kept) with its title bar on the screen.
 - The window opens where it was moved to the last time (`"window": { "x", "y" }`, kept when the runtime ends), on a display that
   is there. Full screen goes to the display the window is on: move the window to the other monitor, then `F11`.
@@ -2331,7 +2339,7 @@ This is active only when `users` is written in project.json; without it, nothing
   "list": [
     { "name": "operator", "level": 1, "pin": "1111" },
     { "name": "maint",    "level": 2, "pin": "2222" },
-    { "name": "admin",    "level": 3, "pin_hash": "<salt>$<sha256>" }
+    { "name": "admin",    "level": 3, "pin_hash": "pbkdf2-sha256$20000$<salt>$<hash>" }
   ],
   "auto_logout_s": 300,
   "max_failures": 5,
@@ -2345,7 +2353,7 @@ This is active only when `users` is written in project.json; without it, nothing
 | `levels`        | Operator / Maintenance / Admin  | The names of the levels 1, 2, 3 … (up to 9). Level 0 is "nobody is logged in". `"@ID"` of `texts` follows the language shown |
 | `list`          |                                 | The users (up to 16). `name` (up to 16 characters), `level`, `pin` (4 to 8 digits) |
 | `auto_logout_s` | `300`                           | Automatic logout after this many seconds without operation (`0` = never) |
-| `max_failures`  | `5`                             | This many wrong PINs in a row lock that user |
+| `max_failures`  | `5`                             | This many wrong PINs in a row lock that user. The count and a running lock are kept over a restart and a reload (in the device's keys folder, not in the project) |
 | `lock_s`        | `60`                            | The time of the lock (seconds) |
 | `system_level`  | The highest level               | The level needed to open the system settings screens (`0` = no restriction) |
 | `enabled`       | `true`                          | `false` disables it while keeping the settings |
@@ -2416,11 +2424,11 @@ The Users page of the system settings adds, changes (level, PIN) and deletes use
 
 **How the PIN is stored**
 
-- A PIN set in the designer or on the screen of the device is stored as a salted SHA-256 hash (`pin_hash`), and
-  no digits stay in the file. When you write it by hand, you can also write plain text, `"pin": "1234"`.
-- A PIN has few digits, so the hash only prevents it from being "read by accident". Somebody who gets hold of the
-  project file can find the PIN by brute force. It is not a mechanism that protects a strong secret.
-- The keys pressed on the login screen are not recorded in the operation log.
+- A PIN set in the designer or on the screen of the device is stored as a salted, slow hash (`pin_hash`: PBKDF2-HMAC-SHA256, 20 000 rounds - about 0.1 s on a Raspberry Pi 4), and
+  no digits stay in the file. When you write it by hand, you can also write plain text, `"pin": "1234"`. A card number (`card_hash`) is kept the same way. The form up to 0.8 (`<salt>$<sha256>`) still logs in: the device writes its own list anew at the next login, the designer when the PIN is typed again (the Users tab says which).
+- A PIN has few digits, so the hash only slows down whoever gets hold of the project file: all PINs of 4 digits are still tried in
+  minutes. It is not a mechanism that protects a strong secret.
+- The keys pressed on the login screen are not recorded in the operation log. Only a person on the login screen presses them: `user.key` / `user.select` called by a script, a schedule, the scanner's `on_scan` or a button of a project screen are refused.
 
 Changes to settings such as the levels and `auto_logout_s` take effect at a restart of the runtime.
 
@@ -2515,7 +2523,7 @@ names, fingerprints) are shown as they are.
 | Mail | Mail notification on / off, recipients, login, test mail, the state of sending (when there is `mail`) → "Mail (`mail`)" |
 | Remote | Remote access (VNC) on / off, its password, view only, the state (when there is `remote`) → "Remote display and remote operation (VNC)" |
 | Schedule | The list of schedules and the time of the next run. Press a schedule to change its time, weekdays and on / off (when there is `schedules`) → "Schedules (actions that run by the clock)" |
-| Tags | A list of the current values of all tags (8 at a time, filtered by a part of the name. Enter `sys.` for the tags of the runtime itself). Pressing a row lets you write a value to that tag (TRUE / FALSE buttons for a bool, a numeric keypad for a number, the keyboard for a string. "x" clears the filter). It is for checking and changing values that have no screen, during commissioning and maintenance. A write follows the limits of the tag, reaches the device through the driver, and is recorded in the operation log as `monitor`. Tags of `sys.` cannot be written |
+| Tags | A list of the current values of all tags (8 at a time, filtered by a part of the name. Enter `sys.` for the tags of the runtime itself). Pressing a row lets you write a value to that tag (TRUE / FALSE buttons for a bool, a numeric keypad for a number, the keyboard for a string. "x" clears the filter). It is for checking and changing values that have no screen, during commissioning and maintenance. A value outside the limits of the tag is not written (the status line says so), any other reaches the device through the driver and is recorded in the operation log as `monitor`. Tags of `sys.` cannot be written |
 | Addresses | Reads and writes **PLC addresses that have no tag assigned** (appears in projects with a Modbus, SLMP, FINS, S7 or EtherNet/IP driver) → "The device monitor (the Addresses page)" |
 | Storage | Backup to a USB memory (for sites without a network; it holds the device's passwords and PIN data - keep the memory safe), installing a project file from a USB memory, going back to the previous project → "Updates and backups with a USB memory (the Storage page)" |
 | Deploy | Receiving projects from the designer without SSH: on / off, adding a designer, accepting and removing designers, which of them may replace the runtime → "Deploying without SSH (Direct)" |
@@ -3010,7 +3018,7 @@ Common setting keys:
 | `enabled`        | `true`                                   | `false` stops recording while keeping the settings (alarms are still watched and shown) |
 | `path`           | `logs/data.db` / `alarm.db` / `operation.db` | The database file (relative to project.json) |
 | `retention_days` | `30`                                     | Rows older than this are deleted (`0` = no limit) |
-| `max_rows`       | `1000000` for the data log, `100000` for the others | Above this, the oldest rows are deleted (`0` = unlimited) |
+| `max_rows`       | `1000000` for the data log, `100000` for the others | Above this, the oldest rows are deleted (`0` = unlimited). At least 1000: a smaller number is raised to it, and `--check` says so |
 | `max_size_mb`    | `1000`                                   | When the size of the database (MB) exceeds this, the oldest rows are deleted (`0` = unlimited). A group with many tags in one row has large rows, so the number of rows alone cannot keep the size down |
 | `commit_s`       | `5` (data log), `1` (alarms, operation log) | Seconds between writes to the file (1 to 60). Once a second, a data log of 5 tags wrote about 1.4 GB a day to an SD card |
 
@@ -3571,7 +3579,7 @@ later. Writing `system_log` in project.json enables it (without it, nothing is r
 | `path` | `logs/system.db` | The database file (a path relative to project.json. The folder is created automatically) |
 | `level` | `info` | The lowest level to record: `info` / `warn` / `error` |
 | `retention_days` | `30` | Rows older than this are deleted (`0` = no limit in time) |
-| `max_rows` | `100000` | Beyond this, rows are deleted from the oldest (`0` = unlimited) |
+| `max_rows` | `100000` | Beyond this, rows are deleted from the oldest (`0` = unlimited; at least 1000) |
 
 The recorded columns are time, level, kind (`source`: `script` / `driver` / `system`), message and count.
 

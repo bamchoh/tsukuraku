@@ -233,6 +233,7 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
 // The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
 // a tag a driver reads - or a condition that compares with such a tag.
 bool binding_shows_stale(const Binding& b);
+lv_style_t* stale_style();              // how a stale widget looks (state LV_STATE_USER_4)
 
 // Widget-level binding options set by build_widget() for the current widget (data displays).
 struct BindOpts {
@@ -261,6 +262,7 @@ struct Action {
 struct ActionList {
     std::vector<Action> actions;
     bool system_screen = false;       // a widget of the runtime's system settings screens (see touched_on_system_screen)
+    bool login_screen = false;        // a widget of the runtime's login screen (see login_keys_allowed)
     bool release = false;             // "on_release": the OFF of a command that is ON while the widget is pressed
     bool forced = false;              // ... it ran already for this press, when the widget was taken away (see Held)
 };
@@ -308,6 +310,7 @@ struct Screen {
     std::string base_dir;
     std::vector<Binding*> bindings;   // of the widgets on this screen
     std::set<lv_obj_t*> stale_objs;   // the widgets that have the "stale" style (Ui::show_stale)
+    std::vector<std::pair<lv_obj_t*, std::vector<Tag*>>> own_tags;   // widgets that read device tags themselves (ui_shows_tags)
     int         level = 0;            // "level": minimum user level to see the screen
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   keyboard = nullptr;   // optional on-screen keyboard
@@ -365,6 +368,8 @@ struct Ui::Impl {
     Screen*       building = nullptr;
     bool          system_touch = false;   // the actions of a system settings screen's widget are running
     bool          person_touch = false;   // the actions of any screen's widget are running (touched_by_person)
+    bool          login_touch = false;    // the actions of a widget of the login screen are running (login_keys_allowed)
+    int           detached = 0;           // actions without a widget are running: a schedule, a scan, a script's call()
     std::vector<Held> held;               // widgets with "on_release" that are pressed now
     static void on_held_event(lv_event_t* e);
     void force_release(size_t i, const char* why);

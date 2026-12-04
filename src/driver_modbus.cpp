@@ -602,10 +602,14 @@ void ModbusDriver::set_online(bool on)
 {
     link_set(on);
     if(!on) {
-        // what was waiting to be written when the connection went is not sent when it is back
-        std::lock_guard<std::mutex> lock(qlock_);
-        for(const Write& w : queue_) items_[w.item].pending_writes--;
-        queue_.clear();
+        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
+        std::deque<Write> lost;
+        {
+            std::lock_guard<std::mutex> lock(qlock_);
+            for(const Write& w : queue_) items_[w.item].pending_writes--;
+            lost.swap(queue_);
+        }
+        for(const Write& w : lost) write_dropped(*items_[w.item].tag, Value::number(w.value));
     }
     // online_ starts as "unknown" so that the status tag is written on the first attempt
     // even when the server was never reachable.
@@ -772,6 +776,7 @@ void ModbusDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
         if(old != queue_.rend()) { old->value = v.as_number(); continue; }
         if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v.as_number() }); it.pending_writes++; continue; }
         items_[queue_.front().item].pending_writes--;
+        write_dropped(*items_[queue_.front().item].tag, Value::number(queue_.front().value), true);
         queue_.pop_front();
         queue_.push_back({ i, v.as_number() });
         it.pending_writes++;

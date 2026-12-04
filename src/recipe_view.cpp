@@ -14,6 +14,7 @@
 #include "locale_fmt.hpp"
 #include "shown.hpp"
 #include "recipe.hpp"
+#include "ui.hpp"
 #include <algorithm>
 #include <functional>
 #include <map>
@@ -391,6 +392,7 @@ lv_obj_t* build_recipe_table(lv_obj_t* parent, const json& w)
     c->timer = lv_timer_create(&TableCtx::on_timer, 300, c);
     lv_obj_add_event_cb(obj, &TableCtx::on_delete, LV_EVENT_DELETE, c);
     c->refresh(true);
+    if(const RecipeBook* b = recipes().book(c->book)) ui_shows_tags(obj, b->items);   // (the column "Current": greyed while the device is away)
     return obj;
 }
 

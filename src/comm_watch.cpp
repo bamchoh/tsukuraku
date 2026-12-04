@@ -19,6 +19,7 @@ struct Up { uint64_t epoch = 0, polls = 0; uint32_t since = 0; };
 std::map<std::string, Up> s_up;
 std::set<const Tag*> s_no_value;                         // the tags whose device gives no value now (tag_no_value)
 std::set<const Tag*> s_no_value_said;                    // ... that the log was told about
+std::set<std::string> s_lost;                            // the drivers whose sys.comm.lost.<name> is 1 now
 
 // The driver has been connected long enough to have read everything once: two complete rounds (the first may have been
 // under way when the connection was counted), or kNoValueMs for one that does not read in rounds.
@@ -74,6 +75,7 @@ void comm_watch_configure(const json* comm_warning)
     s_up.clear();
     s_no_value.clear();
     s_no_value_said.clear();
+    s_lost.clear();
     set_tag("sys.comm.down", Value::number(0, TagType::Int));
     set_tag("sys.comm.drivers", Value::string(""));
     set_tag("sys.comm.no_value", Value::number(0, TagType::Int));
@@ -87,6 +89,13 @@ void comm_watch_poll(uint32_t now)
     std::string names;
     int down = 0;
     std::map<std::string, std::pair<bool, bool>> state;     // driver -> connected, settled
+    // sys.comm.lost.<driver>: not connected now - without the grace time: the "No connection" alarm of the driver
+    // (alarm.hpp) watches it and has its own delays. A driver that is gone (System > Drivers) has lost nothing.
+    std::set<std::string> lost;
+    for(Driver* d : drivers().all()) if(d->link_state() == 0) lost.insert(d->name());
+    for(const std::string& n : lost) if(!s_lost.count(n) || !tags().find(kCommLostTagPrefix + n)) set_tag((kCommLostTagPrefix + n).c_str(), Value::number(1, TagType::Bool));
+    for(const std::string& n : s_lost) if(!lost.count(n)) set_tag((kCommLostTagPrefix + n).c_str(), Value::number(0, TagType::Bool));
+    s_lost = std::move(lost);
     for(Driver* d : drivers().all()) {
         state[d->name()] = { d->link_state() == 1, settled(*d, now) };
         if(d->link_state() != 0) { s_down_since.erase(d->name()); continue; }

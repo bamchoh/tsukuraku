@@ -66,6 +66,11 @@ public:
     void widget_writes(lv_obj_t* obj, const std::function<void()>& write);
     // A person's touch on any screen (a widget's event is running) - not a script on a timer, a schedule, the start
     bool touched_by_person() const;
+    // The keys of the login screen ("user.key", "user.select") are pressed by a person on that screen only: true while
+    // the actions of one of its widgets run (and for the runtime's own code, outside any action list). Not for a
+    // widget of a project's screen, a script, a schedule or the scanner's "on_scan": they could type PINs - try them
+    // all, or lock every user out - with nobody at the device.
+    bool login_keys_allowed() const;
     bool call_action_from_script(const std::string& name, const std::string& arg);   // call_action, never as such a touch
     // Run actions written as in a screen file ("on_click": one action or a list), without a
     // widget: a schedule. Returns how many were run (an action that names an unknown tag or
@@ -105,9 +110,16 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
+    friend void ui_shows_tags(lv_obj_t* widget, const std::vector<Tag*>& shown);
 };
 
 Ui& ui();
+
+// A widget that reads its tags by itself (a chart, a trend, a table, a date / time input ...; not through "bind") tells
+// here which ones it shows, while it is built: it is greyed as the widgets with a binding are while the device of one
+// of them is away or gives no value for it (Ui::show_stale). Tags no driver reads are left out. nullptr entries are fine.
+void ui_shows_tags(lv_obj_t* widget, const std::vector<Tag*>& shown);
+void ui_shows_tags(lv_obj_t* widget, const std::vector<std::string>& tag_names);
 
 // Helpers shared with the project loader
 lv_color_t       parse_color(const std::string& s, lv_color_t dflt);   // "#rgb", "#rrggbb", palette names

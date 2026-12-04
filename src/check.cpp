@@ -4,6 +4,7 @@
 // (The parts of the check: see check_internal.hpp.)
 #include "check_internal.hpp"
 #include "sys_tags.hpp"
+#include "logdb.hpp"
 
 namespace hml {
 inline namespace check_detail {
@@ -180,6 +181,13 @@ void check_definitions(Checker& c, const json& root)
                     unknown("data_log.groups[" + std::to_string(i) + "]", (*gs)[i], { "name", "tags", "interval_ms", "trigger", "trigger_tag", "enabled" });
         }
         if(const json* s = jget(root, "operation_log")) unknown("operation_log", *s, with_db({ "user_tag" }));
+        // (a log that forgets at once: "max_rows": 1 for the operation log left no trail of who did what)
+        for(const char* log : { "alarms", "data_log", "operation_log", "system_log" })
+            if(const json* s = jget(root, log); s && s->is_object()) {
+                std::string few;
+                log_max_rows(*s, 100000, &few);
+                if(!few.empty()) c.add(log, few);
+            }
         if(const json* s = jget(root, "system_log")) unknown("system_log", *s, with_db({ "level" }));
         if(const json* s = jget(root, "users")) {
             unknown("users", *s, { "enabled", "levels", "list", "auto_logout_s", "card_max_level", "lock_s", "max_failures", "system_level" });
@@ -285,6 +293,30 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
     // the screens are read first (their names are needed for goto / popup), and looked at last
     std::vector<Screen> screens;
     read_screens(c, root, pj, screens, screen_names);
+    // (a screen, a project with more widgets than anybody draws: said, and its widgets are not looked at by any part
+    // below - half a million of them took more than a minute)
+    {
+        size_t widgets = 0;
+        for(size_t i = 0; i < screens.size(); i++) {
+            Screen& s = screens[i];
+            if(!s.def.is_object()) continue;
+            const size_t n = count_widgets(s.def, kMaxProjectWidgets);
+            widgets += n;
+            const std::string name = jstr(s.def, "name", "");
+            if(n > kMaxScreenWidgets) {
+                c.file = s.file;
+                c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has more than " + std::to_string(kMaxScreenWidgets) + " widgets: it is not built, and its widgets are not checked");
+                s.def.erase("children");
+            }
+            else if(widgets > kMaxProjectWidgets) {
+                c.file = pj;
+                c.add("screens", "the project has more than " + std::to_string(kMaxProjectWidgets) + " widgets: the widgets of \"" + name + "\" and of the screens after it are not checked");
+                for(size_t k = i; k < screens.size(); k++) if(screens[k].def.is_object()) screens[k].def.erase("children");
+                break;
+            }
+        }
+        c.file = pj;
+    }
     c.file = pj;
 
     // the sections of project.json

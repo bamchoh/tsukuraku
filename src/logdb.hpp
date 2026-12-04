@@ -33,6 +33,12 @@ struct LogCell {
 };
 using LogRow = std::vector<LogCell>;
 
+// The fewest rows a log keeps when "max_rows" limits it (0 = no limit): a project that asks for less - "max_rows": 1
+// for the operation log - would forget who did what at once. `--check` says so; the runtime keeps this many.
+constexpr int kMinLogRows = 1000;
+// "max_rows" as the runtime uses it; *problem: what --check says when it was raised.
+int log_max_rows(const json& section, int dflt, std::string* problem = nullptr);
+
 struct LogDbConfig {
     bool        enabled = false;
     std::string path;                   // resolved against the project directory

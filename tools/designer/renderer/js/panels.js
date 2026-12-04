@@ -270,7 +270,7 @@ const Panels = {
       (sch.tables || (sch.table ? [sch.table] : [])).forEach((t, ti) => body.append(this.tableEditor(d, t, ti ? fk + '.' + t.key : fk)));
     } else body.append(U.el('div', { class: 'hint' }, 'Unknown driver type; edit the JSON below.'));
     const raw = U.el('textarea', { rows: 12, class: 'mono', value: JSON.stringify(d, null, 2), onchange: e => {
-      try { const o = JSON.parse(e.target.value); M.mutate(() => { drivers[this.driverSel] = o; }); } catch (err) { App.toast('JSON: ' + err.message); }
+      try { const o = U.parseJson(e.target.value); M.mutate(() => { drivers[this.driverSel] = o; }); } catch (err) { App.toast('JSON: ' + err.message); }
     } });
     el.append(U.el('h3', { style: { marginTop: '0' } }, (sch ? sch.label : d.type)), body, U.el('details', { class: 'sec' }, U.el('summary', null, 'raw JSON'), raw));
   },
@@ -950,7 +950,7 @@ const Panels = {
       U.el('div', { class: 'row' }, U.el('button', { dataset: { fk: fk + '.convert_theme' }, title: 'Turn the colours written on the screens over for the other theme', onclick: () => App.themeDialog() }, (th.dark === false) ? 'Convert to a dark theme…' : 'Convert to a light theme…')),
       ...Props.fields(th, [{ k: 'dark', t: 'bool' }, { k: 'primary', t: 'color' }, { k: 'secondary', t: 'color' }, { k: 'font', t: 'font' }], fk + '.theme')));
     const raw = U.el('textarea', { rows: 10, class: 'mono', value: JSON.stringify(Object.assign({}, p, { screens: M.st.screens.map(s => s.file) }), null, 2), onchange: e => {
-      try { const o = JSON.parse(e.target.value); M.mutate(() => { M.st.project = o; }); } catch (err) { App.toast('JSON: ' + err.message); }
+      try { const o = U.parseJson(e.target.value); M.mutate(() => { M.st.project = o; }); } catch (err) { App.toast('JSON: ' + err.message); }
     } });
     el.append(U.el('details', { class: 'sec' }, U.el('summary', null, 'project.json (raw)'), raw));
     // the rotation select stores strings; the runtime wants a number

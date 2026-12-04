@@ -328,6 +328,7 @@
 { "refused by the device", "機器が拒否" },
 { "does not fit the address", "アドレスに収まりません" },
 { "not in write_ranges", "write_ranges の範囲外" },
+{ "too many writes waiting", "送信待ちが多すぎます" },
 { "no answer", "応答なし" },
 { "It only draws screens.", "画面を描くだけです。" },
 { "Bring back now", "今すぐ戻す" },

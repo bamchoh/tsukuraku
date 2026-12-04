@@ -531,11 +531,30 @@ test('M users: section, PIN hashes, warnings', () => {
   assert.equal(M.setUserPin(0, '1234'), true);
   const u0 = M.st.project.users.list[0];
   assert.equal(u0.pin, undefined);
-  const [salt, hash] = u0.pin_hash.split('$');
+  // (review 4 SEC25: PBKDF2-HMAC-SHA256, the form and the rounds of the runtime - src/users.hpp)
+  const [scheme, rounds, salt, hash] = u0.pin_hash.split('$');
+  assert.equal(scheme, 'pbkdf2-sha256');
+  assert.equal(rounds, '20000');
   assert.equal(salt.length, 16);
-  assert.equal(hash, U.sha256hex(salt + ':1234'));              // what the runtime checks
+  assert.equal(hash, U.pbkdf2Sha256Hex('1234', salt, 20000));    // what the runtime checks
+  assert.equal(hash, require('node:crypto').pbkdf2Sync('1234', salt, 20000, 32, 'sha256').toString('hex'));
   deq(Object.keys(u0).sort(), ['level', 'name', 'pin_hash']);    // nothing else is kept of the PIN (the hash is hex and may contain any digits)
-  assert.equal(M.hashPin('1234', 'abcd'), 'abcd$' + U.sha256hex('abcd:1234'));
+  assert.equal(M.hashPin('1234', 'abcd'), 'pbkdf2-sha256$20000$abcd$' + require('node:crypto').pbkdf2Sync('1234', 'abcd', 20000, 32, 'sha256').toString('hex'));
+  assert.notEqual(M.hashPin('1234'), M.hashPin('1234'));          // another salt each time
+  // known answers (RFC 6070's passwords with SHA-256; RFC 7914 section 11), a long password, a salt that is not ASCII
+  assert.equal(U.pbkdf2Sha256Hex('password', 'salt', 1), '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b');
+  assert.equal(U.pbkdf2Sha256Hex('password', 'salt', 4096), 'c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a');
+  assert.equal(U.pbkdf2Sha256Hex('passwd', 'salt', 1), '55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc');
+  for (const [pw, sl, n] of [['x'.repeat(100), 'salt', 3], ['', '', 2], ['パスワード', 'ソルト', 5], ['1234', 's'.repeat(70), 2]])
+    assert.equal(U.pbkdf2Sha256Hex(pw, sl, n), require('node:crypto').pbkdf2Sync(pw, sl, n, 32, 'sha256').toString('hex'));
+  assert.equal(U.sha256hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(U.sha256hex('x'.repeat(200)), require('node:crypto').createHash('sha256').update('x'.repeat(200)).digest('hex'));
+  // a PIN kept in the form up to 0.8 still counts as a PIN, and the Users tab asks for it to be typed again
+  M.mutate(() => { M.st.project.users.list[0].pin_hash = 'abcd$' + U.sha256hex('abcd:1234'); });
+  assert.ok(M.userProblems().some(w => w.includes('"user1": the PIN is kept in the older, quick form')));
+  assert.ok(!M.userProblems().some(w => w.includes('"user1" has no PIN')));
+  assert.equal(M.setUserPin(0, '1234'), true);
+  assert.ok(!M.userProblems().some(w => w.includes('older, quick form')));
 
   // nobody at the system level (default: the highest) yet
   M.setUserPin(1, '5678');
@@ -2837,4 +2856,81 @@ test('M.problems: Modbus is a PLC driver that writes - no write_ranges is said f
   }
   const keys = type => SCHEMA.drivers[type].fields.map(f => f.k);
   for (const type of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii']) assert.ok(keys(type).includes('write_ranges'), type);
+});
+
+// ---------------------------------------------------------------- review 4, the low findings (#417)
+
+test('a file nested deeper than the runtime takes is refused with a message - no hang, no stack overflow (#417)', () => {
+  const { U, M } = load();
+  assert.equal(U.jsonDepth('{"a": [1, {"b": []}], "s": "[[[[{{{{ \\" [[["}'), 4);
+  assert.equal(U.jsonDepth(''), 0);
+  const nested = n => '['.repeat(n) + ']'.repeat(n);
+  deq(U.parseLooseJson(nested(200)), JSON.parse(nested(200)));
+  assert.throws(() => U.parseLooseJson(nested(201)), /nested deeper than 200 levels/);
+  assert.throws(() => U.parseJson(nested(201)), /nested deeper than 200 levels/);
+  assert.throws(() => U.parseLooseJson('// a comment\n' + nested(201)), /nested deeper than 200 levels/);
+  // a megabyte of brackets: counted, not parsed
+  assert.throws(() => U.parseLooseJson(nested(500000)), /nested deeper than 200 levels/);
+  assert.throws(() => U.parseJson('{"children":[' .repeat(100000) + ']}'.repeat(100000)), /nested deeper than 200 levels/);
+
+  // the widgets of a screen: 64 levels of "children", as the runtime
+  const screen = depth => { const root = { name: 's', children: [] }; let at = root; for (let i = 0; i < depth; i++) { const w = { type: 'panel', children: [] }; at.children.push(w); at = w; } return root; };
+  assert.equal(U.childrenDeeperThan(screen(64)), false);
+  assert.equal(U.childrenDeeperThan(screen(65)), true);
+  assert.equal(U.childrenDeeperThan({ name: 's' }), false);
+  assert.equal(U.childrenDeeperThan(null), false);
+  assert.equal(U.childrenDeeperThan(screen(200000)), true);          // (walked level by level: no call per level)
+  const host = text => ({ path: 'p', dir: 'd', project: '{"screens":["screens/deep.json"]}', screens: [{ file: 'screens/deep.json', text }] });
+  M.loadFromHost(host(JSON.stringify(screen(64))));
+  assert.equal(M.st.screens.length, 1);
+  assert.throws(() => M.loadFromHost(host(JSON.stringify(screen(65)))), /screens\/deep\.json: its widgets are nested deeper than 64 levels/);
+  assert.throws(() => M.loadFromHost(host('{"name":"s","children":[' + '{"type":"panel","children":['.repeat(5000) + ']}'.repeat(5000) + ']}')), /screens\/deep\.json: nested deeper than 200 levels/);
+  assert.throws(() => M.loadFromHost({ path: 'p', dir: 'd', project: '{"x":' + nested(300) + '}', screens: [] }), /nested deeper than 200 levels/);
+  assert.equal(M.st.screens.length, 1);                              // what was open stays open
+
+  // a library file
+  const r = M.libraryImport('{"hml_library":1,"parts":' + nested(5000) + '}', []);
+  assert.equal(r.added, 0);
+  assert.match(r.errors[0], /not a library file: nested deeper than 200 levels/);
+  assert.equal(M.libraryImport('﻿' + JSON.stringify({ hml_library: 1, parts: [{ name: 'a', widgets: [{ type: 'label', text: 'x' }] }] }), []).added, 1);
+});
+
+test('I18N: the texts of review 4, the low findings (#417) have a Japanese form', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of ['Settings that came with the folder',
+    '"op": the PIN is kept in the older, quick form. Type it again to keep it in the slow form (it still works as it is)',
+    'parse error: screens/a.json: its widgets are nested deeper than 64 levels ("children"): the runtime does not build such a screen',
+    'The files were changed, but cannot be read: screens/a.json: nested deeper than 200 levels',
+    'JSON: its widgets are nested deeper than 64 levels ("children"): the runtime does not build such a screen',
+    'JSON: nested deeper than 200 levels', 'parse error: nested deeper than 200 levels', 'not a library file: nested deeper than 200 levels',
+    'project.local.json in the folder has remote viewing (VNC) allowed, with a password that this device did not set (the file came with the folder, or was edited by hand): not used until it is set at System > Remote. The rest of the file is used; it sets: remote, sound.']) {
+    const ja = I18N.t(t);
+    assert.notEqual(ja, t, t);
+    assert.ok(!/nested deeper|older, quick|not used until/.test(ja), ja);
+  }
+  assert.equal(I18N.t('parse error: screens/a.json: nested deeper than 200 levels'), '読み込みエラー: screens/a.json: 入れ子が 200 段を超えています');
+});
+
+test('M.problems: a lost connection that nothing says - the badge is off and the driver has no alarm (review 4 SAF16)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const said = () => M.problems().some(p => p.text.startsWith('plc: a lost connection is said nowhere'));
+  M.st.project.drivers = [{ type: 'modbus_tcp', name: 'plc', write_ranges: [], map: [] }];
+  assert.ok(!said());                                   // the badge is on (the default)
+  M.st.project.comm_warning = false;
+  assert.ok(said());                                    // no badge, no "alarms"
+  M.st.project.alarms = { items: [] };
+  assert.ok(!said());                                   // the alarm of the driver
+  M.st.project.drivers[0].comm_alarm = false;
+  assert.ok(said());
+  M.st.project.drivers[0].enabled = false;
+  assert.ok(!said());
+  M.st.project.drivers = [{ type: 'sim', items: [] }];
+  assert.ok(!said());                                   // nothing to lose
+  for (const t of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins', 's7', 'enip', 'mqtt', 'opcua_client'])
+    assert.ok(SCHEMA.drivers[t].fields.some(f => f.k === 'comm_alarm'), t);
+  assert.ok(!SCHEMA.drivers.opcua_server.fields.some(f => f.k === 'comm_alarm'));
 });

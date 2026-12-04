@@ -190,6 +190,7 @@ lv_obj_t* build_table_view(lv_obj_t* parent, const json& w)
         delete cx;
     }, LV_EVENT_DELETE, c);
     c->tick(true);
+    { std::vector<Tag*> shown; for(const Live& l : c->live) shown.push_back(l.tag); ui_shows_tags(obj, shown); }   // (greyed while their device is away)
     return obj;
 }
 

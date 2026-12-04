@@ -270,6 +270,23 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
     else if(r == WriteResult::NoAnswer && !kept) write_notice_post(name_, tag.name(), WriteProblem::NoAnswer);
 }
 
+void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full)
+{
+    {
+        std::lock_guard<std::mutex> lock(kept_lock_);
+        for(Kept& k : kept_) {
+            if(k.tag != &tag) continue;
+            if(v.is_string() != k.value.is_string() || (v.is_string() ? v.str != k.value.str : v.num != k.value.num)) continue;
+            k.queued = false;                                  // (not in the queue any more: sent when it can be)
+            k.retry_at = 0;
+            return;
+        }
+    }
+    HML_WARN("%s: '%s' = %s was waiting to be sent when %s - not sent", type(), tag.name().c_str(), v.format().c_str(),
+             queue_full ? "too many writes were waiting" : "the connection went");
+    write_notice_post(name_, tag.name(), queue_full ? WriteProblem::QueueFull : WriteProblem::NotConnected);
+}
+
 void Driver::poll_writes(uint32_t now)
 {
     const uint64_t from = armed_from_.load();

@@ -1223,3 +1223,27 @@ I18N.PATTERNS_JA.push(
   [/^(.*): unknown style property "(.*)"$/, '$1: 知らないスタイル項目「$2」'],
   [/^unknown widget type "(.*)"$/, '知らない部品の種類「$1」'],
 );
+
+// ---- review 4, the low findings (#417): PINs kept with PBKDF2, a project.local.json that came with the folder, files nested too deep
+Object.assign(I18N.TEXT_JA, {
+  'Settings that came with the folder': 'フォルダーに付いてきた設定',
+});
+I18N.PATTERNS_JA.unshift(
+  [/^"(.*)": the PIN is kept in the older, quick form\. Type it again to keep it in the slow form \(it still works as it is\)$/,
+    '「$1」: PIN が古い形（すぐに総当たりできる形）で保存されています。もう一度入力すると、時間のかかる形で保存し直します（今のままでも使えます）'],
+  [/^parse error: (.*): its widgets are nested deeper than (\d+) levels \("children"\): the runtime does not build such a screen$/s,
+    '読み込みエラー: $1: 部品の入れ子が $2 段を超えています（"children"）。ランタイムはこの画面を作りません'],
+  [/^The files were changed, but cannot be read: (.*): its widgets are nested deeper than (\d+) levels \("children"\): the runtime does not build such a screen$/s,
+    'ファイルが変更されましたが、読めません: $1: 部品の入れ子が $2 段を超えています（"children"）。ランタイムはこの画面を作りません'],
+  [/^JSON: its widgets are nested deeper than (\d+) levels \("children"\): the runtime does not build such a screen$/,
+    'JSON: 部品の入れ子が $1 段を超えています（"children"）。ランタイムはこの画面を作りません'],
+  [/^parse error: (.*)nested deeper than (\d+) levels$/s, '読み込みエラー: $1入れ子が $2 段を超えています'],
+  [/^The files were changed, but cannot be read: (.*)nested deeper than (\d+) levels$/s, 'ファイルが変更されましたが、読めません: $1入れ子が $2 段を超えています'],
+  [/^JSON: nested deeper than (\d+) levels$/, 'JSON: 入れ子が $1 段を超えています'],
+  [/^not a library file: nested deeper than (\d+) levels$/, 'ライブラリのファイルではありません: 入れ子が $1 段を超えています'],
+  [/^project\.local\.json in the folder has (remote viewing \(VNC\) allowed, with a password|settings of remote viewing \(VNC\)) that this device did not set \(the file came with the folder, or was edited by hand\): not used until it is set at System > Remote\. The rest of the file is used; it sets: (.*)\.$/,
+    'フォルダーの project.local.json に、この機器で設定していないリモート表示（VNC）の設定があります（フォルダーに付いてきたか、手で書き換えられたファイルです）。システム > リモートで設定するまで使いません。ファイルのほかの設定は使います: $2'],
+);
+Object.assign(I18N.KEYS_JA, { comm_alarm: '通信が切れたらアラームにする' });
+Object.assign(I18N.TEXT_JA, { 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)': '通信が 5 秒切れたら、このドライバーのアラーム「通信できません: <名前>」を出します（重大。アラームの設定が必要です。project.json では severity・message・delay_ms などを持つオブジェクトにもできます）' });
+I18N.PATTERNS_JA.push([/^(.*): a lost connection is said nowhere: the "No connection" badge is off and the driver has no alarm for it$/, '$1: 通信が切れてもどこにも出ません: 「通信できません」のバッジを切っていて、このドライバーのアラームもありません']);

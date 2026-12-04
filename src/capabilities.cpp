@@ -10,6 +10,7 @@
 #include <sstream>
 #include "mbedtls/sha256.h"
 #include "json_safe.hpp"
+#include "device_state.hpp"
 #include "project_archive.hpp"
 
 namespace fs = std::filesystem;
@@ -129,6 +130,9 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
 {
     ProjectCapabilities c;
     if(!root.is_object()) return c;
+    // ---- settings that came with the folder: a project.local.json this device did not write (device_state.hpp)
+    if(!dir.empty())
+        if(const std::string note = local_file_info((fs::u8path(dir) / "project.local.json").u8string()).note(); !note.empty()) c.local.push_back(note);
     std::set<std::string> driver_tags;          // the tags the drivers below speak of: their limits are part of what is agreed to
     bool all_tags = false;
     std::set<std::string> tag_names;
@@ -336,14 +340,16 @@ bool project_capabilities_of(const std::string& project_json, ProjectCapabilitie
     if(!read_text(p, text)) { if(error) *error = "cannot read " + project_json; return false; }
     const json root = parse_json_text(text);
     if(root.is_discarded() || !root.is_object()) { if(error) *error = project_json + " is not valid JSON"; return false; }
-    out = project_capabilities(root, p.parent_path().u8string());
+    // (a project named without a folder - "project.json" in the current one: its folder is ".", not none - the screens
+    // and a project.local.json were not looked at)
+    out = project_capabilities(root, p.has_parent_path() ? p.parent_path().u8string() : std::string("."));
     return true;
 }
 
 json ProjectCapabilities::to_json() const
 {
     return json{ { "devices", devices }, { "sends", sends }, { "listens", listens }, { "automatic", automatic },
-                 { "unattended_writes", unattended_writes() }, { "fingerprint", fingerprint() } };
+                 { "local", local }, { "unattended_writes", unattended_writes() }, { "fingerprint", fingerprint() } };
 }
 
 std::string ProjectCapabilities::fingerprint() const
@@ -352,6 +358,7 @@ std::string ProjectCapabilities::fingerprint() const
     if(!code.empty()) j["code"] = code;                          // (no code: the fingerprint of earlier versions stays)
     if(!writes.empty()) j["writes"] = writes;
     if(!settings.empty()) j["settings"] = settings;
+    if(!local.empty()) j["local"] = local;                       // (asked about again when such a file appears)
     const std::string s = json_text(j);                          // (a script file that is not UTF-8: dump() throws)
     unsigned char h[32];
     mbedtls_sha256(reinterpret_cast<const unsigned char*>(s.data()), s.size(), h, 0);
@@ -373,8 +380,9 @@ std::string ProjectCapabilities::text() const
     section("Sends data out", sends);
     section("Opens ports for others", listens);
     section("Runs by itself", automatic);
+    if(!local.empty()) section("Settings that came with the folder", local);
     if(unattended_writes()) out += "! It writes to devices and runs things by itself: values can reach a device without anybody at the screen.\n";
-    if(empty()) out += "This project only draws screens: it writes to no device, sends nothing, opens no port and runs nothing by itself.\n";
+    if(empty() && local.empty()) out += "This project only draws screens: it writes to no device, sends nothing, opens no port and runs nothing by itself.\n";
     out += "fingerprint " + fingerprint().substr(0, 16) + "\n";
     return out;
 }

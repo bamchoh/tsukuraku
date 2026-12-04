@@ -742,11 +742,11 @@ TEST_CASE("System > Tags: lists the tags, filters, pages, writes a value")
     CHECK(text("sel_value") == "42");
     type("value", "500");
     sys.command("monitor", "write");
-    CHECK(tags().find("limited")->get_number() == 100);
-    CHECK(text("status").find("inside the limits") != std::string::npos);
+    CHECK(tags().find("limited")->get_number() == 42);    // outside the limits: not written (it was written as 100 - review 4, SAF17)
+    CHECK(text("status").find("Not written: 500 is outside") != std::string::npos);
     type("value", "abc");                                 // not a number: nothing is written
     sys.command("monitor", "write");
-    CHECK(tags().find("limited")->get_number() == 100);
+    CHECK(tags().find("limited")->get_number() == 42);
     CHECK(text("status").find("not a value") != std::string::npos);
     CHECK(text("value") == "abc");                        // what was typed stays
 

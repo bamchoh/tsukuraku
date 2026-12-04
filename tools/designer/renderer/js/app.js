@@ -348,7 +348,7 @@ const App = {
     const scr = M.screen(); if (!scr) return;
     const ta = U.el('textarea', { class: 'json mono', value: JSON.stringify(scr, null, 2) });
     this.modal({ title: 'Screen JSON: ' + M.st.screens[M.st.cur].file, body: ta, buttons: [{ label: 'Cancel' }, { label: 'Apply', primary: true, onclick: () => {
-      try { const o = U.parseLooseJson(ta.value); if (!o.children) o.children = []; if (!o.name) o.name = scr.name; M.mutate(() => { M.st.screens[M.st.cur].data = o; M.st.sel = []; }); }
+      try { const o = U.parseLooseJson(ta.value); if (!o.children) o.children = []; if (!o.name) o.name = scr.name; const deep = U.widgetDepthProblem(o); if (deep) throw new Error(deep); M.mutate(() => { M.st.screens[M.st.cur].data = o; M.st.sel = []; }); }
       catch (e) { this.toast('JSON: ' + e.message, 5000); return false; }
     } }] });
   },

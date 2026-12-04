@@ -515,9 +515,12 @@ TEST_CASE("slmp: end codes, silence, garbage and a dropped connection")
     sleep_ms(150);
     CHECK(d->get_number() == 5);
     CHECK(tagv("online") == 1);
+    // ... and the tag says that it is not the machine's: greyed, its alarm "not checked" (it was shown as good - review 4, SAF11)
+    CHECK(d->device_refused());
     const int conns = srv.connections;
     srv.end_code = 0;
     REQUIRE(wait_for([&] { return d->get_number() == 6; }));
+    CHECK_FALSE(d->device_refused());
     CHECK(srv.connections == conns);
 
     // nothing comes back: timeout, offline, a new connection

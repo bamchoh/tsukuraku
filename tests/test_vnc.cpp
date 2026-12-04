@@ -865,6 +865,60 @@ TEST_CASE("vnc: a password shorter than 6 characters in project.local.json is no
 TEST_SUITE("safety") {
 // (SAF13: a viewer that went silent with a button held - a tablet out of range - left the button pressed for as long
 // as the socket lived: minutes)
+namespace {
+// (the queue of the listening socket holds two: a connection that finds it full is tried again)
+bool connect_soon(Client& c, int port)
+{
+    for(int i = 0; i < 20; i++) {
+        if(c.connect_to(port)) return true;
+        close_sock(c.s);
+        c.s = kBadSock;
+        sleep_ms(50);
+    }
+    return false;
+}
+} // namespace
+
+// issue #417: the handshake ran on the server's one thread - a viewer that connected and said nothing kept everybody
+// else out for 10 s (and more with the password), again and again
+TEST_CASE("vnc: viewers that connect and say nothing do not keep the next viewer waiting")
+{
+    Runtime rt;
+    rt.tag("clicks", TagType::Int);
+    show_test_screen();
+    rt.advance(50);
+    VncServer srv;
+    const json cfg = remote();
+    REQUIRE(srv.start(&cfg, &kDevice, lv_display_get_default(), "T"));
+    Client silent[3];
+    for(Client& c : silent) { REQUIRE(connect_soon(c, srv.port())); sleep_ms(60); }      // (one at a time: the queue of the socket is short)
+    sleep_ms(100);                                               // (they are in before the real one)
+    int result = -1;
+    uint32_t took = 0;
+    bool picture = false;
+    with_client(rt, [&] {
+        const uint32_t t0 = millis();
+        Client c;
+        if(!c.connect_to(srv.port())) return;
+        result = c.login("secret12");
+        took = millis() - t0;
+        if(result != 0) return;
+        Client::Init init = c.init();
+        c.request(false, init.w, init.h);
+        picture = !c.update().empty();
+    });
+    CHECK(result == 0);
+    CHECK(took < 3000);                                          // (it was 30 s: 10 s for each of the silent ones)
+    CHECK(picture);
+    // more of them than the server keeps waiting: the oldest ones are dropped, the server goes on, and it stops at once
+    Client more[12];
+    for(Client& c : more) { REQUIRE(connect_soon(c, srv.port())); sleep_ms(60); }
+    sleep_ms(200);
+    const uint32_t t1 = millis();
+    srv.stop();
+    CHECK(millis() - t1 < 2000);
+}
+
 TEST_CASE("vnc: a press held by a viewer that goes silent is released; a viewer that is alive keeps it")
 {
     Runtime rt;

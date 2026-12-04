@@ -2,7 +2,7 @@
 'use strict';
 
 const Props = {
-  el: null, styleSel: 'style', TRUE_DEFAULT: ['adjustable', 'clickable', 'scrollable', 'enabled', 'ack', 'blink', 'dim', 'wake_on_alarm', 'tls', 'verify', 'no_points', 'send_alarms', 'comm_warning', 'procedure', 'shelve_on_hold'],
+  el: null, styleSel: 'style', TRUE_DEFAULT: ['adjustable', 'clickable', 'scrollable', 'enabled', 'ack', 'blink', 'dim', 'wake_on_alarm', 'tls', 'verify', 'no_points', 'send_alarms', 'comm_warning', 'comm_alarm', 'procedure', 'shelve_on_hold'],
 
   init() { this.el = document.getElementById('props'); },
 
@@ -139,7 +139,7 @@ const Props = {
       case 'cond': return this.condEditor(v, nv => this.setVal(obj, k, nv), fk + '.' + k);
       case 'tagvalues': return this.tagValuesEditor(obj, k, fk + '.' + k);
       case 'json': return U.el('textarea', Object.assign(attrs, { rows: 4, value: v === undefined ? '' : JSON.stringify(v),
-        onchange: e => { try { this.setVal(obj, k, e.target.value.trim() === '' ? undefined : JSON.parse(e.target.value)); } catch (err) { App.toast('JSON: ' + err.message); } } }));
+        onchange: e => { try { this.setVal(obj, k, e.target.value.trim() === '' ? undefined : U.parseJson(e.target.value)); } catch (err) { App.toast('JSON: ' + err.message); } } }));
       default: if (f.list) attrs.list = f.list;   // (suggestions: the functions of a call ...)
         return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
         oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, e.target.value) }));

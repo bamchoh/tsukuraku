@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include "check_internal.hpp"
+#include "alarm.hpp"
 
 namespace hml {
 inline namespace check_detail {
@@ -114,6 +115,28 @@ void check_driver_settings(Checker& c, const json& root)
             if(const json* st = jget(d, "status_tag"); st && st->is_string())
                 if(auto t = c.tag_types.find(st->get<std::string>()); t != c.tag_types.end() && t->second != "bool")
                     c.add(where, "status_tag \"" + t->first + "\" is " + t->second + " (it is set to 1 / 0: a bool tag)");
+            // the "No connection" alarm of the driver (alarm.hpp)
+            if(const json* ca = jget(d, "comm_alarm")) {
+                static const std::set<std::string> ca_keys{ "severity", "message", "delay_ms", "clear_delay_ms", "ack", "shelvable", "equipment", "first_out", "procedure" };
+                if(!driver_type_has_link(type)) c.add(where, "comm_alarm: this driver has no connection to lose (ignored by the runtime)");
+                else if(!ca->is_boolean() && !ca->is_object()) c.add(where, "comm_alarm: true, false, or an object (severity, message, delay_ms, clear_delay_ms, ack, shelvable, equipment, first_out, procedure)");
+                else if(ca->is_object()) {
+                    for(auto k = ca->begin(); k != ca->end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !ca_keys.count(k.key())) c.add(where, "comm_alarm: unknown key \"" + k.key() + "\" (ignored by the runtime)");
+                    for(const char* k : { "delay_ms", "clear_delay_ms" })
+                        if(const json* v = jget(*ca, k); v && (!v->is_number() || v->get<double>() < 0)) c.add(where, std::string("comm_alarm: ") + k + ": a number of 0 or more");
+                }
+            }
+            // nothing says that the connection is lost (review 4, SAF16): the badge is switched off, and there is no alarm
+            if(driver_type_has_link(type) && jbool(d, "enabled", true)) {
+                const json* cw = jget(root, "comm_warning");
+                const json* al = jget(root, "alarms");
+                const json* ca = jget(d, "comm_alarm");
+                const bool badge = !(cw && cw->is_boolean() && !cw->get<bool>());
+                const bool alarm = al && al->is_object() && !(ca && ca->is_boolean() && !ca->get<bool>());
+                if(!badge && !alarm)
+                    c.add(where, std::string("a lost connection is said nowhere: \"comm_warning\" is false and ") +
+                                 (al && al->is_object() ? "\"comm_alarm\" is false" : "the project has no \"alarms\" (the \"No connection\" alarm needs the section)"));
+            }
             // risky settings (review 3 SAF-4): said, as the designer's problem list says them
             if(jbool(d, "allow_system_write", false))
                 c.add(where, "allow_system_write: the system areas of the PLC (SM / SD ...) can be written");

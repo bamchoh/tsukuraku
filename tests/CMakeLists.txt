@@ -78,8 +78,10 @@ add_executable(hml_tests
   test_comm_watch.cpp
   test_values_display.cpp
   test_held_buttons.cpp
+  test_safety_leftovers.cpp
   test_key_service.cpp
   test_users.cpp
+  test_access_hardening.cpp
   test_texts.cpp
   test_screen_saver.cpp
   test_clock_tags.cpp

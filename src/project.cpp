@@ -2,6 +2,7 @@
 #include "logdb.hpp"
 #include "sys_tags.hpp"
 #include "project.hpp"
+#include "device_state.hpp"
 #include "health.hpp"
 #include "scanner.hpp"
 #include "project_archive.hpp"
@@ -103,7 +104,13 @@ void Project::apply_local_overlay()
     if(const json* lm = jget(overlay, "mail")) local_mail_ = *lm;
     if(const json* lu = jget(overlay, "uploads")) local_uploads_ = *lu;
     if(const json* lo = jget(overlay, "sound")) local_sound_ = *lo;
-    if(const json* lr = jget(overlay, "remote")) local_remote_ = *lr;
+    // (who may look at and operate this device from the network: only what was set on this device - a project folder
+    // that brings its own project.local.json would open it with its author's password; device_state.hpp)
+    if(const json* lr = jget(overlay, "remote")) {
+        if(local_remote_trusted(path)) local_remote_ = *lr;
+        else HML_WARN("project.local.json: its remote viewing settings (\"remote\") were not made on this device (the file came with the "
+                      "project folder, or was edited by hand): they are not used. Set them at System > Remote.");
+    }
     if(const json* lw = jget(overlay, "window")) local_window_ = *lw;
     const json* od = jget(overlay, "drivers");
     json* drivers = root_.is_object() && root_.contains("drivers") && root_["drivers"].is_array() ? &root_["drivers"] : nullptr;
@@ -212,6 +219,13 @@ static int load_drivers_and_transfers(const json& root)
 
 int Project::restart_drivers()
 {
+    // A button that is held now (by another finger, a viewer of the remote display): its on_release runs first, and what
+    // it writes is handed to the drivers, which let it go out before they stop (DriverRegistry::stop_all) - as when the
+    // runtime stops or the screens are built again. The new drivers knew nothing of the press, and the PLC kept the ON.
+    {
+        TagGuardSuspend not_the_page;                // (this runs inside a page's "Apply": the actions are the project's)
+        if(ui().release_held("the drivers are started again")) tags().dispatch(false);
+    }
     transfers().clear();
     drivers().stop_all();
     json fresh = parse_json_file(info_.path);
@@ -311,7 +325,9 @@ bool Project::load(const std::string& path)
         info_.system_log.level = log_level_from_name(level, LogLevel::Info);
         if(!iequals(level, log_level_name(info_.system_log.level))) HML_WARN("system_log.level must be info, warn or error (got '%s'); using info", level.c_str());
         info_.system_log.retention_days = static_cast<int>(jnum(*lg, "retention_days", 30));
-        info_.system_log.max_rows = static_cast<int>(jnum(*lg, "max_rows", 100000));
+        std::string few;
+        info_.system_log.max_rows = log_max_rows(*lg, 100000, &few);
+        if(!few.empty()) HML_WARN("system_log: %s", few.c_str());
         if(info_.system_log.retention_days < 0) info_.system_log.retention_days = 0;
         if(info_.system_log.max_rows < 0) info_.system_log.max_rows = 0;
     }
@@ -412,7 +428,7 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     mail().set_read_only(read_only || check);                    // (before the alarms are looked at: an alarm of a check mails nobody)
     // the tags a PLC driver reads: they hold their initial value until it answers (the alarms wait for it)
     if(!read_only) mark_device_fed_tags(jget(root_, "drivers"));
-    alarms().load(jget(root_, "alarms"), dir, read_only);
+    alarms().load(jget(root_, "alarms"), dir, read_only, jget(root_, "drivers"));
     operation_log().load(jget(root_, "operation_log"), dir, read_only);
     if(read_only) return;
     recipes().load(jget(root_, "recipes"), info_.dir);

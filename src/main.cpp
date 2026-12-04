@@ -69,6 +69,7 @@
 #include "vnc.hpp"
 #include <csignal>
 #include "deploy_service.hpp"
+#include "device_state.hpp"
 #include "system_access.hpp"
 #include "capabilities.hpp"
 #include "start_message.hpp"
@@ -82,6 +83,17 @@ namespace {
 volatile bool s_quit = false;
 volatile bool s_reload = false;
 volatile int  s_restart = -1;      // -1 none, otherwise a hml::RestartTarget
+
+// --set tag=value: the value as the tag takes it, or why it is not written ("abc" for a number; a number outside the
+// limits of the tag - that was written as the nearest limit, without a word)
+std::string set_value_problem(const hml::Tag& t, const std::string& value, hml::Value& out)
+{
+    const auto v = hml::Value::parse(t.type(), value);
+    if(!v) return "\"" + value + "\" is not a value for " + t.name();
+    if(!v->is_string()) if(const std::string why = t.outside_limits(v->num); !why.empty()) return t.name() + ": " + why + " - not written";
+    out = *v;
+    return "";
+}
 
 // ---- scripted pointer clicks (--click) ----
 struct Click { int32_t x, y; uint32_t at_ms; uint32_t hold_ms = 80; int reads = 0; };   // reads: how often LVGL saw it pressed
@@ -185,10 +197,10 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         std::vector<std::pair<std::string, std::string>> late_sets;
         for(const auto& [name, value] : sets) {
             hml::Tag* t = hml::tags().find(name);
-            auto v = t ? hml::Value::parse(t->type(), value) : std::nullopt;
+            hml::Value v;
             if(!t) late_sets.emplace_back(name, value);          // (sys.recipe.*, sys.alarm.*: made below)
-            else if(!v) notes.push_back("--set: \"" + value + "\" is not a value for " + name);
-            else t->set(*v, nullptr);
+            else if(const std::string why = set_value_problem(*t, value, v); !why.empty()) notes.push_back("--set: " + why);
+            else t->set(v, nullptr);
         }
         if(!lang.empty() && !hml::texts().set_language(lang)) notes.push_back("--lang: \"" + lang + "\" is not a language of the project");
         // alarms, trends and recipes as on the device, recorded into a folder that is thrown away
@@ -198,10 +210,10 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         hml::project().start_logs(false, scratch.generic_u8string());
         for(const auto& [name, value] : late_sets) {
             hml::Tag* t = hml::tags().find(name);
-            auto v = t ? hml::Value::parse(t->type(), value) : std::nullopt;
+            hml::Value v;
             if(!t) notes.push_back("--set: unknown tag \"" + name + "\"");
-            else if(!v) notes.push_back("--set: \"" + value + "\" is not a value for " + name);
-            else t->set(*v, nullptr);
+            else if(const std::string why = set_value_problem(*t, value, v); !why.empty()) notes.push_back("--set: " + why);
+            else t->set(v, nullptr);
         }
         {   // the settings of the drivers, read by the drivers themselves (addresses ...); nothing connects
             hml::DriverRegistry reg;
@@ -452,6 +464,8 @@ int main(int argc, char** argv)
     }
     // No project named (production: "hml_runtime" alone): what the designer deployed, the only project in projects/ (both
     // in the runtime's folder, whatever the current one is), then - for development - the current folder.
+    // What this device keeps about itself over a restart (device_state.hpp): in its data folder, never in a project.
+    hml::device_state_set_dir(hml::device_data_dir(data_dir));
     std::string project_from = project_path.empty() ? "" : (argc0 == 1 ? rcfg.path : std::string("the command line"));
     std::vector<std::string> looked;
     if(project_path.empty()) project_path = hml::find_default_project(hml::install_dir(), &project_from, &looked);
@@ -545,6 +559,15 @@ int main(int argc, char** argv)
     if(argc0 == 1 && !project_from.empty()) HML_INFO("the project: %s (from %s)", project_path.c_str(), project_from.c_str());
     if(!splash && export_log.empty() && export_kind.empty())
         if(const std::string rec = hml::transfer_recover(project_path); !rec.empty()) HML_WARN("%s", rec.c_str());
+    if(!splash && export_log.empty() && export_kind.empty()) {
+        // (a device that had remote viewing set before the runtime told its own project.local.json from one that came
+        // with a folder: kept once, for a project in <runtime>/projects/ - device_state.hpp)
+        std::error_code ec;
+        const std::filesystem::path pj = std::filesystem::weakly_canonical(std::filesystem::u8path(project_path), ec);
+        const std::filesystem::path projects = std::filesystem::weakly_canonical(std::filesystem::u8path(home) / "projects", ec);
+        const std::string a = pj.generic_u8string(), b = projects.generic_u8string() + "/";
+        hml::local_settings_adopt((pj.parent_path() / "project.local.json").u8string(), !home.empty() && a.size() > b.size() && hml::iequals(a.substr(0, b.size()), b));
+    }
     if(!hml::project().load(project_path)) { fail_box("The project cannot be started:"); return 2; }
     if(!splash && export_log.empty() && export_kind.empty()) hml::note_running_project(home, project_path);
     const hml::ProjectInfo& info = hml::project().info();
@@ -583,7 +606,7 @@ int main(int argc, char** argv)
     if(!splash) hml::system_log().open(info.system_log);
 
     lv_init();
-    hml::platform::Callbacks pcb{ [] { s_reload = true; }, [] { hml::operation_log().record("system", "runtime", "", "quit (Esc or the window closed)"); s_quit = true; },
+    hml::platform::Callbacks pcb{ [] { s_reload = true; }, [] { hml::window_quit_record(); s_quit = true; },
                                   [] {
                                       HML_INFO("restart requested (SIGUSR2)");
                                       s_restart = static_cast<int>(hml::RestartTarget::App);
@@ -653,9 +676,10 @@ int main(int argc, char** argv)
     hml::project().start_logs();
     for(const auto& [name, value] : check_sets) {              // --set tag=value
         hml::Tag* t = hml::tags().find(name);
-        auto v = t ? hml::Value::parse(t->type(), value) : std::nullopt;
-        if(t && v) t->set(*v, nullptr);
-        else HML_WARN("--set %s=%s: %s", name.c_str(), value.c_str(), t ? "not a value for this tag" : "unknown tag");
+        hml::Value v;
+        const std::string why = t ? set_value_problem(*t, value, v) : "unknown tag";
+        if(why.empty()) t->set(v, nullptr);
+        else HML_WARN("--set %s=%s: %s", name.c_str(), value.c_str(), why.c_str());
     }
     if(!check_lang.empty()) hml::texts().set_language(check_lang);
     hml::project().build_screens();

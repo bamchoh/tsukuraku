@@ -632,6 +632,30 @@ TEST_CASE("mqtt: \"accept_retained\" for the whole driver")
 }
 } // TEST_SUITE
 
+// issue #417: the buffer for incoming data had room for one packet of the largest size and 8 bytes more
+TEST_CASE("mqtt: a packet of the largest size followed at once by the next one - both are taken, the connection stays")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    Runtime rt;
+    Tag* sp = rt.tag("sp", TagType::Int, 1, 0, 100);
+    rt.tag("name", "a");
+    json cfg = plain_cfg(broker.port);
+    cfg["subscribe"] = json::array({ "sp", "name" });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return broker.subscriptions().size() == 2; }));
+    const std::string topic = "plant/p1/name";
+    Bytes both = mqtt::publish(topic, std::string(mqtt::kMaxIncoming - 2 - topic.size(), 'x'), 0, false, 0);     // remaining length: 64 KiB exactly
+    REQUIRE(both.size() == 1 + 3 + mqtt::kMaxIncoming);
+    const Bytes next = mqtt::publish("plant/p1/sp", "7", 0, false, 0);
+    for(int i = 0; i < 40; i++) both.insert(both.end(), next.begin(), next.end());      // (more than fits what is left of a read)
+    broker.send(both);
+    REQUIRE(wait_for(rt, [&] { return sp->get_number() == 7; }));
+    CHECK_FALSE(log.has("too much data"));
+    CHECK(broker.connects == 1);
+    CHECK(broker.online());
+}
+
 TEST_CASE("mqtt: a broken packet from the broker ends the connection; nothing is written")
 {
     LogCapture log;
