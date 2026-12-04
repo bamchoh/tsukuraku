@@ -45,17 +45,6 @@ std::string format_time(int64_t ms)
     return buf;
 }
 
-std::string csv_field(const std::string& s)
-{
-    if(s.find_first_of(",\"\r\n") == std::string::npos) return s;
-    std::string out = "\"";
-    for(char c : s) {
-        if(c == '"') out += '"';
-        out += c;
-    }
-    return out + "\"";
-}
-
 std::string parent_dir(const std::string& path)
 {
     size_t slash = path.find_last_of("/\\");
