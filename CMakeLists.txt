@@ -120,6 +120,8 @@ FetchContent_Declare(lvgl
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   # Japanese / Chinese line breaking: no "。" or "、" at the start of a line (see the script)
   PATCH_COMMAND ${CMAKE_COMMAND} -DLVGL_SRC=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/lvgl_kinsoku.cmake
+  # the labels that wait for a layout: one list for a display, not one display event each (see the script; issue 424)
+  COMMAND ${CMAKE_COMMAND} -DLVGL_SRC=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/lvgl_label_refr.cmake
 )
 
 # ---------------------------------------------------------------- Lua 5.4 (scripts, MIT)
