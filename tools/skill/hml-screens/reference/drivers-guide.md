@@ -108,10 +108,15 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   network ("Publish Only" / "Input" / "Output"). The driver has been tested against a fake PLC and against cpppo's simulator, not yet against a real controller: say so in the report.
 - **OPC UA server** (`opcua_server`: shows tags to SCADA and the like): signing and encryption by default. Put the certificates of the clients to accept in `client_certs`
   (put the files received from the user into the project. If there are none, ask. With none at all, no client can get in). `"security": "none"` only
-  when asked (write it in the report). If login is needed, write only `username` and have the password set on the device. Narrow the tags shown down with `tags`, and
+  when asked (write it in the report): clients can then read, not write. Writing without security needs `"allow_insecure_write": true` as well - anybody on the
+  network can then change the tags and through them the PLC: only when the user asks for exactly that, and say so in the report. A client's value outside the
+  `min` / `max` of the tag is refused (`BadOutOfRange`). If login is needed, write only `username` and have the password set on the device. Narrow the tags shown down with `tags`, and
   tags that must not be written are `"access": "ro"`.
 - **OPC UA client**: `node` on each row of `map` (a node ID like `ns=2;s=Line1.Temp`). Put the server's certificate in `server_cert`.
 - **MQTT**: `publish` (tag → broker) and `subscribe` (broker → tag. Only the tags written here are written from outside). The topic is `topic_prefix` + `topic`.
+  - A **retained** message on a subscribed topic is ignored (the broker would hand it out at every connect, and an old command would be written again). For a
+    topic that holds a state to restore (a set point), not a command: `"accept_retained": true` on that `subscribe` entry (or on the driver). Tell the user to
+    publish commands without the retain flag.
   - 1 value per topic: `{ "tag": "temp", "topic": "oven/temp" }` (the value as it is, as a string. With `"payload": "json"`, `{"v": 21.5, "ts": ...}`).
   - **JSON decided by the other side** (there is a message specification or a sample): on 1 row, `"topic"` and `"fields": { "<JSON Pointer>": "<tag>" }`.
     publish can also have `const` (fixed values: `{ "/device": "line1" }`) and `ts` (the place to put the time: `"/ts"`). subscribe writes only the fields that are in the message.
