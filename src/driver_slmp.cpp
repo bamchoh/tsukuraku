@@ -108,8 +108,15 @@ private:
     bool   write_allowed(const SlmpAddress& a, int words, std::string& why) const;
     void   set_online(bool on);
     bool   link_polls_cyclically() const override { return true; }
+    bool writes_waiting() override
+    {
+        std::lock_guard<std::mutex> lock(qlock_);
+        for(const Item& it : items_) if(it.pending_writes > 0) return true;
+        return false;
+    }
     void   thread_main();
     void   on_tag_changed(Tag& tag, const Value& v, const void* source);
+    void requeue_write(Tag& tag, const Value& v) override { on_tag_changed(tag, v, nullptr); }
 
     std::unique_ptr<ModbusStream> stream_;
     bool        frame4e_ = false;
@@ -276,7 +283,7 @@ void SlmpDriver::plan_blocks()
 bool SlmpDriver::start()
 {
     for(auto& it : items_) {
-        if(it.writable) it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); });
+        if(it.writable) it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
     }
     running_ = true;
     thread_ = std::thread([this] { thread_main(); });
@@ -551,7 +558,9 @@ void SlmpDriver::thread_main()
                 w = queue_.front();
                 queue_.pop_front();
             }
-            if(write_item(items_[w.item], w.value) == kFatal) link_ok = false;
+            const Result wr = write_item(items_[w.item], w.value);
+            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : WriteResult::Refused);
+            if(wr == kFatal) link_ok = false;
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }
@@ -587,7 +596,7 @@ void SlmpDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
-        if(drop_while_offline(type(), tag.name())) continue;         // (not kept for when it is back: see driver.hpp)
+        if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
         {
             // a value that does not fit the PLC word is not written (it wrapped around)
             auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };

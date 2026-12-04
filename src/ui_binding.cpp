@@ -69,6 +69,7 @@ void Binding::apply_value(double n)
 void Binding::on_tag_changed(const Value& v, const void* source)
 {
     if(source == this) return;   // our own write echoed back
+    TagEcho echo;                // (what the widget tells while it is set is not a command for the device: tag.hpp)
     switch(kind) {
         case BindKind::Text: {
             // "scale" / "offset" apply to a shown number too (they did only to widget values: a text

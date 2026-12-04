@@ -45,6 +45,7 @@
 #include "recipe.hpp"
 #include "clock_tags.hpp"
 #include "comm_watch.hpp"
+#include "write_watch.hpp"
 #include "window_mode.hpp"
 #include "screen_saver.hpp"
 #include "tag.hpp"
@@ -634,6 +635,7 @@ int main(int argc, char** argv)
     hml::health_start();                             // sys.health.*
     hml::comm_watch_configure(hml::project().section("comm_warning"));
     hml::comm_watch_start();                         // "No connection" badge, greyed values, sys.comm.*
+    hml::write_watch_start();                        // "Not sent" badge: a write that did not reach its device
     hml::scanner().start();                          // a reader that types (the project was loaded before lv_init)
     hml::scanner().start_devices();                  // IC card readers (PC/SC), when the project asks
     hml::sound().start();
@@ -678,6 +680,7 @@ int main(int argc, char** argv)
         const clock::time_point t0 = clock::now();
         hml::platform::poll();
         hml::tags().dispatch(false);
+        hml::drivers().poll(hml::millis());          // (what was kept for when a connection is back goes out first)
         const clock::time_point t1 = clock::now();
         uint32_t wait = lv_timer_handler();
         hml::health_note_pass(us_since(t0));
@@ -728,6 +731,10 @@ int main(int argc, char** argv)
     }
 
     HML_INFO("shutting down");
+    // A button that is held now (exit by a key, a deploy, a restart): its on_release runs, and what it writes is handed
+    // to the drivers, which let it go out before they stop - the PLC kept the ON otherwise (review 4, S3).
+    hml::ui().release_held("the runtime stops");
+    hml::tags().dispatch(false);
     hml::window_mode_stop();                         // (the window's place, when it was moved)
     hml::vnc_server().stop();
     hml::deploy_service().stop();

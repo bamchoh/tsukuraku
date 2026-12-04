@@ -89,6 +89,7 @@ private:
         uint16_t addr = 0;
         double   scale = 1, offset = 0;
         bool     readable = true, writable = false, swap_words = false;
+        bool     blocked = false;      // it would be written, but "write_ranges" does not let it (said on the screen when tried)
         int      pending_writes = 0;   // guarded by qlock_: reads are ignored while a write is queued
         int      regs() const { return (dtype == DType::U32 || dtype == DType::S32 || dtype == DType::Float) ? 2 : 1; }
     };
@@ -108,9 +109,16 @@ private:
     void set_online(bool on);
     bool write_allowed(Area area, uint32_t addr, int count, std::string& why) const;
     bool link_polls_cyclically() const override { return true; }
+    bool writes_waiting() override
+    {
+        std::lock_guard<std::mutex> lock(qlock_);
+        for(const Item& it : items_) if(it.pending_writes > 0) return true;
+        return false;
+    }
     void note_unit(uint8_t unit, bool answers);
     void thread_main();
     void on_tag_changed(Tag& tag, const Value& v, const void* source);
+    void requeue_write(Tag& tag, const Value& v) override { on_tag_changed(tag, v, nullptr); }
 
     Framing     framing_;
     bool        serial_ = false;      // a serial port (not RTU / ASCII through TCP)
@@ -243,8 +251,9 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         if(it.writable && !write_allowed(it.area, it.addr, it.regs(), why)) {
             HML_WARN("%s: tag '%s': %s:%d is not written (%s)", type(), tagname.c_str(), it.area == Area::Coil ? "coil" : "holding", static_cast<int>(it.addr), why.c_str());
             it.writable = false;
+            it.blocked = true;
         }
-        if(!it.readable && !it.writable) continue;
+        if(!it.readable && !it.writable && !it.blocked) continue;
         items_.push_back(it);
     }
     ok_ = true;
@@ -254,7 +263,7 @@ bool ModbusDriver::start()
 {
     for(auto& it : items_) {
         if(it.writable) {
-            it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); });
+            it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
         }
     }
     running_ = true;
@@ -479,7 +488,7 @@ int ModbusDriver::write_item(const Item& it, double value)
             n = transact(it.unit, pdu, 10, resp, sizeof(resp));
         }
     }
-    return (n == kFatal || n == kNoAnswer) ? n : 1;
+    return (n == kFatal || n == kNoAnswer || n == kException) ? n : 1;
 }
 
 bool ModbusDriver::write_allowed(Area area, uint32_t addr, int count, std::string& why) const
@@ -664,6 +673,7 @@ void ModbusDriver::thread_main()
             }
             const Item& it = items_[w.item];
             int r = write_item(it, w.value);
+            write_done(*it.tag, Value::number(w.value), r == kFatal || r == kNoAnswer ? WriteResult::NoAnswer : r == kException ? WriteResult::Refused : WriteResult::Sent);
             if(r == kFatal) link_ok = false;
             else if(r == kNoAnswer) {
                 HML_WARN("%s: unit %d did not answer a write to '%s'", type(), it.unit, it.tag->name().c_str());
@@ -732,8 +742,10 @@ void ModbusDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     if(source == this) return;
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
+        // (outside "write_ranges": not sent, and the screen says so - the log said it once, when the project was loaded)
+        if(it.tag == &tag && it.blocked) write_notice_post(name(), tag.name(), WriteProblem::NotAllowed);
         if(it.tag != &tag || !it.writable) continue;
-        if(drop_while_offline(type(), tag.name())) continue;         // (not kept for when it is back: see driver.hpp)
+        if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
         {
             // a value that does not fit the PLC word is not written (it wrapped around)
             auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };

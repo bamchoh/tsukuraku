@@ -177,6 +177,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_alarm_shelve.cpp` | Suppression, shelving (by hand and until a time, also over a restart, reasons, critical alarms), alarm floods and first-out, and how the alarm list shows them |
 | `test_card_login.cpp` | Logging in with a card (never taken as a scan, `card_max_level`, a card registered on the device kept only as a salted hash) |
 | `test_comm_watch.cpp` | A PLC that does not answer (the mark on every screen after the grace time, its values greyed, `sys.comm.*`) |
+| `test_held_buttons.cpp` | Commands that are ON only while a button is pressed (`on_release` runs when the button is disabled, hidden, removed, its screen left, its popup closed, the screens reloaded, the runtime stopped; **a release made without a connection is kept and sent first when it is back**; the drivers send what waits before they stop), a write of the value a tag already holds is sent, nothing is written before the first read, the badge for a write that did not arrive |
 | `test_frame_pacer.cpp` | Frame pacing (`display.draw_share`, `display.max_fps`: light frames at full rate, heavy frames spread out, the limits) |
 | `test_health.cpp` | Device health tags `sys.health.*` (memory, disk, uptime, CPU, temperature) |
 | `test_render_stats.cpp` | What `--stats` says about drawing (frames, the area drawn, the biggest area; nothing when nothing changed) |
@@ -1312,9 +1313,9 @@ How to use it:
 
 - Reads run periodically on a worker thread. Writes from the UI are queued, and the same thread sends them.
 - **A write made while there is no connection is not sent** (Modbus, SLMP, FINS, S7, EtherNet/IP, as the OPC UA client and the transfers):
-  it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once; the value
-  comes back from the device at the next read. A value that does not fit the address's type (a uint16 written 70000) is not written either.
-- The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence).
+  it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once, the screen names the tag ([a badge](#a-write-that-did-not-reach-the-device)); the value
+  comes back from the device at the next read. The one exception is what a button's `on_release` writes: [it is kept and sent first](#commands-that-are-on-only-while-a-button-is-pressed-jog-inching). A value that does not fit the address's type (a uint16 written 70000) is not written either.
+- The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence). Nor is anything else written before the device was read completely for the first time (a `startup` script, `--set`, a schedule that catches up): the log says so once. A write of the HMI side made after that is sent also when the tag holds that value already (a `set` of 1 to a bit the PLC program clears).
 - After a disconnect, the driver reconnects with exponential backoff (0.5s → 5s).
 
 ### Driver: modbus_rtu / modbus_ascii (serial)
@@ -1835,6 +1836,40 @@ says so without the project doing anything:
 - tags `sys.comm.down` (how many drivers are down) and `sys.comm.drivers` (their names) - for an alarm or a lamp of the project.
 
 Not in `--check` and the designer's preview (nothing connects there).
+
+### A write that did not reach the device
+
+A second, orange badge under it says when a write did not arrive - not only the log:
+
+- "⚠ Not sent: run (no connection)" - a button's `set` / `toggle` / `inc` / `dec` for a tag whose driver has no connection is
+  refused: the tag keeps its value (it does not show the new one as if the PLC had it). Writes of widgets and scripts made
+  without a connection are dropped by the driver and named the same way. "(refused by the device)": the PLC answered a write
+  with an error (a Modbus exception, an end code). "(no answer)": the answer to a write did not come. It goes after 10 s.
+- "⚠ Release waiting to be sent: jog" - see below. It stays for as long as the release waits.
+
+This badge is shown also with `"comm_warning": false`.
+
+### Commands that are ON only while a button is pressed (jog, inching)
+
+`on_press` writes ON, `on_release` writes OFF. The runtime makes sure the OFF is written whatever happens while the finger is down:
+
+- **The button is taken from under the finger** - disabled (`bind.enabled`, `level` after a logout), hidden, its screen left, its
+  popup closed, the screens reloaded (F5, `reload`), the runtime stopped (Esc, `exit`, a deploy, a restart): its `on_release`
+  runs at once, once. Of its actions only those that write tags (`set`, `toggle`, `inc`, `dec`) and `script` run then - nothing
+  that changes the screen. At a stop the drivers get up to 1 s to send what waits before they close.
+- **The connection goes while it is held**: what `on_release` writes is the one kind of write that is kept without a
+  connection (the newest value of each tag) and sent first when the connection is back, before anything else. Until then the
+  badge "Release waiting to be sent" is shown: the PLC may still hold the ON.
+- **It cannot cover everything**: a power cut of the HMI, a crash, a cable that stays out. The PLC must not depend on the OFF
+  arriving. **Recommended: a heartbeat.** The HMI changes a counter all the time, and the PLC program drops every held command
+  when the counter stops changing:
+
+```json
+"scripts": [ { "name": "heartbeat", "trigger": "interval", "interval_ms": 500, "code": "tag.hmi_beat = (tag.hmi_beat + 1) % 1000" } ]
+```
+
+  In the PLC: when `hmi_beat` has not changed for 1.5 s, reset the jog bits (and whatever else must not stay ON without an
+  operator). A hard-wired enabling device stays the answer where a held command can hurt somebody.
 
 ## Screen saver
 

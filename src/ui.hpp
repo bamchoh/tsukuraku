@@ -40,6 +40,10 @@ public:
 
     // Delete every screen built so far, free bindings, drop the UI tag subscriptions.
     void unload_all();
+    // The "on_release" of every widget that is pressed now runs (what writes tags, and scripts): before the runtime
+    // stops or the screens are built again - the finger is still down, and nothing would switch the command off.
+    // Returns how many ran.
+    int release_held(const char* why);
     // Delete every screen and register them again from their descriptions (built when shown,
     // like after add_screen): texts in another language. No screen is shown afterwards.
     void rebuild_all();

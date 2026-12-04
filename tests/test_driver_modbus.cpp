@@ -486,7 +486,8 @@ TEST_CASE("modbus: access modes")
         { "tag": "c",  "area": "coil",    "addr": 0, "access": "ro" }
     ])");
     REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
-    REQUIRE(wait_for([] { return tagv("rw") == 1 && tagv("ro") == 2 && tagv("in") == 4 && tagv("di") == 1; }));
+    // (online: the values come during the first round, the driver takes writes once it is complete)
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("rw") == 1 && tagv("ro") == 2 && tagv("in") == 4 && tagv("di") == 1; }));
     CHECK(tagv("wo") == 0);                                 // write-only: never polled
     {
         auto g = srv.lock();
@@ -703,6 +704,12 @@ TEST_CASE("modbus: write_ranges - only the registers and coils it lists are writ
     CHECK(srv.count(0x06) == 1);
     CHECK(srv.count(0x10) == 0);
     CHECK(srv.count(0x05) == 1);
+    {   // ... and the screen can say which writes did not go out, and why
+        int blocked = 0;
+        for(const WriteNotice& n : write_notices(millis(), 10000)) if(n.why == WriteProblem::NotAllowed) blocked++;
+        CHECK(blocked == 3);                                    // out, wide, c_out
+    }
+    write_notices_clear();
 
     // an address typed on the device: the same rule, and the page says why
     Driver* d = rt.drivers.all().at(0);
@@ -756,4 +763,70 @@ TEST_CASE("modbus link: connecting to a closed port says \"refused\", and gives 
     FakeModbusServer srv;
     auto ok = make_tcp_stream("127.0.0.1", srv.port(), 300);
     CHECK(ok->open());
+}
+
+// review 4, S1 and S14: with the real driver and a server
+TEST_CASE("modbus: the OFF of a held button written while the PLC is away is sent first when it is back; a refused write is told" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    auto srv = std::make_unique<FakeModbusServer>();
+    const uint16_t port = srv->port();
+    rt.tag("online", TagType::Bool);
+    Tag* jog = rt.tag("jog", TagType::Bool);
+    Tag* sp = rt.tag("sp", TagType::Int);
+    json map = json::parse(R"([ { "tag": "jog", "area": "coil", "addr": 0 }, { "tag": "sp", "area": "holding", "addr": 0 } ])");
+    REQUIRE(start_modbus(rt, modbus_cfg(*srv, map)) == 1);
+    Driver* d = rt.drivers.all()[0];
+    auto wait_polling = [&](auto pred, uint32_t ms) {            // (as the main loop: the tags, then the drivers)
+        const uint32_t t0 = millis();
+        for(;;) {
+            tags().dispatch(false);
+            rt.drivers.poll(millis());
+            if(pred()) return true;
+            if(millis() - t0 > ms) return false;
+            sleep_ms(5);
+        }
+    };
+    REQUIRE(wait_polling([] { return tagv("online") == 1; }, 3000));
+    for(int i = 0; i < 3; i++) tags().dispatch(false);
+    jog->set_number(1, nullptr);                                 // the press
+    REQUIRE(wait_polling([&] { auto g = srv->lock(); return srv->coils[0]; }, 3000));
+
+    srv.reset();                                                 // the PLC goes
+    REQUIRE(wait_polling([] { return tagv("online") == 0; }, 5000));
+    { MustArrive release; jog->set_number(0, nullptr); }         // the finger is lifted ("on_release")
+    sp->set_number(5, nullptr);                                  // and something else is written: dropped, as before
+    tags().dispatch(false);
+    CHECK(d->kept_writes() == std::vector<std::string>{ "jog" });
+
+    srv = std::make_unique<FakeModbusServer>(port);              // it is back, with the coil still ON
+    { auto g = srv->lock(); srv->coils[0] = true; }
+    REQUIRE(wait_polling([&] { auto g = srv->lock(); return !srv->coils[0]; }, 9000));
+    REQUIRE(wait_polling([&] { return d->kept_writes().empty() && tagv("jog") == 0 && tagv("sp") == 0; }, 3000));
+    CHECK(srv->count(0x05) == 1);
+    CHECK(srv->count(0x06) == 0);
+
+    // the PLC refuses a write with an exception: told (the screen shows it, write_watch.cpp)
+    srv->exception_fc = 0x06;
+    sp->set_number(6, nullptr);
+    REQUIRE(wait_polling([&] {
+        for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "sp" && n.why == WriteProblem::Refused) return true;
+        return false;
+    }, 3000));
+    write_notices_clear();
+}
+
+// The rule for a write without a connection is one, in the base (driver.hpp): every driver with a connection asks it,
+// and tells what became of each write - a driver that does not keeps the ON of a held button in the PLC.
+TEST_CASE("drivers: every PLC driver takes its writes through Driver::accept_write and reports them with write_done" * doctest::test_suite("safety"))
+{
+    for(const char* name : { "driver_modbus.cpp", "driver_fins.cpp", "driver_slmp.cpp", "driver_s7.cpp", "driver_enip.cpp", "driver_opcua_client.cpp" }) {
+        CAPTURE(name);
+        const std::string src = read_file((hmltest::source_dir() / "src" / name).u8string(), 4u << 20).value_or("");
+        REQUIRE_FALSE(src.empty());
+        CHECK(src.find("accept_write(") != std::string::npos);
+        CHECK(src.find("write_done(") != std::string::npos);
+        CHECK(src.find("requeue_write(") != std::string::npos);
+        CHECK(src.find("writes_waiting()") != std::string::npos);
+    }
 }
