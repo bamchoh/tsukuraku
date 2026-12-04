@@ -1,5 +1,6 @@
 // Tests of the designer host's checks that need no window (host/util.cpp): the command line of a program it
-// starts, the folder a deploy goes into, which document is the designer's page. Run by ctest (label small).
+// starts, the folder a deploy goes into, which document is the designer's page, the files of a project that is opened
+// or saved, the keys an earlier version left next to the program. Run by ctest (label small).
 #include "../host/host.hpp"
 
 using namespace designer_host;
@@ -46,6 +47,56 @@ int main()
                                     std::string("javascript:file:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html") })
         check(!same_page(other, page), "not the designer's page: " + other);
     check(!same_page("", ""), "nothing is no page");
+
+    // ---- a project that is opened: no screen file outside its folder (review 4, SEC28: these checks had no test)
+    auto proj = [](const std::string& screen) { return json{ { "screens", json::array({ "screens/main.json", screen }) } }; };
+    for(const char* good : { "screens/a.json", "a.json", "screens/sub/b.json", "screens/a b.json", "screens/..a.json", "SCREENS/A.JSON" })
+        check(screens_outside(proj(good)).empty(), std::string("screen file allowed: ") + good);
+    for(const char* bad : { "../a.json", "screens/../../a.json", "/etc/passwd", "C:/Users/x/a.json", "c:a.json", "\\\\server\\share\\a.json", "//server/share/a.json",
+                            "screens\\..\\..\\a.json", "", "screens/a.json.", "screens/a.json ", "screens/a.json::$DATA" })
+        check(!screens_outside(proj(bad)).empty(), std::string("screen file refused: [") + bad + "]");
+    check(screens_outside(proj("../a.json")).find("\"../a.json\"") != std::string::npos, "the message names the file");
+    check(screens_outside(json::object()).empty() && screens_outside(json{ { "screens", "x" } }).empty() && screens_outside(json::array()).empty(), "a project without a list of screens");
+    check(screens_outside(json{ { "screens", json::array({ json{ { "name", "inline" } }, 5 }) } }).empty(), "screens written in project.json itself are no files");
+
+    // ---- files that are saved: all of them inside the project, or none is written
+    auto files = [](const std::string& rel) { return json::array({ json{ { "rel", "project.json" }, { "text", "{}" } }, json{ { "rel", rel }, { "text", "x" } } }); };
+    for(const char* good : { "screens/a.json", "assets/logo.png", "a/b/c/d.json", "scripts/s.lua" })
+        check(files_outside(files(good)).empty(), std::string("file to save allowed: ") + good);
+    for(const char* bad : { "../a.json", "a/../../b.json", "/tmp/x", "C:/Windows/x.json", "C:\\Windows\\x.json", "\\\\server\\share\\x", "..", "", "a/./../../x",
+                            "project.json.", "a/b.json:stream" })
+        check(!files_outside(files(bad)).empty(), std::string("file to save refused: [") + bad + "]");
+    check(!files_outside(json::array({ json{ { "rel", 5 }, { "text", "x" } } })).empty(), "a name that is not a text is refused");
+    check(!files_outside(json::array({ json{ { "rel", "a.json" }, { "text", 5 } } })).empty(), "a content that is not a text is refused");
+    check(files_outside(json::array({ json{ { "rel", "../x" } }, "nonsense" })).empty(), "an entry without a content is not written at all (skipped)");
+    check(files_outside(files("../a.json")).find("\"../a.json\" is not a file inside the project") != std::string::npos, "the message names the file");
+
+    // ---- keys/ next to the program (earlier versions): the identity is taken over, a known_devices.json is not (SEC28)
+    {
+        std::error_code ec;
+        const fs::path base = fs::temp_directory_path() / ("hml_host_test_" + std::to_string(static_cast<long long>(std::time(nullptr))));
+        const fs::path old = base / "program" / "keys", mine = base / "user" / "keys";
+        fs::remove_all(base, ec);
+        fs::create_directories(old, ec);
+        fs::create_directories(mine, ec);
+        check(write_text(old / "designer.crt", "CERT") && write_text(old / "designer.key", "KEY"), "the old identity is written");
+        check(write_text(old / "known_devices.json", "{ \"10.0.0.66:4856\": \"SHA256:planted\" }"), "a planted list of devices is written");
+        check(write_text(mine / "known_devices.json", "{ \"10.0.0.5:4856\": \"SHA256:confirmed\" }"), "the user's own list is written");
+        take_over_keys(old, mine);
+        bool ok = false;
+        check(read_text(mine / "designer.key", &ok) == "KEY" && ok, "the identity is taken over");
+        const std::string known = read_text(mine / "known_devices.json", &ok);
+        check(known.find("planted") == std::string::npos, "a device listed next to the program is not trusted: " + known);
+        check(known.find("SHA256:confirmed") != std::string::npos, "the devices the user confirmed stay");
+        check(!fs::exists(old / "known_devices.json", ec) && !fs::exists(old / "designer.key", ec), "nothing is left next to the program");
+        // again, with a list alone and no list of the user's: none appears
+        fs::remove(mine / "known_devices.json", ec);
+        check(write_text(old / "known_devices.json", "{ \"10.0.0.66:4856\": \"SHA256:planted\" }"), "a planted list again");
+        take_over_keys(old, mine);
+        check(!fs::exists(mine / "known_devices.json", ec), "no list of devices appears from next to the program");
+        check(!fs::exists(old / "known_devices.json", ec), "the planted list is removed");
+        fs::remove_all(base, ec);
+    }
 
 #ifdef _WIN32
     // ---- the command line of a program: what the program reads back is what was given (review 4, SEC27)

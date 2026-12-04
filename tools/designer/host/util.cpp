@@ -120,6 +120,56 @@ bool remote_dir_ok(const std::string& dir)
     return true;
 }
 
+// ---------------------------------------------------------------- the files of a project
+// A project from somebody else: the files it names are read when it is opened and written when it is saved, so none
+// of them may lie outside its folder ("../../x.json", "C:/Users/x/startup.bat", "//server/share/x").
+std::string screens_outside(const json& project)
+{
+    const auto it = project.find("screens");
+    if(!project.is_object() || it == project.end() || !it->is_array()) return "";
+    for(const auto& s : *it)
+        if(s.is_string() && !hml::project_rel_path(s.get<std::string>()))
+            return "the project names a screen file outside its own folder: \"" + s.get<std::string>() + "\". It was not opened (\"screens\" of project.json takes paths inside the project only)";
+    return "";
+}
+
+// Nothing at all is written when one of the names would leave the project's folder.
+std::string files_outside(const json& files)
+{
+    if(!files.is_array()) return "";
+    for(const auto& f : files) {
+        if(!f.is_object() || !f.contains("rel") || !f.contains("text")) continue;
+        const bool strings = f["rel"].is_string() && f["text"].is_string();
+        if(!strings || !hml::project_rel_path(f["rel"].get<std::string>()))
+            return "not saved: \"" + (strings ? f["rel"].get<std::string>() : std::string("?")) + "\" is not a file inside the project";
+    }
+    return "";
+}
+
+// ---------------------------------------------------------------- the designer's identity
+// The identity is taken over once from keys/ next to the program, where earlier versions kept it - and then removed
+// there: a private key left in a folder others may read let them pose as this designer.
+// known_devices.json is NOT taken over (review 4 SEC28): whoever may write that folder - or whoever packed the zip
+// the designer came in - put a device there, and the designer sent projects to it without asking. A device listed
+// only there is asked about again at the next deploy (its fingerprint is shown, as for a new device); the file is
+// removed.
+void take_over_keys(const fs::path& old, const fs::path& mine)
+{
+    std::error_code ec;
+    if(!fs::exists(old / "designer.key", ec) && !fs::exists(old / "known_devices.json", ec)) return;
+    bool kept = true;
+    if(!fs::exists(mine / "designer.crt", ec) && fs::exists(old / "designer.crt", ec) && fs::exists(old / "designer.key", ec)) {
+        for(const char* f : { "designer.crt", "designer.key" }) {
+            std::error_code cec;
+            fs::copy_file(old / f, mine / f, fs::copy_options::skip_existing, cec);
+            if(cec) kept = false;
+        }
+        if(kept) hml::deploy_owner_only(ustr(mine / "designer.key"));
+    }
+    // (only once all is safe here: else they stay and the next start tries again)
+    if(kept) for(const char* f : { "designer.crt", "designer.key", "known_devices.json" }) fs::remove(old / f, ec);
+}
+
 // ---------------------------------------------------------------- the page's address
 // file:///<path>, with what is no plain character of a path as %XX (a folder named "a#b" or "100%" is a folder).
 std::string file_url(const fs::path& p)

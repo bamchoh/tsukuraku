@@ -20,32 +20,7 @@ fs::path Host::keys_dir()
     if(!data_dir_arg.empty()) { fs::create_directories(data_dir_arg, ec); return data_dir_arg; }
     const fs::path mine = config_dir() / "keys";
     fs::create_directories(mine, ec);
-    // Taken over once from keys/ next to the program, where earlier versions kept them - and then removed there: a
-    // private key left in a folder others may read let them pose as this designer, and a known_devices.json there,
-    // merged on every start, let anybody who may write that folder add a device to trust.
-    const fs::path old = exe / "keys";
-    if(fs::exists(old / "designer.key", ec) || fs::exists(old / "known_devices.json", ec)) {
-        bool kept = true;
-        if(!fs::exists(mine / "designer.crt", ec) && fs::exists(old / "designer.crt", ec) && fs::exists(old / "designer.key", ec)) {
-            for(const char* f : { "designer.crt", "designer.key" }) {
-                std::error_code cec;
-                fs::copy_file(old / f, mine / f, fs::copy_options::skip_existing, cec);
-                if(cec) kept = false;
-            }
-            if(kept) hml::deploy_owner_only(ustr(mine / "designer.key"));
-        }
-        if(fs::exists(old / "known_devices.json", ec)) {             // (devices confirmed there: added, what is here wins)
-            bool ok1 = false, ok2 = false;
-            json have = json::parse(read_text(mine / "known_devices.json", &ok1), nullptr, false, true);
-            const json was = json::parse(read_text(old / "known_devices.json", &ok2), nullptr, false, true);
-            if(!have.is_object()) have = json::object();
-            bool added = false;
-            if(was.is_object()) for(auto it = was.begin(); it != was.end(); ++it) if(!have.contains(it.key())) { have[it.key()] = it.value(); added = true; }
-            if(added && !write_text(mine / "known_devices.json", have.dump(2, ' ', false, json::error_handler_t::replace) + "\n")) kept = false;
-        }
-        // (only once all is safe here: else they stay and the next start tries again)
-        if(kept) for(const char* f : { "designer.crt", "designer.key", "known_devices.json" }) fs::remove(old / f, ec);
-    }
+    take_over_keys(exe / "keys", mine);          // (what earlier versions kept next to the program: util.cpp)
     return mine;
 }
 std::string Host::pc_name()

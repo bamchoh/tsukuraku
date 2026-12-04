@@ -81,6 +81,11 @@ std::string base64(const std::string& in);
 std::string trimmed(std::string s);
 bool safe_token(const std::string& s, const char* extra);
 bool remote_dir_ok(const std::string& dir);
+// A project that is opened, files that are saved: every name is a file inside the project's folder. "" or the message.
+std::string screens_outside(const json& project);
+std::string files_outside(const json& files);
+// The designer's identity kept next to the program by earlier versions (old) goes to the user's folder (mine).
+void take_over_keys(const fs::path& old, const fs::path& mine);
 std::string file_url(const fs::path& p);
 bool same_page(const std::string& url, const std::string& page);
 #ifdef _WIN32
