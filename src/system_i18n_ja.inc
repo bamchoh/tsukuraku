@@ -111,7 +111,7 @@
 { "address", "アドレス" },
 { "value to write", "書き込む値" },
 { "part of a name (sys. = the runtime's tags)", "名前の一部（sys. = ランタイムのタグ）" },
-// (the settings of a driver: system_settings.cpp driver_field_label())
+// (the settings of a driver: system_driver.cpp driver_field_label())
 { "Host", "ホスト" },
 { "Port", "ポート" },
 { "Poll interval (ms)", "ポーリング周期 (ms)" },

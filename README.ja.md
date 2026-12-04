@@ -3572,7 +3572,7 @@ DB Browser for SQLite でも直接見られます（テーブル `log`）。
 | `src/driver_opcua.cpp`         | OPC UA サーバー（open62541、DataSource コールバックでタグを公開）                                   |
 | `src/driver_opcua_client.cpp`  | OPC UA クライアント（open62541 + mbedTLS、サブスクリプションで読み、`rw` の行だけ書く）             |
 | `src/mqtt.[ch]pp` / `src/driver_mqtt.cpp` | MQTT 3.1.1 のパケット（入出力なし）と接続（TCP / mbedTLS の TLS）、MQTT クライアントドライバー |
-| `src/check.[ch]pp` / `src/check_schema.inc` | プロジェクトの検査（`hml_runtime --check`）。知っている部品・キーの一覧は `schema.js` から生成 |
+| `src/check.[ch]pp` / `src/check_*.cpp` / `src/check_schema.inc` | プロジェクトの検査（`hml_runtime --check`。分かれ方は `src/check_internal.hpp` に一覧）。知っている部品・キーの一覧は `schema.js` から生成 |
 | `src/jsonutil.[ch]pp`          | nlohmann/json と、欠損キー・型違いを既定値で吸収するアクセサ（`jstr` / `jnum` / `jbool`）           |
 | `src/util.[ch]pp`              | ログ（`HML_INFO` など）、`iequals`、単調時計                                                        |
 | `legacy_c/`                    | 書き直し前の C 版（参照用、ビルド対象外。不要なら削除可）                                           |

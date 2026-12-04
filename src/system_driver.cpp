@@ -1,0 +1,254 @@
+// System > Driver: one page per driver of the project. Its settings as they are in project.json, with words for
+// their names; what is changed here is kept in the overlay (project.local.json) and the drivers are started again.
+// (The parts of the system settings: see system_internal.hpp.)
+#include "system_internal.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include "project.hpp"
+#include "serial_ports.hpp"
+#include "tag.hpp"
+#include "util.hpp"
+
+namespace hml {
+
+namespace {
+
+// ---------------------------------------------------------------- drivers
+
+// Settings a driver type takes that are better entered on the device than kept in project.json
+// (credentials): shown even when the project does not have them.
+std::vector<const char*> device_only_keys(const json& cfg)
+{
+    const std::string type = jstr(cfg, "type", "");
+    if(iequals(type, "mqtt") || iequals(type, "opcua_client") || iequals(type, "opcua_server") || iequals(type, "opcua")) return { "username", "password" };
+    return {};
+}
+
+} // namespace
+
+// The name of a setting of a driver on its page: words, not the key of project.json (review 3 U8: "poll_ms",
+// "status_tag" in English). A key that is not in the list: its words ("keepalive_s" -> "Keepalive (s)").
+namespace {
+const std::map<std::string, std::string>& driver_labels()
+{
+    static const std::map<std::string, std::string> kLabels = {
+        { "host", "Host" }, { "port", "Port" }, { "poll_ms", "Poll interval (ms)" }, { "timeout_ms", "Timeout (ms)" },
+        { "reconnect_ms", "Reconnect after (ms)" }, { "unit_id", "Unit ID" }, { "status_tag", "Connection status tag" },
+        { "namespace", "Namespace" }, { "folder", "Folder name" }, { "security", "Security" }, { "policy", "Security policy" },
+        { "username", "User name" }, { "password", "Password" }, { "device", "Serial port" }, { "baud", "Baud rate" },
+        { "data_bits", "Data bits" }, { "stop_bits", "Stop bits" }, { "parity", "Parity" }, { "slot", "Slot" }, { "rack", "Rack" },
+        { "path", "Path" }, { "endpoint", "Endpoint" }, { "client_id", "Client ID" }, { "topic_prefix", "Topic prefix" },
+        { "status_topic", "Status topic" }, { "publish_ms", "Publish interval (ms)" }, { "keepalive_s", "Keep alive (s)" },
+        { "qos", "QoS" }, { "retain", "Retain" }, { "tls", "TLS" }, { "verify", "Verify the server" }, { "ca_file", "CA file" },
+        { "cert_file", "Certificate file" }, { "key_file", "Key file" }, { "server_cert", "Server certificate" },
+        { "application_uri", "Application URI" }, { "allow_system_write", "Allow writing system areas" },
+        { "network", "Network" }, { "node", "Node" }, { "station", "Station" }, { "pc", "PC number" }, { "io", "I/O number" },
+        { "frame", "Frame" }, { "dest_network", "Destination network" }, { "dest_node", "Destination node" }, { "dest_unit", "Destination unit" },
+        { "payload", "Payload" },
+    };
+    return kLabels;
+}
+} // namespace
+
+std::vector<std::string> driver_field_labels()
+{
+    std::vector<std::string> out;
+    for(const auto& [key, label] : driver_labels()) out.push_back(label);
+    return out;
+}
+
+std::string driver_field_label(const std::string& key)
+{
+    if(auto it = driver_labels().find(key); it != driver_labels().end()) return it->second;
+    std::string k = key, unit;
+    for(const char* u : { "_ms", "_s" })
+        if(k.size() > std::strlen(u) && k.compare(k.size() - std::strlen(u), std::string::npos, u) == 0) { unit = u + 1; k.resize(k.size() - std::strlen(u)); break; }
+    for(char& c : k) if(c == '_') c = ' ';
+    if(!k.empty()) k[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(k[0])));
+    return unit.empty() ? k : k + " (" + unit + ")";
+}
+
+namespace {
+
+class DriverPage final : public SettingsPage {
+public:
+    DriverPage(Project& proj, std::string key, std::string title)
+        : proj_(proj), key_(std::move(key)), title_(std::move(title)), overlay_(proj.local_overlay_path()) {}
+
+    std::string id() const override
+    {
+        std::string s = "driver_";
+        for(char c : key_) s += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '_';
+        return s;
+    }
+    std::string title() const override { return "Driver: " + title_; }
+    std::string summary() override
+    {
+        const json* cfg = proj_.driver_config(key_);
+        if(!cfg) return "";
+        if(!jbool(*cfg, "enabled", true)) return "Off";
+        const std::string host = jstr(*cfg, "host", jstr(*cfg, "device", ""));
+        return host.empty() ? std::string("On") : host;
+    }
+
+    std::vector<SettingField> fields() override
+    {
+        std::vector<SettingField> out;
+        const json* cfg = proj_.driver_config(key_);
+        SettingField en; en.key = "enabled"; en.label = "Enabled"; en.type = SettingField::Type::Bool;
+        en.value = (cfg && !jbool(*cfg, "enabled", true)) ? "0" : "1";
+        out.push_back(en);
+        if(!cfg) return out;
+        for(auto it = cfg->begin(); it != cfg->end(); ++it) {
+            const std::string& k = it.key();
+            const json& v = it.value();
+            if(k == "type" || k == "name" || k == "enabled") continue;
+            SettingField f;
+            f.key = k;
+            f.label = driver_field_label(k);
+            if(k == "device" && v.is_string()) {
+                // a serial port: nobody should have to type /dev/serial/by-id/usb-... on a touch keyboard
+                f.type = SettingField::Type::Select;
+                f.live_options = true;
+                f.value = v.get<std::string>();
+                std::string found;
+                for(const SerialPortInfo& p : list_serial_ports()) {
+                    f.options.push_back(p.device);
+                    if(!p.stable.empty()) f.options.push_back(p.stable);
+                    // (the description may be in the language of the OS; the built-in fonts only have Latin letters)
+                    std::string desc;
+                    for(unsigned char c : p.description) if(c >= 0x20 && c < 0x7f && !(c == ' ' && !desc.empty() && desc.back() == ' ')) desc += static_cast<char>(c);
+                    found += (found.empty() ? "" : "\n") + p.device + (desc.empty() ? "" : "  " + desc);
+                }
+                if(std::find(f.options.begin(), f.options.end(), f.value) == f.options.end()) f.options.insert(f.options.begin(), f.value);   // what is set now, even if not found
+                out.push_back(f);
+                SettingField info;
+                info.key = "device_ports"; info.label = "Ports found"; info.type = SettingField::Type::Info;
+                info.value = found.empty() ? "none" : found;
+                out.push_back(info);
+                continue;
+            }
+            if(v.is_boolean()) { f.type = SettingField::Type::Bool; f.value = v.get<bool>() ? "1" : "0"; }
+            else if(v.is_number()) {
+                f.type = SettingField::Type::Number;
+                double d = v.get<double>();
+                f.decimals = (d == static_cast<double>(static_cast<long long>(d))) ? 0 : 3;
+                f.value = vformat("%g", d);
+            }
+            else if(v.is_string()) {
+                f.type = SettingField::Type::Text; f.password = k == "password";
+                // a password is never put in a tag (sys.driver_<x>.password): any script or MQTT publish of the
+                // project could read it. The field shows empty; empty means "as it is".
+                f.value = f.password ? "" : v.get<std::string>();
+            }
+            else continue;                                     // arrays / objects (map, items) are not editable here
+            out.push_back(f);
+        }
+        for(const char* k : device_only_keys(*cfg)) {
+            if(cfg->contains(k)) continue;
+            SettingField f;
+            f.key = k;
+            f.label = driver_field_label(k);
+            f.password = std::string(k) == "password";
+            out.push_back(f);
+        }
+        return out;
+    }
+
+    std::string apply(const std::map<std::string, std::string>& values) override
+    {
+        const json* cfg = proj_.driver_config(key_);
+        if(!cfg) return "driver '" + key_ + "' is no longer in the project";
+
+        json overlay = read_overlay(overlay_);
+        // Only what differs from project.json is kept: a setting that was not changed here must
+        // keep following the project (a later deploy of a new project.json takes effect).
+        // the status tag: a tag of the project (a typed " gv" was kept, and the PLC lamp stayed dark with no word)
+        if(auto st = values.find("status_tag"); st != values.end()) {
+            const std::string t = trim(st->second);
+            if(!t.empty() && !tags().find(t)) return "status_tag: there is no tag \"" + t + "\"";
+        }
+        const json* base = proj_.driver_base_config(key_);
+        if(!overlay["drivers"].is_object()) overlay["drivers"] = json::object();
+        json& d = overlay["drivers"][key_];
+        if(!d.is_object()) d = json::object();
+        for(const auto& [k, text] : values) {
+            if(k == "password" && text.empty()) continue;      // (the field shows empty: empty = unchanged)
+            json v;
+            bool same = false;
+            if(k == "enabled") {
+                v = (text == "1");
+                same = base && jbool(*base, "enabled", true) == v.get<bool>();
+            }
+            else {
+                const json* orig = jget(*cfg, k.c_str());
+                const json empty_text = "";
+                if(!orig) {
+                    const auto extra = device_only_keys(*cfg);
+                    if(std::find_if(extra.begin(), extra.end(), [&](const char* e) { return k == e; }) == extra.end()) continue;
+                    orig = &empty_text;
+                }
+                const json* b = base ? jget(*base, k.c_str()) : nullptr;
+                if(orig->is_boolean()) { v = (text == "1"); same = b && b->is_boolean() && *b == v; }
+                else if(orig->is_number()) {
+                    v = std::atof(text.c_str());
+                    // the field shows the number with %g: the same text means "not changed"
+                    same = b && b->is_number() && (*b == v || vformat("%g", b->get<double>()) == text);
+                }
+                else { v = k == "status_tag" ? trim(text) : text; same = (b && b->is_string() && *b == v) || (!b && v.get<std::string>().empty()); }
+            }
+            if(same) d.erase(k);
+            else d[k] = v;
+        }
+        if(d.empty()) overlay["drivers"].erase(key_);
+        if(overlay["drivers"].empty()) overlay.erase("drivers");
+        if(overlay.empty()) {
+            std::error_code ec;
+            std::filesystem::remove(std::filesystem::u8path(overlay_), ec);
+            if(ec) return "cannot remove " + overlay_;
+        }
+        else if(std::string err; !write_file_atomic(overlay_, overlay.dump(2) + "\n", &err)) return err;   // (all or nothing: a power cut keeps the old file)
+
+        int running = proj_.restart_drivers();
+        HML_INFO("system: driver settings saved to %s, %d driver(s) running", overlay_.c_str(), running);
+        return "";
+    }
+
+private:
+    Project&    proj_;
+    std::string key_, title_, overlay_;
+};
+
+} // namespace
+
+void add_driver_pages(SystemSettings& s, Project& proj)
+{
+    const json* drivers = proj.drivers_config();
+    std::vector<std::string> keys = driver_keys(drivers);
+    for(size_t i = 0; i < keys.size(); i++) {
+        const json& cfg = (*drivers)[i];
+        std::string title = jstr(cfg, "name", jstr(cfg, "type", "driver"));
+        s.add_page(std::make_unique<DriverPage>(proj, keys[i], title));
+    }
+}
+
+std::vector<std::string> driver_keys(const json* drivers)
+{
+    std::vector<std::string> keys;
+    if(!drivers || !drivers->is_array()) return keys;
+    std::map<std::string, int> seen;
+    for(const json& cfg : *drivers) {
+        std::string key = jstr(cfg, "name", jstr(cfg, "type", "driver"));
+        int n = ++seen[key];
+        if(n > 1) key += "#" + std::to_string(n);
+        keys.push_back(key);
+    }
+    return keys;
+}
+
+} // namespace hml

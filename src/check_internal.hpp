@@ -1,0 +1,125 @@
+// What the parts of `hml_runtime --check` share (check.cpp and check_*.cpp). Not for the rest of the runtime:
+// check.hpp is.
+//
+//   check.cpp           check_project(): the parts in their order; what the project defines (tags, texts, groups ...),
+//                       misspelled keys; what every part uses (a tag that exists, "@id", a format, a value, an image)
+//   check_sections.cpp  the sections of project.json: scripts, alarms, recipes, screen saver, locale, system_access,
+//                       remote, mail, uploads, scanner, transfers, sound, schedules
+//   check_drivers.cpp   "drivers": their tags, their settings (the risky ones too), the maps (tags, addresses, types),
+//                       simulated values, scripts that write what a device gives
+//   check_screens.cpp   the screens: their files and names, templates, and every widget (keys, styles, binds,
+//                       actions, animations) against the designer's schema
+//   check_glyphs.cpp    characters the font has no glyph for
+//
+// Everything is in hml::check_detail, an inline namespace: the names are used as before, and they cannot meet a
+// name of another part of the runtime at link time.
+#pragma once
+#include "check.hpp"
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+#include "jsonutil.hpp"
+#include "util.hpp"
+
+namespace hml {
+inline namespace check_detail {
+
+namespace fs = std::filesystem;
+
+// What the designer knows (widget types, their keys, style keys, actions ...): check_schema.inc (check.cpp).
+const json& schema();
+std::set<std::string> str_set(const json& arr);
+
+// What is known about the project while it is checked, and the problems found so far.
+struct Checker {
+    std::vector<CheckProblem> out;
+    fs::path dir;
+    std::set<std::string> tags, screens, popups, scripts, texts, languages, books;
+    std::set<std::string> driver_pages;              // "__system_driver_<key>" of the drivers of the project
+    std::map<std::string, std::string> tag_types;                 // name -> "bool" / "int" / "float" / "string"
+    std::map<std::string, std::pair<double, double>> tag_range;   // name -> min, max (when the tag has them)
+    std::map<std::string, std::set<std::string>> groups;      // data log group -> its tags (empty = all)
+    bool has_texts = false, has_alarms = false, has_users = false;
+    bool level_said = false;                                   // "level without users" is said once, where it is first seen
+    std::set<std::string> log_sections;                       // "system" / "operation": the project records that log
+    std::string file;                                          // the file being read
+
+    void add(const std::string& where, const std::string& text) { out.push_back({ file, where, text }); }
+
+    // ---- check.cpp
+    json read(const std::string& rel);                         // the JSON of a file, or null (and a problem)
+    // The runtime's own tags ("sys.") depend on what the project sets up: they are noted here and
+    // looked up once the project is loaded (run_check), where they all exist.
+    std::vector<SysTagUse> sys_uses;
+    bool tag_ok(const std::string& t, const std::string& where, const std::string& what);
+    void need_tag(const std::string& where, const std::string& what, const json& v);
+    void text_id(const std::string& where, const std::string& key, const json& v);
+    static std::string format_problem(const std::string& f);
+    void check_format(const std::string& where, const std::string& what, const json* f);
+    void check_value_for(const std::string& where, const std::string& what, const std::string& tag, const json& v);
+    void need_image(const std::string& where, const std::string& what, const std::string& src);
+
+    // ---- check_screens.cpp
+    void check_style(const std::string& where, const std::string& sel, const json& st);
+    void check_bind(const std::string& where, const json& b);
+    void check_actions(const std::string& where, const std::string& ev, const json& acts);
+    void check_animate(const std::string& where, const std::string& type, const json& list);
+    bool system_screen(const std::string& s) const;
+    void check_widget(const json& w, const std::string& path, bool screen);
+    void walk(const json& w, const std::string& path, bool screen);
+};
+
+// The row of a device driver that reads a tag (check_driver_maps): where it is, its "access".
+struct FromDevice { std::string where, access; };
+// A screen of the project: the file it is in (project.json for a screen written there) and what it says.
+struct Screen { std::string file; json def; };
+
+// ---- the parts of check_project(), in the order they are called
+
+// check.cpp
+void check_definitions(Checker& c, const json& root);
+// check_sections.cpp
+void check_text_ids(Checker& c, const json& root);
+void check_recipe_books(Checker& c, const json& root);
+// check_drivers.cpp
+void check_driver_tags(Checker& c, const json& root);
+void check_opcua_server(Checker& c, const json& root);
+void check_mqtt_messages(Checker& c, const json& root);
+void check_driver_settings(Checker& c, const json& root);
+void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromDevice>& from_device);
+void check_simulation(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
+void check_script_writes(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
+// check_screens.cpp
+void read_screens(Checker& c, const json& root, const std::string& pj, std::vector<Screen>& screens, std::vector<std::string>* screen_names);
+// check_sections.cpp
+void check_scripts(Checker& c, const json& root);
+void check_alarms(Checker& c, const json& root);
+void check_recipes(Checker& c, const json& root);
+void check_screen_saver(Checker& c, const json& root);
+void check_mqtt_tls(Checker& c, const json& root);          // (check_drivers.cpp)
+void check_start_screen(Checker& c, const json& root);
+void check_locale(Checker& c, const json& root);
+void check_system_language(Checker& c, const json& root);
+void check_system_access(Checker& c, const json& root, const std::vector<Screen>& screens);
+void check_remote(Checker& c, const json& root);
+void check_mail(Checker& c, const json& root);
+void check_uploads(Checker& c, const json& root);
+void check_scanner(Checker& c, const json& root);
+void check_transfers(Checker& c, const json& root);
+void check_sound(Checker& c, const json& root);
+void check_schedules(Checker& c, const json& root);
+// check_screens.cpp
+void check_templates(Checker& c, const std::vector<Screen>& screens);
+
+} // namespace check_detail
+} // namespace hml

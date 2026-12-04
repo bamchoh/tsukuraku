@@ -119,7 +119,7 @@
 { "address", "地址" },
 { "value to write", "要写入的值" },
 { "part of a name (sys. = the runtime's tags)", "名称的一部分（sys. = 运行程序的变量）" },
-// (the settings of a driver: system_settings.cpp driver_field_label())
+// (the settings of a driver: system_driver.cpp driver_field_label())
 { "Host", "主机" },
 { "Port", "端口" },
 { "Poll interval (ms)", "轮询周期 (ms)" },

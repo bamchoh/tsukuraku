@@ -1,0 +1,295 @@
+// `hml_runtime --check`, the "drivers" of a project: the tags their tables name, the OPC UA server, MQTT messages,
+// the settings the runtime took silently and the risky ones, the maps of device drivers (a tag twice, an address
+// twice, a type that cannot fit), simulated values, and scripts that write what a device gives.
+// (The parts of the check: see check_internal.hpp.)
+#include "check_internal.hpp"
+
+namespace hml {
+inline namespace check_detail {
+
+// ---- drivers: the tags of their tables ("map", "items", "publish" ...) and the status tag
+void check_driver_tags(Checker& c, const json& root)
+{
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
+        for(size_t i = 0; i < dl->size(); i++) {
+            const json& d = (*dl)[i];
+            if(!d.is_object()) continue;
+            const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", jstr(d, "type", "?")) + ")";
+            if(const json* st = jget(d, "status_tag"); st && st->is_string() && !st->get<std::string>().empty()) c.need_tag(where, "status_tag", *st);
+            for(auto it = d.begin(); it != d.end(); ++it) {
+                if(!it.value().is_array()) continue;
+                for(const json& row : it.value()) {
+                    if(row.is_object() && row.contains("tag")) c.need_tag(where, it.key(), row["tag"]);
+                    else if(row.is_string() && (it.key() == "tags" || it.key() == "publish" || it.key() == "subscribe")) c.need_tag(where, it.key(), row);
+                }
+            }
+        }
+    }
+}
+
+// ---- the OPC UA server: security, its certificate, the clients it trusts, no password in the file
+void check_opcua_server(Checker& c, const json& root)
+{
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
+        for(size_t i = 0; i < dl->size(); i++) {
+            const json& d = (*dl)[i];
+            const std::string type = jstr(d, "type", "");
+            if(!d.is_object() || (type != "opcua_server" && type != "opcua")) continue;
+            const std::string w = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type) + ")";
+            const std::string sec = jstr(d, "security", "sign_encrypt");
+            if(sec != "sign_encrypt" && sec != "sign" && sec != "none") c.add(w, "security: \"" + sec + "\" (sign_encrypt, sign, none)");
+            if(jstr(d, "cert_file", "").empty() != jstr(d, "key_file", "").empty()) c.add(w, "cert_file and key_file go together");
+            auto need_file = [&](const std::string& what, const std::string& f) {
+                std::error_code ec;
+                if(!f.empty() && !fs::is_regular_file(c.dir / fs::u8path(f), ec) && !fs::is_regular_file(fs::u8path(f), ec)) c.add(w, what + ": no file \"" + f + "\"");
+            };
+            need_file("cert_file", jstr(d, "cert_file", ""));
+            need_file("key_file", jstr(d, "key_file", ""));
+            if(const json* cc = jget(d, "client_certs"); cc && cc->is_array()) for(const json& f : *cc) if(f.is_string()) need_file("client_certs", f.get<std::string>());
+            if(!jstr(d, "password", "").empty()) c.add(w, "the password is in the project file: everybody who gets the project can read it. Better: leave it out and set it on the device (System > Driver; kept in project.local.json)");
+        }
+    }
+}
+
+// ---- MQTT JSON messages: "fields": { "<JSON pointer>": "<tag>" }, an exact topic
+void check_mqtt_messages(Checker& c, const json& root)
+{
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
+        for(size_t i = 0; i < dl->size(); i++) {
+            const json& d = (*dl)[i];
+            if(!d.is_object() || jstr(d, "type", "") != "mqtt") continue;
+            for(const char* key : { "publish", "subscribe" }) {
+                const json* rows = jget(d, key);
+                if(!rows || !rows->is_array()) continue;
+                for(size_t r = 0; r < rows->size(); r++) {
+                    const json& row = (*rows)[r];
+                    const json* f = row.is_object() ? jget(row, "fields") : nullptr;
+                    if(!f) continue;
+                    const std::string w = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", "mqtt") + "): " + key + "[" + std::to_string(r) + "]";
+                    if(row.contains("tag")) c.add(w, "a message has \"fields\", not \"tag\"");
+                    const std::string topic = jstr(row, "topic", "");
+                    if(topic.empty()) c.add(w, "a message needs a \"topic\"");
+                    else if(topic.find_first_of("+#") != std::string::npos) c.add(w, "\"" + topic + "\": wildcards (+ #) are not allowed");
+                    if(!f->is_object() || f->empty()) { c.add(w, "\"fields\" is { \"/place/in/the/message\": \"tag\", ... }"); continue; }
+                    for(auto it = f->begin(); it != f->end(); ++it) {
+                        const std::string& ptr = it.key();
+                        if(ptr.empty() || ptr[0] != '/') c.add(w, "fields: \"" + ptr + "\" is not a JSON pointer (it starts with /: \"/oven/temp\", \"/list/0\")");
+                        c.need_tag(w, "fields \"" + ptr + "\"", it.value());
+                    }
+                    for(const char* pk : { "ts" })
+                        if(const std::string v = jstr(row, pk, ""); !v.empty() && v[0] != '/') c.add(w, std::string(pk) + ": \"" + v + "\" is not a JSON pointer");
+                }
+            }
+        }
+    }
+}
+
+// ---- the settings of the drivers: what the runtime took silently (a bug hunt found each one)
+void check_driver_settings(Checker& c, const json& root)
+{
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
+        static const std::set<std::string> types{ "sim", "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip",
+                                                  "mqtt", "opcua_server", "opcua", "opcua_client" };
+        std::map<std::string, std::string> written_by;                 // tag -> the driver that writes it to its device
+        for(size_t i = 0; i < dl->size(); i++) {
+            const json& d = (*dl)[i];
+            if(!d.is_object()) continue;
+            const std::string type = jstr(d, "type", "");
+            const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
+            if(!types.count(type)) { c.add(where, type.empty() ? "no \"type\"" : "unknown type \"" + type + "\" (the driver is not started)"); continue; }
+            if(const json* port = jget(d, "port"); port && (!port->is_number_integer() || port->get<long long>() < 1 || port->get<long long>() > 65535))
+                c.add(where, "port " + port->dump() + ": a number 1 .. 65535");
+            // (an empty "host" is not a mistake: the address may be set on the device, System > Driver)
+            for(const char* k : { "poll_ms", "timeout_ms", "interval_ms" })
+                if(const json* v = jget(d, k); v && (!v->is_number() || v->get<double>() <= 0)) c.add(where, std::string(k) + ": more than 0 ms");
+            if(type.rfind("modbus", 0) == 0)
+                if(const json* u = jget(d, "unit_id"); u && (!u->is_number_integer() || u->get<long long>() < 0 || u->get<long long>() > 247)) c.add(where, "unit_id " + u->dump() + ": 0 .. 247");
+            if(const json* pw = jget(d, "password"); pw && pw->is_string() && !pw->get<std::string>().empty())
+                c.add(where, "a password in project.json goes with every copy of the project: set it on the device (System > Driver), where it stays");
+            if(const json* st = jget(d, "status_tag"); st && st->is_string())
+                if(auto t = c.tag_types.find(st->get<std::string>()); t != c.tag_types.end() && t->second != "bool")
+                    c.add(where, "status_tag \"" + t->first + "\" is " + t->second + " (it is set to 1 / 0: a bool tag)");
+            // risky settings (review 3 SAF-4): said, as the designer's problem list says them
+            if(jbool(d, "allow_system_write", false))
+                c.add(where, "allow_system_write: the system areas of the PLC (SM / SD ...) can be written");
+            if((type == "slmp" || type == "fins" || type == "s7" || type == "enip" || type == "ethernet_ip") && !d.contains("write_ranges"))
+                if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [](const json& r) { return r.is_object() && jstr(r, "access", "") != "ro"; }))
+                    c.add(where, "no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)");
+            const json* map = jget(d, "map");
+            if(!map || !map->is_array()) continue;
+            static const std::set<std::string> modbus_keys{ "tag", "addr", "area", "dtype", "scale", "offset", "access", "unit_id", "swap_words", "length", "bit" };
+            for(size_t r = 0; r < map->size(); r++) {
+                const json& row = (*map)[r];
+                if(!row.is_object()) continue;
+                const std::string w = where + ": map[" + std::to_string(r) + "]";
+                const std::string access = jstr(row, "access", "");
+                if(!access.empty() && access != "ro" && access != "rw" && access != "wo")
+                    c.add(w, "access \"" + access + "\" is not ro, rw or wo (it is taken as rw: the value is written)");
+                if(type.rfind("modbus", 0) == 0) {
+                    for(auto k = row.begin(); k != row.end(); ++k)
+                        if(!k.key().empty() && k.key()[0] != '_' && !modbus_keys.count(k.key())) c.add(w, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+                    const std::string area = jstr(row, "area", "holding");
+                    if(area != "holding" && area != "input" && area != "coil" && area != "discrete")
+                        c.add(w, "area \"" + area + "\" is not holding, input, coil or discrete (it is taken as holding)");
+                    if((area == "input" || area == "discrete") && (access == "rw" || access == "wo"))
+                        c.add(w, "a" + std::string(area == "input" ? "n input register" : " discrete input") + " cannot be written (access " + access + ")");
+                    if(!row.contains("addr")) c.add(w, "no \"addr\"");
+                }
+                const std::string tag = jstr(row, "tag", "");
+                const bool writes = access.empty() || access == "rw" || access == "wo";
+                if(!tag.empty() && writes && type != "sim" && type != "opcua_server" && type != "opcua") {
+                    auto [it, fresh] = written_by.emplace(tag, where);
+                    if(!fresh && it->second != where)
+                        c.add(w, "tag \"" + tag + "\" is also written by " + it->second + ": what one device reads is written to the other");
+                }
+            }
+        }
+    }
+}
+
+// ---- the maps of device drivers: a tag twice, an address twice, a type that cannot fit
+// (the form of each address is checked by the driver itself, when the project is loaded: run_check)
+void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromDevice>& from_device)
+{
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
+        for(size_t i = 0; i < dl->size(); i++) {
+            const json& d = (*dl)[i];
+            const json* map = jget(d, "map");
+            if(!d.is_object() || !map || !map->is_array()) continue;
+            const std::string type = jstr(d, "type", "");
+            const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
+            std::map<std::string, size_t> by_tag, by_addr;
+            for(size_t r = 0; r < map->size(); r++) {
+                const json& row = (*map)[r];
+                if(!row.is_object()) continue;
+                const std::string w = where + ": map[" + std::to_string(r) + "]";
+                const std::string tag = jstr(row, "tag", "");
+                if(!tag.empty() && !by_tag.emplace(tag, r).second)
+                    c.add(w, "tag \"" + tag + "\" is already in map[" + std::to_string(by_tag[tag]) + "] (one tag, one address)");
+                std::string addr = row.contains("addr") ? (row["addr"].is_string() ? row["addr"].get<std::string>() : row["addr"].dump()) : "";
+                for(char& ch : addr) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                if(!addr.empty()) {
+                    const std::string key = jstr(row, "area", "") + "/" + addr + "/" + (row.contains("unit_id") ? row["unit_id"].dump() : "");
+                    if(!by_addr.emplace(key, r).second)
+                        c.add(w, "address " + jstr(row, "area", "") + (row.contains("area") ? " " : "") + addr + " is already in map[" + std::to_string(by_addr[key]) + "] (two tags on one address: a write of one changes the other)");
+                }
+                if(type.rfind("modbus", 0) == 0 && row.contains("addr")) {
+                    const json& a = row["addr"];
+                    static const std::set<std::string> wide_types{ "int32", "uint32", "s32", "u32", "float" };
+                    const bool wide = wide_types.count(jstr(row, "dtype", "")) > 0;
+                    if(!a.is_number_integer() || a.get<long long>() < 0 || a.get<long long>() > (wide ? 65534 : 65535))
+                        c.add(w, "addr " + a.dump() + ": a Modbus address is a number 0 .. 65535 (a 32-bit value takes two)");
+                }
+                auto tt = c.tag_types.find(tag);
+                const std::string dtype = jstr(row, "dtype", "");
+                // (EtherNet/IP: the PLC says the type of each value; a "dtype" is optional, and says it in the PLC's words)
+                const bool enip = type == "enip" || type == "ethernet_ip";
+                const bool real_dt = dtype == "float" || (enip && (iequals(dtype, "real") || iequals(dtype, "lreal") || iequals(dtype, "double") ||
+                                                                   iequals(dtype, "f32") || iequals(dtype, "f64")));
+                if(!tag.empty() && !from_device.count(tag)) from_device[tag] = { w, jstr(row, "access", "") };
+                if(tt != c.tag_types.end() && !addr.empty() && tt->second == "int") {
+                    const double scale = jnum(row, "scale", 1), offset = jnum(row, "offset", 0);
+                    if(real_dt) c.add(w, "tag \"" + tag + "\" is int, the address holds a real number (its fraction is lost: make the tag float)");
+                    else if(scale != std::floor(scale) || offset != std::floor(offset)) c.add(w, "tag \"" + tag + "\" is int, \"scale\" / \"offset\" make a fraction (make the tag float)");
+                }
+                if(tt != c.tag_types.end() && !addr.empty()) {
+                    const bool text_tag = tt->second == "string", text_dt = iequals(dtype, "string");
+                    if(text_dt && !text_tag) c.add(w, "tag \"" + tag + "\" is " + tt->second + ", the address holds a text (\"dtype\": \"string\" needs a string tag)");
+                    if(enip) { if(text_tag && !text_dt && !dtype.empty()) c.add(w, "tag \"" + tag + "\" is a string, \"dtype\": \"" + dtype + "\" is a number"); }
+                    else if(text_tag && !text_dt) c.add(w, "tag \"" + tag + "\" is a string, the address holds a number (a text needs \"dtype\": \"string\" and a \"length\")");
+                    const std::string area = jstr(row, "area", "");
+                    if((area == "coil" || area == "discrete") && tt->second != "bool")
+                        c.add(w, "tag \"" + tag + "\" is " + tt->second + ", a " + area + " is one bit (use a bool tag)");
+                }
+            }
+        }
+    }
+}
+
+// ---- simulated values: the "simulation" section and "sim" drivers (driver_sim.cpp)
+void check_simulation(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device)
+{
+    auto check_sim = [&](const std::string& where, const json* items) {
+        if(!items || !items->is_array()) { c.add(where, "no \"items\""); return; }
+        static const std::set<std::string> modes{ "sine", "triangle", "ramp", "sawtooth", "square", "toggle", "random", "counter", "cycle", "follow" };
+        static const std::set<std::string> keys{ "tag", "mode", "min", "max", "period_ms", "values", "when", "noise", "target", "rate", "idle" };
+        for(size_t i = 0; i < items->size(); i++) {
+            const json& it = (*items)[i];
+            const std::string w = where + ": items[" + std::to_string(i) + "]";
+            if(!it.is_object()) { c.add(w, "not an object"); continue; }
+            for(auto k = it.begin(); k != it.end(); ++k) if(!keys.count(k.key())) c.add(w, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+            const std::string mode = jstr(it, "mode", "sine");
+            // a value the PLC gives must not be made up as well: it would fight the real one (and a
+            // "follow" item writes its idle value even while "when" is false)
+            if(auto fd = from_device.find(jstr(it, "tag", "")); fd != from_device.end())
+                c.add(w, "\"" + fd->first + "\" is read from the device (" + fd->second.where + "): leave it out of the simulation");
+            if(!modes.count(mode)) c.add(w, "unknown mode \"" + mode + "\" (sine triangle ramp square random counter cycle follow)");
+            if(it.contains("min") && it.contains("max") && jnum(it, "min", 0) > jnum(it, "max", 100)) c.add(w, "min is above max");
+            if(it.contains("period_ms") && jnum(it, "period_ms", 1000) <= 0) c.add(w, "period_ms: more than 0");
+            if(mode != "cycle") if(auto t = c.tag_types.find(jstr(it, "tag", "")); t != c.tag_types.end() && t->second == "string")
+                c.add(w, "mode \"" + mode + "\" writes numbers, \"" + t->first + "\" is a text tag (use \"cycle\" with \"values\")");
+            if(it.contains("noise") && it.contains("min") && it.contains("max") && jnum(it, "noise", 0) > (jnum(it, "max", 0) - jnum(it, "min", 0)))
+                c.add(w, "noise is larger than the whole range min .. max");
+            if(const json* wh = jget(it, "when")) c.need_tag(w, "when", wh->is_object() ? wh->value("tag", json("")) : *wh);
+            if(mode == "follow") {
+                const json* t = jget(it, "target");
+                if(!t || !(t->is_string() || t->is_number())) c.add(w, "mode \"follow\" needs \"target\" (a tag or a number)");
+                else if(t->is_string()) c.need_tag(w, "target", *t);
+            }
+        }
+    };
+    if(const json* sim = jget(root, "simulation")) {
+        if(!sim->is_object()) c.add("simulation", "not an object");
+        else check_sim("simulation", jget(*sim, "items"));
+    }
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array())
+        for(size_t i = 0; i < dl->size(); i++)
+            if((*dl)[i].is_object() && jstr((*dl)[i], "type", "") == "sim") check_sim("drivers[" + std::to_string(i) + "] (sim)", jget((*dl)[i], "items"));
+}
+
+// ---- scripts that write a value the device gives (read-only rows): the PLC's value would
+// come back at the next read, the screen flickers between the two. (Lua is only searched for
+// "tag.<name> =": what a script builds by other means is not found.)
+void check_script_writes(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device)
+{
+    if(const json* sc = jget(root, "scripts"); sc && sc->is_array() && !from_device.empty()) {
+        for(size_t i = 0; i < sc->size(); i++) {
+            const json& s = (*sc)[i];
+            std::string code;
+            if(const json* cd = jget(s, "code")) {
+                if(cd->is_string()) code = cd->get<std::string>();
+                else if(cd->is_array()) for(const json& l : *cd) if(l.is_string()) code += l.get<std::string>() + "\n";
+            }
+            else if(const std::string f = jstr(s, "file", ""); !f.empty()) {
+                if(auto t = read_file((c.dir / fs::u8path(f)).generic_u8string(), 1u << 20)) code = *t;
+            }
+            for(const auto& [tag, fd] : from_device) {
+                if(fd.access != "ro") continue;
+                for(size_t at = code.find("tag." + tag); at != std::string::npos; at = code.find("tag." + tag, at + 1)) {
+                    size_t e = at + 4 + tag.size();
+                    if(e < code.size() && (std::isalnum(static_cast<unsigned char>(code[e])) || code[e] == '_')) continue;
+                    while(e < code.size() && code[e] == ' ') e++;
+                    if(e + 1 < code.size() && code[e] == '=' && code[e + 1] != '=') {
+                        c.add("scripts[" + std::to_string(i) + "] (" + jstr(s, "name", "?") + ")", "writes \"" + tag + "\", which is read from the device (" + fd.where + ", read-only): the script's value is overwritten at the next read");
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- MQTT on 1883 with TLS on by default: it never connects
+void check_mqtt_tls(Checker& c, const json& root)
+{
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array())
+        for(size_t i = 0; i < dl->size(); i++) {
+            const json& d = (*dl)[i];
+            if(!d.is_object() || jstr(d, "type", "") != "mqtt" || d.contains("tls")) continue;
+            if(jnum(d, "port", 8883) == 1883)
+                c.add("drivers[" + std::to_string(i) + "] (mqtt)", "port 1883 is MQTT without TLS, but \"tls\" is on unless written: add \"tls\": false (or use 8883)");
+        }
+}
+
+} // namespace check_detail
+} // namespace hml
