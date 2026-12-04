@@ -138,21 +138,27 @@ public:
                                       : "Press Apply again to take the address from DHCP: the device may be reached at another address afterwards.";
         }
         confirm_.clear();
-        std::string cmd = "nmcli connection modify \"" + con + "\"";
-        if(method == "static") {
-            cmd += " ipv4.method manual ipv4.addresses \"" + address + "\" ipv4.gateway \"" + gateway + "\" ipv4.dns \"" + dns + "\"";
+        const NetworkCommands c = network_commands(con, method == "static", address, gateway, dns);
+        int rc = 0;
+        // as the runtime's own user first (root, or a user polkit lets change the network)
+        std::string out = run_command(c.modify, &rc);
+        if(rc == 0) {
+            out = run_command(c.up, &rc);
+            if(rc == 0) return "";
         }
-        else cmd += " ipv4.method auto ipv4.addresses \"\" ipv4.gateway \"\" ipv4.dns \"\"";
-        auto run_privileged = [](const std::string& c, std::string& out) {
-            int rc = 0;
-            out = run_command(c, &rc);
-            if(rc != 0) out = run_command("sudo -n " + c, &rc);   // polkit says "auth": no agent in a service
-            return rc;
-        };
-        std::string out;
-        if(run_privileged(cmd, out) != 0) return "nmcli: " + trim(out).substr(0, 160) + " (sudo ./tools/rpi/install_service.sh --sudoers)";
-        if(run_privileged("nmcli connection up \"" + con + "\"", out) != 0) return "activation failed: " + trim(out).substr(0, 160);
-        return "";
+        // polkit says "auth" (no agent in a service): root's helper, which /etc/sudoers.d/hml allows without a password
+        const std::string direct = out;
+        out = run_command(c.helper, &rc);
+        if(rc == 0) return "";
+        if(out.find("hml-net:") != std::string::npos) return trim(out).substr(0, 200);      // the helper refused a value: its words
+        // a device whose sudoers file is of before the helper (it names nmcli itself): works until install_service.sh is run again
+        out = run_command("sudo -n " + c.modify, &rc);
+        if(rc == 0) {
+            out = run_command("sudo -n " + c.up, &rc);
+            if(rc == 0) return "";
+            return "activation failed: " + trim(out).substr(0, 160);
+        }
+        return "nmcli: " + trim(direct).substr(0, 160) + " (run sudo ./tools/rpi/install_service.sh --sudoers again in the runtime's folder)";
 #endif
     }
 
@@ -199,6 +205,21 @@ std::string network_problem(const std::string& address, const std::string& gatew
         else one += dns[i];
     }
     return "";
+}
+
+// (the values have passed safe_arg: letters, digits and . , : / - _ and the space - nothing a shell reads inside quotes)
+NetworkCommands network_commands(const std::string& connection, bool is_static, const std::string& address, const std::string& gateway,
+                                 const std::string& dns)
+{
+    auto q = [](const std::string& s) { return " \"" + s + "\""; };
+    const std::string a = is_static ? address : std::string(), g = is_static ? gateway : std::string(), d = is_static ? dns : std::string();
+    const char* method = is_static ? "manual" : "auto";
+    NetworkCommands c;
+    c.modify = "nmcli connection modify" + q(connection) + " ipv4.method " + method + " ipv4.addresses" + q(a) + " ipv4.gateway" + q(g) + " ipv4.dns" + q(d);
+    c.up = "nmcli connection up" + q(connection);
+    // exactly five values: the helper takes no others (tools/rpi/hml-net)
+    c.helper = "sudo -n /usr/local/sbin/hml-net" + q(connection) + " " + method + q(a) + q(g) + q(d);
+    return c;
 }
 
 std::unique_ptr<SettingsPage> make_network_page() { return std::make_unique<NetworkPage>(); }

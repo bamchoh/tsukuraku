@@ -205,5 +205,10 @@ std::string local_ip_addresses();                                            // 
 
 // The Network page's check of a static address ("a.b.c.d/prefix", the gateway, DNS): "" = fine, else why not.
 std::string network_problem(const std::string& address, const std::string& gateway, const std::string& dns);
+// What System > Network > Apply runs on Linux: nmcli as the runtime's own user (modify, then up), and when that is
+// refused root's helper through sudo (tools/rpi/hml-net, which takes exactly these five values and checks them).
+struct NetworkCommands { std::string modify, up, helper; };
+NetworkCommands network_commands(const std::string& connection, bool is_static, const std::string& address, const std::string& gateway,
+                                 const std::string& dns);
 
 } // namespace hml

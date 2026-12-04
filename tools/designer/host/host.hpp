@@ -81,6 +81,8 @@ std::string base64(const std::string& in);
 std::string trimmed(std::string s);
 bool safe_token(const std::string& s, const char* extra);
 bool remote_dir_ok(const std::string& dir);
+struct RuntimeSwap { std::string functions, before, after; };      // (functions ends with "; ")
+RuntimeSwap runtime_swap_commands();
 std::string file_url(const fs::path& p);
 bool same_page(const std::string& url, const std::string& page);
 #ifdef _WIN32

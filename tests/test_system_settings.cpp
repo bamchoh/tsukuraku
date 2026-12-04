@@ -1116,6 +1116,21 @@ TEST_CASE("network: a static address is checked before it is applied")
     CHECK(network_problem("10.1.2.3/8", "10.0.0.1", "") == "");
 }
 
+TEST_CASE("network: Apply asks root's helper with exactly five values, not sudo for nmcli itself (review 4)")
+{
+    // (the sudoers rule on nmcli, "... ipv4.dns *", let any further setting follow: the helper tools/rpi/hml-net takes the
+    // name, the method, the address, the gateway and the DNS servers - tests/rpi_hml_net.sh is its own test)
+    const NetworkCommands s = network_commands("Wired connection 1", true, "192.168.0.8/24", "192.168.0.1", "192.168.0.1, 8.8.8.8");
+    CHECK(s.helper == "sudo -n /usr/local/sbin/hml-net \"Wired connection 1\" manual \"192.168.0.8/24\" \"192.168.0.1\" \"192.168.0.1, 8.8.8.8\"");
+    CHECK(s.modify == "nmcli connection modify \"Wired connection 1\" ipv4.method manual ipv4.addresses \"192.168.0.8/24\" ipv4.gateway \"192.168.0.1\" "
+                      "ipv4.dns \"192.168.0.1, 8.8.8.8\"");
+    CHECK(s.up == "nmcli connection up \"Wired connection 1\"");
+    // DHCP: the values of the fields are not sent
+    const NetworkCommands d = network_commands("eth0", false, "192.168.0.8/24", "192.168.0.1", "192.168.0.1");
+    CHECK(d.helper == "sudo -n /usr/local/sbin/hml-net \"eth0\" auto \"\" \"\" \"\"");
+    CHECK(d.modify == "nmcli connection modify \"eth0\" ipv4.method auto ipv4.addresses \"\" ipv4.gateway \"\" ipv4.dns \"\"");
+}
+
 TEST_SUITE("usability") {
 
 TEST_CASE("driver page: the settings have names, not the keys of project.json - in every language (review 3 U8)")

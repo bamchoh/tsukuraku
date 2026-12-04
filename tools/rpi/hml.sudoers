@@ -1,13 +1,12 @@
 # Lets the HML runtime (running as the user of the hml systemd unit) do the privileged
 # things its screens offer, without a password:
 #   - "restart" action        -> systemctl reboot
-#   - System > Network > Apply -> nmcli connection modify <name> ipv4.method ... ipv4.addresses ... ipv4.gateway ... ipv4.dns ...
-#                                 nmcli connection up <name>
-# Only these two nmcli commands, in the form the runtime writes them (src/system_network.cpp): nmcli with any
-# arguments would also add connections, import files, change the host name ... as root. (* stands for the values:
-# the name of the connection, the address, the gateway, the DNS servers.)
+#   - System > Network > Apply -> /usr/local/sbin/hml-net <connection> auto|manual <address> <gateway> <dns>
+# hml-net (tools/rpi/hml-net, installed as root's by install_service.sh) checks each value and runs the two nmcli
+# commands itself: nmcli connection modify <name> ipv4.method ... ipv4.addresses ... ipv4.gateway ... ipv4.dns ...
+# and nmcli connection up <name>. nmcli itself is not allowed here: with any arguments it would add connections,
+# import files, change the host name ... as root, and a rule with * for the values lets any further setting follow the
+# last value (* in sudoers stands for the rest of the line as well).
 # Install with:
-#   sudo ./tools/rpi/install_service.sh --sudoers   (fills in @USER@)
-@USER@ ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /bin/systemctl reboot, \
-    /usr/bin/nmcli connection modify * ipv4.method * ipv4.addresses * ipv4.gateway * ipv4.dns *, \
-    /usr/bin/nmcli connection up *
+#   sudo ./tools/rpi/install_service.sh --sudoers   (fills in @USER@, installs hml-net)
+@USER@ ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /bin/systemctl reboot, /usr/local/sbin/hml-net

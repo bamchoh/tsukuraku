@@ -523,7 +523,7 @@ sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]
 
 sudo で実行したユーザー・このフォルダー・プロジェクト（既定は `examples/lcd35`）で `hml.service` を入れ、有効にして起動します。
 `--splash` は起動時のスプラッシュも入れ、`--sudoers` はランタイムが Pi の再起動と システム設定の「ネットワーク」 の適用をパスワードなしで
-行えるようにします。`tools/rpi` のファイルはひな形（`@USER@`、`@HML@`、`@PROJECT@`）です。プロジェクトを変えるときは、もう一度
+行えるようにします（`systemctl reboot` と、接続の IPv4 設定だけを変える `/usr/local/sbin/hml-net`）。`tools/rpi` のファイルはひな形（`@USER@`、`@HML@`、`@PROJECT@`）です。プロジェクトを変えるときは、もう一度
 実行します。`sudo systemctl reload hml` で画面 JSON を読み直し、ログはランタイムのフォルダーの `hml.log` です。
 
 ## 実行
@@ -974,6 +974,9 @@ build\bin\hml_designer.exe line1.hmlproj                  # プロジェクト�
   公開鍵は、ターゲットの画面（システム設定の「SSH の鍵」）を鍵管理モードにして private key の右の **Register…** を押すと登録できます
   （→「鍵の管理」）。手作業でターゲットの `~/.ssh/authorized_keys` に追加してもかまいません。
 - 初めて接続するターゲットのホスト鍵は、自動的に `known_hosts` に登録されます。
+- 「send runtime」で送ったランタイムは、何かを変える前にターゲットで 1 度起動してみます（`--help`）。別の種類の装置向けの
+  ものなら、プロジェクトも含めて何も変わりません。入れ替え前のランタイムは同じ場所に `hml_runtime.prev` として残り、
+  Raspberry Pi でサービスを使っているときは、新しいランタイムが 3 回起動できなければ自動でそれに戻ります（Direct と同じ）。
 - ターゲットにだけあるファイル（`logs/`、システム設定画面が書く `project.local.json`）は残ります
   （`project.local.json` は「local settings」にチェックしたときだけ削除します）。
   PC 側の `logs/` と `project.local.json` は送りません。プロジェクトから削除したファイルは、ターゲットからは消えません。
@@ -2502,7 +2505,7 @@ Tags、Addresses、Schedule、Sound など）も、同じ決まりに従いま�
 | ページ | 内容 |
 |---|---|
 | About | ホスト名、IP アドレス、プロジェクト、表示バックエンド、ビルド情報（表示のみ） |
-| Network | NetworkManager (`nmcli`) のある Linux で、インターフェース、DHCP / 固定 IP、アドレス (CIDR)、ゲートウェイ、DNS を設定。Apply で `nmcli connection modify` + `up` を実行（一般ユーザーでは polkit が認証を求めるので `sudo -n` で再試行。`tools/rpi/hml.sudoers` を入れておく）。接続中の IP を変えると SSH が切れます。Windows では表示のみ 値はまず確かめます。アドレスを変えるには Apply をもう一度押します（そのあとは別のアドレスでつながることがあります） |
+| Network | NetworkManager (`nmcli`) のある Linux で、インターフェース、DHCP / 固定 IP、アドレス (CIDR)、ゲートウェイ、DNS を設定。Apply で `nmcli connection modify` + `up` を実行（一般ユーザーでは polkit が認証を求めるので、`sudo -n` で root の小さなプログラム `hml-net` に頼みます。受け取るのはこの値だけです。どちらも `install_service.sh --sudoers` が入れます）。接続中の IP を変えると SSH が切れます。Windows では表示のみ 値はまず確かめます。アドレスを変えるには Apply をもう一度押します（そのあとは別のアドレスでつながることがあります） |
 | Keys | SSH の鍵の管理（Linux の fbdev / drm バックエンドで表示）。デプロイに使う鍵の登録・削除 →「鍵の管理」 |
 | Users | ユーザーの追加・変更・削除（project.json に `users` があるとき）→「ユーザー管理」 |
 | Driver: … | project.json の各ドライバー（1 ドライバー 1 ページ）。`enabled` と、`host` / `port` / `poll_ms` などのスカラー設定を編集。Apply で `project.local.json` に保存し、全ドライバーを再起動 |

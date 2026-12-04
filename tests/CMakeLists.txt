@@ -171,6 +171,13 @@ set_tests_properties(hml_runtime_capabilities_static PROPERTIES TIMEOUT 120)
 # The runtime trial of the Raspberry Pi service (tools/rpi/hml.service): its shell, as systemd runs it
 if(NOT WIN32)
   add_test(NAME rpi_service_trial COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/rpi_service_trial.sh ${CMAKE_SOURCE_DIR}/tools/rpi/hml.service)
+  # What root runs for System > Network > Apply (tools/rpi/hml-net): the values it lets through to nmcli (a stub)
+  add_test(NAME rpi_hml_net COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/rpi_hml_net.sh ${CMAKE_SOURCE_DIR}/tools/rpi/hml-net)
+  set_tests_properties(rpi_hml_net PROPERTIES LABELS small TIMEOUT 60)
+  # A runtime sent over SSH by the designer (tools/designer/host/runtime_swap.sh): checked, kept as .prev, on trial
+  add_test(NAME ssh_runtime_swap COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/ssh_runtime_swap.sh ${CMAKE_SOURCE_DIR}/tools/designer/host/runtime_swap.sh
+    ${CMAKE_SOURCE_DIR}/tools/rpi/hml.service)
+  set_tests_properties(ssh_runtime_swap PROPERTIES LABELS small TIMEOUT 60)
 endif()
 
 # Designer renderer (HTML/JS) unit tests: plain Node, no packages (node --test, Node 18+).

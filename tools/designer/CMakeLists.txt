@@ -30,6 +30,18 @@ FetchContent_Declare(webview
 )
 FetchContent_MakeAvailable(webview)
 
+# What a deploy over SSH runs on the target for a runtime it sent (host/runtime_swap.sh: shell functions, one per
+# line; tests/ssh_runtime_swap.sh runs them on Linux): put into the host as one command line - every line that is not
+# a comment, "; " after each.
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/host/runtime_swap.sh _hml_swap)
+string(REPLACE "\r" "" _hml_swap "\n${_hml_swap}\n")
+string(REGEX REPLACE "\n#[^\n]*" "" _hml_swap "${_hml_swap}")
+string(REGEX REPLACE "\n+" "\n" _hml_swap "${_hml_swap}")
+string(REGEX REPLACE "^\n" "" _hml_swap "${_hml_swap}")
+string(REPLACE "\n" "; " _hml_swap "${_hml_swap}")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/runtime_swap.inc CONTENT "R\"HMLSH(@_hml_swap@)HMLSH\"\n" @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/host/runtime_swap.sh)
+
 # (project_archive.cpp: the project file format, shared with the runtime)
 # (deploy_link.cpp: deploying without SSH - the certificates and the TLS connection, shared with the runtime)
 # (host/: one file per part of the host - host/host.hpp lists them)
@@ -38,7 +50,7 @@ add_executable(hml_designer WIN32
   host/compare.cpp host/window.cpp host/util.cpp host/host.hpp
   ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp)
 hml_version_resource(hml_designer "Tsukuraku designer")
-target_include_directories(hml_designer PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(hml_designer PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hml_designer PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
 target_compile_definitions(hml_designer PRIVATE
   HML_DESIGNER_VERSION="${HML_VERSION}"
@@ -62,7 +74,7 @@ endif()
 # into, which document is the designer's page): test/host_test.cpp, run by ctest (tests/CMakeLists.txt adds it).
 if(HML_TESTS)
   add_executable(hml_designer_host_tests test/host_test.cpp host/util.cpp host/host.hpp)
-  target_include_directories(hml_designer_host_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  target_include_directories(hml_designer_host_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/generated)
   target_link_libraries(hml_designer_host_tests PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
   if(MSVC)
     target_compile_definitions(hml_designer_host_tests PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING)

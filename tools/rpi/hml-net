@@ -1,0 +1,75 @@
+#!/bin/sh
+# System > Network > Apply of the HML runtime, as root: sets the IPv4 settings of one NetworkManager connection and
+# brings it up. Installed as /usr/local/sbin/hml-net (root's, not writable by anybody else) by
+# tools/rpi/install_service.sh --sudoers; /etc/sudoers.d/hml lets the runtime's user run it without a password.
+#
+#   hml-net <connection> auto
+#   hml-net <connection> manual <address/prefix> <gateway or ""> <dns[,dns...] or "">
+#
+# It takes exactly these values and checks each one: a sudoers rule on nmcli itself ("nmcli connection modify * ipv4.dns *")
+# also let through any further setting written after the last value. Nothing here is read from the environment or
+# from a file the user can write.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+NMCLI=/usr/bin/nmcli
+
+refuse() { echo "hml-net: $*" >&2; exit 2; }
+
+# four numbers 0 to 255, written without a sign and without leading zeros
+ipv4() {
+    case "$1" in ''|*[!0-9.]*|.*|*.|*..*) return 1 ;; esac
+    _old="$IFS"; IFS=.
+    # shellcheck disable=SC2086
+    set -- $1
+    IFS="$_old"
+    [ "$#" -eq 4 ] || return 1
+    for _o in "$@"; do
+        case "$_o" in ????*|0?*) return 1 ;; esac
+        [ "$_o" -le 255 ] || return 1
+    done
+    return 0
+}
+
+[ "$#" -ge 2 ] || refuse "usage: hml-net <connection> auto | hml-net <connection> manual <address/prefix> <gateway> <dns>"
+name="$1"; method="$2"
+
+# the connection: the letters a NetworkManager name is made of here (as the runtime checks them), no option, no keyword
+# of nmcli's in its place
+case "$name" in
+    ''|-*|*[!A-Za-z0-9._:/\ -]*) refuse "the name of the connection has a character that is not allowed" ;;
+esac
+[ "${#name}" -le 64 ] || refuse "the name of the connection is too long"
+
+case "$method" in
+    auto)
+        # ("" "" "" may follow: the form with five values)
+        [ "$#" -eq 2 ] || { [ "$#" -eq 5 ] && [ -z "$3$4$5" ]; } || refuse "auto takes no address, gateway or DNS"
+        address=""; gateway=""; dns=""
+        ;;
+    manual)
+        [ "$#" -eq 5 ] || refuse "manual takes exactly: address/prefix, gateway, DNS"
+        address="$3"; gateway="$4"; dns="$5"
+        case "$address" in */*/*|*/|/*) refuse "the address is like 192.168.0.8/24" ;; */*) ;; *) refuse "the address is like 192.168.0.8/24" ;; esac
+        prefix="${address##*/}"
+        case "$prefix" in ''|*[!0-9]*|???*|0?*) refuse "the prefix is a number 1 to 32" ;; esac
+        { [ "$prefix" -ge 1 ] && [ "$prefix" -le 32 ]; } || refuse "the prefix is a number 1 to 32"
+        ipv4 "${address%/*}" || refuse "the address is like 192.168.0.8/24"
+        [ -z "$gateway" ] || ipv4 "$gateway" || refuse "the gateway is like 192.168.0.1"
+        # DNS: up to 4 addresses, with commas or spaces between them; given to nmcli with commas
+        case "$dns" in *[!0-9.,\ ]*) refuse "DNS: IP addresses separated by commas" ;; esac
+        list=""; count=0
+        for one in $(echo "$dns" | tr ',' ' '); do
+            ipv4 "$one" || refuse "DNS: IP addresses separated by commas"
+            count=$((count + 1))
+            list="${list:+$list,}$one"
+        done
+        [ "$count" -le 4 ] || refuse "DNS: 4 addresses at most"
+        dns="$list"
+        ;;
+    *) refuse "the method is auto or manual" ;;
+esac
+
+# ("id": the value is a name, whatever it looks like)
+"$NMCLI" connection modify id "$name" ipv4.method "$method" ipv4.addresses "$address" ipv4.gateway "$gateway" ipv4.dns "$dns" || exit 1
+"$NMCLI" connection up id "$name" || exit 1
+exit 0
