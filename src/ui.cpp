@@ -169,6 +169,13 @@ void Ui::register_action(const std::string& name, std::function<void(const std::
     impl_->named_actions[name] = std::move(fn);
 }
 
+std::vector<std::string> Ui::action_names() const
+{
+    std::vector<std::string> out;
+    for(const auto& a : impl_->named_actions) out.push_back(a.first);
+    return out;
+}
+
 int Ui::run_actions(const json& actions)
 {
     ActionList list;
@@ -206,6 +213,8 @@ bool Ui::add_screen(const json& screen, const std::string& base_dir)
     auto name = jstr_opt(screen, "name");
     if(!name) { HML_WARN("screen without \"name\" skipped"); return false; }
     if(m.find_screen(*name)) { HML_WARN("screen '%s' defined twice", name->c_str()); return false; }
+    // (building, laying out and drawing widgets calls itself once per level: 2000 levels ended the runtime)
+    if(children_deeper_than(screen)) { HML_ERROR("screen '%s' is not built: its widgets are nested deeper than %d levels (\"children\")", name->c_str(), kMaxWidgetDepth); return false; }
     auto scr = std::make_unique<Screen>();
     scr->name = *name;
     scr->level = std::max(0, static_cast<int>(jnum(screen, "level", 0)));

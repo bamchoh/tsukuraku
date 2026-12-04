@@ -40,7 +40,7 @@ void Host::load_settings()
     std::string t = read_text(settings_path, &ok);
     if(ok) { json j = json::parse(t, nullptr, false, true); if(j.is_object()) settings = j; }
 }
-void Host::save_settings() { write_text(settings_path, settings.dump(2) + "\n"); }
+void Host::save_settings() { write_text(settings_path, settings.dump(2, ' ', false, json::error_handler_t::replace) + "\n"); }
 
 void Host::find_runtime()
 {
@@ -114,7 +114,7 @@ json Host::read_project(const std::string& path, bool working_copy)
     bool ok = false;
     std::string text = read_text(p, &ok);
     if(!ok) return err("cannot read " + path);
-    json proj = json::parse(text, nullptr, false, true);
+    json proj = hml::parse_json_text(text);                     // (not nested deeper than hml::kMaxJsonDepth)
     if(proj.is_discarded() || !proj.is_object()) return err("project.json is not valid JSON");
     fs::path dir = p.parent_path();
     json screens = json::array();
@@ -280,7 +280,7 @@ json Host::local_settings(const std::string& project, const json* set)
     if(project.empty()) return err("save the project first");
     if(set && set->is_object()) {
         if(set->empty()) fs::remove(p, ec);
-        else if(!write_text(p, set->dump(2) + "\n")) return err("cannot write " + ustr(p));
+        else if(!write_text(p, set->dump(2, ' ', false, json::error_handler_t::replace) + "\n")) return err("cannot write " + ustr(p));
     }
     bool ok = false;
     std::string text = read_text(p, &ok);

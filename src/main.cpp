@@ -487,7 +487,7 @@ int main(int argc, char** argv)
         hml::ProjectCapabilities caps;
         std::string err;
         if(!hml::project_capabilities_of(project_path, caps, &err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 2; }
-        std::fputs(capabilities == 2 ? (caps.to_json().dump(2) + "\n").c_str() : caps.text().c_str(), stdout);
+        std::fputs(capabilities == 2 ? (hml::json_text(caps.to_json(), 2) + "\n").c_str() : caps.text().c_str(), stdout);
         return 0;
     }
     if(check) {
@@ -518,7 +518,7 @@ int main(int argc, char** argv)
         std::printf("// what \"hml_runtime\" without arguments starts with (save as %s/hml_runtime.json to change it)\n", home.c_str());
         std::printf("// settings from: %s; the project from: %s\n", rcfg.path.empty() ? "none (defaults)" : rcfg.path.c_str(), project_from.c_str());
         for(const hml::EnvDefault& d : env_defaults) std::printf("// %s set by the runtime: %s\n", d.name.c_str(), d.why.c_str());
-        std::printf("%s\n", out.dump(2).c_str());
+        std::printf("%s\n", out.dump(2, ' ', false, nlohmann::ordered_json::error_handler_t::replace).c_str());   // (a path that is not UTF-8)
         return 0;
     }
 
@@ -632,12 +632,7 @@ int main(int argc, char** argv)
     hml::transfers().start();
     // pages that follow outside events; auto logout
     lv_timer_create([](lv_timer_t*) { hml::system_settings().poll(); hml::users().poll(); hml::recipes().poll(); hml::screen_saver().poll(); hml::sound().poll(); hml::mail().poll(); hml::uploads().poll(); hml::poll_clock_tags(); }, 250, nullptr);
-    // { "action": "call", "fn": "system_log.export", "arg": "<file.csv>" } / Lua: call("system_log.export", path)
-    hml::ui().register_action("system_log.export", [](const std::string& arg) {
-        std::string path = arg.empty() ? hml::system_log().default_export_path() : arg;
-        int64_t n = hml::system_log().export_csv(path);
-        if(n >= 0) HML_INFO("system log: %lld rows exported to '%s'", static_cast<long long>(n), path.c_str());
-    });
+    // ("system_log.export" and the other actions of the logs: Project::start_logs)
 
     hml::project().start_drivers();
     hml::project().start_logs();

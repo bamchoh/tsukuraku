@@ -92,6 +92,7 @@ add_executable(hml_tests
   test_system_access.cpp
   test_capabilities.cpp
   test_system_i18n.cpp
+  test_security_input.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
 # (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)

@@ -279,14 +279,18 @@ TEST_CASE("mail: a value that goes into the subject cannot add a header; the tex
     CHECK(head.find("\r\nBcc:") == std::string::npos);
     CHECK(head.find("\r\nTo: all@evil") == std::string::npos);
     CHECK(f.got[0].to == std::vector<std::string>{ "x@y.z" });   // the recipients are what the settings say, whatever a value holds
-    // "ca_file": a file of the project, unless it says where else it is
+    // "ca_file": a file inside the project folder
     f.configure(R"~({ "host": "h", "from": "a@b.c", "to": "x@y.z", "ca_file": "certs/ca.pem" })~");
     CHECK(mail().config().tls.ca_file == f.dir.generic_string() + "/certs/ca.pem");
+    CHECK(mail().set_local(true, "x@y.z", "", "") == "");
+    CHECK(mail().config().tls.ca_file == f.dir.generic_string() + "/certs/ca.pem");   // (set again on the device: still the same file)
+    // any other name (review 4 SEC1): the mail is not set up - not the system's CAs in the place of the one that was meant
     const std::string abs = (f.dir / "elsewhere.pem").generic_string();
     f.configure("{ \"host\": \"h\", \"from\": \"a@b.c\", \"to\": \"x@y.z\", \"ca_file\": \"" + abs + "\" }");
-    CHECK(mail().config().tls.ca_file == abs);
-    CHECK(mail().set_local(true, "x@y.z", "", "") == "");
-    CHECK(mail().config().tls.ca_file == abs);                   // (set again on the device: still the same file)
+    CHECK(mail().config().tls.ca_file == "");
+    std::string no_ca;
+    CHECK_FALSE(mail().queue("s", "b", &no_ca));
+    CHECK(no_ca.find("ca_file is not a file inside the project folder") != std::string::npos);
     f.configure(R"~({ "host": "h", "from": "a@b.c", "to": "x@y.z", "alarms": { "subject": "{alarm.message} batch {batch}", "body": "batch {batch}" } })~");
     // a subject and a body of megabytes
     CHECK(mail().queue(std::string(100000, 's'), std::string(3 * 1024 * 1024, 'b')));

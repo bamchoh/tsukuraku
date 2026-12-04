@@ -284,7 +284,7 @@ struct Sound::Impl {
             return "";
         }
         std::string err;
-        return write_file_atomic(store, overlay.dump(2) + "\n", &err) ? "" : err;
+        return write_file_atomic(store, json_text(overlay, 2) + "\n", &err) ? "" : err;
     }
 };
 

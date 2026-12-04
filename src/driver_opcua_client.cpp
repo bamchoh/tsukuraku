@@ -22,6 +22,7 @@
 // again (session, subscription) after reconnect_ms, doubling up to 30 s.
 #include "driver.hpp"
 #include "project.hpp"
+#include "project_files.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 
@@ -170,13 +171,8 @@ private:
     bool ok_ = false;
 };
 
-std::string resolve_path(const std::string& p)
-{
-    if(p.empty()) return p;
-    fs::path f = fs::u8path(p);
-    if(f.is_absolute()) return p;
-    return (fs::u8path(project().info().dir) / f).generic_string();
-}
+// a certificate or key file of the project: inside its folder, or "" and an error (project_files.hpp)
+std::string resolve_path(const std::string& p, const char* what) { return project_file_path(p, project().info().dir, what); }
 
 OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
 {
@@ -192,9 +188,14 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
     if(!policy_.empty() && policy_.find("://") == std::string::npos) policy_ = "http://opcfoundation.org/UA/SecurityPolicy#" + policy_;
     verify_ = jbool(cfg, "verify", true);
     app_uri_ = jstr(cfg, "application_uri", "urn:hml:opcua_client");
-    cert_file_ = resolve_path(jstr(cfg, "cert_file", ""));
-    key_file_ = resolve_path(jstr(cfg, "key_file", ""));
+    cert_file_ = jstr(cfg, "cert_file", "");
+    key_file_ = jstr(cfg, "key_file", "");
     if(cert_file_.empty() != key_file_.empty()) { HML_ERROR("opcua_client: cert_file and key_file go together"); return; }
+    if(!cert_file_.empty()) {
+        cert_file_ = resolve_path(cert_file_, "opcua_client: cert_file");
+        key_file_ = resolve_path(key_file_, "opcua_client: key_file");
+        if(cert_file_.empty() || key_file_.empty()) return;                 // (a file that was refused: not another certificate in its place)
+    }
     user_ = jstr(cfg, "username", "");
     pass_ = jstr(cfg, "password", "");
     publish_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "publish_ms", 500), 50.0, 60000.0));
@@ -212,8 +213,9 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
     else {
         // the certificates the server may show: server_cert (one or a list) and pki/trusted/*
         const json* sc = jget(cfg, "server_cert");
-        if(sc && sc->is_string() && !sc->get<std::string>().empty()) trusted_.push_back(resolve_path(sc->get<std::string>()));
-        if(sc && sc->is_array()) for(const json& s : *sc) if(s.is_string() && !s.get<std::string>().empty()) trusted_.push_back(resolve_path(s.get<std::string>()));
+        auto trust = [this](const json& s) { if(s.is_string()) if(const std::string f = resolve_path(s.get<std::string>(), "opcua_client: server_cert"); !f.empty()) trusted_.push_back(f); };
+        if(sc && sc->is_string()) trust(*sc);
+        if(sc && sc->is_array()) for(const json& s : *sc) trust(s);
         std::error_code ec;
         const fs::path dir = fs::u8path(project().info().dir) / "pki" / "trusted";
         for(auto it = fs::directory_iterator(dir, ec); !ec && it != fs::directory_iterator(); it.increment(ec))

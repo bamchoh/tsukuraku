@@ -56,6 +56,7 @@ public:
     void show_stale(const std::function<bool(const Tag&)>& offline);
     void register_action(const std::string& name, std::function<void(const std::string& arg)> fn);
     bool call_action(const std::string& name, const std::string& arg);   // false if the name is unknown
+    std::vector<std::string> action_names() const;                       // every name registered (tests walk them)
     // True only while the actions of a widget of the runtime's own system settings screens run - a person pressed
     // it there. Not for project screens, scripts or schedules: what a project can do must not include pressing the
     // device's own security buttons (accept a designer, install a runtime ...).
