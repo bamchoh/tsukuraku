@@ -7,18 +7,7 @@ namespace designer_host {
 
 // ---------------------------------------------------------------- processes
 
-namespace {
-
-#ifdef _WIN32
-std::wstring quote_arg(const std::string& a)
-{
-    std::wstring w = widen(a), out = L"\"";
-    for(wchar_t c : w) { if(c == L'"') out += L"\\\""; else out += c; }
-    return out + L"\"";
-}
-#endif
-
-} // namespace
+// (the command line of a program on Windows: quote_arg in util.cpp)
 
 // Run a program, capture stdout+stderr, kill it after timeout_ms. Extra environment variables
 // are set in our own environment for the duration of the call (the child inherits them).
