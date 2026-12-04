@@ -161,27 +161,24 @@ std::string files_outside(const json& files)
 }
 
 // ---------------------------------------------------------------- the designer's identity
-// The identity is taken over once from keys/ next to the program, where earlier versions kept it - and then removed
-// there: a private key left in a folder others may read let them pose as this designer.
-// known_devices.json is NOT taken over (review 4 SEC28): whoever may write that folder - or whoever packed the zip
-// the designer came in - put a device there, and the designer sent projects to it without asking. A device listed
-// only there is asked about again at the next deploy (its fingerprint is shown, as for a new device); the file is
-// removed.
-void take_over_keys(const fs::path& old, const fs::path& mine)
+// Nothing is taken over from keys/ next to the program, where versions up to 0.3.1 kept the identity.
+// - designer.crt / designer.key were taken over when this user had no identity yet (#423): whoever may write that
+//   folder - or whoever packed the zip the designer came in - put a pair there and knew its private key; it became
+//   the engineer's identity, and the planter could act as this designer towards every device that then accepted it.
+//   The designer makes its own identity; the pair stays where it is, unused, and the user is told (the text returned;
+//   "" when there is none, or when it is the very pair the user has - copied on purpose, or taken over earlier).
+// - known_devices.json (review 4 SEC28): a device listed there got projects without the user being asked. It is
+//   removed; a device listed only there is asked about again at the next deploy.
+std::string keys_beside_program(const fs::path& old, const fs::path& mine)
 {
     std::error_code ec;
-    if(!fs::exists(old / "designer.key", ec) && !fs::exists(old / "known_devices.json", ec)) return;
-    bool kept = true;
-    if(!fs::exists(mine / "designer.crt", ec) && fs::exists(old / "designer.crt", ec) && fs::exists(old / "designer.key", ec)) {
-        for(const char* f : { "designer.crt", "designer.key" }) {
-            std::error_code cec;
-            fs::copy_file(old / f, mine / f, fs::copy_options::skip_existing, cec);
-            if(cec) kept = false;
-        }
-        if(kept) hml::deploy_owner_only(ustr(mine / "designer.key"));
-    }
-    // (only once all is safe here: else they stay and the next start tries again)
-    if(kept) for(const char* f : { "designer.crt", "designer.key", "known_devices.json" }) fs::remove(old / f, ec);
+    fs::remove(old / "known_devices.json", ec);
+    if(!fs::exists(old / "designer.key", ec) && !fs::exists(old / "designer.crt", ec)) return "";
+    bool theirs = false, own = false;
+    const std::string k1 = read_text(old / "designer.key", &theirs), k2 = read_text(mine / "designer.key", &own);
+    if(theirs && own && k1 == k2) return "";
+    return "designer.crt / designer.key in " + ustr(old) + " are not used (who put them there knows that private key). This designer has its own identity in "
+         + ustr(mine) + ". If they are your keys of an earlier version, close the designer and copy the two files there yourself; else delete them.";
 }
 
 // ---------------------------------------------------------------- the page's address
