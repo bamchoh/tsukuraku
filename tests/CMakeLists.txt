@@ -124,6 +124,8 @@ set_tests_properties(hml_tests_medium PROPERTIES LABELS medium TIMEOUT 900)
 
 # The designer host's checks that need no window (tools/designer/test/host_test.cpp), where the designer is built
 if(TARGET hml_designer_host_tests)
+  # (built with hml_tests: CI builds that target alone before it runs the small tests)
+  add_dependencies(hml_tests hml_designer_host_tests)
   add_test(NAME hml_designer_host COMMAND hml_designer_host_tests)
   set_tests_properties(hml_designer_host PROPERTIES LABELS small TIMEOUT 60)
 endif()
