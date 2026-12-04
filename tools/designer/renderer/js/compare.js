@@ -58,7 +58,10 @@ const CMP = {
       const ks = [...new Set(Object.keys(a || {}).concat(Object.keys(b || {})))].sort();
       return ks.filter(k => !this.same((a || {})[k], (b || {})[k]));
     };
-    const show = (o, k) => { const v = (o || {})[k]; return secret(k) ? '***' : v === undefined ? '-' : typeof v === 'object' ? this.canon(v) : String(v); };
+    // (a value that is an object or a list is shown as JSON: a secret in it, at any depth, is hidden as well)
+    const masked = v => (Array.isArray(v) ? v.map(masked)
+      : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).map(k => [k, secret(k) ? '***' : masked(v[k])])) : v);
+    const show = (o, k) => { const v = (o || {})[k]; return secret(k) ? '***' : v === undefined ? '-' : typeof v === 'object' ? this.canon(masked(v)) : String(v); };
     const detailOf = (a, b) => keysDiff(a, b).map(k => k + ': ' + this.short(show(a, k)) + ' → ' + this.short(show(b, k))).join(', ');
     // lists of things with a name
     const byName = (area, la, lb, nameOf, detail) => {

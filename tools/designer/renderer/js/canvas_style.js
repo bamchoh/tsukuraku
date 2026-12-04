@@ -16,9 +16,10 @@ Object.assign(Canvas, {
     if (st.bg_color !== undefined) s.background = U.cssColor(st.bg_color, '');
     if (st.bg_grad_color !== undefined) s.background = 'linear-gradient(' + (st.bg_grad_dir === 'hor' ? 'to right' : 'to bottom') + ',' + U.cssColor(st.bg_color, th.card) + ',' + U.cssColor(st.bg_grad_color, th.card) + ')';
     if (st.bg_opa !== undefined && U.num(st.bg_opa, 100) === 0) s.background = 'transparent';
-    if (st.bg_image && M.st.dir) {
+    const bg = st.bg_image ? U.projectFileUrl(M.st.dir, st.bg_image) : '';     // ('' for a file outside the project: not shown, as on the device)
+    if (bg) {
       // over the background colour, centred (or repeated), as the runtime draws it
-      s.backgroundImage = 'url("' + U.fileUrl(U.joinPath(M.st.dir, st.bg_image)) + '")';
+      s.backgroundImage = 'url("' + bg + '")';
       s.backgroundRepeat = st.bg_image_tiled ? 'repeat' : 'no-repeat';
       s.backgroundPosition = st.bg_image_tiled ? '0 0' : 'center';
     }

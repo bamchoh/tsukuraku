@@ -2713,3 +2713,57 @@ test('I18N: the texts of review 3 (#393) have a Japanese form', () => {
     'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows']) assert.notEqual(I18N.t(t), t, t);
   assert.equal(I18N.label('set'), '開く前に書き込む値');
 });
+
+// ---------------------------------------------------------------- review 4: SEC27 (images), SEC28 (what changed)
+test('U.projectFileUrl: a picture is loaded from inside the project folder only - the list the runtime is tested with (review 4 SEC27)', () => {
+  const { U, M } = load();
+  const list = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'tests', 'assets', 'image_paths.json'), 'utf8'));
+  assert.ok(list.outside.length >= 10 && list.inside.length >= 5);
+  for (const dir of ['C:/work/line 1', '/home/me/line']) {
+    for (const p of list.outside) {
+      assert.equal(U.projectFileUrl(dir, p), '', 'outside: ' + p);
+      assert.equal(M.pathLeavesProject(p), true, 'the library says the same: ' + p);
+    }
+    for (const p of list.inside) {
+      const url = U.projectFileUrl(dir, p);
+      assert.ok(url.startsWith(U.fileUrl(dir) + '/'), 'inside: ' + p + ' -> ' + url);
+      assert.ok(!decodeURI(url).split('/').includes('..'), 'no step up in ' + url);
+    }
+  }
+  // nothing to show: no project folder yet (a new project), no name, something that is no text
+  for (const [dir, p] of [['', 'assets/x.png'], [null, 'assets/x.png'], ['C:/work', ''], ['C:/work', null], ['C:/work', { toString() { return '../x'; } }], ['C:/work', ['..', 'x']]])
+    assert.equal(U.projectFileUrl(dir, p), '');
+  // other ways to leave that a browser knows: an address with a scheme
+  for (const p of ['file:///C:/Windows/win.ini', 'http://example.com/x.png', 'data:image/png;base64,AAAA', 'javascript:alert(1)', 'FILE://server/share/x.png'])
+    assert.equal(U.projectFileUrl('C:/work', p), '', p);
+});
+
+test('the page makes the address of a file with U.projectFileUrl and nowhere else (review 4 SEC27)', () => {
+  // every file of the page: U.fileUrl / "file://" is used by U.projectFileUrl only, so that no picture gets around the rule
+  for (const f of fs.readdirSync(JS_DIR).filter(n => n.endsWith('.js'))) {
+    const text = fs.readFileSync(path.join(JS_DIR, f), 'utf8');
+    const uses = text.split('\n').filter(l => /fileUrl\(|file:\/\//.test(l) && !/^\s*\/\//.test(l)).map(l => l.trim().slice(0, 90));
+    if (f === 'util.js') assert.equal(uses.length, 2, 'util.js: fileUrl itself and projectFileUrl: ' + uses.join(' | '));
+    else assert.deepEqual(uses, [], f + ' makes a file address of its own');
+  }
+});
+
+test('CMP.changes: a secret inside a setting that is an object or a list is not shown either (review 4 SEC28)', () => {
+  const CMP = loadCmp();
+  const a = { drivers: [{ type: 'mqtt', host: 'b', tls: { ca_file: 'ca.pem', key_password: 'old-SECRET-1' }, auth: [{ user: 'u', password: 'old-SECRET-2' }], will: { topic: 't', deep: { more: { token: 'old-SECRET-3' } } } }],
+    tags: [{ name: 't', type: 'int', meta: { pin: 'old-SECRET-4', unit: 'bar' } }],
+    alarms: { items: [{ name: 'hot', tag: 't', notify: { smtp: { pass: 'old-SECRET-5' }, to: 'a@example.com' } }] },
+    users: { list: [{ name: 'op', level: 1, login: { card: 'old-SECRET-6', hint: 'blue' } }] } };
+  const b = JSON.parse(JSON.stringify(a).replace(/old-SECRET/g, 'new-SECRET').replace('"bar"', '"psi"').replace('a@example.com', 'b@example.com').replace('"blue"', '"red"').replace('ca.pem', 'ca2.pem'));
+  const c = CMP.changes(JSON.stringify(a), JSON.stringify(b));
+  const text = JSON.stringify(c);
+  assert.ok(!/SECRET/.test(text), 'no secret in: ' + text);
+  // ... while what is no secret next to it is still shown, and that there is a secret is not hidden
+  for (const shown of ['ca.pem', 'ca2.pem', 'bar', 'psi', 'a@example.com', 'b@example.com', '***']) assert.ok(text.includes(shown), shown + ' in: ' + text);
+  assert.equal(c.length, 4, 'drivers, tags, alarms, users: ' + text);
+  // a change of nothing but a nested secret is still a change
+  const d = JSON.parse(JSON.stringify(a)); d.drivers[0].will.deep.more.token = 'another-SECRET';
+  const only = CMP.changes(JSON.stringify(a), JSON.stringify(d));
+  assert.equal(only.length, 1);
+  assert.ok(!/SECRET/.test(JSON.stringify(only)) && /will/.test(only[0].detail), JSON.stringify(only));
+});
