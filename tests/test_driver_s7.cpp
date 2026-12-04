@@ -989,6 +989,7 @@ TEST_CASE("s7: a value that does not fit the address is not written - it wrapped
     LogCapture log;
     REQUIRE(start(rt, s7_cfg(srv, map)) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("s16") == 100 && tagv("u8") == 10; }));
+    REQUIRE(wait_for([&] { return rt.drivers.all()[0]->link_polls() >= 3; }));      // (no write is taken before the device was read once)
     Bytes before;
     { std::lock_guard<std::mutex> g(srv.mutex); before = srv.db(1); }
     write_notices_clear();

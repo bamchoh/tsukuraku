@@ -566,6 +566,7 @@ TEST_CASE("fins: a text longer than the address holds is not written - it was cu
     rt.tag("sp", TagType::Int);
     REQUIRE(start(rt, fins_cfg(srv, json::parse(R"([{ "tag": "name", "addr": "D310", "dtype": "string", "length": 6 }, { "tag": "sp", "addr": "D11" }])"))) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(wait_for([&] { return rt.drivers.all()[0]->link_polls() >= 3; }));      // (no write is taken before the device was read once)
     write_notices_clear();
     auto not_sent = [](const char* tag) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == tag && n.why == WriteProblem::DoesNotFit) return true; return false; };
     tags().find("name")->set_string("TOOLONG", nullptr);
