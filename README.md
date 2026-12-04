@@ -1035,7 +1035,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   - the designer: the folder given with `hml_designer --data-dir <folder>`, else the settings folder of the PC's user
     (Windows: `%APPDATA%\hml_designer\keys`; `designer.crt`, `designer.key`, `known_devices.json`). A designer unpacked again in
     another folder, or a newer version, keeps the same identity: it need not be accepted again. Up to 0.3.1 the keys were in `keys/`
-    next to the executable; found there, they are taken over once (not a `known_devices.json`: a device listed only there is asked about again).
+    next to the executable: nothing found there is used any more - not a `known_devices.json` (a device listed only there is asked about again), and not `designer.crt` / `designer.key` (a pair somebody put there would have become this designer's identity; the deploy dialog and the deploy log say that they are not used). To go on with an identity of 0.3.1 or earlier, close the designer and copy the two files into the settings folder yourself.
 
   The private keys are not encrypted: anybody who can read these files can pose as that end. Deleting `device.*` or
   `designer.*` gives a new identity, which the other end has to accept again.
@@ -2749,7 +2749,7 @@ with `"input": true` they become input fields (`password_display` accepts input 
 
 | Property | Meaning |
 |---|---|
-| `input` | true makes it accept input. A tap selects the whole current value, and the first key replaces it. **Only OK / Enter on the keyboard writes the value to the tag**; cancel, or the focus leaving the field (a touch somewhere else), restores the value and writes nothing - a red note "Not written: confirm with OK" says so when something was typed. What is typed must be a whole number (`-`, `.`, `1.2.3` are not written: "Not written: not a number"). Unlike `textarea`, it does not write on every character |
+| `input` | true makes it accept input. A tap selects the whole current value, and the first key replaces it. **Only OK / Enter on the keyboard writes the value to the tag**; cancel, or the focus leaving the field (a touch somewhere else), restores the value and writes nothing - a red note "Not written: confirm with OK" says so when something was typed. What is typed must be a whole number (`-`, `.`, `1.2.3` are not written: "Not written: not a number"). A fraction typed for an `int` tag is not rounded: nothing is written ("Not written: whole numbers only"). Unlike `textarea`, it does not write on every character |
 | `decimals` / `format` / `unit` | The display format of the number. `decimals: 1` is the same as `%.1f`. If `format` is written, it has priority. `unit` is appended at the end (e.g. `" rpm"`). A `format` on the `bind` side has the highest priority |
 | `min` / `max` | The range of the input value. An input outside the range is clamped, and the clamped value is shown (the `min`/`max` of the tag are applied separately as well) |
 | `accepted_chars` | The characters that can be entered. The default of `numeric_display` is `0123456789.-+`. An input field that accepts only digits and `.` `-` `+` gets the numeric keypad even if it is a text input field (a PIN, for example) |
@@ -2775,7 +2775,7 @@ The short form `"bind": "tag"` binds to `value` for `numeric_display` and to `te
 - `src` of `bind`: `map` gives a file for each value (`"true"` / `"false"` for a bool, `"default"` for the others. Hidden when no entry matches the value).
   Putting a file name into a string tag also switches the image.
 - Background images: `bg_image`, `bg_image_opa` (0-100) and `bg_image_tiled` in `style` (or `style_pressed` and so on).
-- **Only files inside the project folder can be shown** (absolute paths and `..` are not shown. The same holds when the file is given by a tag).
+- **Only files inside the project folder can be shown** (absolute paths, `..` and the device names of Windows such as `nul.png` or `aux/x.png` are not shown. The same holds when the file is given by a tag).
   A broken file, or an image of more than about 4 million pixels, is not shown and a warning is written (a PNG is expanded in memory to width × height × 4 bytes).
 - In the designer, choosing a file with "…" in the image's properties copies it to `assets/`.
 - **Preset icons**: the designer comes with 41 white pictograms (equipment: motor, pump, fan, heater, valve, tank, conveyor, mixer, oven ...;
@@ -3060,7 +3060,7 @@ From a screen: `{ "action": "call", "fn": "data_log.export", "arg": "process" }`
 `group,destination`. Without a destination, the folder of the database; with an empty `arg`, all groups).
 A destination - here, for `alarm_log.export` / `operation_log.export` / `system_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
 inside the project folder (`exports/day.csv`) or on a USB drive; anything else is refused and noted in `security.log`, so that a
-project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing. In every CSV, a cell that begins with `=` `+` `-` `@` (not a number) gets a `'` in front. Files a project names (font, splash, screens, certificates) are inside its folder: no absolute path, no `..`. `display.width` / `height` are 1 to 8192; widgets nest at most 64 deep.
+project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing. In every CSV, a cell that begins with `=` `+` `-` `@` (not a number) gets a `'` in front. Files a project names (font, splash, screens, certificates) are inside its folder: no absolute path, no `..`, no device name of Windows (`con.json`, `nul.txt`, `aux/x.png`, `COM1` ...: refused on every system, a project made on Linux is deployed to Windows and back). `display.width` / `height` are 1 to 8192; widgets nest at most 64 deep.
 
 #### Viewing on a screen: `trend` (trend history)
 
@@ -3484,7 +3484,7 @@ The value that goes into the tag:
 | Integer / real | Unix time (seconds). Interpreted in the local time of the device | The Unix time of 0:00 of that day | The number of seconds since 0:00 |
 
 - When there is no seconds roller (no `seconds`), the seconds of the written value are 0.
-- The value is written to the tag at the moment a roller stops. As with other widgets, the write goes through the limits of the tag, the driver and the operation log.
+- The value is written to the tag at the moment a roller stops. As with other widgets, the write goes through the driver and the operation log. A date or time outside the `min` / `max` of a number tag is not written: the rollers show the tag again and a red note shows the range ("Not written: out of range").
 - **With `level`, when a user whose level is too low turns a roller, it goes back and nothing is written** (the same holds when `level` is on the panel that contains the widget).
 - When the tag changes somewhere else (a script, the PLC, another screen), the rollers follow. Even when several input widgets are connected to the same tag,
   only the part of the roller that was operated is applied, and the other parts keep the latest value.
