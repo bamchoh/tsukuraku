@@ -770,6 +770,28 @@ test('M delete / duplicate / nudge work on the whole selection', () => {
   deq(M.selection(), [[0], [2]]);                                // undo brings the selection back
 });
 
+test('M problems: a project does not write the tags of the system settings pages (#417)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.sound = { volume: 80 };
+  M.screen().children = [
+    { type: 'label', bind: { text: 'sys.network.ip' } },                                   // shown: fine
+    { type: 'text_display', bind: 'sys.driver_plc.host' },                                 // shown: fine
+    { type: 'text_display', input: true, bind: 'sys.driver_plc.host' },
+    { type: 'textarea', bind: { value: 'sys.mail.to' } },
+    { type: 'switch', bind: { checked: { tag: 'sys.remote.enabled' } } },
+    { type: 'label', bind: { text: { tag: 'sys.network.status', two_way: false } } },
+    { type: 'button', on_click: [{ action: 'set', tag: 'sys.network.method', value: 1 }, { action: 'toggle', tag: 'sys.sound.mute' }, { action: 'system' }] },
+    { type: 'slider', bind: 'sys.sound.volume' },                                          // the two a project may write
+  ];
+  const texts = M.problems().map(p => p.text);
+  const told = texts.filter(t => /belongs to a page of the system settings/.test(t)).map(t => t.split(' ')[0] + ' ' + t.split(' ')[1]);
+  deq(told.sort(), ['"sys.driver_plc.host" (bind)', '"sys.mail.to" (value)', '"sys.network.method" (set)', '"sys.remote.enabled" (checked)']);
+  assert.equal(texts.length, 4, texts.join(' | '));
+  const p = M.problems().find(x => /sys\.mail\.to/.test(x.text));
+  deq([p.screen, p.path], [0, [3]]);
+});
+
 test('M problems: names that do not exist', () => {
   const { M } = load();
   M.newProject('T', 800, 480);

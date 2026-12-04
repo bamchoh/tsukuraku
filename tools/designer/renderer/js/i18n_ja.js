@@ -228,6 +228,7 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^tag "(.*)" is defined twice$/, 'タグ「$1」が 2 回定義されています'], [/^screen "(.*)" is defined twice$/, '画面「$1」が 2 つあります'],
   [/^start screen "(.*)" does not exist$/, '開始画面「$1」がありません'],
+  [/^"(.*)" \((.*)\) belongs to a page of the system settings: only a person on that page changes it; open the page with the action "system"$/, '「$1」($2) はシステム設定のページのタグです。そのページで人だけが変えられます。動作「system」でページを開いてください'],
   [/^unknown tag "(.*)" \((.*)\)$/, '未定義のタグ「$1」($2)'], [/^unknown tag "(.*)"$/, '未定義のタグ「$1」'],
   [/^unknown screen "(.*)" \(goto\)$/, '存在しない画面「$1」(goto)'], [/^unknown script "(.*)"$/, '存在しないスクリプト「$1」'],
   [/^action "(.*)" needs user management \(Users tab\)$/, '動作 "$1" にはユーザー管理が必要です（ユーザー タブ）'],

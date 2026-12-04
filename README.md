@@ -692,7 +692,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | Files | Cannot be read, JSON syntax error, no screens, duplicate screen names, no `start_screen` |
 | Widgets | Unknown `type`, unknown key (a spelling mistake; the runtime silently ignores it), unknown style key |
 | `bind` | Unknown kind, missing tag, unknown key |
-| Tags of the runtime | A `sys.` tag that the runtime does not have with this project (a spelling mistake, or `sys.sound.*` without `sound`) |
+| Tags of the runtime | A `sys.` tag that the runtime does not have with this project (a spelling mistake, or `sys.sound.*` without `sound`); an action or an input widget that writes a tag of a system settings page (`sys.<page>.<key>`: only a person on that page changes it) |
 | Actions | Unknown action or key, missing tag, screen, script, language or animation, `popup` to a screen that is not a popup |
 | References | An `"@ID"` that is not in `texts`, a missing image or font file, the group and tags of a trend, the book of a recipe, missing alarm settings |
 | Drivers | Missing tags in the tables (`map`, `items`, `publish` …) and in `status_tag`; a PLC driver that writes without `write_ranges`, `allow_system_write` |
@@ -2405,7 +2405,7 @@ The Users page of the system settings adds, changes (level, PIN) and deletes use
   touch on their own screen: a project's button, a script or a schedule cannot press them (it could otherwise accept a designer,
   install a runtime or a project from a USB memory, or copy the device's passwords to it by itself). The other pages that change
   settings (network, mail, uploads, drivers ...) act for a person's touch, also on a button of a project screen, but not for a
-  script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open to scripts. The fields of those five pages (`sys.remote.password`, `sys.users.pin` ...) are written only by typing on the page: a write from a project's script, action, binding, schedule, transfer or recipe, from the OPC UA server or MQTT is refused and noted in the system log; a script cannot press the keys of the login screen (`user.key`) either.
+  script on a timer, a schedule or the start of the project. The commands of the tag pages (monitor, device) stay open to scripts. The tags of **every** page (`sys.<page>.<key>`: its fields - `sys.remote.password`, `sys.users.pin`, `sys.driver_plc.host`, `sys.mail.to`, `sys.network.method` ... - and its status line `sys.<page>.status`) are written only by a person on the system settings screens: a write from a project's script, action, a field or switch of a project screen bound to it, a schedule, transfer or recipe, from the OPC UA server or MQTT is refused and noted in the system log, and `--check` reports the actions and input widgets of the project that would write one (reading them stays free). A project screen therefore cannot have a form of its own for these settings: open the page with `{ "action": "system" }`. The only exceptions are `sys.sound.mute` and `sys.sound.volume` (a mute button, a volume control on a project screen). A script cannot press the keys of the login screen (`user.key`) either.
   Project screens named `__...` are skipped: those names are the runtime's own.
 - Once the users are edited on the device, that device uses its own list of users (`users` in `project.local.json`), and
   **the `list` of project.json is no longer used**. The list of the device stays after a deploy. The Deploy dialog of the designer
@@ -2518,7 +2518,7 @@ names, fingerprints) are shown as they are.
 | Deploy | Receiving projects from the designer without SSH: on / off, adding a designer, accepting and removing designers, which of them may replace the runtime → "Deploying without SSH (Direct)" |
 | Operation log / System log | The logs of the device, newest first, a page at a time: who wrote what where (when there is `operation_log`); what the runtime says about itself, with a level filter (when there is `system_log`). Read only; exporting is on Storage and with `uploads` |
 
-The setting values go into tags named `sys.<page>.<key>`, and Apply calls the `apply()` of each page (the result is in `sys.<page>.status`).
+The setting values go into tags named `sys.<page>.<key>`, and Apply calls the `apply()` of each page (the result is in `sys.<page>.status`). A project reads these tags but does not write them (see "Users").
 `project.local.json` is written in the same place as project.json and overrides the scalar values of `drivers` at startup
 (project.json itself is not changed. `sys.*` tags are not published to OPC UA).
 Only the items whose value differs from project.json are saved. Setting an item back to the value of project.json and pressing Apply removes that item, and

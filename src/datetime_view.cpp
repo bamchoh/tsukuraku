@@ -235,8 +235,10 @@ struct Ctx {
         put(t);
         if(!tag) return;
         const std::string before = tag->get().format();
-        if(tag->type() == TagType::String) tag->set_string(datetime_format(t, mode, seconds), nullptr);
-        else tag->set_number(static_cast<double>(datetime_to_number(t, mode)), nullptr);
+        ui().widget_writes(obj, [&] {             // (on a system settings page: the person at it writes its field)
+            if(tag->type() == TagType::String) tag->set_string(datetime_format(t, mode, seconds), nullptr);
+            else tag->set_number(static_cast<double>(datetime_to_number(t, mode)), nullptr);
+        });
         seen = tag->get().format();
         have_seen = true;
         if(seen != before) operation_log().record("write", tag->name(), before, seen);

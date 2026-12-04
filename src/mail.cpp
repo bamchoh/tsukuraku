@@ -177,6 +177,7 @@ struct Mail::Impl {
 
     void tags_update()
     {
+        TagGuardPass own;                 // (they carry the name of the Mail page: nothing but the runtime writes them)
         if(Tag* t = tags().find(kWaitingTag)) t->set_number(static_cast<double>(queue.size()), this);
         if(Tag* t = tags().find(kErrorTag)) t->set_number(last_failed ? 1 : 0, this);
     }

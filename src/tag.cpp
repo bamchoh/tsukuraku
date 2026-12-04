@@ -202,6 +202,8 @@ TagEcho::TagEcho() { t_echo++; }
 TagEcho::~TagEcho() { t_echo--; }
 TagGuardPass::TagGuardPass() { t_guard_pass++; }
 TagGuardPass::~TagGuardPass() { t_guard_pass--; }
+TagGuardSuspend::TagGuardSuspend() : was_(t_guard_pass) { t_guard_pass = 0; }
+TagGuardSuspend::~TagGuardSuspend() { t_guard_pass += was_; }
 
 void TagStore::set_guard(Guard g) { guard_ = std::move(g); }
 

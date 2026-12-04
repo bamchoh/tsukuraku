@@ -17,6 +17,11 @@ The list of keys is in `widgets.md`. This file is how to use them.
 - Tags that start with `sys.` belong to the runtime (`sys.date`, `sys.time`, `sys.datetime`, `sys.screen` (name of the screen being shown), `sys.lang` (the language shown now: a code of `languages`, such as `en`), `sys.languages` (list of languages `ja,en`), `sys.user.name`, `sys.user.level`, `sys.user.level_name`, `sys.user.logged_in`, `sys.alarm.active`, `sys.alarm.unacked`, `sys.alarm.latest` (message of the newest unacknowledged alarm. If there is none, of an active one), `sys.alarm.latest_severity`, `sys.screen.off` and so on). Do not create them.
   Do not write a `sys.` name that is not here or in `project-features.md` (`--check` reports `sys.` tags that the project does not have.
   `sys.sound.*` and the like exist only when that feature is in `project.json`).
+  **Never write a tag of a system settings page** (`sys.<page>.<key>`: `sys.network.*`, `sys.driver_<name>.*`, `sys.mail.to`, `sys.remote.password`,
+  `sys.users.*`, `sys.<page>.status` ...) - not with `set` / `toggle` / `inc` / `dec`, not by binding a `textarea`, an `"input": true` display, a
+  `switch`, `slider` or `dropdown` to it, not from a script or a schedule: the runtime refuses the write (only a person on the system settings
+  screens changes them) and `--check` reports it. Showing one in a label is fine. For a "Settings" button use `{ "action": "system" }`.
+  The only two a project writes are `sys.sound.mute` and `sys.sound.volume`.
 
 ## bind
 

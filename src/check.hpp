@@ -18,7 +18,8 @@ struct CheckProblem {
 
 // A tag of the runtime ("sys.") a project names. Which exist depends on the project (sound,
 // users, recipe books ...): they are looked up once the project is loaded.
-struct SysTagUse { std::string file, where, what, tag; };
+// writes: the project writes it there (an action set / toggle / inc / dec, a popup's "set", the binding of a widget one enters with).
+struct SysTagUse { std::string file, where, what, tag; bool writes = false; };
 
 // path: project.json (a folder project). screens: the names of its screens, in order.
 // sys_uses: the "sys." tags named (check_project does not report them).
@@ -26,6 +27,9 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                                         std::vector<SysTagUse>* sys_uses = nullptr);
 // The problems of those that do not exist (exists: the loaded project's tag store).
 std::vector<CheckProblem> unknown_sys_tags(const std::vector<SysTagUse>& uses, const std::function<bool(const std::string&)>& exists);
+// The problems of those the project writes although only a person on the system settings screens can (guarded: the
+// loaded project's tag store - the tags of the system settings pages). Nothing would happen on the device.
+std::vector<CheckProblem> guarded_sys_writes(const std::vector<SysTagUse>& uses, const std::function<bool(const std::string&)>& guarded);
 
 // The characters of text the font (with its fallbacks) has no glyph for, each once, separated by
 // spaces ("" = none). They would be drawn as an empty box.

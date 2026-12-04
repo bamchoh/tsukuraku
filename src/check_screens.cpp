@@ -21,18 +21,34 @@ void Checker::check_style(const std::string& where, const std::string& sel, cons
     }
 }
 
-void Checker::check_bind(const std::string& where, const json& b)
+// Does the widget write the tag of this binding ("" = "bind": "tag")? As the runtime decides it (ui_binding.cpp: parse_bindings).
+static bool bind_writes(const json& w, const std::string& kind, const json& spec)
+{
+    if(spec.is_object()) if(const json* tw = jget(spec, "two_way"); tw && tw->is_boolean()) return tw->get<bool>();
+    const std::string type = jstr(w, "type", "");
+    const bool display = type == "numeric_display" || type == "text_display" || type == "password_display";
+    const bool entered = type == "textarea" || (display && jbool(w, "input", type == "password_display"));
+    const bool turned = type == "slider" || type == "arc" || type == "dropdown" || type == "roller" || type == "datetime_input";
+    const bool pressed = type == "switch" || type == "checkbox" || (type == "button" && jbool(w, "checkable", false));
+    if(kind.empty()) return entered || turned || pressed;
+    if(kind == "text") return entered;
+    if(kind == "value") return entered || turned;
+    return (kind == "checked" || kind == "on") && pressed;
+}
+
+void Checker::check_bind(const std::string& where, const json& b, const json& widget)
 {
     static const std::set<std::string> kinds = str_set(schema()["bind"]);
     static const std::set<std::string> conds = str_set(schema()["conditions"]);
     static const std::set<std::string> spec_keys{ "tag", "format", "scale", "offset", "invert", "map", "part", "two_way" };
-    if(b.is_string()) { need_tag(where, "bind", b); return; }
+    if(b.is_string()) { need_tag(where, "bind", b, bind_writes(widget, "", b)); return; }
     if(!b.is_object()) { add(where, "bind is neither a tag name nor an object"); return; }
     for(auto it = b.begin(); it != b.end(); ++it) {
         const std::string what = "bind." + it.key();
         if(!kinds.count(it.key())) { add(where, "unknown bind \"" + it.key() + "\""); continue; }
         const json& spec = it.value();
-        if(spec.is_string()) { need_tag(where, what, spec); continue; }
+        const bool writes = bind_writes(widget, it.key(), spec);
+        if(spec.is_string()) { need_tag(where, what, spec, writes); continue; }
         if(!spec.is_object()) { add(where, what + " is neither a tag name nor an object"); continue; }
         if(!spec.contains("tag")) add(where, what + ": no tag");
         int nconds = 0;
@@ -40,7 +56,7 @@ void Checker::check_bind(const std::string& where, const json& b)
         if(nconds > 1) add(where, what + ": one condition only (" + std::to_string(nconds) + " given: only the first is used); for a range make a bool tag in a script");
         check_format(where, what + ".format", jget(spec, "format"));
         for(auto k = spec.begin(); k != spec.end(); ++k) {
-            if(k.key() == "tag") need_tag(where, what, k.value());
+            if(k.key() == "tag") need_tag(where, what, k.value(), writes);
             else if(conds.count(k.key())) { if(k.value().is_object()) need_tag(where, what + "." + k.key(), k.value().value("tag", json(""))); }
             else if(!spec_keys.count(k.key())) add(where, what + ": unknown key \"" + k.key() + "\"");
         }
@@ -61,7 +77,7 @@ void Checker::check_actions(const std::string& where, const std::string& ev, con
         std::set<std::string> keys = str_set(known[name]);
         keys.insert("action");
         for(auto k = a.begin(); k != a.end(); ++k) if(!keys.count(k.key())) add(where, what + ": unknown key \"" + k.key() + "\"");
-        if(name == "set" || name == "toggle" || name == "inc" || name == "dec") need_tag(where, what, a.value("tag", json("")));
+        if(name == "set" || name == "toggle" || name == "inc" || name == "dec") need_tag(where, what, a.value("tag", json("")), true);
         if(name == "set" && a.contains("value")) check_value_for(where, what + ": value", jstr(a, "tag", ""), a["value"]);
         if(name == "call") {
             static const std::set<std::string> fns{ "alarm.ack", "alarm.ack_all", "alarm.shelve", "alarm.procedure", "alarm.export_summary", "alarm_log.export", "data_log.export", "data_log.sample",
@@ -85,7 +101,7 @@ void Checker::check_actions(const std::string& where, const std::string& ev, con
         }
         if(name == "popup") if(const json* set = jget(a, "set"); set && set->is_object())
             for(auto k = set->begin(); k != set->end(); ++k) {
-                if(!tag_ok(k.key(), where, what + ": set")) add(where, what + ": set: unknown tag \"" + k.key() + "\"");
+                if(!tag_ok(k.key(), where, what + ": set", true)) add(where, what + ": set: unknown tag \"" + k.key() + "\"");
                 else check_value_for(where, what + ": set." + k.key(), k.key(), k.value());
             }
         if(const json* an = jget(a, "anim"); an && an->is_string() && !an->get<std::string>().empty() && !anims.count(an->get<std::string>()))
@@ -172,7 +188,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
         if(k.empty() || k[0] == '_' || k[0] == '/') continue;                // "_note", "//": comments
         if(selectors.count(k)) check_style(where, k, v);
         else if(events.count(k)) { if(screen) add(where, "unknown key \"" + k + "\""); else check_actions(where, k, v); }
-        else if(k == "bind") { if(screen) add(where, "unknown key \"bind\""); else check_bind(where, v); }
+        else if(k == "bind") { if(screen) add(where, "unknown key \"bind\""); else check_bind(where, v, w); }
         else if(!(common.count(k) || own.count(k) || (screen ? screen_keys.count(k) : any.count(k))))
             add(where, "unknown key \"" + k + "\" (ignored by the runtime)");
     }

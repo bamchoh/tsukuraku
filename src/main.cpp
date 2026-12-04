@@ -213,6 +213,9 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         // the runtime's tags of this project exist now: a "sys." name that is not one of them is a mistake
         for(hml::CheckProblem& p : hml::unknown_sys_tags(sys_uses, [](const std::string& t) { return hml::tags().find(t) != nullptr; }))
             problems.push_back(std::move(p));
+        // ... and one of a system settings page is not the project's to write
+        for(hml::CheckProblem& p : hml::guarded_sys_writes(sys_uses, [](const std::string& t) { const hml::Tag* g = hml::tags().find(t); return g && g->guarded(); }))
+            problems.push_back(std::move(p));
         auto settle = [&](int passes) {
             for(int i = 0; i < passes; i++) { hml::tags().dispatch(false); lv_timer_handler(); hml::sleep_ms(5); }
         };

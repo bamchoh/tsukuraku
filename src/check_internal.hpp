@@ -64,8 +64,8 @@ struct Checker {
     // The runtime's own tags ("sys.") depend on what the project sets up: they are noted here and
     // looked up once the project is loaded (run_check), where they all exist.
     std::vector<SysTagUse> sys_uses;
-    bool tag_ok(const std::string& t, const std::string& where, const std::string& what);
-    void need_tag(const std::string& where, const std::string& what, const json& v);
+    bool tag_ok(const std::string& t, const std::string& where, const std::string& what, bool writes = false);
+    void need_tag(const std::string& where, const std::string& what, const json& v, bool writes = false);
     void text_id(const std::string& where, const std::string& key, const json& v);
     static std::string format_problem(const std::string& f);
     void check_format(const std::string& where, const std::string& what, const json* f);
@@ -74,7 +74,7 @@ struct Checker {
 
     // ---- check_screens.cpp
     void check_style(const std::string& where, const std::string& sel, const json& st);
-    void check_bind(const std::string& where, const json& b);
+    void check_bind(const std::string& where, const json& b, const json& widget);
     void check_actions(const std::string& where, const std::string& ev, const json& acts);
     void check_animate(const std::string& where, const std::string& type, const json& list);
     bool system_screen(const std::string& s) const;
