@@ -11,7 +11,7 @@ const file = process.argv[2];
 if (!file) { console.error('usage: node plc_import_cli.js <file>'); process.exit(2); }
 const ctx = vm.createContext({ console, refreshes: 0 });
 vm.runInContext('var App = { refresh() {} };', ctx);
-for (const f of ['util.js', 'schema.js', 'model.js', 'plc_import.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+for (const f of ['util.js', 'schema.js', 'model.js', 'model_tags.js', 'model_design.js', 'model_texts.js', 'model_project.js', 'model_problems.js', 'plc_import.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
 const { M, PLCI } = vm.runInContext('({ M, PLCI })', ctx);
 const r = PLCI.parse(fs.readFileSync(file, 'utf8'), path.basename(file), { node: process.argv[3] });
 if (r.error) { console.error(r.error); process.exit(1); }

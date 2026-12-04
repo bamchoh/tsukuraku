@@ -1,0 +1,344 @@
+// Project model (part of `M`, loaded after model.js): the problem list - what in the project
+// will not work on the device. Calls the checks kept with their subject in the other model_*.js
+// files (texts, recipes, users, templates).
+'use strict';
+
+Object.assign(M, {
+  // ---- problems -------------------------------------------------------------
+  // Things in the project that will not work on the device: names that do not exist, and the
+  // like. Each entry: { text, screen, path } for a widget or { text, view, index } for a page.
+  problems() {
+    const st = this.st, p = st.project;
+    if (!p) return [];
+    const out = [];
+    const tags = new Set(this.tagNames()), screens = new Set(st.screens.map(s => s.data.name)), scripts = new Set(this.scriptNames());
+    const okTag = n => tags.has(n) || /^sys\./.test(n);          // sys.*: made by the runtime (user, system settings)
+    const usersOn = this.usersOn();
+
+    const seenTag = new Set();
+    (p.tags || []).forEach((t, i) => {
+      if (!t.name) out.push({ text: 'a tag has no name', view: 'tags', index: i });
+      else if (seenTag.has(t.name)) out.push({ text: 'tag "' + t.name + '" is defined twice', view: 'tags', index: i });
+      else if (!this.validTagName(t.name)) out.push({ text: 'tag "' + t.name + '": a tag name is letters, digits and _ (no dot: a script cannot write it as tag.name); rename it', view: 'tags', index: i });
+      seenTag.add(t.name);
+    });
+    // (addTag: the list of problems offers to make it; a tag that shows or hides is a bool, others an int)
+    // (addTag: the list of problems offers to make it, once per tag, of the type all its uses ask for: text for the value
+    // of a text field or a label shown with %s, bool for what shows / hides / switches, else int)
+    const boolUse = ['visible', 'hidden', 'enabled', 'disabled', 'checked', 'on', 'toggle'];
+    const unknown = [], kinds = new Map();
+    const widgetAt = loc => { const sc = loc.screen !== undefined ? st.screens[loc.screen] : null; if (!sc) return null; let w = sc.data; for (const i of loc.path || []) w = w && (w.children || [])[i]; return w || null; };
+    this.eachTagRef((name, set, loc, what, soft) => {
+      if (soft || okTag(name)) return;
+      unknown.push({ name, loc, what });
+      const w = widgetAt(loc) || {}, t = w.type, k = kinds.get(name) || new Set();
+      const spec = w.bind && typeof w.bind === 'object' ? w.bind[what] : null;
+      if ((['textarea', 'text_display', 'password_display'].includes(t) && ['bind', 'text', 'value'].includes(what))
+          || (what === 'text' && spec && typeof spec === 'object' && /%s/.test(spec.format || ''))) k.add('string');
+      else if (boolUse.includes(what) || (['switch', 'checkbox', 'led'].includes(t) && what === 'bind')) k.add('bool');
+      kinds.set(name, k);
+    });
+    const offered = new Set();
+    for (const u of unknown) {
+      const k = kinds.get(u.name), type = k.has('string') ? 'string' : k.has('bool') ? 'bool' : 'int';
+      const add = this.validTagName(u.name) && !offered.has(u.name) ? { name: u.name, type } : undefined;
+      if (add) offered.add(u.name);
+      out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add }, u.loc));
+    }
+    // alarms and data log groups without a name: the runtime skips them (an alarm that silently does not exist)
+    (((p.alarms || {}).items) || []).forEach((a, i) => {
+      if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' });
+      // (as --check: a delay or a deadband below 0 is no setting)
+      if (a && typeof a === 'object') for (const k of ['delay_ms', 'clear_delay_ms', 'deadband'])
+        if (a[k] !== undefined && a[k] !== '' && !(Number(a[k]) >= 0)) out.push({ text: 'alarm "' + (a.name || i + 1) + '": ' + k + ' is a number of 0 or more', view: 'logs' });
+      // (as --check: a procedure without steps is none; a step needs a text or a picture)
+      const pr = a && typeof a === 'object' ? a.procedure : null;
+      if (pr && typeof pr === 'object') {
+        const steps = Array.isArray(pr.steps) ? pr.steps : [];
+        if (!steps.length) out.push({ text: 'alarm "' + (a.name || i + 1) + '": the procedure has no steps (it is not shown)', view: 'logs' });
+        else if (steps.some(s => !s || (typeof s === 'object' && !s.text && !s.image))) out.push({ text: 'alarm "' + (a.name || i + 1) + '": a step of the procedure has neither text nor picture', view: 'logs' });
+      }
+    });
+    (((p.data_log || {}).groups) || []).forEach((g, i) => { if (g && typeof g === 'object' && !g.name) out.push({ text: 'data log group ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' }); });
+    // mail: a server, addresses that are addresses; no password in the project file
+    if (p.mail !== undefined) {
+      const loc = { view: 'project' }, m = p.mail, say = text => out.push(Object.assign({ text: 'mail: ' + text }, loc));
+      const addr = a => typeof a === 'string' && a.length <= 254 && /^[^\s<>,;:"()\[\]\\@\x00-\x20\x7f-\uffff]+@[^\s<>,;:"()\[\]\\@\x00-\x20\x7f-\uffff]+$/.test(a) && !/\.\.|@\.|\.$/.test(a);
+      if (!m || typeof m !== 'object' || Array.isArray(m)) say('an object is needed');
+      else {
+        if (!m.host || typeof m.host !== 'string') say('no mail server (host)');
+        else if (!/^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(m.host)) say('"host" is not the name of a server');
+        if (m.security !== undefined && !['starttls', 'tls', 'none'].includes(m.security)) say('"security" is starttls, tls or none');
+        if (m.port !== undefined && !(Number.isInteger(m.port) && m.port >= 1 && m.port <= 65535)) say('"port" is 1 to 65535');
+        if (!addr(m.from)) say('"from" is the mail address of the sender');
+        const to = Array.isArray(m.to) ? m.to : typeof m.to === 'string' ? m.to.split(/[\s,;]+/).filter(Boolean) : null;
+        if (!to || to.some(a => !addr(a)) || to.length > 20) say('"to" is a mail address, or a list of them (20 at most)');
+        else if (!to.length) say('no recipient (to)');
+        if (typeof m.password === 'string' && m.password) say('the password is in the project file: everybody who gets the project can read it. Set it on the device instead (System > Mail)');
+        if (m.security === 'none') say('"security": "none": the mails can be read on the network');
+        if (m.verify === false) say('"verify": false: the certificate of the server is not checked');
+      }
+    }
+    // uploads: a name, a URL we can send to, logs there are; no password in the project file
+    if (p.uploads !== undefined) {
+      const loc0 = { view: 'project' }, seen = new Set();
+      const groups = new Set((((p.data_log || {}).groups) || []).map(g => g && g.name));
+      if (!Array.isArray(p.uploads)) out.push(Object.assign({ text: 'uploads: a list is needed' }, loc0));
+      else p.uploads.forEach((u, i) => {
+        const loc = { view: 'project', index: i }, n = u && u.name ? '"' + u.name + '"' : '#' + (i + 1), say = text => out.push(Object.assign({ text: 'upload ' + n + ': ' + text }, loc));
+        if (!u || typeof u !== 'object' || Array.isArray(u)) { say('not an upload'); return; }
+        if (typeof u.name !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(u.name)) say('the name: letters, digits, _ and - (32 at most)');
+        else if (seen.has(u.name)) say('the name is used twice');
+        seen.add(u.name);
+        const m = typeof u.url === 'string' ? /^(https?|ftp):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?(\/[\x21-\x7e]*)?$/i.exec(u.url) : null;
+        if (!m || /[?#@]/.test(u.url) || /\/\.\.(\/|$)/.test(u.url)) say('"url" is https://server/dir/, http://... or ftp://server/dir/ (no user name, no "?", no "..")');
+        else {
+          if (!/^https:/i.test(u.url)) say(m[1].toLowerCase() + ':// is not secured: the files can be read on the network (https:// secures them)');
+          if (/^ftp:/i.test(u.url) && u.method !== undefined) say('"method" has no meaning for ftp://');
+        }
+        if (u.method !== undefined && u.method !== 'put' && u.method !== 'post') say('"method" is put or post');
+        const logs = Array.isArray(u.logs) ? u.logs : null;
+        if (!logs || !logs.length) say('"logs" names what is sent: data:<group>, alarms, operation, system');
+        else for (const l of logs) {
+          if (typeof l !== 'string' || !(/^data:.+/.test(l) || ['alarms', 'operation', 'system'].includes(l))) say('logs: "' + l + '" is not data:<group>, alarms, operation or system');
+          else if (/^data:/.test(l) && !groups.has(l.slice(5))) say('logs: the data log has no group "' + l.slice(5) + '"');
+          else if (l === 'alarms' && !(p.alarms && p.alarms.items)) say('logs: the project has no alarms');
+          else if ((l === 'operation' || l === 'system') && !(p[l + '_log'] && p[l + '_log'].enabled !== false)) say('logs: the project has no ' + l + ' log');
+        }
+        if (typeof u.password === 'string' && u.password) say('the password is in the project file: everybody who gets the project can read it. Set it on the device instead (System > Upload)');
+        if (u.verify === false) say('"verify": false: the certificate of the server is not checked');
+      });
+    }
+    // transfers: tags, a trigger that is one, no rings
+    const xfers = Array.isArray(p.transfers) ? p.transfers : [], xferNames = new Set(), xferNext = new Map();
+    for (const t of xfers) if (t && typeof t === 'object' && typeof t.from === 'string' && typeof t.to === 'string') { if (!xferNext.has(t.from)) xferNext.set(t.from, []); xferNext.get(t.from).push(t.to); }
+    const xferRing = t => { const seen = new Set(), todo = [t.to]; while (todo.length) { const g = todo.pop(); if (g === t.from) return true; if (seen.has(g)) continue; seen.add(g); for (const n of xferNext.get(g) || []) todo.push(n); } return false; };
+    if (p.transfers !== undefined && !Array.isArray(p.transfers)) out.push({ text: 'transfers: a list is needed', view: 'project' });
+    xfers.forEach((t, i) => {
+      const loc = { view: 'project', index: i }, n = t && t.name ? '"' + t.name + '"' : '#' + (i + 1), bad = text => out.push(Object.assign({ text: 'transfer ' + n + ': ' + text }, loc));
+      if (!t || typeof t !== 'object' || Array.isArray(t)) { out.push(Object.assign({ text: 'transfer ' + n + ' is not a transfer' }, loc)); return; }
+      if (!t.name) out.push(Object.assign({ text: 'a transfer has no name' }, loc));
+      else if (xferNames.has(t.name)) bad('the name is used twice');
+      xferNames.add(t.name);
+      if (typeof t.from !== 'string' || !t.from) bad('no tag to take the value from');
+      if (typeof t.to !== 'string' || !t.to) bad('no tag to write the value to');
+      if (typeof t.from !== 'string' || typeof t.to !== 'string' || !t.from || !t.to) return;
+      if (t.from === t.to) bad('"from" and "to" are the same tag');
+      else if (/^sys\./.test(t.to)) bad('"to" is a tag of the runtime (sys.*): a transfer does not write those');
+      else if (xferRing(t)) bad('part of a ring of transfers (' + t.from + ' -> ' + t.to + ' -> ... -> ' + t.from + '): not run');
+      if (t.trigger !== undefined && t.trigger !== 'change' && t.trigger !== 'cyclic') bad('"trigger" is "change" or "cyclic"');
+      if (t.every_ms !== undefined && !(typeof t.every_ms === 'number' && t.every_ms >= 100 && t.every_ms <= 86400000)) bad('"every_ms" is 100 to 86400000');
+      if (t.every_ms !== undefined && t.trigger !== 'cyclic') bad('"every_ms" has no meaning without the trigger "cyclic"');
+      for (const k of ['scale', 'offset']) if (t[k] !== undefined && !(typeof t[k] === 'number' && isFinite(t[k]))) bad('"' + k + '" is a number');
+      if (t.out_of_range !== undefined && t.out_of_range !== 'skip' && t.out_of_range !== 'clamp') bad('"out_of_range" is "skip" or "clamp"');
+      if (t.when !== undefined && !(typeof t.when === 'string' && t.when) && !(t.when && typeof t.when === 'object' && !Array.isArray(t.when) && typeof t.when.tag === 'string' && t.when.tag &&
+          Object.keys(t.when).filter(k => k !== 'tag').length <= 1 && Object.keys(t.when).every(k => ['tag', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'].includes(k)))) bad('"when" is a tag, or { "tag": ..., "eq": ... } (eq ne gt lt ge le)');
+    });
+    for (const pr of this.templateProblems()) out.push(pr);
+    // sound: an output that exists, sounds that can be played
+    if (p.sound !== undefined) {
+      const loc = { view: 'project' }, so = p.sound;
+      if (!so || typeof so !== 'object' || Array.isArray(so)) out.push(Object.assign({ text: 'sound: an object is needed' }, loc));
+      else {
+        if (so.output !== undefined && !['auto', 'audio', 'gpio', 'none'].includes(so.output)) out.push(Object.assign({ text: 'sound: output "' + so.output + '" is not auto, audio, gpio or none' }, loc));
+        if (so.output === 'gpio' && so.gpio === undefined) out.push(Object.assign({ text: 'sound: output "gpio" needs the GPIO line of the buzzer' }, loc));
+        if (so.gpio !== undefined && !(Number.isInteger(so.gpio) && so.gpio >= 0 && so.gpio <= 511)) out.push(Object.assign({ text: 'sound: gpio is the number of a GPIO line (0..511)' }, loc));
+        if (so.volume !== undefined && !(typeof so.volume === 'number' && so.volume >= 0 && so.volume <= 100)) out.push(Object.assign({ text: 'sound: volume is 0 to 100' }, loc));
+        if (so.alarm_every_s !== undefined && !(typeof so.alarm_every_s === 'number' && so.alarm_every_s >= 0)) out.push(Object.assign({ text: 'sound: alarm_every_s is a number of seconds (0 = once)' }, loc));
+        for (const k of ['touch', 'alarm']) {
+          const v = so[k];
+          if (v === undefined || typeof v === 'boolean' || v === '' || ['click', 'beep', 'alarm'].includes(v)) continue;
+          const n = typeof v === 'string' ? v.replace(/\\/g, '/') : '';
+          if (!n || n.length > 200 || /^\/|:|[\x00-\x1f]/.test(n) || n.split('/').some(part => part === '..' || part === '.') || !/.\.wav$/i.test(n))
+            out.push(Object.assign({ text: 'sound: ' + k + ' "' + v + '" is no built-in sound (click, beep, alarm) and no .wav file inside the project folder' }, loc));
+        }
+      }
+    }
+    // schedules: a name, a time that is one, days that are days, something to do
+    const schedNames = new Set(), dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'daily', 'weekdays', 'weekend', 'all'];
+    (Array.isArray(p.schedules) ? p.schedules : []).forEach((sc, i) => {
+      const loc = { view: 'project', index: i }, n = sc && sc.name ? '"' + sc.name + '"' : '#' + (i + 1);
+      if (!sc || typeof sc !== 'object') { out.push(Object.assign({ text: 'schedule ' + n + ' is not a schedule' }, loc)); return; }
+      if (!sc.name) out.push(Object.assign({ text: 'a schedule has no name' }, loc));
+      else if (schedNames.has(sc.name)) out.push(Object.assign({ text: 'schedule ' + n + ' is defined twice' }, loc));
+      schedNames.add(sc.name);
+      const at = String(sc.at === undefined ? '' : sc.at).trim(), daily = /^([01]\d|2[0-3]):[0-5]\d$/.test(at), once = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[ T]([01]\d|2[0-3]):[0-5]\d$/.test(at);
+      if (!daily && !once) out.push(Object.assign({ text: 'schedule ' + n + ': "at" is HH:MM, or YYYY-MM-DD HH:MM for once' }, loc));
+      const days = sc.days === undefined ? [] : Array.isArray(sc.days) ? sc.days : String(sc.days).split(/[ ,]+/).filter(Boolean);
+      const bad = days.filter(d => !dayNames.includes(String(d).toLowerCase()));
+      if (bad.length) out.push(Object.assign({ text: 'schedule ' + n + ': "' + bad[0] + '" is not a day (mon tue wed thu fri sat sun)' }, loc));
+      if (sc.days !== undefined && !days.length) out.push(Object.assign({ text: 'schedule ' + n + ': no day is named' }, loc));
+      const acts = Array.isArray(sc.do) ? sc.do : sc.do === undefined ? [] : [sc.do];
+      if (!acts.length || acts.some(a => !a || typeof a !== 'object' || !SCHEMA.actions[a.action])) out.push(Object.assign({ text: 'schedule ' + n + ': "do" is an action of a screen, or a list of them' }, loc));
+      for (const a of acts) {
+        if (a && (a.action === 'goto' || a.action === 'popup') && !a.screen) out.push(Object.assign({ text: 'schedule ' + n + ': ' + a.action + ' without a screen' }, loc));
+        else if (a && (a.action === 'goto' || a.action === 'popup') && !screens.has(a.screen)) out.push(Object.assign({ text: 'schedule ' + n + ': unknown screen "' + a.screen + '"' }, loc));
+        if (a && ['set', 'toggle', 'inc', 'dec'].includes(a.action) && !a.tag) out.push(Object.assign({ text: 'schedule ' + n + ': ' + a.action + ' without a tag' }, loc));
+        if (a && a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'schedule ' + n + ': unknown script "' + a.name + '"' }, loc));
+        if (a && a.action === 'call' && a.fn === 'upload.run' && a.arg && !(p.uploads || []).some(u => u && u.name === a.arg))
+          out.push(Object.assign({ text: 'schedule ' + n + ': no upload "' + a.arg + '" (upload.run)' }, loc));
+      }
+    });
+
+    if (p.start_screen && !screens.has(p.start_screen)) out.push({ text: 'start screen "' + p.start_screen + '" does not exist', view: 'project' });
+    const startPopup = st.screens.find(x => x.data.name === p.start_screen && x.data.popup);
+    if (startPopup) out.push({ text: 'the start screen "' + p.start_screen + '" is a popup', view: 'project' });
+    const seenScr = new Set();
+    st.screens.forEach((s, si) => {
+      if (seenScr.has(s.data.name)) out.push({ text: 'screen "' + s.data.name + '" is defined twice', screen: si, path: [] });
+      seenScr.add(s.data.name);
+      const visit = (w, path) => {
+        const at = { screen: si, path };
+        for (const [k, v] of Object.entries(w)) {
+          if (!/^on_/.test(k) || !v) continue;
+          for (const a of Array.isArray(v) ? v : [v]) {
+            if (!a || typeof a !== 'object') continue;
+            if (a.action === 'goto' && a.screen && !screens.has(a.screen) && !/^__/.test(a.screen)) out.push(Object.assign({ text: 'unknown screen "' + a.screen + '" (goto)' }, at));
+            if ((a.action === 'popup' || a.action === 'close') && a.screen) {
+              const target = st.screens.find(x => x.data.name === a.screen);
+              if (!target) out.push(Object.assign({ text: 'unknown screen "' + a.screen + '" (' + a.action + ')' }, at));
+              else if (!target.data.popup) out.push(Object.assign({ text: 'screen "' + a.screen + '" is not a popup (' + a.action + ')' }, at));
+            }
+            if (a.action === 'popup' && !a.screen) out.push(Object.assign({ text: 'popup without a screen' }, at));
+            if (a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'unknown script "' + a.name + '"' }, at));
+            if ((a.action === 'login' || a.action === 'logout') && !usersOn) out.push(Object.assign({ text: 'action "' + a.action + '" needs user management (Users tab)' }, at));
+          }
+        }
+        if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));
+        for (const t of this.animateProblems(w, tags)) out.push(Object.assign({ text: 'animate: ' + t }, at));
+        for (const t of this.unknownKeys(w, !path.length)) out.push(Object.assign({ text: t }, at));
+        (w.children || []).forEach((c, i) => visit(c, path.concat(i)));
+      };
+      visit(s.data, []);
+    });
+    (p.drivers || []).forEach((d, i) => {
+      // rows of a map the runtime skips (it said so only in its log: the designer showed "no problems")
+      if (Array.isArray(d.map)) d.map.forEach((r, ri) => {
+        if (!r || typeof r !== 'object') return;
+        const at = { view: 'drivers', index: i }, n = (d.name || d.type) + ': map row ' + (ri + 1);
+        if (!r.tag) out.push(Object.assign({ text: n + ': no tag (the row is skipped)' }, at));
+        if (/^(modbus|slmp|fins)/.test(d.type) && r.addr === undefined && r.address === undefined && r.device === undefined) out.push(Object.assign({ text: n + ': no address (the row is skipped)' }, at));
+      });
+      if ((d.type === 'modbus_rtu' || d.type === 'modbus_ascii') && !d.device && !d.host) out.push({ text: (d.name || d.type) + ': no serial port (device) is set', view: 'drivers', index: i });
+      if (d.type === 'opcua_server' || d.type === 'opcua') {
+        const n = d.name || d.type, at = { view: 'drivers', index: i };
+        // ("none" is a choice the field's hint explains, and the runtime warns about: e.g. the demo, tried with UaExpert)
+        if (d.security !== 'none' && !(Array.isArray(d.client_certs) && d.client_certs.length)) out.push(Object.assign({ text: n + ': no client is trusted yet (client_certs, or pki/trusted/ on the device): every client is refused' }, at));
+        if (d.password) out.push(Object.assign({ text: n + ': the password is in project.json; better enter it on the device (System > Driver)' }, at));
+        if (!!d.cert_file !== !!d.key_file) out.push(Object.assign({ text: n + ': cert_file and key_file go together' }, at));
+      }
+      if (d.type === 'opcua_client') {
+        const n = d.name || d.type, at = { view: 'drivers', index: i };
+        if (!/^opc\.tcp:\/\//.test(d.endpoint || '')) out.push(Object.assign({ text: n + ': the endpoint is not opc.tcp://host:port' }, at));
+        if (d.security === 'none') out.push(Object.assign({ text: n + ': no security: values can be read and changed on the network' }, at));
+        else if (d.verify === false) out.push(Object.assign({ text: n + ': the server\'s certificate is not checked (verify off)' }, at));
+        else if (!d.server_cert) out.push(Object.assign({ text: n + ': no server certificate to trust (server_cert); put one in pki/trusted/ on the device, or it does not connect' }, at));
+        if (d.password) out.push(Object.assign({ text: n + ': the password is in project.json; better enter it on the device (System > Driver)' }, at));
+        if (!!d.cert_file !== !!d.key_file) out.push(Object.assign({ text: n + ': cert_file and key_file go together' }, at));
+      }
+      // risky settings (review 3 SAF-4; --check says the same)
+      if (['slmp', 'fins', 's7', 'enip', 'ethernet_ip'].includes(d.type)) {
+        const n = d.name || d.type, at = { view: 'drivers', index: i };
+        if (d.allow_system_write === true) out.push(Object.assign({ text: n + ': allow_system_write: the system areas of the PLC (SM / SD ...) can be written' }, at));
+        if (d.write_ranges === undefined && (d.map || []).some(r => r && typeof r === 'object' && r.access !== 'ro'))
+          out.push(Object.assign({ text: n + ': no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)' }, at));
+      }
+      if (d.type === 'mqtt') {
+        const n = d.name || d.type, at = { view: 'drivers', index: i };
+        if (!d.host) out.push(Object.assign({ text: n + ': no host is set' }, at));
+        if (d.tls === false) out.push(Object.assign({ text: n + ': no TLS: user name, password and values can be read on the network' }, at));
+        else if (d.verify === false) out.push(Object.assign({ text: n + ': the broker\'s certificate is not checked (verify off)' }, at));
+        if (d.password) out.push(Object.assign({ text: n + ': the password is in project.json; better enter it on the device (System > Driver)' }, at));
+        for (const key of ['publish', 'subscribe']) {
+          for (const row of Array.isArray(d[key]) ? d[key] : []) {
+            const t = (typeof row === 'string' ? '' : (row && row.topic) || '');
+            if (/[+#]/.test(t)) out.push(Object.assign({ text: n + ': "' + t + '": wildcards (+ #) are not allowed' }, at));
+            if (row && typeof row === 'object' && row.fields !== undefined) {
+              if (!t) out.push(Object.assign({ text: n + ': a JSON message (' + key + ') needs a topic' }, at));
+              const places = Object.keys(row.fields && typeof row.fields === 'object' ? row.fields : {}).concat(Object.keys(row.const && typeof row.const === 'object' ? row.const : {}), row.ts ? [row.ts] : []);
+              for (const k of places) if (!/^\/./.test(k)) out.push(Object.assign({ text: n + ': "' + k + '" is not a place in a message (it starts with /)' }, at));
+              if (!places.length || !Object.keys(row.fields || {}).length) out.push(Object.assign({ text: n + ': a JSON message (' + key + ') without tags' }, at));
+            }
+          }
+        }
+      }
+      if (d.type === 'fins') {
+        if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
+        for (const row of Array.isArray(d.map) ? d.map : []) {
+          if (row && row.addr !== undefined && !U.finsAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i });
+        }
+      }
+      if (d.type === 's7') {
+        if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
+        for (const row of Array.isArray(d.map) ? d.map : []) {
+          if (row && row.addr !== undefined && !U.s7Address(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i });
+        }
+      }
+      if (d.type === 'enip' || d.type === 'ethernet_ip') {
+        if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
+        for (const row of Array.isArray(d.map) ? d.map : []) {
+          if (row && row.addr !== undefined && !U.enipAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a tag name', view: 'drivers', index: i });
+        }
+      }
+      if (d.type === 'slmp') {
+        if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
+        for (const row of Array.isArray(d.map) ? d.map : []) {
+          if (row && row.addr !== undefined && !U.slmpAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i });
+        }
+      }
+    });
+    (p.scripts || []).forEach((s, i) => {
+      if (/^screen_/.test(s.trigger || '') && s.screen && !screens.has(s.screen)) out.push({ text: 'script "' + (s.name || '') + '": unknown screen "' + s.screen + '"', view: 'scripts', index: i });
+    });
+    if (p.alarms && U.num(p.alarms.ack_level, 0) > 0 && !usersOn) out.push({ text: 'alarms: ack_level is set, but user management is off (Users tab)', view: 'logs' });
+    // Japanese, Chinese, Korean text and no font for it: the built-in font has Latin letters only
+    if (!(p.font && p.font.file)) {
+      const cjk = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+      const where = cjk.test(JSON.stringify(p.texts || {})) ? 'the texts' : st.screens.some(s => cjk.test(JSON.stringify(s.data))) ? 'a screen'
+                  : cjk.test(JSON.stringify(p.alarms || {})) ? 'the alarms' : '';
+      if (where) out.push({ text: 'Japanese or Chinese text is used (' + where + '), but the project has no font for it: it is shown as empty boxes. Project tab > Font', view: 'project' });
+      // ... and it has the letters of English only: no ä, é, ł, no euro sign, no Cyrillic or Greek
+      // (of what is above ASCII it has the degree sign and the bullet)
+      const beyond = /[\u00a1-\u00af\u00b1-\u024f\u0370-\u04ff\u20a0-\u20bf]/g;
+      const found = new Set();
+      for (const part of [p.texts, p.alarms, p.title].concat(st.screens.map(s => s.data)))
+        for (const ch of (JSON.stringify(part || '').match(beyond) || [])) found.add(ch);
+      if (found.size) out.push({ text: 'Letters that the built-in font does not have are used (' + [...found].slice(0, 8).join(' ') + (found.size > 8 ? ' …' : '')
+        + '): they are shown as empty boxes. Project tab > Font > "Add the font for European languages"', view: 'screen' });
+    }
+    for (const w of this.userProblems()) out.push({ text: w, view: 'users' });
+    for (const r of this.recipeProblems()) out.push(r);
+    for (const t of this.textProblems()) out.push(t);
+    return out;
+  },
+
+  // What is wrong in a widget's "animate" (the same checks as the runtime's --check).
+  animateProblems(w, tags) {
+    const out = [], A = SCHEMA.animate;
+    if (w.animate === undefined) return out;
+    for (let a of Array.isArray(w.animate) ? w.animate : [w.animate]) {
+      if (typeof a === 'string') a = { preset: a };
+      if (!a || typeof a !== 'object' || Array.isArray(a)) { out.push('an animation is an object'); continue; }
+      for (const k of Object.keys(a)) if (!A.keys.includes(k)) out.push('unknown key "' + k + '"');
+      if (a.preset !== undefined && !A.presets.includes(a.preset)) { out.push('unknown preset "' + a.preset + '"'); continue; }
+      const prop = a.prop !== undefined ? a.prop : { blink: 'opa', pulse: 'opa', spin: 'rotation' }[a.preset];
+      if (prop === undefined) { out.push('no "prop" (or "preset")'); continue; }
+      if (!A.props.includes(prop)) { out.push('unknown prop "' + prop + '"'); continue; }
+      if (a.preset === undefined && prop !== 'frames' && a.to === undefined) out.push('"' + prop + '" needs "to"');
+      if (prop === 'frames') {
+        if (w.type !== 'image') out.push('"frames" is for image widgets');
+        if (!Array.isArray(a.files) || a.files.length < 2) out.push('"frames" needs "files" with two pictures or more');
+      }
+      if (a.path !== undefined && !A.paths.includes(a.path)) out.push('unknown path "' + a.path + '"');
+      const flash = ['opa', 'bg_color', 'text_color'].includes(prop), time = a.time === undefined ? (a.preset === 'blink' ? 500 : a.preset === 'pulse' ? 700 : 1000) : Number(a.time);
+      const playback = a.playback !== undefined ? !!a.playback : (a.preset === 'blink' || a.preset === 'pulse');
+      if (flash && time < (playback ? 167 : 334)) out.push(time + ' ms flashes faster than 3 times a second (the runtime slows it down)');
+      if (a.when !== undefined) {
+        const t = typeof a.when === 'string' ? a.when : (a.when && a.when.tag);
+        if (!t) out.push('"when" names no tag');
+        else if (!tags.has(t) && !/^sys\./.test(t)) out.push('unknown tag "' + t + '" (when)');
+      }
+    }
+    return out;
+  },
+});
