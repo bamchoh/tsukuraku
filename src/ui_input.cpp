@@ -239,6 +239,7 @@ void ta_show(lv_obj_t* ta, const std::string& text)
 // A short note next to a field, on the top layer (what may be typed; a value that was not written). One at a time.
 lv_obj_t* s_note = nullptr;
 std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range above the number pad)
+bool s_note_is_error() { return s_note_error; }
 void hide_note()
 {
     if(s_note_timer) { lv_timer_delete(s_note_timer); s_note_timer = nullptr; }
@@ -377,7 +378,7 @@ void Ui::Impl::on_widget_cancel(lv_event_t* e)   // data display: discard the ed
 //   MARK_TAP_PENDING = "tap pending": pressed (or focused) by a pointer, waiting for the CLICKED that is not a scroll
 //   MARK_EDITING = "editing": the session started (the text was selected once); later taps only move the cursor
 //   MARK_REPLACE = "replace pending": the whole text is selected, the next insert replaces it
-// READY / CANCEL / DEFOCUSED end the session.
+// READY / CANCEL / DEFOCUSED end the session; only READY writes.
 void Ui::Impl::on_widget_focus(lv_event_t* e)
 {
     lv_obj_t* ta = lv_event_get_target_obj(e);
@@ -416,7 +417,15 @@ void Ui::Impl::on_widget_edited(lv_event_t* e)   // any other change (e.g. backs
     lv_obj_t* ta = lv_event_get_target_obj(e);
     if(has_mark(ta, MARK_REPLACE)) clear_selection(ta);
 }
-void Ui::Impl::on_widget_blur(lv_event_t* e) { end_edit_session(lv_event_get_target_obj(e)); }
+void Ui::Impl::on_widget_blur(lv_event_t* e)     // the focus left: what was typed and not confirmed is discarded (said)
+{
+    lv_obj_t* ta = lv_event_get_target_obj(e);
+    Binding* b = static_cast<Binding*>(lv_event_get_user_data(e));
+    end_edit_session(ta);
+    const std::string typed = lv_textarea_get_text(ta);
+    b->on_tag_changed(b->tag->get(), nullptr);
+    if(!typed.empty() && typed != lv_textarea_get_text(ta)) show_note(ta, sys_text("Not written: confirm with OK"), true, 4000);
+}
 
 // ---------------------------------------------------------------- the keyboard of a screen
 

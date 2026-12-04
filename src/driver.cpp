@@ -162,6 +162,14 @@ void Driver::device_fail_all(const std::string& why)
     while(device_out_.size() > 32) device_out_.pop_front();
 }
 
+bool Driver::refuse_write(const std::string& tag, const std::string& why) const
+{
+    if(why.empty()) return false;
+    HML_WARN("%s: writing '%s': %s - not written", type(), tag.c_str(), why.c_str());
+    write_notice_post(name_, tag, WriteProblem::DoesNotFit);
+    return true;
+}
+
 // ---------------------------------------------------------------- writes
 
 void Driver::link_set(bool on)

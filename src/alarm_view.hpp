@@ -14,7 +14,7 @@
 //
 //   { "type": "alarm_banner", "w": "100%", "h": 36, "blink": true, "ack_on_tap": false,
 //     "labels": { "idle": "No alarms" } }
-//     The newest unacknowledged alarm (else the newest active one) with the number of others;
+//     The alarm to look at first - the most severe; of those an unacknowledged one; of those the newest - with the number of others;
 //     it blinks while something is not acknowledged. Its own on_click (e.g. goto the alarm
 //     screen) works as on any widget.
 //
@@ -31,6 +31,8 @@ namespace hml {
 
 lv_obj_t* build_alarm_list(lv_obj_t* parent, const json& w);
 lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w);
+// When a shelving ends, as the list shows it: "14:30" today, with the day when it is another one.
+std::string shelved_until_text(int64_t until_ms, int64_t now_ms);
 
 // Acknowledge as the operator: checks the level (opens the login screen if it is too low) and
 // records it. name "" = every alarm that is not acknowledged. Returns how many were acknowledged.

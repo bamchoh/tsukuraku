@@ -2,6 +2,7 @@
 // widget writes back, the conditions ("eq", "gt" ...), the range of a number field, and "animate".
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
+#include "driver.hpp"
 #include "meter_view.hpp"
 
 namespace hml {
@@ -159,6 +160,16 @@ void Binding::on_tag_changed(const Value& v, const void* source)
 // widget -> tag (two-way bindings)
 void Binding::on_widget_changed(lv_obj_t* target)
 {
+    // No connection to the tag's device: the write would not be sent, and the tag showed the new value as if the PLC
+    // had it (the actions refuse the same way: ui_action.cpp). The widget shows the tag again; the screen says so.
+    if(tag_device_offline(*tag)) {
+        HML_WARN("'%s' is not written: no connection to '%s'", tag->name().c_str(), tag->device_driver().c_str());
+        write_notice_post(tag->device_driver(), tag->name(), WriteProblem::NotConnected);
+        if(operation_log().enabled()) operation_log().record("write", tag->name(), tag->get().format(), "(not written: no connection)");
+        if(commit_on_ready) end_edit_session(target);
+        on_tag_changed(tag->get(), nullptr);
+        return;
+    }
     if(!operation_log().enabled()) { write_from_widget(target); return; }
     const Value before = tag->get();
     write_from_widget(target);
@@ -193,6 +204,20 @@ std::string Binding::range_text() const
     return wl ? ">= " + num(wlo) : "<= " + num(whi);
 }
 
+// The number typed into a field: the whole text, or nothing. "-" or "." and OK wrote 0, "1.2.3" wrote 1.2 (atof took
+// what it understood - review 4 SAF9): now nothing is written, a red note says so, and a field that is confirmed
+// (commit_on_ready) shows the tag again. A field that writes at every key keeps what is typed ("-" is on its way to
+// "-5"); an empty one says nothing.
+std::optional<double> Binding::typed_number(lv_obj_t* target)
+{
+    const std::string text = lv_textarea_get_text(target);
+    const auto n = parse_number(plain_number_text(text));
+    if(n) { if(s_note && s_note_is_error()) hide_note(); return n; }
+    if(commit_on_ready) on_tag_changed(tag->get(), nullptr);
+    if(text.find_first_not_of(" \t") != std::string::npos) show_note(target, sys_text("Not written: not a number") + "  (" + text + ")", true, 4000);
+    return std::nullopt;
+}
+
 void Binding::write_from_widget(lv_obj_t* target)
 {
     if(commit_on_ready) end_edit_session(target);   // edit session over
@@ -212,8 +237,13 @@ void Binding::write_from_widget(lv_obj_t* target)
         if(wk == Widget::Textarea) {
             // (a number is typed with the decimal sign of the locale, and read with a point)
             const bool number = tag->type() == TagType::Float || tag->type() == TagType::Int;
-            tag->set_string(number ? plain_number_text(lv_textarea_get_text(target)) : std::string(lv_textarea_get_text(target)), this);
-            if(commit_on_ready) ta_show(target, number ? local_number_text(tag->get().format(format)) : tag->get().format(format));   // normalised echo
+            if(number) {
+                const auto n = typed_number(target);
+                if(!n) return;                                   // (not a number: nothing is written, said)
+                tag->set_number(*n, this);
+            }
+            else tag->set_string(std::string(lv_textarea_get_text(target)), this);
+            if(commit_on_ready) on_tag_changed(tag->get(), nullptr);   // normalised echo: the tag, as the field shows it
         }
         return;
     }
@@ -224,7 +254,12 @@ void Binding::write_from_widget(lv_obj_t* target)
             case Widget::Arc:      wv = lv_arc_get_value(target); break;
             case Widget::Dropdown: wv = lv_dropdown_get_selected(target); break;
             case Widget::Roller:   wv = lv_roller_get_selected(target); break;
-            case Widget::Textarea: wv = std::atof(plain_number_text(lv_textarea_get_text(target)).c_str()); break;
+            case Widget::Textarea: {
+                const auto n = typed_number(target);
+                if(!n) return;                                   // (not a number: nothing is written, said)
+                wv = *n;
+                break;
+            }
             default: return;
         }
         double tv = scale != 0 ? (wv - offset) / scale : wv;
@@ -417,6 +452,12 @@ void Ui::Impl::parse_animate(lv_obj_t* obj, Widget wk, const json& w)
     }
 }
 
+inline namespace ui_detail {
+bool binding_shows_stale(const Binding& b)
+{
+    return (b.tag && !b.tag->device_driver().empty()) || (b.cmp_tag && !b.cmp_tag->device_driver().empty());
+}
+} // namespace ui_detail
 lv_style_t* stale_style()
 {
     static lv_style_t st;
@@ -482,9 +523,9 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
     Binding* raw = b.get();
     raw->screen = building;
     if(building) building->bindings.push_back(raw);
-    // a value a PLC / device gives: greyed while its driver is not connected (show_stale) - an old value is not shown as now
-    if(!tag->device_driver().empty() && (kind == BindKind::Text || kind == BindKind::Value || kind == BindKind::Checked))
-        lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);
+    // what a PLC / device says: greyed while its driver is not connected or gives no value (show_stale) - an old value
+    // is not shown as now. Every kind of binding: a lamp is a colour, a "visible", an animation as often as a text.
+    if(binding_shows_stale(*raw) && (!building || building->stale_objs.insert(obj).second)) lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);   // (once per widget)
     bindings.push_back(std::move(b));
     tag->subscribe(SubGroup::UI, [raw](Tag&, const Value& v, const void* src) { raw->tag_event(v, src); });
     if(raw->cmp_tag) {
@@ -497,9 +538,11 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
         lv_obj_add_event_cb(obj, &Impl::on_widget_click, LV_EVENT_CLICKED, raw);
         lv_obj_add_event_cb(obj, &Impl::on_widget_insert, LV_EVENT_INSERT, raw);
         lv_obj_add_event_cb(obj, &Impl::on_widget_edited, LV_EVENT_VALUE_CHANGED, raw);
+        // Only OK / Enter writes. The focus leaving the field did too (review 4 SAF8): a half-typed number - "9" on
+        // the way to "950" - went to the PLC when the operator touched anything else, and that touch acted as well.
+        // Leaving is cancelling: the tag is shown again, and a note says that what was typed was not written.
         lv_obj_add_event_cb(obj, &Impl::on_widget_blur, LV_EVENT_DEFOCUSED, raw);
         lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_READY, raw);      // keyboard OK / Enter
-        lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_DEFOCUSED, raw);
         lv_obj_add_event_cb(obj, &Impl::on_widget_cancel, LV_EVENT_CANCEL, raw);
     }
     else if(two_way) lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_VALUE_CHANGED, raw);

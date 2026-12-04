@@ -17,7 +17,7 @@ inline namespace check_detail {
 void check_text_ids(Checker& c, const json& root)
 {
     if(const json* rc = jget(root, "recipes")) if(const json* ms = jget(*rc, "messages"); ms && ms->is_object()) {
-        static const std::set<std::string> keys{ "written", "written_checking", "checked", "differs", "saved", "deleted", "not_written",
+        static const std::set<std::string> keys{ "written", "written_checking", "checked", "differs", "not_checked", "saved", "deleted", "not_written",
                                                  "not_saved", "not_deleted", "no_recipe", "unknown_book", "bad_name", "too_many" };
         for(auto it = ms->begin(); it != ms->end(); ++it) {
             if(!keys.count(it.key())) c.add("recipes.messages", "unknown key \"" + it.key() + "\" (ignored by the runtime)");

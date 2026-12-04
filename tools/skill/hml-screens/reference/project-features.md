@@ -80,9 +80,10 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 | `ack_level` | Level of the user who can acknowledge (when there is `users`) |
 | `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb`, `commit_s` | Settings of the record (may be omitted. Default `logs/alarm.db`, 30 days, 100,000 rows, written every second). `enabled: false` records nothing, but the alarms are still watched and shown |
 
-- Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the newest one).
-- A PLC that does not answer: the runtime itself shows a red "No connection" badge and greys the driver's values (do not build
-  that yourself); `sys.comm.down` / `sys.comm.drivers` say which. `"comm_warning": false` (top level) only for a project with its own lamp.
+- Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the one to look at first: the most severe, of those an unacknowledged one, of those the newest), `sys.alarm.unchecked` (alarms whose tag the connected PLC gives no value for).
+- A PLC that does not answer: the runtime itself shows a red "No connection" badge and greys everything bound to the driver's tags - texts, bars, and lamps made with
+  `bind.bg_color`, `visible`, `enabled` ... (do not build that yourself); `sys.comm.down` / `sys.comm.drivers` say which. A tag the connected PLC
+  gives no value for (a refused address) is greyed too, with "No value: <tag>" in the badge (`sys.comm.no_value`, `sys.comm.no_value_tags`). `"comm_warning": false` (top level) only for a project with its own lamp.
   `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
 - The device's own health, every 5 s (for a service page, or to send on with MQTT / the OPC UA server like any tag; read only):
   `sys.health.uptime` (s), `sys.health.cpu` (% of one core), `sys.health.memory` (MB held), `sys.health.disk_free` (MB),
@@ -161,8 +162,8 @@ Holds named sets of tags (the setpoints of each product); choose one in `recipe_
 | `books[].items` | Tags the recipe holds (required. Use setpoint tags: writing sends them to the equipment). A tag name or `{ "tag", "label", "unit" }`: `recipe_table` shows "label (unit)" (`label` may also be `"@ID"`. If omitted, the tag name). **Always give a readable name and a unit** |
 | `books[].recipes` | Recipes that are there from the start: `{ "name", "values": { tag name: value } }` (names must be unique) |
 | `level` | Level of the user who can write, save and delete (when there is `users`. 0 = anyone) |
-| `verify_ms` | Time to check, after writing, that the value of the equipment became the same (default 2000, 0 = do not check) |
-| `messages` | The texts of `sys.recipe.status` (default English): `written` `written_checking` `checked` `differs` `saved` `deleted` `not_written` `not_saved` `not_deleted` `no_recipe` `unknown_book` `bad_name` `too_many`. `{name}` `{book}` `{error}` `{values}` `{count}` are filled in. Use `"@ID"` of `texts` in a project with languages |
+| `verify_ms` | Time to check, after writing, that the value of the equipment became the same (default 2000, 0 = do not check). Only values read from the PLC after the write count: a lost connection gives "NOT checked", never "checked" |
+| `messages` | The texts of `sys.recipe.status` (default English): `written` `written_checking` `checked` `differs` `not_checked` `saved` `deleted` `not_written` `not_saved` `not_deleted` `no_recipe` `unknown_book` `bad_name` `too_many`. `{name}` `{book}` `{error}` `{values}` `{count}` are filled in. Use `"@ID"` of `texts` in a project with languages |
 | `path` | Folder for the recipes changed on the device (default `recipes`. If there is a file there, it takes priority over the `recipes` of the project) |
 
 - The name of a recipe is shown as is (`"@ID"` cannot be used). A Japanese name needs a font.
@@ -177,7 +178,7 @@ Holds named sets of tags (the setpoints of each product); choose one in `recipe_
 - `sys.recipe.status` is 1 line of English unless `messages` gives the texts (`'Product B' written, checking ...`, or the reason of a failure). Its length is not fixed, so fix the width and set `"long_mode": "wrap"`.
 - The look "after writing" can be rendered by adding `--set "sys.recipe.<book name>.written=<recipe name>"` to `--check`
   (`sys.recipe.status` can be set too). Check the flow of actually writing with the steps of "When you want to check what happens after a press" in SKILL.md.
-- `sys.recipe.<book name>.selected` is the recipe **selected in the list**; `sys.recipe.<book name>.written` is the recipe **written last (in use now)**
+- `sys.recipe.<book name>.selected` is the recipe **selected in the list**; `sys.recipe.<book name>.written` is the recipe **written last (in use now)** - with PLC tags and `verify_ms` it is set when the check has succeeded (empty while it runs and when it fails)
   (empty until one is written). To show "the current recipe" in the header or the like, use `written`. The result of the last operation is `sys.recipe.status`.
 
 ## Scripts (`scripts`)

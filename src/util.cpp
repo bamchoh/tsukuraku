@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <cctype>
 #include <chrono>
+#include <cmath>
+#include <cstdlib>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +13,24 @@
 #include <thread>
 
 namespace hml {
+
+std::optional<double> parse_number(std::string_view text)
+{
+    while(!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
+    while(!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' || text.back() == '\n')) text.remove_suffix(1);
+    if(text.empty() || text.size() > 400) return std::nullopt;
+    bool digit = false;
+    for(const char c : text) {
+        if(c >= '0' && c <= '9') digit = true;
+        else if(c != '+' && c != '-' && c != '.' && c != 'e' && c != 'E') return std::nullopt;       // (no "nan", "inf", "0x..")
+    }
+    if(!digit) return std::nullopt;
+    const std::string s(text);
+    char* end = nullptr;
+    const double d = std::strtod(s.c_str(), &end);
+    if(end != s.c_str() + s.size() || !std::isfinite(d)) return std::nullopt;
+    return d;
+}
 
 bool iequals(std::string_view a, std::string_view b)
 {

@@ -1,6 +1,7 @@
 #include <doctest.h>
 #include <limits>
 #include "tag.hpp"
+#include "util.hpp"
 
 #include <string>
 #include <vector>
@@ -149,12 +150,21 @@ TEST_CASE("Value::parse")
         CHECK(f->type == TagType::Float);
         CHECK(f->num == doctest::Approx(-150));
 
-        auto partial = Value::parse(TagType::Float, "12abc");   // strtod consumes the prefix
-        REQUIRE(partial.has_value());
-        CHECK(partial->num == doctest::Approx(12));
-
-        CHECK_FALSE(Value::parse(TagType::Int, "abc").has_value());
-        CHECK_FALSE(Value::parse(TagType::Float, "").has_value());
+        // the whole text is a number, or it is none (review 4 SAF9: "12abc" was 12, "1.2.3" was 1.2, "-" was not caught
+        // by the callers that used atof and wrote 0)
+        for(const char* bad : { "12abc", "1.2.3", "-", ".", "+", "", " ", "abc", "nan", "inf", "-inf", "0x10", "1e", "1e999", "--1", "1 2" }) {
+            CAPTURE(bad);
+            CHECK_FALSE(Value::parse(TagType::Float, bad).has_value());
+            CHECK_FALSE(Value::parse(TagType::Int, bad).has_value());
+            CHECK_FALSE(parse_number(bad).has_value());
+        }
+        for(const auto& [good, n] : std::vector<std::pair<const char*, double>>{ { "0", 0 }, { "-0.5", -0.5 }, { "+3", 3 }, { ".5", 0.5 }, { "5.", 5 },
+                                                                                  { " 7 ", 7 }, { "1e3", 1000 }, { "-1.5E-2", -0.015 }, { "12\n", 12 } }) {
+            CAPTURE(good);
+            REQUIRE(parse_number(good).has_value());
+            CHECK(*parse_number(good) == doctest::Approx(n));
+            CHECK(Value::parse(TagType::Float, good).has_value());
+        }
     }
     SUBCASE("string accepts anything") {
         auto s = Value::parse(TagType::String, "");

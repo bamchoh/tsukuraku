@@ -86,7 +86,31 @@ double number_of(const EnipType& t, const uint8_t* p)
 
 bool is_signed(const EnipType& t) { return t.code == kCipSint || t.code == kCipInt || t.code == kCipDint || t.code == kCipLint; }
 
-// The bytes of a number in this type; a number outside the range of the type is limited to it.
+// Why this number cannot be written into a value of this type ("" = it can): outside what the type holds, or no
+// number at all. It was limited to the range without a word: 70000 for an INT arrived as 32767.
+std::string range_problem_of(const EnipType& t, double v)
+{
+    const char* name = "";
+    switch(t.code) {
+        case kCipSint: name = "s8"; break;
+        case kCipInt: name = "s16"; break;
+        case kCipDint: name = "s32"; break;
+        case kCipLint: name = "s64"; break;
+        case kCipUsint: case kCipByte: name = "u8"; break;
+        case kCipUint: case kCipWord: name = "u16"; break;
+        case kCipUdint: case kCipDword: name = "u32"; break;
+        case kCipUlint: case kCipLword: name = "u64"; break;
+        case kCipReal: name = "float"; break;
+        case kCipLreal: name = "double"; break;
+        default: break;                      // (BOOL: 0 / not 0)
+    }
+    std::string why = Driver::raw_range_problem(name, v);
+    // in the words of the PLC: "does not fit s16 (...)" -> "does not fit INT (...)"
+    if(const size_t at = why.find(std::string(" fit ") + name + " "); at != std::string::npos && *name) why.replace(at + 5, std::strlen(name), enip_type_name(t));
+    return why;
+}
+
+// The bytes of a number in this type (write_value has refused what is outside its range; the limits here are a net).
 void bytes_of(const EnipType& t, double v, std::vector<uint8_t>& out)
 {
     out.clear();
@@ -728,9 +752,14 @@ EnipDriver::Result EnipDriver::write_value(Read& r, int bit, const Value& v, con
         if(enip_type_string(type)) {
             std::string err;
             const std::string s = v.is_string() ? v.str : v.format();
+            // (a longer text was cut without a word)
+            if(why = Driver::text_length_problem(s, kLogixStringChars); !why.empty()) return kInvalid;
             if(!enip_string_bytes(type, s, r.known ? static_cast<size_t>(r.reply - 8) : 0, data, &err)) { why = err; return kInvalid; }
         }
-        else if(enip_type_size(type) > 0 && type.code != kCipStruct) bytes_of(type, v.as_number(), data);
+        else if(enip_type_size(type) > 0 && type.code != kCipStruct) {
+            if(why = range_problem_of(type, v.as_number()); !why.empty()) return kInvalid;      // not limited to the range: not written
+            bytes_of(type, v.as_number(), data);
+        }
         else { why = name + " is " + enip_type_name(type) + ": write one of its members"; return kInvalid; }
         const Result res = transact(enip_write_tag(r.path, type, 1, data.data(), data.size()), kCipWriteTag, reply, why);
         if(res != kOk) return res;
@@ -750,7 +779,9 @@ EnipDriver::Result EnipDriver::write_item(Item& it, const Value& v)
     std::string why;
     const Result r = write_value(reads_[it.read], it.addr.bit, raw, it.declared, it.name, why);
     if(r == kRefused) HML_WARN("enip: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
-    if(r == kInvalid) HML_WARN("enip: writing '%s' (%s): not written: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
+    if(r == kInvalid) {
+        HML_WARN("enip: writing '%s' (%s): not written: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
+    }
     return r;
 }
 
@@ -908,6 +939,7 @@ void EnipDriver::thread_main()
             }
             const Result wr = write_item(items_[w.item], w.value);
             write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : WriteResult::Refused);
+            if(wr == kInvalid) write_notice_post(name(), items_[w.item].tag->name(), WriteProblem::DoesNotFit);      // (not the device's refusal: it was not sent)
             if(wr == kFatal) link_ok = false;
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;

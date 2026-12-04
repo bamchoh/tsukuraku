@@ -465,8 +465,7 @@ FinsDriver::Result FinsDriver::write_item(const Item& it, const Value& v)
                 case DType::Bcd16: case DType::Bcd32: {
                     const double top = it.dtype == DType::Bcd16 ? 9999.0 : 99999999.0;
                     if(raw < 0 || raw > top) {
-                        HML_WARN("fins: writing '%s' (%s): %g does not fit into BCD (0..%.0f), not written", it.tag->name().c_str(),
-                                 fins_format_address(it.addr).c_str(), raw, top);
+                        refuse_write(it.tag->name(), vformat("%g does not fit into BCD (0..%.0f)", raw, top));
                         return kOk;
                     }
                     u32 = fins_to_bcd(static_cast<uint32_t>(std::llround(raw)));
@@ -647,10 +646,9 @@ void FinsDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
             // a value that does not fit the PLC word is not written (it wrapped around)
             auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };
             const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
-            if(const std::string why = raw_range_problem(tname(it.dtype), raw); !why.empty() && !v.is_string()) {
-                HML_WARN("%s: writing '%s': %s - not written", type(), tag.name().c_str(), why.c_str());
-                continue;
-            }
+            if(!v.is_string() && refuse_write(tag.name(), raw_range_problem(tname(it.dtype), raw))) continue;      // (the log, and a note on the screen)
+            // a text longer than the address holds is not written either (it was cut without a word)
+            if(it.dtype == DType::String && refuse_write(tag.name(), text_length_problem(v.is_string() ? v.str : v.format(), it.length))) continue;
         }
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }

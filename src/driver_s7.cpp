@@ -116,6 +116,7 @@ private:
     Result read_bytes(const S7Address& a, int bytes, std::vector<uint8_t>& out, std::string& why);
     Result write_bytes(const S7Address& a, const uint8_t* data, int bytes, std::string& why);
     Result write_item(const Item& it, const Value& v);
+    static std::string write_problem(const Item& it, const Value& v);
     void   apply(Item& it, const uint8_t* p);
     void   plan(int pdu);
     bool   write_allowed(const S7Address& a, int bytes, std::string& why) const;
@@ -579,8 +580,30 @@ S7Driver::Result S7Driver::write_bytes(const S7Address& a, const uint8_t* data, 
     return kOk;
 }
 
+// Why this value cannot go to the address of the item ("" = it can): a number outside what the address holds, a text
+// longer than the string.
+std::string S7Driver::write_problem(const Item& it, const Value& v)
+{
+    if(it.dtype == DType::Bool) return "";
+    if(it.dtype == DType::String) return text_length_problem(v.is_string() ? v.str : v.format(), it.length);
+    const char* t = "";
+    switch(it.dtype) {
+        case DType::U8: t = "u8"; break;
+        case DType::S8: t = "s8"; break;
+        case DType::U16: t = "u16"; break;
+        case DType::S16: t = "s16"; break;
+        case DType::U32: t = "u32"; break;
+        case DType::S32: t = "s32"; break;
+        case DType::Float: t = "float"; break;
+        default: break;
+    }
+    return raw_range_problem(t, it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number());
+}
+
 S7Driver::Result S7Driver::write_item(const Item& it, const Value& v)
 {
+    // (asked again here: nothing reaches the wire that does not fit, whoever queued it)
+    if(refuse_write(it.tag->name(), write_problem(it, v))) return kOk;
     std::vector<uint8_t> data;
     S7Address a = it.addr;
     if(it.dtype == DType::Bool) data.push_back(v.as_number() != 0 ? 1 : 0);
@@ -792,6 +815,9 @@ void S7Driver::on_tag_changed(Tag& tag, const Value& v, const void* source)
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
         if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
+        // a value that does not fit the address is not written (40000 went into an INT as -25536, 300 into a BYTE as 44;
+        // a text longer than the STRING was cut)
+        if(refuse_write(tag.name(), write_problem(it, v))) continue;
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         // Many are waiting: nothing has been sent for a while (no connection), or many tags were

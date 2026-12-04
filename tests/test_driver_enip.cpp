@@ -1180,14 +1180,17 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
     tags().find("s7")->set_number(1, nullptr);
     tags().find("rspeed")->set_number(9, nullptr);
     tags().find("start")->set_number(1, nullptr);
-    tags().find("clamp")->set_number(1000, nullptr);                    // beyond a SINT: limited to it
+    tags().find("clamp")->set_number(1000, nullptr);                    // beyond a SINT: not written (it was limited to 127 without a word)
     tags().find("clampu")->set_number(-5, nullptr);
     tags().find("v2")->set_number(5, nullptr);                          // not in write_ranges
     tags().find("recx")->set_number(5, nullptr);
     tags().find("other")->set_number(5, nullptr);
     tags().find("ro")->set_number(5, nullptr);                          // "ro"
     tags().find("text")->set_string("XX", nullptr);                     // a CIP STRING: not written (said)
-    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("ClampU") == Bytes{ 0, 0 } && srv.get("Clamp") == Bytes{ 0x7F } && srv.get("HMI_Start") == Bytes{ 1 }; }));
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("HMI_Start") == Bytes{ 1 }; }));
+    REQUIRE(wait_for([&] { return log.has("writing 'clamp' (Clamp): not written: 1000 does not fit SINT (-128 .. 127)")
+                               && log.has("writing 'clampu' (ClampU): not written: -5 does not fit UINT (0 .. 65535)"); }));
+    REQUIRE(wait_for([] { return tagv("clamp") == 0 && tagv("clampu") == 0; }));            // the tags show what the PLC holds again
     REQUIRE(wait_for([&] { return log.has("writing 'text' (OmronText): not written: writing a STRING (CIP) is not supported (only the STRING of Logix)"); }));
     {
         std::lock_guard<std::mutex> g(srv.mutex);
@@ -1213,11 +1216,58 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
         CHECK(srv.get("RecipeX") == le(0, 4));
         CHECK(srv.get("Other") == le(0, 4));
         CHECK(srv.get("ReadOnly") == le(0, 4));
+        CHECK(srv.get("Clamp") == Bytes{ 0 });
+        CHECK(srv.get("ClampU") == Bytes{ 0, 0 });
         CHECK(srv.tag("OmronText").data == cat({ le(2, 2), str("NJ") }));
     }
     CHECK(srv.rmws == 3);                                               // the bits went alone, not as their integers
-    CHECK(srv.writes == 19);
+    CHECK(srv.writes == 17);
     CHECK(srv.reads >= reads_before);
+
+    // A value that does not fit the type of the PLC's tag is not written, for every type (review 4 SAF6: it was limited
+    // to the range without a word - 70000 for an INT arrived as 32767): said, with a note for the screen; the edges fit.
+    {
+        write_notices_clear();
+        auto not_sent = [](const char* tag) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == tag && n.why == WriteProblem::DoesNotFit) return true; return false; };
+        struct Bad { const char* tag; double v; const char* says; };
+        const Bad bad[] = {
+            { "ws8", 128, "128 does not fit SINT (-128 .. 127)" }, { "ws8", -129, "-129 does not fit SINT" },
+            { "wi16", 40000, "40000 does not fit INT (-32768 .. 32767)" }, { "wi16", -32769, "-32769 does not fit INT" },
+            { "wd32", 3e9, "3e+09 does not fit DINT" }, { "wd32", -3e9, "-3e+09 does not fit DINT" },
+            { "wu8", 256, "256 does not fit USINT (0 .. 255)" }, { "wu8", -1, "-1 does not fit USINT" },
+            { "wu16", 65536, "65536 does not fit UINT" }, { "wu16", -1, "-1 does not fit UINT" },
+            { "wu32", 4294967296.0, "does not fit UDINT" }, { "wu32", -1, "-1 does not fit UDINT" },
+            { "wu64", -1, "-1 does not fit ULINT" },             // (beyond 64 bits: the int tag itself does not take it, test_values_display)
+            { "wr", 1e39, "1e+39 does not fit a float" }, { "wr", std::nan(""), "not a finite number" },
+            { "wlr", std::numeric_limits<double>::infinity(), "not a finite number" },
+            { "scaled", 4000, "40000 does not fit INT" },                    // 4000 / 0.1
+        };
+        const int writes_before = srv.writes;
+        for(const Bad& b : bad) {
+            CAPTURE(b.tag); CAPTURE(b.v);
+            const int said = log.count(std::string("writing '") + b.tag + "'");
+            tags().find(b.tag)->set_number(b.v, nullptr);
+            REQUIRE(wait_for([&] { return log.count(std::string("writing '") + b.tag + "'") > said; }));
+            CHECK(log.has(b.says));
+        }
+        tags().find("name")->set_string(std::string(83, 'x'), nullptr);     // a STRING of Logix holds 82: it was cut
+        REQUIRE(wait_for([&] { return log.has("writing 'name' (WName): not written: the text has 83 characters, the address holds 82"); }));
+        REQUIRE(wait_for([&] { return not_sent("name"); }));                 // (the badge on the screen)
+        CHECK(not_sent("ws8"));
+        CHECK(not_sent("scaled"));
+        // the edges fit
+        tags().find("ws8")->set_number(-128, nullptr);
+        tags().find("wu16")->set_number(65535, nullptr);
+        tags().find("name")->set_string(std::string(82, 'y'), nullptr);
+        REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("WS8") == Bytes{ 0x80 } && srv.get("WU16") == le(65535, 2) && srv.get("WName") == logix_string(std::string(82, 'y')); }));
+        CHECK(srv.writes == writes_before + 3);
+        std::lock_guard<std::mutex> g(srv.mutex);
+        CHECK(srv.get("WI16") == le(static_cast<uint16_t>(-1234), 2));      // as they were
+        CHECK(srv.get("WL64") == le(static_cast<uint64_t>(-5000000000LL), 8));
+        CHECK(srv.get("WU64") == le(12345678901234ull, 8));
+        CHECK(srv.get("WR") == f32(1.5f));
+        CHECK(srv.get("WScaled") == le(125, 2));
+    }
 
     // "wo" without a dtype: the type is read once, then written; with a wrong dtype the PLC refuses, said with the tag
     int wonly_reads = 0;
