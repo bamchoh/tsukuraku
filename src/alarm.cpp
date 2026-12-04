@@ -464,7 +464,37 @@ void Alarms::clear()
     m.gen++;
 }
 
-int Alarms::load(const json* section, const std::string& base_dir, bool read_only)
+bool driver_type_has_link(const std::string& type)
+{
+    for(const char* t : { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip", "mqtt", "opcua_client" })
+        if(iequals(type, t)) return true;
+    return false;
+}
+
+json comm_alarm_items(const json* drivers)
+{
+    json out = json::array();
+    if(!drivers || !drivers->is_array()) return out;
+    std::set<std::string> seen;
+    for(const json& d : *drivers) {
+        if(!d.is_object() || !jbool(d, "enabled", true)) continue;
+        const std::string type = jstr(d, "type", "");
+        if(!driver_type_has_link(type)) continue;
+        const std::string name = jstr(d, "name", type);
+        const json* ca = jget(d, "comm_alarm");
+        if(ca && ca->is_boolean() && !ca->get<bool>()) continue;
+        if(!seen.insert(name).second) continue;                  // (two drivers of one name: one alarm)
+        json item{ { "name", "comm." + name }, { "tag", kCommLostTagPrefix + name }, { "message", sys_text("No connection") + ": " + name },
+                   { "severity", "critical" }, { "delay_ms", kCommAlarmDelayMs }, { "clear_delay_ms", kCommAlarmDelayMs } };
+        if(ca && ca->is_object())
+            for(const char* k : { "severity", "message", "delay_ms", "clear_delay_ms", "ack", "shelvable", "equipment", "first_out", "procedure" })
+                if(const json* v = jget(*ca, k)) item[k] = *v;
+        out.push_back(std::move(item));
+    }
+    return out;
+}
+
+int Alarms::load(const json* section, const std::string& base_dir, bool read_only, const json* drivers)
 {
     Impl& m = *impl_;
     clear();
@@ -495,13 +525,24 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
         for(const json& v : *sr) if(v.is_string() && !v.get<std::string>().empty()) m.shelve_reasons.push_back(v.get<std::string>());
 
     const json* list = jget(*section, "items");
-    if(list && list->is_array()) {
-        for(const json& aj : *list) {
+    // the project's items, then the "No connection" alarms of the drivers (alarm.hpp) - on tags that are made here
+    // (comm_watch keeps them); an item of the project with such a name is the project's own and stays
+    std::vector<json> all;
+    if(list && list->is_array()) for(const json& aj : *list) all.push_back(aj);
+    const size_t own = all.size();
+    for(json& c : comm_alarm_items(drivers)) {
+        if(!tags().find(jstr(c, "tag", ""))) { const Value off = Value::number(0, TagType::Bool); tags().create(jstr(c, "tag", ""), TagType::Bool, &off, false, 0, 0); }
+        all.push_back(std::move(c));
+    }
+    {
+        for(size_t ai = 0; ai < all.size(); ai++) {
+            const json& aj = all[ai];
             auto a = std::make_unique<Alarm>();
             a->name = jstr(aj, "name", "");
             if(a->name.empty()) { HML_WARN("alarm without \"name\" skipped"); continue; }
             bool dup = false;
             for(const auto& o : m.items) dup = dup || o->name == a->name;
+            if(dup && ai >= own) continue;                       // (the project has an alarm of that name)
             if(dup) { HML_WARN("alarm '%s' defined twice, keeping the first", a->name.c_str()); continue; }
             if(!jbool(aj, "enabled", true)) continue;
             std::string tn = jstr(aj, "tag", "");

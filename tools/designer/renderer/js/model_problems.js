@@ -260,6 +260,10 @@ Object.assign(M, {
         if (d.password) out.push(Object.assign({ text: n + ': the password is in project.json; better enter it on the device (System > Driver)' }, at));
         if (!!d.cert_file !== !!d.key_file) out.push(Object.assign({ text: n + ': cert_file and key_file go together' }, at));
       }
+      // nothing says that the connection is lost (review 4 SAF16; --check says the same): no badge and no alarm
+      if (['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins', 's7', 'enip', 'ethernet_ip', 'mqtt', 'opcua_client'].includes(d.type) && d.enabled !== false
+          && p.comm_warning === false && (!p.alarms || typeof p.alarms !== 'object' || d.comm_alarm === false))
+        out.push({ text: (d.name || d.type) + ': a lost connection is said nowhere: the "No connection" badge is off and the driver has no alarm for it', view: 'drivers', index: i });
       // risky settings (review 3 SAF-4; --check says the same)
       // (Modbus too - review 4 SEC18; there the rows that can write are the coils and holding registers)
       const modbus = String(d.type || '').startsWith('modbus');
