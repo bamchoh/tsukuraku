@@ -1,0 +1,35 @@
+{
+  "about": "Image paths of a project (src, bg_image): which ones leave the project folder. The runtime (image_path, src/ui_style.cpp; tests/test_image_paths.cpp) and the designer (U.projectFileUrl, tools/designer/renderer/js/util.js; tools/designer/test/model.test.js) are both tested with this list, so that the designer shows no file the device would refuse.",
+  "outside": [
+    "..",
+    "../x.png",
+    "../../Windows/win.ini",
+    "..\\x.png",
+    "..\\..\\Users\\me\\Pictures\\x.png",
+    "assets/../../x.png",
+    "assets\\..\\..\\x.png",
+    "assets/..",
+    "sub/../../images/pic.png",
+    "/etc/passwd",
+    "/x.png",
+    "\\x.png",
+    "\\Windows\\x.png",
+    "//server/share/x.png",
+    "\\\\server\\share\\x.png",
+    "\\\\?\\C:\\Windows\\x.png",
+    "C:/Windows/x.png",
+    "C:\\Windows\\x.png",
+    "c:x.png",
+    "Z:x.png"
+  ],
+  "inside": [
+    "x.png",
+    "assets/x.png",
+    "assets\\icons\\48\\motor.png",
+    "assets/a..b.png",
+    "assets/..hidden.png",
+    "assets/x..",
+    "..x/y.png",
+    "assets/日本語.png"
+  ]
+}

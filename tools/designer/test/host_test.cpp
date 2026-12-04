@@ -1,0 +1,69 @@
+// Tests of the designer host's checks that need no window (host/util.cpp): the command line of a program it
+// starts, the folder a deploy goes into, which document is the designer's page. Run by ctest (label small).
+#include "../host/host.hpp"
+
+using namespace designer_host;
+
+namespace {
+int g_failed = 0;
+void check(bool ok, const std::string& what)
+{
+    if(ok) return;
+    g_failed++;
+    std::printf("FAILED: %s\n", what.c_str());
+}
+}
+
+int main()
+{
+    // ---- deploy: the folder on the target (review 4, SEC27)
+    for(const char* good : { ".", "hml", "hml/line-1", "/opt/hml", "a.b/c_d", "a/..b/c", "a/b../c", "..." })
+        check(remote_dir_ok(good), std::string("remote folder allowed: ") + good);
+    for(const char* bad : { "", "..", "../x", "hml/..", "hml/../..", "hml/../../etc", "/opt/../etc", "a/../b", "-rf", "hml;id", "hml x", "$(id)", "a\\..\\b", "~/x" })
+        check(!remote_dir_ok(bad), std::string("remote folder refused: ") + bad);
+
+    // ---- which document is the designer's page (review 4, SEC4)
+    const std::string page = file_url(upath("C:/Program Files/Tsukuraku #1/100%/designer/index.html"));
+    check(page == "file:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html", "file_url: " + page);
+    check(file_url(upath("/opt/tsukuraku/designer/index.html")) == "file:///opt/tsukuraku/designer/index.html", "file_url of a path that starts with /");
+    for(const std::string same : { page, page + "#top", page + "?x=1", page + "?x=1#top",
+                                   std::string("file:///C:/Program Files/Tsukuraku %231/100%25/designer/index.html"),
+                                   std::string("FILE:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html"),
+                                   std::string("file:///C:\\Program%20Files\\Tsukuraku%20%231\\100%25\\designer\\index.html") })
+        check(same_page(same, page), "the designer's page: " + same);
+#ifdef _WIN32
+    check(same_page("file:///c:/program%20files/tsukuraku%20%231/100%25/DESIGNER/Index.html", page), "the designer's page in another case of letters (Windows)");
+#endif
+    for(const std::string other : { std::string(), std::string("about:blank"), std::string("file:///"), std::string("file:///C:/Users/x/Downloads/evil.html"),
+                                    std::string("file:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/evil.html"),
+                                    std::string("file:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html/x"),
+                                    std::string("file:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html.html"),
+                                    std::string("file:///C:/Program%20Files/Tsukuraku%20/designer/index.html"),
+                                    std::string("file://server/C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html"),
+                                    std::string("https://example.com/C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html"),
+                                    std::string("https://example.com/#file:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html"),
+                                    std::string("data:text/html,<script>hml_info()</script>"),
+                                    std::string("javascript:file:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html") })
+        check(!same_page(other, page), "not the designer's page: " + other);
+    check(!same_page("", ""), "nothing is no page");
+
+#ifdef _WIN32
+    // ---- the command line of a program: what the program reads back is what was given (review 4, SEC27)
+    const std::vector<std::string> args{ "plain", "", "two words", "C:\\dir with space\\", "C:\\dir\\", "\\\\server\\share\\", "a\"b", "a\\\"b", "a\\\\\"b\\\\",
+                                         "\"", "\\", "\\\\", "x\" --exit-after 1 \"", "end\\\" --project \"C:\\other", "日本語 フォルダ\\", "%PATH%", "a\tb" };
+    std::wstring line = quote_arg("C:\\Program Files\\x\\prog.exe");
+    for(const auto& a : args) line += L" " + quote_arg(a);
+    int n = 0;
+    LPWSTR* back = CommandLineToArgvW(line.c_str(), &n);
+    check(back && n == static_cast<int>(args.size()) + 1, "the command line has as many arguments as were given: " + std::to_string(n));
+    if(back) {
+        check(narrow(back[0]) == "C:\\Program Files\\x\\prog.exe", "the program's own path");
+        for(int i = 1; i < n && i <= static_cast<int>(args.size()); i++)
+            check(narrow(back[i]) == args[static_cast<size_t>(i) - 1], "argument " + std::to_string(i) + ": [" + narrow(back[i]) + "] for [" + args[static_cast<size_t>(i) - 1] + "]");
+        LocalFree(back);
+    }
+#endif
+
+    std::printf(g_failed ? "%d check(s) failed\n" : "host checks passed\n", g_failed);
+    return g_failed ? 1 : 0;
+}

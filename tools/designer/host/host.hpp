@@ -80,6 +80,12 @@ fs::path config_dir();
 std::string base64(const std::string& in);
 std::string trimmed(std::string s);
 bool safe_token(const std::string& s, const char* extra);
+bool remote_dir_ok(const std::string& dir);
+std::string file_url(const fs::path& p);
+bool same_page(const std::string& url, const std::string& page);
+#ifdef _WIN32
+std::wstring quote_arg(const std::string& a);
+#endif
 
 // ---------------------------------------------------------------- processes (run.cpp)
 struct ProcResult {
@@ -151,11 +157,15 @@ LRESULT CALLBACK close_guard_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 LRESULT CALLBACK offscreen_window(int code, WPARAM wp, LPARAM lp);
 void show_maximized(HWND hwnd);
 #endif
+// The window shows the designer's page and nothing else: see window.cpp
+void lock_page(webview::webview& w, const std::string& page);
+std::string current_page(webview::webview& w);
 
 // ---------------------------------------------------------------- the host
 struct Host {
     webview::webview* w = nullptr;
     fs::path exe, renderer, runtime, settings_path;
+    std::string page;                  // the address of the designer's page (renderer/index.html): the only document that may use the bridge
     fs::path fonts;                    // fonts shipped with the designer (<exe dir>/fonts), or empty
     fs::path icons;                    // preset icons shipped with the designer (<exe dir>/icons), or empty
     std::vector<fs::path> font_dirs_europe;   // where NotoSans-subset.ttf may be
@@ -248,6 +258,7 @@ struct Host {
 
     // ---- window.cpp
     void* window();
+    bool page_is_ours();
 
     // ---- bindings.cpp
     void check_async(const std::string& id, const json& opts);

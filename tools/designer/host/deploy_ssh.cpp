@@ -227,7 +227,7 @@ Host::Target Host::target_of(const json& o)
     if(!safe_token(t.host, ".-:_")) t.error = "host: enter the target's address or host name";
     else if(!safe_token(t.user, "._-")) t.error = "user: enter the login name on the target";
     else if(t.port < 1 || t.port > 65535) t.error = "port: must be 1..65535";
-    else if(!safe_token(t.remote, "._-/") || t.remote[0] == '-') t.error = "remote folder: only letters, digits and . _ - / are allowed";
+    else if(!remote_dir_ok(t.remote)) t.error = "remote folder: only letters, digits and . _ - / are allowed, and no '..'";
     else if(!safe_token(t.pname, "._-") || t.pname[0] == '-' || t.pname[0] == '.')
         t.error = "the project folder name '" + t.pname + "' cannot be used on the target (only letters, digits and . _ - are allowed)";
     else if(!t.key.empty() && !fs::is_regular_file(upath(t.key), ec)) t.error = "private key file not found: " + t.key;

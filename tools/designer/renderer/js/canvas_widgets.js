@@ -178,8 +178,9 @@ Object.assign(Canvas, {
     this.dataDisplay(el, w, U.el('span', { class: 'lv-grow' }, '\u2022'.repeat(n)), w.input !== false);
   },
   w_image(el, w) {
-    if (w.src && M.st.dir) {
-      const img = U.el('img', { src: U.fileUrl(U.joinPath(M.st.dir, w.src)), draggable: false });
+    const url = w.src ? U.projectFileUrl(M.st.dir, w.src) : '';                // ('' for a file outside the project: not shown, as on the device)
+    if (url) {
+      const img = U.el('img', { src: url, draggable: false });
       // "fit": the picture fills the widget's own w / h
       if (w.fit === 'contain' || w.fit === 'stretch' || w.fit === 'center') {
         Object.assign(img.style, { width: '100%', height: '100%', objectFit: w.fit === 'contain' ? 'contain' : w.fit === 'stretch' ? 'fill' : 'none' });

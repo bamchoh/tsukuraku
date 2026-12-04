@@ -106,6 +106,86 @@ bool safe_token(const std::string& s, const char* extra)
     return true;
 }
 
+// The folder on the target a deploy goes into: a safe token (it reaches the remote shell), not an option
+// ("-x"), and no ".." in it - "hml/../../etc" is another place than the one the dialog shows.
+bool remote_dir_ok(const std::string& dir)
+{
+    if(!safe_token(dir, "._-/") || dir[0] == '-') return false;
+    for(size_t a = 0; a <= dir.size();) {
+        size_t b = dir.find('/', a);
+        if(b == std::string::npos) b = dir.size();
+        if(dir.compare(a, b - a, "..") == 0) return false;
+        a = b + 1;
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- the page's address
+// file:///<path>, with what is no plain character of a path as %XX (a folder named "a#b" or "100%" is a folder).
+std::string file_url(const fs::path& p)
+{
+    static const char* hex = "0123456789ABCDEF";
+    std::string out = "file:///";
+    const std::string s = ustr(p);
+    for(size_t i = s.find_first_not_of('/'); i < s.size(); i++) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if(std::isalnum(c) || std::strchr("/:._-~", c)) out += static_cast<char>(c);
+        else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; }
+    }
+    return out;
+}
+
+namespace {
+// what two addresses of the same file have in common: no "#..." / "?...", %XX read, "/" for "\", no "file:" and
+// leading slashes (file:///C:/x, file://server/share/x); on Windows in small letters (one file whatever the case)
+std::string url_key(const std::string& url)
+{
+    std::string s = url.substr(0, url.find_first_of("#?"));
+    if(s.size() < 5) return {};
+    for(size_t i = 0; i < 5; i++) if(std::tolower(static_cast<unsigned char>(s[i])) != "file:"[i]) return {};
+    std::string out;
+    auto hexv = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
+    for(size_t i = 5; i < s.size(); i++) {
+        char c = s[i];
+        if(c == '%' && i + 2 < s.size() && hexv(s[i + 1]) >= 0 && hexv(s[i + 2]) >= 0) { c = static_cast<char>(hexv(s[i + 1]) * 16 + hexv(s[i + 2])); i += 2; }
+        if(c == '\\') c = '/';
+#ifdef _WIN32
+        if(static_cast<unsigned char>(c) < 128) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+#endif
+        out += c;
+    }
+    out.erase(0, out.find_first_not_of('/'));
+    return out;
+}
+} // namespace
+
+// Is `url` the document `page` (the designer's own index.html)? Only that document may use the bridge and stay
+// in the window: any other one - another file, a web page, about:blank, data: - is not the designer.
+bool same_page(const std::string& url, const std::string& page)
+{
+    const std::string a = url_key(url), b = url_key(page);
+    return !a.empty() && a == b;
+}
+
+#ifdef _WIN32
+// One argument of a command line as CommandLineToArgvW (and the C runtime) read it back: in quotes; a quote is \",
+// and backslashes count only before a quote - there (and at the end, before the closing quote) each is doubled.
+// ("C:\dir\" quoted without that reads as C:\dir" and swallows the arguments after it.)
+std::wstring quote_arg(const std::string& a)
+{
+    std::wstring out = L"\"";
+    size_t slashes = 0;
+    for(wchar_t c : widen(a)) {
+        if(c == L'\\') { slashes++; continue; }
+        if(c == L'"') { out.append(slashes * 2 + 1, L'\\'); out += c; }
+        else { out.append(slashes, L'\\'); out += c; }
+        slashes = 0;
+    }
+    out.append(slashes * 2, L'\\');
+    return out + L"\"";
+}
+#endif
+
 std::string trimmed(std::string s)
 {
     while(!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();

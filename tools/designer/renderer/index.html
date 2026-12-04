@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- What this page may load: its own scripts and style sheet, pictures (of the project: files), and nothing from a
+     network. No script written into the page runs (no 'unsafe-inline' for scripts, no eval): a text of a project that
+     got into the page as HTML could otherwise call the host (window.hml_*: files, processes). The host keeps the
+     window on this page as well (host/window.cpp: lock_page). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob:; font-src 'self' file: data:; connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Tsukuraku Designer</title>
 <link rel="stylesheet" href="style.css">
 </head>

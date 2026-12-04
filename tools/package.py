@@ -56,6 +56,39 @@ def third_party_licenses(build, out):
             files = ['(public domain)']
         if not files:
             sys.exit('package: no licence text found for "%s" (%s): add it to tools/package.py' % (name, src))
+        if name == 'lvgl':
+            # the fonts LVGL has compiled in (lv_conf.h: Montserrat, with the symbols of Font Awesome 5): their own
+            # licences, which LVGL keeps beside its font generator
+            fonts = os.path.join(src, 'scripts', 'generators', 'built_in_font', 'font_license')
+            for font, f in (('Montserrat', 'OFL.txt'), ('FontAwesome5', 'LICENSE.txt')):
+                text = os.path.join(fonts, font, f)
+                if not os.path.isfile(text):
+                    sys.exit('package: the licence of the font %s was not found (%s): LVGL moved it - look in tools/package.py' % (font, text))
+                shutil.copyfile(text, os.path.join(out, 'lvgl-font-%s-%s' % (font, f)))
+        if name == 'open62541':
+            # what open62541 brings along in deps/ (base64, itoa, pcg, ziptree, mp_printf ...): its list of them with
+            # their licences, and the notice each source file carries at its top
+            deps_dir = os.path.join(src, 'deps')
+            listing = os.path.join(deps_dir, 'README.md')
+            if not os.path.isfile(listing):
+                sys.exit('package: %s was not found: open62541 moved the list of what it brings along - look in tools/package.py' % listing)
+            shutil.copyfile(listing, os.path.join(out, 'open62541-deps-README.md'))
+            notices = []
+            for f in sorted(os.listdir(deps_dir)):
+                if not f.endswith(('.c', '.h')):
+                    continue
+                head = []
+                for line in open(os.path.join(deps_dir, f), encoding='utf-8', errors='replace'):
+                    if line.lstrip().startswith('#'):          # (the first line of code: the notice is above it)
+                        break
+                    head.append(line.rstrip())
+                text = '\n'.join(head).strip()
+                if text:
+                    notices.append('==== deps/%s\n%s\n' % (f, text))
+            if not notices:
+                sys.exit('package: no notices found in %s: look in tools/package.py' % deps_dir)
+            open(os.path.join(out, 'open62541-deps-NOTICES.txt'), 'w', encoding='utf-8', newline='\n').write(
+                'The notices at the top of the source files open62541 brings along in deps/ (see open62541-deps-README.md).\n\n' + '\n'.join(notices))
         found.append(name)
     if not found:
         sys.exit('package: no third-party sources under %s' % deps)

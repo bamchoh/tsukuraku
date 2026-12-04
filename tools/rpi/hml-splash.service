@@ -3,7 +3,7 @@ Description=HML boot splash on /dev/fb0
 # Runs very early (before sysinit.target is reached, only the root file system is needed) and
 # draws one frame: display.splash from project.json, or the project title. The runtime then exits
 # but leaves tty1 in graphics mode, so the picture stays until hml.service draws the HMI.
-# Install:  sudo ./tools/rpi/install_service.sh --splash   (fills in @HML@ and @PROJECT@)
+# Install:  sudo ./tools/rpi/install_service.sh --splash   (fills in @USER@, @HML@ and @PROJECT@)
 #
 DefaultDependencies=no
 RequiresMountsFor=@HML@
@@ -13,7 +13,21 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
-# root: /dev/tty1 is root-only (the runtime switches it to KD_GRAPHICS)
+# Not as root: the runtime is a file in @USER@'s folder, and a deploy may put another one there. Run as root at
+# every boot, it would make whoever can write that folder root. It runs as @USER@, like hml.service, and systemd
+# gives it the two things it needs that are root's:
+#   /dev/tty1 (the runtime switches it to KD_GRAPHICS): opened by systemd and passed as stdin, as in hml.service.
+#   /dev/fb0: through the group video. This early in the boot udev may not have given the device its group yet,
+#     so it is set here - by /bin/sh and chgrp as root ("+"), not by a file of the user ("-": no /dev/fb0 yet is
+#     no failure of the unit; the splash then says so in the journal).
+User=@USER@
+SupplementaryGroups=video
+TTYPath=/dev/tty1
+StandardInput=tty
+# (said explicitly: with a tty as stdin the output would go to that tty - text on the screen)
+StandardOutput=journal
+StandardError=journal
+ExecStartPre=-+/bin/sh -c 'chgrp video /dev/fb0 && chmod g+rw /dev/fb0'
 ExecStart=@HML@/hml_runtime --splash @PROJECT@
 
 [Install]

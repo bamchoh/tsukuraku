@@ -195,8 +195,9 @@ int app_main(const std::vector<std::string>& args)
         g_prev_proc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&close_guard_proc)));
     }
 #endif
-    std::string url = "file:///" + ustr(h.renderer / "index.html");
-    w.navigate(url);
+    h.page = file_url(h.renderer / "index.html");
+    lock_page(w, h.page);
+    w.navigate(h.page);
     w.run();
     return 0;
 }
