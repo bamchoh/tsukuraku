@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <random>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -465,6 +466,26 @@ int main(int argc, char** argv)
         hml::start_message_fail("The runtime cannot start", text);
         return 2;
     }
+    // What the project can do beyond drawing screens (capabilities.hpp): read from its files, nothing is started -
+    // no script runs, no driver connects, no log is opened, nothing is written into the project. It is asked about a
+    // project somebody else made BEFORE it is run (the designer asks when a project is opened): a project file is
+    // looked at in a copy that is thrown away, not unpacked into its working folder (that replaced what Run uses).
+    if(capabilities) {
+        hml::ProjectCapabilities caps;
+        std::string err;
+        bool ok = false;
+        if(hml::is_project_archive(project_path)) {
+            std::error_code ec;
+            const std::filesystem::path peek = std::filesystem::temp_directory_path(ec) /
+                ("hml_capabilities_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(std::random_device{}()));
+            ok = hml::unpack_project(std::filesystem::u8path(project_path), peek, &err) && hml::project_capabilities_of((peek / "project.json").generic_u8string(), caps, &err);
+            std::filesystem::remove_all(peek, ec);
+        }
+        else ok = hml::project_capabilities_of(project_path, caps, &err);
+        if(!ok) { std::fprintf(stderr, "%s\n", err.c_str()); return 2; }
+        std::fputs(capabilities == 2 ? (caps.to_json().dump(2) + "\n").c_str() : caps.text().c_str(), stdout);
+        return 0;
+    }
     // A project file (<name>.hmlproj) is unpacked into its working folder and run from there
     // (project_archive.hpp). Logs and this machine's settings live in that folder.
     std::string archive_note;
@@ -479,15 +500,6 @@ int main(int argc, char** argv)
         archive_note = "project file '" + project_path + "' unpacked into " + work.generic_u8string();
         hml::transfer_set_archive(archive.generic_u8string());
         project_path = (work / "project.json").generic_u8string();
-    }
-    // What the project can do beyond drawing screens (capabilities.hpp): read from its files,
-    // nothing is started. For a project somebody else made, before it is run.
-    if(capabilities) {
-        hml::ProjectCapabilities caps;
-        std::string err;
-        if(!hml::project_capabilities_of(project_path, caps, &err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 2; }
-        std::fputs(capabilities == 2 ? (caps.to_json().dump(2) + "\n").c_str() : caps.text().c_str(), stdout);
-        return 0;
     }
     if(check) {
         if(!screen.empty() || !screenshot.empty() || !s_clicks.empty() || !s_shots.empty())

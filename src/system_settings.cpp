@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstring>
 #include "screen_saver.hpp"
+#include "script.hpp"
 #include "project.hpp"
 #include "tag.hpp"
 #include "system_i18n.hpp"
@@ -18,7 +19,9 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <mutex>
 #include <set>
+#include <thread>
 
 namespace hml {
 
@@ -78,18 +81,57 @@ Value field_value(const SettingField& f)
     }
 }
 
-// Create the tag if needed, otherwise just update it.
-void set_tag(const std::string& name, TagType type, const Value& v)
+// Create the tag if needed, otherwise just update it. (The runtime's own write: a guarded field takes it.)
+Tag* set_tag(const std::string& name, TagType type, const Value& v)
 {
     Tag* t = tags().find(name);
     if(!t) t = tags().create(name, type, &v, false, 0, 0);
-    else t->set(v, nullptr);
+    else { TagGuardPass pass; t->set(v, nullptr); }
+    return t;
+}
+
+// What was refused for a guarded field: said once per tag (a script may try every few ms). Any thread.
+void note_refused_write(const Tag& tag)
+{
+    static std::mutex lock;
+    static std::set<std::string> said;
+    {
+        std::lock_guard<std::mutex> g(lock);
+        if(!said.insert(tag.name()).second) return;
+    }
+    HML_WARN("system: a write to '%s' was refused: the fields of this page are typed by a person on the system settings screen (not written by a "
+             "project's button, script, schedule, transfer or recipe, nor from the network)", tag.name().c_str());
 }
 
 } // namespace
 
+// The pages that decide who may change this device (designers, runtime, SSH keys, remote viewing, users) and what it
+// runs (Storage: a project from a USB memory, a backup with the device's passwords). They act only on a touch on
+// their own screen (register_actions), and their fields are written only there (create_tags): one list for both.
+bool SystemSettings::guarded_page(const std::string& page_id)
+{
+    static const char* kPages[] = { "deploy", "keys", "remote", "users", "storage" };
+    for(const char* p : kPages) if(page_id == p) return true;
+    return false;
+}
+
 void SystemSettings::create_tags()
 {
+    // The fields of a guarded page ("sys.remote.password", "sys.users.pin" ...) are what its Apply and its commands
+    // take. A script wrote them, a person pressed Apply on the page - and remote viewing was open with the script's
+    // password (review 4 SEC5). They are written by the page itself and by the widgets of the system settings
+    // screens while a person operates them, by nothing else: the tag store asks here for every other write.
+    const std::thread::id ui_thread = std::this_thread::get_id();
+    tags().set_guard([ui_thread](const Tag& tag, const void*) {
+        const bool person = std::this_thread::get_id() == ui_thread && ui().touched_on_system_screen() && !scripts().running();
+        if(person) return true;
+        note_refused_write(tag);
+        if(std::this_thread::get_id() == ui_thread) {
+            static std::set<std::string> logged;
+            if(logged.insert(tag.name()).second) operation_log().record("system", "refused from the project", tag.name(), "write");
+        }
+        return false;
+    });
     for(const auto& p : pages_) refresh(p->id());
     // the menu: which group of pages is shown, and one line about each page under its name
     if(!tags().find("sys.menu.tab")) set_tag("sys.menu.tab", TagType::Int, Value::number(0, TagType::Int));
@@ -106,15 +148,17 @@ void SystemSettings::refresh(const std::string& page_id)
     for(const auto& p : pages_) {
         if(!page_id.empty() && p->id() != page_id) continue;
         std::vector<SettingField> fields = p->fields();
+        const bool guard = guarded_page(p->id());
         for(const SettingField& f : fields) {
             if(f.type == SettingField::Type::Select && f.live_options) {       // first the options, then the selection
                 std::string joined;
                 for(const std::string& o : f.options) joined += (joined.empty() ? "" : "\n") + sys_text(o);   // (what is chosen is its place in the list, so the words may change)
-                set_tag(tag_name(p->id(), f.key + "__options"), TagType::String, Value::string(joined));
+                if(Tag* t = set_tag(tag_name(p->id(), f.key + "__options"), TagType::String, Value::string(joined))) t->set_guarded(guard);
             }
             // (what a page only shows is a text: in the language of the system screens)
-            if(f.type == SettingField::Type::Info) set_tag(tag_name(p->id(), f.key), TagType::String, Value::string(sys_text(f.value)));
-            else set_tag(tag_name(p->id(), f.key), field_tag_type(f.type), field_value(f));
+            Tag* t = f.type == SettingField::Type::Info ? set_tag(tag_name(p->id(), f.key), TagType::String, Value::string(sys_text(f.value)))
+                                                        : set_tag(tag_name(p->id(), f.key), field_tag_type(f.type), field_value(f));
+            if(t) t->set_guarded(guard);
         }
         if(!tags().find(tag_name(p->id(), "status"))) set_tag(tag_name(p->id(), "status"), TagType::String, Value::string(""));
         if(!tags().find(tag_name(p->id(), "status_kind"))) set_tag(tag_name(p->id(), "status_kind"), TagType::Int, Value::number(0, TagType::Int));
@@ -175,10 +219,9 @@ void SystemSettings::register_actions()
     // on a project's screen too (README: a button that applies the network) - never for a script on a timer, a schedule
     // or the start of the project. Tags are the project's anyway: the tag pages (monitor, device) stay open to it.
     auto person_only = [](const std::string& page_id, const char* what) {
-        static const char* kPages[] = { "deploy", "keys", "remote", "users", "storage" };
         static const char* kOpen[] = { "monitor", "device" };
-        bool guarded = false, open = false;
-        for(const char* p : kPages) guarded = guarded || page_id == p;
+        bool open = false;
+        const bool guarded = guarded_page(page_id);
         for(const char* p : kOpen) open = open || page_id == p;
         if(guarded ? ui().touched_on_system_screen() : (open || ui().touched_by_person())) return false;
         static std::set<std::string> said;                       // (a script may try every few ms: said once per page)
@@ -241,7 +284,7 @@ void SystemSettings::command(const std::string& page_id, const std::string& cmd,
         if(auto cur = ui().current_screen(); cur && *cur == page_screen(page_id))
             if(lv_obj_t* scr = lv_screen_active(); scr && lv_obj_get_child_count(scr) > 1) lv_obj_scroll_to_y(lv_obj_get_child(scr, 1), 0, LV_ANIM_ON);
     refresh(page_id);
-    for(const auto& [key, v] : typed) if(Tag* t = tags().find(tag_name(page_id, key))) t->set(v, nullptr);
+    for(const auto& [key, v] : typed) if(Tag* t = tags().find(tag_name(page_id, key))) { TagGuardPass pass; t->set(v, nullptr); }
     translate_status(page_id);
     if(!typed.empty() && !p->picks_row(cmd)) {
         const std::string said = status_shown_[page_id], note = sys_text("Your changes are not applied yet: press Apply first (this used the settings as they were).");

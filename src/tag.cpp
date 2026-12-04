@@ -183,10 +183,29 @@ double Tag::get_number() const
     return value_.as_number();
 }
 
-bool Tag::set(const Value& v, const void* source) { return store(coerce(v, true), source); }
+namespace {
+thread_local int t_guard_pass = 0;
+}
+TagGuardPass::TagGuardPass() { t_guard_pass++; }
+TagGuardPass::~TagGuardPass() { t_guard_pass--; }
+
+void TagStore::set_guard(Guard g) { guard_ = std::move(g); }
+
+bool Tag::refused(const void* source) const
+{
+    if(!guarded_ || t_guard_pass > 0) return false;
+    return !store_.guard_ || !store_.guard_(*this, source);
+}
+
+bool Tag::set(const Value& v, const void* source)
+{
+    if(refused(source)) return false;
+    return store(coerce(v, true), source);
+}
 
 bool Tag::set_from_device(const Value& v, const void* source)
 {
+    if(refused(source)) return false;
     device_seen_ = true;
     Value nv = coerce(v, false);
     bool numeric = type_ == TagType::Int || type_ == TagType::Float;

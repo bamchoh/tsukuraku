@@ -142,6 +142,15 @@ add_test(NAME hml_runtime_check_nonascii COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET
   -DSRC=${CMAKE_SOURCE_DIR}/projects/demo -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_nonascii.cmake)
 set_tests_properties(hml_runtime_check_nonascii PROPERTIES TIMEOUT 120)
 
+# hml_runtime --capabilities / --capabilities-json read the project and start nothing (review 4 SEC21)
+set(_hml_caps_run 0)
+if(HML_BACKEND STREQUAL "sdl")
+  set(_hml_caps_run 1)
+endif()
+add_test(NAME hml_runtime_capabilities_static COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime> -DOUT=${CMAKE_BINARY_DIR}
+  -DRUN=${_hml_caps_run} -P ${CMAKE_CURRENT_SOURCE_DIR}/capabilities_static.cmake)
+set_tests_properties(hml_runtime_capabilities_static PROPERTIES TIMEOUT 120)
+
 # The runtime trial of the Raspberry Pi service (tools/rpi/hml.service): its shell, as systemd runs it
 if(NOT WIN32)
   add_test(NAME rpi_service_trial COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/rpi_service_trial.sh ${CMAKE_SOURCE_DIR}/tools/rpi/hml.service)

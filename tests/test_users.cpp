@@ -413,6 +413,7 @@ TEST_CASE("users: the system settings need system_level; users can be edited on 
     CHECK_FALSE(fs::exists(local));
 
     auto form = [](const char* name, int level, const char* pin) {
+        TagGuardPass person;                                     // (typed on the page: nothing else writes its fields)
         tags().find("sys.users.name")->set_string(name, nullptr);
         tags().find("sys.users.level")->set_number(level - 1, nullptr);      // the dropdown's index
         tags().find("sys.users.pin")->set_string(pin, nullptr);

@@ -2,6 +2,7 @@
 // style properties, binds, actions, animations) and against the project (tags, screens, texts, images, groups);
 // reading the screen files with their names and popups; templates.
 // (The parts of the check: see check_internal.hpp.)
+#include <cctype>
 #include "check_internal.hpp"
 #include "system_settings.hpp"
 
@@ -52,7 +53,9 @@ void Checker::check_actions(const std::string& where, const std::string& ev, con
     const json& known = schema()["actions"];
     for(const json& a : acts.is_array() ? acts : json::array({ acts })) {
         if(!a.is_object()) { add(where, ev + ": an action is an object { \"action\": ... }"); continue; }
-        const std::string name = jstr(a, "action", "");
+        // (in small letters, as the runtime compares it: "Script" runs a script - ui_action.cpp)
+        std::string name = jstr(a, "action", "");
+        for(char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         if(!known.contains(name)) { add(where, ev + ": unknown action \"" + name + "\""); continue; }
         const std::string what = ev + " (" + name + ")";
         std::set<std::string> keys = str_set(known[name]);

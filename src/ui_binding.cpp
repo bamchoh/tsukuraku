@@ -269,7 +269,12 @@ void Ui::Impl::on_widget_value_changed(lv_event_t* e)
 {
     Binding* b = static_cast<Binding*>(lv_event_get_user_data(e));
     if(ui().impl_->denied(lv_event_get_target_obj(e))) { b->on_tag_changed(b->tag->get(), nullptr); return; }   // show the tag again
+    // (a field of a system settings screen, typed there: what its guarded tags take - see touched_on_system_screen)
+    Impl& m = *ui().impl_;
+    const bool was = m.system_touch;
+    m.system_touch = b->screen && b->screen->name.rfind("__system", 0) == 0;
     b->on_widget_changed(lv_event_get_target_obj(e));
+    m.system_touch = was;
 }
 
 // ---------------------------------------------------------------- bindings
