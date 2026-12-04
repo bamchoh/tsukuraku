@@ -700,7 +700,8 @@ const Panels = {
     el.append(Props.section('Project', true,
       Props.row('title', Props.editor(p, 'title', { t: 'text' }, fk)),
       Props.row('start_screen', Props.editor(p, 'start_screen', { t: 'select', o: M.screenNames() }, fk)),
-      ...Props.fields(p, [{ k: 'comm_warning', t: 'bool', hint: 'a red "No connection" badge on every screen while a PLC / device does not answer (default on; values of it are greyed either way)' }], fk)));
+      ...Props.fields(p, [{ k: 'comm_warning', t: 'bool', hint: 'a red "No connection" badge on every screen while a PLC / device does not answer (default on; values of it are greyed either way)' },
+        { k: 'comm_warning_reopen_min', t: 'number', hint: 'the operator can fold the badge to a small symbol with a tap; while the problem lasts it opens again after this many minutes (default 10; 0 = only when something new goes wrong)' }], fk)));
     // a known display: its size and touch correction in one step
     const preset = U.el('select', { dataset: { fk: fk + '.preset' }, onchange: e => { const p0 = SCHEMA.displayPresets[Number(e.target.value)]; if (p0) M.applyDisplayPreset(p0); } },
       U.el('option', { value: '' }, I18N.t('(choose to apply)')), ...SCHEMA.displayPresets.map((p0, i) => U.el('option', { value: i }, p0.name)));

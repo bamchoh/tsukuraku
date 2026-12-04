@@ -1,0 +1,55 @@
+// The runtime's own sign in the corner of the display: what comm_watch.hpp ("No connection", "No value", "Alarms not
+// checked" - red) and write_watch.hpp ("Release waiting to be sent", "Not sent" - orange) have to say, over every screen
+// and popup. A line each, as wide as its text: 60 % of the width of the display and two lines at most, then dots.
+//
+// It can be put away, never switched off (a lost connection must be seen):
+//   - a tap on it folds all of it to a small symbol in the same corner: the warning sign, with the number of problems
+//     when there are several. A tap on the symbol opens it again. The tap does not reach what is under it.
+//   - folded, it opens again by itself when something new goes wrong (another driver lost, a write not sent, a
+//     connection lost again after it came back; not when the list only gets shorter), and after a time while the
+//     problem lasts: "comm_warning_reopen_min" of project.json (default 10 minutes; 0 = only when something is new).
+//   - what is folded or open is kept across the screens (in memory only).
+//   - no double message: a driver whose "No connection" alarm (comm.<driver>, alarm.hpp) is what an alarm banner on
+//     the screen shows now is left out of the line; when nothing else is to say only the symbol is shown. A tap on
+//     the symbol shows all of it.
+//   - on the runtime's own screens (the system settings, the login screen) the sign has a place of its own in the
+//     header (a panel with "__badge_slot": true): the symbol, which covers nothing. The lines open under the header
+//     with a tap on the symbol, or by themselves when something new goes wrong while such a screen is shown.
+// UI thread.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+#include "jsonutil.hpp"
+#include "lvgl.h"
+
+namespace hml {
+
+constexpr uint32_t kBadgeReopenMin = 10;
+
+enum class BadgeSource { Comm, Write };
+struct BadgeLine {
+    std::string text;       // the whole line
+    std::string quiet;      // ... without what an alarm banner on the screen says already ("": it says all of it)
+};
+
+// What one source has to say now (no lines = nothing), and the names of its problems: one that was not there before
+// opens the sign.
+void badge_set(BadgeSource from, std::vector<BadgeLine> lines, const std::vector<std::string>& problems, uint32_t now_ms);
+// "comm_warning_reopen_min" of project.json (null = kBadgeReopenMin).
+void badge_configure(const json* reopen_min);
+// The timer (main): the place on the screen that is shown, opening again after the time.
+void badge_start();
+// One look (the timer; tests), now (ms).
+void badge_poll(uint32_t now_ms);
+// A place for the symbol in the header of one of the runtime's own screens (ui_widget.cpp: "__badge_slot").
+void badge_slot(lv_obj_t* slot);
+// Nothing is shown, nothing is remembered (a test).
+void badge_reset();
+
+// What is shown now (tests): the lines (nullptr = folded or nothing to say), the symbol (in the corner, or in the
+// header of the screen that is shown; nullptr = none).
+lv_obj_t* badge_lines();
+lv_obj_t* badge_symbol();
+
+} // namespace hml

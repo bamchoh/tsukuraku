@@ -69,6 +69,8 @@ std::string top_text()            // every label on the top layer (the badge, a 
     for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
         lv_obj_t* o = lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i));
         if(lv_obj_check_type(o, &lv_label_class)) all += std::string(lv_label_get_text(o)) + "\n";
+        for(uint32_t k = 0; k < lv_obj_get_child_count(o); k++)                  // (the lines of the sign: badge.hpp)
+            if(lv_obj_t* l = lv_obj_get_child(o, static_cast<int32_t>(k)); lv_obj_check_type(l, &lv_label_class)) all += std::string(lv_label_get_text(l)) + "\n";
     }
     return all;
 }
@@ -431,7 +433,7 @@ TEST_CASE("a write a driver did not send because the value does not fit is said 
     CHECK(log.count("fake: writing 'speed': 40000 does not fit s16 (-32768 .. 32767) - not written") == 1);
     write_watch_poll(millis());
     CHECK(write_watch_text().find("Not sent: state (does not fit the address), speed (does not fit the address)") != std::string::npos);
-    CHECK(top_text().find("does not fit the address") != std::string::npos);
+    CHECK(top_text().find("Not sent: state (does") != std::string::npos);     // (the display of the tests is 320 px wide: two lines of 192 px, then dots)
     write_watch_reset();
     drivers().stop_all();
 }

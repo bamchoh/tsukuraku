@@ -1,5 +1,6 @@
 // A PLC that does not answer is said on every screen (comm_watch.hpp): the badge, greyed values, sys.comm.*.
 #include <doctest.h>
+#include "badge.hpp"
 #include "comm_watch.hpp"
 #include "driver.hpp"
 #include "lvgl_fixture.hpp"
@@ -19,10 +20,10 @@ public:
 };
 lv_obj_t* badge()
 {
-    for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
-        lv_obj_t* o = lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i));
-        if(lv_obj_check_type(o, &lv_label_class) && std::string(lv_label_get_text(o)).find("No connection") != std::string::npos) return o;
-    }
+    // (the lines of the sign in the corner, badge.hpp)
+    lv_obj_t* lines = badge_lines();
+    for(uint32_t i = 0; lines && i < lv_obj_get_child_count(lines); i++)
+        if(std::string(lv_label_get_text(lv_obj_get_child(lines, static_cast<int32_t>(i)))).find("No connection") != std::string::npos) return lines;
     return nullptr;
 }
 } // namespace
@@ -60,7 +61,7 @@ TEST_CASE("comm: a PLC that does not answer - a badge on every screen after the 
     comm_watch_poll(1000 + kCommGraceMs);
     CHECK(comm_watch_text().find("plc1") != std::string::npos);
     REQUIRE(badge() != nullptr);
-    CHECK_FALSE(lv_obj_has_flag(badge(), LV_OBJ_FLAG_CLICKABLE));      // (touches go to the screen)
+    CHECK(lv_obj_is_clickable(badge()));           // (a tap puts it away: test_badge.cpp)
     CHECK(tags().find("sys.comm.down")->get_number() == 1);
     CHECK(tags().find("sys.comm.drivers")->get().format() == "plc1");
 

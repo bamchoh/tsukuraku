@@ -2,6 +2,8 @@
 #include <map>
 #include <set>
 #include "alarm.hpp"
+#include "alarm_view.hpp"
+#include "badge.hpp"
 #include "driver.hpp"
 #include "system_i18n.hpp"
 #include "tag.hpp"
@@ -11,7 +13,6 @@
 namespace hml {
 namespace {
 bool s_badge_on = true;
-lv_obj_t* s_badge = nullptr;
 std::string s_text;
 std::map<std::string, uint32_t> s_down_since;            // driver name -> since when (ms) it is down
 // a driver that is connected: since which connection, how many rounds it had read then, and when that was
@@ -41,34 +42,17 @@ void set_tag(const char* name, const Value& v)
     if(t->get().format() != v.format()) t->set(v, nullptr);
 }
 
-void show(const std::string& text)
+// "a, b (+2)": what fits a corner of the screen
+std::string some(const std::vector<std::string>& names)
 {
-    if(text == s_text && (s_badge != nullptr) == !text.empty()) return;
-    s_text = text;
-    if(text.empty() || !s_badge_on) {
-        if(s_badge) { lv_obj_delete(s_badge); s_badge = nullptr; }
-        return;
-    }
-    if(!s_badge) {
-        s_badge = lv_label_create(lv_layer_top());
-        lv_obj_remove_flag(s_badge, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_bg_color(s_badge, lv_palette_main(LV_PALETTE_RED), 0);
-        lv_obj_set_style_bg_opa(s_badge, LV_OPA_COVER, 0);
-        lv_obj_set_style_text_color(s_badge, lv_color_white(), 0);
-        lv_obj_set_style_pad_hor(s_badge, 8, 0);
-        lv_obj_set_style_pad_ver(s_badge, 4, 0);
-        lv_obj_set_style_radius(s_badge, 4, 0);
-        lv_label_set_long_mode(s_badge, LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_set_style_max_width(s_badge, lv_pct(60), 0);
-        lv_obj_set_width(s_badge, LV_SIZE_CONTENT);
-        lv_obj_align(s_badge, LV_ALIGN_TOP_RIGHT, -4, 4);
-    }
-    lv_label_set_text(s_badge, text.c_str());
-    lv_obj_move_foreground(s_badge);
+    std::string out;
+    for(size_t i = 0; i < names.size() && i < 2; i++) out += (i ? ", " : "") + names[i];
+    if(names.size() > 2) out += vformat(" (+%d)", static_cast<int>(names.size() - 2));
+    return out;
 }
 } // namespace
 
-void comm_watch_configure(const json* comm_warning)
+void comm_watch_configure(const json* comm_warning, const json* reopen_min)
 {
     s_badge_on = !(comm_warning && comm_warning->is_boolean() && !comm_warning->get<bool>());
     s_down_since.clear();
@@ -80,13 +64,15 @@ void comm_watch_configure(const json* comm_warning)
     set_tag("sys.comm.drivers", Value::string(""));
     set_tag("sys.comm.no_value", Value::number(0, TagType::Int));
     set_tag("sys.comm.no_value_tags", Value::string(""));
-    if(s_badge) { lv_obj_delete(s_badge); s_badge = nullptr; }
+    badge_configure(reopen_min);
+    badge_set(BadgeSource::Comm, {}, {}, 0);
     s_text.clear();
 }
 
 void comm_watch_poll(uint32_t now)
 {
     std::string names;
+    std::vector<std::string> down_names;
     int down = 0;
     std::map<std::string, std::pair<bool, bool>> state;     // driver -> connected, settled
     // sys.comm.lost.<driver>: not connected now - without the grace time: the "No connection" alarm of the driver
@@ -103,6 +89,7 @@ void comm_watch_poll(uint32_t now)
         if(now - it->second < kCommGraceMs) continue;          // (connecting at the start, a short drop)
         down++;
         names += (names.empty() ? "" : ", ") + d->name();
+        down_names.push_back(d->name());
     }
     set_tag("sys.comm.down", Value::number(down, TagType::Int));
     set_tag("sys.comm.drivers", Value::string(names));
@@ -132,12 +119,33 @@ void comm_watch_poll(uint32_t now)
     set_tag("sys.comm.no_value_tags", Value::string(none_names));
     const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return s_no_value.count(&t) > 0; });
 
-    std::string text;
-    auto part = [&](const std::string& p) { text += (text.empty() ? std::string(LV_SYMBOL_WARNING " ") : std::string("   ")) + p; };
-    if(down) part(sys_text("No connection") + ": " + names);
-    if(!s_no_value.empty()) part(sys_text("No value") + ": " + none_names);
-    if(unchecked) part(sys_text("Alarms not checked") + vformat(": %d", static_cast<int>(unchecked)));
-    show(text);
+    // The sign in the corner (badge.hpp): a line for each kind. A driver whose "No connection" alarm is what an alarm
+    // banner on the screen shows now is left out of the quiet form of its line: the banner is the sentence.
+    std::vector<BadgeLine> lines;
+    std::vector<std::string> problems;
+    const std::string mark = LV_SYMBOL_WARNING " ";
+    if(down) {
+        std::vector<std::string> unsaid;
+        for(const std::string& n : down_names) {
+            problems.push_back("comm:" + n);
+            if(!alarm_banner_shows("comm." + n)) unsaid.push_back(n);
+        }
+        const std::string head = mark + sys_text("No connection") + ": ";
+        lines.push_back({ head + some(down_names), unsaid.empty() ? "" : head + some(unsaid) });
+    }
+    if(!s_no_value.empty()) {
+        for(const Tag* t : s_no_value) problems.push_back("no value:" + t->name());
+        const std::string line = mark + sys_text("No value") + ": " + none_names;
+        lines.push_back({ line, line });
+    }
+    if(unchecked) {
+        const std::string line = mark + sys_text("Alarms not checked") + vformat(": %d", static_cast<int>(unchecked));
+        lines.push_back({ line, line });
+    }
+    s_text.clear();
+    for(const BadgeLine& l : lines) s_text += (s_text.empty() ? "" : "\n") + l.text;
+    if(!s_badge_on) { lines.clear(); problems.clear(); }
+    badge_set(BadgeSource::Comm, std::move(lines), problems, now);
     ui().show_stale([](const Tag& t) { return tag_device_offline(t) || s_no_value.count(&t) > 0; });
 }
 
@@ -146,6 +154,7 @@ bool tag_no_value(const Tag& t) { return s_no_value.count(&t) > 0; }
 void comm_watch_start()
 {
     lv_timer_create([](lv_timer_t*) { comm_watch_poll(millis()); }, 500, nullptr);
+    badge_start();
 }
 
 std::string comm_watch_text() { return s_text; }

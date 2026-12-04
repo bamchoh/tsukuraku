@@ -151,6 +151,17 @@ std::vector<json> login_screens(int width, int height)
     const char* bg = "#141a22";
     const char* card = "#1b2430";
     auto call = [](const char* fn, const std::string& arg = "") { return json{ { "action", "call" }, { "fn", fn }, { "arg", arg } }; };
+    // The place of the runtime's sign ("No connection" ..., badge.hpp): beside the title, where nothing is - in the
+    // corner of the display it lay over the title and Logout. (The title is in the middle: about as wide as its
+    // characters, a kana or kanji as wide as the font is high.)
+    const int title_font = compact ? 18 : large ? 24 : 20;
+    const std::string title = sys_text("Login");
+    int title_w = 0;
+    for(const char ch : title) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if((c & 0xC0) != 0x80) title_w += c >= 0xE3 ? title_font : title_font * 6 / 10;
+    }
+    const int sign_w = compact ? 44 : 48;
 
     json names = json::array();
     for(int i = 1; i <= kSlots; i++) {
@@ -174,7 +185,9 @@ std::vector<json> login_screens(int width, int height)
                   { "children", json::array({
                       json{ { "type", "button" }, { "align", "left_mid" }, { "text", sys_text("< Back") }, { "h", button_h }, { "style", { { "pad_left", 16 }, { "pad_right", 16 } } },
                             { "style_label", { { "font", font + 2 } } }, { "on_click", call("user.cancel") } },
-                      json{ { "type", "label" }, { "align", "center" }, { "text", sys_text("Login") }, { "style", { { "font", compact ? 18 : large ? 24 : 20 }, { "text_color", "#ffffff" } } } },
+                      json{ { "type", "label" }, { "align", "center" }, { "text", title }, { "style", { { "font", title_font }, { "text_color", "#ffffff" } } } },
+                      json{ { "type", "panel" }, { "__badge_slot", true }, { "align", "center" }, { "x", title_w / 2 + 10 + sign_w / 2 }, { "w", sign_w }, { "h", button_h },
+                            { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "radius", 0 }, { "pad", 0 } } } },
                       json{ { "type", "button" }, { "align", "right_mid" }, { "text", sys_text("Logout") }, { "h", button_h }, { "style", { { "bg_color", "#c62828" }, { "pad_left", 16 }, { "pad_right", 16 } } },
                             { "style_label", { { "font", font + 2 } } }, { "bind", { { "visible", "sys.user.logged_in" } } }, { "on_click", call("user.logout") } },
                   }) } },

@@ -659,7 +659,7 @@ int main(int argc, char** argv)
     hml::scheduler().start();
     hml::start_log_watch();                          // sys.log.error (the project was loaded before lv_init)
     hml::health_start();                             // sys.health.*
-    hml::comm_watch_configure(hml::project().section("comm_warning"));
+    hml::comm_watch_configure(hml::project().section("comm_warning"), hml::project().section("comm_warning_reopen_min"));
     hml::comm_watch_start();                         // "No connection" badge, greyed values, sys.comm.*
     hml::write_watch_start();                        // "Not sent" badge: a write that did not reach its device
     hml::scanner().start();                          // a reader that types (the project was loaded before lv_init)

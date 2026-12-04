@@ -165,8 +165,10 @@ void check_definitions(Checker& c, const json& root)
         static const std::set<std::string> top{ "title", "start_screen", "tags", "drivers", "screens", "font", "theme", "display", "locale",
             "alarms", "data_log", "operation_log", "system_log", "users", "mail", "uploads", "recipes", "scanner", "schedules", "screen_saver",
             "scripts", "sound", "system_access", "simulation", "transfers", "remote", "texts", "languages", "language", "system_language",
-            "key_management", "comm_warning" };
+            "key_management", "comm_warning", "comm_warning_reopen_min" };
         unknown("", root, top);
+        if(const json* m = jget(root, "comm_warning_reopen_min"); m && !(m->is_number() && m->get<double>() >= 0))
+            c.add("comm_warning_reopen_min", "minutes, 0 or more (after that time the \"No connection\" badge an operator folded opens again; 0 = only when something new goes wrong)");
         static const std::set<std::string> log_db{ "enabled", "path", "retention_days", "max_rows", "max_size_mb", "commit_s" };
         auto with_db = [](std::set<std::string> s) { s.insert(log_db.begin(), log_db.end()); return s; };
         if(const json* s = jget(root, "display")) unknown("display", *s, { "width", "height", "zoom", "rotation", "max_fps", "dpi", "draw_share",

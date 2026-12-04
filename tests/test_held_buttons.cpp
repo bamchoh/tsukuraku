@@ -2,6 +2,7 @@
 // connection or the runtime while it is held; and a write that does not reach the device is said on the screen
 // (review 4: S1, S2, S3, S7, S10, S14).
 #include <doctest.h>
+#include "badge.hpp"
 #include "comm_watch.hpp"
 #include "driver.hpp"
 #include "lvgl_fixture.hpp"
@@ -459,12 +460,10 @@ TEST_CASE("a button for a device that is not connected: the press is refused on 
     CHECK(local->get_number() == 1);                             // the rest of the actions ran
     write_watch_poll(millis());
     CHECK(write_watch_text().find("Not sent: run (no connection)") != std::string::npos);
-    // the badge is a label on the top layer, under the one of the connection
+    // the badge is a line of the sign on the top layer (badge.hpp), under the one of the connection
     bool found = false;
-    for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
-        lv_obj_t* o = lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i));
-        if(lv_obj_check_type(o, &lv_label_class) && std::string(lv_label_get_text(o)).find("Not sent") != std::string::npos) found = true;
-    }
+    for(uint32_t i = 0; badge_lines() && i < lv_obj_get_child_count(badge_lines()); i++)
+        if(std::string(lv_label_get_text(lv_obj_get_child(badge_lines(), static_cast<int32_t>(i)))).find("Not sent") != std::string::npos) found = true;
     CHECK(found);
     write_watch_poll(millis() + kWriteNoticeMs + 1000);          // it goes by itself
     CHECK(write_watch_text().empty());

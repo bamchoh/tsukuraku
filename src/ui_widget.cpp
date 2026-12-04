@@ -9,6 +9,7 @@
 #include "bar_chart_view.hpp"
 #include "recipe.hpp"
 #include "alarm_view.hpp"
+#include "badge.hpp"
 #include "alarm_summary_view.hpp"
 #include "log_view.hpp"
 #include "meter_view.hpp"
@@ -94,6 +95,9 @@ void Ui::Impl::apply_common(lv_obj_t* obj, const json& w)
     if(const json* y = jget(w, "y")) lv_obj_set_y(obj, parse_size(y, 0));
 
     if(jbool(w, "hidden", false)) lv_obj_set_hidden(obj, true);
+    // the place of the runtime's sign in the header of its own screens (badge.hpp) - not for a project's screen: there
+    // the sign is in the corner, open
+    if(jbool(w, "__badge_slot", false) && building && building->name.rfind("__", 0) == 0) badge_slot(obj);
     if(jhas(w, "clickable")) {
         if(jbool(w, "clickable", true)) lv_obj_set_clickable(obj, true);
         else lv_obj_set_clickable(obj, false);

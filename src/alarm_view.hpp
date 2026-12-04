@@ -31,6 +31,9 @@ namespace hml {
 
 lv_obj_t* build_alarm_list(lv_obj_t* parent, const json& w);
 lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w);
+// An alarm banner that is seen now (on the screen that is shown or an open popup) shows this alarm: the sign in the
+// corner (badge.hpp) does not say "No connection" a second time next to it.
+bool alarm_banner_shows(const std::string& alarm);
 // When a shelving ends, as the list shows it: "14:30" today, with the day when it is another one.
 std::string shelved_until_text(int64_t until_ms, int64_t now_ms);
 
