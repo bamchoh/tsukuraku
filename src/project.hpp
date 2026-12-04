@@ -64,6 +64,9 @@ public:
     const json* section(const char* name) const { return jget(root_, name); }   // any top-level object of project.json
     std::string local_overlay_path() const { return info_.dir + "/project.local.json"; }
     const json& root() const { return root_; }                                    // project.json as it was read
+    // The folder the files of the project are named from, without a project being loaded (tests of one driver: its
+    // certificates are files of that folder, as in a project).
+    void set_dir(const std::string& dir) { info_.dir = dir; }
     const json* local_remote() const { return local_remote_.is_null() ? nullptr : &local_remote_; }   // "remote" of project.local.json
     const json* local_window() const { return local_window_.is_null() ? nullptr : &local_window_; }   // "window" of project.local.json (full screen)
 
@@ -75,7 +78,7 @@ public:
     void unload();
 
 private:
-    std::string resolve_path(const std::string& rel) const;
+    std::string resolve_path(const std::string& rel, const char* what) const;
     void apply_local_overlay();        // merge project.local.json into root_ (drivers only, for now)
 
     ProjectInfo info_;

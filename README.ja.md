@@ -170,6 +170,7 @@ build.cmd Debug
 | `test_users.cpp`                                     | ユーザー管理（ログイン・ロック・自動ログアウト、ウィジェットと画面のレベル、ログイン画面、装置上でのユーザー編集） |
 | `test_system_access.cpp` | 隅の長押しでシステム設定を開く（タップはタップのまま、途中で離す、残り秒数、**指の下のボタンはクリックにならない**、ほかの場所・隅から出たタッチは数えない、プロジェクトでの隅と秒数、`"none"`、ユーザーがあるときのログイン、消灯中の画面を点灯させるタッチ） |
 | `test_system_i18n.cpp` | システム設定画面の日本語: 固定の文言すべてに訳がある、言語がプロジェクトとその切り替えに従う |
+| `test_security_input.cpp` | 入力としてのプロジェクトと PLC の値: ファイルを指すすべてのキー、ファイル名を受け取るすべてのアクション、すべての CSV、入れ子の深さ、画面の大きさ、大量の拒否を受けた `security.log`、UTF-8 でない文字列 |
 | `test_project_archive.cpp`                           | プロジェクトファイル（構成ファイルの一覧、作成と展開、プロジェクト外へ出るパスの拒否、PC ごとのファイルの保護）     |
 | `test_script.cpp`                                    | Lua スクリプト（タグの読み書き、各トリガー、サンドボックス、タイムアウト、**メモリを使いすぎたスクリプトだけが失敗する**、ホットリロード） |
 | `test_alarm_procedure.cpp` | アラームの対処手順（項目から読む、テキストの解決、一覧とバナーの印で確認せずに開く、ページ、戻る / 次へ / 終わった、操作ログ、小さい画面で長い文がスクロールする） |
@@ -1046,7 +1047,7 @@ SSH サーバーのないターゲットにも、プロジェクトを送れま�
 - プロジェクトは 512 MB まで。同時に 1 つのデザイナー。接続、デザイナーの承認と削除、
   プロジェクトの入れ替えは、ログと操作ログ（`deploy`）に残ります。これらと、
   SSH の鍵・遠隔表示・ユーザーの変更は、プロジェクトの操作ログの設定に関係なく、装置自身の鍵のフォルダーの
-  `security.log` にも残ります（タブ区切り。1 MB を超えると `security.log.1` に移します）。
+  `security.log` にも残ります（タブ区切り。1 MB を超えると `security.log.1` に移します）。同じ行の繰り返しは数え、プロジェクトが起こす拒否は 1 時間に 10 行までです（履歴を押し出せません）。
 - コマンドラインから: `hml_designer --deploy <project.json> --direct --host <ターゲット> [--direct-port 4856] [--data-dir <フォルダー>]`。
   初めてのターゲットは指紋を表示するだけです。ターゲットの画面と同じことを確かめてから `--trust <その指紋>` を付けてもう一度実行します。
   `--check` を付けると何も送らず、2 つの指紋と、前に確認したターゲットかどうかを表示します。
@@ -2563,7 +2564,7 @@ Tags、Addresses、Schedule、Sound など）も、同じ決まりに従いま�
 | --------- | ----------------------------------------- | --------------------------------------------------------------------- |
 | `enabled` | fbdev / drm では `true`、SDL では `false` | Keys ページを出すかどうか（PC では開発者自身の鍵ファイルを編集してしまうので既定でオフ） |
 | `port`    | `4855`                                    | 鍵管理モードのあいだだけ開く TCP ポート                               |
-| `file`    | `~/.ssh/authorized_keys`                  | 管理する鍵ファイル（相対パスは project.json から）                    |
+| `file`    | `~/.ssh/authorized_keys`                  | 管理する鍵ファイル: project.json からの相対パスで、プロジェクトのフォルダーの中（それ以外の名前は既定のファイル） |
 
 コマンドラインからは `hml_designer --send-key <ホスト> [--key <秘密鍵>] [--key-port 4855]` で鍵を送れます。
 
@@ -2990,9 +2991,9 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 
 画面からは `{ "action": "call", "fn": "data_log.export", "arg": "process" }`（`arg` は `グループ` または
 `グループ,出力先`。出力先を省くとデータベースと同じフォルダ、`arg` が空なら全グループ）。
-出力先（ここと `alarm_log.export` / `operation_log.export`、`recipe.export` / `recipe.import`）は、プロジェクトのフォルダーの中の
+出力先（ここと `alarm_log.export` / `operation_log.export` / `system_log.export`、`recipe.export` / `recipe.import`）は、プロジェクトのフォルダーの中の
 `.csv`（`exports/day.csv`）か、USB メモリーの中だけです。それ以外は断り、`security.log` に残します（プロジェクトが装置自身の
-ファイルを上書きできないように）。`recipes.path` はプロジェクトの中のフォルダーです。`--check` では何も書き出しません。
+ファイルを上書きできないように）。`recipes.path` はプロジェクトの中のフォルダーです。`--check` では何も書き出しません。どの CSV でも、`=` `+` `-` `@` で始まるセル（数値を除く）には先頭に `'` を付けます。プロジェクトが指すファイル（フォント、スプラッシュ、画面、証明書）はプロジェクトのフォルダーの中だけです（絶対パスと `..` は使えません）。`display.width` / `height` は 1 から 8192、ウィジェットの入れ子は 64 段までです。
 
 #### 画面で見る: `trend`（トレンド履歴）
 
@@ -3532,7 +3533,7 @@ hml_runtime --export-system-log errors.csv projects/demo/project.json --log-leve
 ```
 
 HMI の実行中でも別プロセスとして実行できます。HMI の画面から取り出すには `call` アクションの `system_log.export` を
-使います（`arg` が出力先。省略するとデータベースと同じフォルダに `system-log-日付-時刻.csv`）。
+使います（`arg` が出力先: プロジェクトのフォルダーの中か USB メモリーの中の `.csv`。省略するとデータベースと同じフォルダに `system-log-日付-時刻.csv`）。
 
 ```json
 "on_click": { "action": "call", "fn": "system_log.export", "arg": "/media/usb/system-log.csv" }

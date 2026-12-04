@@ -52,7 +52,7 @@ std::string write_overlay(const std::function<void(json&)>& change)
     std::error_code ec;
     if(overlay.empty()) { std::filesystem::remove(std::filesystem::u8path(s_store), ec); return ""; }
     std::string err;
-    if(!write_file_atomic(s_store, overlay.dump(2) + "\n", &err)) return err;
+    if(!write_file_atomic(s_store, json_text(overlay, 2) + "\n", &err)) return err;
     return "";
 }
 std::string keep(bool fullscreen) { return write_overlay([fullscreen](json& o) { window_mode_store(o, fullscreen); }); }

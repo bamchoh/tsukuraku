@@ -51,7 +51,7 @@ void Host::bind_all()
     auto args_of = [](const std::string& req) { json a = json::parse(req, nullptr, false); return a.is_array() ? a : json::array(); };
     auto str = [](const json& a, size_t i) { return (i < a.size() && a[i].is_string()) ? a[i].get<std::string>() : std::string(); };
 
-    w->bind("hml_info", [this, args_of](const std::string&) { return info().dump(); });
+    w->bind("hml_info", [this, args_of](const std::string&) { return info().dump(-1, ' ', false, json::error_handler_t::replace); });
     // the close button (see close_guard_proc): the page is alive / the page says close
     w->bind("hml_closeAck", [this](const std::string&) {
 #ifdef _WIN32
@@ -83,7 +83,7 @@ void Host::bind_all()
     w->bind("hml_installSkill", [this](const std::string&) { return install_skill().dump(-1, ' ', false, json::error_handler_t::replace); });
     w->bind("hml_writeFiles", [this, args_of, str](const std::string& req) {
         json a = args_of(req);
-        return write_files(str(a, 0), a.size() > 1 && a[1].is_array() ? a[1] : json::array()).dump();
+        return write_files(str(a, 0), a.size() > 1 && a[1].is_array() ? a[1] : json::array()).dump(-1, ' ', false, json::error_handler_t::replace);
     });
     w->bind("hml_openDialog", [this, args_of, str](const std::string& req) {
         json a = args_of(req);
@@ -103,25 +103,25 @@ void Host::bind_all()
         else if(kind == "targetRuntime") p = open_file_dialog(window(), "Choose the hml_runtime built for the target (Linux)", "All files", "*", dir);
         else p = open_file_dialog(window(), "Open a project", "Tsukuraku project (*.hmlproj, project.json)", "*.hmlproj;*.json", dir);
         if(kind == "runtime" && !p.empty()) { settings["runtime"] = p; save_settings(); find_runtime(); }
-        return json(p).dump();
+        return json(p).dump(-1, ' ', false, json::error_handler_t::replace);
     });
     w->bind("hml_saveDialog", [this, args_of, str](const std::string& req) {
         json a = args_of(req);
-        return json(save_file_dialog(window(), "Save the project", str(a, 0).empty() ? "project.hmlproj" : str(a, 0), str(a, 1))).dump();
+        return json(save_file_dialog(window(), "Save the project", str(a, 0).empty() ? "project.hmlproj" : str(a, 0), str(a, 1))).dump(-1, ' ', false, json::error_handler_t::replace);
     });
-    w->bind("hml_pickImage", [this, args_of, str](const std::string& req) { return pick_image(str(args_of(req), 0)).dump(); });
-    w->bind("hml_launch", [this, args_of, str](const std::string& req) { return launch(str(args_of(req), 0)).dump(); });
+    w->bind("hml_pickImage", [this, args_of, str](const std::string& req) { return pick_image(str(args_of(req), 0)).dump(-1, ' ', false, json::error_handler_t::replace); });
+    w->bind("hml_launch", [this, args_of, str](const std::string& req) { return launch(str(args_of(req), 0)).dump(-1, ' ', false, json::error_handler_t::replace); });
     w->bind("hml_runLog", [this, args_of](const std::string& req) {
         json a = args_of(req);
         const size_t from = (a.size() > 0 && a[0].is_number()) ? static_cast<size_t>(std::max(0.0, a[0].get<double>())) : 0;
         return run_log(from).dump(-1, ' ', false, json::error_handler_t::replace);
     });
-    w->bind("hml_runStop", [this](const std::string&) { return run_stop().dump(); });
+    w->bind("hml_runStop", [this](const std::string&) { return run_stop().dump(-1, ' ', false, json::error_handler_t::replace); });
     w->bind("hml_setTitle", [this, args_of, str](const std::string& req) { w->set_title(str(args_of(req), 0)); return std::string("true"); });
     w->bind("hml_settings", [this, args_of](const std::string& req) {
         json a = args_of(req);
         if(a.size() > 0 && a[0].is_object()) { for(auto& [k, v] : a[0].items()) settings[k] = v; save_settings(); }
-        return settings.dump();
+        return settings.dump(-1, ' ', false, json::error_handler_t::replace);
     });
     w->bind("hml_deploy", [this, args_of](const std::string& id, const std::string& req, void*) {
         json a = args_of(req);

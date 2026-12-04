@@ -170,6 +170,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_users.cpp` | Users (login, lockout, automatic logout, levels of widgets and screens, the login screen, editing users on the device) |
 | `test_system_access.cpp` | Opening the system settings by holding a corner (a tap stays a tap, letting go early, the countdown, **the button under the finger gets no click**, other places / sliding out do not count, the corner and the time of the project, `"none"`, the login with users, the touch that wakes the dark screen) |
 | `test_system_i18n.cpp` | The system screens in Japanese: every fixed text has an entry, the language follows the project and its switching |
+| `test_security_input.cpp` | A project and what a PLC sends as input: every key that names a file, every action that takes a file name, every CSV, nesting, the size of the display, `security.log` under a flood, text that is not UTF-8 |
 | `test_project_archive.cpp` | Project files (the list of member files, creating and extracting, rejection of paths that leave the project, protection of the per-PC files) |
 | `test_script.cpp` | Lua scripts (reading and writing tags, every trigger, the sandbox, timeouts, **a script that takes too much memory fails and nothing else does**, hot reload) |
 | `test_alarm_procedure.cpp` | Procedures of an alarm (read from the item, texts resolved, the mark in the list and the banner opens them without acknowledging, pages, Back / Next / Done, the operation log, a long text scrolls on a small display) |
@@ -1046,7 +1047,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - A project of at most 512 MB. One designer at a time. Connections, accepted and removed designers and installed projects are
   recorded in the log and the operation log (`deploy`). These, and the changes of SSH keys, remote viewing and users, are also
   kept by the device itself in `security.log` in its keys folder (tab separated; 1 MB, then `security.log.1`), whatever the
-  project says about an operation log.
+  project says about an operation log. A line that repeats is counted, and refusals a project causes are limited (10 an hour): it cannot push out the history.
 - From the command line: `hml_designer --deploy <project.json> --direct --host <target> [--direct-port 4856] [--data-dir <folder>]`.
   A target seen for the first time is only named; run again with `--trust <its fingerprint>` once it matches the target's screen.
   With `--check` nothing is sent: it prints the two fingerprints and whether the target is the one confirmed before.
@@ -2563,7 +2564,7 @@ Comment lines of `authorized_keys` and lines with options (`command="..."` and s
 | --------- | ----------------------------------------- | --------------------------------------------------------------------- |
 | `enabled` | `true` with fbdev / drm, `false` with SDL | Whether the Keys page is shown (off by default on a PC, because it would edit the developer's own key file) |
 | `port`    | `4855`                                    | The TCP port that is open only during the key management mode |
-| `file`    | `~/.ssh/authorized_keys`                  | The key file to manage (a relative path is from project.json) |
+| `file`    | `~/.ssh/authorized_keys`                  | The key file to manage: a path relative to project.json, inside the project folder (any other name: the default) |
 
 From the command line, `hml_designer --send-key <host> [--key <private key>] [--key-port 4855]` sends a key.
 
@@ -2990,9 +2991,9 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 
 From a screen: `{ "action": "call", "fn": "data_log.export", "arg": "process" }` (`arg` is `group` or
 `group,destination`. Without a destination, the folder of the database; with an empty `arg`, all groups).
-A destination - here, for `alarm_log.export` / `operation_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
+A destination - here, for `alarm_log.export` / `operation_log.export` / `system_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
 inside the project folder (`exports/day.csv`) or on a USB drive; anything else is refused and noted in `security.log`, so that a
-project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing.
+project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing. In every CSV, a cell that begins with `=` `+` `-` `@` (not a number) gets a `'` in front. Files a project names (font, splash, screens, certificates) are inside its folder: no absolute path, no `..`. `display.width` / `height` are 1 to 8192; widgets nest at most 64 deep.
 
 #### Viewing on a screen: `trend` (trend history)
 
@@ -3532,7 +3533,7 @@ hml_runtime --export-system-log errors.csv projects/demo/project.json --log-leve
 ```
 
 It can run as a separate process even while the HMI is running. To export from a screen of the HMI, use `system_log.export` of the `call` action
-(`arg` is the destination. If omitted, `system-log-date-time.csv` in the same folder as the database).
+(`arg` is the destination: a `.csv` inside the project folder or on a USB drive. If omitted, `system-log-date-time.csv` in the same folder as the database).
 
 ```json
 "on_click": { "action": "call", "fn": "system_log.export", "arg": "/media/usb/system-log.csv" }
