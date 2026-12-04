@@ -33,9 +33,16 @@ for a in "$@"; do
 done
 # (run again after an update: keep the project the service runs - it switched a device to the lcd35 demo)
 if [ -z "$PROJECT" ] && [ -f /etc/systemd/system/hml.service ]; then
-    PROJECT="$(sed -n 's/^ExecStart=[^ ]* //p' /etc/systemd/system/hml.service | head -n 1)"
+    # (the unit starts the runtime through a shell: ExecStart=/bin/sh -c 'exec <runtime> <project> >> <log> 2>&1';
+    # a unit installed before review 4 has ExecStart=<runtime> <project>)
+    PROJECT="$(sed -n "s/^ExecStart=\/bin\/sh -c 'exec [^ ]* \([^ ]*\) .*/\1/p" /etc/systemd/system/hml.service | head -n 1)"
+    [ -n "$PROJECT" ] || PROJECT="$(grep -v '^ExecStart=/bin/sh ' /etc/systemd/system/hml.service | sed -n 's/^ExecStart=[^ ]* //p' | head -n 1)"
     [ -n "$PROJECT" ] && echo "the project of the installed service: $PROJECT"
 fi
+# (what was installed before is installed again in its form of today: an older boot splash ran the runtime as root,
+# an older sudoers file allowed nmcli with any arguments)
+if [ "$SPLASH" = "0" ] && [ -f /etc/systemd/system/hml-splash.service ]; then SPLASH=1; echo "the boot splash is installed: it is renewed as well"; fi
+if [ "$SUDOERS" = "0" ] && [ -f /etc/sudoers.d/hml ]; then SUDOERS=1; echo "/etc/sudoers.d/hml is installed: it is renewed as well"; fi
 if [ -z "$PROJECT" ]; then
     for p in "$HML/examples/lcd35/project.json" "$HML/projects/lcd35/project.json" $(ls "$HML"/examples/*/project.json 2>/dev/null); do
         if [ -f "$p" ]; then PROJECT="$p"; break; fi
@@ -59,12 +66,18 @@ if [ "$SPLASH" = "1" ]; then
     chmod 644 /etc/systemd/system/hml-splash.service
 fi
 if [ "$SUDOERS" = "1" ]; then
-    fill "$HERE/hml.sudoers" > /tmp/hml.sudoers.$$
-    if visudo -cf /tmp/hml.sudoers.$$ >/dev/null; then install -m 440 /tmp/hml.sudoers.$$ /etc/sudoers.d/hml; else echo "the sudoers file did not pass visudo: not installed" >&2; fi
-    rm -f /tmp/hml.sudoers.$$
+    # (mktemp: a file of a name nobody can guess, made for root only - /tmp/hml.sudoers.<pid> could be put there
+    # by somebody else first, as a link to a file of root's)
+    TMP="$(mktemp)"
+    fill "$HERE/hml.sudoers" > "$TMP"
+    if visudo -cf "$TMP" >/dev/null; then install -o root -g root -m 440 "$TMP" /etc/sudoers.d/hml; else echo "the sudoers file did not pass visudo: not installed" >&2; fi
+    rm -f "$TMP"
 fi
-# the runtime writes its logs and keys here as that user (a start with sudo may have left them root's)
-chown -R "$USER_NAME": "$HML/keys" "$(dirname "$PROJECT")/logs" 2>/dev/null || true
+# the runtime writes its logs and keys here as that user (a start with sudo may have left them root's; hml.log was
+# root's when systemd opened it). -h: a link is given to the user itself, not the file it points to - these are
+# folders the user can write, and this runs as root.
+chown -hR "$USER_NAME": "$HML/keys" "$(dirname "$PROJECT")/logs" 2>/dev/null || true
+[ -e "$HML/hml.log" ] && chown -h "$USER_NAME": "$HML/hml.log"
 systemctl daemon-reload
 [ "$SPLASH" = "1" ] && systemctl enable hml-splash
 systemctl enable hml

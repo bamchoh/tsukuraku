@@ -1,7 +1,13 @@
 # Lets the HML runtime (running as the user of the hml systemd unit) do the privileged
 # things its screens offer, without a password:
 #   - "restart" action        -> systemctl reboot
-#   - System > Network > Apply -> nmcli connection modify / up
+#   - System > Network > Apply -> nmcli connection modify <name> ipv4.method ... ipv4.addresses ... ipv4.gateway ... ipv4.dns ...
+#                                 nmcli connection up <name>
+# Only these two nmcli commands, in the form the runtime writes them (src/system_network.cpp): nmcli with any
+# arguments would also add connections, import files, change the host name ... as root. (* stands for the values:
+# the name of the connection, the address, the gateway, the DNS servers.)
 # Install with:
 #   sudo ./tools/rpi/install_service.sh --sudoers   (fills in @USER@)
-@USER@ ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /bin/systemctl reboot, /usr/bin/nmcli
+@USER@ ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /bin/systemctl reboot, \
+    /usr/bin/nmcli connection modify * ipv4.method * ipv4.addresses * ipv4.gateway * ipv4.dns *, \
+    /usr/bin/nmcli connection up *
