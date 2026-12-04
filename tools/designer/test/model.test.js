@@ -851,7 +851,7 @@ function tagProject() {
     { type: 'chart', series: [{ tag: 'temp' }] },
     { type: 'panel', children: [{ type: 'label', text: 'a' }, { type: 'label', text: 'b' }] },
   ];
-  p.drivers = [{ type: 'modbus_tcp', status_tag: 'run', map: [{ tag: 'temp', addr: 0 }] }, { type: 'opcua_server', client_certs: ['certs/scada.der'], tags: ['temp'] }];
+  p.drivers = [{ type: 'modbus_tcp', status_tag: 'run', write_ranges: ['holding:0'], map: [{ tag: 'temp', addr: 0 }] }, { type: 'opcua_server', client_certs: ['certs/scada.der'], tags: ['temp'] }];
   p.scripts = [{ name: 's', trigger: 'tag', tags: ['run'], code: 'if tag.run then tag.temp = 0 end' }];
   p.data_log = { groups: [{ name: 'g', tags: ['temp', 'run'], trigger_tag: 'run' }] };
   p.alarms = { items: [{ name: 'a', tag: 'temp', value_tag: 'temp' }] };
@@ -2738,4 +2738,27 @@ test('I18N: the texts of review 3 (#393) have a Japanese form', () => {
   for (const t of ['New log group for these tags', '+ value', 'values written to tags before the popup opens (which unit the popup is for)',
     'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows']) assert.notEqual(I18N.t(t), t, t);
   assert.equal(I18N.label('set'), '開く前に書き込む値');
+});
+
+test('M.problems: Modbus is a PLC driver that writes - no write_ranges is said for coils and holding registers (review 4 SEC18)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'a', type: 'int' }, { name: 'b', type: 'int' }];
+  const said = () => M.problems().some(p => p.text.startsWith('plc: no write_ranges'));
+  for (const type of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii']) {
+    M.st.project.drivers = [{ type, name: 'plc', host: 'h', map: [{ tag: 'a', area: 'holding', addr: 100 }] }];
+    assert.ok(said(), type);
+    M.st.project.drivers[0].map = [{ tag: 'a', addr: 100 }];                 // (no area: holding)
+    assert.ok(said(), type);
+    M.st.project.drivers[0].map = [{ tag: 'a', area: 'coil', addr: 1 }];
+    assert.ok(said(), type);
+    M.st.project.drivers[0].write_ranges = ['coil:0-15'];
+    assert.ok(!said(), type);
+    delete M.st.project.drivers[0].write_ranges;
+    // what cannot be written is nothing to say: inputs, read-only rows
+    M.st.project.drivers[0].map = [{ tag: 'a', area: 'input', addr: 1 }, { tag: 'b', area: 'Discrete', addr: 2 }, { tag: 'b', area: 'holding', addr: 3, access: 'ro' }];
+    assert.ok(!said(), type);
+  }
+  const keys = type => SCHEMA.drivers[type].fields.map(f => f.k);
+  for (const type of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii']) assert.ok(keys(type).includes('write_ranges'), type);
 });

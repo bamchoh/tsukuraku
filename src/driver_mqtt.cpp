@@ -38,6 +38,7 @@
 #include "logdb.hpp"
 #include "mqtt.hpp"
 #include "project.hpp"
+#include "project_files.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 #include <atomic>
@@ -125,13 +126,8 @@ private:
     bool ok_ = false;
 };
 
-std::string resolve(const std::string& p)
-{
-    if(p.empty()) return p;
-    std::filesystem::path f = std::filesystem::u8path(p);
-    if(f.is_absolute()) return p;
-    return (std::filesystem::u8path(project().info().dir) / f).generic_string();
-}
+// a certificate or key file of the project: inside its folder, or "" and an error (project_files.hpp)
+std::string resolve(const std::string& p, const char* what) { return project_file_path(p, project().info().dir, what); }
 
 MqttDriver::MqttDriver(const json& cfg)
 {
@@ -141,9 +137,13 @@ MqttDriver::MqttDriver(const json& cfg)
     tls_.enabled = jbool(cfg, "tls", true);
     tls_.verify = jbool(cfg, "verify", true);
     port_ = static_cast<uint16_t>(jnum(cfg, "port", tls_.enabled ? 8883 : 1883));
-    tls_.ca_file = resolve(jstr(cfg, "ca_file", ""));
-    tls_.cert_file = resolve(jstr(cfg, "cert_file", ""));
-    tls_.key_file = resolve(jstr(cfg, "key_file", ""));
+    // (a file that was refused: the driver does not start - not the system's CAs, or no client certificate, in its place)
+    const std::pair<const char*, std::string*> files[]{ { "ca_file", &tls_.ca_file }, { "cert_file", &tls_.cert_file }, { "key_file", &tls_.key_file } };
+    for(const auto& [key, to] : files) {
+        const std::string name = jstr(cfg, key, "");
+        *to = resolve(name, (std::string("mqtt: ") + key).c_str());
+        if(!name.empty() && to->empty()) return;
+    }
 #ifndef _WIN32
     if(tls_.enabled && tls_.verify && tls_.ca_file.empty()) {
         for(const char* c : { "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt" })
@@ -299,7 +299,7 @@ std::string MqttDriver::payload_of(const Value& v) const
     if(v.is_string()) o["v"] = v.str;
     else if(v.type == TagType::Bool) o["v"] = v.num != 0;
     else o["v"] = v.num;
-    return o.dump();
+    return json_text(o);                              // (a text tag that is not UTF-8: dump() throws, in the driver's thread)
 }
 
 std::string MqttDriver::message_of(const Pub& p) const
@@ -313,7 +313,7 @@ std::string MqttDriver::message_of(const Pub& p) const
         else o[f.at] = v.num;
     }
     if(!p.ts.empty()) o[json::json_pointer(p.ts)] = LogDb::now_ms();
-    return o.dump();
+    return json_text(o);
 }
 
 // A JSON message: each field that is in it goes to its tag (with the checks of a command); the
@@ -327,7 +327,7 @@ void MqttDriver::apply_message(const Sub& s, const std::string& payload)
         const json& v = j.at(f.at);
         if(v.is_null()) continue;
         if(v.is_object() || v.is_array()) { HML_WARN("mqtt: '%s' %s -> %s refused: not a value", s.topic.c_str(), f.path.c_str(), f.tag->name().c_str()); continue; }
-        apply_text(f.tag, s.topic + " " + f.path, v.is_string() ? v.get<std::string>() : v.dump());
+        apply_text(f.tag, s.topic + " " + f.path, v.is_string() ? v.get<std::string>() : json_text(v));
     }
 }
 
@@ -341,7 +341,7 @@ bool MqttDriver::apply_command(const Sub& s, const std::string& raw)
             HML_WARN("mqtt: '%s' -> %s refused: \"v\" is not a value", s.topic.c_str(), s.tag->name().c_str());
             return false;
         }
-        if(j.is_object() && j.contains("v")) payload = j["v"].is_string() ? j["v"].get<std::string>() : j["v"].dump();
+        if(j.is_object() && j.contains("v")) payload = j["v"].is_string() ? j["v"].get<std::string>() : json_text(j["v"]);
     }
     return apply_text(s.tag, s.topic, payload);
 }

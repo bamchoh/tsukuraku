@@ -170,12 +170,14 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_users.cpp` | Users (login, lockout, automatic logout, levels of widgets and screens, the login screen, editing users on the device) |
 | `test_system_access.cpp` | Opening the system settings by holding a corner (a tap stays a tap, letting go early, the countdown, **the button under the finger gets no click**, other places / sliding out do not count, the corner and the time of the project, `"none"`, the login with users, the touch that wakes the dark screen) |
 | `test_system_i18n.cpp` | The system screens in Japanese: every fixed text has an entry, the language follows the project and its switching |
+| `test_security_input.cpp` | A project and what a PLC sends as input: every key that names a file, every action that takes a file name, every CSV, nesting, the size of the display, `security.log` under a flood, text that is not UTF-8 |
 | `test_project_archive.cpp` | Project files (the list of member files, creating and extracting, rejection of paths that leave the project, protection of the per-PC files) |
 | `test_script.cpp` | Lua scripts (reading and writing tags, every trigger, the sandbox, timeouts, **a script that takes too much memory fails and nothing else does**, hot reload) |
 | `test_alarm_procedure.cpp` | Procedures of an alarm (read from the item, texts resolved, the mark in the list and the banner opens them without acknowledging, pages, Back / Next / Done, the operation log, a long text scrolls on a small display) |
 | `test_alarm_shelve.cpp` | Suppression, shelving (by hand and until a time, also over a restart, reasons, critical alarms), alarm floods and first-out, and how the alarm list shows them |
 | `test_card_login.cpp` | Logging in with a card (never taken as a scan, `card_max_level`, a card registered on the device kept only as a salted hash) |
 | `test_comm_watch.cpp` | A PLC that does not answer (the mark on every screen after the grace time, its values greyed, `sys.comm.*`) |
+| `test_held_buttons.cpp` | Commands that are ON only while a button is pressed (`on_release` runs when the button is disabled, hidden, removed, its screen left, its popup closed, the screens reloaded, the runtime stopped; **a release made without a connection is kept and sent first when it is back**; the drivers send what waits before they stop), a write of the value a tag already holds is sent, nothing is written before the first read, the badge for a write that did not arrive |
 | `test_frame_pacer.cpp` | Frame pacing (`display.draw_share`, `display.max_fps`: light frames at full rate, heavy frames spread out, the limits) |
 | `test_health.cpp` | Device health tags `sys.health.*` (memory, disk, uptime, CPU, temperature) |
 | `test_render_stats.cpp` | What `--stats` says about drawing (frames, the area drawn, the biggest area; nothing when nothing changed) |
@@ -790,8 +792,8 @@ fingerprint 97f74c7877d557c0
   a device and something in it runs without anybody pressing a button.
 - What is switched off in the project (`"enabled": false`) is not listed. `--capabilities-json` gives the same as JSON
   (`devices`, `sends`, `listens`, `automatic`, `unattended_writes`, `fingerprint`), for tools and for an AI.
-- The fingerprint is a hash of the list: it stays the same while the screens change, and changes when the project gets
-  another device, another address to send to, another port or another thing that runs by itself.
+- The fingerprint is a hash of the list, of all the code (script files, every script of an action - a button, a schedule, a scan) and of all the settings of what writes, sends, listens or runs by itself (every driver, schedules, transfers, mail, uploads, the limits of the tags a driver speaks of):
+  it stays the same while the screens change, and changes with another device, unit, address, topic, limit, receiver, port or thing that runs by itself. Nothing is started to make the list: no script runs, no driver connects, nothing is written.
 
 **Where the list is shown without asking for it**
 
@@ -1049,7 +1051,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - A project of at most 512 MB. One designer at a time. Connections, accepted and removed designers and installed projects are
   recorded in the log and the operation log (`deploy`). These, and the changes of SSH keys, remote viewing and users, are also
   kept by the device itself in `security.log` in its keys folder (tab separated; 1 MB, then `security.log.1`), whatever the
-  project says about an operation log.
+  project says about an operation log. A line that repeats is counted, and refusals a project causes are limited (10 an hour): it cannot push out the history.
 - From the command line: `hml_designer --deploy <project.json> --direct --host <target> [--direct-port 4856] [--data-dir <folder>]`.
   A target seen for the first time is only named; run again with `--trust <its fingerprint>` once it matches the target's screen.
   With `--check` nothing is sent: it prints the two fingerprints and whether the target is the one confirmed before.
@@ -1309,13 +1311,14 @@ How to use it:
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
 | `access` | `rw` (default for coil/holding), `ro`, `wo` |
 | `status_tag` | A bool tag that receives the connection state (optional) |
+| `write_ranges` | The registers and coils where writes are allowed: `["holding:100-199", "coil:0-15"]`. When omitted, every coil and holding register of the map can be written (`--check` and the designer say so). A list without a valid range allows nothing. It applies to the Addresses page too |
 | `timeout_ms` | How long to wait for an answer (default 1000). Also the longest wait to connect - at least 1 s (2.5 s on Windows); the same for FINS, SLMP, S7 and EtherNet/IP |
 
 - Reads run periodically on a worker thread. Writes from the UI are queued, and the same thread sends them.
 - **A write made while there is no connection is not sent** (Modbus, SLMP, FINS, S7, EtherNet/IP, as the OPC UA client and the transfers):
-  it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once; the value
-  comes back from the device at the next read. A value that does not fit the address's type (a uint16 written 70000) is not written either.
-- The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence).
+  it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once, the screen names the tag ([a badge](#a-write-that-did-not-reach-the-device)); the value
+  comes back from the device at the next read. The one exception is what a button's `on_release` writes: [it is kept and sent first](#commands-that-are-on-only-while-a-button-is-pressed-jog-inching). A value that does not fit the address's type (a uint16 written 70000) is not written either.
+- The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence). Nor is anything else written before the device was read completely for the first time (a `startup` script, `--set`, a schedule that catches up): the log says so once. A write of the HMI side made after that is sent also when the tag holds that value already (a `set` of 1 to a bit the PLC program clears).
 - After a disconnect, the driver reconnects with exponential backoff (0.5s → 5s).
 
 ### Driver: modbus_rtu / modbus_ascii (serial)
@@ -1852,6 +1855,40 @@ says so without the project doing anything:
 
 Not in `--check` and the designer's preview (nothing connects there).
 
+### A write that did not reach the device
+
+A second, orange badge under it says when a write did not arrive - not only the log:
+
+- "⚠ Not sent: run (no connection)" - a button's `set` / `toggle` / `inc` / `dec` for a tag whose driver has no connection is
+  refused: the tag keeps its value (it does not show the new one as if the PLC had it). Writes of widgets and scripts made
+  without a connection are dropped by the driver and named the same way. "(refused by the device)": the PLC answered a write
+  with an error (a Modbus exception, an end code). "(no answer)": the answer to a write did not come. It goes after 10 s.
+- "⚠ Release waiting to be sent: jog" - see below. It stays for as long as the release waits.
+
+This badge is shown also with `"comm_warning": false`.
+
+### Commands that are ON only while a button is pressed (jog, inching)
+
+`on_press` writes ON, `on_release` writes OFF. The runtime makes sure the OFF is written whatever happens while the finger is down:
+
+- **The button is taken from under the finger** - disabled (`bind.enabled`, `level` after a logout), hidden, its screen left, its
+  popup closed, the screens reloaded (F5, `reload`), the runtime stopped (Esc, `exit`, a deploy, a restart): its `on_release`
+  runs at once, once. Of its actions only those that write tags (`set`, `toggle`, `inc`, `dec`) and `script` run then - nothing
+  that changes the screen. At a stop the drivers get up to 1 s to send what waits before they close.
+- **The connection goes while it is held**: what `on_release` writes is the one kind of write that is kept without a
+  connection (the newest value of each tag) and sent first when the connection is back, before anything else. Until then the
+  badge "Release waiting to be sent" is shown: the PLC may still hold the ON.
+- **It cannot cover everything**: a power cut of the HMI, a crash, a cable that stays out. The PLC must not depend on the OFF
+  arriving. **Recommended: a heartbeat.** The HMI changes a counter all the time, and the PLC program drops every held command
+  when the counter stops changing:
+
+```json
+"scripts": [ { "name": "heartbeat", "trigger": "interval", "interval_ms": 500, "code": "tag.hmi_beat = (tag.hmi_beat + 1) % 1000" } ]
+```
+
+  In the PLC: when `hmi_beat` has not changed for 1.5 s, reset the jog bits (and whatever else must not stay ON without an
+  operator). A hard-wired enabling device stays the answer where a held command can hurt somebody.
+
 ## Screen saver
 
 The screen turns off when a set time passes without any operation.
@@ -2366,7 +2403,7 @@ The Users page of the system settings adds, changes (level, PIN) and deletes use
   touch on their own screen: a project's button, a script or a schedule cannot press them (it could otherwise accept a designer,
   install a runtime or a project from a USB memory, or copy the device's passwords to it by itself). The other pages that change
   settings (network, mail, uploads, drivers ...) act for a person's touch, also on a button of a project screen, but not for a
-  script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open to scripts.
+  script on a timer, a schedule or the start of the project. The tag pages (monitor, device) stay open to scripts. The fields of those five pages (`sys.remote.password`, `sys.users.pin` ...) are written only by typing on the page: a write from a project's script, action, binding, schedule, transfer or recipe, from the OPC UA server or MQTT is refused and noted in the system log; a script cannot press the keys of the login screen (`user.key`) either.
   Project screens named `__...` are skipped: those names are the runtime's own.
 - Once the users are edited on the device, that device uses its own list of users (`users` in `project.local.json`), and
   **the `list` of project.json is no longer used**. The list of the device stays after a deploy. The Deploy dialog of the designer
@@ -2581,7 +2618,7 @@ Comment lines of `authorized_keys` and lines with options (`command="..."` and s
 | --------- | ----------------------------------------- | --------------------------------------------------------------------- |
 | `enabled` | `true` with fbdev / drm, `false` with SDL | Whether the Keys page is shown (off by default on a PC, because it would edit the developer's own key file) |
 | `port`    | `4855`                                    | The TCP port that is open only during the key management mode |
-| `file`    | `~/.ssh/authorized_keys`                  | The key file to manage (a relative path is from project.json) |
+| `file`    | `~/.ssh/authorized_keys`                  | The key file to manage: a path relative to project.json, inside the project folder (any other name: the default) |
 
 From the command line, `hml_designer --send-key <host> [--key <private key>] [--key-port 4855]` sends a key.
 
@@ -2930,7 +2967,7 @@ Define them in `scripts` of project.json and choose with `trigger` when they run
 - A hot reload (F5 / `SIGHUP`) reads the scripts again too. The Lua global variables are reset and the `startup`
   scripts run once more (the tag values are kept).
 - An error (a syntax error, an undefined tag and so on) is written to the log as `[hml ERROR] script '<name>': <name>:<line>: ...`,
-  and only the run of that script is aborted. A script that keeps running for more than 500 ms (an endless loop, for example) is cut off too.
+  and only the run of that script is aborted. A script that keeps running for more than 500 ms (an endless loop, for example) is cut off too - `pcall` and coroutines do not catch that, a search (`string.find` ...) takes a text of up to 1 MB and a pattern of up to 1024 bytes, and finalizers (`__gc`) are not available.
   The memory of the scripts has a limit as well (32 MB for all scripts of a project together): a script that asks for more
   (a string or a table that keeps growing) fails with "not enough memory", and the runtime and the other scripts go on.
 - A script with the `tag` trigger is not run again by a tag change that it wrote itself (the other scripts are run).
@@ -3008,9 +3045,9 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 
 From a screen: `{ "action": "call", "fn": "data_log.export", "arg": "process" }` (`arg` is `group` or
 `group,destination`. Without a destination, the folder of the database; with an empty `arg`, all groups).
-A destination - here, for `alarm_log.export` / `operation_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
+A destination - here, for `alarm_log.export` / `operation_log.export` / `system_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
 inside the project folder (`exports/day.csv`) or on a USB drive; anything else is refused and noted in `security.log`, so that a
-project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing.
+project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing. In every CSV, a cell that begins with `=` `+` `-` `@` (not a number) gets a `'` in front. Files a project names (font, splash, screens, certificates) are inside its folder: no absolute path, no `..`. `display.width` / `height` are 1 to 8192; widgets nest at most 64 deep.
 
 #### Viewing on a screen: `trend` (trend history)
 
@@ -3550,7 +3587,7 @@ hml_runtime --export-system-log errors.csv projects/demo/project.json --log-leve
 ```
 
 It can run as a separate process even while the HMI is running. To export from a screen of the HMI, use `system_log.export` of the `call` action
-(`arg` is the destination. If omitted, `system-log-date-time.csv` in the same folder as the database).
+(`arg` is the destination: a `.csv` inside the project folder or on a USB drive. If omitted, `system-log-date-time.csv` in the same folder as the database).
 
 ```json
 "on_click": { "action": "call", "fn": "system_log.export", "arg": "/media/usb/system-log.csv" }

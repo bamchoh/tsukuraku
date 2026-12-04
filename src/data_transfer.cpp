@@ -444,7 +444,7 @@ int Transfers::poll(uint32_t now)
         r.problem = vs;
         t.state = vs;
         if(vs != TransferState::Ok) continue;
-        if(r.dst.tag->set(v, this)) { t.written++; written++; }
+        if(r.dst.tag->set_if_changed(v, this)) { t.written++; written++; }
     }
     // the log: one line when the picture changes, not one per transfer and second
     if(!m.items.empty() && (m.summary_at == 0 || now - m.summary_at >= 1000)) {

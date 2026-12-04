@@ -486,7 +486,8 @@ TEST_CASE("modbus: access modes")
         { "tag": "c",  "area": "coil",    "addr": 0, "access": "ro" }
     ])");
     REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
-    REQUIRE(wait_for([] { return tagv("rw") == 1 && tagv("ro") == 2 && tagv("in") == 4 && tagv("di") == 1; }));
+    // (online: the values come during the first round, the driver takes writes once it is complete)
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("rw") == 1 && tagv("ro") == 2 && tagv("in") == 4 && tagv("di") == 1; }));
     CHECK(tagv("wo") == 0);                                 // write-only: never polled
     {
         auto g = srv.lock();
@@ -667,6 +668,86 @@ TEST_CASE("modbus: a value that does not fit the register is not written; a sile
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 65535; }, 3000));
 }
 
+// ================================================================ write_ranges (review 4 SEC18: Modbus took it without a word and limited nothing)
+
+TEST_CASE("modbus: write_ranges - only the registers and coils it lists are written, by a tag or from System > Addresses" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    MLog log;
+    FakeModbusServer srv;
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "in", "out", "wide", "c_in", "c_out" }) rt.tag(n, TagType::Int);
+    json cfg = modbus_cfg(srv, json::parse(R"([
+        { "tag": "in",    "area": "holding", "addr": 10 },
+        { "tag": "out",   "area": "holding", "addr": 20 },
+        { "tag": "wide",  "area": "holding", "addr": 19, "dtype": "u32" },
+        { "tag": "c_in",  "area": "coil",    "addr": 3 },
+        { "tag": "c_out", "area": "coil",    "addr": 8 } ])"));
+    cfg["write_ranges"] = json::array({ "holding:10-19", "Coil: 0-7", "holding:30", "nonsense" });
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    // said once when the project is loaded, as the other PLC drivers say it
+    CHECK(log.count("tag 'out': holding:20 is not written (outside \"write_ranges\")") == 1);
+    CHECK(log.count("tag 'wide': holding:19 is not written (outside \"write_ranges\")") == 1);     // (its second register is 20)
+    CHECK(log.count("tag 'c_out': coil:8 is not written (outside \"write_ranges\")") == 1);
+    CHECK(log.count("write_ranges: \"nonsense\" is not a range like") == 1);
+
+    for(const char* n : { "in", "out", "wide", "c_in", "c_out" }) tags().find(n)->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[10] == 1 && srv.coils[3]; }));
+    wait_for([] { return false; }, 300);                        // (time for the others to go out, if they would)
+    {
+        auto g = srv.lock();
+        CHECK(srv.holding[20] == 0);
+        CHECK(srv.holding[19] == 0);
+        CHECK_FALSE(srv.coils[8]);
+    }
+    CHECK(srv.count(0x06) == 1);
+    CHECK(srv.count(0x10) == 0);
+    CHECK(srv.count(0x05) == 1);
+    {   // ... and the screen can say which writes did not go out, and why
+        int blocked = 0;
+        for(const WriteNotice& n : write_notices(millis(), 10000)) if(n.why == WriteProblem::NotAllowed) blocked++;
+        CHECK(blocked == 3);                                    // out, wide, c_out
+    }
+    write_notices_clear();
+
+    // an address typed on the device: the same rule, and the page says why
+    Driver* d = rt.drivers.all().at(0);
+    CHECK(put(d, "holding:15", "7").ok);
+    CHECK(put(d, "holding:30", "8").ok);
+    CHECK(put(d, "coil:7", "1").ok);
+    CHECK(put(d, "holding:20", "9").error == "not written: outside \"write_ranges\"");
+    CHECK(put(d, "holding:19", "9", "uint32").error == "not written: outside \"write_ranges\"");
+    CHECK(put(d, "coil:8", "1").error == "not written: outside \"write_ranges\"");
+    CHECK(ask(d, "holding:20").ok);                            // reading is not limited
+    auto g = srv.lock();
+    CHECK(srv.holding[15] == 7);
+    CHECK(srv.holding[30] == 8);
+    CHECK(srv.coils[7]);
+    CHECK(srv.holding[20] == 0);
+}
+
+TEST_CASE("modbus: write_ranges that names no valid range allows nothing (it does not turn into everything)" * doctest::test_suite("safety"))
+{
+    for(const json& ranges : { json::array({ "nonsense" }), json::array(), json("holding:0-99"), json::array({ "input:0-9" }), json::array({ "holding:9-0" }),
+                               json::array({ "holding:0-70000" }), json::array({ 5 }) }) {
+        Runtime rt;
+        FakeModbusServer srv;
+        rt.tag("online", TagType::Bool);
+        rt.tag("h0", TagType::Int);
+        json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "h0", "area": "holding", "addr": 0 } ])"));
+        cfg["write_ranges"] = ranges;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        REQUIRE(wait_for([] { return tagv("online") == 1; }));
+        Driver* d = rt.drivers.all().at(0);
+        CHECK_MESSAGE(put(d, "holding:5", "1").error.find("write_ranges") != std::string::npos, ranges.dump());
+        tags().find("h0")->set_number(7, nullptr);                  // a tag of the map is not written either
+        wait_for([] { return false; }, 300);
+        CHECK_MESSAGE(srv.count(0x06) + srv.count(0x10) + srv.count(0x05) + srv.count(0x0F) == 0, ranges.dump());
+        rt.drivers.stop_all();
+    }
+}
+
 TEST_CASE("modbus link: connecting to a closed port says \"refused\", and gives up within the wait")
 {
     // (Windows tells "refused" only after about 2 s: with a 1 s wait it said "no answer - check the cable")
@@ -682,4 +763,70 @@ TEST_CASE("modbus link: connecting to a closed port says \"refused\", and gives 
     FakeModbusServer srv;
     auto ok = make_tcp_stream("127.0.0.1", srv.port(), 300);
     CHECK(ok->open());
+}
+
+// review 4, S1 and S14: with the real driver and a server
+TEST_CASE("modbus: the OFF of a held button written while the PLC is away is sent first when it is back; a refused write is told" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    auto srv = std::make_unique<FakeModbusServer>();
+    const uint16_t port = srv->port();
+    rt.tag("online", TagType::Bool);
+    Tag* jog = rt.tag("jog", TagType::Bool);
+    Tag* sp = rt.tag("sp", TagType::Int);
+    json map = json::parse(R"([ { "tag": "jog", "area": "coil", "addr": 0 }, { "tag": "sp", "area": "holding", "addr": 0 } ])");
+    REQUIRE(start_modbus(rt, modbus_cfg(*srv, map)) == 1);
+    Driver* d = rt.drivers.all()[0];
+    auto wait_polling = [&](auto pred, uint32_t ms) {            // (as the main loop: the tags, then the drivers)
+        const uint32_t t0 = millis();
+        for(;;) {
+            tags().dispatch(false);
+            rt.drivers.poll(millis());
+            if(pred()) return true;
+            if(millis() - t0 > ms) return false;
+            sleep_ms(5);
+        }
+    };
+    REQUIRE(wait_polling([] { return tagv("online") == 1; }, 3000));
+    for(int i = 0; i < 3; i++) tags().dispatch(false);
+    jog->set_number(1, nullptr);                                 // the press
+    REQUIRE(wait_polling([&] { auto g = srv->lock(); return srv->coils[0]; }, 3000));
+
+    srv.reset();                                                 // the PLC goes
+    REQUIRE(wait_polling([] { return tagv("online") == 0; }, 5000));
+    { MustArrive release; jog->set_number(0, nullptr); }         // the finger is lifted ("on_release")
+    sp->set_number(5, nullptr);                                  // and something else is written: dropped, as before
+    tags().dispatch(false);
+    CHECK(d->kept_writes() == std::vector<std::string>{ "jog" });
+
+    srv = std::make_unique<FakeModbusServer>(port);              // it is back, with the coil still ON
+    { auto g = srv->lock(); srv->coils[0] = true; }
+    REQUIRE(wait_polling([&] { auto g = srv->lock(); return !srv->coils[0]; }, 9000));
+    REQUIRE(wait_polling([&] { return d->kept_writes().empty() && tagv("jog") == 0 && tagv("sp") == 0; }, 3000));
+    CHECK(srv->count(0x05) == 1);
+    CHECK(srv->count(0x06) == 0);
+
+    // the PLC refuses a write with an exception: told (the screen shows it, write_watch.cpp)
+    srv->exception_fc = 0x06;
+    sp->set_number(6, nullptr);
+    REQUIRE(wait_polling([&] {
+        for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "sp" && n.why == WriteProblem::Refused) return true;
+        return false;
+    }, 3000));
+    write_notices_clear();
+}
+
+// The rule for a write without a connection is one, in the base (driver.hpp): every driver with a connection asks it,
+// and tells what became of each write - a driver that does not keeps the ON of a held button in the PLC.
+TEST_CASE("drivers: every PLC driver takes its writes through Driver::accept_write and reports them with write_done" * doctest::test_suite("safety"))
+{
+    for(const char* name : { "driver_modbus.cpp", "driver_fins.cpp", "driver_slmp.cpp", "driver_s7.cpp", "driver_enip.cpp", "driver_opcua_client.cpp" }) {
+        CAPTURE(name);
+        const std::string src = read_file((hmltest::source_dir() / "src" / name).u8string(), 4u << 20).value_or("");
+        REQUIRE_FALSE(src.empty());
+        CHECK(src.find("accept_write(") != std::string::npos);
+        CHECK(src.find("write_done(") != std::string::npos);
+        CHECK(src.find("requeue_write(") != std::string::npos);
+        CHECK(src.find("writes_waiting()") != std::string::npos);
+    }
 }

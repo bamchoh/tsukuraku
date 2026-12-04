@@ -366,6 +366,16 @@ struct LogCapture {
 
 namespace {
 
+// The same file as the project names it: a certificate is a file inside the project folder (review 4 SEC1), which is the
+// folder of the test certificates here.
+std::string ua_asset(const char* name);
+std::string ua_rel(const char* name)
+{
+    const std::string full = ua_asset(name);
+    project().set_dir(full.substr(0, full.find_last_of('/')));
+    return name;
+}
+
 std::string ua_asset(const char* name)
 {
     const char* env = std::getenv("HML_TEST_SOURCE_DIR");
@@ -385,8 +395,8 @@ UA_ByteString ua_load(const std::string& path)
 // the secure server of these tests: the test certificates, the test client trusted
 json secure_cfg(const char* security = "sign_encrypt")
 {
-    return json{ { "security", security }, { "cert_file", ua_asset("server.der") }, { "key_file", ua_asset("server.key") },
-                 { "application_uri", "urn:hml:test:server" }, { "client_certs", json::array({ ua_asset("client.der") }) } };
+    return json{ { "security", security }, { "cert_file", ua_rel("server.der") }, { "key_file", ua_rel("server.key") },
+                 { "application_uri", "urn:hml:test:server" }, { "client_certs", json::array({ ua_rel("client.der") }) } };
 }
 
 // A client: mode None / Sign / SignAndEncrypt (with the test client's certificate), maybe a login.
@@ -502,7 +512,7 @@ TEST_CASE("opcua server: a client that is not trusted is refused; with nobody tr
     Runtime rt;
     rt.tag("x", TagType::Int, 7);
     json other = secure_cfg();
-    other["client_certs"] = json::array({ ua_asset("other_server.der") });   // somebody else
+    other["client_certs"] = json::array({ ua_rel("other_server.der") });   // somebody else
     uint16_t port = start_opcua(rt, other);
     REQUIRE(port != 0);
     CHECK(connect_as(port, UA_MESSAGESECURITYMODE_SIGNANDENCRYPT) != UA_STATUSCODE_GOOD);
@@ -553,7 +563,8 @@ TEST_CASE("opcua server: without cert_file the device makes its certificate once
     const uint16_t port = s_next_port++;
     json pj = { { "tags", json::array({ json{ { "name", "x" }, { "type", "int" }, { "init", 7 } } }) },
                 { "key_management", json{ { "enabled", false } } },
-                { "drivers", json::array({ json{ { "type", "opcua_server" }, { "port", port }, { "client_certs", json::array({ ua_asset("client.der") }) } } }) } };
+                { "drivers", json::array({ json{ { "type", "opcua_server" }, { "port", port }, { "client_certs", json::array({ "client.der" }) } } }) } };
+    fs::copy_file(fs::u8path(ua_asset("client.der")), dir / "client.der");      // (a file of the project)
     { std::ofstream f(dir / "project.json"); f << pj.dump(); }
     static const bool registered = [] { drivers().register_builtins(); return true; }();
     (void)registered;

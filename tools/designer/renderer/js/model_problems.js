@@ -239,10 +239,13 @@ Object.assign(M, {
         if (!!d.cert_file !== !!d.key_file) out.push(Object.assign({ text: n + ': cert_file and key_file go together' }, at));
       }
       // risky settings (review 3 SAF-4; --check says the same)
-      if (['slmp', 'fins', 's7', 'enip', 'ethernet_ip'].includes(d.type)) {
+      // (Modbus too - review 4 SEC18; there the rows that can write are the coils and holding registers)
+      const modbus = String(d.type || '').startsWith('modbus');
+      if (modbus || ['slmp', 'fins', 's7', 'enip', 'ethernet_ip'].includes(d.type)) {
         const n = d.name || d.type, at = { view: 'drivers', index: i };
         if (d.allow_system_write === true) out.push(Object.assign({ text: n + ': allow_system_write: the system areas of the PLC (SM / SD ...) can be written' }, at));
-        if (d.write_ranges === undefined && (d.map || []).some(r => r && typeof r === 'object' && r.access !== 'ro'))
+        const writes = r => r && typeof r === 'object' && r.access !== 'ro' && !(modbus && ['input', 'ir', 'discrete', 'di'].includes(String(r.area || 'holding').toLowerCase()));
+        if (d.write_ranges === undefined && (d.map || []).some(writes))
           out.push(Object.assign({ text: n + ': no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)' }, at));
       }
       if (d.type === 'mqtt') {

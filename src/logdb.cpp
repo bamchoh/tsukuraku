@@ -51,17 +51,6 @@ std::tm local_tm(int64_t ms)
     return tm;
 }
 
-std::string csv_field(const std::string& s)
-{
-    if(s.find_first_of(",\"\r\n") == std::string::npos) return s;
-    std::string out = "\"";
-    for(char c : s) {
-        if(c == '"') out += '"';
-        out += c;
-    }
-    return out + "\"";
-}
-
 void bind_cell(sqlite3_stmt* st, int idx, const LogCell& c)
 {
     switch(c.type) {

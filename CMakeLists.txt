@@ -216,10 +216,43 @@ endif()
 # Lua core + the sandbox-safe standard libraries (no io / os / package / debug). Compiled as C++
 # so that Lua errors are exceptions and unwind the runtime's C++ frames properly.
 set(_hml_lua_sources "")
-foreach(_f lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes lparser lstate lstring ltable ltm
-           lundump lvm lzio lauxlib lbaselib lcorolib lmathlib lstrlib ltablib lutf8lib)
+foreach(_f lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes lparser lstring ltable ltm
+           lundump lvm lzio lauxlib lbaselib lcorolib lmathlib ltablib lutf8lib)
   list(APPEND _hml_lua_sources ${lua_SOURCE_DIR}/src/${_f}.c)
 endforeach()
+# Two of Lua's files are compiled with a line added (written into the build folder; the build stops when the place
+# is not where it was - a new Lua version needs a look). Both are about the timeout of a script (src/lua_guard.hpp):
+#  - lstrlib.c: the loops of a pattern that backtracks run without one VM instruction, where the count hook never
+#    comes: each step of match() calls hml_lua_match_step.
+#  - lstate.c: a coroutine that ended with the error of the hook keeps hooks switched off; closing it ran its
+#    __close handlers where no timeout could reach them. A thread that is reset gets its hooks back.
+# ltablib.c (table.move over 1e15 elements ...) reads and writes its elements through hml_lua_geti / hml_lua_seti
+# (src/lua_guard.cpp, part of hml_core).
+function(hml_patch_lua file anchor replacement)
+  file(READ ${lua_SOURCE_DIR}/src/${file} _text)
+  string(FIND "${_text}" "${anchor}" _pos)
+  if(_pos EQUAL -1)
+    message(FATAL_ERROR "${file}: '${anchor}' is not there (this Lua version needs a look: src/lua_guard.hpp)")
+  endif()
+  string(REPLACE "${anchor}" "${replacement}" _text "${_text}")
+  set(_out ${CMAKE_BINARY_DIR}/hml_lua/${file})
+  set(_old "")
+  if(EXISTS ${_out})
+    file(READ ${_out} _old)
+  endif()
+  if(NOT _old STREQUAL _text)
+    file(WRITE ${_out} "${_text}")
+  endif()
+endfunction()
+hml_patch_lua(lstrlib.c "static const char *match (MatchState *ms, const char *s, const char *p) {"
+  "void hml_lua_match_step(lua_State *L, size_t subject_len);
+static const char *match (MatchState *ms, const char *s, const char *p) {
+  hml_lua_match_step(ms->L, (size_t)(ms->src_end - ms->src_init));")
+hml_patch_lua(lstate.c "CallInfo *ci = L->ci = &L->base_ci;  /* unwind CallInfo list */"
+  "CallInfo *ci = L->ci = &L->base_ci;  /* unwind CallInfo list */
+  L->allowhook = 1;")
+list(APPEND _hml_lua_sources ${CMAKE_BINARY_DIR}/hml_lua/lstrlib.c ${CMAKE_BINARY_DIR}/hml_lua/lstate.c)
+set_source_files_properties(${lua_SOURCE_DIR}/src/ltablib.c PROPERTIES COMPILE_DEFINITIONS "lua_geti=hml_lua_geti;lua_seti=hml_lua_seti")
 set_source_files_properties(${_hml_lua_sources} PROPERTIES LANGUAGE CXX)
 add_library(hml_lua STATIC ${_hml_lua_sources})
 target_include_directories(hml_lua PUBLIC ${lua_SOURCE_DIR}/src)

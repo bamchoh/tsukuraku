@@ -5,6 +5,7 @@
 //   Registered keys                one row per key                   [Delete] -> confirmation
 #include "key_service.hpp"
 #include "project.hpp"
+#include "project_files.hpp"
 #include "system_i18n.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
@@ -222,11 +223,9 @@ std::unique_ptr<SettingsPage> make_keys_page(Project& proj)
 #endif
     if(!jbool(cfg ? *cfg : json::object(), "enabled", by_default)) return nullptr;
     int port = cfg ? static_cast<int>(jnum(*cfg, "port", KeyService::kDefaultPort)) : KeyService::kDefaultPort;
-    std::string file = cfg ? jstr(*cfg, "file", "") : "";
-    if(!file.empty()) {
-        bool absolute = file[0] == '/' || file[0] == '\\' || (file.size() > 1 && file[1] == ':');
-        if(!absolute) file = proj.info().dir + "/" + file;
-    }
+    // a key file of the project's own, inside its folder; any other name: the device's (~/.ssh/authorized_keys), and an
+    // error in the log - the page rewrites the file, and a project could name any file of the device
+    const std::string file = project_file_path(cfg ? jstr(*cfg, "file", "") : "", proj.info().dir, "key_management.file");
     return std::make_unique<KeysPage>(port, file);
 }
 

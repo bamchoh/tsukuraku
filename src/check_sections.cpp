@@ -260,7 +260,7 @@ void check_mail(Checker& c, const json& root)
             if(!jbool(*ml, "verify", true)) c.add("mail", "\"verify\": false: the certificate of the server is not checked (anybody can pose as the server)");
             if(const std::string ca = jstr(*ml, "ca_file", ""); !ca.empty()) {
                 std::error_code ec;
-                if(!fs::is_regular_file(fs::u8path(ca).is_absolute() ? fs::u8path(ca) : c.dir / fs::u8path(ca), ec)) c.add("mail", "ca_file: no file \"" + ca + "\"");
+                if(c.inside(ca) && !fs::is_regular_file(c.dir / fs::u8path(ca), ec)) c.add("mail", "ca_file: no file \"" + ca + "\"");
             }
             if(const json* al = jget(*ml, "alarms"); al && al->is_object()) {
                 static const std::set<std::string> ak{ "events", "severities", "min_interval_s", "subject", "body" };
@@ -295,7 +295,7 @@ void check_uploads(Checker& c, const json& root)
                 else if(!t.tls.verify) c.add(where, "\"verify\": false: the certificate of the server is not checked (anybody can pose as the server)");
                 if(!t.tls.ca_file.empty()) {
                     std::error_code ec;
-                    if(!fs::is_regular_file(fs::u8path(t.tls.ca_file).is_absolute() ? fs::u8path(t.tls.ca_file) : c.dir / fs::u8path(t.tls.ca_file), ec)) c.add(where, "ca_file: no file \"" + t.tls.ca_file + "\"");
+                    if(c.inside(t.tls.ca_file) && !fs::is_regular_file(c.dir / fs::u8path(t.tls.ca_file), ec)) c.add(where,"ca_file: no file \"" + t.tls.ca_file + "\"");
                 }
                 for(const std::string& l : t.logs) {
                     if(l.rfind("data:", 0) == 0) { if(!groups.count(l.substr(5))) c.add(where, "logs: the data log has no group \"" + l.substr(5) + "\""); }

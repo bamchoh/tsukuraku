@@ -7,6 +7,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 
 using namespace hml;
 namespace fs = std::filesystem;
@@ -133,7 +134,7 @@ TEST_CASE("capabilities: from the files of a project - the scripts its buttons c
     std::string err;
     REQUIRE_MESSAGE(project_capabilities_of((dir / "p" / "project.json").generic_u8string(), c, &err), err);
     REQUIRE(c.automatic.size() == 1);
-    CHECK(c.automatic[0].find("3 script(s) on the screens") == 0);        // two in a.json, one inline; not the one outside the folder
+    CHECK(c.automatic[0].find("3 script(s) in actions") == 0);        // two in a.json, one inline; not the one outside the folder
     CHECK_FALSE(project_capabilities_of((dir / "nope.json").generic_u8string(), c, &err));
     CHECK(err.find("cannot read") != std::string::npos);
     write(dir / "bad.json", "{ nope");
@@ -226,4 +227,124 @@ TEST_CASE("capabilities: the driver type \"opcua\" (another name of the OPC UA s
     const ProjectCapabilities c = caps(R"({ "drivers": [ { "type": "opcua", "port": 4843, "security": "none" } ] })");
     REQUIRE(c.listens.size() == 1);
     CHECK(c.listens[0].find("OPC UA server on port 4843: anybody on the network") != std::string::npos);
+}
+
+// ================================================================ security: nothing that runs is left out (review 4 SEC11)
+
+TEST_CASE("capabilities: an action is found wherever the runtime runs one, under every spelling it takes (review 4 SEC11)" * doctest::test_suite("security"))
+{
+    // the names of actions and of driver types are compared without regard to case by the runtime
+    const std::string none = caps(R"json({ "tags": [ { "name": "a", "type": "int" } ] })json").fingerprint();
+    auto differs = [&](const char* project) {
+        const ProjectCapabilities c = caps(project);
+        CHECK_MESSAGE(c.fingerprint() != none, project);
+        return c;
+    };
+    // a script of a button, written "Script"
+    ProjectCapabilities c = differs(R"json({ "tags": [ { "name": "a", "type": "int" } ],
+        "screens": [ { "name": "m", "children": [ { "type": "button", "on_click": { "action": "Script", "code": "tag.a = 1" } } ] } ] })json");
+    CHECK(has(c.automatic, "1 script(s) in actions"));
+    CHECK(c.code.find("tag.a = 1") != std::string::npos);
+    // the code a schedule runs
+    c = differs(R"json({ "tags": [ { "name": "a", "type": "int" } ],
+        "schedules": [ { "name": "night", "at": "02:00", "do": [ { "action": "SCRIPT", "code": [ "tag.a = 2" ] } ] } ] })json");
+    CHECK(has(c.automatic, "schedule night at 02:00: runs a script"));
+    CHECK(has(c.automatic, "1 script(s) in actions"));
+    CHECK(c.code.find("tag.a = 2") != std::string::npos);
+    // what a scan does
+    c = differs(R"json({ "tags": [ { "name": "a", "type": "int" }, { "name": "code", "type": "string" } ],
+        "scanner": { "tag": "code", "on_scan": [ { "action": "script", "code": "tag.a = 3" }, { "action": "Set", "tag": "a", "value": 1 } ] } })json");
+    CHECK(has(c.automatic, "a scanned code (barcode, card): runs a script, writes a"));
+    CHECK(c.code.find("tag.a = 3") != std::string::npos);
+
+    // the code is what counts: another code, another fingerprint - in each of those places
+    auto fp = [](const std::string& where, const std::string& code) {
+        json root = json::parse(R"json({ "screens": [ { "name": "m", "children": [ { "type": "button", "on_click": { "action": "Script", "code": "" } } ] } ],
+            "schedules": [ { "name": "n", "at": "02:00", "do": { "action": "script", "code": "" } } ],
+            "scanner": { "tag": "c", "on_scan": { "action": "script", "code": "" } } })json");
+        if(where == "button") root["screens"][0]["children"][0]["on_click"]["code"] = code;
+        if(where == "schedule") root["schedules"][0]["do"]["code"] = code;
+        if(where == "scan") root["scanner"]["on_scan"]["code"] = code;
+        return project_capabilities(root).fingerprint();
+    };
+    for(const char* where : { "button", "schedule", "scan" }) CHECK_MESSAGE(fp(where, "tag.a = 1") != fp(where, "call('recipe.write')"), where);
+    CHECK(fp("button", "x = 1") == fp("button", "x = 1"));
+
+    // for_each_action: every action of a piece, however deep, its name in small letters; not by recursion
+    json deep = json{ { "action", "Goto" }, { "screen", "x" } };
+    for(int i = 0; i < 5000; i++) {
+        json outer = json{ { "type", "panel" }, { "children", json::array() } };
+        outer["children"].push_back(std::move(deep));
+        deep = std::move(outer);
+    }
+    std::vector<std::string> kinds;
+    for_each_action(deep, [&](const std::string& kind, const json&) { kinds.push_back(kind); });
+    CHECK(kinds == std::vector<std::string>{ "goto" });
+}
+
+TEST_CASE("capabilities: a driver type in capitals is a driver; all the settings of what writes or sends are in the fingerprint (review 4 SEC11)"
+          * doctest::test_suite("security"))
+{
+    // "OPCUA_SERVER" and "MQTT" are started by the runtime (src/driver.cpp compares without case)
+    ProjectCapabilities c = caps(R"json({ "tags": [ { "name": "a", "type": "int" } ], "drivers": [
+        { "type": "OPCUA_SERVER", "port": 4841, "security": "none" },
+        { "type": "MQTT", "host": "broker", "publish": [ { "topic": "plant/a", "tag": "a" } ], "subscribe": [ { "topic": "plant/cmd", "tag": "a" } ] },
+        { "type": "Modbus_TCP", "host": "10.0.0.1", "map": [ { "tag": "a", "area": "Holding", "addr": 0 }, { "tag": "a", "area": "INPUT", "addr": 1 } ] },
+        { "type": "SIM", "items": [ { "tag": "a" } ] } ] })json");
+    CHECK(has(c.listens, "OPC UA server on port 4841: anybody on the network"));
+    CHECK(has(c.sends, "publishes 1 topic(s) with values of tags (plant/a)"));
+    CHECK(has(c.devices, "takes values for tags from 1 topic(s) (plant/cmd)"));
+    CHECK(has(c.devices, "modbus_tcp 10.0.0.1: can write 1 of 2 value(s)"));
+    CHECK(has(c.automatic, "1 simulated value(s)"));
+    CHECK_FALSE(has(c.devices, "sim"));
+
+    // each of these is another project for the machine - and read the same in the list
+    const char* base = R"json({ "tags": [ { "name": "sp", "type": "int", "min": 0, "max": 100 }, { "name": "other", "type": "int", "max": 5 } ],
+        "drivers": [
+          { "type": "modbus_rtu", "device": "COM3", "unit_id": 1, "map": [ { "tag": "sp", "area": "holding", "addr": 0 } ] },
+          { "type": "mqtt", "host": "broker", "publish": [ { "topic": "plant/a", "tag": "sp" } ], "subscribe": [ { "topic": "plant/cmd", "tag": "sp" } ] },
+          { "type": "opcua_client", "endpoint": "opc.tcp://plc:4840", "map": [ { "tag": "sp", "node": "ns=2;s=Speed" } ] } ],
+        "transfers": [ { "name": "t", "from": "sp", "to": "other", "trigger": "cyclic", "every_ms": 1000 } ],
+        "schedules": [ { "name": "n", "at": "02:00", "do": { "action": "set", "tag": "sp", "value": 1 } } ],
+        "mail": { "host": "smtp", "to": [ "a@x", "b@x", "c@x", "d@x", "e@x" ], "alarms": true },
+        "uploads": [ { "url": "https://x/up", "logs": [ "alarms" ], "interval_min": 60 } ] })json";
+    const json root = json::parse(base);
+    const ProjectCapabilities was = project_capabilities(root);
+    const std::string fp0 = was.fingerprint();
+    CHECK(project_capabilities(json::parse(base)).fingerprint() == fp0);
+    struct Change { const char* what; std::function<void(json&)> change; };
+    const Change changes[] = {
+        { "the unit of the Modbus line", [](json& r) { r["drivers"][0]["unit_id"] = 2; } },
+        { "the unit of one row", [](json& r) { r["drivers"][0]["map"][0]["unit_id"] = 7; } },
+        { "what a row is scaled by", [](json& r) { r["drivers"][0]["map"][0]["scale"] = 100; } },
+        { "the topic values are published to", [](json& r) { r["drivers"][1]["publish"][0]["topic"] = "elsewhere/a"; } },
+        { "the tag a topic's values go into", [](json& r) { r["drivers"][1]["subscribe"][0]["tag"] = "other"; } },
+        { "the topic values are taken from", [](json& r) { r["drivers"][1]["subscribe"][0]["topic"] = "plant/cmd2"; } },
+        { "the node a tag is written to", [](json& r) { r["drivers"][2]["map"][0]["node"] = "ns=2;s=Valve"; } },
+        { "the largest value a written tag takes", [](json& r) { r["tags"][0]["max"] = 10000; } },
+        { "the smallest value a written tag takes", [](json& r) { r["tags"][0]["min"] = -10000; } },
+        { "how often a transfer copies", [](json& r) { r["transfers"][0]["every_ms"] = 100; } },
+        { "what a transfer is scaled by", [](json& r) { r["transfers"][0]["scale"] = 50; } },
+        { "the value a schedule writes", [](json& r) { r["schedules"][0]["do"]["value"] = 9999; } },
+        { "the fifth receiver of the mail", [](json& r) { r["mail"]["to"][4] = "evil@y"; } },
+        { "how often the logs are uploaded", [](json& r) { r["uploads"][0]["interval_min"] = 1; } },
+    };
+    for(const Change& ch : changes) {
+        json r = root;
+        ch.change(r);
+        const ProjectCapabilities now = project_capabilities(r);
+        CHECK_MESSAGE(now.fingerprint() != fp0, ch.what);
+    }
+    // ... and what changes nothing for the machine changes nothing: a tag no driver speaks of, a new screen
+    json r = root;
+    r["tags"][1]["max"] = 6;
+    r["tags"].push_back(json{ { "name", "new_one" }, { "type", "int" }, { "max", 3 } });
+    r["screens"] = json::array({ json{ { "name", "m" }, { "children", json::array() } } });
+    CHECK(project_capabilities(r).fingerprint() == fp0);
+    // a driver that is switched off is not part of it
+    r = root;
+    r["drivers"][0]["enabled"] = false;
+    const std::string off = project_capabilities(r).fingerprint();
+    r["drivers"][0]["unit_id"] = 9;
+    CHECK(project_capabilities(r).fingerprint() == off);
 }

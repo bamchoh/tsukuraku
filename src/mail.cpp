@@ -15,6 +15,7 @@
 #include "jsonutil.hpp"
 #include "logdb.hpp"
 #include "operation_log.hpp"
+#include "project_files.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
@@ -164,11 +165,13 @@ struct Mail::Impl {
     std::map<std::string, int64_t> last_alarm;          // "name/event" -> when it was mailed last
 
     int64_t now() const { return clock ? clock() : std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
-    // "ca_file" is a file of the project unless it says where else it is
+    // "ca_file" is a file of the project (inside its folder: project_files.hpp)
     void resolve_ca()
     {
-        if(cfg.tls.ca_file.empty() || dir.empty() || std::filesystem::u8path(cfg.tls.ca_file).is_absolute()) return;
-        cfg.tls.ca_file = (std::filesystem::u8path(dir) / std::filesystem::u8path(cfg.tls.ca_file)).generic_u8string();
+        const bool named = !cfg.tls.ca_file.empty();
+        cfg.tls.ca_file = project_file_path(cfg.tls.ca_file, dir, "mail: ca_file");
+        // (a CA that was refused: not the system's in its place, which would trust another server than the project meant)
+        if(named && cfg.tls.ca_file.empty()) problems.push_back("ca_file is not a file inside the project folder");
     }
     std::string queue_file() const { return dir.empty() ? "" : dir + "/logs/mail_queue.json"; }
 
@@ -423,7 +426,7 @@ std::string Mail::set_local(bool enabled, const std::string& to, const std::stri
         else overlay["mail"] = mine;
         std::string err;
         if(overlay.empty()) { std::error_code ec; std::filesystem::remove(std::filesystem::u8path(m.store), ec); }
-        else if(!write_file_atomic(m.store, overlay.dump(2) + "\n", &err)) return err;
+        else if(!write_file_atomic(m.store, json_text(overlay, 2) + "\n", &err)) return err;
     }
     // who changed what (never the password itself)
     auto join = [](const std::vector<std::string>& v) { std::string s; for(const auto& a : v) s += (s.empty() ? "" : ", ") + a; return s; };

@@ -211,7 +211,7 @@ std::string ScreenSaver::set_after_s(int s)
         std::filesystem::remove(std::filesystem::u8path(store_), ec);
         return "";
     }
-    if(!write_file_atomic(store_, overlay.dump(2) + "\n", &err)) return err;
+    if(!write_file_atomic(store_, json_text(overlay, 2) + "\n", &err)) return err;
     return "";
 }
 

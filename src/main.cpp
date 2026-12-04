@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <random>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -44,6 +45,7 @@
 #include "recipe.hpp"
 #include "clock_tags.hpp"
 #include "comm_watch.hpp"
+#include "write_watch.hpp"
 #include "window_mode.hpp"
 #include "screen_saver.hpp"
 #include "tag.hpp"
@@ -465,6 +467,26 @@ int main(int argc, char** argv)
         hml::start_message_fail("The runtime cannot start", text);
         return 2;
     }
+    // What the project can do beyond drawing screens (capabilities.hpp): read from its files, nothing is started -
+    // no script runs, no driver connects, no log is opened, nothing is written into the project. It is asked about a
+    // project somebody else made BEFORE it is run (the designer asks when a project is opened): a project file is
+    // looked at in a copy that is thrown away, not unpacked into its working folder (that replaced what Run uses).
+    if(capabilities) {
+        hml::ProjectCapabilities caps;
+        std::string err;
+        bool ok = false;
+        if(hml::is_project_archive(project_path)) {
+            std::error_code ec;
+            const std::filesystem::path peek = std::filesystem::temp_directory_path(ec) /
+                ("hml_capabilities_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(std::random_device{}()));
+            ok = hml::unpack_project(std::filesystem::u8path(project_path), peek, &err) && hml::project_capabilities_of((peek / "project.json").generic_u8string(), caps, &err);
+            std::filesystem::remove_all(peek, ec);
+        }
+        else ok = hml::project_capabilities_of(project_path, caps, &err);
+        if(!ok) { std::fprintf(stderr, "%s\n", err.c_str()); return 2; }
+        std::fputs(capabilities == 2 ? (hml::json_text(caps.to_json(), 2) + "\n").c_str() : caps.text().c_str(), stdout);
+        return 0;
+    }
     // A project file (<name>.hmlproj) is unpacked into its working folder and run from there
     // (project_archive.hpp). Logs and this machine's settings live in that folder.
     std::string archive_note;
@@ -479,15 +501,6 @@ int main(int argc, char** argv)
         archive_note = "project file '" + project_path + "' unpacked into " + work.generic_u8string();
         hml::transfer_set_archive(archive.generic_u8string());
         project_path = (work / "project.json").generic_u8string();
-    }
-    // What the project can do beyond drawing screens (capabilities.hpp): read from its files,
-    // nothing is started. For a project somebody else made, before it is run.
-    if(capabilities) {
-        hml::ProjectCapabilities caps;
-        std::string err;
-        if(!hml::project_capabilities_of(project_path, caps, &err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 2; }
-        std::fputs(capabilities == 2 ? (caps.to_json().dump(2) + "\n").c_str() : caps.text().c_str(), stdout);
-        return 0;
     }
     if(check) {
         if(!screen.empty() || !screenshot.empty() || !s_clicks.empty() || !s_shots.empty())
@@ -517,7 +530,7 @@ int main(int argc, char** argv)
         std::printf("// what \"hml_runtime\" without arguments starts with (save as %s/hml_runtime.json to change it)\n", home.c_str());
         std::printf("// settings from: %s; the project from: %s\n", rcfg.path.empty() ? "none (defaults)" : rcfg.path.c_str(), project_from.c_str());
         for(const hml::EnvDefault& d : env_defaults) std::printf("// %s set by the runtime: %s\n", d.name.c_str(), d.why.c_str());
-        std::printf("%s\n", out.dump(2).c_str());
+        std::printf("%s\n", out.dump(2, ' ', false, nlohmann::ordered_json::error_handler_t::replace).c_str());   // (a path that is not UTF-8)
         return 0;
     }
 
@@ -622,6 +635,7 @@ int main(int argc, char** argv)
     hml::health_start();                             // sys.health.*
     hml::comm_watch_configure(hml::project().section("comm_warning"));
     hml::comm_watch_start();                         // "No connection" badge, greyed values, sys.comm.*
+    hml::write_watch_start();                        // "Not sent" badge: a write that did not reach its device
     hml::scanner().start();                          // a reader that types (the project was loaded before lv_init)
     hml::scanner().start_devices();                  // IC card readers (PC/SC), when the project asks
     hml::sound().start();
@@ -630,12 +644,7 @@ int main(int argc, char** argv)
     hml::transfers().start();
     // pages that follow outside events; auto logout
     lv_timer_create([](lv_timer_t*) { hml::system_settings().poll(); hml::users().poll(); hml::recipes().poll(); hml::screen_saver().poll(); hml::sound().poll(); hml::mail().poll(); hml::uploads().poll(); hml::poll_clock_tags(); }, 250, nullptr);
-    // { "action": "call", "fn": "system_log.export", "arg": "<file.csv>" } / Lua: call("system_log.export", path)
-    hml::ui().register_action("system_log.export", [](const std::string& arg) {
-        std::string path = arg.empty() ? hml::system_log().default_export_path() : arg;
-        int64_t n = hml::system_log().export_csv(path);
-        if(n >= 0) HML_INFO("system log: %lld rows exported to '%s'", static_cast<long long>(n), path.c_str());
-    });
+    // ("system_log.export" and the other actions of the logs: Project::start_logs)
 
     hml::project().start_drivers();
     hml::project().start_logs();
@@ -671,6 +680,7 @@ int main(int argc, char** argv)
         const clock::time_point t0 = clock::now();
         hml::platform::poll();
         hml::tags().dispatch(false);
+        hml::drivers().poll(hml::millis());          // (what was kept for when a connection is back goes out first)
         const clock::time_point t1 = clock::now();
         uint32_t wait = lv_timer_handler();
         hml::health_note_pass(us_since(t0));
@@ -721,6 +731,10 @@ int main(int argc, char** argv)
     }
 
     HML_INFO("shutting down");
+    // A button that is held now (exit by a key, a deploy, a restart): its on_release runs, and what it writes is handed
+    // to the drivers, which let it go out before they stop - the PLC kept the ON otherwise (review 4, S3).
+    hml::ui().release_held("the runtime stops");
+    hml::tags().dispatch(false);
     hml::window_mode_stop();                         // (the window's place, when it was moved)
     hml::vnc_server().stop();
     hml::deploy_service().stop();

@@ -1,5 +1,6 @@
 #include <doctest.h>
 #include "jsonutil.hpp"
+#include "json_safe.hpp"
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -54,8 +55,8 @@ TEST_CASE("parse_json_bounded: too long or nested too deep is discarded")
     CHECK(parse_json_bounded(deep, 1 << 20).is_discarded());
     CHECK(parse_json_bounded("{\"v\":" + deep + "}", 1 << 20).is_discarded());
     // exactly at the limit, one over
-    CHECK(parse_json_bounded(std::string(kJsonMaxDepth, '[') + std::string(kJsonMaxDepth, ']'), 1 << 20).is_array());
-    CHECK(parse_json_bounded(std::string(kJsonMaxDepth + 1, '[') + std::string(kJsonMaxDepth + 1, ']'), 1 << 20).is_discarded());
+    CHECK(parse_json_bounded(std::string(kMaxPeerJsonDepth, '[') + std::string(kMaxPeerJsonDepth, ']'), 1 << 20).is_array());
+    CHECK(parse_json_bounded(std::string(kMaxPeerJsonDepth + 1, '[') + std::string(kMaxPeerJsonDepth + 1, ']'), 1 << 20).is_discarded());
     CHECK(parse_json_bounded("[[[1]]]", 100, false, 2).is_discarded());
     // brackets in strings do not count (an escaped quote does not end the string); wide is not deep
     CHECK(parse_json_bounded(R"(["[[[[[[", "\"[[[[", "\\", [1]])", 100, false, 2).is_array());
@@ -79,11 +80,9 @@ TEST_CASE("every json::parse of the runtime is bounded, or listed here with its 
     const fs::path src = fs::u8path(std::string(env && *env ? env : HML_TEST_SOURCE_DIR)) / "src";
     REQUIRE(fs::is_directory(src));
     const std::map<std::string, int> allowed{
-        { "jsonutil.hpp", 1 },        // parse_json_bounded itself
-        { "project.cpp", 1 },         // the project's own files, with the parser's message for the author (their nesting: check_screens / ui)
-        { "check.cpp", 2 },           // a constant of the program; the project's files, as project.cpp
-        { "capabilities.cpp", 2 },    // the project's files, as project.cpp
-        { "runtime_config.cpp", 1 },  // after json_depth_ok, with the parser's message
+        { "json_safe.hpp", 2 },       // parse_json_text and parse_json_bounded themselves
+        { "check.cpp", 1 },           // a constant of the program
+        { "runtime_config.cpp", 1 },  // after json_depth_problem, with the parser's message
         { "data_log.cpp", 2 },        // rows of the device's own database: one level, written by data_log itself
         { "log_query.cpp", 1 },       // the same rows
     };
@@ -98,9 +97,9 @@ TEST_CASE("every json::parse of the runtime is bounded, or listed here with its 
     }
     for(const auto& [name, n] : found) {
         const auto it = allowed.find(name);
-        CHECK_MESSAGE((it != allowed.end() && n <= it->second), name << ": " << n << " json::parse - data from outside goes through parse_json_bounded (jsonutil.hpp)");
+        CHECK_MESSAGE((it != allowed.end() && n <= it->second), name << ": " << n << " json::parse - data from outside goes through parse_json_bounded (json_safe.hpp)");
     }
-    CHECK(found.count("jsonutil.hpp") == 1);                      // (the walk really read the sources)
+    CHECK(found.count("json_safe.hpp") == 1);                     // (the walk really read the sources)
     CHECK(found.count("driver_mqtt.cpp") == 0);
 }
 

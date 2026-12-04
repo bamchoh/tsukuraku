@@ -27,6 +27,7 @@
 // The server runs on its own thread; the tag store is thread-safe, so no queueing is needed.
 #include "driver.hpp"
 #include "project.hpp"
+#include "project_files.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 
@@ -61,11 +62,8 @@ namespace hml {
 namespace {
 
 std::string project_dir() { return project().info().dir; }
-std::string project_path(const std::string& p)
-{
-    const std::filesystem::path f = std::filesystem::u8path(p);
-    return f.is_absolute() ? p : (std::filesystem::u8path(project_dir()) / f).generic_u8string();
-}
+// a certificate or key file of the project: inside its folder, or "" and an error (project_files.hpp)
+std::string project_path(const std::string& p, const char* what) { return project_file_path(p, project_dir(), what); }
 
 // a file into a UA_ByteString (empty on failure, with the reason)
 UA_ByteString load_bytes(const std::string& path, std::string* err)
@@ -128,14 +126,17 @@ OpcUaServerDriver::OpcUaServerDriver(const json& cfg)
     else if(!iequals(sec, "sign_encrypt")) { HML_ERROR("opcua: security '%s' (sign_encrypt, sign, none)", sec.c_str()); return; }
     cert_file_ = jstr(cfg, "cert_file", "");
     key_file_ = jstr(cfg, "key_file", "");
-    if(!cert_file_.empty()) cert_file_ = project_path(cert_file_);
-    if(!key_file_.empty()) key_file_ = project_path(key_file_);
     if(cert_file_.empty() != key_file_.empty()) { HML_ERROR("opcua: cert_file and key_file go together"); return; }
+    if(!cert_file_.empty()) {
+        cert_file_ = project_path(cert_file_, "opcua: cert_file");
+        key_file_ = project_path(key_file_, "opcua: key_file");
+        if(cert_file_.empty() || key_file_.empty()) return;                 // (a file that was refused: not another certificate in its place)
+    }
     app_uri_ = jstr(cfg, "application_uri", app_uri_);
     user_ = jstr(cfg, "username", "");
     pass_ = jstr(cfg, "password", "");
     if(const json* cc = jget(cfg, "client_certs"); cc && cc->is_array())
-        for(const json& c : *cc) if(c.is_string() && !c.get<std::string>().empty()) trusted_.push_back(project_path(c.get<std::string>()));
+        for(const json& c : *cc) if(c.is_string()) if(const std::string f = project_path(c.get<std::string>(), "opcua: client_certs"); !f.empty()) trusted_.push_back(f);
     {
         std::error_code ec;
         const std::filesystem::path dir = std::filesystem::u8path(project_dir()) / "pki" / "trusted";

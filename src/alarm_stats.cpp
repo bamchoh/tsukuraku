@@ -161,13 +161,6 @@ std::string alarm_duration_text(int64_t ms)
     return vformat("%lld:%02d:%02d", static_cast<long long>(s / 3600), static_cast<int>(s / 60 % 60), static_cast<int>(s % 60));
 }
 
-std::string csv_safe_text(const std::string& s)
-{
-    if(s.empty()) return s;
-    const char c = s[0];
-    return (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r') ? "'" + s : s;
-}
-
 int64_t alarm_stats_export(const std::vector<AlarmStat>& stats, std::string path, std::string* written)
 {
     if(path.empty()) {
@@ -176,7 +169,8 @@ int64_t alarm_stats_export(const std::vector<AlarmStat>& stats, std::string path
     }
     std::vector<std::vector<std::string>> rows;
     for(const AlarmStat& s : stats) {
-        rows.push_back({ csv_safe_text(s.name), csv_safe_text(alarm_text_line(s.message)), csv_safe_text(s.severity), std::to_string(s.count),
+        // (what a spreadsheet would take as a formula is made harmless by write_csv, as in every export)
+        rows.push_back({ s.name, alarm_text_line(s.message), s.severity, std::to_string(s.count),
                          std::to_string((s.active_ms + 500) / 1000), std::to_string((s.longest_ms + 500) / 1000), s.active_now ? "1" : "0" });
     }
     const int64_t n = LogDb::write_csv(path, { "name", "message", "severity", "count", "active_s", "longest_s", "active_now" }, rows);

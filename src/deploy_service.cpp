@@ -229,7 +229,7 @@ std::string DeployService::save()
     json j = { { "enabled", enabled_ }, { "port", port_cfg_ }, { "ask", ask_ }, { "designers", list } };
     if(!approved_.empty()) j["approved"] = approved_;
     std::string err;
-    if(!write_file_atomic((fs::u8path(dir_) / "deploy.json").u8string(), j.dump(2) + "\n", &err)) return err;
+    if(!write_file_atomic((fs::u8path(dir_) / "deploy.json").u8string(), json_text(j, 2) + "\n", &err)) return err;
     return "";
 }
 

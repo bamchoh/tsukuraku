@@ -43,6 +43,26 @@ enum class SubGroup { Driver, UI, Script, DataLog, Alarm, Texts, Screen, Sound, 
 
 class TagStore;
 
+// While one of these lives (in this thread), what is written to a tag "must arrive": the OFF of a button that is ON only
+// while it is pressed ("on_release"). A driver that cannot send it now keeps it (the newest value of each tag) and sends
+// it first when the connection is back - every other write made without a connection is dropped (driver.hpp).
+class MustArrive {
+public:
+    MustArrive();
+    ~MustArrive();
+    MustArrive(const MustArrive&) = delete;
+    MustArrive& operator=(const MustArrive&) = delete;
+};
+// While one of these lives (in this thread), a widget is brought up to date with its tag: what it "writes" back while
+// that is done (a text field tells that its text changed) is not a command for the device.
+class TagEcho {
+public:
+    TagEcho();
+    ~TagEcho();
+    TagEcho(const TagEcho&) = delete;
+    TagEcho& operator=(const TagEcho&) = delete;
+};
+
 class Tag {
 public:
     using Callback = std::function<void(Tag& tag, const Value& value, const void* source)>;
@@ -57,7 +77,11 @@ public:
     // Set and mark dirty. The value is coerced to the tag's type and clamped to its limits.
     // Returns true if the stored value changed. This is the write path of everything on the
     // HMI side: widgets, actions, scripts, clients of the OPC UA server.
+    // It is a command: the drivers that write to a device (subscribe(..., true)) are told also when the value is the one
+    // the tag holds already - "set 1" to a register the PLC program clears by itself was sent once and never again.
     bool set(const Value& v, const void* source);
+    // The same, but only a change is passed on (the transfers between devices: they repeat every period).
+    bool set_if_changed(const Value& v, const void* source);
     // A value read from a device (PLC): coerced to the tag's type but NOT clamped, so that the
     // HMI shows what the device really holds. The limits only restrict what the HMI writes.
     // The first value outside the limits is reported once per tag (warning in the log).
@@ -68,7 +92,15 @@ public:
     bool set_number(double n, const void* source) { return set(Value::number(n), source); }
     bool set_string(const std::string& s, const void* source) { return set(Value::string(s), source); }
 
-    void subscribe(SubGroup group, Callback cb);
+    // commands: also called for a write of the HMI side that did not change the value (see set())
+    void subscribe(SubGroup group, Callback cb, bool commands = false);
+
+    // A guarded tag is written only while a TagGuardPass is open on this thread, or when the store's guard says so
+    // (TagStore::set_guard): the fields of the system settings pages that decide who may change the device. Every
+    // other write - a script, an action or a binding of the project, a schedule, a transfer, a recipe, a client of
+    // the OPC UA server, a broker, a device - is refused: the value stays, set() returns false.
+    void set_guarded(bool on) { guarded_ = on; }
+    bool guarded() const { return guarded_; }
 
     // Read from a PLC by a driver: until the first value comes (set_from_device), what the tag holds is its initial value,
     // not the machine's - alarms wait for it (an alarm raised or cleared on that value was false).
@@ -82,11 +114,12 @@ public:
 
 private:
     friend class TagStore;
-    struct Subscriber { SubGroup group; Callback cb; };
+    struct Subscriber { SubGroup group; Callback cb; bool commands = false; };
 
     Tag(TagStore& store, std::string name, TagType type, bool has_limits, double min, double max);
     Value coerce(const Value& in, bool clamp = true) const;
-    bool  store(Value nv, const void* source, bool from_device = false);
+    bool  refused(const void* source) const;      // a guarded tag, and this write is not let through
+    bool  store(Value nv, const void* source, bool from_device = false, bool command = true);
 
     TagStore&   store_;
     std::string name_;
@@ -97,9 +130,13 @@ private:
     std::atomic<bool> range_reported_{ false };   // set_from_device: out-of-limits warning given
     std::atomic<bool> device_fed_{ false }, device_seen_{ false };   // see waiting_for_device()
     std::string       device_driver_;                                // (UI thread)
+    std::atomic<bool> guarded_{ false };
     bool        dirty_ = false;          // initial values are pulled by the UI, never pushed to drivers
     const void* last_source_ = nullptr;
     bool        last_from_device_ = false;   // the pending change is what a device reported (not a write of the HMI side)
+    bool        command_ = false;            // a write of the HMI side waits to be handed to the drivers (changed or not)
+    bool        must_arrive_ = false;        // ... and it was made under MustArrive
+    bool        command_subs_ = false;       // somebody subscribed with "commands"
     std::vector<Subscriber> subs_;
 };
 
@@ -116,14 +153,34 @@ public:
     // subscribers only (used right after screens are (re)built); pending driver
     // notifications are kept for the next normal dispatch.
     void dispatch(bool force_ui);
+    // UI thread, inside a subscriber called by dispatch(): the write that is delivered now was made under MustArrive
+    bool delivering_must_arrive() const { return delivering_must_arrive_; }
+    // how many times dispatch(false) ran since the tags were made (the passes of the main loop): any thread
+    uint64_t passes() const { return passes_.load(); }
 
     void clear();
+
+    // Who may write a guarded tag when no TagGuardPass is open: asked on the writing thread, with the source of the
+    // write. It also notes what it refuses. None set: nobody.
+    using Guard = std::function<bool(const Tag& tag, const void* source)>;
+    void set_guard(Guard g);
 
 private:
     friend class Tag;
     mutable std::mutex mutex_;
     std::vector<std::unique_ptr<Tag>> tags_;
     std::unordered_map<std::string, Tag*> index_;      // by name: find() is used for every binding and every script access
+    Guard guard_;
+    bool delivering_must_arrive_ = false;
+    std::atomic<uint64_t> passes_{ 0 };
+};
+
+// While one lives, this thread writes guarded tags (the runtime itself: the page that owns the fields).
+struct TagGuardPass {
+    TagGuardPass();
+    ~TagGuardPass();
+    TagGuardPass(const TagGuardPass&) = delete;
+    TagGuardPass& operator=(const TagGuardPass&) = delete;
 };
 
 TagStore& tags();
