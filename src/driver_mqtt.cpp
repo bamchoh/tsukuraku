@@ -420,7 +420,9 @@ bool MqttDriver::session()
             const int n = link_.read(buf, sizeof(buf), static_cast<uint32_t>(std::min<long long>(left, 50)));
             if(n < 0) { HML_WARN("mqtt: %s", link_.error().c_str()); return -1; }
             in.insert(in.end(), buf, buf + n);
-            if(in.size() > mqtt::kMaxIncoming + 8) { HML_WARN("mqtt: too much data from the broker"); return -1; }
+            // (what waits here is less than one packet - remaining_length refuses a longer one - and what was just read:
+            // a packet of the largest size followed at once by the next one was "too much data", and the driver reconnected)
+            if(in.size() > mqtt::kMaxIncoming + 8 + sizeof(buf)) { HML_WARN("mqtt: too much data from the broker"); return -1; }
         }
     };
     std::optional<mqtt::Packet> p;
