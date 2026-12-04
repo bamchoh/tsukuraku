@@ -1,5 +1,6 @@
 #include "lvgl_fixture.hpp"
 #include "users.hpp"
+#include "device_state.hpp"
 #include "project.hpp"
 #include "script.hpp"
 #include "system_settings.hpp"
@@ -70,6 +71,7 @@ Runtime::Runtime()
                                                [this](hml::RestartTarget t) { restart_requests++; last_restart = t; } });
     hml::system_settings().clear();
     hml::system_settings().register_actions();
+    hml::device_state_set_dir("");              // (what a device keeps about itself: nothing, unless a test names a folder)
     hml::users().clear();
     hml::users().set_clock(nullptr, nullptr);
     hml::register_user_actions();

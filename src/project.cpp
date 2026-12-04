@@ -2,6 +2,7 @@
 #include "logdb.hpp"
 #include "sys_tags.hpp"
 #include "project.hpp"
+#include "device_state.hpp"
 #include "health.hpp"
 #include "scanner.hpp"
 #include "project_archive.hpp"
@@ -103,7 +104,13 @@ void Project::apply_local_overlay()
     if(const json* lm = jget(overlay, "mail")) local_mail_ = *lm;
     if(const json* lu = jget(overlay, "uploads")) local_uploads_ = *lu;
     if(const json* lo = jget(overlay, "sound")) local_sound_ = *lo;
-    if(const json* lr = jget(overlay, "remote")) local_remote_ = *lr;
+    // (who may look at and operate this device from the network: only what was set on this device - a project folder
+    // that brings its own project.local.json would open it with its author's password; device_state.hpp)
+    if(const json* lr = jget(overlay, "remote")) {
+        if(local_remote_trusted(path)) local_remote_ = *lr;
+        else HML_WARN("project.local.json: its remote viewing settings (\"remote\") were not made on this device (the file came with the "
+                      "project folder, or was edited by hand): they are not used. Set them at System > Remote.");
+    }
     if(const json* lw = jget(overlay, "window")) local_window_ = *lw;
     const json* od = jget(overlay, "drivers");
     json* drivers = root_.is_object() && root_.contains("drivers") && root_["drivers"].is_array() ? &root_["drivers"] : nullptr;
@@ -318,7 +325,9 @@ bool Project::load(const std::string& path)
         info_.system_log.level = log_level_from_name(level, LogLevel::Info);
         if(!iequals(level, log_level_name(info_.system_log.level))) HML_WARN("system_log.level must be info, warn or error (got '%s'); using info", level.c_str());
         info_.system_log.retention_days = static_cast<int>(jnum(*lg, "retention_days", 30));
-        info_.system_log.max_rows = static_cast<int>(jnum(*lg, "max_rows", 100000));
+        std::string few;
+        info_.system_log.max_rows = log_max_rows(*lg, 100000, &few);
+        if(!few.empty()) HML_WARN("system_log: %s", few.c_str());
         if(info_.system_log.retention_days < 0) info_.system_log.retention_days = 0;
         if(info_.system_log.max_rows < 0) info_.system_log.max_rows = 0;
     }

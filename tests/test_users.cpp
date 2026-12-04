@@ -452,7 +452,7 @@ TEST_CASE("users: the system settings need system_level; users can be edited on 
     // the random salt and the hash are hex digits and contain such a run now and then.)
     for(const json& u : stored["users"]["list"]) {
         CHECK(u.size() == 3);                                    // name, level, pin_hash
-        CHECK(u["pin_hash"].get<std::string>().size() == 16 + 1 + 64);
+        CHECK(u["pin_hash"].get<std::string>().rfind("pbkdf2-sha256$20000$", 0) == 0);   // (the slow form: review 4 SEC25)
     }
 
     // ---- change: Edit fills the form; an empty PIN keeps the old one

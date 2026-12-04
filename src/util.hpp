@@ -34,7 +34,9 @@ std::string vformat(const char* fmt, ...);   // printf-style formatting into a s
 // Replace a file so that it is either the old or the new content, never half written (a power
 // cut while saving): the data goes to "<path>.tmp", is flushed, and is renamed over the file.
 // The directory is created. False (and *err) on failure; the old file is then untouched.
-bool write_file_atomic(const std::string& path, const std::string& data, std::string* err = nullptr);
+// owner_only: a file of the device's own data folder (who may deploy, its locks, what it wrote itself) - only the user
+// the runtime runs as (and the system) may read or change it, whatever the folder allows (deploy_owner_only).
+bool write_file_atomic(const std::string& path, const std::string& data, std::string* err = nullptr, bool owner_only = false);
 // The whole file, or nullopt. Files larger than max_bytes are not read (nullopt, *err says so).
 std::optional<std::string> read_file(const std::string& path, size_t max_bytes, std::string* err = nullptr);
 

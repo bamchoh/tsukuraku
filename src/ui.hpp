@@ -66,6 +66,11 @@ public:
     void widget_writes(lv_obj_t* obj, const std::function<void()>& write);
     // A person's touch on any screen (a widget's event is running) - not a script on a timer, a schedule, the start
     bool touched_by_person() const;
+    // The keys of the login screen ("user.key", "user.select") are pressed by a person on that screen only: true while
+    // the actions of one of its widgets run (and for the runtime's own code, outside any action list). Not for a
+    // widget of a project's screen, a script, a schedule or the scanner's "on_scan": they could type PINs - try them
+    // all, or lock every user out - with nobody at the device.
+    bool login_keys_allowed() const;
     bool call_action_from_script(const std::string& name, const std::string& arg);   // call_action, never as such a touch
     // Run actions written as in a screen file ("on_click": one action or a list), without a
     // widget: a schedule. Returns how many were run (an action that names an unknown tag or

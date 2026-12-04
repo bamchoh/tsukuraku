@@ -1,4 +1,6 @@
 #include "util.hpp"
+#include "device_state.hpp"
+#include "deploy_link.hpp"
 #include <atomic>
 #include <fstream>
 #include <filesystem>
@@ -147,12 +149,15 @@ std::string vformat(const char* fmt, ...)
     return s;
 }
 
-bool write_file_atomic(const std::string& path, const std::string& data, std::string* err)
+bool write_file_atomic(const std::string& path, const std::string& data, std::string* err, bool owner_only)
 {
     namespace fs = std::filesystem;
     std::error_code ec;
     const fs::path p = fs::u8path(path), tmp = fs::u8path(path + ".tmp");
     if(p.has_parent_path()) fs::create_directories(p.parent_path(), ec);
+    // (every page that keeps a setting of the device writes this file through here: what this device wrote is noted,
+    // so that a project.local.json that came with a project folder is told from it - device_state.hpp)
+    if(p.filename() == "project.local.json") local_settings_writing(path, data);
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if(!f) { if(err) *err = "cannot write '" + path + ".tmp'"; return false; }
@@ -160,6 +165,9 @@ bool write_file_atomic(const std::string& path, const std::string& data, std::st
         f.flush();
         if(!f) { if(err) *err = "cannot write '" + path + ".tmp' (disk full?)"; f.close(); fs::remove(tmp, ec); return false; }
     }
+    // (before it takes the place of the old file: on Windows the new file had the rights of its folder - keys/ next to
+    // the program, which other users of the PC may be allowed to write)
+    if(owner_only && !deploy_owner_only(tmp.u8string())) HML_WARN("'%s': its access rights could not be set to its owner alone", path.c_str());
     fs::rename(tmp, p, ec);                      // replaces the old file in one step
     if(ec) { if(err) *err = "cannot replace '" + path + "': " + ec.message(); fs::remove(tmp, ec); return false; }
     return true;

@@ -213,10 +213,13 @@ int Ui::run_actions(const json& actions)
     ActionList list;
     if(actions.is_array()) { for(const json& j : actions) if(j.is_object()) if(auto a = impl_->parse_action(j)) list.actions.push_back(std::move(*a)); }
     else if(actions.is_object()) { if(auto a = impl_->parse_action(actions)) list.actions.push_back(std::move(*a)); }
-    const bool was = impl_->system_touch;                 // (a schedule, a scan: nobody touched a system screen for these)
-    impl_->system_touch = false;
+    const bool was = impl_->system_touch, was_login = impl_->login_touch;   // (a schedule, a scan: nobody touched a system screen for these)
+    impl_->system_touch = impl_->login_touch = false;
+    impl_->detached++;
     impl_->run_actions(list);
+    impl_->detached--;
     impl_->system_touch = was;
+    impl_->login_touch = was_login;
     return static_cast<int>(list.actions.size());
 }
 
@@ -233,13 +236,17 @@ void Ui::widget_writes(lv_obj_t* obj, const std::function<void()>& write)
     impl_->system_touch = was;
 }
 bool Ui::touched_by_person() const { return impl_->person_touch; }
+bool Ui::login_keys_allowed() const { return impl_->login_touch || (!impl_->person_touch && impl_->detached == 0); }
 
 bool Ui::call_action_from_script(const std::string& name, const std::string& arg)
 {
-    const bool was = impl_->system_touch;
-    impl_->system_touch = false;
+    const bool was = impl_->system_touch, was_login = impl_->login_touch;
+    impl_->system_touch = impl_->login_touch = false;
+    impl_->detached++;
     const bool r = call_action(name, arg);
+    impl_->detached--;
     impl_->system_touch = was;
+    impl_->login_touch = was_login;
     return r;
 }
 
@@ -261,6 +268,10 @@ bool Ui::add_screen(const json& screen, const std::string& base_dir)
     if(m.find_screen(*name)) { HML_WARN("screen '%s' defined twice", name->c_str()); return false; }
     // (building, laying out and drawing widgets calls itself once per level: 2000 levels ended the runtime)
     if(children_deeper_than(screen)) { HML_ERROR("screen '%s' is not built: its widgets are nested deeper than %d levels (\"children\")", name->c_str(), kMaxWidgetDepth); return false; }
+    if(count_widgets(screen, kMaxScreenWidgets) > kMaxScreenWidgets) {
+        HML_ERROR("screen '%s' is not built: it has more than %d widgets", name->c_str(), static_cast<int>(kMaxScreenWidgets));
+        return false;
+    }
     auto scr = std::make_unique<Screen>();
     scr->name = *name;
     scr->level = std::max(0, static_cast<int>(jnum(screen, "level", 0)));

@@ -695,7 +695,7 @@ TEST_CASE("check: misspelled keys of the sections and an unknown tag type (revie
       "display": { "width": 800, "heigth": 480 }, "theme": { "dark": true, "primay": "#fff" },
       "tags": [ { "name": "x", "type": "int", "mni": 0 }, { "name": "y", "type": "double" }, { "name": "z", "type": "Integer", "comment": "ok" } ],
       "alarms": { "flood_cout": 5, "retention_days": 7, "items": [] },
-      "data_log": { "groups": [ { "name": "g", "tags": [ "x" ], "intervall_ms": 1000 } ], "max_rows": 10 },
+      "data_log": { "groups": [ { "name": "g", "tags": [ "x" ], "intervall_ms": 1000 } ], "max_rows": 10000 },
       "users": { "levles": [], "list": [ { "name": "a", "level": 1, "pn": "1234" } ] },
       "operation_log": { "user_tg": "x" }, "system_log": { "level": "warn", "retention": 3 } })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");

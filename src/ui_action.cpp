@@ -82,12 +82,14 @@ void Ui::Impl::on_action_event(lv_event_t* e)
         must.emplace();                                      // what it writes must reach the device (tag.hpp)
     }
     else if(m.denied(obj)) return;
-    const bool was = m.system_touch, was_person = m.person_touch;
+    const bool was = m.system_touch, was_person = m.person_touch, was_login = m.login_touch;
     m.system_touch = list.system_screen;
+    m.login_touch = list.login_screen;
     m.person_touch = true;
     m.run_actions(list);
     m.system_touch = was;
     m.person_touch = was_person;
+    m.login_touch = was_login;
 }
 
 // ---------------------------------------------------------------- held widgets (see Held)
@@ -118,12 +120,14 @@ void Ui::Impl::force_release(size_t i, const char* why)
     h.list->forced = true;
     HML_WARN("a widget was pressed and %s: its on_release runs now", why);
     MustArrive must;
-    const bool was = system_touch, was_person = person_touch;
+    const bool was = system_touch, was_person = person_touch, was_login = login_touch;
     system_touch = h.list->system_screen;
+    login_touch = h.list->login_screen;
     person_touch = true;
     run_actions(*h.list, true);
     system_touch = was;
     person_touch = was_person;
+    login_touch = was_login;
 }
 
 int Ui::Impl::release_all(const char* why)
@@ -300,6 +304,7 @@ void Ui::Impl::parse_actions(lv_obj_t* obj, const json& w)
         auto list = std::make_unique<ActionList>();
         // (a project cannot name a screen "__..." - Project::build_screens refuses it - so this is the runtime's own)
         list->system_screen = building && building->name.rfind("__system", 0) == 0;
+        list->login_screen = building && building->name == "__login";
         if(acts->is_array()) {
             for(const json& j : *acts) if(auto a = parse_action(j)) list->actions.push_back(std::move(*a));
         }

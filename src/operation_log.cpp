@@ -1,6 +1,8 @@
 #include "operation_log.hpp"
 #include "deploy_service.hpp"
+#include <algorithm>
 #include <map>
+#include <sstream>
 #include <mutex>
 #include <filesystem>
 #include <fstream>
@@ -94,26 +96,61 @@ static void security_record(const std::string& kind, const std::string& target, 
 //   - a field is cut at kNoteField bytes (the name of the refused file was as long as the script made it);
 //   - the same line again within kNoteSameMs is counted, not written: the count follows when it is over ("+N the same");
 //   - what a project causes (kind "project", and "refused from the project") gets kNoteProjectHour lines an hour and
-//     kNoteProjectRun in one run of the program - about 100 kB; what is left out is counted and said once an hour,
+//     kNoteProjectPeriod in kNotePeriodMs (30 days) - about 100 kB; what is left out is counted and said once an hour,
 //     then once a day. The notes of the device itself (deploy, keys, users, remote) do not share that budget: a project
 //     cannot silence them either.
+//   - the budget is the device's, not one run's: it is kept next to the log (security.state) and read at the first
+//     note after a start. Counted for each run, a project that made the runtime start again and again (the "restart"
+//     action, a deploy, a power cycle) got its lines anew each time and pushed the history out after all.
 namespace {
 constexpr size_t  kNoteField = 256;
 constexpr int64_t kNoteSameMs = 60 * 1000;
 constexpr int64_t kHourMs = 3600 * 1000;
-constexpr int     kNoteProjectHour = 10, kNoteProjectRun = 100;
+constexpr int     kNoteProjectHour = 10, kNoteProjectPeriod = 100;
+constexpr int64_t kNotePeriodMs = 30LL * 24 * kHourMs;
 constexpr size_t  kNoteSameMax = 256;       // lines remembered for "the same again"
 
 struct NoteState {
     std::mutex mu;                          // (the deploy service writes from its own thread)
     struct Same { int64_t written = 0; int more = 0; };
     std::map<std::string, Same> same;       // the line without its time -> when it was written, how often it came again
-    int64_t hour_start = 0;
-    int     hour_lines = 0, run_lines = 0;
+    int64_t hour_start = 0, period_start = 0;
+    int     hour_lines = 0, period_lines = 0;
     int     left_out = 0;                   // of the project: not written since the last word about it
     int64_t left_out_said = 0;
+    std::string loaded_from;                // the folder whose security.state the numbers above were read from
 };
 NoteState& note_state() { static NoteState s; return s; }
+
+// The budget over a restart: <the device's data folder>/security.state (a project cannot write there).
+void note_budget_load(NoteState& s, const std::string& dir, int64_t now)
+{
+    if(s.loaded_from == dir) return;
+    s.loaded_from = dir;
+    s.hour_start = s.period_start = s.left_out_said = 0;
+    s.hour_lines = s.period_lines = s.left_out = 0;
+    std::ifstream f(std::filesystem::u8path(dir) / "security.state", std::ios::binary);
+    if(!f) return;
+    std::stringstream ss;
+    ss << f.rdbuf();
+    const json j = parse_json_bounded(ss.str(), 64 * 1024, false);
+    // (damaged: nothing new is given - as if all had been used just now)
+    if(!j.is_object()) { s.hour_lines = kNoteProjectHour; s.period_lines = kNoteProjectPeriod; s.hour_start = s.period_start = now; return; }
+    s.hour_start = static_cast<int64_t>(jnum(j, "hour_start", 0));
+    s.period_start = static_cast<int64_t>(jnum(j, "period_start", 0));
+    s.left_out_said = static_cast<int64_t>(jnum(j, "left_out_said", 0));
+    s.hour_lines = std::clamp(static_cast<int>(jnum(j, "hour_lines", 0)), 0, kNoteProjectHour);
+    s.period_lines = std::clamp(static_cast<int>(jnum(j, "period_lines", 0)), 0, kNoteProjectPeriod);
+    s.left_out = std::clamp(static_cast<int>(jnum(j, "left_out", 0)), 0, 1000000000);
+}
+
+void note_budget_save(const NoteState& s, const std::string& dir)
+{
+    const json j = { { "hour_start", s.hour_start }, { "hour_lines", s.hour_lines }, { "period_start", s.period_start }, { "period_lines", s.period_lines },
+                     { "left_out", s.left_out }, { "left_out_said", s.left_out_said } };
+    std::string err;
+    write_file_atomic((std::filesystem::u8path(dir) / "security.state").u8string(), json_text(j) + "\n", &err, true);
+}
 
 std::string note_field(std::string s)
 {
@@ -140,7 +177,14 @@ void note_write(const std::string& dir, int64_t now, const std::string& line)
 bool note_project_budget(NoteState& s, int64_t now)
 {
     if(now - s.hour_start >= kHourMs || now < s.hour_start) { s.hour_start = now; s.hour_lines = 0; }
-    if(s.hour_lines < kNoteProjectHour && s.run_lines < kNoteProjectRun) { s.hour_lines++; s.run_lines++; return true; }
+    if(now - s.period_start >= kNotePeriodMs) { s.period_start = now; s.period_lines = 0; }
+    else if(now < s.period_start) s.period_start = now;          // (the clock was set back: the lines used stay used)
+    if(s.hour_lines < kNoteProjectHour && s.period_lines < kNoteProjectPeriod) {
+        s.hour_lines++;
+        s.period_lines++;
+        note_budget_save(s, s.loaded_from);
+        return true;
+    }
     s.left_out++;
     return false;
 }
@@ -152,6 +196,7 @@ void security_note_at(int64_t now, const std::string& kind, const std::string& t
     std::lock_guard<std::mutex> lock(s.mu);
     const std::string dir = deploy_service().data_dir();
     if(dir.empty()) return;
+    note_budget_load(s, dir, now);
     const bool from_project = kind == "project" || (kind == "system" && target == "refused from the project");
     const std::string line = note_field(kind) + '\t' + note_field(target) + '\t' + note_field(old_value) + '\t' + note_field(new_value)
                            + '\t' + note_field(users().enabled() ? users().name() : std::string());
@@ -168,11 +213,12 @@ void security_note_at(int64_t now, const std::string& kind, const std::string& t
         else it = s.same.erase(it);
     }
     // (once an hour while the run still has lines, then once a day: this line is not part of the budget)
-    if(s.left_out > 0 && now - s.left_out_said >= (s.run_lines < kNoteProjectRun ? kHourMs : 24 * kHourMs)) {
+    if(s.left_out > 0 && (now - s.left_out_said >= (s.period_lines < kNoteProjectPeriod ? kHourMs : 24 * kHourMs) || now < s.left_out_said)) {
         note_write(dir, now, "project\tnot noted\t\t" + std::to_string(s.left_out) + " more refusals of the project (at most " + std::to_string(kNoteProjectHour)
-                                 + " an hour and " + std::to_string(kNoteProjectRun) + " in a run are noted)\t");
+                                 + " an hour and " + std::to_string(kNoteProjectPeriod) + " in 30 days are noted)\t");
         s.left_out = 0;
         s.left_out_said = now;
+        note_budget_save(s, dir);
     }
 
     auto it = s.same.find(line);
@@ -194,8 +240,9 @@ void security_note_reset()
     NoteState& s = note_state();
     std::lock_guard<std::mutex> lock(s.mu);
     s.same.clear();
-    s.hour_start = s.left_out_said = 0;
-    s.hour_lines = s.run_lines = s.left_out = 0;
+    s.hour_start = s.period_start = s.left_out_said = 0;
+    s.hour_lines = s.period_lines = s.left_out = 0;
+    s.loaded_from.clear();                                       // (read again from the folder of the next note)
 }
 
 void OperationLog::record(const std::string& kind, const std::string& target, const std::string& old_value, const std::string& new_value)

@@ -121,9 +121,7 @@ json Host::read_project(const std::string& path, bool working_copy)
     if(proj.contains("screens") && proj["screens"].is_array()) {
         // (a project from somebody else: the files it names are read here and written when it
         // is saved, so none of them may lie outside its folder)
-        for(const auto& s : proj["screens"])
-            if(s.is_string() && !hml::project_rel_path(s.get<std::string>()))
-                return err("the project names a screen file outside its own folder: \"" + s.get<std::string>() + "\". It was not opened (\"screens\" of project.json takes paths inside the project only)");
+        if(const std::string outside = screens_outside(proj); !outside.empty()) return err(outside);
         for(const auto& s : proj["screens"]) {
             if(!s.is_string()) continue;
             bool sok = false;
@@ -238,12 +236,7 @@ json Host::write_files(const std::string& dir, const json& files)
     fs::path d = upath(dir);
     std::vector<std::string> failed;
     // nothing at all is written when one of the names would leave the project's folder
-    for(const auto& f : files) {
-        if(!f.is_object() || !f.contains("rel") || !f.contains("text")) continue;
-        const bool strings = f["rel"].is_string() && f["text"].is_string();
-        if(!strings || !hml::project_rel_path(f["rel"].get<std::string>()))
-            return err("not saved: \"" + (strings ? f["rel"].get<std::string>() : std::string("?")) + "\" is not a file inside the project");
-    }
+    if(const std::string outside = files_outside(files); !outside.empty()) return err(outside);
     for(const auto& f : files) {
         if(!f.is_object() || !f.contains("rel") || !f.contains("text")) continue;
         fs::path p = d / upath(f["rel"].get<std::string>());

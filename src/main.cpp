@@ -69,6 +69,7 @@
 #include "vnc.hpp"
 #include <csignal>
 #include "deploy_service.hpp"
+#include "device_state.hpp"
 #include "system_access.hpp"
 #include "capabilities.hpp"
 #include "start_message.hpp"
@@ -463,6 +464,8 @@ int main(int argc, char** argv)
     }
     // No project named (production: "hml_runtime" alone): what the designer deployed, the only project in projects/ (both
     // in the runtime's folder, whatever the current one is), then - for development - the current folder.
+    // What this device keeps about itself over a restart (device_state.hpp): in its data folder, never in a project.
+    hml::device_state_set_dir(hml::device_data_dir(data_dir));
     std::string project_from = project_path.empty() ? "" : (argc0 == 1 ? rcfg.path : std::string("the command line"));
     std::vector<std::string> looked;
     if(project_path.empty()) project_path = hml::find_default_project(hml::install_dir(), &project_from, &looked);
@@ -556,6 +559,15 @@ int main(int argc, char** argv)
     if(argc0 == 1 && !project_from.empty()) HML_INFO("the project: %s (from %s)", project_path.c_str(), project_from.c_str());
     if(!splash && export_log.empty() && export_kind.empty())
         if(const std::string rec = hml::transfer_recover(project_path); !rec.empty()) HML_WARN("%s", rec.c_str());
+    if(!splash && export_log.empty() && export_kind.empty()) {
+        // (a device that had remote viewing set before the runtime told its own project.local.json from one that came
+        // with a folder: kept once, for a project in <runtime>/projects/ - device_state.hpp)
+        std::error_code ec;
+        const std::filesystem::path pj = std::filesystem::weakly_canonical(std::filesystem::u8path(project_path), ec);
+        const std::filesystem::path projects = std::filesystem::weakly_canonical(std::filesystem::u8path(home) / "projects", ec);
+        const std::string a = pj.generic_u8string(), b = projects.generic_u8string() + "/";
+        hml::local_settings_adopt((pj.parent_path() / "project.local.json").u8string(), !home.empty() && a.size() > b.size() && hml::iequals(a.substr(0, b.size()), b));
+    }
     if(!hml::project().load(project_path)) { fail_box("The project cannot be started:"); return 2; }
     if(!splash && export_log.empty() && export_kind.empty()) hml::note_running_project(home, project_path);
     const hml::ProjectInfo& info = hml::project().info();
@@ -594,7 +606,7 @@ int main(int argc, char** argv)
     if(!splash) hml::system_log().open(info.system_log);
 
     lv_init();
-    hml::platform::Callbacks pcb{ [] { s_reload = true; }, [] { hml::operation_log().record("system", "runtime", "", "quit (Esc or the window closed)"); s_quit = true; },
+    hml::platform::Callbacks pcb{ [] { s_reload = true; }, [] { hml::window_quit_record(); s_quit = true; },
                                   [] {
                                       HML_INFO("restart requested (SIGUSR2)");
                                       s_restart = static_cast<int>(hml::RestartTarget::App);

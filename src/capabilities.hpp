@@ -25,6 +25,9 @@ namespace hml {
 
 struct ProjectCapabilities {
     std::vector<std::string> devices, sends, listens, automatic;
+    // A project.local.json in the folder with remote viewing (VNC) that this device did not set - the file came with
+    // the folder: said here (it is not used), with what else the file sets. Part of the fingerprint when there is one.
+    std::vector<std::string> local;
     // The code the project runs (its scripts, script files, the scripts of its buttons): part of the fingerprint, so
     // a project whose script does something else is asked about again even when the list above reads the same
     std::string code;

@@ -290,13 +290,13 @@ TEST_CASE("system_log: \"system_log\" in project.json")
     CHECK(d.retention_days == 30);
     CHECK(d.max_rows == 100000);
 
-    REQUIRE(project().load(write(R"~({ "tags": [], "system_log": { "enabled": false, "path": "data/sys.db", "level": "WARN", "retention_days": 7, "max_rows": 500 } })~")));
+    REQUIRE(project().load(write(R"~({ "tags": [], "system_log": { "enabled": false, "path": "data/sys.db", "level": "WARN", "retention_days": 7, "max_rows": 5000 } })~")));
     const SystemLogConfig& c = project().info().system_log;
     CHECK_FALSE(c.enabled);
     CHECK(c.path == t.dir.generic_string() + "/data/sys.db");
     CHECK(c.level == LogLevel::Warn);
     CHECK(c.retention_days == 7);
-    CHECK(c.max_rows == 500);
+    CHECK(c.max_rows == 5000);
     CHECK_FALSE(fs::exists(t.dir / "logs"));                // load() never opens the database
 
     // only a .db file inside the project, as the other logs (it could be put anywhere: "../x.db", an absolute path)

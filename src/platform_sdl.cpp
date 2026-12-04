@@ -106,15 +106,20 @@ int SDLCALL event_filter(void*, SDL_Event* ev)
         scanner().enter(ev->key.timestamp);
     if(ev->type == SDL_KEYDOWN) {
         if(ev->key.keysym.sym == SDLK_F5) { if(s_cb.reload) s_cb.reload(); return 0; }
-        if(ev->key.keysym.sym == SDLK_F11 && !ev->key.repeat) { s_toggle = true; return 0; }
+        // (a device that starts in full screen: F11 to a window - and Esc after it - only for who may open the system
+        // settings; window_mode.hpp)
+        if(ev->key.keysym.sym == SDLK_F11 && !ev->key.repeat) { if(window_key_f11(s_fullscreen)) s_toggle = true; return 0; }
         // Esc ends the runtime only in a window on a developer's PC: never in full screen (a kiosk: the HMI would be gone with
         // its alarms by one key of a keyboard or a scanner), and not while a text field is edited (there it cancels the edit)
         if(ev->key.keysym.sym == SDLK_ESCAPE) {
-            if(s_fullscreen) return 0;
             lv_group_t* g = lv_group_get_default();
             lv_obj_t* f = g ? lv_group_get_focused(g) : nullptr;
-            if(f && lv_obj_check_type(f, &lv_textarea_class)) { lv_obj_send_event(f, LV_EVENT_CANCEL, nullptr); return 0; }
-            return quit();
+            const bool editing = f && lv_obj_check_type(f, &lv_textarea_class);
+            switch(window_key_esc(s_fullscreen, editing)) {
+            case EscKey::CancelEdit: lv_obj_send_event(f, LV_EVENT_CANCEL, nullptr); return 0;
+            case EscKey::Quit:       return quit();
+            default:                 return 0;
+            }
         }
     }
     return 1;

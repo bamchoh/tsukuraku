@@ -133,7 +133,7 @@ Object.assign(M, {
   libraryImport(text, existing) {
     const parts = (existing || []).slice(), errors = [], dropped = [];
     let added = 0, replaced = 0, data;
-    try { data = JSON.parse(String(text).replace(/^﻿/, '')); } catch (e) { return { parts, added, replaced, dropped, errors: ['not a library file: ' + e.message] }; }
+    try { data = U.parseJson(text); } catch (e) { return { parts, added, replaced, dropped, errors: ['not a library file: ' + e.message] }; }
     const list = Array.isArray(data) ? data : data && Array.isArray(data.parts) ? data.parts : null;
     if (!list) return { parts, added, replaced, dropped, errors: ['not a library file: no "parts"'] };
     for (const raw of list) {

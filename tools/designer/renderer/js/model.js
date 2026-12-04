@@ -51,6 +51,9 @@ const M = {
       if (!data || typeof data !== 'object') data = this.blankScreen(U.basename(s.file).replace(/\.json$/i, ''));
       if (!data.name) data.name = U.basename(s.file).replace(/\.json$/i, '');
       if (!Array.isArray(data.children)) data.children = [];
+      // (a file from somewhere else, nested without end: refused here - see U.MAX_WIDGET_DEPTH)
+      const deep = U.widgetDepthProblem(data);
+      if (deep) throw new Error(s.file + ': ' + deep);
       screens.push({ file: s.file, data });
     }
     st.path = r.path; st.dir = r.dir; st.project = project; st.screens = screens;

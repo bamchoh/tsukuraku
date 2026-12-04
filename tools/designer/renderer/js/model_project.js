@@ -93,10 +93,18 @@ Object.assign(M, {
   },
   userLevels() { const u = this.st.project && this.st.project.users; return (u && Array.isArray(u.levels) && u.levels.length) ? u.levels : ['Operator', 'Maintenance', 'Admin']; },
   validPin(pin) { return /^[0-9]{4,8}$/.test(String(pin)); },
-  // "<salt>$<sha256(salt:pin)>": what the runtime reads as "pin_hash"
+  // What the runtime reads as "pin_hash": "pbkdf2-sha256$<rounds>$<salt>$<hash>" - PBKDF2-HMAC-SHA256, slow on
+  // purpose (src/users.hpp: UserSecret; the rounds are the runtime's kRounds). Up to 0.8 it was "<salt>$<one SHA-256
+  // of salt:pin>": the runtime still reads that, userProblems() asks for the PIN to be typed again.
+  PIN_ROUNDS: 20000,
   hashPin(pin, salt) {
-    if (!salt) { salt = ''; for (let i = 0; i < 16; i++) salt += Math.floor(Math.random() * 16).toString(16); }
-    return salt + '$' + U.sha256hex(salt + ':' + pin);
+    if (!salt) {
+      const b = new Uint8Array(8);
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(b);
+      else for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256);
+      salt = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+    }
+    return 'pbkdf2-sha256$' + this.PIN_ROUNDS + '$' + salt + '$' + U.pbkdf2Sha256Hex(pin, salt, this.PIN_ROUNDS);
   },
   addUser() {
     this.mutate(() => {
@@ -126,6 +134,8 @@ Object.assign(M, {
       if (seen.has(name.toLowerCase())) out.push('"' + name + '" is defined twice');
       seen.add(name.toLowerCase());
       if (!x.pin_hash && !this.validPin(x.pin === undefined ? '' : x.pin)) out.push('"' + name + '" has no PIN (4 to 8 digits)');
+      // (the form up to 0.8: one SHA-256 - all PINs are tried in a moment by whoever has the file)
+      else if (x.pin_hash && !/^pbkdf2-sha256\$/.test(String(x.pin_hash))) out.push('"' + name + '": the PIN is kept in the older, quick form. Type it again to keep it in the slow form (it still works as it is)');
       if (!(Number(x.level) >= 1 && Number(x.level) <= max)) out.push('"' + name + '": the level must be 1 to ' + max);
     }
     if (!list.length) out.push('no user is defined: nobody can log in');

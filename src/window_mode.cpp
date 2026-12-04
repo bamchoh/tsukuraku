@@ -3,6 +3,8 @@
 #include <cmath>
 #include <filesystem>
 #include "util.hpp"
+#include "operation_log.hpp"
+#include "users.hpp"
 
 namespace hml {
 namespace {
@@ -10,6 +12,20 @@ std::string s_store;
 WindowModeBackend s_be;
 bool s_placed = false;                 // where the window was after the start (a place kept, or where the system put it)
 int  s_start_x = 0, s_start_y = 0;
+bool s_kiosk = false;                  // started in full screen (the device's setting, --fullscreen)
+uint32_t s_refused_said = 0;
+
+bool key_allowed(const char* what)
+{
+    if(!s_kiosk || users().allowed(users().system_level())) return true;
+    const uint32_t now = millis();
+    if(s_refused_said == 0 || now - s_refused_said > 10000) {       // (a key that repeats, a scanner that types Esc)
+        HML_INFO("window: %s is not done: this device shows the HMI in full screen - log in as %s (or higher) first",
+                 what, users().level_name(users().system_level()).c_str());
+        s_refused_said = now ? now : 1;
+    }
+    return false;
+}
 }
 
 void window_mode_bind(WindowModeBackend backend) { s_be = std::move(backend); }
@@ -27,6 +43,8 @@ void window_mode_start(const json* local, const std::string& store, int cmdline)
 {
     s_store = store;
     s_placed = false;
+    s_kiosk = false;
+    s_refused_said = 0;
     if(!window_mode_available()) return;
     // the place kept: there again (before full screen - it goes to the display the window is on)
     if(s_be.move && local && local->is_object()) {
@@ -36,8 +54,24 @@ void window_mode_start(const json* local, const std::string& store, int cmdline)
     }
     if(s_be.position) s_placed = s_be.position(s_start_x, s_start_y);
     const bool want = cmdline >= 0 ? cmdline == 1 : (local && local->is_object() && jbool(*local, "fullscreen", false));
-    if(want) s_be.set(true);
+    if(want) s_kiosk = s_be.set(true);
 }
+
+bool window_mode_kiosk() { return s_kiosk; }
+
+bool window_key_f11(bool fullscreen_now)
+{
+    return !fullscreen_now || key_allowed("F11 (to a window)");
+}
+
+EscKey window_key_esc(bool fullscreen_now, bool editing_text)
+{
+    if(fullscreen_now) return EscKey::Nothing;
+    if(editing_text) return EscKey::CancelEdit;
+    return key_allowed("Esc (quit)") ? EscKey::Quit : EscKey::Nothing;
+}
+
+void window_quit_record() { operation_log().record("system", "runtime", "", "quit (Esc or the window closed)"); }
 
 bool window_mode_available() { return s_be.available && s_be.fullscreen && s_be.set && s_be.available(); }
 bool window_mode_fullscreen() { return window_mode_available() && s_be.fullscreen(); }

@@ -61,7 +61,8 @@ endif()
 # The host's checks that need no window (the command line of a program it starts, the folder a deploy goes
 # into, which document is the designer's page): test/host_test.cpp, run by ctest (tests/CMakeLists.txt adds it).
 if(HML_TESTS)
-  add_executable(hml_designer_host_tests test/host_test.cpp host/util.cpp host/host.hpp)
+  add_executable(hml_designer_host_tests test/host_test.cpp host/util.cpp host/host.hpp
+    ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp)
   target_include_directories(hml_designer_host_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
   target_link_libraries(hml_designer_host_tests PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
   if(MSVC)

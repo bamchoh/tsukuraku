@@ -13,6 +13,7 @@ Contents: [Template screens](#template-screens) / [Alarms](#alarms-alarms) / [Da
 [Operation log and system log](#operation-log-and-system-log-operation_log--system_log) / [Send to the device](#send-to-the-device-deploy)
 
 The files listed in `screens` are relative paths **inside the project folder** only (`..`, absolute paths and drive letters are not allowed. The designer does not open it).
+Limits far above what a screen needs, reported by `--check`: widgets nested at most 64 levels (`children`), 10 000 widgets on a screen, 100 000 in a project (the designer does not open a file nested deeper; the runtime does not build such a screen). `max_rows` of a log is 0 (no limit) or at least 1000.
 The same holds for **every file a project names** - `font.file`, `display.splash`, certificates and keys of the drivers (`ca_file`, `cert_file`, `key_file`, `server_cert`, `client_certs`), `ca_file` of mail and uploads: a name outside the folder is not used, and `--check` says so. `display.width` / `height` are whole numbers 1 to 8192 (otherwise the project does not start); widgets nest at most 64 levels of `children`.
 
 When asked for an alarm, trend or recipe screen, you may also add the settings that widget needs (`alarms`, a group of `data_log`, `recipes`) as something that was asked for.
@@ -488,6 +489,10 @@ Active only when written (without it, anyone can operate everything). **Add it o
 - **Write a temporary PIN and tell the user "change it in System > Users on the device".** Do not ask for the real PIN and write it
   (`project.json` is a file that is handed to other people). Always include 1 user of `system_level` or higher (without one, nobody can open the system settings).
 - When users are edited on the device, that device uses its own list (`project.local.json`), and the `list` of `project.json` is no longer used.
+- Do not build a login screen of your own: the keys of the built-in one (`user.key`, `user.select`) are pressed by a person on that screen only -
+  called by a script, a schedule, the scanner's `on_scan` or a button of a project screen they are refused. Use `{ "action": "login" }`.
+- Never write a `project.local.json` into a project you hand over: it is the device's own file (users edited there, passwords, remote viewing).
+  Remote viewing (VNC) in one that came with the folder is not used, and `--check` / `--capabilities` report it.
 
 ## Screen saver (`screen_saver`)
 

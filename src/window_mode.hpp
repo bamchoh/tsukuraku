@@ -34,6 +34,20 @@ bool window_mode_fullscreen();
 std::string window_mode_set(bool fullscreen);
 // F11 switched: keep it.
 void window_mode_switched(bool fullscreen);
+// ---- the keys of a keyboard at the device (platform_sdl.cpp asks here before it acts)
+// A runtime that was started in full screen - the device's setting (System > Display, kept) or --fullscreen - is a
+// kiosk: the HMI is all there is on that screen. There F11 (to a window) and Esc (quit, in a window) are for whoever
+// may open the system settings (users.system_level), as "Window" of System > Display is: F11 and then Esc ended the
+// HMI, with its alarms, for anybody with a keyboard or a scanner that types. Without "users" nothing is restricted,
+// here as everywhere. Started in a window (a developer's PC), the keys are free as before.
+bool window_mode_kiosk();                        // started in full screen
+bool window_key_f11(bool fullscreen_now);        // may F11 switch now? (to full screen: always)
+enum class EscKey { Nothing, CancelEdit, Quit };
+// Esc: never in full screen; a text field that is edited: the edit is cancelled; in a window: quit - unless a kiosk
+// asks for the level (above).
+EscKey window_key_esc(bool fullscreen_now, bool editing_text);
+// The runtime ends because of Esc or because its window was closed: into the operation log.
+void window_quit_record();
 // What is kept in the overlay for this choice (tests): the overlay json changed in place
 void window_mode_store(json& overlay, bool fullscreen);
 // At the end: the place of the window kept, when it was moved.

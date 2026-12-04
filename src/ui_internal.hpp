@@ -262,6 +262,7 @@ struct Action {
 struct ActionList {
     std::vector<Action> actions;
     bool system_screen = false;       // a widget of the runtime's system settings screens (see touched_on_system_screen)
+    bool login_screen = false;        // a widget of the runtime's login screen (see login_keys_allowed)
     bool release = false;             // "on_release": the OFF of a command that is ON while the widget is pressed
     bool forced = false;              // ... it ran already for this press, when the widget was taken away (see Held)
 };
@@ -367,6 +368,8 @@ struct Ui::Impl {
     Screen*       building = nullptr;
     bool          system_touch = false;   // the actions of a system settings screen's widget are running
     bool          person_touch = false;   // the actions of any screen's widget are running (touched_by_person)
+    bool          login_touch = false;    // the actions of a widget of the login screen are running (login_keys_allowed)
+    int           detached = 0;           // actions without a widget are running: a schedule, a scan, a script's call()
     std::vector<Held> held;               // widgets with "on_release" that are pressed now
     static void on_held_event(lv_event_t* e);
     void force_release(size_t i, const char* why);
