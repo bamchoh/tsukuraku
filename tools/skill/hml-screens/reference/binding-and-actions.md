@@ -200,7 +200,8 @@ On an event (`on_click` and so on), write one action or an array (run in order).
 ```
 
 - Write the `value` of `set` as a JSON value that matches the type of the tag (`true` / `false`, a number, a string).
-- ON only while pressed: `set` true in `on_press`, `set` false in `on_release`.
+- ON only while pressed: `set` true in `on_press`, `set` false in `on_release`. `on_release` also runs when the button is disabled, hidden or
+  removed while it is held, and what it writes is kept while the PLC is not connected (drivers-guide.md, "Commands only while pressed": add the heartbeat).
 - Events can be written on any widget (a `panel` or a `label` also becomes pressable when an event is written on it).
 - `fn` of `call` (actions registered in the runtime): `alarm.ack_all` (acknowledges all alarms), `alarm.shelve` (`arg`: an alarm name; opens the shelving dialog), `alarm.procedure` (`arg`: an alarm name, `""` = the newest unacknowledged one that has one; opens its procedure), `data_log.sample` (group name
   in `arg`. Records the current values), recipe operations such as `recipe.write` (usually done by `recipe_table`),
