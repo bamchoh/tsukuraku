@@ -1,4 +1,4 @@
-// Unit tests for the designer's DOM-free modules (util.js, schema.js, model.js).
+// Unit tests for the designer's DOM-free modules (util.js, schema.js, model.js + model_*.js).
 // Run with:  node --test tools/designer/test/model.test.js   (Node 18+, no dependencies)
 'use strict';
 const test = require('node:test');
@@ -19,7 +19,7 @@ const deq = (actual, expected, msg) => assert.deepEqual(plain(actual), plain(exp
 function load() {
   const ctx = vm.createContext({ console, refreshes: 0 });
   vm.runInContext('var App = { refresh() { refreshes++; } };', ctx);
-  for (const f of ['util.js', 'schema.js', 'model.js']) {
+  for (const f of ['util.js', 'schema.js', 'model.js', 'model_tags.js', 'model_design.js', 'model_texts.js', 'model_project.js', 'model_problems.js']) {
     vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
   }
   const g = vm.runInContext('({ U, SCHEMA, M })', ctx);
