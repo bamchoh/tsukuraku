@@ -216,7 +216,14 @@ void Scanner::scanned(const std::string& code)
     if(Tag* t = tags().find("sys.scan.code")) t->set(Value::string(code), nullptr);
     if(Tag* t = tags().find("sys.scan.count")) t->set_number(t->get_number() + 1, nullptr);
     if(!tag_.empty()) {
-        if(Tag* t = tags().find(tag_)) t->set(Value::string(code), nullptr);
+        // (into a number tag a code that is no number was written as 0 - or as the digits it starts with - and one
+        // outside the limits as the nearest limit: not written, said without the code itself - review 4, SAF17)
+        if(Tag* t = tags().find(tag_)) {
+            const auto v = Value::parse(t->type(), code);
+            if(!v) HML_WARN("scanner: the code scanned is not a value for tag '%s' (%s) - not written", tag_.c_str(), type_name(t->type()));
+            else if(const std::string why = v->is_string() ? std::string() : t->outside_limits(v->num); !why.empty()) HML_WARN("scanner: tag '%s': %s - not written", tag_.c_str(), why.c_str());
+            else t->set(*v, nullptr);
+        }
     }
     if(!on_scan_.is_null()) ui().run_actions(on_scan_);
 }

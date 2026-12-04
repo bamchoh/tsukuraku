@@ -360,6 +360,7 @@ lv_obj_t* build_trend(lv_obj_t* parent, const json& w)
 
     c->timer = lv_timer_create(&TrendCtx::on_timer, 100, c);
     lv_obj_add_event_cb(obj, &TrendCtx::on_delete, LV_EVENT_DELETE, c);
+    ui_shows_tags(obj, c->tags);                // (greyed while their device is away: the newest part is not the machine's)
     return obj;
 }
 

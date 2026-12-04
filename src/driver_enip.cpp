@@ -205,6 +205,7 @@ private:
     Result read_request(size_t q);
     Result take_block(size_t b, const CipReply& reply);
     void   block_failed(size_t b, uint8_t status, const std::string& why);
+    void   refused_reads(const Block& bl);
     void   apply(Read& r, const uint8_t* p, size_t len);
     void   item_error(Item& it, const std::string& why);
     Result write_value(Read& r, int bit, const Value& v, const std::optional<EnipType>& declared, const std::string& name, std::string& why);
@@ -597,6 +598,7 @@ EnipDriver::Result EnipDriver::learn(Read& r, std::string& why)
 
 void EnipDriver::item_error(Item& it, const std::string& why)
 {
+    it.tag->set_device_refused(true);            // (what it shows is not what the PLC holds: greyed, comm_watch.hpp)
     if(it.last_error == why) return;
     it.last_error = why;
     HML_WARN("enip: tag '%s' (%s): %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
@@ -635,6 +637,14 @@ void EnipDriver::apply(Read& r, const uint8_t* p, size_t len)
     }
 }
 
+// The tags of this Read Tag do not hold the machine's values any more: shown greyed, their alarms "not checked" (they kept
+// the last value, shown as good - review 4, SAF11; taken back by the next value).
+void EnipDriver::refused_reads(const Block& bl)
+{
+    for(size_t r : bl.reads)
+        for(size_t i : reads_[r].items) if(items_[i].readable) items_[i].tag->set_device_refused(true);
+}
+
 void EnipDriver::block_failed(size_t b, uint8_t status, const std::string& why)
 {
     Block& bl = blocks_[b];
@@ -648,6 +658,7 @@ void EnipDriver::block_failed(size_t b, uint8_t status, const std::string& why)
         return;
     }
     Read& r = reads_[bl.reads[0]];
+    refused_reads(bl);
     if(r.last_error == why) return;
     for(size_t i : bl.reads) reads_[i].last_error = why;
     HML_WARN("enip: reading %s%s: the PLC refused: %s", r.name.c_str(), bl.count > 1 ? vformat(" (and %u elements after it)", static_cast<unsigned>(bl.count - 1)).c_str() : "", why.c_str());
@@ -691,6 +702,7 @@ EnipDriver::Result EnipDriver::read_request(size_t q)
     std::string why;
     // the whole request refused: the values stay, said once (per request)
     auto refused = [&](const std::string& reason) {
+        for(size_t b : list) refused_reads(blocks_[b]);
         if(request_error_[q] != reason) {
             request_error_[q] = reason;
             HML_WARN("enip: reading %s%s: the PLC refused: %s", reads_[blocks_[list[0]].reads[0]].name.c_str(), list.size() > 1 ? " ..." : "", reason.c_str());
@@ -890,10 +902,14 @@ void EnipDriver::set_online(bool on)
 {
     link_set(on);
     if(!on) {
-        // what was waiting to be written when the connection went is not sent when it is back
-        std::lock_guard<std::mutex> lock(qlock_);
-        for(const Write& w : queue_) items_[w.item].pending_writes--;
-        queue_.clear();
+        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
+        std::deque<Write> lost;
+        {
+            std::lock_guard<std::mutex> lock(qlock_);
+            for(const Write& w : queue_) items_[w.item].pending_writes--;
+            lost.swap(queue_);
+        }
+        for(const Write& w : lost) write_dropped(*items_[w.item].tag, w.value);
     }
     if(online_ == (on ? 1 : 0)) return;
     // never reached since the start (a wrong address, a PLC that is off): why, as a warning - the log said only
@@ -1005,6 +1021,7 @@ void EnipDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
         if(old != queue_.rend()) { old->value = v; continue; }
         if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         items_[queue_.front().item].pending_writes--;
+        write_dropped(*items_[queue_.front().item].tag, queue_.front().value, true);
         queue_.pop_front();
         queue_.push_back({ i, v });
         it.pending_writes++;

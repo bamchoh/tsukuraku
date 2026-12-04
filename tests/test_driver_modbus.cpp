@@ -827,6 +827,48 @@ TEST_CASE("modbus: the OFF of a held button written while the PLC is away is sen
     write_notices_clear();
 }
 
+// issue #417: what waited in the queue when the connection went was thrown away without a word
+TEST_CASE("modbus: writes made as the PLC goes are each said on the screen - sent, or \"Not sent\"" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    write_notices_clear();
+    auto srv = std::make_unique<FakeModbusServer>();
+    rt.tag("online", TagType::Bool);
+    std::vector<Tag*> sp;
+    json map = json::array();
+    for(int i = 0; i < 6; i++) {
+        sp.push_back(rt.tag("sp" + std::to_string(i), TagType::Int));
+        map.push_back(json{ { "tag", "sp" + std::to_string(i) }, { "area", "holding" }, { "addr", i } });
+    }
+    REQUIRE(start_modbus(rt, modbus_cfg(*srv, map)) == 1);
+    auto wait_polling = [&](auto pred, uint32_t ms) {
+        const uint32_t t0 = millis();
+        for(;;) {
+            tags().dispatch(false);
+            rt.drivers.poll(millis());
+            if(pred()) return true;
+            if(millis() - t0 > ms) return false;
+            sleep_ms(5);
+        }
+    };
+    REQUIRE(wait_polling([] { return tagv("online") == 1; }, 3000));
+    for(int i = 0; i < 3; i++) tags().dispatch(false);
+    sp[0]->set_number(1, nullptr);
+    REQUIRE(wait_polling([&] { auto g = srv->lock(); return srv->holding[0] == 1; }, 3000));     // (writes are taken)
+
+    srv.reset();                                                 // the PLC goes ...
+    for(Tag* t : sp) t->set_number(9, nullptr);                  // ... as six setpoints are written
+    tags().dispatch(false);
+    REQUIRE(wait_polling([] { return tagv("online") == 0; }, 5000));
+    // none of them reached the PLC, and every one is said: no connection, or no answer for the one that was on the wire
+    const std::vector<WriteNotice> said = write_notices(millis(), 60000);
+    for(int i = 0; i < 6; i++) {
+        CAPTURE(i);
+        CHECK(std::any_of(said.begin(), said.end(), [&](const WriteNotice& n) { return n.tag == "sp" + std::to_string(i) && (n.why == WriteProblem::NotConnected || n.why == WriteProblem::NoAnswer); }));
+    }
+    write_notices_clear();
+}
+
 // The rule for a write without a connection is one, in the base (driver.hpp): every driver with a connection asks it,
 // and tells what became of each write - a driver that does not keeps the ON of a held button in the PLC.
 TEST_CASE("drivers: every PLC driver takes its writes through Driver::accept_write and reports them with write_done" * doctest::test_suite("safety"))

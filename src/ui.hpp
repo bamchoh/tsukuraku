@@ -105,9 +105,16 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
+    friend void ui_shows_tags(lv_obj_t* widget, const std::vector<Tag*>& shown);
 };
 
 Ui& ui();
+
+// A widget that reads its tags by itself (a chart, a trend, a table, a date / time input ...; not through "bind") tells
+// here which ones it shows, while it is built: it is greyed as the widgets with a binding are while the device of one
+// of them is away or gives no value for it (Ui::show_stale). Tags no driver reads are left out. nullptr entries are fine.
+void ui_shows_tags(lv_obj_t* widget, const std::vector<Tag*>& shown);
+void ui_shows_tags(lv_obj_t* widget, const std::vector<std::string>& tag_names);
 
 // Helpers shared with the project loader
 lv_color_t       parse_color(const std::string& s, lv_color_t dflt);   // "#rgb", "#rrggbb", palette names

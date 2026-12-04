@@ -222,6 +222,7 @@ lv_obj_t* build_xy_chart(lv_obj_t* parent, const json& w)
         delete cx;
     }, LV_EVENT_DELETE, c);
     c->fit();
+    { std::vector<Tag*> shown; for(const Series& s : c->series) { shown.push_back(s.x); shown.push_back(s.y); } ui_shows_tags(obj, shown); }   // (greyed while their device is away)
     return obj;
 }
 

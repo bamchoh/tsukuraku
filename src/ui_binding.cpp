@@ -240,6 +240,15 @@ void Binding::write_from_widget(lv_obj_t* target)
             if(number) {
                 const auto n = typed_number(target);
                 if(!n) return;                                   // (not a number: nothing is written, said)
+                // (out of the tag's limits: it was written as the nearest limit, without a word - as the number
+                // fields below were; review 4, SAF17)
+                double lo = 0, hi = 0;
+                bool has_lo = false, has_hi = false;
+                if(range(lo, hi, has_lo, has_hi) && ((has_lo && *n < lo) || (has_hi && *n > hi))) {
+                    if(commit_on_ready) on_tag_changed(tag->get(), nullptr);
+                    show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
+                    return;
+                }
                 tag->set_number(*n, this);
             }
             else tag->set_string(std::string(lv_textarea_get_text(target)), this);
@@ -277,8 +286,9 @@ void Binding::write_from_widget(lv_obj_t* target)
         if(vmin && tv < *vmin) tv = *vmin;
         if(vmax && tv > *vmax) tv = *vmax;
         tag->set_number(tv, this);
-        // show what was actually stored (clamped by min/max and the tag limits, formatted)
-        if(commit_on_ready) apply_value(tag->get_number());
+        // show what was actually stored (clamped by min/max and the tag limits, formatted) - also a slider, an arc or a
+        // list whose own range is wider than the tag's limits: it stayed on 80 while the tag held 50 (review 4, SAF17)
+        if(commit_on_ready || (wk != Widget::Textarea && tag->get_number() != tv)) apply_value(tag->get_number());
     }
 }
 
@@ -457,7 +467,6 @@ bool binding_shows_stale(const Binding& b)
 {
     return (b.tag && !b.tag->device_driver().empty()) || (b.cmp_tag && !b.cmp_tag->device_driver().empty());
 }
-} // namespace ui_detail
 lv_style_t* stale_style()
 {
     static lv_style_t st;
@@ -465,6 +474,7 @@ lv_style_t* stale_style()
     if(!made) { lv_style_init(&st); lv_style_set_opa(&st, LV_OPA_40); made = true; }
     return &st;
 }
+} // namespace ui_detail
 
 Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const json& spec, bool two_way)
 {

@@ -1050,8 +1050,13 @@ TEST_CASE("s7: the inputs are written with allow_system_write; write_ranges with
     cfg["allow_system_write"] = true;
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
-    tags().find("i0")->set_number(1, nullptr);
-    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.area(kI)[0] == 0x01; }));
+    // (written until it arrives: what is written before the device was read completely for the first time is not sent
+    // - driver.hpp - and "online" comes before that; on a loaded machine the one write fell into that gap)
+    REQUIRE(wait_for([&] {
+        tags().find("i0")->set_number(1, nullptr);
+        std::lock_guard<std::mutex> g(srv.mutex);
+        return srv.area(kI)[0] == 0x01;
+    }));
     rt.drivers.stop_all();
 
     cfg = s7_cfg(srv, json::parse(R"([{ "tag": "mw", "addr": "MW0" }])"));
@@ -1232,12 +1237,18 @@ TEST_CASE("s7: a refused item does not stop the others; a refused request does n
     CHECK(tagv("nodb") == -1);                                          // left as they were
     CHECK(tagv("beyond") == -1);
     CHECK(srv.connections == 1);
+    // ... and they say that they do not hold the machine's value: greyed, their alarms "not checked" (review 4, SAF11)
+    CHECK(tags().find("nodb")->device_refused());
+    CHECK(tags().find("beyond")->device_refused());
+    CHECK_FALSE(tags().find("good")->device_refused());
+    CHECK_FALSE(tags().find("m")->device_refused());
     // said once each, with the address and the reason in words
     CHECK(log.count("reading DB9.DBB0 (2 bytes): the PLC refused: the object does not exist (code 10)") == 1);
     CHECK(log.count("reading DB1.DBB500 (2 bytes): the PLC refused: address out of range (code 5)") == 1);
     // the DB appears: the tag follows
     { std::lock_guard<std::mutex> g(srv.mutex); set(srv.db(9, 4), 0, { 0x00, 0x09 }); }
     REQUIRE(wait_for([] { return tagv("nodb") == 9; }));
+    CHECK_FALSE(tags().find("nodb")->device_refused());
 
     // every request refused in its header (PUT/GET not permitted): the values stay, the connection stays, said once
     srv.refuse = 0x8104;
@@ -1247,6 +1258,8 @@ TEST_CASE("s7: a refused item does not stop the others; a refused request does n
     tags().dispatch(false);
     CHECK(tagv("online") == 1);
     CHECK(tagv("good") == 3);
+    CHECK(tags().find("good")->device_refused());                       // (a value read before: not the present one)
+    CHECK(tags().find("m")->device_refused());
     CHECK(srv.connections == 1);
     CHECK(log.count("PUT/GET") == 1);
     CHECK(log.has("the PLC refused: the function is not available (class 0x81, code 0x04)"));
@@ -1255,10 +1268,12 @@ TEST_CASE("s7: a refused item does not stop the others; a refused request does n
     REQUIRE(wait_for([&] { return log.has("writing 'good' (DB1.DBW0): the PLC refused"); }));
     srv.refuse = 0;
     REQUIRE(wait_for([] { return tagv("good") == 4; }));
+    REQUIRE(wait_for([] { return !tags().find("good")->device_refused() && !tags().find("m")->device_refused(); }));
 
     // access denied for an item: the reason names PUT/GET too
     srv.item_code = 0x03;
     REQUIRE(wait_for([&] { return log.has("access denied (code 3)"); }));
+    REQUIRE(wait_for([] { return tags().find("good")->device_refused(); }));
     srv.item_code = 0;
     { std::lock_guard<std::mutex> g(srv.mutex); srv.db(1)[1] = 5; }
     REQUIRE(wait_for([] { return tagv("good") == 5; }));

@@ -489,7 +489,7 @@ TEST_CASE("the texts of the badge for a write that was not sent are translated")
     for(const char* lang : { "ja", "de", "zh" }) {
         CAPTURE(lang);
         set_system_language(lang);
-        for(const char* en : { "Release waiting to be sent", "Not sent", "no connection", "refused by the device", "no answer", "not in write_ranges" }) {
+        for(const char* en : { "Release waiting to be sent", "Not sent", "no connection", "refused by the device", "no answer", "not in write_ranges", "does not fit the address", "too many writes waiting" }) {
             CAPTURE(en);
             CHECK(sys_text_known(en, lang));
         }
