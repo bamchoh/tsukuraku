@@ -444,7 +444,7 @@ TEST_CASE("System > Upload: the login is set, \"send now\" sends, and what came 
     CHECK(text("state").find("not sent: the server does not let us in") == 0);
     CHECK(text("waiting") == "1");
     // the password is typed and applied: the file goes
-    tags().find("sys.upload.password")->set_string("right", nullptr);
+    { TagGuardPass person; tags().find("sys.upload.password")->set_string("right", nullptr); }
     CHECK(sys.apply("upload") == "Saved.");
     CHECK(text("password") == "");
     f.run(500);
@@ -454,7 +454,7 @@ TEST_CASE("System > Upload: the login is set, \"send now\" sends, and what came 
     REQUIRE(f.got.size() == 2);
     CHECK(f.got[1].password == "right");
     // the other upload is picked in the list: the fields follow
-    tags().find("sys.upload.target")->set_number(1, nullptr);
+    { TagGuardPass person; tags().find("sys.upload.target")->set_number(1, nullptr); }
     sys.poll();
     CHECK(text("url") == "ftp://nas.local:2121/in/");
     CHECK(text("username") == "");

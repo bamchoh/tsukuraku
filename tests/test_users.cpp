@@ -523,7 +523,7 @@ TEST_CASE("users: the pages Tags and Storage and their actions ask for system_le
     REQUIRE(sys.page("storage") != nullptr);
     auto num = [](const char* tag) { return tags().find(tag)->get_number(); };
     auto pick_x = [&] {
-        tags().find("sys.monitor.filter")->set_string("x", nullptr);
+        { TagGuardPass person; tags().find("sys.monitor.filter")->set_string("x", nullptr); }
         ui().call_action("system.do", "monitor:select:1");
     };
 
@@ -545,7 +545,7 @@ TEST_CASE("users: the pages Tags and Storage and their actions ask for system_le
     CHECK(users().level() < 3);
     pick_x();
     CHECK(num("sys.monitor.selected") == 0);
-    tags().find("sys.monitor.value")->set_string("5", nullptr);
+    { TagGuardPass person; tags().find("sys.monitor.value")->set_string("5", nullptr); }
     ui().call_action("system.do", "monitor:write");
     ui().call_action("system.do", "monitor:set:5");
     CHECK(num("x") == 0);
@@ -556,7 +556,7 @@ TEST_CASE("users: the pages Tags and Storage and their actions ask for system_le
     REQUIRE(users().level() == 3);
     pick_x();
     CHECK(num("sys.monitor.selected") == 1);
-    tags().find("sys.monitor.value")->set_string("7", nullptr);
+    { TagGuardPass person; tags().find("sys.monitor.value")->set_string("7", nullptr); }
     ui().call_action("system.do", "monitor:write");
     CHECK(num("x") == 7);
 
@@ -564,7 +564,7 @@ TEST_CASE("users: the pages Tags and Storage and their actions ask for system_le
     REQUIRE(ui().show_screen("__system_monitor", "none"));
     users().logout();
     CHECK(ui().current_screen().value_or("") != "__system_monitor");
-    tags().find("sys.monitor.value")->set_string("9", nullptr);
+    { TagGuardPass person; tags().find("sys.monitor.value")->set_string("9", nullptr); }
     ui().call_action("system.do", "monitor:write");
     CHECK(num("x") == 7);
 

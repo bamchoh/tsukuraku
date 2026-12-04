@@ -10,6 +10,8 @@ namespace hml {
 
 void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
 {
+    // (actions are never the runtime's own writes - also when a page's command started them: a schedule run from its page)
+    TagGuardSuspend not_the_runtime;
     OperationLog& oplog = operation_log();
     for(const Action& a : list.actions) {
         if(only_writes && a.kind != ActionKind::Set && a.kind != ActionKind::Toggle && a.kind != ActionKind::Inc && a.kind != ActionKind::Dec

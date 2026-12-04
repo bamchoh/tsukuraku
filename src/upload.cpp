@@ -136,6 +136,7 @@ struct Uploads::Impl {
 
     void tags_update()
     {
+        TagGuardPass own;                 // (they carry the name of the Upload page: nothing but the runtime writes them)
         size_t n = 0;
         for(const auto& [k, s] : state) n += s.files.size();
         if(Tag* t = tags().find(kWaitingTag)) t->set_number(static_cast<double>(n), this);

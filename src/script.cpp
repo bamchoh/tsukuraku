@@ -128,10 +128,10 @@ struct ScriptEngine::Impl {
     {
         Tag* t = check_tag(L);
         const void* src = self(L)->source;
-        // the fields of the system settings pages that decide who may change the device are typed by a person on that page
-        if(t->guarded()) return luaL_error(L, "tag '%s' is a field of the system settings: only a person on that page can change it", t->name().c_str());
         // what the runtime reports (the screen shown, the alarms, the clock ...) is not the script's to write
         if(hml_runtime_owned_tag(t->name())) return luaL_error(L, "tag '%s' is reported by the runtime: a script cannot write it", t->name().c_str());
+        // the fields and the status lines of the system settings pages are typed by a person on that page
+        if(t->guarded()) return luaL_error(L, "tag '%s' belongs to the system settings: only a person on that page can change it (open it with the action \"system\")", t->name().c_str());
         // a value that does not fit the tag is an error of the script, not a silent 0 / false / nan
         const bool number = t->type() == TagType::Int || t->type() == TagType::Float;
         switch(lua_type(L, 3)) {

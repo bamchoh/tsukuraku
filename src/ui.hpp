@@ -61,6 +61,9 @@ public:
     // it there. Not for project screens, scripts or schedules: what a project can do must not include pressing the
     // device's own security buttons (accept a designer, install a runtime ...).
     bool touched_on_system_screen() const;
+    // A widget that writes its tag by itself (datetime_input) does it in here: for a widget of a system settings
+    // screen the write counts as such a touch, as the widgets with a binding do (ui_binding.cpp).
+    void widget_writes(lv_obj_t* obj, const std::function<void()>& write);
     // A person's touch on any screen (a widget's event is running) - not a script on a timer, a schedule, the start
     bool touched_by_person() const;
     bool call_action_from_script(const std::string& name, const std::string& arg);   // call_action, never as such a touch

@@ -44,19 +44,19 @@ json Checker::read(const std::string& rel)
 // a file the project names is inside its folder (project_files.hpp): nothing else is looked at, here or by the runtime
 bool Checker::inside(const std::string& name) { return project_rel_path(name); }
 
-bool Checker::tag_ok(const std::string& t, const std::string& where, const std::string& what)
+bool Checker::tag_ok(const std::string& t, const std::string& where, const std::string& what, bool writes)
 {
     if(tags.count(t)) return true;
     if(t.rfind("sys.", 0) != 0) return false;
-    sys_uses.push_back({ file, where, what, t });
+    sys_uses.push_back({ file, where, what, t, writes });
     return true;
 }
-void Checker::need_tag(const std::string& where, const std::string& what, const json& v)
+void Checker::need_tag(const std::string& where, const std::string& what, const json& v, bool writes)
 {
     if(!v.is_string()) return;
     const std::string t = v.get<std::string>();
     if(t.empty()) add(where, what + ": no tag");
-    else if(!tag_ok(t, where, what)) add(where, what + ": unknown tag \"" + t + "\"");
+    else if(!tag_ok(t, where, what, writes)) add(where, what + ": unknown tag \"" + t + "\"");
 }
 // "@id" must be an id of "texts" (when the project has texts)
 void Checker::text_id(const std::string& where, const std::string& key, const json& v)
@@ -322,6 +322,17 @@ std::vector<CheckProblem> unknown_sys_tags(const std::vector<SysTagUse>& uses, c
     for(const SysTagUse& u : uses) {
         if(exists(u.tag)) continue;
         out.push_back({ u.file, u.where, u.what + ": unknown tag \"" + u.tag + "\" (the runtime has no such sys. tag; or the feature it belongs to is not set up in project.json)" });
+    }
+    return out;
+}
+
+std::vector<CheckProblem> guarded_sys_writes(const std::vector<SysTagUse>& uses, const std::function<bool(const std::string&)>& guarded)
+{
+    std::vector<CheckProblem> out;
+    for(const SysTagUse& u : uses) {
+        if(!u.writes || !guarded(u.tag)) continue;
+        out.push_back({ u.file, u.where, u.what + ": \"" + u.tag + "\" belongs to a page of the system settings: only a person on that page changes it, "
+                                         "a project's screen, action or schedule does not (nothing is written) - open the page with { \"action\": \"system\" }" });
     }
     return out;
 }

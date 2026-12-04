@@ -100,7 +100,7 @@ public:
     void subscribe(SubGroup group, Callback cb, bool commands = false);
 
     // A guarded tag is written only while a TagGuardPass is open on this thread, or when the store's guard says so
-    // (TagStore::set_guard): the fields of the system settings pages that decide who may change the device. Every
+    // (TagStore::set_guard): the fields and the status lines of the system settings pages. Every
     // other write - a script, an action or a binding of the project, a schedule, a transfer, a recipe, a client of
     // the OPC UA server, a broker, a device - is refused: the value stays, set() returns false.
     void set_guarded(bool on) { guarded_ = on; }
@@ -193,6 +193,16 @@ struct TagGuardPass {
     ~TagGuardPass();
     TagGuardPass(const TagGuardPass&) = delete;
     TagGuardPass& operator=(const TagGuardPass&) = delete;
+};
+// While one lives, the passes open on this thread do not count: what runs inside is not the runtime's own write
+// (the actions of a project that a page's command started - a schedule run from its page, a project installed).
+struct TagGuardSuspend {
+    TagGuardSuspend();
+    ~TagGuardSuspend();
+    TagGuardSuspend(const TagGuardSuspend&) = delete;
+    TagGuardSuspend& operator=(const TagGuardSuspend&) = delete;
+private:
+    int was_;
 };
 
 TagStore& tags();

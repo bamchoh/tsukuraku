@@ -187,11 +187,25 @@ int Ui::run_actions(const json& actions)
     ActionList list;
     if(actions.is_array()) { for(const json& j : actions) if(j.is_object()) if(auto a = impl_->parse_action(j)) list.actions.push_back(std::move(*a)); }
     else if(actions.is_object()) { if(auto a = impl_->parse_action(actions)) list.actions.push_back(std::move(*a)); }
+    const bool was = impl_->system_touch;                 // (a schedule, a scan: nobody touched a system screen for these)
+    impl_->system_touch = false;
     impl_->run_actions(list);
+    impl_->system_touch = was;
     return static_cast<int>(list.actions.size());
 }
 
 bool Ui::touched_on_system_screen() const { return impl_->system_touch; }
+
+void Ui::widget_writes(lv_obj_t* obj, const std::function<void()>& write)
+{
+    const bool was = impl_->system_touch;
+    impl_->system_touch = false;
+    const lv_obj_t* root = obj ? lv_obj_get_screen(obj) : nullptr;
+    for(const auto& s : impl_->screens)
+        if(root && s->obj == root && !s->popup) impl_->system_touch = s->name.rfind("__system", 0) == 0;
+    write();
+    impl_->system_touch = was;
+}
 bool Ui::touched_by_person() const { return impl_->person_touch; }
 
 bool Ui::call_action_from_script(const std::string& name, const std::string& arg)

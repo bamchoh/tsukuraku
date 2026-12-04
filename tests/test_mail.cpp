@@ -575,13 +575,13 @@ TEST_CASE("System > Mail: recipients and on / off are changed and saved; a test 
     REQUIRE(f.got.size() == 2);
     CHECK(f.got[1].subject == "Test mail");
     // the recipients are changed on the page (the operator typed into the field)
-    tags().find("sys.mail.to")->set_string("night@plant.example", nullptr);
-    tags().find("sys.mail.password")->set_string("new-pw", nullptr);
+    { TagGuardPass person; tags().find("sys.mail.to")->set_string("night@plant.example", nullptr); }
+    { TagGuardPass person; tags().find("sys.mail.password")->set_string("new-pw", nullptr); }
     CHECK(sys.apply("mail") == "Saved.");
     CHECK(mail().config().to == std::vector<std::string>{ "night@plant.example" });
     CHECK(mail().config().account.password == "new-pw");
     CHECK(text("password") == "");                               // gone from the field again
-    tags().find("sys.mail.to")->set_string("nobody", nullptr);
+    { TagGuardPass person; tags().find("sys.mail.to")->set_string("nobody", nullptr); }
     CHECK(sys.apply("mail").find("not a list of mail addresses") != std::string::npos);
     CHECK(mail().config().to == std::vector<std::string>{ "night@plant.example" });
     // the actions

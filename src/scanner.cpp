@@ -208,7 +208,7 @@ void Scanner::scanned(const std::string& code)
         if(!users().awaiting_card().empty()) {
             const std::string msg = users().take_card(code);
             system_settings().refresh("users");
-            if(Tag* t = tags().find(SystemSettings::tag_name("users", "status"))) t->set_string(msg, nullptr);
+            if(Tag* t = tags().find(SystemSettings::tag_name("users", "status"))) { TagGuardPass page_writes; t->set_string(msg, nullptr); }
             return;
         }
         if(users().login_card(code) != Users::CardResult::NotACard) return;

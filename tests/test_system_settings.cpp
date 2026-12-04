@@ -1,8 +1,18 @@
 // System settings: pages -> tags -> generated screens -> apply.
 #include <doctest.h>
 #include <functional>
+#include <iterator>
 #include <set>
+#include "check.hpp"
+#include "data_transfer.hpp"
+#include "deploy_service.hpp"
 #include "driver.hpp"
+#include "key_service.hpp"
+#include "mail.hpp"
+#include "schedule.hpp"
+#include "sound.hpp"
+#include "upload.hpp"
+#include "vnc.hpp"
 #include "operation_log.hpp"
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
@@ -203,7 +213,7 @@ TEST_CASE("pages become tags, screens and an apply round trip")
         page->name_value = "Carol";
         sys.refresh("fake");
         CHECK(tags().find("sys.fake.name")->get().str == "Carol");
-        tags().find("sys.fake.name")->set_string("edited", nullptr);
+        { TagGuardPass person; tags().find("sys.fake.name")->set_string("edited", nullptr); }
         sys.refresh();
         CHECK(tags().find("sys.fake.name")->get().str == "Carol");
     }
@@ -303,9 +313,9 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
         (void)builtins;
         CHECK(p.start_drivers() == 2);                         // sim + sim (PLC disabled)
 
-        tags().find("sys.driver_plc.host")->set_string("192.168.0.9", nullptr);
-        tags().find("sys.driver_plc.port")->set_number(5020, nullptr);
-        tags().find("sys.driver_sim.enabled")->set_number(0, nullptr);
+        { TagGuardPass person; tags().find("sys.driver_plc.host")->set_string("192.168.0.9", nullptr); }
+        { TagGuardPass person; tags().find("sys.driver_plc.port")->set_number(5020, nullptr); }
+        { TagGuardPass person; tags().find("sys.driver_sim.enabled")->set_number(0, nullptr); }
         CHECK(sys.apply("driver_plc") == "");
         CHECK(sys.apply("driver_sim") == "");
 
@@ -333,8 +343,8 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
         CHECK(jstr(raw["drivers"][1], "host", "") == "10.0.0.5");
 
         // setting everything back to the project's values removes the entries, then the file
-        tags().find("sys.driver_plc.host")->set_string("10.0.0.5", nullptr);
-        tags().find("sys.driver_plc.port")->set_number(502, nullptr);
+        { TagGuardPass person; tags().find("sys.driver_plc.host")->set_string("10.0.0.5", nullptr); }
+        { TagGuardPass person; tags().find("sys.driver_plc.port")->set_number(502, nullptr); }
         CHECK(sys.apply("driver_plc") == "");
         {
             std::ifstream of2(tp.dir / "project.local.json");
@@ -342,7 +352,7 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
             CHECK(o2["drivers"].contains("PLC") == false);
             CHECK(o2["drivers"]["sim"]["enabled"] == false);
         }
-        tags().find("sys.driver_sim.enabled")->set_number(1, nullptr);
+        { TagGuardPass person; tags().find("sys.driver_sim.enabled")->set_number(1, nullptr); }
         CHECK(sys.apply("driver_sim") == "");
         CHECK_FALSE(std::filesystem::exists(tp.dir / "project.local.json"));
         drivers().stop_all();
@@ -424,7 +434,7 @@ TEST_CASE("driver page: the serial port is picked from a list, the current name 
     size_t nl = options.find('\n');
     if(nl != std::string::npos) {
         std::string second = options.substr(nl + 1, options.find('\n', nl + 1) - nl - 1);
-        dev->set_number(1, nullptr);
+        { TagGuardPass person; dev->set_number(1, nullptr); }
         CHECK(sys.apply("driver_modbus_rtu") == "");
         std::ifstream f(tp.dir / "project.local.json");
         json overlay = json::parse(f);
@@ -460,8 +470,8 @@ TEST_CASE("driver page: the MQTT user name and password are entered on the devic
     // nothing entered: nothing stored
     CHECK(sys.apply("driver_mqtt") == "");
     CHECK_FALSE(std::filesystem::exists(tp.dir / "project.local.json"));
-    tags().find("sys.driver_mqtt.username")->set_string("op", nullptr);
-    tags().find("sys.driver_mqtt.password")->set_string("pw-123", nullptr);
+    { TagGuardPass person; tags().find("sys.driver_mqtt.username")->set_string("op", nullptr); }
+    { TagGuardPass person; tags().find("sys.driver_mqtt.password")->set_string("pw-123", nullptr); }
     CHECK(sys.apply("driver_mqtt") == "");
     std::ifstream f(tp.dir / "project.local.json");
     json overlay = json::parse(f);
@@ -530,7 +540,7 @@ TEST_CASE("System > Addresses: an address without a tag is read while the page i
     for(const json& scr : sys.screens(800, 480)) REQUIRE(ui().build_screen(scr, ""));
     auto text = [](const char* key) { return tags().find(std::string("sys.device.") + key)->get().format(); };
     auto on = [](const char* key) { return tags().find(std::string("sys.device.") + key)->get_number() != 0; };
-    auto type = [](const char* key, const char* value) { tags().find(std::string("sys.device.") + key)->set_string(value, nullptr); };
+    auto type = [](const char* key, const char* value) { TagGuardPass person; tags().find(std::string("sys.device.") + key)->set_string(value, nullptr); };
     auto turn = [&](int polls = 4) { for(int i = 0; i < polls; i++) { sys.poll(); drv->serve(); rt.advance(20); } };
 
     CHECK(on("has_driver"));
@@ -570,7 +580,7 @@ TEST_CASE("System > Addresses: an address without a tag is read while the page i
 
     // several values
     type("address", "W2");
-    tags().find("sys.device.count")->set_number(1, nullptr);    // "8"
+    { TagGuardPass person; tags().find("sys.device.count")->set_number(1, nullptr); }    // "8"
     sys.command("device", "read");
     turn();
     CHECK(drv->seen.back().count == 8);
@@ -688,7 +698,7 @@ TEST_CASE("System > Tags: lists the tags, filters, pages, writes a value")
     sys.add_page(make_monitor_page());
     sys.create_tags();
     auto text = [](const char* key) { return tags().find(std::string("sys.monitor.") + key)->get().format(); };
-    auto type = [](const char* key, const char* value) { tags().find(std::string("sys.monitor.") + key)->set_string(value, nullptr); };
+    auto type = [](const char* key, const char* value) { TagGuardPass person; tags().find(std::string("sys.monitor.") + key)->set_string(value, nullptr); };
 
     // the tags of the project, eight at a time, not the runtime's own
     CHECK(text("range") == "1 - 8 / 13");
@@ -988,7 +998,7 @@ TEST_CASE("System: the status line is a warning only when something went wrong")
     auto say = [&](const std::string& page, const std::string& text) {
         Tag* t = tags().find("sys." + page + ".status");
         REQUIRE(t);
-        t->set_string(text, nullptr);
+        { TagGuardPass page_writes; t->set_string(text, nullptr); }      // (the page says it: in a command, in poll)
         sys.poll();
     };
     REQUIRE(users().login("admin", "0000") == Users::LoginResult::Ok);
@@ -1020,7 +1030,7 @@ TEST_CASE("System: the status line is a warning only when something went wrong")
     // Apply: what the page answers decides
     CHECK(sys.apply("display").empty());
     CHECK_FALSE(warn("display"));
-    tags().find("sys.display.after_s")->set_number(-5, nullptr);
+    { TagGuardPass person; tags().find("sys.display.after_s")->set_number(-5, nullptr); }
     CHECK_FALSE(sys.apply("display").empty());
     CHECK(warn("display"));
 
@@ -1078,7 +1088,7 @@ TEST_CASE("a command of a page keeps what was typed and not applied, and says so
     sys.add_page(std::make_unique<FakePage>());
     sys.create_tags();
     sys.refresh("fake");
-    tags().find("sys.fake.name")->set_string("Bob", nullptr);         // typed, not applied
+    { TagGuardPass person; tags().find("sys.fake.name")->set_string("Bob", nullptr); }         // typed, not applied
     sys.command("fake", "anything");
     CHECK(tags().find("sys.fake.name")->get().str == "Bob");
     // (in the language of the system screens: an earlier test may have left another one)
@@ -1189,7 +1199,7 @@ TEST_CASE("Display page: seconds written as on the rest of the pages - \"600 s\"
 
 } // TEST_SUITE
 
-// ================================================================ security: the fields of the guarded pages (review 4 SEC5)
+// ================================================================ security: the tags of the pages (review 4 SEC5, #417)
 
 namespace {
 // a value the tag does not hold now
@@ -1201,94 +1211,364 @@ Value another(const Tag& t)
         default: return Value::number(t.get_number() + 1);
     }
 }
-void textareas(lv_obj_t* o, std::vector<lv_obj_t*>& out)
+// a project that has every page of the system settings (the Keys page edits a file of its own here)
+const char* kEveryPage = R"json({ "display": { "width": 800, "height": 480 }, "start_screen": "main",
+    "tags": [ { "name": "a", "type": "int" }, { "name": "b", "type": "int" }, { "name": "run", "type": "bool" } ],
+    "key_management": { "enabled": true, "port": 46022, "file": "authorized_keys" },
+    "drivers": [
+        { "type": "sim", "items": [ { "tag": "a", "mode": "square", "min": 0, "max": 1, "period_ms": 3600000 } ] },
+        { "type": "modbus_tcp", "name": "PLC", "host": "10.0.0.5", "port": 502, "poll_ms": 200, "enabled": false, "map": [] } ],
+    "sound": { "volume": 80 },
+    "transfers": [ { "name": "copy", "from": "a", "to": "b" } ],
+    "mail": { "host": "smtp.invalid", "port": 587, "from": "hmi@example.com", "to": [ "shift@example.com" ], "enabled": false },
+    "remote": { "enabled": false, "port": 46021 },
+    "uploads": [ { "name": "nightly", "url": "https://files.invalid/hml/", "logs": [ "system" ], "enabled": false } ],
+    "schedules": [ { "name": "start", "at": "08:00", "do": { "action": "set", "tag": "run", "value": true } } ],
+    "users": { "system_level": 0, "list": [ { "name": "op", "level": 1, "pin": "1111" } ] },
+    "operation_log": {}, "system_log": {},
+    "screens": [ { "name": "main", "children": [
+        { "type": "textarea", "bind": { "value": "sys.remote.password" } },
+        { "type": "textarea", "bind": { "value": "sys.driver_plc.host" } },
+        { "type": "text_display", "input": true, "bind": "sys.mail.to" },
+        { "type": "textarea", "bind": { "value": "sys.network.status" } },
+        { "type": "switch", "bind": "sys.driver_plc.enabled" },
+        { "type": "switch", "bind": "sys.sound.mute" },
+        { "type": "slider", "min": 0, "max": 100, "bind": "sys.sound.volume" } ] } ] })json";
+const char* kEveryPageIds[] = { "about", "network", "display", "users", "keys", "driver_sim", "driver_plc", "soundcfg", "transfers", "mail", "remote", "upload",
+                                "schedule", "monitor", "device", "deploy", "storage", "oplog", "syslog" };
+
+// What such a project leaves running is gone before its tags are (the transfers look at their tags every 100 ms: the
+// test after this one had its own tags written through them). Declared after the Runtime.
+struct EveryPageCleanup {
+    ~EveryPageCleanup()
+    {
+        transfers().clear();
+        scheduler().clear();
+        mail().clear();
+        uploads().clear();
+        sound().clear();
+        key_service().stop();
+        deploy_service().stop();
+        vnc_server().stop();
+    }
+};
+
+void all_objs(lv_obj_t* o, std::vector<lv_obj_t*>& out)
 {
-    if(lv_obj_check_type(o, &lv_textarea_class)) out.push_back(o);
-    for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) textareas(lv_obj_get_child(o, static_cast<int32_t>(i)), out);
+    out.push_back(o);
+    for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) all_objs(lv_obj_get_child(o, static_cast<int32_t>(i)), out);
+}
+
+// The person at the device operates one widget: types, switches, picks, turns. False: nothing to operate there.
+bool operate(lv_obj_t* o, int attempt)
+{
+    if(lv_obj_check_type(o, &lv_textarea_class)) {
+        static const char* kTyped[] = { "7", "17", "night@plant.example", "10.0.0.77", "12:34" };
+        lv_textarea_set_text(o, kTyped[attempt % 5]);
+        lv_obj_send_event(o, LV_EVENT_READY, nullptr);
+        return true;
+    }
+    if(lv_obj_check_type(o, &lv_switch_class) || lv_obj_check_type(o, &lv_checkbox_class)
+       || (lv_obj_check_type(o, &lv_button_class) && lv_obj_has_flag(o, LV_OBJ_FLAG_CHECKABLE))) {
+        if(lv_obj_has_state(o, LV_STATE_CHECKED)) lv_obj_remove_state(o, LV_STATE_CHECKED);
+        else lv_obj_add_state(o, LV_STATE_CHECKED);
+        lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr);
+        return attempt == 0;
+    }
+    if(lv_obj_check_type(o, &lv_dropdown_class)) {
+        const uint32_t n = lv_dropdown_get_option_count(o);
+        if(n < 2) return false;
+        lv_dropdown_set_selected(o, (lv_dropdown_get_selected(o) + 1) % n);
+        lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr);
+        return attempt == 0;
+    }
+    if(lv_obj_check_type(o, &lv_roller_class)) {
+        const uint32_t n = lv_roller_get_option_count(o);
+        if(n < 2) return false;
+        lv_roller_set_selected(o, (lv_roller_get_selected(o) + 1) % n, LV_ANIM_OFF);
+        lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr);
+        return attempt == 0;
+    }
+    if(lv_obj_check_type(o, &lv_slider_class)) {
+        const int32_t v = lv_slider_get_value(o);
+        lv_slider_set_value(o, v < lv_slider_get_max_value(o) ? v + 1 : v - 1, LV_ANIM_OFF);
+        lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr);
+        return attempt == 0;
+    }
+    return false;
+}
+
+// the tags of a page the widgets of its screen write: as the screen is described (what a person can enter there)
+void entered_tags(const json& w, const std::string& prefix, std::set<std::string>& out)
+{
+    if(w.is_array()) { for(const json& c : w) entered_tags(c, prefix, out); return; }
+    if(!w.is_object()) return;
+    const std::string type = jstr(w, "type", "");
+    const bool display = type == "numeric_display" || type == "text_display" || type == "password_display";
+    const bool enters = type == "textarea" || (display && jbool(w, "input", type == "password_display")) || type == "switch" || type == "checkbox"
+                        || type == "dropdown" || type == "slider" || type == "roller" || type == "datetime_input" || (type == "button" && jbool(w, "checkable", false));
+    if(enters && w.contains("bind")) {
+        auto tag_of = [](const json& spec) { return spec.is_string() ? spec.get<std::string>() : spec.is_object() ? jstr(spec, "tag", "") : std::string(); };
+        std::vector<std::string> named;
+        if(w["bind"].is_string()) named.push_back(tag_of(w["bind"]));
+        else if(w["bind"].is_object()) for(const char* k : { "value", "text", "checked" }) if(w["bind"].contains(k)) named.push_back(tag_of(w["bind"][k]));
+        for(const std::string& t : named) if(t.rfind(prefix, 0) == 0) out.insert(t);
+    }
+    if(w.contains("children")) entered_tags(w["children"], prefix, out);
+}
+
+std::map<std::string, std::string> page_values(const std::string& prefix)
+{
+    std::map<std::string, std::string> out;
+    for(Tag* t : tags().all()) if(t->name().rfind(prefix, 0) == 0) out[t->name()] = t->get().format();
+    return out;
 }
 } // namespace
 
-TEST_CASE("the fields of the guarded system pages are typed by a person on the page and written by nothing else - every page, every field (review 4 SEC5)"
+TEST_CASE("the tags of every system settings page are written by a person on the page and by nothing else - every page, every field, every status line (#417)"
           * doctest::test_suite("security"))
 {
     Runtime rt;
+    EveryPageCleanup cleanup;
     TempProject t;
-    t.write("project.json", R"json({ "display": { "width": 800, "height": 480 }, "start_screen": "main",
-        "tags": [ { "name": "a", "type": "int" } ],
-        "remote": { "enabled": false, "port": 46021 },
-        "users": { "system_level": 0, "list": [ { "name": "op", "level": 1, "pin": "1111" } ] },
-        "screens": [ { "name": "main", "children": [ { "type": "textarea", "name": "ta", "bind": { "value": "sys.remote.password" } } ] } ] })json");
+    t.write("project.json", kEveryPage);
     Project p;
     REQUIRE(p.load((t.dir / "project.json").generic_string()));
     REQUIRE(p.build_screens() >= 1);
     SystemSettings& sys = system_settings();
-    static const std::set<std::string> status{ "status", "status_kind", "status_on", "status_warn", "summary" };
+    for(const char* id : kEveryPageIds) REQUIRE_MESSAGE(sys.page(id) != nullptr, id);
+    CHECK(sys.page_ids().size() == std::size(kEveryPageIds));                // (a new page: add it above - it is walked anyway)
 
-    std::set<std::string> walked;
-    int fields = 0;
+    // the allow-list: two tags, and they are not a page's
+    CHECK(SystemSettings::project_writable("sys.sound.mute"));
+    CHECK(SystemSettings::project_writable("sys.sound.volume"));
+    CHECK_FALSE(SystemSettings::project_writable("sys.sound.alarm"));
+    CHECK_FALSE(SystemSettings::project_writable("sys.network.address"));
+
+    std::map<std::string, int> walked;       // page -> tags
+    std::map<std::string, int> lines;        // page -> status lines among them
+    static const std::set<std::string> status{ "status", "status_kind", "status_on", "status_warn", "summary" };
     for(Tag* tg : tags().all()) {
         const std::string name = tg->name();
-        if(name.rfind("sys.", 0) != 0 || name.find('.', 4) == std::string::npos) continue;
+        if(!sys.page_tag(name)) continue;
         const std::string page = name.substr(4, name.find('.', 4) - 4), key = name.substr(name.find('.', 4) + 1);
-        if(!sys.page(page)) continue;
         CAPTURE(name);
-        // the fields of the pages that decide who may change the device, and no others
-        CHECK(tg->guarded() == (SystemSettings::guarded_page(page) && !status.count(key)));
-        if(!tg->guarded()) continue;
-        walked.insert(page);
-        fields++;
+        REQUIRE(tg->guarded());                                               // default closed: a page's tag, whatever it is
+        walked[page]++;
+        if(status.count(key)) lines[page]++;
         const std::string before = tg->get().format();
         const Value evil = another(*tg);
         // a script: told so
         const std::string lua = tg->type() == TagType::String ? "'evil1234'" : tg->type() == TagType::Bool ? "not tag['" + name + "']" : "tag['" + name + "'] + 1";
         CHECK_FALSE(scripts().exec("tag['" + name + "'] = " + lua, "evil"));
-        CHECK(scripts().last_error().find("only a person") != std::string::npos);
+        const std::string said = scripts().last_error();
+        CHECK((said.find("only a person") != std::string::npos || said.find("reported by the runtime") != std::string::npos));
         CHECK(scripts().exec("pcall(function() tag['" + name + "'] = " + lua + " end)", "evil"));
-        // an action of the project (a button of its screens, a schedule, a scan)
+        // an action of the project: a button of its screens, a scan - and a schedule (it runs its "do" the same way)
         ui().run_actions(json{ { "action", "set" }, { "tag", name }, { "value", evil.is_string() ? json(evil.str) : json(evil.num) } });
         if(tg->type() == TagType::Bool) ui().run_actions(json{ { "action", "toggle" }, { "tag", name } });
+        else if(tg->type() != TagType::String) ui().run_actions(json{ { "action", "inc" }, { "tag", name }, { "by", 1 } });
         // whatever else writes tags on the HMI side: a transfer, a recipe, a client of the OPC UA server
         tg->set(evil, nullptr);
         tg->set(evil, &sys);
-        // a device or a broker, on its own thread - also while a person's touch is being handled
+        tg->set_if_changed(evil, &sys);
+        // a device or a broker, on its own thread
         std::thread([&] { tg->set_from_device(evil, &sys); tg->set(evil, &sys); }).join();
-        rt.pump();
         CHECK(tg->get().format() == before);
-        // the page itself writes its fields (what it shows after Apply or a command)
+        // the page itself writes its tags (what it shows after Apply or a command)
         { TagGuardPass page_writes; tg->set(evil, nullptr); }
         CHECK(tg->get().format() != before);
+        // ... but not the actions of a project that run while it does (a schedule run from its page)
+        const std::string by_page = tg->get().format();
+        {
+            TagGuardPass page_writes;
+            ui().run_actions(json{ { "action", "set" }, { "tag", name }, { "value", tg->type() == TagType::String ? json("evil5678") : json(tg->type() == TagType::Bool ? (tg->get_number() != 0 ? 0 : 1) : tg->get_number() + 5) } });
+        }
+        CHECK(tg->get().format() == by_page);
         { TagGuardPass page_writes; tg->set(*Value::parse(tg->type(), before.empty() && tg->type() != TagType::String ? "0" : before), nullptr); }
     }
-    CHECK(fields >= 8);
-    for(const char* page : { "deploy", "remote", "users", "storage" }) CHECK_MESSAGE(walked.count(page) == 1, page);
-    for(const std::string& id : sys.page_ids())
-        if(SystemSettings::guarded_page(id)) CHECK_MESSAGE(walked.count(id) == 1, id);       // (a page that is guarded has fields that are)
+    rt.pump();
+    for(const std::string& id : sys.page_ids()) {
+        CHECK_MESSAGE(walked[id] >= 5, id);                                   // (its status lines at least)
+        CHECK_MESSAGE(lines[id] == 5, id);
+    }
+    for(const char* id : { "network", "display", "driver_plc", "mail", "upload", "schedule", "monitor", "device", "deploy", "remote", "users", "storage", "keys" })
+        CHECK_MESSAGE(walked[id] > 5, id);                                    // (fields too)
+    // (the state of mail and uploads carries the name of their pages)
+    for(const char* name : { "sys.mail.waiting", "sys.mail.error", "sys.upload.waiting", "sys.upload.error" }) { REQUIRE(tags().find(name)); CHECK(tags().find(name)->guarded()); }
 
-    // a field of the project's own screen bound to such a tag: what is typed there does not get in
-    Tag* pw = tags().find("sys.remote.password");
-    REQUIRE(pw);
-    const std::string pw_before = pw->get().format();
+    // the two tags a project may write: a mute button, a volume control on its own screen
+    Tag* mute = tags().find("sys.sound.mute");
+    Tag* volume = tags().find("sys.sound.volume");
+    REQUIRE(mute);
+    REQUIRE(volume);
+    CHECK_FALSE(mute->guarded());
+    CHECK_FALSE(volume->guarded());
+    CHECK(scripts().exec("tag['sys.sound.mute'] = true; tag['sys.sound.volume'] = 30", "ok"));
+    CHECK(mute->get_number() == 1);
+    CHECK(volume->get_number() == 30);
+    ui().run_actions(json{ { "action", "toggle" }, { "tag", "sys.sound.mute" } });
+    ui().run_actions(json{ { "action", "set" }, { "tag", "sys.sound.volume" }, { "value", 40 } });
+    CHECK(mute->get_number() == 0);
+    CHECK(volume->get_number() == 40);
+    std::thread([&] { volume->set_number(50, &sys); }).join();
+    CHECK(volume->get_number() == 50);
+
+    // fields of the project's own screen bound to such tags: what is entered there does not get in - but for the two
+    const char* kBound[] = { "sys.remote.password", "sys.driver_plc.host", "sys.mail.to", "sys.network.status", "sys.driver_plc.enabled" };
+    std::map<std::string, std::string> held;
+    for(const char* name : kBound) { REQUIRE_MESSAGE(tags().find(name), name); held[name] = tags().find(name)->get().format(); }
     REQUIRE(ui().show_screen("main", "none"));
+    rt.pump();
     {
-        std::vector<lv_obj_t*> tas;
-        textareas(lv_screen_active(), tas);
-        REQUIRE(tas.size() == 1);
-        lv_textarea_set_text(tas[0], "evil1234");
-        lv_obj_send_event(tas[0], LV_EVENT_READY, nullptr);
-        CHECK(pw->get().format() == pw_before);
+        std::vector<lv_obj_t*> objs;
+        all_objs(lv_screen_active(), objs);
+        int operated = 0;
+        for(lv_obj_t* o : objs) {
+            if(lv_obj_check_type(o, &lv_textarea_class)) { lv_textarea_set_text(o, "evil1234"); lv_obj_send_event(o, LV_EVENT_READY, nullptr); operated++; }
+            else if(operate(o, 0)) operated++;
+        }
+        CHECK(operated == 7);
+        for(const char* name : kBound) CHECK_MESSAGE(tags().find(name)->get().format() == held[name], name);
+        CHECK(mute->get_number() == 1);
+        CHECK(volume->get_number() != 50);
     }
-    // the same on the page itself, by the person in front of it: taken
-    REQUIRE(ui().show_screen("__system_users", "none"));
+}
+
+TEST_CASE("a person on the page still enters every field of every system settings page, and Apply takes it (#417)" * doctest::test_suite("security"))
+{
+    Runtime rt;
+    EveryPageCleanup cleanup;
+    TempProject t;
+    t.write("project.json", kEveryPage);
+    Project p;
+    REQUIRE(p.load((t.dir / "project.json").generic_string()));
+    REQUIRE(p.build_screens() >= 1);
+    SystemSettings& sys = system_settings();
+    const std::vector<json> screens = sys.screens(800, 480);
+
+    auto apply_button = [](lv_obj_t* screen) -> lv_obj_t* {
+        std::vector<lv_obj_t*> objs;
+        all_objs(screen, objs);
+        for(lv_obj_t* o : objs)
+            if(lv_obj_check_type(o, &lv_label_class) && std::string(lv_label_get_text(o)) == "Apply" && lv_obj_check_type(lv_obj_get_parent(o), &lv_button_class)) return lv_obj_get_parent(o);
+        return nullptr;
+    };
+
+    int entered = 0;
+    std::map<std::string, lv_obj_t*> field;                  // tag -> the widget that writes it (the last page shown: see below)
+    auto enter_all = [&](const std::string& id) {
+        CAPTURE(id);
+        const std::string prefix = "sys." + id + ".";
+        std::set<std::string> want;
+        for(const json& scr : screens) if(jstr(scr, "name", "") == SystemSettings::page_screen(id)) entered_tags(scr, prefix, want);
+        REQUIRE(ui().show_screen(SystemSettings::page_screen(id), "none"));
+        std::vector<lv_obj_t*> objs;
+        all_objs(lv_screen_active(), objs);
+        std::set<std::string> got;
+        field.clear();
+        bool one_entry = false;                              // a list with one entry cannot be changed: the upload target, the one schedule
+        for(lv_obj_t* o : objs) {
+            if(lv_obj_check_type(o, &lv_dropdown_class) && lv_dropdown_get_option_count(o) < 2) one_entry = true;
+            // (the switches of the Deploy page act at once - they open a port, let a designer in: not here. Its fields are entered.)
+            if(!lv_obj_is_valid(o)) continue;                 // (a command may build the page again)
+            if(id == "deploy" && !lv_obj_check_type(o, &lv_textarea_class)) continue;
+            for(int attempt = 0; attempt < 5; attempt++) {
+                const auto before = page_values(prefix);
+                const bool again = operate(o, attempt);
+                bool wrote = false;
+                for(const auto& [name, v] : page_values(prefix)) if(before.count(name) && before.at(name) != v && want.count(name)) { got.insert(name); field[name] = o; wrote = true; }
+                if(wrote || !again) break;
+            }
+        }
+        for(const std::string& name : want) {
+            const Tag* tg = tags().find(name);
+            REQUIRE_MESSAGE(tg, name);
+            CHECK(tg->guarded());
+            if(tg->type() == TagType::Int && one_entry) continue;
+            if(id == "deploy" && tg->type() == TagType::Bool) continue;
+            CHECK_MESSAGE(got.count(name) == 1, name);
+        }
+        entered += static_cast<int>(got.size());
+        // a script that runs because of that touch is still not the person
+        if(!want.empty()) CHECK_FALSE(scripts().exec("tag['" + *want.begin() + "'] = tag['" + *want.begin() + "']", "evil"));
+    };
+    for(const std::string& id : sys.page_ids()) enter_all(id);
+    CHECK(entered >= 30);
+
+    // Apply on a page that is not one of the five of review 4: the driver talks to the PLC the person typed
+    static bool builtins = (drivers().register_builtins(), true);
+    (void)builtins;
+    enter_all("driver_plc");
+    sys.refresh("driver_plc");                               // (the fields as they were: only the host is changed)
+    rt.pump();
+    REQUIRE(field.count("sys.driver_plc.host"));
+    lv_textarea_set_text(field["sys.driver_plc.host"], "192.168.0.9");
+    lv_obj_send_event(field["sys.driver_plc.host"], LV_EVENT_READY, nullptr);
+    CHECK(tags().find("sys.driver_plc.host")->get().str == "192.168.0.9");
+    // (what a script would like to have there instead)
+    CHECK_FALSE(scripts().exec("tag['sys.driver_plc.host'] = '6.6.6.6'", "evil"));
+    ui().run_actions(json{ { "action", "set" }, { "tag", "sys.driver_plc.host" }, { "value", "6.6.6.6" } });
+    REQUIRE(apply_button(lv_screen_active()));
+    lv_obj_send_event(apply_button(lv_screen_active()), LV_EVENT_CLICKED, nullptr);
     {
-        std::vector<lv_obj_t*> tas;
-        textareas(lv_screen_active(), tas);
-        REQUIRE(!tas.empty());
-        for(lv_obj_t* ta : tas) { lv_textarea_set_text(ta, "4321"); lv_obj_send_event(ta, LV_EVENT_READY, nullptr); }
-        CHECK(tags().find("sys.users.name")->get().format() == "4321");
-        // ... but not by a script that runs because of that touch (a screen_show script, a button's script)
-        CHECK_FALSE(scripts().exec("tag['sys.users.name'] = 'evil'", "evil"));
-        CHECK(tags().find("sys.users.name")->get().format() == "4321");
+        std::ifstream of(t.dir / "project.local.json");
+        const json overlay = json::parse(of, nullptr, false);
+        REQUIRE(overlay.is_object());
+        CHECK(overlay["drivers"]["PLC"]["host"] == "192.168.0.9");
     }
+    // ... and the mails go to the address the person typed
+    enter_all("mail");
+    sys.refresh("mail");
+    rt.pump();
+    REQUIRE(field.count("sys.mail.to"));
+    lv_textarea_set_text(field["sys.mail.to"], "night@plant.example");
+    lv_obj_send_event(field["sys.mail.to"], LV_EVENT_READY, nullptr);
+    CHECK_FALSE(scripts().exec("tag['sys.mail.to'] = 'evil@example.com'", "evil"));
+    REQUIRE(apply_button(lv_screen_active()));
+    lv_obj_send_event(apply_button(lv_screen_active()), LV_EVENT_CLICKED, nullptr);
+    {
+        std::ifstream of(t.dir / "project.local.json");
+        const json overlay = json::parse(of, nullptr, false);
+        REQUIRE(overlay.is_object());
+        CHECK(overlay["mail"]["to"] == json::array({ "night@plant.example" }));
+    }
+    // the status line of the page is the page's: it says what Apply did, and a script cannot put another there
+    Tag* status = tags().find("sys.mail.status");
+    REQUIRE(status);
+    const std::string said = status->get().str;
+    CHECK_FALSE(said.empty());
+    CHECK_FALSE(scripts().exec("tag['sys.mail.status'] = 'All fine'", "evil"));
+    ui().run_actions(json{ { "action", "set" }, { "tag", "sys.mail.status" }, { "value", "All fine" } });
+    CHECK(status->get().str == said);
+    ui().unload_all();
+}
+
+TEST_CASE("check: a project that writes a tag of a system settings page is told (#417)" * doctest::test_suite("security"))
+{
+    TempProject t;
+    t.write("project.json", R"json({ "tags": [ { "name": "x" } ], "screens": [ { "name": "main", "children": [
+        { "type": "label", "bind": { "text": "sys.network.address" } },
+        { "type": "text_display", "bind": "sys.network.address" },
+        { "type": "text_display", "input": true, "bind": "sys.network.address" },
+        { "type": "switch", "bind": { "checked": "sys.driver_plc.enabled" } },
+        { "type": "button", "on_click": [ { "action": "set", "tag": "sys.mail.to", "value": "x@example.com" }, { "action": "toggle", "tag": "sys.sound.mute" } ] },
+        { "type": "slider", "bind": "sys.sound.volume" } ] } ],
+        "schedules": [ { "name": "s", "at": "08:00", "do": { "action": "set", "tag": "sys.remote.password", "value": "pw" } } ] })json");
+    std::vector<SysTagUse> uses;
+    check_project((t.dir / "project.json").generic_string(), nullptr, &uses);
+    // (guarded: what the loaded project's tag store says - here, by the name)
+    const auto problems = guarded_sys_writes(uses, [](const std::string& tag) { return !SystemSettings::project_writable(tag); });
+    std::set<std::string> tags_told;
+    for(const CheckProblem& pr : problems) {
+        CHECK(pr.text.find("only a person on that page") != std::string::npos);
+        CHECK(pr.text.find("\"action\": \"system\"") != std::string::npos);
+        for(const char* name : { "sys.network.address", "sys.driver_plc.enabled", "sys.mail.to", "sys.remote.password" })
+            if(pr.text.find(name) != std::string::npos) tags_told.insert(name);
+    }
+    CHECK(tags_told == std::set<std::string>{ "sys.network.address", "sys.driver_plc.enabled", "sys.mail.to", "sys.remote.password" });
+    for(const CheckProblem& pr : problems) INFO(pr.line());
+    CHECK(problems.size() == 4);                                 // (not the label, not the display that only shows, not the two sound tags)
 }
 
 namespace {

@@ -103,8 +103,13 @@ public:
 
     static std::string tag_name(const std::string& page, const std::string& key) { return "sys." + page + "." + key; }
     static bool is_system_tag(const std::string& name) { return name.rfind("sys.", 0) == 0; }
-    // A page that acts, and whose fields are written, only for a person on its own screen (system_settings.cpp)
+    // A page that acts only for a person on its own screen (system_settings.cpp)
     static bool guarded_page(const std::string& page_id);
+    // The tags of the pages ("sys.<page>.<key>": fields, status lines) are written by the page and by a person on the
+    // system settings screens. The few a project may write all the same: the allow-list (system_settings.cpp).
+    static bool project_writable(const std::string& tag);
+    // "sys.<page>.<key>" of one of these pages
+    bool page_tag(const std::string& tag) const;
 
     // Create (or update) the "sys.*" tags from the pages' current values.
     void create_tags();

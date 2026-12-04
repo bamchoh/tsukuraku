@@ -45,6 +45,28 @@ Object.assign(M, {
       if (add) offered.add(u.name);
       out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add }, u.loc));
     }
+    // A tag of a system settings page ("sys.<page>.<key>") is written by a person on that page only (as --check; the
+    // runtime refuses the write): an action that writes one, a widget one enters with that is bound to one.
+    // (sys.sound.mute / sys.sound.volume are not a page's: the Sound page is "soundcfg".)
+    const pageTag = n => /^sys\.(about|network|display|users|keys|soundcfg|transfers|mail|remote|upload|schedule|monitor|device|deploy|storage|oplog|syslog|driver_[a-z0-9_]+)\./.test(n);
+    const bindWrites = (w, what) => {
+      const spec = what === 'bind' ? null : w.bind && typeof w.bind === 'object' ? w.bind[what] : null;
+      if (spec && typeof spec === 'object' && typeof spec.two_way === 'boolean') return spec.two_way;
+      const t = w.type, display = ['numeric_display', 'text_display', 'password_display'].includes(t);
+      const entered = t === 'textarea' || (display && (w.input === undefined ? t === 'password_display' : !!w.input));
+      const turned = ['slider', 'arc', 'dropdown', 'roller', 'datetime_input'].includes(t);
+      const pressed = t === 'switch' || t === 'checkbox' || (t === 'button' && !!w.checkable);
+      if (what === 'bind') return entered || turned || pressed;
+      if (what === 'text') return entered;
+      if (what === 'value') return entered || turned;
+      return (what === 'checked' || what === 'on') && pressed;
+    };
+    this.eachTagRef((name, set, loc, what, soft) => {
+      if (soft || !pageTag(name)) return;
+      const w = widgetAt(loc);
+      if (!['set', 'toggle', 'inc', 'dec', 'popup set'].includes(what) && !(w && bindWrites(w, what))) return;
+      out.push(Object.assign({ text: '"' + name + '" (' + what + ') belongs to a page of the system settings: only a person on that page changes it; open the page with the action "system"' }, loc));
+    });
     // alarms and data log groups without a name: the runtime skips them (an alarm that silently does not exist)
     (((p.alarms || {}).items) || []).forEach((a, i) => {
       if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' });

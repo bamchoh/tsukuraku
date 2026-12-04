@@ -411,7 +411,7 @@ TEST_CASE("System > Schedule: the schedules with their next run; time, days and 
     sys.create_tags();
     auto text = [](const char* key) { return tags().find(std::string("sys.schedule.") + key)->get().format(); };
     auto on = [](const char* key) { return tags().find(std::string("sys.schedule.") + key)->get_number() != 0; };
-    auto set = [](const char* key, double v) { tags().find(std::string("sys.schedule.") + key)->set_number(v, nullptr); };
+    auto set = [](const char* key, double v) { TagGuardPass person; tags().find(std::string("sys.schedule.") + key)->set_number(v, nullptr); };
 
     CHECK(text("n1") == "start");
     CHECK(text("t1") == "08:00  weekdays");
@@ -437,7 +437,7 @@ TEST_CASE("System > Schedule: the schedules with their next run; time, days and 
     CHECK_FALSE(on("d0"));
     CHECK(on("enabled"));
     // the operator turns the rollers to 07:30, adds Saturday and saves
-    tags().find("sys.schedule.at")->set_string("07:30", nullptr);
+    { TagGuardPass person; tags().find("sys.schedule.at")->set_string("07:30", nullptr); }
     set("d6", 1);
     sys.command("schedule", "save");
     CHECK(text("status").find("Saved: start  07:30") == 0);
@@ -465,10 +465,10 @@ TEST_CASE("System > Schedule: the schedules with their next run; time, days and 
     sys.command("schedule", "select", "3");
     CHECK(on("once"));
     CHECK_FALSE(on("daily"));
-    tags().find("sys.schedule.at")->set_string("10:00", nullptr);
+    { TagGuardPass person; tags().find("sys.schedule.at")->set_string("10:00", nullptr); }
     sys.command("schedule", "save");
     CHECK(text("status").find("runs once") != std::string::npos);
-    tags().find("sys.schedule.at")->set_string("2031-12-02 10:00", nullptr);
+    { TagGuardPass person; tags().find("sys.schedule.at")->set_string("2031-12-02 10:00", nullptr); }
     sys.command("schedule", "save");
     CHECK(schedule_at_text(scheduler().items()[2]) == "2031-12-02 10:00");
     // rows that are not there, commands that are none
