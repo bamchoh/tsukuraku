@@ -1857,9 +1857,9 @@ In the designer: **Project > Remote display (VNC)** (turning it on writes `"enab
 When a driver's connection to its PLC or device is down for 3 seconds (not there at the start, a cable pulled), every screen
 says so without the project doing anything:
 
-- a red badge in the top right corner: "⚠ No connection: modbus_tcp" (the drivers' names; the system screens' language). It
-  does not take touches. `"comm_warning": false` in project.json leaves it out - for a project that shows its own lamp from
-  the driver's `status_tag`.
+- a red badge in the top right corner: "⚠ No connection: modbus_tcp" (the drivers' names - "a, b (+2)" when there are more than two; the system screens' language; one line as wide as its text, at most 60 % of the width of the display - a longer text takes a second line and is then cut with "..."). `"comm_warning": false` in project.json leaves it out - for a project that shows its own lamp from
+  the driver's `status_tag`. **It can be put away, not switched off**: a tap on it folds it (and the orange badge below) to a small symbol in the same corner - ⚠, with the number of problems when there are several; a tap on the symbol opens it again. The tap does not reach what is under it. Folded, it opens again by itself when something new goes wrong (another driver lost, a write not sent, a connection lost again after it came back - not when the list only gets shorter), and after 10 minutes while the problem lasts (`"comm_warning_reopen_min": 30` in project.json changes that; 0 = only when something new goes wrong). What is folded is kept when the screen changes, not across a restart.
+  When an `alarm_banner` on the screen shows the "No connection" alarm of the driver (below), the badge does not say the same sentence beside it: only the symbol is shown (a tap on it shows the text). On the runtime's own screens - the system settings and the login screen - the symbol has a place in the header, where it covers no button; the text opens under the header with a tap on the symbol, or by itself when something new goes wrong while such a screen is shown.
 - everything its tags give is drawn greyed at once - texts, bars, switches, and lamps made with `bind.bg_color` / `text_color` / `border_color`, `visible`, `enabled`, an `animate` `when` or a condition that compares with such a tag, and the widgets that read their tags themselves (`chart`, `trend`, `bar_chart`, `xy_chart`, `table`, `datetime_input`, `recipe_table`): an old value is not taken for the
   present one. They are drawn as usual again when the driver answers.
 - tags `sys.comm.down` (how many drivers are down) and `sys.comm.drivers` (their names) - for an alarm or a lamp of the project.
@@ -1878,7 +1878,7 @@ A second, orange badge under it says when a write did not arrive - not only the 
   with an error (a Modbus exception, an end code). "(no answer)": the answer to a write did not come. "(does not fit the address)": the driver did not send a value outside what the address holds (the log says by how much). A write that was waiting in the driver's queue when the connection went is named too ("(no connection)"), and one that gave its place because too many were waiting ("(too many writes waiting)"). It goes after 10 s.
 - "⚠ Release waiting to be sent: jog" - see below. It stays for as long as the release waits.
 
-This badge is shown also with `"comm_warning": false`.
+This badge is shown also with `"comm_warning": false`. A tap folds it like the red one.
 
 ### Commands that are ON only while a button is pressed (jog, inching)
 

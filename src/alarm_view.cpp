@@ -524,8 +524,10 @@ struct BannerCtx {
     {
         BannerCtx* c = static_cast<BannerCtx*>(lv_event_get_user_data(e));
         if(c->timer) lv_timer_delete(c->timer);
+        all().erase(std::remove(all().begin(), all().end(), c), all().end());
         delete c;
     }
+    static std::vector<BannerCtx*>& all() { static std::vector<BannerCtx*> v; return v; }
 };
 
 } // namespace
@@ -619,7 +621,19 @@ lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w)
     c->timer = lv_timer_create(&BannerCtx::on_timer, kPollMs, c);
     lv_obj_add_event_cb(obj, &BannerCtx::on_click, LV_EVENT_CLICKED, c);
     lv_obj_add_event_cb(obj, &BannerCtx::on_delete, LV_EVENT_DELETE, c);
+    BannerCtx::all().push_back(c);
     return obj;
+}
+
+bool alarm_banner_shows(const std::string& alarm)
+{
+    for(const BannerCtx* c : BannerCtx::all()) {
+        if(c->shown != alarm || !hml_widget_shown(c->obj)) continue;
+        bool hidden = false;
+        for(lv_obj_t* o = c->obj; o && !hidden; o = lv_obj_get_parent(o)) hidden = lv_obj_is_hidden(o);
+        if(!hidden) return true;
+    }
+    return false;
 }
 
 int ack_alarms_as_operator(const std::string& name, bool all)

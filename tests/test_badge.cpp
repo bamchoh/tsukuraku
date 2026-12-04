@@ -1,0 +1,653 @@
+// The runtime's sign in the corner (badge.hpp): it can be put away, never switched off; it has a place of its own on the
+// runtime's screens; it does not say what an alarm banner says already.
+#include <doctest.h>
+#include <filesystem>
+#include <chrono>
+#include <fstream>
+#include <thread>
+#include "alarm.hpp"
+#include "badge.hpp"
+#include "check.hpp"
+#include "comm_watch.hpp"
+#include "driver.hpp"
+#include "lvgl_fixture.hpp"
+#include "project.hpp"
+#include "screenshot.hpp"
+#include "system_i18n.hpp"
+#include "system_settings.hpp"
+#include "ui.hpp"
+#include "users.hpp"
+#include "util.hpp"
+#include "write_watch.hpp"
+
+using namespace hml;
+using hmltest::Runtime;
+namespace fs = std::filesystem;
+
+namespace {
+class LinkDriver final : public Driver {
+public:
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    void link(bool on) { link_set(on); }
+};
+LinkDriver* add_driver(const std::string& name, bool up = false)
+{
+    auto d = std::make_unique<LinkDriver>();
+    d->set_name(name);
+    LinkDriver* raw = d.get();
+    raw->link(up);
+    drivers().add(std::move(d));
+    return raw;
+}
+
+struct Finger {
+    lv_indev_t* indev = nullptr;
+    lv_point_t  point{ 0, 0 };
+    bool        pressed = false;
+    static void read(lv_indev_t* i, lv_indev_data_t* d)
+    {
+        auto* self = static_cast<Finger*>(lv_indev_get_user_data(i));
+        d->point = self->point;
+        d->state = self->pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    }
+    Finger()
+    {
+        indev = lv_indev_create();
+        lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+        lv_indev_set_read_cb(indev, &Finger::read);
+        lv_indev_set_user_data(indev, this);
+    }
+    ~Finger() { lv_indev_delete(indev); }
+    void tap(Runtime& rt, int32_t x, int32_t y)
+    {
+        point = { x, y };
+        pressed = true;
+        rt.advance(60);
+        pressed = false;
+        rt.advance(60);
+    }
+    void tap(Runtime& rt, lv_obj_t* obj)
+    {
+        lv_area_t a;
+        lv_obj_get_coords(obj, &a);
+        tap(rt, (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2);
+    }
+};
+
+// The display of the tests in another size, for as long as this lives.
+struct Display {
+    Display(int32_t w, int32_t h) { lv_display_set_resolution(hmltest::Lvgl::get().disp, w, h); }
+    ~Display() { lv_display_set_resolution(hmltest::Lvgl::get().disp, 320, 240); }
+};
+
+struct TempProject {
+    fs::path dir;
+    TempProject()
+    {
+        dir = fs::temp_directory_path() / ("hml_badge_test_" + std::to_string(static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(this))));
+        fs::create_directories(dir);
+    }
+    ~TempProject() { std::error_code ec; fs::remove_all(dir, ec); }
+    std::string write(const std::string& rel, const std::string& text)
+    {
+        fs::path p = dir / rel;
+        std::ofstream f(p, std::ios::binary);
+        f << text;
+        return p.generic_string();
+    }
+};
+
+lv_area_t area(lv_obj_t* o)
+{
+    lv_obj_update_layout(o);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    return a;
+}
+// what the lines take around them for a finger (40 px in all: badge.cpp)
+int32_t touch_margin(lv_obj_t* lines) { const int32_t h = lv_obj_get_height(lines); return h < 40 ? (40 - h + 1) / 2 : 0; }
+bool overlap(const lv_area_t& a, const lv_area_t& b) { return a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2; }
+std::string where(const lv_area_t& a) { return vformat("(%d,%d)-(%d,%d)", static_cast<int>(a.x1), static_cast<int>(a.y1), static_cast<int>(a.x2), static_cast<int>(a.y2)); }
+
+// what the open sign says, line by line
+std::string lines_text()
+{
+    std::string out;
+    if(lv_obj_t* l = badge_lines())
+        for(uint32_t i = 0; i < lv_obj_get_child_count(l); i++) out += std::string(i ? "\n" : "") + lv_label_get_text(lv_obj_get_child(l, static_cast<int32_t>(i)));
+    return out;
+}
+std::string symbol_text() { return badge_symbol() ? lv_label_get_text(lv_obj_get_child(badge_symbol(), 0)) : "(none)"; }
+bool has(const std::string& s, const char* what) { return s.find(what) != std::string::npos; }
+
+// down for longer than the grace time
+void settle(uint32_t& now)
+{
+    comm_watch_poll(now);
+    now += kCommGraceMs;
+    comm_watch_poll(now);
+}
+
+struct Clean {                                  // (what a test leaves: no driver, no sign, English)
+    ~Clean()
+    {
+        ui().unload_all();
+        drivers().stop_all();
+        alarms().clear();
+        comm_watch_configure(nullptr);
+        write_watch_reset();
+        users().clear();
+        set_system_language("en");
+    }
+};
+} // namespace
+
+TEST_SUITE("usability") {
+
+TEST_CASE("badge: a tap folds it to a small symbol, a tap on the symbol opens it - the button under it gets neither tap")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    Tag* n = rt.tag("n", TagType::Int, 0);
+    add_driver("plc1");
+    comm_watch_configure(nullptr);
+    // a button of the project in the corner, under the sign
+    json scr = { { "name", "c" }, { "children", json::parse(R"json([
+        { "type": "button", "align": "top_right", "w": 300, "h": 100, "text": "Start", "on_click": { "action": "inc", "tag": "n" } } ])json") } };
+    REQUIRE(ui().build_screen(scr, ""));
+    REQUIRE(ui().show_screen("c", "none"));
+    uint32_t now = 1000;
+    settle(now);
+    rt.advance(50);
+
+    // open: the sign and the words (colour is not the only signal)
+    REQUIRE(badge_lines() != nullptr);
+    CHECK(badge_symbol() == nullptr);
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: plc1");
+    Finger f;
+    f.tap(rt, badge_lines());
+    CHECK(n->get_number() == 0);
+    CHECK(badge_lines() == nullptr);
+
+    // folded: the symbol in the same corner, a finger wide, the sign in it small
+    REQUIRE(badge_symbol() != nullptr);
+    const lv_area_t s = area(badge_symbol());
+    CHECK(s.x2 == 479);
+    CHECK(s.y1 == 0);
+    CHECK(lv_area_get_width(&s) >= 40);
+    CHECK(lv_area_get_height(&s) >= 40);
+    CHECK(symbol_text() == LV_SYMBOL_WARNING);
+    const lv_area_t drawn = area(lv_obj_get_child(badge_symbol(), 0));
+    CHECK(lv_area_get_width(&drawn) <= 32);
+    CHECK(lv_area_get_height(&drawn) <= 32);
+    CHECK(lv_obj_get_style_bg_opa(lv_obj_get_child(badge_symbol(), 0), LV_PART_MAIN) == LV_OPA_COVER);
+    // it does not go away while the problem lasts
+    comm_watch_poll(now += 60000);
+    badge_poll(now);
+    CHECK(badge_symbol() != nullptr);
+
+    // beside the symbol the button is the button's
+    f.tap(rt, s.x1 - 6, 20);
+    CHECK(n->get_number() == 1);
+    f.tap(rt, 470, s.y2 + 6);
+    CHECK(n->get_number() == 2);
+    CHECK(badge_lines() == nullptr);
+    // on it: open again, and the button is not pressed
+    f.tap(rt, badge_symbol());
+    CHECK(n->get_number() == 2);
+    CHECK(badge_lines() != nullptr);
+    CHECK(badge_symbol() == nullptr);
+    // what is 40 px high for the finger: a tap just under the line still folds it, not the button
+    const lv_area_t l = area(badge_lines());
+    CHECK(lv_area_get_height(&l) + 2 * touch_margin(badge_lines()) >= 40);
+    f.tap(rt, (l.x1 + l.x2) / 2, l.y2 + 3);
+    CHECK(n->get_number() == 2);
+    CHECK(badge_lines() == nullptr);
+}
+
+TEST_CASE("badge: what is folded or open is kept when the screen changes")
+{
+    Runtime rt;
+    Clean clean;
+    drivers().stop_all();
+    add_driver("plc1");
+    comm_watch_configure(nullptr);
+    for(const char* name : { "a", "b" }) REQUIRE(ui().build_screen(json{ { "name", name }, { "children", json::array() } }, ""));
+    REQUIRE(ui().show_screen("a", "none"));
+    uint32_t now = 1000;
+    settle(now);
+    REQUIRE(badge_lines() != nullptr);
+    lv_obj_send_event(badge_lines(), LV_EVENT_CLICKED, nullptr);
+    CHECK(badge_lines() == nullptr);
+    REQUIRE(ui().show_screen("b", "none"));
+    rt.advance(50);
+    comm_watch_poll(now += 500);
+    badge_poll(now);
+    CHECK(badge_lines() == nullptr);
+    REQUIRE(badge_symbol() != nullptr);
+    lv_obj_send_event(badge_symbol(), LV_EVENT_CLICKED, nullptr);
+    CHECK(badge_lines() != nullptr);
+    REQUIRE(ui().show_screen("a", "none"));
+    rt.advance(50);
+    comm_watch_poll(now += 500);
+    badge_poll(now);
+    CHECK(badge_lines() != nullptr);
+    CHECK(badge_symbol() == nullptr);
+}
+
+TEST_CASE("badge: a line for each kind, as wide as its text - 60 % of the display and two lines at most, then cut with dots; several drivers are \"a, b (+2)\"")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    const std::string longname = "a_driver_with_a_name_that_is_much_longer_than_the_corner_of_a_small_display";
+    add_driver(longname);
+    comm_watch_configure(nullptr);
+    REQUIRE(ui().build_screen(json{ { "name", "a" }, { "children", json::array() } }, ""));
+    REQUIRE(ui().show_screen("a", "none"));
+    uint32_t now = 1000;
+    settle(now);
+    REQUIRE(badge_lines() != nullptr);
+    lv_obj_update_layout(badge_lines());
+    lv_obj_t* line = lv_obj_get_child(badge_lines(), 0);
+    const lv_font_t* font = lv_obj_get_style_text_font(line, LV_PART_MAIN);
+    CHECK(lv_font_get_line_height(font) >= 14);
+    CHECK(lv_obj_get_width(line) == 480 * 60 / 100);
+    CHECK(lv_obj_get_height(line) <= 2 * lv_font_get_line_height(font) + 8 + lv_obj_get_style_text_line_space(line, LV_PART_MAIN));   // two lines, no more
+    CHECK(lv_label_get_long_mode(line) == LV_LABEL_LONG_MODE_DOTS);
+    CHECK(has(lines_text(), "..."));
+    CHECK_FALSE(has(lines_text(), "small_display"));
+    CHECK(has(comm_watch_text(), longname.c_str()));                             // (the log, the tags: all of it)
+    CHECK(tags().find("sys.comm.drivers")->get().format() == longname);
+    // on the display, right at its edge
+    const lv_area_t a = area(badge_lines());
+    CHECK(a.x2 == 479 - 4);
+    CHECK(a.y1 == 4);
+
+    // a short text: as wide as it needs
+    drivers().stop_all();
+    comm_watch_configure(nullptr);
+    add_driver("p1");
+    settle(now += 1000);
+    lv_obj_update_layout(badge_lines());
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: p1");
+    CHECK(lv_obj_get_width(lv_obj_get_child(badge_lines(), 0)) < 200);
+    CHECK(lv_label_get_long_mode(lv_obj_get_child(badge_lines(), 0)) != LV_LABEL_LONG_MODE_DOTS);
+    // four drivers
+    for(const char* n : { "p2", "p3", "p4" }) add_driver(n);
+    settle(now += 1000);
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: p1, p2 (+2)");
+    CHECK(tags().find("sys.comm.drivers")->get().format() == "p1, p2, p3, p4");
+    // a write that was not sent: a line of its own under it, in its own colour
+    write_notice_post("p1", "sp", WriteProblem::NotConnected);
+    write_watch_poll(millis());
+    REQUIRE(lv_obj_get_child_count(badge_lines()) == 2);
+    CHECK(has(lines_text(), "\n" LV_SYMBOL_WARNING " Not sent: sp (no connection)"));
+    lv_obj_update_layout(badge_lines());
+    lv_obj_t* red = lv_obj_get_child(badge_lines(), 0);
+    lv_obj_t* orange = lv_obj_get_child(badge_lines(), 1);
+    CHECK(area(orange).y1 > area(red).y2);
+    CHECK(area(orange).x2 == area(red).x2);
+    CHECK_FALSE(lv_color_eq(lv_obj_get_style_bg_color(red, LV_PART_MAIN), lv_obj_get_style_bg_color(orange, LV_PART_MAIN)));
+    lv_obj_send_event(badge_lines(), LV_EVENT_CLICKED, nullptr);
+    CHECK(symbol_text() == LV_SYMBOL_WARNING " 5");                              // four drivers and a write
+}
+
+TEST_CASE("badge: no double message - a driver whose \"No connection\" alarm the banner on the screen shows is not said again beside it")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    rt.tag("hot", TagType::Bool, 0);
+    const json drv = json::parse(R"([ { "type": "modbus_tcp", "name": "plc", "host": "192.0.2.1" }, { "type": "modbus_tcp", "name": "plc2", "host": "192.0.2.2" } ])");
+    const json section = json::parse(R"({ "enabled": false, "items": [ { "name": "hot", "tag": "hot", "severity": "critical" } ] })");
+    REQUIRE(alarms().load(&section, "", false, &drv) == 3);
+    add_driver("plc");
+    LinkDriver* plc2 = add_driver("plc2", true);
+    comm_watch_configure(nullptr);
+    REQUIRE(ui().build_screen(json{ { "name", "with" }, { "children", json::parse(R"json([ { "type": "alarm_banner", "w": "100%", "h": 36 } ])json") } }, ""));
+    REQUIRE(ui().build_screen(json{ { "name", "without" }, { "children", json::array() } }, ""));
+    REQUIRE(ui().show_screen("with", "none"));
+    uint32_t now = 1000;
+    auto run = [&](uint32_t ms) { for(uint32_t t = 0; t < ms; t += 250) { now += 250; comm_watch_poll(now); rt.advance(250); } };
+
+    // before the alarm is raised (5 s) the sign is the only one that says it
+    run(4000);
+    REQUIRE_FALSE(alarms().active("comm.plc"));
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: plc");
+    // the banner says it now: the symbol stays as the runtime's own sign
+    run(2500);
+    REQUIRE(alarms().active("comm.plc"));
+    CHECK(badge_lines() == nullptr);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(symbol_text() == LV_SYMBOL_WARNING);
+    // a screen without a banner: said there
+    REQUIRE(ui().show_screen("without", "none"));
+    run(500);
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: plc");
+    REQUIRE(ui().show_screen("with", "none"));
+    run(500);
+    CHECK(badge_lines() == nullptr);
+    // a tap on the symbol: all of it, whatever the banner says
+    lv_obj_send_event(badge_symbol(), LV_EVENT_CLICKED, nullptr);
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: plc");
+    lv_obj_send_event(badge_lines(), LV_EVENT_CLICKED, nullptr);
+    CHECK(badge_lines() == nullptr);
+
+    // another driver goes: the banner still shows the first one (the one alarm it has room for is not this one)
+    plc2->link(false);
+    run(4000);
+    REQUIRE_FALSE(alarms().active("comm.plc2"));
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: plc2");
+    CHECK(has(comm_watch_text(), "No connection: plc, plc2"));
+    plc2->link(true);
+    run(1000);
+    CHECK(badge_lines() == nullptr);
+    // the banner shows another alarm (the newest of the most severe): the sign says the connection again
+    tags().find("hot")->set_number(1, nullptr);
+    run(1000);
+    REQUIRE(alarms().active("hot"));
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: plc");
+}
+
+TEST_CASE("badge: on the system pages and the login screen it has a place in the header - it covers no button, no clock, no title (480x320, 800x480, 1920x1080; en, ja)")
+{
+    struct Size { int w, h; };
+    for(const Size size : { Size{ 480, 320 }, Size{ 800, 480 }, Size{ 1920, 1080 } })
+        for(const char* lang : { "en", "ja" }) {
+            CAPTURE(size.w);
+            CAPTURE(lang);
+            Runtime rt;
+            Clean clean;
+            Display display(size.w, size.h);
+            drivers().stop_all();
+            TempProject tp;
+            Project p;
+            // (the font of the demo: Japanese needs one, and the widths are those of its letters)
+            fs::copy_file(hmltest::source_dir() / "projects" / "demo" / "assets" / "fonts" / "NotoSansJP-subset.otf", tp.dir / "font.otf", fs::copy_options::overwrite_existing);
+            REQUIRE(p.load(tp.write("project.json", std::string(R"json({ "tags": [ { "name": "x" } ], "key_management": { "enabled": false },
+                "font": { "file": "font.otf" }, "system_language": ")json") + lang + R"json(" })json")));
+            REQUIRE(system_language() == lang);
+            std::vector<std::string> names;
+            for(const json& scr : system_settings().screens(size.w, size.h)) {
+                REQUIRE(ui().build_screen(scr, ""));
+                names.push_back(jstr(scr, "name", ""));
+            }
+            const json cfg = json::parse(R"json({ "levels": ["Operator", "Admin"], "list": [ { "name": "admin", "level": 2, "pin": "0000" } ] })json");
+            users().load(&cfg, nullptr, "");
+            for(const json& scr : login_screens(size.w, size.h)) {
+                REQUIRE(ui().build_screen(scr, ""));
+                names.push_back(jstr(scr, "name", ""));
+            }
+            REQUIRE(names.size() >= 8);
+            REQUIRE(names.back() == "__login");
+            add_driver("modbus_tcp");
+            comm_watch_configure(nullptr);
+            uint32_t now = 1000;
+            settle(now);                                                 // (it is known before a system page is opened)
+            for(const std::string& name : names) {
+                CAPTURE(name);
+                REQUIRE(ui().show_screen(name, "none"));
+                REQUIRE(ui().current_screen().value_or("") == name);
+                comm_watch_poll(now += 500);
+                badge_poll(now);
+                lv_obj_update_layout(lv_screen_active());
+                // the symbol, in the header of the screen: a finger wide, beside everything else that is there
+                CHECK(badge_lines() == nullptr);
+                lv_obj_t* symbol = badge_symbol();
+                REQUIRE(symbol != nullptr);
+                CHECK(lv_obj_get_screen(symbol) == lv_screen_active());
+                lv_obj_t* slot = lv_obj_get_parent(symbol);
+                lv_obj_t* header = lv_obj_get_parent(slot);
+                CHECK(lv_obj_get_parent(header) == lv_screen_active());
+                const lv_area_t s = area(symbol), h = area(header);
+                CHECK(lv_area_get_width(&s) >= (size.w < 600 ? 44 : 48));
+                CHECK(lv_area_get_height(&s) >= (size.w < 600 ? 44 : 48));
+                CHECK(s.x1 >= h.x1);
+                CHECK(s.x2 <= h.x2);
+                CHECK(s.y1 >= h.y1);
+                CHECK(s.y2 <= h.y2);
+                int others = 0;
+                for(uint32_t i = 0; i < lv_obj_get_child_count(header); i++) {
+                    lv_obj_t* o = lv_obj_get_child(header, static_cast<int32_t>(i));
+                    if(o == slot) continue;
+                    others++;
+                    CHECK_MESSAGE(!overlap(s, area(o)), "the symbol " << where(s) << " lies over child " << i << " of the header " << where(area(o)));
+                }
+                CHECK(others >= 3);           // back, the title, the clock or Logout (and Apply)
+                // nothing of the sign is on the top layer, over the corner of the screen
+                for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++)
+                    CHECK(lv_obj_is_hidden(lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i))));
+
+                // a tap on it: the lines, under the header - still over nothing of it
+                lv_obj_send_event(symbol, LV_EVENT_CLICKED, nullptr);
+                REQUIRE(badge_lines() != nullptr);
+                lv_obj_update_layout(badge_lines());
+                const lv_area_t l = area(badge_lines());
+                CHECK(l.y1 - touch_margin(badge_lines()) > h.y2 - 8);       // (what takes the tap may reach the edge of the bar, not a button)
+                CHECK(l.y1 > h.y2);
+                CHECK(l.x2 < size.w);
+                CHECK(l.x1 >= 0);
+                for(uint32_t i = 0; i < lv_obj_get_child_count(header); i++) {
+                    lv_area_t o = area(lv_obj_get_child(header, static_cast<int32_t>(i)));
+                    lv_area_t touch = l;
+                    lv_area_increase(&touch, touch_margin(badge_lines()), touch_margin(badge_lines()));
+                    CHECK_MESSAGE(!overlap(touch, o), "the lines " << where(touch) << " lie over child " << i << " of the header " << where(o));
+                }
+                CHECK(has(lines_text(), "modbus_tcp"));
+                // (to look at them: HML_BADGE_SHOTS=<folder> writes a picture of each screen, the lines open)
+                if(const char* shots = std::getenv("HML_BADGE_SHOTS"); shots && *shots)
+                    save_screenshot(hmltest::Lvgl::get().disp, vformat("%s/%d_%s_%s.png", shots, size.w, lang, name.c_str()));
+                CHECK(badge_symbol() == symbol);                                 // (it stays where it is)
+                // and away again, with a tap on the symbol or on the lines
+                lv_obj_send_event(name == "__login" ? badge_lines() : symbol, LV_EVENT_CLICKED, nullptr);
+                CHECK(badge_lines() == nullptr);
+            }
+            p.stop_logs();
+            p.unload();
+            ui().unload_all();
+            set_font_file("");                                           // (the file is closed before its folder goes)
+        }
+}
+
+TEST_CASE("badge: \"__badge_slot\" is the runtime's - on a project's screen the sign stays in the corner; --check knows \"comm_warning_reopen_min\"")
+{
+    Runtime rt;
+    Clean clean;
+    drivers().stop_all();
+    add_driver("plc1");
+    comm_watch_configure(nullptr);
+    REQUIRE(ui().build_screen(json{ { "name", "a" }, { "children", json::parse(R"json([ { "type": "panel", "__badge_slot": true, "y": 100, "w": 48, "h": 48 } ])json") } }, ""));
+    REQUIRE(ui().show_screen("a", "none"));
+    uint32_t now = 1000;
+    settle(now);
+    REQUIRE(badge_lines() != nullptr);                                   // open, not a symbol in the project's panel
+    CHECK(area(badge_lines()).y1 == 4);
+    CHECK(lv_obj_get_child_count(lv_obj_get_child(lv_screen_active(), 0)) == 0);
+
+    TempProject tp;
+    fs::create_directories(tp.dir / "screens");
+    tp.write("screens/main.json", R"json({ "name": "main", "children": [] })json");
+    const std::string path = tp.write("project.json", R"json({ "start_screen": "main", "screens": ["screens/main.json"], "tags": [],
+        "comm_warning": true, "comm_warning_reopen_min": 30, "comm_warning_reopen": 1 })json");
+    std::string said;
+    for(const CheckProblem& pr : check_project(path)) said += pr.line() + "\n";
+    CHECK_FALSE(has(said, "comm_warning_reopen_min"));
+    CHECK(has(said, "unknown key \"comm_warning_reopen\""));
+    tp.write("project.json", R"json({ "start_screen": "main", "screens": ["screens/main.json"], "tags": [], "comm_warning_reopen_min": "often" })json");
+    said.clear();
+    for(const CheckProblem& pr : check_project(path)) said += pr.line() + "\n";
+    CHECK(has(said, "comm_warning_reopen_min: minutes, 0 or more"));
+}
+
+} // TEST_SUITE
+
+TEST_SUITE("safety") {
+
+TEST_CASE("badge: folded, it opens by itself when something new goes wrong - not when the list only gets shorter")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    LinkDriver* a = add_driver("a");
+    LinkDriver* b = add_driver("b", true);
+    comm_watch_configure(nullptr);
+    REQUIRE(ui().build_screen(json{ { "name", "s" }, { "children", json::array() } }, ""));
+    REQUIRE(ui().show_screen("s", "none"));
+    uint32_t now = 1000;
+    auto fold = [] { REQUIRE(badge_lines() != nullptr); lv_obj_send_event(badge_lines(), LV_EVENT_CLICKED, nullptr); REQUIRE(badge_lines() == nullptr); };
+    settle(now);
+    fold();
+    // nothing new: it stays folded
+    comm_watch_poll(now += 5000);
+    CHECK(badge_lines() == nullptr);
+    CHECK(symbol_text() == LV_SYMBOL_WARNING);
+
+    // another driver is lost: open, with both
+    b->link(false);
+    settle(now += 500);
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: a, b");
+    fold();
+    CHECK(symbol_text() == LV_SYMBOL_WARNING " 2");
+    // one comes back: the list is shorter - still folded, the number goes
+    b->link(true);
+    comm_watch_poll(now += 500);
+    CHECK(badge_lines() == nullptr);
+    CHECK(symbol_text() == LV_SYMBOL_WARNING);
+    // all are back: nothing to say, nothing to see
+    a->link(true);
+    comm_watch_poll(now += 500);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+    // lost again after it came back: open (what was folded was the problem before)
+    a->link(false);
+    settle(now += 500);
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: a");
+    fold();
+
+    // a write that was not sent: open, both lines
+    write_notice_post("a", "sp", WriteProblem::NotConnected);
+    write_watch_poll(millis());
+    CHECK(lines_text() == LV_SYMBOL_WARNING " No connection: a\n" LV_SYMBOL_WARNING " Not sent: sp (no connection)");
+    fold();
+    write_watch_poll(millis());                                          // (the same notice, looked at again: not new)
+    CHECK(badge_lines() == nullptr);
+    CHECK(symbol_text() == LV_SYMBOL_WARNING " 2");
+    // the same write is lost once more: that is new
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));          // (a notice has the time of the runtime's clock)
+    write_notice_post("a", "sp", WriteProblem::NotConnected);
+    write_watch_poll(millis());
+    CHECK(badge_lines() != nullptr);
+    fold();
+    // a tag the device gives no value for
+    Tag* t = rt.tag("level", TagType::Float, 1);
+    t->set_device_driver("b");
+    t->set_device_refused(true);
+    comm_watch_poll(now += 500);
+    CHECK(has(lines_text(), LV_SYMBOL_WARNING " No value: level"));
+
+    // "comm_warning": false takes the red lines away, never the write that was not sent (PR 415), and that can be folded too
+    const json off = false;
+    comm_watch_configure(&off);
+    settle(now += 1000);
+    write_watch_poll(millis());
+    CHECK(lines_text() == LV_SYMBOL_WARNING " Not sent: sp (no connection)");
+    fold();
+    CHECK(symbol_text() == LV_SYMBOL_WARNING);
+}
+
+TEST_CASE("badge: folded is for a time - it opens again after \"comm_warning_reopen_min\" (10 minutes; 0: only when something is new)")
+{
+    Runtime rt;
+    Clean clean;
+    drivers().stop_all();
+    add_driver("a");
+    REQUIRE(ui().build_screen(json{ { "name", "s" }, { "children", json::array() } }, ""));
+    REQUIRE(ui().show_screen("s", "none"));
+    uint32_t now = 0xFFFFFFFFu - 200000;                                 // (the clock wraps on the way: only differences count)
+    auto fold = [] { REQUIRE(badge_lines() != nullptr); lv_obj_send_event(badge_lines(), LV_EVENT_CLICKED, nullptr); REQUIRE(badge_lines() == nullptr); };
+    auto later = [&](uint32_t ms) { now += ms; comm_watch_poll(now); badge_poll(now); };
+
+    comm_watch_configure(nullptr);                                       // the default: 10 minutes
+    settle(now);
+    fold();
+    later(10 * 60000 - 1000);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() != nullptr);
+    later(1000);
+    CHECK(badge_lines() != nullptr);
+    CHECK(badge_symbol() == nullptr);
+    // folded again: the time starts again
+    fold();
+    later(9 * 60000);
+    CHECK(badge_lines() == nullptr);
+    later(60000);
+    CHECK(badge_lines() != nullptr);
+
+    const json two = 2;
+    comm_watch_configure(nullptr, &two);
+    settle(now += 1000);
+    fold();
+    later(2 * 60000 - 1000);
+    CHECK(badge_lines() == nullptr);
+    later(1000);
+    CHECK(badge_lines() != nullptr);
+
+    const json never = 0;
+    comm_watch_configure(nullptr, &never);
+    settle(now += 1000);
+    fold();
+    later(3 * 24 * 3600 * 1000u);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() != nullptr);                                    // (the symbol: always)
+}
+
+TEST_CASE("badge: something new while a system page is shown opens the lines there, under the header; folded there it is the symbol in the header")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    TempProject tp;
+    Project p;
+    REQUIRE(p.load(tp.write("project.json", R"json({ "tags": [ { "name": "x" } ], "key_management": { "enabled": false } })json")));
+    for(const json& scr : system_settings().screens(480, 320)) REQUIRE(ui().build_screen(scr, ""));
+    REQUIRE(ui().build_screen(json{ { "name", "main" }, { "children", json::array() } }, ""));
+    LinkDriver* a = add_driver("a", true);
+    comm_watch_configure(nullptr);
+    REQUIRE(ui().show_screen(SystemSettings::page_screen("network"), "none"));
+    uint32_t now = 1000;
+    comm_watch_poll(now);
+    CHECK(badge_symbol() == nullptr);                                    // nothing is wrong: the place is empty
+    a->link(false);
+    settle(now += 500);
+    REQUIRE(badge_lines() != nullptr);
+    REQUIRE(badge_symbol() != nullptr);
+    lv_obj_t* header = lv_obj_get_parent(lv_obj_get_parent(badge_symbol()));
+    lv_obj_update_layout(badge_lines());
+    CHECK(area(badge_lines()).y1 > area(header).y2);
+    // a tap on the lines: the symbol in the header is what stays
+    Finger f;
+    f.tap(rt, badge_lines());
+    CHECK(badge_lines() == nullptr);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_screen(badge_symbol()) == lv_screen_active());
+    // the project's screen: folded there too, in the corner
+    REQUIRE(ui().show_screen("main", "none"));
+    rt.advance(50);
+    badge_poll(now += 100);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_parent(badge_symbol()) == lv_layer_top());
+    CHECK(area(badge_symbol()).x2 == 479);
+    p.stop_logs();
+    p.unload();
+}
+
+} // TEST_SUITE

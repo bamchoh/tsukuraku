@@ -1,7 +1,7 @@
 // A write that did not reach its device is said on the screen, not only in the log (review 4, S1 and S14).
 //
 // A second badge in the top right corner of the display, under "No connection" (comm_watch.hpp), over every screen and
-// popup; it does not take touches:
+// popup; a tap folds both to a small symbol, and a write that is not sent after that opens them again (badge.hpp):
 //   - "Release waiting to be sent: <tag>, ..." - the OFF of a button that is ON only while it is pressed ("on_release")
 //     could not be sent: the driver keeps it and sends it first when the connection is back (driver.hpp). It stays for
 //     as long as it waits: the PLC may still hold the ON.

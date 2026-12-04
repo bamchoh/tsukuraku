@@ -228,7 +228,12 @@ std::vector<json> SystemSettings::screens(int width, int height) const
         const int apply_min = compact ? 96 : large ? 150 : 120;
         const int apply_w = apply_page.empty() ? 0 : label_width(sys_text("Apply"), apply_min - 28, font + 2, 170) + 28;
         const int clock_w = compact ? 72 : large ? 200 : 170;
-        const int title_w = std::max(60, col_w - 2 * margin - (header_h + 16) - clock_w - 8 - (apply_w ? apply_w + 8 : 0));
+        // The place of the runtime's sign ("No connection" ..., badge.hpp) between the title and the clock: its symbol
+        // is there while something is wrong, and covers nothing - in the corner of the display it lay over Apply and
+        // the clock. As wide as a finger.
+        const int sign_w = compact ? 44 : 48;
+        const int right_w = clock_w + 8 + (apply_w ? apply_w + 8 : 0);
+        const int title_w = std::max(60, col_w - 2 * margin - (header_h + 16) - right_w - sign_w - 8);
         children.push_back(json{ { "type", "label" }, { "align", "left_mid" }, { "x", header_h + 16 }, { "w", title_w }, { "long_mode", "dots" }, { "text", sys_text(title) },
                                  { "style", { { "font", title_font }, { "text_color", text } } } });
         children.push_back(json{ { "type", "label" }, { "align", "right_mid" }, { "x", -(apply_w ? apply_w + 8 : 0) }, { "bind", { { "text", compact ? "sys.time" : "sys.datetime" } } },
@@ -237,6 +242,8 @@ std::vector<json> SystemSettings::screens(int width, int height) const
             children.push_back(json{ { "type", "button" }, { "align", "right_mid" }, { "text", sys_text("Apply") }, { "w", apply_w }, { "h", header_h - 6 },
                                      { "style", { { "bg_color", accent }, { "radius", 8 }, { "shadow_width", 0 } } }, { "style_label", { { "font", font + 2 } } },
                                      { "on_click", { { "action", "call" }, { "fn", "system.apply" }, { "arg", apply_page } } } });
+        children.push_back(json{ { "type", "panel" }, { "__badge_slot", true }, { "align", "right_mid" }, { "x", -right_w }, { "w", sign_w }, { "h", header_h - 6 },
+                                 { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "radius", 0 }, { "pad", 0 } } } });
         return json{
             { "type", "panel" }, { "x", 0 }, { "y", 0 }, { "w", "100%" }, { "h", header_h }, { "scrollable", false },
             { "style", { { "bg_color", bar }, { "radius", 0 }, { "border_width", 0 }, { "pad_left", col_x + margin }, { "pad_right", col_x + margin }, { "pad_top", 0 }, { "pad_bottom", 0 } } },
