@@ -228,6 +228,12 @@ Object.assign(I18N.TEXT_JA, {
   'a level is set, but user management is off (Users tab)': '必要レベルが設定されていますが、ユーザー管理がオフです（ユーザー タブ）',
 });
 I18N.PATTERNS_JA.push(
+  // (a screen with many widgets: as `hml_runtime --check`)
+  [/^the screen has more than (\d+) widgets: it is not built$/, 'この画面の部品が $1 個を超えています。装置では組み立てられません'],
+  [/^the screen has (\d+) widgets, (\d+) of them data displays, text fields or meters: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
+    'この画面には部品が $1 個あり、うち $2 個がデータ表示・文字の入力欄・メーターです。Raspberry Pi 4 では開くのに約 $3 秒かかります（ラベル・バー・ボタンは 1 個およそ $4 ms、データ表示・文字の入力欄・メーターは 1 個およそ $5 ms）'],
+  [/^the screen has (\d+) widgets: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
+    'この画面には部品が $1 個あります。Raspberry Pi 4 では開くのに約 $2 秒かかります（ラベル・バー・ボタンは 1 個およそ $3 ms、データ表示・文字の入力欄・メーターは 1 個およそ $4 ms）'],
   [/^tag "(.*)" is defined twice$/, 'タグ「$1」が 2 回定義されています'], [/^screen "(.*)" is defined twice$/, '画面「$1」が 2 つあります'],
   [/^start screen "(.*)" does not exist$/, '開始画面「$1」がありません'],
   [/^"(.*)" \((.*)\) belongs to a page of the system settings: only a person on that page changes it; open the page with the action "system"$/, '「$1」($2) はシステム設定のページのタグです。そのページで人だけが変えられます。動作「system」でページを開いてください'],

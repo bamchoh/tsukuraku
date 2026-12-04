@@ -2972,3 +2972,61 @@ test('U.windowsDeviceName: CON, PRN, AUX, NUL, COM0-9, LPT0-9 - with an extensio
   assert.equal(U.pathLeavesProject('assets\\NUL.png'), true);
   assert.equal(U.pathLeavesProject('assets/console.png'), false);
 });
+
+// A screen that works and is slow to open on a small device (issue 424): the list of problems says what
+// `hml_runtime --check` says (tests/test_check.cpp has the same screens and the same numbers).
+test('problems: a screen a Raspberry Pi 4 needs more than 2 s to open is said, as --check says it; so is one that is not built', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'x', type: 'float' }];
+  M.addScreen('other');
+  const many = (w, n) => ({ type: 'panel', children: Array.from({ length: n }, () => Object.assign({}, w)) });
+  const label = { type: 'label', text: 'a' }, field = { type: 'numeric_display', bind: 'x' }, meter = { type: 'meter', bind: 'x' };
+  const said = () => M.problems().filter(p => /Raspberry Pi 4|widgets/.test(p.text));
+  const tail = ' (a label, a bar, a button: about 0.1 ms each there; a data display, a text field, a meter: about 0.5 ms)';
+  // 9900 labels: about 1 s there - nothing to say; 3900 data displays: just under
+  M.st.screens[1].data.children = [many(label, 9900), label];
+  deq(said(), []);
+  M.st.screens[1].data.children = [many(field, 3900), label];
+  deq(M.openCost(M.st.screens[1].data), { widgets: 3902, heavy: 3900, ms: 1950.2 });
+  deq(said(), []);
+  // 4100: said with the numbers, as a problem of that screen (a click goes to it)
+  M.st.screens[1].data.children = [many(field, 4100), label];
+  deq(said(), [{ text: 'the screen has 4102 widgets, 4100 of them data displays, text fields or meters: a Raspberry Pi 4 needs about 2.1 s to open it' + tail, screen: 1, path: [] }]);
+  // meters count the same, labels add their part; nested widgets are counted, whatever the case of the type's letters
+  M.st.screens[1].data.children = [many(meter, 3000), { type: 'panel', children: [many(label, 5999)] }];
+  deq(said().map(p => p.text), ['the screen has 9002 widgets, 3000 of them data displays, text fields or meters: a Raspberry Pi 4 needs about 2.1 s to open it' + tail]);
+  M.st.screens[1].data.children = [many({ type: 'TextArea' }, 4100)];
+  assert.equal(M.openCost(M.st.screens[1].data).heavy, 4100);
+  // what is no widget object counts as a widget and is not looked into (count_widgets of the runtime)
+  deq(M.openCost({ children: [null, 5, [field], { type: 7, children: [field, 'x'] }] }), { widgets: 6, heavy: 1, ms: 1 });
+  deq(M.openCost({ children: 'none' }), { widgets: 0, heavy: 0, ms: 0 });
+  // more than the runtime builds: said instead (the time means nothing then)
+  M.st.screens[1].data.children = [many(field, SCHEMA.openCost.max_widgets)];
+  deq(said(), [{ text: 'the screen has more than 10000 widgets: it is not built', screen: 1, path: [] }]);
+  // in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.match(I18N.t(said()[0].text), /10000 個を超えています/);
+  M.st.screens[1].data.children = [many(field, 4100), label];
+  assert.match(I18N.t(said()[0].text), /部品が 4102 個あり、うち 4100 個が.*約 2\.1 秒.*0\.1 ms.*0\.5 ms/);
+  assert.match(I18N.t('the screen has 30000 widgets: a Raspberry Pi 4 needs about 3.0 s to open it' + tail), /部品が 30000 個あります。.*約 3\.0 秒/);
+});
+
+test('one source: the runtime counts the time to open a screen with the numbers of schema.js; the limit of widgets is the same', () => {
+  const { SCHEMA } = load();
+  const root = path.join(__dirname, '..', '..', '..');
+  // (src/check_schema.inc is made from schema.js - gen_reference.js --check fails in CI when it is old - and
+  // src/check.cpp reads the numbers from it: it has none of its own)
+  const inc = fs.readFileSync(path.join(root, 'src', 'check_schema.inc'), 'utf8');
+  const S = JSON.parse(/R"hmlschema\((.*)\)hmlschema"/s.exec(inc)[1]);
+  const { max_widgets, ...cost } = SCHEMA.openCost;
+  deq(S.open_cost, cost);
+  const cpp = fs.readFileSync(path.join(root, 'src', 'check.cpp'), 'utf8');
+  assert.match(cpp, /schema\(\)\["open_cost"\]/);
+  assert.doesNotMatch(cpp, /kWidgetMs|kHeavyWidgetMs|kSlowScreenMs|"numeric_display"|"meter"/);
+  const hpp = fs.readFileSync(path.join(root, 'src', 'jsonutil.hpp'), 'utf8');
+  assert.equal(Number(/kMaxScreenWidgets\s*=\s*(\d+)/.exec(hpp)[1]), max_widgets);
+});

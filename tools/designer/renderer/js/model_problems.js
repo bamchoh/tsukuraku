@@ -237,6 +237,13 @@ Object.assign(M, {
     st.screens.forEach((s, si) => {
       if (seenScr.has(s.data.name)) out.push({ text: 'screen "' + s.data.name + '" is defined twice', screen: si, path: [] });
       seenScr.add(s.data.name);
+      // (as --check: more widgets than the runtime builds; a screen that works and is slow to open on a small device)
+      const load = this.openCost(s.data), C = SCHEMA.openCost;
+      if (load.widgets > C.max_widgets) out.push({ text: 'the screen has more than ' + C.max_widgets + ' widgets: it is not built', screen: si, path: [] });
+      else if (load.ms > C.slow_ms)
+        out.push({ text: 'the screen has ' + load.widgets + ' widgets' + (load.heavy ? ', ' + load.heavy + ' of them data displays, text fields or meters' : '')
+          + ': a Raspberry Pi 4 needs about ' + (load.ms / 1000).toFixed(1) + ' s to open it (a label, a bar, a button: about ' + C.widget_ms
+          + ' ms each there; a data display, a text field, a meter: about ' + C.heavy_ms + ' ms)', screen: si, path: [] });
       const visit = (w, path) => {
         const at = { screen: si, path };
         for (const [k, v] of Object.entries(w)) {
@@ -370,6 +377,27 @@ Object.assign(M, {
     for (const r of this.recipeProblems()) out.push(r);
     for (const t of this.textProblems()) out.push(t);
     return out;
+  },
+
+  // What a screen holds and how long a small device takes to open it, as `hml_runtime --check` counts (src/check.cpp:
+  // open_ms_on_small_device; the numbers are SCHEMA.openCost, which the runtime reads too): every entry of every
+  // "children" list is a widget, those of the heavy types (any case of the letters) cost more.
+  // The widgets of a template are not counted with the screen that uses it, there as here.
+  // -> { widgets, heavy, ms }
+  openCost(screen) {
+    const C = SCHEMA.openCost, todo = [screen];
+    let widgets = 0, heavy = 0;
+    while (todo.length) {                                        // (no call per level: a screen may nest as deep as it likes)
+      const w = todo.pop(), ch = w && w.children;
+      if (!Array.isArray(ch)) continue;
+      widgets += ch.length;
+      for (const c of ch) {
+        if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+        if (typeof c.type === 'string' && C.heavy.includes(c.type.toLowerCase())) heavy++;
+        todo.push(c);
+      }
+    }
+    return { widgets, heavy, ms: (widgets - Math.min(heavy, widgets)) * C.widget_ms + heavy * C.heavy_ms };
   },
 
   // What is wrong in a widget's "animate" (the same checks as the runtime's --check).

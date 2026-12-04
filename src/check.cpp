@@ -288,7 +288,21 @@ void check_files_and_display(Checker& c, const json& root)
 // opens in 1.1 s, of 9900 labels that are all seen on 1920x1080 in 1.4 s - about 0.1 ms a widget; 4000 numeric
 // displays or 4000 meters take 2.0 s - about 0.5 ms each (a text area and a scale are several LVGL objects).
 // `--check` says so from 2 s on. That is not a limit: the screen is built and works.
-constexpr double kWidgetMs = 0.1, kHeavyWidgetMs = 0.5, kSlowScreenMs = 2000;
+// The numbers and the types that count as heavy are "openCost" of the designer's schema.js (check_schema.inc): its
+// list of problems says the same of the same screen.
+struct OpenCost {
+    double widget_ms, heavy_ms, slow_ms;
+    std::set<std::string> heavy;
+};
+
+static const OpenCost& open_cost()
+{
+    static const OpenCost cost = [] {
+        const json& o = schema()["open_cost"];
+        return OpenCost{ o["widget_ms"].get<double>(), o["heavy_ms"].get<double>(), o["slow_ms"].get<double>(), str_set(o["heavy"]) };
+    }();
+    return cost;
+}
 
 static size_t count_heavy_widgets(const json& w)
 {
@@ -297,8 +311,9 @@ static size_t count_heavy_widgets(const json& w)
     if(!ch || !ch->is_array()) return 0;
     for(const json& c : *ch) {
         if(!c.is_object()) continue;
-        const std::string type = jstr(c, "type", "");
-        if(iequals(type, "numeric_display") || iequals(type, "text_display") || iequals(type, "password_display") || iequals(type, "textarea") || iequals(type, "meter")) n++;
+        std::string type = jstr(c, "type", "");
+        std::transform(type.begin(), type.end(), type.begin(), [](unsigned char x) { return static_cast<char>(std::tolower(x)); });
+        if(open_cost().heavy.count(type)) n++;
         n += count_heavy_widgets(c);
     }
     return n;
@@ -307,7 +322,7 @@ static size_t count_heavy_widgets(const json& w)
 static double open_ms_on_small_device(const json& screen, size_t widgets)
 {
     const size_t heavy = count_heavy_widgets(screen);
-    return static_cast<double>(widgets - std::min(heavy, widgets)) * kWidgetMs + static_cast<double>(heavy) * kHeavyWidgetMs;
+    return static_cast<double>(widgets - std::min(heavy, widgets)) * open_cost().widget_ms + static_cast<double>(heavy) * open_cost().heavy_ms;
 }
 
 std::vector<CheckProblem> check_project(const std::string& path, std::vector<std::string>* screen_names, std::vector<SysTagUse>* sys_uses)
@@ -353,12 +368,13 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                 c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has more than " + std::to_string(kMaxScreenWidgets) + " widgets: it is not built, and its widgets are not checked");
                 s.def.erase("children");
             }
-            else if(const double ms = open_ms_on_small_device(s.def, n); ms > kSlowScreenMs) {
+            else if(const double ms = open_ms_on_small_device(s.def, n); ms > open_cost().slow_ms) {
                 // (said, and the screen is built and checked as ever: it works, it is slow to open)
                 c.file = s.file;
                 const size_t heavy = count_heavy_widgets(s.def);
                 c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has " + std::to_string(n) + " widgets" + (heavy ? ", " + std::to_string(heavy) + " of them data displays, text fields or meters" : "")
-                      + ": a Raspberry Pi 4 needs about " + vformat("%.1f", ms / 1000) + " s to open it (a label, a bar, a button: about 0.1 ms each there; a data display, a text field, a meter: about 0.5 ms)");
+                      + ": a Raspberry Pi 4 needs about " + vformat("%.1f", ms / 1000) + " s to open it (a label, a bar, a button: about " + vformat("%g", open_cost().widget_ms)
+                      + " ms each there; a data display, a text field, a meter: about " + vformat("%g", open_cost().heavy_ms) + " ms)");
             }
             if(n <= kMaxScreenWidgets && widgets > kMaxProjectWidgets) {
                 c.file = pj;
