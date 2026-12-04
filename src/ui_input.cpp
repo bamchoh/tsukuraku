@@ -3,6 +3,7 @@
 // of its keys, its size and where it opens so that the field stays in sight.
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
+#include "src/core/lv_obj_event_private.h"   // lv_hit_test_info_t (the shade around the keyboard)
 
 namespace hml {
 inline namespace ui_detail {
@@ -446,6 +447,7 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
         lv_obj_set_hidden(scr->keyboard, false);
         size_keyboard(scr, number);
         place_keyboard(scr, ta);
+        keyboard_shade(scr, true);                             // (after the keyboard has its place: it may have come to the front)
         // what may be typed, above the field while it is edited (review 3 U2: the pad showed no range)
         auto f = s_number_fields.find(ta);
         if(f != s_number_fields.end()) show_note(ta, f->second->range_text(), false, 0);
@@ -454,6 +456,7 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
         if(s_note && !s_note_error) hide_note();
         lv_obj_set_hidden(scr->keyboard, true);
         if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true);
+        keyboard_shade(scr, false);
     }
 }
 // The keyboard as large as the screen asks for ("100%" wide, "45%" high), but not larger than a finger needs: on a
@@ -539,7 +542,7 @@ void Ui::Impl::place_keyboard(Screen* scr, lv_obj_t* ta)
 // fields, anything with an action - a stop button above all) and the alarms (list, banner). Their areas, on the screen.
 void Ui::Impl::keep_clear(lv_obj_t* obj, const Screen* scr, lv_obj_t* ta, std::vector<lv_area_t>& out)
 {
-    if(obj == scr->keyboard || obj == scr->kb_echo || obj == ta || lv_obj_is_hidden(obj)) return;
+    if(obj == scr->keyboard || obj == scr->kb_echo || obj == scr->kb_shade || obj == ta || lv_obj_is_hidden(obj)) return;
     bool pressed = has_mark(obj, MARK_KEEP_CLEAR);
     static const lv_obj_class_t* const kinds[] = { &lv_button_class, &lv_switch_class, &lv_slider_class, &lv_arc_class, &lv_dropdown_class,
                                                    &lv_roller_class, &lv_textarea_class, &lv_checkbox_class, &lv_buttonmatrix_class };
@@ -609,6 +612,140 @@ void Ui::Impl::on_keyboard_done(lv_event_t* e)
 {
     // Only hide. Re-focusing the textarea here would send LV_EVENT_FOCUSED and re-open it.
     lv_obj_set_hidden(lv_event_get_target_obj(e), true);
+    keyboard_shade(static_cast<Screen*>(lv_event_get_user_data(e)), false);
 }
+
+// ---- the shade: what is around the keyboard while it is open (issue #385) ----
+// A press beside the keyboard puts it away as its "Close" key does - what was typed is discarded, only "OK" writes -
+// and goes no further: the press that closes must never work the "Run" or "Stop" under the finger, and neither may
+// its release (the pointer is left alone until the finger is lifted). Another input field is the exception: the press
+// goes through to it and the input moves there. The shade is drawn slightly dark - "typing; nothing else can be
+// pressed" - except over the field that is typed into. A plain blend of four rectangles: no layer, no opacity style.
+constexpr lv_opa_t kShadeOpa = static_cast<lv_opa_t>(LV_OPA_40);
+static bool s_shade_probe = false;   // looking for what lies under the shade: the shade itself is not there
+
+bool Ui::Impl::opens_keyboard(lv_obj_t* obj)
+{
+    if(!obj || !lv_obj_check_type(obj, &lv_textarea_class) || lv_obj_has_state(obj, LV_STATE_DISABLED)) return false;
+    for(uint32_t i = 0; i < lv_obj_get_event_count(obj); i++)
+        if(lv_event_dsc_get_cb(lv_obj_get_event_dsc(obj, i)) == &Impl::on_textarea_event) return true;
+    return false;
+}
+bool Ui::Impl::keyboard_open(const Screen* scr) { return scr && scr->keyboard && !lv_obj_is_hidden(scr->keyboard); }
+
+void Ui::Impl::on_shade_hit_test(lv_event_t* e)
+{
+    Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
+    auto* info = static_cast<lv_hit_test_info_t*>(lv_event_get_param(e));
+    if(s_shade_probe || !keyboard_open(scr)) { info->res = false; return; }
+    s_shade_probe = true;
+    lv_point_t p = *info->point;
+    lv_obj_t* below = lv_indev_search_obj(scr->obj, &p);
+    s_shade_probe = false;
+    info->res = !opens_keyboard(below);                       // (an input field: the press is its own)
+}
+void Ui::Impl::on_shade_pressed(lv_event_t* e)
+{
+    Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
+    if(lv_event_get_target(e) != lv_event_get_current_target(e)) return;     // (a popup: a press in its box is not one beside it)
+    if(!keyboard_open(scr)) return;
+    lv_obj_t* ta = lv_keyboard_get_textarea(scr->keyboard);
+    const std::string typed = ta && lv_obj_is_valid(ta) ? lv_textarea_get_text(ta) : "";
+    keyboard_discard(scr);
+    if(lv_indev_t* indev = lv_indev_active()) lv_indev_wait_release(indev);  // nothing more of this press, nor its release
+    // (nobody pressed "Close": what was typed went away with a press somewhere else - said, as when the focus leaves the field)
+    if(ta && lv_obj_is_valid(ta) && !typed.empty() && typed != lv_textarea_get_text(ta)) show_note(ta, sys_text("Not written: confirm with OK"), true, 4000);
+}
+void Ui::Impl::on_shade_draw(lv_event_t* e)
+{
+    Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
+    if(!keyboard_open(scr)) return;
+    lv_obj_t* shade = lv_event_get_target_obj(e);
+    lv_layer_t* layer = lv_event_get_layer(e);
+    lv_area_t all;
+    lv_obj_get_coords(shade, &all);
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_color = lv_color_black();
+    dsc.bg_opa = kShadeOpa;
+    auto fill = [&](int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
+        if(x2 < x1 || y2 < y1) return;
+        const lv_area_t a{ x1, y1, x2, y2 };
+        lv_draw_rect(layer, &dsc, &a);
+    };
+    lv_area_t hole{ 0, 0, -1, -1 };
+    lv_obj_t* ta = lv_keyboard_get_textarea(scr->keyboard);
+    bool lit = ta && lv_obj_is_valid(ta) && lv_obj_is_visible(ta);
+    if(lit) {
+        lv_obj_get_coords(ta, &hole);
+        lv_area_increase(&hole, 3, 3);
+        hole = { std::max(hole.x1, all.x1), std::max(hole.y1, all.y1), std::min(hole.x2, all.x2), std::min(hole.y2, all.y2) };
+        lit = hole.x1 <= hole.x2 && hole.y1 <= hole.y2;
+    }
+    if(!lit) { fill(all.x1, all.y1, all.x2, all.y2); return; }
+    fill(all.x1, all.y1, all.x2, hole.y1 - 1);                // above the field
+    fill(all.x1, hole.y2 + 1, all.x2, all.y2);                // below it
+    fill(all.x1, hole.y1, hole.x1 - 1, hole.y2);              // left of it
+    fill(hole.x2 + 1, hole.y1, all.x2, hole.y2);              // right of it
+}
+
+void Ui::Impl::keyboard_shade(Screen* scr, bool on)
+{
+    if(!scr || !scr->keyboard) return;
+    if(!on) { if(scr->kb_shade) lv_obj_set_hidden(scr->kb_shade, true); return; }
+    if(!scr->kb_shade) {
+        lv_obj_t* shade = lv_obj_create(scr->obj);
+        lv_obj_remove_style_all(shade);
+        lv_obj_set_ignore_layout(shade, true);
+        lv_obj_set_floating(shade, true);
+        lv_obj_set_adv_hittest(shade, true);
+        lv_obj_set_scrollable(shade, false);
+        lv_obj_set_scroll_chain(shade, false);
+        lv_obj_set_gesture_bubble(shade, false);
+        lv_obj_set_clickable(shade, true);
+        lv_obj_add_event_cb(shade, &Impl::on_shade_hit_test, LV_EVENT_HIT_TEST, scr);
+        lv_obj_add_event_cb(shade, &Impl::on_shade_pressed, LV_EVENT_PRESSED, scr);
+        lv_obj_add_event_cb(shade, &Impl::on_shade_draw, LV_EVENT_DRAW_MAIN, scr);
+        scr->kb_shade = shade;
+    }
+    lv_obj_t* shade = scr->kb_shade;
+    lv_obj_set_hidden(shade, false);
+    // right under the keyboard (or under the panel the screen put the keyboard in), over everything else
+    lv_obj_t* top = scr->keyboard;
+    while(lv_obj_get_parent(top) && lv_obj_get_parent(top) != scr->obj) top = lv_obj_get_parent(top);
+    if(top == scr->keyboard) {
+        lv_obj_move_foreground(shade);
+        lv_obj_move_foreground(top);
+        if(scr->kb_echo && !lv_obj_is_hidden(scr->kb_echo)) lv_obj_move_foreground(scr->kb_echo);
+    }
+    else {
+        lv_obj_move_to_index(shade, lv_obj_get_index(top));
+        if(lv_obj_get_index(shade) > lv_obj_get_index(top)) lv_obj_move_to_index(shade, lv_obj_get_index(top));
+    }
+    // as large as the screen (or the box of a popup), whatever its padding, its layout and where it is scrolled to
+    lv_obj_set_pos(shade, 0, 0);
+    lv_obj_set_size(shade, lv_obj_get_width(scr->obj), lv_obj_get_height(scr->obj));
+    lv_obj_update_layout(scr->obj);
+    lv_area_t s, p;
+    lv_obj_get_coords(shade, &s);
+    lv_obj_get_coords(scr->obj, &p);
+    lv_obj_set_pos(shade, p.x1 - s.x1, p.y1 - s.y1);
+    lv_obj_invalidate(shade);                                 // (the field that is lit may be another one)
+}
+
+// As the "Close" key: the keyboard first, then the field - what was typed is gone, the value is the one before.
+void Ui::Impl::keyboard_discard(Screen* scr)
+{
+    if(!keyboard_open(scr)) return;
+    lv_obj_t* kb = scr->keyboard;
+    lv_obj_t* ta = lv_keyboard_get_textarea(kb);
+    if(lv_obj_send_event(kb, LV_EVENT_CANCEL, nullptr) != LV_RESULT_OK) return;
+    if(ta && lv_obj_is_valid(ta)) lv_obj_send_event(ta, LV_EVENT_CANCEL, nullptr);
+    lv_obj_set_hidden(kb, true);                              // (no field: nothing hid them)
+    if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true);
+    keyboard_shade(scr, false);
+}
+// A popup: its box is all the shade covers; what is beside the box is the backdrop, which takes the press the same way.
+void Ui::Impl::keyboard_outside_press(lv_obj_t* obj, Screen* scr) { lv_obj_add_event_cb(obj, &Impl::on_shade_pressed, LV_EVENT_PRESSED, scr); }
 
 } // namespace hml

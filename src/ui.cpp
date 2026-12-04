@@ -374,6 +374,7 @@ void Ui::Impl::ensure_built(Screen& scr)
         lv_obj_set_style_bg_opa(scr.backdrop, jbool(def, "dim", true) ? LV_OPA_50 : LV_OPA_TRANSP, 0);
         lv_obj_set_clickable(scr.backdrop, true);
         lv_obj_set_hidden(scr.backdrop, true);
+        keyboard_outside_press(scr.backdrop, &scr);          // (beside the box while its keyboard is open: closes it, #385)
         scr.obj = lv_obj_create(scr.backdrop);
         lv_obj_set_size(scr.obj, lv_pct(60), lv_pct(60));
         lv_obj_center(scr.obj);

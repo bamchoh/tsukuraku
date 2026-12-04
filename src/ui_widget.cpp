@@ -355,8 +355,8 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(obj, 6, LV_PART_ITEMS);
         lv_obj_set_style_shadow_width(obj, 0, LV_PART_ITEMS);
-        lv_obj_add_event_cb(obj, &Impl::on_keyboard_done, LV_EVENT_READY, nullptr);
-        lv_obj_add_event_cb(obj, &Impl::on_keyboard_done, LV_EVENT_CANCEL, nullptr);
+        lv_obj_add_event_cb(obj, &Impl::on_keyboard_done, LV_EVENT_READY, building);
+        lv_obj_add_event_cb(obj, &Impl::on_keyboard_done, LV_EVENT_CANCEL, building);
         if(building) building->keyboard = obj;
     }
     else if(iequals(type, "trend")) {

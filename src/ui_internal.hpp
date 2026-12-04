@@ -322,6 +322,7 @@ struct Screen {
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   keyboard = nullptr;   // optional on-screen keyboard
     lv_obj_t*   kb_echo = nullptr;    // shows the edited text next to the keyboard when it hides the field
+    lv_obj_t*   kb_shade = nullptr;   // around the keyboard while it is open: dims the screen, takes the presses (ui_input.cpp)
     int32_t     kb_req_w = 0, kb_req_h = 0;   // the keyboard's size as the screen asks for it (may be "100%"), kept at the first use
     int32_t     kb_req_x = 0, kb_req_y = 0;   // ... its place and alignment (a keyboard near the field is moved: put back first)
     lv_align_t  kb_req_align = LV_ALIGN_DEFAULT;
@@ -440,6 +441,15 @@ struct Ui::Impl {
     static bool near_field(Screen* scr, lv_obj_t* ta);
     static void update_echo(Screen* scr, lv_obj_t* ta);
     static void on_keyboard_done(lv_event_t* e);
+    // The shade around an open keyboard: shown / hidden with it; a press on it discards what was typed (issue #385).
+    static bool opens_keyboard(lv_obj_t* obj);
+    static bool keyboard_open(const Screen* scr);
+    static void keyboard_shade(Screen* scr, bool on);
+    static void keyboard_discard(Screen* scr);
+    static void keyboard_outside_press(lv_obj_t* obj, Screen* scr);   // obj (the backdrop of a popup) takes a press as the shade does
+    static void on_shade_hit_test(lv_event_t* e);
+    static void on_shade_pressed(lv_event_t* e);
+    static void on_shade_draw(lv_event_t* e);
 
     // ---- bindings ----
     void parse_cmp(Binding& b, const json& spec);

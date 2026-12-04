@@ -67,6 +67,14 @@ struct Dialog {
         if(close(d) && fn) fn(text);                                   // (only once, also on a double tap)
     }
     static void on_cancel(lv_event_t* e) { close(static_cast<Dialog*>(lv_event_get_user_data(e))); }
+    // A press beside the field and its keyboard: as the keyboard of a screen (ui_input.cpp), what was typed is discarded
+    // and neither the press nor its release goes anywhere else.
+    static void on_outside(lv_event_t* e)
+    {
+        if(lv_event_get_target(e) != lv_event_get_current_target(e)) return;
+        close(static_cast<Dialog*>(lv_event_get_user_data(e)));
+        if(lv_indev_t* indev = lv_indev_active()) lv_indev_wait_release(indev);
+    }
 };
 
 // question: text; input: nullptr = only OK / Cancel, else the start text of a field (number: number keys)
@@ -127,6 +135,7 @@ void dialog(const std::string& question, const std::string* input, bool number, 
         lv_keyboard_set_textarea(kb, d->ta);
         lv_obj_add_event_cb(kb, &Dialog::on_ok_click, LV_EVENT_READY, d);
         lv_obj_add_event_cb(kb, &Dialog::on_cancel, LV_EVENT_CANCEL, d);
+        lv_obj_add_event_cb(d->back, &Dialog::on_outside, LV_EVENT_PRESSED, d);
     }
 }
 
