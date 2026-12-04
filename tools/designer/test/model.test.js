@@ -2565,6 +2565,32 @@ test('M.problems: risky PLC driver settings - no write_ranges with writable rows
   assert.ok(M.problems().some(p => p.text.startsWith('plc: allow_system_write')));
 });
 
+test('M.problems: an OPC UA server that lets anybody write (security none + allow_insecure_write) is said; the fields are in the schema (review 4 SEC6, SAF4)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'a', type: 'int' }];
+  M.st.project.drivers = [{ type: 'opcua_server', name: 'ua', security: 'none' }];
+  assert.ok(!M.problems().some(p => p.text.startsWith('ua: allow_insecure_write')));     // read only: the hint and the runtime say it
+  M.st.project.drivers[0].allow_insecure_write = true;
+  const hit = M.problems().find(p => p.text.startsWith('ua: allow_insecure_write with "security": "none": anybody on the network can change the values'));
+  assert.ok(hit);
+  deq([hit.view, hit.index], ['drivers', 0]);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of [hit.text, 'OPC UA server on port 4840: anybody on the network can read the values (no security; writing is refused)',
+    'the device is busy with another designer. Try again in a moment', 'the device is asking its operator about another designer. Try again afterwards',
+    ...SCHEMA.drivers.opcua_server.fields.filter(f => f.k === 'allow_insecure_write' || f.k === 'security').map(f => f.hint),
+    ...SCHEMA.drivers.mqtt.fields.filter(f => f.k === 'accept_retained').map(f => f.hint)]) assert.notEqual(I18N.t(t), t, t);
+  assert.ok(I18N.named('accept_retained') && I18N.named('allow_insecure_write'));
+  M.st.project.drivers[0].security = 'sign_encrypt';                                    // with security: the clients are known
+  assert.ok(!M.problems().some(p => p.text.startsWith('ua: allow_insecure_write')));
+  assert.ok(SCHEMA.drivers.opcua_server.fields.some(f => f.k === 'allow_insecure_write' && f.t === 'bool'));
+  assert.ok(SCHEMA.drivers.mqtt.fields.some(f => f.k === 'accept_retained' && f.t === 'bool'));
+  assert.ok(SCHEMA.drivers.mqtt.tables.find(t => t.key === 'subscribe').columns.some(c => c.k === 'accept_retained'));
+});
+
 test('M.addWidget at a place: a "100%" wide widget starts at the left edge; one its defaults align keeps that', () => {
   const { M } = load();
   M.newProject('T', 800, 480);

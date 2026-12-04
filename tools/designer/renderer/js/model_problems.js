@@ -223,6 +223,8 @@ Object.assign(M, {
       if (d.type === 'opcua_server' || d.type === 'opcua') {
         const n = d.name || d.type, at = { view: 'drivers', index: i };
         // ("none" is a choice the field's hint explains, and the runtime warns about: e.g. the demo, tried with UaExpert)
+        // a risky setting (review 4 SEC6; --check says the same)
+        if (d.security === 'none' && d.allow_insecure_write === true) out.push(Object.assign({ text: n + ': allow_insecure_write with "security": "none": anybody on the network can change the values, and with them what the PLC gets' }, at));
         if (d.security !== 'none' && !(Array.isArray(d.client_certs) && d.client_certs.length)) out.push(Object.assign({ text: n + ': no client is trusted yet (client_certs, or pki/trusted/ on the device): every client is refused' }, at));
         if (d.password) out.push(Object.assign({ text: n + ': the password is in project.json; better enter it on the device (System > Driver)' }, at));
         if (!!d.cert_file !== !!d.key_file) out.push(Object.assign({ text: n + ': cert_file and key_file go together' }, at));

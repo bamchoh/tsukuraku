@@ -38,6 +38,9 @@ void check_opcua_server(Checker& c, const json& root)
             const std::string w = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type) + ")";
             const std::string sec = jstr(d, "security", "sign_encrypt");
             if(sec != "sign_encrypt" && sec != "sign" && sec != "none") c.add(w, "security: \"" + sec + "\" (sign_encrypt, sign, none)");
+            // a risky setting (review 4 SEC6): said, as the designer's problem list says it
+            if(sec == "none" && jbool(d, "allow_insecure_write", false))
+                c.add(w, "allow_insecure_write with \"security\": \"none\": anybody on the network can change the values, and with them what the PLC gets");
             if(jstr(d, "cert_file", "").empty() != jstr(d, "key_file", "").empty()) c.add(w, "cert_file and key_file go together");
             auto need_file = [&](const std::string& what, const std::string& f) {
                 std::error_code ec;

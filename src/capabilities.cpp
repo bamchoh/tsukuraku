@@ -95,7 +95,8 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
             if(type == "opcua_server" || type == "opcua") {         // ("opcua": the server too - src/driver.cpp)
                 const int port = static_cast<int>(jnum(d, "port", 4840));
                 const std::string sec = jstr(d, "security", "sign_encrypt");
-                c.listens.push_back("OPC UA server on port " + std::to_string(port) + (sec == "none" ? ": anybody on the network can read and change the values (no security)"
+                c.listens.push_back("OPC UA server on port " + std::to_string(port) + (sec == "none" ? (jbool(d, "allow_insecure_write", false) ? ": anybody on the network can read and change the values (no security)"
+                                                                                                                                                                : ": anybody on the network can read the values (no security; writing is refused)")
                                                                                                       : ": the clients the device trusts can read and change the values"));
                 continue;
             }
