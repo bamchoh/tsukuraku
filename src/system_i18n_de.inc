@@ -119,7 +119,7 @@
 { "address", "Adresse" },
 { "value to write", "Wert zum Schreiben" },
 { "part of a name (sys. = the runtime's tags)", "Teil des Namens (sys. = Variablen der Laufzeit)" },
-// (the settings of a driver: system_settings.cpp driver_field_label())
+// (the settings of a driver: system_driver.cpp driver_field_label())
 { "Host", "Host" },
 { "Port", "Port" },
 { "Poll interval (ms)", "Abfrageintervall (ms)" },
