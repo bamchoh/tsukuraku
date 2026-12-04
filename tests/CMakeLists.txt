@@ -5,6 +5,7 @@
 # framebuffer or network and run in a few seconds.
 FetchContent_Declare(doctest
   URL https://github.com/doctest/doctest/releases/download/v2.4.11/doctest.h
+  URL_HASH SHA256=44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb
   DOWNLOAD_NO_EXTRACT TRUE
 )
 FetchContent_MakeAvailable(doctest)
@@ -22,6 +23,7 @@ add_executable(hml_tests
   test_driver_modbus.cpp
   test_check.cpp
   test_images.cpp
+  test_image_paths.cpp
   test_animate.cpp
   test_driver_fins.cpp
   test_driver_s7.cpp
@@ -119,6 +121,16 @@ add_test(NAME hml_tests_small COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_t
 set_tests_properties(hml_tests_small PROPERTIES LABELS small TIMEOUT 300)
 add_test(NAME hml_tests_medium COMMAND hml_tests --source-file=${HML_MEDIUM_FILTER})
 set_tests_properties(hml_tests_medium PROPERTIES LABELS medium TIMEOUT 900)
+
+# The designer host's checks that need no window (tools/designer/test/host_test.cpp), where the designer is built
+if(TARGET hml_designer_host_tests)
+  add_test(NAME hml_designer_host COMMAND hml_designer_host_tests)
+  set_tests_properties(hml_designer_host PROPERTIES LABELS small TIMEOUT 60)
+endif()
+
+# What root does for the runtime on a Raspberry Pi (tools/rpi: the units, sudoers, the install script), read as text
+add_test(NAME rpi_units_check COMMAND ${CMAKE_COMMAND} -DRPI=${CMAKE_SOURCE_DIR}/tools/rpi -P ${CMAKE_CURRENT_SOURCE_DIR}/rpi_units_check.cmake)
+set_tests_properties(rpi_units_check PROPERTIES LABELS small TIMEOUT 60)
 
 # Smoke test of the real runtime binary with the demo project. SDL's dummy video driver makes
 # it headless, so it runs on CI too (the fbdev/drm backends need a real device and are skipped).

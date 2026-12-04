@@ -79,6 +79,12 @@ endif()
 
 include(FetchContent)
 set(_hml_fetch_targets "")
+# Every download below names the SHA-256 of the file (URL_HASH): a release that was replaced upstream, or a
+# download that was tampered with on the way, stops the build instead of being compiled in. A new version of a
+# library: change the URL, download the file once, compare it with what the project publishes (a checksum on the
+# release page where there is one) and put its hash here:  cmake -E sha256sum <file>
+# (the files GitHub makes for a tag - archive/refs/tags/... - have no published checksum: should GitHub make one
+# anew with other bytes, the build stops here although nothing is wrong - compare the contents and renew the hash)
 
 # ---------------------------------------------------------------- SDL2 (static, from source)
 if(HML_BACKEND STREQUAL "sdl" AND HML_FETCH_SDL)
@@ -88,6 +94,7 @@ if(HML_BACKEND STREQUAL "sdl" AND HML_FETCH_SDL)
   set(SDL2_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
   FetchContent_Declare(sdl2
     URL https://github.com/libsdl-org/SDL/releases/download/release-2.32.8/SDL2-2.32.8.tar.gz
+    URL_HASH SHA256=0ca83e9c9b31e18288c7ec811108e58bac1f1bb5ec6577ad386830eac51c787e
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   )
   list(APPEND _hml_fetch_targets sdl2)
@@ -96,6 +103,7 @@ endif()
 # ---------------------------------------------------------------- nlohmann/json (header only)
 FetchContent_Declare(nlohmann_json
   URL https://github.com/nlohmann/json/releases/download/v3.11.3/include.zip
+  URL_HASH SHA256=a22461d13119ac5c78f205d3df1db13403e58ce1bb1794edc9313677313f4a9d
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
@@ -108,6 +116,7 @@ set(CONFIG_LV_USE_THORVG OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(lvgl
   URL https://github.com/lvgl/lvgl/archive/refs/tags/v9.6.0.tar.gz
+  URL_HASH SHA256=b20ee3acc1bba13c62d854f9ebd62e4c51e0b443b1e0225892e86442defa84df
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   # Japanese / Chinese line breaking: no "。" or "、" at the start of a line (see the script)
   PATCH_COMMAND ${CMAKE_COMMAND} -DLVGL_SRC=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/lvgl_kinsoku.cmake
@@ -117,6 +126,7 @@ FetchContent_Declare(lvgl
 # The release tarball has no CMake project: the sources are compiled below as hml_lua.
 FetchContent_Declare(lua
   URL https://www.lua.org/ftp/lua-5.4.8.tar.gz
+  URL_HASH SHA256=4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
@@ -124,6 +134,7 @@ FetchContent_Declare(lua
 # The amalgamation (one C file) is compiled below as hml_sqlite.
 FetchContent_Declare(sqlite
   URL https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip
+  URL_HASH SHA256=1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
@@ -131,6 +142,7 @@ FetchContent_Declare(sqlite
 # The amalgamation (one C file) is compiled below as hml_miniz.
 FetchContent_Declare(miniz
   URL https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip
+  URL_HASH SHA256=ada38db0b703a56d3dd6d57bf84a9c5d664921d870d8fea4db153979fb5332c5
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
@@ -139,6 +151,7 @@ FetchContent_Declare(miniz
 # (SOURCE_SUBDIR points nowhere so that its own CMake project is not added).
 FetchContent_Declare(mbedtls
   URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.4/mbedtls-3.6.4.tar.bz2
+  URL_HASH SHA256=ec35b18a6c593cf98c3e30db8b98ff93e8940a8c4e690e66b41dfc011d678110
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   SOURCE_SUBDIR hml-no-cmake
 )
@@ -167,6 +180,7 @@ if(HML_OPCUA)
   set(UA_ENABLE_HARDENING OFF CACHE BOOL "" FORCE)
   FetchContent_Declare(open62541
     URL https://github.com/open62541/open62541/archive/refs/tags/v1.4.22.tar.gz
+    URL_HASH SHA256=47ac337ec0312c2ad5a6879a3f960311ac48618504b7d67dc71ca6a8f4ae168a
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   )
 endif()
