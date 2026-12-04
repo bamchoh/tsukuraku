@@ -452,7 +452,9 @@ TEST_CASE("sound: alarm_every_s 0 sounds once; \"alarm\": false never; alarms th
     Fixture f;
     Tag* hot = f.rt.tag("hot", TagType::Bool, 0);
     Tag* low = f.rt.tag("low", TagType::Bool, 1);
-    const json a = json::parse(R"~({ "items": [ { "name": "h", "tag": "hot" }, { "name": "l", "tag": "low" } ] })~");
+    // ("enabled": false: no alarm history - the test is not about the file, and opening a database took over 2 s on a
+    // loaded Windows runner)
+    const json a = json::parse(R"~({ "enabled": false, "items": [ { "name": "h", "tag": "hot" }, { "name": "l", "tag": "low" } ] })~");
     REQUIRE(alarms().load(&a, f.dir.generic_string()) == 2);
     f.rt.advance(1600);                                      // (a tag no driver reads: raised after the settle time)
     f.rt.pump();
