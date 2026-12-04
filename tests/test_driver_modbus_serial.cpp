@@ -310,6 +310,7 @@ static void exercise(const char* type, bool ascii)
     CHECK(tagv("bad") == 0);                             // an exception answer: the unit is alive, the value stays
 
     // ---- writes: single register, two registers, coil, the other unit
+    REQUIRE(rt.wait_writable());
     tags().find("h")->set_number(4321, nullptr);
     tags().find("hf")->set_number(-2.5, nullptr);
     tags().find("c")->set_number(0, nullptr);
@@ -429,6 +430,7 @@ TEST_CASE("modbus_rtu over a (pseudo) serial port")
                      { "status_tag", "online" }, { "map", json::parse(R"([{ "tag": "v", "area": "holding", "addr": 0 }])") } };
     REQUIRE(start(rt, cfg) == 1);
     CHECK(wait_for([] { return tagv("online") == 1 && tagv("v") == 321; }));
+    REQUIRE(rt.wait_writable());
     tags().find("v")->set_number(654, nullptr);
     CHECK(wait_for([&] { std::lock_guard<std::mutex> lock(s.mu); return s.holding[1][0] == 654; }));
 

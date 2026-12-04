@@ -406,6 +406,7 @@ TEST_CASE("modbus: writes from the UI are sent with the right function code and 
     REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
 
+    REQUIRE(rt.wait_writable());
     tags().find("h16")->set_number(1234, nullptr);
     tags().find("hs16")->set_number(-2, nullptr);
     tags().find("hscaled")->set_number(20, nullptr);       // raw = (20 + 5) / 0.1 = 250
@@ -443,6 +444,7 @@ TEST_CASE("modbus: a value outside the tag's limits is shown as the device holds
     sleep_ms(60);
     { auto g = srv.lock(); CHECK(srv.holding[0] == 1234); CHECK(srv.count(0x06) == 0); }   // and nothing is written back
 
+    REQUIRE(rt.wait_writable());
     sp->set_number(500, nullptr);                              // the operator's write is limited to 100
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 100; }));
     CHECK(sp->get_number() == doctest::Approx(100));
@@ -459,6 +461,7 @@ TEST_CASE("modbus: written values are not overwritten by a stale poll")
     REQUIRE(wait_for([] { return tagv("sp") == 5; }));
 
     for(int v = 10; v <= 30; v += 10) {
+        REQUIRE(rt.wait_writable());
         sp->set_number(v, nullptr);
         REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == v; }));
     }
@@ -496,6 +499,7 @@ TEST_CASE("modbus: access modes")
         CHECK(srv.polled_holding.count(2) == 0);
     }
 
+    REQUIRE(rt.wait_writable());
     tags().find("wo")->set_number(77, nullptr);
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[2] == 77; }));
 
@@ -667,6 +671,7 @@ TEST_CASE("modbus: a value that does not fit the register is not written; a sile
                                                                          { "tag": "s", "area": "holding", "addr": 1, "dtype": "s16" }])") } };
     REQUIRE(start_modbus(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }, 3000));
+    REQUIRE(rt.wait_writable());
     tags().find("u")->set_number(70000, nullptr);
     tags().find("s")->set_number(40000, nullptr);
     tags().dispatch(false);
@@ -703,6 +708,7 @@ TEST_CASE("modbus: write_ranges - only the registers and coils it lists are writ
     CHECK(log.count("tag 'c_out': coil:8 is not written (outside \"write_ranges\")") == 1);
     CHECK(log.count("write_ranges: \"nonsense\" is not a range like") == 1);
 
+    REQUIRE(rt.wait_writable());
     for(const char* n : { "in", "out", "wide", "c_in", "c_out" }) tags().find(n)->set_number(1, nullptr);
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[10] == 1 && srv.coils[3]; }));
     wait_for([] { return false; }, 300);                        // (time for the others to go out, if they would)
@@ -752,6 +758,7 @@ TEST_CASE("modbus: write_ranges that names no valid range allows nothing (it doe
         REQUIRE(wait_for([] { return tagv("online") == 1; }));
         Driver* d = rt.drivers.all().at(0);
         CHECK_MESSAGE(put(d, "holding:5", "1").error.find("write_ranges") != std::string::npos, ranges.dump());
+        REQUIRE(rt.wait_writable());
         tags().find("h0")->set_number(7, nullptr);                  // a tag of the map is not written either
         wait_for([] { return false; }, 300);
         CHECK_MESSAGE(srv.count(0x06) + srv.count(0x10) + srv.count(0x05) + srv.count(0x0F) == 0, ranges.dump());

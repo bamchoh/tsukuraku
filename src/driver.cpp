@@ -226,8 +226,7 @@ bool Driver::accept_write(Tag& tag, const Value& v)
 {
     const bool must = resending_ || tags().delivering_must_arrive();
     const int link = link_.load();
-    const uint64_t from = armed_from_.load();
-    const bool up = link == 1 && from != 0 && tags().passes() >= from;
+    const bool up = takes_writes();
     if(up) {
         if(!resending_) send_kept(millis());                   // (those first)
         if(must) keep(tag, v, true);
@@ -287,10 +286,15 @@ void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full)
     write_notice_post(name_, tag.name(), queue_full ? WriteProblem::QueueFull : WriteProblem::NotConnected);
 }
 
-void Driver::poll_writes(uint32_t now)
+bool Driver::takes_writes() const
 {
     const uint64_t from = armed_from_.load();
-    if(link_.load() != 1 || from == 0 || tags().passes() < from) return;
+    return link_.load() == 1 && from != 0 && tags().passes() >= from;
+}
+
+void Driver::poll_writes(uint32_t now)
+{
+    if(!takes_writes()) return;
     send_kept(now);
     // a kept write that is neither in the queue nor on the wire any more (the driver did not take it: a value that does
     // not fit): it is not waiting for anything

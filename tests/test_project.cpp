@@ -3,6 +3,7 @@
 #include "active_project.hpp"
 #include "project.hpp"
 #include "system_settings.hpp"
+#include "texts.hpp"
 #include "ui.hpp"
 
 #include <atomic>
@@ -417,6 +418,7 @@ TEST_CASE("the global project() is a singleton and unload clears it")
     CHECK(project().build_screens() == 1);
     project().unload();
     CHECK(project().build_screens() == 1);   // the file is re-read, so screens still build
+    project().unload();                      // (it stayed loaded: a later test's "Apply" of a driver page read it again, #423)
 }
 
 TEST_CASE("screens are built when first shown, the rest in the background after startup")
@@ -503,4 +505,61 @@ TEST_CASE("active_project: a deployed runtime runs the project named next to it"
     note_running_project(dev.dir.generic_string(), p);
     CHECK_FALSE(fs::exists(dev.dir / "running_project"));
     CHECK(resolve_active_project("", p, &note) == p);
+}
+
+// ================================================================ what a test - or a project that is unloaded - leaves behind (#423)
+
+TEST_CASE("nothing of a project goes on after it: the timer that builds its screens, a rebuild queued by a switch of the language; the fixture sees what is left")
+{
+    Runtime rt;
+    auto left = [](const char* part) {
+        for(const std::string& l : Runtime::left_behind()) if(l.find(part) != std::string::npos) return true;
+        return false;
+    };
+    // the fixture's own look: a timer, an object on the top layer, a schedule
+    CHECK(Runtime::left_behind().empty());
+    lv_timer_t* t = lv_timer_create([](lv_timer_t*) {}, 777, nullptr);
+    CHECK(left("1 LVGL timer(s) with a period of 777 ms"));
+    lv_timer_delete(t);
+    lv_obj_t* o = lv_obj_create(lv_layer_top());
+    CHECK(left("1 object(s) on the top layer"));
+    lv_obj_delete(o);
+    CHECK(Runtime::left_behind().empty());
+
+    TempProject tp;
+    const std::string file = tp.project(R"json({
+        "start_screen": "b", "key_management": { "enabled": false }, "languages": [ "en", "ja" ],
+        "screens": [ { "name": "a", "children": [] }, { "name": "b", "children": [] }, { "name": "c", "children": [] } ] })json");
+    {
+        Project p;
+        REQUIRE(p.load(file));
+        REQUIRE(p.build_screens() == 3);
+        REQUIRE(ui().build_pending(0) > 0);
+        CHECK(left("with a period of 20 ms"));                  // (it builds the screens that are not shown yet)
+        REQUIRE(p.build_screens() == 3);                        // a reload: still one timer, not two
+        CHECK(left("1 LVGL timer(s) with a period of 20 ms"));
+        // a project that goes while screens wait to be built takes its timer along: it built the screens of whatever
+        // user interface came next - in the tests, of a later test
+    }
+    CHECK_FALSE(left("20 ms"));
+    {
+        Project p;
+        REQUIRE(p.load(file));
+        REQUIRE(p.build_screens() == 3);
+        p.unload();
+        CHECK_FALSE(left("20 ms"));
+    }
+    // a switch of the language asks for the screens to be built again, later: not after the project was unloaded
+    {
+        Project p;
+        REQUIRE(p.load(file));
+        REQUIRE(p.build_screens() == 3);
+        rt.advance(500);
+        REQUIRE(texts().set_language("ja"));
+        CHECK(left("with a period of 0 ms"));                   // (queued)
+        p.unload();
+        CHECK_FALSE(left("with a period of 0 ms"));
+    }
+    ui().unload_all();
+    CHECK(Runtime::left_behind().empty());
 }

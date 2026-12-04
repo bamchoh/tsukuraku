@@ -38,7 +38,8 @@ public:
     // Switch; false for a language the project does not have. on_change runs (later, from the
     // main loop) when it really changed.
     bool set_language(const std::string& lang);
-    void set_on_change(std::function<void()> fn) { on_change_ = std::move(fn); }
+    // (nobody to tell any more - nullptr: a rebuild that is queued is taken back; it ran after the project was unloaded)
+    void set_on_change(std::function<void()> fn);
 
     // "@id" -> the text in the current language; anything else is returned as it is.
     std::string resolve(const std::string& s) const;
@@ -56,6 +57,7 @@ private:
     std::function<void()> on_change_;
     uint64_t gen_ = 1;
     bool updating_ = false;
+    static void changed_later(void*);
     bool pending_ = false;          // a rebuild is queued (several switches in a row: one rebuild)
 };
 

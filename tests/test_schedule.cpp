@@ -266,6 +266,7 @@ TEST_CASE("schedule: a time that passed while nothing ran is skipped, unless the
     CHECK(f.ran.empty());
 
     // while running: the clock jumps ahead by three hours (set by hand, or the machine slept)
+    scheduler().clear();                                         // (a second Runtime while the first lives: it starts clean)
     Fixture g;
     REQUIRE(g.load(defs) == 2);
     scheduler().check(t - 3600);

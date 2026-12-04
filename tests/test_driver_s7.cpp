@@ -910,6 +910,7 @@ TEST_CASE("s7: writes every data type byte for byte, a bit as one bit; write pro
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("outside") == 9 && tagv("i0") == 1 && tagv("m10") == 1; }));
 
+    REQUIRE(rt.wait_writable());
     tags().find("x1")->set_number(1, nullptr);
     tags().find("u8")->set_number(200, nullptr);
     tags().find("s8")->set_number(-2, nullptr);
@@ -1006,6 +1007,7 @@ TEST_CASE("s7: a value that does not fit the address is not written - it wrapped
         { "f", 1e39, "1e+39 does not fit a float" }, { "f", std::nan(""), "not a finite number" },
         { "scaled", 4000, "40000 does not fit s16" },                   // 4000 / 0.1
     };
+    REQUIRE(rt.wait_writable());
     for(const Bad& b : bad) {
         CAPTURE(b.tag); CAPTURE(b.v);
         tags().find(b.tag)->set_number(b.v, nullptr);
@@ -1050,13 +1052,11 @@ TEST_CASE("s7: the inputs are written with allow_system_write; write_ranges with
     cfg["allow_system_write"] = true;
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
-    // (written until it arrives: what is written before the device was read completely for the first time is not sent
-    // - driver.hpp - and "online" comes before that; on a loaded machine the one write fell into that gap)
-    REQUIRE(wait_for([&] {
-        tags().find("i0")->set_number(1, nullptr);
-        std::lock_guard<std::mutex> g(srv.mutex);
-        return srv.area(kI)[0] == 0x01;
-    }));
+    // (what is written before the device was read completely for the first time is not sent - driver.hpp - and
+    // "online" comes before that; on a loaded machine the one write fell into that gap)
+    REQUIRE(rt.wait_writable());
+    tags().find("i0")->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.area(kI)[0] == 0x01; }));
     rt.drivers.stop_all();
 
     cfg = s7_cfg(srv, json::parse(R"([{ "tag": "mw", "addr": "MW0" }])"));
@@ -1067,6 +1067,7 @@ TEST_CASE("s7: the inputs are written with allow_system_write; write_ranges with
     CHECK(log.has("nothing can be written"));
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     const int before = srv.writes;
+    REQUIRE(rt.wait_writable());
     tags().find("mw")->set_number(7, nullptr);
     Driver* d = rt.drivers.all().at(0);
     CHECK(put(d, "MW0", "7").error.find("write_ranges") != std::string::npos);
@@ -1117,6 +1118,7 @@ TEST_CASE("s7: a small PDU length: long reads and writes are split, nothing is l
     // a write longer than a request can be goes in two
     std::string back(text.rbegin(), text.rend());
     const int w0 = srv.writes;
+    REQUIRE(rt.wait_writable());
     tags().find("long")->set_string(back, nullptr);
     tags().find("w7")->set_number(-7, nullptr);
     REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.db(1)[14] == 0xFF && srv.db(5)[255] == static_cast<uint8_t>(back[253]); }));
@@ -1264,6 +1266,7 @@ TEST_CASE("s7: a refused item does not stop the others; a refused request does n
     CHECK(log.count("PUT/GET") == 1);
     CHECK(log.has("the PLC refused: the function is not available (class 0x81, code 0x04)"));
     // a write that is refused is told with the tag
+    REQUIRE(rt.wait_writable());
     tags().find("good")->set_number(50, nullptr);
     REQUIRE(wait_for([&] { return log.has("writing 'good' (DB1.DBW0): the PLC refused"); }));
     srv.refuse = 0;
@@ -1626,6 +1629,7 @@ TEST_CASE("s7: System > Addresses and the tags at the same time, hundreds of tim
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     Driver* d = rt.drivers.all().at(0);
+    REQUIRE(rt.wait_writable());
     Tag* sp = tags().find("sp");
     int wrong = 0;
     for(int i = 1; i <= 300; i++) {

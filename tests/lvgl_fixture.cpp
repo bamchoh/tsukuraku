@@ -1,9 +1,17 @@
 #include "lvgl_fixture.hpp"
+#include <doctest.h>
+#include <chrono>
+#include <map>
+#include <thread>
+#include <vector>
+#include "schedule.hpp"
+#include "src/misc/lv_timer_private.h"
 #include "users.hpp"
 #include "device_state.hpp"
 #include "project.hpp"
 #include "script.hpp"
 #include "system_settings.hpp"
+#include "texts.hpp"
 #include "ui.hpp"
 #include "write_watch.hpp"
 
@@ -37,6 +45,7 @@ Lvgl& Lvgl::get()
         inst.disp = lv_display_create(kW, kH);
         lv_display_set_buffers(inst.disp, s_buf, nullptr, sizeof(s_buf), LV_DISPLAY_RENDER_MODE_PARTIAL);
         lv_display_set_flush_cb(inst.disp, flush_cb);
+        hml::start_log_watch();                // (one timer for the whole run, as in the runtime: here from the start, not from the first test that loads a project)
     }
     return inst;
 }
@@ -56,9 +65,68 @@ void Lvgl::render()
     lv_refr_now(disp);
 }
 
+// ---------------------------------------------------------------- what a test leaves behind
+// A timer that goes on running, a schedule, a driver, a project that stays loaded, something on the top layer: the
+// next test starts with it, and fails - or passes - for a reason that is not in it (a timer of the data transfers held
+// tags that were gone; a project left loaded was read again by a later test's "Apply" and its screens built under
+// that test). Looked at when a Runtime comes and when it goes; what is more than before is a failed check of the
+// test that left it, so a new leak is found where it is made.
+namespace {
+
+struct Seen {
+    std::map<lv_timer_cb_t, int> timers;             // how many timers call this
+    std::map<lv_timer_cb_t, uint32_t> period;
+    int      indevs = 0;
+    uint32_t top = 0, sys = 0;                       // children of the top and the system layer
+    size_t   schedules = 0, drivers = 0;
+    bool     project = false;
+};
+
+Seen look()
+{
+    Seen s;
+    for(lv_timer_t* t = lv_timer_get_next(nullptr); t; t = lv_timer_get_next(t)) { s.timers[t->timer_cb]++; s.period[t->timer_cb] = t->period; }
+    for(lv_indev_t* i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) s.indevs++;
+    s.top = lv_obj_get_child_count(lv_layer_top());
+    s.sys = lv_obj_get_child_count(lv_layer_sys());
+    s.schedules = hml::scheduler().count();
+    s.drivers = hml::drivers().all().size();
+    s.project = !hml::project().root().is_null();
+    return s;
+}
+
+// what `now` has that `before` had not
+std::vector<std::string> more(const Seen& now, const Seen& before)
+{
+    std::vector<std::string> out;
+    for(const auto& [cb, n] : now.timers) {
+        const auto b = before.timers.find(cb);
+        const int had = b == before.timers.end() ? 0 : b->second;
+        if(n > had) out.push_back(std::to_string(n - had) + " LVGL timer(s) with a period of " + std::to_string(now.period.at(cb)) + " ms");
+    }
+    if(now.indevs > before.indevs) out.push_back(std::to_string(now.indevs - before.indevs) + " input device(s)");
+    if(now.top > before.top) out.push_back(std::to_string(now.top - before.top) + " object(s) on the top layer");
+    if(now.sys > before.sys) out.push_back(std::to_string(now.sys - before.sys) + " object(s) on the system layer");
+    if(now.schedules > before.schedules) out.push_back(std::to_string(now.schedules - before.schedules) + " schedule(s)");
+    if(now.drivers > before.drivers) out.push_back(std::to_string(now.drivers - before.drivers) + " driver(s) in drivers()");
+    if(now.project && !before.project) out.push_back("a project that is still loaded (project().unload())");
+    return out;
+}
+
+Seen s_start, s_last;                               // when the Runtime that lives came (after its own set-up); when the last one went
+bool s_have_last = false;
+
+void say(const char* who, const std::vector<std::string>& what)
+{
+    for(const std::string& w : what) FAIL_CHECK((std::string(who) + w));
+}
+
+} // namespace
+
 Runtime::Runtime()
 {
     lv_display_t* disp = Lvgl::get().disp;
+    if(s_have_last) say("left behind by a test without a Runtime, or after its Runtime went: ", more(look(), s_last));
     // A test that applied a project's theme (its colours, its font file) must not hand it to the
     // tests after it: every test starts from LVGL's default theme and the built-in font.
     lv_display_set_theme(disp, lv_theme_default_init(disp, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_RED), false, LV_FONT_DEFAULT));
@@ -76,6 +144,7 @@ Runtime::Runtime()
     hml::users().set_clock(nullptr, nullptr);
     hml::register_user_actions();
     drivers.register_builtins();
+    s_start = look();
 }
 
 Runtime::~Runtime()
@@ -86,7 +155,29 @@ Runtime::~Runtime()
     hml::project().stop_logs();
     hml::ui().unload_all();
     hml::write_watch_reset();
+    hml::texts().set_on_change(nullptr);        // (a switch of the language asks for the screens to be built again, later: not in the next test)
     hml::tags().clear();
+    s_last = look();
+    s_have_last = true;
+    say("this test leaves behind: ", more(s_last, s_start));
+    // (said, and then put away: the next test that leaves project() loaded is told too, not hidden behind this one)
+    if(s_last.project) { hml::project().unload(); s_last = look(); }
+}
+
+std::vector<std::string> Runtime::left_behind() { return more(look(), s_start); }
+
+bool Runtime::wait_writable(uint32_t timeout_ms)
+{
+    const auto t0 = std::chrono::steady_clock::now();
+    for(;;) {
+        hml::tags().dispatch(false);
+        bool all = true;
+        for(hml::DriverRegistry* reg : { &drivers, &hml::drivers() })
+            for(hml::Driver* d : reg->all()) all = all && (d->link_state() < 0 || d->takes_writes());
+        if(all) return true;
+        if(std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(timeout_ms)) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
 }
 
 hml::Tag* Runtime::tag(const std::string& name, hml::TagType type, double init)
