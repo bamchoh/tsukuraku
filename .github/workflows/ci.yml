@@ -15,12 +15,14 @@ concurrency:
 jobs:
   # A pull request that changes only what the C++ build does not read - the designer's page and its tests, the changelog
   # pieces, docs - needs no Windows and Linux build (about 8 minutes): the Designer JS job checks it. A push to main always
-  # builds everything.
+  # builds everything. The designer's UI tests (a Windows job of their own, without the unit tests) run for both: the
+  # page is what they test.
   changes:
     name: What changed
     runs-on: ubuntu-latest
     outputs:
       cpp: ${{ steps.diff.outputs.cpp }}
+      ui: ${{ steps.diff.outputs.ui }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,11 +30,12 @@ jobs:
       - id: diff
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "cpp=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "cpp=true" >> "$GITHUB_OUTPUT"; echo "ui=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")"
           echo "$files"
           other="$(echo "$files" | grep -vE '^(tools/designer/renderer/|tools/designer/test/|changelog\.d/|docs/|tools/changelog(\.test)?\.js$)|\.md$' || true)"
           if [ -n "$other" ]; then echo "cpp=true" >> "$GITHUB_OUTPUT"; else echo "cpp=false" >> "$GITHUB_OUTPUT"; echo "only the designer's page, docs or changelog pieces: no C++ build"; fi
+          if [ -n "$other" ] || echo "$files" | grep -qE '^tools/designer/(renderer|test)/'; then echo "ui=true" >> "$GITHUB_OUTPUT"; else echo "ui=false" >> "$GITHUB_OUTPUT"; fi
 
   test:
     name: ${{ matrix.name }}
@@ -202,6 +205,66 @@ jobs:
           path: |
             wayland.png
             run.log
+
+  # The designer's UI tests: the real designer (the host with WebView2, which the Windows runners have installed) on a
+  # copy of the demo project, the tests of tools/designer/test/ui_tests.js run inside its page (tools/designer/test/
+  # README.md). A job of its own, in parallel with the Windows build: only the designer and the runtime it starts (the
+  # test of Run) are built, not the unit tests, with the compiler cache of the Windows job (read, not written here). So
+  # it also runs for a pull request that changes only the page.
+  designer-ui:
+    name: Designer UI (Windows, WebView2)
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Ninja
+        shell: pwsh
+        run: if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+      - name: Cached FetchContent sources (of the Windows job)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/_deps/*-src
+            build/_deps/*-subbuild
+          key: deps-${{ runner.os }}-${{ github.event.repository.name }}-${{ hashFiles('CMakeLists.txt', 'tests/CMakeLists.txt', 'tools/designer/CMakeLists.txt') }}
+          restore-keys: |
+            deps-${{ runner.os }}-${{ github.event.repository.name }}-
+      - name: Compiler cache (of the Windows job)
+        id: ccache
+        continue-on-error: true
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          variant: sccache
+          key: ${{ runner.os }}
+          save: false
+      - name: Configure
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release               -DCMAKE_C_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'sccache' || '' }} -DCMAKE_CXX_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'sccache' || '' }} && exit 0
+            echo "::warning::configure attempt $attempt failed, retrying in 30 s"
+            sleep 30
+          done
+          exit 1
+      # (hml_designer_renderer: the host and, next to it, the page it loads)
+      - name: Build the designer and the runtime
+        run: cmake --build build --target hml_designer_renderer hml_runtime
+      # Any failed test fails the step (exit code 1; 2 = the designer did not come up, or the time limit of ui_test.py).
+      # What failed, the designer's output and the errors on the console of the page are in the log.
+      # (The runner works as an elevated administrator, and there WebView2 takes no browser arguments from the
+      # environment: ui_test.py gives it the debugging port through the machine's policy key for the time of the run.)
+      - name: Run the designer's UI tests
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          python -m pip install --quiet --disable-pip-version-check aiohttp
+          python -I tools/designer/test/ui_test.py
 
   designer-js:
     name: Designer JS (node --test)

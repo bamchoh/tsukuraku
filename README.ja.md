@@ -186,6 +186,7 @@ build.cmd Debug
 | `run_small.cmake` | 小のテストを実行し、2 秒を超えたテストを名前を挙げて失敗にする |
 | `check_nonascii.cmake` | 日本語と空白を含む名前のフォルダーにコピーしたデモで `hml_runtime --check` |
 | `tools/designer/test/model.test.js`                  | デザイナーの util / schema / model（`node --test`、依存パッケージなし）                                                     |
+| `tools/designer/test/ui_tests.js` | デザイナーの UI テスト（Windows、CTest には入りません）: 実際のデザイナーのページでマウス・キーボード・ボタンを操作 - `python -I tools/designer/test/ui_test.py`（`tools/designer/test/README.md` を参照） |
 | `smoke_runtime.cmake`                                | 実行ファイル `hml_runtime` をデモプロジェクトでヘッドレス起動（SDL dummy ドライバー）し、スクリーンショットと終了コードを確認 |
 
 ```
@@ -198,7 +199,7 @@ Linux では `./build.sh` のあとに `build-<backend>/bin/hml_tests` を実行
 テストを組み込みたくない場合は `-DHML_TESTS=OFF` を付けます。
 
 GitHub Actions（`.github/workflows/ci.yml`）が push / PR ごとに Windows (MSVC, sdl) と Linux (gcc, fbdev) で
-テストを実行し、続けてランタイムとデザイナーのフルビルドも行います。
+テストを実行し、続けてランタイムとデザイナーのフルビルドも行います。デザイナーの UI テストは Windows の別のジョブで実行します。
 
 ### PLC シミュレーターとの接続確認（Karakuri）
 
