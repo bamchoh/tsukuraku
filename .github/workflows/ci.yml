@@ -131,7 +131,11 @@ jobs:
       # Test sizes (tests/CMakeLists.txt): the small ones always; the medium ones - mock servers, timeouts waited for,
       # about 3 minutes - on Linux for a pull request, and on both systems for main (a problem only Windows has is found
       # there, after the merge).
+      # (a small test may take 2 s; on the Windows machines of the CI 6 s: their disk now and then makes a test that
+      # opens a SQLite file take seconds - the same test takes 0.03 s on a PC - and runs failed that had no fault)
       - name: Run the small tests
+        env:
+          HML_SMALL_LIMIT: ${{ runner.os == 'Windows' && '6' || '2' }}
         run: ctest --test-dir build --output-on-failure -L small
 
       - name: Run the medium tests
