@@ -262,7 +262,7 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
 bool ModbusDriver::start()
 {
     for(auto& it : items_) {
-        if(it.writable) {
+        if(it.writable || it.blocked) {
             it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
         }
     }

@@ -8,7 +8,7 @@
   whether you trust it.** From then on a change of a poll time, a topic or a limit asks again too.
 - Modbus honours `write_ranges` (`["holding:100-199", "coil:0-15"]`), as SLMP, FINS, S7 and EtherNet/IP do: with it, only
   those registers and coils are written, by a tag or from the Addresses page; a list without a valid range allows
-  nothing. It was accepted and ignored before - **a project that has `write_ranges` on a Modbus driver in another form
+  nothing; a write of a tag outside them is said on the screen ("Not sent: <tag> (not in write_ranges)"). It was accepted and ignored before - **a project that has `write_ranges` on a Modbus driver in another form
   writes nothing now until it is written this way.** `--check` and the designer's problem list say "no write_ranges" for
   a Modbus driver with coils or holding registers that are not `ro`: add the ranges (the demo projects have them now).
 - Scripts: `setmetatable` refuses a metatable with `__gc` (finalizers ran where the time limit could not stop them), and
