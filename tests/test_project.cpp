@@ -310,7 +310,9 @@ TEST_CASE("Project::build_screens builds file and inline screens and shows the s
     TempProject tp;
     tp.write("screens/main.json", screen_json("main"));
     tp.write("screens/settings.json", screen_json("settings"));
-    std::string abs = tp.write("screens/abs.json", screen_json("abs"));
+    // (a screen file is named from project.json: an absolute path is refused - review 4 SEC1, see test_security_input.cpp)
+    tp.write("screens/abs.json", screen_json("abs"));
+    const std::string abs = "screens/abs.json";
 
     Project p;
     REQUIRE(p.load(tp.project(R"({

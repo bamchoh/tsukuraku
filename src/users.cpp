@@ -354,7 +354,7 @@ std::string Users::save_local()
     }
     overlay["users"] = { { "list", arr } };
     std::string err;
-    if(!write_file_atomic(store_, overlay.dump(2) + "\n", &err)) return err;   // (all or nothing: a power cut keeps the old file)
+    if(!write_file_atomic(store_, json_text(overlay, 2) + "\n", &err)) return err;   // (all or nothing: a power cut keeps the old file)
     local_ = true;
     return "";
 }

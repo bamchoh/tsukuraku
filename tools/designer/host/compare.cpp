@@ -13,7 +13,7 @@ json Host::render_version(const fs::path& proj, const fs::path& out_dir, const s
     bool ok = false;
     const std::string text = read_text(proj, &ok);
     if(!ok) return err("cannot read " + ustr(proj));
-    json pj = json::parse(text, nullptr, false, true);
+    json pj = hml::parse_json_text(text);                       // (not nested deeper than hml::kMaxJsonDepth)
     if(!pj.is_object()) return err(ustr(proj) + ": not a project (JSON)");
     json screens = json::array();
     std::vector<std::string> args{ ustr(proj), "--check", "--time", "2026-01-01 08:00:00" };
@@ -27,7 +27,7 @@ json Host::render_version(const fs::path& proj, const fs::path& out_dir, const s
             if(!hml::project_rel_path(sref.get<std::string>(), &rel)) continue;
             bool sok = false;
             const std::string st = read_text(proj.parent_path() / upath(rel), &sok);
-            json sj = sok ? json::parse(st, nullptr, false, true) : json();
+            json sj = sok ? hml::parse_json_text(st) : json();
             std::string name = sj.is_object() && sj.contains("name") && sj["name"].is_string() ? sj["name"].get<std::string>() : ustr(upath(rel).stem());
             const fs::path png = out_dir / (tag + "_" + std::to_string(i++) + ".png");
             args.push_back("--render");

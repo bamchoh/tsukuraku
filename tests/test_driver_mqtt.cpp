@@ -12,6 +12,7 @@
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
 #include "mqtt.hpp"
+#include "project.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 
@@ -307,7 +308,10 @@ json tls_cfg(uint16_t port, const char* ca = "ca.pem")
     json c = plain_cfg(port);
     c["host"] = "localhost";
     c["tls"] = true;
-    c["ca_file"] = cert(ca);
+    // (a certificate is a file inside the project folder - review 4 SEC1: the folder of the test certificates here)
+    const std::string full = cert(ca);
+    hml::project().set_dir(full.substr(0, full.find_last_of('/')));
+    c["ca_file"] = ca;
     c["timeout_ms"] = 3000;
     return c;
 }

@@ -13,6 +13,7 @@
 #include "driver.hpp"
 #include "operation_log.hpp"
 #include "script.hpp"
+#include "system_log.hpp"
 #include "system_settings.hpp"
 #include "texts.hpp"
 #include "data_transfer.hpp"
@@ -53,13 +54,25 @@ json parse_json_file(const std::string& path)
 {
     auto text = read_file(path);
     if(!text) { HML_ERROR("cannot read '%s'", path.c_str()); return nullptr; }
-    try {
-        return json::parse(*text, nullptr, true, true);
-    }
-    catch(const json::parse_error& e) {
-        HML_ERROR("JSON syntax error in '%s': %s", path.c_str(), e.what());
-        return nullptr;
-    }
+    // (not nested deeper than kMaxJsonDepth: what reads the JSON later calls itself once per level)
+    std::string why;
+    json j = parse_json_text(*text, &why);
+    if(!j.is_discarded()) return j;
+    HML_ERROR("'%s': %s", path.c_str(), why.c_str());
+    return nullptr;
+}
+
+// A size of the display in pixels: 1 .. kMaxDisplaySide, a whole number. (60000 x 60000 ended the runtime in the first
+// buffer it asked for, 200000 in a division by zero - a project is read on the designer's PC before anybody decides to
+// trust it.)
+constexpr int kMaxDisplaySide = 8192;
+bool display_side(const json& d, const char* key, int dflt, int& out)
+{
+    const json* v = jget(d, key);
+    const double n = v ? jscalar_to_number(*v, -1) : dflt;
+    if(n >= 1 && n <= kMaxDisplaySide && n == static_cast<int>(n)) { out = static_cast<int>(n); return true; }
+    HML_ERROR("display.%s must be a whole number 1 .. %d (it is %s): the project is not started", key, kMaxDisplaySide, v ? json_text(*v).c_str() : "?");
+    return false;
 }
 
 } // namespace
@@ -208,11 +221,10 @@ int Project::restart_drivers()
     return load_drivers_and_transfers(root_);
 }
 
-std::string Project::resolve_path(const std::string& rel) const
+// A file the project names: inside its folder, or "" (and an error in the log) - project_files.hpp
+std::string Project::resolve_path(const std::string& rel, const char* what) const
 {
-    if(rel.empty()) return rel;
-    bool absolute = rel[0] == '/' || rel[0] == '\\' || (rel.size() > 1 && rel[1] == ':');
-    return absolute ? rel : info_.dir + "/" + rel;
+    return project_file_path(rel, info_.dir, what);
 }
 
 bool Project::load(const std::string& path)
@@ -230,9 +242,13 @@ bool Project::load(const std::string& path)
     const json* disp = jget(root_, "display");
     const json  none = json::object();
     const json& d = disp ? *disp : none;
-    info_.width = static_cast<int>(jnum(d, "width", 800));
-    info_.height = static_cast<int>(jnum(d, "height", 480));
+    if(!display_side(d, "width", 800, info_.width) || !display_side(d, "height", 480, info_.height)) return false;
     info_.zoom = jnum(d, "zoom", 1.0);
+    // (the window of a PC is width x zoom: a zoom of 1000 asked for a window no PC has the memory for)
+    if(!(info_.zoom >= 0.25 && info_.zoom <= 8) || info_.width * info_.zoom > 2 * kMaxDisplaySide || info_.height * info_.zoom > 2 * kMaxDisplaySide) {
+        HML_WARN("display.zoom must be 0.25 .. 8, and the window not larger than %d pixels (got %g); using 1", 2 * kMaxDisplaySide, info_.zoom);
+        info_.zoom = 1.0;
+    }
     info_.rotation = static_cast<int>(jnum(d, "rotation", 0));
     if(info_.rotation % 90 != 0 || info_.rotation < 0 || info_.rotation > 270) {
         HML_WARN("display.rotation must be 0, 90, 180 or 270 (got %d); using 0", info_.rotation);
@@ -260,7 +276,7 @@ bool Project::load(const std::string& path)
     info_.input = jstr(d, "input", "");
     info_.console = jstr(d, "console", "/dev/tty1");
     info_.splash = jstr(d, "splash", "");
-    if(!info_.splash.empty()) info_.splash = resolve_path(info_.splash);
+    info_.splash = resolve_path(info_.splash, "display.splash");
     info_.splash_bg = parse_color(jstr(d, "splash_bg", ""), lv_color_black());
     if(const json* touch = jget(d, "touch")) {
         info_.touch_swap_axes = jbool(*touch, "swap_axes", false);
@@ -290,7 +306,7 @@ bool Project::load(const std::string& path)
             HML_WARN("log path '%s': only a .db file inside the project folder - '%s' is used", rel.c_str(), "logs/system.db");
             rel = "logs/system.db";
         }
-        info_.system_log.path = resolve_path(rel);
+        info_.system_log.path = resolve_path(rel, "system_log.path");
         std::string level = jstr(*lg, "level", "info");
         info_.system_log.level = log_level_from_name(level, LogLevel::Info);
         if(!iequals(level, log_level_name(info_.system_log.level))) HML_WARN("system_log.level must be info, warn or error (got '%s'); using info", level.c_str());
@@ -352,7 +368,7 @@ bool Project::load(const std::string& path)
     texts().set_on_change([] { project().rebuild_screens(); });
     {
         std::string font = jstr(jget(root_, "font") ? *jget(root_, "font") : json::object(), "file", "");
-        set_font_file(font.empty() ? "" : resolve_path(font));
+        set_font_file(resolve_path(font, "font.file"));
     }
     register_language_actions();
 
@@ -405,14 +421,16 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     // { "action": "call", "fn": "data_log.export", "arg": "<group>" } or "<group>,<file.csv>";
     // without a file the CSV goes next to the database. The other two take the file (or nothing).
     // (where the file goes: project_files.hpp - not anywhere the runtime may write)
-    auto target = [this](const std::string& requested, const char* what, std::string& out) {
-        std::string why;
-        out = project_csv_path(requested, info_.dir, &why);
-        if(why.empty()) return true;
-        HML_WARN("%s: not exported: %s", what, why.c_str());
-        security_note("project", std::string(what) + " export refused", "", why);
-        return false;
-    };
+    auto target = [this](const std::string& requested, const char* what, std::string& out) { return project_export_target(requested, info_.dir, what, out); };
+    // { "action": "call", "fn": "system_log.export", "arg": "<file.csv>" } / Lua: call("system_log.export", path)
+    // (as the other exports: it took any path, and wrote lines a script chooses over any file the runtime may write)
+    ui().register_action("system_log.export", [target](const std::string& arg) {
+        std::string path;
+        if(!target(arg, "system log", path)) return;
+        if(path.empty()) path = system_log().default_export_path();
+        int64_t n = system_log().export_csv(path);
+        if(n >= 0) HML_INFO("system log: %lld rows exported to '%s'", static_cast<long long>(n), path.c_str());
+    });
     ui().register_action("data_log.export", [target](const std::string& arg) {
         size_t comma = arg.find(',');
         std::string group = arg.substr(0, comma), path;
@@ -442,7 +460,7 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
         if(n >= 0) HML_INFO("operation log: %lld rows exported", static_cast<long long>(n));
     });
     if(check)
-        for(const char* name : { "data_log.export", "alarm_log.export", "operation_log.export", "alarm.export_summary", "mail.send",
+        for(const char* name : { "data_log.export", "alarm_log.export", "operation_log.export", "system_log.export", "alarm.export_summary", "mail.send",
                                  "upload.run", "recipe.save", "recipe.delete", "recipe.import", "recipe.export" })
             ui().register_action(name, [n = std::string(name)](const std::string&) { HML_INFO("--check: %s is not run (it would write or send)", n.c_str()); });
 }
@@ -499,7 +517,9 @@ int Project::build_screens()
             json owned;
             const json* def = &s;
             if(s.is_string()) {
-                owned = parse_json_file(resolve_path(s.get<std::string>()));
+                const std::string file = resolve_path(s.get<std::string>(), "screens");
+                if(file.empty()) continue;
+                owned = parse_json_file(file);
                 if(owned.is_null()) continue;
                 def = &owned;
             }

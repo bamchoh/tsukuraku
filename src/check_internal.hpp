@@ -29,6 +29,8 @@
 #include <utility>
 #include <vector>
 #include "jsonutil.hpp"
+#include "project_archive.hpp"
+#include "project_files.hpp"
 #include "util.hpp"
 
 namespace hml {
@@ -58,6 +60,7 @@ struct Checker {
 
     // ---- check.cpp
     json read(const std::string& rel);                         // the JSON of a file, or null (and a problem)
+    static bool inside(const std::string& name);               // the name of a file inside the project folder
     // The runtime's own tags ("sys.") depend on what the project sets up: they are noted here and
     // looked up once the project is loaded (run_check), where they all exist.
     std::vector<SysTagUse> sys_uses;
@@ -76,7 +79,7 @@ struct Checker {
     void check_animate(const std::string& where, const std::string& type, const json& list);
     bool system_screen(const std::string& s) const;
     void check_widget(const json& w, const std::string& path, bool screen);
-    void walk(const json& w, const std::string& path, bool screen);
+    void walk(const json& w, const std::string& path, bool screen, int depth = 0);
 };
 
 // The row of a device driver that reads a tag (check_driver_maps): where it is, its "access".
@@ -88,6 +91,7 @@ struct Screen { std::string file; json def; };
 
 // check.cpp
 void check_definitions(Checker& c, const json& root);
+void check_files_and_display(Checker& c, const json& root);
 // check_sections.cpp
 void check_text_ids(Checker& c, const json& root);
 void check_recipe_books(Checker& c, const json& root);

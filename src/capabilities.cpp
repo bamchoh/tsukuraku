@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 #include "mbedtls/sha256.h"
+#include "json_safe.hpp"
 #include "project_archive.hpp"
 
 namespace fs = std::filesystem;
@@ -240,7 +241,7 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
                 if(!s.is_string() || !project_rel_path(s.get<std::string>())) continue;     // (nothing outside the project is read)
                 std::string text;
                 if(!read_text(fs::u8path(dir) / fs::u8path(s.get<std::string>()), text)) continue;
-                const json def = json::parse(text, nullptr, false, true);
+                const json def = parse_json_text(text);
                 if(!def.is_discarded()) n += inline_scripts(def, &c.code);
             }
         if(n) c.automatic.push_back(std::to_string(n) + " script(s) on the screens run when a button is pressed and can write any tag");
@@ -253,7 +254,7 @@ bool project_capabilities_of(const std::string& project_json, ProjectCapabilitie
     std::string text;
     const fs::path p = fs::u8path(project_json);
     if(!read_text(p, text)) { if(error) *error = "cannot read " + project_json; return false; }
-    const json root = json::parse(text, nullptr, false, true);
+    const json root = parse_json_text(text);
     if(root.is_discarded() || !root.is_object()) { if(error) *error = project_json + " is not valid JSON"; return false; }
     out = project_capabilities(root, p.parent_path().u8string());
     return true;
@@ -270,7 +271,7 @@ std::string ProjectCapabilities::fingerprint() const
     json j{ { "devices", devices }, { "sends", sends }, { "listens", listens }, { "automatic", automatic } };
     if(!code.empty()) j["code"] = code;                          // (no code: the fingerprint of earlier versions stays)
     if(!writes.empty()) j["writes"] = writes;
-    const std::string s = j.dump();
+    const std::string s = json_text(j);                          // (a script file that is not UTF-8: dump() throws)
     unsigned char h[32];
     mbedtls_sha256(reinterpret_cast<const unsigned char*>(s.data()), s.size(), h, 0);
     static const char* hex = "0123456789abcdef";

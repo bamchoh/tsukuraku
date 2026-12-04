@@ -622,7 +622,7 @@ std::string VncServer::set_local(bool allowed, const std::string& password, bool
         else overlay["remote"] = mine;
         std::string err;
         if(overlay.empty()) { std::error_code ec; std::filesystem::remove(std::filesystem::u8path(m.store), ec); }
-        else if(!write_file_atomic(m.store, overlay.dump(2) + "\n", &err)) return err;
+        else if(!write_file_atomic(m.store, json_text(overlay, 2) + "\n", &err)) return err;
     }
     // who changed what (never the password itself)
     const VncSettings now = vnc_settings(&m.section, &mine);
