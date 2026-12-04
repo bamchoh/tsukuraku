@@ -1160,6 +1160,7 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
     REQUIRE(wait_for([] { return tagv("online") == 1 && tags_str("name") == "OLD TEXT" && tagv("f9") == 1; }));
     const int reads_before = srv.reads;
 
+    REQUIRE(rt.wait_writable());
     tags().find("wb")->set_number(1, nullptr);
     tags().find("ws8")->set_number(-2, nullptr);
     tags().find("wi16")->set_number(-1234, nullptr);
@@ -1284,6 +1285,7 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
     cfg = enip_cfg(srv, json::parse(R"([{ "tag": "wrong", "addr": "WOnly", "access": "wo", "dtype": "dint" }])"));
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(rt.wait_writable());
     tags().find("wrong")->set_number(5, nullptr);
     REQUIRE(wait_for([&] { return log.has("writing 'wrong' (WOnly): the PLC refused: general error (status 0xFF, extended 0x2107): the type in the request is not the type of the tag"); }));
     // ... the type is learned from the PLC for the next write
@@ -1298,6 +1300,7 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
     REQUIRE(start(rt, enip_cfg(srv, json::parse(R"([{ "tag": "bit", "addr": "Flags.1" }])"))) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     const int w0 = srv.writes;
+    REQUIRE(rt.wait_writable());
     tags().find("bit")->set_number(1, nullptr);
     REQUIRE(wait_for([&] { return log.has("writing 'bit' (Flags.1): the PLC refused: service not supported (status 0x08)"); }));
     CHECK(srv.writes == w0);
@@ -1323,6 +1326,7 @@ TEST_CASE("enip: write_ranges without a valid name lets nothing through")
         if(ranges.is_array()) CHECK(log.count("write_ranges: \"") == static_cast<int>(ranges.size()));
         REQUIRE(wait_for([] { return tagv("online") == 1; }));
         const int before = srv.writes;
+        REQUIRE(rt.wait_writable());
         tags().find("a")->set_number(7, nullptr);
         Driver* d = rt.drivers.all().at(0);
         CHECK(put(d, "A", "7").error.find("write_ranges") != std::string::npos);
@@ -1539,6 +1543,7 @@ TEST_CASE("enip: a tag that is not there does not stop the others; a refused req
     CHECK(srv.connections == 1);
     CHECK(log.count("reading Good: the PLC refused: resource unavailable") == 1);
     // a write that is refused is told with the tag
+    REQUIRE(rt.wait_writable());
     tags().find("good")->set_number(50, nullptr);
     REQUIRE(wait_for([&] { return log.has("writing 'good' (Good): the PLC refused: resource unavailable (the controller is busy) (status 0x02)"); }));
     srv.refuse_all = 0;
@@ -1894,6 +1899,7 @@ TEST_CASE("enip: System > Addresses and the tags at the same time, hundreds of t
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     Driver* d = rt.drivers.all().at(0);
+    REQUIRE(rt.wait_writable());
     Tag* sp = tags().find("sp");
     int wrong = 0;
     for(int i = 1; i <= 300; i++) {

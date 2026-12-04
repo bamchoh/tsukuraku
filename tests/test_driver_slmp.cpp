@@ -450,6 +450,7 @@ TEST_CASE("slmp: writes, 4E frame, write protection")
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
 
+    REQUIRE(rt.wait_writable());
     sp->set_number(12.3, nullptr);
     big->set_number(-100000, nullptr);
     fl->set_number(2.5, nullptr);
@@ -706,6 +707,7 @@ TEST_CASE("slmp: write_ranges that names no valid range allows nothing (it does 
         Driver* d = rt.drivers.all().at(0);
         const int before = srv.writes.load();
         CHECK_MESSAGE(put(d, "D110", "1").error.find("write_ranges") != std::string::npos, ranges.dump());
+        REQUIRE(rt.wait_writable());
         tags().find("d0")->set_number(7, nullptr);                  // a tag of the map is not written either
         wait_for([] { return false; }, 400);                       // (time for a write to go out, if one would)
         CHECK_MESSAGE(srv.writes == before, ranges.dump());

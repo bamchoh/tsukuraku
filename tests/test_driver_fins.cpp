@@ -506,6 +506,7 @@ TEST_CASE("fins: writes words and single bits, write protection")
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("aux") == 1; }));
 
+    REQUIRE(rt.wait_writable());
     tags().find("sp")->set_number(4321, nullptr);
     tags().find("big")->set_number(-70000, nullptr);
     tags().find("f")->set_number(1.5, nullptr);
@@ -547,6 +548,7 @@ TEST_CASE("fins: a value that does not fit into BCD is not written")
     REQUIRE(wait_for([] { return tagv("bcd") == 42; }));
     write_notices_clear();
     auto not_sent = [](const char* tag) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == tag && n.why == WriteProblem::DoesNotFit) return true; return false; };
+    REQUIRE(rt.wait_writable());
     tags().find("bcd")->set_number(10000, nullptr);
     tags().find("sp")->set_number(7, nullptr);
     REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.word(kD, 11) == 7; }));
@@ -569,6 +571,7 @@ TEST_CASE("fins: a text longer than the address holds is not written - it was cu
     REQUIRE(wait_for([&] { return rt.drivers.all()[0]->link_polls() >= 3; }));      // (no write is taken before the device was read once)
     write_notices_clear();
     auto not_sent = [](const char* tag) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == tag && n.why == WriteProblem::DoesNotFit) return true; return false; };
+    REQUIRE(rt.wait_writable());
     tags().find("name")->set_string("TOOLONG", nullptr);
     tags().find("sp")->set_number(7, nullptr);
     REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.word(kD, 11) == 7; }));
@@ -810,6 +813,7 @@ TEST_CASE("fins: System > Addresses and the tags at the same time, hundreds of t
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     Driver* d = rt.drivers.all().at(0);
+    REQUIRE(rt.wait_writable());
     Tag* sp = tags().find("sp");
     int wrong = 0;
     for(int i = 1; i <= 300; i++) {
@@ -841,6 +845,7 @@ TEST_CASE("fins: write_ranges that names no valid range allows nothing (it does 
         Driver* d = rt.drivers.all().at(0);
         const int before = srv.writes.load();
         CHECK_MESSAGE(put(d, "D110", "1").error.find("write_ranges") != std::string::npos, ranges.dump());
+        REQUIRE(rt.wait_writable());
         tags().find("d0")->set_number(7, nullptr);                  // a tag of the map is not written either
         wait_for([] { return false; }, 400);                       // (time for a write to go out, if one would)
         CHECK_MESSAGE(srv.writes == before, ranges.dump());

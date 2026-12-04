@@ -217,6 +217,7 @@ struct Binding {
     void tag_event(const Value& v, const void* source);
     void on_widget_changed(lv_obj_t* target);
     void write_from_widget(lv_obj_t* target);
+    bool refuse_fraction(lv_obj_t* target, double tag_value);  // a fraction for an int tag: not written (said)
     std::optional<double> typed_number(lv_obj_t* target);     // what a number field holds: the whole text is a number, else nothing (said)
     // What may be typed into a number field: "min"/"max" of the widget and the limits of the tag, in the widget's units
     // ("lo – hi", "≥ lo", "≤ hi"; "" = anything).

@@ -69,7 +69,9 @@ struct Checker {
     void text_id(const std::string& where, const std::string& key, const json& v);
     static std::string format_problem(const std::string& f);
     void check_format(const std::string& where, const std::string& what, const json* f);
-    void check_value_for(const std::string& where, const std::string& what, const std::string& tag, const json& v);
+    // (written_as_it_is: an action writes the constant - one outside the limits or with a fraction for an int tag is
+    // said; a recipe refuses those itself and says so in its own words)
+    void check_value_for(const std::string& where, const std::string& what, const std::string& tag, const json& v, bool written_as_it_is = true);
     void need_image(const std::string& where, const std::string& what, const std::string& src);
 
     // ---- check_screens.cpp

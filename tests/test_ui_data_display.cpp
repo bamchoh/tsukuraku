@@ -246,9 +246,12 @@ TEST_CASE("numeric_display with input: writes on confirmation, clamps, reverts o
         rt.pump();
         CHECK(ta_text(in) == "25.0 rpm");
     }
-    SUBCASE("the tag's own limits and int rounding still apply") {
+    SUBCASE("the tag's own limits apply; a fraction for an int tag is not rounded but refused (#423)") {
         lv_obj_t* li = nth(s, 2);
-        type_and_confirm(li, "12.7");
+        type_and_confirm(li, "12.7");                        // (was written as 13)
+        CHECK(lim->get_number() == doctest::Approx(5));
+        CHECK(ta_text(li) == "5");
+        type_and_confirm(li, "13");
         CHECK(lim->get_number() == doctest::Approx(13));
         CHECK(ta_text(li) == "13");
         type_and_confirm(li, "80");                          // out of the tag's limits: not written

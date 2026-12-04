@@ -2,8 +2,10 @@
 #include <doctest.h>
 #include "project_archive.hpp"
 #include "miniz.h"
+#include <nlohmann/json.hpp>
 
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -292,4 +294,51 @@ TEST_CASE("project file: names Windows takes for the device's own files are refu
     CHECK(out.read("project.local.json").find("mine") != std::string::npos);
     CHECK_FALSE(fs::exists(out.dir / "LOGS" / "y.db"));
     CHECK_FALSE(fs::exists(out.dir / "Pki" / "trusted" / "evil.der"));
+}
+
+TEST_CASE("project file: the devices of Windows - con.json, nul.txt, aux/x.png - are no names of a project, on any system" * doctest::test_suite("security"))
+{
+    // (a project made on Linux is deployed to Windows, and back: "con.json" is the console there, a read of "aux" waits
+    // for a serial port. The list is the one the images and the designer are tested with.)
+    const char* env = std::getenv("HML_TEST_SOURCE_DIR");
+    std::ifstream f(std::string(env && *env ? env : HML_TEST_SOURCE_DIR) + "/tests/assets/image_paths.json", std::ios::binary);
+    REQUIRE(f.good());
+    const nlohmann::json list = nlohmann::json::parse(f, nullptr, false);
+    REQUIRE(list.is_object());
+    int devices = 0;
+    for(const auto& p : list["outside"]) {
+        const std::string name = p.get<std::string>();
+        CHECK_MESSAGE(!project_rel_path(name), name);
+        if(windows_device_name(name.substr(name.find_last_of("/\\") + 1)) || windows_device_name(name.substr(0, name.find_first_of("/\\")))) devices++;
+    }
+    CHECK(devices >= 15);
+    for(const char* ok : { "console.png", "assets/com10.png", "nulls/x.png", "com.png", "aux1.png", "assets/con-1.png", "lpt/x.png", "assets/x.nul", "screens/control.json" })
+        CHECK_MESSAGE(project_rel_path(ok), ok);
+    for(const char* dev : { "con", "CON", "Con.json", "nul.txt", "NUL.tar.gz", "prn", "aux", "aux .png", "com1", "COM9.log", "lpt1", "Lpt9.x", "com0", "conin$", "CONOUT$", "COM\xC2\xB2" })
+        CHECK_MESSAGE(windows_device_name(dev), dev);
+    for(const char* file : { "", "co", "cons", "com", "com10", "lpt", "lpt10", "nul1", "auxiliary", "x.con", "a.nul.b", "com1x", "_con" })
+        CHECK_MESSAGE(!windows_device_name(file), file);
+
+    // a project file with such an entry is refused as a whole, nothing of it is written
+    TempDir t, out;
+    for(const char* entry : { "con.json", "NUL", "assets/aux/x.png", "screens/Com1.json", "lpt1.txt", "assets\\prn.png" }) {
+        mz_zip_archive zip;
+        std::memset(&zip, 0, sizeof(zip));
+        REQUIRE(mz_zip_writer_init_heap(&zip, 0, 1024));
+        for(const auto& e : std::vector<std::pair<std::string, std::string>>{ { "project.json", "{ \"title\": \"new\" }" }, { entry, "x" } })
+            REQUIRE(mz_zip_writer_add_mem(&zip, e.first.c_str(), e.second.data(), e.second.size(), MZ_DEFAULT_LEVEL));
+        void* buf = nullptr;
+        size_t size = 0;
+        REQUIRE(mz_zip_writer_finalize_heap_archive(&zip, &buf, &size));
+        mz_zip_writer_end(&zip);
+        {
+            std::ofstream z(t.dir / "dev.hmlproj", std::ios::binary);
+            z.write(static_cast<const char*>(buf), static_cast<std::streamsize>(size));
+        }
+        mz_free(buf);
+        std::string err;
+        CHECK_MESSAGE(!unpack_project(t.dir / "dev.hmlproj", out.dir / "inner", &err), entry);
+        CHECK_MESSAGE(err.find("outside the project") != std::string::npos, err);
+        CHECK_FALSE(fs::exists(out.dir / "inner" / "project.json"));
+    }
 }

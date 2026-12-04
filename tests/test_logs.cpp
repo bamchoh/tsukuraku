@@ -678,6 +678,7 @@ TEST_CASE("logs: sys.log.error is 1 while a log of the project cannot be opened,
     project().stop_logs();
     rt.advance(600);
     CHECK(tags().find("sys.log.error")->get_number() == 0);
+    project().unload();                                           // (not left loaded for the tests after this one)
 }
 
 TEST_SUITE("security") {
@@ -738,5 +739,6 @@ TEST_CASE("logs: a project exports only a .csv inside its folder or on a USB dri
     ui().call_action("mail.send", "hello");
     CHECK_FALSE(fs::exists(t.dir / "logs" / "mail_queue.json"));
     project().stop_logs();
+    project().unload();                                           // (not left loaded for the tests after this one)
 }
 }

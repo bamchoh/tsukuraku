@@ -47,6 +47,9 @@ public:
     // counts the complete rounds of reading all values (drivers that read in cycles)
     uint64_t link_polls() const { return link_polls_.load(); }
     virtual bool link_polls_cyclically() const { return false; }
+    // A tag written now is sent: connected, the device read completely once since the start, and the main loop has
+    // passed since (accept_write). UI thread.
+    bool     takes_writes() const;
 
     // ---- writes (UI thread unless said otherwise)
     // Called on every pass of the main loop (DriverRegistry::poll): what was kept for when the connection is back goes out.

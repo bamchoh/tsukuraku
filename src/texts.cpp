@@ -94,9 +94,22 @@ bool Texts::set_language(const std::string& lang)
     // (later: this may run inside an event of a widget that the rebuild deletes)
     if(on_change_ && lv_is_initialized() && !pending_) {
         pending_ = true;
-        lv_async_call([](void*) { texts().pending_ = false; auto fn = texts().on_change_; if(fn) fn(); }, nullptr);
+        lv_async_call(&Texts::changed_later, nullptr);
     }
     return true;
+}
+
+void Texts::changed_later(void*)
+{
+    texts().pending_ = false;
+    auto fn = texts().on_change_;
+    if(fn) fn();
+}
+
+void Texts::set_on_change(std::function<void()> fn)
+{
+    on_change_ = std::move(fn);
+    if(!on_change_ && pending_ && lv_is_initialized()) { lv_async_call_cancel(&Texts::changed_later, nullptr); pending_ = false; }
 }
 
 std::string Texts::get(const std::string& id, const std::string& lang) const

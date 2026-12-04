@@ -347,6 +347,7 @@
 { "Reason", "原因" },
 { "Not written: out of range", "未写入：超出范围" },
 { "Not written: not a number", "未写入：不是数字" },
+{ "Not written: whole numbers only", "未写入：只能是整数" },
 { "Not written: confirm with OK", "未写入：请按 OK 确认" },
 { "No value", "没有值" },
 { "Alarms not checked", "未监视的报警" },

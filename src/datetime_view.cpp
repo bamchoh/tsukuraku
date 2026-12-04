@@ -7,6 +7,7 @@
 #include "operation_log.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
+#include "ui_internal.hpp"
 #include "util.hpp"
 
 namespace hml {
@@ -232,6 +233,20 @@ struct Ctx {
         }
         if(day && t.day > days_in_month(t.year, t.month)) t.day = days_in_month(t.year, t.month);     // 31 -> 30, 29 -> 28
         if(!ui().operable(obj)) { put(shown); return; }                                               // not this user: back to what it was
+        // Outside the limits of the tag: it was written as the nearest limit, without a word, and the rollers went on
+        // showing what was turned (review 4). As a number field: nothing is written, the rollers show the tag again
+        // and a red note says what may be entered.
+        if(tag && tag->type() != TagType::String) {
+            double lo = 0, hi = 0;
+            const double n = static_cast<double>(datetime_to_number(t, mode));
+            if(tag->limits(lo, hi) && (n < lo || n > hi)) {
+                const auto cur = from_tag();
+                put(cur ? *cur : shown);
+                auto text = [&](double v) { const auto d = datetime_from_number(v, mode); return d ? datetime_format(*d, mode, seconds) : vformat("%g", v); };
+                show_note(obj, sys_text("Not written: out of range") + "  " + text(lo) + " - " + text(hi), true, 4000);
+                return;
+            }
+        }
         put(t);
         if(!tag) return;
         const std::string before = tag->get().format();
