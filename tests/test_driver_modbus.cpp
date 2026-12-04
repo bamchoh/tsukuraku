@@ -486,7 +486,8 @@ TEST_CASE("modbus: access modes")
         { "tag": "c",  "area": "coil",    "addr": 0, "access": "ro" }
     ])");
     REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
-    REQUIRE(wait_for([] { return tagv("rw") == 1 && tagv("ro") == 2 && tagv("in") == 4 && tagv("di") == 1; }));
+    // (online: the values come during the first round, the driver takes writes once it is complete)
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("rw") == 1 && tagv("ro") == 2 && tagv("in") == 4 && tagv("di") == 1; }));
     CHECK(tagv("wo") == 0);                                 // write-only: never polled
     {
         auto g = srv.lock();
