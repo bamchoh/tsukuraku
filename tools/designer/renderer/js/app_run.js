@@ -26,13 +26,14 @@ Object.assign(App, {
     const saved = (await host.settings()) || {};
     const approved = (saved.approved && typeof saved.approved === 'object') ? saved.approved : {};
     const agree = () => { approved[st.path] = c.fingerprint; host.settings({ approved }); st.trusted = true; };
-    const nothing = !(c.devices.length || c.sends.length || c.listens.length || c.automatic.length);
+    const local = Array.isArray(c.local) ? c.local : [];        // (a project.local.json that came with the folder)
+    const nothing = !(c.devices.length || c.sends.length || c.listens.length || c.automatic.length || local.length);
     if (st.trusted || nothing || approved[st.path] === c.fingerprint) { agree(); return true; }
     return new Promise(resolve => {
       const list = (title, items) => items.length ? [U.el('h4', null, title), U.el('ul', null, ...items.map(x => U.el('li', null, I18N.t(x))))] : [];
       const body = U.el('div', { class: 'deploy' },
         U.el('div', { class: 'hint' }, 'This project was not started on this PC before. A project is a program: starting it runs what is listed here, on this PC and on the devices it connects to. Start it only if you know where it comes from.'),
-        ...list('Writes to devices', c.devices), ...list('Sends data out', c.sends), ...list('Opens ports for others', c.listens), ...list('Runs by itself', c.automatic),
+        ...list('Writes to devices', c.devices), ...list('Sends data out', c.sends), ...list('Opens ports for others', c.listens), ...list('Runs by itself', c.automatic), ...list('Settings that came with the folder', local),
         c.unattended_writes ? U.el('div', { class: 'warn' }, 'It writes to devices and runs things by itself: values can reach a device without anybody pressing a button.') : null);
       this.modal({ title: 'Start this project?', body, buttons: [
         { label: 'Cancel', onclick: () => resolve(false) },
