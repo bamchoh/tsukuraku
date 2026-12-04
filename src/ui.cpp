@@ -328,6 +328,34 @@ std::vector<json> Ui::Impl::template_layers(const Screen& scr, const json& def)
     return out;
 }
 
+// The widgets of a screen that was just built get their sizes and places here, before the screen is on the display
+// - not at its first frame. LVGL looks at the scrollbars of the parent for every child it gives a size or a place
+// (lv_obj_refr_size / lv_obj_move_to -> lv_obj_scrollbar_invalidate), and how far a parent scrolls is found by going
+// through all of its children: a panel with 10 000 widgets went through 10 000 x 10 000 (issue 424: half of the
+// 4.6 s such a screen took on a PC; a Raspberry Pi 4 needed 50 s). Nothing of the screen is drawn yet, so there is
+// no scrollbar to redraw: the parents with many children have theirs switched off for this one layout.
+namespace {
+constexpr uint32_t kManyChildren = 32;
+
+void first_layout(lv_obj_t* root)
+{
+    std::vector<std::pair<lv_obj_t*, lv_scrollbar_mode_t>> held;
+    std::vector<lv_obj_t*> todo{ root };
+    while(!todo.empty()) {
+        lv_obj_t* o = todo.back();
+        todo.pop_back();
+        const uint32_t n = lv_obj_get_child_count(o);
+        if(n >= kManyChildren && lv_obj_get_scrollbar_mode(o) != LV_SCROLLBAR_MODE_OFF) {
+            held.emplace_back(o, lv_obj_get_scrollbar_mode(o));
+            lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_OFF);
+        }
+        for(uint32_t i = 0; i < n; i++) todo.push_back(lv_obj_get_child(o, static_cast<int32_t>(i)));
+    }
+    lv_obj_update_layout(root);
+    for(const auto& [o, mode] : held) lv_obj_set_scrollbar_mode(o, mode);
+}
+} // namespace
+
 void Ui::Impl::ensure_built(Screen& scr)
 {
     if(scr.obj) return;
@@ -383,6 +411,7 @@ void Ui::Impl::ensure_built(Screen& scr)
     }
     if(jhas(def, "scrollable") && !jbool(def, "scrollable", true)) lv_obj_set_scrollable(scr.obj, false);
     build_children(scr.obj, def);
+    first_layout(scr.obj);
 
     building = outer;
     base_dir = outer_dir;

@@ -183,6 +183,8 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_frame_pacer.cpp` | Frame pacing (`display.draw_share`, `display.max_fps`: light frames at full rate, heavy frames spread out, the limits) |
 | `test_health.cpp` | Device health tags `sys.health.*` (memory, disk, uptime, CPU, temperature) |
 | `test_render_stats.cpp` | What `--stats` says about drawing (frames, the area drawn, the biggest area; nothing when nothing changed) |
+| `test_screen_build.cpp` | The time of a large screen grows with the number of its widgets, not with its square: 1000 against 8000 labels, bars in a panel that scrolls, a mix; 500 against 4000 numeric displays, 250 against 2000 meters; a frame in which every label changes; the first layout leaves the scrollbars as the screen says |
+| `test_lvgl_patches.cpp` | What is changed in LVGL when it is downloaded keeps what LVGL did: the labels that wait for a layout (one list for the display), a layout update that goes only where something is marked (deep in the tree, after a move to another parent, scrolling readjusted) |
 | `test_runtime_config.cpp` | `hml_runtime.json` and finding the project without arguments (deployed, the only one in `projects/`), the environment a service lacks, a file that is wrong |
 | `test_scanner.cpp` | Code and card readers (a reader's fast keys versus a person typing, Linux key codes, the number from a PC/SC card reader, a card that logs in) |
 | `test_sdl_touch.cpp` | Touch with the SDL backend (a zoom, a finger without the window's id, full screen with black bars) |
@@ -691,7 +693,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | What it finds | Examples |
 | --- | --- |
 | Files | Cannot be read, JSON syntax error, no screens, duplicate screen names, no `start_screen`; a `project.local.json` with remote viewing (VNC) that this device did not set (it came with the folder) |
-| Widgets | Unknown `type`, unknown key (a spelling mistake; the runtime silently ignores it), unknown style key; widgets nested deeper than 64 levels, more than 10 000 widgets on a screen or 100 000 in the project (such a screen is not built, and its widgets are not checked) |
+| Widgets | Unknown `type`, unknown key (a spelling mistake; the runtime silently ignores it), unknown style key; widgets nested deeper than 64 levels, more than 10 000 widgets on a screen or 100 000 in the project (such a screen is not built, and its widgets are not checked); a screen that a Raspberry Pi 4 needs more than about 2 s to open (it is built: → "Checking the load") |
 | `bind` | Unknown kind, missing tag, unknown key |
 | Tags of the runtime | A `sys.` tag that the runtime does not have with this project (a spelling mistake, or `sys.sound.*` without `sound`); an action or an input widget that writes a tag of a system settings page (`sys.<page>.<key>`: only a person on that page changes it) |
 | Actions | Unknown action or key, missing tag, screen, script, language or animation, `popup` to a screen that is not a popup |
@@ -741,6 +743,30 @@ drawn about 9 times a second, and half of the time stays for touches, tags and s
 `display.max_fps` (60 by default) and nothing changes. When frames stay limited for 5 seconds the system log says
 "display: a frame takes N ms to draw - frames limited to ...". To draw faster: a smaller screen, fewer things that keep
 moving (animations, images that turn with a recolor), or more drawing threads (a build setting).
+
+**How long a screen takes to open** grows with the number of its widgets, not faster (measured: `--check` of a project with one screen, the time of the whole run).
+
+| Screen | PC, 0.8.0 | PC, now | Raspberry Pi 4, 0.8.0 | Raspberry Pi 4, now |
+| --- | --- | --- | --- | --- |
+| 1000 labels, bars and LEDs in a panel that scrolls (480x320) | 0.19 s | 0.17 s | 0.51 s | 0.32 s |
+| 2500 of them | 0.35 s | 0.18 s | 1.67 s | 0.45 s |
+| 5000 of them | 0.94 s | 0.26 s | 10.3 s | 0.65 s |
+| 9900 of them | 3.40 s | 0.35 s | 48.7 s | 1.05 s |
+| 9900 labels, all of them seen (1920x1080) | 7.96 s | 0.38 s | 147 s | 1.42 s |
+| 2000 numeric displays | 0.35 s | 0.25 s | 6.39 s | 0.95 s |
+| 4000 numeric displays | 1.07 s | 0.41 s | 27.0 s | 2.04 s |
+| 2000 meters | 0.50 s | 0.25 s | 6.74 s | 0.96 s |
+
+Up to 0.8.0 the time grew with the square of the number. Now a Raspberry Pi 4 needs about 0.1 ms for a label, a bar, an LED or a button and about 0.5 ms for a data display, a text field or a meter.
+`--check` says when a screen would take more than about 2 s to open there (the screen is built all the same; one with more than 10 000 widgets is not).
+While it runs, a frame in which 1000 of 9900 labels show a new value spends 2 ms in the layout on a PC (it was 140 ms).
+
+Two things keep a screen with thousands of values light; `--stats` shows when one is missing (a big `layout`, frames drawn all the time):
+
+- A label that shows a value gets a `w` and an `h`, or its parent `"scrollable": false`. Without both, the size of the label follows its text, and LVGL then goes through all
+  the widgets of the parent for every label that changed: 9900 labels of which 1000 change took 580 ms a frame on a PC - 2 ms with `w` and `h`, 12 ms with `"scrollable": false`.
+- A data display is tall enough for its text: the height of the font and about 26 px with the padding of the theme (or less padding in its `style`). In a lower one LVGL moves the
+  text to its place with a short animation at every new value, and 1000 changing values keep the whole screen being drawn (2000 such displays also take 3.6 s to open on a Raspberry Pi 4, not 0.95 s).
 
 The following keeps the runtime from getting heavy even with a large project.
 

@@ -753,3 +753,33 @@ TEST_CASE("check: an action is known under every spelling the runtime runs it by
     CHECK(has(l, "nope"));
     CHECK(has(l, "unknown action \"scrypt\""));
 }
+
+// A screen that works and is slow to open on a small device is said, not refused (issue 424): from about 2 s on a
+// Raspberry Pi 4, counted from what was measured there - 0.1 ms a widget, 0.5 ms a data display, a text field, a meter.
+TEST_CASE("check: a screen a Raspberry Pi 4 needs more than 2 s to open is said - and still checked" * doctest::test_suite("performance efficiency"))
+{
+    auto many = [](const std::string& widget, int n) {
+        std::string s = "{ \"type\": \"panel\", \"children\": [";
+        for(int i = 0; i < n; i++) s += (i ? "," : "") + widget;
+        return s + "] }";
+    };
+    auto screen = [](const std::string& a, const std::string& b) { return "{ \"name\": \"a\", \"children\": [ " + a + ", " + b + " ] }"; };
+    const std::string label = "{\"type\":\"label\",\"text\":\"a\"}", field = "{\"type\":\"numeric_display\",\"bind\":\"x\"}", meter = "{\"type\":\"meter\",\"bind\":\"x\"}";
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "x", "type": "float" } ] })json");
+    // 9900 labels: about 1 s there - nothing to say
+    p.write("screens/a.json", screen(many(label, 9900), label));
+    CHECK_FALSE(has(p.check(), "Raspberry Pi 4"));
+    // 3900 data displays: just under
+    p.write("screens/a.json", screen(many(field, 3900), label));
+    CHECK_FALSE(has(p.check(), "Raspberry Pi 4"));
+    // 4100: said, with the numbers - and a mistake on the same screen is still found
+    p.write("screens/a.json", screen(many(field, 4100), "{\"type\":\"label\",\"txt\":\"typo\"}"));
+    auto l = p.check();
+    CHECK(has(l, "screens/a.json: the screen has 4102 widgets, 4100 of them data displays, text fields or meters: a Raspberry Pi 4 needs about 2.1 s to open it"));
+    CHECK(has(l, "txt"));
+    // meters count the same; labels add their part
+    p.write("screens/a.json", screen(many(meter, 3000), many(label, 6000)));
+    l = p.check();
+    CHECK(has(l, "the screen has 9002 widgets, 3000 of them data displays, text fields or meters: a Raspberry Pi 4 needs about 2.1 s to open it"));
+}

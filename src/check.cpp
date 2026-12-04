@@ -283,6 +283,33 @@ void check_files_and_display(Checker& c, const json& root)
 
 // ================================================================ the check
 
+// How long a small device takes to open a screen, from what it holds - measured on a Raspberry Pi 4 (64 bit, Release;
+// issue 424, after the time stopped growing with the square of the number): a screen of 9900 labels, bars and LEDs
+// opens in 1.1 s, of 9900 labels that are all seen on 1920x1080 in 1.4 s - about 0.1 ms a widget; 4000 numeric
+// displays or 4000 meters take 2.0 s - about 0.5 ms each (a text area and a scale are several LVGL objects).
+// `--check` says so from 2 s on. That is not a limit: the screen is built and works.
+constexpr double kWidgetMs = 0.1, kHeavyWidgetMs = 0.5, kSlowScreenMs = 2000;
+
+static size_t count_heavy_widgets(const json& w)
+{
+    size_t n = 0;
+    const json* ch = jget(w, "children");
+    if(!ch || !ch->is_array()) return 0;
+    for(const json& c : *ch) {
+        if(!c.is_object()) continue;
+        const std::string type = jstr(c, "type", "");
+        if(iequals(type, "numeric_display") || iequals(type, "text_display") || iequals(type, "password_display") || iequals(type, "textarea") || iequals(type, "meter")) n++;
+        n += count_heavy_widgets(c);
+    }
+    return n;
+}
+
+static double open_ms_on_small_device(const json& screen, size_t widgets)
+{
+    const size_t heavy = count_heavy_widgets(screen);
+    return static_cast<double>(widgets - std::min(heavy, widgets)) * kWidgetMs + static_cast<double>(heavy) * kHeavyWidgetMs;
+}
+
 std::vector<CheckProblem> check_project(const std::string& path, std::vector<std::string>* screen_names, std::vector<SysTagUse>* sys_uses)
 {
     Checker c;
@@ -326,7 +353,14 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                 c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has more than " + std::to_string(kMaxScreenWidgets) + " widgets: it is not built, and its widgets are not checked");
                 s.def.erase("children");
             }
-            else if(widgets > kMaxProjectWidgets) {
+            else if(const double ms = open_ms_on_small_device(s.def, n); ms > kSlowScreenMs) {
+                // (said, and the screen is built and checked as ever: it works, it is slow to open)
+                c.file = s.file;
+                const size_t heavy = count_heavy_widgets(s.def);
+                c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has " + std::to_string(n) + " widgets" + (heavy ? ", " + std::to_string(heavy) + " of them data displays, text fields or meters" : "")
+                      + ": a Raspberry Pi 4 needs about " + vformat("%.1f", ms / 1000) + " s to open it (a label, a bar, a button: about 0.1 ms each there; a data display, a text field, a meter: about 0.5 ms)");
+            }
+            if(n <= kMaxScreenWidgets && widgets > kMaxProjectWidgets) {
                 c.file = pj;
                 c.add("screens", "the project has more than " + std::to_string(kMaxProjectWidgets) + " widgets: the widgets of \"" + name + "\" and of the screens after it are not checked");
                 for(size_t k = i; k < screens.size(); k++) if(screens[k].def.is_object()) screens[k].def.erase("children");
