@@ -145,6 +145,24 @@
     ok(document.getElementById('modal').hidden, 'the dialog closed');
   });
 
+  await test('problems: a screen that a small device is slow to open is listed with its numbers; a click goes to that screen', async () => {
+    eq(App.problems.length, 0, 'the demo project has no problems');
+    const si = M.st.screens.length - 1, before = M.openCost(M.st.screens[si].data);     // (not the screen that is shown)
+    M.mutate(() => { M.st.screens[si].data.children.push({ type: 'panel', w: 10, h: 10, children: Array.from({ length: 4100 }, () => ({ type: 'numeric_display', bind: 'temp', w: 4, h: 4 })) }); });
+    App.doRefresh();
+    const st = document.getElementById('status-prob');
+    ok(/1/.test(st.textContent), 'status bar: ' + st.textContent);
+    st.click();
+    const items = document.querySelectorAll('#modal .prob-list .item');
+    eq(items.length, 1, 'listed problems');
+    ok(new RegExp((before.widgets + 4101) + ' 個.*' + (before.heavy + 4100) + ' 個.*Raspberry Pi 4.*2\\.1 秒').test(items[0].textContent), items[0].textContent);
+    ok(items[0].querySelector('.where').textContent.includes(M.st.screens[si].data.name), 'the screen is named: ' + items[0].textContent);
+    items[0].click();
+    eq(Panels.view, 'screen');
+    eq([M.st.cur, M.st.sel], [si, []], 'the screen is shown, nothing selected on it');
+    ok(document.getElementById('modal').hidden, 'the dialog closed');
+  });
+
   await test('choices show their meaning, tag fields offer the tags, dialogs open', async () => {
     App.select([1]);
     ok([...document.querySelectorAll('#props select option')].some(o => o.value === 'center' && /中央/.test(o.textContent)), 'align: center has a Japanese name');

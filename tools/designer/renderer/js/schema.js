@@ -139,6 +139,12 @@ const SCHEMA = {
   widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate'],
   screenKeys: ['name', 'children', 'popup', 'dim', 'template', 'template_args'],
   typeExtraKeys: { alarm_list: ['colors'], alarm_banner: ['colors'] },
+  // How long a small device takes to open a screen, from what it holds - measured on a Raspberry Pi 4 (64 bit, Release;
+  // issue 424): about widget_ms a widget (a label, a bar, an LED, a button), heavy_ms for the types of `heavy` (a text
+  // area and a scale are several LVGL objects). From slow_ms on, the designer's problems list and `hml_runtime --check`
+  // (src/check_schema.inc, made from this file) say so. That is not a limit: the screen is built and works.
+  // max_widgets: a screen with more is not built (kMaxScreenWidgets in src/jsonutil.hpp; a test compares the two).
+  openCost: { widget_ms: 0.1, heavy_ms: 0.5, slow_ms: 2000, heavy: ['numeric_display', 'text_display', 'password_display', 'textarea', 'meter'], max_widgets: 10000 },
   flags: [
     { k: 'hidden', t: 'bool' }, { k: 'disabled', t: 'bool' }, { k: 'clickable', t: 'bool' },
     { k: 'scrollable', t: 'bool' }, { k: 'scrollbar', t: 'select', o: ['', 'off', 'on', 'auto', 'active'] },

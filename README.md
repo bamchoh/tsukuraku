@@ -758,7 +758,7 @@ moving (animations, images that turn with a recolor), or more drawing threads (a
 | 2000 meters | 0.50 s | 0.25 s | 6.74 s | 0.96 s |
 
 Up to 0.8.0 the time grew with the square of the number. Now a Raspberry Pi 4 needs about 0.1 ms for a label, a bar, an LED or a button and about 0.5 ms for a data display, a text field or a meter.
-`--check` says when a screen would take more than about 2 s to open there (the screen is built all the same; one with more than 10 000 widgets is not).
+`--check` and the designer's list of problems say when a screen would take more than about 2 s to open there (the screen is built all the same; one with more than 10 000 widgets is not). Both count with the same numbers (`openCost` in the designer's `schema.js`).
 While it runs, a frame in which 1000 of 9900 labels show a new value spends 2 ms in the layout on a PC (it was 140 ms).
 
 Two things keep a screen with thousands of values light; `--stats` shows when one is missing (a big `layout`, frames drawn all the time):
