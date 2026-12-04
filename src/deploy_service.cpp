@@ -166,8 +166,27 @@ std::string device_data_dir(const std::string& given)
     return exe.empty() ? std::string() : exe + "/keys";
 }
 
+// One connection, on a thread of its own.
+struct DeployService::Conn {
+    std::intptr_t sock = -1;
+    std::string from;
+    std::thread th;
+    std::atomic<bool> cancel{ false };               // stop(), or put out to make room for a newer one
+    std::atomic<bool> done{ false };
+    // 0: has not sent a byte yet; 1: handshake and greeting; 2: an accepted designer, or one the operator is asked about
+    std::atomic<int> stage{ 0 };
+};
+
 DeployService::DeployService() = default;
 DeployService::~DeployService() { stop(); }
+
+int DeployService::connections() const
+{
+    std::lock_guard<std::mutex> lock(conns_mutex_);
+    int n = 0;
+    for(const auto& c : conns_) if(!c->done) n++;
+    return n;
+}
 
 void DeployService::open(const std::string& data_dir)
 {
@@ -185,7 +204,7 @@ void DeployService::open(const std::string& data_dir)
     if(!f) return;
     std::stringstream ss;
     ss << f.rdbuf();
-    const json j = json::parse(ss.str(), nullptr, false, true);
+    const json j = parse_json_bounded(ss.str(), 4u * 1024 * 1024, true);
     if(!j.is_object()) { HML_WARN("deploy: %s/deploy.json cannot be read: receiving projects is off", dir_.c_str()); return; }
     enabled_ = jbool(j, "enabled", false);
     ask_ = jbool(j, "ask", true);
@@ -285,7 +304,7 @@ bool DeployService::start(std::string* error)
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(static_cast<uint16_t>(port_cfg_));
-    if(bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || listen(s, 4) != 0) {
+    if(bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || listen(s, 16) != 0) {
         sock_close(s);
         return fail("port " + std::to_string(port_cfg_) + " is in use");
     }
@@ -310,6 +329,7 @@ void DeployService::stop()
     stop_ = true;
     cv_.notify_all();
     if(thread_.joinable()) thread_.join();
+    reap(true);                                                     // (every connection ends: its waits look at cancel)
     if(listen_sock_ != -1) { sock_close(static_cast<sock_t>(listen_sock_)); listen_sock_ = -1; }
     listening_ = false;
     port_ = 0;
@@ -464,6 +484,9 @@ void DeployService::reject()
 bool DeployService::received(Received& out) const
 {
     std::lock_guard<std::mutex> lock(mutex_);
+    // (here, on the UI thread: it is not in the middle of installing one of them now)
+    for(const std::string& f : abandoned_) { std::error_code ec; fs::remove(fs::u8path(f), ec); }
+    abandoned_.clear();
     if(!has_received_ || finished_) return false;
     out = received_;
     return true;
@@ -497,19 +520,82 @@ void DeployService::run()
         if(c == kInvalidSock) continue;
         char ip[64] = "?";
         inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip));
-        serve(static_cast<std::intptr_t>(c), ip);
-        sock_close(c);
+        admit(static_cast<std::intptr_t>(c), ip);
     }
 }
 
-// One designer at a time: others wait in the listen queue.
-void DeployService::serve(std::intptr_t client, const std::string& from)
+// The threads of connections that have ended are joined (all: every connection is ended first).
+void DeployService::reap(bool all)
 {
-    struct Serving { std::atomic<bool>& f; explicit Serving(std::atomic<bool>& x) : f(x) { f = true; } ~Serving() { f = false; } } guard(serving_);
+    std::list<std::unique_ptr<Conn>> gone;
+    {
+        std::lock_guard<std::mutex> lock(conns_mutex_);
+        if(all) { for(auto& c : conns_) c->cancel = true; gone.swap(conns_); }
+        else
+            for(auto it = conns_.begin(); it != conns_.end();) {
+                if((*it)->done) { gone.push_back(std::move(*it)); it = conns_.erase(it); }
+                else ++it;
+            }
+    }
+    if(all) cv_.notify_all();
+    for(auto& c : gone) if(c->th.joinable()) c->th.join();
+}
+
+// A new connection gets a thread of its own. Those that have not shown an accepted certificate yet are few: for one
+// more, the oldest goes (one that has not sent a byte before one that is in its handshake) - somebody who opens
+// connections without end keeps only these few, and each only until the next one comes.
+void DeployService::admit(std::intptr_t client, const std::string& from)
+{
+    reap(false);
+    std::unique_lock<std::mutex> lock(conns_mutex_);
+    auto waiting = [&](const std::string* addr) {
+        int n = 0;
+        for(const auto& c : conns_) if(!c->done && !c->cancel && c->stage < 2 && (!addr || c->from == *addr)) n++;
+        return n;
+    };
+    auto put_out = [&](const std::string* addr) {
+        for(int stage = 0; stage < 2; stage++)
+            for(const auto& c : conns_)
+                if(!c->done && !c->cancel && c->stage == stage && (!addr || c->from == *addr)) { c->cancel = true; return; }
+    };
+    if(waiting(&from) >= kMaxPreAuthPerAddress) put_out(&from);
+    if(waiting(nullptr) >= kMaxPreAuth) put_out(nullptr);
+    // (those put out end within a moment - many at once: wait for them shortly rather than turn this one away)
+    for(int i = 0; i < 20 && static_cast<int>(conns_.size()) >= kMaxConnections && !stop_; i++) {
+        lock.unlock();
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        reap(false);
+        lock.lock();
+    }
+    if(static_cast<int>(conns_.size()) >= kMaxConnections) { sock_close(static_cast<sock_t>(client)); return; }
+    auto conn = std::make_unique<Conn>();
+    Conn* p = conn.get();
+    p->sock = client;
+    p->from = from;
+    conns_.push_back(std::move(conn));
+    p->th = std::thread([this, p] {
+        serve(*p);
+        sock_close(static_cast<sock_t>(p->sock));
+        p->done = true;
+    });
+}
+
+void DeployService::serve(Conn& conn)
+{
+    const std::intptr_t client = conn.sock;
+    const std::string& from = conn.from;
+    // The first byte must come soon: a connection that only stays open is closed (a designer sends at once)
+    for(const auto until = Clock::now() + std::chrono::milliseconds(first_byte_ms_.load());;) {
+        if(conn.cancel) return;
+        const int r = wait_readable(static_cast<sock_t>(client), 20);
+        if(r > 0) break;
+        if(r < 0 || Clock::now() >= until) return;
+    }
+    conn.stage = 1;
     DeployIdentity me;
     { std::lock_guard<std::mutex> lock(mutex_); me = identity_; }
     DeployConn c;
-    c.set_cancel(&stop_);
+    c.set_cancel(&conn.cancel);
     std::string err;
     if(!c.accept(client, me, 10000, &err)) return;                  // (not TLS, no certificate, too slow: nothing is said, nothing is logged per try)
     const std::string fp = c.peer_fingerprint();
@@ -543,11 +629,14 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         }
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            // (one question at a time on the screen: a second new designer is told, and does not wait behind the first)
+            if(has_offer_) { c.write_line("ERROR the device is asking its operator about another designer. Try again afterwards"); return; }
             offer_ = Offer{ fp, name, from };
             decision_ = Decision::None;
             accept_error_.clear();
             has_offer_ = true;
         }
+        conn.stage = 2;                                             // (its wait is the operator's now)
         HML_INFO("deploy: a new designer asks to be accepted: %s %s from %s", name.c_str(), fp.c_str(), from.c_str());
         c.write_line("PENDING " + fp);
         const auto until = Clock::now() + std::chrono::seconds(offer_timeout_s_.load());
@@ -556,9 +645,9 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         for(;;) {
             {
                 std::unique_lock<std::mutex> lock(mutex_);
-                cv_.wait_for(lock, std::chrono::milliseconds(150), [&] { return decision_ != Decision::None || stop_.load(); });
+                cv_.wait_for(lock, std::chrono::milliseconds(150), [&] { return decision_ != Decision::None || conn.cancel.load(); });
                 if(decision_ == Decision::Accept) { accepted = accept_error_.empty(); answer = accepted ? "" : "ERROR " + accept_error_; break; }
-                if(decision_ == Decision::Reject || stop_) break;
+                if(decision_ == Decision::Reject || conn.cancel) break;
             }
             if(Clock::now() > until) { answer = "TIMEOUT"; HML_INFO("deploy: nobody decided about the designer from %s in time", from.c_str()); break; }
             char buf[16];
@@ -571,6 +660,24 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         }
         if(!accepted) { if(!answer.empty()) c.write_line(answer); return; }
     }
+    // ---- an accepted designer: one at a time (the file it sends has one place; the operator is asked about one thing)
+    conn.stage = 2;
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        // (a designer that connects again right after its last connection: that one is just ending)
+        cv_.wait_for(lock, std::chrono::seconds(2), [&] { return !session_ || conn.cancel.load(); });
+        if(session_ || conn.cancel) {
+            lock.unlock();
+            c.write_line("ERROR the device is busy with another designer. Try again in a moment");
+            return;
+        }
+        session_ = true;
+        serving_ = true;
+    }
+    struct Session {
+        DeployService& s;
+        ~Session() { { std::lock_guard<std::mutex> lock(s.mutex_); s.session_ = false; s.serving_ = false; } s.cv_.notify_all(); }
+    } session{ *this };
     if(!c.write_line(v2 ? std::string("READY ") + HML_VERSION : std::string("READY"))) return;
 
     // ---- what it sends: the runtime ("RUNTIME ..."), a project ("PUT ..."), or one after the other
@@ -612,6 +719,8 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if(has_received_) { c.write_line("ERROR the device is busy installing"); return; }
+            // (a file of this name that was given up and is still there: this one takes its place)
+            abandoned_.erase(std::remove(abandoned_.begin(), abandoned_.end(), file.u8string()), abandoned_.end());
         }
         fs::path part = file;
         part += ".part";
@@ -666,22 +775,30 @@ void DeployService::serve(std::intptr_t client, const std::string& from)
         std::string answer;
         {
             const auto until = Clock::now() + std::chrono::seconds(install_timeout_s_.load());
-            bool told = false;
+            bool told = false, gone = false;
             for(;;) {
                 bool tell = false;
                 {
                     std::unique_lock<std::mutex> lock(mutex_);
-                    cv_.wait_for(lock, std::chrono::milliseconds(200), [&] { return finished_ || stop_.load(); });
-                    if(finished_ || stop_ || Clock::now() > until) break;
+                    cv_.wait_for(lock, std::chrono::milliseconds(200), [&] { return finished_ || conn.cancel.load(); });
+                    if(finished_ || conn.cancel || Clock::now() > until) break;
                     tell = asking_ && !told;
                 }
                 // (the operator of the device is being asked: the designer hears that it waits for a person)
-                if(tell) { told = true; if(!c.write_line("ASKING")) break; }
+                if(tell) { told = true; if(!c.write_line("ASKING")) { gone = true; break; } }
+                // the designer has left (or talks out of turn): nobody waits for the answer any more - the question
+                // on the screen goes away, the next designer is not kept out for minutes (review 4 SEC8)
+                char buf[16];
+                if(c.read_some(buf, sizeof(buf), 0) != 0) { gone = true; break; }
             }
             std::lock_guard<std::mutex> lock(mutex_);
             if(finished_) answer = finish_error_.empty() ? "INSTALLED" : "ERROR " + finish_error_;
-            else answer = "ERROR the device did not install it in time";
-            if(!finished_) fs::remove(file, ec);
+            else {
+                answer = "ERROR the device did not install it in time";
+                // (not removed here: the UI thread may be reading it this moment - it removes it, in received())
+                abandoned_.push_back(file.u8string());
+                if(gone) HML_INFO("deploy: the designer from %s left before the %s was installed: it is not installed", from.c_str(), runtime ? "runtime" : "project");
+            }
             has_received_ = false;
             finished_ = false;
         }
