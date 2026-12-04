@@ -136,6 +136,8 @@ public:
             else {
                 auto v = Value::parse(t->type(), text);
                 if(!v) msg = "\"" + text + "\" is not a value for a tag of type " + tag_type_name(t->type()) + ".";
+                // (it was written as the nearest limit, and said afterwards - review 4, SAF17)
+                else if(const std::string why = v->is_string() ? std::string() : t->outside_limits(v->num); !why.empty()) msg = "Not written: " + why + ".";
                 else {
                     const std::string old = t->get().format();
                     t->set(*v, nullptr);

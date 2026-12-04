@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <deque>
+#include <memory>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -324,7 +326,23 @@ struct VncServer::Impl {
     uint32_t    last_capture = 0;
     std::vector<uint8_t> scratch;
 
-    VncLockout  lockout;                 // wrong passwords, per address of the viewer (server thread)
+    VncLockout  lockout;                 // wrong passwords, per address of the viewer (lock_mu: the threads of the handshakes)
+    std::mutex  lock_mu;
+    // A viewer that has connected and is not let in yet: its handshake runs on a thread of its own. It ran on the server
+    // thread, and a viewer that connected and said nothing (or took its time with the password) kept everybody else
+    // out for up to a minute. At most kMaxPending at a time: one more takes the place of the oldest.
+    struct Pending {
+        sock_t      sock = kBadSock;
+        uint32_t    from = 0;
+        std::string ip;
+        std::thread thread;
+        std::atomic<bool> done{ false };
+        std::atomic<bool> cancel{ false };   // it gives its place: the handshake ends at its next look (within 100 ms)
+        bool        ok = false;          // (read after done)
+    };
+    static constexpr size_t kMaxPending = 8;
+    std::deque<std::unique_ptr<Pending>> pending;      // server thread
+    std::deque<std::unique_ptr<Pending>> ready;        // let in, waiting to be served (one viewer at a time)
     std::atomic<int> press_silence_ms{ kVncPressSilenceMs };
 
     // ---- UI thread
@@ -356,11 +374,11 @@ struct VncServer::Impl {
     }
 
     // ---- server thread
-    bool read_exact(sock_t c, uint8_t* b, int n, int timeout_ms)
+    bool read_exact(sock_t c, uint8_t* b, int n, int timeout_ms, const std::atomic<bool>* cancel = nullptr)
     {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         while(n > 0) {
-            if(!running || std::chrono::steady_clock::now() > deadline) return false;
+            if(!running || (cancel && *cancel) || std::chrono::steady_clock::now() > deadline) return false;
             if(!wait_readable(c, 100)) continue;
             const int r = static_cast<int>(recv(c, reinterpret_cast<char*>(b), n, 0));
             if(r <= 0) return false;
@@ -379,10 +397,45 @@ struct VncServer::Impl {
     }
     bool send_all(sock_t c, const std::vector<uint8_t>& b) { return send_all(c, b.data(), b.size()); }
 
+    // the handshakes that ended: let in -> ready, else closed
+    void reap()
+    {
+        for(auto it = pending.begin(); it != pending.end();) {
+            Pending& p = **it;
+            if(!p.done) { ++it; continue; }
+            if(p.thread.joinable()) p.thread.join();
+            if(p.ok) ready.push_back(std::move(*it));
+            else close_sock(p.sock);
+            it = pending.erase(it);
+        }
+    }
+    void drop(std::unique_ptr<Pending> p)
+    {
+        p->cancel = true;                                // (a socket shut down on this side is not "readable" everywhere)
+        cut_sock(p->sock);
+        if(p->thread.joinable()) p->thread.join();
+        close_sock(p->sock);
+    }
+
     void run()
     {
         while(running) {
-            if(!wait_readable(listen_sock, 100)) continue;
+            reap();
+            if(!ready.empty()) {
+                std::unique_ptr<Pending> p = std::move(ready.front());
+                ready.pop_front();
+                { std::lock_guard<std::mutex> l(mu); peer = p->ip; }
+                client_sock = p->sock;
+                if(!running) cut_sock(p->sock);          // (stop() came between the handshake and here)
+                serve(p->sock);
+                client_sock = kBadSock;
+                connected = false;
+                want_frame = false;
+                pressed = false;
+                close_sock(p->sock);
+                continue;
+            }
+            if(!wait_readable(listen_sock, pending.empty() ? 100 : 20)) continue;
             sockaddr_in addr{};
             socklen_t len = sizeof(addr);
             sock_t c = accept(listen_sock, reinterpret_cast<sockaddr*>(&addr), &len);
@@ -400,40 +453,45 @@ struct VncServer::Impl {
             // the server, and with it the stop of the runtime and the restart after a deploy)
             send_timeout(c, 5000);
             keep_alive(c);
-            { std::lock_guard<std::mutex> l(mu); peer = ip; }
-            client_sock = c;
-            if(!running) cut_sock(c);                   // (stop() came between accept and here)
-            serve(c, ntohl(addr.sin_addr.s_addr));
-            client_sock = kBadSock;
-            connected = false;
-            want_frame = false;
-            pressed = false;
-            close_sock(c);
+            if(pending.size() + ready.size() >= kMaxPending) {
+                if(!pending.empty()) { auto old = std::move(pending.front()); pending.pop_front(); drop(std::move(old)); }
+                else { close_sock(ready.front()->sock); ready.pop_front(); }
+            }
+            auto p = std::make_unique<Pending>();
+            p->sock = c;
+            p->from = ntohl(addr.sin_addr.s_addr);
+            p->ip = ip;
+            Pending* raw = p.get();
+            p->thread = std::thread([this, raw] { raw->ok = handshake(raw->sock, raw->from, raw->ip, raw->cancel); raw->done = true; });
+            pending.push_back(std::move(p));
         }
+        while(!pending.empty()) { auto p = std::move(pending.front()); pending.pop_front(); drop(std::move(p)); }
+        for(auto& p : ready) close_sock(p->sock);
+        ready.clear();
     }
 
-    // RFB version, security, ClientInit / ServerInit. False = the viewer is not let in.
-    bool handshake(sock_t c, uint32_t from)
+    // RFB version, security, ClientInit / ServerInit. False = the viewer is not let in. (A thread of its own: Pending.)
+    bool handshake(sock_t c, uint32_t from, const std::string& ip, const std::atomic<bool>& cancel)
     {
         if(!send_all(c, reinterpret_cast<const uint8_t*>("RFB 003.008\n"), 12)) return false;
         uint8_t v[12];
-        if(!read_exact(c, v, 12, 10000) || std::memcmp(v, "RFB 003.00", 10) != 0) return false;
+        if(!read_exact(c, v, 12, 10000, &cancel) || std::memcmp(v, "RFB 003.00", 10) != 0) return false;
         const int minor = v[10] >= '8' ? 8 : v[10] == '7' ? 7 : 3;
         const uint8_t type = password.empty() ? 1 : 2;
         if(minor == 3) { const uint8_t m[4] = { 0, 0, 0, type }; if(!send_all(c, m, 4)) return false; }
         else {
             const uint8_t m[2] = { 1, type };
             uint8_t chosen = 0;
-            if(!send_all(c, m, 2) || !read_exact(c, &chosen, 1, 10000) || chosen != type) return false;
+            if(!send_all(c, m, 2) || !read_exact(c, &chosen, 1, 10000, &cancel) || chosen != type) return false;
         }
         bool ok = true;
         std::string reason;
         if(type == 2) {
-            if(lockout.locked(from, std::chrono::steady_clock::now())) { ok = false; reason = "Too many wrong passwords. Try again later."; }
+            { std::lock_guard<std::mutex> l(lock_mu); if(lockout.locked(from, std::chrono::steady_clock::now())) { ok = false; reason = "Too many wrong passwords. Try again later."; } }
             uint8_t challenge[16], answer[16];
             std::random_device rd;
             for(uint8_t& b : challenge) b = static_cast<uint8_t>(rd());
-            if(!send_all(c, challenge, 16) || !read_exact(c, answer, 16, 30000)) return false;
+            if(!send_all(c, challenge, 16) || !read_exact(c, answer, 16, 30000, &cancel)) return false;
             if(ok) {
                 const std::vector<uint8_t> want = vnc_auth_response(challenge, password);
                 uint8_t diff = 0;
@@ -441,11 +499,11 @@ struct VncServer::Impl {
                 ok = diff == 0;
                 if(!ok) {
                     reason = "Wrong password.";
-                    lockout.wrong(from, std::chrono::steady_clock::now());   // (counted for this address: the others are not kept out)
-                    { std::lock_guard<std::mutex> l(mu); HML_WARN("remote: wrong password from a viewer (%s)", peer.c_str()); }
-                    for(int i = 0; i < 20 && running; i++) sleep_ms(100);      // (guessing is slow)
+                    { std::lock_guard<std::mutex> l(lock_mu); lockout.wrong(from, std::chrono::steady_clock::now()); }   // (counted for this address: the others are not kept out)
+                    HML_WARN("remote: wrong password from a viewer (%s)", ip.c_str());
+                    for(int i = 0; i < 20 && running && !cancel; i++) sleep_ms(100);      // (guessing is slow)
                 }
-                else lockout.right(from);
+                else { std::lock_guard<std::mutex> l(lock_mu); lockout.right(from); }
             }
         }
         if(type == 2 || minor == 8) {
@@ -456,7 +514,7 @@ struct VncServer::Impl {
         }
         if(!ok) return false;
         uint8_t shared = 0;
-        if(!read_exact(c, &shared, 1, 10000)) return false;
+        if(!read_exact(c, &shared, 1, 10000, &cancel)) return false;
         std::vector<uint8_t> init;
         put16(init, width); put16(init, height);
         uint8_t pf[16];
@@ -467,9 +525,8 @@ struct VncServer::Impl {
         return send_all(c, init);
     }
 
-    void serve(sock_t c, uint32_t from)
+    void serve(sock_t c)
     {
-        if(!handshake(c, from)) return;
         connected = true;
         auto heard = std::chrono::steady_clock::now(), beat = heard;      // the last message of the viewer; our last update
         VncPixelFormat pf;

@@ -283,10 +283,18 @@ TEST_CASE("opcua_client: nodes are read into tags, rw rows are written back, ro 
     Tags t(rt);
     json cfg = base_cfg(server);
     cfg["security"] = "none";
+    Tag* ghost = rt.tag("ghost", TagType::Int, 7);
+    cfg["map"].push_back(json{ { "tag", "ghost" }, { "node", server.node("No_Such_Node") } });
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1 && t.temp->get_number() == 21.5 && t.name->get().str == "a"; }));
     CHECK(t.count->get_number() == 5);
     CHECK(log.has("no security"));
+    // a node the server does not have: the tag says that it does not hold the server's value - greyed, its alarm "not
+    // checked" (it kept its value, shown as good - review 4, SAF11); the others do not
+    CHECK(wait_for(rt, [&] { return ghost->device_refused(); }));
+    CHECK(ghost->get_number() == 7);
+    CHECK_FALSE(t.temp->device_refused());
+    CHECK_FALSE(t.count->device_refused());
 
     // changes on the server arrive (subscription)
     server.set("Temp", 30.25, UA_TYPES_DOUBLE);

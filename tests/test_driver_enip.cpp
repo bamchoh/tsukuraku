@@ -1514,6 +1514,9 @@ TEST_CASE("enip: a tag that is not there does not stop the others; a refused req
     CHECK(tagv("beyond") == -1);
     CHECK(tagv("secret") == -1);
     CHECK(srv.connections == 1);
+    // ... and they say that they do not hold the machine's value: greyed, their alarms "not checked" (review 4, SAF11)
+    for(const char* n : { "nope", "beyond", "secret" }) { CAPTURE(n); CHECK(tags().find(n)->device_refused()); }
+    CHECK_FALSE(tags().find("good")->device_refused());
     // said once each, with the tag and the reason in words
     CHECK(log.count("reading No_Such_Tag: the PLC refused: path segment error: no tag of that name, or a member it does not have (status 0x04, extended 0x0000)") == 1);
     CHECK(log.count("reading Arr[9]: the PLC refused: general error (status 0xFF, extended 0x2105): the elements go beyond the end of the tag") == 1);
@@ -1521,6 +1524,7 @@ TEST_CASE("enip: a tag that is not there does not stop the others; a refused req
     // the tag appears (a download): it is read
     { std::lock_guard<std::mutex> g(srv.mutex); srv.add("No_Such_Tag", kCipDint); srv.set("No_Such_Tag", le(9, 4)); }
     REQUIRE(wait_for([] { return tagv("nope") == 9; }));
+    CHECK_FALSE(tags().find("nope")->device_refused());
 
     // every message refused by the Message Router: the values stay, the connection stays, said once
     srv.refuse_all = 0x02;
@@ -1531,6 +1535,7 @@ TEST_CASE("enip: a tag that is not there does not stop the others; a refused req
     tags().dispatch(false);
     CHECK(tagv("online") == 1);
     CHECK(tagv("good") == 3);
+    CHECK(tags().find("good")->device_refused());                       // (a value read before: not the present one)
     CHECK(srv.connections == 1);
     CHECK(log.count("reading Good: the PLC refused: resource unavailable") == 1);
     // a write that is refused is told with the tag
@@ -1538,6 +1543,7 @@ TEST_CASE("enip: a tag that is not there does not stop the others; a refused req
     REQUIRE(wait_for([&] { return log.has("writing 'good' (Good): the PLC refused: resource unavailable (the controller is busy) (status 0x02)"); }));
     srv.refuse_all = 0;
     REQUIRE(wait_for([] { return tagv("good") == 4; }));
+    CHECK_FALSE(tags().find("good")->device_refused());
 
     // the encapsulation refuses a message (a status other than "invalid session"): the session goes on
     srv.encap_status = 0x0003;

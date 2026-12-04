@@ -33,6 +33,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number |  |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `swap_words` | true / false |  |
 
@@ -62,6 +63,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number | how long to wait for an answer (default 500) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `host` | text | serial gateway: its address (only without device) |
 | `port` | number | serial gateway: its TCP port |
@@ -92,6 +94,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number | how long to wait for an answer (default 500) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `host` | text | serial gateway: its address (only without device) |
 | `port` | number | serial gateway: its TCP port |
@@ -119,6 +122,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number | how long to wait for an answer (default 1000) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `network` | number | route: network number (default 0 = the station itself) |
 | `pc` | number | route: PC number (default 255) |
 | `io` | number | route: request destination module I/O number (default 1023 = 0x3FF, the CPU) |
@@ -148,6 +152,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number | how long to wait for an answer (default 1000) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `dest_network` | number | route: destination network address (default 0 = the local network) |
 | `dest_node` | number | route: destination node address (default 0 = the PLC the connection goes to) |
 | `dest_unit` | number | route: destination unit address (default 0 = the CPU) |
@@ -179,6 +184,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number | how long to wait for an answer (default 1000) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `write_ranges` | array of texts | only these bytes may be written, e.g. DB1.DBB0-DB1.DBB99, MB0-MB19, DB5 (a whole DB) (empty = everything except the inputs) |
 | `allow_system_write` | true / false | also write the inputs (I: the CPU overwrites them with what the modules read) |
 
@@ -204,6 +210,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `poll_ms` | number |  |
 | `timeout_ms` | number | how long to wait for an answer (default 1000) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `write_ranges` | array of texts | only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map) |
 
 `map` (Device map): an array of rows. Columns:
@@ -232,6 +239,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `topic_prefix` | text | put before every topic, e.g. plant/line1/pump1/ |
 | `status_topic` | text | "online" (retained) while connected, "offline" as the last will |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `payload` | `value` / `json` | value: 21.5 / json: {"v": 21.5, "ts": ms} |
 | `qos` | `0` / `1` | default of the published tags |
 | `retain` | true / false | default of the published tags |
@@ -275,6 +283,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `timeout_ms` | number | connect (default 5000) |
 | `reconnect_ms` | number | first wait before connecting again; doubles up to 30 s (default 1000) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
+| `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 
 `map` (Nodes): an array of rows. Columns:
 

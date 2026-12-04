@@ -171,6 +171,12 @@ Value Tag::coerce(const Value& in, bool clamp) const
     return out;
 }
 
+std::string Tag::outside_limits(double n) const
+{
+    if(!has_limits_ || type_ == TagType::String || type_ == TagType::Bool || (n >= min_ && n <= max_)) return "";
+    return vformat("%g is outside %g .. %g", n, min_, max_);
+}
+
 Value Tag::get() const
 {
     std::lock_guard<std::mutex> lock(store_.mutex_);

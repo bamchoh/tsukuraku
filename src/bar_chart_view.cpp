@@ -238,6 +238,7 @@ lv_obj_t* build_bar_chart(lv_obj_t* parent, const json& w)
         if(it != registry().end()) it->second->refresh();
     }, LV_EVENT_SCREEN_LOADED, obj);
     c->refresh();
+    ui_shows_tags(obj, std::vector<Tag*>{ tags().find(c->tag), c->target_tag });      // (greyed while their device is away)
     return obj;
 }
 

@@ -141,7 +141,7 @@ private:
     {
         if(!accept_write(tag, v)) return;                      // (no connection: driver.hpp)
         std::lock_guard<std::mutex> l(mu_);
-        if(writes_.size() >= 1000) { HML_WARN("opcua_client: write queue full, '%s' dropped", tag.name().c_str()); return; }
+        if(writes_.size() >= 1000) { write_dropped(tag, v, true); return; }
         writes_.push_back({ i, v });
     }
     void requeue_write(Tag& tag, const Value& v) override
@@ -269,6 +269,12 @@ void OpcUaClientDriver::stop()
 void OpcUaClientDriver::set_online(bool on)
 {
     link_set(on);
+    if(!on) {
+        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
+        std::deque<Write> lost;
+        { std::lock_guard<std::mutex> l(mu_); lost.swap(writes_); }
+        for(const Write& w : lost) write_dropped(*items_[w.item].tag, w.value);
+    }
     if(online_ == (on ? 1 : 0)) return;
     if(on || online_ == 1) HML_INFO("opcua_client %s %s", endpoint_.c_str(), on ? "connected" : "disconnected");
     online_ = on ? 1 : 0;
@@ -403,6 +409,9 @@ void OpcUaClientDriver::on_value(size_t i, const UA_DataValue* dv)
     auto report = [&](const std::string& why) {
         if(!it.reported) HML_WARN("opcua_client: '%s' -> %s: %s", it.node_text.c_str(), it.tag->name().c_str(), why.c_str());
         it.reported = true;
+        // what the tag shows is not what the server holds (a bad status, a value that is none): greyed, its alarm
+        // "not checked" (comm_watch.hpp) - it kept the last value, shown as good; taken back by the next value
+        it.tag->set_device_refused(true);
     };
     if(dv->hasStatus && UA_StatusCode_isBad(dv->status)) { report(UA_StatusCode_name(dv->status)); return; }
     if(!dv->hasValue || !UA_Variant_isScalar(&dv->value)) { report("not a single value (arrays are not supported)"); return; }
@@ -521,7 +530,7 @@ bool OpcUaClientDriver::session(UA_Client* c)
     if(!running_) return true;
     if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client %s: cannot connect: %s", endpoint_.c_str(), UA_StatusCode_name(rc)); return false; }
 
-    for(Item& it : items_) resolve(c, it);
+    for(Item& it : items_) if(!resolve(c, it)) it.tag->set_device_refused(true);      // (no such node: no value)
     UA_CreateSubscriptionRequest req = UA_CreateSubscriptionRequest_default();
     req.requestedPublishingInterval = publish_ms_;
     UA_CreateSubscriptionResponse resp = UA_Client_Subscriptions_create(c, req, nullptr, nullptr, nullptr);
@@ -531,13 +540,15 @@ bool OpcUaClientDriver::session(UA_Client* c)
     }
     const UA_UInt32 sub = resp.subscriptionId;
     for(size_t i = 0; i < items_.size(); i++) {
-        if(UA_NodeId_isNull(&items_[i].node)) continue;
+        if(UA_NodeId_isNull(&items_[i].node)) { items_[i].tag->set_device_refused(true); continue; }
         UA_MonitoredItemCreateRequest mr = UA_MonitoredItemCreateRequest_default(items_[i].node);
         mr.requestedParameters.samplingInterval = publish_ms_;
         UA_MonitoredItemCreateResult r = UA_Client_MonitoredItems_createDataChange(c, sub, UA_TIMESTAMPSTORETURN_SOURCE, mr, &ctx_[i], data_change, nullptr);
-        if(r.statusCode != UA_STATUSCODE_GOOD) HML_WARN("opcua_client: '%s': %s", items_[i].node_text.c_str(), UA_StatusCode_name(r.statusCode));
+        if(r.statusCode != UA_STATUSCODE_GOOD) {
+            HML_WARN("opcua_client: '%s': %s", items_[i].node_text.c_str(), UA_StatusCode_name(r.statusCode));
+            items_[i].tag->set_device_refused(true);
+        }
     }
-    { std::lock_guard<std::mutex> l(mu_); writes_.clear(); }      // (changes made while offline are not sent late)
     set_online(true);
     while(running_) {
         rc = UA_Client_run_iterate(c, 20);

@@ -386,6 +386,7 @@ void FinsDriver::apply(Item& it, const uint16_t* w)
             if(!good) {          // not BCD (A..F in a digit): leave the tag as it is
                 if(!it.bad_bcd) HML_WARN("fins: tag '%s' (%s): the value in the PLC is not BCD", it.tag->name().c_str(), fins_format_address(it.addr).c_str());
                 it.bad_bcd = true;
+                it.tag->set_device_refused(true);                // (what it shows is not what the PLC holds: greyed, comm_watch.hpp)
                 return;
             }
             it.bad_bcd = false;
@@ -417,6 +418,9 @@ FinsDriver::Result FinsDriver::read_block(size_t b)
             HML_WARN("fins: reading %s (%d words): %s", block_name(bl).c_str(), bl.words, fins_end_code_text(code).c_str());
             last_end_[b] = code;
         }
+        // the tags of this read do not hold the machine's values any more: shown greyed, their alarms "not checked"
+        // (they kept the last value, shown as good - review 4, SAF11; taken back by the next value)
+        for(size_t i : block_items_[b]) items_[i].tag->set_device_refused(true);
         return r;
     }
     if(static_cast<int>(out.size()) != bl.words * 2) {
@@ -555,10 +559,14 @@ void FinsDriver::set_online(bool on)
 {
     link_set(on);
     if(!on) {
-        // what was waiting to be written when the connection went is not sent when it is back
-        std::lock_guard<std::mutex> lock(qlock_);
-        for(const Write& w : queue_) items_[w.item].pending_writes--;
-        queue_.clear();
+        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
+        std::deque<Write> lost;
+        {
+            std::lock_guard<std::mutex> lock(qlock_);
+            for(const Write& w : queue_) items_[w.item].pending_writes--;
+            lost.swap(queue_);
+        }
+        for(const Write& w : lost) write_dropped(*items_[w.item].tag, w.value);
     }
     if(online_ == (on ? 1 : 0)) return;
     // never reached since the start (a wrong address, a PLC that is off): why, as a warning - the log said only
@@ -664,6 +672,7 @@ void FinsDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
         if(old != queue_.rend()) { old->value = v; continue; }
         if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         items_[queue_.front().item].pending_writes--;
+        write_dropped(*items_[queue_.front().item].tag, queue_.front().value, true);
         queue_.pop_front();
         queue_.push_back({ i, v });
         it.pending_writes++;

@@ -240,6 +240,7 @@ const SCHEMA = {
       label: 'Modbus TCP client',
       fields: [{ k: 'host', t: 'text' }, { k: 'port', t: 'number' }, { k: 'unit_id', t: 'number' }, { k: 'poll_ms', t: 'number' },
                { k: 'timeout_ms', t: 'number' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'swap_words', t: 'bool' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
@@ -256,6 +257,7 @@ const SCHEMA = {
                { k: 'stop_bits', t: 'select', o: ['', '1', '2'], empty: '1' },
                { k: 'unit_id', t: 'number', hint: 'unit (slave) address; a row of the map may name another one' }, { k: 'poll_ms', t: 'number' },
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 500)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
@@ -273,6 +275,7 @@ const SCHEMA = {
                { k: 'stop_bits', t: 'select', o: ['', '1', '2'], empty: '1' },
                { k: 'unit_id', t: 'number', hint: 'unit (slave) address; a row of the map may name another one' }, { k: 'poll_ms', t: 'number' },
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 500)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
@@ -286,6 +289,7 @@ const SCHEMA = {
       fields: [{ k: 'host', t: 'text' }, { k: 'port', t: 'number', hint: 'the SLMP port of the CPU or of the Ethernet unit (Karakuri: 5007)' },
                { k: 'frame', t: 'select', o: ['', '3e', '4e'], empty: '3e' }, { k: 'poll_ms', t: 'number' },
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 1000)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'network', t: 'number', hint: 'route: network number (default 0 = the station itself)' },
                { k: 'pc', t: 'number', hint: 'route: PC number (default 255)' },
                { k: 'io', t: 'number', hint: 'route: request destination module I/O number (default 1023 = 0x3FF, the CPU)' },
@@ -303,6 +307,7 @@ const SCHEMA = {
       fields: [{ k: 'host', t: 'text' }, { k: 'port', t: 'number', hint: 'the FINS/TCP port of the CPU or of the Ethernet unit (default 9600)' },
                { k: 'poll_ms', t: 'number' }, { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 1000)' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'dest_network', t: 'number', hint: 'route: destination network address (default 0 = the local network)' },
                { k: 'dest_node', t: 'number', hint: 'route: destination node address (default 0 = the PLC the connection goes to)' },
                { k: 'dest_unit', t: 'number', hint: 'route: destination unit address (default 0 = the CPU)' },
@@ -323,6 +328,7 @@ const SCHEMA = {
                { k: 'slot', t: 'number', hint: 'the slot of the CPU: 1 for S7-1200 / 1500 (default), 2 for S7-300' },
                { k: 'poll_ms', t: 'number' }, { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 1000)' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these bytes may be written, e.g. DB1.DBB0-DB1.DBB99, MB0-MB19, DB5 (a whole DB) (empty = everything except the inputs)' },
                { k: 'allow_system_write', t: 'bool', hint: 'also write the inputs (I: the CPU overwrites them with what the modules read)' }],
       table: { key: 'map', label: 'Device map', columns: [
@@ -338,6 +344,7 @@ const SCHEMA = {
                { k: 'path', t: 'text', placeholder: '1,0', hint: 'the route to the CPU: 1,0 = the backplane, slot 0 (ControlLogix; the default when empty). none = no route: CompactLogix 5380, Micro800, Omron NJ / NX' },
                { k: 'poll_ms', t: 'number' }, { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 1000)' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map)' }],
       table: { key: 'map', label: 'Device map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'addr', t: 'text', placeholder: 'Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5' },
@@ -355,6 +362,7 @@ const SCHEMA = {
                { k: 'client_id', t: 'text', hint: 'unique per device' }, { k: 'topic_prefix', t: 'text', hint: 'put before every topic, e.g. plant/line1/pump1/' },
                { k: 'status_topic', t: 'text', hint: '"online" (retained) while connected, "offline" as the last will' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'payload', t: 'select', o: ['', 'value', 'json'], empty: 'value', hint: 'value: 21.5 / json: {"v": 21.5, "ts": ms}' },
                { k: 'qos', t: 'select', o: ['', '0', '1'], empty: '0', hint: 'default of the published tags' },
                { k: 'retain', t: 'bool', hint: 'default of the published tags' },
@@ -382,7 +390,8 @@ const SCHEMA = {
                { k: 'publish_ms', t: 'number', hint: 'how often the server sends changes (default 500)' },
                { k: 'timeout_ms', t: 'number', hint: 'connect (default 5000)' },
                { k: 'reconnect_ms', t: 'number', hint: 'first wait before connecting again; doubles up to 30 s (default 1000)' },
-               { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' }],
+               { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
+               { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' }],
       table: { key: 'map', label: 'Nodes', columns: [
         { k: 'tag', t: 'tag' }, { k: 'node', t: 'text', placeholder: 'ns=2;s=Temp / nsu=urn:...;i=5' },
         { k: 'access', t: 'select', o: ['', 'ro', 'rw'] }] },

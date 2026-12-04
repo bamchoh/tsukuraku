@@ -340,6 +340,7 @@ lv_obj_t* build_datetime_input(lv_obj_t* parent, const json& w)
         registry().erase(cx->obj);
         delete cx;
     }, LV_EVENT_DELETE, c);
+    ui_shows_tags(obj, std::vector<Tag*>{ c->tag });               // (greyed while its device is away)
     return obj;
 }
 

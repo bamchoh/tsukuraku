@@ -38,6 +38,15 @@
 // "contact": "Maintenance, ext. 123" } on an item - what the operator can do before calling maintenance. Texts may be
 // "@id" of the texts; images are files of the project. The lists mark such alarms; a tap on the mark opens it (alarm_view).
 //
+// No connection: every driver with a connection to lose (a PLC, a broker, an OPC UA server it reads) has an alarm of its
+// own that the runtime adds to the items: "comm.<driver name>", "No connection: <driver name>", severity "critical",
+// raised when the connection has been away for 5 s and cleared when it has been back for 5 s (a link that comes and
+// goes is one alarm, not a flood). It is an alarm like the others: lists, banner, history, sound, mail, acknowledge.
+// "comm_alarm" on the driver: false = none; or an object with what is different: "severity", "message", "delay_ms",
+// "clear_delay_ms", "ack", "shelvable", "equipment", "first_out", "procedure" (as on an item). It watches the tag
+// sys.comm.lost.<driver name> (1 = not connected now; comm_watch.hpp keeps it). Only with an "alarms" section.
+// (Loss of communication was a badge only, which "comm_warning": false takes away: no sound, no mail, no row.)
+//
 // Tags kept up to date: sys.alarm.active (number of active alarms), sys.alarm.unacked (number not
 // acknowledged), sys.alarm.shelved, sys.alarm.flood, sys.alarm.unchecked (alarms whose tag the connected device gives
 // no value for), sys.alarm.latest (the message of the alarm to look at first: the most severe current one; among
@@ -102,7 +111,8 @@ public:
     // Open the database, subscribe to the tags and evaluate every alarm once. The state from the
     // last run (active, acknowledged) is read back first, so an alarm that was active and stays
     // active is not recorded again. Returns the number of alarms.
-    int  load(const json* section, const std::string& base_dir, bool read_only = false);
+    // drivers: "drivers" of the project - their "No connection" alarms are added (comm_alarm_items)
+    int  load(const json* section, const std::string& base_dir, bool read_only = false, const json* drivers = nullptr);
     void clear();
 
     bool   enabled() const;
@@ -172,6 +182,14 @@ private:
 };
 
 Alarms& alarms();
+
+// The "No connection" alarms of the drivers, as items of the "alarms" section (see above): one for each driver that is
+// enabled, has a connection to lose and does not say "comm_alarm": false. The check and the capabilities use it too.
+json comm_alarm_items(const json* drivers);
+// Has a driver of this "type" a connection to lose? (not "sim", not the OPC UA server)
+bool driver_type_has_link(const std::string& type);
+constexpr const char* kCommLostTagPrefix = "sys.comm.lost.";      // + the driver's name: 1 = not connected now
+constexpr int kCommAlarmDelayMs = 5000;
 
 // A message for one line of a list: control characters become spaces, at most max_bytes
 // (cut at a UTF-8 character boundary, "…" appended).

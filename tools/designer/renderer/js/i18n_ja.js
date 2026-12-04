@@ -1223,3 +1223,6 @@ I18N.PATTERNS_JA.push(
   [/^(.*): unknown style property "(.*)"$/, '$1: 知らないスタイル項目「$2」'],
   [/^unknown widget type "(.*)"$/, '知らない部品の種類「$1」'],
 );
+Object.assign(I18N.KEYS_JA, { comm_alarm: '通信が切れたらアラームにする' });
+Object.assign(I18N.TEXT_JA, { 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)': '通信が 5 秒切れたら、このドライバーのアラーム「通信できません: <名前>」を出します（重大。アラームの設定が必要です。project.json では severity・message・delay_ms などを持つオブジェクトにもできます）' });
+I18N.PATTERNS_JA.push([/^(.*): a lost connection is said nowhere: the "No connection" badge is off and the driver has no alarm for it$/, '$1: 通信が切れてもどこにも出ません: 「通信できません」のバッジを切っていて、このドライバーのアラームもありません']);
