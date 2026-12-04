@@ -534,11 +534,16 @@ json Host::deploy(const json& o)
     }
 
     // install: unpack over the project folder (files only on the target, such as logs/ and
-    // project.local.json, stay), then rename the new runtime over the old one.
-    std::string cmd = "cd " + remote + " && tar -xf .hml_deploy.tar -C " + pdir + " && rm -f .hml_deploy.tar";
+    // project.local.json, stay), then put the new runtime in the place of the old one. The new runtime is started
+    // once first (a runtime for another kind of device changes nothing), the old one stays as hml_runtime.prev and
+    // the new one is on trial, as with a direct deploy (runtime_swap_commands).
+    const RuntimeSwap swap = runtime_swap_commands();
+    std::string cmd = (rtp.empty() ? std::string() : swap.functions) + "cd " + remote;
+    if(!rtp.empty()) cmd += " && " + swap.before;
+    cmd += " && tar -xf .hml_deploy.tar -C " + pdir + " && rm -f .hml_deploy.tar";
     // the settings changed on the target's own screens: back to what the project says
     if(clear_local) { cmd += " && rm -f " + pdir + "/project.local.json"; step("removing the target's local settings (project.local.json)"); }
-    if(!rtp.empty()) cmd += " && chmod +x hml_runtime.new && mv -f hml_runtime.new hml_runtime";
+    if(!rtp.empty()) cmd += " && " + swap.after;
     if(activate) cmd += " && echo " + pdir + "/project.json > active_project";
     cmd += " && rm -f running_project && echo HML_INSTALLED";
     // SIGUSR2 = restart (older runtimes are terminated by it and restarted by systemd)
@@ -549,6 +554,17 @@ json Host::deploy(const json& o)
                " else echo HML_STOPPED; fi; else echo HML_NOT_RUNNING; fi";
     step(restart ? "installing and restarting the runtime" : "installing");
     std::string out = ssh(cmd, 40000, "install");
+    // (the words of the functions, for this function: the reader gets the sentence)
+    for(const auto& [mark, text] : { std::pair<const char*, const char*>{ "HML_RUNTIME_BAD", "The runtime that was sent does not start on the target "
+                                         "(built for another kind of device?): nothing was changed there." },
+                                     { "HML_RUNTIME_KEEP", "The runtime in use on the target cannot be kept as hml_runtime.prev (is the disk full?): "
+                                         "the runtime was not changed." } }) {
+        size_t at = log.find(std::string(mark) + "\n");
+        if(at == std::string::npos && log.size() >= std::strlen(mark) && log.compare(log.size() - std::strlen(mark), std::string::npos, mark) == 0) at = log.size() - std::strlen(mark);
+        if(at == std::string::npos) continue;
+        log.erase(at);
+        return fail(text);
+    }
     if(!failure.empty()) return fail(failure);
     if(out.find("HML_INSTALLED") == std::string::npos) return fail("install: unexpected answer from the target");
     // the markers are for this function, not for the reader

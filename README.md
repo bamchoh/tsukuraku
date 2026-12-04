@@ -524,7 +524,7 @@ sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]
 
 It installs `hml.service` for the user who runs it with sudo, with this folder and the project (default `examples/lcd35`),
 enables and starts it. `--splash` adds the boot splash, `--sudoers` lets the runtime reboot the Pi and apply System > Network
-without a password. The files in `tools/rpi` are templates (`@USER@`, `@HML@`, `@PROJECT@`); run the script again to change the
+without a password (`systemctl reboot`, and `/usr/local/sbin/hml-net`, which sets the IPv4 settings of a connection only). The files in `tools/rpi` are templates (`@USER@`, `@HML@`, `@PROJECT@`); run the script again to change the
 project. `sudo systemctl reload hml` reloads the screen JSON; the log is `hml.log` in the runtime's folder.
 
 ## Running
@@ -978,6 +978,9 @@ For the switch, a runtime that has this feature must be running on the target (i
   To register the public key, put the screen of the target (System > Keys) into key management mode and press **Register…** to the right of private key
   (→ "Key management (the Keys page)"). You may also add it by hand to `~/.ssh/authorized_keys` on the target.
 - The host key of a target you connect to for the first time is registered in `known_hosts` automatically.
+- A runtime sent with "send runtime" is started once on the target (`--help`) before anything is changed: one built for another
+  kind of device changes nothing, not even the project. The runtime that is replaced stays next to it as `hml_runtime.prev`, and
+  on a Raspberry Pi with the service a new one that does not start 3 times is replaced by that one again - as with a direct deploy.
 - Files that exist only on the target (`logs/`, and `project.local.json` written by the system settings screens) stay
   (`project.local.json` is deleted only when "local settings" is checked).
   `logs/` and `project.local.json` of the PC side are not sent. Files deleted from the project are not removed from the target.
@@ -2510,7 +2513,7 @@ names, fingerprints) are shown as they are.
 | Page | Meaning |
 |---|---|
 | About | Host name, IP address, project, display backend, build information (display only) |
-| Network | On Linux with NetworkManager (`nmcli`): sets the interface, DHCP / static IP, address (CIDR), gateway and DNS. Apply runs `nmcli connection modify` + `up` (for an ordinary user polkit asks for authentication, so it retries with `sudo -n`. Install `tools/rpi/hml.sudoers` beforehand). Changing the IP of the connection in use cuts SSH. On Windows, display only The values are checked first; Apply has to be pressed a second time to change the address (the device may be reached at another address then) |
+| Network | On Linux with NetworkManager (`nmcli`): sets the interface, DHCP / static IP, address (CIDR), gateway and DNS. Apply runs `nmcli connection modify` + `up` (for an ordinary user polkit asks for authentication, so it then asks root's helper `hml-net` through `sudo -n`, which takes these values only. `install_service.sh --sudoers` installs both). Changing the IP of the connection in use cuts SSH. On Windows, display only The values are checked first; Apply has to be pressed a second time to change the address (the device may be reached at another address then) |
 | Keys | Management of the SSH keys (shown with the fbdev / drm backends on Linux). Registers and deletes the keys used for deploys → "Key management (the Keys page)" |
 | Users | Adds, changes and deletes users (when project.json has `users`) → "Users" |
 | Driver: … | Each driver of project.json (one page per driver). Edits `enabled` and scalar settings such as `host` / `port` / `poll_ms`. Apply saves to `project.local.json` and restarts all drivers |

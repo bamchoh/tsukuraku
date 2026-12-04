@@ -81,6 +81,8 @@ std::string base64(const std::string& in);
 std::string trimmed(std::string s);
 bool safe_token(const std::string& s, const char* extra);
 bool remote_dir_ok(const std::string& dir);
+struct RuntimeSwap { std::string functions, before, after; };      // (functions ends with "; ")
+RuntimeSwap runtime_swap_commands();
 // A project that is opened, files that are saved: every name is a file inside the project's folder. "" or the message.
 std::string screens_outside(const json& project);
 std::string files_outside(const json& files);

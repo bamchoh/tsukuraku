@@ -106,6 +106,20 @@ bool safe_token(const std::string& s, const char* extra)
     return true;
 }
 
+// What a deploy over SSH runs on the target, in the runtime's folder, when a runtime was sent (as hml_runtime.new): the
+// shell functions of host/runtime_swap.sh, then
+//   before  - the new runtime starts on the target (else nothing is changed)
+//   after   - the runtime in use stays as hml_runtime.prev and the new one is on trial (hml_runtime.trial), as a direct
+//             deploy leaves them: the service of a Raspberry Pi puts the one before back after 3 starts that failed
+// The deploy puts what it does with the project between the two. (One line: it is one argument of ssh.)
+RuntimeSwap runtime_swap_commands()
+{
+    static const char* const functions =
+#include "runtime_swap.inc"
+        ;
+    return { functions, "hml_rt_check", "hml_rt_swap" };
+}
+
 // The folder on the target a deploy goes into: a safe token (it reaches the remote shell), not an option
 // ("-x"), and no ".." in it - "hml/../../etc" is another place than the one the dialog shows.
 bool remote_dir_ok(const std::string& dir)

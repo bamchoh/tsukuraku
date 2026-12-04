@@ -8,7 +8,8 @@
 # else the first examples/*/project.json.
 #   --splash   also the boot splash (hml-splash.service: draws display.splash very early in the boot)
 #   --sudoers  also lets the runtime reboot the Pi and apply System > Network without a password
-#              (/etc/sudoers.d/hml: systemctl reboot, nmcli)
+#              (/etc/sudoers.d/hml: systemctl reboot, and /usr/local/sbin/hml-net - tools/rpi/hml-net, which sets
+#              the IPv4 settings of a connection with nmcli)
 # The units in tools/rpi are templates (@USER@, @HML@, @PROJECT@): they are filled in here, so they
 # work for any user and folder. Run it again to change the project; the service is restarted.
 set -e
@@ -40,7 +41,7 @@ if [ -z "$PROJECT" ] && [ -f /etc/systemd/system/hml.service ]; then
     [ -n "$PROJECT" ] && echo "the project of the installed service: $PROJECT"
 fi
 # (what was installed before is installed again in its form of today: an older boot splash ran the runtime as root,
-# an older sudoers file allowed nmcli with any arguments)
+# an older sudoers file allowed nmcli with any arguments, or with any further setting after the DNS servers)
 if [ "$SPLASH" = "0" ] && [ -f /etc/systemd/system/hml-splash.service ]; then SPLASH=1; echo "the boot splash is installed: it is renewed as well"; fi
 if [ "$SUDOERS" = "0" ] && [ -f /etc/sudoers.d/hml ]; then SUDOERS=1; echo "/etc/sudoers.d/hml is installed: it is renewed as well"; fi
 if [ -z "$PROJECT" ]; then
@@ -70,7 +71,16 @@ if [ "$SUDOERS" = "1" ]; then
     # by somebody else first, as a link to a file of root's)
     TMP="$(mktemp)"
     fill "$HERE/hml.sudoers" > "$TMP"
-    if visudo -cf "$TMP" >/dev/null; then install -o root -g root -m 440 "$TMP" /etc/sudoers.d/hml; else echo "the sudoers file did not pass visudo: not installed" >&2; fi
+    if visudo -cf "$TMP" >/dev/null; then
+        # the program the rule names: System > Network > Apply (it checks its values and runs nmcli). Root's, in a
+        # folder only root writes - the rule must not name a file in the runtime's folder. Before the rule, so that
+        # the rule never names a program that is not there.
+        install -d -o root -g root -m 755 /usr/local/sbin
+        install -o root -g root -m 755 "$HERE/hml-net" /usr/local/sbin/hml-net
+        install -o root -g root -m 440 "$TMP" /etc/sudoers.d/hml
+        # (the file of the versions before 0.8: only the reboot, which the rule above has as well)
+        rm -f /etc/sudoers.d/hml-reboot
+    else echo "the sudoers file did not pass visudo: not installed" >&2; fi
     rm -f "$TMP"
 fi
 # the runtime writes its logs and keys here as that user (a start with sudo may have left them root's; hml.log was

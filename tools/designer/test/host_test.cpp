@@ -23,6 +23,20 @@ int main()
     for(const char* bad : { "", "..", "../x", "hml/..", "hml/../..", "hml/../../etc", "/opt/../etc", "a/../b", "-rf", "hml;id", "hml x", "$(id)", "a\\..\\b", "~/x" })
         check(!remote_dir_ok(bad), std::string("remote folder refused: ") + bad);
 
+    // ---- deploy over SSH: a runtime that was sent is checked, the one before is kept, the new one is on trial (review 4,
+    // SEC31; what the functions do is run by tests/ssh_runtime_swap.sh on Linux - here: they are in the host, as one line)
+    {
+        const RuntimeSwap swap = runtime_swap_commands();
+        check(swap.functions.find('\n') == std::string::npos && swap.functions.find('\r') == std::string::npos, "the functions of the swap are one line");
+        check(swap.functions.find('#') == std::string::npos, "no comment in the line (it would end the command)");
+        check(swap.functions.find('"') == std::string::npos, "no double quote in the line (it is one argument of ssh)");
+        check(swap.functions.size() > 2 && swap.functions.compare(swap.functions.size() - 2, 2, "; ") == 0, "the line ends with '; ': the deploy's own command follows");
+        for(const std::string name : { swap.before, swap.after })
+            check(!name.empty() && swap.functions.find(name + "() {") != std::string::npos, "the function is defined: " + name);
+        for(const char* part : { "hml_runtime.new --help", "hml_runtime.prev", "hml_runtime.trial", "mv -f hml_runtime.new hml_runtime" })
+            check(swap.functions.find(part) != std::string::npos, std::string("the swap has: ") + part);
+    }
+
     // ---- which document is the designer's page (review 4, SEC4)
     const std::string page = file_url(upath("C:/Program Files/Tsukuraku #1/100%/designer/index.html"));
     check(page == "file:///C:/Program%20Files/Tsukuraku%20%231/100%25/designer/index.html", "file_url: " + page);
