@@ -37,6 +37,10 @@ struct ProjectInfo {
 
 class Project {
 public:
+    Project() = default;
+    ~Project();
+    Project(const Project&) = delete;
+    Project& operator=(const Project&) = delete;
     // Parse project.json and create the tags. LVGL does not need to be initialised yet.
     bool load(const std::string& path);
     const ProjectInfo& info() const { return info_; }
@@ -91,6 +95,8 @@ private:
     json        local_window_;         // "window" of project.local.json (full screen on a PC: window_mode.hpp)
     json        local_remote_;         // "remote" of project.local.json (who may connect with a VNC viewer: set on the device)
     json        local_mail_;           // "mail" of project.local.json (recipients, the password: set on the device)
+    lv_timer_t* build_timer_ = nullptr; // builds the screens that are not shown yet, one at a time (build_screens)
+    void        stop_build_timer();
     json        local_schedules_;      // "schedules" of project.local.json (times changed on the device)
 };
 

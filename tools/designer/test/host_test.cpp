@@ -85,7 +85,8 @@ int main()
     check(files_outside(json::array({ json{ { "rel", "../x" } }, "nonsense" })).empty(), "an entry without a content is not written at all (skipped)");
     check(files_outside(files("../a.json")).find("\"../a.json\" is not a file inside the project") != std::string::npos, "the message names the file");
 
-    // ---- keys/ next to the program (earlier versions): the identity is taken over, a known_devices.json is not (SEC28)
+    // ---- keys/ next to the program (earlier versions, or planted): nothing of it is taken over - not a
+    // known_devices.json (SEC28), not the identity (#423: a planted pair became the engineer's identity)
     {
         std::error_code ec;
         const fs::path base = fs::temp_directory_path() / ("hml_host_test_" + std::to_string(static_cast<long long>(std::time(nullptr))));
@@ -93,20 +94,32 @@ int main()
         fs::remove_all(base, ec);
         fs::create_directories(old, ec);
         fs::create_directories(mine, ec);
-        check(write_text(old / "designer.crt", "CERT") && write_text(old / "designer.key", "KEY"), "the old identity is written");
+        check(keys_beside_program(old, mine).empty(), "no keys next to the program: nothing to say");
+        check(write_text(old / "designer.crt", "CERT") && write_text(old / "designer.key", "KEY"), "a planted identity is written");
         check(write_text(old / "known_devices.json", "{ \"10.0.0.66:4856\": \"SHA256:planted\" }"), "a planted list of devices is written");
         check(write_text(mine / "known_devices.json", "{ \"10.0.0.5:4856\": \"SHA256:confirmed\" }"), "the user's own list is written");
-        take_over_keys(old, mine);
+        // the user has no identity yet (this is when it was taken over)
+        std::string note = keys_beside_program(old, mine);
+        check(!fs::exists(mine / "designer.key", ec) && !fs::exists(mine / "designer.crt", ec), "the identity next to the program does not become the user's");
+        check(note.find("are not used") != std::string::npos, "the user is told: " + note);
+        check(note.find(ustr(old)) != std::string::npos && note.find(ustr(mine)) != std::string::npos, "the note names both folders (how to take them on purpose)");
         bool ok = false;
-        check(read_text(mine / "designer.key", &ok) == "KEY" && ok, "the identity is taken over");
+        check(read_text(old / "designer.key", &ok) == "KEY" && ok, "the pair stays where it is (it may be the user's own, of an earlier version)");
         const std::string known = read_text(mine / "known_devices.json", &ok);
         check(known.find("planted") == std::string::npos, "a device listed next to the program is not trusted: " + known);
         check(known.find("SHA256:confirmed") != std::string::npos, "the devices the user confirmed stay");
-        check(!fs::exists(old / "known_devices.json", ec) && !fs::exists(old / "designer.key", ec), "nothing is left next to the program");
-        // again, with a list alone and no list of the user's: none appears
+        check(!fs::exists(old / "known_devices.json", ec), "the planted list is removed");
+        // the designer has made its own identity: the pair next to the program still is not it, and is still said
+        check(write_text(mine / "designer.crt", "MYCERT") && write_text(mine / "designer.key", "MYKEY"), "the user's own identity");
+        check(!keys_beside_program(old, mine).empty(), "said as long as the files lie there");
+        check(read_text(mine / "designer.key", &ok) == "MYKEY", "the user's identity is not replaced");
+        // the user copied the old pair on purpose: it is the user's identity now, nothing to say
+        check(write_text(mine / "designer.crt", "CERT") && write_text(mine / "designer.key", "KEY"), "copied by hand");
+        check(keys_beside_program(old, mine).empty(), "the same pair on both sides: no note");
+        // a list alone and no list of the user's: none appears
         fs::remove(mine / "known_devices.json", ec);
         check(write_text(old / "known_devices.json", "{ \"10.0.0.66:4856\": \"SHA256:planted\" }"), "a planted list again");
-        take_over_keys(old, mine);
+        keys_beside_program(old, mine);
         check(!fs::exists(mine / "known_devices.json", ec), "no list of devices appears from next to the program");
         check(!fs::exists(old / "known_devices.json", ec), "the planted list is removed");
         fs::remove_all(base, ec);

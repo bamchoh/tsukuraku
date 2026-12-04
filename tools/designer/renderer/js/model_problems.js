@@ -14,6 +14,30 @@ Object.assign(M, {
     const tags = new Set(this.tagNames()), screens = new Set(st.screens.map(s => s.data.name)), scripts = new Set(this.scriptNames());
     const okTag = n => tags.has(n) || /^sys\./.test(n);          // sys.*: made by the runtime (user, system settings)
     const usersOn = this.usersOn();
+    // A constant an action writes ("set", a popup's "set") that the tag does not take as it is written: outside its
+    // min / max the nearest limit is written, a fraction for an int tag is rounded - without a word on the device
+    // (as --check: Checker::check_value_for). '' when it is fine, or no constant number.
+    const tagDefs = new Map((Array.isArray(p.tags) ? p.tags : []).map(t => typeof t === 'string' ? [t, { type: 'float' }] : [t && t.name, t || {}]));
+    const constProblem = (tag, v) => {
+      const t = tagDefs.get(tag), type = t && (t.type || 'float');
+      if (!t || (type !== 'int' && type !== 'float')) return '';
+      const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+      if (!Number.isFinite(n)) return '';
+      const lo = typeof t.min === 'number' ? t.min : -Infinity, hi = typeof t.max === 'number' ? t.max : Infinity;
+      if ((typeof t.min === 'number' || typeof t.max === 'number') && (n < lo || n > hi))
+        return JSON.stringify(v) + ' is outside the limits of "' + tag + '" (' + (typeof t.min === 'number' ? t.min : '') + ' .. ' + (typeof t.max === 'number' ? t.max : '') + '): the nearest limit is written';
+      if (type === 'int' && n !== Math.floor(n)) return JSON.stringify(v) + ' has a fraction, "' + tag + '" is int: it is rounded';
+      return '';
+    };
+    // (the problems of the actions of one list: a widget's event, a schedule's "do", the scanner's "on_scan")
+    const constProblems = a => {
+      const found = [];
+      if (!a || typeof a !== 'object') return found;
+      if (a.action === 'set' && a.tag && a.value !== undefined) { const t = constProblem(a.tag, a.value); if (t) found.push('set: ' + t); }
+      if (a.action === 'popup' && a.set && typeof a.set === 'object')
+        for (const [k, v] of Object.entries(a.set)) { const t = constProblem(k, v); if (t) found.push('popup set: ' + t); }
+      return found;
+    };
 
     const seenTag = new Set();
     (p.tags || []).forEach((t, i) => {
@@ -199,8 +223,12 @@ Object.assign(M, {
         if (a && a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'schedule ' + n + ': unknown script "' + a.name + '"' }, loc));
         if (a && a.action === 'call' && a.fn === 'upload.run' && a.arg && !(p.uploads || []).some(u => u && u.name === a.arg))
           out.push(Object.assign({ text: 'schedule ' + n + ': no upload "' + a.arg + '" (upload.run)' }, loc));
+        for (const t of constProblems(a)) out.push(Object.assign({ text: 'schedule ' + n + ': ' + t }, loc));
       }
     });
+    if (p.scanner && typeof p.scanner === 'object' && p.scanner.on_scan)
+      for (const a of Array.isArray(p.scanner.on_scan) ? p.scanner.on_scan : [p.scanner.on_scan])
+        for (const t of constProblems(a)) out.push({ text: 'scanner: ' + t, view: 'project' });
 
     if (p.start_screen && !screens.has(p.start_screen)) out.push({ text: 'start screen "' + p.start_screen + '" does not exist', view: 'project' });
     const startPopup = st.screens.find(x => x.data.name === p.start_screen && x.data.popup);
@@ -224,6 +252,7 @@ Object.assign(M, {
             if (a.action === 'popup' && !a.screen) out.push(Object.assign({ text: 'popup without a screen' }, at));
             if (a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'unknown script "' + a.name + '"' }, at));
             if ((a.action === 'login' || a.action === 'logout') && !usersOn) out.push(Object.assign({ text: 'action "' + a.action + '" needs user management (Users tab)' }, at));
+            for (const t of constProblems(a)) out.push(Object.assign({ text: t }, at));
           }
         }
         if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));

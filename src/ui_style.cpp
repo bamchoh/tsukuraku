@@ -4,6 +4,7 @@
 #include "ui_internal.hpp"
 #include "src/misc/lv_text_private.h"
 #include "font_cmap.hpp"
+#include "project_archive.hpp"
 
 namespace hml {
 
@@ -253,8 +254,14 @@ std::string image_path(const std::string& base_dir, const std::string& src)
     if(src.empty()) return "";
     std::string norm = src;
     for(char& c : norm) if(c == '\\') c = '/';
-    const bool outside = norm[0] == '/' || (norm.size() > 1 && norm[1] == ':') || norm == ".." || norm.rfind("../", 0) == 0
+    bool outside = norm[0] == '/' || (norm.size() > 1 && norm[1] == ':') || norm == ".." || norm.rfind("../", 0) == 0
                       || norm.find("/../") != std::string::npos || (norm.size() >= 3 && norm.compare(norm.size() - 3, 3, "/..") == 0);
+    // (a device of Windows - "nul.png", "aux/x.png": opening it reads no file, and may not come back)
+    for(size_t at = 0; !outside && at <= norm.size(); ) {
+        const size_t end = std::min(norm.find('/', at), norm.size());
+        outside = windows_device_name(norm.substr(at, end - at));
+        at = end + 1;
+    }
     if(outside) { HML_WARN("image '%s': only files inside the project folder can be shown", src.c_str()); return ""; }
     const std::string path = "A:" + base_dir + "/" + norm;
     if(norm.size() > 4 && iequals(norm.substr(norm.size() - 4), ".gif")) {

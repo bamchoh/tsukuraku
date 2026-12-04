@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <vector>
 #include "lvgl.h"
 #include "driver.hpp"
 #include "tag.hpp"
@@ -49,6 +50,13 @@ struct Runtime {
 
     void advance(uint32_t ms, uint32_t step = 10) { Lvgl::get().advance(ms, step); }
     void pump() { hml::tags().dispatch(false); }
+    // Waits until every driver with a connection takes writes (Driver::takes_writes): connected, the device read
+    // completely once, the main loop passed since. "online" comes before that, and a tag written in the gap is not
+    // sent (driver.hpp) - a test that writes right after "online" failed now and then on a loaded machine (#423).
+    // Before the first write to a device, in every driver test. False: not within the time.
+    bool wait_writable(uint32_t timeout_ms = 5000);
+    // What is there now that was not when this Runtime came (timers, schedules, drivers ...): see lvgl_fixture.cpp.
+    static std::vector<std::string> left_behind();
 
     hml::DriverRegistry drivers;        // builtins registered
     int reload_requests = 0;            // AppCallbacks hits (actions "reload" / "exit" / "restart")

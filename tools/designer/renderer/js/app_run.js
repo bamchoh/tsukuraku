@@ -280,6 +280,9 @@ Object.assign(App, {
       if (!r || !r.ok) { info.append(U.el('div', { class: 'warn' }, 'Check failed: ' + ((r && r.error) || 'unknown error'))); return null; }
       info.append(U.el('h4', null, 'This designer'), U.el('pre', null, this.fpRead(r.mine)),
         U.el('div', { class: 'hint' }, 'A target that sees this designer for the first time asks its operator: on its screen switch on System > Deploy > Add a designer, deploy, and accept it there if it shows this fingerprint.'),
+        // (keys lying next to the program are never taken over by themselves - #423)
+        ...(r.ignoredKeys ? [U.el('div', { class: 'warn' }, 'designer.crt / designer.key next to the program are not used: who put them there knows that private key. This designer has its own identity. If they are your keys of an earlier version, close the designer and copy the two files into the second folder yourself; else delete them.'),
+                             U.el('pre', null, r.ignoredKeys + '\n' + (r.keys || ''))] : []),
         U.el('h4', null, 'The target'), U.el('pre', null, this.fpRead(r.device)),
         U.el('div', { class: r.known ? 'hint' : 'warn' }, r.known ? 'This is the target that was confirmed before.'
           : r.changed ? 'This is NOT the target that was confirmed before at this address (reinstalled, or another device). Deploy only if its screen (System > Deploy) shows this fingerprint.'

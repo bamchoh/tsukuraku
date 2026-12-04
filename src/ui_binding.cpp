@@ -218,6 +218,18 @@ std::optional<double> Binding::typed_number(lv_obj_t* target)
     return std::nullopt;
 }
 
+// A fraction typed for an int tag: 12.7 was written as 13, without a word (review 4; a recipe refuses it too). Nothing
+// is written, a field that is confirmed shows the tag again and a red note says why. `tag_value` is in the units of
+// the tag (a field with "scale": 0.1 on an int tag takes 12.7 - it is 127).
+bool Binding::refuse_fraction(lv_obj_t* target, double tag_value)
+{
+    if(tag->type() != TagType::Int || !std::isfinite(tag_value)) return false;
+    if(std::fabs(tag_value - std::round(tag_value)) <= 1e-9 * std::max(1.0, std::fabs(tag_value))) return false;
+    if(commit_on_ready) on_tag_changed(tag->get(), nullptr);
+    show_note(target, sys_text("Not written: whole numbers only"), true, 4000);
+    return true;
+}
+
 void Binding::write_from_widget(lv_obj_t* target)
 {
     if(commit_on_ready) end_edit_session(target);   // edit session over
@@ -249,6 +261,7 @@ void Binding::write_from_widget(lv_obj_t* target)
                     show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
                     return;
                 }
+                if(refuse_fraction(target, *n)) return;
                 tag->set_number(*n, this);
             }
             else tag->set_string(std::string(lv_textarea_get_text(target)), this);
@@ -283,6 +296,7 @@ void Binding::write_from_widget(lv_obj_t* target)
                 return;
             }
         }
+        if(wk == Widget::Textarea && refuse_fraction(target, tv)) return;
         if(vmin && tv < *vmin) tv = *vmin;
         if(vmax && tv > *vmax) tv = *vmax;
         tag->set_number(tv, this);

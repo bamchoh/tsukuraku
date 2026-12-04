@@ -101,7 +101,7 @@ void Checker::check_format(const std::string& where, const std::string& what, co
     if(const std::string p = format_problem(f->get<std::string>()); !p.empty()) add(where, what + ": \"" + f->get<std::string>() + "\": " + p);
 }
 // a value written to a tag ("set", a popup's "set"): what the tag can hold
-void Checker::check_value_for(const std::string& where, const std::string& what, const std::string& tag, const json& v)
+void Checker::check_value_for(const std::string& where, const std::string& what, const std::string& tag, const json& v, bool written_as_it_is)
 {
     auto t = tag_types.find(tag);
     if(t == tag_types.end()) return;
@@ -110,6 +110,15 @@ void Checker::check_value_for(const std::string& where, const std::string& what,
     if(type == "int" || type == "float") {
         if(v.is_boolean() || (v.is_string() && !num_text(v.get<std::string>())) || v.is_structured())
             add(where, what + ": " + v.dump() + " is not a number (\"" + tag + "\" is " + type + ")");
+        else if(written_as_it_is && (v.is_number() || v.is_string())) {
+            // A constant the tag does not take as it is written: outside its min / max the nearest limit is written,
+            // a fraction for an int tag is rounded - without a word on the device (review 4).
+            const double n = v.is_number() ? v.get<double>() : std::strtod(v.get<std::string>().c_str(), nullptr);
+            if(auto r = tag_range.find(tag); r != tag_range.end() && (n < r->second.first || n > r->second.second))
+                add(where, what + ": " + v.dump() + " is outside the limits of \"" + tag + "\" (" + vformat("%g .. %g", r->second.first, r->second.second) + "): the nearest limit is written");
+            else if(type == "int" && std::isfinite(n) && n != std::floor(n))
+                add(where, what + ": " + v.dump() + " has a fraction, \"" + tag + "\" is int: it is rounded");
+        }
     }
     else if(type == "bool") {
         const bool ok = v.is_boolean() || (v.is_number() && (v.get<double>() == 0 || v.get<double>() == 1))
@@ -125,7 +134,14 @@ void Checker::need_image(const std::string& where, const std::string& what, cons
     std::string n = src;
     for(char& ch : n) if(ch == '\\') ch = '/';
     std::error_code ec;
-    if(n[0] == '/' || (n.size() > 1 && n[1] == ':') || n == ".." || n.rfind("../", 0) == 0 || n.find("/../") != std::string::npos)
+    bool device = false;                                     // (a device of Windows: "nul.png", "aux/x.png")
+    for(size_t at = 0; !device && at <= n.size(); ) {
+        const size_t end = std::min(n.find('/', at), n.size());
+        device = windows_device_name(n.substr(at, end - at));
+        at = end + 1;
+    }
+    if(device) add(where, what + ": \"" + src + "\" is the name of a device on Windows, not of a file (not shown)");
+    else if(n[0] == '/' || (n.size() > 1 && n[1] == ':') || n == ".." || n.rfind("../", 0) == 0 || n.find("/../") != std::string::npos)
         add(where, what + ": \"" + src + "\" is outside the project folder (not shown)");
     else if(!fs::is_regular_file(dir / fs::u8path(n), ec)) add(where, what + ": no file \"" + src + "\"");
     else {

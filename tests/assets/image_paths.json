@@ -1,5 +1,5 @@
 {
-  "about": "Image paths of a project (src, bg_image): which ones leave the project folder. The runtime (image_path, src/ui_style.cpp; tests/test_image_paths.cpp) and the designer (U.projectFileUrl, tools/designer/renderer/js/util.js; tools/designer/test/model.test.js) are both tested with this list, so that the designer shows no file the device would refuse.",
+  "about": "Image paths of a project (src, bg_image): which ones leave the project folder, or name a device of Windows (con, nul.png, aux/x.png: refused on every system). The runtime (image_path, src/ui_style.cpp; tests/test_image_paths.cpp) and the designer (U.projectFileUrl, tools/designer/renderer/js/util.js; tools/designer/test/model.test.js) are both tested with this list, so that the designer shows no file the device would refuse. project_rel_path (tests/test_project_archive.cpp) refuses every \"outside\" one too.",
   "outside": [
     "..",
     "../x.png",
@@ -20,7 +20,27 @@
     "C:/Windows/x.png",
     "C:\\Windows\\x.png",
     "c:x.png",
-    "Z:x.png"
+    "Z:x.png",
+    "con",
+    "CON",
+    "nul",
+    "NUL.png",
+    "con.json",
+    "nul.txt",
+    "Aux.PNG",
+    "prn.tar.gz",
+    "aux/x.png",
+    "assets/COM1.png",
+    "assets/lpt9/x.png",
+    "assets\\Com3\\x.png",
+    "LPT1",
+    "com0.png",
+    "nul.",
+    "con ",
+    "aux .png",
+    "assets/nul. .",
+    "conin$",
+    "CONOUT$.png"
   ],
   "inside": [
     "x.png",
@@ -30,6 +50,14 @@
     "assets/..hidden.png",
     "assets/x..",
     "..x/y.png",
-    "assets/日本語.png"
+    "assets/日本語.png",
+    "console.png",
+    "assets/com10.png",
+    "nulls/x.png",
+    "com.png",
+    "aux1.png",
+    "assets/con-1.png",
+    "lpt/x.png",
+    "assets/x.nul"
   ]
 }

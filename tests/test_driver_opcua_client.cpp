@@ -300,6 +300,7 @@ TEST_CASE("opcua_client: nodes are read into tags, rw rows are written back, ro 
     server.set("Temp", 30.25, UA_TYPES_DOUBLE);
     CHECK(wait_for(rt, [&] { return t.temp->get_number() == 30.25; }));
     // writes: converted to the node's type
+    REQUIRE(rt.wait_writable());
     t.count->set_number(-12, nullptr);
     t.run->set_number(1, nullptr);
     t.name->set_string("auto", nullptr);
@@ -321,6 +322,7 @@ TEST_CASE("opcua_client: Sign & Encrypt with a trusted server certificate")
     Tags t(rt);
     REQUIRE(start(rt, secure_cfg(server)) == 1);
     REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1 && t.temp->get_number() == 21.5; }));
+    REQUIRE(rt.wait_writable());
     t.count->set_number(9, nullptr);
     CHECK(wait_for(rt, [&] { return server.number("Count") == 9; }));
     CHECK_FALSE(log.has("no security"));
@@ -411,6 +413,7 @@ TEST_CASE("opcua_client: values that do not fit the node's type are not written"
     cfg["map"].push_back(json{ { "tag", "temp_text" }, { "node", server.node("Temp") }, { "access", "rw" } });
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1; }));
+    REQUIRE(rt.wait_writable());
     t.count->set_number(40000, nullptr);                // Int16
     CHECK(wait_for(rt, [&] { return log.has("40000 does not fit Int16"); }));
     CHECK(server.number("Count") == 5);

@@ -510,6 +510,7 @@ void Project::rebuild_screens()
 
 int Project::build_screens()
 {
+    stop_build_timer();
     std::string current = ui().current_screen().value_or("");
     std::vector<std::string> history = ui().history();      // keep "Back" working across a reload
     ui().unload_all();
@@ -582,19 +583,30 @@ int Project::build_screens()
     // Only the screen that is shown has its widgets so far. The others are built one at a time
     // while the application already runs: a large project starts at once, and a mistake in any
     // screen is still reported shortly after startup, not when somebody first opens it.
+    // (the timer is the project's: it went on after the project was unloaded or built again - two of them then, and in
+    // the tests it built the screens of a later test under it, #423)
     if(ui().build_pending(0) > 0) {
-        lv_timer_create([](lv_timer_t* t) {
-            if(ui().build_pending(1) == 0) { lv_timer_delete(t); return; }
+        build_timer_ = lv_timer_create([](lv_timer_t* t) {
+            if(ui().build_pending(1) == 0) { static_cast<Project*>(lv_timer_get_user_data(t))->stop_build_timer(); return; }
             // Building a screen can take longer than the period. Count the pause from now, or
             // LVGL would call this again at once, screen after screen, and nothing else would run.
             lv_timer_reset(t);
-        }, 20, nullptr);
+        }, 20, this);
     }
     return built;
 }
 
+void Project::stop_build_timer()
+{
+    if(build_timer_ && lv_is_initialized()) lv_timer_delete(build_timer_);
+    build_timer_ = nullptr;
+}
+
+Project::~Project() { stop_build_timer(); }
+
 void Project::unload()
 {
+    stop_build_timer();
     set_display_locale(nullptr);
     screen_saver().clear();
     system_access().clear();

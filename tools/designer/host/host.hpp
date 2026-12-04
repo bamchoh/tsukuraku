@@ -86,8 +86,9 @@ RuntimeSwap runtime_swap_commands();
 // A project that is opened, files that are saved: every name is a file inside the project's folder. "" or the message.
 std::string screens_outside(const json& project);
 std::string files_outside(const json& files);
-// The designer's identity kept next to the program by earlier versions (old) goes to the user's folder (mine).
-void take_over_keys(const fs::path& old, const fs::path& mine);
+// keys/ next to the program (old; where versions up to 0.3.1 kept the identity): nothing of it is used. A list of
+// devices there is removed; for a designer.crt / .key there that is not the user's own (mine), what to tell the user.
+std::string keys_beside_program(const fs::path& old, const fs::path& mine);
 std::string file_url(const fs::path& p);
 bool same_page(const std::string& url, const std::string& page);
 #ifdef _WIN32
@@ -182,6 +183,7 @@ struct Host {
     int preview_seq = 0;
     // (deploy without SSH) the folder given with --data-dir: see keys_dir()
     fs::path data_dir_arg;
+    std::string keys_note;             // keys next to the program that are not used (set by keys_dir(); "" = none)
     // "Run": one runtime at a time (two of the same project would fight over its ports and its
     // log files), so the one started before is stopped first.
     std::shared_ptr<RunSession> session;

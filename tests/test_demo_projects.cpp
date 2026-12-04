@@ -109,6 +109,7 @@ TEST_CASE("every shipped project loads and builds all of its screens")
             CHECK(tags().find("speed_sp")->get_number() == 50);
             CHECK(scripts().error_count() == 0);
         }
+        p.unload();                                     // (its schedules, their timer: not into the next project - the fixture looks)
     }
 }
 

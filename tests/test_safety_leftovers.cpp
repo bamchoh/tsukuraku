@@ -5,6 +5,7 @@
 #include "alarm.hpp"
 #include "check.hpp"
 #include "comm_watch.hpp"
+#include "datetime_view.hpp"
 #include "driver.hpp"
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
@@ -15,6 +16,7 @@
 #include "util.hpp"
 #include "write_watch.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -129,7 +131,6 @@ TEST_SUITE("safety") {
 TEST_CASE("a write that waited in a driver's queue when the connection went is said on the screen; a kept release is sent again instead")
 {
     Runtime rt;
-    drivers().stop_all();                                         // (a driver of the same name left by another test)
     write_notices_clear();
     Tag* sp = rt.tag("sp", TagType::Int, 0);
     Tag* jog = rt.tag("jog", TagType::Bool, 1);
@@ -162,7 +163,6 @@ TEST_CASE("a write that waited in a driver's queue when the connection went is s
 TEST_CASE("a write that gave its place in a full queue is said on the screen; a kept release that did is sent again")
 {
     Runtime rt;
-    drivers().stop_all();                                         // (a driver of the same name left by another test)
     write_notices_clear();
     Tag* a = rt.tag("a", TagType::Int, 0);
     Tag* b = rt.tag("b", TagType::Int, 0);
@@ -219,7 +219,6 @@ TEST_CASE("drivers: every PLC driver tells what it throws out of its queue - whe
 TEST_CASE("System > Drivers Apply (the drivers are started again): the on_release of a held button runs first and reaches the old driver")
 {
     Runtime rt;
-    drivers().stop_all();                                         // (a driver of the same name left by another test)
     journal().clear();
     Tag* cmd = rt.tag("cmd", TagType::Bool, 0);
     QueuePlc* plc = add_plc("plc");
@@ -231,11 +230,11 @@ TEST_CASE("System > Drivers Apply (the drivers are started again): the on_releas
     REQUIRE(s != nullptr);
     REQUIRE(ui().show_screen("s", "none"));
     rt.advance(50);
-    // (the screen that is shown: in a run of all the tests something left by another one builds the screens again here)
-    lv_obj_t* shown = lv_screen_active();
-    REQUIRE(lv_obj_get_child_count(shown) == 1);
+    // (no test before this one leaves a project loaded or a timer that builds screens: the fixture checks it, #423)
+    REQUIRE(lv_screen_active() == s);
+    REQUIRE(lv_obj_get_child_count(s) == 1);
     Finger f;
-    f.on(lv_obj_get_child(shown, 0));
+    f.on(lv_obj_get_child(s, 0));
     rt.advance(100);
     REQUIRE(cmd->get_number() == 1);
     REQUIRE(journal() == std::vector<std::string>{ "cmd=true" });
@@ -258,7 +257,6 @@ TEST_CASE("System > Drivers Apply (the drivers are started again): the on_releas
 TEST_CASE("stale: the widgets that read their tags themselves - chart, trend, bar_chart, xy_chart, table, datetime_input, recipe_table, meter - are greyed while the device is away")
 {
     Runtime rt;
-    drivers().stop_all();                                         // (a driver of the same name left by another test)
     TempDir t;
     rt.tag("level", TagType::Float, 3);
     rt.tag("count", TagType::Int, 3);
@@ -352,7 +350,6 @@ TEST_CASE("stale: every view that looks tags up by itself tells the UI which it 
 TEST_CASE("comm alarm: every driver with a connection has a \"No connection\" alarm - raised after 5 s, one alarm for a link that comes and goes, cleared when it is back")
 {
     Runtime rt;
-    drivers().stop_all();                                         // (a driver of the same name left by another test)
     const json drv = json::parse(R"([
         { "type": "modbus_tcp", "name": "plc", "host": "192.0.2.1" },
         { "type": "sim", "items": [] },
@@ -436,7 +433,6 @@ TEST_CASE("comm alarm: none without \"drivers\" given; an alarm of the project w
 {
     {
         Runtime rt;
-    drivers().stop_all();                                         // (a driver of the same name left by another test)
         rt.tag("x", TagType::Bool, 0);
         const json drv = json::parse(R"([ { "type": "modbus_tcp", "name": "plc", "host": "192.0.2.1" } ])");
         const json own = json::parse(R"({ "enabled": false, "items": [ { "name": "comm.plc", "tag": "x", "message": "mine", "severity": "info" } ] })");
@@ -485,7 +481,6 @@ TEST_CASE("comm alarm: none without \"drivers\" given; an alarm of the project w
 TEST_CASE("a value typed, scanned or given from outside that the tag's limits do not allow is not written as the nearest limit")
 {
     Runtime rt;
-    drivers().stop_all();                                         // (a driver of the same name left by another test)
     TempDir t;
     Tag* sp = rt.tag("sp", TagType::Int, 10, 0, 100);
     Tag* free = rt.tag("free", TagType::Int, 10);
@@ -546,6 +541,132 @@ TEST_CASE("a value typed, scanned or given from outside that the tag's limits do
     CHECK(sp->get_number() == 100);                               // a slider is limited (that is what the limits are for) ...
     CHECK(lv_slider_get_value(slider) == 100);                    // ... and shows it (it stayed on 180)
     ui().unload_all();
+}
+
+// ================================================================ the last places where a value was limited or rounded without a word (#423)
+
+TEST_CASE("datetime_input: a time outside the tag's limits is not written as the nearest limit - the rollers show the tag again, a red note says the range")
+{
+    Runtime rt;
+    Tag* tm = rt.tag("tm", TagType::Int, 8 * 3600, 6 * 3600, 18 * 3600);
+    Tag* free = rt.tag("free", TagType::Int, 8 * 3600);
+    lv_obj_t* s = ui().build_screen(json::parse(R"json({ "name": "dt", "children": [
+        { "type": "datetime_input", "bind": "tm", "mode": "time" }, { "type": "datetime_input", "bind": "free", "mode": "time" } ] })json"), "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("dt", "none"));
+    rt.advance(300);
+    lv_obj_t* w = lv_obj_get_child(s, 0);
+    auto turn = [&](lv_obj_t* widget, uint32_t hour) {
+        lv_obj_t* r = datetime_roller(widget, "hour");
+        REQUIRE(r);
+        lv_roller_set_selected(r, hour, LV_ANIM_OFF);
+        lv_obj_send_event(r, LV_EVENT_VALUE_CHANGED, nullptr);
+    };
+    const uint32_t before = lv_obj_get_child_count(lv_layer_top());
+    turn(w, 17);
+    CHECK(tm->get_number() == 17 * 3600);
+    CHECK(lv_obj_get_child_count(lv_layer_top()) == before);      // (inside: no note)
+    turn(w, 22);                                                  // (was 18:00, the limit, and the roller stayed on 22)
+    CHECK(tm->get_number() == 17 * 3600);
+    CHECK(lv_roller_get_selected(datetime_roller(w, "hour")) == 17);
+    REQUIRE(lv_obj_get_child_count(lv_layer_top()) == before + 1);
+    const std::string note = lv_label_get_text(lv_obj_get_child(lv_layer_top(), -1));
+    CHECK(note.find("Not written: out of range") != std::string::npos);
+    CHECK(note.find("06:00 - 18:00") != std::string::npos);
+    turn(w, 3);
+    CHECK(tm->get_number() == 17 * 3600);
+    turn(w, 18);                                                  // the limit itself is fine
+    CHECK(tm->get_number() == 18 * 3600);
+    turn(lv_obj_get_child(s, 1), 23);                             // a tag without limits takes every time
+    CHECK(free->get_number() == 23 * 3600);
+    rt.advance(4500);                                             // the note goes by itself
+    CHECK(lv_obj_get_child_count(lv_layer_top()) == before);
+    ui().unload_all();
+}
+
+TEST_CASE("a number field on an int tag does not round a typed fraction: nothing is written, a red note says whole numbers only")
+{
+    Runtime rt;
+    Tag* n = rt.tag("n", TagType::Int, 5, 0, 50);
+    Tag* tenths = rt.tag("tenths", TagType::Int, 10);
+    Tag* f = rt.tag("f", TagType::Float, 1);
+    lv_obj_t* s = ui().build_screen(json::parse(R"json({ "name": "w", "children": [
+        { "type": "numeric_display", "bind": "n", "input": true },
+        { "type": "textarea", "one_line": true, "bind": { "text": "n" } },
+        { "type": "numeric_display", "bind": { "value": { "tag": "tenths", "scale": 0.1 } }, "input": true, "decimals": 1 },
+        { "type": "numeric_display", "bind": "f", "input": true, "decimals": 1 } ] })json"), "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("w", "none"));
+    rt.advance(50);
+    auto type = [&](int32_t field, const char* text, bool confirm) {
+        lv_obj_t* ta = lv_obj_get_child(s, field);
+        lv_textarea_set_text(ta, "");
+        lv_textarea_add_text(ta, text);
+        if(confirm) lv_obj_send_event(ta, LV_EVENT_READY, nullptr);
+        rt.advance(20);
+    };
+    auto note = [&]() -> std::string { return lv_obj_get_child_count(lv_layer_top()) ? lv_label_get_text(lv_obj_get_child(lv_layer_top(), -1)) : ""; };
+    type(0, "12.7", true);                                        // (was 13)
+    CHECK(n->get_number() == 5);
+    CHECK(note().find("Not written: whole numbers only") != std::string::npos);
+    CHECK(std::string(lv_textarea_get_text(lv_obj_get_child(s, 0))) == "5");      // the tag again
+    type(0, "12", true);
+    CHECK(n->get_number() == 12);
+    CHECK(note() == "");                                          // (a number that is written takes the note away)
+    type(0, "13.0", true);                                        // a whole number, however it is written
+    CHECK(n->get_number() == 13);
+    type(1, "7.5", false);                                        // a text field on the tag (it writes at every key)
+    CHECK(n->get_number() != 8);
+    CHECK(note().find("whole numbers only") != std::string::npos);
+    type(1, "7", false);
+    CHECK(n->get_number() == 7);
+    // in the units of the tag: 12.7 on a field that shows tenths is 127
+    type(2, "12.7", true);
+    CHECK(tenths->get_number() == 127);
+    type(2, "12.75", true);
+    CHECK(tenths->get_number() == 127);
+    CHECK(note().find("whole numbers only") != std::string::npos);
+    type(3, "2.5", true);                                         // a float tag takes a fraction
+    CHECK(f->get_number() == doctest::Approx(2.5));
+    for(const char* lang : { "ja", "de", "zh" }) CHECK(sys_text_known("Not written: whole numbers only", lang));
+    ui().unload_all();
+}
+
+TEST_CASE("check: a constant that \"set\" cannot write as it is - outside the tag's limits, a fraction for an int tag - on a widget, a popup's set, a schedule, the scanner")
+{
+    TempDir t;
+    auto put = [&](const char* rel, const std::string& text) {
+        fs::create_directories((t.dir / rel).parent_path());
+        std::ofstream(t.dir / rel, std::ios::binary) << text;
+    };
+    put("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/p.json" ],
+      "tags": [ { "name": "sp", "type": "int", "min": 0, "max": 100 }, { "name": "f", "type": "float", "min": 0, "max": 1 }, { "name": "i", "type": "int" }, { "name": "open", "type": "float" } ],
+      "schedules": [ { "name": "night", "at": "22:00", "do": [ { "action": "set", "tag": "sp", "value": 101 }, { "action": "set", "tag": "i", "value": 3 } ] } ],
+      "scanner": { "on_scan": [ { "action": "set", "tag": "i", "value": "2.5" } ] } })json");
+    put("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "button", "text": "a", "on_click": [ { "action": "set", "tag": "sp", "value": 500 }, { "action": "set", "tag": "sp", "value": -1 },
+                                                     { "action": "set", "tag": "sp", "value": 100 }, { "action": "set", "tag": "sp", "value": 0 },
+                                                     { "action": "set", "tag": "sp", "value": 12.7 }, { "action": "set", "tag": "f", "value": 0.5 },
+                                                     { "action": "set", "tag": "f", "value": "1.5" }, { "action": "set", "tag": "i", "value": 1e9 },
+                                                     { "action": "set", "tag": "open", "value": -12.5 }, { "action": "set", "tag": "i", "value": "x" },
+                                                     { "action": "popup", "screen": "p", "set": { "sp": 200, "i": 0.5, "f": 1 } } ] } ] })json");
+    put("screens/p.json", R"json({ "name": "p", "popup": true, "w": 200, "h": 100, "children": [] })json");
+    std::vector<std::string> l;
+    for(const CheckProblem& p : check_project((t.dir / "project.json").generic_string())) l.push_back(p.line());
+    auto count = [&](const std::string& part) { return std::count_if(l.begin(), l.end(), [&](const std::string& x) { return x.find(part) != std::string::npos; }); };
+    for(const auto& x : l) MESSAGE(x);
+    CHECK(count("on_click (set): value: 500 is outside the limits of \"sp\" (0 .. 100): the nearest limit is written") == 1);
+    CHECK(count("on_click (set): value: -1 is outside the limits of \"sp\"") == 1);
+    CHECK(count("on_click (set): value: 12.7 has a fraction, \"sp\" is int: it is rounded") == 1);
+    CHECK(count("on_click (set): value: \"1.5\" is outside the limits of \"f\" (0 .. 1)") == 1);
+    CHECK(count("on_click (set): value: \"x\" is not a number") == 1);
+    CHECK(count("on_click (popup): set.sp: 200 is outside the limits of \"sp\"") == 1);
+    CHECK(count("on_click (popup): set.i: 0.5 has a fraction, \"i\" is int") == 1);
+    CHECK(count("schedules[0] (night): do (set): value: 101 is outside the limits of \"sp\"") == 1);
+    CHECK(count("on_scan (set): value: \"2.5\" has a fraction, \"i\" is int") == 1);
+    // what is fine: the limits themselves, a fraction for a float, any number for a tag without limits
+    CHECK(count("is outside the limits") == 5);
+    CHECK(count("has a fraction") == 3);
 }
 
 }

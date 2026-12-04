@@ -14,13 +14,15 @@ namespace designer_host {
 // user of this PC, in the settings folder (%APPDATA%\hml_designer\keys) - a designer unpacked again, or
 // a newer version in another folder, is the same designer to the devices that accepted it. (It was
 // keys/ next to the program: every new folder was a new designer to accept.) --data-dir chooses another place.
+// Keys lying next to the program are never used by themselves (keys_beside_program, util.cpp): keys_note says so.
 fs::path Host::keys_dir()
 {
     std::error_code ec;
+    keys_note.clear();
     if(!data_dir_arg.empty()) { fs::create_directories(data_dir_arg, ec); return data_dir_arg; }
     const fs::path mine = config_dir() / "keys";
     fs::create_directories(mine, ec);
-    take_over_keys(exe / "keys", mine);          // (what earlier versions kept next to the program: util.cpp)
+    keys_note = keys_beside_program(exe / "keys", mine);
     return mine;
 }
 std::string Host::pc_name()
@@ -70,8 +72,10 @@ json Host::direct_info(const json& o)
     if(!out.ok) { json r = err(out.error); r["mine"] = me.fingerprint; return r; }
     const json known = known_devices();
     const std::string was = known.contains(d.key) && known[d.key].is_string() ? known[d.key].get<std::string>() : std::string();
-    return json{ { "ok", true }, { "mine", me.fingerprint }, { "device", out.device_fingerprint }, { "known", was == out.device_fingerprint },
-                 { "changed", !was.empty() && was != out.device_fingerprint }, { "keys", ustr(keys_dir()) } };
+    json r{ { "ok", true }, { "mine", me.fingerprint }, { "device", out.device_fingerprint }, { "known", was == out.device_fingerprint },
+            { "changed", !was.empty() && was != out.device_fingerprint }, { "keys", ustr(keys_dir()) } };
+    if(!keys_note.empty()) r["ignoredKeys"] = ustr(exe / "keys");       // (shown in the dialog: keys next to the program are not used)
+    return r;
 }
 
 // Send the project as one file to the runtime itself. o.trust: the fingerprint of the device
@@ -93,6 +97,7 @@ json Host::direct_deploy(const json& o)
     hml::DeployIdentity me;
     std::string e;
     if(!hml::deploy_identity(keys_dir(), "designer", pc_name(), me, &e)) return fail(e);
+    if(!keys_note.empty()) step(keys_note);
     json known = known_devices();
     const std::string trust = opt_str(o, "trust");
     if(!trust.empty()) {

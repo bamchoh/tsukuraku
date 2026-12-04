@@ -348,6 +348,7 @@
 { "Reason", "理由" },
 { "Not written: out of range", "書きませんでした: 範囲の外です" },
 { "Not written: not a number", "書きませんでした: 数値ではありません" },
+{ "Not written: whole numbers only", "書きませんでした: 整数だけです" },
 { "Not written: confirm with OK", "書きませんでした: OK で確定してください" },
 { "No value", "値がありません" },
 { "Alarms not checked", "監視できないアラーム" },

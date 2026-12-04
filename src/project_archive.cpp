@@ -44,6 +44,18 @@ bool safe_rel(const std::string& in, std::string& out) { return project_rel_path
 
 } // namespace
 
+bool windows_device_name(const std::string& component)
+{
+    // (the name up to its first dot, without the spaces Windows drops there: "con", "NUL.txt", "aux .json", "com1.tar.gz")
+    std::string n = component.substr(0, component.find('.'));
+    while(!n.empty() && n.back() == ' ') n.pop_back();
+    std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    for(const char* r : { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" }) if(n == r) return true;
+    if(n.size() < 4 || (n.compare(0, 3, "COM") != 0 && n.compare(0, 3, "LPT") != 0)) return false;
+    const std::string d = n.substr(3);
+    return (d.size() == 1 && d[0] >= '0' && d[0] <= '9') || d == "\xC2\xB9" || d == "\xC2\xB2" || d == "\xC2\xB3";    // (COM1, and COM with a superscript 1, 2 or 3)
+}
+
 bool project_rel_path(const std::string& in, std::string* normalised)
 {
     std::string s = in;
@@ -55,6 +67,9 @@ bool project_rel_path(const std::string& in, std::string* normalised)
     for(const auto& part : p) {
         const std::string n = ustr(part);
         if(n == "..") return false;
+        // A device of Windows, not a file: "con.json" is the console, "nul.txt" nothing at all, "aux/x.png" hangs on a
+        // serial port. Refused on every system: a project made on Linux is deployed to Windows, and back.
+        if(windows_device_name(n)) return false;
         // Names Windows takes for another one: it drops a dot or a space at the end ("project.local.json."),
         // and "PROJEC~1.JSO" may be the short name of a longer one. Either could write over a file the
         // device keeps for itself: such a name is no name of a project.
