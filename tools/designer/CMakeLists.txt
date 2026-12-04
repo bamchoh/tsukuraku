@@ -13,8 +13,19 @@ set(WEBVIEW_INSTALL_TARGETS OFF CACHE BOOL "" FORCE)
 set(WEBVIEW_ENABLE_CHECKS OFF CACHE BOOL "" FORCE)
 set(WEBVIEW_ENABLE_PACKAGING OFF CACHE BOOL "" FORCE)
 set(WEBVIEW_USE_COMPAT_MINGW OFF CACHE BOOL "" FORCE)
+# The WebView2 headers (Microsoft's NuGet package): webview fetches them itself, without a hash. Declared here
+# first - the first declaration of a name is the one FetchContent uses - with the hash of the package.
+if(WIN32)
+  set(WEBVIEW_MSWEBVIEW2_VERSION "1.0.1150.38" CACHE STRING "MS WebView2 version" FORCE)
+  FetchContent_Declare(microsoft_web_webview2
+    URL https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/${WEBVIEW_MSWEBVIEW2_VERSION}
+    URL_HASH SHA256=921c004bd1764b585496b2eb3eec0a59a9a98e698246f1d9a3f1c08d1d84ebd5
+    CONFIGURE_COMMAND ""
+  )
+endif()
 FetchContent_Declare(webview
   URL https://github.com/webview/webview/archive/refs/tags/0.12.0.tar.gz
+  URL_HASH SHA256=e2c8d0bed3fcd13e624074448b7d3b1d0b0d03546a15839f17ee0013f2cba1db
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(webview)
@@ -45,6 +56,21 @@ else()
   target_compile_options(hml_designer PRIVATE -Wall -Wextra -Wno-unused-parameter)
   find_package(Threads REQUIRED)
   target_link_libraries(hml_designer PRIVATE Threads::Threads)
+endif()
+
+# The host's checks that need no window (the command line of a program it starts, the folder a deploy goes
+# into, which document is the designer's page): test/host_test.cpp, run by ctest (tests/CMakeLists.txt adds it).
+if(HML_TESTS)
+  add_executable(hml_designer_host_tests test/host_test.cpp host/util.cpp host/host.hpp)
+  target_include_directories(hml_designer_host_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  target_link_libraries(hml_designer_host_tests PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
+  if(MSVC)
+    target_compile_definitions(hml_designer_host_tests PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING)
+    target_compile_options(hml_designer_host_tests PRIVATE /W4 /EHsc /wd4996)
+    target_link_libraries(hml_designer_host_tests PRIVATE shell32 ole32 ws2_32)
+  else()
+    target_compile_options(hml_designer_host_tests PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  endif()
 endif()
 
 # The page is loaded from <exe dir>/designer (falls back to the source tree while developing).

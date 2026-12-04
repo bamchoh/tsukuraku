@@ -20,13 +20,18 @@ The source tree contains no third-party source code. The build downloads the
 components below (CMake FetchContent) and links them into the programs; a binary
 of Tsukuraku therefore contains them. Each keeps its own licence. When you pass
 binaries on, pass on these notices and the licence texts of the components
-(they are in the downloaded sources, build/_deps/<name>-src).
+(they are in the downloaded sources, build/_deps/<name>-src; a package made by
+tools/package.py has them in its licenses/ folder).
 
 In the runtime (hml_runtime) and the designer (hml_designer):
 
   LVGL 9.6.0                 MIT                        https://github.com/lvgl/lvgl
-    with the fonts Montserrat (SIL Open Font License 1.1) and
-    Font Awesome Free icons (SIL OFL 1.1 for the font, CC BY 4.0 for the icons)
+    with the fonts Montserrat (SIL Open Font License 1.1,
+    Copyright 2011 The Montserrat Project Authors) and
+    Font Awesome Free 5 icons (SIL OFL 1.1 for the font, CC BY 4.0 for the icons,
+    Copyright Fonticons, Inc.), compiled into LVGL's built-in fonts; the licence
+    texts are in LVGL's sources (scripts/generators/built_in_font/font_license)
+    and in licenses/ of a package (lvgl-font-*)
   nlohmann/json 3.11.3       MIT                        https://github.com/nlohmann/json
   Lua 5.4.8                  MIT                        https://www.lua.org
   SQLite 3.50.4              public domain              https://www.sqlite.org
@@ -35,6 +40,11 @@ In the runtime (hml_runtime) and the designer (hml_designer):
                                                         https://github.com/Mbed-TLS/mbedtls
   open62541 1.4.22           MPL-2.0                    https://github.com/open62541/open62541
     (linked unchanged; its source is available at the address above)
+    with what it brings along in its deps/ folder and compiles in: base64 (BSD),
+    cj5, itoa, parse_num, libc_time, mp_printf (MIT), dtoa (Boost Software
+    License), pcg_basic (Apache-2.0), open62541_queue (BSD-3-Clause), ziptree
+    (MPL-2.0), and the OPC UA nodeset of the OPC Foundation (MIT); the list and
+    the notices of the files are in licenses/ of a package (open62541-deps-*)
   SDL 2.32.8                 zlib                       https://github.com/libsdl-org/SDL
     (the PC build of the runtime, and the Linux runtime built with
     ./build.sh --sdl-builtin)

@@ -78,10 +78,7 @@ Object.assign(M, {
   // somebody sent - goes through libraryClean(): nothing but data gets in.
   LIBRARY_MAX: 200, LIBRARY_WIDGETS_MAX: 2000,
   // true for a path that leaves the project folder (absolute, a drive, "..", a share)
-  pathLeavesProject(p) {
-    const s = String(p).replace(/\\/g, '/');
-    return /^\//.test(s) || /^[A-Za-z]:/.test(s) || /^[a-z][a-z0-9+.-]*:/i.test(s) || s.split('/').some(part => part === '..');
-  },
+  pathLeavesProject(p) { return U.pathLeavesProject(p); },
   // -> { part, dropped: [what was left out] }, or { part: null, error }
   libraryClean(raw) {
     const dropped = [];

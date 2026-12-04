@@ -85,6 +85,12 @@ const App = {
     }
   },
 
+  // a text (no file) dragged into a field that takes text
+  dropIsText(e) {
+    const dt = e.dataTransfer, t = e.target;
+    if (!dt || Array.from(dt.types || []).includes('Files')) return false;
+    return !!(t && t.closest && t.closest('input, textarea, [contenteditable]'));
+  },
   async init() {
     this.splitters();
     Canvas.init(); Tree.init(); Props.init(); Panels.init();
@@ -100,6 +106,12 @@ const App = {
     document.addEventListener('keydown', e => { if (e.key === 'Escape') more.hidden = true; });
     q('canvas-wrap').addEventListener('dragover', e => Canvas.onDragOver(e));
     q('canvas-wrap').addEventListener('drop', e => Canvas.onDrop(e));
+    // Anything dropped where the designer takes no drop does nothing. (What a browser does by itself with a dropped
+    // file or link is to show it in place of the page - a file from anywhere in place of the designer.) The places
+    // that take a drop (the canvas, the rows of the tree) have answered before the event gets here; a text dragged
+    // into an input goes in as always.
+    document.addEventListener('dragover', e => { if (!e.defaultPrevented && !App.dropIsText(e)) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; } });
+    document.addEventListener('drop', e => { if (!App.dropIsText(e)) e.preventDefault(); });
     q('b-save').onclick = () => this.save(false);
     q('b-saveas').onclick = () => this.save(true);
     q('b-undo').onclick = () => M.undo();

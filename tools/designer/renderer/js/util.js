@@ -247,6 +247,19 @@ const U = {
   },
   dirname(p) { const s = String(p).replace(/\\/g, '/'); const i = s.lastIndexOf('/'); return i < 0 ? '.' : s.slice(0, i); },
   joinPath(a, b) { return String(a).replace(/[\\/]+$/, '') + '/' + String(b).replace(/^[\\/]+/, ''); },
+  // true for a path that leaves the project folder (absolute, a drive, a scheme, "..", a share)
+  pathLeavesProject(p) {
+    const s = String(p).replace(/\\/g, '/');
+    return /^\//.test(s) || /^[A-Za-z]:/.test(s) || /^[a-z][a-z0-9+.-]*:/i.test(s) || s.split('/').some(part => part === '..');
+  },
+  // The file:// address of a file of the project (an image on the canvas), or '' when the path leaves the project folder:
+  // the runtime shows only files inside it (image_path in src/ui_style.cpp), and the designer reads no other file
+  // either - a project from somebody else could name any file of this PC, or of a share (which gives away who asks).
+  // (tests/assets/image_paths.json: the paths both are tested with)
+  projectFileUrl(dir, rel) {
+    if (!dir || typeof rel !== 'string' || !rel || U.pathLeavesProject(rel)) return '';
+    return U.fileUrl(U.joinPath(dir, rel));
+  },
   fileUrl(p) { let s = String(p).replace(/\\/g, '/'); if (!s.startsWith('/')) s = '/' + s; return 'file://' + encodeURI(s); },
 
   esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); },

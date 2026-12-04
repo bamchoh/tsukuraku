@@ -151,4 +151,127 @@ void show_maximized(HWND hwnd)
 
 void* Host::window() { auto r = w->window(); return r.ok() ? r.value() : nullptr; }
 
+// ---------------------------------------------------------------- the window shows the designer's page only
+// The page may call the host (window.hml_*: files, processes, deploys), and the web view gives those functions to
+// every document it shows. So the window is kept on the designer's own page (review 4, SEC4):
+//   - a navigation of the window to any other document is cancelled - a link, location.href, a file dropped where
+//     the page takes no drops, a page that was made to redirect;
+//   - frames show nothing from outside (the page has none), and no window is opened (window.open, target=_blank);
+//   - and should another document be shown all the same, the host does nothing for it (Host::page_is_ours, asked
+//     by every bound function in bindings.cpp).
+// The page does its part as well (index.html: a Content-Security-Policy; app.js: drops outside the canvas do nothing).
+#ifdef _WIN32
+namespace {
+
+// a COM event handler around a function (WebView2 calls Invoke on the UI thread)
+template <typename I, typename Args>
+struct EventHandler final : I {
+    std::function<void(Args*)> fn;
+    std::atomic<ULONG> refs{ 1 };
+    explicit EventHandler(std::function<void(Args*)> f) : fn(std::move(f)) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override
+    {
+        if(!out) return E_POINTER;
+        if(IsEqualIID(riid, __uuidof(IUnknown)) || IsEqualIID(riid, __uuidof(I))) { *out = static_cast<I*>(this); AddRef(); return S_OK; }
+        *out = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override { const ULONG n = --refs; if(n == 0) delete this; return n; }
+    HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2*, Args* args) override { if(args) fn(args); return S_OK; }
+};
+
+ICoreWebView2* core_of(webview::webview& w)
+{
+    auto c = w.browser_controller();
+    if(!c.ok() || !c.value()) return nullptr;
+    ICoreWebView2* core = nullptr;
+    static_cast<ICoreWebView2Controller*>(c.value())->get_CoreWebView2(&core);
+    return core;                                                 // (the caller releases it)
+}
+
+std::string taken(LPWSTR s) { std::string out = s ? narrow(s) : std::string(); if(s) CoTaskMemFree(s); return out; }
+
+} // namespace
+
+void lock_page(webview::webview& w, const std::string& page)
+{
+    ICoreWebView2* core = core_of(w);
+    if(!core) return;                                            // (no web view: nothing is shown at all)
+    EventRegistrationToken token{};
+    auto* nav = new EventHandler<ICoreWebView2NavigationStartingEventHandler, ICoreWebView2NavigationStartingEventArgs>(
+        [page](ICoreWebView2NavigationStartingEventArgs* a) {
+            LPWSTR uri = nullptr;
+            a->get_Uri(&uri);
+            if(!same_page(taken(uri), page)) a->put_Cancel(TRUE);
+        });
+    core->add_NavigationStarting(nav, &token);
+    nav->Release();
+    auto* frame = new EventHandler<ICoreWebView2NavigationStartingEventHandler, ICoreWebView2NavigationStartingEventArgs>(
+        [](ICoreWebView2NavigationStartingEventArgs* a) {
+            LPWSTR uri = nullptr;
+            a->get_Uri(&uri);
+            if(taken(uri) != "about:blank") a->put_Cancel(TRUE);
+        });
+    core->add_FrameNavigationStarting(frame, &token);
+    frame->Release();
+    auto* popup = new EventHandler<ICoreWebView2NewWindowRequestedEventHandler, ICoreWebView2NewWindowRequestedEventArgs>(
+        [](ICoreWebView2NewWindowRequestedEventArgs* a) { a->put_Handled(TRUE); });      // (handled, and no window given: none opens)
+    core->add_NewWindowRequested(popup, &token);
+    popup->Release();
+    core->Release();
+}
+
+// the address of the document the window shows now ("" when it cannot be told)
+std::string current_page(webview::webview& w)
+{
+    ICoreWebView2* core = core_of(w);
+    if(!core) return {};
+    LPWSTR uri = nullptr;
+    core->get_Source(&uri);
+    core->Release();
+    return taken(uri);
+}
+#else
+namespace {
+
+std::string g_page;
+
+gboolean decide_policy(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPolicyDecisionType type, gpointer)
+{
+    if(type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) { webkit_policy_decision_ignore(decision); return TRUE; }
+    if(type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) return FALSE;
+    WebKitNavigationAction* action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
+    WebKitURIRequest* request = action ? webkit_navigation_action_get_request(action) : nullptr;
+    const char* uri = request ? webkit_uri_request_get_uri(request) : nullptr;
+    // (the window and the frames alike: the page has no frame that shows another document)
+    if(uri && (same_page(uri, g_page) || std::strcmp(uri, "about:blank") == 0)) return FALSE;
+    webkit_policy_decision_ignore(decision);
+    return TRUE;
+}
+
+WebKitWebView* view_of(webview::webview& w)
+{
+    auto c = w.browser_controller();
+    return c.ok() && c.value() ? WEBKIT_WEB_VIEW(c.value()) : nullptr;
+}
+
+} // namespace
+
+void lock_page(webview::webview& w, const std::string& page)
+{
+    g_page = page;
+    if(WebKitWebView* v = view_of(w)) g_signal_connect(v, "decide-policy", G_CALLBACK(decide_policy), nullptr);
+}
+
+std::string current_page(webview::webview& w)
+{
+    WebKitWebView* v = view_of(w);
+    const char* uri = v ? webkit_web_view_get_uri(v) : nullptr;
+    return uri ? uri : "";
+}
+#endif
+
+bool Host::page_is_ours() { return w && same_page(current_page(*w), page); }
+
 } // namespace designer_host

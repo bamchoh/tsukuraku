@@ -1550,6 +1550,125 @@
     ok(ratio >= 4.5, 'contrast ' + ratio.toFixed(2));
   });
 
+  // ---- review 4 (SEC4, SEC27): the window stays on the designer's page; the page loads and runs nothing foreign
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  // what the Content-Security-Policy refused meanwhile: the directives
+  const refusedBy = async fn => {
+    const seen = [], on = e => seen.push(e.effectiveDirective || e.violatedDirective);
+    document.addEventListener('securitypolicyviolation', on);
+    try { await fn(); await wait(300); } finally { document.removeEventListener('securitypolicyviolation', on); }
+    return seen;
+  };
+
+  await test('security: the window stays on the designer\'s page - a navigation to another file, window.open, a link in a new window, a frame (SEC4)', async () => {
+    // a web page of somebody else, in the project folder: with the functions of the host it could write files and start programs
+    const made = await hml_writeFiles(M.st.dir, [{ rel: 'evil.html', text: '<!doctype html><title>evil</title><script>window.name = "evil was here"<' + '/script>' }]);
+    ok(made && made.ok, 'the other page is written');
+    const evil = U.fileUrl(U.joinPath(M.st.dir, 'evil.html')), here = location.href, born = performance.timeOrigin;
+    ok(/index\.html$/.test(here.split(/[?#]/)[0]), 'the designer\'s page: ' + here);
+    // (were the navigation not cancelled, this script would end here with the page: ui_test.py then names this test)
+    location.href = evil;
+    await wait(700);
+    eq(location.href, here, 'location.href = another file');
+    location.assign(evil); location.replace(evil);
+    const a = U.el('a', { href: evil }, 'x'); document.body.append(a); a.click(); a.remove();
+    await wait(700);
+    eq([location.href, performance.timeOrigin, typeof hml_info, window.name], [here, born, 'function', ''], 'still the same document, with its bridge');
+    ok((await hml_info()).version, 'the bridge works for the designer\'s page');
+    // no other window
+    const w = window.open(evil);
+    await wait(500);
+    ok(!w || w.closed, 'window.open gives no window');
+    const blank = U.el('a', { href: evil, target: '_blank' }, 'x'); document.body.append(blank); blank.click(); blank.remove();
+    const w2 = window.open('about:blank');
+    await wait(500);
+    ok(!w2 || w2.closed, 'window.open(about:blank) gives no window');
+    eq(window.name, '', 'the other page never ran');
+    // no frame shows a document (the page's policy says so; the host cancels what gets past it)
+    const f = document.createElement('iframe');
+    const refused = await refusedBy(() => { f.src = evil; document.body.append(f); });
+    let inside = '';
+    try { inside = f.contentDocument ? f.contentDocument.title : ''; } catch (_) { inside = ''; }
+    f.remove();
+    ok(refused.includes('frame-src'), 'the frame is refused by the policy: ' + refused.join(','));
+    eq(inside, '', 'nothing in the frame');
+  });
+
+  await test('security: the page runs no script written into it and loads nothing from a network (SEC4)', async () => {
+    window.__ran = 0;
+    const box = U.el('div', {});
+    document.body.append(box);
+    const refused = await refusedBy(async () => {
+      box.innerHTML = '<img src="nothing:" onerror="window.__ran = 1"><a id="x-js" href="javascript:window.__ran = 2">x</a>';   // (a handler written as text)
+      box.querySelector('#x-js').click();
+      const s = document.createElement('script'); s.textContent = 'window.__ran = 3'; box.append(s);                   // (a script written as text)
+      const far = document.createElement('script'); far.src = 'http://127.0.0.1:9/x.js'; box.append(far);              // (a script from elsewhere)
+      const img = new Image(); img.src = 'http://127.0.0.1:9/x.png'; box.append(img);                                  // (a picture from a network: who looks is told)
+      try { await fetch('http://127.0.0.1:9/x'); window.__ran = 4; } catch (_) { /* refused */ }
+    });
+    box.remove();
+    eq(window.__ran, 0, 'nothing ran');
+    let evals = 0;
+    try { (0, eval)('window.__ran = 5'); evals++; } catch (_) { /* refused */ }
+    try { new Function('window.__ran = 6')(); evals++; } catch (_) { /* refused */ }
+    eq([evals, window.__ran], [0, 0], 'eval and new Function are refused');
+    delete window.__ran;
+    for (const d of ['script-src-attr', 'script-src-elem', 'img-src', 'connect-src']) ok(refused.includes(d), d + ' refused: ' + refused.join(','));
+    // what the designer itself needs is there: its style sheet, a picture of the project on the canvas
+    ok([...document.styleSheets].some(s => /style\.css$/.test(s.href || '')), 'the style sheet is loaded');
+    M.st.cur = M.st.screens.findIndex(s => JSON.stringify(s.data).includes('assets/logo.png')); App.doRefresh();
+    const logo = [...Canvas.root.querySelectorAll('img')].find(i => /assets\/logo\.png$/.test(i.src));
+    ok(logo, 'the logo of the demo project is on the canvas');
+    if (!logo.complete) await new Promise(r => { logo.onload = logo.onerror = r; });
+    ok(logo.naturalWidth > 0, 'and it is loaded');
+  });
+
+  await test('security: a file dropped where the designer takes no drop does nothing; a text dragged into a field goes in; the canvas takes the palette (SEC4)', async () => {
+    App.select([1]); await frame();
+    const file = new DataTransfer(); file.items.add(new File(['<script>hml_quit()<' + '/script>'], 'evil.html', { type: 'text/html' }));
+    const text = new DataTransfer(); text.setData('text/plain', 'abc');
+    const link = new DataTransfer(); link.setData('text/uri-list', 'file:///C:/evil.html'); link.setData('text/plain', 'file:///C:/evil.html');
+    const send = (target, type, dt) => { const e = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }); target.dispatchEvent(e); return e.defaultPrevented; };
+    const field = document.querySelector('#props input[type=text], #props input:not([type])');
+    ok(field, 'a text field in the properties');
+    const places = { toolbar: document.getElementById('toolbar'), body: document.body, page: document.documentElement, properties: document.getElementById('props'),
+      canvas: Canvas.root, tree: document.querySelector('#tree, #tab-screens') || document.body, field };
+    for (const [name, target] of Object.entries(places)) {
+      ok(send(target, 'dragover', file), 'a file over the ' + name + ': no drop offered');
+      ok(send(target, 'drop', file), 'a file dropped on the ' + name + ': the browser does nothing with it');
+    }
+    for (const name of ['toolbar', 'body', 'properties', 'canvas']) {
+      ok(send(places[name], 'dragover', link) && send(places[name], 'drop', link), 'a link dropped on the ' + name + ' does nothing');
+    }
+    ok(!send(field, 'dragover', text) && !send(field, 'drop', text), 'a text dragged into a field is left to the field');
+    // the canvas still takes a widget from the palette (Canvas.onDragOver answers before the document does)
+    Canvas.dragType = 'led';
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+    Canvas.root.dispatchEvent(over);
+    Canvas.dragType = null;
+    ok(over.defaultPrevented, 'the canvas offers the drop of a palette widget');
+  });
+
+  await test('images: a picture outside the project folder is not loaded - src, bg_image (SEC27)', async () => {
+    const n = M.screen().children.length;
+    M.mutate(() => {
+      M.screen().children.push({ type: 'image', x: 0, y: 0, w: 40, h: 40, src: '../../Windows/Web/Wallpaper/Windows/img0.jpg' },
+        { type: 'image', x: 0, y: 0, w: 40, h: 40, fit: 'tile', src: 'C:/Windows/Web/Wallpaper/Windows/img0.jpg' },
+        { type: 'panel', x: 0, y: 50, w: 40, h: 40, style: { bg_image: '\\\\127.0.0.1\\share\\x.png' } },
+        { type: 'panel', x: 0, y: 100, w: 40, h: 40, style: { bg_image: 'assets/logo.png' } },
+        { type: 'image', x: 50, y: 0, w: 40, h: 40, src: 'assets/logo.png' });
+    });
+    App.doRefresh(); await frame();
+    const html = Canvas.root.innerHTML;
+    ok(!/img0\.jpg"|127\.0\.0\.1/.test(html.replace(/>[^<]*</g, '><')), 'no address outside the project in the canvas');
+    eq(el(String(n)).querySelectorAll('img').length, 0, 'src with ..: no picture');
+    ok(el(String(n)).querySelector('.lv-img-ph'), 'the place of the picture is shown instead');
+    eq([el(String(n + 1)).querySelectorAll('img').length, el(String(n + 1)).style.backgroundImage], [0, ''], 'src with a drive: no picture');
+    eq(el(String(n + 2)).style.backgroundImage, '', 'bg_image on a share: none');
+    ok(/assets\/logo\.png/.test(el(String(n + 3)).style.backgroundImage), 'bg_image inside the project: ' + el(String(n + 3)).style.backgroundImage);
+    ok(/assets\/logo\.png$/.test(el(String(n + 4)).querySelector('img').src), 'src inside the project');
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);

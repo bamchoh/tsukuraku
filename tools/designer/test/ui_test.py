@@ -273,6 +273,14 @@ def run(exe, port, arguments):
             error((f"the UI tests did not end within {RUN_S} s" if isinstance(e, TimeoutError) else f"the UI tests stopped: {e}") + now)
             diagnostics(p, port, events, out_path)
             return 2
+        # the browser shows one page, the designer's: no test (window.open, a link in a new window) got another one opened
+        try:
+            pages = [t.get("url", "?") for t in http_json(port, "/json") if t.get("type") == "page"]
+        except Exception as e:
+            pages = ["(not read: " + str(e) + ")"]
+        only = len(pages) == 1 and "index.html" in pages[0]
+        results.append({"name": "security: the browser shows the designer's page and no other (SEC4)", "ok": only,
+                        "msg": "pages: " + ", ".join(pages)})
         failed = report(results)
         print(f"{len(results) - failed} passed, {failed} failed ({time.monotonic() - t1:.1f} s)")
         if not results:

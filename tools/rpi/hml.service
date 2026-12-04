@@ -22,15 +22,20 @@ TTYPath=/dev/tty1
 StandardInput=tty
 # A runtime sent by a designer is on trial (hml_runtime.trial) until it has run for a minute. When it does not start
 # 3 times, the one before (hml_runtime.prev) is put back. ($$: a $ for the shell - systemd reads $ itself)
-ExecStartPre=/bin/sh -c 't=@HML@/hml_runtime.trial; [ -f "$$t" ] || exit 0; n=$$(( $$(cat "$$t" 2>/dev/null || echo 0) + 1 )); if [ "$$n" -gt 3 ] && [ -f @HML@/hml_runtime.prev ]; then mv -f @HML@/hml_runtime.prev @HML@/hml_runtime && rm -f "$$t" && echo "hml: the new runtime did not start 3 times: the one before is back" >&2; else echo "$$n" > "$$t"; fi; exit 0'
-ExecStart=@HML@/hml_runtime @PROJECT@
+ExecStartPre=/bin/sh -c 't=@HML@/hml_runtime.trial; [ -f "$$t" ] || exit 0; n=$$(( $$(cat "$$t" 2>/dev/null || echo 0) + 1 )); if [ "$$n" -gt 3 ] && [ -f @HML@/hml_runtime.prev ]; then mv -f @HML@/hml_runtime.prev @HML@/hml_runtime && rm -f "$$t" && echo "hml: the new runtime did not start 3 times: the one before is back" >> @HML@/hml.log; else echo "$$n" > "$$t"; fi; exit 0'
+# The log (hml.log in the runtime's folder) is opened by the shell that starts the runtime - as @USER@, like
+# everything in this unit. (StandardOutput=append:<file> is opened by systemd as root: in a folder @USER@ can
+# write, a link named hml.log would make root write into any file.) "exec": the runtime takes the place of the
+# shell, so it is the service's main process (SIGHUP below, the VT on stdin).
+ExecStart=/bin/sh -c 'exec @HML@/hml_runtime @PROJECT@ >> @HML@/hml.log 2>&1'
 # SIGHUP reloads the screen JSON files without restarting
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2
-# keep the console (tty1) text away from the HMI
-StandardOutput=append:@HML@/hml.log
-StandardError=inherit
+# keep the console (tty1) text away from the HMI: with a tty as stdin, output that is not sent elsewhere goes to
+# that tty. What the shell itself may say (it cannot open the log) goes to the journal: journalctl -u hml
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
