@@ -209,6 +209,18 @@ TEST_CASE("capabilities: inputs of a device are not counted as written" * doctes
     CHECK(c.writes[1]["rows"].size() == 1);
 }
 
+// (review 4, SEC6) without security clients only read - unless the project asks for more, and then the list says so
+TEST_CASE("capabilities: an OPC UA server without security: read only, or readable and writable when asked for" * doctest::test_suite("security"))
+{
+    const ProjectCapabilities ro = caps(R"({ "drivers": [ { "type": "opcua_server", "port": 4850, "security": "none" } ] })");
+    REQUIRE(ro.listens.size() == 1);
+    CHECK(ro.listens[0] == "OPC UA server on port 4850: anybody on the network can read the values (no security; writing is refused)");
+    const ProjectCapabilities rw = caps(R"({ "drivers": [ { "type": "opcua_server", "port": 4850, "security": "none", "allow_insecure_write": true } ] })");
+    REQUIRE(rw.listens.size() == 1);
+    CHECK(rw.listens[0] == "OPC UA server on port 4850: anybody on the network can read and change the values (no security)");
+    CHECK(ro.fingerprint() != rw.fingerprint());                  // a project that opens writing is asked about on the device
+}
+
 TEST_CASE("capabilities: the driver type \"opcua\" (another name of the OPC UA server) opens its port too")
 {
     // (it started the server, but the list a device decides by said "nothing")

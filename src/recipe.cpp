@@ -179,7 +179,7 @@ int Recipes::load(const json* section, const std::string& base_dir)
         json rlist;
         std::string err;
         if(auto text = read_file(b.file, kMaxFileBytes, &err)) {
-            json dev = json::parse(*text, nullptr, false);
+            json dev = parse_json_bounded(*text, kMaxFileBytes);
             if(dev.is_object() && jhas(dev, "recipes")) rlist = dev["recipes"];
             else {
                 // (the recipes saved on this device: silently replaced by the project's, and the next save wrote over them)

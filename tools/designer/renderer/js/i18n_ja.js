@@ -440,7 +440,8 @@ I18N.PATTERNS_JA.push(
 // ---- MQTT driver
 Object.assign(I18N.KEYS_JA, { tls: 'TLS（暗号化）', verify: '証明書を確認', ca_file: 'CA 証明書', cert_file: 'クライアント証明書', key_file: '秘密鍵',
   client_id: 'クライアント ID', topic_prefix: 'トピックの前置き', status_topic: '状態トピック', payload: '送る形式', qos: 'QoS', retain: '保持 (retain)',
-  keepalive_s: 'キープアライブ (秒)', reconnect_ms: '再接続の待ち (ms)', topic: 'トピック', publish: '送信', subscribe: '受信' });
+  keepalive_s: 'キープアライブ (秒)', reconnect_ms: '再接続の待ち (ms)', topic: 'トピック', publish: '送信', subscribe: '受信',
+  accept_retained: '保持メッセージも受ける', allow_insecure_write: 'セキュリティなしでも書き込みを許す' });
 Object.assign(I18N.VALUES_JA, { change: '変化したとき' });
 Object.assign(I18N.TEXT_JA, {
   'MQTT client': 'MQTT クライアント',
@@ -1143,7 +1144,11 @@ Object.assign(I18N.TEXT_JA, {
   'the time under each bar (strftime: %H = hour, %H:%M, %m/%d); empty: by bucket_s': '各棒の下の時刻（strftime: %H = 時、%H:%M、%m/%d）。空: bucket_s に合わせる',
   'in this order, from: time, severity, equipment, message, state': 'この順に、time、severity、equipment、message、state から',
   'its private key': 'その秘密鍵',
-  'sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read and change the values': 'sign_encrypt: 署名と暗号化のあるセッションだけ。sign: 署名だけも可。none: ネットワークの誰でも値を読み書きできる',
+  'sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read the values (writing is refused, unless allow_insecure_write is on)': 'sign_encrypt: 署名と暗号化のあるセッションだけ。sign: 署名だけも可。none: ネットワークの誰でも値を読める（書き込みは断る。allow_insecure_write をオンにしたときだけ書ける）',
+  'with security "none" only: clients may change the values too. Anybody on the network can then write the tags, and through them the PLC': 'security が none のときだけ: クライアントが値を書き換えることも許す。ネットワークの誰でもタグに、タグを通して PLC に書き込めるようになる',
+  'take a retained message of a subscribed topic as a command too. Off (default): it is ignored - the broker hands it out again at every connect, and it would be written again each time': '受信するトピックの保持 (retain) メッセージも指令として受ける。オフ（既定）: 無視する - ブローカーは接続のたびに同じものを渡すので、そのたびに書き込まれてしまう',
+  'the device is busy with another designer. Try again in a moment': '装置はほかのデザイナーとやり取りの最中です。少し待ってからもう一度送ってください',
+  'the device is asking its operator about another designer. Try again afterwards': '装置はほかのデザイナーを承認するかどうか、操作する人に尋ねている最中です。それが済んでからもう一度試してください',
   'the certificates (DER) of the clients it lets in, relative to project.json; more can be put in pki/trusted/ on the device. Nobody else gets in': '受け入れるクライアントの証明書（DER。project.json からの相対）。装置の pki/trusted/ にも置けます。ほかは入れません',
   'the certificate of this server (DER). Empty: the device makes one at the first start (pki/own/opcua_server.der); the clients have to trust it': 'このサーバーの証明書（DER）。空: 装置が最初の起動で作ります（pki/own/opcua_server.der）。クライアントがそれを信頼する必要があります',
   'must be the URI in the server certificate': 'サーバー証明書の URI と同じにします',
@@ -1168,6 +1173,8 @@ I18N.PATTERNS_JA.push(
   // what a project can do (the run question; the same as on the device)
   [/^(.*): can write (\d+) of (\d+) value\(s\) \((.*)\)$/, '$1: $3 個のうち $2 個の値を書き込める（$4）'],
   [/^OPC UA server on port (\d+): anybody on the network can read and change the values \(no security\)$/, 'ポート $1 の OPC UA サーバー: ネットワークの誰でも値を読み書きできる（暗号なし）'],
+  [/^OPC UA server on port (\d+): anybody on the network can read the values \(no security; writing is refused\)$/, 'ポート $1 の OPC UA サーバー: ネットワークの誰でも値を読める（暗号なし。書き込みは断る）'],
+  [/^(.*): allow_insecure_write with "security": "none": anybody on the network can change the values, and with them what the PLC gets$/, '$1: security が none のまま allow_insecure_write: ネットワークの誰でも値を書き換えられ、それが PLC に届きます'],
   [/^OPC UA server on port (\d+): the clients the device trusts can read and change the values$/, 'ポート $1 の OPC UA サーバー: 装置が信頼するクライアントが値を読み書きできる'],
   [/^MQTT broker (.*): publishes (\d+) topic\(s\) with values of tags$/, 'MQTT ブローカー $1: $2 個のトピックにタグの値を送る'],
   [/^MQTT broker (.*): takes values for tags from (\d+) topic\(s\)$/, 'MQTT ブローカー $1: $2 個のトピックからタグに値を受け取る'],

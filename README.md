@@ -1019,6 +1019,9 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - Each end is known by the fingerprint (`SHA256:…`) of a certificate it makes for itself the first time (EC P-256, self-signed,
   nobody signs it). TLS proves that the other end holds the private key. An end that is not accepted is told nothing about the
   device and nothing is taken from it.
+- Connections are served side by side: one that says nothing, or sends a byte now and then, is closed after a few seconds and keeps
+  no designer out. One accepted designer is served at a time; a second one is told at once that the device is busy (try again in a
+  moment). While the target waits for its operator, it notices a designer that has left: the question on its screen goes away.
 - **Where the keys are kept** - never in `~/.ssh`:
   - the runtime: the folder given with `hml_runtime … --data-dir <folder>`, else `keys/` next to the executable
     (`device.crt`, `device.key`, `deploy.json` with the setting and the accepted designers);
@@ -1658,12 +1661,18 @@ The driver connects to a broker with MQTT 3.1.1, sends tag values (publish), and
 | `payload` | `value` (default. `21.5`; a bool is `true` / `false`) / `json` (`{"v": 21.5, "ts": milliseconds}`) |
 | `qos` / `retain` | The defaults for publish (QoS is 0 or 1) |
 | `publish[]` | `tag`, `topic` (default: the tag name), `mode`: `change` (default, when the value changes) / `interval` (every `interval_ms`), `qos`, `retain` |
-| `subscribe[]` | `tag`, `topic` (default: the tag name). **Only the tags written here are written from outside.** Wildcards (`+` `#`) cannot be used |
+| `subscribe[]` | `tag`, `topic` (default: the tag name), `accept_retained`. **Only the tags written here are written from outside.** Wildcards (`+` `#`) cannot be used |
+| `accept_retained` | `false` (default): a retained message on a subscribed topic is ignored. `true`: it is taken like any other (the default for `subscribe[]`; each entry can say its own) |
 | `keepalive_s` / `timeout_ms` / `reconnect_ms` | Default 30 seconds / 5000 ms (connect and handshake) / 1000 ms (the first wait before a reconnect. It doubles up to 30 seconds) |
 
 - A received value is checked: a number for a numeric tag; `true` / `false` / `1` / `0` / `on` / `off` for a bool; UTF-8 of
   256 bytes or less for a string. A value outside the `min` / `max` of the tag is not written (a warning in the log). The form `{"v": ...}` is accepted too.
   A value that was received and written is not sent back, even when the same tag is published.
+- **A retained message is not a command.** The broker keeps a retained message and hands it out again at every connect, so an old
+  "start" would be written to the PLC after every reconnect and every restart. A message that arrives with the RETAIN flag on a
+  subscribed topic is therefore ignored (a warning in the log, once per topic). For a topic that holds a state to restore
+  (a set point), not a command, write `"accept_retained": true` on that entry (or on the driver, for all its entries).
+- A JSON message is taken up to 64 KiB and 32 levels of nesting; a deeper one is refused.
 - For a packet from the broker, the driver checks the length (up to 64 KiB), the type, the flags and the topic (UTF-8, no wildcards);
   when the packet is broken, it drops the connection and connects again (QoS 2 is not supported).
 - While the broker cannot be reached, the driver remembers only the latest value of each `change` topic and sends it on connecting.
@@ -1758,7 +1767,8 @@ reaches the screens and the other drivers (Modbus and so on). The implementation
 | `namespace` | The namespace URI of the tag nodes. The index is assigned at startup (normally 2) |
 | `folder` | The name of the folder created directly under `Objects/` (default `Tsukuraku`) |
 | `tags` | The tags to expose. When omitted, all tags are exposed as readable and writable. An element is a string or `{ "tag", "access": "rw" / "ro" }` |
-| `security` | `sign_encrypt` (**default**: only signed and encrypted sessions), `sign` (signed-only ones too), `none` (no security: a warning) |
+| `security` | `sign_encrypt` (**default**: only signed and encrypted sessions), `sign` (signed-only ones too), `none` (no security: a warning; anybody on the network can read the values, **nobody can write**) |
+| `allow_insecure_write` | Only with `"security": "none"`: `true` lets clients write too - anybody on the network can then change the tags, and through them the PLC. Default `false`; `--check`, the designer and the list of what a project can do say it |
 | `client_certs` | The certificates (DER) of the clients it lets in, relative to project.json. More can be put in `pki/trusted/` on the device. **Nobody else gets in**; with none, every client is refused |
 | `cert_file` / `key_file` | The server's certificate and key. Empty: the device makes one at the first start, `pki/own/opcua_server.der` (names: the application URI, the host, localhost, 127.0.0.1); the clients have to trust it |
 | `application_uri` | Default `urn:hml:runtime:server` (must be the URI in the certificate) |
@@ -1767,6 +1777,9 @@ reaches the screens and the other drivers (Modbus and so on). The implementation
 - The node ID is `ns=<index>;s=<tag name>`, and the types are bool → Boolean, int → Int64, float → Double, string → String.
   A client must write with this type. A write with another type (Int16 to an Int64 node and so on) is refused by the server
   with `BadTypeMismatch` (ordinary clients read the type of the node before they write, so they work as they are).
+- A value outside the `min` / `max` of the tag is refused with `BadOutOfRange` and the tag keeps its value (as the MQTT driver does).
+- With `"security": "none"` every node is read-only (`BadNotWritable`, and the access level of the node says so), unless the project
+  has `"allow_insecure_write": true`. Use `none` for trying things out on a closed network; for a SCADA that writes, use security.
 - A read fetches the value from the tag store each time, so Subscription / MonitoredItem also get the latest value.
 - With security, the `None` endpoint is only there for finding the endpoints (GetEndpoints): a session needs a secure channel.
   Security policies are those of open62541 with mbedTLS (Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss ...).
@@ -1812,7 +1825,12 @@ In the designer: **Project > Remote display (VNC)** (turning it on writes `"enab
 - A click in the viewer is handled exactly like a finger on the screen of the device (the level of the user and the operation log work as they are).
   Keyboard input is not sent (press the on-screen keyboard).
 - One viewer can connect at a time. Connections and disconnections are recorded in the system log and the operation log (`remote`).
-- After 5 wrong passwords, nobody can log in for 30 seconds.
+- After 5 wrong passwords from one address, that address cannot log in for 30 seconds; viewers from other addresses can
+  (after 20 wrong passwords in a row from anywhere, everybody waits 5 seconds).
+- A password shorter than 6 characters written into `project.local.json` by hand is not used (the log says so): only the device itself can connect.
+- **A press does not outlive its viewer.** While a button is held, the viewer has to be heard from: when nothing comes from it
+  for 3 seconds (a tablet out of WiFi range, a frozen viewer) or the connection ends, the press is released, as when the finger
+  is lifted. (The server sends a small update every second while a button is held; a viewer that is alive answers by asking for the next one.)
 - A viewer that sends garbage only gets its connection closed (nothing of the screen content is sent before the login).
   However, a peer that connects and then sends nothing occupies that one slot for up to about 30 seconds (10 s for each step of the greeting; about 50 s with a password), even before the login. A viewer that stops reading the picture is let go after 5 s. Do not expose
   the server to a network with untrusted devices.

@@ -44,7 +44,10 @@ uint16_t start_opcua(Runtime& rt, json cfg)
     for(int attempt = 0; attempt < 5; attempt++) {
         uint16_t port = s_next_port++;
         cfg["type"] = "opcua_server";
-        if(!cfg.contains("security") && !cfg.contains("cert_file")) cfg["security"] = "none";   // (a plain client; the secure ones: below)
+        if(!cfg.contains("security") && !cfg.contains("cert_file")) {                           // (a plain client; the secure ones: below)
+            cfg["security"] = "none";
+            if(!cfg.contains("allow_insecure_write")) cfg["allow_insecure_write"] = true;       // (and its writes: asked for)
+        }
         cfg["port"] = port;
         json arr = json::array({ cfg });
         if(rt.drivers.load(&arr) == 1) return port;
@@ -213,8 +216,12 @@ TEST_CASE("opcua: client writes are coerced to the tag type")
 
     CHECK(cl.write<UA_Int64>("i", 77, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_GOOD);
     CHECK(i->get_number() == doctest::Approx(77));
-    CHECK(cl.write<UA_Int64>("i", 500, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_GOOD);
-    CHECK(i->get_number() == doctest::Approx(100));            // clamped to the tag limits
+    // outside the limits of the tag: refused, said to the client (it was clamped to 100 and answered Good - review 4 SAF17)
+    CHECK(cl.write<UA_Int64>("i", 500, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_BADOUTOFRANGE);
+    CHECK(cl.write<UA_Int64>("i", -1, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_BADOUTOFRANGE);
+    CHECK(i->get_number() == doctest::Approx(77));
+    CHECK(cl.write<UA_Int64>("i", 100, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_GOOD);
+    CHECK(i->get_number() == doctest::Approx(100));
 
     CHECK(cl.write<UA_Double>("f", 12.25, &UA_TYPES[UA_TYPES_DOUBLE]) == UA_STATUSCODE_GOOD);
     CHECK(f->get_number() == doctest::Approx(12.25));
@@ -435,6 +442,44 @@ UA_StatusCode connect_as(uint16_t port, UA_MessageSecurityMode mode, const char*
 } // namespace
 
 TEST_SUITE("security") {
+// (review 4, SEC6: with "security": "none" anybody on the network could set a coil of the PLC through the HMI)
+TEST_CASE("opcua server: without security clients read, and write only when the project says allow_insecure_write")
+{
+    LogCapture log;
+    Runtime rt;
+    Tag* x = rt.tag("x", TagType::Int, 5);
+    Tag* run = rt.tag("run", TagType::Bool, 0);
+    for(const bool listed : { false, true }) {
+        json cfg{ { "security", "none" } };                         // (said here: start_opcua adds nothing)
+        if(listed) cfg["tags"] = json::array({ "x", json{ { "tag", "run" }, { "access", "rw" } } });
+        const uint16_t port = start_opcua(rt, cfg);
+        REQUIRE(port != 0);
+        {
+            Client cl(port);
+            UA_Variant v;
+            CHECK(cl.read("x", &v) == UA_STATUSCODE_GOOD);
+            CHECK(scalar_is<UA_Int64>(v, &UA_TYPES[UA_TYPES_INT64], 5));
+            UA_Variant_clear(&v);
+            CHECK(cl.write<UA_Int64>("x", 9, &UA_TYPES[UA_TYPES_INT64]) != UA_STATUSCODE_GOOD);
+            CHECK(cl.write<UA_Boolean>("run", true, &UA_TYPES[UA_TYPES_BOOLEAN]) != UA_STATUSCODE_GOOD);
+            UA_Byte level = 0xFF;
+            CHECK(UA_Client_readAccessLevelAttribute(cl.c, cl.node("run"), &level) == UA_STATUSCODE_GOOD);
+            CHECK((level & UA_ACCESSLEVELMASK_WRITE) == 0);         // and the node says so
+        }
+        CHECK(x->get_number() == 5);
+        CHECK(run->get_number() == 0);
+        CHECK(log.has("writing is refused"));
+        rt.drivers.stop_all();
+    }
+    // asked for: as before, with the warning that names it
+    const uint16_t port = start_opcua(rt, json{ { "security", "none" }, { "allow_insecure_write", true } });
+    REQUIRE(port != 0);
+    Client cl(port);
+    CHECK(cl.write<UA_Boolean>("run", true, &UA_TYPES[UA_TYPES_BOOLEAN]) == UA_STATUSCODE_GOOD);
+    CHECK(run->get_number() == 1);
+    CHECK(log.has("\"allow_insecure_write\": values can be read and changed by anybody"));
+}
+
 TEST_CASE("opcua server: Sign & Encrypt by default; None only finds the endpoints; signed-only refused")
 {
     Runtime rt;

@@ -61,6 +61,18 @@ inline nlohmann::json parse_json_text(const std::string& text, std::string* prob
     return nlohmann::json(nlohmann::json::value_t::discarded);
 }
 
+// What a peer sends or what lies in a file somebody else may have written (a broker's message, the device's own
+// settings and recipe files, the mail queue, a device's answer to the designer): parsed only when it is no longer than
+// `max_bytes` and nested no deeper than `max_depth` - tighter than a project file needs. Anything else comes back
+// discarded (is_discarded()), as json::parse(text, nullptr, false) does for broken JSON. Never throws.
+// Every json::parse of such data goes through here or through parse_json_text (a test walks the sources).
+constexpr int kMaxPeerJsonDepth = 64;
+inline nlohmann::json parse_json_bounded(const std::string& text, size_t max_bytes, bool comments = false, int max_depth = kMaxPeerJsonDepth)
+{
+    if(text.size() > max_bytes || json_text_depth(text) > max_depth) return nlohmann::json(nlohmann::json::value_t::discarded);
+    return nlohmann::json::parse(text, nullptr, false, comments);
+}
+
 // j as text (dump()); bytes that are not UTF-8 become U+FFFD.
 inline std::string json_text(const nlohmann::json& j, int indent = -1)
 {

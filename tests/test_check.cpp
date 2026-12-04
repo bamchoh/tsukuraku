@@ -432,6 +432,23 @@ TEST_CASE("check: OPC UA server: security, certificate files, no password in the
     CHECK_FALSE(has(lines, "drivers[1]"));                     // "none" is said at run time and in the designer
 }
 
+// (review 4, SEC6) writing without any security is asked for by name, and then it is one of the risky settings
+TEST_CASE("check: OPC UA server: allow_insecure_write with security none is said" * doctest::test_suite("security"))
+{
+    Proj p;
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [],
+      "drivers": [ { "type": "opcua_server", "security": "none", "allow_insecure_write": true },
+                   { "type": "opcua", "security": "none", "allow_insecure_write": true },
+                   { "type": "opcua_server", "security": "none", "allow_insecure_write": false },
+                   { "type": "opcua_server", "allow_insecure_write": true, "client_certs": [] } ] })json");
+    const auto lines = p.check();
+    CHECK(has(lines, "drivers[0] (opcua_server): allow_insecure_write with \"security\": \"none\": anybody on the network can change the values"));
+    CHECK(has(lines, "drivers[1] (opcua): allow_insecure_write"));
+    CHECK_FALSE(has(lines, "drivers[2]"));
+    CHECK_FALSE(has(lines, "drivers[3]"));                     // (with security the clients are known: nothing insecure)
+}
+
 TEST_CASE("check: system_language is ja or en, and ja wants a font file")
 {
     Proj p;

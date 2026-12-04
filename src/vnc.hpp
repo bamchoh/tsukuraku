@@ -19,12 +19,22 @@
 //
 // The protocol is not encrypted and its password check is weak (DES, 8 characters): use it on
 // a closed network or through an SSH tunnel. One viewer at a time; a second one is refused.
+// Wrong passwords are counted per address the viewer comes from (5, then 30 s pause for that address), so that
+// somebody who guesses does not keep the real viewer out; a short pause for everybody after 20 in a row from
+// anywhere. A password shorter than kVncMinPassword in project.local.json (edited by hand) is not used.
+//
+// A press does not outlive its viewer: while a button is held the server sends a small update every second, which
+// a viewer that is alive answers with its next request. When nothing comes from the viewer for
+// kVncPressSilenceMs while a button is down (a tablet out of range, a frozen viewer), or the socket ends (TCP
+// keep-alive is on), the press is released - a held "jog" button does not stay held.
 //
 // The screen is captured on the UI thread (the same picture a screenshot gives) while a viewer
 // waits for an update; a thread of its own talks to the viewer. The pieces of the protocol that
 // do no I/O are declared here so that every byte can be tested.
 #pragma once
+#include <chrono>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -36,6 +46,27 @@ namespace hml {
 // The 16 bytes a viewer answers to a challenge with: DES of the challenge, the key being the
 // password (8 bytes, zero padded) with the bits of every byte mirrored.
 std::vector<uint8_t> vnc_auth_response(const uint8_t challenge[16], const std::string& password);
+
+// Wrong passwords, counted per address of the viewer: after kLimit of them that address waits kPauseMs - the others
+// are let in meanwhile (one count for all let anybody keep the real viewer out for as long as they liked). After
+// kLimitAll in a row from anywhere, everybody waits kPauseAllMs: short, so that guessing from many addresses is
+// slowed and nobody is kept out for long. At most kAddresses are remembered.
+class VncLockout {
+public:
+    using Clock = std::chrono::steady_clock;
+    static constexpr int kLimit = 5, kPauseMs = 30000, kLimitAll = 20, kPauseAllMs = 5000;
+    static constexpr size_t kAddresses = 256;
+    bool locked(uint32_t addr, Clock::time_point now) const;
+    void wrong(uint32_t addr, Clock::time_point now);
+    void right(uint32_t addr);                         // let in: its count starts again
+    size_t remembered() const { return fails_.size(); }
+
+private:
+    struct Fail { int n = 0; Clock::time_point until{}, last{}; };
+    std::map<uint32_t, Fail> fails_;
+    int in_a_row_ = 0;
+    Clock::time_point all_until_{};
+};
 
 // How a viewer wants its pixels (the 16 bytes of ServerInit / SetPixelFormat).
 struct VncPixelFormat {
@@ -73,10 +104,12 @@ struct VncSettings {
     std::string password;                // the device's; empty = only 127.0.0.1 may connect
     bool        view_only = false;       // the project's or the device's
     bool        project_password = false;// project.json has a "password": it is not used
+    bool        short_password = false;  // the device's is shorter than kVncMinPassword (edited by hand): not used
 };
 VncSettings vnc_settings(const json* section, const json* local);
 
 constexpr size_t kVncMinPassword = 6;
+constexpr int kVncPressSilenceMs = 3000;
 
 class VncServer {
 public:
@@ -94,6 +127,9 @@ public:
     bool client_connected() const;
     bool open_to_network() const;        // it listens for other machines (a password is set on the device)
     const VncSettings& settings() const; // what the last start() worked out
+    bool pointer_pressed() const;        // a viewer holds a button down now
+    // After how long without a word from the viewer a held button is released (tests; default kVncPressSilenceMs)
+    void set_press_silence_ms(int ms);
 
     // Changed on the device (System > Remote): kept in project.local.json, the server is started
     // again with it. An empty password leaves the one there is; remove_password takes it away
