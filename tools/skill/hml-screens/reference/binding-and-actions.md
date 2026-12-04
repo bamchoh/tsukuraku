@@ -283,7 +283,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
 | `bar_chart` | A group of `data_log` | `{ "type": "bar_chart", "w": 600, "h": 260, "group": "production", "tag": "production_count", "bars": 12 }` (production count per hour and the like) |
 | `chart` | Nothing (only the values while it is shown) | `{ "type": "chart", "w": 300, "h": 160, "series": [ { "tag": "temp", "color": "#ff9800" } ], "min": 0, "max": 100 }` |
 | `recipe_table` | A book of `recipes` | `{ "type": "recipe_table", "w": "100%", "h": 300, "book": "products" }` |
-| `keyboard` | Nothing | `{ "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" }` (one on a screen that has input fields. Normally hidden) |
+| `keyboard` | Nothing | `{ "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" }` (one on a screen that has input fields. Normally hidden. While it is open the rest of the screen is dimmed and takes no press: a press beside it closes it and discards the input, without reaching the widget below; another input field takes the input over) |
 
 ### `alarm_summary`
 

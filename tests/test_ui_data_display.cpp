@@ -746,8 +746,8 @@ TEST_CASE("a field hidden by the keyboard either way gets an echo of the typed t
     send(field, LV_EVENT_FOCUSED);                             // a tap: focus, then click
     send(field, LV_EVENT_CLICKED);                             // y 100..140 is covered by a 160 px keyboard at either edge
     CHECK_FALSE(lv_obj_is_hidden(kb));
-    REQUIRE(lv_obj_get_child_count(s) == children_before + 1); // the echo label was created
-    lv_obj_t* echo = lv_obj_get_child(s, static_cast<int32_t>(children_before));
+    REQUIRE(lv_obj_get_child_count(s) == children_before + 2); // the echo label was created (and the shade around the keyboard, #385)
+    lv_obj_t* echo = lv_obj_get_child(s, -1);                 // (over the keyboard, which is over the shade)
     REQUIRE(lv_obj_check_type(echo, &lv_label_class));
     CHECK_FALSE(lv_obj_is_hidden(echo));
     CHECK(std::string(lv_label_get_text(echo)) == "abc|");    // the (selected) current value
@@ -763,7 +763,7 @@ TEST_CASE("a field hidden by the keyboard either way gets an echo of the typed t
     send(field, LV_EVENT_READY);
     CHECK(lv_obj_is_hidden(kb));
     CHECK(lv_obj_is_hidden(echo));
-    CHECK(lv_obj_get_child_count(s) == children_before + 1);  // reused, not recreated
+    CHECK(lv_obj_get_child_count(s) == children_before + 2);  // reused, not recreated
 
     // password fields echo bullets only
     lv_obj_t* pw = nth(s, 1);
@@ -924,6 +924,6 @@ TEST_CASE("the echo over the keyboard names the field when it sits in a row with
     const uint32_t before = lv_obj_get_child_count(s);
     send(field, LV_EVENT_FOCUSED);
     send(field, LV_EVENT_CLICKED);
-    REQUIRE(lv_obj_get_child_count(s) == before + 1);
-    CHECK(std::string(lv_label_get_text(lv_obj_get_child(s, static_cast<int32_t>(before)))) == "Recipients:  a@b|");
+    REQUIRE(lv_obj_get_child_count(s) == before + 2);          // the echo and the shade around the keyboard
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(s, -1))) == "Recipients:  a@b|");
 }

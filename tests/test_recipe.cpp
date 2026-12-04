@@ -379,6 +379,55 @@ TEST_CASE("recipes: items with a label and a unit; the recipe written last; the 
     f.rt.advance(400);
 }
 
+TEST_CASE("recipes: a press beside the field and the keyboard of a value discards what was typed and closes the dialog (#385)")
+{
+    struct Finger {
+        lv_indev_t* indev = lv_indev_create();
+        lv_point_t  point{ 0, 0 };
+        bool        pressed = false;
+        static void read(lv_indev_t* i, lv_indev_data_t* d)
+        {
+            auto* self = static_cast<Finger*>(lv_indev_get_user_data(i));
+            d->point = self->point;
+            d->state = self->pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        }
+        Finger() { lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(indev, &Finger::read); lv_indev_set_user_data(indev, this); }
+        ~Finger() { lv_indev_delete(indev); }
+    };
+    Fixture f;
+    REQUIRE(f.load() == 1);
+    REQUIRE(recipes().select("product", "A").empty());
+    json scr = { { "name", "rec3" }, { "children", J(R"~([ { "type": "recipe_table", "book": "product", "w": 320, "h": 240 } ])~") } };
+    lv_obj_t* s = ui().build_screen(scr, "/base");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen("rec3", "none"));
+    f.rt.advance(400);
+    lv_obj_t* table = lv_obj_get_child(s, 0);
+    lv_obj_t* rows = lv_obj_get_child(lv_obj_get_child(table, 1), 1);
+    lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(rows, 1), 1), LV_EVENT_CLICKED, nullptr);      // the value of temp_sp: 80
+    lv_obj_t* dlg = lv_obj_get_child(lv_layer_top(), -1);
+    REQUIRE(dlg);
+    lv_obj_t* box = lv_obj_get_child(dlg, 0);
+    lv_obj_t* ta = lv_obj_get_child(box, 1);
+    REQUIRE(lv_obj_check_type(ta, &lv_textarea_class));
+    REQUIRE(lv_obj_check_type(lv_obj_get_child(dlg, 1), &lv_keyboard_class));
+    lv_textarea_set_text(ta, "5");
+    lv_obj_update_layout(dlg);
+    lv_area_t b;
+    lv_obj_get_coords(box, &b);
+    REQUIRE(b.x1 >= 3);                                          // (there is something beside the box)
+    Finger finger;
+    finger.point = { 1, b.y1 + 10 };
+    finger.pressed = true;
+    f.rt.advance(100);
+    CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);         // gone when pressed
+    finger.pressed = false;
+    f.rt.advance(100);
+    CHECK(recipes().recipe("product", "A")->values.at("temp_sp").format() == "80");
+    ui().unload_all();
+    f.rt.advance(400);
+}
+
 TEST_CASE("recipes: the status texts can be the project's own, and follow the language")
 {
     Fixture f;

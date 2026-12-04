@@ -65,6 +65,7 @@ add_executable(hml_tests
   test_project.cpp
   test_ui.cpp
   test_ui_data_display.cpp
+  test_keypad_outside.cpp
   test_ui_conditions.cpp
   test_system_settings.cpp
   test_splash.cpp

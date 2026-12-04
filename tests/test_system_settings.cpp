@@ -1186,6 +1186,78 @@ TEST_CASE("system pages at 480x320: the rows of the keyboard are 48 px high (rev
     ui().unload_all();
 }
 
+TEST_CASE("system pages: a press beside the open keyboard closes it, discards what was typed and does nothing else - as on the screens of a project (#385)")
+{
+    struct Finger {
+        lv_indev_t* indev = lv_indev_create();
+        lv_point_t  point{ 0, 0 };
+        bool        pressed = false;
+        static void read(lv_indev_t* i, lv_indev_data_t* d)
+        {
+            auto* self = static_cast<Finger*>(lv_indev_get_user_data(i));
+            d->point = self->point;
+            d->state = self->pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        }
+        Finger() { lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(indev, &Finger::read); lv_indev_set_user_data(indev, this); }
+        ~Finger() { lv_indev_delete(indev); }
+    };
+    struct Display {
+        Display() { lv_display_set_resolution(hmltest::Lvgl::get().disp, 480, 320); }
+        ~Display() { lv_display_set_resolution(hmltest::Lvgl::get().disp, 320, 240); }
+    };
+    Runtime rt;
+    Display display;
+    TempProject tp;
+    Project p;
+    REQUIRE(p.load(tp.write("project.json", R"json({ "tags": [ { "name": "x" } ], "key_management": { "enabled": false } })json")));
+    std::function<void(lv_obj_t*, std::vector<lv_obj_t*>&)> fields = [&](lv_obj_t* o, std::vector<lv_obj_t*>& out) {
+        if(lv_obj_check_type(o, &lv_textarea_class) && lv_obj_is_clickable(o) && lv_obj_is_visible(o)) out.push_back(o);
+        for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) fields(lv_obj_get_child(o, static_cast<int32_t>(i)), out);
+    };
+    Finger finger;
+    int pages = 0;
+    for(const json& scr : system_settings().screens(480, 320)) {
+        const std::string name = jstr(scr, "name", "");
+        CAPTURE(name);
+        lv_obj_t* s = ui().build_screen(scr, "");
+        REQUIRE(s != nullptr);
+        lv_obj_t* kb = nullptr;
+        for(uint32_t i = 0; i < lv_obj_get_child_count(s); i++)
+            if(lv_obj_check_type(lv_obj_get_child(s, static_cast<int32_t>(i)), &lv_keyboard_class)) kb = lv_obj_get_child(s, static_cast<int32_t>(i));
+        if(!kb) continue;
+        REQUIRE(ui().show_screen(name, "none"));
+        rt.advance(50);
+        std::vector<lv_obj_t*> tas;
+        fields(s, tas);
+        lv_obj_t* field = nullptr;
+        for(lv_obj_t* ta : tas) {
+            lv_obj_send_event(ta, LV_EVENT_CLICKED, nullptr);
+            if(!lv_obj_is_hidden(kb)) { field = ta; break; }
+        }
+        if(!field) continue;                                      // (a page without a field to type into)
+        pages++;
+        const std::string before = lv_textarea_get_text(field);
+        lv_textarea_add_text(field, "9");
+        // the header: its title, between "back" and what is at the right - under the shade as everything else
+        lv_area_t h;
+        lv_obj_get_coords(lv_obj_get_child(s, 0), &h);
+        for(const lv_point_t at : { lv_point_t{ (h.x1 + h.x2) / 2, (h.y1 + h.y2) / 2 }, lv_point_t{ h.x1 + 12, (h.y1 + h.y2) / 2 } }) {   // the title, "back"
+            if(lv_obj_is_hidden(kb)) lv_obj_send_event(field, LV_EVENT_CLICKED, nullptr);
+            REQUIRE_FALSE(lv_obj_is_hidden(kb));
+            finger.point = at;
+            finger.pressed = true;
+            rt.advance(60);
+            CHECK(lv_obj_is_hidden(kb));
+            finger.pressed = false;
+            rt.advance(60);
+            CHECK(lv_screen_active() == s);                       // ("back" was under the finger: it did not go back)
+            CHECK(std::string(lv_textarea_get_text(field)) == before);
+        }
+    }
+    CHECK(pages >= 2);                                            // (users, monitor: the others show their fields after a choice)
+    ui().unload_all();
+}
+
 TEST_CASE("Display page: seconds written as on the rest of the pages - \"600 s\", also in Japanese (review 3 U17)")
 {
     Runtime rt;
