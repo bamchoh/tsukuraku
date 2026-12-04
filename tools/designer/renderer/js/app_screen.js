@@ -1,0 +1,226 @@
+// App, continued: the screen being worked on - the screen map, try values, copy and paste,
+// the screen tabs above the canvas, the context menu of a widget. Loaded after app.js.
+'use strict';
+
+Object.assign(App, {
+  // ---- the screen map: the screens and the buttons that go from one to another ----
+  // Columns by how many steps from the start screen; screens nothing goes to come last. A screen
+  // opens it, a line in the list below selects the button.
+  screenMap() {
+    const scr = M.st.screens, links = M.navLinks(), names = scr.map(s => s.data.name);
+    const startName = M.st.project && M.st.project.start_screen, start = Math.max(0, names.indexOf(startName));
+    // a template (a header, a navigation other screens are built on): its buttons are on every screen
+    // built on it. They count for those screens; drawn, they would cover the map: the box says how many.
+    const isTpl = scr.map(s => scr.some(o => o.data.template === s.data.name));
+    const chain = i => { const out = [i], seen = new Set([i]); let t = scr[i].data.template;
+      while (t !== undefined) { const j = names.indexOf(t); if (j < 0 || seen.has(j)) break; out.push(j); seen.add(j); t = scr[j].data.template; } return out; };
+    const col = new Array(scr.length).fill(-1);
+    if (scr.length) { col[start] = 0; const q = [start];
+      while (q.length) { const i = q.shift(), from = chain(i);
+        for (const l of links) if (from.includes(l.from) && !l.missing) { const j = names.indexOf(l.to); if (col[j] < 0) { col[j] = col[i] + 1; q.push(j); } } } }
+    const last = Math.max(0, ...col.filter((c, i) => !isTpl[i] || c >= 0)) + 1;
+    scr.forEach((s, i) => { if (col[i] < 0) col[i] = isTpl[i] ? last + 1 : last; });
+    if (!scr.some((s, i) => col[i] === last)) scr.forEach((s, i) => { if (col[i] === last + 1) col[i] = last; });
+    const W = 150, H = 46, GX = 70, GY = 22, rows = {}, pos = [];
+    scr.forEach((s, i) => { const r = rows[col[i]] = (rows[col[i]] || 0) + 1; pos[i] = { x: 20 + col[i] * (W + GX), y: 20 + (r - 1) * (H + GY) }; });
+    const width = 40 + (Math.max(...col, 0) + 1) * (W + GX) - GX, height = 40 + Math.max(1, ...Object.values(rows)) * (H + GY) - GY;
+    const svg = U.svg('svg', { width, height, viewBox: '0 0 ' + width + ' ' + height, class: 'navmap' });
+    const defs = U.svg('defs');
+    defs.append(U.svg('marker', { id: 'nav-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, U.svg('path', { d: 'M0 0 L10 5 L0 10 z', fill: '#4fc3f7' })));
+    svg.append(defs);
+    let close = null;
+    // one line per pair of screens (several buttons to the same screen: one line, its count)
+    const pairs = new Map();
+    for (const l of links) { if (l.missing || isTpl[l.from]) continue; const j = names.indexOf(l.to); const k = l.from + '>' + j + '>' + l.kind; pairs.set(k, (pairs.get(k) || 0) + 1); }
+    for (const [k, n] of pairs) {
+      const [i, j, kind] = k.split('>'); const a = pos[+i], b = pos[+j];
+      if (+i === +j) continue;
+      const back = b.x <= a.x;            // to the left or the same column: around
+      const x1 = back ? a.x + W / 2 : a.x + W, y1 = back ? a.y + H : a.y + H / 2, x2 = back ? b.x + W / 2 : b.x, y2 = back ? b.y + H : b.y + H / 2;
+      const d = back ? 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + (Math.max(y1, y2) + 40) + ' ' + x2 + ' ' + (Math.max(y1, y2) + 40) + ' ' + x2 + ' ' + (y2 + 2)
+        : 'M' + x1 + ' ' + y1 + ' C' + (x1 + GX / 2) + ' ' + y1 + ' ' + (x2 - GX / 2) + ' ' + y2 + ' ' + (x2 - 2) + ' ' + y2;
+      svg.append(U.svg('path', { d, fill: 'none', stroke: '#4fc3f7', 'stroke-width': 1.5, 'stroke-dasharray': kind === 'popup' ? '5 4' : '', 'marker-end': 'url(#nav-arrow)', opacity: 0.85 }));
+      if (n > 1) svg.append(U.svg('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 4, fill: '#9fb3c8', 'font-size': 11, 'text-anchor': 'middle' }, '×' + n));
+    }
+    scr.forEach((s, i) => {
+      const p = pos[i], d = s.data, nothing = col[i] >= last && i !== start && !isTpl[i];
+      const g = U.svg('g', { class: 'navbox', style: 'cursor:pointer', 'data-screen': d.name });
+      g.addEventListener('click', () => { if (close) close(); Panels.showView('screen'); M.selectScreen(i); });
+      g.append(U.svg('rect', { x: p.x, y: p.y, width: W, height: H, rx: 6, fill: i === M.st.cur ? '#26415f' : '#22262d', stroke: i === start ? '#ffb74d' : nothing ? '#666' : '#4a5563',
+        'stroke-width': i === start ? 2 : 1, 'stroke-dasharray': d.popup || nothing ? '4 3' : '' }));
+      g.append(U.svg('text', { x: p.x + W / 2, y: p.y + 20, fill: '#e6e6e6', 'font-size': 13, 'text-anchor': 'middle' }, d.name.length > 18 ? d.name.slice(0, 17) + '…' : d.name));
+      const tag = isTpl[i] ? I18N.f('template · {0} link(s)', links.filter(l => l.from === i).length)
+        : (i === start ? I18N.t('start') : '') + (d.popup ? (i === start ? ' · ' : '') + I18N.t('popup') : '') + (d.template ? ' ⊂ ' + d.template : '');
+      g.append(U.svg('text', { x: p.x + W / 2, y: p.y + 36, fill: '#8a96a3', 'font-size': 10, 'text-anchor': 'middle' }, tag || I18N.f('{0} widget(s)', (d.children || []).length)));
+      g.append(U.svg('title', null, d.name));
+      svg.append(g);
+    });
+    // the list: every button that changes the screen, the ones going nowhere first
+    const list = U.el('div', { class: 'navlist' });
+    const sorted = links.slice().sort((a, b) => (b.missing - a.missing) || a.from - b.from);
+    for (const l of sorted) list.append(U.el('div', { class: 'navlink' + (l.missing ? ' bad' : ''), title: I18N.t('Select this widget'), onclick: () => {
+      if (close) close(); Panels.showView('screen'); M.st.cur = l.from; M.st.sel = l.path; M.st.more = []; App.refresh(); } },
+      U.el('span', null, names[l.from]), ' · ', U.el('b', null, l.text), ' ', U.el('span', { class: 'dim' }, l.ev), ' → ',
+      U.el('span', null, (l.kind === 'popup' ? I18N.t('popup') + ' ' : '') + l.to + (l.missing ? '  (' + I18N.t('no such screen') + ')' : ''))));
+    if (!links.length) list.append(U.el('div', { class: 'hint' }, I18N.t('No widget goes to another screen yet ("Go to a screen" in the palette).')));
+    const unreached = scr.map((s, i) => i).filter(i => col[i] >= last && i !== start && !scr[i].data.popup && !isTpl[i]);
+    const body = U.el('div', null, U.el('div', { class: 'navwrap' }, svg),
+      unreached.length ? U.el('div', { class: 'hint' }, I18N.f('No button goes to: {0}', unreached.map(i => names[i]).join(', '))) : null,
+      U.el('div', { class: 'hint' }, I18N.t('Click a screen to open it, a line to select its button. Dashed arrow: popup. Orange: the start screen. The buttons of a template count for every screen built on it (not drawn).')), list);
+    close = this.modal({ title: 'Screen map', body });
+  },
+
+  // ---- try values: the tags of the screen given values, the canvas follows ----
+  // The values are the designer's only: not saved, gone when the panel is closed.
+  screenTags() {
+    const names = new Set(), scr = M.screen();
+    const add = c => { if (typeof c === 'string') names.add(c); else if (c && typeof c === 'object') { if (typeof c.tag === 'string') names.add(c.tag);
+      for (const k of ['eq', 'ne', 'gt', 'lt', 'ge', 'le']) if (c[k] && typeof c[k] === 'object' && c[k].tag) names.add(c[k].tag); } };
+    const walk = w => { const b = w.bind; if (typeof b === 'string') add(b); else if (b && typeof b === 'object') Object.values(b).forEach(add);
+      (w.children || []).forEach(walk); };
+    if (scr) walk(scr);
+    // (and what its template shows: a header, a navigation - drawn on the canvas, they follow the values too)
+    if (scr && scr.template !== undefined) for (const layer of M.templateChain(scr).layers) walk(layer);
+    return [...names].filter(Boolean).sort();
+  },
+  trialPanel() {
+    const old = document.getElementById('trial');
+    if (old) { old.remove(); Canvas.trial = null; document.getElementById('b-trial').classList.remove('on'); Canvas.render(); return; }
+    Canvas.trial = {};
+    document.getElementById('b-trial').classList.add('on');
+    const box = U.el('div', { id: 'trial' });
+    const tags = (M.st.project && M.st.project.tags) || [];
+    const fill = () => {
+      box.innerHTML = '';
+      box.dataset.scr = String(M.st.cur);
+      const names = this.screenTags();
+      box.append(U.el('div', { class: 'trial-head' }, U.el('b', null, I18N.t('Try values')),
+        U.el('button', { class: 'mini', title: I18N.t('Back to the initial values'), onclick: () => { Canvas.trial = {}; fill(); Canvas.render(); } }, I18N.t('Reset')),
+        U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×')));
+      if (!names.length) box.append(U.el('div', { class: 'hint' }, I18N.t('No widget of this screen is bound to a tag.')));
+      for (const n of names) {
+        const t = tags.find(x => x.name === n) || {};
+        const cur = n in Canvas.trial ? Canvas.trial[n] : Canvas.tagInit(n);
+        const set = v => { Canvas.trial[n] = v; Canvas.render(); };
+        let ed;
+        if (t.type === 'bool') ed = U.el('input', { type: 'checkbox', checked: !!cur, onchange: e => set(e.target.checked) });
+        else if (t.type === 'string') ed = U.el('input', { type: 'text', value: cur === undefined ? '' : cur, oninput: e => set(e.target.value) });
+        else ed = U.el('input', { type: 'number', step: 'any', value: cur === undefined ? '' : cur, oninput: e => { if (e.target.value !== '' && !isNaN(Number(e.target.value))) set(Number(e.target.value)); } });
+        box.append(U.el('label', { class: 'row', title: t.type ? n + ' (' + t.type + ')' : n + ' (?)' }, U.el('span', null, n), ed));
+      }
+    };
+    fill();
+    this.trialRefill = fill;
+    const r = document.getElementById('canvas-wrap').getBoundingClientRect();
+    box.style.top = (r.top + 8) + 'px'; box.style.right = (window.innerWidth - r.right + 18) + 'px';
+    document.body.append(box);
+    Canvas.render();
+  },
+
+  // ---- copy and paste (also from one screen to another) -------------------
+  clip: null,
+  copy() {
+    const ws = M.copySelection();
+    if (!ws.length) return false;
+    this.clip = ws;
+    this.toast(I18N.f('{0} widget(s) copied', ws.length), 1200);
+    return true;
+  },
+  cut() { if (this.copy()) M.deleteSelection(); },
+  paste() { if (this.clip) M.paste(this.clip); },
+
+  // ---- screen tabs: the screens being worked on, above the canvas -----------
+  tabs: [],                                         // the files of the open screens
+  renderTabs() {
+    const bar = document.getElementById('screen-tabs'), st = M.st;
+    bar.hidden = Panels.view !== 'screen' || !st.screens.length;
+    bar.innerHTML = '';
+    if (bar.hidden) return;
+    const files = st.screens.map(s => s.file), cur = st.screens[st.cur];
+    this.tabs = this.tabs.filter(f => files.includes(f));
+    if (cur && !this.tabs.includes(cur.file)) this.tabs.push(cur.file);
+    for (const f of this.tabs) {
+      const i = files.indexOf(f), s = st.screens[i];
+      bar.append(U.el('div', { class: 'stab' + (i === st.cur ? ' active' : ''), title: s.file,
+        onmousedown: e => { if (e.button === 1) { e.preventDefault(); this.closeTab(f); } },
+        onclick: () => { if (i !== M.st.cur) M.selectScreen(i); } },
+        U.el('span', null, (st.project.start_screen === s.data.name ? '● ' : '') + s.data.name),
+        this.tabs.length > 1 ? U.el('span', { class: 'x', title: 'Close the tab (the screen stays in the project)', onclick: e => { e.stopPropagation(); this.closeTab(f); } }, '×') : null));
+    }
+    // "+" makes a new screen (it looked like that, but it only opened one there was); the screens that
+    // have no tab are in a list of their own
+    const rest = st.screens.filter(s => !this.tabs.includes(s.file));
+    if (rest.length) {
+      const sel = U.el('select', { class: 'stab-more', title: 'Open another screen in a tab', onchange: e => { const i = files.indexOf(e.target.value); if (i >= 0) M.selectScreen(i); } },
+        U.el('option', { value: '' }, ''), ...rest.map(s => U.el('option', { value: s.file }, s.data.name)));   // (the list's own arrow says it)
+      bar.append(sel);
+    }
+    bar.append(U.el('button', { class: 'stab-add', title: 'New screen', onclick: () => this.newScreen() }, '+'));
+  },
+  // a new screen, on the template chosen in the Screens tab (as its "Add screen" does)
+  async newScreen() {
+    const n = await this.prompt('New screen name', 'screen' + (M.st.screens.length + 1));
+    if (n && !M.addScreen(n, Panels.newScreenTemplate || '')) this.toast('name already used or invalid', 2500);
+  },
+  closeTab(file) {
+    if (this.tabs.length < 2) return;
+    const at = this.tabs.indexOf(file), cur = M.st.screens[M.st.cur];
+    this.tabs.splice(at, 1);
+    if (cur && cur.file === file) { const next = this.tabs[Math.min(at, this.tabs.length - 1)]; M.selectScreen(M.st.screens.findIndex(s => s.file === next)); }
+    else this.renderTabs();
+  },
+  nextTab(dir) {
+    const cur = M.st.screens[M.st.cur];
+    if (!cur || this.tabs.length < 2) return;
+    const next = this.tabs[(this.tabs.indexOf(cur.file) + dir + this.tabs.length) % this.tabs.length];
+    M.selectScreen(M.st.screens.findIndex(s => s.file === next));
+  },
+
+  // ---- context menu -------------------------------------------------------------
+  // items: [{ label, key, onclick, disabled }] or null for a separator
+  menu(x, y, items) {
+    this.closeMenu();
+    const m = U.el('div', { id: 'ctx-menu' });
+    for (const it of items) {
+      if (!it) { m.append(U.el('div', { class: 'sep' })); continue; }
+      m.append(U.el('div', { class: 'mi' + (it.disabled ? ' off' : ''), onclick: () => { if (it.disabled) return; this.closeMenu(); it.onclick(); } },
+        U.el('span', null, I18N.t(it.label)), U.el('span', { class: 'k' }, it.key || '')));
+    }
+    document.body.append(m);
+    m.style.left = Math.max(0, Math.min(x, window.innerWidth - m.offsetWidth - 4)) + 'px';
+    m.style.top = Math.max(0, Math.min(y, window.innerHeight - m.offsetHeight - 4)) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', this._menuOff = e => { if (!m.contains(e.target)) this.closeMenu(); }), 0);
+  },
+  closeMenu() {
+    const m = document.getElementById('ctx-menu');
+    if (m) m.remove();
+    if (this._menuOff) { document.removeEventListener('mousedown', this._menuOff); this._menuOff = null; }
+  },
+  widgetMenu(e, path) {
+    // a right click on something that is not selected selects it first
+    if (!M.selection().some(p => U.samePath(p, path)) && !(path.length === 0 && U.samePath(M.st.sel, []))) this.select(path);
+    const n = M.selection().length, none = n === 0;
+    this.menu(e.clientX, e.clientY, [
+      { label: 'Cut', key: 'Ctrl+X', disabled: none, onclick: () => this.cut() },
+      { label: 'Copy', key: 'Ctrl+C', disabled: none, onclick: () => this.copy() },
+      { label: 'Paste', key: 'Ctrl+V', disabled: !this.clip, onclick: () => this.paste() },
+      { label: 'Duplicate', key: 'Ctrl+D', disabled: none, onclick: () => M.duplicateSelection() },
+      { label: 'Delete', key: 'Del', disabled: none, onclick: () => M.deleteSelection() },
+      null,
+      { label: 'Copy style', key: 'Ctrl+Alt+C', disabled: none, onclick: () => this.copyStyle() },
+      { label: 'Paste style', key: 'Ctrl+Alt+V', disabled: none || !this.styleClip, onclick: () => M.pasteStyle(this.styleClip) },
+      null,
+      M.flag(M.selected(), 'locked') ? { label: 'Unlock', disabled: none, onclick: () => M.setFlag('locked', false) } : { label: 'Lock (cannot be clicked on the canvas)', disabled: none, onclick: () => M.setFlag('locked', true) },
+      M.flag(M.selected(), 'hidden') ? { label: 'Show on the canvas', disabled: none, onclick: () => M.setFlag('hidden', false) } : { label: 'Hide on the canvas (designer only)', disabled: none, onclick: () => M.setFlag('hidden', true) },
+      { label: 'Show all / unlock all', disabled: !M.anyFlag('hidden') && !M.anyFlag('locked'), onclick: () => M.clearFlag() },
+      null,
+      { label: 'Bring to front', disabled: none, onclick: () => M.orderSelection('front') },
+      { label: 'Send to back', disabled: none, onclick: () => M.orderSelection('back') },
+      null,
+      { label: 'Select all in this panel', key: 'Ctrl+A', onclick: () => { M.selectSiblings(); this.selectionChanged(); } },
+    ]);
+  },
+
+  styleClip: null,
+  copyStyle() { const w = M.selected(); if (w && M.st.sel.length) { this.styleClip = M.styleOf(w); this.toast('Style copied', 1200); } },
+});
