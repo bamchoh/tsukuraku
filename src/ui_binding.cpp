@@ -485,8 +485,41 @@ lv_style_t* stale_style()
 {
     static lv_style_t st;
     static bool made = false;
-    if(!made) { lv_style_init(&st); lv_style_set_opa(&st, LV_OPA_40); made = true; }
+    // Greyed, not translucent: every colour of the widget and of what is in it goes most of the way to grey. With an
+    // opacity alone the widget below showed through - a stale "HIGH" lamp over the "NORMAL" one read as both
+    // (issue 423).
+    if(!made) { lv_style_init(&st); lv_style_set_recolor(&st, lv_color_hex(0x808080)); lv_style_set_recolor_opa(&st, LV_OPA_60); made = true; }
     return &st;
+}
+lv_style_t* stale_faint_style()
+{
+    static lv_style_t st;
+    static bool made = false;
+    if(!made) { lv_style_init(&st); lv_style_set_opa(&st, LV_OPA_50); made = true; }
+    return &st;
+}
+void add_stale_styles(lv_obj_t* obj)
+{
+    lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);
+    lv_obj_add_style(obj, stale_faint_style(), LV_STATE_USER_3);
+}
+// The widget, or something in it, fills a place: a background, a picture. (The parts of a bar, an arc or a meter are
+// lines over their own widget: they hide nothing that is to be read.)
+static bool covers(lv_obj_t* obj)
+{
+    if(lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) > LV_OPA_TRANSP || lv_obj_get_style_bg_image_src(obj, LV_PART_MAIN)) return true;
+    if(lv_obj_check_type(obj, &lv_image_class)) return true;
+    const uint32_t n = lv_obj_get_child_count(obj);
+    for(uint32_t i = 0; i < n; i++) if(covers(lv_obj_get_child(obj, static_cast<int32_t>(i)))) return true;
+    return false;
+}
+void set_stale(lv_obj_t* obj, bool stale)
+{
+    if(stale == lv_obj_has_state(obj, LV_STATE_USER_4)) return;
+    if(!stale) { lv_obj_remove_state(obj, static_cast<lv_state_t>(LV_STATE_USER_4 | LV_STATE_USER_3)); return; }
+    // looked at now, not when the widget was made: its children and its colours are there
+    const bool fills = covers(obj);
+    lv_obj_add_state(obj, fills ? LV_STATE_USER_4 : static_cast<lv_state_t>(LV_STATE_USER_4 | LV_STATE_USER_3));
 }
 } // namespace ui_detail
 
@@ -549,7 +582,7 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
     if(building) building->bindings.push_back(raw);
     // what a PLC / device says: greyed while its driver is not connected or gives no value (show_stale) - an old value
     // is not shown as now. Every kind of binding: a lamp is a colour, a "visible", an animation as often as a text.
-    if(binding_shows_stale(*raw) && (!building || building->stale_objs.insert(obj).second)) lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);   // (once per widget)
+    if(binding_shows_stale(*raw) && (!building || building->stale_objs.insert(obj).second)) add_stale_styles(obj);   // (once per widget)
     bindings.push_back(std::move(b));
     tag->subscribe(SubGroup::UI, [raw](Tag&, const Value& v, const void* src) { raw->tag_event(v, src); });
     if(raw->cmp_tag) {

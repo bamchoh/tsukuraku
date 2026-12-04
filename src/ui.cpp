@@ -174,7 +174,7 @@ void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
             it->second = it->second || stale;
         }
         for(const auto& [obj, stale] : off)
-            if(stale != lv_obj_has_state(obj, LV_STATE_USER_4)) { if(stale) lv_obj_add_state(obj, LV_STATE_USER_4); else lv_obj_remove_state(obj, LV_STATE_USER_4); }
+            set_stale(obj, stale);
     }
 }
 
@@ -185,7 +185,7 @@ void ui_shows_tags(lv_obj_t* widget, const std::vector<Tag*>& shown)
     std::vector<Tag*> device;
     for(Tag* t : shown) if(t && !t->device_driver().empty() && std::find(device.begin(), device.end(), t) == device.end()) device.push_back(t);
     if(device.empty()) return;
-    if(scr->stale_objs.insert(widget).second) lv_obj_add_style(widget, stale_style(), LV_STATE_USER_4);
+    if(scr->stale_objs.insert(widget).second) add_stale_styles(widget);
     scr->own_tags.emplace_back(widget, std::move(device));
 }
 

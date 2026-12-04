@@ -225,7 +225,7 @@ std::string join_options(const json* arr)
     return out;
 }
 
-lv_opa_t pct_to_opa(int32_t pct) { return static_cast<lv_opa_t>(pct * 255 / 100); }
+lv_opa_t pct_to_opa(int32_t pct) { return static_cast<lv_opa_t>(std::clamp<int32_t>(pct, 0, 100) * 255 / 100); }   // (255 for "solid" wrapped to 138 before)
 
 namespace {
 lv_style_selector_t sel(lv_part_t part, lv_state_t state = LV_STATE_DEFAULT)
