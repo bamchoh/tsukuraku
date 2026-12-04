@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 
@@ -38,6 +39,29 @@ bool iequals(std::string_view a, std::string_view b)
         if(std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
     }
     return true;
+}
+
+std::string csv_safe_text(const std::string& s)
+{
+    if(s.empty() || std::string_view("=+-@\t\r").find(s[0]) == std::string_view::npos) return s;
+    if((s[0] == '-' || s[0] == '+') && s.find_first_not_of("0123456789.eE+-") == std::string::npos) {
+        char* end = nullptr;
+        std::strtod(s.c_str(), &end);
+        if(end && end != s.c_str() && *end == '\0') return s;        // a number
+    }
+    return "'" + s;
+}
+
+std::string csv_field(const std::string& s0)
+{
+    const std::string s = csv_safe_text(s0);
+    if(s.find_first_of(",\"\r\n") == std::string::npos) return s;
+    std::string out = "\"";
+    for(char c : s) {
+        if(c == '"') out += '"';
+        out += c;
+    }
+    return out + "\"";
 }
 
 uint32_t millis()

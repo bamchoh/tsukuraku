@@ -105,9 +105,16 @@ private:
     static void   encode(const Item& it, double raw, uint8_t* b);
     void set_online(bool on);
     bool link_polls_cyclically() const override { return true; }
+    bool writes_waiting() override
+    {
+        std::lock_guard<std::mutex> lock(qlock_);
+        for(const Item& it : items_) if(it.pending_writes > 0) return true;
+        return false;
+    }
     void note_unit(uint8_t unit, bool answers);
     void thread_main();
     void on_tag_changed(Tag& tag, const Value& v, const void* source);
+    void requeue_write(Tag& tag, const Value& v) override { on_tag_changed(tag, v, nullptr); }
 
     Framing     framing_;
     bool        serial_ = false;      // a serial port (not RTU / ASCII through TCP)
@@ -210,7 +217,7 @@ bool ModbusDriver::start()
 {
     for(auto& it : items_) {
         if(it.writable) {
-            it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); });
+            it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
         }
     }
     running_ = true;
@@ -437,7 +444,7 @@ int ModbusDriver::write_item(const Item& it, double value)
             n = transact(it.unit, pdu, 10, resp, sizeof(resp));
         }
     }
-    return (n == kFatal || n == kNoAnswer) ? n : 1;
+    return (n == kFatal || n == kNoAnswer || n == kException) ? n : 1;
 }
 
 // An address no tag is mapped to ("holding:100", "coil:3@2"): one read or one write, answered
@@ -612,6 +619,7 @@ void ModbusDriver::thread_main()
             }
             const Item& it = items_[w.item];
             int r = write_item(it, w.value);
+            write_done(*it.tag, Value::number(w.value), r == kFatal || r == kNoAnswer ? WriteResult::NoAnswer : r == kException ? WriteResult::Refused : WriteResult::Sent);
             if(r == kFatal) link_ok = false;
             else if(r == kNoAnswer) {
                 HML_WARN("%s: unit %d did not answer a write to '%s'", type(), it.unit, it.tag->name().c_str());
@@ -681,7 +689,7 @@ void ModbusDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
-        if(drop_while_offline(type(), tag.name())) continue;         // (not kept for when it is back: see driver.hpp)
+        if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
         {
             // a value that does not fit the PLC word is not written (it wrapped around)
             auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };

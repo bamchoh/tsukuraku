@@ -13,6 +13,7 @@
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
+#include "write_watch.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -415,30 +416,75 @@ TEST_CASE("a value that does not fit: every type has its range, the edges fit, o
     CHECK(Driver::text_length_problem("LOT-2026-A", 8) == "the text has 10 characters, the address holds 8");
 }
 
-TEST_CASE("a write a driver did not send is said on the screen, not only in the log")
+TEST_CASE("a write a driver did not send because the value does not fit is said on the screen, not only in the log")
 {
     Runtime rt;
     LogCapture log;
     LinkDriver* drv = add_driver("plc");
     drv->link(true);
-    comm_watch_configure(nullptr);
-    std::string tag, why;
-    int more = 0;
-    while(take_not_written(tag, why, more)) {}               // (what earlier tests left)
+    write_watch_reset();
     CHECK_FALSE(drv->refuse_write("speed", ""));             // nothing wrong: written
-    CHECK(top_text().find("Not written") == std::string::npos);
+    write_watch_poll(millis());
+    CHECK(write_watch_text().empty());
     CHECK(drv->refuse_write("speed", Driver::raw_range_problem("s16", 40000)));
     CHECK(drv->refuse_write("state", Driver::raw_range_problem("u8", 300)));
     CHECK(log.count("fake: writing 'speed': 40000 does not fit s16 (-32768 .. 32767) - not written") == 1);
-    comm_watch_poll(1000);
-    const std::string note = top_text();
-    CHECK(note.find("Not written: 300 does not fit u8 (0 .. 255)") != std::string::npos);      // the newest
-    CHECK(note.find("(state, +1)") != std::string::npos);                                       // ... and that there was one more
-    rt.advance(5500);
-    CHECK(top_text().find("Not written") == std::string::npos);                                 // it goes by itself
-    comm_watch_poll(8000);
-    CHECK(top_text().find("Not written") == std::string::npos);                                 // (said once)
-    comm_watch_configure(nullptr);
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("Not sent: state (does not fit the address), speed (does not fit the address)") != std::string::npos);
+    CHECK(top_text().find("does not fit the address") != std::string::npos);
+    write_watch_reset();
+    drivers().stop_all();
+}
+
+TEST_CASE("a widget does not write a tag whose device is away: the tag keeps its value, the widget shows it again, the screen says so")
+{
+    // (the actions refused already; a switch, a slider or a field still changed the tag on the HMI, as if the PLC had it)
+    Runtime rt;
+    Tag* run = rt.tag("run", TagType::Bool, 0);
+    Tag* sp = rt.tag("sp", TagType::Int, 40);
+    Tag* local = rt.tag("local", TagType::Bool, 0);
+    run->set_device_driver("plc");
+    sp->set_device_driver("plc");
+    LinkDriver* drv = add_driver("plc");
+    write_watch_reset();
+    json scr = { { "name", "off" }, { "children", json::parse(R"json([
+        { "type": "switch", "bind": "run" }, { "type": "slider", "min": 0, "max": 100, "bind": "sp" },
+        { "type": "numeric_display", "bind": "sp", "input": true }, { "type": "switch", "bind": "local" } ])json") } };
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("off", "none"));
+    lv_obj_t* sw = lv_obj_get_child(s, 0);
+    lv_obj_t* slider = lv_obj_get_child(s, 1);
+    lv_obj_t* field = lv_obj_get_child(s, 2);
+    lv_obj_t* sw_local = lv_obj_get_child(s, 3);
+    auto turn = [](lv_obj_t* o) { lv_obj_add_state(o, LV_STATE_CHECKED); lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr); };
+
+    turn(sw);                                                // not connected
+    CHECK(run->get_number() == 0);
+    CHECK_FALSE(lv_obj_has_state(sw, LV_STATE_CHECKED));     // back to what the tag says
+    lv_slider_set_value(slider, 90, LV_ANIM_OFF);
+    lv_obj_send_event(slider, LV_EVENT_VALUE_CHANGED, nullptr);
+    CHECK(sp->get_number() == 40);
+    CHECK(lv_slider_get_value(slider) == 40);
+    lv_textarea_set_text(field, "77");
+    lv_obj_send_event(field, LV_EVENT_READY, nullptr);
+    CHECK(sp->get_number() == 40);
+    CHECK(std::string(lv_textarea_get_text(field)) == "40");
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("sp (no connection)") != std::string::npos);
+    CHECK(write_watch_text().find("run (no connection)") != std::string::npos);
+    turn(sw_local);                                          // a tag of no device: as ever
+    CHECK(local->get_number() == 1);
+
+    drv->link(true);                                         // connected: written
+    turn(sw);
+    CHECK(run->get_number() == 1);
+    lv_textarea_set_text(field, "77");
+    lv_obj_send_event(field, LV_EVENT_READY, nullptr);
+    CHECK(sp->get_number() == 77);
+
+    write_watch_reset();
+    ui().unload_all();
     drivers().stop_all();
 }
 

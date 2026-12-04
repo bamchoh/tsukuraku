@@ -130,12 +130,6 @@ void comm_watch_poll(uint32_t now)
     if(unchecked) part(sys_text("Alarms not checked") + vformat(": %d", static_cast<int>(unchecked)));
     show(text);
     ui().show_stale([](const Tag& t) { return tag_device_offline(t) || s_no_value.count(&t) > 0; });
-
-    // a write that was not sent (a value that does not fit its address ...): a note on the screen
-    std::string tag, why;
-    int more = 0;
-    if(take_not_written(tag, why, more))
-        ui().show_message(sys_text("Not written: " + why) + "  (" + tag + (more ? vformat(", +%d", more) : std::string()) + ")", true);
 }
 
 bool tag_no_value(const Tag& t) { return s_no_value.count(&t) > 0; }

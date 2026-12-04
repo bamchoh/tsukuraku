@@ -230,8 +230,6 @@ extern std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its
 void hide_note();
 bool s_note_is_error();                 // the note shown is a red one (a value that was not written)
 void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms);
-// The same note at the bottom of the display (no field it belongs to: a write a driver did not send).
-void show_screen_note(const std::string& text, bool error, uint32_t ms);
 // The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
 // a tag a driver reads - or a condition that compares with such a tag.
 bool binding_shows_stale(const Binding& b);
@@ -263,6 +261,17 @@ struct Action {
 struct ActionList {
     std::vector<Action> actions;
     bool system_screen = false;       // a widget of the runtime's system settings screens (see touched_on_system_screen)
+    bool release = false;             // "on_release": the OFF of a command that is ON while the widget is pressed
+    bool forced = false;              // ... it ran already for this press, when the widget was taken away (see Held)
+};
+
+// A widget with "on_release" that is pressed now. Its "on_release" runs when the finger is lifted - and also when the
+// widget is taken from under the finger: disabled ("bind.enabled", "level", a logout), hidden, deleted, its screen left,
+// its popup closed, the screens reloaded, the runtime stopped. LVGL sends no RELEASED then, and the PLC kept the ON that
+// "on_press" had written (review 4, S2 and S3).
+struct Held {
+    lv_obj_t*   obj;
+    ActionList* list;
 };
 
 // "level": N on a widget: only users of that level may operate it. What the others get:
@@ -356,6 +365,11 @@ struct Ui::Impl {
     Screen*       building = nullptr;
     bool          system_touch = false;   // the actions of a system settings screen's widget are running
     bool          person_touch = false;   // the actions of any screen's widget are running (touched_by_person)
+    std::vector<Held> held;               // widgets with "on_release" that are pressed now
+    static void on_held_event(lv_event_t* e);
+    void force_release(size_t i, const char* why);
+    int  release_all(const char* why);
+    void check_held();                    // (a timer: the held widgets that cannot be operated any more)
     BindOpts      bind_opts;          // for the widget currently being built
     std::map<std::string, std::function<void(const std::string&)>> named_actions;
 
@@ -422,7 +436,8 @@ struct Ui::Impl {
     void parse_bindings(lv_obj_t* obj, lv_obj_t* text_obj, Widget wk, const json& w);
 
     // ---- actions ----
-    void run_actions(const ActionList& list);
+    // only_writes: a release that was forced (Held) - what writes tags and the scripts, nothing that changes the screen
+    void run_actions(const ActionList& list, bool only_writes = false);
     std::optional<Action> parse_action(const json& j);
     void parse_actions(lv_obj_t* obj, const json& w);
 

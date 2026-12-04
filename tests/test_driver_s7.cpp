@@ -991,9 +991,8 @@ TEST_CASE("s7: a value that does not fit the address is not written - it wrapped
     REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("s16") == 100 && tagv("u8") == 10; }));
     Bytes before;
     { std::lock_guard<std::mutex> g(srv.mutex); before = srv.db(1); }
-    std::string t, why;
-    int more = 0;
-    while(take_not_written(t, why, more)) {}
+    write_notices_clear();
+    auto not_sent = [](const char* tag) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == tag && n.why == WriteProblem::DoesNotFit) return true; return false; };
 
     struct Bad { const char* tag; double v; const char* says; };
     const Bad bad[] = {
@@ -1015,9 +1014,8 @@ TEST_CASE("s7: a value that does not fit the address is not written - it wrapped
     tags().find("name")->set_string("TOOLONG", nullptr);                // 7 characters for STRING[6]: it was cut to "TOOLON"
     tags().dispatch(false);
     CHECK(log.has("s7: writing 'name': the text has 7 characters, the address holds 6 - not written"));
-    CHECK(take_not_written(t, why, more));                              // (for the note on the screen)
-    CHECK(t == "name");
-    CHECK(more == static_cast<int>(std::size(bad)));
+    CHECK(not_sent("name"));                                            // (the badge on the screen)
+    for(const Bad& b : bad) CHECK(not_sent(b.tag));
     // the tags show what the PLC holds again (the next read)
     REQUIRE(wait_for([] { return tagv("s16") == 100 && tagv("u8") == 10 && tags().find("name")->get().format() == "OLD"; }));
 

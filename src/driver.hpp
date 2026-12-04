@@ -13,6 +13,8 @@
 #include <vector>
 #include "device_access.hpp"
 #include "jsonutil.hpp"
+#include "lvgl.h"
+#include "tag.hpp"
 #include "util.hpp"
 
 namespace hml {
@@ -46,12 +48,30 @@ public:
     uint64_t link_polls() const { return link_polls_.load(); }
     virtual bool link_polls_cyclically() const { return false; }
 
+    // ---- writes (UI thread unless said otherwise)
+    // Called on every pass of the main loop (DriverRegistry::poll): what was kept for when the connection is back goes out.
+    void poll_writes(uint32_t now);
+    // True while a write waits in the driver's queue or is on the wire (to let them go out before the driver stops).
+    virtual bool writes_waiting() { return false; }
+    enum class WriteResult { Sent, Refused, NoAnswer };          // (what became of a write: write_done)
+    // The tags whose "must arrive" write (MustArrive, tag.hpp) could not be sent yet.
+    std::vector<std::string> kept_writes();
+
 protected:
-    void link_set(bool on) { if(link_.exchange(on ? 1 : 0) != 1 && on) link_epoch_++; }      // any thread
-    // A write made while there is no connection is not kept for later: it went out when the link came
-    // back - a button press 13 s late, setpoints from minutes ago, in order. (The OPC UA client and the
-    // transfers did so already.) The value comes back from the device at the next read. True: drop it;
-    // said once for each time the connection is away.
+    void link_set(bool on);                                      // any thread
+    // A mapped tag was written on the HMI side: true = put it in the queue.
+    //  - No connection, or the device has not been read completely once since the start: false. A write made then is not
+    //    kept for later: it went out when the link came back - a button press 13 s late, setpoints from minutes ago, in
+    //    order. The value comes back from the device at the next read. Said in the log once for each time the connection
+    //    is away, and on the screen (write_notice_post).
+    //  - But a write made under MustArrive - the OFF of a button that is ON only while it is pressed - is kept, the newest
+    //    value of each tag, and sent before anything else when the connection is back: without it the PLC kept the ON
+    //    the press had written (review 4, S1).
+    bool accept_write(Tag& tag, const Value& v);
+    // The driver's thread: a write taken from the queue was sent, was refused by the device, or got no answer.
+    void write_done(const Tag& tag, const Value& v, WriteResult r);
+    // Put a write that was kept into the queue now (accept_write is asked again and says yes).
+    virtual void requeue_write(Tag& tag, const Value& v) { (void)tag; (void)v; }
     // A value for a PLC word that does not fit its type ("u8", "s8", "u16", "s16", "u32", "s32", "u64", "s64", "float",
     // "double"; anything else: no check): why, or "". A u16 written 70000 went out as 4464, an s16 40000 came back
     // -25536 - without a word. Every driver asks here before it writes a number (tests: "a value that does not fit").
@@ -82,16 +102,9 @@ public:
         return static_cast<int>(text.size()) > length ? vformat("the text has %d characters, the address holds %d", static_cast<int>(text.size()), length) : std::string();
     }
 protected:
-    // why != "": the write is not sent - said in the log and on the screen (note_not_written). True: do not write.
+    // why != "": the write is not sent - said in the log and on the screen (write_watch.hpp: "Not sent: <tag> (does not fit the address)"). True: do not write.
     bool refuse_write(const std::string& tag, const std::string& why) const;
-    bool drop_while_offline(const char* who, const std::string& tag)
-    {
-        if(link_.load() == 1) return false;
-        const uint64_t e = link_epoch_.load();
-        if(offline_said_ != e) { offline_said_ = e; HML_WARN("%s: not connected: '%s' (and what else is written until it is back) is not sent", who, tag.c_str()); }
-        return true;
-    }
-    void link_polled() { link_polls_++; }
+    void link_polled();
     bool device_next(uint64_t& id, DeviceRequest& r);           // the driver's thread
     void device_done(uint64_t id, DeviceResult r);
     void device_fail_all(const std::string& why);               // no connection: nobody waits in vain
@@ -103,8 +116,17 @@ private:
     std::deque<std::pair<uint64_t, DeviceResult>>  device_out_;
     uint64_t    device_id_ = 0;
     std::atomic<int>      link_{ -1 };
-    uint64_t              offline_said_ = UINT64_MAX;    // (UI thread: drop_while_offline)
+    uint64_t              offline_said_ = UINT64_MAX;    // (UI thread: accept_write)
+    bool                  startup_said_ = false, resending_ = false;
     std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
+    // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read yet
+    std::atomic<uint64_t> armed_from_{ 0 };
+    struct Kept { Tag* tag; Value value; bool queued; uint32_t retry_at; };
+    std::mutex            kept_lock_;
+    std::vector<Kept>     kept_;                         // must-arrive writes that are not confirmed yet, one for each tag
+    void keep(Tag& tag, const Value& v, bool queued);
+    void send_kept(uint32_t now);
+    void arm();
 };
 
 // Returns nullptr when the configuration is unusable.
@@ -120,7 +142,12 @@ public:
     // Only read the settings of every driver of the array (nothing is started, nothing connects):
     // what is wrong goes to the log, as at a real start (--check). "sim" is left out (check_drivers.cpp).
     void check(const json* array);
+    // Stops the drivers; before that, what waits in their queues gets up to a second to go out (flush_writes).
     void stop_all();
+    // UI thread, every pass of the main loop (a timer does it once load() started a driver): Driver::poll_writes
+    void poll(uint32_t now);
+    // Waits until no connected driver has a write waiting, at most `ms`. True: all went out.
+    bool flush_writes(uint32_t ms);
     // The drivers that run, in the order of the project.
     std::vector<Driver*> all() const;
     // One more, already started (tests).
@@ -129,17 +156,19 @@ public:
 private:
     std::vector<std::pair<std::string, DriverFactory>> factories_;
     std::vector<std::unique_ptr<Driver>> drivers_;
+    lv_timer_t* poll_timer_ = nullptr;
 };
+
+// ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.
+enum class WriteProblem { NotConnected, Refused, NoAnswer, DoesNotFit };   // (DoesNotFit: the driver did not send it - Driver::refuse_write)
+struct WriteNotice { std::string driver, tag; WriteProblem why; uint32_t at; };
+void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why);
+std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     // the newest of each tag, oldest first
+void write_notices_clear();
 
 DriverRegistry& drivers();
 
-// A write that was not sent (the value does not fit the address ...): for the screen to say so. Any thread; the newest
-// is kept. The UI takes it (comm_watch_poll) and shows a short note; `count` further ones came with it.
-void note_not_written(const std::string& tag, const std::string& why);
-bool take_not_written(std::string& tag, std::string& why, int& more);
-
 // The tag belongs to a driver whose connection is down now: what is written to it is not sent (UI thread).
-class Tag;
 bool tag_device_offline(const Tag& t);
 
 // Built-in drivers

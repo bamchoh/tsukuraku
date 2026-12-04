@@ -38,6 +38,14 @@ bool write_file_atomic(const std::string& path, const std::string& data, std::st
 // The whole file, or nullopt. Files larger than max_bytes are not read (nullopt, *err says so).
 std::optional<std::string> read_file(const std::string& path, size_t max_bytes, std::string* err = nullptr);
 
+// ---- CSV files that people open in a spreadsheet (every export: the logs, the alarm summary, the recipes)
+// A cell that starts with = + - @ (or a tab / carriage return) is taken as a formula there - the name of a tag, a text
+// from a PLC or a broker, what an operator typed: it gets a ' in front, so that it is shown and not calculated.
+// A number ("-12.5", "+3e5") stays a number.
+std::string csv_safe_text(const std::string& s);
+// The cell as it is written into the file: csv_safe_text, then quoted when it holds a comma, a quote or a line break.
+std::string csv_field(const std::string& s);
+
 } // namespace hml
 
 #define HML_INFO(...)  ::hml::log(::hml::LogLevel::Info,  ::hml::vformat(__VA_ARGS__))

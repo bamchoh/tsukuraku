@@ -481,18 +481,15 @@ TEST_CASE("slmp: writes, 4E frame, write protection")
     REQUIRE(wait_for([] { return tagv("big") == -100000 && tagv("sp") == doctest::Approx(12.3); }));
     // a text longer than the address holds is not written (it was cut to 5 characters without a word): said
     {
-        std::string t, why;
-        int more = 0;
-        while(take_not_written(t, why, more)) {}
+        write_notices_clear();
+        auto not_sent = [](const char* tag) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == tag && n.why == WriteProblem::DoesNotFit) return true; return false; };
         txt->set_string("ABCDEFG", nullptr);
         sp->set_number(45.6, nullptr);
         REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.word(kD, 10) == 456; }));
         std::lock_guard<std::mutex> g(srv.mutex);
         CHECK(srv.word(kD, 40) == ('A' | ('B' << 8)));
         CHECK(srv.word(kD, 42) == 'E');
-        CHECK(take_not_written(t, why, more));
-        CHECK(t == "txt");
-        CHECK(why == "the text has 7 characters, the address holds 5");
+        CHECK(not_sent("txt"));
     }
     rt.drivers.stop_all();
 }

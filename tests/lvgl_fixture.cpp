@@ -4,6 +4,7 @@
 #include "script.hpp"
 #include "system_settings.hpp"
 #include "ui.hpp"
+#include "write_watch.hpp"
 
 namespace hmltest {
 
@@ -82,6 +83,7 @@ Runtime::~Runtime()
     hml::scripts().clear();
     hml::project().stop_logs();
     hml::ui().unload_all();
+    hml::write_watch_reset();
     hml::tags().clear();
 }
 

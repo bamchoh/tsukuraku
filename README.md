@@ -170,6 +170,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_users.cpp` | Users (login, lockout, automatic logout, levels of widgets and screens, the login screen, editing users on the device) |
 | `test_system_access.cpp` | Opening the system settings by holding a corner (a tap stays a tap, letting go early, the countdown, **the button under the finger gets no click**, other places / sliding out do not count, the corner and the time of the project, `"none"`, the login with users, the touch that wakes the dark screen) |
 | `test_system_i18n.cpp` | The system screens in Japanese: every fixed text has an entry, the language follows the project and its switching |
+| `test_security_input.cpp` | A project and what a PLC sends as input: every key that names a file, every action that takes a file name, every CSV, nesting, the size of the display, `security.log` under a flood, text that is not UTF-8 |
 | `test_project_archive.cpp` | Project files (the list of member files, creating and extracting, rejection of paths that leave the project, protection of the per-PC files) |
 | `test_script.cpp` | Lua scripts (reading and writing tags, every trigger, the sandbox, timeouts, **a script that takes too much memory fails and nothing else does**, hot reload) |
 | `test_alarm_procedure.cpp` | Procedures of an alarm (read from the item, texts resolved, the mark in the list and the banner opens them without acknowledging, pages, Back / Next / Done, the operation log, a long text scrolls on a small display) |
@@ -177,6 +178,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_card_login.cpp` | Logging in with a card (never taken as a scan, `card_max_level`, a card registered on the device kept only as a salted hash) |
 | `test_comm_watch.cpp` | A PLC that does not answer (the mark on every screen after the grace time, its values greyed, `sys.comm.*`) |
 | `test_values_display.cpp` | What is shown and written is the machine's / the operator's, or it says that it is not: **every kind of binding greyed while its PLC is away**, **a tag the PLC gives no value for (greyed, counted, its alarm "not checked")**, **a recipe is "checked" only against values read after the write**, **a value that does not fit its address is not written, for every type**, a number field writes whole numbers only, NaN to a bool / int tag, shelving and a clock set back, which alarm the banner shows |
+| `test_held_buttons.cpp` | Commands that are ON only while a button is pressed (`on_release` runs when the button is disabled, hidden, removed, its screen left, its popup closed, the screens reloaded, the runtime stopped; **a release made without a connection is kept and sent first when it is back**; the drivers send what waits before they stop), a write of the value a tag already holds is sent, nothing is written before the first read, the badge for a write that did not arrive |
 | `test_frame_pacer.cpp` | Frame pacing (`display.draw_share`, `display.max_fps`: light frames at full rate, heavy frames spread out, the limits) |
 | `test_health.cpp` | Device health tags `sys.health.*` (memory, disk, uptime, CPU, temperature) |
 | `test_render_stats.cpp` | What `--stats` says about drawing (frames, the area drawn, the biggest area; nothing when nothing changed) |
@@ -1047,7 +1049,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - A project of at most 512 MB. One designer at a time. Connections, accepted and removed designers and installed projects are
   recorded in the log and the operation log (`deploy`). These, and the changes of SSH keys, remote viewing and users, are also
   kept by the device itself in `security.log` in its keys folder (tab separated; 1 MB, then `security.log.1`), whatever the
-  project says about an operation log.
+  project says about an operation log. A line that repeats is counted, and refusals a project causes are limited (10 an hour): it cannot push out the history.
 - From the command line: `hml_designer --deploy <project.json> --direct --host <target> [--direct-port 4856] [--data-dir <folder>]`.
   A target seen for the first time is only named; run again with `--trust <its fingerprint>` once it matches the target's screen.
   With `--check` nothing is sent: it prints the two fingerprints and whether the target is the one confirmed before.
@@ -1311,9 +1313,9 @@ How to use it:
 
 - Reads run periodically on a worker thread. Writes from the UI are queued, and the same thread sends them.
 - **A write made while there is no connection is not sent** (Modbus, SLMP, FINS, S7, EtherNet/IP, as the OPC UA client and the transfers):
-  it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once; the value
-  comes back from the device at the next read. A value that does not fit the address's type (a uint16 written 70000, an S7 INT written 40000, 300 for a BYTE; also after `scale`) is not written either, with every driver, nor is a text longer than its address holds: the log says so, and a red note at the bottom of the screen ("Not written: 40000 does not fit s16 (-32768 .. 32767)").
-- The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence).
+  it is not kept for when the device comes back - a button press seconds later, old setpoints in order. The log says so once, the screen names the tag ([a badge](#a-write-that-did-not-reach-the-device)); the value
+  comes back from the device at the next read. The one exception is what a button's `on_release` writes: [it is kept and sent first](#commands-that-are-on-only-while-a-button-is-pressed-jog-inching). A value that does not fit the address's type (a uint16 written 70000, an S7 INT written 40000, 300 for a BYTE; also after `scale`) is not written either, with every driver, nor is a text longer than its address holds: the log says why, and the badge names the tag ("does not fit the address").
+- The initial values of the tags are not written to the PLC at startup (the values in the PLC take precedence). Nor is anything else written before the device was read completely for the first time (a `startup` script, `--set`, a schedule that catches up): the log says so once. A write of the HMI side made after that is sent also when the tag holds that value already (a `set` of 1 to a bit the PLC program clears).
 - After a disconnect, the driver reconnects with exponential backoff (0.5s → 5s).
 
 ### Driver: modbus_rtu / modbus_ascii (serial)
@@ -1597,7 +1599,7 @@ controller, Rockwell or Omron.** Try it on a controller that controls nothing be
   so the controller changes that bit alone and the other bits written by the PLC program meanwhile are not lost. A controller without that service refuses it
   (`service not supported`); the driver then does not write the whole integer instead.
 - Writes: Write Tag, one value per request, in the type of the tag (a Logix controller refuses another type: `the type in the request is not the type of the tag`).
-  A number outside the range of the type is not written (the log and a note on the screen say so; it was limited to the range), nor is a text of more than 82 characters. While there is no connection nothing is written (see above).
+  A number outside the range of the type is not written (the log and the badge "Not sent" say so; it was limited to the range), nor is a text of more than 82 characters. While there is no connection nothing is written (see above).
 - Reads are grouped: each tag of the PLC is read once however many rows name it (also the bits of one integer), elements of one array near each other (up to 8 apart)
   are one Read Tag of several elements once their type is known, and as many Read Tags as fit go into one **Multiple Service Packet**, kept within 500 bytes for the
   request and for the reply (an unconnected message carries about 504). The first round after a start takes more requests, as the types are not known yet.
@@ -1835,6 +1837,40 @@ says so without the project doing anything:
 - **a tag the connected PLC gives no value for** - the read is refused (a Modbus exception: an address the PLC does not have), or nothing came although the driver has read everything twice (10 s for OPC UA) - is greyed the same way, and the badge says "No value: <tags>"; when alarms watch such a tag, "Alarms not checked: n" (once in the log per alarm, tag `sys.alarm.unchecked`). Tags `sys.comm.no_value` (how many) and `sys.comm.no_value_tags` (the first names). Such a tag held its initial value before, shown as good, and its alarm never came. Per-address refusals of the other PLC drivers after a first good read are not marked yet.
 
 Not in `--check` and the designer's preview (nothing connects there).
+
+### A write that did not reach the device
+
+A second, orange badge under it says when a write did not arrive - not only the log:
+
+- "⚠ Not sent: run (no connection)" - a button's `set` / `toggle` / `inc` / `dec` for a tag whose driver has no connection is
+  refused, and so is what a widget writes (a switch, a slider, a field): the tag keeps its value (it does not show the new one as if the PLC had it) and the widget shows it again. Writes of scripts made
+  without a connection are dropped by the driver and named the same way. "(refused by the device)": the PLC answered a write
+  with an error (a Modbus exception, an end code). "(no answer)": the answer to a write did not come. "(does not fit the address)": the driver did not send a value outside what the address holds (the log says by how much). It goes after 10 s.
+- "⚠ Release waiting to be sent: jog" - see below. It stays for as long as the release waits.
+
+This badge is shown also with `"comm_warning": false`.
+
+### Commands that are ON only while a button is pressed (jog, inching)
+
+`on_press` writes ON, `on_release` writes OFF. The runtime makes sure the OFF is written whatever happens while the finger is down:
+
+- **The button is taken from under the finger** - disabled (`bind.enabled`, `level` after a logout), hidden, its screen left, its
+  popup closed, the screens reloaded (F5, `reload`), the runtime stopped (Esc, `exit`, a deploy, a restart): its `on_release`
+  runs at once, once. Of its actions only those that write tags (`set`, `toggle`, `inc`, `dec`) and `script` run then - nothing
+  that changes the screen. At a stop the drivers get up to 1 s to send what waits before they close.
+- **The connection goes while it is held**: what `on_release` writes is the one kind of write that is kept without a
+  connection (the newest value of each tag) and sent first when the connection is back, before anything else. Until then the
+  badge "Release waiting to be sent" is shown: the PLC may still hold the ON.
+- **It cannot cover everything**: a power cut of the HMI, a crash, a cable that stays out. The PLC must not depend on the OFF
+  arriving. **Recommended: a heartbeat.** The HMI changes a counter all the time, and the PLC program drops every held command
+  when the counter stops changing:
+
+```json
+"scripts": [ { "name": "heartbeat", "trigger": "interval", "interval_ms": 500, "code": "tag.hmi_beat = (tag.hmi_beat + 1) % 1000" } ]
+```
+
+  In the PLC: when `hmi_beat` has not changed for 1.5 s, reset the jog bits (and whatever else must not stay ON without an
+  operator). A hard-wired enabling device stays the answer where a held command can hurt somebody.
 
 ## Screen saver
 
@@ -2565,7 +2601,7 @@ Comment lines of `authorized_keys` and lines with options (`command="..."` and s
 | --------- | ----------------------------------------- | --------------------------------------------------------------------- |
 | `enabled` | `true` with fbdev / drm, `false` with SDL | Whether the Keys page is shown (off by default on a PC, because it would edit the developer's own key file) |
 | `port`    | `4855`                                    | The TCP port that is open only during the key management mode |
-| `file`    | `~/.ssh/authorized_keys`                  | The key file to manage (a relative path is from project.json) |
+| `file`    | `~/.ssh/authorized_keys`                  | The key file to manage: a path relative to project.json, inside the project folder (any other name: the default) |
 
 From the command line, `hml_designer --send-key <host> [--key <private key>] [--key-port 4855]` sends a key.
 
@@ -2992,9 +3028,9 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 
 From a screen: `{ "action": "call", "fn": "data_log.export", "arg": "process" }` (`arg` is `group` or
 `group,destination`. Without a destination, the folder of the database; with an empty `arg`, all groups).
-A destination - here, for `alarm_log.export` / `operation_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
+A destination - here, for `alarm_log.export` / `operation_log.export` / `system_log.export` and for `recipe.export` / `recipe.import` - is a `.csv` file
 inside the project folder (`exports/day.csv`) or on a USB drive; anything else is refused and noted in `security.log`, so that a
-project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing.
+project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing. In every CSV, a cell that begins with `=` `+` `-` `@` (not a number) gets a `'` in front. Files a project names (font, splash, screens, certificates) are inside its folder: no absolute path, no `..`. `display.width` / `height` are 1 to 8192; widgets nest at most 64 deep.
 
 #### Viewing on a screen: `trend` (trend history)
 
@@ -3534,7 +3570,7 @@ hml_runtime --export-system-log errors.csv projects/demo/project.json --log-leve
 ```
 
 It can run as a separate process even while the HMI is running. To export from a screen of the HMI, use `system_log.export` of the `call` action
-(`arg` is the destination. If omitted, `system-log-date-time.csv` in the same folder as the database).
+(`arg` is the destination: a `.csv` inside the project folder or on a USB drive. If omitted, `system-log-date-time.csv` in the same folder as the database).
 
 ```json
 "on_click": { "action": "call", "fn": "system_log.export", "arg": "/media/usb/system-log.csv" }

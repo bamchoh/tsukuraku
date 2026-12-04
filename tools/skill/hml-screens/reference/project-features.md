@@ -13,6 +13,7 @@ Contents: [Template screens](#template-screens) / [Alarms](#alarms-alarms) / [Da
 [Operation log and system log](#operation-log-and-system-log-operation_log--system_log) / [Send to the device](#send-to-the-device-deploy)
 
 The files listed in `screens` are relative paths **inside the project folder** only (`..`, absolute paths and drive letters are not allowed. The designer does not open it).
+The same holds for **every file a project names** - `font.file`, `display.splash`, certificates and keys of the drivers (`ca_file`, `cert_file`, `key_file`, `server_cert`, `client_certs`), `ca_file` of mail and uploads: a name outside the folder is not used, and `--check` says so. `display.width` / `height` are whole numbers 1 to 8192 (otherwise the project does not start); widgets nest at most 64 levels of `children`.
 
 When asked for an alarm, trend or recipe screen, you may also add the settings that widget needs (`alarms`, a group of `data_log`, `recipes`) as something that was asked for.
 If the project already has the settings, **add in the same style** (do not delete existing items, do not rename them). Report what you added.

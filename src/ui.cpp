@@ -132,6 +132,7 @@ void Ui::init(lv_indev_t* keyboard_indev, AppCallbacks cb)
         m.disabled_ready = true;
         set_light_theme(s_kb_light);
         m.group = lv_group_create();
+        lv_timer_create([](lv_timer_t*) { ui().impl_->check_held(); }, 20, nullptr);      // (ui_internal.hpp: Held)
         lv_group_set_default(m.group);
         if(m.kb_indev) lv_indev_set_group(m.kb_indev, m.group);
     }
@@ -169,11 +170,16 @@ void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
     }
 }
 
-void Ui::show_message(const std::string& text, bool error) { show_screen_note(text, error, 5000); }
-
 void Ui::register_action(const std::string& name, std::function<void(const std::string& arg)> fn)
 {
     impl_->named_actions[name] = std::move(fn);
+}
+
+std::vector<std::string> Ui::action_names() const
+{
+    std::vector<std::string> out;
+    for(const auto& a : impl_->named_actions) out.push_back(a.first);
+    return out;
 }
 
 int Ui::run_actions(const json& actions)
@@ -213,6 +219,8 @@ bool Ui::add_screen(const json& screen, const std::string& base_dir)
     auto name = jstr_opt(screen, "name");
     if(!name) { HML_WARN("screen without \"name\" skipped"); return false; }
     if(m.find_screen(*name)) { HML_WARN("screen '%s' defined twice", name->c_str()); return false; }
+    // (building, laying out and drawing widgets calls itself once per level: 2000 levels ended the runtime)
+    if(children_deeper_than(screen)) { HML_ERROR("screen '%s' is not built: its widgets are nested deeper than %d levels (\"children\")", name->c_str(), kMaxWidgetDepth); return false; }
     auto scr = std::make_unique<Screen>();
     scr->name = *name;
     scr->level = std::max(0, static_cast<int>(jnum(screen, "level", 0)));
@@ -370,9 +378,12 @@ void Ui::request_restart(RestartTarget what)
     if(impl_->app.request_restart) impl_->app.request_restart(what);
 }
 
+int Ui::release_held(const char* why) { return impl_->release_all(why); }
+
 void Ui::unload_all()
 {
     Impl& m = *impl_;
+    m.release_all("the screens are closed");                  // (before the widgets go: a reload)
     tags().unsubscribe_group(SubGroup::UI);
     for(auto& c : m.charts) if(c->timer) lv_timer_delete(c->timer);
     m.charts.clear();

@@ -321,6 +321,13 @@
 { "Not raised for the time chosen, then it comes back by itself.", "選んだ時間だけ出さず、時間が来たら自動で戻ります。" },
 { "Shelved until", "シェルビング中。戻る時刻:" },
 { "No connection", "通信できません" },
+// a write that did not reach its device (write_watch.hpp)
+{ "Release waiting to be sent", "ボタンを離した指令を送信待ち" },
+{ "Not sent", "書き込めませんでした" },
+{ "no connection", "通信できません" },
+{ "refused by the device", "機器が拒否" },
+{ "does not fit the address", "アドレスに収まりません" },
+{ "no answer", "応答なし" },
 { "It only draws screens.", "画面を描くだけです。" },
 { "Bring back now", "今すぐ戻す" },
 { "Show as (F11 switches)", "表示（F11 でも切り替え）" },

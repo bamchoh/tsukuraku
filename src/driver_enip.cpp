@@ -215,8 +215,15 @@ private:
     void   connect_failed(const std::string& why);
     void   set_online(bool on);
     bool   link_polls_cyclically() const override { return true; }
+    bool writes_waiting() override
+    {
+        std::lock_guard<std::mutex> lock(qlock_);
+        for(const Item& it : items_) if(it.pending_writes > 0) return true;
+        return false;
+    }
     void   thread_main();
     void   on_tag_changed(Tag& tag, const Value& v, const void* source);
+    void requeue_write(Tag& tag, const Value& v) override { on_tag_changed(tag, v, nullptr); }
 
     std::unique_ptr<ModbusStream> stream_;
     std::string route_text_;
@@ -452,7 +459,7 @@ void EnipDriver::plan()
 bool EnipDriver::start()
 {
     for(auto& it : items_) {
-        if(it.writable) it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); });
+        if(it.writable) it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
     }
     running_ = true;
     thread_ = std::thread([this] { thread_main(); });
@@ -774,7 +781,6 @@ EnipDriver::Result EnipDriver::write_item(Item& it, const Value& v)
     if(r == kRefused) HML_WARN("enip: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
     if(r == kInvalid) {
         HML_WARN("enip: writing '%s' (%s): not written: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
-        note_not_written(it.tag->name(), why);                    // (a note on the screen)
     }
     return r;
 }
@@ -931,7 +937,10 @@ void EnipDriver::thread_main()
                 w = queue_.front();
                 queue_.pop_front();
             }
-            if(write_item(items_[w.item], w.value) == kFatal) link_ok = false;
+            const Result wr = write_item(items_[w.item], w.value);
+            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : WriteResult::Refused);
+            if(wr == kInvalid) write_notice_post(name(), items_[w.item].tag->name(), WriteProblem::DoesNotFit);      // (not the device's refusal: it was not sent)
+            if(wr == kFatal) link_ok = false;
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }
@@ -981,7 +990,7 @@ void EnipDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
-        if(drop_while_offline(type(), tag.name())) continue;         // (not kept for when it is back: see driver.hpp)
+        if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         // Many are waiting: nothing has been sent for a while (no connection), or many tags were

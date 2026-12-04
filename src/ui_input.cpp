@@ -267,16 +267,6 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
     if(ms) s_note_timer = lv_timer_create([](lv_timer_t*) { s_note_timer = nullptr; if(s_note) { lv_obj_delete(s_note); s_note = nullptr; } }, ms, nullptr),
            lv_timer_set_repeat_count(s_note_timer, 1);
 }
-void show_screen_note(const std::string& text, bool error, uint32_t ms)
-{
-    // (made next to the top layer itself, then moved: the same look, one note at a time)
-    show_note(lv_layer_top(), text, error, ms);
-    if(!s_note) return;
-    lv_label_set_long_mode(s_note, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_style_max_width(s_note, lv_pct(90), LV_PART_MAIN);
-    lv_obj_set_width(s_note, LV_SIZE_CONTENT);
-    lv_obj_align(s_note, LV_ALIGN_BOTTOM_MID, 0, -8);
-}
 
 bool s_kb_light = false;            // the theme of the project is light: the keyboard is too
 

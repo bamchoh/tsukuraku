@@ -40,6 +40,10 @@ public:
 
     // Delete every screen built so far, free bindings, drop the UI tag subscriptions.
     void unload_all();
+    // The "on_release" of every widget that is pressed now runs (what writes tags, and scripts): before the runtime
+    // stops or the screens are built again - the finger is still down, and nothing would switch the command off.
+    // Returns how many ran.
+    int release_held(const char* why);
     // Delete every screen and register them again from their descriptions (built when shown,
     // like after add_screen): texts in another language. No screen is shown afterwards.
     void rebuild_all();
@@ -50,10 +54,9 @@ public:
     // Values a PLC / device gives (tags a driver reads) are drawn greyed while offline() says their driver is not connected:
     // an old value is not taken for the present one (comm_watch.hpp calls it).
     void show_stale(const std::function<bool(const Tag&)>& offline);
-    // A short note at the bottom of the display, over every screen, for a few seconds (a write that was not sent).
-    void show_message(const std::string& text, bool error);
     void register_action(const std::string& name, std::function<void(const std::string& arg)> fn);
     bool call_action(const std::string& name, const std::string& arg);   // false if the name is unknown
+    std::vector<std::string> action_names() const;                       // every name registered (tests walk them)
     // True only while the actions of a widget of the runtime's own system settings screens run - a person pressed
     // it there. Not for project screens, scripts or schedules: what a project can do must not include pressing the
     // device's own security buttons (accept a designer, install a runtime ...).

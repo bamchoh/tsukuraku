@@ -13,8 +13,8 @@
 - S7 and EtherNet/IP: a value that does not fit its address is not written (as Modbus, FINS and SLMP did). S7 wrote what
   was left after wrap-around (40000 into an INT arrived as -25536, 300 into a BYTE as 44), EtherNet/IP limited it to the
   range without a word. A text longer than its address (S7, FINS, SLMP, Logix STRING) is not written either - it was cut.
-  The log says so, and a red note at the bottom of the screen. Give such tags `min` / `max` so that the value cannot be
-  entered at all.
+  The log says by how much, and the badge names the tag ("Not sent: speed (does not fit the address)"). Give such tags
+  `min` / `max` so that the value cannot be entered at all.
 - Alarm banner and `sys.alarm.latest`: the most severe alarm first, then an unacknowledged one, then the newest. It was
   the newest unacknowledged one whatever its severity: a warning took the place of a critical alarm.
 - Text that is not a whole number is no number: `Value::parse` and everything on it (the System monitor page, recipe
@@ -22,6 +22,8 @@
 
 **Fixed**
 
+- A switch, slider or input field of a tag whose PLC is away changed the tag on the HMI as if the PLC had it. The write
+  is refused like a button's `set`: the tag keeps its value, the widget shows it again, the badge says "Not sent".
 - A number field wrote 0 for "-" or "." and 1.2 for "1.2.3". Nothing is written now ("Not written: not a number"); a
   `textarea` on a number tag no longer writes 0 while "-5" is typed or when it is emptied.
 - A tag whose address the PLC refuses (a Modbus exception) kept its initial value, shown as good, and its alarm waited

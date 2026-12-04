@@ -68,6 +68,27 @@ Write true on the button's `on_press` and false on `on_release` (`"access": "wo"
 (it does not forget to stop). For an operation with a confirmation popup, put these two on the popup's "Execute" button.
 Have the PLC side act on the rising edge (say so in the report).
 
+For a command that must be ON for as long as the button is held (jog, inching), the runtime writes the OFF of `on_release` also
+when the button is disabled, hidden, its screen left or its popup closed while it is held, when the screens are reloaded and
+when the runtime stops; when the connection is down at the release, the OFF is kept and sent first when it is back (the screen
+shows "Release waiting to be sent"). That does not cover a power cut of the HMI or a cable that stays out, so **add a heartbeat
+whenever you make a jog button** and say in the report what the PLC has to do with it:
+
+```json
+"scripts": [ { "name": "heartbeat", "trigger": "interval", "interval_ms": 500, "code": "tag.hmi_beat = (tag.hmi_beat + 1) % 1000" } ]
+```
+
+`hmi_beat` is an int tag mapped to a register (`rw` or `wo`). The PLC program resets the jog bits when the register has not
+changed for 1.5 s.
+
+Other rules of writing that a screen design depends on:
+
+- A button's `set` / `toggle` / `inc` / `dec` for a tag whose driver is not connected is refused (the tag keeps its value, the
+  screen says "Not sent: <tag> (no connection)"). Do not build logic that expects the tag to change without the PLC.
+- A `set` is sent also when the tag holds that value already: a "START" button that sets 1 works every time, also when the PLC
+  program clears the bit by itself.
+- Nothing is written before the device was read for the first time: a `startup` script cannot preset a PLC value.
+
 ## Strings
 
 `"dtype": "string"` of SLMP / FINS / S7 is 1 byte per character (ASCII. 2 characters in 1 word: for SLMP the low byte comes first, for FINS the high byte comes first); `length` is the number of characters. Japanese (Shift-JIS and the like) cannot be read.

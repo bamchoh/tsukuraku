@@ -1227,9 +1227,8 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
     // A value that does not fit the type of the PLC's tag is not written, for every type (review 4 SAF6: it was limited
     // to the range without a word - 70000 for an INT arrived as 32767): said, with a note for the screen; the edges fit.
     {
-        std::string t, why;
-        int more = 0;
-        while(take_not_written(t, why, more)) {}
+        write_notices_clear();
+        auto not_sent = [](const char* tag) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == tag && n.why == WriteProblem::DoesNotFit) return true; return false; };
         struct Bad { const char* tag; double v; const char* says; };
         const Bad bad[] = {
             { "ws8", 128, "128 does not fit SINT (-128 .. 127)" }, { "ws8", -129, "-129 does not fit SINT" },
@@ -1253,9 +1252,9 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
         }
         tags().find("name")->set_string(std::string(83, 'x'), nullptr);     // a STRING of Logix holds 82: it was cut
         REQUIRE(wait_for([&] { return log.has("writing 'name' (WName): not written: the text has 83 characters, the address holds 82"); }));
-        CHECK(take_not_written(t, why, more));                              // (for the note on the screen)
-        CHECK(t == "name");
-        CHECK(more >= static_cast<int>(std::size(bad)));
+        REQUIRE(wait_for([&] { return not_sent("name"); }));                 // (the badge on the screen)
+        CHECK(not_sent("ws8"));
+        CHECK(not_sent("scaled"));
         // the edges fit
         tags().find("ws8")->set_number(-128, nullptr);
         tags().find("wu16")->set_number(65535, nullptr);

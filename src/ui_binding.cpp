@@ -2,6 +2,7 @@
 // widget writes back, the conditions ("eq", "gt" ...), the range of a number field, and "animate".
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
+#include "driver.hpp"
 #include "meter_view.hpp"
 
 namespace hml {
@@ -69,6 +70,7 @@ void Binding::apply_value(double n)
 void Binding::on_tag_changed(const Value& v, const void* source)
 {
     if(source == this) return;   // our own write echoed back
+    TagEcho echo;                // (what the widget tells while it is set is not a command for the device: tag.hpp)
     switch(kind) {
         case BindKind::Text: {
             // "scale" / "offset" apply to a shown number too (they did only to widget values: a text
@@ -158,6 +160,16 @@ void Binding::on_tag_changed(const Value& v, const void* source)
 // widget -> tag (two-way bindings)
 void Binding::on_widget_changed(lv_obj_t* target)
 {
+    // No connection to the tag's device: the write would not be sent, and the tag showed the new value as if the PLC
+    // had it (the actions refuse the same way: ui_action.cpp). The widget shows the tag again; the screen says so.
+    if(tag_device_offline(*tag)) {
+        HML_WARN("'%s' is not written: no connection to '%s'", tag->name().c_str(), tag->device_driver().c_str());
+        write_notice_post(tag->device_driver(), tag->name(), WriteProblem::NotConnected);
+        if(operation_log().enabled()) operation_log().record("write", tag->name(), tag->get().format(), "(not written: no connection)");
+        if(commit_on_ready) end_edit_session(target);
+        on_tag_changed(tag->get(), nullptr);
+        return;
+    }
     if(!operation_log().enabled()) { write_from_widget(target); return; }
     const Value before = tag->get();
     write_from_widget(target);

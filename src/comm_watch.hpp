@@ -13,8 +13,6 @@
 //   - it is greyed like an offline one, and the badge says "No value: <tag>, ..." (and "Alarms not checked: n" when
 //     alarms watch such tags: Alarms::watch_unchecked - also in the log, and sys.alarm.unchecked)
 //   - tags sys.comm.no_value (how many) and sys.comm.no_value_tags (the first names).
-// A write a driver did not send because the value does not fit its address (note_not_written, driver.hpp) is shown
-// as a note at the bottom of the screen.
 // Not in --check (nothing connects there).
 #pragma once
 #include <cstdint>
