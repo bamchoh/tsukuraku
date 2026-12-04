@@ -17,6 +17,12 @@ using json = nlohmann::json;
 constexpr int kMaxWidgetDepth = 64;
 // True when the "children" under w go deeper than `limit` levels (looks no further than that).
 bool children_deeper_than(const json& w, int limit = kMaxWidgetDepth);
+// How many widgets a screen and a project may have. Far above what is built by hand or drawn at once (a screen of a
+// large project has a few hundred; the "extreme" stress project 150 on each of 60 screens): a file with half a million
+// widgets kept `--check` busy for more than a minute and the runtime longer.
+constexpr size_t kMaxScreenWidgets = 10000, kMaxProjectWidgets = 100000;
+// The widgets under w ("children", all levels; w itself is not counted). Counts no further than `stop_after` + 1.
+size_t count_widgets(const json& w, size_t stop_after = kMaxProjectWidgets);
 
 // The device's own settings (project.local.json), to change one section and write it back: {} when there is none.
 // A file that cannot be read as an object is first kept as <path>.damaged-<time> (and said in the log): written back,

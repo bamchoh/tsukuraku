@@ -5,10 +5,15 @@
 #include "tag.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "device_state.hpp"
 #include "lvgl.h"
+#include "mbedtls/md.h"
+#include "mbedtls/pkcs5.h"
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
+#include <map>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -37,7 +42,94 @@ std::string new_salt()
 
 bool same_name(const std::string& a, const std::string& b) { return iequals(a, b); }
 
+const char* kPbkdf2 = "pbkdf2-sha256";
+const char* kLockFile = "login_locks.json";
+
+std::string pbkdf2_hex(const std::string& text, const std::string& salt, int rounds)
+{
+    unsigned char out[32] = {};
+    if(mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, reinterpret_cast<const unsigned char*>(text.data()), text.size(),
+                                     reinterpret_cast<const unsigned char*>(salt.data()), salt.size(), static_cast<unsigned int>(rounds), sizeof out, out) != 0) return "";
+    static const char* hex = "0123456789abcdef";
+    std::string s;
+    for(unsigned char b : out) { s += hex[b >> 4]; s += hex[b & 15]; }
+    return s;
+}
+
+// (no early end at the first character that differs)
+bool same_secret(const std::string& a, const std::string& b)
+{
+    if(a.size() != b.size()) return false;
+    unsigned char d = 0;
+    for(size_t i = 0; i < a.size(); i++) d = static_cast<unsigned char>(d | (a[i] ^ b[i]));
+    return d == 0;
+}
+
+bool is_hex64(const std::string& s)
+{
+    return s.size() == 64 && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
+}
+
 } // namespace
+
+// ================================================================ how a PIN or a card number is kept
+//
+// kRounds: PBKDF2-HMAC-SHA256 as mbedTLS computes it takes about 1 us a round on a desktop PC (measured: 60 000
+// rounds in 63 ms), and a Raspberry Pi 4 - SHA-256 in software on a core four to five times slower - about 4 to 5 us.
+// 20 000 rounds: about 20 ms on the PC, 80 to 100 ms on the Pi - once for a login, not felt at the keypad (and once
+// for a scan when a user has a card) - and 20 000 times the work of the single SHA-256 before for whoever tries PINs.
+
+bool UserSecret::matches(const std::string& text) const
+{
+    switch(kind) {
+    case Kind::Plain:  return same_secret(hash, text);
+    case Kind::Sha256: return same_secret(sha256_hex(salt + ":" + text), hash);
+    case Kind::Pbkdf2: { const std::string h = pbkdf2_hex(text, salt, rounds); return !h.empty() && same_secret(h, hash); }
+    default:           return false;
+    }
+}
+
+std::string UserSecret::stored() const
+{
+    if(kind == Kind::Sha256) return salt + "$" + hash;
+    if(kind == Kind::Pbkdf2) return std::string(kPbkdf2) + "$" + std::to_string(rounds) + "$" + salt + "$" + hash;
+    return "";
+}
+
+UserSecret UserSecret::parse(const std::string& stored)
+{
+    UserSecret s;
+    std::vector<std::string> parts;
+    size_t from = 0;
+    for(size_t at; (at = stored.find('$', from)) != std::string::npos; from = at + 1) parts.push_back(stored.substr(from, at - from));
+    parts.push_back(stored.substr(from));
+    if(parts.size() == 2 && is_hex64(parts[1])) { s.kind = Kind::Sha256; s.salt = parts[0]; s.hash = parts[1]; }
+    else if(parts.size() == 4 && parts[0] == kPbkdf2 && is_hex64(parts[3]) && parts[1].size() <= 7 && !parts[1].empty() &&
+            std::all_of(parts[1].begin(), parts[1].end(), [](unsigned char c) { return std::isdigit(c) != 0; })) {
+        const int rounds = std::atoi(parts[1].c_str());
+        if(rounds >= kMinRounds && rounds <= kMaxRounds) { s.kind = Kind::Pbkdf2; s.rounds = rounds; s.salt = parts[2]; s.hash = parts[3]; }
+    }
+    if(s.kind != Kind::None) for(char& c : s.hash) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+UserSecret UserSecret::plain(const std::string& text)
+{
+    UserSecret s;
+    s.kind = Kind::Plain;
+    s.hash = text;
+    return s;
+}
+
+UserSecret UserSecret::make(const std::string& text, const std::string& salt)
+{
+    UserSecret s;
+    s.kind = Kind::Pbkdf2;
+    s.rounds = kRounds;
+    s.salt = salt.empty() ? new_salt() : salt;
+    s.hash = pbkdf2_hex(text, s.salt, s.rounds);
+    return s;
+}
 
 // ================================================================ static helpers
 
@@ -74,31 +166,19 @@ void Users::parse_list(const json* arr, std::vector<UserInfo>& out) const
             HML_WARN("users: user '%s': level %d is outside 1..%d", u.name.c_str(), u.level, max_level());
             u.level = std::clamp(u.level, 1, max_level());
         }
-        std::string stored = jstr(j, "pin_hash", "");
-        size_t sep = stored.find('$');
-        if(sep != std::string::npos && stored.size() - sep - 1 == 64) {
-            u.salt = stored.substr(0, sep);
-            u.hash = stored.substr(sep + 1);
-        }
-        else {
+        u.pin = UserSecret::parse(jstr(j, "pin_hash", ""));
+        if(u.pin.empty()) {
             // "pin" may be written as a number in a hand-made file
+            // (kept as written - the file has it in the clear anyway; hashed when the list is written on the device)
             const json* p = jget(j, "pin");
             std::string pin = p && p->is_string() ? p->get<std::string>() : p && p->is_number_integer() ? std::to_string(p->get<long long>()) : "";
             if(!valid_pin(pin)) { HML_WARN("users: user '%s' has no usable PIN (4..8 digits), skipped", u.name.c_str()); continue; }
-            u.salt = new_salt();
-            u.hash = hash_pin(u.salt, pin);
+            u.pin = UserSecret::plain(pin);
         }
         // the card: written plainly in the project ("card"), or as kept on the device ("card_hash")
-        const std::string card_stored = jstr(j, "card_hash", "");
-        const size_t csep = card_stored.find('$');
-        if(csep != std::string::npos && card_stored.size() - csep - 1 == 64) {
-            u.card_salt = card_stored.substr(0, csep);
-            u.card_hash = card_stored.substr(csep + 1);
-        }
-        else if(const std::string card = jstr(j, "card", ""); !card.empty()) {
-            u.card_salt = new_salt();
-            u.card_hash = hash_pin(u.card_salt, "card:" + card);
-        }
+        u.card = UserSecret::parse(jstr(j, "card_hash", ""));
+        if(u.card.empty())
+            if(const std::string card = jstr(j, "card", ""); !card.empty()) u.card = UserSecret::plain("card:" + card);
         if(out.size() >= kMaxUsers) { HML_WARN("users: more than %d users, '%s' and the rest are skipped", static_cast<int>(kMaxUsers), u.name.c_str()); break; }
         out.push_back(std::move(u));
     }
@@ -128,6 +208,7 @@ void Users::load(const json* section, const json* local, const std::string& stor
             HML_WARN("users: no user has level %d: nobody can open the system settings", system_level_);
         HML_INFO("users: %d user(s)%s, %d level(s), auto logout %d s", static_cast<int>(list_.size()), local_ ? " from project.local.json" : "",
                  max_level(), auto_logout_s_);
+        load_locks();
     }
     update_tags();
 }
@@ -186,6 +267,59 @@ Users::Lock& Users::lock_of(const std::string& name)
     return locks_.back();
 }
 
+// ---- wrong PINs and locks over a restart: <the device's data folder>/login_locks.json
+//   { "projects": { "<project.local.json of the project>": { "at": <s>, "users": { "<name>": { "failures", "locks", "until" } } } } }
+// until: the time of day (s since 1970) the lock ends. A clock that was set back does not make a lock longer than it
+// was meant to be: what is left is never more than the longest lock (an hour).
+void Users::load_locks()
+{
+    if(device_state_dir().empty() || store_.empty()) return;
+    const json state = device_state_read(kLockFile);
+    const json* mine = jget(jget(jget(state, "projects"), device_file_key(store_).c_str()), "users");
+    if(!mine || !mine->is_object()) return;
+    const int64_t wall = static_cast<int64_t>(std::time(nullptr));
+    for(auto it = mine->begin(); it != mine->end(); ++it) {
+        if(!it.value().is_object()) continue;
+        const auto u = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& x) { return same_name(x.name, it.key()); });
+        if(u == list_.end()) continue;
+        Lock l;
+        l.name = u->name;
+        l.failures = std::clamp(static_cast<int>(jnum(it.value(), "failures", 0)), 0, 1000000);
+        l.locks = std::clamp(static_cast<int>(jnum(it.value(), "locks", 0)), 0, 1000);
+        const int64_t left = std::min<int64_t>(static_cast<int64_t>(jnum(it.value(), "until", 0)) - wall, 3600);
+        if(left > 0) { l.locked = true; l.until_ms = now() + static_cast<uint32_t>(left) * 1000u; }
+        else if(l.failures >= max_failures_) l.failures = 0;       // the lock ran out while the device was off: a fresh set of tries
+        locks_.push_back(l);
+    }
+}
+
+void Users::save_locks() const
+{
+    if(device_state_dir().empty() || store_.empty()) return;
+    json state = device_state_read(kLockFile);
+    if(!state.contains("projects") || !state["projects"].is_object()) state["projects"] = json::object();
+    json& projects = state["projects"];
+    const std::string key = device_file_key(store_);
+    const int64_t wall = static_cast<int64_t>(std::time(nullptr));
+    json mine = json::object();
+    for(const Lock& l : locks_) {
+        const int32_t left = l.locked ? static_cast<int32_t>(l.until_ms - now()) : 0;
+        if(l.failures == 0 && l.locks == 0 && left <= 0) continue;
+        mine[l.name] = { { "failures", l.failures }, { "locks", l.locks }, { "until", left > 0 ? wall + (left + 999) / 1000 : 0 } };
+    }
+    if(mine.empty()) {
+        if(!projects.contains(key)) return;                        // (nothing was kept, nothing is: no write for every login)
+        projects.erase(key);
+    }
+    else projects[key] = { { "at", wall }, { "users", mine } };
+    while(projects.size() > 16) {                                  // (projects that were on this device once)
+        auto oldest = projects.begin();
+        for(auto it = projects.begin(); it != projects.end(); ++it) if(jnum(it.value(), "at", 0) < jnum(oldest.value(), "at", 0)) oldest = it;
+        projects.erase(oldest);
+    }
+    device_state_write(kLockFile, state);
+}
+
 int Users::failures_left(const std::string& name) const
 {
     for(const Lock& l : locks_) if(same_name(l.name, name)) return std::max(0, max_failures_ - l.failures);
@@ -213,7 +347,7 @@ Users::LoginResult Users::login(const std::string& name, const std::string& pin,
         lock.locked = false;                                   // the lock has run out: a fresh set of tries
         lock.failures = 0;
     }
-    if(hash_pin(it->salt, pin) != it->hash) {
+    if(!it->pin.matches(pin)) {
         lock.failures++;
         if(lock.failures >= max_failures_) {
             // each lock in a row is twice as long (up to an hour): a fixed one left 5 tries a minute without end
@@ -224,14 +358,26 @@ Users::LoginResult Users::login(const std::string& name, const std::string& pin,
             if(wait_s) *wait_s = secs;
             HML_WARN("users: '%s' is locked for %d s after %d wrong PINs", it->name.c_str(), secs, lock.failures);
             operation_log().record("user", it->name, "", "locked");
+            save_locks();
             return LoginResult::Locked;
         }
         HML_WARN("users: wrong PIN for '%s' (%d of %d)", it->name.c_str(), lock.failures, max_failures_);
         operation_log().record("user", it->name, "", "login failed");
+        save_locks();
         return LoginResult::WrongPin;
     }
     lock.failures = 0;
     lock.locks = 0;
+    save_locks();
+    // A hash in the form up to 0.8 (one SHA-256), or with fewer rounds than are written now: the PIN is known at this
+    // moment, so it is kept anew - where the list is the device's own (a list of project.json is the designer's: it
+    // writes the new form when a PIN is set there).
+    if(local_ && !it->pin.current()) {
+        const UserSecret before = it->pin;
+        it->pin = UserSecret::make(pin);
+        if(const std::string err = save_local(); !err.empty()) { it->pin = before; HML_WARN("users: the PIN of '%s' is not kept in the new form: %s", it->name.c_str(), err.c_str()); }
+        else HML_INFO("users: the PIN of '%s' is now kept in the slow form (PBKDF2)", it->name.c_str());
+    }
     if(level_ > 0 && !same_name(name_, it->name)) logout("logout");
     set_current(it->name, it->level);
     HML_INFO("users: '%s' logged in (level %d %s)", name_.c_str(), level_, level_name(level_).c_str());
@@ -239,11 +385,35 @@ Users::LoginResult Users::login(const std::string& name, const std::string& pin,
     return LoginResult::Ok;
 }
 
+// Whose card a code is. The cards of a list written on the device share one salt: a scan costs one slow hash,
+// not one for every user with a card (every barcode that is read comes through here).
+UserInfo* Users::card_user(const std::string& code)
+{
+    std::map<std::string, std::string> done;                  // rounds + salt -> the hash of this code
+    const std::string text = "card:" + code;
+    for(UserInfo& u : list_) {
+        if(!u.has_card()) continue;
+        if(u.card.kind != UserSecret::Kind::Pbkdf2) { if(u.card.matches(text)) return &u; continue; }
+        const std::string key = std::to_string(u.card.rounds) + "$" + u.card.salt;
+        auto d = done.find(key);
+        if(d == done.end()) d = done.emplace(key, pbkdf2_hex(text, u.card.salt, u.card.rounds)).first;
+        if(!d->second.empty() && same_secret(d->second, u.card.hash)) return &u;
+    }
+    return nullptr;
+}
+
 Users::CardResult Users::login_card(const std::string& code)
 {
     if(!enabled_ || code.empty()) return CardResult::NotACard;
-    auto it = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& u) { return u.has_card() && hash_pin(u.card_salt, "card:" + code) == u.card_hash; });
-    if(it == list_.end()) return CardResult::NotACard;
+    UserInfo* it = card_user(code);
+    if(!it) return CardResult::NotACard;
+    if(local_ && !it->card.current()) {                        // (kept anew in the slow form, as a PIN at its login)
+        const UserSecret before = it->card;
+        std::string salt;
+        for(const UserInfo& u : list_) if(u.card.current()) salt = u.card.salt;
+        it->card = UserSecret::make("card:" + code, salt);
+        if(!save_local().empty()) it->card = before;
+    }
     if(it->level > card_max_level_) {
         HML_WARN("users: the card of '%s' (level %d) is not enough above level %d: log in with the PIN", it->name.c_str(), it->level, card_max_level_);
         operation_log().record("user", it->name, "", "card refused (level)");
@@ -284,12 +454,12 @@ std::string Users::set_card(const std::string& name, const std::string& code)
     if(it == list_.end()) return "no user '" + name + "'";
     if(!code.empty()) {
         if(code.size() < 4) return "too short to be a card";
-        for(const UserInfo& u : list_)
-            if(&u != &*it && u.has_card() && hash_pin(u.card_salt, "card:" + code) == u.card_hash) return "the card is '" + u.name + "''s already";
-        it->card_salt = new_salt();
-        it->card_hash = hash_pin(it->card_salt, "card:" + code);
+        if(const UserInfo* other = card_user(code); other && other != &*it) return "the card is '" + other->name + "''s already";
+        std::string salt;                                        // (one salt for the cards of the list: card_user)
+        for(const UserInfo& u : list_) if(&u != &*it && u.card.current()) salt = u.card.salt;
+        it->card = UserSecret::make("card:" + code, salt);
     }
-    else { it->card_salt.clear(); it->card_hash.clear(); }
+    else it->card = UserSecret();
     const std::string err = save_local();
     if(!err.empty()) return err;
     local_ = true;
@@ -347,9 +517,14 @@ std::string Users::save_local()
     if(store_.empty()) return "no place to store the users";
     json overlay = read_overlay(store_);
     json arr = json::array();
-    for(const UserInfo& u : list_) {
-        json o = { { "name", u.name }, { "level", u.level }, { "pin_hash", u.salt + "$" + u.hash } };
-        if(u.has_card()) o["card_hash"] = u.card_salt + "$" + u.card_hash;
+    // (what the project file has in the clear - "pin": "1111", "card": "..." - is hashed here: the device's file never has it)
+    std::string card_salt;
+    for(const UserInfo& u : list_) if(u.card.current()) card_salt = u.card.salt;
+    for(UserInfo& u : list_) {
+        if(u.pin.kind == UserSecret::Kind::Plain) u.pin = UserSecret::make(u.pin.hash);
+        if(u.card.kind == UserSecret::Kind::Plain) { u.card = UserSecret::make(u.card.hash, card_salt); card_salt = u.card.salt; }
+        json o = { { "name", u.name }, { "level", u.level }, { "pin_hash", u.pin.stored() } };
+        if(u.has_card()) o["card_hash"] = u.card.stored();
         arr.push_back(std::move(o));
     }
     overlay["users"] = { { "list", arr } };
@@ -380,8 +555,7 @@ std::string Users::set_user(const std::string& name, int level, const std::strin
         UserInfo u;
         u.name = name;
         u.level = level;
-        u.salt = new_salt();
-        u.hash = hash_pin(u.salt, pin);
+        u.pin = UserSecret::make(pin);
         list_.push_back(std::move(u));
         HML_INFO("users: '%s' added (level %d)", name.c_str(), level);
         operation_log().record("user", name, "", "added, level " + std::to_string(level));
@@ -393,7 +567,7 @@ std::string Users::set_user(const std::string& name, int level, const std::strin
         std::string what;
         if(it->level != level) what = "level " + std::to_string(it->level) + " -> " + std::to_string(level);
         it->level = level;
-        if(!pin.empty()) { it->salt = new_salt(); it->hash = hash_pin(it->salt, pin); what += what.empty() ? "PIN changed" : ", PIN changed"; lock_of(it->name) = Lock{ it->name, 0, 0, false }; }
+        if(!pin.empty()) { it->pin = UserSecret::make(pin); what += what.empty() ? "PIN changed" : ", PIN changed"; lock_of(it->name) = Lock{ it->name, 0, 0, false }; save_locks(); }
         if(what.empty()) return "";                            // nothing to change
         HML_INFO("users: '%s' changed (%s)", it->name.c_str(), what.c_str());
         operation_log().record("user", it->name, "", what);

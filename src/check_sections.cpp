@@ -2,6 +2,7 @@
 // (scripts, alarms, recipes, screen saver, locale, system_language, system_access, remote, mail, uploads, scanner,
 // transfers, sound, schedules). check_project() calls them in its order. (The parts of the check: see check_internal.hpp.)
 #include "check_internal.hpp"
+#include "device_state.hpp"
 #include "alarm.hpp"
 #include "data_transfer.hpp"
 #include "mail.hpp"
@@ -233,6 +234,11 @@ void check_system_access(Checker& c, const json& root, const std::vector<Screen>
 // ---- remote (VNC): who may connect is the device's, not the project's
 void check_remote(Checker& c, const json& root)
 {
+    // (a project.local.json that came with the folder - a zip, a git clone: its author's VNC password would open this
+    // device; device_state.hpp)
+    if(const LocalFile lf = local_file_info((c.dir / "project.local.json").u8string()); lf.remote && !lf.remote_used)
+        c.add("project.local.json", std::string("\"remote\": ") + (lf.remote_open ? "remote viewing (VNC) with a password" : "settings of remote viewing") +
+              " that this device did not set (the file came with the project folder, or was edited by hand): not used. Set it at System > Remote, or take \"remote\" out of the file.");
     if(const json* rm = jget(root, "remote")) {
         if(!rm->is_object()) c.add("remote", "\"remote\" is { \"enabled\": true, \"port\": 5900, \"view_only\": false }");
         else {

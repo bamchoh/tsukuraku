@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <vector>
 
 namespace hml {
 
@@ -16,6 +17,21 @@ bool children_deeper_than(const json& w, int limit)
     if(limit <= 0) return true;
     for(const json& c : *ch) if(children_deeper_than(c, limit - 1)) return true;
     return false;
+}
+
+size_t count_widgets(const json& w, size_t stop_after)
+{
+    size_t n = 0;
+    std::vector<const json*> todo{ &w };                 // (no call per level: a file may nest as deep as it likes)
+    while(!todo.empty() && n <= stop_after) {
+        const json* x = todo.back();
+        todo.pop_back();
+        const json* ch = jget(*x, "children");
+        if(!ch || !ch->is_array()) continue;
+        n += ch->size();
+        for(const json& c : *ch) if(c.is_object() && todo.size() <= stop_after) todo.push_back(&c);
+    }
+    return n;
 }
 
 nlohmann::json read_overlay(const std::string& path)

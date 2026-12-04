@@ -3,7 +3,7 @@
 //   "users": {
 //     "levels": ["Operator", "Maintenance", "Admin"],     // names of level 1, 2, 3 (0 = nobody logged in)
 //     "list": [ { "name": "op", "level": 1, "pin": "1111" },
-//               { "name": "admin", "level": 3, "pin_hash": "<salt>$<sha256(salt:pin)>" } ],
+//               { "name": "admin", "level": 3, "pin_hash": "pbkdf2-sha256$<rounds>$<salt>$<hash>" } ],
 //     "auto_logout_s": 300,      // log out after this long without input (0 = never)
 //     "max_failures": 5,         // wrong PINs in a row before the user is locked ...
 //     "lock_s": 60,              // ... for this long
@@ -14,6 +14,15 @@
 // A card (a card reader that types like a keyboard, scanner.hpp) logs its user in, up to card_max_level; a user above it
 // logs in with the PIN. A card is registered on the device (System > Users > Register card) or written in the list
 // ("card": "<number>" or "card_hash"); only a salted hash of its number is kept, like the PIN's.
+//
+// How a PIN or a card number is kept ("pin_hash", "card_hash"): PBKDF2-HMAC-SHA256 with a salt,
+// "pbkdf2-sha256$<rounds>$<salt>$<64 hex>" - slow on purpose: a PIN has 4 to 8 digits, and whoever gets the file
+// should not find it by trying them all in a moment. The form up to 0.8 ("<salt>$<64 hex>", one SHA-256 of
+// "<salt>:<pin>") is still read: such a user logs in as before, and where the list is the device's own
+// (project.local.json) the hash is written anew, in the slow form, at the next login that succeeds.
+//
+// Wrong PINs in a row and a running lock are kept in the device's data folder (device_state.hpp: login_locks.json),
+// not in the project: a restart or a reload gives no new tries.
 //
 // A user has a name, a level and a PIN (digits). Screens and widgets ask for a minimum level
 // ("level": 2 in their JSON, see ui_action.cpp); the system settings screens ask for system_level.
@@ -32,12 +41,29 @@
 
 namespace hml {
 
+// A PIN or a card number as it is kept.
+struct UserSecret {
+    enum class Kind { None, Plain, Sha256, Pbkdf2 };
+    Kind        kind = Kind::None;
+    std::string salt, hash;        // Plain: hash is the text itself, as the project file has it ("pin": "1111")
+    int         rounds = 0;        // Pbkdf2
+    static constexpr int kRounds = 20000;                        // what is written now (see users.cpp)
+    static constexpr int kMinRounds = 1000, kMaxRounds = 2000000;   // what is read (a file cannot ask for minutes)
+    bool empty() const { return kind == Kind::None; }
+    bool matches(const std::string& text) const;
+    bool current() const { return kind == Kind::Pbkdf2 && rounds >= kRounds; }   // nothing to write anew
+    std::string stored() const;                                  // for "pin_hash" / "card_hash" (not for Plain)
+    static UserSecret parse(const std::string& stored);          // None when it is neither form
+    static UserSecret plain(const std::string& text);
+    static UserSecret make(const std::string& text, const std::string& salt = "");   // PBKDF2 ("" = a new salt)
+};
+
 struct UserInfo {
     std::string name;
     int         level = 1;
-    std::string salt, hash;        // hash = sha256 hex of "<salt>:<pin>"
-    std::string card_salt, card_hash;   // the card: sha256 hex of "<card_salt>:card:<number>" ("": none)
-    bool has_card() const { return !card_hash.empty(); }
+    UserSecret  pin;
+    UserSecret  card;              // of "card:<number>" (None: no card)
+    bool has_card() const { return !card.empty(); }
 };
 
 class Users {
@@ -93,7 +119,7 @@ public:
     std::string set_user(const std::string& name, int level, const std::string& pin);   // add, or change (pin "" = keep)
     std::string remove_user(const std::string& name);
 
-    static std::string hash_pin(const std::string& salt, const std::string& pin);
+    static std::string hash_pin(const std::string& salt, const std::string& pin);    // the form up to 0.8: sha256 of "<salt>:<pin>"
     static bool valid_pin(const std::string& pin);            // 4..8 digits
     static bool valid_name(const std::string& name);          // 1..16 of letters, digits, _ - . space
 
@@ -105,6 +131,9 @@ public:
 
 private:
     struct Lock { std::string name; int failures = 0; uint32_t until_ms = 0; bool locked = false; int locks = 0; };   // locks: in a row, without a good PIN
+    void load_locks();                                        // from the device's data folder
+    void save_locks() const;
+    UserInfo* card_user(const std::string& code);             // whose card it is (nullptr: nobody's)
     void parse_list(const json* arr, std::vector<UserInfo>& out) const;
     void set_current(const std::string& name, int level);
     int         card_max_level_ = 0;

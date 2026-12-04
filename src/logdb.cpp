@@ -73,6 +73,15 @@ std::string LogCell::str() const
     }
 }
 
+int log_max_rows(const json& section, int dflt, std::string* problem)
+{
+    const int n = static_cast<int>(std::clamp(jnum(section, "max_rows", dflt), -1.0, 2000000000.0));
+    if(n <= 0) return 0;
+    if(n >= kMinLogRows || !section.is_object() || !section.contains("max_rows")) return n;   // (what the project wrote, not a default)
+    if(problem) *problem = "max_rows " + std::to_string(n) + ": a log keeps at least " + std::to_string(kMinLogRows) + " rows (0 = no limit) - " + std::to_string(kMinLogRows) + " are kept";
+    return kMinLogRows;
+}
+
 LogDbConfig parse_log_config(const json* section, const std::string& base_dir, const std::string& default_path, int default_max_rows)
 {
     LogDbConfig c;
@@ -90,7 +99,9 @@ LogDbConfig parse_log_config(const json* section, const std::string& base_dir, c
     }
     c.path = base_dir.empty() ? rel : base_dir + "/" + rel;
     c.retention_days = static_cast<int>(jnum(*section, "retention_days", 30));
-    c.max_rows = static_cast<int>(jnum(*section, "max_rows", default_max_rows));
+    std::string few;
+    c.max_rows = log_max_rows(*section, default_max_rows, &few);
+    if(!few.empty()) HML_WARN("log '%s': %s", rel.c_str(), few.c_str());
     c.max_size_mb = static_cast<int>(jnum(*section, "max_size_mb", 1000));
     c.commit_s = static_cast<int>(std::clamp(jnum(*section, "commit_s", 5), 1.0, 60.0));
     if(c.retention_days < 0) c.retention_days = 0;

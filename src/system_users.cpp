@@ -8,6 +8,7 @@
 #include "tag.hpp"
 #include "ui.hpp"
 #include "users.hpp"
+#include "operation_log.hpp"
 #include "util.hpp"
 
 namespace hml {
@@ -97,7 +98,19 @@ void register_user_actions()
         users().request_login(0);
     });
     ui().register_action("user.logout", [](const std::string&) { users().logout(); refresh_login_tags(); });
+    // (the keys of the login screen: for a person on that screen only - Ui::login_keys_allowed)
+    static auto keys_refused = [](const char* what) {
+        if(ui().login_keys_allowed()) return false;
+        static bool said = false;                                // (a schedule may try every minute: said once)
+        if(!said) {
+            HML_WARN("login: '%s' refused: the keys of the login screen are pressed by a person on that screen only (not by a project's button, script, schedule or scan)", what);
+            operation_log().record("system", "refused from the project", "login", what);
+        }
+        said = true;
+        return true;
+    };
     ui().register_action("user.select", [](const std::string& arg) {
+        if(keys_refused("user.select")) return;
         int slot = std::atoi(arg.c_str());
         const auto& list = users().list();
         if(slot < 1 || static_cast<size_t>(slot) > list.size()) return;
@@ -106,7 +119,7 @@ void register_user_actions()
         s_login.message.clear();
         refresh_login_tags();
     });
-    ui().register_action("user.key", [](const std::string& arg) { login_key(arg); });
+    ui().register_action("user.key", [](const std::string& arg) { if(!keys_refused("user.key")) login_key(arg); });
     ui().register_action("user.cancel", [](const std::string&) {
         s_login = LoginState{};
         refresh_login_tags();
