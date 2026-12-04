@@ -1,0 +1,451 @@
+// Project model (part of `M`, loaded after model.js): where tags are used, renaming a tag, find
+// and replace, tags and table rows as CSV, new tags and the import from a PLC.
+'use strict';
+
+Object.assign(M, {
+  // ---- where tags are used ---------------------------------------------------
+  // Calls cb(name, set, loc, what, soft) for every place that names a tag. set(newName) changes
+  // it there; loc is { screen, path } or { view, index }; what says which property. soft: found
+  // in Lua code (tag.name) - renamed with the tag, but not reported when the tag is unknown.
+  eachTagRef(cb) {
+    const st = this.st, p = st.project;
+    if (!p) return;
+    const prop = (o, k, loc, what) => { if (o && typeof o[k] === 'string' && o[k] !== '') cb(o[k], v => { o[k] = v; }, loc, what || k, false); };
+    const list = (arr, loc, what) => { if (Array.isArray(arr)) arr.forEach((v, i) => { if (typeof v === 'string' && v) cb(v, n => { arr[i] = n; }, loc, what, false); }); };
+    // a condition: "tag" or { "tag": ..., "gt": { "tag": ... } }
+    const cond = (o, k, loc, what, soft) => {
+      const c = o && o[k];
+      const one = (h, key) => { if (h && typeof h[key] === 'string' && h[key] !== '') cb(h[key], v => { h[key] = v; }, loc, what, soft); };
+      if (typeof c === 'string') one(o, k);
+      else if (c && typeof c === 'object') { one(c, 'tag'); for (const op of ['eq', 'ne', 'gt', 'lt', 'ge', 'le']) if (c[op] && typeof c[op] === 'object') one(c[op], 'tag'); }
+    };
+    const lua = (o, k, loc) => {
+      if (!o) return;
+      if (Array.isArray(o[k])) { o[k].forEach((line, i) => lua(o[k], i, loc)); return; }     // code as a list of lines
+      if (typeof o[k] !== 'string') return;
+      for (const name of new Set([...o[k].matchAll(/\btag\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]))) {
+        cb(name, n => { if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) o[k] = o[k].replace(new RegExp('\\btag\\.' + name + '\\b', 'g'), 'tag.' + n); }, loc, 'lua', true);
+      }
+    };
+    st.screens.forEach((s, si) => {
+      const visit = (w, path) => {
+        const loc = { screen: si, path };
+        if (typeof w.bind === 'string') prop(w, 'bind', loc, 'bind');
+        else if (w.bind && typeof w.bind === 'object') {
+          for (const kind of Object.keys(w.bind)) {
+            const spec = w.bind[kind];
+            if (typeof spec === 'string') prop(w.bind, kind, loc, kind);
+            else if (spec && typeof spec === 'object') {
+              prop(spec, 'tag', loc, kind);
+              for (const op of ['eq', 'ne', 'gt', 'lt', 'ge', 'le']) if (spec[op] && typeof spec[op] === 'object') prop(spec[op], 'tag', loc, kind);
+            }
+          }
+        }
+        for (const k of Object.keys(w)) {
+          if (!/^on_/.test(k) || !w[k]) continue;
+          for (const act of Array.isArray(w[k]) ? w[k] : [w[k]]) {
+            if (!act || typeof act !== 'object') continue;
+            if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, act.action);
+            if (act.action === 'script') lua(act, 'code', loc);
+            // "set": { "tag": value } of a popup: the keys are tags (a rename keeps the order)
+            if (act.action === 'popup' && act.set && typeof act.set === 'object' && !Array.isArray(act.set))
+              for (const name of Object.keys(act.set)) if (name) cb(name, n => { act.set = this.renameKey(act.set, name, n); }, loc, 'popup set', false);
+          }
+        }
+        // "animate": { "when": ... } (an unknown tag there is reported with the other animate problems)
+        for (const a of Array.isArray(w.animate) ? w.animate : [w.animate]) if (a && typeof a === 'object') cond(a, 'when', loc, 'animate', true);
+        for (const s2 of Array.isArray(w.series) ? w.series : []) prop(s2, 'tag', loc, 'series');
+        if (w.type === 'trend' && Array.isArray(w.tags)) w.tags.forEach((x, i) => {
+          if (typeof x === 'string') { if (x) cb(x, n => { w.tags[i] = n; }, loc, 'trend', false); }
+          else prop(x, 'tag', loc, 'trend');
+        });
+        // the cells of a table that follow a tag; the tag a log view filters by
+        if (w.type === 'table' && Array.isArray(w.rows)) for (const row of w.rows) if (Array.isArray(row)) for (const cell of row) if (cell && typeof cell === 'object' && !Array.isArray(cell)) prop(cell, 'tag', loc, 'table');
+        if (w.type === 'log_view') prop(w, 'filter_tag', loc, 'filter');
+        if (w.type === 'bar_chart') prop(w, 'tag', loc, 'bar_chart');
+        if (w.type === 'xy_chart') { for (const k of ['x_tag', 'y_tag', 'clear_tag']) prop(w, k, loc, 'xy_chart'); for (const s3 of Array.isArray(w.series) ? w.series : []) if (s3 && typeof s3 === 'object') { prop(s3, 'x_tag', loc, 'xy_chart'); prop(s3, 'y_tag', loc, 'xy_chart'); } }
+        (w.children || []).forEach((c, i) => visit(c, path.concat(i)));
+      };
+      visit(s.data, []);
+    });
+    // transfers: from, to, and the tags of the condition
+    (Array.isArray(p.transfers) ? p.transfers : []).forEach((t, i) => {
+      if (!t || typeof t !== 'object') return;
+      const loc = { view: 'project', index: i };
+      prop(t, 'from', loc, 'transfer');
+      prop(t, 'to', loc, 'transfer');
+      cond(t, 'when', loc, 'transfer', false);
+    });
+    // what a schedule does: the actions of a screen
+    (Array.isArray(p.schedules) ? p.schedules : []).forEach((sc, i) => {
+      if (!sc || typeof sc !== 'object') return;
+      const loc = { view: 'project', index: i };
+      for (const act of Array.isArray(sc.do) ? sc.do : [sc.do]) {
+        if (!act || typeof act !== 'object') continue;
+        if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, 'schedule');
+        if (act.action === 'script') lua(act, 'code', loc);
+      }
+    });
+    // a reader that types (scanner): its tag and what it does
+    if (p.scanner && typeof p.scanner === 'object') {
+      const loc = { view: 'project' };
+      prop(p.scanner, 'tag', loc, 'scanner');
+      for (const act of Array.isArray(p.scanner.on_scan) ? p.scanner.on_scan : [p.scanner.on_scan]) {
+        if (!act || typeof act !== 'object') continue;
+        if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, 'scanner');
+        if (act.action === 'script') lua(act, 'code', loc);
+      }
+    }
+    (p.drivers || []).forEach((d, i) => {
+      const loc = { view: 'drivers', index: i };
+      for (const [k, v] of Object.entries(d || {})) {
+        if (!Array.isArray(v)) continue;
+        if (k === 'tags' || k === 'publish' || k === 'subscribe') list(v, loc, k);
+        for (const row of v) if (row && typeof row === 'object') {
+          prop(row, 'tag', loc, k);
+          cond(row, 'when', loc, k, false);                 // (sim driver rows move only "when" ...)
+          // a JSON message (mqtt): "fields": { "/pointer": "tag" }
+          if (row.fields && typeof row.fields === 'object') for (const f of Object.keys(row.fields)) prop(row.fields, f, loc, k);
+        }
+      }
+      prop(d, 'status_tag', loc);
+    });
+    (p.scripts || []).forEach((sc, i) => {
+      const loc = { view: 'scripts', index: i };
+      if (!sc) return;
+      list(sc.tags, loc, 'trigger'); prop(sc, 'tag', loc, 'trigger'); lua(sc, 'code', loc);
+    });
+    const logs = { view: 'logs' };
+    for (const g of (p.data_log && p.data_log.groups) || []) { if (!g) continue; list(g.tags, logs, 'data_log'); prop(g, 'trigger_tag', logs); }
+    for (const al of (p.alarms && p.alarms.items) || []) { if (!al) continue; prop(al, 'tag', logs, 'alarms'); prop(al, 'value_tag', logs); prop(al, 'suppress_tag', logs); }
+    if (p.operation_log) prop(p.operation_log, 'user_tag', logs);
+    // the values moved without devices: the tag, its condition, a target that is a tag
+    ((p.simulation && Array.isArray(p.simulation.items)) ? p.simulation.items : []).forEach(it => {
+      if (!it || typeof it !== 'object') return;
+      const loc = { view: 'drivers' };
+      prop(it, 'tag', loc, 'simulation'); cond(it, 'when', loc, 'simulation', false); prop(it, 'target', loc, 'simulation');
+    });
+    this.recipeBooks().forEach((b, bi) => {
+      const loc = { view: 'recipes', index: bi };
+      list(b.items, loc, 'items');
+      // (an item may also be { "tag", "label", "unit" })
+      for (const it of Array.isArray(b.items) ? b.items : []) if (it && typeof it === 'object') prop(it, 'tag', loc, 'items');
+      // the values of the recipes are keyed by tag name: a rename moves them
+      for (const r of Array.isArray(b.recipes) ? b.recipes : []) {
+        const vals = r && r.values;
+        if (!vals || typeof vals !== 'object') continue;
+        for (const k of Object.keys(vals)) cb(k, n => { if (n !== k && !(n in vals)) { vals[n] = vals[k]; delete vals[k]; } }, loc, 'recipe', true);
+      }
+    });
+  },
+  // name -> [{ loc, what }]
+  tagUses() {
+    const m = new Map();
+    this.eachTagRef((name, set, loc, what) => { if (!m.has(name)) m.set(name, []); m.get(name).push({ loc, what }); });
+    return m;
+  },
+  // Give a tag another name; everything that names it follows. Returns the number of places changed.
+  // A tag name: a letter or _, then letters, digits, _. No dot: a dot is for the runtime's sys.* tags, and a
+  // script cannot write tag.a.b (only tag["a.b"]: a rename left the scripts behind).
+  // A tag's type changed: its init, min and max follow (an int that became a string kept the number 5).
+  setTagType(t, type) {
+    this.mutate(() => {
+      t.type = type;
+      if (t.init !== undefined) {
+        const v = t.init;
+        if (type === 'string') t.init = typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v);
+        else if (type === 'bool') t.init = typeof v === 'string' ? /^(true|1|on)$/i.test(v.trim()) : !!v;
+        else { const n = typeof v === 'boolean' ? (v ? 1 : 0) : Number(v); if (Number.isFinite(n)) t.init = type === 'int' ? Math.round(n) : n; else delete t.init; }
+      }
+      if (type === 'string' || type === 'bool') { delete t.min; delete t.max; }
+    });
+  },
+  validTagName(n) { return /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(n || '')); },
+  // -> places changed, or -1 when the name is not a tag name (nothing changes)
+  renameTag(i, name) {
+    const tags = this.st.project.tags, t = tags[i];
+    name = String(name || '').trim();
+    if (!t || t.name === name) return 0;
+    if (!this.validTagName(name)) return -1;
+    let n = 0;
+    this.mutate(() => {
+      const old = t.name;
+      t.name = name;
+      // (not when another tag has the old name too, or the new name is already taken: then the
+      // references are ambiguous and stay as they are)
+      if (!old || !name || tags.some(x => x !== t && (x.name === old || x.name === name))) return;
+      this.eachTagRef((ref, set) => { if (ref === old) { set(name); n++; } });
+    });
+    return n;
+  },
+
+  // ---- find and replace: tag names and texts, over a screen or the whole project ----
+  // opt: { what: 'tags' | 'texts', find, replace, whole, matchCase, scope: 'screen' | 'screens' | 'project',
+  //        definitions (tags, scope project: the names in the tag list too), createTags }
+  // -> the places that would change: [{ loc, what, before, after, set }]. Nothing is changed.
+  replacePlan(opt) {
+    const st = this.st, out = [];
+    const find = String(opt.find === undefined || opt.find === null ? '' : opt.find), repl = String(opt.replace === undefined || opt.replace === null ? '' : opt.replace);
+    if (!st.project || !find) return out;
+    const cs = opt.matchCase !== false, whole = !!opt.whole, scope = opt.scope || 'project';
+    const inScope = loc => scope === 'project' || (loc && loc.screen !== undefined && (scope === 'screens' || loc.screen === st.cur));
+    const lf = find.toLowerCase();
+    const change = s => {
+      if (whole) return (cs ? s === find : s.toLowerCase() === lf) ? repl : s;
+      if (cs) return s.split(find).join(repl);
+      let r = '', i = 0;
+      const ls = s.toLowerCase();
+      for (;;) { const k = ls.indexOf(lf, i); if (k < 0) { r += s.slice(i); break; } r += s.slice(i, k) + repl; i = k + find.length; }
+      return r;
+    };
+    const add = (before, set, loc, what, lua) => {
+      if (typeof before !== 'string' || !inScope(loc)) return;
+      const after = change(before);
+      if (after !== before) out.push({ loc, what, before, after, set, lua: !!lua });
+    };
+    if (opt.what === 'texts') {
+      const table = st.project.texts && typeof st.project.texts === 'object' ? st.project.texts : null;
+      // ("@id" is a name, not a text: the text itself is in the table)
+      this.eachTextRef((s, set, loc) => { if (table && s[0] === '@' && s[1] !== '@') return; add(s, set, loc, 'text'); });
+      if (table && scope === 'project')
+        for (const id of Object.keys(table)) {
+          const row = table[id];
+          if (!row || typeof row !== 'object') continue;
+          for (const lang of Object.keys(row)) add(row[lang], v => { row[lang] = v; }, { view: 'texts' }, id + ' / ' + lang);
+        }
+    } else {
+      this.eachTagRef((name, set, loc, what) => add(name, set, loc, what, what === 'lua'));
+      if (opt.definitions && scope === 'project') (st.project.tags || []).forEach((t, i) => { if (t) add(t.name, v => { t.name = v; }, { view: 'tags', index: i }, 'tag', false); });
+    }
+    return out;
+  },
+  // Do it, as one step that can be undone. -> { changed, created, skipped, newProblems }
+  replaceApply(opt) {
+    const count = list => { const m = new Map(); for (const p of list) m.set(p.text, (m.get(p.text) || 0) + 1); return m; };
+    const before = count(this.problems());
+    let changed = 0, created = 0, skipped = 0;
+    this.mutate(() => {
+      const st = this.st, tags = st.project.tags || (st.project.tags = []);
+      const plan = this.replacePlan(opt);
+      const isTags = opt.what !== 'texts';
+      // a tag definition does not take a name another tag has (or gets)
+      const taken = new Set(tags.map(t => t && t.name));
+      const todo = [];
+      for (const c of plan) {
+        if (isTags && c.loc.view === 'tags' && c.what === 'tag') {
+          if (!c.after || taken.has(c.after)) { skipped++; continue; }
+          taken.delete(c.before); taken.add(c.after);
+        }
+        if (isTags && c.lua && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(c.after)) { skipped++; continue; }      // (not a name Lua can write as tag.x)
+        todo.push(c);
+      }
+      // the tags the new names need: copies of the ones the old names had
+      if (isTags && opt.createTags) {
+        const byName = new Map(tags.map(t => [t && t.name, t]));
+        for (const c of todo) {
+          if (c.loc.view === 'tags' || !c.after || byName.has(c.after) || /^sys\./.test(c.after)) continue;
+          const src = byName.get(c.before);
+          if (!src) continue;
+          const copy = Object.assign(U.clone(src), { name: c.after });
+          tags.splice(tags.indexOf(src) + 1, 0, copy);
+          byName.set(c.after, copy);
+          created++;
+        }
+      }
+      // Lua code: a name is replaced wherever it stands in the code, so a name that is the result of
+      // one replacement must not be the subject of a later one (x1 -> x11 before x11 -> x111 would
+      // change both to x111): those whose new name nobody else waits for go first.
+      const rest = todo.filter(c => c.lua), plain = todo.filter(c => !c.lua);
+      for (const c of plain) { c.set(c.after); changed++; }
+      while (rest.length) {
+        let k = rest.findIndex(c => !rest.some(o => o !== c && o.before === c.after));
+        if (k < 0) k = 0;                                   // (a ring of names: no order is right)
+        const c = rest.splice(k, 1)[0];
+        c.set(c.after); changed++;
+      }
+    });
+    const fresh = [];
+    for (const p of this.problems()) { const n = before.get(p.text) || 0; if (n) before.set(p.text, n - 1); else fresh.push(p); }
+    return { changed, created, skipped, newProblems: fresh };
+  },
+
+  // ---- tags as a table of text (to and from a spreadsheet) ----------------------
+  exportTags() {
+    const cell = v => { const s = v === undefined || v === null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    return ['name,type,init,min,max'].concat(((this.st.project && this.st.project.tags) || []).map(t => [t.name, t.type, t.init, t.min, t.max].map(cell).join(','))).join('\n') + '\n';
+  },
+  // Lines of name, type, init, min, max - separated by commas or tabs (pasted from a
+  // spreadsheet); a first line "name,..." is a heading. A tag that exists is updated.
+  // Returns { added, updated, errors: ['line 3: ...'] }; nothing is changed when there are errors.
+  importTags(text) {
+    const res = { added: 0, updated: 0, errors: [] }, rows = [];
+    String(text || '').split(/\r?\n/).forEach((line, li) => {
+      if (!line.trim()) return;
+      const cells = this.csvCells(line);           // (a text with a comma comes back quoted: "hello, world")
+      if (!rows.length && !res.errors.length && /^name$/i.test(cells[0])) return;
+      const [name, type0, init, min, max] = cells, type = (type0 || 'int').toLowerCase();
+      if (!this.validTagName(name)) { res.errors.push('line ' + (li + 1) + ': "' + (name || '') + '" is not a tag name (letters, digits and _; no dot)'); return; }
+      if (!SCHEMA.tagTypes.includes(type)) { res.errors.push('line ' + (li + 1) + ': unknown type "' + type0 + '" (' + SCHEMA.tagTypes.join(', ') + ')'); return; }
+      const t = { name, type };
+      if (init !== undefined && init !== '') t.init = type === 'string' ? init : type === 'bool' ? /^(true|1|on)$/i.test(init) : Number(init);
+      if (min !== undefined && min !== '') t.min = Number(min);
+      if (max !== undefined && max !== '') t.max = Number(max);
+      if ([t.min, t.max].concat(type === 'int' || type === 'float' ? [t.init] : []).some(v => v !== undefined && Number.isNaN(v))) { res.errors.push('line ' + (li + 1) + ': "' + name + '": not a number'); return; }
+      rows.push(t);
+    });
+    if (res.errors.length || !rows.length) return res;
+    this.mutate(() => {
+      const tags = this.st.project.tags = this.st.project.tags || [];
+      for (const t of rows) {
+        const old = tags.find(x => x.name === t.name);
+        if (old) { for (const k of ['type', 'init', 'min', 'max']) { if (t[k] === undefined) delete old[k]; else old[k] = t[k]; } res.updated++; }
+        else { tags.push(t); res.added++; }
+      }
+    });
+    return res;
+  },
+
+  // ---- the rows of a table (a driver's map, alarms ...) as CSV: to and from a spreadsheet ----
+  // One row per line, the columns of the table in its order, a first line of the column names.
+  exportRows(items, columns) {
+    const cell = v => { const s = v === undefined || v === null ? '' : Array.isArray(v) ? v.join(' ') : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    return [columns.map(c => c.k).join(',')].concat((items || []).map(it => columns.map(c => cell(typeof it === 'string' ? (c.k === 'tag' ? it : '') : it[c.k])).join(','))).join('\n') + '\n';
+  },
+  // The cells of one line: tabs (a spreadsheet), or commas with "quoted, cells" and "" for a quote
+  csvCells(line) {
+    if (line.includes('\t')) return line.split('\t').map(c => c.trim());
+    const out = [];
+    let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === ',') { out.push(cur.trim()); cur = ''; } else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  },
+  // Lines separated by commas or tabs (pasted from a spreadsheet). A first line that names the
+  // columns may give them in another order or leave some out. -> { rows, errors, unknownTags }: rows
+  // are built only when there is no error (a number that is not one, a value a list does not have).
+  parseRows(text, columns) {
+    const res = { rows: [], errors: [], unknownTags: [] }, keys = columns.map(c => c.k);
+    let order = keys;
+    const split = line => this.csvCells(line);
+    String(text || '').split(/\r?\n/).forEach((line, li) => {
+      if (!line.trim()) return;
+      const cells = split(line);
+      if (li === 0 || (!res.rows.length && !res.errors.length && order === keys)) {
+        const named = cells.map(c => c.toLowerCase());
+        if (named.length && named.every(c => c === '' || keys.includes(c)) && named.some(c => keys.includes(c))) { order = named; return; }
+      }
+      const row = {};
+      order.forEach((k, i) => {
+        const c = columns.find(x => x.k === k), v = cells[i];
+        if (!c || v === undefined || v === '') return;
+        if (c.t === 'number') { const n = Number(v); if (Number.isNaN(n)) res.errors.push('line ' + (li + 1) + ': ' + k + ' "' + v + '" is not a number'); else row[k] = n; }
+        else if (c.t === 'bool') row[k] = /^(true|1|on|yes)$/i.test(v);
+        else if (c.t === 'select' && c.o && !c.o.map(String).includes(v)) res.errors.push('line ' + (li + 1) + ': ' + k + ' "' + v + '" is not one of ' + c.o.filter(Boolean).join(', '));
+        else if (c.t === 'csv') row[k] = v.split(/[\s,;]+/).filter(Boolean);
+        else row[k] = v;
+      });
+      if (!Object.keys(row).length) return;
+      if (row.tag !== undefined && !this.tagNames().includes(row.tag) && !res.unknownTags.includes(row.tag)) res.unknownTags.push(row.tag);
+      res.rows.push(row);
+    });
+    if (res.errors.length) res.rows = [];
+    return res;
+  },
+  // The rows of obj[key] replaced by those of the text (one undo step). makeTags: the tags the rows
+  // name that the project does not have are made too, of the type their dtype says. -> parseRows'
+  // result, with made: the names of the tags made
+  importRows(obj, key, columns, text, makeTags) {
+    const r = this.parseRows(text, columns);
+    r.made = [];
+    if (r.errors.length || !r.rows.length) return r;
+    this.mutate(() => {
+      // what a row has beyond the columns of the table (an alarm's delay, latch, sound ...; an MQTT
+      // row's fields) stays: it is taken from the row with the same first column
+      const old = Array.isArray(obj[key]) ? obj[key] : [], id = columns[0] && columns[0].k, shown = new Set(columns.map(c => c.k));
+      for (const row of r.rows) {
+        const was = id && old.find(x => x && typeof x === 'object' && x[id] !== undefined && x[id] === row[id]);
+        if (was) for (const k of Object.keys(was)) if (!shown.has(k) && !(k in row)) row[k] = U.clone(was[k]);
+      }
+      obj[key] = r.rows;
+      if (!makeTags) return;
+      const tags = this.st.project.tags = this.st.project.tags || [];
+      for (const name of r.unknownTags) {
+        if (!this.validTagName(name)) continue;
+        const dt = String((r.rows.find(x => x.tag === name) || {}).dtype || '').toLowerCase();
+        const type = dt === 'bool' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) ? 'float' : dt === 'string' ? 'string' : 'int';
+        tags.push({ name, type });
+        r.made.push(name);
+      }
+    });
+    return r;
+  },
+
+  // ---- tags / drivers ----------------------------------------------------
+  addTag() {
+    this.mutate(() => {
+      const tags = this.st.project.tags = this.st.project.tags || [];
+      let n = tags.length + 1, name;
+      do { name = 'tag' + n++; } while (tags.some(t => t.name === name));
+      tags.push({ name, type: 'int', init: 0 });
+    });
+  },
+  removeTag(i) { this.mutate(() => this.st.project.tags.splice(i, 1)); },
+  // a tag that is used but not defined yet (from the list of problems)
+  addNamedTag(name, type) {
+    this.mutate(() => {
+      const tags = this.st.project.tags = this.st.project.tags || [];
+      if (!tags.some(t => t.name === name)) tags.push(type === 'int' ? { name, type, init: 0 } : { name, type });
+    });
+  },
+  // Tags and map rows from a PLC export (PLCI.parse; the items chosen, those with a reason are
+  // skipped) into driver drv of that type, or into a new one when drv < 0. One undo step.
+  // A tag of the same name is used again (its type set) unless another driver already reads it:
+  // then, as for two items of the same name, the name gets _2, _3 ... Its row in this driver is
+  // replaced (importing the file again updates the addresses).
+  // readOnly: every row "ro" (the rows that write are made rw by hand).
+  // -> { driver, added, updated, rows, renamed: [[plc name, tag name]] }
+  importPlc(type, drv, items, readOnly) {
+    const res = { driver: drv, added: 0, updated: 0, rows: 0, renamed: [] };
+    const ok = (items || []).filter(it => !it.reason && it.addr);
+    if (!ok.length) return res;
+    this.mutate(() => {
+      const p = this.st.project, tags = p.tags = p.tags || [], drivers = p.drivers = p.drivers || [];
+      if (!(drv >= 0 && drivers[drv] && drivers[drv].type === type)) {
+        drivers.push(U.clone(SCHEMA.driverDefaults[type]) || { type, map: [] });
+        drv = drivers.length - 1;
+      }
+      const d = drivers[drv], map = d.map = d.map || [];
+      const elsewhere = new Set();                       // tags another driver reads or writes
+      drivers.forEach((o, i) => { if (i !== drv) for (const r of (o.map || o.items || [])) if (r && r.tag) elsewhere.add(r.tag); });
+      const taken = new Set();                           // names given in this import
+      for (const it of ok) {
+        let name = it.name, n = 2;
+        while (taken.has(name) || elsewhere.has(name)) name = it.name + '_' + n++;
+        taken.add(name);
+        if (name !== it.name) res.renamed.push([it.plc, name]);
+        let t = tags.find(x => x.name === name);
+        if (t) { if (t.type !== it.type) { t.type = it.type; if (t.init !== undefined && typeof t.init !== (it.type === 'string' ? 'string' : it.type === 'bool' ? 'boolean' : 'number')) delete t.init; } res.updated++; }
+        else { t = { name, type: it.type }; tags.push(t); res.added++; }
+        if (it.comment) t.comment = it.comment;
+        const ua = type === 'opcua_client';                // (its rows name a node; without access they only read)
+        const row = ua ? { tag: name, node: it.addr } : { tag: name, addr: it.addr };
+        if (it.dtype) row.dtype = it.dtype;
+        if (it.length) row.length = it.length;
+        const old = map.findIndex(r => r && r.tag === name);
+        // a new row: read only when asked (or when the PLC says so). A row that is there keeps the access chosen for it by hand
+        // - importing again made a stop that was set read only writable, or one made writable read only - unless the PLC now
+        // says read only.
+        const access = old >= 0 ? (it.access === 'ro' ? 'ro' : map[old].access) : readOnly ? 'ro' : it.access || (ua ? 'rw' : '');
+        if (access) row.access = access;
+        if (old >= 0) { const keep = Object.assign({}, map[old]); for (const k of ['dtype', 'length', 'access']) delete keep[k]; map[old] = Object.assign(keep, row); } else map.push(row);
+        res.rows++;
+      }
+      res.driver = drv;
+    });
+    return res;
+  },
+});

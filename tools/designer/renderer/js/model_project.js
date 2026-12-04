@@ -1,0 +1,192 @@
+// Project model (part of `M`, loaded after model.js): the pages of the project - alarm
+// procedures, drivers and their local settings, display, users, the logs, Lua scripts.
+'use strict';
+
+Object.assign(M, {
+  // ---- the procedure of an alarm ("procedure": { steps: [{ text, image }], contact }) ------------
+  // Each change is one undo step; a procedure without steps and contact is removed from the alarm.
+  procedureEdit(alarm, fn) {
+    this.mutate(() => {
+      const p = alarm.procedure = alarm.procedure && typeof alarm.procedure === 'object' ? alarm.procedure : {};
+      p.steps = Array.isArray(p.steps) ? p.steps.map(s => (typeof s === 'string' ? { text: s } : s)) : [];
+      fn(p);
+      for (const s of p.steps) for (const k of ['text', 'image']) if (s[k] === '' || s[k] === undefined) delete s[k];
+      if (!p.contact) delete p.contact;
+      if (!p.steps.length) delete p.steps;
+      if (!p.steps && !p.contact) delete alarm.procedure;
+    });
+  },
+  addProcedureStep(alarm) { this.procedureEdit(alarm, p => p.steps.push({ text: '' })); },
+  removeProcedureStep(alarm, i) { this.procedureEdit(alarm, p => p.steps.splice(i, 1)); },
+  moveProcedureStep(alarm, i, d) {
+    this.procedureEdit(alarm, p => { const j = i + d; if (j < 0 || j >= p.steps.length) return; const [s] = p.steps.splice(i, 1); p.steps.splice(j, 0, s); });
+  },
+  setProcedureStep(alarm, i, k, v) { this.procedureEdit(alarm, p => { if (p.steps[i]) p.steps[i][k] = typeof v === 'string' ? v.split(String.fromCharCode(13)).join('') : v; }); },
+  setProcedureContact(alarm, v) { this.procedureEdit(alarm, p => { p.contact = String(v || '').trim(); }); },
+  procedureSteps(alarm) { const p = alarm && alarm.procedure; return p && Array.isArray(p.steps) ? p.steps.length : 0; },
+
+  addDriver(type) {
+    this.mutate(() => {
+      const d = this.st.project.drivers = this.st.project.drivers || [];
+      d.push(U.clone(SCHEMA.driverDefaults[type]) || { type });
+    });
+  },
+  removeDriver(i) { this.mutate(() => this.st.project.drivers.splice(i, 1)); },
+  // How project.local.json names a driver: its "name", else its "type"; "#2", "#3" for repeats
+  // (the same rule as driver_keys() in the runtime).
+  driverKey(i) {
+    const d = (this.st.project && this.st.project.drivers) || [], seen = {};
+    let key = '';
+    for (let k = 0; k <= i && k < d.length; k++) {
+      const base = (d[k] && (typeof d[k].name === 'string' ? d[k].name : typeof d[k].type === 'string' ? d[k].type : '')) || 'driver';
+      seen[base] = (seen[base] || 0) + 1;
+      key = seen[base] > 1 ? base + '#' + seen[base] : base;
+    }
+    return key;
+  },
+  // A copy of local settings (project.local.json) with one driver setting set, or removed when
+  // value is empty; objects that become empty are dropped.
+  withLocalDriverSetting(local, driverKey, name, value) {
+    const out = U.clone(local && typeof local === 'object' ? local : {}) || {};
+    const drivers = (out.drivers && typeof out.drivers === 'object') ? out.drivers : (out.drivers = {});
+    const d = (drivers[driverKey] && typeof drivers[driverKey] === 'object') ? drivers[driverKey] : (drivers[driverKey] = {});
+    if (value === undefined || value === null || value === '') delete d[name]; else d[name] = value;
+    if (!Object.keys(d).length) delete drivers[driverKey];
+    if (!Object.keys(drivers).length) delete out.drivers;
+    return out;
+  },
+
+  // Apply one of SCHEMA.displayPresets: the size, and the touch correction that goes with it.
+  applyDisplayPreset(preset) {
+    this.mutate(() => {
+      const d = this.st.project.display = this.st.project.display || {};
+      d.width = preset.width; d.height = preset.height;
+      if (preset.touch) d.touch = U.clone(preset.touch); else delete d.touch;
+    });
+  },
+  // One of the four touch calibration values (min_x, min_y, max_x, max_y); the entry goes
+  // away when all four are empty.
+  setTouchCalibration(index, value) {
+    this.mutate(() => {
+      const d = this.st.project.display = this.st.project.display || {};
+      const t = d.touch = (d.touch && typeof d.touch === 'object') ? d.touch : {};
+      const c = Array.isArray(t.calibration) && t.calibration.length === 4 ? t.calibration.slice() : [0, 0, 4095, 4095];
+      c[index] = value;
+      if (c.some(v => v === undefined || v === null || v === '' || isNaN(Number(v)))) delete t.calibration;
+      else t.calibration = c.map(Number);
+      if (!Object.keys(t).length) delete d.touch;
+    });
+  },
+
+  // ---- users ("users" in project.json): levels, users with a PIN, login behaviour -------
+  usersOn() { return this.logOn('users'); },
+  setUsers(on) {
+    this.mutate(() => {
+      const p = this.st.project;
+      if (on) {
+        if (!p.users || typeof p.users !== 'object') p.users = { levels: ['Operator', 'Maintenance', 'Admin'], list: [] };
+        delete p.users.enabled;
+      }
+      else if (p.users && ((p.users.list || []).length || Object.keys(p.users).some(k => !['enabled', 'levels', 'list'].includes(k)))) p.users.enabled = false;
+      else delete p.users;
+    });
+  },
+  userLevels() { const u = this.st.project && this.st.project.users; return (u && Array.isArray(u.levels) && u.levels.length) ? u.levels : ['Operator', 'Maintenance', 'Admin']; },
+  validPin(pin) { return /^[0-9]{4,8}$/.test(String(pin)); },
+  // "<salt>$<sha256(salt:pin)>": what the runtime reads as "pin_hash"
+  hashPin(pin, salt) {
+    if (!salt) { salt = ''; for (let i = 0; i < 16; i++) salt += Math.floor(Math.random() * 16).toString(16); }
+    return salt + '$' + U.sha256hex(salt + ':' + pin);
+  },
+  addUser() {
+    this.mutate(() => {
+      const u = this.st.project.users;
+      if (!Array.isArray(u.list)) u.list = [];
+      const names = u.list.map(x => x.name);
+      let n = 1; while (names.includes('user' + n)) n++;
+      u.list.push({ name: 'user' + n, level: 1 });
+    });
+  },
+  setUserPin(i, pin) {
+    if (!this.validPin(pin)) return false;
+    this.mutate(() => { const x = this.st.project.users.list[i]; x.pin_hash = this.hashPin(pin); delete x.pin; });
+    return true;
+  },
+  removeUser(i) { this.mutate(() => this.st.project.users.list.splice(i, 1)); },
+  // problems worth a warning on the Users tab
+  userProblems() {
+    const u = this.st.project && this.st.project.users;
+    if (!u || u.enabled === false) return [];
+    const out = [], list = Array.isArray(u.list) ? u.list : [], max = this.userLevels().length;
+    const sys = u.system_level === undefined || u.system_level === '' ? max : Number(u.system_level);
+    const seen = new Set();
+    for (const x of list) {
+      const name = String(x.name || '');
+      if (!/^[A-Za-z0-9_.-][A-Za-z0-9_. -]{0,15}$/.test(name) || name.endsWith(' ')) out.push('"' + name + '": a name is 1 to 16 letters, digits, _ - . or spaces');
+      if (seen.has(name.toLowerCase())) out.push('"' + name + '" is defined twice');
+      seen.add(name.toLowerCase());
+      if (!x.pin_hash && !this.validPin(x.pin === undefined ? '' : x.pin)) out.push('"' + name + '" has no PIN (4 to 8 digits)');
+      if (!(Number(x.level) >= 1 && Number(x.level) <= max)) out.push('"' + name + '": the level must be 1 to ' + max);
+    }
+    if (!list.length) out.push('no user is defined: nobody can log in');
+    else if (sys > 0 && !list.some(x => Number(x.level) >= sys)) out.push('no user has level ' + sys + ': nobody can open the system settings on the device');
+    return out;
+  },
+
+  // ---- scripts (Lua) -----------------------------------------------------
+  // ---- system log ("system_log" in project.json): recorded only while the section exists and is enabled
+  systemLogOn() { return this.logOn('system_log'); },
+  setSystemLog(on) { this.setLog('system_log', on); },
+  // The other logs work the same way; key = 'system_log' | 'data_log' | 'alarms' | 'operation_log'.
+  logOn(key) { const lg = this.st.project && this.st.project[key]; return !!lg && typeof lg === 'object' && lg.enabled !== false; },
+  setLog(key, on) {
+    this.mutate(() => {
+      const p = this.st.project;
+      const empty = o => !Object.keys(o).some(k => k !== 'enabled' && !(Array.isArray(o[k]) && !o[k].length));
+      if (on) { p[key] = (p[key] && typeof p[key] === 'object') ? p[key] : {}; delete p[key].enabled; }
+      else if (p[key] && !empty(p[key])) p[key].enabled = false;   // keep the settings
+      else delete p[key];
+    });
+  },
+
+  addScript() {
+    return this.mutate(() => {
+      const list = this.st.project.scripts = this.st.project.scripts || [];
+      let n = list.length + 1, name;
+      do { name = 'script' + n++; } while (list.some(s => s && s.name === name));
+      list.push({ name, trigger: 'manual', code: '' });
+      return list.length - 1;
+    });
+  },
+  removeScript(i) {
+    this.mutate(() => {
+      const list = this.st.project.scripts;
+      list.splice(i, 1);
+      if (!list.length) delete this.st.project.scripts;
+    });
+  },
+  // false if the name is empty or already used; script actions that call it follow the rename
+  renameScript(i, name) {
+    name = String(name || '').trim();
+    const list = (this.st.project && this.st.project.scripts) || [], s = list[i];
+    if (!s || !name || list.some((o, j) => j !== i && o && o.name === name)) return false;
+    if (s.name === name) return true;
+    this.mutate(() => {
+      const old = s.name;
+      s.name = name;
+      if (old) this.eachAction(a => { if (a.action === 'script' && a.name === old) a.name = name; });
+    });
+    return true;
+  },
+  // the keys each trigger uses; the others are dropped when the trigger changes
+  setScriptTrigger(i, trigger) {
+    const s = this.st.project.scripts[i];
+    this.mutate(() => {
+      if (!trigger || trigger === 'manual') delete s.trigger; else s.trigger = trigger;
+      if (trigger !== 'interval') delete s.interval_ms; else if (s.interval_ms === undefined) s.interval_ms = 1000;
+      if (trigger !== 'tag') { delete s.tags; delete s.tag; } else if (!Array.isArray(s.tags)) s.tags = s.tag ? [s.tag] : [];
+      if (trigger === 'tag') delete s.tag;
+      if (trigger !== 'screen_show' && trigger !== 'screen_hide') delete s.screen;
+    });
+  },
+});
