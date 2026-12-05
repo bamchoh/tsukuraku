@@ -203,6 +203,7 @@ struct SystemLog::Impl {
     // dbmu held. The connection and the table; false with why and SQLite's code.
     bool open_db(std::string& err, int& code)
     {
+        std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
         // A reader opens read-write as well (never creating the file): a WAL database cannot always
         // be opened read-only. Read-only is the fallback for a file we may not write.
         int rc = sqlite3_open_v2(cfg.path.c_str(), &db, read_only ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
@@ -511,16 +512,20 @@ LogExport SystemLog::export_job(const std::string& csv_path, const SystemLogQuer
         flush();
         // a connection of its own: the rows one by one inside one read transaction, while the log goes on being written
         sqlite3* db = nullptr;
-        if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
-            sqlite3_close(db);
-            db = nullptr;
-            if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
-                const std::string why = db ? sqlite3_errmsg(db) : "out of memory";
+        {
+            std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
+            if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
                 sqlite3_close(db);
-                return fail(why);
+                db = nullptr;
+                if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+                    const std::string why = db ? sqlite3_errmsg(db) : "out of memory";
+                    sqlite3_close(db);
+                    return fail(why);
+                }
             }
+            sqlite3_busy_timeout(db, 3000);
+            sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr);
         }
-        sqlite3_busy_timeout(db, 3000);
         CsvFile f(csv_path);
         if(!f.ok()) { sqlite3_close(db); return fail("cannot write '" + csv_path + "'"); }
         f.text("time,level,source,message,count,last_time\r\n");

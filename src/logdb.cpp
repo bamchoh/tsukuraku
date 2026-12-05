@@ -160,8 +160,15 @@ LogDbConfig parse_log_config(const json* section, const std::string& base_dir, c
 
 // ---------------------------------------------------------------- a file that is damaged inside
 
+std::recursive_mutex& log_db_file_mutex()
+{
+    static std::recursive_mutex mu;
+    return mu;
+}
+
 std::string log_db_set_aside(const std::string& path)
 {
+    std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
     std::time_t now = std::time(nullptr);
     char stamp[32];
     std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
@@ -179,13 +186,17 @@ std::string log_db_set_aside(const std::string& path)
 std::string log_db_check(const std::string& path, const std::atomic<bool>* stop)
 {
     sqlite3* db = nullptr;
-    // (as a reader of the log: read-write without creating the file - a WAL database cannot always be opened read-only)
-    if(sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
-        sqlite3_close(db);
-        db = nullptr;
-        if(sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) { sqlite3_close(db); return std::string(); }
+    {
+        std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
+        // (as a reader of the log: read-write without creating the file - a WAL database cannot always be opened read-only)
+        if(sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
+            sqlite3_close(db);
+            db = nullptr;
+            if(sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) { sqlite3_close(db); return std::string(); }
+        }
+        sqlite3_busy_timeout(db, 3000);
+        sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr);
     }
-    sqlite3_busy_timeout(db, 3000);
     if(stop) sqlite3_progress_handler(db, 1000, [](void* p) { return static_cast<const std::atomic<bool>*>(p)->load() ? 1 : 0; }, const_cast<std::atomic<bool>*>(stop));
     std::string bad;
     sqlite3_stmt* st = nullptr;
@@ -412,6 +423,7 @@ struct LogDb::Impl {
     // dbmu held. The connection, the table and its indexes; false with why and SQLite's code.
     bool open_db(std::string& err, int& code)
     {
+        std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
         // (a reader opens read-write too, without creating the file: see system_log.cpp)
         int rc = sqlite3_open_v2(cfg.path.c_str(), &db, ro ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
         if(rc != SQLITE_OK && ro) {
@@ -438,7 +450,7 @@ struct LogDb::Impl {
               && sqlite3_prepare_v2(db, insert.c_str(), -1, &ins, nullptr) == SQLITE_OK;
             if(!ok) err = sqlite3_errmsg(db);
         }
-        else if(ok) sqlite3_busy_timeout(db, 3000);
+        else if(ok) { sqlite3_busy_timeout(db, 3000); sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr); }
         if(ok) {
             wal = false;
             sqlite3_stmt* st = nullptr;
@@ -851,19 +863,23 @@ bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, cons
     if(!m.opened) return fail("the log is not open");
     flush();
     sqlite3* db = nullptr;
-    if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
-        sqlite3_close(db);
-        db = nullptr;
-        if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
-            const std::string why = db ? sqlite3_errmsg(db) : "out of memory";
+    {
+        std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
+        if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
             sqlite3_close(db);
-            return fail(why);
+            db = nullptr;
+            if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+                const std::string why = db ? sqlite3_errmsg(db) : "out of memory";
+                sqlite3_close(db);
+                return fail(why);
+            }
         }
+        sqlite3_busy_timeout(db, 3000);
+        m.scans++;
+        // one read transaction around every pass: they see the same rows, whatever is written or trimmed meanwhile
+        sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr);
+        sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr);
     }
-    sqlite3_busy_timeout(db, 3000);
-    m.scans++;
-    // one read transaction around every pass: they see the same rows, whatever is written or trimmed meanwhile
-    sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr);
     // (NOT INDEXED: the rows in the order of their id straight from the table. With "grp = ?1" SQLite took the index
     // and sorted a million rows in a temporary file first)
     std::string sql = "SELECT id, ts";

@@ -12,6 +12,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 #include "jsonutil.hpp"
@@ -89,6 +90,10 @@ using LogExport = std::function<int64_t(const std::atomic<bool>* stop, std::stri
 // "PRAGMA quick_check" of a database file, through a connection of its own (the log goes on being written).
 // "" when the file is sound (or could not be looked at, or *stop came), else what is wrong with it.
 std::string log_db_check(const std::string& path, const std::atomic<bool>* stop = nullptr);
+// Held while a connection to a log database is opened and reads for the first time (it has the file, its -wal and its
+// -shm then), and while a damaged file is moved away: a connection that came in between the moves had the new file
+// with the write-ahead log of the old one - and that was a damaged database again.
+std::recursive_mutex& log_db_file_mutex();
 // A damaged database file is kept as <path>.damaged-YYYYMMDD-HHMMSS (with its -wal and -shm); returns that name,
 // "" when the file could not be moved (it is open somewhere).
 std::string log_db_set_aside(const std::string& path);
