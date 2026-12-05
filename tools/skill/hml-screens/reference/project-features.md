@@ -92,6 +92,10 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
   alarm on `status_tag` for that. On the driver: `"comm_alarm": false` = none, or `"comm_alarm": { "severity": "warning", "message": "@id", "delay_ms": 10000 }`
   (also `clear_delay_ms`, `ack`, `shelvable`, `equipment`, `first_out`, `procedure`). Never both `"comm_warning": false` and no alarm: `--check` reports it.
   `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
+  An export (`data_log.export` and the others, `upload.run`, `alarm.export_summary`, a backup) runs beside the screens: next to its button show
+  `{ "type": "label", "bind": { "text": "sys.export.status" } }` (`Data log process: writing ...` / `... 86400 rows written` / `... failed - <why>`);
+  `sys.export.busy` is 1 while one runs or waits (`"bind": { "enabled": { "tag": "sys.export.busy", "eq": 0 } }` on the button), `sys.export.error` 1 when the last one failed.
+  A `string` tag holds 4096 bytes at most (a longer text is cut).
 - The device's own health, every 5 s (for a service page, or to send on with MQTT / the OPC UA server like any tag; read only):
   `sys.health.uptime` (s), `sys.health.cpu` (% of one core), `sys.health.memory` (MB held), `sys.health.disk_free` (MB),
   `sys.health.temperature` (°C of the CPU; Linux only, else the tag is not there), `sys.health.loop_busy` (% of the main loop busy).

@@ -210,7 +210,7 @@ On an event (`on_click` and so on), write one action or an array (run in order).
 - Events can be written on any widget (a `panel` or a `label` also becomes pressable when an event is written on it).
 - `fn` of `call` (actions registered in the runtime): `alarm.ack_all` (acknowledges all alarms), `alarm.shelve` (`arg`: an alarm name; opens the shelving dialog), `alarm.procedure` (`arg`: an alarm name, `""` = the newest unacknowledged one that has one; opens its procedure), `data_log.sample` (group name
   in `arg`. Records the current values), recipe operations such as `recipe.write` (usually done by `recipe_table`),
-  `system_log.export` / `data_log.export` / `alarm_log.export` / `operation_log.export` (export to CSV: the destination is a `.csv` inside the project folder or on a USB drive, anything else is refused),
+  `system_log.export` / `data_log.export` / `alarm_log.export` / `operation_log.export` (export to CSV: the destination is a `.csv` inside the project folder or on a USB drive, anything else is refused; it runs beside the screens - `sys.export.busy` / `sys.export.status` / `sys.export.error` say how far it is),
   `alarm.export_summary` (the alarm summary to CSV. `arg` is the number of days),
   `sound.play` (`arg` is the name of the sound) / `sound.stop` / `sound.silence`, `mail.send` (`arg` is `"Subject\nBody"`) / `mail.test`,
   `upload.run` (`arg` is a name in `uploads`. When omitted, all). The last 3 groups work only when the project has
