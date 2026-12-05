@@ -110,6 +110,11 @@ void Host::bind_all()
         json a = args_of(req);
         return write_files(str(a, 0), a.size() > 1 && a[1].is_array() ? a[1] : json::array()).dump(-1, ' ', false, json::error_handler_t::replace);
     });
+    g.bind("hml_recovery", [this, args_of, str](const std::string& req) {
+        json a = args_of(req);
+        return recovery(str(a, 0), str(a, 1), str(a, 2)).dump(-1, ' ', false, json::error_handler_t::replace);
+    });
+    g.bind("hml_projectLock", [this, args_of, str](const std::string& req) { return project_lock(str(args_of(req), 0)).dump(-1, ' ', false, json::error_handler_t::replace); });
     g.bind("hml_openDialog", [this, args_of, str](const std::string& req) {
         json a = args_of(req);
         std::string kind = str(a, 0), dir = str(a, 1), p;
