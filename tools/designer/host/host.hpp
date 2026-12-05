@@ -84,7 +84,12 @@ std::string keep_form(const std::string& old, std::string text);
 // The files of one Save ({ rel, text }, inside `dir`) as a set: "" or the message. A file whose content is the same is
 // not touched. stop_after (tests): stop as a kill would - 1 after the new files are written beside the old ones, 2 after
 // the note that they are complete, 3 after the first file took its place.
-std::string save_files(const fs::path& dir, const std::vector<std::pair<std::string, std::string>>& files, int* written = nullptr, int stop_after = 0);
+// half: a Save of several files that is not complete - some files took their place, the note stays (the next Save,
+// or opening the project, completes it).
+std::string save_files(const fs::path& dir, const std::vector<std::pair<std::string, std::string>>& files, int* written = nullptr, int stop_after = 0, bool* half = nullptr);
+std::string too_long(const fs::path& p);
+// the name of a copy of unsaved work in <settings>/recovery: 16 hex characters, ".json" or ".later.json"
+bool copy_id_ok(const std::string& id);
 // What a stopped Save left in a project's folder: "" (nothing), "completed" (everything was written: each file took its
 // place now), "discarded" (not everything was written: the files are as before that Save), "failed" (cannot be
 // completed now). complete = false: dropped in any case (a project file is unpacked over the folder).
@@ -175,6 +180,10 @@ extern WNDPROC          g_prev_proc;
 extern webview::webview* g_close_w;
 extern bool             g_close_allowed;
 extern bool             g_close_waiting;
+extern bool             g_close_japanese;       // the language of the question "the designer does not answer"
+// while the web view is made: after 30 s without it, a box says so and asks whether to go on waiting
+void start_watchdog(bool japanese);
+void stop_watchdog();
 constexpr UINT_PTR kCloseTimer = 0x484D;
 
 LRESULT CALLBACK close_guard_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
@@ -184,6 +193,11 @@ void show_maximized(HWND hwnd);
 // The window shows the designer's page and nothing else: see window.cpp
 void lock_page(webview::webview& w, const std::string& page);
 std::string current_page(webview::webview& w);
+
+// Are the host's own boxes shown in Japanese? The language chosen in the designer, else the one of the system.
+bool ui_japanese(const json& settings);
+// "The window cannot be shown": said in a box (Windows) and on stderr. -> the exit code (1)
+int no_web_view(bool japanese, const std::string& reason);
 
 // ---------------------------------------------------------------- the host
 struct Host {
@@ -228,11 +242,15 @@ struct Host {
     // unsaved work kept aside (one file per project in <settings>/recovery), and who has a project open
     json recovery(const std::string& op, const std::string& key, const std::string& text);
     json project_lock(const std::string& key);
+    // (the copy this designer works with is "claimed" for as long as it runs: another designer does not offer it)
+    void claim_copy(const std::string& hash);
+    bool copy_claimed(const std::string& hash);
 #ifdef _WIN32
-    HANDLE lock_handle = nullptr;
+    HANDLE lock_handle = nullptr, copy_handle = nullptr;
 #else
-    int lock_fd = -1;
+    int lock_fd = -1, copy_fd = -1;
 #endif
+    std::string copy_hash;
     std::string lock_key;
     bool lock_other = false;
 

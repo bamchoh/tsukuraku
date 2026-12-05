@@ -257,8 +257,16 @@ json Host::write_files(const std::string& dir, const json& files)
         if(!f.is_object() || !f.contains("rel") || !f.contains("text")) continue;
         list.emplace_back(f["rel"].get<std::string>(), f["text"].get<std::string>());
     }
+    // (a folder given without its place - "", "Q:" for the root of a drive - would be taken from where the designer
+    // was started: the project was written into the designer's own working folder, review 5 D-U8)
+    if(!upath(dir).is_absolute()) return err("cannot write: \"" + dir + "\" is not a folder (nothing was changed)");
     int written = 0;
-    if(const std::string e = save_files(upath(dir), list, &written); !e.empty()) return err(e);
+    bool half = false;
+    if(const std::string e = save_files(upath(dir), list, &written, 0, &half); !e.empty()) {
+        json r = err(e);
+        if(half) r["half"] = true;               // (some files are written, the rest waits: not "changed by another program")
+        return r;
+    }
     return json{ { "ok", true }, { "written", written } };
 }
 
@@ -342,7 +350,7 @@ json Host::copy_project_files(const std::string& from, const std::string& to)
         fs::path out = dst / upath(rel);
         fs::create_directories(out.parent_path(), ec);
         fs::copy_file(file, out, fs::copy_options::overwrite_existing, ec);
-        if(ec) return err("cannot copy " + rel + ": " + ec.message());
+        if(ec) return err("cannot copy " + rel + too_long(out) + ": " + ec.message());
         n++;
     }
     return json{ { "ok", true }, { "copied", n } };
@@ -355,11 +363,41 @@ json Host::copy_project_files(const std::string& from, const std::string& to)
 //   "write"   the copy (replaced in one step: a stop in the middle leaves the one before)
 //   "remove"  the copy;  "remove-later"  the one put aside
 //   "later"   the copy is put aside: not decided now, asked again the next time the project is opened
+//   "list"    -> { copies: [{ id, later, size, time, path, title, claimed }] }: every copy there is - also those of
+//             projects that were moved, renamed or deleted, and of windows that had no project file (they could not
+//             be reached, and were never removed: review 5 D-U10). claimed: a designer that runs works with it.
+//   "read-id" / "remove-id"   one of the list, by its id (key = the id)
+// The copy a designer reads or writes is claimed by it until it takes another one or ends.
 json Host::recovery(const std::string& op, const std::string& key, const std::string& text)
 {
     const fs::path dir = settings_path.parent_path() / "recovery";
-    const fs::path now = dir / (key_hash(key) + ".json"), later = dir / (key_hash(key) + ".later.json");
     std::error_code ec;
+    if(op == "list") {
+        json copies = json::array();
+        for(const auto& e : fs::directory_iterator(dir, ec)) {
+            const std::string id = ustr(e.path().filename());
+            if(!copy_id_ok(id) || !e.is_regular_file(ec)) continue;
+            bool ok = false;
+            const std::string body = read_text(e.path(), &ok);
+            if(!ok) continue;
+            const json j = json::parse(body, nullptr, false);
+            const bool obj = j.is_object();
+            copies.push_back(json{ { "id", id }, { "later", id.size() > 21 }, { "size", body.size() }, { "claimed", copy_claimed(id.substr(0, 16)) },
+                                   { "time", obj && j.contains("time") && j["time"].is_number() ? j["time"] : json(nullptr) },
+                                   { "path", obj && j.contains("path") && j["path"].is_string() ? j["path"] : json("") },
+                                   { "title", obj && j.contains("title") && j["title"].is_string() ? j["title"] : json("") } });
+        }
+        return json{ { "ok", true }, { "copies", copies } };
+    }
+    if(op == "read-id" || op == "remove-id") {
+        if(!copy_id_ok(key)) return err("not a copy: " + key);
+        if(op == "remove-id") { fs::remove(dir / upath(key), ec); return json{ { "ok", true } }; }
+        bool ok = false;
+        const std::string t = read_text(dir / upath(key), &ok);
+        return json{ { "ok", true }, { "text", ok ? json(t) : json(nullptr) } };
+    }
+    const fs::path now = dir / (key_hash(key) + ".json"), later = dir / (key_hash(key) + ".later.json");
+    if(op == "read" || op == "write") claim_copy(key_hash(key));
     if(op == "read") {
         bool a = false, b = false;
         const std::string t1 = read_text(now, &a), t2 = read_text(later, &b);
@@ -375,6 +413,50 @@ json Host::recovery(const std::string& op, const std::string& key, const std::st
         return ec ? err("cannot keep " + ustr(now)) : json{ { "ok", true } };
     }
     return err("unknown operation");
+}
+
+// The copy with this name (16 hex characters) is the one this designer works with, until it claims another one or ends.
+void Host::claim_copy(const std::string& hash)
+{
+    if(hash == copy_hash) return;
+#ifdef _WIN32
+    if(copy_handle) { CloseHandle(copy_handle); copy_handle = nullptr; }
+    copy_handle = CreateMutexW(nullptr, FALSE, widen("Local\\hml_designer_copy_" + hash).c_str());
+#else
+    if(copy_fd >= 0) { ::close(copy_fd); copy_fd = -1; }
+    std::error_code ec;
+    const fs::path dir = settings_path.parent_path() / "open";
+    fs::create_directories(dir, ec);
+    copy_fd = ::open((dir / ("copy-" + hash + ".lock")).c_str(), O_RDWR | O_CREAT, 0600);
+    if(copy_fd >= 0) {
+        struct flock fl{};
+        fl.l_type = F_WRLCK;
+        fl.l_whence = SEEK_SET;
+        ::fcntl(copy_fd, F_SETLK, &fl);
+    }
+#endif
+    copy_hash = hash;
+}
+
+// Does a designer that runs - this one or another - work with the copy of this name?
+bool Host::copy_claimed(const std::string& hash)
+{
+    if(hash == copy_hash) return true;
+#ifdef _WIN32
+    HANDLE h = OpenMutexW(SYNCHRONIZE, FALSE, widen("Local\\hml_designer_copy_" + hash).c_str());
+    if(!h) return false;
+    CloseHandle(h);
+    return true;
+#else
+    const int fd = ::open((settings_path.parent_path() / "open" / ("copy-" + hash + ".lock")).c_str(), O_RDWR);
+    if(fd < 0) return false;
+    struct flock fl{};
+    fl.l_type = F_WRLCK;
+    fl.l_whence = SEEK_SET;
+    const bool held = ::fcntl(fd, F_GETLK, &fl) == 0 && fl.l_type != F_UNLCK;
+    ::close(fd);
+    return held;
+#endif
 }
 
 // Who has the project open: this designer says so for as long as it runs (or until it opens another project), and

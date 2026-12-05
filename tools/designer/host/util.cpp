@@ -48,6 +48,16 @@ std::string key_hash(const std::string& key)
     return buf;
 }
 
+// The name of a copy of unsaved work: what key_hash gives, then ".json" or ".later.json" - and nothing else (it is
+// joined to the folder of the copies: no "..", no folder).
+bool copy_id_ok(const std::string& id)
+{
+    if(id.size() < 21) return false;
+    for(size_t i = 0; i < 16; i++) if(!std::strchr("0123456789abcdef", id[i]) || id[i] == '\0') return false;
+    const std::string tail = id.substr(16);
+    return tail == ".json" || tail == ".later.json";
+}
+
 // (write_text: save.cpp - a file is replaced in one step, never cut)
 
 fs::path exe_dir()

@@ -173,12 +173,28 @@ std::string finish_interrupted_save(const fs::path& dir, bool complete)
     return done ? "completed" : (dropped || had_note) ? "discarded" : "";
 }
 
-std::string save_files(const fs::path& dir, const std::vector<std::pair<std::string, std::string>>& files, int* written, int stop_after)
+// (a path Windows does not take without a special form: the reason it gives is "the path was not found")
+std::string too_long(const fs::path& p)
+{
+#ifdef _WIN32
+    const size_t n = p.wstring().size();
+    if(n >= MAX_PATH) return " (the path is too long: " + std::to_string(n) + " characters, Windows takes 259)";
+#else
+    (void)p;
+#endif
+    return {};
+}
+
+std::string save_files(const fs::path& dir, const std::vector<std::pair<std::string, std::string>>& files, int* written, int stop_after, bool* half)
 {
     std::error_code ec;
     if(written) *written = 0;
+    if(half) *half = false;
     // (a Save that was stopped before: completed or dropped first, so that its files are not mixed with this one's)
-    if(fs::exists(dir / kNote, ec) && finish_interrupted_save(dir, true) == "failed") return "cannot complete the save that was interrupted before (a file is in use?)";
+    if(fs::exists(dir / kNote, ec) && finish_interrupted_save(dir, true) == "failed") {
+        if(half) *half = true;                    // (its note stays: the folder holds a Save that is not complete)
+        return "cannot complete the save that was interrupted before (a file is in use?)";
+    }
 
     struct Item { std::string rel; fs::path target, tmp; std::string text; };
     std::vector<Item> plan;
@@ -207,7 +223,7 @@ std::string save_files(const fs::path& dir, const std::vector<std::pair<std::str
         if(plan[i].target.has_parent_path()) fs::create_directories(plan[i].target.parent_path(), ec);
         if(!write_flushed(plan[i].tmp, plan[i].text, plan[i].target)) {
             for(size_t k = 0; k < i; k++) fs::remove(plan[k].tmp, ec);
-            return "cannot write: " + ustr(plan[i].target) + " (nothing was changed)";
+            return "cannot write: " + ustr(plan[i].target) + too_long(plan[i].tmp) + " (nothing was changed)";
         }
     }
     if(stop_after == 1) return "stopped";
@@ -232,6 +248,7 @@ std::string save_files(const fs::path& dir, const std::vector<std::pair<std::str
         // (one file alone: nothing else was changed, its new content is dropped. Several: the note stays, and the
         // next Save - or opening the project - completes the set)
         if(plan.size() == 1) fs::remove(plan[0].tmp, ec);
+        else if(half) *half = true;
         return "cannot write: " + failed + (plan.size() > 1 ? "(in use by another program? Save again to complete it)" : "");
     }
     if(plan.size() > 1) fs::remove(dir / kNote, ec);
