@@ -650,6 +650,76 @@ TEST_CASE("badge: something new while a system page is shown opens the lines the
     p.unload();
 }
 
+TEST_CASE("badge: on the runtime's own screens the open lines fold by themselves after a few seconds, and a tap beside a shorter line goes to what is under it (review 5 U6)")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    badge_reset();
+    Tag* n = rt.tag("n", TagType::Int, 0);
+    // one of the runtime's own screens: a header with the place of the sign, and under it what a person works on
+    const json own = json::parse(R"json({ "name": "__own", "scrollable": false, "style": { "pad": 0 }, "children": [
+        { "type": "panel", "x": 0, "y": 0, "w": "100%", "h": 48, "scrollable": false, "style": { "pad": 0 }, "children": [
+            { "type": "panel", "__badge_slot": true, "align": "right_mid", "w": 44, "h": 42 } ] },
+        { "type": "button", "x": 0, "y": 48, "w": 480, "h": 272, "text": "Write", "on_click": { "action": "inc", "tag": "n" } } ] })json");
+    REQUIRE(ui().build_screen(own, ""));
+    REQUIRE(ui().build_screen(json{ { "name", "main" }, { "children", json::array() } }, ""));
+    REQUIRE(ui().show_screen("__own", "none"));
+    rt.advance(50);
+    uint32_t now = 5000;
+    badge_set(BadgeSource::Comm, { { "No connection: plc", "No connection: plc" } }, { "plc" }, now);
+    badge_set(BadgeSource::Write, { { "Not sent: setpoint (no connection), speed (no connection)", "Not sent: setpoint (no connection), speed (no connection)" } }, { "setpoint" }, now);
+    rt.advance(50);
+    REQUIRE(badge_lines() != nullptr);
+    REQUIRE(lv_obj_get_child_count(badge_lines()) == 2);
+    Finger f;
+
+    // ---- beside the shorter line: the button under it is pressed, the lines stay
+    const lv_area_t all = area(badge_lines()), line1 = area(lv_obj_get_child(badge_lines(), 0)), line2 = area(lv_obj_get_child(badge_lines(), 1));
+    REQUIRE(line1.x1 - all.x1 > 60);                             // (the first line is the shorter one, at the right)
+    f.tap(rt, all.x1 + 20, (line1.y1 + line1.y2) / 2);
+    CHECK(n->get_number() == 1);
+    CHECK(badge_lines() != nullptr);
+    f.tap(rt, all.x1 - 30, (line2.y1 + line2.y2) / 2);           // beside all of it
+    CHECK(n->get_number() == 2);
+    // ---- on a line: it folds, and the button is not pressed
+    f.tap(rt, (line1.x1 + line1.x2) / 2, (line1.y1 + line1.y2) / 2);
+    CHECK(n->get_number() == 2);
+    CHECK(badge_lines() == nullptr);
+    REQUIRE(badge_symbol() != nullptr);
+
+    // ---- something new opens them again - for a few seconds: then the symbol in the header is what stays
+    badge_set(BadgeSource::Write, { { "Not sent: level (no connection)", "Not sent: level (no connection)" } }, { "level" }, now += 1000);
+    REQUIRE(badge_lines() != nullptr);
+    badge_poll(now + kBadgeOwnScreenMs - 500);
+    CHECK(badge_lines() != nullptr);
+    badge_poll(now + kBadgeOwnScreenMs);
+    CHECK(badge_lines() == nullptr);                             // (they stayed until tapped)
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_screen(badge_symbol()) == lv_screen_active());
+    now += kBadgeOwnScreenMs;
+    // the same for lines a person opened with a tap on the symbol
+    f.tap(rt, badge_symbol());
+    REQUIRE(badge_lines() != nullptr);
+    CHECK(n->get_number() == 2);
+    badge_poll(now += 1000);
+    CHECK(badge_lines() != nullptr);
+    badge_poll(now += kBadgeOwnScreenMs);
+    CHECK(badge_lines() == nullptr);
+    badge_poll(now += 60000);
+    CHECK(badge_lines() == nullptr);                             // (and they do not come back by themselves there)
+
+    // ---- on a project's screen nothing folds by itself: a lost connection must be seen
+    REQUIRE(ui().show_screen("main", "none"));
+    rt.advance(50);
+    badge_set(BadgeSource::Write, { { "Not sent: speed (no connection)", "Not sent: speed (no connection)" } }, { "speed" }, now += 100);
+    REQUIRE(badge_lines() != nullptr);
+    badge_poll(now += 10 * kBadgeOwnScreenMs);
+    CHECK(badge_lines() != nullptr);
+    badge_reset();
+}
+
 // The texts of every label below an object, one a line.
 static void label_texts(lv_obj_t* o, std::string& out)
 {

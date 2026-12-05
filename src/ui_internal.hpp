@@ -247,13 +247,17 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
 // The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
 // a tag a driver reads - or a condition that compares with such a tag.
 bool binding_shows_stale(const Binding& b);
-// How a stale widget looks (state LV_STATE_USER_4): its colours go towards grey. One that fills a place - a background,
-// a picture, in it or in one of its children - stays as solid as it was: what it covers must not show through (a
-// "HIGH" lamp over the "NORMAL" one). One that is a text or lines only is drawn faint as well (LV_STATE_USER_3): there
-// is nothing a colour could go grey on.
+// How a stale widget looks (state LV_STATE_USER_4): its colours go some of the way towards grey. One that fills a
+// place - a background, a picture, in it or in one of its children - stays as solid as it was: what it covers must not
+// show through (a "HIGH" lamp over the "NORMAL" one). One that is a text or lines only is drawn a little faint as well
+// (LV_STATE_USER_3): there is nothing a colour could go grey on. Its texts stay readable (stale_readable).
 lv_style_t* stale_style();
 void add_stale_styles(lv_obj_t* obj);   // once per widget, when it is made
-void set_stale(lv_obj_t* obj, bool stale);
+bool set_stale(lv_obj_t* obj, bool stale);   // true: it changed
+// The texts of a stale widget read 4.5 : 1 against what is behind them, as they are drawn (ui_binding.cpp). afresh:
+// from the colours the widget has when it is not stale (after anything on the screen became stale or stopped being
+// so); else only what came into the widget since (the rows of a recipe, a list that was built again).
+void stale_readable(lv_obj_t* obj, bool afresh);
 
 // Widget-level binding options set by build_widget() for the current widget (data displays).
 struct BindOpts {
@@ -339,6 +343,7 @@ struct Screen {
     std::string base_dir;
     std::vector<Binding*> bindings;   // of the widgets on this screen
     std::set<lv_obj_t*> stale_objs;   // the widgets that have the "stale" style (Ui::show_stale)
+    unsigned stale_looks = 0;         // Ui::show_stale: every so many, the texts of the stale widgets are looked at again
     std::vector<std::pair<lv_obj_t*, std::vector<Tag*>>> own_tags;   // widgets that read device tags themselves (ui_shows_tags)
     int         level = 0;            // "level": minimum user level to see the screen
     lv_obj_t*   obj = nullptr;

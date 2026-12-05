@@ -61,7 +61,7 @@ TEST_CASE("comm: a PLC that does not answer - a badge on every screen after the 
     comm_watch_poll(1000 + kCommGraceMs);
     CHECK(comm_watch_text().find("plc1") != std::string::npos);
     REQUIRE(badge() != nullptr);
-    CHECK(lv_obj_is_clickable(badge()));           // (a tap puts it away: test_badge.cpp)
+    CHECK(lv_obj_is_clickable(lv_obj_get_child(badge(), 0)));   // (a tap on a line puts it away: test_badge.cpp)
     CHECK(tags().find("sys.comm.down")->get_number() == 1);
     CHECK(tags().find("sys.comm.drivers")->get().format() == "plc1");
 

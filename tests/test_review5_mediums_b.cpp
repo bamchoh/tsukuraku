@@ -2,18 +2,24 @@
 // the login that did not count (U1), the badge that stayed open over the page (U6), the stale look that could not be
 // read (U5), Modbus asking once per item (PCP3), a table at its limits (PCP5).
 #include <doctest.h>
+#include "comm_watch.hpp"
+#include "driver.hpp"
 #include "jsonutil.hpp"
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
+#include "screenshot.hpp"
 #include "system_i18n.hpp"
 #include "system_settings.hpp"
 #include "users.hpp"
 #include "util.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -303,4 +309,224 @@ TEST_CASE("review 5 U1 / U4: the new texts of the login and of System > Users ar
     CHECK(sys_text("Wrong PIN. 1 more try.").find("Versuche") == std::string::npos);
     CHECK(sys_text("Wrong PIN. 2 more tries.").find("Versuche") != std::string::npos);
     set_system_language("en");
+}
+
+// ================================================================ U5: a stale value can still be read
+
+namespace {
+
+// a driver with a connection that the test moves
+class LinkDriver final : public Driver {
+public:
+    explicit LinkDriver(const char* name) { set_name(name); link_set(false); }
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    void link(bool on) { link_set(on); }
+};
+LinkDriver* add_link_driver(const char* name)
+{
+    auto d = std::make_unique<LinkDriver>(name);
+    LinkDriver* raw = d.get();
+    drivers().add(std::move(d));
+    return raw;
+}
+
+// The picture of the display, and what the review measured on it (cr.py): in a box, the contrast of the text - the
+// colour of at least 3 pixels that stands out most - against the commonest colour, the background.
+struct Picture {
+    int w = 0, h = 0;
+    std::vector<unsigned char> bmp;
+    size_t row = 0;
+    Picture()
+    {
+        hmltest::Lvgl& lv = hmltest::Lvgl::get();
+        lv.render();
+        static std::atomic<int> n{ 0 };
+        const fs::path out = fs::temp_directory_path() / ("hml_review5b_stale_" + std::to_string(n++) + ".bmp");
+        REQUIRE(save_screenshot_bmp(lv.disp, out.generic_string()));
+        {
+            std::ifstream f(out, std::ios::binary);
+            bmp.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        }
+        std::error_code ec;
+        fs::remove(out, ec);
+        w = lv_display_get_horizontal_resolution(lv.disp);
+        h = lv_display_get_vertical_resolution(lv.disp);
+        row = (static_cast<size_t>(w) * 3 + 3) & ~static_cast<size_t>(3);
+        REQUIRE(bmp.size() == 54 + row * static_cast<size_t>(h));
+    }
+    uint32_t at(int x, int y) const
+    {
+        const unsigned char* p = &bmp[54 + row * static_cast<size_t>(h - 1 - y) + static_cast<size_t>(x) * 3];
+        return (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[1]) << 8) | p[0];
+    }
+    static double lum(uint32_t c)
+    {
+        auto ch = [](uint32_t v) { const double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4); };
+        return 0.2126 * ch((c >> 16) & 255) + 0.7152 * ch((c >> 8) & 255) + 0.0722 * ch(c & 255);
+    }
+    static double ratio(uint32_t a, uint32_t b) { const double la = lum(a), lb = lum(b); return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05); }
+    struct Read { double contrast = 0; uint32_t text = 0, back = 0; };
+    Read read(const lv_area_t& a) const
+    {
+        std::map<uint32_t, int> count;
+        for(int y = std::max<int>(a.y1, 0); y <= std::min<int>(a.y2, h - 1); y++)
+            for(int x = std::max<int>(a.x1, 0); x <= std::min<int>(a.x2, w - 1); x++) count[at(x, y)]++;
+        Read r;
+        int most = 0;
+        for(const auto& [c, n] : count) if(n > most) { most = n; r.back = c; }
+        for(const auto& [c, n] : count) if(n >= 3 && ratio(c, r.back) > r.contrast) { r.contrast = ratio(c, r.back); r.text = c; }
+        return r;
+    }
+};
+
+lv_area_t box_of(lv_obj_t* o)
+{
+    lv_obj_update_layout(o);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    return a;
+}
+
+} // namespace
+
+TEST_CASE("review 5 U5: a stale widget is plainly not live - and its text reads 4.5 : 1 against its own background, on a dark and on a light screen")
+{
+    struct Case { const char* name; const char* widget; };
+    // every one shows the tag "v" of a PLC, or is shown by it. %s: the colours of the theme (the text, a panel)
+    const Case cases[] = {
+        { "a text on a panel",          R"j({ "type": "panel", "w": 150, "h": 40, "style": { "bg_color": "%PANEL%", "bg_opa": 100, "border_width": 0, "radius": 0, "pad": 0 }, "bind": { "visible": "on" },
+                                             "children": [ { "type": "label", "text": "setpoint 50", "align": "center", "style": { "text_color": "%TEXT%" } } ] })j" },
+        { "the chosen row, white on orange", R"j({ "type": "panel", "w": 150, "h": 40, "style": { "bg_color": "#ff9800", "bg_opa": 100, "border_width": 0, "radius": 0, "pad": 0 }, "bind": { "visible": "on" },
+                                             "children": [ { "type": "label", "text": "Standard", "align": "center", "style": { "text_color": "#ffffff" } } ] })j" },
+        { "a button, white on blue",    R"j({ "type": "button", "w": 150, "h": 40, "text": "-10", "style": { "bg_color": "#2196f3", "radius": 0, "shadow_width": 0 }, "style_label": { "text_color": "#ffffff" },
+                                             "bind": { "enabled": "on" } })j" },
+        { "a button, white on red",     R"j({ "type": "button", "w": 150, "h": 40, "text": "Write", "style": { "bg_color": "#f44336", "radius": 0, "shadow_width": 0 }, "style_label": { "text_color": "#ffffff" },
+                                             "bind": { "enabled": "on" } })j" },
+        { "a button that cannot be pressed now", R"j({ "type": "button", "w": 150, "h": 40, "text": "+10", "style": { "bg_color": "#2196f3", "radius": 0, "shadow_width": 0 }, "style_label": { "text_color": "#ffffff" },
+                                             "bind": { "enabled": { "tag": "on", "invert": true } } })j" },
+        { "a value, a text alone",      R"j({ "type": "label", "w": 150, "h": 40, "bind": { "text": "v", "format": "%d %%" }, "style": { "text_color": "%TEXT%" } })j" },
+        { "a muted text alone",         R"j({ "type": "label", "w": 150, "h": 40, "bind": { "text": "v", "format": "last %d" }, "style": { "text_color": "%MUTED%" } })j" },
+        { "a checkbox",                 R"j({ "type": "checkbox", "w": 150, "h": 40, "text": "Auto (by temperature)", "bind": "on", "style": { "text_color": "%TEXT%" } })j" },
+        { "a lamp with its name",       R"j({ "type": "panel", "w": 150, "h": 40, "style": { "bg_color": "#00c853", "bg_opa": 100, "border_width": 0, "radius": 0, "pad": 0 }, "bind": { "visible": "on" },
+                                             "children": [ { "type": "label", "text": "RUN", "align": "center", "style": { "text_color": "#ffffff" } } ] })j" },
+    };
+    struct Theme { const char* name; const char* screen; const char* panel; const char* text; const char* muted; };
+    const Theme themes[] = { { "dark", "#141a22", "#1b2430", "#ffffff", "#9fb3c8" }, { "light", "#eef1f5", "#ffffff", "#16202b", "#5b6b7c" } };
+    auto fill = [](std::string text, const Theme& t) {
+        for(const auto& [key, to] : { std::pair<const char*, const char*>{ "%PANEL%", t.panel }, { "%TEXT%", t.text }, { "%MUTED%", t.muted } })
+            for(size_t at; (at = text.find(key)) != std::string::npos;) text.replace(at, std::strlen(key), to);
+        return text;
+    };
+
+    for(const Theme& theme : themes) {
+        CAPTURE(theme.name);
+        Runtime rt;
+        rt.tag("v", TagType::Int, 40);
+        rt.tag("on", TagType::Bool, 1);
+        tags().find("v")->set_device_driver("plc");
+        tags().find("on")->set_device_driver("plc");
+        LinkDriver* drv = add_link_driver("plc");
+        drv->link(true);
+        comm_watch_configure(nullptr);
+        json children = json::array();
+        for(const Case& c : cases) children.push_back(json::parse(fill(c.widget, theme)));
+        json scr = { { "name", "s" }, { "scrollable", false }, { "flex", "row_wrap" },
+                     { "style", { { "bg_color", theme.screen }, { "pad", 4 }, { "pad_row", 6 }, { "pad_column", 6 } } }, { "children", children } };
+        lv_obj_t* s = ui().build_screen(scr, "");
+        REQUIRE(s != nullptr);
+        REQUIRE(ui().show_screen("s", "none"));
+        const size_t n = sizeof(cases) / sizeof(cases[0]);
+        REQUIRE(lv_obj_get_child_count(s) == n);
+
+        comm_watch_poll(1000);
+        rt.advance(400);
+        std::vector<Picture::Read> live;
+        {
+            const Picture pic;
+            for(size_t i = 0; i < n; i++) live.push_back(pic.read(box_of(lv_obj_get_child(s, static_cast<int32_t>(i)))));
+        }
+
+        drv->link(false);
+        comm_watch_poll(2000);
+        rt.advance(400);
+        {
+            const Picture pic;
+            for(size_t i = 0; i < n; i++) {
+                CAPTURE(cases[i].name);
+                lv_obj_t* o = lv_obj_get_child(s, static_cast<int32_t>(i));
+                REQUIRE(lv_obj_has_state(o, LV_STATE_USER_4));
+                const Picture::Read r = pic.read(box_of(o));
+                CAPTURE(live[i].contrast);
+                CHECK(r.contrast >= 4.5);                        // read (it was 3.0, 1.5 for the chosen row, 2.0 and 1.8 for the buttons, 2.75 for the checkbox)
+                CHECK((r.text != live[i].text || r.back != live[i].back));   // ... and plainly not as when it is live
+                CHECK(lv_obj_get_style_recolor_opa(o, LV_PART_MAIN) > LV_OPA_TRANSP);
+            }
+        }
+        // back: every colour as it was
+        drv->link(true);
+        comm_watch_poll(3000);
+        rt.advance(400);
+        {
+            const Picture pic;
+            for(size_t i = 0; i < n; i++) {
+                CAPTURE(cases[i].name);
+                const Picture::Read r = pic.read(box_of(lv_obj_get_child(s, static_cast<int32_t>(i))));
+                CHECK(r.text == live[i].text);
+                CHECK(r.back == live[i].back);
+            }
+        }
+        comm_watch_configure(nullptr);
+        ui().unload_all();
+        drivers().stop_all();
+    }
+}
+
+TEST_CASE("review 5 U5: what a stale widget builds while it is stale - a row that is chosen then - is made readable too; a lamp without a text keeps its colour")
+{
+    Runtime rt;
+    rt.tag("on", TagType::Bool, 1);
+    tags().find("on")->set_device_driver("plc");
+    LinkDriver* drv = add_link_driver("plc");
+    drv->link(true);
+    comm_watch_configure(nullptr);
+    json scr = json::parse(R"j({ "name": "s", "scrollable": false, "style": { "bg_color": "#141a22", "pad": 4 }, "children": [
+        { "type": "panel", "x": 0, "y": 0, "w": 300, "h": 100, "scrollable": false, "style": { "bg_color": "#1b2430", "bg_opa": 100, "border_width": 0, "radius": 0, "pad": 0 }, "bind": { "visible": "on" } },
+        { "type": "panel", "x": 0, "y": 110, "w": 100, "h": 40, "style": { "bg_color": "#ff0000", "bg_opa": 100, "border_width": 0, "radius": 0 }, "bind": { "visible": "on" } } ] })j");
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("s", "none"));
+    lv_obj_t* list = lv_obj_get_child(s, 0);
+    lv_obj_t* lamp = lv_obj_get_child(s, 1);
+    comm_watch_poll(1000);
+    drv->link(false);
+    comm_watch_poll(2000);
+    REQUIRE(lv_obj_has_state(list, LV_STATE_USER_4));
+
+    // a row comes into the stale list (a recipe that is chosen: white on orange)
+    lv_obj_t* row = lv_button_create(list);
+    lv_obj_set_size(row, 200, 40);
+    lv_obj_set_style_bg_color(row, lv_color_hex(0xff9800), 0);
+    lv_obj_set_style_radius(row, 0, 0);
+    lv_obj_set_style_shadow_width(row, 0, 0);
+    lv_obj_t* name = lv_label_create(row);
+    lv_label_set_text(name, "Standard");
+    lv_obj_set_style_text_color(name, lv_color_white(), 0);
+    lv_obj_center(name);
+    for(uint32_t t = 2500; t <= 4000; t += 500) comm_watch_poll(t);     // (looked at again within a second or two)
+    rt.advance(400);
+    {
+        const Picture pic;
+        CHECK(pic.read(box_of(row)).contrast >= 4.5);
+        // the lamp: greyed, and still red - no text, nothing to put right
+        const uint32_t c = pic.at(box_of(lamp).x1 + 10, box_of(lamp).y1 + 10);
+        CHECK(((c >> 16) & 255) > 180);
+        CHECK(((c >> 16) & 255) < 240);
+        CHECK(((c >> 8) & 255) < 80);
+        CHECK(((c >> 8) & 255) > 0);
+    }
+    comm_watch_configure(nullptr);
+    ui().unload_all();
+    drivers().stop_all();
 }

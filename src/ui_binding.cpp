@@ -564,27 +564,38 @@ bool binding_shows_stale(const Binding& b)
 {
     return (b.tag && !b.tag->device_driver().empty()) || (b.cmp_tag && !b.cmp_tag->device_driver().empty());
 }
+// ---- the stale look
+// Greyed, not translucent: every colour of the widget and of what is in it goes some of the way to grey. With an
+// opacity alone the widget below showed through - a stale "HIGH" lamp over the "NORMAL" one read as both (issue 423).
+// How far: 30 %. It was 60 %, and a text alone at half strength on top of that - plainly stale, and hardly to be read:
+// 3.0 : 1 for a white text on a dark panel, 1.5 : 1 for the chosen recipe, white on orange (review 5 U5). What is
+// stale is the value a person may still have to read ("what was the last one?"), so the veil is thin and the text is
+// looked after: stale_readable().
+constexpr lv_opa_t kStaleVeil = LV_OPA_30;
+constexpr lv_opa_t kStaleFaint = LV_OPA_80;                    // a text alone, on top of the veil
+constexpr double   kStaleContrast = 4.5;                        // WCAG AA for a text
+static const lv_color_t kStaleGrey = lv_color_hex(0x808080);
+
 lv_style_t* stale_style()
 {
     static lv_style_t st;
     static bool made = false;
-    // Greyed, not translucent: every colour of the widget and of what is in it goes most of the way to grey. With an
-    // opacity alone the widget below showed through - a stale "HIGH" lamp over the "NORMAL" one read as both
-    // (issue 423).
-    if(!made) { lv_style_init(&st); lv_style_set_recolor(&st, lv_color_hex(0x808080)); lv_style_set_recolor_opa(&st, LV_OPA_60); made = true; }
+    // (as solid as it is when it can be pressed: a widget that is disabled is drawn at 40 % - "-10" while the mode is
+    // Auto - and under the veil nothing of it could be read. Whether it can be pressed is itself an old value now.)
+    if(!made) { lv_style_init(&st); lv_style_set_recolor(&st, kStaleGrey); lv_style_set_recolor_opa(&st, kStaleVeil); lv_style_set_opa(&st, LV_OPA_COVER); made = true; }
     return &st;
 }
 lv_style_t* stale_faint_style()
 {
     static lv_style_t st;
     static bool made = false;
-    if(!made) { lv_style_init(&st); lv_style_set_opa(&st, LV_OPA_50); made = true; }
+    if(!made) { lv_style_init(&st); lv_style_set_opa(&st, kStaleFaint); made = true; }
     return &st;
 }
 void add_stale_styles(lv_obj_t* obj)
 {
     lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);
-    lv_obj_add_style(obj, stale_faint_style(), LV_STATE_USER_3);
+    lv_obj_add_style(obj, stale_faint_style(), static_cast<lv_state_t>(LV_STATE_USER_3 | LV_STATE_USER_4));   // (both: then it is the one that counts)
 }
 // The widget, or something in it, fills a place: a background, a picture. (The parts of a bar, an arc or a meter are
 // lines over their own widget: they hide nothing that is to be read.)
@@ -596,13 +607,138 @@ static bool covers(lv_obj_t* obj)
     for(uint32_t i = 0; i < n; i++) if(covers(lv_obj_get_child(obj, static_cast<int32_t>(i)))) return true;
     return false;
 }
-void set_stale(lv_obj_t* obj, bool stale)
+
+// ---- a stale text can be read: 4.5 : 1 against what is behind it
+// The veil takes contrast away (text and background go towards the same grey), and some texts have little to give:
+// white on the orange of a chosen row, on the blue or red of a button. So after the veil is on, every text of the
+// widget is looked at as it will be drawn - its colour and the colour of the fill behind it, both through the veil -
+// and where it would read worse than 4.5 : 1 it is put right, for the time the widget is stale (state LV_STATE_USER_2,
+// with colours of its own): first the text goes towards white or black, whichever reads better there; if that is not
+// enough the fill behind it goes the other way (only a fill of the stale widget itself: what lies behind a stale
+// text alone is not ours to change). A lamp without a text keeps its colour under the veil.
+namespace {
+
+double channel(uint8_t v)
 {
-    if(stale == lv_obj_has_state(obj, LV_STATE_USER_4)) return;
-    if(!stale) { lv_obj_remove_state(obj, static_cast<lv_state_t>(LV_STATE_USER_4 | LV_STATE_USER_3)); return; }
+    const double c = v / 255.0;
+    return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+double luminance(lv_color_t c) { return 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue); }
+
+// The parts of a widget that are a text (with the colour "text_color" of that part).
+std::vector<lv_part_t> text_parts(lv_obj_t* o)
+{
+    if(lv_obj_has_class(o, &lv_label_class) || lv_obj_has_class(o, &lv_checkbox_class) || lv_obj_has_class(o, &lv_dropdown_class)) return { LV_PART_MAIN };
+    if(lv_obj_has_class(o, &lv_roller_class)) return { LV_PART_MAIN, LV_PART_SELECTED };
+    if(lv_obj_has_class(o, &lv_table_class) || lv_obj_has_class(o, &lv_buttonmatrix_class)) return { LV_PART_ITEMS };
+    return {};
+}
+
+// How many veils lie on what this widget draws (its own and those of the widgets it is in), and how faint it is drawn.
+int veils(lv_obj_t* o)
+{
+    int n = 0;
+    for(; o; o = lv_obj_get_parent(o)) if(lv_obj_has_state(o, LV_STATE_USER_4)) n++;
+    return n;
+}
+lv_color_t veiled(lv_color_t c, int n)
+{
+    for(int i = 0; i < n; i++) c = lv_color_mix(kStaleGrey, c, kStaleVeil);
+    return c;
+}
+int strength(lv_obj_t* o)
+{
+    int opa = 255;
+    for(; o; o = lv_obj_get_parent(o)) opa = opa * lv_obj_get_style_opa(o, LV_PART_MAIN) / 255;
+    return opa;
+}
+
+struct Fill { lv_obj_t* obj = nullptr; lv_part_t part = LV_PART_MAIN; };
+// What a text of this part is drawn on: the part's own background, the widget's, or that of the nearest widget it is in.
+Fill fill_behind(lv_obj_t* o, lv_part_t part)
+{
+    if(part != LV_PART_MAIN && lv_obj_get_style_bg_opa(o, part) >= LV_OPA_50) return { o, part };
+    for(; o; o = lv_obj_get_parent(o)) if(lv_obj_get_style_bg_opa(o, LV_PART_MAIN) >= LV_OPA_50) return { o, LV_PART_MAIN };
+    return {};
+}
+
+void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
+{
+    if(lv_obj_has_state(o, LV_STATE_USER_2)) return;             // (put right already: a look at what came since)
+    const Fill f = fill_behind(o, part);
+    if(!f.obj) return;
+    bool ours = false;                                           // the fill is the stale widget's
+    for(lv_obj_t* p = f.obj; p && !ours; p = lv_obj_get_parent(p)) ours = p == root;
+    const int text_veils = veils(o), fill_veils = veils(f.obj), opa = strength(o);
+    auto fill_drawn = [&](lv_color_t c) { return veiled(c, fill_veils); };
+    auto ratio = [&](lv_color_t text, lv_color_t fill) {         // as both are drawn
+        const lv_color_t b = fill_drawn(fill);
+        lv_color_t t = veiled(text, text_veils);
+        if(opa < 255) t = lv_color_mix(t, b, static_cast<lv_opa_t>(opa));
+        const double lt = luminance(t), lb = luminance(b);
+        return (std::max(lt, lb) + 0.05) / (std::min(lt, lb) + 0.05);
+    };
+    const double want = kStaleContrast + 0.1;                    // (a little over: the colours are rounded on their way)
+    const lv_color_t text = lv_obj_get_style_text_color(o, part), fill = lv_obj_get_style_bg_color(f.obj, f.part);
+    if(ratio(text, fill) >= want) return;
+    const lv_style_selector_t sel_text = static_cast<lv_style_selector_t>(part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2);
+    // the least step (of 16) towards `to` that reads well enough; 17: none does
+    auto least = [&](auto&& at) { int k = 0; while(k <= 16 && at(k) < want) k++; return k; };
+    auto step = [](lv_color_t from, lv_color_t to, int k) { return lv_color_mix(to, from, static_cast<lv_opa_t>(k * 255 / 16)); };
+    const lv_color_t white = lv_color_white(), black = lv_color_black();
+    const lv_color_t end = ratio(white, fill) >= ratio(black, fill) ? white : black;
+    const int k = least([&](int i) { return ratio(step(text, end, i), fill); });
+    if(k <= 16 || !ours) {
+        lv_obj_set_style_text_color(o, step(text, end, std::min(k, 16)), sel_text);
+        lv_obj_add_state(o, LV_STATE_USER_2);
+        return;
+    }
+    // the fill as well: the text white and the fill darker, or the text black and the fill lighter - the smaller change
+    const int darker = least([&](int i) { return ratio(white, step(fill, black, i)); });
+    const int lighter = least([&](int i) { return ratio(black, step(fill, white, i)); });
+    const bool to_dark = darker < lighter || (darker == lighter && end.red == white.red);
+    lv_obj_set_style_text_color(o, to_dark ? white : black, sel_text);
+    lv_obj_add_state(o, LV_STATE_USER_2);
+    lv_obj_set_style_bg_color(f.obj, step(fill, to_dark ? black : white, std::min(to_dark ? darker : lighter, 16)),
+                              static_cast<lv_style_selector_t>(f.part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2));
+    lv_obj_add_state(f.obj, LV_STATE_USER_2);
+}
+
+void walk_readable(lv_obj_t* root, lv_obj_t* o)
+{
+    for(lv_part_t part : text_parts(o)) readable(root, o, part);
+    const uint32_t n = lv_obj_get_child_count(o);
+    for(uint32_t i = 0; i < n; i++) walk_readable(root, lv_obj_get_child(o, static_cast<int32_t>(i)));
+}
+
+void forget_readable(lv_obj_t* o)
+{
+    if(lv_obj_has_state(o, LV_STATE_USER_2)) lv_obj_remove_state(o, LV_STATE_USER_2);
+    const uint32_t n = lv_obj_get_child_count(o);
+    for(uint32_t i = 0; i < n; i++) forget_readable(lv_obj_get_child(o, static_cast<int32_t>(i)));
+}
+
+} // namespace
+
+void stale_readable(lv_obj_t* obj, bool afresh)
+{
+    if(!lv_obj_has_state(obj, LV_STATE_USER_4)) return;
+    if(afresh) forget_readable(obj);
+    walk_readable(obj, obj);
+}
+
+bool set_stale(lv_obj_t* obj, bool stale)
+{
+    if(stale == lv_obj_has_state(obj, LV_STATE_USER_4)) return false;
+    if(!stale) {
+        lv_obj_remove_state(obj, static_cast<lv_state_t>(LV_STATE_USER_4 | LV_STATE_USER_3));
+        forget_readable(obj);
+        return true;
+    }
     // looked at now, not when the widget was made: its children and its colours are there
     const bool fills = covers(obj);
     lv_obj_add_state(obj, fills ? LV_STATE_USER_4 : static_cast<lv_state_t>(LV_STATE_USER_4 | LV_STATE_USER_3));
+    return true;
 }
 } // namespace ui_detail
 
