@@ -2,6 +2,7 @@
 // the login that did not count (U1), the badge that stayed open over the page (U6), the stale look that could not be
 // read (U5), Modbus asking once per item (PCP3), a table at its limits (PCP5).
 #include <doctest.h>
+#include "check.hpp"
 #include "comm_watch.hpp"
 #include "driver.hpp"
 #include "jsonutil.hpp"
@@ -10,6 +11,7 @@
 #include "screenshot.hpp"
 #include "system_i18n.hpp"
 #include "system_settings.hpp"
+#include "table_view.hpp"
 #include "texts.hpp"
 #include "ui.hpp"
 #include "users.hpp"
@@ -583,4 +585,102 @@ TEST_CASE("review 5 MD3: the language of the system screens, a project's font fi
     hmltest::reset_globals();
     CHECK(hmltest::globals_changed().empty());
     CHECK(system_language() == "en");
+}
+
+// ================================================================ PCP5: a table at its limits
+
+namespace {
+// a table of rows x cols cells, each a text or (tags) the tag "t<n>" of 100
+std::string table_json(int rows, int cols, bool tags_in_it, const char* more = "")
+{
+    std::string out = std::string("{ \"type\": \"table\", \"w\": 320, \"h\": 200") + more + ", \"rows\": [";
+    for(int r = 0; r < rows; r++) {
+        out += r ? ",[" : "[";
+        for(int c = 0; c < cols; c++) {
+            if(c) out += ",";
+            if(tags_in_it) out += "{ \"tag\": \"t" + std::to_string((r * cols + c) % 100) + "\" }";
+            else out += "\"r" + std::to_string(r) + "c" + std::to_string(c) + "\"";
+        }
+        out += "]";
+    }
+    return out + "] }";
+}
+std::string check_of(TempDir& tmp, const std::string& screens)
+{
+    std::string tags = "[";
+    for(int i = 0; i < 100; i++) tags += std::string(i ? "," : "") + "{ \"name\": \"t" + std::to_string(i) + "\", \"type\": \"int\" }";
+    tmp.write("project.json", "{ \"start_screen\": \"main\", \"tags\": " + tags + "], \"screens\": [" + screens + "] }");
+    std::string all;
+    for(const CheckProblem& p : check_project(tmp.path("project.json"))) all += p.line() + "\n";
+    return all;
+}
+} // namespace
+
+TEST_CASE("review 5 PCP5: --check counts the cells of a table in the time a screen takes to open - a table at its documented limits is said")
+{
+    TempDir tmp;
+    // 2000 x 8: nothing to say (0.6 s)
+    CHECK(check_of(tmp, "{ \"name\": \"main\", \"children\": [" + table_json(2000, 8, false) + "] }").find("Raspberry Pi 4") == std::string::npos);
+    // 2000 x 32, the limits of the README: said with the cells (the designer says the same: model.test.js)
+    const std::string said = check_of(tmp, "{ \"name\": \"main\", \"children\": [" + table_json(2000, 32, false) + "] }");
+    CHECK(said.find("the screen has 1 widgets and 64032 cells in its tables: a Raspberry Pi 4 needs about 2.6 s to open it (a cell of a table: about 0.04 ms there; a widget: 0.1 to 0.5 ms)") != std::string::npos);
+    // rows and columns the runtime does not show do not count; without titles one row less; a table in a panel counts
+    CHECK(check_of(tmp, "{ \"name\": \"main\", \"children\": [" + table_json(2500, 40, false) + "] }").find("64032 cells") != std::string::npos);
+    CHECK(check_of(tmp, "{ \"name\": \"main\", \"children\": [ { \"type\": \"panel\", \"children\": [" + table_json(2000, 32, false, ", \"header\": false") + "] } ] }").find("2 widgets and 64000 cells") != std::string::npos);
+    // the table of a template counts in the screen that uses it
+    const std::string with = check_of(tmp, "{ \"name\": \"main\", \"template\": \"tpl\", \"children\": [] }, { \"name\": \"tpl\", \"children\": [" + table_json(2000, 32, true) + "] }");
+    CHECK(with.find("the screen has 1 widgets with those of its template \"tpl\" and 64032 cells in its tables") != std::string::npos);
+}
+
+TEST_CASE("review 5 PCP5: a table of 32 columns is filled and kept up to date without measuring a row once per cell; rows out of view wait until they are seen")
+{
+    Runtime rt;
+    for(int i = 0; i < 100; i++) rt.tag("t" + std::to_string(i), TagType::Int, i);
+    // ---- 300 rows x 32 columns of tags, all of them changing: built, and a pass that changes every tag is short
+    json scr = json::parse("{ \"name\": \"big\", \"scrollable\": false, \"children\": [" + table_json(300, 32, true) + "] }");
+    uint32_t t0 = millis();
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("big", "none"));
+    rt.advance(300);
+    const uint32_t build_ms = millis() - t0;
+    lv_obj_t* t = lv_obj_get_child(s, 0);
+    REQUIRE(table_view_rows(t) == 300);
+    REQUIRE(table_view_columns(t) == 32);
+    CHECK(table_view_cell(t, 0, 5) == "5");
+    CHECK(table_view_cell(t, 299, 31) == "99");                  // (the last cell: 299 * 32 + 31 = 9599)
+    t0 = millis();
+    for(int f = 1; f <= 10; f++) {
+        for(int i = 0; i < 100; i++) tags().find("t" + std::to_string(i))->set_number(1000 * f + i, nullptr);
+        rt.advance(250);
+    }
+    const double busy_ms = static_cast<double>(millis() - t0) / 10;
+    MESSAGE("300 x 32 cells of tags: built in " << build_ms << " ms, a pass in which every tag changed " << busy_ms << " ms");
+    CHECK(build_ms < 1500);                                       // (0.03 s here; 2000 x 32 took 5.9 s, 15 times as long as 2000 x 8)
+    CHECK(busy_ms < 60);                                          // (2 ms here; it was 110 ms for this table, 734 ms for 2000 rows)
+    // the rows that are seen follow their tags ...
+    CHECK(table_view_cell(t, 0, 5) == "10005");
+    // ... and so does a row far below, when it is asked for or scrolled to
+    CHECK(table_view_cell(t, 299, 31) == "10099");
+    for(int i = 0; i < 100; i++) tags().find("t" + std::to_string(i))->set_number(77000 + i, nullptr);
+    lv_obj_scroll_to_y(t, 100000, LV_ANIM_OFF);                   // to the end
+    rt.advance(300);
+    const char* last = lv_table_get_cell_value(t, 300, 31);       // (the cell as it is drawn: row 299 under the titles)
+    REQUIRE(last != nullptr);
+    CHECK(std::string(last) == "77099");
+    // what a wrapped text needs is still there: a long text makes its row higher than a short one
+    json wrap = json::parse(R"j({ "name": "wrap", "scrollable": false, "children": [ { "type": "table", "w": 300, "h": 200, "header": false, "columns": [ { "width": 60 }, { "width": 60 } ],
+        "rows": [ [ "a", "b" ], [ "a text that is much longer than its column is wide", "b" ] ] } ] })j");
+    lv_obj_t* ws = ui().build_screen(wrap, "");
+    REQUIRE(ws != nullptr);
+    REQUIRE(ui().show_screen("wrap", "none"));
+    rt.advance(300);
+    lv_obj_t* wt = lv_obj_get_child(ws, 0);
+    lv_area_t one, two;
+    lv_obj_update_layout(wt);
+    // (the height of a row: from the place of a cell of the row below it - the cells are drawn where LVGL measured them)
+    const int32_t content = lv_obj_get_self_height(wt);
+    CHECK(content > 3 * lv_font_get_line_height(lv_obj_get_style_text_font(wt, LV_PART_ITEMS)) + 12);   // one line + several lines
+    (void)one; (void)two;
+    ui().unload_all();
 }

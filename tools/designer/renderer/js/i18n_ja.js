@@ -237,6 +237,10 @@ I18N.PATTERNS_JA.push(
     'この画面には部品が $1 個あります。Raspberry Pi 4 では開くのに約 $2 秒かかります（ラベル・バー・ボタンは 1 個およそ $3 ms、データ表示・文字の入力欄・メーターは 1 個およそ $4 ms）'],
   // (... with the widgets of its template: they are built into every screen that uses it)
   [/^the screen has more than (\d+) widgets with those of its template "(.*)": it is not built$/, 'この画面の部品は、テンプレート「$2」の部品と合わせて $1 個を超えています。装置では組み立てられません'],
+  [/^the screen has (\d+) widgets and (\d+) cells in its tables: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a cell of a table: about ([\d.]+) ms there; a widget: ([\d.]+) to ([\d.]+) ms\)$/,
+    '画面の部品が $1 個、表のセルが $2 個あります。Raspberry Pi 4 では開くのに約 $3 秒かかります（表のセル 1 個で約 $4 ms、部品 1 個で $5 〜 $6 ms）'],
+  [/^the screen has (\d+) widgets with those of its template "(.*)" and (\d+) cells in its tables: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a cell of a table: about ([\d.]+) ms there; a widget: ([\d.]+) to ([\d.]+) ms\)$/,
+    '画面の部品がテンプレート「$2」の分も含めて $1 個、表のセルが $3 個あります。Raspberry Pi 4 では開くのに約 $4 秒かかります（表のセル 1 個で約 $5 ms、部品 1 個で $6 〜 $7 ms）'],
   [/^the screen has (\d+) widgets with those of its template "(.*)", (\d+) of them data displays, text fields or meters: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
     'この画面には、テンプレート「$2」の部品と合わせて部品が $1 個あり、うち $3 個がデータ表示・文字の入力欄・メーターです。Raspberry Pi 4 では開くのに約 $4 秒かかります（ラベル・バー・ボタンは 1 個およそ $5 ms、データ表示・文字の入力欄・メーターは 1 個およそ $6 ms）'],
   [/^the screen has (\d+) widgets with those of its template "(.*)": a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,

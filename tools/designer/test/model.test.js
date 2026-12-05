@@ -3179,6 +3179,54 @@ test('problems: a screen a Raspberry Pi 4 needs more than 2 s to open is said, a
   assert.match(I18N.t('the screen has 30000 widgets: a Raspberry Pi 4 needs about 3.0 s to open it' + tail), /部品が 30000 個あります。.*約 3\.0 秒/);
 });
 
+// A table is one widget and, at its documented limits, 64 000 texts: `--check` and this list said nothing (review 5 PCP5).
+// tests/test_review5_mediums_b.cpp has the same tables and the same numbers.
+test('problems: the cells of a table count in the time a screen takes to open, as --check counts them', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.addScreen('other');
+  const table = (rows, cols, more) => Object.assign({ type: 'table', rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => 'r' + r + 'c' + c)) }, more);
+  const said = () => M.problems().filter(p => /Raspberry Pi 4/.test(p.text));
+  const C = SCHEMA.openCost;
+  assert.equal(C.table_rows, 2000);
+  assert.equal(C.table_columns, 32);
+  // the limits of the table of the runtime are these (src/table_view.cpp)
+  const cpp = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'table_view.cpp'), 'utf8');
+  assert.equal(Number(/kMaxRows = (\d+)/.exec(cpp)[1]), C.table_rows);
+  assert.equal(Number(/kMaxColumns = (\d+)/.exec(cpp)[1]), C.table_columns);
+
+  // 2000 x 8: 16 008 cells with the titles - 0.6 s, nothing to say
+  M.st.screens[1].data.children = [table(2000, 8)];
+  deq(M.openCost(M.st.screens[1].data), { widgets: 1, heavy: 0, ms: 0.1 + 16008 * C.cell_ms, cells: 16008 });
+  deq(said(), []);
+  // 2000 x 32, the documented limits: said, with the cells
+  M.st.screens[1].data.children = [table(2000, 32)];
+  assert.equal(M.openCost(M.st.screens[1].data).cells, 64032);
+  deq(said(), [{ text: 'the screen has 1 widgets and 64032 cells in its tables: a Raspberry Pi 4 needs about 2.6 s to open it (a cell of a table: about 0.04 ms there; a widget: 0.1 to 0.5 ms)', screen: 1, path: [] }]);
+  // what the runtime does not show does not count: rows beyond 2000, columns beyond 32; without titles one row less
+  M.st.screens[1].data.children = [table(2500, 40)];
+  assert.equal(M.openCost(M.st.screens[1].data).cells, 64032);
+  M.st.screens[1].data.children = [table(2000, 32, { header: false })];
+  assert.equal(M.openCost(M.st.screens[1].data).cells, 64000);
+  // the columns are those of the titles or of the longest row; a table in a panel, any case of the letters; two tables add up
+  M.st.screens[1].data.children = [{ type: 'panel', children: [{ type: 'Table', columns: ['a', 'b', 'c'], rows: [['x'], ['x', 'y', 'z', 'w'], 'no row'] }] }, table(10, 2)];
+  assert.equal(M.openCost(M.st.screens[1].data).cells, 4 * 4 + 11 * 2);
+  deq(M.openCost({ children: [{ type: 'table', rows: 'none' }, { type: 'table' }] }), { widgets: 2, heavy: 0, ms: 0.2 });   // (no cells: no key)
+  // the table of a template counts in the screen that uses it
+  M.addScreen('tpl');
+  M.st.screens[2].data.children = [table(2000, 32)];
+  M.st.screens[1].data.children = [];
+  M.st.screens[1].data.template = 'tpl';
+  const texts = said().map(p => p.text);
+  assert.ok(texts.includes('the screen has 1 widgets with those of its template "tpl" and 64032 cells in its tables: a Raspberry Pi 4 needs about 2.6 s to open it (a cell of a table: about 0.04 ms there; a widget: 0.1 to 0.5 ms)'), texts.join('\n'));
+  // in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of texts) assert.match(I18N.t(t), /表のセルが 64032 個.*約 2\.6 秒.*0\.04 ms/);
+});
+
 test('one source: the runtime counts the time to open a screen with the numbers of schema.js; the limit of widgets is the same', () => {
   const { SCHEMA } = load();
   const root = path.join(__dirname, '..', '..', '..');

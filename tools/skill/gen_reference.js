@@ -133,7 +133,8 @@ function generateInc() {
     selectors: S.styleSelectors, style: Object.keys(S.styleKeys), events: S.events, bind: S.bindKinds, conditions: S.bindOps.filter(Boolean),
     actions: Object.fromEntries(Object.entries(S.actions).map(([n, f]) => [n, keys(f)])), anims: S.anims,
     animate: { props: S.animate.props, presets: S.animate.presets, paths: S.animate.paths, keys: S.animate.keys },
-    open_cost: { widget_ms: S.openCost.widget_ms, heavy_ms: S.openCost.heavy_ms, slow_ms: S.openCost.slow_ms, heavy: S.openCost.heavy },
+    open_cost: { widget_ms: S.openCost.widget_ms, heavy_ms: S.openCost.heavy_ms, slow_ms: S.openCost.slow_ms, heavy: S.openCost.heavy,
+                 cell_ms: S.openCost.cell_ms, table_rows: S.openCost.table_rows, table_columns: S.openCost.table_columns },
     // every key of project.json, place by place (schema.js projectKeys), and of every driver type: its settings
     // ("keys") and the columns of each of its tables ("tables")
     keys: S.projectKeys,
