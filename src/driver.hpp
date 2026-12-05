@@ -204,6 +204,50 @@ void write_notices_clear();
 
 DriverRegistry& drivers();
 
+// ---- the numbers among a driver's settings (port, poll_ms, timeout_ms ...): what each may be. ONE table for the drivers
+// (driver_number: what they use), for System > Driver (the page refuses what is outside and says the range) and for
+// `--check`. Each driver had its own cast or clamp, the page none: a port 99999 typed on the device was "Applied" and
+// the driver talked to port 34463 (99999 in 16 bits); a poll interval of -1 was "Applied" (review 5, U2).
+struct DriverNumberRange {
+    double min, max;
+    bool   whole;                        // a whole number (a port, a count)
+    std::string text() const;            // "1 .. 65535"
+    bool has(double v) const { return std::isfinite(v) && v >= min && v <= max && (!whole || v == std::floor(v)); }
+};
+// The range of the setting `key` of a driver of `type`; nullptr: not a number with limits (a text, a switch, a key the
+// table does not know).
+const DriverNumberRange* driver_number_range(const std::string& type, const std::string& key);
+// The setting as the driver uses it: cfg[key] (dflt when it is not there). A value outside its range is said in the log
+// and the nearest allowed one is used - for "port" the default (a nearest port is nobody's port).
+double driver_number(const json& cfg, const char* type, const char* key, double dflt);
+
+// ---- "write_ranges" (modbus_*, slmp, fins, s7, enip): ONE reading for the five drivers, for --check and for
+// --capabilities (review 5, MD1: each driver read the key on its own, and S7 took a "write_ranges" that is not a list
+// for "no limit" - everything could be written, and --check passed).
+//   missing                         -> not limited: every row of the map that can be written is
+//   there, in whatever form         -> limited: only what its valid entries name is written. A text, a number, an
+//                                      object, an empty list, a list of mistakes: NOTHING is written, and it is said.
+struct WriteRangeKind {
+    const char* many;                                           // "ranges" / "tag names"
+    const char* one;                                            // "range" / "tag name"
+    const char* like;                                           // "a range like \"D0-D999\""
+    bool (*valid)(const std::string& text, std::string& err);    // one entry is a range of this driver
+};
+// The kind of the driver type ("s7", "MODBUS_TCP" ...), or nullptr: that driver has no "write_ranges".
+const WriteRangeKind* write_range_kind(const std::string& type);
+struct WriteRanges {
+    bool   limited = false;                 // the key is there
+    size_t valid = 0;                       // entries taken
+    std::vector<std::string> problems;      // what is wrong, in words ("write_ranges is not a list ...")
+    bool nothing() const { return limited && valid == 0; }      // nothing can be written
+};
+// Reads cfg["write_ranges"]. take(text, err): the driver keeps the entry (true) or says why it is none; without it
+// kind.valid is asked (nothing is kept: --check, --capabilities). log_as: every problem is also a warning in the log,
+// "<log_as>: <problem>".
+WriteRanges read_write_ranges(const json& cfg, const WriteRangeKind& kind, const std::function<bool(const std::string&, std::string&)>& take = nullptr,
+                              const char* log_as = nullptr);
+extern const WriteRangeKind kModbusWriteRange, kSlmpWriteRange, kFinsWriteRange, kS7WriteRange, kEnipWriteRange;
+
 // The tag belongs to a driver whose connection is down now: what is written to it is not sent (UI thread).
 bool tag_device_offline(const Tag& t);
 

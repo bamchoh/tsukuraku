@@ -181,6 +181,7 @@ const std::vector<AccessKeyInfo>& access_keys()
         { "users.list", "pin_hash", true, "another PIN: whoever knows it is that user" },
         { "users.list", "card", true, "a card added or changed: whoever holds it is that user" },
         { "users.list", "card_hash", true, "a card added or changed: whoever holds it is that user" },
+        { "users.list", "pin_temporary", false, "a note for --check and the designer: this PIN is a first one, to be changed on the device - it gives nobody anything" },
         { "system_access", "hold", true, "a corner where there was none: a way to the system settings that was closed" },
         { "system_access", "hold_s", true, "(said, never asked about: how long the corner is held)" },
     };

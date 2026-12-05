@@ -139,6 +139,77 @@ const SCHEMA = {
   widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate'],
   screenKeys: ['name', 'children', 'popup', 'dim', 'template', 'template_args'],
   typeExtraKeys: { alarm_list: ['colors'], alarm_banner: ['colors'] },
+  // ---- Every key the runtime reads in project.json, place by place: THE table of `hml_runtime --check` for misspelled
+  // keys (src/check_schema.inc "keys", made from this file; a key that is not here is "unknown key ... (ignored by the
+  // runtime)"). A place is a section ("mail"), the rows of a list in it ("alarms.items") or an object of a widget
+  // ("trend.tags"). Not here: the sections themselves (src/access.cpp project_sections), "users" and "system_access"
+  // (src/access.cpp access_keys_of: what decides who may do what is one table with the install check), the widgets
+  // (types / common / widgetKeys above) and the drivers (their fields and columns below, and driverKeys).
+  // A key that starts with "_" is a note everywhere. When the runtime learns a key, it is added HERE (review 5, FR11:
+  // "acess" on a PLC row, "enabld" on a script, "verfy_ms" in the recipes passed the check - each part had its own
+  // list, or none).
+  projectKeys: {
+    log_db: ['enabled', 'path', 'retention_days', 'max_rows', 'max_size_mb', 'commit_s'],     // (of alarms, data_log, operation_log, system_log)
+    display: ['width', 'height', 'zoom', 'rotation', 'max_fps', 'dpi', 'draw_share', 'console', 'drm', 'fbdev', 'input', 'splash', 'splash_bg', 'touch'],
+    'display.touch': ['calibration', 'swap_axes', 'jitter', 'smooth', 'settle', 'release', 'lift_ms', 'scroll_limit', 'log'],
+    theme: ['dark', 'primary', 'secondary', 'font'],
+    font: ['file'],
+    tags: ['name', 'type', 'init', 'min', 'max', 'comment'],
+    alarms: ['items', 'ack_level', 'flood_count', 'flood_minutes', 'shelve_level', 'shelve_minutes', 'shelve_reasons'],
+    'alarms.items': ['name', 'tag', 'condition', 'value', 'value_tag', 'message', 'severity', 'equipment', 'ack', 'enabled', 'delay_ms', 'clear_delay_ms', 'deadband',
+                     'shelvable', 'first_out', 'suppress_tag', 'suppress_condition', 'suppress_value', 'procedure'],
+    'alarms.items.procedure': ['steps', 'contact'],
+    'alarms.items.procedure.steps': ['text', 'image'],
+    comm_alarm: ['severity', 'message', 'delay_ms', 'clear_delay_ms', 'ack', 'shelvable', 'equipment', 'first_out', 'procedure'],
+    data_log: ['groups'],
+    'data_log.groups': ['name', 'tags', 'interval_ms', 'trigger', 'trigger_tag', 'enabled'],
+    operation_log: ['user_tag'],
+    system_log: ['level'],
+    recipes: ['books', 'level', 'verify_ms', 'messages', 'path'],
+    'recipes.books': ['name', 'items', 'recipes'],
+    'recipes.books.items': ['tag', 'label', 'unit'],
+    'recipes.books.recipes': ['name', 'values'],
+    'recipes.messages': ['written', 'written_checking', 'checked', 'differs', 'not_checked', 'saved', 'deleted', 'not_written', 'not_saved', 'not_deleted',
+                         'no_recipe', 'unknown_book', 'bad_name', 'too_many'],
+    scripts: ['name', 'trigger', 'tag', 'tags', 'interval_ms', 'screen', 'code', 'file', 'enabled'],
+    simulation: ['enabled', 'items'],
+    'simulation.items': ['tag', 'mode', 'min', 'max', 'period_ms', 'values', 'when', 'noise', 'target', 'rate', 'idle'],
+    key_management: ['enabled', 'port', 'file'],
+    screen_saver: ['after_s', 'wake_on_alarm', 'logout'],
+    locale: ['date', 'decimal'],
+    remote: ['enabled', 'port', 'password', 'view_only'],
+    mail: ['host', 'port', 'security', 'username', 'password', 'from', 'to', 'verify', 'ca_file', 'timeout_ms', 'retry_s', 'retries', 'queue', 'alarms', 'enabled'],
+    'mail.alarms': ['events', 'severities', 'min_interval_s', 'subject', 'body'],
+    uploads: ['name', 'url', 'method', 'username', 'password', 'logs', 'verify', 'ca_file', 'timeout_ms', 'retry_s', 'retries', 'keep', 'enabled'],
+    scanner: ['enabled', 'tag', 'on_scan', 'gap_ms', 'min_length', 'end', 'pcsc'],
+    transfers: ['name', 'from', 'to', 'trigger', 'every_ms', 'scale', 'offset', 'out_of_range', 'enabled', 'when'],
+    sound: ['output', 'device', 'gpio', 'gpio_active_low', 'gpio_chip', 'volume', 'mute', 'touch', 'alarm', 'alarm_every_s'],
+    schedules: ['name', 'at', 'days', 'do', 'enabled', 'catch_up'],
+    // objects inside a widget
+    bind: ['tag', 'format', 'scale', 'offset', 'invert', 'map', 'part', 'two_way'],
+    'chart.series': ['tag', 'color', 'scale'],
+    'trend.tags': ['tag', 'color', 'label'],
+    'xy_chart.series': ['x_tag', 'y_tag', 'color'],
+    'table.columns': ['title', 'width', 'align'],
+    'table.cell': ['tag', 'format', 'map'],
+    'meter.zones': ['from', 'to', 'color'],
+    // "labels" of a widget: the texts it shows by itself. (alarm_list / alarm_banner: also "severity.<name>", the word
+    // of a severity. log_view: also the name of a column, its title - not looked at.)
+    'alarm_list.labels': ['unacked', 'active', 'cleared', 'acked', 'empty', 'idle', 'all', 'more', 'raised', 'cleared_event', 'acked_event', 'shelved', 'shelved_event',
+                          'unshelved_event', 'suppressed_event', 'flood', 'flood_event', 'flood_end_event', 'first_out'],
+    'alarm_summary.labels': ['empty', 'alarm', 'count', 'time', 'day', 'week', 'month', 'all', 'by_count', 'by_time'],
+    'recipe_table.labels': ['write', 'read', 'save_as', 'delete', 'item', 'recipe', 'current', 'ok', 'cancel', 'name', 'confirm_write', 'confirm_delete', 'confirm_read'],
+    'trend.labels': ['now'],
+  },
+  // Every driver: besides its `fields` and the columns of its tables (drivers, below). more: what the runtime reads and
+  // the designer does not edit (a password belongs on the device - `--check` says so; "slot": the short form of "path").
+  // rows: the same for the rows of a table. alias: a second name of a type (src/driver.cpp register_builtins).
+  driverKeys: {
+    all: ['type', 'name', 'enabled', 'comm_alarm'],
+    more: { enip: ['slot'], mqtt: ['username', 'password'], opcua_server: ['password'], opcua_client: ['username', 'password'] },
+    rows: { 'mqtt.publish': ['fields', 'const', 'ts'], 'mqtt.subscribe': ['fields'] },
+    alias: { ethernet_ip: 'enip', opcua: 'opcua_server' },
+  },
   // How long a small device takes to open a screen, from what it holds - measured on a Raspberry Pi 4 (64 bit, Release;
   // issue 424): about widget_ms a widget (a label, a bar, an LED, a button), heavy_ms for the types of `heavy` (a text
   // area and a scale are several LVGL objects). From slow_ms on, the designer's problems list and `hml_runtime --check`
@@ -247,12 +318,12 @@ const SCHEMA = {
       fields: [{ k: 'host', t: 'text' }, { k: 'port', t: 'number' }, { k: 'unit_id', t: 'number' }, { k: 'poll_ms', t: 'number' },
                { k: 'timeout_ms', t: 'number' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'swap_words', t: 'bool' }],
+               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
         { k: 'scale', t: 'number' }, { k: 'offset', t: 'number' }, { k: 'access', t: 'select', o: ['', 'rw', 'ro', 'wo'] },
-        { k: 'unit_id', t: 'number', opt: true }] },
+        { k: 'unit_id', t: 'number', opt: true }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
     modbus_rtu: {
       label: 'Modbus RTU client (serial)',
@@ -265,12 +336,13 @@ const SCHEMA = {
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 500)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
+               { k: 'swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
         { k: 'scale', t: 'number' }, { k: 'offset', t: 'number' }, { k: 'access', t: 'select', o: ['', 'rw', 'ro', 'wo'] },
-        { k: 'unit_id', t: 'number', opt: true }] },
+        { k: 'unit_id', t: 'number', opt: true }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
     modbus_ascii: {
       label: 'Modbus ASCII client (serial)',
@@ -283,12 +355,13 @@ const SCHEMA = {
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 500)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
+               { k: 'swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
         { k: 'scale', t: 'number' }, { k: 'offset', t: 'number' }, { k: 'access', t: 'select', o: ['', 'rw', 'ro', 'wo'] },
-        { k: 'unit_id', t: 'number', opt: true }] },
+        { k: 'unit_id', t: 'number', opt: true }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
     slmp: {
       label: 'Mitsubishi SLMP / MC protocol (MELSEC)',
@@ -301,7 +374,8 @@ const SCHEMA = {
                { k: 'io', t: 'number', hint: 'route: request destination module I/O number (default 1023 = 0x3FF, the CPU)' },
                { k: 'station', t: 'number', hint: 'route: request destination station number (default 0)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD)' },
-               { k: 'allow_system_write', t: 'bool', hint: 'also write SM / SD (the CPU\'s own relays and registers)' }],
+               { k: 'allow_system_write', t: 'bool', hint: 'also write SM / SD (the CPU\'s own relays and registers)' },
+               { k: 'swap_words', t: 'bool', hint: 'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Device map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'addr', t: 'text', placeholder: 'D100 / M0 / X1F / D10.3' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'string'] },
@@ -319,7 +393,8 @@ const SCHEMA = {
                { k: 'dest_unit', t: 'number', hint: 'route: destination unit address (default 0 = the CPU)' },
                { k: 'node', t: 'number', hint: 'our own node address (default 0 = the PLC gives us one)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. D0-D999, W0-W99 (empty = everything except the Auxiliary Area)' },
-               { k: 'allow_system_write', t: 'bool', hint: 'also write the Auxiliary Area (A: the CPU\'s own flags and settings)' }],
+               { k: 'allow_system_write', t: 'bool', hint: 'also write the Auxiliary Area (A: the CPU\'s own flags and settings)' },
+               { k: 'swap_words', t: 'bool', hint: 'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Device map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'addr', t: 'text', placeholder: 'D100 / CIO10 / W0.00 / H5 / E0_100 / T1' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bcd16', 'bcd32', 'string'] },

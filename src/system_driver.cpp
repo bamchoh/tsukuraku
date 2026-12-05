@@ -5,10 +5,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include "driver.hpp"
 #include "project.hpp"
 #include "serial_ports.hpp"
 #include "tag.hpp"
@@ -87,6 +89,7 @@ public:
         return s;
     }
     std::string title() const override { return "Driver: " + title_; }
+    bool keeps_entries_when_refused() const override { return true; }      // (apply() answers "" when it took the entries)
     std::string summary() override
     {
         const json* cfg = proj_.driver_config(key_);
@@ -172,6 +175,25 @@ public:
         if(auto st = values.find("status_tag"); st != values.end()) {
             const std::string t = trim(st->second);
             if(!t.empty() && !tags().find(t)) return "status_tag: there is no tag \"" + t + "\"";
+        }
+        // Every entry is looked at before anything is kept: a number inside what the driver takes (driver_number_range -
+        // the table the drivers and `--check` use), an address that is there. What is wrong is refused with the range, and
+        // nothing is saved: port 99999 was "Applied" and the driver talked to port 34463, a poll interval of -1 was
+        // "Applied" (review 5, U2). The page keeps what was typed (SystemSettings::apply_page).
+        const std::string type = jstr(*cfg, "type", "");
+        for(const auto& [k, text] : values) {
+            const json* orig = jget(*cfg, k.c_str());
+            if(!orig) continue;
+            const std::string label = driver_field_label(k);
+            if(orig->is_number()) {
+                char* end = nullptr;
+                const double n = std::strtod(text.c_str(), &end);
+                if(text.empty() || !end || *end != '\0' || !std::isfinite(n)) return label + ": a number is needed";
+                if(const DriverNumberRange* r = driver_number_range(type, k); r && !r->has(n)) return label + ": " + r->text() + (r->whole ? " (a whole number)" : "");
+            }
+            // (a serial Modbus line has its port in "device": its "host" is the gateway it may go through instead)
+            else if((k == "host" || k == "endpoint") && orig->is_string() && !orig->get<std::string>().empty() && trim(text).empty() && jstr(*cfg, "device", "").empty())
+                return label + ": an address is needed";
         }
         const json* base = proj_.driver_base_config(key_);
         if(!overlay["drivers"].is_object()) overlay["drivers"] = json::object();

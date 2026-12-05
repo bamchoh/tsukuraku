@@ -198,9 +198,9 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
     }
     user_ = jstr(cfg, "username", "");
     pass_ = jstr(cfg, "password", "");
-    publish_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "publish_ms", 500), 50.0, 60000.0));
-    timeout_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "timeout_ms", 5000), 500.0, 60000.0));
-    reconnect_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "reconnect_ms", 1000), 100.0, 30000.0));
+    publish_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "publish_ms", 500));
+    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "timeout_ms", 5000));
+    reconnect_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "reconnect_ms", 1000));
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("opcua_client: unknown status_tag '%s'", st->c_str());

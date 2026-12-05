@@ -40,7 +40,7 @@ void Checker::check_bind(const std::string& where, const json& b, const json& wi
 {
     static const std::set<std::string> kinds = str_set(schema()["bind"]);
     static const std::set<std::string> conds = str_set(schema()["conditions"]);
-    static const std::set<std::string> spec_keys{ "tag", "format", "scale", "offset", "invert", "map", "part", "two_way" };
+    static const std::set<std::string>& spec_keys = known_keys("bind");
     if(b.is_string()) { need_tag(where, "bind", b, bind_writes(widget, "", b)); return; }
     if(!b.is_object()) { add(where, "bind is neither a tag name nor an object"); return; }
     for(auto it = b.begin(); it != b.end(); ++it) {
@@ -213,6 +213,26 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     if(screen) return;
 
     if(const json* an = jget(w, "animate")) check_animate(where, type, *an);
+    // the objects inside a widget - the series of a chart, the lines of a trend, the columns of a table, the zones of
+    // a meter, the "labels" of the widgets that show texts of their own: their keys (known_keys, one table). A
+    // misspelled "colour" of a series or "emtpy" of the labels did nothing, and was not said (review 5, FR11).
+    {
+        auto rows = [&](const char* key, const char* place) {
+            const json* l = jget(w, key);
+            if(l && l->is_array()) for(size_t i = 0; i < l->size(); i++) unknown_keys(where, (*l)[i], place, std::string(key) + "[" + std::to_string(i) + "]");
+        };
+        if(type == "chart") rows("series", "chart.series");
+        if(type == "trend") rows("tags", "trend.tags");
+        if(type == "table") rows("columns", "table.columns");
+        if(type == "meter") rows("zones", "meter.zones");
+        const std::set<std::string>& labels = known_keys((type == "alarm_banner" ? std::string("alarm_list") : type) + ".labels");
+        if(const json* l = jget(w, "labels"); l && l->is_object() && !labels.empty())
+            for(auto k = l->begin(); k != l->end(); ++k) {
+                if(k.key().empty() || k.key()[0] == '_' || labels.count(k.key())) continue;
+                if((type == "alarm_list" || type == "alarm_banner") && k.key().rfind("severity.", 0) == 0) continue;     // (the word of a severity)
+                add(where, "labels: unknown key \"" + k.key() + "\" (ignored by the runtime)");
+            }
+    }
     // a checkable button bound to a tag writes it when pressed: a "toggle" of the same tag on
     // the same press turns it back, so nothing happens
     if(type == "button" && jbool(w, "checkable", false))
@@ -333,7 +353,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
                 if(!s.is_object()) { add(where, at + ": { \"x_tag\", \"y_tag\" } is needed"); continue; }
                 for(auto k = s.begin(); k != s.end(); ++k) {
                     if(k.key() == "x_tag" || k.key() == "y_tag") need_tag(where, at + "." + k.key(), k.value());
-                    else if(k.key() != "color") add(where, at + ": unknown key \"" + k.key() + "\"");
+                    else if(!known_keys("xy_chart.series").count(k.key())) add(where, at + ": unknown key \"" + k.key() + "\"");
                 }
                 if(!s.contains("x_tag") || !s.contains("y_tag")) add(where, at + ": x_tag and y_tag are needed");
             }
@@ -360,7 +380,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
                     need_tag(where, cat, cell["tag"]);
                     check_format(where, cat + ".format", jget(cell, "format"));
                     for(auto k = cell.begin(); k != cell.end(); ++k)
-                        if(k.key() != "tag" && k.key() != "format" && k.key() != "map") add(where, cat + ": unknown key \"" + k.key() + "\"");
+                        if(!known_keys("table.cell").count(k.key())) add(where, cat + ": unknown key \"" + k.key() + "\"");
                 }
             }
         }

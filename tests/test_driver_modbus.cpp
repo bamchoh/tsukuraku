@@ -922,3 +922,50 @@ TEST_CASE("modbus: the OFF of a held button that the PLC refuses with an excepti
     hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { auto g = srv.lock(); return srv.coils[0]; },
                                                   [&](bool on) { srv.exception_fc = on ? 0x05 : 0; });
 }
+
+// ================================================================ "swap_words" of the driver (review 5, FR10)
+// The designer offered "swap words" among the settings of the Modbus driver; the runtime read it in the rows of the map
+// only, and the map table had no such column: ticking it did nothing, and --check said nothing.
+
+TEST_CASE("modbus: \"swap_words\" of the driver is the word order of every 32-bit row; a row may say its own (review 5, FR10)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    {
+        auto g = srv.lock();
+        srv.holding[3] = 0x0001; srv.holding[4] = 0x0002;         // high word first: 65538; low word first: 131073
+    }
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "a", "own_off", "own_on", "w" }) rt.tag(n, TagType::Float);
+    const json map = json::parse(R"([
+        { "tag": "a",       "area": "holding", "addr": 3, "dtype": "uint32" },
+        { "tag": "own_off", "area": "holding", "addr": 3, "dtype": "uint32", "swap_words": false },
+        { "tag": "own_on",  "area": "holding", "addr": 3, "dtype": "uint32", "swap_words": true },
+        { "tag": "w",       "area": "holding", "addr": 20, "dtype": "uint32" }
+    ])");
+    SUBCASE("the driver says it: every row without its own is swapped") {
+        json cfg = modbus_cfg(srv, map);
+        cfg["swap_words"] = true;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        REQUIRE(wait_for([] { return tagv("online") == 1; }));
+        REQUIRE(wait_for([] { return tagv("own_on") != 0 && tagv("a") != 0; }));
+        CHECK(tagv("a") == doctest::Approx(131073));
+        CHECK(tagv("own_off") == doctest::Approx(65538));           // the row's own word wins
+        CHECK(tagv("own_on") == doctest::Approx(131073));
+        // ... and a write goes out the same way: the low word first
+        REQUIRE(rt.wait_writable());
+        tags().find("w")->set_number(65538, nullptr);
+        REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[20] != 0 || srv.holding[21] != 0; }));
+        auto g = srv.lock();
+        CHECK(srv.holding[20] == 0x0002);
+        CHECK(srv.holding[21] == 0x0001);
+    }
+    SUBCASE("the driver does not say it: as ever, only the rows that say so") {
+        REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
+        REQUIRE(wait_for([] { return tagv("online") == 1; }));
+        REQUIRE(wait_for([] { return tagv("own_on") != 0 && tagv("a") != 0; }));
+        CHECK(tagv("a") == doctest::Approx(65538));
+        CHECK(tagv("own_off") == doctest::Approx(65538));
+        CHECK(tagv("own_on") == doctest::Approx(131073));
+    }
+}

@@ -167,9 +167,14 @@ void check_log_sink(hml::LogLevel level, const std::string& msg)
     // (what check_project already reports, with the place)
     if(msg.rfind("bind: unknown tag", 0) == 0 || msg.rfind("unknown widget type", 0) == 0 || msg.rfind("action '", 0) == 0) return;
     if(msg.find("are for PNG only") != std::string::npos || msg.find("only files inside the project folder") != std::string::npos) return;
+    // (a mistake in "write_ranges": said by check_project with the driver's place - check_drivers.cpp reads it with the
+    // drivers' own function; a row it keeps from being written is said here)
+    if(msg.find(": write_ranges") != std::string::npos && msg.find("is not written") == std::string::npos) return;
     for(const std::string& m : s_check_log) if(m == msg) return;
     s_check_log.push_back(msg);
 }
+
+static std::filesystem::path s_check_scratch;         // where this check records (alarms, trends, recipes): thrown away at the end
 
 int run_check(const std::string& project_path, const std::vector<Render>& renders, const std::string& lang,
               const std::vector<std::pair<std::string, std::string>>& sets, uint32_t render_at_ms)
@@ -208,7 +213,10 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         if(!lang.empty() && !hml::texts().set_language(lang)) notes.push_back("--lang: \"" + lang + "\" is not a language of the project");
         // alarms, trends and recipes as on the device, recorded into a folder that is thrown away
         std::error_code ec;
-        const std::filesystem::path scratch = std::filesystem::temp_directory_path(ec) / ("hml-check-" + std::to_string(hml::LogDb::now_ms()));
+        // (a folder of this run alone: two checks at the same time - the tests of a build, the designer and a person -
+        // had the same name when they started in the same millisecond, and each took the other's away when it ended)
+        s_check_scratch = std::filesystem::temp_directory_path(ec) / ("hml-check-" + std::to_string(hml::LogDb::now_ms()) + "-" + std::to_string(std::random_device{}()));
+        const std::filesystem::path scratch = s_check_scratch;
         std::filesystem::create_directories(scratch, ec);
         hml::project().start_logs(false, scratch.generic_u8string());
         for(const auto& [name, value] : late_sets) {
@@ -281,9 +289,14 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         hml::project().stop_logs();
         std::error_code ec;
         const std::filesystem::path tmp = std::filesystem::temp_directory_path(ec);
+        // this run's folder, and what a check that was killed left behind - not the folder of a check that runs now
+        // (every "hml-check-*" was removed: a second check at the same time lost its logs under it, "cannot open ... data.db")
+        const auto old = std::filesystem::file_time_type::clock::now() - std::chrono::minutes(30);
         for(auto it = std::filesystem::directory_iterator(tmp, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
             const std::string n = it->path().filename().generic_u8string();
-            if(n.rfind("hml-check-", 0) == 0) { std::error_code rec; std::filesystem::remove_all(it->path(), rec); }
+            if(n.rfind("hml-check-", 0) != 0) continue;
+            std::error_code rec;
+            if(it->path() == s_check_scratch || std::filesystem::last_write_time(it->path(), rec) < old) std::filesystem::remove_all(it->path(), rec);
         }
     }
     for(const hml::CheckProblem& p : problems) std::printf("%s\n", p.line().c_str());

@@ -35,7 +35,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
-| `swap_words` | true / false |  |
+| `swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 
 `map` (Register map): an array of rows. Columns:
 
@@ -49,6 +49,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `offset` | number |  |
 | `access` | `rw` / `ro` / `wo` |  |
 | `unit_id` | number | optional.  |
+| `swap_words` | true / false | optional. the low word of this 32-bit value comes first (also when the driver does not say so) |
 
 ## `modbus_rtu` — Modbus RTU client (serial)
 
@@ -65,6 +66,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
+| `swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 | `host` | text | serial gateway: its address (only without device) |
 | `port` | number | serial gateway: its TCP port |
 
@@ -80,6 +82,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `offset` | number |  |
 | `access` | `rw` / `ro` / `wo` |  |
 | `unit_id` | number | optional.  |
+| `swap_words` | true / false | optional. the low word of this 32-bit value comes first (also when the driver does not say so) |
 
 ## `modbus_ascii` — Modbus ASCII client (serial)
 
@@ -96,6 +99,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
+| `swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 | `host` | text | serial gateway: its address (only without device) |
 | `port` | number | serial gateway: its TCP port |
 
@@ -111,6 +115,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `offset` | number |  |
 | `access` | `rw` / `ro` / `wo` |  |
 | `unit_id` | number | optional.  |
+| `swap_words` | true / false | optional. the low word of this 32-bit value comes first (also when the driver does not say so) |
 
 ## `slmp` — Mitsubishi SLMP / MC protocol (MELSEC)
 
@@ -129,6 +134,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `station` | number | route: request destination station number (default 0) |
 | `write_ranges` | array of texts | only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD) |
 | `allow_system_write` | true / false | also write SM / SD (the CPU's own relays and registers) |
+| `swap_words` | true / false | the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 
 `map` (Device map): an array of rows. Columns:
 
@@ -159,6 +165,7 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `node` | number | our own node address (default 0 = the PLC gives us one) |
 | `write_ranges` | array of texts | only these may be written, e.g. D0-D999, W0-W99 (empty = everything except the Auxiliary Area) |
 | `allow_system_write` | true / false | also write the Auxiliary Area (A: the CPU's own flags and settings) |
+| `swap_words` | true / false | the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 
 `map` (Device map): an array of rows. Columns:
 

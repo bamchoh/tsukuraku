@@ -35,6 +35,11 @@ public:
     // Register a screen without building its widgets yet: it is built when it is first shown,
     // or by build_pending(). A project with many screens can show its first one at once.
     bool add_screen(const json& screen, const std::string& base_dir);
+    // After the screens of a project are registered: a screen that would be built with more than kMaxScreenWidgets
+    // widgets once those of its "template" (and of the template's template ...) are added is taken out again, as
+    // add_screen refuses one that has that many by itself - what is built counts, not what the file holds (review 5,
+    // FR12: 27 000 widgets a screen were built through a template). Said in the log. Returns their names.
+    std::vector<std::string> drop_overfull_screens();
     // Build up to `max` of the screens that are still waiting; returns how many are left.
     size_t build_pending(size_t max = 1);
 

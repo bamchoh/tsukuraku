@@ -109,6 +109,10 @@ public:
 
     static std::string hash_pin(const std::string& salt, const std::string& pin);    // the form up to 0.8: sha256 of "<salt>:<pin>"
     static bool valid_pin(const std::string& pin);            // 4..8 digits
+    // A PIN that is tried first by whoever guesses: why ("" = it is not one of those). Fewer than 4 digits, the same
+    // digit throughout ("0000"), digits in a row up or down ("1234", "9876", "7890"). `--check` and the designer call
+    // such a "pin" of project.json a problem, unless its user says "pin_temporary": true (review 5, MD5).
+    static std::string weak_pin(const std::string& pin);
     static bool valid_name(const std::string& name);          // 1..16 of letters, digits, _ - . space
 
     // hml_runtime --check / --render: every screen can be shown (the highest level, no PIN asked).

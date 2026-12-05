@@ -1,5 +1,6 @@
 #include "capabilities.hpp"
 #include "data_transfer.hpp"
+#include "driver.hpp"
 #include <algorithm>
 #include <cctype>
 #include <set>
@@ -176,8 +177,12 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
             }
             // a device driver: the rows the driver really writes - not read-only ones, not the inputs
             // of a Modbus device, not a bit of a word on SLMP (review 3 SAF-9: input registers were counted)
-            auto can_write = [&type](const json& row) {
-                if(!row.is_object() || jstr(row, "access", "") == "ro") return false;
+            // (a "write_ranges" that names nothing valid - a text, a number, an empty list, only mistakes - lets nothing
+            // be written: read as the drivers read it, driver.hpp)
+            const WriteRangeKind* kind = write_range_kind(type);
+            const bool nothing = kind && read_write_ranges(d, *kind).nothing();
+            auto can_write = [&type, nothing](const json& row) {
+                if(nothing || !row.is_object() || iequals(jstr(row, "access", ""), "ro")) return false;
                 if(type.rfind("modbus", 0) == 0) {
                     const std::string area = lower(jstr(row, "area", "holding"));
                     if(area == "input" || area == "ir" || area == "discrete" || area == "di") return false;

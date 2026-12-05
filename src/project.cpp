@@ -193,6 +193,34 @@ static void update_sim_tag(const json& root)
     else t->set(v, nullptr);
 }
 
+// The runtime's own tags a project may name wherever a tag is - a column of a data log group, the tag of an alarm, the
+// trigger of a script, a binding - exist from here on, before any of those looks its tags up. Each was made by its part
+// when that part started: the data log starts before the alarms and the recipes, the scripts are read before the first
+// screen, and `--check` never starts the watch of the connections. So "sys.alarm.active" in a data log group was "unknown
+// tag" (a warning in the log, the column left out), a script was never run by "sys.screen", and `--check` refused the
+// documented sys.comm.* tags (review 5, FR11). Made here with the type and the first value their part gives them; the
+// part finds the tag and goes on writing it.
+static void make_runtime_tags(const json& root)
+{
+    auto make = [](const std::string& name, TagType type) {
+        if(tags().find(name)) return;
+        const Value v = type == TagType::String ? Value::string("") : Value::number(0, type);
+        tags().create(name, type, &v, false, 0, 0);
+    };
+    make("sys.screen", TagType::String);
+    for(const char* n : { "sys.alarm.active", "sys.alarm.unacked", "sys.alarm.shelved", "sys.alarm.flood", "sys.alarm.unchecked" }) make(n, TagType::Int);
+    for(const char* n : { "sys.alarm.latest", "sys.alarm.latest_severity" }) make(n, TagType::String);
+    for(const char* n : { "sys.comm.down", "sys.comm.no_value" }) make(n, TagType::Int);
+    for(const char* n : { "sys.comm.drivers", "sys.comm.no_value_tags" }) make(n, TagType::String);
+    make("sys.recipe.status", TagType::String);
+    if(const json* rc = jget(root, "recipes"); rc && rc->is_object())
+        if(const json* books = jget(*rc, "books"); books && books->is_array())
+            for(const json& b : *books)
+                if(const std::string name = jstr(b, "name", ""); b.is_object() && !name.empty())
+                    for(const char* k : { ".selected", ".written" }) make("sys.recipe." + name + k, TagType::String);
+    if(users().enabled()) for(const char* n : { "sys.login.user", "sys.login.pin", "sys.login.message" }) make(n, TagType::String);
+}
+
 void start_log_watch()
 {
     // looked at twice a second; once for the whole run (also over reloads of the project)
@@ -396,6 +424,7 @@ bool Project::load(const std::string& path)
     // built-in system settings pages (About, Network, one per driver) and their "sys.*" tags
     register_builtin_pages(system_settings(), *this);
     system_settings().create_tags();
+    make_runtime_tags(root_);
 
     HML_INFO("project '%s' loaded (%dx%d)", info_.title.c_str(), info_.width, info_.height);
     return true;
@@ -538,6 +567,7 @@ int Project::build_screens()
 
     int built = 0;
     std::string first;
+    std::vector<std::string> added;                          // the names of the project's screens, in their order
     const json* screens = jget(root_, "screens");
     if(screens && screens->is_array()) {
         for(const json& s : *screens) {
@@ -555,11 +585,17 @@ int Project::build_screens()
             if(jstr(*def, "name", "").rfind("__", 0) == 0) { HML_WARN("screen '%s' skipped: names starting with \"__\" are the runtime's own", jstr(*def, "name", "").c_str()); continue; }
             // registered now, built when first shown or shortly after startup (see below)
             if(ui().add_screen(*def, info_.dir)) {
-                if(first.empty()) first = jstr(*def, "name", "");
+                added.push_back(jstr(*def, "name", ""));
                 built++;
             }
         }
     }
+    // (a screen that is too big with the widgets of its template: taken out again, as one that is too big by itself)
+    for(const std::string& gone : ui().drop_overfull_screens()) {
+        added.erase(std::remove(added.begin(), added.end(), gone), added.end());
+        built--;
+    }
+    if(!added.empty()) first = added.front();
     // system settings screens (not counted: they are not part of the project)
     for(const json& s : system_settings().screens(info_.width, info_.height)) {
         if(!ui().add_screen(s, info_.dir)) HML_WARN("system screen '%s' could not be built", jstr(s, "name", "?").c_str());

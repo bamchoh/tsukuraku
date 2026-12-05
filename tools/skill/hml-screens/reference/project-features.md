@@ -13,7 +13,7 @@ Contents: [Template screens](#template-screens) / [Alarms](#alarms-alarms) / [Da
 [Operation log and system log](#operation-log-and-system-log-operation_log--system_log) / [Send to the device](#send-to-the-device-deploy)
 
 The files listed in `screens` are relative paths **inside the project folder** only (`..`, absolute paths and drive letters are not allowed. The designer does not open it).
-Limits far above what a screen needs, reported by `--check`: widgets nested at most 64 levels (`children`), 10 000 widgets on a screen, 100 000 in a project (the designer does not open a file nested deeper; the runtime does not build such a screen). `max_rows` of a log is 0 (no limit) or at least 1000.
+Limits far above what a screen needs, reported by `--check`: widgets nested at most 64 levels (`children`), 10 000 widgets on a screen, 100 000 in a project (the designer does not open a file nested deeper; the runtime does not build such a screen). The widgets of a screen's `template` count with every screen that uses it: they are built into each one. `max_rows` of a log is 0 (no limit) or at least 1000.
 A screen with thousands of widgets: `--check` says when a Raspberry Pi 4 would need more than about 2 s to open it (about 0.1 ms for a label, a bar, an LED, a button; 0.5 ms for a data display, a text field, a meter - the screen is still built). On such a screen give every label that shows a value a `w` and an `h` (or its parent `"scrollable": false`), and make data displays tall enough for their text (font height + about 26 px): otherwise every new value costs a pass over all the widgets of the parent, or a scroll animation.
 The same holds for **every file a project names** - `font.file`, `display.splash`, certificates and keys of the drivers (`ca_file`, `cert_file`, `key_file`, `server_cert`, `client_certs`), `ca_file` of mail and uploads: a name outside the folder is not used, and `--check` says so. Nor is a device name of Windows a file name, on any system: `con.json`, `nul.txt`, `aux/x.png`, `COM1`, `LPT1` (CON, PRN, AUX, NUL, COM0-9, LPT0-9, whatever follows the first dot) - do not name a screen, an image or a folder so. `display.width` / `height` are whole numbers 1 to 8192 (otherwise the project does not start); widgets nest at most 64 levels of `children`.
 
@@ -280,7 +280,7 @@ Runs actions (the same actions as a button) at a fixed time.
 "schedules": [
   { "name": "start", "at": "08:00", "days": "weekdays", "do": { "action": "set", "tag": "run_enable", "value": true } },
   { "name": "report", "at": "23:55", "catch_up": true, "do": [ { "action": "call", "fn": "upload.run", "arg": "nightly" } ] },
-  { "name": "service", "at": "2026-12-01 09:00", "do": { "action": "popup", "screen": "service_due" } }
+  { "name": "service", "at": "2099-12-01 09:00", "do": { "action": "popup", "screen": "service_due" } }
 ]
 ```
 
@@ -472,7 +472,7 @@ Active only when written (without it, anyone can operate everything). **Add it o
 ```json
 "users": {
   "levels": ["Operator", "Maintenance", "Admin"],
-  "list": [ { "name": "operator", "level": 1, "pin": "1111" }, { "name": "admin", "level": 3, "pin": "0000" } ],
+  "list": [ { "name": "operator", "level": 1, "pin": "4827" }, { "name": "admin", "level": 3, "pin": "9053" } ],
   "auto_logout_s": 300, "max_failures": 5, "lock_s": 60, "system_level": 3
 }
 ```
@@ -482,7 +482,7 @@ Active only when written (without it, anyone can operate everything). **Add it o
 | `levels` | Names of levels 1, 2, 3 … (at most 9). Level 0 is "nobody is logged in". `"@ID"` of `texts` follows the language (`sys.user.level_name`, the login and Users screens) |
 | `list` | Users (at most 16): `name` (up to 16 characters), `level`, `pin` (4 to 8 digits) |
 | `auto_logout_s` | Seconds without operation until logout (default 300, 0 = never) |
-| `max_failures` / `lock_s` | After this many wrong PINs, locked for this many seconds (default 5 times / 60 seconds) |
+| `max_failures` / `lock_s` | After this many wrong PINs, locked for this many seconds (default 5 times / 60 seconds). Each further lock without a right PIN in between is twice as long (60, 120, 240 s … up to one hour) |
 | `system_level` | Level that can open the system settings screens (default: the highest level) |
 
 - How to write `"level"` / `"level_deny"` on screens and widgets is in `binding-and-actions.md`. The login screen is built in
@@ -492,9 +492,13 @@ Active only when written (without it, anyone can operate everything). **Add it o
 - Making 1 user per role (operator, maintenance, administrator) is enough. Tell the user that more people can be added in System > Users on the device.
 - The default of `auto_logout_s` is 300 seconds. When used together with the `logout` of `screen_saver`, **the shorter one logs out first**.
   For "log out only when the screen goes off", set `auto_logout_s` to `screen_saver.after_s` or more (or 0).
-- **Write a temporary PIN and tell the user "change it in System > Users on the device".** Do not ask for the real PIN and write it
+- **Choose a PIN at random for each user, anew for every project** (4 to 8 digits; not the ones of the example above, not the ones of another
+  project you made) **and tell the user every PIN you wrote, with "change it in System > Users on the device"**. Do not ask for the real PIN and write it
   (`project.json` is a file that is handed to other people). Always include 1 user of `system_level` or higher (without one, nobody can open the system settings).
-  `--check` prints `advice: ... "pin" is written in the clear` for it: that is not a problem (the check passes) - pass it on with the temporary PIN.
+  `--check` prints `advice: ... "pin" is written in the clear` for it: that is not a problem (the check passes) - pass it on with the PINs.
+- **A PIN that is tried first is a problem of `--check` and of the designer**: the same digit throughout (`0000`, `1111`), digits in a row (`1234`, `9876`),
+  fewer than 4 digits. Never write one because it is easy to remember. Only when the user asks for such a first PIN in so many words: add
+  `"pin_temporary": true` to that user (the check then says it as `advice:`), and say in the report that it must be changed on the device before the machine is used.
 - When users are edited on the device, that device uses its own list (`project.local.json`), and the `list` of `project.json` is no longer used.
 - **Who may operate the device is the device's to agree to.** A project that gives somebody more than the project the device runs - a new user,
   a higher `level`, another PIN or card, a lower `system_level`, a higher `card_max_level`, a longer `auto_logout_s` (or 0), more `max_failures`,

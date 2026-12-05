@@ -4,6 +4,7 @@
 // (The parts of the check: see check_internal.hpp.)
 #include "check_internal.hpp"
 #include "sys_tags.hpp"
+#include "users.hpp"
 #include "logdb.hpp"
 
 namespace hml {
@@ -17,6 +18,45 @@ const json& schema()
 #include "check_schema.inc"
     );
     return s;
+}
+
+const std::set<std::string>& known_keys(const std::string& place)
+{
+    static const std::map<std::string, std::set<std::string>> all = [] {
+        std::map<std::string, std::set<std::string>> m;
+        const json& k = schema()["keys"];
+        for(auto it = k.begin(); it != k.end(); ++it) m[it.key()] = str_set(it.value());
+        // (the four logs: their own keys and those of the database they keep)
+        for(const char* log : { "alarms", "data_log", "operation_log", "system_log" }) m[log].insert(m["log_db"].begin(), m["log_db"].end());
+        return m;
+    }();
+    static const std::set<std::string> none;
+    auto it = all.find(place);
+    return it == all.end() ? none : it->second;
+}
+
+const std::set<std::string>* driver_known_keys(const std::string& type, const std::string& table)
+{
+    static const std::map<std::string, std::set<std::string>> all = [] {
+        std::map<std::string, std::set<std::string>> m;
+        const json& d = schema()["drivers"];
+        for(auto it = d.begin(); it != d.end(); ++it) {
+            m[it.key()] = str_set(it.value()["keys"]);
+            const json& t = it.value()["tables"];
+            for(auto row = t.begin(); row != t.end(); ++row) m[it.key() + "/" + row.key()] = str_set(row.value());
+        }
+        return m;
+    }();
+    auto it = all.find(table.empty() ? type : type + "/" + table);
+    return it == all.end() ? nullptr : &it->second;
+}
+
+void Checker::unknown_keys(const std::string& where, const json& o, const std::set<std::string>& known, const std::string& what)
+{
+    if(!o.is_object()) return;
+    for(auto k = o.begin(); k != o.end(); ++k)
+        if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key()))
+            add(where, (what.empty() ? "" : what + ": ") + "unknown key \"" + k.key() + "\" (ignored by the runtime)");
 }
 
 std::set<std::string> str_set(const json& arr)
@@ -173,30 +213,36 @@ void check_definitions(Checker& c, const json& root)
     // ---- misspelled keys (review 3 MD1 / FR3): "flood_cout", "mni" ... were taken silently by the sections below.
     // (A key that starts with "_" is a note. The keys of the other sections are looked at where those are checked.)
     {
-        auto unknown = [&c](const std::string& where, const json& o, const std::set<std::string>& known) {
-            if(!o.is_object()) return;
-            for(auto k = o.begin(); k != o.end(); ++k)
-                if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+        // (which keys a place has: known_keys - one table, the designer's schema.js "projectKeys")
+        auto unknown = [&c](const std::string& where, const json& o, const std::set<std::string>& known) { c.unknown_keys(where, o, known); };
+        auto rows = [&c](const std::string& where, const json* list, const char* place) {
+            if(list && list->is_array()) for(size_t i = 0; i < list->size(); i++) c.unknown_keys(where + "[" + std::to_string(i) + "]", (*list)[i], place);
         };
         // (the sections are one table, with what each means for the fingerprint of a project: access.hpp)
         static const std::set<std::string> top = [] { std::set<std::string> t; for(const SectionInfo& s : project_sections()) t.insert(s.name); return t; }();
         unknown("", root, top);
         if(const json* m = jget(root, "comm_warning_reopen_min"); m && !(m->is_number() && m->get<double>() >= 0))
             c.add("comm_warning_reopen_min", "minutes, 0 or more (after that time the \"No connection\" badge an operator folded opens again; 0 = only when something new goes wrong)");
-        static const std::set<std::string> log_db{ "enabled", "path", "retention_days", "max_rows", "max_size_mb", "commit_s" };
-        auto with_db = [](std::set<std::string> s) { s.insert(log_db.begin(), log_db.end()); return s; };
-        if(const json* s = jget(root, "display")) unknown("display", *s, { "width", "height", "zoom", "rotation", "max_fps", "dpi", "draw_share",
-                                                                            "console", "drm", "fbdev", "input", "splash", "splash_bg", "touch" });
-        if(const json* s = jget(root, "theme")) unknown("theme", *s, { "dark", "primary", "secondary", "font" });
-        if(const json* s = jget(root, "alarms"))
-            unknown("alarms", *s, with_db({ "items", "ack_level", "flood_count", "flood_minutes", "shelve_level", "shelve_minutes", "shelve_reasons" }));
-        if(const json* s = jget(root, "data_log")) {
-            unknown("data_log", *s, with_db({ "groups" }));
-            if(const json* gs = jget(*s, "groups"); gs && gs->is_array())
-                for(size_t i = 0; i < gs->size(); i++)
-                    unknown("data_log.groups[" + std::to_string(i) + "]", (*gs)[i], { "name", "tags", "interval_ms", "trigger", "trigger_tag", "enabled" });
-        }
-        if(const json* s = jget(root, "operation_log")) unknown("operation_log", *s, with_db({ "user_tag" }));
+        // the sections that are one object with nothing of their own to check beside their keys (the others: where
+        // they are checked - check_sections.cpp, check_drivers.cpp)
+        for(const char* place : { "display", "theme", "font", "alarms", "data_log", "operation_log", "system_log", "recipes", "key_management", "simulation" })
+            if(const json* s = jget(root, place)) c.unknown_keys(place, *s, place);
+        if(const json* s = jget(root, "display"); s && s->is_object()) if(const json* t = jget(*s, "touch")) c.unknown_keys("display.touch", *t, "display.touch");
+        if(const json* s = jget(root, "data_log"); s && s->is_object()) rows("data_log.groups", jget(*s, "groups"), "data_log.groups");
+        // (a script named by its place and name: "scripts[2] (reset)")
+        if(const json* sc = jget(root, "scripts"); sc && sc->is_array())
+            for(size_t i = 0; i < sc->size(); i++)
+                if((*sc)[i].is_object()) c.unknown_keys("scripts[" + std::to_string(i) + "] (" + jstr((*sc)[i], "name", "?") + ")", (*sc)[i], "scripts");
+        if(const json* rc = jget(root, "recipes"); rc && rc->is_object())
+            if(const json* books = jget(*rc, "books"); books && books->is_array())
+                for(size_t i = 0; i < books->size(); i++) {
+                    const json& b = (*books)[i];
+                    if(!b.is_object()) continue;
+                    const std::string where = "recipes.books[" + std::to_string(i) + "] (" + jstr(b, "name", "?") + ")";
+                    c.unknown_keys(where, b, "recipes.books");
+                    rows(where + ": items", jget(b, "items"), "recipes.books.items");          // (an item may be just the tag's name)
+                    rows(where + ": recipes", jget(b, "recipes"), "recipes.books.recipes");
+                }
         // (a log that forgets at once: "max_rows": 1 for the operation log left no trail of who did what)
         for(const char* log : { "alarms", "data_log", "operation_log", "system_log" })
             if(const json* s = jget(root, log); s && s->is_object()) {
@@ -204,7 +250,6 @@ void check_definitions(Checker& c, const json& root)
                 log_max_rows(*s, 100000, &few);
                 if(!few.empty()) c.add(log, few);
             }
-        if(const json* s = jget(root, "system_log")) unknown("system_log", *s, with_db({ "level" }));
         if(const json* s = jget(root, "users")) {
             // (the keys that decide who may do what are one table: access.hpp - a key added here is compared at an install)
             auto keys = [](const char* section) { const std::vector<std::string> k = access_keys_of(section); return std::set<std::string>(k.begin(), k.end()); };
@@ -217,6 +262,17 @@ void check_definitions(Checker& c, const json& root)
                     // A PIN or a card number in the clear (review 5 SEC6): the file - and every .hmlproj made of it, every
                     // copy on a device - gives it to whoever reads it. Not wrong (a demo, a first draft): said.
                     if(!u.is_object()) continue;
+                    // A PIN that is guessed first - "0000", "1234", three digits (review 5, MD5: the skill's own example had
+                    // "0000" for the administrator, and every project made from it shipped that). A problem, unless the
+                    // user says that the PIN is a first one to be changed on the device: "pin_temporary": true - then said.
+                    if(const json* pin = jget(u, "pin"); pin && pin->is_string() && jstr(u, "pin_hash", "").empty()) {
+                        const std::string weak = Users::weak_pin(pin->get<std::string>());
+                        if(!weak.empty() && !jbool(u, "pin_temporary", false))
+                            c.add(where, "the PIN is one that is tried first (" + weak + "): choose another one - or, for a first PIN that is changed on the device before the "
+                                         "machine is used (System > Users), say so with \"pin_temporary\": true");
+                        else if(jbool(u, "pin_temporary", false))
+                            c.advise(where, "\"pin_temporary\": the PIN is a first one" + (weak.empty() ? std::string() : " (" + weak + ")") + ": change it on the device (System > Users) before the machine is used");
+                    }
                     if(u.contains("pin") && jstr(u, "pin_hash", "").empty())
                         c.advise(where, "\"pin\" is written in the clear: whoever gets project.json or a .hmlproj of it reads the PIN. Type the PIN in the designer (Users) or set it on the device (System > Users): only \"pin_hash\" is kept then");
                     if(u.contains("card") && jstr(u, "card_hash", "").empty())
@@ -228,7 +284,7 @@ void check_definitions(Checker& c, const json& root)
                 const json& t = (*tl)[i];
                 if(!t.is_object()) continue;
                 const std::string where = "tags[" + std::to_string(i) + "] (" + jstr(t, "name", "?") + ")";
-                unknown(where, t, { "name", "type", "init", "min", "max", "comment" });
+                c.unknown_keys(where, t, "tags");
                 // (an unknown type was taken as float without a word)
                 static const char* const types[]{ "bool", "boolean", "int", "integer", "float", "real", "number", "string", "text" };
                 if(const json* ty = jget(t, "type");
@@ -331,12 +387,6 @@ static size_t count_heavy_widgets(const json& w)
     return n;
 }
 
-static double open_ms_on_small_device(const json& screen, size_t widgets)
-{
-    const size_t heavy = count_heavy_widgets(screen);
-    return static_cast<double>(widgets - std::min(heavy, widgets)) * open_cost().widget_ms + static_cast<double>(heavy) * open_cost().heavy_ms;
-}
-
 std::vector<CheckProblem> check_project(const std::string& path, std::vector<std::string>* screen_names, std::vector<SysTagUse>* sys_uses, std::vector<CheckProblem>* advice)
 {
     Checker c;
@@ -370,29 +420,55 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
     // (a screen, a project with more widgets than anybody draws: said, and its widgets are not looked at by any part
     // below - half a million of them took more than a minute)
     {
+        // What is BUILT counts: the widgets of a screen and those of its "template" - and of the template's template -
+        // which the runtime builds into every screen that uses it (Ui::template_layers: the chain ends at a template
+        // that is not there, is a popup, was already taken, or after 8). They were not counted: 27 000 widgets a
+        // screen passed with "no problems" (review 5, FR12).
+        std::map<std::string, const Screen*> by_name;
+        for(const Screen& s : screens) if(s.def.is_object()) by_name.emplace(jstr(s.def, "name", ""), &s);
+        struct Built { size_t own = 0, widgets = 0, heavy = 0; };
+        std::vector<Built> built(screens.size());
+        for(size_t i = 0; i < screens.size(); i++) {             // (before any "children" is taken out below)
+            const Screen& s = screens[i];
+            if(!s.def.is_object()) continue;
+            Built& b = built[i];
+            b.own = b.widgets = count_widgets(s.def, kMaxProjectWidgets);
+            b.heavy = count_heavy_widgets(s.def);
+            std::vector<std::string> seen{ jstr(s.def, "name", "") };
+            for(std::string next = jstr(s.def, "template", ""); !next.empty() && seen.size() <= 8;) {
+                auto t = by_name.find(next);
+                if(t == by_name.end() || std::find(seen.begin(), seen.end(), next) != seen.end() || jbool(t->second->def, "popup", false)) break;
+                seen.push_back(next);
+                b.widgets += count_widgets(t->second->def, kMaxProjectWidgets);
+                b.heavy += count_heavy_widgets(t->second->def);
+                next = jstr(t->second->def, "template", "");
+            }
+        }
         size_t widgets = 0;
         for(size_t i = 0; i < screens.size(); i++) {
             Screen& s = screens[i];
             if(!s.def.is_object()) continue;
-            const size_t n = count_widgets(s.def, kMaxProjectWidgets);
+            const size_t n = built[i].widgets, heavy = built[i].heavy;
+            const bool with_template = n != built[i].own;
+            const std::string with = with_template ? " with those of its template \"" + jstr(s.def, "template", "") + "\"" : "";
             widgets += n;
             const std::string name = jstr(s.def, "name", "");
             if(n > kMaxScreenWidgets) {
                 c.file = s.file;
-                c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has more than " + std::to_string(kMaxScreenWidgets) + " widgets: it is not built, and its widgets are not checked");
+                c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has more than " + std::to_string(kMaxScreenWidgets) + " widgets" + with + ": it is not built, and its widgets are not checked");
                 s.def.erase("children");
             }
-            else if(const double ms = open_ms_on_small_device(s.def, n); ms > open_cost().slow_ms) {
+            else if(const double ms = static_cast<double>(n - std::min(heavy, n)) * open_cost().widget_ms + static_cast<double>(heavy) * open_cost().heavy_ms; ms > open_cost().slow_ms) {
                 // (said, and the screen is built and checked as ever: it works, it is slow to open)
                 c.file = s.file;
-                const size_t heavy = count_heavy_widgets(s.def);
-                c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has " + std::to_string(n) + " widgets" + (heavy ? ", " + std::to_string(heavy) + " of them data displays, text fields or meters" : "")
+                c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has " + std::to_string(n) + " widgets" + with + (heavy ? ", " + std::to_string(heavy) + " of them data displays, text fields or meters" : "")
                       + ": a Raspberry Pi 4 needs about " + vformat("%.1f", ms / 1000) + " s to open it (a label, a bar, a button: about " + vformat("%g", open_cost().widget_ms)
                       + " ms each there; a data display, a text field, a meter: about " + vformat("%g", open_cost().heavy_ms) + " ms)");
             }
             if(n <= kMaxScreenWidgets && widgets > kMaxProjectWidgets) {
                 c.file = pj;
-                c.add("screens", "the project has more than " + std::to_string(kMaxProjectWidgets) + " widgets: the widgets of \"" + name + "\" and of the screens after it are not checked");
+                c.add("screens", "the project has more than " + std::to_string(kMaxProjectWidgets) + " widgets" + (with_template ? " (those of a template count in every screen that uses it)" : "")
+                                 + ": the widgets of \"" + name + "\" and of the screens after it are not checked");
                 for(size_t k = i; k < screens.size(); k++) if(screens[k].def.is_object()) screens[k].def.erase("children");
                 break;
             }

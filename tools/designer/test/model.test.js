@@ -3332,3 +3332,130 @@ test('I18N: the texts of the boxes of review 5 (#434 D-U) and the reasons the ho
     assert.notEqual(I18N.t(t.replace(/\\'/g, "'")), t, 'no Japanese form: ' + t);
   }
 });
+
+// ---- review 5 (#434), the medium findings: what is built counts (FR12), "swap_words" of a driver (FR10), the keys of
+// project.json for `hml_runtime --check` (FR11), a PIN that is tried first (MD5)
+// the texts in Japanese (i18n.js with i18n_ja.js)
+function japanese() {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  return I18N;
+}
+
+test('problems: the widgets of a template count with every screen that uses it, as --check counts them (review 5 FR12)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'x', type: 'float' }];
+  for (const n of ['tpl', 'user', 'plain', 'ring_a', 'ring_b', 'pop', 'on_pop']) M.addScreen(n);
+  const at = n => M.st.screens.findIndex(s => s.data.name === n), scr = n => M.st.screens[at(n)].data;
+  const many = (w, n) => Array.from({ length: n }, () => Object.assign({}, w));
+  const label = { type: 'label', text: 'a' }, field = { type: 'numeric_display', bind: 'x' };
+  const all = () => M.st.screens.map(s => s.data);
+  const said = () => M.problems().filter(p => /Raspberry Pi 4|widgets/.test(p.text)).map(p => [p.screen, p.text]);
+  // 6000 + 5000: neither is too big alone; the screen that is built from both is
+  scr('tpl').children = many(label, 6000);
+  scr('user').template = 'tpl';
+  scr('user').children = many(label, 5000);
+  deq(M.openCost(scr('user')), { widgets: 5000, heavy: 0, ms: 500 });                       // (without the other screens: its own)
+  deq(M.openCost(scr('user'), all()), { widgets: 11000, heavy: 0, ms: 1100, template: 'tpl' });
+  deq(M.openCost(scr('tpl'), all()), { widgets: 6000, heavy: 0, ms: 600 });
+  deq(said(), [[at('user'), 'the screen has more than 10000 widgets with those of its template "tpl": it is not built']]);
+  // slow to open only with the template: said with the numbers of what is built
+  scr('tpl').children = many(field, 2500);
+  scr('user').children = many(field, 2500);
+  scr('plain').children = many(field, 2500);
+  deq(said(), [[at('user'), 'the screen has 5000 widgets with those of its template "tpl", 5000 of them data displays, text fields or meters: a Raspberry Pi 4 needs about 2.5 s to open it'
+    + ' (a label, a bar, a button: about 0.1 ms each there; a data display, a text field, a meter: about 0.5 ms)']]);
+  // a ring of templates ends where it closes; a popup and a screen that is not there are no template (as the runtime builds)
+  scr('tpl').children = []; scr('user').children = []; scr('plain').children = [];
+  scr('ring_a').template = 'ring_b'; scr('ring_a').children = many(label, 6000);
+  scr('ring_b').template = 'ring_a'; scr('ring_b').children = many(label, 3000);
+  scr('pop').popup = true; scr('pop').children = many(label, 9000);
+  scr('on_pop').template = 'pop'; scr('on_pop').children = many(label, 2000);
+  assert.equal(M.openCost(scr('ring_a'), all()).widgets, 9000);
+  assert.equal(M.openCost(scr('ring_b'), all()).widgets, 9000);
+  assert.equal(M.openCost(scr('on_pop'), all()).widgets, 2000);
+  assert.equal(M.openCost(Object.assign({}, scr('plain'), { template: 'nowhere' }), all()).widgets, 0);
+  deq(said(), []);
+  // every message has a Japanese form
+  const I18N = japanese();
+  for (const t of ['the screen has more than 10000 widgets with those of its template "tpl": it is not built',
+    'the screen has 5000 widgets with those of its template "tpl", 5000 of them data displays, text fields or meters: a Raspberry Pi 4 needs about 2.5 s to open it (a label, a bar, a button: about 0.1 ms each there; a data display, a text field, a meter: about 0.5 ms)',
+    'the screen has 25000 widgets with those of its template "tpl": a Raspberry Pi 4 needs about 2.5 s to open it (a label, a bar, a button: about 0.1 ms each there; a data display, a text field, a meter: about 0.5 ms)']) {
+    assert.match(I18N.t(t), /[぀-ヿ一-鿿]/, t);
+    assert.ok(I18N.t(t).includes('tpl'), t);
+  }
+});
+
+test('schema: "swap_words" is a setting of every driver with 16-bit words and a column of its map - what the runtime reads (review 5 FR10)', () => {
+  const { SCHEMA } = load();
+  for (const type of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins']) {
+    const d = SCHEMA.drivers[type];
+    const f = d.fields.find(x => x.k === 'swap_words'), c = d.table.columns.find(x => x.k === 'swap_words');
+    assert.ok(f && f.t === 'bool' && f.hint, type + ': the setting of the driver, with a hint');
+    assert.ok(c && c.t === 'bool' && c.opt, type + ': the column of the map');
+    // (the runtime: src/driver_*.cpp read cfg "swap_words" as the default of a row)
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'driver_' + (type.startsWith('modbus') ? 'modbus' : type) + '.cpp'), 'utf8');
+    assert.match(src, /jbool\(cfg, "swap_words", false\)/, type);
+    assert.match(src, /jbool\(m, "swap_words", swap_words\)/, type);
+  }
+  for (const type of ['s7', 'enip', 'mqtt', 'opcua_client', 'opcua_server', 'sim'])
+    assert.ok(!SCHEMA.drivers[type].fields.some(x => x.k === 'swap_words'), type);
+});
+
+test('schema: the keys of project.json that hml_runtime --check knows are one table, and src/check_schema.inc is made of it (review 5 FR11)', () => {
+  const { SCHEMA } = load();
+  const inc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'check_schema.inc'), 'utf8');
+  const data = JSON.parse(inc.slice(inc.indexOf('R"hmlschema(') + 12, inc.lastIndexOf(')hmlschema"')));
+  deq(data.keys, SCHEMA.projectKeys);
+  // every driver type: its fields and the columns of its tables, with what only project.json holds
+  for (const [type, d] of Object.entries(SCHEMA.drivers)) {
+    for (const f of d.fields) assert.ok(data.drivers[type].keys.includes(f.k), type + '.' + f.k);
+    for (const k of SCHEMA.driverKeys.all) assert.ok(data.drivers[type].keys.includes(k), type + '.' + k);
+    for (const t of d.tables || (d.table ? [d.table] : [])) {
+      assert.ok(data.drivers[type].keys.includes(t.key), type + '.' + t.key);
+      for (const c of t.columns) assert.ok(data.drivers[type].tables[t.key].includes(c.k), type + '.' + t.key + '.' + c.k);
+    }
+  }
+  for (const [alias, type] of Object.entries(SCHEMA.driverKeys.alias)) deq(data.drivers[alias], data.drivers[type]);
+  // no place is empty, no key is there twice
+  for (const [place, keys] of Object.entries(SCHEMA.projectKeys)) {
+    assert.ok(keys.length > 0, place);
+    assert.equal(new Set(keys).size, keys.length, place);
+  }
+  // the source of the check has no list of keys of its own any more: it asks the table (known_keys / driver_known_keys)
+  for (const f of ['check.cpp', 'check_sections.cpp', 'check_drivers.cpp']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', f), 'utf8');
+    assert.ok(!/std::set<std::string> (known|keys|ak|modbus_keys|ca_keys|log_db)\{ "/.test(src), f + ' has a list of keys of its own');
+    assert.match(src, /unknown_keys\(/, f);
+  }
+});
+
+test('users: a PIN that is tried first is a problem unless its user says "pin_temporary"; typing a PIN takes the note away (review 5 MD5)', () => {
+  const { M } = load();
+  for (const weak of ['0000', '1111', '99999999', '1234', '0123', '4321', '9876', '7890', '0987', '123', '', '12']) assert.notEqual(M.weakPin(weak), '', weak);
+  for (const fine of ['4827', '9053', '1357', '1123', '2580', '112233', '1235', '0001']) assert.equal(M.weakPin(fine), '', fine);
+  assert.equal(M.weakPin(undefined), 'fewer than 4 digits');
+  M.newProject();
+  M.st.project.users = { list: [{ name: 'op', level: 1, pin: '1111' }, { name: 'mt', level: 2, pin: '1234', pin_temporary: true }, { name: 'admin', level: 3, pin: '4827' }] };
+  const said = () => M.userProblems().filter(w => w.includes('tried first'));
+  deq(said(), ['"op": the PIN is one that is tried first (the same digit throughout): type another one here']);
+  assert.ok(M.problems().some(x => x.view === 'users' && x.text.includes('tried first')));
+  // every reason has a Japanese form
+  const I18N = japanese();
+  for (const why of ['fewer than 4 digits', 'the same digit throughout', 'digits in a row'])
+    assert.match(I18N.t('"op": the PIN is one that is tried first (' + why + '): type another one here'), /[぀-ヿ一-鿿]/, why);
+  assert.match(I18N.t('This PIN is one that is tried first (0000, 1234 ...): better type another one'), /[぀-ヿ一-鿿]/);
+  // a PIN typed in the designer: its hash, and the note that it was a first one is gone with it
+  assert.equal(M.setUserPin(1, '9053'), true);
+  assert.equal(M.st.project.users.list[1].pin_temporary, undefined);
+  assert.equal(M.st.project.users.list[1].pin, undefined);
+  // the example of the skill and of the README carries no PIN that is tried first without saying so
+  for (const f of [['tools', 'skill', 'hml-screens', 'reference', 'project-features.md'], ['README.md'], ['README.ja.md']]) {
+    const text = fs.readFileSync(path.join(__dirname, '..', '..', '..', ...f), 'utf8');
+    for (const m of text.matchAll(/\{[^{}]*"pin": "(\d*)"[^{}]*\}/g))
+      assert.ok(M.weakPin(m[1]) === '' || /"pin_temporary": true/.test(m[0]), f.join('/') + ': ' + m[0]);
+  }
+});

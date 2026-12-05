@@ -259,6 +259,20 @@ private:
     bool              ok_ = false;
 };
 
+// One entry of "write_ranges": a tag name ("Setpoint", "Recipe": the tag and what is in it) or the beginning of
+// names ("HMI_*"). The name in small letters, as it is compared.
+struct EnipWriteRange { bool prefix = false; std::string name; };
+static bool enip_write_range(const std::string& s, EnipWriteRange& out, std::string& err)
+{
+    if(!s.empty() && s.back() == '*') {
+        const std::string head = s.substr(0, s.size() - 1);
+        if(head.find_first_of(" \t*") == std::string::npos) { out = { true, lower(head) }; return true; }
+    }
+    auto a = enip_parse_address(s, &err);
+    if(!a) return false;
+    out = { false, lower(enip_format_address(*a)) };
+    return true;
+}
 // ---------------------------------------------------------------- construction
 
 EnipDriver::EnipDriver(const json& cfg)
@@ -281,33 +295,22 @@ EnipDriver::EnipDriver(const json& cfg)
     else route_text_ = "1,0";
     if(iequals(trim(route_text_), "none")) route_text_.clear();     // (the designer leaves out an empty text)
     if(!enip_parse_route(route_text_, route_, &err)) { HML_WARN("enip: %s: no route is used", err.c_str()); route_text_.clear(); }
-    poll_ms_ = static_cast<uint32_t>(std::max(10.0, jnum(cfg, "poll_ms", 200)));
-    timeout_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "timeout_ms", 1000), 50.0, 60000.0));
+    poll_ms_ = static_cast<uint32_t>(driver_number(cfg, "enip", "poll_ms", 200));
+    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "enip", "timeout_ms", 1000));
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("enip: unknown status_tag '%s'", st->c_str());
     }
     // "write_ranges": tag names (a tag, and what is in it: "Recipe" lets "Recipe.Speed" and
     // "Recipe[2]" be written) and beginnings of names ("HMI_*"). There but naming nothing valid: nothing is written.
-    if(const json* wr = jget(cfg, "write_ranges")) {
-        write_limited_ = true;
-        if(!wr->is_array()) HML_WARN("enip: write_ranges is not a list of tag names: nothing can be written");
-        else for(const json& r : *wr) {
-            const std::string s = trim(r.is_string() ? r.get<std::string>() : "");
-            if(!s.empty() && s.back() == '*') {
-                const std::string head = s.substr(0, s.size() - 1);
-                if(head.find_first_of(" \t*") == std::string::npos) { write_prefixes_.push_back(lower(head)); continue; }
-            }
-            auto a = enip_parse_address(s, &err);
-            if(!a) {
-                HML_WARN("enip: write_ranges: \"%s\" is not a tag name like \"Setpoint\", \"Recipe\" or \"HMI_*\"%s%s", s.c_str(), err.empty() ? "" : ": ", err.c_str());
-                continue;
-            }
-            write_names_.push_back(lower(enip_format_address(*a)));
-        }
-        if(write_names_.empty() && write_prefixes_.empty()) HML_WARN("enip: write_ranges has no valid tag name: nothing can be written");
-    }
-    stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(jnum(cfg, "port", 44818)), timeout_ms_);
+    // (read by the one function of all drivers: driver.hpp)
+    write_limited_ = read_write_ranges(cfg, kEnipWriteRange, [this](const std::string& s, std::string& why) {
+        EnipWriteRange r;
+        if(!enip_write_range(s, r, why)) return false;
+        (r.prefix ? write_prefixes_ : write_names_).push_back(r.name);
+        return true;
+    }, "enip").limited;
+    stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(driver_number(cfg, "enip", "port", 44818)), timeout_ms_);
 
     std::map<std::string, size_t> by_key;
     for(const json& m : *map) {
@@ -1029,6 +1032,10 @@ void EnipDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
 }
 
 } // namespace
+
+// (driver.hpp: what one entry of this driver's "write_ranges" is - for the driver, --check and --capabilities)
+const WriteRangeKind kEnipWriteRange{ "tag names", "tag name", "a tag name like \"Setpoint\", \"Recipe\" or \"HMI_*\"",
+                                      [](const std::string& s, std::string& err) { EnipWriteRange r; return enip_write_range(s, r, err); } };
 
 std::unique_ptr<Driver> make_enip_driver(const json& cfg)
 {

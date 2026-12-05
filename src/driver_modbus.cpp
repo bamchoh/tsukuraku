@@ -167,6 +167,30 @@ private:
     uint8_t           last_exception_ = 0;
 };
 
+// One entry of "write_ranges": <area>:<first>[-<last>], the area as in an address of the System > Addresses page.
+struct ModbusWriteRange { bool coil = false; uint32_t from = 0, to = 0; };
+static bool modbus_write_range(const std::string& text, ModbusWriteRange& out)
+{
+    std::string t = text;
+    for(char& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    t.erase(std::remove(t.begin(), t.end(), ' '), t.end());
+    const size_t colon = t.find(':'), dash = t.find('-', colon == std::string::npos ? 0 : colon);
+    const std::string area = t.substr(0, colon);
+    auto number = [](const std::string& s, long& n) {
+        n = -1;
+        if(s.empty() || s.size() > 5 || s.find_first_not_of("0123456789") != std::string::npos) return false;
+        n = std::strtol(s.c_str(), nullptr, 10);
+        return n >= 0 && n <= 65535;
+    };
+    long from = -1, to = -1;
+    const bool holding = area == "holding" || area == "hr", coil = area == "coil";
+    const bool ok = colon != std::string::npos && (holding || coil)
+                    && number(t.substr(colon + 1, dash == std::string::npos ? dash : dash - colon - 1), from)
+                    && (dash == std::string::npos ? (to = from, true) : number(t.substr(dash + 1), to)) && to >= from;
+    if(!ok) return false;
+    out = { coil, static_cast<uint32_t>(from), static_cast<uint32_t>(to) };
+    return true;
+}
 // ---------------------------------------------------------------- construction
 
 ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
@@ -176,10 +200,10 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
     const json* map = jget(cfg, "map");
     if(!map || !map->is_array()) { HML_WARN("%s: \"map\" array missing", type()); return; }
 
-    unit_ = static_cast<uint8_t>(jnum(cfg, "unit_id", 1));
-    poll_ms_ = static_cast<uint32_t>(std::max(10.0, jnum(cfg, "poll_ms", 200)));      // (0 flooded the device; -5 froze the driver)
-    timeout_ms_ = static_cast<uint32_t>(jnum(cfg, "timeout_ms", framing == Framing::Tcp ? 1000 : 500));
-    if(timeout_ms_ < 10) timeout_ms_ = 10;
+    // (the numbers: what the table of all drivers allows - driver.hpp. 0 flooded the device; -5 froze the driver)
+    unit_ = static_cast<uint8_t>(driver_number(cfg, type(), "unit_id", 1));
+    poll_ms_ = static_cast<uint32_t>(driver_number(cfg, type(), "poll_ms", 200));
+    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, type(), "timeout_ms", framing == Framing::Tcp ? 1000 : 500));
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         // (as the other drivers: a name that is no tag is said - " gv" from the System > Driver page left the PLC lamp dark silently)
         status_tag_ = tags().find(*st);
@@ -187,42 +211,20 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
     }
 
     // "write_ranges" limits what may be written, as for the other PLC drivers (it was taken without a word and
-    // limited nothing: review 4 SEC18). A list that is there but names no valid range allows NOTHING.
-    if(const json* wr = jget(cfg, "write_ranges")) {
-        write_limited_ = true;
-        if(!wr->is_array()) HML_WARN("%s: write_ranges is not a list of ranges: nothing can be written", type());
-        for(const json& r : wr->is_array() ? *wr : json::array()) {
-            // <area>:<first>[-<last>], the area as in an address of the System > Addresses page
-            std::string s = r.is_string() ? r.get<std::string>() : "";
-            std::string t = s;
-            for(char& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            t.erase(std::remove(t.begin(), t.end(), ' '), t.end());
-            const size_t colon = t.find(':'), dash = t.find('-', colon == std::string::npos ? 0 : colon);
-            const std::string area = t.substr(0, colon);
-            auto number = [](const std::string& text, long& out) {
-                char* end = nullptr;
-                out = text.empty() ? -1 : std::strtol(text.c_str(), &end, 10);
-                return !text.empty() && end && *end == '\0' && text.find_first_not_of("0123456789") == std::string::npos && out >= 0 && out <= 65535;
-            };
-            long from = -1, to = -1;
-            const bool holding = area == "holding" || area == "hr", coil = area == "coil";
-            const bool ok = colon != std::string::npos && (holding || coil)
-                            && number(t.substr(colon + 1, dash == std::string::npos ? dash : dash - colon - 1), from)
-                            && (dash == std::string::npos ? (to = from, true) : number(t.substr(dash + 1), to)) && to >= from;
-            if(!ok) {
-                HML_WARN("%s: write_ranges: \"%s\" is not a range like \"holding:100-199\" or \"coil:0-15\"", type(), s.c_str());
-                continue;
-            }
-            write_ranges_.push_back({ holding ? Area::Holding : Area::Coil, static_cast<uint32_t>(from), static_cast<uint32_t>(to) });
-        }
-        if(write_ranges_.empty()) HML_WARN("%s: write_ranges has no valid range: nothing can be written", type());
-    }
+    // limited nothing: review 4 SEC18). A list that is there but names no valid range allows NOTHING - read by the one
+    // function of all drivers (driver.hpp).
+    write_limited_ = read_write_ranges(cfg, kModbusWriteRange, [this](const std::string& s, std::string&) {
+        ModbusWriteRange r;
+        if(!modbus_write_range(s, r)) return false;
+        write_ranges_.push_back({ r.coil ? Area::Coil : Area::Holding, r.from, r.to });
+        return true;
+    }, type()).limited;
 
     const std::string device = jstr(cfg, "device", "");
     if(framing == Framing::Tcp || device.empty()) {
         // Modbus TCP, or RTU / ASCII frames through a TCP connection (a serial gateway)
         if(framing != Framing::Tcp && !jhas(cfg, "host")) { HML_ERROR("%s: \"device\" (serial port) or \"host\" is needed", type()); return; }
-        stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(jnum(cfg, "port", 502)), timeout_ms_);
+        stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(driver_number(cfg, type(), "port", 502)), timeout_ms_);
     }
     else {
         serial_ = true;
@@ -238,6 +240,9 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         stream_ = make_serial_stream(serial_cfg_);
     }
 
+    // "swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
+    // (the designer offered it on the driver, and only the rows were read: review 5, FR10)
+    const bool swap_words = jbool(cfg, "swap_words", false);
     for(const json& m : *map) {
         std::string tagname = jstr(m, "tag", "");
         Tag* tag = tags().find(tagname);
@@ -263,7 +268,7 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         it.addr = static_cast<uint16_t>(jnum(m, "addr", 0));
         it.scale = jnum(m, "scale", 1);
         it.offset = jnum(m, "offset", 0);
-        it.swap_words = jbool(m, "swap_words", false);
+        it.swap_words = jbool(m, "swap_words", swap_words);       // (the driver's "swap_words" unless the row says its own)
         bool can_write = (it.area == Area::Coil || it.area == Area::Holding);
         std::string access = jstr(m, "access", can_write ? "rw" : "ro");
         it.readable = !iequals(access, "wo");
@@ -815,6 +820,10 @@ std::unique_ptr<Driver> make(const json& cfg, Framing framing)
 }
 
 } // namespace
+
+// (driver.hpp: what one entry of this driver's "write_ranges" is - for the driver, --check and --capabilities)
+const WriteRangeKind kModbusWriteRange{ "ranges", "range", "a range like \"holding:100-199\" or \"coil:0-15\"",
+                                        [](const std::string& s, std::string&) { ModbusWriteRange r; return modbus_write_range(s, r); } };
 
 std::unique_ptr<Driver> make_modbus_tcp_driver(const json& cfg) { return make(cfg, Framing::Tcp); }
 std::unique_ptr<Driver> make_modbus_rtu_driver(const json& cfg) { return make(cfg, Framing::Rtu); }
