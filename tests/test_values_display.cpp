@@ -593,6 +593,64 @@ TEST_CASE("a widget does not write a tag whose device is away: the tag keeps its
 
 // ================================================================ SAF9 (a field that writes at every key), S18
 
+TEST_CASE("textarea: showing its tag is no entry - nothing is written back, and a refused write that shows the tag again ends (review 5)")
+{
+    Runtime rt;
+    Tag* f = rt.tag("f", TagType::Float, 1234.5678);
+    Tag* note = rt.tag("note", std::string("abc"));
+    for(const char* n : { "f", "note" }) tags().find(n)->set_device_driver("plc");
+    LinkDriver* drv = add_driver("plc");
+    drv->link(true);
+    comm_watch_configure(nullptr);
+
+    lv_obj_t* s = ui().build_screen(json::parse(R"({ "name": "ta", "children": [
+        { "type": "textarea", "one_line": true, "bind": { "text": "f" } },
+        { "type": "textarea", "one_line": true, "bind": { "text": { "tag": "f", "format": "%.1f" } } },
+        { "type": "textarea", "one_line": true, "bind": { "text": "note" } }
+    ] })"), "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("ta", "none"));
+    comm_watch_poll(1000);
+    // the PLC gives values: they are shown, rounded as the format says - and the tag keeps what the PLC said
+    f->set_number(1234.5678, nullptr); rt.pump();
+    f->set_number(12.34, nullptr); rt.pump();
+    CHECK(std::string(lv_textarea_get_text(lv_obj_get_child(s, 1))) == "12.3");
+    CHECK(f->get_number() == 12.34);
+    f->set_number(1234.5678, nullptr); rt.pump();
+    CHECK(f->get_number() == 1234.5678);   // (it was 1234.57: the shown text, written back)
+
+    // the device is away: a value that still comes (a script, another widget) is shown - it ran into itself without end
+    drv->link(false);
+    comm_watch_poll(2000);
+    note->set_string("xyz", nullptr); rt.pump();
+    f->set_number(5, nullptr); rt.pump();
+    CHECK(std::string(lv_textarea_get_text(lv_obj_get_child(s, 2))) == "xyz");
+    CHECK(note->get().str == "xyz");
+    CHECK(f->get_number() == 5);
+
+    comm_watch_configure(nullptr);
+    ui().unload_all();
+    drivers().stop_all();
+}
+
+TEST_CASE("textarea with a level and a bind: a user below the level - the screen is built (it ran into itself without end; review 5)")
+{
+    Runtime rt;
+    rt.tag("note", std::string("a"));
+    const json users_cfg = json::parse(R"({ "list": [ { "name": "op", "level": 1, "pin": "1111" } ] })");
+    users().load(&users_cfg, nullptr, "");
+    lv_obj_t* s = ui().build_screen(json::parse(R"({ "name": "lv", "children": [
+        { "type": "textarea", "level": 2, "bind": { "text": "note" } },
+        { "type": "textarea", "level": 2, "level_deny": "hide", "bind": { "text": "note" } }
+    ] })"), "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("lv", "none"));
+    tags().find("note")->set_string("b", nullptr); rt.pump();
+    CHECK(std::string(lv_textarea_get_text(lv_obj_get_child(s, 0))) == "b");
+    ui().unload_all();
+    users().load(nullptr, nullptr, "");
+}
+
 TEST_CASE("textarea on a number tag: only a whole number is written - \"-\" on the way to \"-5\" and an emptied field wrote 0")
 {
     Runtime rt;
