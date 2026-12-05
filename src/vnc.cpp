@@ -557,11 +557,11 @@ struct VncServer::Impl {
         VncPixelFormat pf;
         std::vector<uint8_t> sent;                   // what the viewer has
         uint64_t sent_seq = 0;
-        bool pending = false, full = false;
+        bool update_asked = false, full = false;
         bool cursor_wanted = false, cursor_sent = false;   // the viewer draws the pointer we give it
         std::vector<uint8_t> msg, cur;
         while(running) {
-            if(wait_readable(c, pending ? 30 : 200)) {
+            if(wait_readable(c, update_asked ? 30 : 200)) {
                 uint8_t type = 0, b[24];
                 if(!read_exact(c, &type, 1, 5000)) return;
                 heard = std::chrono::steady_clock::now();
@@ -587,7 +587,7 @@ struct VncServer::Impl {
                     }
                     case 3:                             // FramebufferUpdateRequest
                         if(!read_exact(c, b, 9, 5000)) return;
-                        pending = true;
+                        update_asked = true;
                         if(b[0] == 0) full = true;
                         break;
                     case 4:                             // KeyEvent
@@ -624,7 +624,7 @@ struct VncServer::Impl {
                 pressed = false;
                 HML_WARN("remote: the viewer held a button and said nothing for %.1f s: the press is released", press_silence_ms.load() / 1000.0);
             }
-            if(!pending) continue;
+            if(!update_asked) continue;
             want_frame = true;                           // the UI thread captures while somebody waits
             // (while a button is held, an update goes out every second even when the picture stays the same: a
             // viewer that is alive asks for the next one, and that is how it is heard)
@@ -656,7 +656,7 @@ struct VncServer::Impl {
             if(with_cursor) { vnc_cursor(pf, msg); cursor_sent = true; }
             if(!send_all(c, msg)) return;
             sent.swap(cur);
-            pending = false;
+            update_asked = false;
             full = false;
         }
     }

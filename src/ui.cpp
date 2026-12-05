@@ -145,7 +145,7 @@ void Ui::set_light_theme(bool light)
 {
     Impl& m = *impl_;
     if(!m.disabled_ready) return;                    // (set again when the style is made)
-    lv_style_set_opa(&m.style_disabled, light ? LV_OPA_60 : LV_OPA_40);
+    lv_style_set_opa(&m.style_disabled, static_cast<lv_opa_t>(light ? LV_OPA_60 : LV_OPA_40));
     if(light) lv_style_set_text_color(&m.style_disabled, lv_color_hex(0x16202b));
     else lv_style_remove_prop(&m.style_disabled, LV_STYLE_TEXT_COLOR);
     lv_obj_report_style_change(&m.style_disabled);
@@ -283,6 +283,28 @@ bool Ui::add_screen(const json& screen, const std::string& base_dir)
     return true;
 }
 
+std::vector<std::string> Ui::drop_overfull_screens()
+{
+    Impl& m = *impl_;
+    // first all of them are counted, then taken out: a screen on a template that is itself too big with ITS template is
+    // counted with the whole chain, as `--check` counts it (taken out one by one, the second lost its template and was
+    // built without it)
+    std::vector<std::string> dropped;
+    for(const auto& s : m.screens) {
+        const Screen& scr = *s;
+        if(scr.obj || !jhas(scr.source, "template")) continue;
+        size_t n = count_widgets(scr.source, kMaxScreenWidgets);
+        for(const json& layer : m.template_layers(scr, scr.source, true)) n += count_widgets(layer, kMaxScreenWidgets);
+        if(n <= kMaxScreenWidgets) continue;
+        HML_ERROR("screen '%s' is not built: with the widgets of its template '%s' it has more than %d widgets", scr.name.c_str(),
+                  jstr(scr.source, "template", "").c_str(), static_cast<int>(kMaxScreenWidgets));
+        dropped.push_back(scr.name);
+    }
+    for(const std::string& name : dropped)
+        m.screens.erase(std::remove_if(m.screens.begin(), m.screens.end(), [&](const std::unique_ptr<Screen>& s) { return s->name == name; }), m.screens.end());
+    return dropped;
+}
+
 // "${name}" in the texts of a template -> what the screen that uses it gives ("template_args"),
 // "${screen}" -> the name of that screen. What nobody gives is empty.
 json template_fill(const json& j, const std::map<std::string, std::string>& args)
@@ -310,17 +332,17 @@ json template_fill(const json& j, const std::map<std::string, std::string>& args
 
 // The screens a screen is built on, the outermost first: its "template", the template of that ...
 // A template that is not there, is a popup, or leads back to a screen already taken ends the chain.
-std::vector<json> Ui::Impl::template_layers(const Screen& scr, const json& def)
+std::vector<json> Ui::Impl::template_layers(const Screen& scr, const json& def, bool quiet)
 {
     std::vector<json> out;
     std::vector<std::string> seen{ scr.name };
     std::string next = jstr(def, "template", "");
     while(!next.empty()) {
         Screen* t = find_screen(next);
-        if(!t) { HML_WARN("screen '%s': unknown template '%s'", scr.name.c_str(), next.c_str()); break; }
-        if(std::find(seen.begin(), seen.end(), next) != seen.end()) { HML_WARN("screen '%s': the templates form a ring (at '%s')", scr.name.c_str(), next.c_str()); break; }
-        if(t->popup) { HML_WARN("screen '%s': the template '%s' is a popup", scr.name.c_str(), next.c_str()); break; }
-        if(seen.size() > 8) { HML_WARN("screen '%s': more than 8 templates on top of each other", scr.name.c_str()); break; }
+        if(!t) { if(!quiet) HML_WARN("screen '%s': unknown template '%s'", scr.name.c_str(), next.c_str()); break; }
+        if(std::find(seen.begin(), seen.end(), next) != seen.end()) { if(!quiet) HML_WARN("screen '%s': the templates form a ring (at '%s')", scr.name.c_str(), next.c_str()); break; }
+        if(t->popup) { if(!quiet) HML_WARN("screen '%s': the template '%s' is a popup", scr.name.c_str(), next.c_str()); break; }
+        if(seen.size() > 8) { if(!quiet) HML_WARN("screen '%s': more than 8 templates on top of each other", scr.name.c_str()); break; }
         seen.push_back(next);
         out.insert(out.begin(), t->source);
         next = jstr(t->source, "template", "");
@@ -371,7 +393,7 @@ void Ui::Impl::ensure_built(Screen& scr)
         lv_obj_remove_style_all(scr.backdrop);
         lv_obj_set_size(scr.backdrop, lv_pct(100), lv_pct(100));
         lv_obj_set_style_bg_color(scr.backdrop, lv_color_black(), 0);
-        lv_obj_set_style_bg_opa(scr.backdrop, jbool(def, "dim", true) ? LV_OPA_50 : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(scr.backdrop, static_cast<lv_opa_t>(jbool(def, "dim", true) ? LV_OPA_50 : LV_OPA_TRANSP), 0);
         lv_obj_set_clickable(scr.backdrop, true);
         lv_obj_set_hidden(scr.backdrop, true);
         keyboard_outside_press(scr.backdrop, &scr);          // (beside the box while its keyboard is open: closes it, #385)

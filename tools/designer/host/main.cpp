@@ -15,6 +15,56 @@ using namespace designer_host;
 
 namespace {
 
+// hml_designer --help: what the command line takes. (It was not there: "--help" was taken for nothing and the designer
+// opened - on the settings of the person who only asked; --debug and --renderer were written down nowhere: review 5, MD7.)
+const char* const kUsage =
+    "usage: hml_designer [<project.json> | <project.hmlproj>] [options]\n"
+    "\n"
+    "  (nothing)                        open the designer; with a project: open that project\n"
+    "  --help                           this text\n"
+    "  --data-dir <folder>              where this designer keeps its keys and the devices it knows (default: the settings\n"
+    "                                   folder of the user)\n"
+    "\n"
+    "deploy without the window (what is left out: as the Deploy dialog last had it for this project):\n"
+    "  --deploy <project>               send the project to a device\n"
+    "    --host <h> --user <u> --port <n> --key <private key> --remote-dir <dir>      SSH\n"
+    "    --runtime <file>               send this runtime too\n"
+    "    --no-restart                   do not start the runtime again\n"
+    "    --no-activate                  put the project on the device, do not switch to it\n"
+    "    --clear-local                  also take away what was set on the device (project.local.json)\n"
+    "    --check                        send nothing: say what is on the device\n"
+    "    --direct                       to the runtime itself, without SSH (System > Deploy on the device)\n"
+    "    --direct-port <n>              its port (default 4856)\n"
+    "    --trust <fingerprint>          the device is the one with this fingerprint (as its screen shows it)\n"
+    "\n"
+    "  --send-key <host>                offer this designer's public key to a device (System > Keys on its screen)\n"
+    "    --key <private key> --key-port <n>   (default port 4855)\n"
+    "\n"
+    "for work on the designer itself:\n"
+    "  --debug                          the developer tools of the web view (right click > Inspect)\n"
+    "  --renderer <folder>              the pages of the designer from this folder (tools/designer/renderer of a checkout)\n";
+
+// The usage: to the output when there is one (a pipe, a console the program was started from), else in a box - the
+// designer is a program without a console on Windows.
+int say_usage(const std::string& problem, int code)
+{
+    const std::string text = (problem.empty() ? "" : "hml_designer: " + problem + "\n\n") + kUsage;
+#ifdef _WIN32
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if(out == nullptr || out == INVALID_HANDLE_VALUE) {
+        if(AttachConsole(ATTACH_PARENT_PROCESS)) {
+            FILE* con = nullptr;
+            if(freopen_s(&con, "CONOUT$", "w", stdout) == 0) { std::fprintf(stdout, "\n%s", text.c_str()); std::fflush(stdout); return code; }
+        }
+        MessageBoxW(nullptr, widen(text).c_str(), L"Tsukuraku Designer", problem.empty() ? MB_ICONINFORMATION : MB_ICONWARNING);
+        return code;
+    }
+#endif
+    std::fprintf(stdout, "%s", text.c_str());
+    std::fflush(stdout);
+    return code;
+}
+
 int app_main(const std::vector<std::string>& args)
 {
     Host h;
@@ -46,7 +96,10 @@ int app_main(const std::vector<std::string>& args)
         else if(args[i] == "--send-key" && i + 1 < args.size()) send_key_host = args[++i];
         else if(args[i] == "--key-port" && i + 1 < args.size()) send_key_port = std::atoi(args[++i].c_str());
         else if(args[i] == "--renderer" && i + 1 < args.size()) renderer_override = args[++i];
+        else if(args[i] == "--help" || args[i] == "-h" || args[i] == "-?" || args[i] == "/?") return say_usage("", 0);
         else if(!args[i].empty() && args[i][0] != '-') h.argv_project = ustr(fs::absolute(upath(args[i])));
+        // (an option that is not one, or one without its value: said - the designer opened as if nothing had been asked)
+        else return say_usage("unknown option, or an option without its value: " + args[i], 2);
     }
 #ifdef _DEBUG
     debug = true;

@@ -18,12 +18,8 @@ inline namespace check_detail {
 void check_text_ids(Checker& c, const json& root)
 {
     if(const json* rc = jget(root, "recipes")) if(const json* ms = jget(*rc, "messages"); ms && ms->is_object()) {
-        static const std::set<std::string> keys{ "written", "written_checking", "checked", "differs", "not_checked", "saved", "deleted", "not_written",
-                                                 "not_saved", "not_deleted", "no_recipe", "unknown_book", "bad_name", "too_many" };
-        for(auto it = ms->begin(); it != ms->end(); ++it) {
-            if(!keys.count(it.key())) c.add("recipes.messages", "unknown key \"" + it.key() + "\" (ignored by the runtime)");
-            else c.text_id("recipes.messages", it.key(), it.value());
-        }
+        c.unknown_keys("recipes.messages", *ms, "recipes.messages");
+        for(auto it = ms->begin(); it != ms->end(); ++it) if(known_keys("recipes.messages").count(it.key())) c.text_id("recipes.messages", it.key(), it.value());
     }
     if(const json* us = jget(root, "users")) if(const json* lv = jget(*us, "levels"); lv && lv->is_array())
         for(size_t i = 0; i < lv->size(); i++) c.text_id("users.levels", "[" + std::to_string(i) + "]", (*lv)[i]);
@@ -74,10 +70,7 @@ void check_alarms(Checker& c, const json& root)
             if(!a.is_object()) continue;
             const std::string where = "alarms.items[" + std::to_string(i) + "] (" + jstr(a, "name", "?") + ")";
             // (a misspelt "delay_ms" or "deadband" did nothing, and was not said)
-            static const std::set<std::string> keys{ "name", "tag", "condition", "value", "value_tag", "message", "severity", "equipment", "ack",
-                                                     "enabled", "delay_ms", "clear_delay_ms", "deadband", "shelvable", "first_out",
-                                                     "suppress_tag", "suppress_condition", "suppress_value", "procedure" };
-            for(auto k = a.begin(); k != a.end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !keys.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+            c.unknown_keys(where, a, "alarms.items");
             for(const char* k : { "delay_ms", "clear_delay_ms", "deadband" })
                 if(const json* v = jget(a, k); v && (!v->is_number() || v->get<double>() < 0)) c.add(where, std::string(k) + ": a number of 0 or more");
             static const std::set<std::string> conds{ "true", "false", "eq", "ne", "gt", "lt", "ge", "le" };
@@ -100,14 +93,14 @@ void check_alarms(Checker& c, const json& root)
                         const std::string sw = "procedure.steps[" + std::to_string(k) + "]";
                         if(st.is_string()) { c.text_id(where, sw, st); continue; }
                         if(!st.is_object()) { c.add(where, sw + ": a text, or { \"text\", \"image\" }"); continue; }
-                        for(auto it = st.begin(); it != st.end(); ++it) if(it.key() != "text" && it.key() != "image" && it.key()[0] != '_') c.add(where, sw + ": unknown key \"" + it.key() + "\" (ignored by the runtime)");
+                        c.unknown_keys(where, st, "alarms.items.procedure.steps", sw);
                         if(jstr(st, "text", "").empty() && jstr(st, "image", "").empty()) c.add(where, sw + ": neither text nor image (left out)");
                         if(const json* t = jget(st, "text")) c.text_id(where, sw + ".text", *t);
                         c.need_image(where, sw + ".image", jstr(st, "image", ""));
                     }
                 }
                 if(p->is_object()) {
-                    for(auto it = p->begin(); it != p->end(); ++it) if(it.key() != "steps" && it.key() != "contact" && it.key()[0] != '_') c.add(where, "procedure: unknown key \"" + it.key() + "\" (ignored by the runtime)");
+                    c.unknown_keys(where, *p, "alarms.items.procedure", "procedure");
                     if(const json* ct = jget(*p, "contact")) c.text_id(where, "procedure.contact", *ct);
                 }
             }
@@ -157,11 +150,8 @@ void check_screen_saver(Checker& c, const json& root)
     if(const json* ss = jget(root, "screen_saver")) {
         if(!ss->is_object()) c.add("screen_saver", "an object { \"after_s\": ... }");
         else {
-            for(auto k = ss->begin(); k != ss->end(); ++k) {
-                if(k.key().empty() || k.key()[0] == '_') continue;
-                if(k.key() != "after_s" && k.key() != "wake_on_alarm" && k.key() != "logout") c.add("screen_saver", "unknown key \"" + k.key() + "\" (ignored by the runtime)");
-                else if(k.key() != "after_s" && !k.value().is_boolean()) c.add("screen_saver", k.key() + ": true or false");
-            }
+            c.unknown_keys("screen_saver", *ss, "screen_saver");
+            for(const char* k : { "wake_on_alarm", "logout" }) if(const json* v = jget(*ss, k); v && !v->is_boolean()) c.add("screen_saver", std::string(k) + ": true or false");
             if(const json* a = jget(*ss, "after_s"); a && (!a->is_number() || a->get<double>() < 0)) c.add("screen_saver", "after_s: seconds, 0 or more (0 = never)");
         }
     }
@@ -181,8 +171,7 @@ void check_locale(Checker& c, const json& root)
     if(const json* lo = jget(root, "locale")) {
         if(!lo->is_object()) c.add("locale", "\"locale\" is { \"date\": \"dmy\", \"decimal\": \",\" }");
         else {
-            for(auto k = lo->begin(); k != lo->end(); ++k)
-                if(!k.key().empty() && k.key()[0] != '_' && k.key() != "date" && k.key() != "decimal") c.add("locale", "unknown key \"" + k.key() + "\"");
+            c.unknown_keys("locale", *lo, "locale");
             const std::string date = jstr(*lo, "date", "ymd"), dec = jstr(*lo, "decimal", ".");
             if(date != "ymd" && date != "dmy" && date != "mdy") c.add("locale", "date: \"" + date + "\" is not ymd, dmy or mdy");
             if(dec != "." && dec != ",") c.add("locale", "decimal: \"" + dec + "\" is not \".\" or \",\"");
@@ -212,8 +201,7 @@ void check_system_access(Checker& c, const json& root, const std::vector<Screen>
             else {
                 static const std::vector<std::string> keys = access_keys_of("system_access");
                 static const std::set<std::string> known(keys.begin(), keys.end()), corners{ "top_left", "top_right", "bottom_left", "bottom_right", "none" };
-                for(auto k = sa->begin(); k != sa->end(); ++k)
-                    if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add("system_access", "unknown key \"" + k.key() + "\"");
+                c.unknown_keys("system_access", *sa, known);
                 hold = jstr(*sa, "hold", "top_left");
                 if(!corners.count(hold)) c.add("system_access", "hold: \"" + hold + "\" is not top_left, top_right, bottom_left, bottom_right or none");
                 if(const json* hs = jget(*sa, "hold_s"); hs && (!hs->is_number() || jnum(*sa, "hold_s", 3) < 2 || jnum(*sa, "hold_s", 3) > 10)) c.add("system_access", "hold_s is 2..10 (seconds)");
@@ -243,9 +231,7 @@ void check_remote(Checker& c, const json& root)
     if(const json* rm = jget(root, "remote")) {
         if(!rm->is_object()) c.add("remote", "\"remote\" is { \"enabled\": true, \"port\": 5900, \"view_only\": false }");
         else {
-            static const std::set<std::string> known{ "enabled", "port", "password", "view_only" };
-            for(auto k = rm->begin(); k != rm->end(); ++k)
-                if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add("remote", "unknown key \"" + k.key() + "\"");
+            c.unknown_keys("remote", *rm, "remote");
             if(const json* port = jget(*rm, "port"); port && (!port->is_number() || jnum(*rm, "port", 5900) < 0 || jnum(*rm, "port", 5900) > 65535)) c.add("remote", "port is 0..65535");
             if(!jstr(*rm, "password", "").empty()) c.add("remote", "\"password\" is not used: the password of the VNC server is set on the device (System > Remote; kept in project.local.json). Until then only the device itself (127.0.0.1) can connect. Take it out of the project");
         }
@@ -259,9 +245,7 @@ void check_mail(Checker& c, const json& root)
         MailConfig mc;
         for(const std::string& p : mail_parse(*ml, nullptr, mc)) c.add("mail", p);
         if(ml->is_object()) {
-            static const std::set<std::string> known{ "host", "port", "security", "username", "password", "from", "to", "verify", "ca_file", "timeout_ms", "retry_s", "retries", "queue", "alarms", "enabled" };
-            for(auto k = ml->begin(); k != ml->end(); ++k)
-                if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add("mail", "unknown key \"" + k.key() + "\"");
+            c.unknown_keys("mail", *ml, "mail");
             if(!jstr(*ml, "password", "").empty()) c.add("mail", "the password is in the project file: everybody who gets the project can read it. Better: leave it out and set it on the device (System > Mail; kept in project.local.json)");
             if(jstr(*ml, "security", "starttls") == "none") c.add("mail", "\"security\": \"none\": the mails" + std::string(jstr(*ml, "username", "").empty() ? "" : ", the user name and the password") + " can be read on the network");
             if(!jbool(*ml, "verify", true)) c.add("mail", "\"verify\": false: the certificate of the server is not checked (anybody can pose as the server)");
@@ -270,8 +254,7 @@ void check_mail(Checker& c, const json& root)
                 if(c.inside(ca) && !fs::is_regular_file(c.dir / fs::u8path(ca), ec)) c.add("mail", "ca_file: no file \"" + ca + "\"");
             }
             if(const json* al = jget(*ml, "alarms"); al && al->is_object()) {
-                static const std::set<std::string> ak{ "events", "severities", "min_interval_s", "subject", "body" };
-                for(auto k = al->begin(); k != al->end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !ak.count(k.key())) c.add("mail", "alarms: unknown key \"" + k.key() + "\"");
+                c.unknown_keys("mail", *al, "mail.alarms", "alarms");
                 if(!c.has_alarms && !(al->contains("events") && (*al)["events"].is_array() && (*al)["events"].empty())) c.add("mail", "alarms are to be mailed, but the project has no \"alarms\"");
             }
         }
@@ -295,8 +278,7 @@ void check_uploads(Checker& c, const json& root)
                 std::string err;
                 if(!upload_parse(u, nullptr, t, &err)) { c.add(where, err); continue; }
                 if(!names.insert(t.name).second) c.add(where, "the name is used twice");
-                static const std::set<std::string> known{ "name", "url", "method", "username", "password", "logs", "verify", "ca_file", "timeout_ms", "retry_s", "retries", "keep", "enabled" };
-                for(auto k = u.begin(); k != u.end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\"");
+                c.unknown_keys(where, u, "uploads");
                 if(!t.password.empty()) c.add(where, "the password is in the project file: everybody who gets the project can read it. Better: leave it out and set it on the device (System > Upload; kept in project.local.json)");
                 if(!t.url.secure()) c.add(where, t.url.scheme + ":// is not secured: the files" + std::string(t.username.empty() ? "" : ", the user name and the password") + " can be read on the network (https:// secures them)");
                 else if(!t.tls.verify) c.add(where, "\"verify\": false: the certificate of the server is not checked (anybody can pose as the server)");
@@ -320,10 +302,7 @@ void check_scanner(Checker& c, const json& root)
     if(const json* sc = jget(root, "scanner")) {
         if(!sc->is_object()) c.add("scanner", "an object { \"tag\": ..., \"on_scan\": [ ... ] }");
         else {
-            for(auto k = sc->begin(); k != sc->end(); ++k) {
-                static const std::set<std::string> known{ "enabled", "tag", "on_scan", "gap_ms", "min_length", "end", "pcsc" };
-                if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add("scanner", "unknown key \"" + k.key() + "\" (ignored by the runtime)");
-            }
+            c.unknown_keys("scanner", *sc, "scanner");
             if(sc->contains("tag")) c.need_tag("scanner", "tag", (*sc)["tag"]);
             if(const json* e = jget(*sc, "end"); e && !(e->is_string() && (e->get<std::string>() == "enter" || e->get<std::string>() == "timeout")))
                 c.add("scanner", "end: \"enter\" (default) or \"timeout\"");
@@ -351,10 +330,7 @@ void check_transfers(Checker& c, const json& root)
                 std::string err;
                 if(!transfer_parse(t, item, &err)) { c.add(where, err); continue; }
                 if(!names.insert(item.name).second) { c.add(where, "the name is used twice"); continue; }
-                for(auto k = t.begin(); k != t.end(); ++k) {
-                    static const std::set<std::string> known{ "name", "from", "to", "trigger", "every_ms", "scale", "offset", "out_of_range", "enabled", "when" };
-                    if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\"");
-                }
+                c.unknown_keys(where, t, "transfers");
                 c.need_tag(where, "from", t["from"]);
                 c.need_tag(where, "to", t["to"]);
                 if(item.when.op != TransferCond::Op::None) {
@@ -378,9 +354,7 @@ void check_sound(Checker& c, const json& root)
     if(const json* so = jget(root, "sound")) {
         if(!so->is_object()) c.add("sound", "an object is needed");
         else {
-            static const std::set<std::string> known{ "output", "device", "gpio", "gpio_active_low", "gpio_chip", "volume", "mute", "touch", "alarm", "alarm_every_s" };
-            for(auto k = so->begin(); k != so->end(); ++k)
-                if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add("sound", "unknown key \"" + k.key() + "\"");
+            c.unknown_keys("sound", *so, "sound");
             const std::string out = jstr(*so, "output", "auto");
             if(out != "auto" && out != "audio" && out != "gpio" && out != "none") c.add("sound", "output: \"" + out + "\" is not auto, audio, gpio or none");
             if(const json* g = jget(*so, "gpio"); g && (!g->is_number_integer() || g->get<double>() < 0 || g->get<double>() > 511)) c.add("sound", "gpio: the number of a GPIO line (0..511)");
@@ -417,10 +391,7 @@ void check_schedules(Checker& c, const json& root)
                 std::string err;
                 if(!schedule_parse(s, item, &err)) { c.add(where, err); continue; }
                 if(!names.insert(item.name).second) c.add(where, "the name is used twice");
-                for(auto k = s.begin(); k != s.end(); ++k) {
-                    static const std::set<std::string> known{ "name", "at", "days", "do", "enabled", "catch_up" };
-                    if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\"");
-                }
+                c.unknown_keys(where, s, "schedules");
                 if(item.once && s.contains("days")) c.add(where, "\"days\" has no meaning for a schedule with a date");
                 if(const json* cu = jget(s, "catch_up"); cu && !cu->is_boolean()) c.add(where, "catch_up: true or false");
                 if(const json* d = jget(s, "do"); d && d->is_array() && d->empty()) c.add(where, "\"do\" is empty: it does nothing");

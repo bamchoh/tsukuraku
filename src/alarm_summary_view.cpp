@@ -1,4 +1,5 @@
 #include "alarm_summary_view.hpp"
+#include "alarm_view.hpp"
 #include "shown.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -148,7 +149,7 @@ struct Ctx {
             lv_obj_set_style_bg_opa(r, static_cast<lv_opa_t>(s.active_now ? LV_OPA_30 : LV_OPA_10), 0);
             lv_obj_set_style_radius(r, 4, 0);
             // (active now: said by the mark, not by the shade alone)
-            cell(r, std::string(s.active_now ? LV_SYMBOL_WARNING " " : "") + alarm_text_line(s.message.empty() ? s.name : s.message, 120), 0, LV_TEXT_ALIGN_LEFT, true);
+            cell(r, std::string(s.active_now ? LV_SYMBOL_WARNING " " : "") + alarm_text_line(s.message.empty() ? s.name : alarm_message_shown(s.name, s.message), 120), 0, LV_TEXT_ALIGN_LEFT, true);
             cell(r, std::to_string(s.count), wc, LV_TEXT_ALIGN_RIGHT);
             cell(r, alarm_duration_text(s.active_ms), wt, LV_TEXT_ALIGN_RIGHT);
             if(bars) {

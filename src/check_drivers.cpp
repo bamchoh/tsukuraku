@@ -6,6 +6,7 @@
 #include <cctype>
 #include "check_internal.hpp"
 #include "alarm.hpp"
+#include "driver.hpp"
 
 namespace hml {
 inline namespace check_detail {
@@ -103,13 +104,25 @@ void check_driver_settings(Checker& c, const json& root)
             const std::string type = jstr(d, "type", "");
             const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
             if(!types.count(type)) { c.add(where, type.empty() ? "no \"type\"" : "unknown type \"" + type + "\" (the driver is not started)"); continue; }
-            if(const json* port = jget(d, "port"); port && (!port->is_number_integer() || port->get<long long>() < 1 || port->get<long long>() > 65535))
-                c.add(where, "port " + port->dump() + ": a number 1 .. 65535");
+            // every setting of the driver, and (below) every key of a row of its tables: the designer's fields and columns
+            // of that type (check_schema.inc "drivers"). "acess": "ro" on a row of slmp / fins / s7 / enip - the row stayed
+            // writable - was said for Modbus only; a driver's own settings were not looked at (review 5, FR11).
+            if(const std::set<std::string>* known = driver_known_keys(type)) c.unknown_keys(where, d, *known);
+            for(auto t = d.begin(); t != d.end(); ++t) {
+                const std::set<std::string>* cols = t.value().is_array() ? driver_known_keys(type, t.key()) : nullptr;
+                if(!cols) continue;
+                for(size_t r = 0; r < t.value().size(); r++)
+                    c.unknown_keys(where + ": " + t.key() + "[" + std::to_string(r) + "]", t.value()[r], *cols);       // (a row may be just a tag's name)
+            }
             // (an empty "host" is not a mistake: the address may be set on the device, System > Driver)
-            for(const char* k : { "poll_ms", "timeout_ms", "interval_ms" })
-                if(const json* v = jget(d, k); v && (!v->is_number() || v->get<double>() <= 0)) c.add(where, std::string(k) + ": more than 0 ms");
-            if(type.rfind("modbus", 0) == 0)
-                if(const json* u = jget(d, "unit_id"); u && (!u->is_number_integer() || u->get<long long>() < 0 || u->get<long long>() > 247)) c.add(where, "unit_id " + u->dump() + ": 0 .. 247");
+            // the numbers among the settings: what the drivers themselves take (driver_number_range, one table)
+            for(auto k = d.begin(); k != d.end(); ++k) {
+                const DriverNumberRange* r = driver_number_range(type, k.key());
+                if(!r) continue;
+                const json& v = k.value();
+                if((k.key() == "poll_ms" || k.key() == "timeout_ms") && (!v.is_number() || v.get<double>() <= 0)) c.add(where, k.key() + ": more than 0 ms");
+                else if(!v.is_number() || !r->has(v.get<double>())) c.add(where, k.key() + " " + json_text(v) + ": " + r->text() + (r->whole ? " (a whole number)" : ""));
+            }
             if(const json* pw = jget(d, "password"); pw && pw->is_string() && !pw->get<std::string>().empty())
                 c.add(where, "a password in project.json goes with every copy of the project: set it on the device (System > Driver), where it stays");
             if(const json* st = jget(d, "status_tag"); st && st->is_string())
@@ -117,11 +130,10 @@ void check_driver_settings(Checker& c, const json& root)
                     c.add(where, "status_tag \"" + t->first + "\" is " + t->second + " (it is set to 1 / 0: a bool tag)");
             // the "No connection" alarm of the driver (alarm.hpp)
             if(const json* ca = jget(d, "comm_alarm")) {
-                static const std::set<std::string> ca_keys{ "severity", "message", "delay_ms", "clear_delay_ms", "ack", "shelvable", "equipment", "first_out", "procedure" };
                 if(!driver_type_has_link(type)) c.add(where, "comm_alarm: this driver has no connection to lose (ignored by the runtime)");
                 else if(!ca->is_boolean() && !ca->is_object()) c.add(where, "comm_alarm: true, false, or an object (severity, message, delay_ms, clear_delay_ms, ack, shelvable, equipment, first_out, procedure)");
                 else if(ca->is_object()) {
-                    for(auto k = ca->begin(); k != ca->end(); ++k) if(!k.key().empty() && k.key()[0] != '_' && !ca_keys.count(k.key())) c.add(where, "comm_alarm: unknown key \"" + k.key() + "\" (ignored by the runtime)");
+                    c.unknown_keys(where, *ca, "comm_alarm", "comm_alarm");
                     for(const char* k : { "delay_ms", "clear_delay_ms" })
                         if(const json* v = jget(*ca, k); v && (!v->is_number() || v->get<double>() < 0)) c.add(where, std::string("comm_alarm: ") + k + ": a number of 0 or more");
                 }
@@ -142,29 +154,22 @@ void check_driver_settings(Checker& c, const json& root)
                 c.add(where, "allow_system_write: the system areas of the PLC (SM / SD ...) can be written");
             // (Modbus too - review 4 SEC18; there the rows that can write are the coils and holding registers)
             const bool modbus = type.rfind("modbus", 0) == 0;
-            if((modbus || type == "slmp" || type == "fins" || type == "s7" || type == "enip" || type == "ethernet_ip") && !d.contains("write_ranges"))
-                if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [modbus](const json& r) {
-                       if(!r.is_object() || jstr(r, "access", "") == "ro") return false;
-                       const std::string area = jstr(r, "area", "holding");
-                       return !modbus || !(iequals(area, "input") || iequals(area, "ir") || iequals(area, "discrete") || iequals(area, "di"));
-                   }))
-                    c.add(where, "no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)");
-            if(modbus)
-                if(const json* wr = jget(d, "write_ranges"); wr && wr->is_array())
-                    for(const json& r : *wr) {
-                        std::string t = r.is_string() ? r.get<std::string>() : "";
-                        for(char& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                        t.erase(std::remove(t.begin(), t.end(), ' '), t.end());
-                        const size_t colon = t.find(':'), dash = t.find('-');
-                        const std::string area = t.substr(0, colon), from = colon == std::string::npos ? "" : t.substr(colon + 1, dash == std::string::npos ? dash : dash - colon - 1),
-                                          to = dash == std::string::npos ? from : t.substr(dash + 1);
-                        auto num = [](const std::string& s) { return !s.empty() && s.size() <= 5 && s.find_first_not_of("0123456789") == std::string::npos && std::stol(s) <= 65535; };
-                        if((area != "holding" && area != "hr" && area != "coil") || !num(from) || !num(to) || std::stol(to) < std::stol(from))
-                            c.add(where, "write_ranges: " + r.dump() + " is not a range like \"holding:100-199\" or \"coil:0-15\" (nothing of it can be written)");
-                    }
+            // "write_ranges", as the drivers read it (driver.hpp: one reading for all of them - S7 took one that is not a
+            // list for "no limit" and this check passed: review 5, MD1)
+            if(const WriteRangeKind* kind = write_range_kind(type)) {
+                const WriteRanges wr = read_write_ranges(d, *kind);
+                if(!wr.limited) {
+                    if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [modbus](const json& r) {
+                           if(!r.is_object() || jstr(r, "access", "") == "ro") return false;
+                           const std::string area = jstr(r, "area", "holding");
+                           return !modbus || !(iequals(area, "input") || iequals(area, "ir") || iequals(area, "discrete") || iequals(area, "di"));
+                       }))
+                        c.add(where, "no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)");
+                }
+                for(const std::string& p : wr.problems) c.add(where, p);
+            }
             const json* map = jget(d, "map");
             if(!map || !map->is_array()) continue;
-            static const std::set<std::string> modbus_keys{ "tag", "addr", "area", "dtype", "scale", "offset", "access", "unit_id", "swap_words", "length", "bit" };
             for(size_t r = 0; r < map->size(); r++) {
                 const json& row = (*map)[r];
                 if(!row.is_object()) continue;
@@ -173,9 +178,11 @@ void check_driver_settings(Checker& c, const json& root)
                 if(!access.empty() && access != "ro" && access != "rw" && access != "wo")
                     c.add(w, "access \"" + access + "\" is not ro, rw or wo (it is taken as rw: the value is written)");
                 if(type.rfind("modbus", 0) == 0) {
-                    for(auto k = row.begin(); k != row.end(); ++k)
-                        if(!k.key().empty() && k.key()[0] != '_' && !modbus_keys.count(k.key())) c.add(w, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
-                    const std::string area = jstr(row, "area", "holding");
+                    // (the short names the driver takes: "ir" is an input register, "di" a discrete input - the check said
+                    // "ir" "is taken as holding", and the driver reads it as input: review 5)
+                    std::string area = jstr(row, "area", "holding");
+                    if(iequals(area, "ir")) area = "input";
+                    else if(iequals(area, "di")) area = "discrete";
                     if(area != "holding" && area != "input" && area != "coil" && area != "discrete")
                         c.add(w, "area \"" + area + "\" is not holding, input, coil or discrete (it is taken as holding)");
                     if((area == "input" || area == "discrete") && (access == "rw" || access == "wo"))
@@ -259,12 +266,11 @@ void check_simulation(Checker& c, const json& root, const std::map<std::string, 
     auto check_sim = [&](const std::string& where, const json* items) {
         if(!items || !items->is_array()) { c.add(where, "no \"items\""); return; }
         static const std::set<std::string> modes{ "sine", "triangle", "ramp", "sawtooth", "square", "toggle", "random", "counter", "cycle", "follow" };
-        static const std::set<std::string> keys{ "tag", "mode", "min", "max", "period_ms", "values", "when", "noise", "target", "rate", "idle" };
         for(size_t i = 0; i < items->size(); i++) {
             const json& it = (*items)[i];
             const std::string w = where + ": items[" + std::to_string(i) + "]";
             if(!it.is_object()) { c.add(w, "not an object"); continue; }
-            for(auto k = it.begin(); k != it.end(); ++k) if(!keys.count(k.key())) c.add(w, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
+            if(where == "simulation") c.unknown_keys(w, it, "simulation.items");          // (a "sim" driver: with the rows of every driver, check_driver_settings)
             const std::string mode = jstr(it, "mode", "sine");
             // a value the PLC gives must not be made up as well: it would fight the real one (and a
             // "follow" item writes its idle value even while "when" is false)

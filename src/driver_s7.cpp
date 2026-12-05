@@ -161,6 +161,23 @@ private:
     bool              ok_ = false;
 };
 
+// One entry of "write_ranges": bytes "DB1.DBB0-DB1.DBB99", "MB0-MB19", or a whole DB: "DB5".
+struct S7WriteRange { uint8_t area = 0; uint16_t db = 0; uint32_t from = 0, to = 0; };
+static bool s7_write_range(const std::string& s, S7WriteRange& out, std::string& err)
+{
+    std::string up;
+    for(char c : s) up.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+    if(up.size() > 2 && up.size() <= 7 && up.compare(0, 2, "DB") == 0 && up.find_first_not_of("0123456789", 2) == std::string::npos) {
+        const unsigned long db = std::strtoul(up.c_str() + 2, nullptr, 10);
+        if(db >= 1 && db <= 65535) { out = { kS7AreaDb, static_cast<uint16_t>(db), 0, kS7MaxByte }; return true; }
+    }
+    const size_t dash = s.find('-');
+    auto a = s7_parse_address(s.substr(0, dash), &err);
+    auto b = dash == std::string::npos ? a : s7_parse_address(s.substr(dash + 1), &err);
+    if(!a || !b || a->area != b->area || a->db != b->db || a->bit >= 0 || b->bit >= 0 || b->byte < a->byte) return false;
+    out = { a->area, a->db, a->byte, b->byte + static_cast<uint32_t>(b->size) - 1 };
+    return true;
+}
 // ---------------------------------------------------------------- construction
 
 S7Driver::S7Driver(const json& cfg)
@@ -173,37 +190,22 @@ S7Driver::S7Driver(const json& cfg)
     if(rack < 0 || rack > 7 || slot < 0 || slot > 31) HML_WARN("s7: \"rack\" is 0..7 and \"slot\" 0..31 (S7-1200 / 1500: 0 / 1, S7-300: 0 / 2)");
     rack_ = static_cast<int>(std::clamp(rack, 0.0, 7.0));
     slot_ = static_cast<int>(std::clamp(slot, 0.0, 31.0));
-    poll_ms_ = static_cast<uint32_t>(std::max(10.0, jnum(cfg, "poll_ms", 200)));
-    timeout_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "timeout_ms", 1000), 50.0, 60000.0));
+    poll_ms_ = static_cast<uint32_t>(driver_number(cfg, "s7", "poll_ms", 200));
+    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "s7", "timeout_ms", 1000));
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("s7: unknown status_tag '%s'", st->c_str());
     }
     allow_system_ = jbool(cfg, "allow_system_write", false);
-    if(const json* wr = jget(cfg, "write_ranges"); wr && wr->is_array()) {
-        has_ranges_ = true;
-        for(const json& r : *wr) {
-            const std::string s = trim(r.is_string() ? r.get<std::string>() : "");
-            std::string up;
-            for(char c : s) up.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
-            // "DB5": the whole DB
-            if(up.size() > 2 && up.size() <= 7 && up.compare(0, 2, "DB") == 0 && up.find_first_not_of("0123456789", 2) == std::string::npos) {
-                const unsigned long db = std::strtoul(up.c_str() + 2, nullptr, 10);
-                if(db >= 1 && db <= 65535) { write_ranges_.push_back({ kS7AreaDb, static_cast<uint16_t>(db), 0, kS7MaxByte }); continue; }
-            }
-            const size_t dash = s.find('-');
-            std::string err;
-            auto a = s7_parse_address(s.substr(0, dash), &err);
-            auto b = dash == std::string::npos ? a : s7_parse_address(s.substr(dash + 1), &err);
-            if(!a || !b || a->area != b->area || a->db != b->db || a->bit >= 0 || b->bit >= 0 || b->byte < a->byte) {
-                HML_WARN("s7: write_ranges: \"%s\" is not a range like \"DB1.DBB0-DB1.DBB99\", \"MB0-MB19\" or \"DB5\"%s%s", s.c_str(), err.empty() ? "" : ": ", err.c_str());
-                continue;
-            }
-            write_ranges_.push_back({ a->area, a->db, a->byte, b->byte + static_cast<uint32_t>(b->size) - 1 });
-        }
-        if(write_ranges_.empty()) HML_WARN("s7: write_ranges has no valid range: nothing can be written");
-    }
-    stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(jnum(cfg, "port", 102)), timeout_ms_);
+    // "write_ranges": read by the one function of all drivers (driver.hpp). Here a "write_ranges" that is not a list
+    // was taken for none at all - everything could be written, without a word (review 5, MD1).
+    has_ranges_ = read_write_ranges(cfg, kS7WriteRange, [this](const std::string& s, std::string& err) {
+        S7WriteRange r;
+        if(!s7_write_range(s, r, err)) return false;
+        write_ranges_.push_back({ r.area, r.db, r.from, r.to });
+        return true;
+    }, "s7").limited;
+    stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(driver_number(cfg, "s7", "port", 102)), timeout_ms_);
 
     for(const json& m : *map) {
         std::string tagname = jstr(m, "tag", "");
@@ -848,6 +850,10 @@ void S7Driver::on_tag_changed(Tag& tag, const Value& v, const void* source)
 }
 
 } // namespace
+
+// (driver.hpp: what one entry of this driver's "write_ranges" is - for the driver, --check and --capabilities)
+const WriteRangeKind kS7WriteRange{ "ranges", "range", "a range like \"DB1.DBB0-DB1.DBB99\", \"MB0-MB19\" or \"DB5\"",
+                                    [](const std::string& s, std::string& err) { S7WriteRange r; return s7_write_range(s, r, err); } };
 
 std::unique_ptr<Driver> make_s7_driver(const json& cfg)
 {

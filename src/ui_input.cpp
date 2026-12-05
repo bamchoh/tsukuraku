@@ -308,7 +308,7 @@ void kb_draw(lv_event_t* e)
     if(lv_draw_fill_dsc_t* f = lv_draw_task_get_fill_dsc(task)) {
         lv_color_t c = kind == KbKey::Done ? lv_theme_get_color_primary(kb)
                      : kind == KbKey::Letter ? lv_color_hex(s_kb_light ? 0xffffff : 0x414c59) : lv_color_hex(s_kb_light ? 0xc3ccd6 : 0x5f6d7d);
-        if(held) c = lv_color_mix(s_kb_light ? lv_color_black() : lv_color_white(), c, s_kb_light ? LV_OPA_20 : LV_OPA_30);
+        if(held) c = lv_color_mix(s_kb_light ? lv_color_black() : lv_color_white(), c, static_cast<uint8_t>(s_kb_light ? LV_OPA_20 : LV_OPA_30));
         f->color = c;
         f->opa = LV_OPA_COVER;
     }
@@ -651,7 +651,9 @@ void Ui::Impl::on_shade_hit_test(lv_event_t* e)
     lv_point_t p = *info->point;
     lv_obj_t* below = lv_indev_search_obj(scr->obj, &p);
     s_shade_probe = false;
-    info->res = !opens_keyboard(below);                       // (an input field: the press is its own)
+    // (an input field: the press is its own; so is one on the keyboard itself, where the shade lies over it - a
+    // keyboard the screen put inside a panel, keyboard_shade)
+    info->res = !(opens_keyboard(below) || below == scr->keyboard);
 }
 void Ui::Impl::on_shade_pressed(lv_event_t* e)
 {
@@ -682,20 +684,28 @@ void Ui::Impl::on_shade_draw(lv_event_t* e)
         const lv_area_t a{ x1, y1, x2, y2 };
         lv_draw_rect(layer, &dsc, &a);
     };
-    lv_area_t hole{ 0, 0, -1, -1 };
-    lv_obj_t* ta = lv_keyboard_get_textarea(scr->keyboard);
-    bool lit = ta && lv_obj_is_valid(ta) && lv_obj_is_visible(ta);
-    if(lit) {
-        lv_obj_get_coords(ta, &hole);
-        lv_area_increase(&hole, 3, 3);
-        hole = { std::max(hole.x1, all.x1), std::max(hole.y1, all.y1), std::min(hole.x2, all.x2), std::min(hole.y2, all.y2) };
-        lit = hole.x1 <= hole.x2 && hole.y1 <= hole.y2;
-    }
-    if(!lit) { fill(all.x1, all.y1, all.x2, all.y2); return; }
-    fill(all.x1, all.y1, all.x2, hole.y1 - 1);                // above the field
-    fill(all.x1, hole.y2 + 1, all.x2, all.y2);                // below it
-    fill(all.x1, hole.y1, hole.x1 - 1, hole.y2);              // left of it
-    fill(hole.x2 + 1, hole.y1, all.x2, hole.y2);              // right of it
+    // What stays light: the field that is typed into, and - where the shade lies over it (a keyboard inside a panel) -
+    // the keyboard. The rest of the shade, in rectangles: each hole cuts those it meets into the parts around it.
+    std::vector<lv_area_t> dark{ all };
+    auto leave = [&](lv_obj_t* obj, int32_t grow) {
+        if(!obj || !lv_obj_is_valid(obj) || !lv_obj_is_visible(obj)) return;
+        lv_area_t hole;
+        lv_obj_get_coords(obj, &hole);
+        lv_area_increase(&hole, grow, grow);
+        std::vector<lv_area_t> next;
+        for(const lv_area_t& r : dark) {
+            const lv_area_t h{ std::max(hole.x1, r.x1), std::max(hole.y1, r.y1), std::min(hole.x2, r.x2), std::min(hole.y2, r.y2) };
+            if(h.x1 > h.x2 || h.y1 > h.y2) { next.push_back(r); continue; }       // (the hole is not in this part)
+            if(r.y1 < h.y1) next.push_back({ r.x1, r.y1, r.x2, h.y1 - 1 });       // above it
+            if(h.y2 < r.y2) next.push_back({ r.x1, h.y2 + 1, r.x2, r.y2 });       // below it
+            if(r.x1 < h.x1) next.push_back({ r.x1, h.y1, h.x1 - 1, h.y2 });       // left of it
+            if(h.x2 < r.x2) next.push_back({ h.x2 + 1, h.y1, r.x2, h.y2 });       // right of it
+        }
+        dark = std::move(next);
+    };
+    leave(lv_keyboard_get_textarea(scr->keyboard), 3);
+    if(lv_obj_get_parent(scr->keyboard) != scr->obj) leave(scr->keyboard, 0);
+    for(const lv_area_t& r : dark) fill(r.x1, r.y1, r.x2, r.y2);
 }
 
 void Ui::Impl::keyboard_shade(Screen* scr, bool on)
@@ -719,18 +729,15 @@ void Ui::Impl::keyboard_shade(Screen* scr, bool on)
     }
     lv_obj_t* shade = scr->kb_shade;
     lv_obj_set_hidden(shade, false);
-    // right under the keyboard (or under the panel the screen put the keyboard in), over everything else
-    lv_obj_t* top = scr->keyboard;
-    while(lv_obj_get_parent(top) && lv_obj_get_parent(top) != scr->obj) top = lv_obj_get_parent(top);
-    if(top == scr->keyboard) {
-        lv_obj_move_foreground(shade);
-        lv_obj_move_foreground(top);
-        if(scr->kb_echo && !lv_obj_is_hidden(scr->kb_echo)) lv_obj_move_foreground(scr->kb_echo);
-    }
-    else {
-        lv_obj_move_to_index(shade, lv_obj_get_index(top));
-        if(lv_obj_get_index(shade) > lv_obj_get_index(top)) lv_obj_move_to_index(shade, lv_obj_get_index(top));
-    }
+    // Over everything of the screen, and right under the keyboard. A keyboard the screen put inside a panel cannot have
+    // the shade under it and over the rest of that panel: the shade went under the whole panel, whose other buttons
+    // stayed live - the press that closed the keyboard also worked a "Stop" there (review 5, SAF11). There the shade lies
+    // over the panel and the keyboard in it: the keyboard's place is left out of what is drawn dark (on_shade_draw) and a
+    // press on it goes through to it (on_shade_hit_test). The rule holds wherever the keyboard is: the press that closes
+    // it reaches nothing.
+    lv_obj_move_foreground(shade);
+    if(lv_obj_get_parent(scr->keyboard) == scr->obj) lv_obj_move_foreground(scr->keyboard);
+    if(scr->kb_echo && !lv_obj_is_hidden(scr->kb_echo)) lv_obj_move_foreground(scr->kb_echo);
     // as large as the screen (or the box of a popup), whatever its padding, its layout and where it is scrolled to
     lv_obj_set_pos(shade, 0, 0);
     lv_obj_set_size(shade, lv_obj_get_width(scr->obj), lv_obj_get_height(scr->obj));

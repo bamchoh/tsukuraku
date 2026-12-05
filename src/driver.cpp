@@ -1,9 +1,100 @@
 #include "driver.hpp"
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include "tag.hpp"
 #include "util.hpp"
 
 namespace hml {
+
+// ---- the numbers among a driver's settings (driver.hpp)
+std::string DriverNumberRange::text() const { return number_text(min) + " .. " + number_text(max); }
+
+const DriverNumberRange* driver_number_range(const std::string& type, const std::string& key)
+{
+    struct Row { const char* type; const char* key; DriverNumberRange range; };     // type: its beginning ("" = every driver)
+    static const Row rows[] = {
+        // (the first row that fits: a type's own row comes before the general one)
+        { "modbus", "timeout_ms", { 10, 60000, true } },
+        { "mqtt", "timeout_ms", { 200, 60000, true } },
+        { "opcua_client", "timeout_ms", { 500, 60000, true } },
+        { "", "timeout_ms", { 50, 60000, true } },
+        { "", "port", { 1, 65535, true } },
+        { "", "poll_ms", { 10, 3600000, true } },
+        { "", "reconnect_ms", { 100, 30000, true } },
+        { "", "publish_ms", { 50, 60000, true } },
+        { "", "keepalive_s", { 5, 3600, true } },
+        { "", "qos", { 0, 1, true } },
+        { "modbus", "unit_id", { 0, 247, true } },
+        { "modbus", "baud", { 50, 4000000, true } },
+        { "modbus", "data_bits", { 7, 8, true } },
+        { "modbus", "stop_bits", { 1, 2, true } },
+        { "s7", "rack", { 0, 7, true } },
+        { "s7", "slot", { 0, 31, true } },
+        { "enip", "slot", { 0, 255, true } },
+        { "ethernet_ip", "slot", { 0, 255, true } },
+        { "slmp", "network", { 0, 255, true } },
+        { "slmp", "pc", { 0, 255, true } },
+        { "slmp", "io", { 0, 65535, true } },
+        { "slmp", "station", { 0, 255, true } },
+        { "fins", "dest_network", { 0, 255, true } },
+        { "fins", "dest_node", { 0, 255, true } },
+        { "fins", "dest_unit", { 0, 255, true } },
+        { "fins", "node", { 0, 254, true } },
+    };
+    for(const Row& r : rows) {
+        const size_t n = std::strlen(r.type);
+        if(key == r.key && type.size() >= n && iequals(type.substr(0, n), r.type)) return &r.range;
+    }
+    return nullptr;
+}
+
+double driver_number(const json& cfg, const char* type, const char* key, double dflt)
+{
+    const json* v = jget(cfg, key);
+    if(!v) return dflt;
+    const double n = jnum(cfg, key, dflt);
+    const DriverNumberRange* r = driver_number_range(type, key);
+    if(!r || r->has(n)) return n;
+    const double use = std::string(key) == "port" || !std::isfinite(n) ? dflt : std::clamp(r->whole ? std::round(n) : n, r->min, r->max);
+    HML_WARN("%s: %s %s is not %s%s: %s is used", type, key, json_text(*v).c_str(), r->whole ? "a whole number " : "", r->text().c_str(), number_text(use).c_str());
+    return use;
+}
+
+// ---- "write_ranges": one reading for every driver that has it (driver.hpp)
+const WriteRangeKind* write_range_kind(const std::string& type)
+{
+    if(type.size() >= 6 && iequals(type.substr(0, 6), "modbus")) return &kModbusWriteRange;
+    if(iequals(type, "slmp")) return &kSlmpWriteRange;
+    if(iequals(type, "fins")) return &kFinsWriteRange;
+    if(iequals(type, "s7")) return &kS7WriteRange;
+    if(iequals(type, "enip") || iequals(type, "ethernet_ip")) return &kEnipWriteRange;
+    return nullptr;
+}
+
+WriteRanges read_write_ranges(const json& cfg, const WriteRangeKind& kind, const std::function<bool(const std::string&, std::string&)>& take, const char* log_as)
+{
+    WriteRanges out;
+    const json* wr = jget(cfg, "write_ranges");
+    if(!wr) return out;
+    // A protection that somebody wrote down must not turn into "everything" by a mistake in it: from here on only
+    // what a valid entry names is written.
+    out.limited = true;
+    if(!wr->is_array()) out.problems.push_back(std::string("write_ranges is not a list of ") + kind.many + ": nothing can be written");
+    else {
+        for(const json& r : *wr) {
+            std::string s = r.is_string() ? r.get<std::string>() : json_text(r);
+            s.erase(0, s.find_first_not_of(" \t\r\n"));
+            s.erase(s.find_last_not_of(" \t\r\n") + 1);
+            std::string err;
+            if(r.is_string() && (take ? take(s, err) : kind.valid(s, err))) { out.valid++; continue; }
+            out.problems.push_back("write_ranges: \"" + s + "\" is not " + kind.like + (err.empty() ? "" : ": " + err));
+        }
+        if(!out.valid) out.problems.push_back(std::string("write_ranges has no valid ") + kind.one + ": nothing can be written");
+    }
+    if(log_as) for(const std::string& p : out.problems) HML_WARN("%s: %s", log_as, p.c_str());
+    return out;
+}
 
 void DriverRegistry::register_type(std::string type, DriverFactory factory)
 {

@@ -10,6 +10,15 @@ script that shows the problem helps most.
 
 There is no fixed response time: this is a small project. Fixes go into `main`; the advisory is published once a fix is in.
 
+## Supported versions
+
+| Version | Security fixes |
+| --- | --- |
+| The newest release (and `main`) | yes |
+| Older releases | no: update to the newest release (the README's "Changes since ..." says what to look at before) |
+
+A fix is not carried back to an older release. The runtime on a device and the designer on the PC are updated together.
+
 ## What to keep in mind when using Tsukuraku
 
 A project is a program, not a picture. It can write values to a PLC, send data to other machines, open ports and run

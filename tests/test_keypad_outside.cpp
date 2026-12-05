@@ -425,3 +425,93 @@ TEST_CASE("keyboard: pictures of the dimmed screen for the eye (HML_KEYPAD_SHOTS
             set_keyboard_light(false);
         }
 }
+
+// A keyboard the screen put inside a panel: the shade went under that whole panel, so the panel's other buttons stayed
+// live - one press closed the keyboard AND worked "Stop" (review 5, SAF11). The rule holds wherever the keyboard is.
+TEST_CASE("keyboard inside a panel: the press that closes it reaches nothing - not a button of that panel either (review 5, SAF11)" * doctest::test_suite("safety"))
+{
+    Display display(480, 320);
+    Runtime rt;
+    Tag* sp = rt.tag("sp", TagType::Float, 42);
+    Tag* run = rt.tag("run", TagType::Int, 0);
+    Tag* stop = rt.tag("stop", TagType::Int, 0);
+    Tag* jog = rt.tag("jog", TagType::Int, 0);
+    lv_obj_t* s = ui().build_screen(J(R"json({ "name": "s", "scrollable": false, "style": { "bg_color": "#808080" }, "children": [
+        { "type": "numeric_display", "bind": "sp", "input": true, "x": 10, "y": 10, "w": 120, "h": 36 },
+        { "type": "button", "text": "Run", "x": 200, "y": 10, "w": 100, "h": 40, "on_click": { "action": "set", "tag": "run", "value": 1 } },
+        { "type": "panel", "x": 0, "y": 120, "w": 480, "h": 200, "scrollable": false, "style": { "bg_color": "#808080", "bg_opa": 255, "border_width": 0, "pad": 0, "radius": 0 }, "children": [
+            { "type": "button", "text": "Stop", "x": 380, "y": 0, "w": 80, "h": 30, "on_click": { "action": "set", "tag": "stop", "value": 1 } },
+            { "type": "button", "text": "Jog", "x": 380, "y": 40, "w": 80, "h": 30, "on_press": { "action": "inc", "tag": "jog", "by": 1 }, "on_release": { "action": "inc", "tag": "jog", "by": 1 } },
+            { "type": "keyboard", "x": 0, "y": 40, "w": 360, "h": 130 } ] }
+    ] })json"), "");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen("s", "none"));
+    rt.advance(50);
+    Finger f;
+    lv_obj_t* field = lv_obj_get_child(s, 0);
+    lv_obj_t* b_run = lv_obj_get_child(s, 1);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    lv_obj_t* panel = lv_obj_get_parent(kb);
+    REQUIRE(panel != s);
+    lv_obj_t* b_stop = lv_obj_get_child(panel, 0);
+    lv_obj_t* b_jog = lv_obj_get_child(panel, 1);
+    lv_area_t stop_at;
+    lv_obj_get_coords(b_stop, &stop_at);
+    const int before = Picture().green(stop_at.x1 - 6, stop_at.y1 + 4);       // the panel, beside "Stop"
+    REQUIRE(before == 0x80);
+
+    SUBCASE("a button of the keyboard's own panel") {
+        f.tap(field, rt);
+        REQUIRE(shown(kb));
+        f.tap(b_stop, rt);
+        CHECK(stop->get_number() == 0);                         // the press closed the keyboard, and nothing else
+        CHECK_FALSE(shown(kb));
+        f.tap(b_stop, rt);                                      // the keyboard is closed: now it is a press on the button
+        CHECK(stop->get_number() == 1);
+    }
+    SUBCASE("a button of that panel that acts on press and on release") {
+        f.tap(field, rt);
+        REQUIRE(shown(kb));
+        f.tap(b_jog, rt);
+        CHECK(jog->get_number() == 0);
+        CHECK_FALSE(shown(kb));
+    }
+    SUBCASE("a button outside the panel, as ever") {
+        f.tap(field, rt);
+        REQUIRE(shown(kb));
+        f.tap(b_run, rt);
+        CHECK(run->get_number() == 0);
+        CHECK_FALSE(shown(kb));
+    }
+    SUBCASE("the keys are pressed through the shade and are not dimmed; the panel around them is") {
+        f.tap(field, rt);
+        REQUIRE(shown(kb));
+        lv_obj_t* shade = shade_of(s);
+        REQUIRE(shown(shade));
+        CHECK(lv_obj_get_index(shade) > lv_obj_get_index(panel));                 // over the panel the keyboard is in
+        lv_area_t k;
+        lv_obj_get_coords(kb, &k);
+        const int key_closed_look = Picture().green(k.x1 + 1, k.y1 + 1);
+        {
+            const Picture p;
+            CHECK(p.green(stop_at.x1 - 6, stop_at.y1 + 4) < before - 30);         // the panel beside "Stop": dimmed
+            CHECK(p.green(k.x2 + 8, k.y1 + 4) < before - 30);                     // ... and right beside the keyboard
+        }
+        // a press on the keyboard is the keyboard's: it stays open, and no button is worked
+        const std::string was = lv_textarea_get_text(field);
+        f.tap((k.x1 + k.x2) / 2, (k.y1 + k.y2) / 2, rt);
+        CHECK(shown(kb));
+        CHECK(stop->get_number() == 0);
+        CHECK(run->get_number() == 0);
+        // ... and it is not drawn dark: the same picture of it as without the shade (the shade put away by hand)
+        lv_obj_set_hidden(shade, true);
+        rt.advance(30);
+        const int plain = Picture().green(k.x1 + 1, k.y1 + 1);
+        CHECK(key_closed_look == plain);
+        lv_obj_set_hidden(shade, false);
+        lv_obj_send_event(field, LV_EVENT_CANCEL, nullptr);
+        (void)was;
+    }
+    CHECK(sp->get_number() == 42);
+}

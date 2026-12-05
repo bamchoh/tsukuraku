@@ -147,6 +147,20 @@ bool UserSecret::same_as(const UserSecret& other) const
 
 std::string Users::hash_pin(const std::string& salt, const std::string& pin) { return sha256_hex(salt + ":" + pin); }
 
+std::string Users::weak_pin(const std::string& pin)
+{
+    if(pin.size() < 4) return "fewer than 4 digits";
+    if(std::all_of(pin.begin(), pin.end(), [&](char c) { return c == pin[0]; })) return "the same digit throughout";
+    bool up = true, down = true;
+    for(size_t i = 1; i < pin.size(); i++) {
+        if(!std::isdigit(static_cast<unsigned char>(pin[i - 1])) || !std::isdigit(static_cast<unsigned char>(pin[i]))) return "";
+        const int step = (pin[i] - pin[i - 1] + 10) % 10;        // ("7890": the digits of the pad, round)
+        up = up && step == 1;
+        down = down && step == 9;
+    }
+    return up || down ? "digits in a row" : "";
+}
+
 bool Users::valid_pin(const std::string& pin)
 {
     if(pin.size() < 4 || pin.size() > 8) return false;

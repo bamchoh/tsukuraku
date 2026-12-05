@@ -34,6 +34,12 @@ lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w);
 // An alarm banner that is seen now (on the screen that is shown or an open popup) shows this alarm: the sign in the
 // corner (badge.hpp) does not say "No connection" a second time next to it.
 bool alarm_banner_shows(const std::string& alarm);
+// The message of an alarm as it is shown now. The runtime's own alarm "No connection: <driver>" (alarm.hpp; its name is
+// "comm.<driver>") gets its words when the alarms are loaded, in the language of the system screens at that moment -
+// and kept it: after "English" was chosen the banner, the list and the history went on saying it in Japanese, the one
+// alarm a person must be able to read (review 5, U3). Where it is shown, those words - in whichever language they were
+// made or recorded - are said in the language of now. A message the project gave the alarm itself is left as it is.
+std::string alarm_message_shown(const std::string& name, const std::string& message);
 // When a shelving ends, as the list shows it: "14:30" today, with the day when it is another one.
 std::string shelved_until_text(int64_t until_ms, int64_t now_ms);
 

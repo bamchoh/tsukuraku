@@ -104,6 +104,7 @@ add_executable(hml_tests
   test_security_input.cpp
   test_screen_build.cpp
   test_lvgl_patches.cpp
+  test_review5_mediums.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
 # (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)
@@ -145,6 +146,10 @@ endif()
 add_test(NAME rpi_units_check COMMAND ${CMAKE_COMMAND} -DRPI=${CMAKE_SOURCE_DIR}/tools/rpi -P ${CMAKE_CURRENT_SOURCE_DIR}/rpi_units_check.cmake)
 set_tests_properties(rpi_units_check PROPERTIES LABELS small TIMEOUT 60)
 
+# The scripts the README runs as ./<script> are executable in git (build.sh was not: "Permission denied" after a clone)
+add_test(NAME scripts_executable COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/scripts_executable.cmake)
+set_tests_properties(scripts_executable PROPERTIES LABELS small TIMEOUT 60)
+
 # Smoke test of the real runtime binary with the demo project. SDL's dummy video driver makes
 # it headless, so it runs on CI too (the fbdev/drm backends need a real device and are skipped).
 if(HML_BACKEND STREQUAL "sdl")
@@ -155,6 +160,22 @@ if(HML_BACKEND STREQUAL "sdl")
       -DOUT=${CMAKE_BINARY_DIR}/smoke
       -P ${CMAKE_CURRENT_SOURCE_DIR}/smoke_runtime.cmake)
   set_tests_properties(hml_runtime_smoke PROPERTIES TIMEOUT 120)
+endif()
+
+# Every JSON example of README.md, README.ja.md and the skill passes `hml_runtime --check` as it is written (review 5,
+# MD7: five examples of the README and one of the skill did not, and nothing had run them): tools/doc_examples.py
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME doc_examples COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/doc_examples.py $<TARGET_FILE:hml_runtime> ${CMAKE_BINARY_DIR}/doc_examples)
+  set_tests_properties(doc_examples PROPERTIES TIMEOUT 600)
+endif()
+
+# hml_designer --help says what the command line takes and ends (it opened the designer); an option it does not know too
+if(TARGET hml_designer)
+  add_test(NAME hml_designer_usage COMMAND hml_designer --help)
+  set_tests_properties(hml_designer_usage PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "usage: hml_designer")
+  add_test(NAME hml_designer_unknown_option COMMAND hml_designer --no-such-option)
+  set_tests_properties(hml_designer_unknown_option PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "unknown option, or an option without its value: --no-such-option")
 endif()
 
 # hml_runtime --check on the demo project: no window and no device on any backend; exit code 0 = no problems.
