@@ -24,6 +24,7 @@ static void close_sock(sock_t s) { close(s); }
 #include "util.hpp"
 #include "modbus_link.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <atomic>
@@ -529,9 +530,24 @@ TEST_CASE("modbus: an exception response keeps the connection and the other item
     rt.tag("h", TagType::Float);
     rt.tag("in", TagType::Float);
     json map = json::parse(R"([ { "tag": "h", "area": "holding", "addr": 0 }, { "tag": "in", "area": "input", "addr": 0 } ])");
+    // what the log says about it (the driver's thread writes it)
+    static std::mutex said_mu;
+    static std::vector<std::string> said;
+    { std::lock_guard<std::mutex> l(said_mu); said.clear(); }
+    set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(said_mu); said.push_back(m); });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    auto count = [](const char* part) {
+        std::lock_guard<std::mutex> l(said_mu);
+        return std::count_if(said.begin(), said.end(), [part](const std::string& m) { return m.find(part) != std::string::npos; });
+    };
     REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
     REQUIRE(wait_for([] { return tagv("in") == 22; }));
-    sleep_ms(100);
+    sleep_ms(300);                                          // (several polls)
+    // The refusal is said once for the item, not at every poll (review 5 FR7: 145 MB of log a day and the system log
+    // pushed out in 83 minutes - two lines in turn, so that the folding of repeated lines never applied)
+    CHECK(count("reading 'h' (unit 1, holding:0): the unit refuses: illegal data address (2)") == 1);
+    CHECK(count("refuses") == 1);
+    CHECK(count("exception fc") == 0);
     CHECK(tagv("h") == 0);                                  // FC3 answered with an exception
     CHECK(tagv("online") == 1);
     CHECK(srv.connections == 1);
@@ -544,6 +560,7 @@ TEST_CASE("modbus: an exception response keeps the connection and the other item
     CHECK(wait_for([] { return tagv("h") == 11; }));
     CHECK_FALSE(tags().find("h")->device_refused());
     CHECK(srv.connections == 1);
+    CHECK(wait_for([&] { return count("'h' (unit 1, holding:0) can be read again") == 1; }));     // (and that it is read again: once)
     // refused again later, with a value already read: said too (the value shown is an old one)
     srv.exception_fc = 0x04;
     CHECK(wait_for([] { return tags().find("in")->device_refused(); }));
