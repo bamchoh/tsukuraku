@@ -238,6 +238,16 @@ const U = {
   },
 
   toJson(obj) { return JSON.stringify(obj, null, 2) + '\n'; },
+  // The whole numbers of a JSON text that are too long to be kept exactly (beyond 2^53, about 15 digits): the designer
+  // reads them rounded, and a Save writes the rounded number (9007199254740993 comes back as ...992). -> the first 20
+  unsafeNumbers(text) {
+    const out = [], re = /"(?:[^"\\]|\\.)*"|(?<![\d.])-?\d{16,}(?![\d.eE])/g;
+    for (let m; out.length < 20 && (m = re.exec(String(text || '')));) {
+      if (m[0][0] === '"') continue;
+      try { if (BigInt(m[0]) !== BigInt(Number(m[0]))) out.push(m[0]); } catch (_) { /* not a number after all */ }
+    }
+    return out;
+  },
 
   PALETTE: {
     red: '#F44336', pink: '#E91E63', purple: '#9C27B0', deep_purple: '#673AB7', indigo: '#3F51B5',

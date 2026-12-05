@@ -66,6 +66,8 @@ and render them with the runtime (`hml_runtime`) in the same folder as the desig
 - If an existing screen has `"template": "<screen name>"`, the header and navigation are widgets of that screen (the template). Give a new screen the same `template`, and
   pass the title and the like with `template_args` (they go into `${name}` of the template). Do not copy the common parts into each screen. Change the template itself only when asked.
 - `name` is alphanumerics and `_`. In `"screens"` of `project.json`, write the path of the file (`"screens/overview.json"`).
+  An entry of `"screens"` that is an object is a screen written in place: change it there (the designer keeps it in place). Do not touch
+  `*.hmlsave` / `.hmlsave` in the project folder: they belong to a Save of the designer (one in progress, or one it completes the next time).
 - `x` `y` of a child are the position from the inside of the parent (inside the padding `pad`). With `align`, they are the offset from that reference point.
 - The **list of widget types, properties, styles and actions is `reference/widgets.md`** (generated from the designer's definitions).
   **Do not write keys that are not there** (the runtime ignores them silently. `--check` finds them).

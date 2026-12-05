@@ -23,6 +23,10 @@ drop, the problems list, the language.
 python -I tools/designer/test/ui_test.py        # needs aiohttp and build/bin/hml_designer.exe
 ```
 
+`readme_forms.js` makes a project of every JSON example of README.md (each form of each section the README documents);
+`model.test.js` and one UI test load it, show it and save it, and compare the files: a Save loses nothing it read. The script gives
+the page the README's text for that. While working on one test, `window.__uiOnly = /part of its name/` in the page runs only it.
+
 Run it after changing the renderer; the files next to the exe are used, so build first (or copy
 `renderer/*` to `build/bin/designer/`). The designer it starts has a settings folder and a
 debugging port of its own: a designer you have open and your settings are left alone. `hml_runtime.exe` has to be
