@@ -37,3 +37,6 @@
   raise and every clear. The alarms are counted once per pass (4000: 31 ms, 10 000: 87 ms) (#434 PCP2).
 - A long text without a space froze the HMI when a label showed it (30 000 characters 0.6 s, 100 000 6 s, 300 000 a
   minute): LVGL walked the rest of the word for every line. It stops at the letter that does not fit (#434 FR9).
+- Schedules: a `catch_up` schedule whose last run was written while the clock was ahead caught nothing up until the
+  clock had passed that time. A last run that is still to come is counted from now (#434 FR20).
+- README: `examples/plc_check` of a release is a folder of four projects (one for each PLC driver), not a project (#434 PCP9).
