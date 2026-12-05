@@ -15,32 +15,37 @@ const DriverNumberRange* driver_number_range(const std::string& type, const std:
     struct Row { const char* type; const char* key; DriverNumberRange range; };     // type: its beginning ("" = every driver)
     static const Row rows[] = {
         // (the first row that fits: a type's own row comes before the general one)
-        { "modbus", "timeout_ms", { 10, 60000, true } },
+        // timing: the limits every release used (0.9.1: Modbus took any timeout, every poll interval from 10 ms up)
+        { "modbus", "timeout_ms", { 1, 4294967295.0, true } },
         { "mqtt", "timeout_ms", { 200, 60000, true } },
         { "opcua_client", "timeout_ms", { 500, 60000, true } },
         { "", "timeout_ms", { 50, 60000, true } },
-        { "", "port", { 1, 65535, true } },
-        { "", "poll_ms", { 10, 3600000, true } },
+        { "", "poll_ms", { 10, 4294967295.0, true } },
         { "", "reconnect_ms", { 100, 30000, true } },
         { "", "publish_ms", { 50, 60000, true } },
         { "", "keepalive_s", { 5, 3600, true } },
         { "", "qos", { 0, 1, true } },
-        { "modbus", "unit_id", { 0, 247, true } },
         { "modbus", "baud", { 50, 4000000, true } },
         { "modbus", "data_bits", { 7, 8, true } },
         { "modbus", "stop_bits", { 1, 2, true } },
-        { "s7", "rack", { 0, 7, true } },
-        { "s7", "slot", { 0, 31, true } },
-        { "enip", "slot", { 0, 255, true } },
-        { "ethernet_ip", "slot", { 0, 255, true } },
-        { "slmp", "network", { 0, 255, true } },
-        { "slmp", "pc", { 0, 255, true } },
-        { "slmp", "io", { 0, 65535, true } },
-        { "slmp", "station", { 0, 255, true } },
-        { "fins", "dest_network", { 0, 255, true } },
-        { "fins", "dest_node", { 0, 255, true } },
-        { "fins", "dest_unit", { 0, 255, true } },
-        { "fins", "node", { 0, 254, true } },
+        // addresses
+        { "", "port", { 1, 65535, true, true } },
+        // (Modbus TCP: 0 .. 255 - 255 is the usual unit id of a device addressed by its IP alone, 248 .. 254 are used by
+        // gateways; a serial line has the stations 1 .. 247 and 0 for all of them)
+        { "modbus_tcp", "unit_id", { 0, 255, true, true } },
+        { "modbus", "unit_id", { 0, 247, true, true } },
+        { "s7", "rack", { 0, 7, true, true } },
+        { "s7", "slot", { 0, 31, true, true } },
+        { "enip", "slot", { 0, 255, true, true } },
+        { "ethernet_ip", "slot", { 0, 255, true, true } },
+        { "slmp", "network", { 0, 255, true, true } },
+        { "slmp", "pc", { 0, 255, true, true } },
+        { "slmp", "io", { 0, 65535, true, true } },
+        { "slmp", "station", { 0, 255, true, true } },
+        { "fins", "dest_network", { 0, 255, true, true } },
+        { "fins", "dest_node", { 0, 255, true, true } },
+        { "fins", "dest_unit", { 0, 255, true, true } },
+        { "fins", "node", { 0, 254, true, true } },
     };
     for(const Row& r : rows) {
         const size_t n = std::strlen(r.type);
@@ -56,9 +61,47 @@ double driver_number(const json& cfg, const char* type, const char* key, double 
     const double n = jnum(cfg, key, dflt);
     const DriverNumberRange* r = driver_number_range(type, key);
     if(!r || r->has(n)) return n;
-    const double use = std::string(key) == "port" || !std::isfinite(n) ? dflt : std::clamp(r->whole ? std::round(n) : n, r->min, r->max);
-    HML_WARN("%s: %s %s is not %s%s: %s is used", type, key, json_text(*v).c_str(), r->whole ? "a whole number " : "", r->text().c_str(), number_text(use).c_str());
+    // (an address: the driver is not started with it - DriverRegistry::load says so; the default keeps what is made whole)
+    if(r->address) return dflt;
+    const double use = !std::isfinite(n) ? dflt : r->nearest(n);
+    HML_WARN("%s: %s %s is not %s%s: %s is used (a setting outside its range)", type, key, json_text(*v).c_str(), r->whole ? "a whole number " : "", r->text().c_str(), number_text(use).c_str());
     return use;
+}
+
+std::string driver_address_problem(const json& cfg, const std::string& type)
+{
+    if(!cfg.is_object()) return "";
+    auto wrong = [](const json& v, const DriverNumberRange& r, const std::string& key) {
+        if(v.is_number() && r.has(v.get<double>())) return std::string();
+        return key + " " + json_text(v) + " is not " + (r.whole ? "a whole number " : "") + r.text();
+    };
+    for(auto k = cfg.begin(); k != cfg.end(); ++k) {
+        const DriverNumberRange* r = driver_number_range(type, k.key());
+        if(!r || !r->address) continue;
+        if(const std::string w = wrong(k.value(), *r, k.key()); !w.empty()) return w;
+    }
+    // Modbus: a row of the map may name its own unit
+    if(const DriverNumberRange* r = driver_number_range(type, "unit_id"))
+        if(const json* map = jget(cfg, "map"); map && map->is_array())
+            for(size_t i = 0; i < map->size(); i++)
+                if(const json* u = (*map)[i].is_object() ? jget((*map)[i], "unit_id") : nullptr)
+                    if(const std::string w = wrong(*u, *r, "map[" + std::to_string(i) + "]: unit_id"); !w.empty()) return w;
+    return "";
+}
+
+// ---- the word order of the 32-bit rows (driver.hpp)
+std::string driver_old_swap_words(const json& cfg)
+{
+    if(!jbool(cfg, "swap_words", false)) return "";
+    return "\"swap_words\" among the settings of the driver is not used, and never was (it counts in a row of the map only): the 32-bit rows are "
+           "read and written as before. If every 32-bit value of this device has the other word order, write \"default_swap_words\": true "
+           "instead (the designer: one click in the settings of the driver); if not, take \"swap_words\" out";
+}
+
+bool driver_default_swap_words(const json& cfg, const char* type)
+{
+    if(const std::string old = driver_old_swap_words(cfg); !old.empty()) HML_WARN("%s: %s", type, old.c_str());
+    return jbool(cfg, "default_swap_words", false);
 }
 
 // ---- "write_ranges": one reading for every driver that has it (driver.hpp)
@@ -136,6 +179,18 @@ int DriverRegistry::load(const json* array)
         std::unique_ptr<Driver> d = (*factory)(cfg);
         if(!d) { HML_WARN("driver '%s' failed to initialise", type->c_str()); continue; }
         d->set_name(jstr(cfg, "name", *type));
+        // An address outside its range (unit_id 300, port 99999, station 256): there is no device of that number, and
+        // the number cut to its bits or moved to the nearest one is ANOTHER device's. The driver is not started; it is
+        // there as one whose connection is lost - the "No connection" badge and alarm, its values greyed, its status
+        // tag false - and the log says why.
+        if(const std::string why = driver_address_problem(cfg, *type); !why.empty()) {
+            HML_ERROR("driver '%s' (%s): %s - the driver is NOT started (a number made to fit would be another device's); shown as a lost connection",
+                      d->name().c_str(), d->type(), why.c_str());
+            d->park();
+            if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) if(Tag* t = tags().find(*st)) t->set_number(0, nullptr);
+            drivers_.push_back(std::move(d));
+            continue;
+        }
         if(!d->start()) { HML_WARN("driver '%s' failed to start", d->name().c_str()); continue; }
         HML_INFO("driver '%s' (%s) started", d->name().c_str(), d->type());
         drivers_.push_back(std::move(d));
@@ -188,7 +243,7 @@ void DriverRegistry::stop_all(bool hand_over)
     // queues went with the drivers, and the PLC kept the ON (review 4, S3).
     if(!drivers_.empty() && !flush_writes(1000)) HML_WARN("drivers: writes were still waiting after 1 s; they are not sent");
     if(poll_timer_) { if(lv_is_initialized()) lv_timer_delete(poll_timer_); poll_timer_ = nullptr; }
-    for(auto it = drivers_.rbegin(); it != drivers_.rend(); ++it) (*it)->stop();
+    for(auto it = drivers_.rbegin(); it != drivers_.rend(); ++it) if(!(*it)->parked()) (*it)->stop();
     // a release that did not go out (its PLC is away, or refuses it): for the driver that comes next - or said
     if(!hand_over) handed_.clear();
     for(auto& d : drivers_) {

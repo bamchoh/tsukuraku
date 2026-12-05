@@ -927,7 +927,7 @@ TEST_CASE("modbus: the OFF of a held button that the PLC refuses with an excepti
 // The designer offered "swap words" among the settings of the Modbus driver; the runtime read it in the rows of the map
 // only, and the map table had no such column: ticking it did nothing, and --check said nothing.
 
-TEST_CASE("modbus: \"swap_words\" of the driver is the word order of every 32-bit row; a row may say its own (review 5, FR10)")
+TEST_CASE("modbus: \"default_swap_words\" of the driver is the word order of every 32-bit row; a row may say its own (review 5, FR10)")
 {
     Runtime rt;
     FakeModbusServer srv;
@@ -945,7 +945,7 @@ TEST_CASE("modbus: \"swap_words\" of the driver is the word order of every 32-bi
     ])");
     SUBCASE("the driver says it: every row without its own is swapped") {
         json cfg = modbus_cfg(srv, map);
-        cfg["swap_words"] = true;
+        cfg["default_swap_words"] = true;
         REQUIRE(start_modbus(rt, cfg) == 1);
         REQUIRE(wait_for([] { return tagv("online") == 1; }));
         REQUIRE(wait_for([] { return tagv("own_on") != 0 && tagv("a") != 0; }));
@@ -968,4 +968,192 @@ TEST_CASE("modbus: \"swap_words\" of the driver is the word order of every 32-bi
         CHECK(tagv("own_off") == doctest::Approx(65538));
         CHECK(tagv("own_on") == doctest::Approx(131073));
     }
+}
+
+// ================================================================ the driver's own "swap_words" (review 5, Q2)
+// The designer of 0.9.1 offered "swap words" among the settings of the Modbus TCP driver and no runtime used it. Read as
+// the default of the rows (FR10, for some hours of main), a project that had it ticked read u32 65538 as 131073 and
+// wrote 100000 with its words the other way round after an update. The key stays without effect and is named.
+
+TEST_CASE("modbus: a project of 0.9.1 with the driver's own \"swap_words\" reads and writes every value as 0.9.1 did; the key is named (review 5, Q2)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    {
+        auto g = srv.lock();
+        const uint16_t init[] = { 1, 2, 16840, 52429, 65535, 31072, 1, 2, 777 };
+        for(size_t i = 0; i < 9; i++) srv.holding[i] = init[i];
+    }
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "u", "f", "s", "own", "w16", "wu", "wf", "ws", "wown" }) rt.tag(n, TagType::Float);
+    // (the map of the trial that was run against the runtime of v0.9.1: the values below are what it logged and wrote)
+    const json map = json::parse(R"([
+        { "tag": "u",    "area": "holding", "addr": 0,  "dtype": "u32" },
+        { "tag": "f",    "area": "holding", "addr": 2,  "dtype": "f32" },
+        { "tag": "s",    "area": "holding", "addr": 4,  "dtype": "s32" },
+        { "tag": "own",  "area": "holding", "addr": 6,  "dtype": "u32", "swap_words": true },
+        { "tag": "w16",  "area": "holding", "addr": 8,  "dtype": "u16" },
+        { "tag": "wu",   "area": "holding", "addr": 20, "dtype": "u32" },
+        { "tag": "wf",   "area": "holding", "addr": 22, "dtype": "f32" },
+        { "tag": "ws",   "area": "holding", "addr": 24, "dtype": "s32" },
+        { "tag": "wown", "area": "holding", "addr": 26, "dtype": "u32", "swap_words": true }
+    ])");
+    static std::mutex said_mu;
+    static std::vector<std::string> said;
+    { std::lock_guard<std::mutex> l(said_mu); said.clear(); }
+    set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(said_mu); said.push_back(m); });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    auto named = [] {
+        std::lock_guard<std::mutex> l(said_mu);
+        int n = 0;
+        for(const std::string& m : said) if(m.find("\"swap_words\" among the settings of the driver is not used, and never was") != std::string::npos
+                                           && m.find("\"default_swap_words\": true") != std::string::npos) n++;
+        return n;
+    };
+    auto write_all = [&] {
+        REQUIRE(rt.wait_writable());
+        tags().find("wu")->set_number(100000, nullptr);
+        tags().find("wf")->set_number(25.5, nullptr);
+        tags().find("ws")->set_number(-100000, nullptr);
+        tags().find("wown")->set_number(100000, nullptr);
+        REQUIRE(wait_for([&] { auto g = srv.lock(); return (srv.holding[26] != 0 || srv.holding[27] != 0) && (srv.holding[24] != 0 || srv.holding[25] != 0); }));
+    };
+    auto words = [&](int a) { auto g = srv.lock(); return std::pair<int, int>(srv.holding[a], srv.holding[a + 1]); };
+    json cfg = modbus_cfg(srv, map);
+
+    SUBCASE("\"swap_words\": true on the driver, as the designer of 0.9.1 wrote it") {
+        cfg["swap_words"] = true;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("w16") != 0 && tagv("own") != 0; }));
+        // read: what v0.9.1 logged ("V u=65538.0 f=25.10000038147 s=-34464.0 own=131073.0 w16=777.0")
+        CHECK(tagv("u") == 65538);                                   // (131073 with the key read as the default)
+        CHECK(tagv("f") == doctest::Approx(25.1));                   // (-107613760)
+        CHECK(tagv("s") == -34464);                                  // (2036400127)
+        CHECK(tagv("own") == 131073);
+        CHECK(tagv("w16") == 777);                                   // (0)
+        // written: what v0.9.1 put into the PLC
+        write_all();
+        CHECK(words(20) == std::pair<int, int>(1, 34464));           // (34464, 1)
+        CHECK(words(22) == std::pair<int, int>(16844, 0));           // (0, 16844)
+        CHECK(words(24) == std::pair<int, int>(65534, 31072));       // (31072, 65534)
+        CHECK(words(26) == std::pair<int, int>(34464, 1));
+        CHECK(named() == 1);                                         // said once, with the key to use
+    }
+    SUBCASE("\"swap_words\": false on the driver: nothing to say") {
+        cfg["swap_words"] = false;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("own") != 0; }));
+        CHECK(tagv("u") == 65538);
+        CHECK(named() == 0);
+    }
+    SUBCASE("\"default_swap_words\": the 32-bit rows the other way round, a 16-bit row as it is") {
+        cfg["default_swap_words"] = true;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("w16") != 0 && tagv("own") != 0; }));
+        CHECK(tagv("u") == 131073);
+        CHECK(tagv("s") == 2036400127);
+        CHECK(tagv("own") == 131073);
+        CHECK(tagv("w16") == 777);                                   // (a 16-bit row has no word order: swapped, it read 0)
+        write_all();
+        CHECK(words(20) == std::pair<int, int>(34464, 1));
+        CHECK(words(24) == std::pair<int, int>(31072, 65534));
+        CHECK(named() == 0);
+    }
+}
+
+TEST_CASE("modbus: \"swap_words\" in a 16-bit row changes nothing (it read 0)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    { auto g = srv.lock(); srv.holding[0] = 777; srv.holding[1] = 65535; }
+    rt.tag("online", TagType::Bool);
+    rt.tag("a", TagType::Float);
+    rt.tag("b", TagType::Float);
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0, "swap_words": true },
+                                                             { "tag": "b", "area": "holding", "addr": 1, "dtype": "s16", "swap_words": true } ])"))) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("a") != 0 && tagv("b") != 0; }));
+    CHECK(tagv("a") == 777);
+    CHECK(tagv("b") == -1);
+}
+
+// ================================================================ the unit id (review 5, Q3)
+// "unit_id 255 is not a whole number 0 .. 247: 247 is used": 255 is the usual unit id of a Modbus TCP device addressed
+// by its IP alone, 0.9.1 sent the number as written, and the HMI lost its PLC after an update.
+
+TEST_CASE("modbus tcp: unit_id 248 .. 255 is sent as it is written (review 5, Q3)")
+{
+    for(int unit : { 255, 248, 0 }) {
+        CAPTURE(unit);
+        Runtime rt;
+        FakeModbusServer srv;
+        srv.unit_expected = static_cast<uint8_t>(unit);
+        { auto g = srv.lock(); srv.holding[0] = 4711; }
+        rt.tag("online", TagType::Bool);
+        rt.tag("h", TagType::Float);
+        json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "h", "area": "holding", "addr": 0 } ])"));
+        cfg["unit_id"] = unit;
+        CHECK(driver_address_problem(cfg, "modbus_tcp").empty());
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("h") == 4711; }));
+        CHECK(srv.bad_unit == 0);                                 // (every request went to that unit: 247 was asked)
+    }
+    // a row of the map may name its own unit: the same numbers
+    Runtime rt;
+    FakeModbusServer srv;
+    srv.unit_expected = 255;
+    { auto g = srv.lock(); srv.holding[0] = 4711; }
+    rt.tag("online", TagType::Bool);
+    rt.tag("h", TagType::Float);
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, json::parse(R"([ { "tag": "h", "area": "holding", "addr": 0, "unit_id": 255 } ])"))) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("h") == 4711; }));
+    CHECK(srv.bad_unit == 0);
+}
+
+TEST_CASE("modbus: an address that names no device - unit 300, port 99999, a unit in a row - does not start the driver; it is shown as a lost connection (review 5, Q3)" * doctest::test_suite("safety"))
+{
+    struct Bad { const char* key; json value; bool row; const char* says; };
+    for(const Bad& b : { Bad{ "unit_id", 300, false, "unit_id 300 is not a whole number 0 .. 255" }, Bad{ "unit_id", -1, false, "unit_id -1 is not" },
+                         Bad{ "unit_id", 1.5, false, "unit_id 1.5 is not" }, Bad{ "unit_id", "7", false, "unit_id \"7\" is not" },
+                         Bad{ "port", 99999, false, "port 99999 is not a whole number 1 .. 65535" }, Bad{ "unit_id", 256, true, "map[0]: unit_id 256 is not a whole number 0 .. 255" } }) {
+        CAPTURE(b.says);
+        Runtime rt;
+        FakeModbusServer srv;                                     // (unit 300 in 8 bits is 44, 256 is 0: this server would answer them)
+        { auto g = srv.lock(); srv.holding[0] = 4711; }
+        Tag* online = rt.tag("online", TagType::Bool, 1);         // (a project may say "init": true)
+        rt.tag("h", TagType::Float);
+        json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "h", "area": "holding", "addr": 0 } ])"));
+        if(b.row) cfg["map"][0][b.key] = b.value; else cfg[b.key] = b.value;
+        static std::mutex said_mu;
+        static std::vector<std::string> said;
+        { std::lock_guard<std::mutex> l(said_mu); said.clear(); }
+        set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(said_mu); said.push_back(m); });
+        struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+        CHECK(start_modbus(rt, cfg) == 0);                        // not started ...
+        REQUIRE(rt.drivers.all().size() == 1);                    // ... but there, as a driver without its device
+        Driver* d = rt.drivers.all()[0];
+        CHECK(d->parked());
+        CHECK(d->link_state() == 0);
+        CHECK(online->get_number() == 0);
+        sleep_ms(150);
+        rt.pump();
+        CHECK(tagv("h") == 0);                                    // nothing was read from the device the number would have wrapped to
+        CHECK(srv.connections == 0);
+        {
+            std::lock_guard<std::mutex> l(said_mu);
+            int n = 0;
+            for(const std::string& m : said) if(m.find(b.says) != std::string::npos && m.find("the driver is NOT started") != std::string::npos) n++;
+            CHECK(n == 1);
+        }
+        // what is written to its tag is not sent, and the runtime stops as ever
+        tags().find("h")->set_number(5, nullptr);
+        rt.pump();
+        rt.drivers.poll(millis());
+        CHECK_FALSE(d->takes_writes());
+        rt.drivers.stop_all();
+        CHECK(rt.drivers.all().empty());
+    }
+    // a serial line has the stations 0 .. 247
+    CHECK(driver_address_problem(json::parse(R"({ "unit_id": 248 })"), "modbus_rtu") == "unit_id 248 is not a whole number 0 .. 247");
+    CHECK(driver_address_problem(json::parse(R"({ "unit_id": 247, "map": [ { "unit_id": 250 } ] })"), "modbus_ascii") == "map[0]: unit_id 250 is not a whole number 0 .. 247");
+    CHECK(driver_address_problem(json::parse(R"({ "unit_id": 247, "map": [ { "unit_id": 0 }, "x" ] })"), "modbus_rtu").empty());
 }

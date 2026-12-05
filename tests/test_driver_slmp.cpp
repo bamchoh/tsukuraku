@@ -730,7 +730,7 @@ TEST_CASE("slmp: the OFF of a held button that the PLC refuses with an end code 
                                                   [&](bool on) { srv.end_code = on ? 0x4010 : 0; });
 }
 
-TEST_CASE("slmp: \"swap_words\" of the driver is the word order of every 32-bit row; a row may say its own (review 5, FR10)")
+TEST_CASE("slmp: \"default_swap_words\" of the driver is the word order of every 32-bit row; a row may say its own (review 5, FR10)")
 {
     Runtime rt;
     FakeSlmpServer srv;
@@ -745,11 +745,43 @@ TEST_CASE("slmp: \"swap_words\" of the driver is the word order of every 32-bit 
         { "tag": "own_off", "addr": "D102", "dtype": "int32", "swap_words": false },
         { "tag": "own_on",  "addr": "D102", "dtype": "int32", "swap_words": true }
     ])"));
-    cfg["swap_words"] = true;
+    cfg["default_swap_words"] = true;
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     REQUIRE(wait_for([] { return tagv("a") != 0 && tagv("own_off") != 0; }));
     CHECK(tagv("a") == 131073);
     CHECK(tagv("own_off") == 65538);
     CHECK(tagv("own_on") == 131073);
+}
+
+TEST_CASE("slmp: the driver's own \"swap_words\" is not the default of the rows - no runtime ever used it - and is named (review 5, Q2)")
+{
+    Runtime rt;
+    FakeSlmpServer srv;
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        srv.word(kD, 102) = 0x0002; srv.word(kD, 103) = 0x0001;      // low word first: 65538
+    }
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "a", "own_on" }) rt.tag(n, TagType::Float);
+    json cfg = slmp_cfg(srv, json::parse(R"([
+        { "tag": "a",      "addr": "D102", "dtype": "uint32" },
+        { "tag": "own_on", "addr": "D102", "dtype": "uint32", "swap_words": true }
+    ])"));
+    cfg["swap_words"] = true;
+    static std::mutex said_mu;
+    static int named;
+    { std::lock_guard<std::mutex> l(said_mu); named = 0; }
+    set_log_sink([](LogLevel, const std::string& m) {
+        std::lock_guard<std::mutex> l(said_mu);
+        if(m.find("slmp: \"swap_words\" among the settings of the driver is not used, and never was") != std::string::npos) named++;
+    });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(wait_for([] { return tagv("a") != 0 && tagv("own_on") != 0; }));
+    CHECK(tagv("a") == 65538);                                 // as without the key (131073 with it read as the default)
+    CHECK(tagv("own_on") == 131073);
+    std::lock_guard<std::mutex> l(said_mu);
+    CHECK(named == 1);
 }

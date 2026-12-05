@@ -182,9 +182,9 @@ FinsDriver::FinsDriver(const json& cfg)
     }, "fins").limited;
     stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(driver_number(cfg, "fins", "port", 9600)), timeout_ms_);
 
-    // "swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
-    // (the designer offered it on the driver, and only the rows were read: review 5, FR10)
-    const bool swap_words = jbool(cfg, "swap_words", false);
+    // "default_swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
+    // ("swap_words"). The driver's own "swap_words" is not read, as it never was - and said (driver.hpp; review 5, Q2)
+    const bool swap_words = driver_default_swap_words(cfg, "fins");
     for(const json& m : *map) {
         std::string tagname = jstr(m, "tag", "");
         Tag* tag = tags().find(tagname);
@@ -220,7 +220,7 @@ FinsDriver::FinsDriver(const json& cfg)
         }
         it.scale = jnum(m, "scale", 1);
         it.offset = jnum(m, "offset", 0);
-        it.swap_words = jbool(m, "swap_words", swap_words);       // (the driver's "swap_words" unless the row says its own)
+        it.swap_words = jbool(m, "swap_words", swap_words);       // (the driver's "default_swap_words" unless the row says its own)
         std::string access = jstr(m, "access", "rw");
         it.readable = !iequals(access, "wo");
         it.writable = !iequals(access, "ro");

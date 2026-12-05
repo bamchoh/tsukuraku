@@ -304,6 +304,10 @@ Object.assign(M, {
         if (d.password) out.push(Object.assign({ text: n + ': the password is in project.json; better enter it on the device (System > Driver)' }, at));
         if (!!d.cert_file !== !!d.key_file) out.push(Object.assign({ text: n + ': cert_file and key_file go together' }, at));
       }
+      // a setting that was offered and never used (schema.js driverKeys.unused; --check says the same, as advice)
+      for (const [old, now] of Object.entries(SCHEMA.driverKeys.unused))
+        if (d[old] === true && SCHEMA.drivers[d.type] && SCHEMA.drivers[d.type].fields.some(f => f.k === now))
+          out.push({ text: (d.name || d.type) + ': "' + old + '" among the settings of the driver is not used, and never was: use "' + now + '" (one click on the driver\'s page) or take it out', view: 'drivers', index: i });
       // nothing says that the connection is lost (review 4 SAF16; --check says the same): no badge and no alarm
       if (['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins', 's7', 'enip', 'ethernet_ip', 'mqtt', 'opcua_client'].includes(d.type) && d.enabled !== false
           && p.comm_warning === false && (!p.alarms || typeof p.alarms !== 'object' || d.comm_alarm === false))
