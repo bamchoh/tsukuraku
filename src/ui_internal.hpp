@@ -434,7 +434,7 @@ struct Ui::Impl {
     static void on_access_press(lv_event_t* e);
     void parse_access(lv_obj_t* obj, const json& w);
     void ensure_built(Screen& scr);
-    std::vector<json> template_layers(const Screen& scr, const json& def);   // build the widgets of a screen registered with add_screen()
+    std::vector<json> template_layers(const Screen& scr, const json& def, bool quiet = false);   // build the widgets of a screen registered with add_screen()
     // sys.screen: the name of the screen shown (not the popups). Made before any screen is built,
     // so that bindings find it (a template's menu marks the screen it is on).
     static Tag* screen_tag()

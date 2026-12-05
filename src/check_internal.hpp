@@ -42,6 +42,13 @@ namespace fs = std::filesystem;
 // What the designer knows (widget types, their keys, style keys, actions ...): check_schema.inc (check.cpp).
 const json& schema();
 std::set<std::string> str_set(const json& arr);
+// The keys the runtime reads at a place of project.json - "mail", "alarms.items", "trend.tags" ... - : check_schema.inc
+// "keys", the designer's schema.js "projectKeys". ONE table: no part of the check has a list of its own (review 5, FR11).
+// (An unknown place has no keys: everything there would be said - a test walks the places the check names.)
+const std::set<std::string>& known_keys(const std::string& place);
+// ... of a driver type: its settings (table ""), or the columns of one of its tables ("map", "publish" ...). nullptr:
+// the schema does not know the type or the table.
+const std::set<std::string>* driver_known_keys(const std::string& type, const std::string& table = "");
 
 // What is known about the project while it is checked, and the problems found so far.
 struct Checker {
@@ -58,6 +65,10 @@ struct Checker {
     std::string file;                                          // the file being read
 
     void add(const std::string& where, const std::string& text) { out.push_back({ file, where, text }); }
+    // Every key of the object `o` that is not one of `known` (a place of known_keys, or a set): "<what>: unknown key
+    // "x" (ignored by the runtime)". A key that starts with "_" is a note.
+    void unknown_keys(const std::string& where, const json& o, const std::set<std::string>& known, const std::string& what = "");
+    void unknown_keys(const std::string& where, const json& o, const char* place, const std::string& what = "") { unknown_keys(where, o, known_keys(place), what); }
     std::vector<CheckProblem> advice;                          // not problems: said, the check still passes
     void advise(const std::string& where, const std::string& text) { advice.push_back({ file, where, text }); }
 

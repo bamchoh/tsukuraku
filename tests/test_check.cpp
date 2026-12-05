@@ -140,7 +140,8 @@ TEST_CASE("check: what the runtime would silently ignore is found, with the plac
     expect("children[11] (label): animate: unknown path \"bouncy\"");
     expect("project.json: drivers[0] (sim): items: unknown tag \"ghost\"");
     expect("project.json: drivers[0] (sim): status_tag: unknown tag \"nobody\"");
-    CHECK(lines.size() == 38);                                  // and nothing else
+    expect("project.json: drivers[0] (sim): unknown key \"status_tag\"");       // (a simulation has no connection to tell of)
+    CHECK(lines.size() == 39);                                  // and nothing else
 }
 
 TEST_CASE("check: broken files and a broken project")

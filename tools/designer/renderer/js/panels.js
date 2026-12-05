@@ -599,7 +599,7 @@ const Panels = {
       { k: 'card_max_level', t: 'number', hint: 'the highest level a card alone logs in (a card reader, "scanner"); above it the PIN is needed (default: one below system_level)' },
       { k: 'auto_logout_s', t: 'number', hint: 'log out after this many seconds without input (default 300, 0 = never)' },
       { k: 'max_failures', t: 'number', hint: 'wrong PINs in a row before the user is locked (default 5)' },
-      { k: 'lock_s', t: 'number', hint: 'how long a locked user must wait, in seconds (default 60)' }], fk)));
+      { k: 'lock_s', t: 'number', hint: 'how long a locked user must wait, in seconds (default 60); each further lock in a row is twice as long, up to one hour' }], fk)));
     if (!Array.isArray(u.list)) u.list = [];
     const tbl = U.el('table', { class: 'grid' });
     tbl.append(U.el('tr', null, ...[I18N.label('name'), I18N.t('Level'), 'PIN', ''].map(h => U.el('th', null, h))));
@@ -611,7 +611,8 @@ const Panels = {
         ...(Number(x.level) >= 1 && Number(x.level) <= levels.length ? [] : [U.el('option', { value: x.level, selected: true }, String(x.level) + '  (?)')]));
       const hasPin = !!x.pin_hash || M.validPin(x.pin === undefined ? '' : x.pin);
       const pin = U.el('input', { type: 'password', value: '', placeholder: hasPin ? 'set (type a new one to change)' : 'not set: 4 to 8 digits', autocomplete: 'new-password',
-        dataset: { fk: lf + '.pin' }, onchange: e => { const v = e.target.value.trim(); if (v === '') return; if (!M.setUserPin(i, v)) { App.toast('PIN: 4 to 8 digits'); e.target.value = ''; } } });
+        dataset: { fk: lf + '.pin' }, onchange: e => { const v = e.target.value.trim(); if (v === '') return; if (!M.setUserPin(i, v)) { App.toast('PIN: 4 to 8 digits'); e.target.value = ''; }
+          else if (M.weakPin(v)) App.toast('This PIN is one that is tried first (0000, 1234 ...): better type another one', 6000); } });
       tbl.append(U.el('tr', null,
         U.el('td', null, Props.editor(x, 'name', { t: 'text' }, lf)), U.el('td', null, level), U.el('td', null, pin),
         U.el('td', null, U.el('button', { class: 'mini danger', title: I18N.t('delete'), onclick: async () => { if (await App.ask(I18N.f('Delete the user "{0}"?', x.name || ''), 'Delete', 'Keep it', true)) M.removeUser(i); } }, '×'))));

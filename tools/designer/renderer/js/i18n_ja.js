@@ -98,8 +98,9 @@ Object.assign(I18N.TEXT_JA, {
   'level needed to open the system settings on the device (default: the highest level; 0 = no restriction)': '装置のシステム設定を開くのに必要なレベル（既定: いちばん高いレベル。0 = 制限なし）',
   'log out after this many seconds without input (default 300, 0 = never)': 'この秒数だけ操作がないとログアウト（既定 300、0 = しない）',
   'wrong PINs in a row before the user is locked (default 5)': 'PIN を続けてこの回数まちがえるとロック（既定 5）',
-  'how long a locked user must wait, in seconds (default 60)': 'ロックされたユーザーが待つ時間（秒、既定 60）',
+  'how long a locked user must wait, in seconds (default 60); each further lock in a row is twice as long, up to one hour': 'ロックされたユーザーが待つ時間（秒、既定 60）。ロックが続くと、そのたびに 2 倍になります（最長 1 時間）',
   'set (type a new one to change)': '設定済み（変えるときは新しい PIN を入力）', 'not set: 4 to 8 digits': '未設定: 4〜8 桁の数字', 'PIN: 4 to 8 digits': 'PIN は 4〜8 桁の数字です',
+  'This PIN is one that is tried first (0000, 1234 ...): better type another one': 'この PIN は最初に試される番号です（0000、1234 など）。別の PIN にすることをおすすめします',
   'Users log in on the device with a PIN (the built-in login screen: action "login", or automatically when something needs a level). Give screens and widgets a minimum level in their properties (Screen > level, Access > level). Level 0 = nobody logged in. Tags for your screens: sys.user.name, sys.user.level, sys.user.level_name, sys.user.logged_in.':
     'ユーザーは装置で PIN を入れてログインします（組み込みのログイン画面。動作 "login" で開くほか、レベルが必要な操作をすると自動で出ます）。画面と部品には、プロパティで必要レベルを設定します（画面 > 必要レベル、アクセス制限 > 必要レベル）。レベル 0 は誰もログインしていない状態です。画面で使えるタグ: sys.user.name、sys.user.level、sys.user.level_name、sys.user.logged_in。',
   'PINs are stored as salted hashes, not as text. A PIN is short, so this only keeps it from being read by accident; anyone who has the project file can still try all combinations. Users can also be added, changed and removed on the device (System > Users). Once that was done, the device keeps its own list (project.local.json) and a deploy does not replace it; the Deploy dialog shows this and can remove the device\'s list.':
@@ -234,6 +235,15 @@ I18N.PATTERNS_JA.push(
     'この画面には部品が $1 個あり、うち $2 個がデータ表示・文字の入力欄・メーターです。Raspberry Pi 4 では開くのに約 $3 秒かかります（ラベル・バー・ボタンは 1 個およそ $4 ms、データ表示・文字の入力欄・メーターは 1 個およそ $5 ms）'],
   [/^the screen has (\d+) widgets: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
     'この画面には部品が $1 個あります。Raspberry Pi 4 では開くのに約 $2 秒かかります（ラベル・バー・ボタンは 1 個およそ $3 ms、データ表示・文字の入力欄・メーターは 1 個およそ $4 ms）'],
+  // (... with the widgets of its template: they are built into every screen that uses it)
+  [/^the screen has more than (\d+) widgets with those of its template "(.*)": it is not built$/, 'この画面の部品は、テンプレート「$2」の部品と合わせて $1 個を超えています。装置では組み立てられません'],
+  [/^the screen has (\d+) widgets with those of its template "(.*)", (\d+) of them data displays, text fields or meters: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
+    'この画面には、テンプレート「$2」の部品と合わせて部品が $1 個あり、うち $3 個がデータ表示・文字の入力欄・メーターです。Raspberry Pi 4 では開くのに約 $4 秒かかります（ラベル・バー・ボタンは 1 個およそ $5 ms、データ表示・文字の入力欄・メーターは 1 個およそ $6 ms）'],
+  [/^the screen has (\d+) widgets with those of its template "(.*)": a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
+    'この画面には、テンプレート「$2」の部品と合わせて部品が $1 個あります。Raspberry Pi 4 では開くのに約 $3 秒かかります（ラベル・バー・ボタンは 1 個およそ $4 ms、データ表示・文字の入力欄・メーターは 1 個およそ $5 ms）'],
+  [/^"(.*)": the PIN is one that is tried first \(fewer than 4 digits\): type another one here$/, '「$1」の PIN は、最初に試される番号です（4 桁より短い）。ここで別の PIN を入力してください'],
+  [/^"(.*)": the PIN is one that is tried first \(the same digit throughout\): type another one here$/, '「$1」の PIN は、最初に試される番号です（同じ数字の並び）。ここで別の PIN を入力してください'],
+  [/^"(.*)": the PIN is one that is tried first \(digits in a row\): type another one here$/, '「$1」の PIN は、最初に試される番号です（連続した数字）。ここで別の PIN を入力してください'],
   [/^tag "(.*)" is defined twice$/, 'タグ「$1」が 2 回定義されています'], [/^screen "(.*)" is defined twice$/, '画面「$1」が 2 つあります'],
   [/^start screen "(.*)" does not exist$/, '開始画面「$1」がありません'],
   [/^"(.*)" \((.*)\) belongs to a page of the system settings: only a person on that page changes it; open the page with the action "system"$/, '「$1」($2) はシステム設定のページのタグです。そのページで人だけが変えられます。動作「system」でページを開いてください'],
@@ -412,6 +422,12 @@ Object.assign(I18N.TEXT_JA, {
   'only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD)': 'ここに書いた範囲だけ書き込める。例: D0-D999, M0-M99（空欄 = SM / SD 以外すべて）',
   'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)': 'ここに書いた範囲だけ書き込める。例: holding:100-199, coil:0-15（空欄 = 割り付けにあるコイルと保持レジスタのすべて）',
   "also write SM / SD (the CPU's own relays and registers)": 'SM / SD（CPU 自身の特殊リレー・特殊レジスタ）にも書き込む',
+  // (review 5 FR10: the word order as a setting of the driver, and a column of the Modbus map)
+  'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)':
+    '機器が 32 ビットの値（int32 / uint32 / float）の下位ワードを先に送る場合にオン。割り付けのすべての行をその順で読み書きします（行ごとの swap_words は project.json に書けます）',
+  'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)':
+    '機器が 32 ビットの値（int32 / uint32 / float）の上位ワードを先に送る場合にオン。割り付けのすべての行をその順で読み書きします（行ごとの swap_words は project.json に書けます）',
+  'the low word of this 32-bit value comes first (also when the driver does not say so)': 'この 32 ビットの値は下位ワードが先（ドライバーの設定がオフでも）',
   'D100 / M0 / X1F / D10.3': 'D100 / M0 / X1F / D10.3',
 });
 I18N.PATTERNS_JA.push([/^(.*): "(.*)" is not a device address$/, '$1: 「$2」はデバイスの書き方ではありません'], [/^(.*): no host is set$/, '$1: ホストが設定されていません']);

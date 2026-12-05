@@ -1673,10 +1673,10 @@ TEST_CASE("deploy: a project that widens who may operate the device waits for th
 {
     Temp tmp;
     const fs::path proj = tmp.dir / "device" / "projects" / "pump", keys = tmp.dir / "device" / "keys", pc = tmp.dir / "pc";
-    const char* kUsers = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9999" } ], "system_level": 3 })";
-    const char* kEvil = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9999" }, { "name": "pwn", "level": 3, "pin": "0000", "card": "1234567" } ],
+    const char* kUsers = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9358" } ], "system_level": 3 })";
+    const char* kEvil = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9358" }, { "name": "pwn", "level": 3, "pin": "4410", "card": "1234567" } ],
                                       "system_level": 1, "card_max_level": 3 })";
-    const char* kStricter = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9999" } ], "system_level": 3, "auto_logout_s": 60 })";
+    const char* kStricter = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9358" } ], "system_level": 3, "auto_logout_s": 60 })";
     make_project_with(proj, "Old", kUsers);
     std::string err;
     auto pack = [&](const char* name, const std::string& title, const std::string& extra) {
@@ -1740,12 +1740,12 @@ TEST_CASE("deploy: a project that widens who may operate the device waits for th
         CHECK(q.find("Adds the user pwn (level 3, with a card)") != std::string::npos);
         CHECK(q.find("System settings: from level 3 -> 1") != std::string::npos);
         CHECK(q.find("can do other things") == std::string::npos);         // (it cannot: it only draws screens)
-        CHECK(q.find("0000") == std::string::npos);
+        CHECK(q.find("4410") == std::string::npos);
         // (the answer is for somebody who may open the system settings: the login comes first)
         CHECK(ui().current_screen().value_or("") == "__login");
         sys.command("deploy", "install_yes");
         CHECK(flag("arrived"));                                             // nobody is logged in: not taken
-        REQUIRE(users().login("admin", "9999") == Users::LoginResult::Ok);
+        REQUIRE(users().login("admin", "9358") == Users::LoginResult::Ok);
         for(int i = 0; i < 10; i++) { sys.poll(); sleep_ms(10); }
         CHECK(title_of(proj) == "Same");
         CHECK(users_of() == 1);
@@ -1779,13 +1779,13 @@ TEST_CASE("deploy: a project that widens who may operate the device waits for th
         const std::string log = read(keys / "security.log");
         CHECK(log.find("\tdeploy\taccess widened\tAdds the user pwn (level 3, with a card)\tevil.hmlproj from pc-7") != std::string::npos);
         CHECK(log.find("\tdeploy\taccess widened\tSystem settings: from level 3 -> 1\t") != std::string::npos);
-        CHECK(log.find("0000") == std::string::npos);
+        CHECK(log.find("4410") == std::string::npos);
         CHECK(log.find("1234567") == std::string::npos);
     }
     // the users the device set itself stay: a list in the project changes nothing there, and is not asked about
     {
         write(proj / "project.local.json", R"({ "users": { "list": [ { "name": "boss", "level": 3, "pin_hash": ")" + UserSecret::make("4321").stored() + R"(" } ] } })");
-        const fs::path more = pack("more", "More", R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9999" }, { "name": "pwn", "level": 3, "pin": "0000", "card": "1234567" },
+        const fs::path more = pack("more", "More", R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9358" }, { "name": "pwn", "level": 3, "pin": "4410", "card": "1234567" },
                                       { "name": "pwn2", "level": 3, "pin": "0001" } ], "system_level": 1, "card_max_level": 3 })");
         Sender s;
         send(s, more);
