@@ -28,7 +28,7 @@ std::string json_cell(const json& v)
 {
     if(v.is_boolean()) return v.get<bool>() ? "true" : "false";
     if(v.is_number_integer()) return std::to_string(v.get<int64_t>());
-    if(v.is_number()) return vformat("%.6g", v.get<double>());
+    if(v.is_number()) return number_text(shown_number(v.get<double>()));     // (a cell on a screen; "%.6g" showed 1234567.5 as 1.23457e+06)
     if(v.is_string()) return v.get<std::string>();
     return "";
 }

@@ -48,7 +48,7 @@ std::string device_format(const std::string& type, const uint16_t* w)
     if(type == "hex") return vformat("%04X", w[0]);
     if(type == "int32") return std::to_string(static_cast<int32_t>(u32));
     if(type == "uint32") return std::to_string(u32);
-    if(type == "float") { float f; std::memcpy(&f, &u32, 4); return vformat("%g", static_cast<double>(f)); }
+    if(type == "float") { float f; std::memcpy(&f, &u32, 4); return number_text(float32_number(f)); }
     return "";
 }
 

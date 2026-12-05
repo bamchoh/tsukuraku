@@ -352,7 +352,7 @@ void SlmpDriver::apply(Item& it, const uint16_t* w)
         case DType::S16: v = static_cast<int16_t>(w[0]); break;
         case DType::U32: v = u32; break;
         case DType::S32: v = static_cast<int32_t>(u32); break;
-        case DType::Float: { float f; std::memcpy(&f, &u32, 4); v = f; break; }
+        case DType::Float: { float f; std::memcpy(&f, &u32, 4); v = float32_number(f); break; }
         case DType::String: {
             std::string s;
             for(int i = 0; i < it.length; i++) {

@@ -107,7 +107,8 @@ std::string jscalar_to_string(const json& v)
 {
     if(v.is_string()) return v.get<std::string>();
     if(v.is_boolean()) return v.get<bool>() ? "true" : "false";
-    if(v.is_number()) return vformat("%g", v.get<double>());
+    if(v.is_number_integer()) return std::to_string(v.get<int64_t>());
+    if(v.is_number()) return number_text(v.get<double>());
     return "";
 }
 

@@ -55,6 +55,16 @@ void Checker::check_bind(const std::string& where, const json& b, const json& wi
         for(auto k = spec.begin(); k != spec.end(); ++k) if(conds.count(k.key())) nconds++;
         if(nconds > 1) add(where, what + ": one condition only (" + std::to_string(nconds) + " given: only the first is used); for a range make a bool tag in a script");
         check_format(where, what + ".format", jget(spec, "format"));
+        // A colour by the value of a number or a text tag - a state: 0 stopped, 1 running, 2 fault - and no "default":
+        // for a value that is not in the map (7, after a change of the PLC program) the widget has its own colour,
+        // which may be the colour of a state. (A bool has two values; the widget's own colour is its other one.)
+        if(it.key() == "bg_color" || it.key() == "text_color" || it.key() == "border_color" || it.key() == "image_recolor") {
+            const json* map = jget(spec, "map");
+            const json* tg = jget(spec, "tag");
+            const auto ty = tg && tg->is_string() ? tag_types.find(tg->get<std::string>()) : tag_types.end();
+            if(map && map->is_object() && !map->empty() && !map->contains("default") && ty != tag_types.end() && ty->second != "bool")
+                add(where, what + ": the map has no \"default\": for a value of \"" + ty->first + "\" that is not in it the widget shows its own colour - give \"default\" the colour of \"unknown\"");
+        }
         for(auto k = spec.begin(); k != spec.end(); ++k) {
             if(k.key() == "tag") need_tag(where, what, k.value(), writes);
             else if(conds.count(k.key())) { if(k.value().is_object()) need_tag(where, what + "." + k.key(), k.value().value("tag", json(""))); }

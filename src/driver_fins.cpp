@@ -379,7 +379,7 @@ void FinsDriver::apply(Item& it, const uint16_t* w)
         case DType::S16: v = static_cast<int16_t>(w[0]); break;
         case DType::U32: v = u32; break;
         case DType::S32: v = static_cast<int32_t>(u32); break;
-        case DType::Float: { float f; std::memcpy(&f, &u32, 4); v = f; break; }
+        case DType::Float: { float f; std::memcpy(&f, &u32, 4); v = float32_number(f); break; }
         case DType::Bcd16: case DType::Bcd32: {
             bool good = true;
             v = fins_from_bcd(it.dtype == DType::Bcd16 ? w[0] : u32, &good);
@@ -469,7 +469,7 @@ FinsDriver::Result FinsDriver::write_item(const Item& it, const Value& v)
                 case DType::Bcd16: case DType::Bcd32: {
                     const double top = it.dtype == DType::Bcd16 ? 9999.0 : 99999999.0;
                     if(raw < 0 || raw > top) {
-                        refuse_write(it.tag->name(), vformat("%g does not fit into BCD (0..%.0f)", raw, top));
+                        refuse_write(it.tag->name(), number_text(raw) + vformat(" does not fit into BCD (0..%.0f)", top));
                         return kOk;
                     }
                     u32 = fins_to_bcd(static_cast<uint32_t>(std::llround(raw)));

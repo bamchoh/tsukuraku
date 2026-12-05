@@ -20,7 +20,9 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
             case ActionKind::Goto:   oplog.record("screen", a.screen); show_screen(a.screen, a.anim); break;
             case ActionKind::Back:   oplog.record("screen", "(back)"); ui().back(); break;
             case ActionKind::Popup:
-                for(const auto& [t, v] : a.sets) t->set(v, nullptr);
+                // (a tag of a device that is away is not written, as "set" is not: the tag showed the value as if the
+                // PLC had it - review 5, SAF8)
+                for(const auto& [t, v] : a.sets) if(!write_refused_offline(*t)) t->set(v, nullptr);
                 if(open_popup(a.screen)) oplog.record("screen", "popup " + a.screen);
                 break;
             case ActionKind::Close:  close_popup(a.screen); break;

@@ -67,7 +67,7 @@ std::string LogCell::str() const
 {
     switch(type) {
         case Int:  return std::to_string(i);
-        case Real: return vformat("%.10g", d);
+        case Real: return number_text(d);
         case Text: return s;
         default:   return std::string();
     }

@@ -107,7 +107,7 @@ public:
         const std::string t = type;
         if(!std::isfinite(raw)) return "not a finite number";
         // (what rounds to a value of the type fits: 65535.4 is 65535; 65535.5 is 65536 and does not)
-        auto out = [&](double lo, double hi) { return raw <= lo - 0.5 || raw >= hi + 0.5 ? vformat("%g does not fit %s (%.0f .. %.0f)", raw, type, lo, hi) : std::string(); };
+        auto out = [&](double lo, double hi) { return raw <= lo - 0.5 || raw >= hi + 0.5 ? number_text(raw) + vformat(" does not fit %s (%.0f .. %.0f)", type, lo, hi) : std::string(); };
         if(t == "u8") return out(0, 255);
         if(t == "s8") return out(-128, 127);
         if(t == "u16") return out(0, 65535);
@@ -115,9 +115,9 @@ public:
         if(t == "u32") return out(0, 4294967295.0);
         if(t == "s32") return out(-2147483648.0, 2147483647.0);
         // (a double holds every whole number up to 2^53 only: the ends are the nearest ones below 2^63 / 2^64)
-        if(t == "u64") return raw <= -0.5 || raw >= 18446744073709551616.0 ? vformat("%g does not fit %s (0 .. 18446744073709551615)", raw, type) : std::string();
-        if(t == "s64") return raw < -9223372036854775808.0 || raw >= 9223372036854775808.0 ? vformat("%g does not fit %s (-9223372036854775808 .. 9223372036854775807)", raw, type) : std::string();
-        if(t == "float") return std::fabs(raw) > 3.4028234663852886e38 ? vformat("%g does not fit a float", raw) : std::string();
+        if(t == "u64") return raw <= -0.5 || raw >= 18446744073709551616.0 ? number_text(raw) + vformat(" does not fit %s (0 .. 18446744073709551615)", type) : std::string();
+        if(t == "s64") return raw < -9223372036854775808.0 || raw >= 9223372036854775808.0 ? number_text(raw) + vformat(" does not fit %s (-9223372036854775808 .. 9223372036854775807)", type) : std::string();
+        if(t == "float") return std::fabs(raw) > 3.4028234663852886e38 ? number_text(raw) + " does not fit a float" : std::string();
         return "";
     }
     // A text for an address that holds `length` characters: why it does not fit, or "". (It was cut without a word:

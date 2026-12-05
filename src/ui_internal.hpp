@@ -74,6 +74,7 @@ enum : uintptr_t {
     MARK_EDITING     = 4,
     MARK_REPLACE     = 8,
     MARK_KEEP_CLEAR  = 16,  // alarm_list / alarm_banner: a keyboard that opens next to a field never covers it
+    MARK_TYPED       = 32,  // edit session: something was typed (a key, backspace, "Clear") - only then OK writes
 };
 bool has_mark(lv_obj_t* obj, uintptr_t m);
 void set_mark(lv_obj_t* obj, uintptr_t m, bool on);
@@ -207,6 +208,17 @@ struct Binding {
     bool        two_way = false;
     std::optional<double> vmin, vmax;     // numeric_display "min"/"max": clamp what the operator typed
     bool        commit_on_ready = false;  // data displays: write on READY (OK / Enter) only; CANCEL and DEFOCUSED show the tag again
+    // A dropdown / a roller whose tag holds a value that is none of its options: it shows "? (7)", not an option
+    // (review 5, SAF9: 7 was shown as the last option, -1 as the first). The roller has that text as one more entry
+    // at its end while it lasts; rolling to it writes nothing.
+    bool        unknown = false;
+    std::string unknown_text;             // (the dropdown keeps the pointer)
+    // A colour binding: what the widget had before the binding set anything (its own local style, or none), put back
+    // for a value the map does not know and that has no "default" - it kept the colour of the value before.
+    struct OwnProp { bool local = false; lv_style_value_t value{}; };
+    OwnProp     own_color, own_opa;
+    void keep_own(lv_style_prop_t color, lv_style_prop_t opa);
+    void put_color(lv_style_prop_t color, lv_style_prop_t opa, const std::optional<lv_color_t>& c);
 
     bool condition(const Value& v) const;
     std::optional<lv_color_t> map_color(const Value& v) const;
@@ -218,7 +230,7 @@ struct Binding {
     void tag_event(const Value& v, const void* source);
     void on_widget_changed(lv_obj_t* target);
     void write_from_widget(lv_obj_t* target);
-    bool refuse_fraction(lv_obj_t* target, double tag_value);  // a fraction for an int tag: not written (said)
+    bool refuse_unfit(lv_obj_t* target, double& tag_value);    // what the tag does not take as it is (Tag::fit): not written (said)
     std::optional<double> typed_number(lv_obj_t* target);     // what a number field holds: the whole text is a number, else nothing (said)
     // What may be typed into a number field: "min"/"max" of the widget and the limits of the tag, in the widget's units
     // ("lo – hi", "≥ lo", "≤ hi"; "" = anything).

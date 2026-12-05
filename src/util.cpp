@@ -34,6 +34,65 @@ std::optional<double> parse_number(std::string_view text)
     return d;
 }
 
+std::string number_text(double v)
+{
+    if(std::isnan(v)) return "nan";
+    if(std::isinf(v)) return v < 0 ? "-inf" : "inf";
+    if(v == 0) return "0";                               // (also -0.0: nobody reads a "-0")
+    // the fewest digits that read back as the same number: 15 are always enough for what was written with 15, 17 for all
+    char buf[40];
+    int digits = 15;
+    for(; digits <= 17; digits++) {
+        std::snprintf(buf, sizeof buf, "%.*e", digits - 1, v);
+        if(digits == 17 || std::strtod(buf, nullptr) == v) break;
+    }
+    // "-d.ddddde+XX": the digits and where the point is
+    std::string mant;
+    const char* p = buf;
+    const bool neg = *p == '-';
+    if(neg) p++;
+    for(; *p && *p != 'e' && *p != 'E'; p++) if(*p >= '0' && *p <= '9') mant += *p;
+    const int exp10 = *p ? std::atoi(p + 1) : 0;
+    while(mant.size() > 1 && mant.back() == '0') mant.pop_back();
+    const int n = static_cast<int>(mant.size());
+    std::string out = neg ? "-" : "";
+    if(exp10 >= 21 || exp10 < -6) {                      // 1e21 and above, below 0.000001: with an exponent
+        out += mant.substr(0, 1);
+        if(n > 1) out += "." + mant.substr(1);
+        out += vformat("e%c%02d", exp10 < 0 ? '-' : '+', std::abs(exp10));
+    }
+    else if(exp10 < 0) out += "0." + std::string(static_cast<size_t>(-exp10 - 1), '0') + mant;
+    else if(n <= exp10 + 1) out += mant + std::string(static_cast<size_t>(exp10 + 1 - n), '0');
+    else out += mant.substr(0, static_cast<size_t>(exp10) + 1) + "." + mant.substr(static_cast<size_t>(exp10) + 1);
+    return out;
+}
+
+std::string whole_number_text(double v)
+{
+    if(!(std::fabs(v) < 9.2e18)) return number_text(v);
+    return vformat("%lld", static_cast<long long>(v));
+}
+
+double shown_number(double v)
+{
+    if(!std::isfinite(v) || v == 0) return v;
+    char buf[40];
+    std::snprintf(buf, sizeof buf, "%.14e", v);          // (a 16th digit would keep the noise: 0.30000000000000004)
+    return std::strtod(buf, nullptr);
+}
+
+double float32_number(float f)
+{
+    if(!std::isfinite(f) || f == 0) return f;
+    // the fewest digits that give this float again (9 always do): that is the number the device means
+    char buf[40];
+    for(int digits = 6; digits <= 9; digits++) {
+        std::snprintf(buf, sizeof buf, "%.*e", digits - 1, static_cast<double>(f));
+        if(std::strtof(buf, nullptr) == f) break;
+    }
+    return std::strtod(buf, nullptr);
+}
+
 bool iequals(std::string_view a, std::string_view b)
 {
     if(a.size() != b.size()) return false;

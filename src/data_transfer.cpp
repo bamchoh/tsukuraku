@@ -311,6 +311,9 @@ struct Transfers::Impl {
         n = n * t.scale + t.offset;
         if(!std::isfinite(n)) return TransferState::BadValue;
         if(dt == TagType::Bool) { out = Value::number(n != 0 ? 1 : 0, TagType::Bool); return TransferState::Ok; }
+        // (a text that is a fraction, for an int tag: not a value for it - "12.7" was written as 13. A float tag is
+        // rounded, as a transfer between a REAL and an INT is meant: Tag::fit says what a text may be)
+        if(dt == TagType::Int && v.is_string() && r.dst.tag->fit(Value::number(n)) == ValueFit::NotWhole) return TransferState::BadValue;
         if(dt == TagType::Int) n = std::round(n);
         // the limits of the destination tag; an integer has those of what a double holds exactly
         double lo = dt == TagType::Int ? -9007199254740992.0 : -1e308, hi = -lo, tmin = 0, tmax = 0;
