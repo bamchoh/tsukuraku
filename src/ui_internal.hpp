@@ -81,6 +81,7 @@ void end_edit_session(lv_obj_t* ta);
 void track_press(lv_event_t* e);   // PRESSED / PRESSING on input fields
 // Show text in a textarea bypassing the operator-input filters (accepted_chars / max_length).
 void ta_show(lv_obj_t* ta, const std::string& text);
+bool ta_showing();                      // ta_show is setting a text now: the "value changed" LVGL sends is not an entry
 // A switch or a checkbox changes on a tap - not when the finger slid over it.
 void tap_only(lv_event_t* e);
 

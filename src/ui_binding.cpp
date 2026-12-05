@@ -334,6 +334,7 @@ void Binding::tag_event(const Value& v, const void* source)
 void Ui::Impl::on_widget_value_changed(lv_event_t* e)
 {
     Binding* b = static_cast<Binding*>(lv_event_get_user_data(e));
+    if(ta_showing()) return;                // (the tag is being shown in a text field: not an entry)
     if(ui().impl_->denied(lv_event_get_target_obj(e))) { b->on_tag_changed(b->tag->get(), nullptr); return; }   // show the tag again
     // (a field of a system settings screen, typed there: what its guarded tags take - see touched_on_system_screen)
     Impl& m = *ui().impl_;
