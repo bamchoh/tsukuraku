@@ -227,6 +227,24 @@ TEST_CASE("schedule: a second that is skipped loses nothing; a clock set back ru
     CHECK(f.ran.size() == 1);
 }
 
+TEST_CASE("schedule: a catch_up schedule whose last run is in the future (the clock was ahead) catches up again from now (review 5 FR20)")
+{
+    Fixture f;
+    const std::string defs = "[" + J(R"("name": "must", "at": "08:00", "catch_up": true)") + "]";
+    const int64_t t = at(Y, MO, MON, 8, 0);
+    // the device wrote "last" while its clock was a month ahead; the clock is right now
+    const json loc = { { "must", { { "last", t + 30 * 86400 } } } };
+    REQUIRE(f.load(defs, &loc) == 1);
+    scheduler().check(t + 3600);                                 // a start on Monday 9:00: nothing is known to be missed
+    CHECK(f.ran.empty());
+    CHECK(f.t.local()["schedules"]["must"]["last"] == t + 3600); // (the time to come is not kept)
+    // off from Monday evening to Wednesday 10:00: caught up, as for any other schedule (it was not, for a month)
+    const json loc2 = f.t.local()["schedules"];
+    REQUIRE(f.load(defs, &loc2) == 1);
+    scheduler().check(t + 2 * 86400 + 7200);
+    CHECK(f.ran == std::vector<std::string>{ "must" });
+}
+
 TEST_CASE("schedule: a time that passed while nothing ran is skipped, unless the schedule asks to catch up")
 {
     Fixture f;

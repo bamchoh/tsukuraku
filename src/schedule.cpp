@@ -314,6 +314,14 @@ std::vector<std::string> Scheduler::check(int64_t now)
         for(ScheduleItem& s : m.items) {
             if(!s.enabled || !s.catch_up) continue;
             auto lr = m.last_run.find(s.name);
+            // A time it "ran last" that is still to come (the clock was ahead when it ran, or is behind now): nothing
+            // was caught up until the clock had passed it - weeks, after a wrong date. Taken as now: what is missed
+            // from here on is caught up (review 5 FR20).
+            if(lr != m.last_run.end() && lr->second > now) {
+                HML_WARN("schedule '%s': it last ran at a time that is still to come (the clock was changed?): counted from now", s.name.c_str());
+                lr->second = now;
+                noted = true;
+            }
             const int64_t since = std::max<int64_t>({ lr != m.last_run.end() ? lr->second : 0, s.fired, now - kCatchUpS });
             // (never ran here before and no record of it: nothing is known to be missed)
             // ... but from now on there is: a time that passes while the device is off is caught up
