@@ -885,7 +885,7 @@ on the device anyway.
 
 `hml_designer.exe` (built together by default in the Windows build) is a tool that edits `project.json` and the screen JSON
 in a GUI. It needs no additional runtime: it shows HTML/JS pages in the WebView of the OS (Windows: WebView2,
-included in Windows 10/11), and a C++ host takes care of file I/O and of starting the runtime.
+included in Windows 10/11), and a C++ host takes care of file I/O and of starting the runtime. When WebView2 is missing or does not start, the designer says so in a message box (what to install, what to close) and ends with exit code 1.
 
 ```
 build\bin\hml_designer.exe                       # start (begin with New / Open)
@@ -1124,7 +1124,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **The styles used most often are there from the start** (background color, text color, text size, corner radius, border, padding). An empty field means the default of the theme.
 - **Display presets**: with "display preset" in the Project tab, choosing a display fills in the screen size and the touch calibration together
   (3.5 inch LCD + ADS7846 and so on). The touch calibration can be corrected as 4 separate values in the "Touch panel" section.
-- Keyboard: Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete, Esc deselect.
+- Keyboard: Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete, Esc deselect. In a box (a dialog, a question) the keyboard stays in the box: Tab goes round it, Enter presses the highlighted button - never a red one, and not Deploy, Replace or Convert -, Esc is its Cancel, and no shortcut acts behind it; a second box waits on top of the first. Save, Run, Preview, Deploy, New, Open and the close button of the window first take what is being typed into a field.
 - **Zoom**: Ctrl + mouse wheel over the canvas zooms the canvas around the pointer (elsewhere it zooms the whole window, as before);
   "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view. Ctrl + / Ctrl - / Ctrl 0 (fit) do the same
   from the keyboard while a screen is edited.
@@ -1185,10 +1185,10 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Unsaved work is kept aside**: a copy is written about a second after a change, and every 3 seconds while you work without a pause - with what you
   are typing into a field (Lua code, a text) before you leave it. After a crash, opening the project offers the copy, with the project file and the time.
   Esc keeps the copy for the next time. A copy is never put over files that are not the ones it was made on (saved again since, another project in the
-  folder): it can be opened as a new project. The copies are in `%APPDATA%/hml_designer/recovery` (Linux: `~/.config/hml_designer/recovery`).
+  folder): it can be opened as a new project. The copies are in `%APPDATA%/hml_designer/recovery` (Linux: `~/.config/hml_designer/recovery`). A window whose project has no file yet, and a second window on a project, have a copy of their own. Copies that no open designer works with - of a project that was moved, renamed or deleted since, or never saved - are listed at start: open one as a new project, or delete it. "Discard the changes" (New, Open) discards them when the next project is open, not before.
 - A screen file that is empty, missing or not valid JSON opens as an empty screen: the designer says so, lists it under the problems, and Save asks
   before it writes over that file. Save also looks at the files first: one that another program changed after the designer read it is not written over
-  without asking. A second designer window on the same project says that the project is open twice.
+  without asking. A second designer window on the same project says that the project is open twice. A Save that could not write says so in a box that stays, with "Try again"; when a file was held by another program and only some files are written, nothing is lost and the next Save completes it. A project is a folder with a name: the root of a drive is not offered.
 - Screens written in place in `"screens"` of project.json are edited like the others and saved back in place; keys and entries the designer does not
   know are kept as they are.
 - `hml_runtime.exe` is looked for in the same folder as `hml_designer.exe`.
