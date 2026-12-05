@@ -612,3 +612,37 @@ TEST_CASE("Tag: a value read from the device does not undo a write that waits to
     CHECK(to_device.back() == 40);
     hml::tags().clear();
 }
+
+TEST_CASE("Tag: a string tag holds 4096 bytes at most, whoever writes it - cut at a whole character, said once (review 5 FR9)"
+          * doctest::test_suite("safety"))
+{
+    TagStore store;
+    static std::vector<std::string> said;
+    said.clear();
+    set_log_sink([](LogLevel, const std::string& m) { if(m.find("is cut to") != std::string::npos) said.push_back(m); });
+    Tag* s = store.create("s", TagType::String, nullptr, false, 0, 0);
+    REQUIRE(s);
+    // a script (tag.s = string.rep('A', 300000) froze the HMI for a minute when a label showed it)
+    CHECK(s->set_string(std::string(300000, 'A'), nullptr));
+    CHECK(s->get().str.size() == kTagStringMax);
+    // a driver (the OPC UA client had no limit)
+    CHECK(s->set_from_device(Value::string(std::string(5000, 'B')), nullptr));
+    CHECK(s->get().str == std::string(kTagStringMax, 'B'));
+    // three bytes a character: not cut inside one
+    std::string kana;
+    for(int i = 0; i < 2000; i++) kana += "\xE3\x81\x82";
+    CHECK(s->set_string(kana, nullptr));
+    CHECK(s->get().str.size() == 4095);
+    CHECK(s->get().str == kana.substr(0, 4095));
+    // a text that fits is as it was written
+    CHECK(s->set_string(std::string(kTagStringMax, 'C'), nullptr));
+    CHECK(s->get().str.size() == kTagStringMax);
+    // an initial value too
+    const Value init = Value::string(std::string(10000, 'D'));
+    Tag* t = store.create("t", TagType::String, &init, false, 0, 0);
+    REQUIRE(t);
+    CHECK(t->get().str.size() == kTagStringMax);
+    set_log_sink(nullptr);
+    CHECK(said.size() == 2);                                     // once for each tag
+    if(!said.empty()) CHECK(said[0].find("tag 's': a text of 300000 bytes is cut to 4096") == 0);
+}

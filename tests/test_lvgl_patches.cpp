@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 #include "lvgl_fixture.hpp"
+#include "src/misc/lv_text_private.h"
+#include "util.hpp"
 
 using hmltest::Runtime;
 
@@ -140,6 +142,44 @@ TEST_CASE("an input device that is deleted is not the active one any more")
     CHECK(lv_indev_active() == a);
     lv_indev_delete(a);
     CHECK(lv_indev_active() == nullptr);
+}
+
+TEST_CASE("a long text without a space: a label lays it out in a time that grows with its length, not with the square (review 5 FR9)")
+{
+    hmltest::Lvgl::get();
+    // (cmake/lvgl_long_word.cmake: lv_text_get_next_word walked the rest of the word for every line - 100 000
+    // characters took 6 s, 300 000 a minute; the same text with spaces 70 ms)
+    const std::string text(200000, 'A');
+    lv_obj_t* label = lv_label_create(lv_screen_active());
+    lv_obj_set_width(label, 800);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
+    const uint32_t t0 = hml::millis();
+    lv_label_set_text(label, text.c_str());
+    lv_obj_update_layout(label);
+    const uint32_t took = hml::millis() - t0;
+    CHECK(took < 1500);
+    // the lines are what they were: as many letters as fit, every letter in one of them
+    const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+    uint32_t pos = 0, lines = 0, first = 0;
+    while(pos < 5000) {
+        lv_text_attributes_t a;
+        lv_text_attributes_init(&a);
+        a.max_width = 800;
+        const uint32_t n = lv_text_get_next_line(text.c_str() + pos, 5000 - pos, font, nullptr, &a);
+        REQUIRE(n > 0);
+        if(lines++ == 0) first = n;
+        else if(pos + n < 5000) CHECK(n == first);
+        pos += n;
+    }
+    CHECK(first > 20);
+    CHECK(lv_obj_get_height(label) >= static_cast<int32_t>(200000 / first) * lv_font_get_line_height(font));
+    // a word that fits is not broken, one that does not goes to the next line whole (the walk ends early only for one that does not fit)
+    const std::string words = "aaa " + std::string(40, 'b') + " ccc";
+    lv_text_attributes_t a;
+    lv_text_attributes_init(&a);
+    a.max_width = 30 * lv_font_get_glyph_width(font, 'b', 'b');     // "aaa " and most of the b's
+    CHECK(lv_text_get_next_line(words.c_str(), static_cast<uint32_t>(words.size()), font, nullptr, &a) == 4);
+    lv_obj_delete(label);
 }
 
 }
