@@ -263,13 +263,15 @@ void check_definitions(Checker& c, const json& root)
                     // copy on a device - gives it to whoever reads it. Not wrong (a demo, a first draft): said.
                     if(!u.is_object()) continue;
                     // A PIN that is guessed first - "0000", "1234", three digits (review 5, MD5: the skill's own example had
-                    // "0000" for the administrator, and every project made from it shipped that). A problem, unless the
-                    // user says that the PIN is a first one to be changed on the device: "pin_temporary": true - then said.
+                    // "0000" for the administrator, and every project made from it shipped that). Said as advice, not a
+                    // problem: a device does not install a project with problems, and the projects made from the examples
+                    // of 0.9.1 and before ("1111") would not deploy any more. "pin_temporary": true says that the PIN is a
+                    // first one to be changed on the device.
                     if(const json* pin = jget(u, "pin"); pin && pin->is_string() && jstr(u, "pin_hash", "").empty()) {
                         const std::string weak = Users::weak_pin(pin->get<std::string>());
                         if(!weak.empty() && !jbool(u, "pin_temporary", false))
-                            c.add(where, "the PIN is one that is tried first (" + weak + "): choose another one - or, for a first PIN that is changed on the device before the "
-                                         "machine is used (System > Users), say so with \"pin_temporary\": true");
+                            c.advise(where, "the PIN is one that is tried first (" + weak + "): choose another one - or, for a first PIN that is changed on the device before the "
+                                            "machine is used (System > Users), say so with \"pin_temporary\": true");
                         else if(jbool(u, "pin_temporary", false))
                             c.advise(where, "\"pin_temporary\": the PIN is a first one" + (weak.empty() ? std::string() : " (" + weak + ")") + ": change it on the device (System > Users) before the machine is used");
                     }

@@ -609,10 +609,11 @@ TEST_CASE("users: a PIN that is tried first - the same digit, digits in a row, f
         return all;
     };
     const std::string weak = check(R"({ "name": "op", "level": 1, "pin": "1111" }, { "name": "admin", "level": 3, "pin": "0000" }, { "name": "mt", "level": 2, "pin": "1234" })");
-    CHECK_MESSAGE(in(weak, "project.json: users.list[0] (op): the PIN is one that is tried first (the same digit throughout)"), weak);
-    CHECK_MESSAGE(in(weak, "project.json: users.list[1] (admin): the PIN is one that is tried first"), weak);
-    CHECK_MESSAGE(in(weak, "project.json: users.list[2] (mt): the PIN is one that is tried first (digits in a row)"), weak);
+    CHECK_MESSAGE(in(weak, "advice: project.json: users.list[0] (op): the PIN is one that is tried first (the same digit throughout)"), weak);
+    CHECK_MESSAGE(in(weak, "advice: project.json: users.list[1] (admin): the PIN is one that is tried first"), weak);
+    CHECK_MESSAGE(in(weak, "advice: project.json: users.list[2] (mt): the PIN is one that is tried first (digits in a row)"), weak);
     CHECK_MESSAGE(in(weak, "\"pin_temporary\": true"), weak);                   // ... and how to say that it is a first one
+    CHECK_MESSAGE(!in("\n" + weak, "\nproject.json: users.list"), weak);          // advice, no problem: a device still installs such a project
     // said to be temporary: not a problem - said, so that it is changed
     const std::string temp = check(R"({ "name": "op", "level": 1, "pin": "1111", "pin_temporary": true }, { "name": "admin", "level": 3, "pin": "4827" })");
     CHECK_MESSAGE(!in(temp, "tried first"), temp);

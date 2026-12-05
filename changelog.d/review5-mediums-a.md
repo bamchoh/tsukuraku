@@ -2,7 +2,7 @@
 
 - **`--check` finds more, and a device does not install a project that has problems** (a deploy, a project from a USB
   memory): run `hml_runtime <project.json> --check` (or look at the designer's list of problems) on your projects before
-  the next deploy. What is new is in the entries below: a `"pin"` that is tried first, a key the runtime does not read, a
+  the next deploy. What is new is in the entries below: a key the runtime does not read, a
   `write_ranges` that is not a list, a number of a driver outside its range, a screen that is too big with its template.
   A project that runs on a device goes on running; it is the next install that is refused until the project is corrected.
 - `write_ranges` is read by one function for every driver that has it (Modbus, SLMP, FINS, S7, EtherNet/IP), for
@@ -26,9 +26,9 @@
   in the language of the system screens), and an address that was emptied. Nothing is saved then, and the other entries
   stay as they were typed. It said "Applied" for port 99999 and for a poll interval of -1.
 - A `"pin"` in project.json that is tried first - the same digit throughout (`0000`), digits in a row (`1234`, `9876`),
-  fewer than 4 digits - is a problem of `--check` and of the designer's list. Choose another PIN; a first PIN that is
-  changed on the device before the machine is used says so with `"pin_temporary": true` on that user (`--check` then
-  gives `advice:`). A PIN kept as `pin_hash` cannot be looked at and is not. The designer says so when such a PIN is
+  fewer than 4 digits - is said by `--check` as `advice:` and listed by the designer (the project is still installed:
+  the examples of 0.9.1 and before carried such PINs). Choose another PIN; a first PIN that is changed on the device
+  before the machine is used says so with `"pin_temporary": true` on that user. A PIN kept as `pin_hash` cannot be looked at and is not. The designer says so when such a PIN is
   typed. The skill (`hml-screens`) tells the AI to choose a random PIN for every project and to name it in its report.
 - The widgets of a screen's `template` count with every screen that uses it - that is what is built: for the limit of
   10 000 widgets a screen (the runtime does not build such a screen), 100 000 a project, and the "slow to open" warning of

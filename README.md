@@ -2427,7 +2427,7 @@ This is active only when `users` is written in project.json; without it, nothing
 
 - A PIN written as `"pin": "4827"` (and a card as `"card"`) is in the clear in project.json, in every `.hmlproj` made of it and
   on every device it is deployed to. `hml_runtime --check` says so as `advice:` (the check still passes) and the designer
-  lists it as a problem: type the PIN in the designer or set it on the device, and only `pin_hash` (`"pbkdf2-sha256$<rounds>$<salt>$<hash>"`) is kept. **A `"pin"` that is tried first** - the same digit throughout (`0000`), digits in a row (`1234`, `9876`), fewer than 4 digits - **is a problem of `--check` and of the designer**; a first PIN that is changed on the device before the machine is used says so with `"pin_temporary": true` (then it is `advice:`). The demo projects
+  lists it as a problem: type the PIN in the designer or set it on the device, and only `pin_hash` (`"pbkdf2-sha256$<rounds>$<salt>$<hash>"`) is kept. **A `"pin"` that is tried first** - the same digit throughout (`0000`), digits in a row (`1234`, `9876`), fewer than 4 digits - **is said by `--check` as `advice:` and listed by the designer** (a device still installs the project); a first PIN that is changed on the device before the machine is used says so with `"pin_temporary": true`. The demo projects
   carry hashes (their PINs are 1111, 2222 and 0000: demos).
 - A login takes the same work whether the name is unknown, the user is locked or the PIN is wrong: the time does not tell them apart.
 
