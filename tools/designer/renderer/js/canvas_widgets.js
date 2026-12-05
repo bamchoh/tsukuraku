@@ -196,7 +196,9 @@ Object.assign(Canvas, {
   w_chart(el, w, st, th) {
     const svg = U.svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'lv-svg' });
     const line = U.cssColor(st.line_color, th.border);
-    const hd = U.num(w.hdiv, 3), vd = U.num(w.vdiv, 5);
+    // (0 .. 255, as the runtime takes them: a number typed too long - 9000001 - drew millions of lines and the designer stood still)
+    const div = (v, d) => Math.min(255, Math.max(0, Math.round(U.num(v, d))));
+    const hd = div(w.hdiv, 3), vd = div(w.vdiv, 5);
     for (let i = 0; i < hd; i++) { const y = hd === 1 ? 50 : (i / (hd - 1)) * 100; svg.append(U.svg('line', { x1: 0, y1: y, x2: 100, y2: y, stroke: line, 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' })); }
     for (let i = 0; i < vd; i++) { const x = vd === 1 ? 50 : (i / (vd - 1)) * 100; svg.append(U.svg('line', { x1: x, y1: 0, x2: x, y2: 100, stroke: line, 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' })); }
     (w.series || []).forEach((s, k) => {

@@ -915,7 +915,9 @@
 
   await test('library: widgets are kept as a part and used again with the mouse; a name with markup is text; import and export', async () => {
     const $ = id => document.getElementById(id);
-    const later = () => new Promise(r => setTimeout(r, 60));
+    // (the library is kept in the designer's settings, a file the host replaces and flushes: a moment, and then one
+    // more call of the host - it answers in order, so what was asked before has been written)
+    const later = async () => { await new Promise(r => setTimeout(r, 60)); await host.settings(); await new Promise(r => setTimeout(r, 0)); };
     const btn = label => document.querySelector('#modal-buttons [data-label="' + label + '"]');
     const kept = App.library.slice(), saved = (await host.settings()).library;
     try {
@@ -2093,6 +2095,14 @@
         eq((await copyOf(path)).now.title, 'of the first', 'the first one stays when the second has nothing unsaved');
       } finally { App.second = false; await App.recStore.call('remove', App.recKey(path)); }
     } finally { App.checkOutside = look; await backToDemo(); }
+  });
+
+  await test('chart: a number of division lines typed too long does not stop the designer (found by the typing test of review 5)', async () => {
+    const n = M.screen().children.length, t0 = performance.now();
+    M.mutate(() => { M.screen().children.push({ type: 'chart', x: 0, y: 0, w: 200, h: 120, hdiv: 9000001, vdiv: 9000001, series: [{ tag: 'temp' }] }); });
+    App.doRefresh(); await frame();
+    ok(performance.now() - t0 < 3000, 'drawn in ' + Math.round(performance.now() - t0) + ' ms');
+    ok(el(String(n)).querySelectorAll('line').length <= 510, 'at most 255 lines each way, as the runtime: ' + el(String(n)).querySelectorAll('line').length);
   });
 
   await test('problems: "Add tag" for a tag that a button sets to true makes a bool (review 5 FR13)', async () => {
