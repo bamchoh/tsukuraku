@@ -249,6 +249,8 @@ thread_local int t_guard_pass = 0, t_must_arrive = 0, t_echo = 0;
 }
 MustArrive::MustArrive() { t_must_arrive++; }
 MustArrive::~MustArrive() { t_must_arrive--; }
+MustArrivePause::MustArrivePause() : was_(t_must_arrive) { t_must_arrive = 0; }
+MustArrivePause::~MustArrivePause() { t_must_arrive += was_; }
 TagEcho::TagEcho() { t_echo++; }
 TagEcho::~TagEcho() { t_echo--; }
 TagGuardPass::TagGuardPass() { t_guard_pass++; }
@@ -288,7 +290,19 @@ bool Tag::set_from_device(const Value& v, const void* source)
                  "values written from the HMI)",
                  name_.c_str(), nv.format().c_str(), Value::number(min_).format().c_str(), Value::number(max_).format().c_str());
     }
+    {
+        std::lock_guard<std::mutex> lock(store_.mutex_);
+        device_value_ = nv;
+        device_reports_++;
+    }
     return store(std::move(nv), source, true);
+}
+
+uint64_t Tag::device_report(Value& v) const
+{
+    std::lock_guard<std::mutex> lock(store_.mutex_);
+    v = device_value_;
+    return device_reports_;
 }
 
 bool Tag::store(Value nv, const void* source, bool from_device, bool command)

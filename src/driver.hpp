@@ -89,6 +89,21 @@ protected:
     // for good (an address it does not have, a protected area) is asked for ever at that pace: one small request in
     // 30 s is nothing on the wire, the sign stays on the screen as long as the PLC may hold the ON, and the log gets
     // three lines in all (the first refusal, "still refused" when the pace has reached 30 s, and when it is taken).
+    //
+    // It ENDS when the wish is fulfilled, by whoever: the tag is read from the device at the value the release wants
+    // (the PLC program reset the bit, another station did). From then on a change of that bit is somebody else's and
+    // not this HMI's to undo: asked again later, the stale OFF switched off what another station had just switched on
+    // (review 5, Q1). The read must have STARTED after the refusal - one that was on its way then may hold what was
+    // there before the press: with a driver that reads in rounds, a report that comes after the round that was running
+    // at the refusal is over; with one that gets changes sent (opcua_client), the newest report once report_lag_ms()
+    // have passed, if one came since the refusal. The value is compared as the tag holds it (after "scale" / "offset",
+    // the bit of a word as 0 / 1; numbers to 1 part in a million: a float32 in the PLC). A row that is written and
+    // never read ("access": "wo") cannot be looked at: its refused release is asked for as long as the driver runs.
+    //
+    // And NO release is kept for a press that the device did not take - it refused it, the write was dropped (no
+    // connection, a full queue), it did not fit: there is no ON of this HMI in the PLC, and an OFF sent minutes later
+    // would undo somebody else's. Such a release is written once, as any other write (said on the screen when it does
+    // not arrive). A press that got no answer may have been taken: its release is kept.
     void write_done(const Tag& tag, const Value& v, WriteResult r);
     // Any thread: a write that was taken (accept_write said yes) is thrown away by the driver without having been sent -
     // it waited in the queue when the connection went, or the queue is full. It is said on the screen as every other
@@ -129,6 +144,9 @@ public:
 protected:
     // why != "": the write is not sent - said in the log and on the screen (write_watch.hpp: "Not sent: <tag> (does not fit the address)"). True: do not write.
     bool refuse_write(const std::string& tag, const std::string& why) const;
+    // A driver that does not read in rounds: how long after a refusal the newest report of the device is one that was
+    // made after it (see write_done).
+    virtual uint32_t report_lag_ms() const { return 2000; }
     void link_polled();
     bool device_next(uint64_t& id, DeviceRequest& r);           // the driver's thread
     void device_done(uint64_t id, DeviceResult r);
@@ -146,9 +164,19 @@ private:
     std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
     // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read yet
     std::atomic<uint64_t> armed_from_{ 0 };
-    struct Kept { Tag* tag; Value value; bool queued; uint32_t retry_at; uint32_t refused; };   // refused: times in a row
-    std::mutex            kept_lock_;
+    struct Kept {
+        Tag* tag; Value value; bool queued; uint32_t retry_at; uint32_t refused;      // refused: times in a row
+        // since the first refusal: what the device reports for the tag is looked at (end_fulfilled)
+        bool armed = false; uint64_t polls0 = 0, reports0 = 0; uint32_t refused_at = 0;
+    };
+    mutable std::mutex    kept_lock_;
     std::vector<Kept>     kept_;                         // must-arrive writes that are not confirmed yet, one for each tag
+    // the tags whose newest ordinary write of this HMI the device did not get (refused, dropped, did not fit, no
+    // connection): their release is not kept (under kept_lock_)
+    mutable std::vector<const Tag*> untaken_;
+    bool untaken(const Tag& tag) const;                  // (kept_lock_ held)
+    void set_untaken(const Tag& tag, bool on) const;     // (kept_lock_ held)
+    void end_fulfilled(uint32_t now);
     void keep(Tag& tag, const Value& v, bool queued);
     void send_kept(uint32_t now);
     void arm();
