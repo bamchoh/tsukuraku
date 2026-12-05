@@ -3248,3 +3248,87 @@ test('Deploy dialog: who may operate the target comes from the runtime ("access"
     assert.match(ja, /[぀-ヿ一-鿿]/, t);
   }
 });
+
+// ---- review 5 (#434 D-U): the boxes of the designer, Save, copies of unsaved work
+
+test('U.dirname / U.isRootDir: the folder of a file at the root of a drive is "Q:/", not "Q:"; U.fileUrl keeps # and ? in a name (review 5 D-U8, D14)', () => {
+  const { U } = load();
+  deq(['Q:\\project.json', 'Q:/project.json', '/project.json', 'C:/a/b.json', 'C:\\a\\b\\c.json', 'x.json', '//server/share/p.json'].map(p => U.dirname(p)),
+    ['Q:/', 'Q:/', '/', 'C:/a', 'C:/a/b', '.', '//server/share']);
+  deq(['Q:/', 'Q:', 'q:\\', '/', '', '//server/share', '//server/share/', 'C:/a', '/home/x', '//server/share/dir', '.'].map(d => U.isRootDir(d)),
+    [true, true, true, true, true, true, true, false, false, false, false]);
+  assert.equal(U.fileUrl('C:/line #2/img?.png'), 'file:///C:/line%20%232/img%3F.png');
+  assert.equal(U.projectFileUrl('C:/proj #1', 'assets/a b.png'), 'file:///C:/proj%20%231/assets/a%20b.png');
+  assert.equal(new URL(U.fileUrl('C:/line #2/a&b (x) 100%.png')).hash, '', 'no part of the name is taken for a fragment');
+});
+
+test('M: the project is "not saved" after Undo / Redo unless it is what the files hold again (review 5 D19)', () => {
+  const { M } = load();
+  M.loadFromHost({ path: 'C:/p/project.json', dir: 'C:/p', project: JSON.stringify({ title: 'T', screens: ['screens/main.json'] }), screens: [{ file: 'screens/main.json', text: '{"name":"main","children":[]}' }] });
+  assert.equal(M.st.dirty, false);
+  M.mutate(() => { M.st.project.title = 'T2'; });
+  assert.equal(M.st.dirty, true);
+  M.undo();
+  assert.equal(M.st.dirty, false, 'back to what was loaded');
+  M.redo();
+  assert.equal(M.st.dirty, true);
+  M.markClean();                                    // (as a Save does)
+  M.undo();
+  assert.equal(M.st.dirty, true, 'Undo after Save');
+  M.redo();
+  assert.equal(M.st.dirty, false, 'Save, Undo, Redo: what was saved');
+  // a section a page of the designer makes empty when it is shown is no change (a Save does not write it)
+  M.st.project.theme = {};
+  M.mutate(() => { M.st.project.title = 'T3'; });
+  M.undo();
+  assert.equal(M.st.dirty, false, 'an empty section made by a page is not "changed"');
+  // a project without a file is never "saved"
+  M.newProject('N', 480, 320);
+  M.mutate(() => { M.st.project.title = 'N2'; });
+  M.undo();
+  assert.equal(M.st.dirty, true);
+});
+
+test('problems: "Add tag" for the text of a label makes a text tag; a number where the format asks for one (review 5 D23)', () => {
+  const { M } = load();
+  M.newProject('t', 480, 320);
+  M.screen().children.push({ type: 'label', bind: { text: 'plain' } }, { type: 'label', bind: { text: { tag: 'with_s', format: 'Name: %s' } } },
+    { type: 'label', bind: { text: { tag: 'with_d', format: '%d pcs' } } }, { type: 'label', bind: { text: { tag: 'with_f', format: '%.1f bar' } } },
+    { type: 'label', bind: { text: { tag: 'no_format' } } }, { type: 'bar', bind: { value: 'bar_value' } });
+  const type = name => M.problems().find(p => p.addTag && p.addTag.name === name).addTag.type;
+  deq(['plain', 'with_s', 'with_d', 'with_f', 'no_format', 'bar_value'].map(type), ['string', 'string', 'int', 'int', 'string', 'int']);
+});
+
+test('I18N: the texts of the boxes of review 5 (#434 D-U) and the reasons the host gives have a Japanese form', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of ['The project cannot be opened', 'A box is open with text typed into it that is not in the project yet:', 'Save failed', 'The Save is not complete', 'Try again',
+    'The project was not saved. The changes are still here in the designer.', 'Unsaved work that was left behind', 'Open as a new project', 'Delete the copy', 'Keep it',
+    '{0} is the root of a drive: a project is a folder with a name.', 'This copy is damaged and cannot be opened: {0}', 'Delete the copy of "{0}" ({1})? The changes in it are lost.',
+    // what the host says when it cannot write, read or open
+    'cannot write: C:/p/project.json (read-only; nothing was changed)', 'cannot write: C:/p/screens/main.json (nothing was changed)',
+    'cannot write: C:/' + 'a'.repeat(300) + '/project.json (the path is too long: 318 characters, Windows takes 259) (nothing was changed)',
+    'cannot write: "Q:" is not a folder (nothing was changed)', 'cannot write into C:/p (nothing was changed)',
+    'cannot write: C:/p/screens/main.json (in use by another program? Save again to complete it)', 'cannot complete the save that was interrupted before (a file is in use?)',
+    'cannot replace C:/p/x.hmlproj (in use by another program?)', 'cannot create C:/p/work', 'cannot copy assets/a.png: denied', 'cannot read C:/p/project.json',
+    'project.json is not valid JSON', 'parse error: Unexpected token', 'unknown error']) {
+    const ja = I18N.t(t);
+    assert.notEqual(ja, t, 'no Japanese form: ' + t);
+    assert.match(ja, /[぀-ヿ一-鿿]/, t);
+  }
+  // every title and button of a box in the files that make them
+  const texts = new Set();
+  for (const f of ['app.js', 'app_files.js']) {
+    const src = fs.readFileSync(path.join(JS_DIR, f), 'utf8');
+    for (const m of src.matchAll(/this\.(?:notice|choose)\('((?:[^'\\]|\\.)*)'/g)) texts.add(m[1]);
+    for (const m of src.matchAll(/\{ label: '((?:[^'\\]|\\.)*)'/g)) texts.add(m[1]);
+    for (const m of src.matchAll(/this\.modal\(\{ title: '((?:[^'\\]|\\.)*)'/g)) texts.add(m[1]);
+  }
+  assert.ok(texts.size >= 25, 'texts found: ' + texts.size);
+  for (const t of texts) {
+    if (t === 'OK' || /: $/.test(t)) continue;
+    assert.notEqual(I18N.t(t.replace(/\\'/g, "'")), t, 'no Japanese form: ' + t);
+  }
+});

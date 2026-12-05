@@ -62,8 +62,10 @@ Object.assign(M, {
       else if (typeof written === 'string' && written.trim() !== '' && !Number.isFinite(Number(written)) && !/^\{.*\}$/.test(written.trim())) { const ks = kinds.get(name) || new Set(); ks.add('string'); kinds.set(name, ks); }
       const w = widgetAt(loc) || {}, t = w.type, k = kinds.get(name) || new Set();
       const spec = w.bind && typeof w.bind === 'object' ? w.bind[what] : null;
+      // (the text of a label is a text unless its format asks for a number - %d, %.1f ...: it became an int, D23)
+      const fmt = spec && typeof spec === 'object' ? String(spec.format || '') : '';
       if ((['textarea', 'text_display', 'password_display'].includes(t) && ['bind', 'text', 'value'].includes(what))
-          || (what === 'text' && spec && typeof spec === 'object' && /%s/.test(spec.format || ''))) k.add('string');
+          || (what === 'text' && (/%s/.test(fmt) || (t === 'label' && !/%[-+ #0-9.]*[a-rt-zA-Z]/.test(fmt))))) k.add('string');
       else if (boolUse.includes(what) || (['switch', 'checkbox', 'led'].includes(t) && what === 'bind')) k.add('bool');
       kinds.set(name, k);
     });

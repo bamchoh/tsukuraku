@@ -215,8 +215,48 @@ int main()
         check(write_text(dir / "project.json", "\xEF\xBB\xBF{\r\n  \"v\": 1\r\n}\r\n"), "a project.json with the mark and CR LF");
         check(save_files(dir, Files{ { "project.json", "{\n  \"v\": 1\n}\n" } }, &n).empty() && n == 0, "the same content in that form: nothing to write");
         check(save_files(dir, Files{ { "project.json", "{\n  \"v\": 2\n}\n" } }, &n).empty() && n == 1 && text("project.json") == "\xEF\xBB\xBF{\r\n  \"v\": 2\r\n}\r\n", "saved in the form the file had");
+
+        // ---- a Save that is half done: one file of several is held by another program (review 5, D-U2). The host
+        // says so ("half"), so that the designer does not take the files it wrote itself for a change from outside;
+        // and the Save after it writes what it is given - the project as it is then - not what the note was about.
+#ifdef _WIN32
+        {
+            const Files a{ { "project.json", "{\n  \"v\": 10\n}\n" }, { "screens/a.json", "{\n  \"a\": 10\n}\n" } };
+            const Files b{ { "project.json", "{\n  \"v\": 11\n}\n" }, { "screens/a.json", "{\n  \"a\": 11\n}\n" } };
+            const Files c{ { "project.json", "{\n  \"v\": 12\n}\n" }, { "screens/a.json", "{\n  \"a\": 12\n}\n" } };
+            bool half = true;
+            fs::remove(dir / "project.json", ec);                // (the one above has a mark and CR LF, which a Save keeps)
+            check(save_files(dir, a, &n, 0, &half).empty() && !half, "a Save that works is not half done");
+            // (as an editor or a scanner holds a file: it may be read and written, not replaced)
+            HANDLE held = CreateFileW((dir / "screens" / "a.json").wstring().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            check(held != INVALID_HANDLE_VALUE, "the screen file is held by another program");
+            const std::string said = save_files(dir, b, &n, 0, &half);
+            check(!said.empty() && half && fs::exists(dir / ".hmlsave"), "one file is held: the Save says that it is half done, and its note stays: " + said);
+            check(text("project.json") == b[0].second && text("screens/a.json") == a[1].second, "project.json is the new one, the screen the old one");
+            check(!save_files(dir, c, &n, 0, &half).empty() && half && text("screens/a.json") == a[1].second, "still held: still half done");
+            CloseHandle(held);
+            const std::string then = save_files(dir, c, &n, 0, &half);
+            check(then.empty() && !half && text("project.json") == c[0].second && text("screens/a.json") == c[1].second && leftovers().empty(),
+                  "the file is free again: the Save writes the project as it is now: " + then + " " + leftovers());
+            // one file alone that cannot be replaced: nothing is half done (nothing else was changed)
+            held = CreateFileW((dir / "project.json").wstring().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            check(!save_files(dir, Files{ { "project.json", "{\n  \"v\": 13\n}\n" } }, &n, 0, &half).empty() && !half && text("project.json") == c[0].second && leftovers().empty(), "one file alone: not written, not half done");
+            CloseHandle(held);
+        }
+#endif
         fs::remove_all(dir, ec);
     }
+
+    // ---- the names of the copies of unsaved work (review 5, D-U10): what the page gives as a name is joined to the
+    // folder of the copies - a name of a copy and nothing else
+    for(const char* good : { "0123456789abcdef.json", "ffffffffffffffff.later.json" })
+        check(copy_id_ok(good), std::string("a copy: ") + good);
+    for(const char* bad : { "", "x.json", "0123456789abcdef", "0123456789ABCDEF.json", "0123456789abcdef.json.x", "0123456789abcdef.txt", "../../settings.json", "..\\settings.json",
+                            "0123456789abcde/.json", "0123456789abcdef.later.json/..", "0123456789abcdef/../../x.json", "0123456789abcdeg.json" })
+        check(!copy_id_ok(bad), std::string("no copy: ") + bad);
+#ifdef _WIN32
+    check(too_long(fs::path(std::wstring(L"C:\\") + std::wstring(300, L'a'))).find("too long") != std::string::npos && too_long("C:\\short\\project.json").empty(), "a path Windows does not take is said to be too long");
+#endif
 
 #ifdef _WIN32
     // ---- the command line of a program: what the program reads back is what was given (review 4, SEC27)

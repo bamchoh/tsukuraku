@@ -92,15 +92,22 @@ std::string save_file_dialog(void* parent, const std::string& title, const std::
 // The window's close button asks the page first (App.closeRequested: "not saved - save, discard, cancel?"); the page
 // answers hml_quit to close. hml_closeAck says the page is alive: without it within a moment (a page that is broken or
 // still loading) the window closes as before, so that nothing can keep it open.
+// A page that does not answer within a moment may be broken - or only busy (a big project being drawn): the window
+// was closed then without the question, with changes that were not saved (review 5, D15). So the person is asked
+// here, by the host, whether to close; "No" waits for the page, which then asks its own question.
 #ifdef _WIN32
 WNDPROC          g_prev_proc = nullptr;
 webview::webview* g_close_w = nullptr;
 bool             g_close_allowed = false;
 bool             g_close_waiting = false;
+bool             g_close_japanese = false;
+namespace { bool g_close_asking = false; }
 
 LRESULT CALLBACK close_guard_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
+    if(msg == WM_CLOSE && g_close_asking) return 0;             // (the question below is open: it decides)
     if(msg == WM_CLOSE && !g_close_allowed && g_close_w) {
+        if(g_close_waiting) return 0;                           // (asked already)
         g_close_waiting = true;
         SetTimer(hwnd, kCloseTimer, 1500, nullptr);
         g_close_w->eval("typeof App !== 'undefined' && App.closeRequested ? App.closeRequested() : (window.hml_quit && hml_quit())");
@@ -108,10 +115,61 @@ LRESULT CALLBACK close_guard_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     if(msg == WM_TIMER && wp == kCloseTimer) {
         KillTimer(hwnd, kCloseTimer);
-        if(g_close_waiting) { g_close_allowed = true; PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+        if(g_close_waiting && !g_close_asking) {
+            g_close_asking = true;
+            const wchar_t* text = g_close_japanese
+                ? L"デザイナーが応答しません（処理中か、画面が壊れています）。\n\n"
+                  L"このまま閉じますか？ 保存していない変更は、控えがあれば次に開いたときに戻せます。\n\n"
+                  L"「いいえ」を選ぶと、応答を待ちます。"
+                : L"The designer does not answer (it is busy, or its page is broken).\n\n"
+                  L"Close it all the same? Changes that are not saved can be restored at the next start if a copy of them was kept.\n\n"
+                  L"\"No\" waits for it to answer.";
+            const int a = MessageBoxW(hwnd, text, L"Tsukuraku Designer", MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2);
+            g_close_asking = false;
+            // (the page may have answered meanwhile: with its own question - then nothing is closed here - or with "close")
+            if(a == IDYES || g_close_allowed) { g_close_allowed = true; PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+            else g_close_waiting = false;                       // (waiting: the close button asks again)
+        }
         return 0;
     }
     return CallWindowProcW(g_prev_proc, hwnd, msg, wp, lp);
+}
+
+// ---------------------------------------------------------------- the web view that cannot be made
+namespace {
+UINT_PTR g_watchdog = 0;
+bool     g_watchdog_japanese = false;
+
+void CALLBACK watchdog_proc(HWND, UINT, UINT_PTR id, DWORD)
+{
+    KillTimer(nullptr, id);
+    g_watchdog = 0;
+    const wchar_t* text = g_watchdog_japanese
+        ? L"Tsukuraku デザイナーのウィンドウが 30 秒たっても表示できません（Microsoft Edge WebView2 ランタイムが応答しません）。\n\n"
+          L"別のデザイナー（古いバージョン、または WebView2 の更新前から開いているもの）が動いていると起こります。"
+          L"デザイナーをすべて閉じ（タスク マネージャーで hml_designer.exe を終了）、もう一度起動してください。直らなければ PC を再起動してください。\n\n"
+          L"もう少し待ちますか？（「いいえ」で終了します）"
+        : L"The window of Tsukuraku Designer has not come up for 30 seconds: the Microsoft Edge WebView2 Runtime does not answer.\n\n"
+          L"This happens while another designer is running that was started in another way (an older version, or one opened before WebView2 was updated). "
+          L"Close every designer (Task Manager: end hml_designer.exe) and start it again; if that does not help, restart the PC.\n\n"
+          L"Wait longer? (\"No\" ends the designer.)";
+    if(MessageBoxW(nullptr, text, L"Tsukuraku Designer", MB_ICONWARNING | MB_YESNO | MB_SETFOREGROUND) == IDYES) { start_watchdog(g_watchdog_japanese); return; }
+    std::fprintf(stderr, "hml_designer: the web view (WebView2) did not start\n");
+    ExitProcess(1);
+}
+} // namespace
+
+// (a timer of the thread: the web view library runs the message loop while it waits for the web view)
+void start_watchdog(bool japanese)
+{
+    stop_watchdog();
+    g_watchdog_japanese = japanese;
+    g_watchdog = SetTimer(nullptr, 0, 30000, &watchdog_proc);
+}
+void stop_watchdog()
+{
+    if(g_watchdog) KillTimer(nullptr, g_watchdog);
+    g_watchdog = 0;
 }
 
 // The webview library makes its window at the default size and shows it at once; it was then resized and maximized,
@@ -148,6 +206,41 @@ void show_maximized(HWND hwnd)
     ShowWindow(hwnd, SW_SHOWMAXIMIZED);
 }
 #endif
+
+bool ui_japanese(const json& settings)
+{
+    if(settings.is_object() && settings.contains("lang") && settings["lang"].is_string()) return settings["lang"].get<std::string>() == "ja";
+#ifdef _WIN32
+    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_JAPANESE;
+#else
+    const char* l = std::getenv("LC_ALL");
+    if(!l || !*l) l = std::getenv("LC_MESSAGES");
+    if(!l || !*l) l = std::getenv("LANG");
+    return l && std::strncmp(l, "ja", 2) == 0;
+#endif
+}
+
+int no_web_view(bool japanese, const std::string& reason)
+{
+    std::fprintf(stderr, "hml_designer: the web view that shows the window cannot be made (%s)\n", reason.c_str());
+#ifdef _WIN32
+    const std::wstring text = japanese
+        ? std::wstring(L"Tsukuraku デザイナーを起動できません。ウィンドウを表示する Microsoft Edge WebView2 ランタイムが見つからないか、起動できませんでした。\n\n"
+                       L"Microsoft のサイトから「WebView2 ランタイム（エバーグリーン）」をインストールして、もう一度起動してください:\n"
+                       L"https://developer.microsoft.com/microsoft-edge/webview2/\n\n"
+                       L"（Windows 11 には最初から入っています。入っているのに起動できないときは、デザイナーをすべて閉じてから起動し直すか、PC を再起動してください。）\n\n"
+                       L"理由: ") + widen(reason)
+        : std::wstring(L"Tsukuraku Designer cannot start: the Microsoft Edge WebView2 Runtime, which shows its window, was not found or could not be started.\n\n"
+                       L"Install the \"WebView2 Runtime\" (Evergreen) from Microsoft and start the designer again:\n"
+                       L"https://developer.microsoft.com/microsoft-edge/webview2/\n\n"
+                       L"(Windows 11 has it. If it is installed and this still happens, close every designer and start it again, or restart the PC.)\n\n"
+                       L"Reason: ") + widen(reason);
+    MessageBoxW(nullptr, text.c_str(), L"Tsukuraku Designer", MB_ICONERROR | MB_SETFOREGROUND);
+#else
+    (void)japanese;
+#endif
+    return 1;
+}
 
 void* Host::window() { auto r = w->window(); return r.ok() ? r.value() : nullptr; }
 

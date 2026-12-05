@@ -177,11 +177,27 @@ int app_main(const std::vector<std::string>& args)
     SetEnvironmentVariableW(L"WEBVIEW2_USER_DATA_FOLDER", (config_dir() / "webview2").wstring().c_str());
 #endif
 
+    // The web view (WebView2 on Windows) is what shows the window. When it cannot be made - no runtime on this PC, or
+    // it does not answer - the designer says so and what to do, and ends with 1 (it ended without a word, or stayed
+    // for ever with a window nobody could see: review 5, D-U9).
+    const bool japanese = ui_japanese(h.settings);
 #ifdef _WIN32
     HHOOK offscreen = SetWindowsHookExW(WH_CBT, &offscreen_window, nullptr, GetCurrentThreadId());
+    start_watchdog(japanese);
 #endif
-    webview::webview w(debug, nullptr);
+    std::unique_ptr<webview::webview> view;
+    try {
+        view = std::make_unique<webview::webview>(debug, nullptr);
+    } catch(const std::exception& e) {
 #ifdef _WIN32
+        stop_watchdog();
+        if(offscreen) UnhookWindowsHookEx(offscreen);
+#endif
+        return no_web_view(japanese, e.what());
+    }
+    webview::webview& w = *view;
+#ifdef _WIN32
+    stop_watchdog();
     if(offscreen) UnhookWindowsHookEx(offscreen);
 #endif
     h.w = &w;
@@ -192,6 +208,7 @@ int app_main(const std::vector<std::string>& args)
     if(HWND hwnd = static_cast<HWND>(h.window())) {
         show_maximized(hwnd);
         g_close_w = &w;
+        g_close_japanese = japanese;
         g_prev_proc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&close_guard_proc)));
     }
 #endif

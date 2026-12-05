@@ -250,7 +250,14 @@ select.add-event { flex: 1; }
 #modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
 #modal[hidden] { display: none; }
 #modal-box { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; min-width: 360px; max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px #000; }
+#b-save.unsaved::after { content: ' ●'; color: var(--sel); }
+#modal-box:focus { outline: none; }
+#modal-buttons button:focus { outline: 2px solid var(--fg, #fff); outline-offset: 2px; }   /* (the button Enter presses) */
 #modal-title { padding: 10px 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.orphans { margin-top: 10px; max-height: 50vh; overflow: auto; }
+.orphan { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.orphan .what { flex: 1; min-width: 0; }
+.orphan .where { font-size: 12px; color: var(--dim); word-break: break-all; }
 #modal-body { padding: 12px 14px; overflow: auto; }
 #modal-body .row > label { width: 110px; }
 #modal-buttons { padding: 10px 14px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; }
