@@ -10,6 +10,7 @@
 #include "device_state.hpp"
 #include "project.hpp"
 #include "script.hpp"
+#include "system_i18n.hpp"
 #include "system_settings.hpp"
 #include "texts.hpp"
 #include "ui.hpp"
@@ -113,6 +114,37 @@ std::vector<std::string> more(const Seen& now, const Seen& before)
     return out;
 }
 
+} // namespace
+
+// ---------------------------------------------------------------- what stays set although nothing holds it
+// The language of the system screens, the font file of a project, the language and texts of a project, who is logged
+// in and what the login screen holds: a project that is loaded sets them, and so does a test by hand. They belong to
+// no object, so they stayed for the tests that came after - "Data log g: writing ..." was Japanese after a test with
+// a Japanese project, a font of a file was given for "montserrat_16", a user stayed picked on the login screen. In
+// the order of the files nobody saw it; `--order-by=rand` did (review 5 MD3).
+// A Runtime puts them back when it comes and when it goes. A test without one, or one that sets them after its
+// Runtime went, is told by test_main.cpp after the test: the run fails and names it.
+std::vector<std::string> globals_changed()
+{
+    std::vector<std::string> out;
+    if(hml::system_language() != "en") out.push_back("the language of the system screens ('" + hml::system_language() + "': set_system_language(\"en\"))");
+    if(hml::has_font_file()) out.push_back("the font file of a project (set_font_file(\"\"))");
+    if(!hml::texts().languages().empty()) out.push_back("the languages and texts of a project (texts().clear())");
+    if(hml::users().enabled() || hml::users().level() != 0) out.push_back("the users of a project (users().clear())");
+    if(hml::login_screen_touched()) out.push_back("a user or a PIN on the login screen (users().clear())");
+    return out;
+}
+
+void reset_globals()
+{
+    hml::set_system_language("en");
+    hml::set_font_file("");
+    hml::texts().clear();
+    hml::users().clear();                       // (and what the login screen holds)
+}
+
+namespace {
+
 Seen s_start, s_last;                               // when the Runtime that lives came (after its own set-up); when the last one went
 bool s_have_last = false;
 
@@ -135,6 +167,7 @@ Runtime::Runtime()
     hml::scripts().clear();
     hml::project().stop_logs();
     hml::tags().clear();
+    reset_globals();
     hml::ui().init(nullptr, hml::AppCallbacks{ [this] { reload_requests++; }, [this] { exit_requests++; },
                                                [this](hml::RestartTarget t) { restart_requests++; last_restart = t; } });
     hml::system_settings().clear();
@@ -157,6 +190,7 @@ Runtime::~Runtime()
     hml::write_watch_reset();
     hml::texts().set_on_change(nullptr);        // (a switch of the language asks for the screens to be built again, later: not in the next test)
     hml::tags().clear();
+    reset_globals();                            // (after the tags: the texts and the users have tags of their own)
     s_last = look();
     s_have_last = true;
     say("this test leaves behind: ", more(s_last, s_start));

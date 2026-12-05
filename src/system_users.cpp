@@ -108,6 +108,9 @@ void refresh_login_tags()
     }
 }
 
+void reset_login_screen() { s_login = LoginState{}; }
+bool login_screen_touched() { return !s_login.user.empty() || !s_login.pin.empty() || !s_login.message.empty(); }
+
 void login_tick()
 {
     if(!users().enabled()) return;

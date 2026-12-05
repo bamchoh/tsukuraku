@@ -164,6 +164,8 @@ Users& users();
 // The built-in login screen ("__login") and its actions (system_users.cpp).
 std::vector<json> login_screens(int width, int height);
 void register_user_actions();
+void reset_login_screen();           // nobody picked, nothing typed (Users::clear)
+bool login_screen_touched();         // a user is picked or something is typed (tests: what a test leaves behind)
 void login_tick();                   // the countdown of a lock on the login screen (Users::poll)
 void refresh_login_tags();          // after the user list or the login state changed
 

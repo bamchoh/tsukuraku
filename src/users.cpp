@@ -217,6 +217,9 @@ void Users::clear()
     card_slow_said_ = false;
     locks_unwritten_said_ = false;
     card_for_.clear();
+    home_.clear();
+    resume_anim_.clear();
+    reset_login_screen();                      // (the user picked and the digits typed are of the users that are gone)
 }
 
 std::string Users::level_name(int level) const

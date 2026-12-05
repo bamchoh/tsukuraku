@@ -10,6 +10,8 @@
 #include "screenshot.hpp"
 #include "system_i18n.hpp"
 #include "system_settings.hpp"
+#include "texts.hpp"
+#include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
 
@@ -529,4 +531,56 @@ TEST_CASE("review 5 U5: what a stale widget builds while it is stale - a row tha
     comm_watch_configure(nullptr);
     ui().unload_all();
     drivers().stop_all();
+}
+
+// ================================================================ MD3: a test starts from a clean slate
+
+TEST_CASE("review 5 MD3: the language of the system screens, a project's font file, its texts, its users and the login screen do not reach the next test")
+{
+    const std::string font = (hmltest::source_dir() / "tools/designer/fonts/NotoSans-subset.ttf").generic_string();
+    REQUIRE(fs::exists(font));
+    {
+        Runtime rt;
+        CHECK(hmltest::globals_changed().empty());
+        // what a test with a Japanese project, users and a login leaves
+        set_system_language("ja");
+        set_font_file(font);
+        json project = json::parse(R"j({ "languages": [ "ja", "en" ], "texts": { "hello": { "ja": "A", "en": "B" } } })j");
+        texts().load(project);
+        json cfg = json::parse(R"j({ "list": [ { "name": "op", "level": 1, "pin": "2580" }, { "name": "boss", "level": 2, "pin": "8642" } ] })j");
+        users().load(&cfg, nullptr, "");
+        REQUIRE(users().login("op", "2580") == Users::LoginResult::Ok);
+        ui().call_action("user.login", "");
+        ui().call_action("user.select", "2");
+        ui().call_action("user.key", "7");
+        const json f16 = 16;
+        CHECK(font_from_json(&f16) != &lv_font_montserrat_16);  // (the font of the file)
+        CHECK(hmltest::globals_changed().size() == 5);           // each is seen ...
+    }
+    CHECK(hmltest::globals_changed().empty());                   // ... and gone with the Runtime
+    {
+        Runtime rt;
+        CHECK(system_language() == "en");
+        CHECK_FALSE(has_font_file());
+        const json n16 = 16;
+        CHECK(font_from_json(&n16) == &lv_font_montserrat_16);
+        CHECK(texts().languages().empty());
+        CHECK_FALSE(users().enabled());
+        CHECK(users().level() == 0);
+        // the login screen of the next project: nobody picked, nothing typed
+        json cfg = json::parse(R"j({ "list": [ { "name": "a", "level": 1, "pin": "2580" }, { "name": "b", "level": 1, "pin": "8642" } ] })j");
+        users().load(&cfg, nullptr, "");
+        refresh_login_tags();
+        CHECK(tagstr("sys.login.user") == "Pick a user");
+        CHECK(tagstr("sys.login.pin") == "PIN");
+        CHECK(tagstr("sys.login.message") == "");
+    }
+    // a test without a Runtime that sets one by hand: test_main.cpp finds it after the test (and fails the run) with this
+    set_system_language("de");
+    const std::vector<std::string> left = hmltest::globals_changed();
+    REQUIRE(left.size() == 1);
+    CHECK(left[0].find("the language of the system screens ('de'") == 0);
+    hmltest::reset_globals();
+    CHECK(hmltest::globals_changed().empty());
+    CHECK(system_language() == "en");
 }

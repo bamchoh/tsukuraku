@@ -13,6 +13,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -417,7 +418,7 @@ TEST_CASE("datetime_input: a touch that turns nothing writes nothing; what has n
     Tag* day = rt.tag("day", TagType::Int, at);                   // a date and time, shown as a date
     Tag* tod = rt.tag("tod", TagType::Int, 45296);                // 12:34:56, shown without the seconds
     Tag* when = rt.tag("when", TagType::Int, at);
-    Tag* unset = rt.tag("unset", TagType::Int, 0);                // (never set: its date is a midnight, as the README says)
+    Tag* unset = rt.tag("unset", TagType::Int, 0);                // (never set: the rollers show today; what is turned is a date at its midnight, as the README says)
     rt.tag("text_day", std::string("2024-03-15 13:05:23"));
     rt.tag("text_tod", std::string("12:34:56"));
     rt.tag("plain_day", std::string("2024-03-15"));
@@ -463,8 +464,21 @@ TEST_CASE("datetime_input: a touch that turns nothing writes nothing; what has n
     CHECK(str("plain_day") == "2024-03-16");
     turn(w(6), "minute", 30);
     CHECK(str("plain_when") == "2024-03-15 13:30");
-    turn(w(7), "year", 54);                                       // 2024
-    CHECK(unset->get_number() == static_cast<double>(datetime_to_number({ 2024, 1, 1, 0, 0, 0 }, D)));
+    // (the month and the day are those the rollers show - today's, in every time zone: 0 read as a time is 1970-01-01
+    // east of Greenwich and 1969-12-31 west of it, and this was 1 January there and today here: review 5 MD4)
+    const int month_shown = static_cast<int>(lv_roller_get_selected(datetime_roller(w(7), "month"))) + 1;
+    const int day_shown = static_cast<int>(lv_roller_get_selected(datetime_roller(w(7), "day"))) + 1;
+    const std::time_t today = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &today);
+#else
+    localtime_r(&today, &local);
+#endif
+    CHECK(month_shown == local.tm_mon + 1);
+    CHECK(day_shown == local.tm_mday);
+    turn(w(7), "year", 54);                                       // 2024 (the years on offer start at "year_min": 1970 - not widened to it by the 0)
+    CHECK(unset->get_number() == static_cast<double>(datetime_to_number({ 2024, month_shown, day_shown, 0, 0, 0 }, D)));
     rt.pump();
     CHECK(writes == 8);
     // the same roller touched again: nothing more

@@ -87,6 +87,15 @@ public:
     std::atomic<int> bad_unit{ 0 };
     std::array<std::atomic<int>, 17> fc_count{};
     std::set<uint16_t> polled_holding;          // addresses seen in FC3 requests (guarded by mutex)
+    // what the requests asked for (review 5 PCP3: neighbours in one request)
+    struct Asked { uint8_t fc; uint16_t addr, qty; bool operator==(const Asked& o) const { return fc == o.fc && addr == o.addr && qty == o.qty; } };
+    std::vector<Asked> asked;                   // every read request (guarded by mutex)
+    std::set<uint16_t> no_holding;              // holding registers the unit does not have: a read that touches one is refused (guarded by mutex)
+    std::atomic<int>   most{ 0 };               // > 0: more registers or bits than this in one read are refused (exception 3)
+    std::atomic<int>   delay_ms{ 0 };           // the unit takes this long for an answer
+    std::atomic<int>   requests{ 0 };
+    std::vector<Asked> asked_since(size_t from) { auto g = lock(); return std::vector<Asked>(asked.begin() + static_cast<std::ptrdiff_t>(std::min(from, asked.size())), asked.end()); }
+    size_t asked_count() { auto g = lock(); return asked.size(); }
 
     int count(int fc) const { return fc_count[static_cast<size_t>(fc)].load(); }
 
@@ -153,8 +162,17 @@ private:
         uint16_t addr = static_cast<uint16_t>((pdu[1] << 8) | pdu[2]);
         uint16_t qty = len >= 5 ? static_cast<uint16_t>((pdu[3] << 8) | pdu[4]) : 0;
         if(exception_fc == fc) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 2; return 2; }
+        requests++;
+        if(delay_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms.load()));
 
         std::lock_guard<std::mutex> g(mutex);
+        if(fc >= 1 && fc <= 4) {
+            asked.push_back({ fc, addr, qty });
+            if(most > 0 && qty > most) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 3; return 2; }
+            if(fc == 0x03)
+                for(int i = 0; i < qty; i++)
+                    if(no_holding.count(static_cast<uint16_t>(addr + i))) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 2; return 2; }
+        }
         switch(fc) {
             case 0x01: case 0x02: {
                 const auto& bits = fc == 0x01 ? coils : discrete;
@@ -968,4 +986,186 @@ TEST_CASE("modbus: \"swap_words\" of the driver is the word order of every 32-bi
         CHECK(tagv("own_off") == doctest::Approx(65538));
         CHECK(tagv("own_on") == doctest::Approx(131073));
     }
+}
+
+// ================================================================ review 5 PCP3: neighbours in one request
+
+namespace {
+// what the log says (the driver's thread writes it)
+std::mutex g_block_log_mu;
+std::vector<std::string> g_block_log;
+struct BlockLog {
+    BlockLog() { { std::lock_guard<std::mutex> l(g_block_log_mu); g_block_log.clear(); } set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(g_block_log_mu); g_block_log.push_back(m); }); }
+    ~BlockLog() { set_log_sink(nullptr); }
+    int count(const std::string& part) const
+    {
+        std::lock_guard<std::mutex> l(g_block_log_mu);
+        return static_cast<int>(std::count_if(g_block_log.begin(), g_block_log.end(), [&](const std::string& m) { return m.find(part) != std::string::npos; }));
+    }
+};
+using Asked = FakeModbusServer::Asked;
+// the requests of one whole round, once the rounds repeat: what was asked between two requests for `first`
+std::vector<Asked> one_round(FakeModbusServer& srv, const Asked& first)
+{
+    std::vector<Asked> round;
+    wait_for([&] {
+        const std::vector<Asked> all = srv.asked_since(0);
+        std::vector<size_t> at;
+        for(size_t i = 0; i < all.size(); i++) if(all[i] == first) at.push_back(i);
+        if(at.size() < 3) return false;
+        round.assign(all.begin() + static_cast<std::ptrdiff_t>(at[at.size() - 2]), all.begin() + static_cast<std::ptrdiff_t>(at.back()));
+        return true;
+    });
+    return round;
+}
+bool has(const std::vector<Asked>& round, const Asked& a) { return std::find(round.begin(), round.end(), a) != round.end(); }
+} // namespace
+
+TEST_CASE("modbus: neighbours of an area are read in one request - up to 125 registers; a gap the map does not name is not read through (review 5 PCP3)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    {
+        auto g = srv.lock();
+        for(size_t i = 0; i < srv.holding.size(); i++) srv.holding[i] = static_cast<uint16_t>(100 + i);
+        srv.holding[40] = 0x4148; srv.holding[41] = 0x0000;          // 12.5 as a float
+        srv.holding[42] = 0xFFFF; srv.holding[43] = 0xFFFE;          // -2 as s32
+        srv.coils[3] = true; srv.coils[9] = true; srv.coils[20] = true;
+        srv.input[7] = 77; srv.input[8] = 88;
+        srv.discrete[1] = true;
+    }
+    rt.tag("online", TagType::Bool);
+    json map = json::array();
+    for(int i = 0; i < 40; i++) { rt.tag("h" + std::to_string(i), TagType::Int); map.push_back({ { "tag", "h" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }
+    rt.tag("f", TagType::Float); map.push_back({ { "tag", "f" }, { "area", "holding" }, { "addr", 40 }, { "dtype", "float" } });
+    rt.tag("l", TagType::Int);   map.push_back({ { "tag", "l" }, { "area", "holding" }, { "addr", 42 }, { "dtype", "s32" } });
+    rt.tag("far", TagType::Int); map.push_back({ { "tag", "far" }, { "area", "holding" }, { "addr", 50 } });          // (44 .. 49: not in the map)
+    rt.tag("twin", TagType::Int); map.push_back({ { "tag", "twin" }, { "area", "holding" }, { "addr", 5 } });         // (the same register as h5)
+    for(int i = 0; i < 10; i++) { rt.tag("c" + std::to_string(i), TagType::Bool); map.push_back({ { "tag", "c" + std::to_string(i) }, { "area", "coil" }, { "addr", i } }); }
+    rt.tag("c20", TagType::Bool); map.push_back({ { "tag", "c20" }, { "area", "coil" }, { "addr", 20 } });
+    rt.tag("i7", TagType::Int); map.push_back({ { "tag", "i7" }, { "area", "input" }, { "addr", 7 } });
+    rt.tag("i8", TagType::Int); map.push_back({ { "tag", "i8" }, { "area", "input" }, { "addr", 8 } });
+    rt.tag("d1", TagType::Bool); map.push_back({ { "tag", "d1" }, { "area", "discrete" }, { "addr", 1 } });
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("far") == 150 && tagv("d1") == 1 && tagv("c20") == 1 && tagv("i8") == 88; }));
+
+    // every value is where it belongs
+    for(int i = 0; i < 40; i++) { CAPTURE(i); CHECK(tagv(("h" + std::to_string(i)).c_str()) == 100 + i); }
+    CHECK(tagv("twin") == 105);
+    CHECK(tagv("f") == doctest::Approx(12.5));
+    CHECK(tagv("l") == -2);
+    for(int i = 0; i < 10; i++) { CAPTURE(i); CHECK(tagv(("c" + std::to_string(i)).c_str()) == (i == 3 || i == 9 ? 1 : 0)); }
+    CHECK(tagv("i7") == 77);
+
+    // a round: 6 requests for 56 items (it was 56)
+    const std::vector<Asked> round = one_round(srv, { 3, 0, 44 });
+    CHECK(round.size() == 6);
+    CHECK(has(round, { 3, 0, 44 }));                     // 40 words, the float, the s32
+    CHECK(has(round, { 3, 50, 1 }));                     // beyond the gap: by itself
+    CHECK(has(round, { 1, 0, 10 }));
+    CHECK(has(round, { 1, 20, 1 }));
+    CHECK(has(round, { 4, 7, 2 }));
+    CHECK(has(round, { 2, 1, 1 }));
+    {
+        auto g = srv.lock();
+        for(uint16_t a = 44; a < 50; a++) { CAPTURE(a); CHECK(srv.polled_holding.count(a) == 0); }     // never asked for
+    }
+    // a change of the PLC arrives, a write goes out and is not read over
+    { auto g = srv.lock(); srv.holding[17] = 4242; srv.coils[4] = true; }
+    CHECK(wait_for([] { return tagv("h17") == 4242 && tagv("c4") == 1; }));
+}
+
+TEST_CASE("modbus: 300 registers in a row are 3 requests a round (125 at most in one)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    rt.tag("online", TagType::Bool);
+    json map = json::array();
+    for(int i = 0; i < 300; i++) { rt.tag("r" + std::to_string(i), TagType::Int); map.push_back({ { "tag", "r" + std::to_string(i) }, { "area", "holding" }, { "addr", 1000 + i } }); }
+    { auto g = srv.lock(); srv.holding[(1000 + 299) % srv.holding.size()] = 321; }
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("r299") == 321; }));
+    const std::vector<Asked> round = one_round(srv, { 3, 1000, 125 });
+    REQUIRE(round.size() == 3);
+    CHECK(has(round, { 3, 1125, 125 }));
+    CHECK(has(round, { 3, 1250, 50 }));
+}
+
+TEST_CASE("modbus: one address the unit refuses does not hide its neighbours - they are read at once and stay in blocks; the refusal is said once (review 5 PCP3)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    BlockLog log;
+    { auto g = srv.lock(); for(size_t i = 0; i < 10; i++) srv.holding[i] = static_cast<uint16_t>(10 + i); srv.no_holding.insert(5); }
+    rt.tag("online", TagType::Bool);
+    json map = json::array();
+    for(int i = 0; i < 10; i++) { rt.tag("t" + std::to_string(i), TagType::Int, -1); map.push_back({ { "tag", "t" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("t9") == 19; }));
+    for(int i = 0; i < 10; i++) {
+        CAPTURE(i);
+        const Tag* t = tags().find("t" + std::to_string(i));
+        if(i == 5) { CHECK(t->get_number() == -1); CHECK(t->device_refused()); }
+        else { CHECK(t->get_number() == 10 + i); CHECK_FALSE(t->device_refused()); }
+    }
+    // from then on: the refused one by itself, its neighbours in two requests
+    const std::vector<Asked> round = one_round(srv, { 3, 0, 5 });
+    CHECK(round.size() == 3);
+    CHECK(has(round, { 3, 5, 1 }));
+    CHECK(has(round, { 3, 6, 4 }));
+    // the neighbours go on following the PLC
+    { auto g = srv.lock(); srv.holding[4] = 444; srv.holding[6] = 666; }
+    CHECK(wait_for([] { return tagv("t4") == 444 && tagv("t6") == 666; }));
+    sleep_ms(200);                                               // (several rounds)
+    CHECK(log.count("reading 't5' (unit 1, holding:5): the unit refuses: illegal data address (2)") == 1);
+    CHECK(log.count("the unit refuses") == 1);                   // nothing about the neighbours, nothing again
+    // the unit has the register after all: it is read, and that is said once
+    { auto g = srv.lock(); srv.no_holding.clear(); }
+    CHECK(wait_for([] { return tagv("t5") == 15; }));
+    CHECK_FALSE(tags().find("t5")->device_refused());
+    CHECK(wait_for([&] { return log.count("'t5' (unit 1, holding:5) can be read again") == 1; }));
+}
+
+TEST_CASE("modbus: a unit that takes fewer registers in one request than the protocol allows is asked for less; every value still arrives (review 5 PCP3)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    BlockLog log;
+    srv.most = 4;
+    { auto g = srv.lock(); for(size_t i = 0; i < 20; i++) srv.holding[i] = static_cast<uint16_t>(200 + i); }
+    rt.tag("online", TagType::Bool);
+    json map = json::array();
+    for(int i = 0; i < 20; i++) { rt.tag("t" + std::to_string(i), TagType::Int, -1); map.push_back({ { "tag", "t" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("t19") == 219; }));
+    for(int i = 0; i < 20; i++) { CAPTURE(i); CHECK(tagv(("t" + std::to_string(i)).c_str()) == 200 + i); CHECK_FALSE(tags().find("t" + std::to_string(i))->device_refused()); }
+    // it settles: no request is refused any more, and the values follow
+    CHECK(wait_for([&] {
+        const size_t from = srv.asked_count();
+        sleep_ms(120);
+        const std::vector<Asked> later = srv.asked_since(from);
+        return !later.empty() && std::all_of(later.begin(), later.end(), [](const Asked& a) { return a.qty <= 4; });
+    }, 5000));
+    { auto g = srv.lock(); srv.holding[13] = 1313; }
+    CHECK(wait_for([] { return tagv("t13") == 1313; }));
+    CHECK(log.count("in one request") >= 1);
+    CHECK(log.count("the unit refuses:") == 0);                  // (no item is refused: nothing is said about one)
+}
+
+TEST_CASE("modbus: a round of reading that takes longer than poll_ms is said once, with the numbers (review 5 PCP3)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    BlockLog log;
+    srv.delay_ms = 15;
+    rt.tag("online", TagType::Bool);
+    json map = json::array();
+    for(int i = 0; i < 6; i++) { rt.tag("t" + std::to_string(i), TagType::Int); map.push_back({ { "tag", "t" + std::to_string(i) }, { "area", "holding" }, { "addr", i * 2 } }); }   // no neighbours: 6 requests
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, map, 20)) == 1);
+    REQUIRE(wait_for([&] { return log.count("longer than \"poll_ms\" (20 ms): 6 request(s) for 6 item(s)") == 1; }, 5000));
+    sleep_ms(400);                                               // (more late rounds)
+    CHECK(log.count("longer than \"poll_ms\"") == 1);
+    // in time again: said, and a later overrun would be said anew
+    srv.delay_ms = 0;
+    CHECK(wait_for([&] { return log.count("within \"poll_ms\" (20 ms) again") == 1; }, 8000));
 }

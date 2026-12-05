@@ -227,10 +227,10 @@ public:
             return json{ { "type", "label" }, { "long_mode", "dots" }, { "bind", { { "text", tag(key) } } }, { "style", { { "font", f }, { "text_color", color } } } };
         };
         // a value: grey while it is not what the device has now (`stale_key`: a Bool tag of the page) - a grey that reads
-        // 5 : 1 on the row (it was 3.3 : 1: review 5 U5)
+        // 4.6 : 1 on the row that is chosen, 7 : 1 on the others (it was 2.1 and 3.3 : 1: review 5 U5)
         auto value_label = [&](const std::string& key, const std::string& stale_key, int f) {
             json l = label(key, "#90caf9", f);
-            l["bind"]["text_color"] = { { "tag", tag(stale_key) }, { "map", { { "true", "#93a1af" }, { "default", "#90caf9" } } } };
+            l["bind"]["text_color"] = { { "tag", tag(stale_key) }, { "map", { { "true", "#b0bac4" }, { "default", "#90caf9" } } } };
             return l;
         };
 

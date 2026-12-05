@@ -65,4 +65,9 @@ struct Runtime {
     hml::RestartTarget last_restart = hml::RestartTarget::Default;
 };
 
+// What stays set although no object holds it (the language of the system screens, a project's font file, its texts,
+// its users, the login screen): what is not as at the start now, in words - and all of it put back. lvgl_fixture.cpp.
+std::vector<std::string> globals_changed();
+void reset_globals();
+
 } // namespace hmltest
