@@ -1235,7 +1235,7 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
         const Bad bad[] = {
             { "ws8", 128, "128 does not fit SINT (-128 .. 127)" }, { "ws8", -129, "-129 does not fit SINT" },
             { "wi16", 40000, "40000 does not fit INT (-32768 .. 32767)" }, { "wi16", -32769, "-32769 does not fit INT" },
-            { "wd32", 3e9, "3e+09 does not fit DINT" }, { "wd32", -3e9, "-3e+09 does not fit DINT" },
+            { "wd32", 3e9, "3000000000 does not fit DINT" }, { "wd32", -3e9, "-3000000000 does not fit DINT" },
             { "wu8", 256, "256 does not fit USINT (0 .. 255)" }, { "wu8", -1, "-1 does not fit USINT" },
             { "wu16", 65536, "65536 does not fit UINT" }, { "wu16", -1, "-1 does not fit UINT" },
             { "wu32", 4294967296.0, "does not fit UDINT" }, { "wu32", -1, "-1 does not fit UDINT" },

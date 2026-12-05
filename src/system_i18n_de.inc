@@ -349,6 +349,7 @@
 { "Not written: not a number", "Nicht geschrieben: keine Zahl" },
 { "Not written: whole numbers only", "Nicht geschrieben: nur ganze Zahlen" },
 { "Not written: confirm with OK", "Nicht geschrieben: mit OK bestätigen" },
+{ "Not written: no connection to the device.", "Nicht geschrieben: keine Verbindung zum Gerät." },
 { "No value", "Kein Wert" },
 { "Alarms not checked", "Nicht überwachte Alarme" },
 { "connection lost", "Verbindung unterbrochen" },

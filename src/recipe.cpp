@@ -278,14 +278,12 @@ std::string Recipes::check_value(const std::string& item, const Value& v) const
     Tag* t = tags().find(item);
     if(!t) return "unknown tag '" + item + "'";
     if(t->type() == TagType::String) return v.str.size() > 256 ? "'" + item + "': text too long (256 at most)" : "";
-    if(v.is_string()) return "'" + item + "': not a number";
-    if(!std::isfinite(v.num)) return "'" + item + "': not a number";
+    if(v.is_string() || !std::isfinite(v.num)) return "'" + item + "': not a number";
     if(t->type() == TagType::Bool && v.num != 0 && v.num != 1) return "'" + item + "': 0 or 1";
-    // (12.7 for a whole-number tag was written - and saved - as 13, and the table said "saved": review 4, SAF17)
-    if(t->type() == TagType::Int && v.num != std::floor(v.num)) return "'" + item + "': " + vformat("%g", v.num) + " is not a whole number";
-    double mn, mx;
-    if(t->limits(mn, mx) && (v.num < mn || v.num > mx))
-        return "'" + item + "': " + v.format() + " is outside " + Value::number(mn).format() + ".." + Value::number(mx).format();
+    // (12.7 for a whole-number tag was written - and saved - as 13, and the table said "saved": review 4, SAF17.
+    // The checks of every writer of what comes from outside: Tag::fit)
+    std::string why;
+    if(t->fit(v, &why) != ValueFit::Ok) return "'" + item + "': " + why;
     return "";
 }
 

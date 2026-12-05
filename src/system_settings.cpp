@@ -225,7 +225,7 @@ std::string SystemSettings::apply(const std::string& page_id)
         if(!t) continue;
         Value v = t->get();
         switch(f.type) {
-            case SettingField::Type::Number: values[f.key] = vformat("%g", v.as_number()); break;
+            case SettingField::Type::Number: values[f.key] = number_text(v.as_number()); break;
             case SettingField::Type::Bool: values[f.key] = v.truthy() ? "1" : "0"; break;
             case SettingField::Type::Select: {
                 int idx = static_cast<int>(v.as_number());

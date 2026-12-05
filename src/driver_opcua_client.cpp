@@ -429,7 +429,7 @@ void OpcUaClientDriver::on_value(size_t i, const UA_DataValue* dv)
         case UA_DATATYPEKIND_UINT32: n = *static_cast<const UA_UInt32*>(d); break;
         case UA_DATATYPEKIND_INT64:  n = static_cast<double>(*static_cast<const UA_Int64*>(d)); break;
         case UA_DATATYPEKIND_UINT64: n = static_cast<double>(*static_cast<const UA_UInt64*>(d)); break;
-        case UA_DATATYPEKIND_FLOAT:  n = *static_cast<const UA_Float*>(d); break;
+        case UA_DATATYPEKIND_FLOAT:  n = float32_number(*static_cast<const UA_Float*>(d)); break;
         case UA_DATATYPEKIND_DOUBLE: n = *static_cast<const UA_Double*>(d); break;
         case UA_DATATYPEKIND_ENUM:   n = *static_cast<const UA_Int32*>(d); break;
         default: num = false;

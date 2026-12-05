@@ -404,7 +404,7 @@ double ModbusDriver::decode(const Item& it, const uint8_t* b)
         case DType::S16: return static_cast<int16_t>(w0);
         case DType::U32: return u32;
         case DType::S32: return static_cast<int32_t>(u32);
-        case DType::Float: { float f; std::memcpy(&f, &u32, 4); return f; }
+        case DType::Float: { float f; std::memcpy(&f, &u32, 4); return float32_number(f); }
         default: return w0 != 0;
     }
 }

@@ -213,7 +213,7 @@ UA_StatusCode OpcUaServerDriver::on_write(UA_Server*, const UA_NodeId*, void*, c
         case UA_DATATYPEKIND_UINT32:  v = Value::number(*static_cast<const UA_UInt32*>(p)); break;
         case UA_DATATYPEKIND_INT64:   v = Value::number(static_cast<double>(*static_cast<const UA_Int64*>(p))); break;
         case UA_DATATYPEKIND_UINT64:  v = Value::number(static_cast<double>(*static_cast<const UA_UInt64*>(p))); break;
-        case UA_DATATYPEKIND_FLOAT:   v = Value::number(*static_cast<const UA_Float*>(p)); break;
+        case UA_DATATYPEKIND_FLOAT:   v = Value::number(float32_number(*static_cast<const UA_Float*>(p))); break;
         case UA_DATATYPEKIND_DOUBLE:  v = Value::number(*static_cast<const UA_Double*>(p)); break;
         case UA_DATATYPEKIND_STRING: {
             const UA_String* s = static_cast<const UA_String*>(p);
@@ -223,10 +223,9 @@ UA_StatusCode OpcUaServerDriver::on_write(UA_Server*, const UA_NodeId*, void*, c
         }
         default: return UA_STATUSCODE_BADTYPEMISMATCH;
     }
-    if(!v.is_string() && !std::isfinite(v.num)) return UA_STATUSCODE_BADOUTOFRANGE;  // (NaN and inf were taken into tags)
-    double mn, mx;
-    if(!v.is_string() && node->tag->type() != TagType::Bool && node->tag->limits(mn, mx) && (v.num < mn || v.num > mx))
-        return UA_STATUSCODE_BADOUTOFRANGE;                                          // (was clamped, and answered Good)
+    // What the tag does not take as it is - NaN and inf (they were taken into tags), a number outside its limits (it was
+    // clamped, and answered Good), a fraction for an int tag, a text for a number: Tag::fit, the checks of every writer.
+    if(node->tag->fit(v) != ValueFit::Ok) return v.is_string() ? UA_STATUSCODE_BADTYPEMISMATCH : UA_STATUSCODE_BADOUTOFRANGE;
     // `this` is not available in a static callback; the node pointer identifies the driver well enough
     // as a write source (the driver never subscribes to tags, so echo suppression is not needed).
     node->tag->set(v, node);

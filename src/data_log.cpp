@@ -405,7 +405,7 @@ int64_t DataLog::export_csv(const std::string& group, std::string path)
             else if(v->is_boolean()) row.emplace_back(v->get<bool>() ? "1" : "0");
             else if(v->is_string()) row.push_back(v->get<std::string>());
             else if(v->is_number_integer()) row.push_back(std::to_string(v->get<int64_t>()));
-            else row.push_back(vformat("%.10g", v->get<double>()));
+            else row.push_back(number_text(v->get<double>()));       // (every digit the database holds: "%.10g" cut it)
         }
         rows.push_back(std::move(row));
     }

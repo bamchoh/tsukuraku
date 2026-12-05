@@ -1003,8 +1003,8 @@ TEST_CASE("s7: a value that does not fit the address is not written - it wrapped
         { "s8", 128, "128 does not fit s8 (-128 .. 127)" }, { "s8", -129, "-129 does not fit s8" },
         { "s16", 40000, "40000 does not fit s16 (-32768 .. 32767)" }, { "s16", -32769, "-32769 does not fit s16" },
         { "u16", 65536, "65536 does not fit u16 (0 .. 65535)" }, { "u16", -1, "-1 does not fit u16" },
-        { "s32", 3e9, "3e+09 does not fit s32" }, { "s32", -3e9, "-3e+09 does not fit s32" },
-        { "u32", 5e9, "5e+09 does not fit u32" }, { "u32", -1, "-1 does not fit u32" },
+        { "s32", 3e9, "3000000000 does not fit s32" }, { "s32", -3e9, "-3000000000 does not fit s32" },
+        { "u32", 5e9, "5000000000 does not fit u32" }, { "u32", -1, "-1 does not fit u32" },
         { "f", 1e39, "1e+39 does not fit a float" }, { "f", std::nan(""), "not a finite number" },
         { "scaled", 4000, "40000 does not fit s16" },                   // 4000 / 0.1
     };

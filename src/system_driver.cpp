@@ -138,7 +138,7 @@ public:
                 f.type = SettingField::Type::Number;
                 double d = v.get<double>();
                 f.decimals = (d == static_cast<double>(static_cast<long long>(d))) ? 0 : 3;
-                f.value = vformat("%g", d);
+                f.value = number_text(d);
             }
             else if(v.is_string()) {
                 f.type = SettingField::Type::Text; f.password = k == "password";
@@ -197,8 +197,8 @@ public:
                 if(orig->is_boolean()) { v = (text == "1"); same = b && b->is_boolean() && *b == v; }
                 else if(orig->is_number()) {
                     v = std::atof(text.c_str());
-                    // the field shows the number with %g: the same text means "not changed"
-                    same = b && b->is_number() && (*b == v || vformat("%g", b->get<double>()) == text);
+                    // the field shows the number as number_text gives it: the same text means "not changed"
+                    same = b && b->is_number() && (*b == v || number_text(b->get<double>()) == text);
                 }
                 else { v = k == "status_tag" ? trim(text) : text; same = (b && b->is_string() && *b == v) || (!b && v.get<std::string>().empty()); }
             }

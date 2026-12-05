@@ -350,6 +350,7 @@
 { "Not written: not a number", "書きませんでした: 数値ではありません" },
 { "Not written: whole numbers only", "書きませんでした: 整数だけです" },
 { "Not written: confirm with OK", "書きませんでした: OK で確定してください" },
+{ "Not written: no connection to the device.", "書きませんでした: 機器と通信できません。" },
 { "No value", "値がありません" },
 { "Alarms not checked", "監視できないアラーム" },
 { "connection lost", "通信が切れました" },

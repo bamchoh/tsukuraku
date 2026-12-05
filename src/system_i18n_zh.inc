@@ -349,6 +349,7 @@
 { "Not written: not a number", "未写入：不是数字" },
 { "Not written: whole numbers only", "未写入：只能是整数" },
 { "Not written: confirm with OK", "未写入：请按 OK 确认" },
+{ "Not written: no connection to the device.", "未写入：与设备无连接。" },
 { "No value", "没有值" },
 { "Alarms not checked", "未监视的报警" },
 { "connection lost", "通信中断" },

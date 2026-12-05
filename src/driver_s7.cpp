@@ -464,7 +464,7 @@ void S7Driver::apply(Item& it, const uint8_t* p)
         case DType::S8: v = static_cast<int8_t>(u32); break;
         case DType::S16: v = static_cast<int16_t>(u32); break;
         case DType::S32: v = static_cast<int32_t>(u32); break;
-        case DType::Float: { float f; std::memcpy(&f, &u32, 4); v = f; break; }
+        case DType::Float: { float f; std::memcpy(&f, &u32, 4); v = float32_number(f); break; }
         case DType::String: {
             // (the present length is the PLC's word: never more than was read)
             const int n = std::min<int>(p[1], it.length);
@@ -712,7 +712,7 @@ S7Driver::Result S7Driver::device_do(const DeviceRequest& rq, DeviceResult& rs)
                     for(int k = 0; k < a->size; k++) u32 = (u32 << 8) | out[static_cast<size_t>(i * a->size + k)];
                     std::string text;
                     if(hex) text = vformat("%0*X", a->size * 2, static_cast<unsigned>(u32));
-                    else if(is_float) { float f; std::memcpy(&f, &u32, 4); text = vformat("%g", static_cast<double>(f)); }
+                    else if(is_float) { float f; std::memcpy(&f, &u32, 4); text = number_text(float32_number(f)); }
                     else if(!is_signed) text = std::to_string(u32);
                     else text = std::to_string(a->size == 1 ? static_cast<int32_t>(static_cast<int8_t>(u32)) : a->size == 2 ? static_cast<int32_t>(static_cast<int16_t>(u32)) : static_cast<int32_t>(u32));
                     rs.values.push_back(text);

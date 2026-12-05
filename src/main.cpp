@@ -88,9 +88,10 @@ volatile int  s_restart = -1;      // -1 none, otherwise a hml::RestartTarget
 // limits of the tag - that was written as the nearest limit, without a word)
 std::string set_value_problem(const hml::Tag& t, const std::string& value, hml::Value& out)
 {
-    const auto v = hml::Value::parse(t.type(), value);
-    if(!v) return "\"" + value + "\" is not a value for " + t.name();
-    if(!v->is_string()) if(const std::string why = t.outside_limits(v->num); !why.empty()) return t.name() + ": " + why + " - not written";
+    // (and a fraction for an int tag - 12.7 was written as 13: Tag::from_text, the checks of every writer)
+    std::string why;
+    const auto v = t.from_text(value, nullptr, &why);
+    if(!v) return t.name() + ": " + why + " - not written";
     out = *v;
     return "";
 }

@@ -245,10 +245,13 @@ void Scanner::scanned(const std::string& code)
         // (into a number tag a code that is no number was written as 0 - or as the digits it starts with - and one
         // outside the limits as the nearest limit: not written, said without the code itself - review 4, SAF17)
         if(Tag* t = tags().find(tag_)) {
-            const auto v = Value::parse(t->type(), code);
-            if(!v) HML_WARN("scanner: the code scanned is not a value for tag '%s' (%s) - not written", tag_.c_str(), type_name(t->type()));
-            else if(const std::string why = v->is_string() ? std::string() : t->outside_limits(v->num); !why.empty()) HML_WARN("scanner: tag '%s': %s - not written", tag_.c_str(), why.c_str());
-            else t->set(*v, nullptr);
+            // (and a fraction for an int tag was rounded: Tag::from_text, the checks of every writer - review 5, SAF7)
+            ValueFit fit = ValueFit::Ok;
+            const auto v = t->from_text(code, &fit);
+            if(v) t->set(*v, nullptr);
+            else HML_WARN("scanner: the code scanned is %s tag '%s' (%s) - not written",
+                          fit == ValueFit::NotWhole ? "not a whole number, as needed for" : fit == ValueFit::OutOfRange ? "outside the limits of" : "not a value for",
+                          tag_.c_str(), type_name(t->type()));
         }
     }
     if(!on_scan_.is_null()) ui().run_actions(on_scan_);

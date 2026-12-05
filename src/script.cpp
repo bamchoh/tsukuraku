@@ -147,10 +147,13 @@ struct ScriptEngine::Impl {
                 const char* s = lua_tolstring(L, 3, &len);
                 const std::string text(s, len);
                 if(number) {
-                    char* end = nullptr;
-                    const double n = std::strtod(text.c_str(), &end);
-                    while(end && (*end == ' ' || *end == '\t')) end++;
-                    if(text.empty() || !end || *end || !std::isfinite(n)) return luaL_error(L, "tag '%s': \"%s\" is not a number", t->name().c_str(), text.c_str());
+                    // a text for a number tag: the whole text is the number, and one the tag takes as it is - "12.7"
+                    // was 13 in an int tag, "120" the limit 100 (Tag::from_text, the checks of every writer of a text)
+                    std::string why;
+                    const auto v = t->from_text(text, nullptr, &why);
+                    if(!v) return luaL_error(L, "tag '%s': %s", t->name().c_str(), why.c_str());
+                    t->set(*v, src);
+                    break;
                 }
                 else if(t->type() == TagType::Bool) {
                     // (the words a bool takes everywhere else: true / on / 1, false / off / 0)

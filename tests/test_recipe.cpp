@@ -129,7 +129,7 @@ TEST_CASE("recipes: a value out of range writes nothing at all")
     REQUIRE(f.load(R"~({ "books": [ { "name": "p", "items": ["temp_sp", "speed_sp"],
         "recipes": [ { "name": "bad", "values": { "temp_sp": 50, "speed_sp": 9999 } } ] } ] })~") == 1);
     f.temp->set_number(1, nullptr);
-    CHECK(recipes().write("p", "bad").find("outside 0..3000") != std::string::npos);
+    CHECK(recipes().write("p", "bad").find("outside 0 .. 3000") != std::string::npos);
     CHECK(f.temp->get_number() == 1);                                                      // not even the good one
     CHECK(f.speed->get_number() == 0);
     CHECK(status().find("not written") != std::string::npos);
