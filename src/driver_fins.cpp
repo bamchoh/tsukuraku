@@ -140,6 +140,17 @@ private:
     bool              ok_ = false;
 };
 
+// One entry of "write_ranges": "D0-D999", "W5" (words; not a bit).
+struct FinsWriteRange { uint8_t code = 0; uint32_t from = 0, to = 0; };
+static bool fins_write_range(const std::string& s, FinsWriteRange& out, std::string& err)
+{
+    const size_t dash = s.find('-');
+    auto a = fins_parse_address(s.substr(0, dash), &err);
+    auto b = dash == std::string::npos ? a : fins_parse_address(s.substr(dash + 1), &err);
+    if(!a || !b || a->word_code != b->word_code || a->bit >= 0 || b->bit >= 0 || b->number < a->number) return false;
+    out = { a->word_code, a->number, b->number };
+    return true;
+}
 // ---------------------------------------------------------------- construction
 
 FinsDriver::FinsDriver(const json& cfg)
@@ -153,8 +164,8 @@ FinsDriver::FinsDriver(const json& cfg)
     dst_.unit = static_cast<uint8_t>(jnum(cfg, "dest_unit", 0));
     dest_node_auto_ = dst_.node == 0;
     want_node_ = static_cast<uint8_t>(std::clamp(jnum(cfg, "node", 0), 0.0, 254.0));
-    poll_ms_ = static_cast<uint32_t>(std::max(10.0, jnum(cfg, "poll_ms", 200)));
-    timeout_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "timeout_ms", 1000), 50.0, 60000.0));
+    poll_ms_ = static_cast<uint32_t>(driver_number(cfg, "fins", "poll_ms", 200));
+    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "fins", "timeout_ms", 1000));
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("fins: unknown status_tag '%s'", st->c_str());
@@ -162,26 +173,18 @@ FinsDriver::FinsDriver(const json& cfg)
     allow_system_ = jbool(cfg, "allow_system_write", false);
     // "write_ranges" limits what may be written. A list that is there but names no valid range
     // (a typing mistake, an empty list, not a list at all) allows NOTHING: a protection that
-    // somebody wrote down must not turn into "everything" by a mistake in it.
-    if(const json* wr = jget(cfg, "write_ranges")) {
-        write_limited_ = true;
-        if(!wr->is_array()) HML_WARN("fins: write_ranges is not a list of ranges: nothing can be written");
-        for(const json& r : wr->is_array() ? *wr : json::array()) {
-            std::string s = r.is_string() ? r.get<std::string>() : "";
-            size_t dash = s.find('-');
-            std::string err;
-            auto a = fins_parse_address(s.substr(0, dash), &err);
-            auto b = dash == std::string::npos ? a : fins_parse_address(s.substr(dash + 1), &err);
-            if(!a || !b || a->word_code != b->word_code || a->bit >= 0 || b->bit >= 0 || b->number < a->number) {
-                HML_WARN("fins: write_ranges: \"%s\" is not a range like \"D0-D999\"%s%s", s.c_str(), err.empty() ? "" : ": ", err.c_str());
-                continue;
-            }
-            write_ranges_.push_back({ a->word_code, a->number, b->number });
-        }
-        if(write_ranges_.empty()) HML_WARN("fins: write_ranges has no valid range: nothing can be written");
-    }
-    stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(jnum(cfg, "port", 9600)), timeout_ms_);
+    // somebody wrote down must not turn into "everything" by a mistake in it (one reading for all drivers: driver.hpp).
+    write_limited_ = read_write_ranges(cfg, kFinsWriteRange, [this](const std::string& s, std::string& err) {
+        FinsWriteRange r;
+        if(!fins_write_range(s, r, err)) return false;
+        write_ranges_.push_back({ r.code, r.from, r.to });
+        return true;
+    }, "fins").limited;
+    stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(driver_number(cfg, "fins", "port", 9600)), timeout_ms_);
 
+    // "swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
+    // (the designer offered it on the driver, and only the rows were read: review 5, FR10)
+    const bool swap_words = jbool(cfg, "swap_words", false);
     for(const json& m : *map) {
         std::string tagname = jstr(m, "tag", "");
         Tag* tag = tags().find(tagname);
@@ -217,7 +220,7 @@ FinsDriver::FinsDriver(const json& cfg)
         }
         it.scale = jnum(m, "scale", 1);
         it.offset = jnum(m, "offset", 0);
-        it.swap_words = jbool(m, "swap_words", false);
+        it.swap_words = jbool(m, "swap_words", swap_words);       // (the driver's "swap_words" unless the row says its own)
         std::string access = jstr(m, "access", "rw");
         it.readable = !iequals(access, "wo");
         it.writable = !iequals(access, "ro");
@@ -680,6 +683,10 @@ void FinsDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
 }
 
 } // namespace
+
+// (driver.hpp: what one entry of this driver's "write_ranges" is - for the driver, --check and --capabilities)
+const WriteRangeKind kFinsWriteRange{ "ranges", "range", "a range like \"D0-D999\"",
+                                      [](const std::string& s, std::string& err) { FinsWriteRange r; return fins_write_range(s, r, err); } };
 
 std::unique_ptr<Driver> make_fins_driver(const json& cfg)
 {

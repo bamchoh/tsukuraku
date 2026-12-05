@@ -867,3 +867,27 @@ TEST_CASE("fins: the OFF of a held button that the PLC refuses with an end code 
     hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return (srv.word(kCIO, 10) >> 1) & 1; },
                                                   [&](bool on) { srv.end_code = on ? 0x2101 : 0; });
 }
+
+TEST_CASE("fins: \"swap_words\" of the driver is the word order of every 32-bit row; a row may say its own (review 5, FR10)")
+{
+    Runtime rt;
+    FakeFinsServer srv;
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        srv.word(kD, 104) = 0x0001; srv.word(kD, 105) = 0x86A0;      // 100000 with the high word first; low first: 0x86A00001
+    }
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "a", "own_off", "own_on" }) rt.tag(n, TagType::Float);
+    json cfg = fins_cfg(srv, json::parse(R"([
+        { "tag": "a",       "addr": "D104", "dtype": "uint32" },
+        { "tag": "own_off", "addr": "D104", "dtype": "uint32", "swap_words": false },
+        { "tag": "own_on",  "addr": "D104", "dtype": "uint32", "swap_words": true }
+    ])"));
+    cfg["swap_words"] = true;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(wait_for([] { return tagv("a") != 0 && tagv("own_off") != 0; }));
+    CHECK(tagv("a") == 100000);
+    CHECK(tagv("own_off") == doctest::Approx(2258632705.0));        // 0x86A00001
+    CHECK(tagv("own_on") == 100000);
+}

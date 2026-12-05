@@ -117,7 +117,7 @@ private:
 
 OpcUaServerDriver::OpcUaServerDriver(const json& cfg)
 {
-    port_ = static_cast<uint16_t>(jnum(cfg, "port", 4840));
+    port_ = static_cast<uint16_t>(driver_number(cfg, "opcua_server", "port", 4840));
     ns_uri_ = jstr(cfg, "namespace", ns_uri_);
     folder_ = jstr(cfg, "folder", folder_);
     const std::string sec = jstr(cfg, "security", "sign_encrypt");

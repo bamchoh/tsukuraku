@@ -64,6 +64,10 @@ public:
     // Return "" on success, otherwise a message shown on the page.
     virtual std::string apply(const std::map<std::string, std::string>& values) = 0;
     virtual bool has_apply() const { return true; }
+    // apply() said why it took nothing ("Port: 1 .. 65535"): the entries stay as they were typed, for the one that is
+    // wrong to be corrected (false: the page is filled again with its settings as they are - the pages whose apply()
+    // answers with words when it worked, too).
+    virtual bool keeps_entries_when_refused() const { return false; }
     // Does this command pick a row whose form is at the top of the list (Users, Tags, Schedule)?
     // Then the list goes back to its top, so that the form is seen. (The page says which command
     // it is: Users calls it "edit", the others "select".)

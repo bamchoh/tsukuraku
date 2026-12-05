@@ -239,7 +239,13 @@ std::string SystemSettings::apply(const std::string& page_id)
     // page writes the tag it is told, for a script too: a tag of the project - it refuses "sys." itself.)
     std::string msg;
     { TagGuardPass page_writes; msg = p->apply(values); }
-    refresh(page_id);
+    // A refused Apply of a page that says so keeps what was typed: the person corrects the one entry that is wrong - the
+    // page was filled again with the settings as they are, and every other entry was gone with the wrong one (review 5,
+    // U2). A password is taken out of its field all the same: it is never left in a tag.
+    if(msg.empty() || !p->keeps_entries_when_refused()) refresh(page_id);
+    else
+        for(const SettingField& f : fields_[page_id])
+            if(f.password) if(Tag* t = tags().find(tag_name(page_id, f.key))) { TagGuardPass page_writes; t->set_string("", nullptr); }
     set_status(page_id, msg.empty() ? "Applied" : msg, !msg.empty());
     if(msg.empty()) HML_INFO("system: page '%s' applied", page_id.c_str());
     else HML_WARN("system: page '%s': %s", page_id.c_str(), msg.c_str());

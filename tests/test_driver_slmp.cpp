@@ -729,3 +729,27 @@ TEST_CASE("slmp: the OFF of a held button that the PLC refuses with an end code 
     hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.bit(kM, 5); },
                                                   [&](bool on) { srv.end_code = on ? 0x4010 : 0; });
 }
+
+TEST_CASE("slmp: \"swap_words\" of the driver is the word order of every 32-bit row; a row may say its own (review 5, FR10)")
+{
+    Runtime rt;
+    FakeSlmpServer srv;
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        srv.word(kD, 102) = 0x0002; srv.word(kD, 103) = 0x0001;      // low word first: 0x00010002 = 65538; high first: 131073
+    }
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "a", "own_off", "own_on" }) rt.tag(n, TagType::Float);
+    json cfg = slmp_cfg(srv, json::parse(R"([
+        { "tag": "a",       "addr": "D102", "dtype": "int32" },
+        { "tag": "own_off", "addr": "D102", "dtype": "int32", "swap_words": false },
+        { "tag": "own_on",  "addr": "D102", "dtype": "int32", "swap_words": true }
+    ])"));
+    cfg["swap_words"] = true;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(wait_for([] { return tagv("a") != 0 && tagv("own_off") != 0; }));
+    CHECK(tagv("a") == 131073);
+    CHECK(tagv("own_off") == 65538);
+    CHECK(tagv("own_on") == 131073);
+}

@@ -136,7 +136,7 @@ MqttDriver::MqttDriver(const json& cfg)
     if(host_.empty()) { HML_ERROR("mqtt: \"host\" is needed"); return; }
     tls_.enabled = jbool(cfg, "tls", true);
     tls_.verify = jbool(cfg, "verify", true);
-    port_ = static_cast<uint16_t>(jnum(cfg, "port", tls_.enabled ? 8883 : 1883));
+    port_ = static_cast<uint16_t>(driver_number(cfg, "mqtt", "port", tls_.enabled ? 8883 : 1883));
     // (a file that was refused: the driver does not start - not the system's CAs, or no client certificate, in its place)
     const std::pair<const char*, std::string*> files[]{ { "ca_file", &tls_.ca_file }, { "cert_file", &tls_.cert_file }, { "key_file", &tls_.key_file } };
     for(const auto& [key, to] : files) {
@@ -155,12 +155,12 @@ MqttDriver::MqttDriver(const json& cfg)
     if(!tls_.cert_file.empty() && tls_.key_file.empty()) { HML_ERROR("mqtt: cert_file needs key_file"); return; }
 
     connect_.client_id = jstr(cfg, "client_id", "hml-" + std::to_string(static_cast<unsigned>(std::hash<std::string>()(project().info().title) % 100000)));
-    connect_.keepalive_s = static_cast<uint16_t>(std::clamp(jnum(cfg, "keepalive_s", 30), 5.0, 3600.0));
+    connect_.keepalive_s = static_cast<uint16_t>(driver_number(cfg, "mqtt", "keepalive_s", 30));
     if(auto u = jstr_opt(cfg, "username"); u && !u->empty()) { connect_.username = *u; connect_.has_username = true; }
     if(auto pw = jstr_opt(cfg, "password"); pw && !pw->empty()) { connect_.password = *pw; connect_.has_password = true; }
     if(connect_.has_password && !connect_.has_username) HML_WARN("mqtt: a password without a user name is not sent (MQTT 3.1.1)");
-    timeout_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "timeout_ms", 5000), 200.0, 60000.0));
-    reconnect_ms_ = static_cast<uint32_t>(std::clamp(jnum(cfg, "reconnect_ms", 1000), 100.0, 30000.0));
+    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "mqtt", "timeout_ms", 5000));
+    reconnect_ms_ = static_cast<uint32_t>(driver_number(cfg, "mqtt", "reconnect_ms", 1000));
     prefix_ = jstr(cfg, "topic_prefix", "");
     json_payload_ = iequals(jstr(cfg, "payload", "value"), "json");
     status_topic_ = jstr(cfg, "status_topic", "");

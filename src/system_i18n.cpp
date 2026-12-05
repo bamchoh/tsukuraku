@@ -79,6 +79,11 @@ const Language& japanese()
         { std::regex(R"(^The password needs at least (\d+) characters\.$)"), "パスワードは $1 文字以上にしてください。" },
         { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "バックアップを $1 に書きました。この装置のパスワードと PIN が入っているので、USB メモリは大切に保管してください。" },
         { std::regex(R"(^Driver: (.*)$)"), "ドライバー: $1" },
+        // System > Driver: an entry that is refused, with what it may be (driver_number_range)
+        { std::regex(R"(^(.*): (-?[\d.]+) \.\. (-?[\d.]+) \(a whole number\)$)"), "$t1: $2 〜 $3 の整数を入れてください" },
+        { std::regex(R"(^(.*): (-?[\d.]+) \.\. (-?[\d.]+)$)"), "$t1: $2 〜 $3 の数を入れてください" },
+        { std::regex(R"(^(.*): a number is needed$)"), "$t1: 数を入れてください" },
+        { std::regex(R"(^(.*): an address is needed$)"), "$t1: アドレスを入れてください" },
         { std::regex(R"(^The data log has no group '(.*)'\.$)"), "データログにグループ「$1」はありません。" },
         { std::regex(R"(^Receiving, (\d+) designers?$)"), "受け取り中、デザイナー $1 件" },
         { std::regex(R"(^(\d+) accepted designers?$)"), "承認済みのデザイナー: $1 件" },
@@ -165,6 +170,11 @@ const Language& german()
         { std::regex(R"(^The password needs at least (\d+) characters\.$)"), "Das Passwort braucht mindestens $1 Zeichen." },
         { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "Sicherung nach $1 geschrieben. Sie enthält die Passwörter und PINs des Geräts: den USB-Speicher sicher aufbewahren." },
         { std::regex(R"(^Driver: (.*)$)"), "Treiber: $1" },
+        // System > Driver: an entry that is refused, with what it may be (driver_number_range)
+        { std::regex(R"(^(.*): (-?[\d.]+) \.\. (-?[\d.]+) \(a whole number\)$)"), "$t1: eine ganze Zahl von $2 bis $3" },
+        { std::regex(R"(^(.*): (-?[\d.]+) \.\. (-?[\d.]+)$)"), "$t1: eine Zahl von $2 bis $3" },
+        { std::regex(R"(^(.*): a number is needed$)"), "$t1: eine Zahl wird gebraucht" },
+        { std::regex(R"(^(.*): an address is needed$)"), "$t1: eine Adresse wird gebraucht" },
         { std::regex(R"(^The data log has no group '(.*)'\.$)"), "Das Datenprotokoll hat keine Gruppe „$1“." },
         { std::regex(R"(^Receiving, (\d+) designers?$)"), "Empfang ein, $1 Designer" },
         { std::regex(R"(^(\d+) accepted designers?$)"), "Angenommene Designer: $1" },
@@ -251,6 +261,11 @@ const Language& chinese()
         { std::regex(R"(^The password needs at least (\d+) characters\.$)"), "密码至少需要 $1 个字符。" },
         { std::regex(R"(^Backup written to (.*)\. It holds the device's passwords and PINs: keep the USB memory safe\.$)"), "备份已写入 $1。其中含有本设备的密码和 PIN：请妥善保管 U 盘。" },
         { std::regex(R"(^Driver: (.*)$)"), "驱动：$1" },
+        // System > Driver: an entry that is refused, with what it may be (driver_number_range)
+        { std::regex(R"(^(.*): (-?[\d.]+) \.\. (-?[\d.]+) \(a whole number\)$)"), "$t1：请输入 $2 ～ $3 的整数" },
+        { std::regex(R"(^(.*): (-?[\d.]+) \.\. (-?[\d.]+)$)"), "$t1：请输入 $2 ～ $3 的数" },
+        { std::regex(R"(^(.*): a number is needed$)"), "$t1：请输入数字" },
+        { std::regex(R"(^(.*): an address is needed$)"), "$t1：请输入地址" },
         { std::regex(R"(^The data log has no group '(.*)'\.$)"), "数据日志中没有组“$1”。" },
         { std::regex(R"(^Receiving, (\d+) designers?$)"), "接收中，设计器 $1 个" },
         { std::regex(R"(^(\d+) accepted designers?$)"), "已接受的设计器：$1 个" },
@@ -349,6 +364,15 @@ std::string sys_text_lines(const std::string& english)
         out += "\n";
         from = nl + 1;
     }
+    return out;
+}
+
+std::string sys_text_in(const std::string& lang, const std::string& english)
+{
+    const std::string now = g_lang;
+    g_lang = language(lang) ? lang : "en";
+    std::string out = sys_text(english);
+    g_lang = now;
     return out;
 }
 
