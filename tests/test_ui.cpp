@@ -739,12 +739,12 @@ TEST_CASE("value bindings with scale and offset")
         v->set_number(9, nullptr);
         rt.pump();
         CHECK(lv_led_get_brightness(child(5)) == 255);
-        CHECK(lv_dropdown_get_selected(child(3)) == 2);   // LVGL clamps to the last option
+        // (a selection is not: a value that is none of the options is shown as "? (..)" - test_numbers.cpp)
+        CHECK(std::string(lv_dropdown_get_text(child(3))) == "? (9)");
         v->set_number(-3, nullptr);
         rt.pump();
         CHECK(lv_led_get_brightness(child(5)) == LV_LED_BRIGHT_MIN);
-        CHECK(lv_dropdown_get_selected(child(3)) == 0);
-        CHECK(lv_roller_get_selected(child(4)) == 0);
+        CHECK(std::string(lv_dropdown_get_text(child(3))) == "? (-3)");
     }
 }
 
@@ -901,7 +901,7 @@ TEST_CASE("color map bindings")
     alarm->set_number(5, nullptr);
     rt.pump();
     CHECK(bg(0) == 0xff0000);                                  // default entry
-    CHECK(bg(3, LV_PART_INDICATOR) == 0x222222);               // no default: keeps the last color
+    CHECK(bg(3, LV_PART_INDICATOR) != 0x222222);               // no default: the widget's own colour again (it kept the last one)
 }
 
 TEST_CASE("options bindings replace dropdown and roller entries")

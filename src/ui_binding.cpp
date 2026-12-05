@@ -4,6 +4,7 @@
 #include "ui_internal.hpp"
 #include "driver.hpp"
 #include "meter_view.hpp"
+#include "src/widgets/roller/lv_roller_private.h"   // the mode of a roller (its options are set again with it)
 
 namespace hml {
 inline namespace ui_detail {
@@ -54,11 +55,38 @@ void Binding::apply_value(double n)
         case Widget::Bar:      lv_bar_set_value(obj, iv, LV_ANIM_ON); break;
         case Widget::Arc:      lv_arc_set_value(obj, iv); break;
         case Widget::Meter:    meter_set_value(obj, n * scale + offset); break;
-        case Widget::Dropdown: lv_dropdown_set_selected(obj, static_cast<uint32_t>(iv < 0 ? 0 : iv)); break;
-        case Widget::Roller:   lv_roller_set_selected(obj, static_cast<uint32_t>(iv < 0 ? 0 : iv), LV_ANIM_OFF); break;
+        case Widget::Dropdown: {
+            // (a value that is none of the options is not shown as one of them: "? (7)" on the button)
+            const double want = std::round(n * scale + offset);
+            unknown = !(want >= 0 && want < lv_dropdown_get_option_count(obj));
+            if(unknown) { unknown_text = "? (" + number_text(want) + ")"; lv_dropdown_set_text(obj, unknown_text.c_str()); }
+            else { lv_dropdown_set_text(obj, nullptr); lv_dropdown_set_selected(obj, static_cast<uint32_t>(iv)); }
+            break;
+        }
+        case Widget::Roller: {
+            const double want = std::round(n * scale + offset);
+            const lv_roller_mode_t mode = reinterpret_cast<lv_roller_t*>(obj)->mode;
+            std::string opts = lv_roller_get_options(obj);
+            if(unknown) { const size_t nl = opts.rfind('\n'); opts = nl == std::string::npos ? "" : opts.substr(0, nl); }   // (without the "? (..)" entry)
+            const uint32_t count = lv_roller_get_option_count(obj) - (unknown ? 1 : 0);
+            const bool was = unknown;
+            unknown = !(want >= 0 && want < count);
+            if(unknown) {
+                unknown_text = "? (" + number_text(want) + ")";
+                lv_roller_set_options(obj, (opts.empty() ? unknown_text : opts + "\n" + unknown_text).c_str(), mode);
+                lv_roller_set_selected(obj, opts.empty() ? 0 : count, LV_ANIM_OFF);
+            }
+            else {
+                if(was) lv_roller_set_options(obj, opts.c_str(), mode);
+                lv_roller_set_selected(obj, static_cast<uint32_t>(iv), LV_ANIM_OFF);
+            }
+            break;
+        }
         case Widget::Led:      lv_led_set_brightness(obj, static_cast<uint8_t>(iv < 0 ? 0 : iv > 255 ? 255 : iv)); break;
         default: {
-            std::string text = local_number_text(Value::number(n * scale + offset).format(format));
+            // (an int tag that is shown as it is: a whole number, every digit - "1e+06" was shown for 1000000)
+            const bool whole = tag && tag->type() == TagType::Int && scale == 1 && offset == 0;
+            std::string text = local_number_text(Value::number(n * scale + offset, whole ? TagType::Int : TagType::Float).shown(format));
             if(wk == Widget::Textarea) ta_show(obj, text);
             else if(wk == Widget::Checkbox) lv_checkbox_set_text(obj, text.c_str());
             else if(lv_obj_check_type(obj, &lv_label_class)) lv_label_set_text(obj, text.c_str());   // (nothing else has a text)
@@ -77,7 +105,7 @@ void Binding::on_tag_changed(const Value& v, const void* source)
             // binding with "scale": 10 showed the tag as it was); a map still looks at the tag's value
             const bool scaled = (scale != 1 || offset != 0) && (v.type == TagType::Float || v.type == TagType::Int);
             const Value shown = scaled ? Value::number(v.as_number() * scale + offset) : v;
-            std::string text = shown.format(format);
+            std::string text = shown.shown(format);
             if(shown.type == TagType::Float || (shown.type == TagType::Int && !format.empty())) text = local_number_text(text);   // (a number: its decimal sign)
             if(!text_map.empty() && wk != Widget::Image && wk != Widget::Textarea) {
                 if(const std::string* t = text_map.find(v)) text = *t;
@@ -121,21 +149,20 @@ void Binding::on_tag_changed(const Value& v, const void* source)
             if(condition(v)) lv_obj_remove_state(obj, LV_STATE_DISABLED);
             else lv_obj_add_state(obj, LV_STATE_DISABLED);
             break;
+        // A value the map does not know, and no "default": the widget's own colour - it kept the colour of the value
+        // before, a known state for an unknown value (review 5, SAF9).
         case BindKind::BgColor:
-            if(auto c = map_color(v)) {
-                lv_obj_set_style_bg_color(obj, *c, part);
-                lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, part);
-            }
+            put_color(LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA, map_color(v));
             break;
         case BindKind::TextColor:
-            if(auto c = map_color(v)) lv_obj_set_style_text_color(obj, *c, part);
+            put_color(LV_STYLE_TEXT_COLOR, LV_STYLE_PROP_INV, map_color(v));
             break;
         case BindKind::BorderColor:
             // (the width comes from the style: a widget without a border shows nothing)
-            if(auto c = map_color(v)) { lv_obj_set_style_border_color(obj, *c, part); lv_obj_set_style_border_opa(obj, LV_OPA_COVER, part); }
+            put_color(LV_STYLE_BORDER_COLOR, LV_STYLE_BORDER_OPA, map_color(v));
             break;
         case BindKind::ImageRecolor:
-            if(auto c = map_color(v)) { lv_obj_set_style_image_recolor(obj, *c, 0); lv_obj_set_style_image_recolor_opa(obj, LV_OPA_COVER, 0); }
+            put_color(LV_STYLE_IMAGE_RECOLOR, LV_STYLE_IMAGE_RECOLOR_OPA, map_color(v));
             break;
         case BindKind::Anim:
             if(anim) { anim->cond = condition(v); anim->update(); }
@@ -153,8 +180,35 @@ void Binding::on_tag_changed(const Value& v, const void* source)
                 lv_roller_set_options(obj, v.str.c_str(), LV_ROLLER_MODE_NORMAL);
                 lv_roller_set_selected(obj, sel < lv_roller_get_option_count(obj) ? sel : 0, LV_ANIM_OFF);
             }
+            else break;
+            // the widget's value binding looks again: with the new options its tag's value may be one of them now, or
+            // not any more (and the "? (..)" entry of a roller went with the old options)
+            if(screen)
+                for(Binding* other : screen->bindings)
+                    if(other->obj == obj && other->kind == BindKind::Value && other->tag) { other->unknown = false; other->apply_value(other->tag->get_number()); }
             break;
     }
+}
+
+void Binding::keep_own(lv_style_prop_t color, lv_style_prop_t opa)
+{
+    own_color.local = lv_obj_get_local_style_prop(obj, color, &own_color.value, part) == LV_STYLE_RES_FOUND;
+    if(opa != LV_STYLE_PROP_INV) own_opa.local = lv_obj_get_local_style_prop(obj, opa, &own_opa.value, part) == LV_STYLE_RES_FOUND;
+}
+
+void Binding::put_color(lv_style_prop_t color, lv_style_prop_t opa, const std::optional<lv_color_t>& c)
+{
+    if(color_map.empty()) return;                        // (no map: the binding never set anything)
+    auto put = [&](lv_style_prop_t prop, const OwnProp& own, lv_style_value_t mapped) {
+        if(c) lv_obj_set_local_style_prop(obj, prop, mapped, part);
+        else if(own.local) lv_obj_set_local_style_prop(obj, prop, own.value, part);
+        else lv_obj_remove_local_style_prop(obj, prop, part);
+    };
+    lv_style_value_t cv{}, ov{};
+    if(c) cv.color = *c;
+    ov.num = LV_OPA_COVER;
+    put(color, own_color, cv);
+    if(opa != LV_STYLE_PROP_INV) put(opa, own_opa, ov);
 }
 
 bool write_refused_offline(Tag& tag)
@@ -169,6 +223,13 @@ bool write_refused_offline(Tag& tag)
 // widget -> tag (two-way bindings)
 void Binding::on_widget_changed(lv_obj_t* target)
 {
+    // OK on a field nobody typed into: nothing is written. The field holds the tag as it is SHOWN - with "decimals": 1
+    // a tag of 0.15 is "0.1" - and a tap and OK wrote that text to the PLC (review 5, FR1). Nothing in the operation log.
+    if(commit_on_ready && wk == Widget::Textarea && !has_mark(target, MARK_TYPED)) {
+        end_edit_session(target);
+        on_tag_changed(tag->get(), nullptr);
+        return;
+    }
     // No connection to the tag's device: the write would not be sent, and the tag showed the new value as if the PLC
     // had it (the actions refuse the same way: ui_action.cpp). The widget shows the tag again; the screen says so.
     if(write_refused_offline(*tag)) {
@@ -205,7 +266,7 @@ std::string Binding::range_text() const
     double wlo = lo * scale + offset, whi = hi * scale + offset;
     bool wl = has_lo, wh = has_hi;
     if(scale < 0) { std::swap(wlo, whi); std::swap(wl, wh); }
-    auto num = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%g", v); return local_number_text(b); };
+    auto num = [](double v) { return local_number_text(number_text(shown_number(v))); };
     if(wl && wh) return num(wlo) + " - " + num(whi);
     return wl ? ">= " + num(wlo) : "<= " + num(whi);
 }
@@ -224,15 +285,20 @@ std::optional<double> Binding::typed_number(lv_obj_t* target)
     return std::nullopt;
 }
 
-// A fraction typed for an int tag: 12.7 was written as 13, without a word (review 4; a recipe refuses it too). Nothing
-// is written, a field that is confirmed shows the tag again and a red note says why. `tag_value` is in the units of
-// the tag (a field with "scale": 0.1 on an int tag takes 12.7 - it is 127).
-bool Binding::refuse_fraction(lv_obj_t* target, double tag_value)
+// What the tag does not take as it is - a fraction for an int tag (12.7 was written as 13, without a word: review 4),
+// a number beyond what it holds: Tag::fit, the one place of these checks. Nothing is written, a field that is confirmed
+// shows the tag again and a red note says why. `tag_value` is in the units of the tag (a field with "scale": 0.1 on an
+// int tag takes 12.7 - it is 127; what the division leaves of it, 127.00000000000001, is 127).
+bool Binding::refuse_unfit(lv_obj_t* target, double& tag_value)
 {
-    if(tag->type() != TagType::Int || !std::isfinite(tag_value)) return false;
-    if(std::fabs(tag_value - std::round(tag_value)) <= 1e-9 * std::max(1.0, std::fabs(tag_value))) return false;
+    if(tag->type() == TagType::Int && std::isfinite(tag_value)
+       && std::fabs(tag_value - std::round(tag_value)) <= 1e-9 * std::max(1.0, std::fabs(tag_value))) tag_value = std::round(tag_value);
+    const ValueFit fit = tag->fit(Value::number(tag_value));
+    if(fit == ValueFit::Ok) return false;
     if(commit_on_ready) on_tag_changed(tag->get(), nullptr);
-    show_note(target, sys_text("Not written: whole numbers only"), true, 4000);
+    show_note(target, fit == ValueFit::NotWhole ? sys_text("Not written: whole numbers only")
+                    : fit == ValueFit::OutOfRange ? sys_text("Not written: out of range") + "  " + range_text()
+                    : sys_text("Not written: not a number"), true, 4000);
     return true;
 }
 
@@ -267,8 +333,9 @@ void Binding::write_from_widget(lv_obj_t* target)
                     show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
                     return;
                 }
-                if(refuse_fraction(target, *n)) return;
-                tag->set_number(*n, this);
+                double tv = *n;
+                if(refuse_unfit(target, tv)) return;
+                tag->set_number(tv, this);
             }
             else tag->set_string(std::string(lv_textarea_get_text(target)), this);
             if(commit_on_ready) on_tag_changed(tag->get(), nullptr);   // normalised echo: the tag, as the field shows it
@@ -281,7 +348,10 @@ void Binding::write_from_widget(lv_obj_t* target)
             case Widget::Slider:   wv = lv_slider_get_value(target); break;
             case Widget::Arc:      wv = lv_arc_get_value(target); break;
             case Widget::Dropdown: wv = lv_dropdown_get_selected(target); break;
-            case Widget::Roller:   wv = lv_roller_get_selected(target); break;
+            case Widget::Roller:
+                wv = lv_roller_get_selected(target);
+                if(unknown && wv + 1 >= lv_roller_get_option_count(target)) return;   // (the "? (..)" entry: not a choice)
+                break;
             case Widget::Textarea: {
                 const auto n = typed_number(target);
                 if(!n) return;                                   // (not a number: nothing is written, said)
@@ -302,13 +372,14 @@ void Binding::write_from_widget(lv_obj_t* target)
                 return;
             }
         }
-        if(wk == Widget::Textarea && refuse_fraction(target, tv)) return;
+        if(wk == Widget::Textarea && refuse_unfit(target, tv)) return;
         if(vmin && tv < *vmin) tv = *vmin;
         if(vmax && tv > *vmax) tv = *vmax;
         tag->set_number(tv, this);
         // show what was actually stored (clamped by min/max and the tag limits, formatted) - also a slider, an arc or a
         // list whose own range is wider than the tag's limits: it stayed on 80 while the tag held 50 (review 4, SAF17)
-        if(commit_on_ready || (wk != Widget::Textarea && tag->get_number() != tv)) apply_value(tag->get_number());
+        // (and a list that showed "? (..)": it shows the choice now)
+        if(commit_on_ready || unknown || (wk != Widget::Textarea && tag->get_number() != tv)) apply_value(tag->get_number());
     }
 }
 
@@ -615,6 +686,13 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
         lv_obj_add_event_cb(obj, [](lv_event_t* e) { s_number_fields.erase(lv_event_get_target_obj(e)); if(s_note) hide_note(); }, LV_EVENT_DELETE, nullptr);
     }
 
+    switch(kind) {                               // (before the binding sets anything)
+        case BindKind::BgColor:      raw->keep_own(LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA); break;
+        case BindKind::TextColor:    raw->keep_own(LV_STYLE_TEXT_COLOR, LV_STYLE_PROP_INV); break;
+        case BindKind::BorderColor:  raw->keep_own(LV_STYLE_BORDER_COLOR, LV_STYLE_BORDER_OPA); break;
+        case BindKind::ImageRecolor: raw->keep_own(LV_STYLE_IMAGE_RECOLOR, LV_STYLE_IMAGE_RECOLOR_OPA); break;
+        default: break;
+    }
     raw->on_tag_changed(tag->get(), nullptr);   // initial value
     return raw;
 }

@@ -2,10 +2,13 @@
 // to write a value (commissioning and maintenance: look at what the PLC says and set a value
 // that no screen shows). A SettingsPage like the others (system_settings.hpp).
 //
-// A write goes the way a write from a screen goes: limits of the tag, the driver sends it to the
+// A write goes the way a write from a screen goes: what the tag takes as it is (Tag::from_text: its limits, a whole
+// number for an int tag), not while the tag's device is away (write_refused_offline), the driver sends it to the
 // device, and the operation log records it ("monitor"). The whole of the system settings is
 // behind "users.system_level" when the project has users.
+// A value of a device that is away, or that the device does not give, is grey - as on the screens of the project.
 #include <algorithm>
+#include "driver.hpp"
 #include "operation_log.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
@@ -54,6 +57,9 @@ public:
         return out;
     }
 
+    // what the tag holds is not what its device has now (no connection, or the device refuses the read)
+    static bool stale(const Tag& t) { return tag_device_offline(t) || t.device_refused(); }
+
     std::vector<SettingField> fields() override
     {
         std::vector<SettingField> out;
@@ -85,11 +91,13 @@ public:
         flag("filtered", !filter_.empty());
         info("sel_name", sel ? sel->name() + "  (" + tag_type_name(sel->type()) + ")" : "");
         info("sel_value", sel ? sel->get().format() : "");
+        flag("sel_stale", sel && stale(*sel));
         for(int i = 0; i < kRows; i++) {
             Tag* t = first_ + i < n ? list[static_cast<size_t>(first_ + i)] : nullptr;
             flag("r" + std::to_string(i + 1) + "_used", t != nullptr);
             info("r" + std::to_string(i + 1), t ? t->name() : "");
             info("v" + std::to_string(i + 1), t ? t->get().format() : "");
+            flag("s" + std::to_string(i + 1), t && stale(*t));
         }
         return out;
     }
@@ -134,10 +142,17 @@ public:
             if(!t) msg = "Pick a tag first.";
             else if(SystemSettings::is_system_tag(t->name())) msg = "The tags of the runtime (sys.) are not written here.";
             else {
-                auto v = Value::parse(t->type(), text);
-                if(!v) msg = "\"" + text + "\" is not a value for a tag of type " + tag_type_name(t->type()) + ".";
-                // (it was written as the nearest limit, and said afterwards - review 4, SAF17)
-                else if(const std::string why = v->is_string() ? std::string() : t->outside_limits(v->num); !why.empty()) msg = "Not written: " + why + ".";
+                // What the tag takes as it is, or nothing: outside its limits it was written as the nearest limit, and
+                // said afterwards (review 4, SAF17); 12.7 for an int tag was written as 13 (review 5, SAF7).
+                // Tag::from_text - the checks of every writer of what somebody typed.
+                ValueFit fit = ValueFit::Ok;
+                std::string why;
+                auto v = t->from_text(text, &fit, &why);
+                if(!v && fit == ValueFit::NotAValue) msg = "\"" + text + "\" is not a value for a tag of type " + tag_type_name(t->type()) + ".";
+                else if(!v) msg = "Not written: " + why + ".";
+                // No connection to the tag's device: the page said "written" in green, the tag showed the new value and
+                // the operation log recorded a write the PLC never got (review 5, SAF8). As a widget of a screen.
+                else if(write_refused_offline(*t)) msg = "Not written: no connection to the device.";
                 else {
                     const std::string old = t->get().format();
                     t->set(*v, nullptr);
@@ -162,8 +177,11 @@ public:
         if(++ticks_ % 2) return false;
         std::string now;
         const std::vector<Tag*> list = shown();
-        for(int i = 0; i < kRows && first_ + i < static_cast<int>(list.size()); i++) now += list[static_cast<size_t>(first_ + i)]->get().format() + "\n";
-        if(Tag* t = selected_.empty() ? nullptr : tags().find(selected_)) now += t->get().format();
+        for(int i = 0; i < kRows && first_ + i < static_cast<int>(list.size()); i++) {
+            const Tag* t = list[static_cast<size_t>(first_ + i)];
+            now += t->get().format() + (stale(*t) ? "\x1f\n" : "\n");
+        }
+        if(Tag* t = selected_.empty() ? nullptr : tags().find(selected_)) now += t->get().format() + (stale(*t) ? "\x1f" : "");
         if(now == last_) return false;
         last_ = now;
         take_form();
@@ -174,9 +192,12 @@ public:
     std::vector<PageAction> actions() const override
     {
         return {
+            // Red, as every button of these pages that writes to a machine (README: "Colour means something"): TRUE was
+            // in the colour of "Apply", FALSE neutral - one press of either writes a PLC tag (review 5, SAF8). Not asked:
+            // "Write" is not either - the tag was picked first, and the button names the value.
             { "Write", "write", PageAction::Kind::Danger, "sel_typed", "" },
-            { "TRUE", "set:true", PageAction::Kind::Ok, "sel_bool", "" },
-            { "FALSE", "set:false", PageAction::Kind::Neutral, "sel_bool", "" },
+            { "TRUE", "set:true", PageAction::Kind::Danger, "sel_bool", "" },
+            { "FALSE", "set:false", PageAction::Kind::Danger, "sel_bool", "" },
         };
     }
 
@@ -205,6 +226,12 @@ public:
         auto label = [&](const std::string& key, const char* color, int f) {
             return json{ { "type", "label" }, { "long_mode", "dots" }, { "bind", { { "text", tag(key) } } }, { "style", { { "font", f }, { "text_color", color } } } };
         };
+        // a value: grey while it is not what the device has now (`stale_key`: a Bool tag of the page)
+        auto value_label = [&](const std::string& key, const std::string& stale_key, int f) {
+            json l = label(key, "#90caf9", f);
+            l["bind"]["text_color"] = { { "tag", tag(stale_key) }, { "map", { { "true", "#6f7c8a" }, { "default", "#90caf9" } } } };
+            return l;
+        };
 
         json rows = json::array();
         // the tag picked: its value, and a value to write
@@ -212,7 +239,7 @@ public:
                           { "bind", { { "visible", tag("selected") } } },
                           { "style", { { "bg_color", "#22303f" }, { "radius", 6 }, { "border_width", 0 }, { "pad", 8 }, { "pad_row", 6 } } } };
         json name = label("sel_name", "#ffffff", font + 2); name["flex_grow"] = 1;
-        json value = label("sel_value", "#90caf9", font + 2); value["w"] = compact ? 110 : 180; value["style"]["text_align"] = "right";
+        json value = value_label("sel_value", "sel_stale", font + 2); value["w"] = compact ? 110 : 180; value["style"]["text_align"] = "right";
         form["children"] = json::array({
             row(json::array({ name, value, button("x", "#455a64", "close", 48) })),
             row(json::array({
@@ -229,7 +256,7 @@ public:
 
         for(int i = 1; i <= kRows; i++) {
             json n = label("r" + std::to_string(i), "#ffffff", font + 2); n["flex_grow"] = 1;
-            json v = label("v" + std::to_string(i), "#90caf9", font + 2); v["w"] = compact ? 150 : 260; v["style"]["text_align"] = "right";
+            json v = value_label("v" + std::to_string(i), "s" + std::to_string(i), font + 2); v["w"] = compact ? 150 : 260; v["style"]["text_align"] = "right";
             json r = json{ { "type", "panel" }, { "w", "100%" }, { "h", 48 }, { "flex", "row" }, { "flex_cross", "center" }, { "flex_track", "center" }, { "scrollable", false },
                            { "style", { { "bg_color", "#2c3e50" }, { "radius", 6 }, { "border_width", 0 }, { "pad_left", 8 }, { "pad_right", 8 }, { "pad_top", 0 }, { "pad_bottom", 0 }, { "pad_column", 6 } } },
                            { "bind", { { "visible", tag("r" + std::to_string(i) + "_used") } } },

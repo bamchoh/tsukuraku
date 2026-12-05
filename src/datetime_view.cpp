@@ -286,7 +286,7 @@ struct Ctx {
             if(tag->limits(lo, hi) && (n < lo || n > hi)) {
                 const auto cur = from_tag();
                 put(cur ? *cur : shown);
-                auto text = [&](double v) { const auto d = datetime_from_number(v, mode); return d ? datetime_format(*d, mode, seconds) : vformat("%g", v); };
+                auto text = [&](double v) { const auto d = datetime_from_number(v, mode); return d ? datetime_format(*d, mode, seconds) : number_text(v); };
                 show_note(obj, sys_text("Not written: out of range") + "  " + text(lo) + " - " + text(hi), true, 4000);
                 return;
             }

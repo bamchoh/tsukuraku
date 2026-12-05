@@ -16,6 +16,8 @@
 namespace hml {
 
 enum class TagType { Bool, Int, Float, String };
+// Does a value that comes from outside fit a tag as it is? (Tag::fit)
+enum class ValueFit { Ok, NotAValue, NotWhole, OutOfRange };
 
 TagType     type_from_name(const std::string& name, TagType dflt);
 const char* type_name(TagType t);
@@ -31,8 +33,14 @@ struct Value {
     bool   is_string() const { return type == TagType::String; }
     double as_number() const;                              // strings are parsed with strtod
     bool   truthy() const;                                 // non-empty string / non-zero number
-    // printf-style format with a single conversion (%d %x %.1f %s ...). Empty = sensible default.
+    // printf-style format with a single conversion (%d %x %.1f %s ...). Empty: the value itself - true / false, an
+    // int as a whole number with every digit, a float as the shortest text that reads back the same (util.hpp
+    // number_text: never rounded, no exponent below 1e21), a string as it is. This is the text of everything that is
+    // sent, stored, compared or written.
     std::string format(const std::string& fmt = {}) const;
+    // The same for a SCREEN: a float without a format is shown at 15 significant digits (util.hpp shown_number), so
+    // that the noise of binary arithmetic is not read as a value. What is shown is never what is written.
+    std::string shown(const std::string& fmt = {}) const;
     // Parse text into a value of the given type ("true", "12.5", ...). A number is the whole text (parse_number), else
     // nullopt.
     static std::optional<Value> parse(TagType type, const std::string& text);
@@ -76,6 +84,20 @@ public:
     // which is right for a slider and wrong for what somebody asked for: who takes such a value asks here first and
     // does not write it (review 4, SAF17).
     std::string outside_limits(double n) const;
+    // A value that comes from OUTSIDE the project as it runs - typed by a person (a field, System > Tags), given on
+    // the command line (--set), scanned, read from a recipe file, sent by a broker or by a client of the OPC UA
+    // server, a text a transfer or a script turns into a number: does this tag take it AS IT IS? set() makes any
+    // number fit (12.7 becomes 13 for an int tag, 120 the limit 100): right for a slider and for arithmetic, wrong for
+    // what somebody asked for. Every such writer asks here first and writes only what is Ok - the ONE place of these
+    // checks (review 5, SAF7: each earlier fix had left a neighbour open).
+    //   NotAValue   a text for a number / bool tag, or what is no number (NaN, an infinity)
+    //   NotWhole    a fraction for an int tag ("12.7 is not a whole number")
+    //   OutOfRange  outside the limits of the tag, or beyond what an int tag holds
+    // *why says it in English, for a log or a status line ("" when Ok). A string tag takes every text.
+    ValueFit fit(const Value& v, std::string* why = nullptr) const;
+    // The same for a text: parsed for the type of the tag (Value::parse: the whole text is the number; true / on / 1),
+    // then fit(). The value to write, or nullopt (*fit and *why say what is wrong).
+    std::optional<Value> from_text(const std::string& text, ValueFit* fit = nullptr, std::string* why = nullptr) const;
 
     Value  get() const;
     double get_number() const;

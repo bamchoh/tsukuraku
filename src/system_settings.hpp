@@ -60,7 +60,7 @@ public:
     virtual std::string title() const = 0;
     // Current values. Called when the tags are (re)filled: at load, after apply, on "system.refresh".
     virtual std::vector<SettingField> fields() = 0;
-    // values: key -> text as held by the tags (Bool "1"/"0", Select = option text, Number = "%g").
+    // values: key -> text as held by the tags (Bool "1"/"0", Select = option text, Number = number_text).
     // Return "" on success, otherwise a message shown on the page.
     virtual std::string apply(const std::map<std::string, std::string>& values) = 0;
     virtual bool has_apply() const { return true; }

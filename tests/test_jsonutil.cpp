@@ -205,7 +205,7 @@ TEST_CASE("jscalar_to_string")
     CHECK(jscalar_to_string(json(-3)) == "-3");
     CHECK(jscalar_to_string(json(2.5)) == "2.5");
     CHECK(jscalar_to_string(json(3.0)) == "3");          // %g drops the trailing .0
-    CHECK(jscalar_to_string(json(1e6)) == "1e+06");      // %g switches to exponent form
+    CHECK(jscalar_to_string(json(1e6)) == "1000000");                 // (in full: util.hpp number_text)      // %g switches to exponent form
     CHECK(jscalar_to_string(json()) == "");
     CHECK(jscalar_to_string(json::array({ 1 })) == "");
     CHECK(jscalar_to_string(json::object()) == "");

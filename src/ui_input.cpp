@@ -206,7 +206,7 @@ void set_mark(lv_obj_t* obj, uintptr_t m, bool on)
 void end_edit_session(lv_obj_t* ta)
 {
     clear_selection(ta);
-    set_mark(ta, MARK_TAP_PENDING | MARK_EDITING | MARK_REPLACE, false);
+    set_mark(ta, MARK_TAP_PENDING | MARK_EDITING | MARK_REPLACE | MARK_TYPED, false);
 }
 
 void track_press(lv_event_t* e)   // PRESSED / PRESSING on input fields
@@ -260,7 +260,7 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
     s_note_error = error;
     s_note = lv_label_create(lv_layer_top());
     lv_label_set_text(s_note, text.c_str());
-    lv_obj_remove_flag(s_note, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(s_note, false);
     lv_obj_set_style_bg_opa(s_note, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_note, error ? lv_color_hex(0xC62828) : lv_color_hex(0x37474F), LV_PART_MAIN);
     lv_obj_set_style_text_color(s_note, lv_color_white(), LV_PART_MAIN);
@@ -413,6 +413,7 @@ void Ui::Impl::on_widget_click(lv_event_t* e)
 void Ui::Impl::on_widget_insert(lv_event_t* e)   // first key after select-all replaces the old text
 {
     lv_obj_t* ta = lv_event_get_target_obj(e);
+    set_mark(ta, MARK_TYPED, true);                           // (a key: OK writes now - Binding::on_widget_changed)
     if(!has_mark(ta, MARK_REPLACE)) return;
     const char* txt = static_cast<const char*>(lv_event_get_param(e));
     clear_selection(ta);
@@ -423,6 +424,7 @@ void Ui::Impl::on_widget_insert(lv_event_t* e)   // first key after select-all r
 void Ui::Impl::on_widget_edited(lv_event_t* e)   // any other change (e.g. backspace) just drops the selection
 {
     lv_obj_t* ta = lv_event_get_target_obj(e);
+    if(!ta_showing()) set_mark(ta, MARK_TYPED, true);         // (backspace, "Clear": OK writes now; the tag being shown is not typing)
     if(has_mark(ta, MARK_REPLACE)) clear_selection(ta);
 }
 void Ui::Impl::on_widget_blur(lv_event_t* e)     // the focus left: what was typed and not confirmed is discarded (said)
@@ -554,7 +556,7 @@ void Ui::Impl::keep_clear(lv_obj_t* obj, const Screen* scr, lv_obj_t* ta, std::v
     static const lv_obj_class_t* const kinds[] = { &lv_button_class, &lv_switch_class, &lv_slider_class, &lv_arc_class, &lv_dropdown_class,
                                                    &lv_roller_class, &lv_textarea_class, &lv_checkbox_class, &lv_buttonmatrix_class };
     for(const lv_obj_class_t* k : kinds) pressed = pressed || lv_obj_check_type(obj, k);
-    if(!pressed && lv_obj_has_flag(obj, LV_OBJ_FLAG_CLICKABLE))
+    if(!pressed && lv_obj_is_clickable(obj))
         for(uint32_t i = 0; i < lv_obj_get_event_count(obj); i++)
             if(lv_event_dsc_get_cb(lv_obj_get_event_dsc(obj, i)) == &Impl::on_action_event) { pressed = true; break; }
     if(pressed) {

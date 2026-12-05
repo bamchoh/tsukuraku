@@ -54,7 +54,9 @@ std::string short_time(int64_t ms)
 
 std::string num(double v)
 {
-    if(std::fabs(v) >= 1e6 || (std::fabs(v) < 1e-3 && v != 0)) return local_number_text(vformat("%.3g", v));
+    // (a large number in full: "%.3g" showed 1234567 as 1.23e+06)
+    if(std::fabs(v) >= 1e6) return std::fabs(v) < 1e15 ? vformat("%.0f", v) : vformat("%.6g", v);
+    if(std::fabs(v) < 1e-3 && v != 0) return local_number_text(vformat("%.3g", v));
     std::string s = vformat("%.3f", v);
     while(!s.empty() && s.back() == '0') s.pop_back();
     if(!s.empty() && s.back() == '.') s.pop_back();

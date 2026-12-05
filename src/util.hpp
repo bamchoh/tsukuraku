@@ -13,6 +13,23 @@ bool     iequals(std::string_view a, std::string_view b);
 // else is none: "", "-", ".", "1.2.3", "12abc", "nan", "inf", "0x10". For everything a person types or a peer sends
 // that ends in a PLC: atof / strtod took the part they understood ("-" was 0, "1.2.3" was 1.2) - a value nobody chose.
 std::optional<double> parse_number(std::string_view text);
+// ---- A number as text: the ONE place (review 5, FR1). "%g" keeps six digits: 1000000 was "1e+06", 123456.7 was
+// "123457", and that text went to the screen, to MQTT, into the logs, and back into the PLC when a field was confirmed.
+// number_text: the shortest text that reads back as the same number (20.5 is "20.5", 3 is "3", 1234567.891 is
+// "1234567.891", 0.1 + 0.2 is "0.30000000000000004"). Written out in full - no exponent - from 0.000001 up to (not
+// including) 1e21, as JSON / JavaScript do; beyond that "1e+21", "1e-07". -0 is "0"; "nan", "inf", "-inf".
+// Always with a point (the decimal sign of the locale is put in for a screen only: local_number_text).
+// Everything that turns a float into text without a format of the project comes here: Value::format(), and with it
+// the screens, MQTT, the transfers, the logs, the exports, the operation log, the System pages.
+std::string number_text(double v);
+// The value of an int tag: a whole number, every digit (what a 64 bit integer holds; beyond it as number_text).
+std::string whole_number_text(double v);
+// What a SCREEN shows of a float that has no format: the number at 15 significant digits - the noise of binary
+// arithmetic is not shown (0.1 + 0.2 is 0.3, 3 * 0.1 with "scale" is 0.3). Never for what is sent, stored or written.
+double shown_number(double v);
+// A 32 bit float of a device (a REAL of a PLC) as the number it stands for: 20.1, not 20.100000381469727 - the double
+// its shortest text gives. Written back as a 32 bit float it is the same float.
+double float32_number(float f);
 uint32_t millis();                 // monotonic, wraps after ~49 days (only differences are used)
 void     sleep_ms(uint32_t ms);
 

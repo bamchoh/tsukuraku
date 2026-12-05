@@ -45,11 +45,11 @@ The short form `"bind": "tag"` connects to the property that fits the widget (ta
 
 | Key | Meaning |
 | --- | --- |
-| `format` | printf format, one conversion specifier. `%d` `%x` integer, `%f` `%g` real, `%s` string. A literal `%` is `%%` (`"%d %%"`) |
+| `format` | printf format, one conversion specifier. `%d` `%x` integer, `%f` `%g` real, `%s` string. A literal `%` is `%%` (`"%d %%"`). Without a format the value itself is shown: an `int` tag with every digit, a `float` unrounded (never `1e+06`); the same text goes to MQTT, string tags, logs and CSV files. A format decides what is shown, never what is written |
 | `scale` / `offset` | Widget value = tag value × scale + offset (writes are computed in reverse) |
 | `invert` | Inverts true / false |
 | `eq` `ne` `gt` `lt` `ge` `le` | Condition. Used with `visible` `hidden` `enabled` `disabled` `checked` `on`. The value compared against is a constant or `{ "tag": "temp_hi" }`. One condition per binding (for a range, make a bool tag in a script). `gt` `lt` `ge` `le` compare numbers: a text is read as a number (`eq` / `ne` compare texts as texts) |
-| `map` | Value → colour (`bg_color` `text_color` `border_color` `image_recolor`), value → text (`text`. `"@ID"` can be used). `default` is everything else. bool is `"true"` / `"false"`. For a string tag, the key with that text matches (`{ "main": "#26c6da" }`) |
+| `map` | Value → colour (`bg_color` `text_color` `border_color` `image_recolor`), value → text (`text`. `"@ID"` can be used). `default` is everything else. bool is `"true"` / `"false"`. For a string tag, the key with that text matches (`{ "main": "#26c6da" }`). **Always give a colour map on a number or a text tag a `default`** (the colour of "unknown"): a value that is not in the map gives the widget its own colour back, and `--check` reports the missing `default`. A `dropdown` / `roller` shows `? (7)` for a bound value that is none of its options |
 | `part` | Where `bg_color` is applied: `main` (default) / `indicator` / `knob` |
 
 - To add other kinds together with the short form, write the long form:

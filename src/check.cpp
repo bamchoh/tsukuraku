@@ -115,7 +115,7 @@ void Checker::check_value_for(const std::string& where, const std::string& what,
             // a fraction for an int tag is rounded - without a word on the device (review 4).
             const double n = v.is_number() ? v.get<double>() : std::strtod(v.get<std::string>().c_str(), nullptr);
             if(auto r = tag_range.find(tag); r != tag_range.end() && (n < r->second.first || n > r->second.second))
-                add(where, what + ": " + v.dump() + " is outside the limits of \"" + tag + "\" (" + vformat("%g .. %g", r->second.first, r->second.second) + "): the nearest limit is written");
+                add(where, what + ": " + v.dump() + " is outside the limits of \"" + tag + "\" (" + number_text(r->second.first) + " .. " + number_text(r->second.second) + "): the nearest limit is written");
             else if(type == "int" && std::isfinite(n) && n != std::floor(n))
                 add(where, what + ": " + v.dump() + " has a fraction, \"" + tag + "\" is int: it is rounded");
         }
@@ -235,7 +235,8 @@ void check_definitions(Checker& c, const json& root)
         for(const json& g : *gs) c.groups[jstr(g, "name", "")] = str_set(g.value("tags", json::array()));
     if(const json* rc = jget(root, "recipes")) if(const json* bs = jget(*rc, "books"); bs && bs->is_array())
         for(const json& b : *bs) c.books.insert(jstr(b, "name", ""));
-    if(const json* al = jget(root, "alarms")) c.has_alarms = al->is_object() && jget(*al, "items");
+    // ("alarms": {} is enough: the runtime's own alarms - "No connection: <driver>" - are there without "items")
+    if(const json* al = jget(root, "alarms")) c.has_alarms = al->is_object();
     if(const json* us = jget(root, "users")) c.has_users = us->is_object() && jbool(*us, "enabled", true);
     for(const char* n : { "system", "operation" })
         if(const json* sec = jget(root, (std::string(n) + "_log").c_str()); sec && sec->is_object() && jbool(*sec, "enabled", true)) c.log_sections.insert(n);

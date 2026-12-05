@@ -181,13 +181,13 @@ TEST_CASE("transfer: on a change of the source - once, with the conversion to th
     f.online();
     f.a->read(f.a1, 12.6);
     f.a->read(f.a2, 123);
-    CHECK(f.run() == 6);                                         // (the text went on to the integer in the same look)
+    CHECK(f.run() == 5);                                         // (the text is not a whole number: not for the integer)
     CHECK(f.b1->get_number() == 12.6);
     CHECK(f.b2->get_number() == 13);                             // rounded to the integer
     CHECK(txt->get().format() == "12.6");
     CHECK(flag->get_number() == 1);
     CHECK(f.h1->get_number() == doctest::Approx(32.3));
-    CHECK(num->get_number() == 13);                              // "12.6" is a number: rounded
+    CHECK(num->get_number() == 0);                               // "12.6" is a text with a fraction: not written as 13 (review 5, SAF7)
     CHECK(f.b->writes == std::vector<double>{ 12.6, 13 });       // each once
     CHECK(f.run(2000) == 0);                                     // nothing changes: nothing is written
     f.a->read(f.a1, 0);

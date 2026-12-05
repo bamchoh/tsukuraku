@@ -39,7 +39,7 @@ double                     jnum(const json& o, const char* key, double dflt);   
 bool                       jbool(const json& o, const char* key, bool dflt);
 bool                       jhas(const json& o, const char* key);
 
-// Scalar to text: strings as-is, numbers with %g, booleans as true/false, otherwise "".
+// Scalar to text: strings as-is, numbers in full (util.hpp number_text), booleans as true/false, otherwise "".
 std::string jscalar_to_string(const json& v);
 double      jscalar_to_number(const json& v, double dflt = 0);
 

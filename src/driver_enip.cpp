@@ -78,7 +78,7 @@ double number_of(const EnipType& t, const uint8_t* p)
         case kCipInt: return static_cast<int16_t>(get_le(p, 2));
         case kCipDint: return static_cast<int32_t>(get_le(p, 4));
         case kCipLint: return static_cast<double>(static_cast<int64_t>(get_le(p, 8)));
-        case kCipReal: { const uint32_t u = static_cast<uint32_t>(get_le(p, 4)); float f; std::memcpy(&f, &u, 4); return f; }
+        case kCipReal: { const uint32_t u = static_cast<uint32_t>(get_le(p, 4)); float f; std::memcpy(&f, &u, 4); return float32_number(f); }
         case kCipLreal: { const uint64_t u = get_le(p, 8); double d; std::memcpy(&d, &u, 8); return d; }
         default: return static_cast<double>(get_le(p, enip_type_size(t)));      // the unsigned ones
     }
@@ -132,7 +132,7 @@ void bytes_of(const EnipType& t, double v, std::vector<uint8_t>& out)
 
 std::string text_of(const EnipType& t, const uint8_t* p, bool hex)
 {
-    if(t.code == kCipReal || t.code == kCipLreal) return vformat("%.9g", number_of(t, p));
+    if(t.code == kCipReal || t.code == kCipLreal) return number_text(number_of(t, p));
     const int n = enip_type_size(t);
     if(hex && t.code != kCipBool) return vformat("%0*llX", n * 2, static_cast<unsigned long long>(get_le(p, n)));
     if(t.code == kCipLint) return std::to_string(static_cast<int64_t>(get_le(p, 8)));

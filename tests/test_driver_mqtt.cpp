@@ -470,6 +470,8 @@ TEST_CASE("mqtt: values go out, online status and last will, commands come in")
     CHECK(broker.got("plant/p1/speed_sp")[0].retain);
     temp->set_number(22.25, nullptr);
     CHECK(wait_for(rt, [&] { auto g = broker.got("plant/p1/temp"); return g.size() >= 2 && g.back().payload == "22.25"; }));
+    temp->set_number(1234567.891, nullptr);                              // every digit (it was 1.23457e+06: review 5, FR1)
+    CHECK(wait_for(rt, [&] { return broker.got("plant/p1/temp").back().payload == "1234567.891"; }));
 
     // commands
     broker.send(mqtt::publish("plant/p1/cmd/speed_sp", "55", 0, false, 0));
@@ -525,7 +527,7 @@ TEST_CASE("mqtt: commands are checked before they are written")
     REQUIRE(wait_for(rt, [&] { return sp->get_number() == 40; }));
     CHECK(name->get().str == "a");
     CHECK(other->get_number() == 1);
-    CHECK(log.has("101 is outside 0..100"));
+    CHECK(log.has("101 is outside 0 .. 100"));
     CHECK(log.has("refused: not a number"));
     CHECK(log.has("longer than 256 bytes"));
     CHECK(log.has("not UTF-8"));
@@ -852,9 +854,9 @@ TEST_CASE("mqtt: JSON messages: several tags in one message out, fields of a mes
     CHECK(mode->get().str == "auto");
     broker.send(mqtt::publish("plant/p1/line1/cmd", R"({"oven":{"setpoint":999},"mode":"manual","mixer":{"rpm":null}})", 0, false, 0));
     REQUIRE(wait_for(rt, [&] { return mode->get().str == "manual"; }));
-    CHECK(sp->get_number() == 220);                                     // 999 is outside 150..260: refused
+    CHECK(sp->get_number() == 220);                                     // 999 is outside 150 .. 260: refused
     CHECK(rpm->get_number() == 135.5);                                  // null: unchanged
-    CHECK(wait_for(rt, [&] { return log.has("999 is outside 150..260"); }));   // (the line is written by the driver's thread: it may come a moment after the tag)
+    CHECK(wait_for(rt, [&] { return log.has("999 is outside 150 .. 260"); }));   // (the line is written by the driver's thread: it may come a moment after the tag)
     broker.send(mqtt::publish("plant/p1/line1/cmd", "not json", 0, false, 0));
     broker.send(mqtt::publish("plant/p1/line1/cmd", R"({"oven":{"setpoint":{"v":1}}})", 0, false, 0));
     CHECK(wait_for(rt, [&] { return log.has("not a JSON object") && log.has("refused: not a value"); }));

@@ -353,29 +353,12 @@ bool MqttDriver::apply_text(Tag* t, const std::string& from, const std::string& 
     else if(!mqtt::valid_utf8(payload)) why = "not UTF-8 text";
     else if(t->type() == TagType::String) { t->set(Value::string(payload), this); }
     else {
-        auto v = Value::parse(t->type(), payload);
-        // the whole text is the number, in decimal ("42abc" gave 42, "0x10" 16, "3,14" 3), and a whole
-        // number for an int tag (12.7 was rounded to 13)
-        if(v && t->type() != TagType::Bool) {
-            std::string txt = payload;
-            while(!txt.empty() && std::isspace(static_cast<unsigned char>(txt.back()))) txt.pop_back();
-            size_t b0 = 0;
-            while(b0 < txt.size() && std::isspace(static_cast<unsigned char>(txt[b0]))) b0++;
-            txt = txt.substr(b0);
-            char* end = nullptr;
-            std::strtod(txt.c_str(), &end);
-            if(txt.empty() || !end || *end || txt.find_first_of("xXpP") != std::string::npos) v.reset();
-            else if(t->type() == TagType::Int && std::isfinite(v->num) && v->num != std::floor(v->num)) { why = "\"" + txt + "\" is not a whole number"; v.reset(); }
-        }
-        double mn, mx;
-        if(t->type() == TagType::Bool && !v) {
-            if(iequals(payload, "true") || iequals(payload, "on")) v = Value::number(1, TagType::Bool);
-            else if(iequals(payload, "false") || iequals(payload, "off")) v = Value::number(0, TagType::Bool);
-        }
-        if(!why.empty()) {}
-        else if(!v || !std::isfinite(v->num)) why = "not a " + std::string(t->type() == TagType::Bool ? "bool" : "number");
-        else if(t->limits(mn, mx) && (v->num < mn || v->num > mx)) why = v->format() + " is outside " + Value::number(mn).format() + ".." + Value::number(mx).format();
-        else t->set(*v, this);
+        // the whole text is the number, in decimal ("42abc" gave 42, "0x10" 16, "3,14" 3), a whole number for an int
+        // tag (12.7 was rounded to 13), inside the limits of the tag: Tag::from_text, the checks of every writer of
+        // what comes from outside
+        ValueFit fit = ValueFit::Ok;
+        if(const auto v = t->from_text(payload, &fit, &why)) t->set(*v, this);
+        else if(fit == ValueFit::NotAValue) why = t->type() == TagType::Bool ? "not a bool" : "not a number";   // (without the text a peer sent)
     }
     if(!why.empty()) { HML_WARN("mqtt: '%s' -> %s refused: %s", from.c_str(), t->name().c_str(), why.c_str()); return false; }
     HML_INFO("mqtt: %s = %s (from '%s')", t->name().c_str(), t->get().format().c_str(), from.c_str());

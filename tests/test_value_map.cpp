@@ -144,9 +144,9 @@ TEST_CASE("bind border_color and image_recolor: a card's frame and an icon in th
     rt.pump();
     CHECK(border() == 0xf06464);
     CHECK(recolor() == 0xf06464);
-    st->set_number(7, nullptr);                  // default for the frame; the icon keeps its colour
+    st->set_number(7, nullptr);                  // default for the frame; the icon has no colour again (it kept the last one)
     rt.pump();
     CHECK(border() == 0x3b4a5e);
-    CHECK(recolor() == 0xf06464);
+    CHECK(lv_obj_get_style_image_recolor_opa(icon, LV_PART_MAIN) == LV_OPA_TRANSP);
 }
 }

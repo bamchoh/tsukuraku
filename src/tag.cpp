@@ -85,8 +85,8 @@ std::string Value::format(const std::string& fmt) const
     if(fmt.empty()) {
         switch(type) {
             case TagType::Bool: return num != 0 ? "true" : "false";
-            case TagType::Int: return vformat("%lld", static_cast<long long>(num));
-            case TagType::Float: return vformat("%g", num);
+            case TagType::Int: return whole_number_text(num);
+            case TagType::Float: return number_text(num);
             default: return str;
         }
     }
@@ -116,6 +116,16 @@ std::string Value::format(const std::string& fmt) const
             return text;
         }
     }
+}
+
+std::string Value::shown(const std::string& fmt) const
+{
+    if(type != TagType::Float) return format(fmt);
+    if(fmt.empty()) return number_text(shown_number(num));
+    // ("%s", "%s rpm" - what a numeric display has without "decimals": the value itself, as above)
+    std::string f2;
+    if(safe_format(fmt, f2) == 's') return Value::string(number_text(shown_number(num))).format(fmt);
+    return format(fmt);
 }
 
 std::optional<Value> Value::parse(TagType type, const std::string& text)
@@ -174,7 +184,34 @@ Value Tag::coerce(const Value& in, bool clamp) const
 std::string Tag::outside_limits(double n) const
 {
     if(!has_limits_ || type_ == TagType::String || type_ == TagType::Bool || (n >= min_ && n <= max_)) return "";
-    return vformat("%g is outside %g .. %g", n, min_, max_);
+    return number_text(n) + " is outside " + number_text(min_) + " .. " + number_text(max_);
+}
+
+ValueFit Tag::fit(const Value& v, std::string* why) const
+{
+    auto no = [&](ValueFit f, const std::string& text) { if(why) *why = text; return f; };
+    if(why) why->clear();
+    if(type_ == TagType::String) return ValueFit::Ok;
+    if(v.is_string()) return no(ValueFit::NotAValue, "\"" + v.str + "\" is not a " + (type_ == TagType::Bool ? "bool" : "number"));
+    if(!std::isfinite(v.num)) return no(ValueFit::NotAValue, number_text(v.num) + " is not a number");
+    if(type_ == TagType::Bool) return ValueFit::Ok;
+    if(type_ == TagType::Int) {
+        if(v.num != std::floor(v.num)) return no(ValueFit::NotWhole, number_text(v.num) + " is not a whole number");
+        if(!(std::fabs(v.num) < 9.2e18)) return no(ValueFit::OutOfRange, number_text(v.num) + " is more than an int tag holds");
+    }
+    if(const std::string out = outside_limits(v.num); !out.empty()) return no(ValueFit::OutOfRange, out);
+    return ValueFit::Ok;
+}
+
+std::optional<Value> Tag::from_text(const std::string& text, ValueFit* fit_out, std::string* why) const
+{
+    auto v = Value::parse(type_, text);
+    ValueFit f = ValueFit::NotAValue;
+    if(!v) { if(why) *why = "\"" + text + "\" is not a " + (type_ == TagType::Bool ? "bool" : "number"); }
+    else f = fit(*v, why);
+    if(fit_out) *fit_out = f;
+    if(f != ValueFit::Ok) return std::nullopt;
+    return v;
 }
 
 Value Tag::get() const
@@ -195,7 +232,7 @@ bool Tag::not_a_number(const Value& in)
     // (an int tag holds what a 64 bit integer does: beyond it llround gave an integer nobody chose)
     if(in.is_string() || (std::isfinite(in.num) && (type_ == TagType::Bool || std::fabs(in.num) < 9.2e18))) return false;
     if(!nan_reported_.exchange(true))
-        HML_WARN("tag '%s' (%s): %s is not a number it can hold - not written, the tag keeps its value", name_.c_str(), type_name(type_), vformat("%g", in.num).c_str());
+        HML_WARN("tag '%s' (%s): %s is not a number it can hold - not written, the tag keeps its value", name_.c_str(), type_name(type_), number_text(in.num).c_str());
     return true;
 }
 
