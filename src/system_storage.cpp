@@ -134,12 +134,17 @@ public:
                 confirm_ = "install";
                 install_note_.clear();
                 install_fp_.clear();
+                install_access_.clear();
                 ProjectCapabilities caps, now;
                 if(transfer_capabilities(t, picked_file(), caps).empty()) {
                     install_fp_ = caps.fingerprint();
                     const bool same = project_capabilities_of(proj_.info().path, now) && now.fingerprint() == install_fp_;
                     install_note_ = "\n" + T("It can:") + " " + sys_text_lines(caps.brief()) + (caps.unattended_writes() ? "\n" + T("! Values can reach a device without anybody at the screen.") : "") +
                                     (same || caps.empty() ? "" : "\n" + T("(Other things than the project that runs now.)"));
+                    // (who may operate the device after it: said in the question, written to the log at "Yes")
+                    install_access_ = install_access_changes(proj_.info().path, caps);
+                    if(const std::string wider = access_question(install_access_); !wider.empty())
+                        install_note_ += "\n" + T("! It changes who may operate this device:") + "\n" + sys_text_lines(wider);
                 }
             }
         }
@@ -156,6 +161,8 @@ public:
                 msg = transfer_install(t, file);
                 if(msg.empty()) {
                     operation_log().record("system", "install project", t.name, base_name(file));
+                    for(const AccessChange& c : install_access_)
+                        operation_log().record("deploy", c.wider ? "access widened" : "access changed", c.text, base_name(file) + " (USB)");
                     if(!install_fp_.empty()) deploy_service().set_approved(install_fp_);     // (the operator has seen the list and said yes)
                     restart_ = true;
                     msg = "Installed. Restarting ...";
@@ -258,6 +265,7 @@ private:
     int         restart_ticks_ = 0, ticks_ = 0;
     int         backup_wait_ = 0;       // > 0: a backup was asked for and is written when this reaches 0
     std::string install_note_, install_fp_;   // what the project file picked can do: for the question, and to remember
+    std::vector<AccessChange> install_access_;   // what it changes about who may operate the device (for the log)
 };
 
 } // namespace

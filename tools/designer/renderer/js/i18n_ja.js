@@ -1259,6 +1259,30 @@ I18N.PATTERNS_JA.unshift(
 Object.assign(I18N.KEYS_JA, { comm_alarm: '通信が切れたらアラームにする' });
 Object.assign(I18N.TEXT_JA, { 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)': '通信が 5 秒切れたら、このドライバーのアラーム「通信できません: <名前>」を出します（重大。アラームの設定が必要です。project.json では severity・message・delay_ms などを持つオブジェクトにもできます）' });
 I18N.PATTERNS_JA.push([/^(.*): a lost connection is said nowhere: the "No connection" badge is off and the driver has no alarm for it$/, '$1: 通信が切れてもどこにも出ません: 「通信できません」のバッジを切っていて、このドライバーのアラームもありません']);
+// who may operate the target (review 5): the Deploy dialog, the users' problems
+Object.assign(I18N.TEXT_JA, {
+  'Who may operate the target': 'ターゲットを操作できる人',
+  'As this project sets it (as last saved). Users edited on the target stay in effect there. When this gives somebody more than the project the target runs now - a new user, a higher level, another PIN or card, the system settings from a lower level, a login that is easier to get past - the target does not install it by itself: it shows what changes, and a person there presses Install.':
+    'このプロジェクトの設定です（最後に保存した内容）。ターゲットで編集したユーザーは、ターゲットでそのまま有効です。ターゲットで今動いているプロジェクトより誰かの権限が広がるとき（新しいユーザー、レベルの引き上げ、PIN やカードの変更、システム設定に必要なレベルの引き下げ、ログインの守りを弱める変更）は、ターゲットは自動では入れ替えません。何が変わるかを画面に出し、その場の人が「入れ替える」を押します。',
+  'No users: everybody may operate everything and open the system settings': 'ユーザー管理なし: 誰でもすべてを操作でき、システム設定も開けます',
+  'No user is defined: nobody can log in': 'ユーザーが登録されていません: 誰もログインできません',
+  'System settings: for everybody, without a login': 'システム設定: ログインなしで誰でも開けます',
+  'No corner opens the system settings': '長押しでシステム設定を開く隅はありません',
+  'Automatic logout: never': '自動ログアウト: なし',
+});
+I18N.PATTERNS_JA.push(
+  [/^User (.*): level (\d+), PIN and card$/, 'ユーザー $1: レベル $2、PIN とカード'],
+  [/^User (.*): level (\d+), PIN$/, 'ユーザー $1: レベル $2、PIN'],
+  [/^System settings: from level (\d+)$/, 'システム設定: レベル $1 以上'],
+  [/^A card alone logs in up to level (\d+)$/, 'カードだけでログインできるのはレベル $1 まで'],
+  [/^Automatic logout: (\d+) s$/, '自動ログアウト: $1 秒'],
+  [/^Locked for (\d+) s after (\d+) wrong PINs$/, 'PIN を $2 回誤ると $1 秒ロック'],
+  [/^The (.*) corner, held (.*) s, opens the system settings$/, '$1 の隅を $2 秒長押しするとシステム設定が開きます'],
+  [/^"(.*)": the PIN is written in the clear in project\.json \("pin"\)\. Type it again here: only its hash is kept then$/,
+    '「$1」: PIN が project.json にそのまま書かれています（"pin"）。ここで入力し直すと、ハッシュだけを保存します'],
+  [/^"(.*)": the number of the card is written in the clear in project\.json \("card"\)\. Register the card on the device \(System > Users > Register card\): only its hash is kept then$/,
+    '「$1」: カードの番号が project.json にそのまま書かれています（"card"）。機器で登録し直すと（システム > ユーザー > カード登録）、ハッシュだけを保存します'],
+);
 
 // ---- review 5: a Save loses nothing, unsaved work survives (FR2 - FR5, FR13, FR22)
 Object.assign(I18N.TEXT_JA, {

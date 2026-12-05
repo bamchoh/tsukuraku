@@ -334,17 +334,17 @@
       {
         "name": "operator",
         "level": 1,
-        "pin": "1111"
+        "pin_hash": "pbkdf2-sha256$20000$6b19b682255cb092$04d467512417a6ec1991333400d8e983b4da49fbbf469054f94ceedbe21a5c76"
       },
       {
         "name": "maint",
         "level": 2,
-        "pin": "2222"
+        "pin_hash": "pbkdf2-sha256$20000$61973fe930275c72$a6c0c276611d487673b1d38e5053b3e473820c408269d322859317e0e2e38a32"
       },
       {
         "name": "admin",
         "level": 3,
-        "pin": "0000"
+        "pin_hash": "pbkdf2-sha256$20000$8281d8a64b5decde$eabbc1b46848c814dba8c722ad0102f2386e4338668f540eb305278d0fe21539"
       }
     ],
     "auto_logout_s": 300

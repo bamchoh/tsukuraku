@@ -110,4 +110,36 @@ TEST_CASE("labels that wait for the layout: one callback of the display for all 
     lv_obj_delete(other);
 }
 
+// (review 5 SEC2: LVGL remembers the input device it read last and gave it out after it was deleted - the runtime
+// asks "which pointer is this press of" in many places, and wrote into freed memory; AddressSanitizer stopped the
+// tests at the first one. cmake/lvgl_indev_delete.cmake)
+TEST_CASE("an input device that is deleted is not the active one any more")
+{
+    Runtime rt;
+    lv_indev_t* indev = lv_indev_create();
+    lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(indev, [](lv_indev_t*, lv_indev_data_t* d) { d->state = LV_INDEV_STATE_RELEASED; });
+    lv_indev_set_display(indev, hmltest::Lvgl::get().disp);
+    // (a read that ends early - the device is switched off, a screen is fading in - leaves it "the active one")
+    lv_indev_enable(indev, false);
+    lv_indev_read(indev);
+    REQUIRE(lv_indev_active() == indev);
+    lv_indev_delete(indev);
+    CHECK(lv_indev_active() == nullptr);
+    // ... and a device that is not the active one leaves the active one alone
+    lv_indev_t* a = lv_indev_create();
+    lv_indev_t* b = lv_indev_create();
+    for(lv_indev_t* i : { a, b }) {
+        lv_indev_set_type(i, LV_INDEV_TYPE_POINTER);
+        lv_indev_set_read_cb(i, [](lv_indev_t*, lv_indev_data_t* d) { d->state = LV_INDEV_STATE_RELEASED; });
+        lv_indev_set_display(i, hmltest::Lvgl::get().disp);
+        lv_indev_enable(i, false);
+    }
+    lv_indev_read(a);
+    lv_indev_delete(b);
+    CHECK(lv_indev_active() == a);
+    lv_indev_delete(a);
+    CHECK(lv_indev_active() == nullptr);
+}
+
 }

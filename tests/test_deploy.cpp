@@ -8,6 +8,7 @@
 #include "project.hpp"
 #include "operation_log.hpp"
 #include "project_archive.hpp"
+#include "users.hpp"
 #include "script.hpp"
 #include "system_settings.hpp"
 #include "util.hpp"
@@ -1663,5 +1664,141 @@ TEST_CASE("deploy: a second new designer does not wait behind the one the operat
     d.svc.reject();
     REQUIRE(first.read_line(l, 200, 5000));
     CHECK(l == "REJECTED");
+}
+
+// (review 5 SEC1: an accepted designer sent a project that only draws screens - the same fingerprint - with a new
+// administrator whose PIN it knew and "system_level": 1. It was installed without a question; the log said
+// "install project".)
+TEST_CASE("deploy: a project that widens who may operate the device waits for the operator, who is told what changes; the log has it")
+{
+    Temp tmp;
+    const fs::path proj = tmp.dir / "device" / "projects" / "pump", keys = tmp.dir / "device" / "keys", pc = tmp.dir / "pc";
+    const char* kUsers = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9999" } ], "system_level": 3 })";
+    const char* kEvil = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9999" }, { "name": "pwn", "level": 3, "pin": "0000", "card": "1234567" } ],
+                                      "system_level": 1, "card_max_level": 3 })";
+    const char* kStricter = R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9999" } ], "system_level": 3, "auto_logout_s": 60 })";
+    make_project_with(proj, "Old", kUsers);
+    std::string err;
+    auto pack = [&](const char* name, const std::string& title, const std::string& extra) {
+        make_project_with(pc / name, title, extra);
+        const fs::path file = pc / (std::string(name) + ".hmlproj");
+        REQUIRE_MESSAGE(pack_project(pc / name, file, &err), err);
+        return file;
+    };
+    const fs::path same = pack("same", "Same", kUsers), evil = pack("evil", "Evil", kEvil), stricter = pack("stricter", "Stricter", kStricter);
+
+    DeployIdentity me;
+    REQUIRE(deploy_make_identity("pc", me));
+    int port = 0;
+    {
+        Device probe;
+        probe.on();
+        port = probe.svc.port();
+        probe.svc.set_enabled(false);
+    }
+    write(keys / "deploy.json", "{ \"enabled\": true, \"port\": " + std::to_string(port) + ", \"designers\": [ { \"fingerprint\": \"" + me.fingerprint + "\", \"name\": \"pc-7\" } ] }");
+
+    Runtime rt;
+    security_note_reset();
+    DeployService& ds = deploy_service();
+    ds.open(keys.u8string());
+    REQUIRE(ds.ask());
+    REQUIRE(ds.start());
+    Project p;
+    REQUIRE(p.load((proj / "project.json").generic_u8string()));
+    REQUIRE(p.build_screens() >= 1);
+    SystemSettings& sys = system_settings();
+    auto text = [](const char* key) { return tags().find(std::string("sys.deploy.") + key)->get().format(); };
+    auto flag = [](const char* key) { return tags().find(std::string("sys.deploy.") + key)->get_number() != 0; };
+    auto send = [&](Sender& s, const fs::path& file) {
+        s.me = me;
+        s.req.host = "127.0.0.1";
+        s.req.port = ds.port();
+        s.req.file = file.u8string();
+        s.req.client_name = "pc-7";
+        s.req.expect_fingerprint = ds.fingerprint();
+        s.go();
+    };
+    auto users_of = [&] { return json::parse(read(proj / "project.json"))["users"]["list"].size(); };
+
+    // the same users, other screens: no question
+    {
+        Sender s;
+        send(s, same);
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); CHECK_FALSE(flag("arrived")); }));
+        s.join();
+        CHECK_MESSAGE(s.out.ok, s.out.error);
+        CHECK(title_of(proj) == "Same");
+    }
+    // a new administrator, the system settings from level 1: not installed - the operator is asked, in words
+    {
+        Sender s;
+        send(s, evil);
+        REQUIRE(until([&] { return flag("arrived"); }, [&] { sys.poll(); }));
+        const std::string q = text("arrived_text");
+        CHECK(q.find("It changes who may operate this device") != std::string::npos);
+        CHECK(q.find("Adds the user pwn (level 3, with a card)") != std::string::npos);
+        CHECK(q.find("System settings: from level 3 -> 1") != std::string::npos);
+        CHECK(q.find("can do other things") == std::string::npos);         // (it cannot: it only draws screens)
+        CHECK(q.find("0000") == std::string::npos);
+        // (the answer is for somebody who may open the system settings: the login comes first)
+        CHECK(ui().current_screen().value_or("") == "__login");
+        sys.command("deploy", "install_yes");
+        CHECK(flag("arrived"));                                             // nobody is logged in: not taken
+        REQUIRE(users().login("admin", "9999") == Users::LoginResult::Ok);
+        for(int i = 0; i < 10; i++) { sys.poll(); sleep_ms(10); }
+        CHECK(title_of(proj) == "Same");
+        CHECK(users_of() == 1);
+        sys.command("deploy", "install_no");
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); }));
+        s.join();
+        CHECK_FALSE(s.out.ok);
+        CHECK(users_of() == 1);
+        CHECK(read(keys / "security.log").find("access widened") == std::string::npos);
+    }
+    // what only takes away goes in by itself - and is in the log
+    {
+        Sender s;
+        send(s, stricter);
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); CHECK_FALSE(flag("arrived")); }));
+        s.join();
+        CHECK_MESSAGE(s.out.ok, s.out.error);
+        CHECK(title_of(proj) == "Stricter");
+        CHECK(read(keys / "security.log").find("\tdeploy\taccess changed\tAutomatic logout: 300 s -> 60 s\t") != std::string::npos);
+    }
+    // "Install": the operator has seen it; the log says what changed, each change a line
+    {
+        Sender s;
+        send(s, evil);
+        REQUIRE(until([&] { return flag("arrived"); }, [&] { sys.poll(); }));
+        sys.command("deploy", "install_yes");
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); }));
+        s.join();
+        CHECK_MESSAGE(s.out.ok, s.out.error);
+        CHECK(users_of() == 2);
+        const std::string log = read(keys / "security.log");
+        CHECK(log.find("\tdeploy\taccess widened\tAdds the user pwn (level 3, with a card)\tevil.hmlproj from pc-7") != std::string::npos);
+        CHECK(log.find("\tdeploy\taccess widened\tSystem settings: from level 3 -> 1\t") != std::string::npos);
+        CHECK(log.find("0000") == std::string::npos);
+        CHECK(log.find("1234567") == std::string::npos);
+    }
+    // the users the device set itself stay: a list in the project changes nothing there, and is not asked about
+    {
+        write(proj / "project.local.json", R"({ "users": { "list": [ { "name": "boss", "level": 3, "pin_hash": ")" + UserSecret::make("4321").stored() + R"(" } ] } })");
+        const fs::path more = pack("more", "More", R"(, "users": { "enabled": true, "list": [ { "name": "admin", "level": 3, "pin": "9999" }, { "name": "pwn", "level": 3, "pin": "0000", "card": "1234567" },
+                                      { "name": "pwn2", "level": 3, "pin": "0001" } ], "system_level": 1, "card_max_level": 3 })");
+        Sender s;
+        send(s, more);
+        REQUIRE(until([&] { return s.done.load(); }, [&] { sys.poll(); CHECK_FALSE(flag("arrived")); }));
+        s.join();
+        CHECK_MESSAGE(s.out.ok, s.out.error);
+        CHECK(json::parse(read(proj / "project.local.json"))["users"]["list"][0]["name"] == "boss");     // (not replaced)
+    }
+
+    ui().unload_all();
+    p.stop_logs();
+    p.unload();
+    ds.stop();
+    ds.open("");
 }
 } // TEST_SUITE

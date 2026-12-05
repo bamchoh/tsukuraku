@@ -11,6 +11,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <mutex>
 #include <string>
@@ -73,6 +74,9 @@ private:
     void*            timer_ = nullptr;
     std::mutex       mutex_;                      // (SDL may give its events on another thread)
     std::vector<std::string> pending_;
+    static constexpr size_t kMaxWaiting = 32;
+    std::deque<std::string> waiting_;             // read, not looked at yet: codes that are no card are braked (users.hpp)
+    int              dropped_ = 0;                // read while kMaxWaiting waited
     bool             pcsc_ = false;               // "pcsc": true - IC card readers
     bool             devices_ = false;            // the runtime runs (not --check): a project loaded again starts them too
 };

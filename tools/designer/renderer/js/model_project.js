@@ -135,7 +135,10 @@ Object.assign(M, {
       seen.add(name.toLowerCase());
       if (!x.pin_hash && !this.validPin(x.pin === undefined ? '' : x.pin)) out.push('"' + name + '" has no PIN (4 to 8 digits)');
       // (the form up to 0.8: one SHA-256 - all PINs are tried in a moment by whoever has the file)
+      // (written by hand or by a tool: the file, and every .hmlproj made of it, gives the PIN to whoever reads it)
+      else if (!x.pin_hash) out.push('"' + name + '": the PIN is written in the clear in project.json ("pin"). Type it again here: only its hash is kept then');
       else if (x.pin_hash && !/^pbkdf2-sha256\$/.test(String(x.pin_hash))) out.push('"' + name + '": the PIN is kept in the older, quick form. Type it again to keep it in the slow form (it still works as it is)');
+      if (x.card && !x.card_hash) out.push('"' + name + '": the number of the card is written in the clear in project.json ("card"). Register the card on the device (System > Users > Register card): only its hash is kept then');
       if (!(Number(x.level) >= 1 && Number(x.level) <= max)) out.push('"' + name + '": the level must be 1 to ' + max);
     }
     if (!list.length) out.push('no user is defined: nobody can log in');

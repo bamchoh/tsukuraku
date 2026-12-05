@@ -48,15 +48,21 @@ namespace hml {
 std::vector<uint8_t> vnc_auth_response(const uint8_t challenge[16], const std::string& password);
 
 // Wrong passwords, counted per address of the viewer: after kLimit of them that address waits kPauseMs - the others
-// are let in meanwhile (one count for all let anybody keep the real viewer out for as long as they liked). After
-// kLimitAll in a row from anywhere, everybody waits kPauseAllMs: short, so that guessing from many addresses is
-// slowed and nobody is kept out for long. At most kAddresses are remembered.
+// are let in meanwhile (one count for all let anybody keep the real viewer out for as long as they liked).
+// Guessing from many addresses is braked, and nobody is kept out by it (review 5 SEC5: after kLimitAll wrong
+// passwords in a row EVERY address was refused for a few seconds - whoever had a handful of addresses kept the real
+// viewer out for most of the time): after kLimitAll in a row from anywhere, for kPauseAllMs, a wrong password gets
+// its answer only after kWrongAllMs instead of kWrongMs. A handshake waits in one of a few places for that answer, so
+// that is how many guesses a second there can be, from however many addresses; the right password is let in at once.
+// At most kAddresses are remembered.
 class VncLockout {
 public:
     using Clock = std::chrono::steady_clock;
-    static constexpr int kLimit = 5, kPauseMs = 30000, kLimitAll = 20, kPauseAllMs = 5000;
+    static constexpr int kLimit = 5, kPauseMs = 30000, kLimitAll = 20, kPauseAllMs = 60000;
+    static constexpr int kWrongMs = 2000, kWrongAllMs = 10000;
     static constexpr size_t kAddresses = 256;
-    bool locked(uint32_t addr, Clock::time_point now) const;
+    bool locked(uint32_t addr, Clock::time_point now) const;       // this address waits (never because of another one)
+    int  wrong_answer_ms(Clock::time_point now) const;             // how long a wrong password waits for its answer
     void wrong(uint32_t addr, Clock::time_point now);
     void right(uint32_t addr);                         // let in: its count starts again
     size_t remembered() const { return fails_.size(); }
@@ -130,6 +136,7 @@ public:
     bool pointer_pressed() const;        // a viewer holds a button down now
     // After how long without a word from the viewer a held button is released (tests; default kVncPressSilenceMs)
     void set_press_silence_ms(int ms);
+    void set_wrong_answer_ms(int ms);                 // (tests) how long a wrong password waits for its answer, instead of VncLockout::kWrongMs
 
     // Changed on the device (System > Remote): kept in project.local.json, the server is started
     // again with it. An empty password leaves the one there is; remove_password takes it away

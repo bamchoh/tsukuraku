@@ -165,6 +165,9 @@ TEST_CASE("script: a script that takes too much memory fails; the runtime and la
     const size_t idle = scripts().memory_used();
     CHECK(idle > 0);
     scripts().set_memory_limit(idle + 2u * 1024u * 1024u);
+    // (this is about memory, not time: under AddressSanitizer the loops below ran into the 500 ms of a script before
+    // they ran out of memory - review 5)
+    scripts().set_timeout_ms(20000);
 
     // one huge request (never reaches malloc)
     CHECK_FALSE(scripts().exec("local s = string.rep('x', 1024 * 1024 * 1024)  tag.x = #s", "rep"));
@@ -193,6 +196,7 @@ TEST_CASE("script: a script that takes too much memory fails; the runtime and la
     scripts().set_memory_limit(32u * 1024u * 1024u);
     CHECK(scripts().exec("local s = string.rep('x', 4 * 1024 * 1024)  tag.x = #s", "ok"));
     CHECK(x->get_number() == 4 * 1024 * 1024);
+    scripts().set_timeout_ms(500);
     CHECK(load("[]") == 0);
 }
 

@@ -4,6 +4,7 @@
 
 #include "lvgl.h"
 #include "tag.hpp"
+#include "operation_log.hpp"
 #include "pcsc_reader.hpp"
 #include "system_settings.hpp"
 #include "ui.hpp"
@@ -139,6 +140,8 @@ void Scanner::clear()
     if(timer_) { lv_timer_delete(static_cast<lv_timer_t*>(timer_)); timer_ = nullptr; }
     std::lock_guard<std::mutex> lock(mutex_);
     pending_.clear();
+    waiting_.clear();
+    dropped_ = 0;
     enabled_ = false;
     det_ = ScanDetector{};
     tag_.clear();
@@ -197,7 +200,30 @@ void Scanner::poll(uint32_t now)
         if(auto code = det_.idle(now)) pending_.push_back(*code);
         codes.swap(pending_);
     }
-    for(const std::string& c : codes) scanned(c);
+    // Codes that are nobody's card are braked (users.hpp: kCardFree): while the brake is on, what was read waits
+    // here, in its order - a code is not handed on as a scan before it is known not to be a card.
+    auto drain = [this] {
+        while(!waiting_.empty() && users().card_check_ready()) {
+            const std::string c = std::move(waiting_.front());
+            waiting_.pop_front();
+            scanned(c);
+        }
+    };
+    drain();
+    for(std::string& c : codes) {
+        if(waiting_.empty() && users().card_check_ready()) { scanned(c); continue; }      // (the usual way: at once)
+        if(waiting_.size() >= kMaxWaiting) {
+            if(!dropped_) HML_WARN("scanner: more than %d codes wait to be looked at (see \"card login slowed\"): what is read now is dropped", static_cast<int>(kMaxWaiting));
+            dropped_++;
+            continue;
+        }
+        waiting_.push_back(std::move(c));
+    }
+    if(waiting_.empty() && dropped_) {
+        HML_WARN("scanner: %d code(s) were dropped while the codes before them waited", dropped_);
+        operation_log().record("user", "", "", "card login slowed: " + std::to_string(dropped_) + " code(s) dropped");
+        dropped_ = 0;
+    }
 }
 
 void Scanner::scanned(const std::string& code)

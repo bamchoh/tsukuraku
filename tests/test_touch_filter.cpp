@@ -164,6 +164,14 @@ TEST_CASE("touch filter: the settings from a project are kept in bounds")
     for(int v : { 2147483647, -2147483647, 0, 2147483647, -2147483647 }) f.feed(v, v, true, 0);
     f.feed(0, 0, false, 0);
     CHECK(f.finished());
+    // (the differences were computed as int: undefined, -2 in practice - found by the sanitizer build, review 5)
+    CHECK(f.describe().find("the readings wandered 2147483647 x 2147483647 px") != std::string::npos);
+    TouchFilter g(cfg(0, 8, 0));
+    TouchFilter::Point p{ 0, 0, false };
+    for(int i = 0; i < 8; i++) p = g.feed(2147483647, 2147483647, true, 0);
+    CHECK(p.x == 2147483647);                                 // (the sum of eight of them is no 32 bit number)
+    CHECK(p.y == 2147483647);
+    g.feed(0, 0, false, 0);
 }
 
 TEST_CASE("touch filter: the finger lifting is left out too; the log tells the steady part from the ends")

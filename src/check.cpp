@@ -178,10 +178,8 @@ void check_definitions(Checker& c, const json& root)
             for(auto k = o.begin(); k != o.end(); ++k)
                 if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add(where, "unknown key \"" + k.key() + "\" (ignored by the runtime)");
         };
-        static const std::set<std::string> top{ "title", "start_screen", "tags", "drivers", "screens", "font", "theme", "display", "locale",
-            "alarms", "data_log", "operation_log", "system_log", "users", "mail", "uploads", "recipes", "scanner", "schedules", "screen_saver",
-            "scripts", "sound", "system_access", "simulation", "transfers", "remote", "texts", "languages", "language", "system_language",
-            "key_management", "comm_warning", "comm_warning_reopen_min" };
+        // (the sections are one table, with what each means for the fingerprint of a project: access.hpp)
+        static const std::set<std::string> top = [] { std::set<std::string> t; for(const SectionInfo& s : project_sections()) t.insert(s.name); return t; }();
         unknown("", root, top);
         if(const json* m = jget(root, "comm_warning_reopen_min"); m && !(m->is_number() && m->get<double>() >= 0))
             c.add("comm_warning_reopen_min", "minutes, 0 or more (after that time the \"No connection\" badge an operator folded opens again; 0 = only when something new goes wrong)");
@@ -208,9 +206,22 @@ void check_definitions(Checker& c, const json& root)
             }
         if(const json* s = jget(root, "system_log")) unknown("system_log", *s, with_db({ "level" }));
         if(const json* s = jget(root, "users")) {
-            unknown("users", *s, { "enabled", "levels", "list", "auto_logout_s", "card_max_level", "lock_s", "max_failures", "system_level" });
+            // (the keys that decide who may do what are one table: access.hpp - a key added here is compared at an install)
+            auto keys = [](const char* section) { const std::vector<std::string> k = access_keys_of(section); return std::set<std::string>(k.begin(), k.end()); };
+            unknown("users", *s, keys("users"));
             if(const json* l = jget(*s, "list"); l && l->is_array())
-                for(size_t i = 0; i < l->size(); i++) unknown("users.list[" + std::to_string(i) + "]", (*l)[i], { "name", "level", "pin", "pin_hash", "card", "card_hash" });
+                for(size_t i = 0; i < l->size(); i++) {
+                    const json& u = (*l)[i];
+                    const std::string where = "users.list[" + std::to_string(i) + "]" + (u.is_object() ? " (" + jstr(u, "name", "?") + ")" : "");
+                    unknown("users.list[" + std::to_string(i) + "]", u, keys("users.list"));
+                    // A PIN or a card number in the clear (review 5 SEC6): the file - and every .hmlproj made of it, every
+                    // copy on a device - gives it to whoever reads it. Not wrong (a demo, a first draft): said.
+                    if(!u.is_object()) continue;
+                    if(u.contains("pin") && jstr(u, "pin_hash", "").empty())
+                        c.advise(where, "\"pin\" is written in the clear: whoever gets project.json or a .hmlproj of it reads the PIN. Type the PIN in the designer (Users) or set it on the device (System > Users): only \"pin_hash\" is kept then");
+                    if(u.contains("card") && jstr(u, "card_hash", "").empty())
+                        c.advise(where, "\"card\" is written in the clear: whoever gets project.json or a .hmlproj of it reads the card's number. Register the card on the device (System > Users > Register card): only \"card_hash\" is kept then");
+                }
         }
         if(const json* tl = jget(root, "tags"); tl && tl->is_array())
             for(size_t i = 0; i < tl->size(); i++) {
@@ -326,9 +337,11 @@ static double open_ms_on_small_device(const json& screen, size_t widgets)
     return static_cast<double>(widgets - std::min(heavy, widgets)) * open_cost().widget_ms + static_cast<double>(heavy) * open_cost().heavy_ms;
 }
 
-std::vector<CheckProblem> check_project(const std::string& path, std::vector<std::string>* screen_names, std::vector<SysTagUse>* sys_uses)
+std::vector<CheckProblem> check_project(const std::string& path, std::vector<std::string>* screen_names, std::vector<SysTagUse>* sys_uses, std::vector<CheckProblem>* advice)
 {
     Checker c;
+    // (whatever way the check ends: what it had to say beside the problems is handed on)
+    struct Hand { Checker& c; std::vector<CheckProblem>* to; ~Hand() { if(to) *to = c.advice; } } hand{ c, advice };
     const fs::path file = fs::u8path(path);
     c.dir = file.parent_path();
     const std::string pj = file.filename().generic_u8string();

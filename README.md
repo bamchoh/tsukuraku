@@ -176,7 +176,8 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_script.cpp` | Lua scripts (reading and writing tags, every trigger, the sandbox, timeouts, **a script that takes too much memory fails and nothing else does**, hot reload) |
 | `test_alarm_procedure.cpp` | Procedures of an alarm (read from the item, texts resolved, the mark in the list and the banner opens them without acknowledging, pages, Back / Next / Done, the operation log, a long text scrolls on a small display) |
 | `test_alarm_shelve.cpp` | Suppression, shelving (by hand and until a time, also over a restart, reasons, critical alarms), alarm floods and first-out, and how the alarm list shows them |
-| `test_card_login.cpp` | Logging in with a card (never taken as a scan, `card_max_level`, a card registered on the device kept only as a salted hash) |
+| `test_card_login.cpp` | Logging in with a card (never taken as a scan, `card_max_level`, a card registered on the device kept only as a salted hash, **codes that are nobody's card are braked - one every 2 s after the first 20, in their order, nobody locked out**) |
+| `test_access.cpp` | Who may operate the device (`users`, `system_access`): what an install widens and what it only takes away, the same PIN as a hash, the users kept on the device, `--capabilities` without a PIN; **the tables every key of `users` and every section of project.json is in - compared, part of the fingerprint, or said not to matter - walked with a case for each** |
 | `test_comm_watch.cpp` | A PLC that does not answer (the mark on every screen after the grace time, its values greyed, `sys.comm.*`) |
 | `test_values_display.cpp` | What is shown and written is the machine's / the operator's, or it says that it is not: **every kind of binding greyed while its PLC is away**, **a tag the PLC gives no value for (greyed, counted, its alarm "not checked")**, **a recipe is "checked" only against values read after the write**, **a value that does not fit its address is not written, for every type**, a number field writes whole numbers only, NaN to a bool / int tag, shelving and a clock set back, which alarm the banner shows |
 | `test_held_buttons.cpp` | Commands that are ON only while a button is pressed (`on_release` runs when the button is disabled, hidden, removed, its screen left, its popup closed, the screens reloaded, the runtime stopped; **a release made without a connection is kept and sent first when it is back**; the drivers send what waits before they stop), a write of the value a tag already holds is sent, nothing is written before the first read, the badge for a write that did not arrive |
@@ -814,17 +815,20 @@ fingerprint 97f74c7877d557c0
 | Sends data out | Mail, uploads of the logs, what is published to an MQTT broker - and where to |
 | Opens ports for others | OPC UA server, VNC |
 | Runs by itself | Scripts with a trigger, schedules, transfers; and how many scripts the buttons of the screens carry |
+| Who may operate the device | The users with their level (never a PIN or a card number), the level the system settings ask for, how the login is guarded, the corner that opens the system settings |
 
 - The list says what the project **is able** to do, not what it will do. A script that runs by itself can write any tag;
   whether it does harm cannot be read from a list. **The line with `!` is the one to take seriously**: the project writes to
   a device and something in it runs without anybody pressing a button.
 - What is switched off in the project (`"enabled": false`) is not listed. `--capabilities-json` gives the same as JSON
-  (`devices`, `sends`, `listens`, `automatic`, `unattended_writes`, `fingerprint`), for tools and for an AI.
+  (`devices`, `sends`, `listens`, `automatic`, `access`, `unattended_writes`, `fingerprint`), for tools and for an AI.
 - A project folder that brings its own `project.local.json` (a zip, a git clone - `.hmlproj`, deploy and USB never carry it)
   with remote viewing (VNC) in it is listed as "Settings that came with the folder" (`local` in the JSON), with what else the
   file sets. That remote viewing is not used - see "Remote display and remote operation (VNC)" - and the list changes the fingerprint.
 - The fingerprint is a hash of the list, of all the code (script files, every script of an action - a button, a schedule, a scan) and of all the settings of what writes, sends, listens or runs by itself (every driver, schedules, transfers, mail, uploads, the limits of the tags a driver speaks of):
-  it stays the same while the screens change, and changes with another device, unit, address, topic, limit, receiver, port or thing that runs by itself. Nothing is started to make the list: no script runs, no driver connects, nothing is written.
+  it stays the same while the screens change, and changes with another device, unit, address, topic, limit, receiver, port or thing that runs by itself (also with another simulated tag or range). Nothing is started to make the list: no script runs, no driver connects, nothing is written.
+- "Who may operate the device" (`users`, `system_access`) is **not** part of the fingerprint. It is not a question of what was agreed to once, but of what
+  changes on a device: the device compares it with the project it runs, and with the users it keeps itself (see below).
 
 **Where the list is shown without asking for it**
 
@@ -834,8 +838,21 @@ fingerprint 97f74c7877d557c0
   waits and says so. What was agreed to is remembered by its fingerprint: the next project with the same list - the usual
   case, when only screens were changed - goes in without a question. A project that only draws screens is never asked about.
   "Ask before a project that can do more" on that page switches this off for a device where nobody is there to answer.
+- **The device, when a project changes who may operate it.** Who the users are, with which PIN and card, and from which level
+  the system settings open decide who administers the device - a project that only draws screens can change that. So a
+  project that gives somebody **more** than the project the device runs is not installed by itself either, whatever its
+  fingerprint: a new user, a higher level, another PIN or card, the system settings from a lower level (`system_level`), a card
+  that logs in a higher level (`card_max_level`), a longer or no automatic logout, more tries or a shorter lock, user
+  management switched off, a corner for the system settings where there was none. The question says what changes, in words
+  ("Adds the user pwn (level 3)", "System settings: from level 3 -> 1") - never a PIN - and, with users, it is answered by
+  somebody who may open the system settings (the login comes first). What only takes away - a user removed, a higher
+  level asked, a shorter logout - goes in without a question: nobody gets anything they did not have. A device without users
+  restricts nothing, so a project that brings users is not asked about. **The users edited on the device stay**
+  (`project.local.json`: its list replaces the project's, before and after an install), so a project's own list changes
+  nothing there and is not asked about - its other keys (`system_level` ...) are. Every change, asked about or not, is
+  written to the operation log and `security.log` (`deploy`, `access widened` / `access changed`), one line each.
 - **The device, from a USB memory.** The question "Replace the project with …?" on System > Storage says what the project
-  on the USB memory can do, and whether that is another list than now.
+  on the USB memory can do, whether that is another list than now, and what it changes about who may operate the device.
 - **The designer, before Run and Preview.** Both start the project on the PC: its scripts run, its drivers connect and write.
   A project that was not started on this PC before - opened from a folder somebody sent, pulled from a repository - shows its
   list first, with **Start** and **Cancel**. A project made in this designer, and one that was started here before and has
@@ -1874,8 +1891,8 @@ In the designer: **Project > Remote display (VNC)** (turning it on writes `"enab
 - A click in the viewer is handled exactly like a finger on the screen of the device (the level of the user and the operation log work as they are).
   Keyboard input is not sent (press the on-screen keyboard).
 - One viewer can connect at a time. Connections and disconnections are recorded in the system log and the operation log (`remote`).
-- After 5 wrong passwords from one address, that address cannot log in for 30 seconds; viewers from other addresses can
-  (after 20 wrong passwords in a row from anywhere, everybody waits 5 seconds).
+- After 5 wrong passwords from one address, that address cannot log in for 30 seconds; viewers from other addresses can -
+  always: after 20 wrong passwords in a row from anywhere, a wrong password gets its answer after 10 s instead of 2 s for a minute, and the right one is let in at once.
 - A password shorter than 6 characters written into `project.local.json` by hand is not used (the log says so): only the device itself can connect.
 - **A press does not outlive its viewer.** While a button is held, the viewer has to be heard from: when nothing comes from it
   for 3 seconds (a tablet out of WiFi range, a frozen viewer) or the connection ends, the press is released, as when the finger
@@ -2047,6 +2064,12 @@ away); or write `"card": "<number>"` in the user list of project.json. Only a sa
 PIN); a card can belong to one user only. A card alone logs in up to `users.card_max_level` (default: one below
 `system_level`): a user above it - who may open the system settings - logs in with the PIN, so that a lost or copied card does
 not open them. The operation log records `login (card)`, `card registered`, `card removed`, and a refused card.
+**Codes that are nobody's card are braked, and nobody is locked out.** The device cannot tell a wrong card from a barcode (a code
+that is no card is an ordinary scan), so a lock would let a station that scans barcodes lock its own cards, and anybody with a
+wrong card keep the others out. Instead, while a user has a card: 20 such codes are taken at once; after that one code every
+2 seconds is looked at, and what the reader reads meanwhile waits its turn (up to 32 codes, a card among them too; more are
+dropped). A card that logs in gives no tries back; the PIN logs in as always. The operation log and `security.log` say
+`card login slowed` with how many codes - never a code. A project without cards is not braked at all.
 
 ## Schedules (actions that run by the clock)
 
@@ -2399,6 +2422,12 @@ This is active only when `users` is written in project.json; without it, nothing
 | `lock_s`        | `60`                            | The time of the lock (seconds) |
 | `system_level`  | The highest level               | The level needed to open the system settings screens (`0` = no restriction) |
 | `enabled`       | `true`                          | `false` disables it while keeping the settings |
+
+- A PIN written as `"pin": "1111"` (and a card as `"card"`) is in the clear in project.json, in every `.hmlproj` made of it and
+  on every device it is deployed to. `hml_runtime --check` says so as `advice:` (the check still passes) and the designer
+  lists it as a problem: type the PIN in the designer or set it on the device, and only `pin_hash` is kept. The demo projects
+  carry hashes (their PINs are 1111, 2222 and 0000).
+- A login takes the same work whether the name is unknown, the user is locked or the PIN is wrong: the time does not tell them apart.
 
 **Setting the levels**
 

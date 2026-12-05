@@ -157,6 +157,75 @@ jobs:
           path: build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
 
+  # The small tests under AddressSanitizer and UndefinedBehaviorSanitizer (review 5 SEC2: a use of freed memory that a
+  # release build survived three times out of three was found only by a sanitizer build made by hand - and that build
+  # stopped at the first test that deleted an input device). A report of AddressSanitizer stops the test run, wherever
+  # it is. Undefined behaviour is listed for all the code and fails the job when it is in ours (src/, tests/): the
+  # libraries have some that is theirs to mend (LVGL shifts negative numbers). Leaks are not looked for: the runtime's
+  # singletons and LVGL keep what they allocated until the process ends.
+  sanitizers:
+    name: Linux (gcc, ASan + UBSan, small tests)
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Ninja
+        run: command -v ninja || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build)
+      - name: Cached FetchContent sources (of the Linux job)
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            build/_deps/*-src
+            build/_deps/*-subbuild
+          key: deps-${{ runner.os }}-${{ github.event.repository.name }}-${{ hashFiles('CMakeLists.txt', 'tests/CMakeLists.txt', 'tools/designer/CMakeLists.txt') }}
+          restore-keys: |
+            deps-${{ runner.os }}-${{ github.event.repository.name }}-
+      - name: Compiler cache
+        id: ccache
+        continue-on-error: true
+        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        with:
+          key: sanitizers-${{ runner.os }}
+          max-size: 500M
+      - name: Configure
+        shell: bash
+        run: |
+          san="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          for attempt in 1 2 3; do
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DHML_BACKEND=fbdev \
+              -DCMAKE_C_FLAGS="$san" -DCMAKE_CXX_FLAGS="$san" \
+              -DCMAKE_C_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'ccache' || '' }} -DCMAKE_CXX_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'ccache' || '' }} && exit 0
+            echo "::warning::configure attempt $attempt failed, retrying in 30 s"
+            sleep 30
+          done
+          exit 1
+      - name: Build unit tests
+        run: cmake --build build --target hml_tests
+      # (a small test may take 2 s; with the sanitizers everything is two to three times slower)
+      - name: Run the small tests
+        env:
+          HML_SMALL_LIMIT: '20'
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=0
+        shell: bash
+        run: |
+          ctest --test-dir build -V -L small > sanitizers.log 2>&1 || { grep -vE '^[0-9]+: (\[hml |[0-9.]+ s: |TEST CASE: |$)' sanitizers.log | tail -150; exit 1; }
+          tail -12 sanitizers.log
+          echo "---- undefined behaviour, by place (all the code)"
+          grep -oE '[^ ]+: runtime error: .*' sanitizers.log | sed -E "s#^${GITHUB_WORKSPACE}/##" | sed -E 's/-?[0-9]+/N/g' | sort | uniq -c | sort -rn | head -60 || true
+          echo "---- undefined behaviour in the runtime's own code (src/, tests/)"
+          if grep -oE "${GITHUB_WORKSPACE}/(src|tests)/[^ ]+: runtime error: .*" sanitizers.log | sort -u | head -40 | grep .; then exit 1; fi
+          echo "none"
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sanitizers-log
+          path: sanitizers.log
+          if-no-files-found: ignore
+
   # Linux with a Wayland desktop, on a machine where no libsdl2 can be installed: SDL2 built into the runtime
   # (HML_FETCH_SDL, as on Windows). It is started on a headless Weston with SDL's Wayland driver, and a picture is taken.
   wayland:

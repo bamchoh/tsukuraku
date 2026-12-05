@@ -130,6 +130,8 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
 {
     ProjectCapabilities c;
     if(!root.is_object()) return c;
+    // ---- who may do what on the device (access.hpp)
+    for(const char* k : { "users", "system_access" }) if(const json* s = jget(root, k)) c.access_source[k] = *s;
     // ---- settings that came with the folder: a project.local.json this device did not write (device_state.hpp)
     if(!dir.empty())
         if(const std::string note = local_file_info((fs::u8path(dir) / "project.local.json").u8string()).note(); !note.empty()) c.local.push_back(note);
@@ -294,6 +296,12 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
                 for(const char* k : { "items", "tags" }) if(const json* it = jget(d, k); it && it->is_array())
                     for(const json& x : *it) names.push_back(x.is_string() ? x.get<std::string>() : jstr(x, "tag", "?"));
         if(!names.empty()) c.automatic.push_back(std::to_string(names.size()) + " simulated value(s) change by themselves: " + some(names));
+        // (the line names four of them: which tags are moved, and how far, is part of what is agreed to - review 5)
+        if(!names.empty()) {
+            if(sim && sim->is_object() && jbool(*sim, "enabled", true)) c.settings["simulation"].push_back(*sim);
+            if(const json* dl = jget(root, "drivers"); dl && dl->is_array())
+                for(const json& d : *dl) if(d.is_object() && lower(jstr(d, "type", "")) == "sim" && jbool(d, "enabled", true)) c.settings["simulation"].push_back(d);
+        }
     }
 
     // ---- what a scan does (a reader on the device: nobody has to be at the screen)
@@ -346,10 +354,35 @@ bool project_capabilities_of(const std::string& project_json, ProjectCapabilitie
     return true;
 }
 
+std::vector<AccessChange> install_access_changes(const std::string& running_project_json, const ProjectCapabilities& next, bool clear_local)
+{
+    const fs::path p = fs::u8path(running_project_json);
+    std::string text;
+    json root = json::object();
+    if(read_text(p, text)) if(json r = parse_json_text(text); r.is_object()) root = std::move(r);
+    json local_users;
+    if(read_text((p.has_parent_path() ? p.parent_path() : fs::path(".")) / "project.local.json", text))
+        if(const json overlay = parse_json_text(text); overlay.is_object()) if(const json* lu = jget(overlay, "users")) local_users = *lu;
+    const json* local = local_users.is_null() ? nullptr : &local_users;
+    return access_changes(ProjectAccess::of(root, local), next.access(clear_local ? nullptr : local));
+}
+
+std::string access_question(const std::vector<AccessChange>& changes, size_t show)
+{
+    std::string out;
+    size_t n = 0;
+    for(const AccessChange& c : changes) {
+        if(!c.wider) continue;
+        if(n++ < show) out += (out.empty() ? "" : "\n") + c.text;
+    }
+    if(n > show) out += "\n... (+" + std::to_string(n - show) + " more)";
+    return out;
+}
+
 json ProjectCapabilities::to_json() const
 {
     return json{ { "devices", devices }, { "sends", sends }, { "listens", listens }, { "automatic", automatic },
-                 { "local", local }, { "unattended_writes", unattended_writes() }, { "fingerprint", fingerprint() } };
+                 { "local", local }, { "access", access().lines() }, { "unattended_writes", unattended_writes() }, { "fingerprint", fingerprint() } };
 }
 
 std::string ProjectCapabilities::fingerprint() const
@@ -381,6 +414,7 @@ std::string ProjectCapabilities::text() const
     section("Opens ports for others", listens);
     section("Runs by itself", automatic);
     if(!local.empty()) section("Settings that came with the folder", local);
+    section("Who may operate the device", access().lines());
     if(unattended_writes()) out += "! It writes to devices and runs things by itself: values can reach a device without anybody at the screen.\n";
     if(empty() && local.empty()) out += "This project only draws screens: it writes to no device, sends nothing, opens no port and runs nothing by itself.\n";
     out += "fingerprint " + fingerprint().substr(0, 16) + "\n";

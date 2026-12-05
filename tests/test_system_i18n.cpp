@@ -197,6 +197,50 @@ TEST_CASE("system i18n: the questions and messages an operator reads are in ever
     set_system_language("en");
 }
 
+TEST_CASE("system i18n: what an install changes about who may operate the device is asked in every language (review 5 SEC1)")
+{
+    // every change that widens access, as access_changes() writes it - with all of them at once
+    const json now = json::parse(R"({ "users": { "list": [ { "name": "op", "level": 1, "pin": "1111" }, { "name": "admin", "level": 3, "pin": "9999", "card": "0401" } ],
+        "system_level": 3, "card_max_level": 1, "auto_logout_s": 300, "max_failures": 5, "lock_s": 60 }, "system_access": { "hold": "none" } })");
+    json next = now;
+    next["users"]["list"][0] = { { "name", "op" }, { "level", 2 }, { "pin", "2222" }, { "card", "0402" } };
+    next["users"]["list"][1]["card"] = "0403";
+    next["users"]["list"].push_back({ { "name", "pwn" }, { "level", 3 }, { "pin", "0000" } });
+    next["users"]["list"].push_back({ { "name", "pwn2" }, { "level", 3 }, { "pin", "0000" }, { "card", "0404" } });
+    next["users"]["system_level"] = 1;
+    next["users"]["card_max_level"] = 3;
+    next["users"]["auto_logout_s"] = 900;
+    next["users"]["max_failures"] = 50;
+    next["users"]["lock_s"] = 5;
+    next["system_access"]["hold"] = "top_left";
+    json never = now, off = now;
+    never["users"]["auto_logout_s"] = 0;
+    off["users"]["enabled"] = false;
+    std::vector<AccessChange> all = access_changes(ProjectAccess::of(now), ProjectAccess::of(next));
+    for(const json* other : { &never, &off }) for(const AccessChange& c : access_changes(ProjectAccess::of(now), ProjectAccess::of(*other))) all.push_back(c);
+    size_t wider = 0;
+    for(const char* lang : { "ja", "de", "zh" }) {
+        set_system_language(lang);
+        CHECK(sys_text("! It changes who may operate this device:") != "! It changes who may operate this device:");
+        wider = 0;
+        for(const AccessChange& c : all) {
+            if(!c.wider) continue;
+            wider++;
+            CAPTURE(lang);
+            CAPTURE(c.text);
+            CHECK(sys_text(c.text) != c.text);
+        }
+        CHECK(sys_text("... (+3 more)") != "... (+3 more)");
+        // (names and numbers stay)
+        CHECK(sys_text("Adds the user pwn (level 3)").find("pwn") != std::string::npos);
+        CHECK(sys_text("System settings: from level 3 -> 1").find('1') != std::string::npos);
+    }
+    CHECK(wider >= 13);
+    set_system_language("ja");
+    CHECK(sys_text_lines(access_question(all, 2)).find("ほか") != std::string::npos);   // (the line that says how many more)
+    set_system_language("en");
+}
+
 TEST_CASE("system i18n: the reason after \"... was received but not installed:\" is translated too; a name is not")
 {
     // (the reasons of a runtime that could not be installed, and the network page's messages, stayed English)

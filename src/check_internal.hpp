@@ -28,6 +28,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "access.hpp"
 #include "jsonutil.hpp"
 #include "project_archive.hpp"
 #include "project_files.hpp"
@@ -57,6 +58,8 @@ struct Checker {
     std::string file;                                          // the file being read
 
     void add(const std::string& where, const std::string& text) { out.push_back({ file, where, text }); }
+    std::vector<CheckProblem> advice;                          // not problems: said, the check still passes
+    void advise(const std::string& where, const std::string& text) { advice.push_back({ file, where, text }); }
 
     // ---- check.cpp
     json read(const std::string& rel);                         // the JSON of a file, or null (and a problem)

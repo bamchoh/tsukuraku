@@ -1,5 +1,6 @@
 #include "touch_filter.hpp"
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include "util.hpp"
 
@@ -18,6 +19,15 @@ TouchFilterConfig parse_touch_filter(const json* t)
     c.log = jbool(*t, "log", false);
     return c;
 }
+
+namespace {
+// how far two readings are apart - of a broken panel too (INT_MAX and -INT_MAX: the difference is no int)
+int span(int hi, int lo)
+{
+    const long long d = static_cast<long long>(hi) - lo;
+    return static_cast<int>(std::clamp<long long>(d, INT_MIN, INT_MAX));
+}
+} // namespace
 
 TouchFilter::Point TouchFilter::feed(int x, int y, bool pressed, uint32_t now_ms)
 {
@@ -44,9 +54,9 @@ TouchFilter::Point TouchFilter::feed(int x, int y, bool pressed, uint32_t now_ms
             lifting_ = false;
             last_.samples = count_;
             last_.ms = t_last_ - t0_;
-            last_.raw_dx = max_x_ - min_x_; last_.raw_dy = max_y_ - min_y_;
-            last_.core_dx = core_any_ ? cmax_x_ - cmin_x_ : 0; last_.core_dy = core_any_ ? cmax_y_ - cmin_y_ : 0;
-            last_.out_dx = reported_ ? omax_x_ - omin_x_ : 0; last_.out_dy = reported_ ? omax_y_ - omin_y_ : 0;
+            last_.raw_dx = span(max_x_, min_x_); last_.raw_dy = span(max_y_, min_y_);
+            last_.core_dx = core_any_ ? span(cmax_x_, cmin_x_) : 0; last_.core_dy = core_any_ ? span(cmax_y_, cmin_y_) : 0;
+            last_.out_dx = reported_ ? span(omax_x_, omin_x_) : 0; last_.out_dy = reported_ ? span(omax_y_, omin_y_) : 0;
             finished_ = true;
         }
         down_ = false;
@@ -97,9 +107,9 @@ TouchFilter::Point TouchFilter::feed(int x, int y, bool pressed, uint32_t now_ms
     ring_x_[ring_at_] = x; ring_y_[ring_at_] = y;
     ring_at_ = (ring_at_ + 1) % cfg_.smooth;
     ring_n_ = std::min(ring_n_ + 1, cfg_.smooth);
-    long sx = 0, sy = 0;
+    long long sx = 0, sy = 0;                               // (long is 32 bits on Windows and on a 32 bit Raspberry Pi OS)
     for(int i = 0; i < ring_n_; i++) { sx += ring_x_[i]; sy += ring_y_[i]; }
-    const int mx = static_cast<int>(std::lround(static_cast<double>(sx) / ring_n_)), my = static_cast<int>(std::lround(static_cast<double>(sy) / ring_n_));
+    const int mx = static_cast<int>(std::llround(static_cast<double>(sx) / ring_n_)), my = static_cast<int>(std::llround(static_cast<double>(sy) / ring_n_));
 
     if(!reported_) {
         reported_ = true;
@@ -110,11 +120,12 @@ TouchFilter::Point TouchFilter::feed(int x, int y, bool pressed, uint32_t now_ms
     else {
         // the reported point is pulled along as on a string of `jitter` pixels: wandering inside
         // that length moves nothing, a real movement is followed
-        const double dx = mx - ax_, dy = my - ay_, d = std::sqrt(dx * dx + dy * dy);
+        const double dx = static_cast<double>(mx) - ax_, dy = static_cast<double>(my) - ay_, d = std::sqrt(dx * dx + dy * dy);
         if(d > cfg_.jitter) {
             const double pull = (d - cfg_.jitter) / d;
-            ax_ += static_cast<int>(std::lround(dx * pull));
-            ay_ += static_cast<int>(std::lround(dy * pull));
+            // (in double, and kept an int: the step itself may be more than an int holds)
+            ax_ = static_cast<int>(std::clamp(std::round(ax_ + dx * pull), static_cast<double>(INT_MIN), static_cast<double>(INT_MAX)));
+            ay_ = static_cast<int>(std::clamp(std::round(ay_ + dy * pull), static_cast<double>(INT_MIN), static_cast<double>(INT_MAX)));
         }
     }
     omin_x_ = std::min(omin_x_, ax_); omax_x_ = std::max(omax_x_, ax_);

@@ -23,8 +23,9 @@ struct SysTagUse { std::string file, where, what, tag; bool writes = false; };
 
 // path: project.json (a folder project). screens: the names of its screens, in order.
 // sys_uses: the "sys." tags named (check_project does not report them).
+// advice: what is not wrong and still worth a word (a PIN written in the clear) - printed, not counted as a problem.
 std::vector<CheckProblem> check_project(const std::string& path, std::vector<std::string>* screens = nullptr,
-                                        std::vector<SysTagUse>* sys_uses = nullptr);
+                                        std::vector<SysTagUse>* sys_uses = nullptr, std::vector<CheckProblem>* advice = nullptr);
 // The problems of those that do not exist (exists: the loaded project's tag store).
 std::vector<CheckProblem> unknown_sys_tags(const std::vector<SysTagUse>& uses, const std::function<bool(const std::string&)>& exists);
 // The problems of those the project writes although only a person on the system settings screens can (guarded: the

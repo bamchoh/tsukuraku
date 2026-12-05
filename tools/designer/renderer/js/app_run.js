@@ -19,6 +19,8 @@ Object.assign(App, {
     const saved = (await host.settings()) || {};
     st.trusted = !!(c && c.ok && saved.approved && saved.approved[st.path] === c.fingerprint);
   },
+  // "access" of hml_runtime --capabilities-json ([] from a runtime before it had it)
+  accessLines(c) { return c && c.ok && Array.isArray(c.access) ? c.access.filter(x => typeof x === 'string') : []; },
   async mayStart() {
     const st = M.st;
     const c = await host.capabilities(M.runPath());
@@ -221,6 +223,7 @@ Object.assign(App, {
       only('direct', U.el('div', { class: 'hint' }, 'The target shows the runtime when it arrives: press Install there. (For a target nobody stands at: allow this designer once on its screen - System > Deploy, tap this designer, Runtime, Allow - and it is put in place without a question.)')),
       only('ssh', U.el('div', { class: 'hint' }, 'Over SSH nothing needs to be allowed on the target. Keep "restart runtime" ticked: the new runtime starts with this deploy.')));
     const out = U.el('div');
+    const who = U.el('div');                         // who may operate the target (filled when the runtime has answered)
     const info = U.el('div', { class: 'check' });   // what the target has now (Check)
     let last = null;                                 // the last check result
     const show = v => (typeof v === 'string' ? JSON.stringify(v) : v === null || v === undefined ? '(not set)' : String(v));
@@ -362,7 +365,17 @@ Object.assign(App, {
         dest,
         only('ssh', U.el('div', { class: 'hint' }, 'Uses ssh / scp with key authentication (no password prompt). logs/ on the target are kept.')),
         only('direct', U.el('div', { class: 'hint' }, 'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. logs/ and the settings made on the target are kept; the runtime restarts.'))),
-      out, info);
+      who, out, info);
+    // Who may operate the target once this project runs there (hml_runtime --capabilities: "access"): the users, the
+    // level of the system settings, how the login is guarded. The target asks its operator when that gives somebody
+    // more than the project it runs now does - said here, so that the question on its screen is no surprise.
+    host.capabilities(M.runPath()).then(c => {
+      const lines = App.accessLines(c);
+      if (!lines.length) return;
+      who.append(fold('Who may operate the target', !!(st.project.users && st.project.users.enabled !== false),
+        U.el('ul', { class: 'access' }, ...lines.map(x => U.el('li', null, I18N.t(x)))),
+        U.el('div', { class: 'hint' }, 'As this project sets it (as last saved). Users edited on the target stay in effect there. When this gives somebody more than the project the target runs now - a new user, a higher level, another PIN or card, the system settings from a lower level, a login that is easier to get past - the target does not install it by itself: it shows what changes, and a person there presses Install.')));
+    });
     // (the SSH check is drawn again with the ticks; Direct shows the two fingerprints there, which stay)
     f.clearLocal.addEventListener('input', () => { if (!direct()) renderCheck(); });
     f.method.addEventListener('input', () => { last = null; info.innerHTML = ''; out.innerHTML = ''; });
