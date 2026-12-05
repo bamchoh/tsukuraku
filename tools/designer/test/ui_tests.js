@@ -149,7 +149,8 @@
 
   await test('problems: a screen that a small device is slow to open is listed with its numbers; a click goes to that screen', async () => {
     eq(App.problems.length, 0, 'the demo project has no problems');
-    const si = M.st.screens.length - 1, before = M.openCost(M.st.screens[si].data);     // (not the screen that is shown)
+    // (not the screen that is shown; counted as it is built: with the widgets of its template - review 5 FR12)
+    const si = M.st.screens.length - 1, before = M.openCost(M.st.screens[si].data, M.st.screens.map(x => x.data));
     M.mutate(() => { M.st.screens[si].data.children.push({ type: 'panel', w: 10, h: 10, children: Array.from({ length: 4100 }, () => ({ type: 'numeric_display', bind: 'temp', w: 4, h: 4 })) }); });
     App.doRefresh();
     const st = document.getElementById('status-prob');
