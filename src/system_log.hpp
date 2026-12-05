@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "logdb.hpp"
 #include "util.hpp"
 
 namespace hml {
@@ -72,6 +73,8 @@ public:
     // CSV (UTF-8 with BOM, CRLF): time,level,source,message,count,last_time. Returns the number
     // of rows written, -1 on failure.
     int64_t export_csv(const std::string& csv_path, const SystemLogQuery& q = {});
+    // the same as a job that can run beside the UI (log_jobs.hpp): row by row, through a connection of its own
+    LogExport export_job(const std::string& csv_path, const SystemLogQuery& q = {});
     // "<database dir>/system-log-YYYYMMDD-HHMMSS.csv"
     std::string default_export_path() const;
 

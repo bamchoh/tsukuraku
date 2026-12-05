@@ -40,6 +40,12 @@ void log(LogLevel level, const std::string& msg);
 using LogSink = void (*)(LogLevel level, const std::string& msg);
 void set_log_sink(LogSink sink);
 void set_log_quiet(bool quiet);     // true: nothing is printed (the sink still gets every line)
+// The log of a device: hml.log, which the service appends the runtime's output to (tools/rpi/hml.service). Nothing
+// bounded it - a PLC that refused an address wrote 145 MB a day into it (review 5 FR7). When the file `fd` writes to
+// (opened for appending) has reached max_bytes, what is in it is copied to "<file>.1" (the one before is replaced) and
+// the file is emptied: two files of max_bytes at most. True when it was emptied. Linux only (elsewhere: false).
+bool cap_log_file(int fd, long long max_bytes);
+constexpr long long kLogFileMaxBytes = 10LL * 1024 * 1024;
 // The last few error lines (newest last): what a message box says when the start fails (start_message.hpp).
 std::vector<std::string> recent_log_errors();
 

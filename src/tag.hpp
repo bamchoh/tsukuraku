@@ -16,6 +16,11 @@
 namespace hml {
 
 enum class TagType { Bool, Int, Float, String };
+
+// The longest text a string tag holds, in bytes (UTF-8; a longer one is cut at a whole character and that is said once
+// for the tag). MQTT, the OPC UA server and recipes take 256 bytes from outside; a script and the OPC UA client had no
+// limit at all, and a text of 300 000 characters froze the HMI for a minute when a label showed it (review 5 FR9).
+constexpr size_t kTagStringMax = 4096;
 // Does a value that comes from outside fit a tag as it is? (Tag::fit)
 enum class ValueFit { Ok, NotAValue, NotWhole, OutOfRange };
 
@@ -154,6 +159,7 @@ private:
 
     Tag(TagStore& store, std::string name, TagType type, bool has_limits, double min, double max);
     Value coerce(const Value& in, bool clamp = true) const;
+    mutable std::atomic<bool> text_cut_said_{ false };       // "a text ... is cut" is said once for a tag
     bool  not_a_number(const Value& in);         // for a bool / int tag (said once)
     bool  refused(const void* source) const;      // a guarded tag, and this write is not let through
     bool  store(Value nv, const void* source, bool from_device = false, bool command = true);
@@ -187,6 +193,9 @@ public:
     std::vector<Tag*> all() const;      // in creation order
 
     void unsubscribe_group(SubGroup group);
+    // Called at the end of every dispatch(false), after the subscribers: for who has to do something once after all
+    // the tags of a pass (the alarms count themselves once, not after each one). Removed by unsubscribe_group().
+    void on_pass_end(SubGroup group, std::function<void()> fn);
 
     // UI thread: deliver pending changes. With force_ui every tag is delivered to UI
     // subscribers only (used right after screens are (re)built); pending driver
@@ -211,6 +220,7 @@ private:
     std::unordered_map<std::string, Tag*> index_;      // by name: find() is used for every binding and every script access
     Guard guard_;
     bool delivering_must_arrive_ = false;
+    std::vector<std::pair<SubGroup, std::function<void()>>> pass_end_;      // (UI thread)
     std::atomic<uint64_t> passes_{ 0 };
 };
 

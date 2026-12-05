@@ -93,6 +93,10 @@ struct SystemLog::Impl {
     bool          write_failed = false;     // reported once, see write_pending()
     SystemLogConfig     cfg;
     std::atomic<bool> opened{ false };
+    std::atomic<bool> read_failed{ false };     // said once until the file is replaced
+    std::atomic<bool> damaged{ false };         // broken inside: the writer thread sets the file aside
+    std::atomic<bool> stopping{ false };
+    bool          aside_failed = false;         // the damaged file could not be moved (until the next start)
     // the last row written, to fold repeats into it
     int64_t       last_id = 0;
     int           last_level = -1;
@@ -164,9 +168,10 @@ struct SystemLog::Impl {
     }
 
     // Move the queue into the database in one transaction.
-    void write_pending()
+    void write_pending(bool by_writer = false)
     {
         std::lock_guard<std::mutex> dl(dbmu);
+        if(by_writer && damaged && !aside_failed) restart_damaged();
         if(!db || read_only) return;
         std::deque<Pending> batch;
         {
@@ -181,13 +186,88 @@ struct SystemLog::Impl {
             if(!ok && !write_failed) std::fprintf(stderr, "[hml ERROR] system log: cannot write to '%s': %s\n", cfg.path.c_str(), sqlite3_errmsg(db));
             write_failed = !ok;
             if(!ok) last_id = 0;
+            if(const int code = sqlite3_errcode(db) & 0xff; !ok && (code == SQLITE_CORRUPT || code == SQLITE_NOTADB)) damaged = true;
         }
         if(now_ms() - last_prune > kPruneEveryMs) prune();
+    }
+
+    // A read that ended in an error is not the end of the log (review 5 FR8). Said once until the file is replaced; a
+    // file broken inside is set aside by the writer thread.
+    void read_error(sqlite3* from)
+    {
+        const int code = sqlite3_errcode(from) & 0xff;
+        if(!read_failed.exchange(true)) HML_ERROR("system log: '%s' cannot be read: %s", cfg.path.c_str(), sqlite3_errmsg(from));
+        if(code == SQLITE_CORRUPT || code == SQLITE_NOTADB) damaged = true;
+    }
+
+    // dbmu held. The connection and the table; false with why and SQLite's code.
+    bool open_db(std::string& err, int& code)
+    {
+        std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
+        // A reader opens read-write as well (never creating the file): a WAL database cannot always
+        // be opened read-only. Read-only is the fallback for a file we may not write.
+        int rc = sqlite3_open_v2(cfg.path.c_str(), &db, read_only ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+        if(rc != SQLITE_OK && read_only) {
+            sqlite3_close(db);
+            rc = sqlite3_open_v2(cfg.path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr);
+        }
+        bool ok = rc == SQLITE_OK;
+        err = ok ? "" : sqlite3_errmsg(db);
+        if(ok) {
+            sqlite3_busy_timeout(db, 3000);
+            if(!read_only) {
+                // WAL + synchronous=NORMAL: a commit does not wait for the disk (kind to SD cards),
+                // and the file stays consistent after a power cut (the last second may be lost).
+                sqlite3_exec(db, "PRAGMA journal_mode=WAL", nullptr, nullptr, nullptr);   // not on every file system: fine
+                sqlite3_exec(db, "PRAGMA synchronous=NORMAL", nullptr, nullptr, nullptr);
+                ok = exec("CREATE TABLE IF NOT EXISTS log("
+                            "id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, last_ts INTEGER NOT NULL,"
+                            "level INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1)")
+                  && exec("CREATE INDEX IF NOT EXISTS log_ts ON log(ts)")
+                  && sqlite3_prepare_v2(db, "INSERT INTO log(ts, last_ts, level, source, message) VALUES(?1, ?1, ?2, ?3, ?4)", -1, &ins, nullptr) == SQLITE_OK
+                  && sqlite3_prepare_v2(db, "UPDATE log SET count = count + 1, last_ts = ?1 WHERE id = ?2", -1, &upd, nullptr) == SQLITE_OK;
+                if(!ok) err = sqlite3_errmsg(db);
+            }
+        }
+        if(ok) return true;
+        code = db ? (sqlite3_errcode(db) & 0xff) : SQLITE_ERROR;
+        sqlite3_finalize(ins);
+        sqlite3_finalize(upd);
+        ins = upd = nullptr;
+        sqlite3_close(db);
+        db = nullptr;
+        return false;
+    }
+
+    // dbmu held, the writer thread: a file found broken inside while it is in use is kept under another name and a new
+    // one is started (as open() does for a file that is no database at all)
+    void restart_damaged()
+    {
+        damaged = false;
+        if(!db || read_only) return;
+        sqlite3_finalize(ins);
+        sqlite3_finalize(upd);
+        ins = upd = nullptr;
+        sqlite3_close(db);
+        db = nullptr;
+        last_id = 0;
+        const std::string kept = log_db_set_aside(cfg.path);
+        std::string err;
+        int code = 0;
+        const bool ok = open_db(err, code);
+        if(ok) read_failed = kept.empty();          // (not moved: the same file again - not said, not tried a second time)
+        else opened = false;
+        aside_failed = kept.empty();
+        // (after the new file is there: the line is its first row)
+        if(!kept.empty()) HML_ERROR("system log: '%s' is damaged: kept as %s, a new one is started", cfg.path.c_str(), kept.c_str());
+        else HML_ERROR("system log: '%s' is damaged and could not be set aside (it is open in another program?)", cfg.path.c_str());
+        if(!ok) std::fprintf(stderr, "[hml ERROR] system log: cannot open '%s': %s\n", cfg.path.c_str(), err.c_str());
     }
 
     void close_db()
     {
         if(writer.joinable()) {
+            stopping = true;
             {
                 std::lock_guard<std::mutex> l(wmu);
                 stop = true;
@@ -195,6 +275,7 @@ struct SystemLog::Impl {
             cv.notify_all();
             writer.join();
             stop = false;
+            stopping = false;
         }
         write_pending();
         std::lock_guard<std::mutex> dl(dbmu);
@@ -245,38 +326,9 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
     std::error_code ec;
     if(!read_only) std::filesystem::create_directories(std::filesystem::u8path(parent_dir(cfg.path)), ec);
 
-    // A reader opens read-write as well (never creating the file): a WAL database cannot always
-    // be opened read-only. Read-only is the fallback for a file we may not write.
-    int rc = sqlite3_open_v2(cfg.path.c_str(), &m.db, read_only ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
-    if(rc != SQLITE_OK && read_only) {
-        sqlite3_close(m.db);
-        rc = sqlite3_open_v2(cfg.path.c_str(), &m.db, SQLITE_OPEN_READONLY, nullptr);
-    }
-    bool ok = rc == SQLITE_OK;
-    std::string err = ok ? "" : sqlite3_errmsg(m.db);
-    if(ok) {
-        sqlite3_busy_timeout(m.db, 3000);
-        if(!read_only) {
-            // WAL + synchronous=NORMAL: a commit does not wait for the disk (kind to SD cards),
-            // and the file stays consistent after a power cut (the last second may be lost).
-            sqlite3_exec(m.db, "PRAGMA journal_mode=WAL", nullptr, nullptr, nullptr);   // not on every file system: fine
-            sqlite3_exec(m.db, "PRAGMA synchronous=NORMAL", nullptr, nullptr, nullptr);
-            ok = m.exec("CREATE TABLE IF NOT EXISTS log("
-                        "id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, last_ts INTEGER NOT NULL,"
-                        "level INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1)")
-              && m.exec("CREATE INDEX IF NOT EXISTS log_ts ON log(ts)")
-              && sqlite3_prepare_v2(m.db, "INSERT INTO log(ts, last_ts, level, source, message) VALUES(?1, ?1, ?2, ?3, ?4)", -1, &m.ins, nullptr) == SQLITE_OK
-              && sqlite3_prepare_v2(m.db, "UPDATE log SET count = count + 1, last_ts = ?1 WHERE id = ?2", -1, &m.upd, nullptr) == SQLITE_OK;
-            if(!ok) err = sqlite3_errmsg(m.db);
-        }
-    }
-    if(!ok) {
-        const int code = m.db ? (sqlite3_errcode(m.db) & 0xff) : SQLITE_ERROR;
-        sqlite3_finalize(m.ins);
-        sqlite3_finalize(m.upd);
-        m.ins = m.upd = nullptr;
-        sqlite3_close(m.db);
-        m.db = nullptr;
+    std::string err;
+    int code = 0;
+    if(!m.open_db(err, code)) {
         dl.unlock();
         m.stop_capture();
         HML_ERROR("system log: cannot open '%s': %s", cfg.path.c_str(), err.c_str());
@@ -284,19 +336,14 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
         // started, once - as the other logs do (LogDb).
         static thread_local bool retrying = false;
         if(!read_only && !retrying && (code == SQLITE_NOTADB || code == SQLITE_CORRUPT)) {
-            std::time_t now = std::time(nullptr);
-            char stamp[32];
-            std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
-            std::error_code rec;
-            for(const char* ext : { "", "-wal", "-shm" }) {
-                const auto from = std::filesystem::u8path(cfg.path + ext);
-                if(std::filesystem::exists(from, rec)) std::filesystem::rename(from, std::filesystem::u8path(cfg.path + ".damaged-" + stamp + ext), rec);
+            const std::string kept = log_db_set_aside(cfg.path);
+            if(!kept.empty()) {
+                HML_ERROR("system log: '%s' is damaged: kept as %s, a new one is started", cfg.path.c_str(), kept.c_str());
+                retrying = true;
+                const bool again = open(cfg, read_only);
+                retrying = false;
+                return again;
             }
-            HML_ERROR("system log: '%s' is damaged: kept as %s.damaged-%s, a new one is started", cfg.path.c_str(), cfg.path.c_str(), stamp);
-            retrying = true;
-            const bool again = open(cfg, read_only);
-            retrying = false;
-            return again;
         }
         return false;
     }
@@ -306,13 +353,22 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
     m.prune();
     dl.unlock();
     attach();
+    m.read_failed = false;
+    m.damaged = false;
+    m.aside_failed = false;
     m.writer = std::thread([&m] {
+        // a look at whether the file is sound inside (a header that is fine says nothing about the pages after it):
+        // here, beside the HMI - on a large file it takes a while
+        if(const std::string bad = log_db_check(m.cfg.path, &m.stopping); !bad.empty() && !m.stopping) {
+            HML_ERROR("system log: '%s' is damaged inside: %s", m.cfg.path.c_str(), bad.c_str());
+            m.damaged = true;
+        }
         std::unique_lock<std::mutex> l(m.wmu);
         while(!m.stop) {
-            m.cv.wait_for(l, std::chrono::seconds(1), [&m] { return m.stop; });
             l.unlock();
-            m.write_pending();
+            m.write_pending(true);
             l.lock();
+            m.cv.wait_for(l, std::chrono::seconds(1), [&m] { return m.stop; });
         }
     });
     HML_INFO("system log: recording to '%s' (level %s, keep %d days / %d rows)", cfg.path.c_str(), log_level_name(cfg.level), cfg.retention_days, cfg.max_rows);
@@ -383,7 +439,8 @@ std::vector<SystemLogEntry> SystemLog::query(const SystemLogQuery& q)
     sqlite3_bind_int(st, 6, q.limit > 0 ? q.limit : -1);
     sqlite3_bind_int(st, 7, q.offset > 0 ? q.offset : 0);
     auto text = [st](int col) { const unsigned char* s = sqlite3_column_text(st, col); return std::string(s ? reinterpret_cast<const char*>(s) : ""); };
-    while(sqlite3_step(st) == SQLITE_ROW) {
+    int rc;
+    while((rc = sqlite3_step(st)) == SQLITE_ROW) {
         SystemLogEntry e;
         e.id = sqlite3_column_int64(st, 0);
         e.ts_ms = sqlite3_column_int64(st, 1);
@@ -395,6 +452,8 @@ std::vector<SystemLogEntry> SystemLog::query(const SystemLogQuery& q)
         e.count = sqlite3_column_int(st, 6);
         out.push_back(std::move(e));
     }
+    // (a read that failed is not the end of the log: review 5 FR8)
+    if(rc != SQLITE_DONE) m.read_error(m.db);
     sqlite3_finalize(st);
     return out;
 }
@@ -423,22 +482,93 @@ int64_t SystemLog::count(const SystemLogQuery& q)
     return n;
 }
 
+namespace {
+std::string query_sql(const SystemLogQuery& q)
+{
+    return std::string("SELECT id, ts, last_ts, level, source, message, count FROM log WHERE level >= ?1"
+                       " AND (?2 = '' OR source = ?2) AND (?3 = '' OR instr(message, ?3) > 0)"
+                       " AND (?4 = 0 OR last_ts >= ?4) AND (?5 = 0 OR ts <= ?5)")
+           + (q.newest_first ? " ORDER BY id DESC" : " ORDER BY id ASC") + " LIMIT ?6 OFFSET ?7";
+}
+
+void bind_query(sqlite3_stmt* st, const SystemLogQuery& q)
+{
+    sqlite3_bind_int(st, 1, static_cast<int>(q.min_level));
+    sqlite3_bind_text(st, 2, q.source.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 3, q.text.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st, 4, q.since_ms);
+    sqlite3_bind_int64(st, 5, q.until_ms);
+    sqlite3_bind_int(st, 6, q.limit > 0 ? q.limit : -1);
+    sqlite3_bind_int(st, 7, q.offset > 0 ? q.offset : 0);
+}
+} // namespace
+
+LogExport SystemLog::export_job(const std::string& csv_path, const SystemLogQuery& q)
+{
+    return [this, csv_path, q](const std::atomic<bool>* stop, std::string* err) -> int64_t {
+        Impl& m = *impl_;
+        auto fail = [err](const std::string& why) { if(err) *err = why; return -1; };
+        if(!is_open()) return fail("system_log is not enabled");
+        flush();
+        // a connection of its own: the rows one by one inside one read transaction, while the log goes on being written
+        sqlite3* db = nullptr;
+        {
+            std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
+            if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
+                sqlite3_close(db);
+                db = nullptr;
+                if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+                    const std::string why = db ? sqlite3_errmsg(db) : "out of memory";
+                    sqlite3_close(db);
+                    return fail(why);
+                }
+            }
+            sqlite3_busy_timeout(db, 3000);
+            sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr);
+        }
+        CsvFile f(csv_path);
+        if(!f.ok()) { sqlite3_close(db); return fail("cannot write '" + csv_path + "'"); }
+        f.text("time,level,source,message,count,last_time\r\n");
+        int64_t rows = 0;
+        std::string why;
+        sqlite3_stmt* st = nullptr;
+        bool ok = sqlite3_prepare_v2(db, query_sql(q).c_str(), -1, &st, nullptr) == SQLITE_OK;
+        if(!ok) {
+            why = sqlite3_errmsg(db);
+            // (a database written by nobody yet has no table: that is an empty log, not an error)
+            if((sqlite3_errcode(db) & 0xff) == SQLITE_ERROR && why.find("no such table") != std::string::npos) ok = true;
+            else m.read_error(db);
+        }
+        else {
+            bind_query(st, q);
+            auto text = [st](int col) { const unsigned char* s = sqlite3_column_text(st, col); return std::string(s ? reinterpret_cast<const char*>(s) : ""); };
+            int rc;
+            while((rc = sqlite3_step(st)) == SQLITE_ROW) {
+                if((stop && *stop) || !f.ok()) break;
+                const int lv = sqlite3_column_int(st, 3), count = sqlite3_column_int(st, 6);
+                f.text(format_time(sqlite3_column_int64(st, 1)) + ',' + log_level_name(lv <= 0 ? LogLevel::Info : lv == 1 ? LogLevel::Warn : LogLevel::Error) + ','
+                       + csv_field(text(4)) + ',' + csv_field(text(5)) + ',' + std::to_string(count) + ','
+                       + (count > 1 ? format_time(sqlite3_column_int64(st, 2)) : std::string()) + "\r\n");
+                rows++;
+            }
+            if(rc != SQLITE_ROW && rc != SQLITE_DONE) { why = sqlite3_errmsg(db); m.read_error(db); ok = false; }
+        }
+        sqlite3_finalize(st);
+        sqlite3_close(db);
+        if(stop && *stop) return fail("stopped");
+        if(!ok) return fail(why);
+        if(!f.finish()) return fail("cannot write '" + csv_path + "'");
+        return rows;
+    };
+}
+
 int64_t SystemLog::export_csv(const std::string& csv_path, const SystemLogQuery& q)
 {
     if(!is_open()) { HML_ERROR("system log: export to '%s' failed: system_log is not enabled", csv_path.c_str()); return -1; }
-    std::vector<SystemLogEntry> rows = query(q);
-    std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::u8path(parent_dir(csv_path)), ec);
-    std::ofstream f(std::filesystem::u8path(csv_path), std::ios::binary | std::ios::trunc);
-    if(!f) { HML_ERROR("system log: cannot write '%s'", csv_path.c_str()); return -1; }
-    f << "\xEF\xBB\xBF" << "time,level,source,message,count,last_time\r\n";      // BOM: Excel reads it as UTF-8
-    for(const SystemLogEntry& e : rows) {
-        f << format_time(e.ts_ms) << ',' << log_level_name(e.level) << ',' << csv_field(e.source) << ',' << csv_field(e.message) << ','
-          << e.count << ',' << (e.count > 1 ? format_time(e.last_ts_ms) : std::string()) << "\r\n";
-    }
-    f.flush();
-    if(!f) { HML_ERROR("system log: cannot write '%s'", csv_path.c_str()); return -1; }
-    return static_cast<int64_t>(rows.size());
+    std::string why;
+    const int64_t n = export_job(csv_path, q)(nullptr, &why);
+    if(n < 0) HML_ERROR("system log: export to '%s' failed: %s", csv_path.c_str(), why.c_str());
+    return n;
 }
 
 std::string SystemLog::default_export_path() const

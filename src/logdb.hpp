@@ -7,8 +7,12 @@
 //
 // The system log (system_log.hpp) has its own store because it folds repeated messages.
 #pragma once
+#include <atomic>
 #include <cstdint>
+#include <fstream>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 #include "jsonutil.hpp"
@@ -61,6 +65,39 @@ struct LogDbConfig {
 // the section is missing or says "enabled": false.
 LogDbConfig parse_log_config(const json* section, const std::string& base_dir, const std::string& default_path, int default_max_rows);
 
+// A CSV file written line by line: UTF-8 with BOM, CRLF, each cell through csv_field. It is written under another
+// name ("<path>.part") and gets its own only when finish() says all of it is there: a stop of the runtime, a full
+// disk or a USB memory pulled out leaves no half file that looks like a whole one.
+class CsvFile {
+public:
+    explicit CsvFile(std::string path);
+    ~CsvFile();                         // not finished: the part is removed
+    bool ok() const { return ok_; }
+    void line(const std::vector<std::string>& cells);
+    void text(const std::string& raw);  // a line the caller has put together (with its CRLF)
+    bool finish();                      // false: it could not be written (logged), nothing is left
+    const std::string& path() const { return path_; }
+private:
+    std::string   path_;
+    std::ofstream f_;
+    bool          ok_ = false, done_ = false;
+};
+
+// An export that runs beside the UI (log_jobs.hpp): the rows written, -1 and *err when it could not be done.
+// *stop set while it runs: it ends at once, with -1 and nothing written.
+using LogExport = std::function<int64_t(const std::atomic<bool>* stop, std::string* err)>;
+
+// "PRAGMA quick_check" of a database file, through a connection of its own (the log goes on being written).
+// "" when the file is sound (or could not be looked at, or *stop came), else what is wrong with it.
+std::string log_db_check(const std::string& path, const std::atomic<bool>* stop = nullptr);
+// Held while a connection to a log database is opened and reads for the first time (it has the file, its -wal and its
+// -shm then), and while a damaged file is moved away: a connection that came in between the moves had the new file
+// with the write-ahead log of the old one - and that was a damaged database again.
+std::recursive_mutex& log_db_file_mutex();
+// A damaged database file is kept as <path>.damaged-YYYYMMDD-HHMMSS (with its -wal and -shm); returns that name,
+// "" when the file could not be moved (it is open somewhere).
+std::string log_db_set_aside(const std::string& path);
+
 class LogDb {
 public:
     struct Column { std::string name, type; };     // type: "INTEGER" | "REAL" | "TEXT"
@@ -92,6 +129,20 @@ public:
     // from: what to select from instead of the table (a sub query; the program writes it too).
     std::vector<LogRow> select(const std::string& columns, const std::string& where, const LogRow& binds, const std::string& tail = "",
                                const std::string& from = "");
+
+    // The rows of a query one after the other ([id, ts, columns...], oldest first), `passes` times, for what walks a
+    // whole table (an export): through a connection of its own inside one read transaction - every pass sees the same
+    // rows, the writer does not wait, and the memory used does not grow with the table. row() returns false to stop.
+    // False and *err when the database could not be read to the end (a file damaged inside: review 5 FR8).
+    using RowFn = std::function<bool(int pass, const LogRow& row)>;
+    bool scan(const std::string& where, const LogRow& binds, int passes, const RowFn& row, std::string* err = nullptr);
+    // The table as a CSV file (CsvFile), row by row with scan(): cells() makes the line of a row. Nothing is read or
+    // written until the job is run - on any thread, while this LogDb stays open (log_jobs.hpp sees to that).
+    using CellsFn = std::function<void(const LogRow& row, std::vector<std::string>& cells)>;
+    LogExport export_job(std::string path, std::vector<std::string> header, CellsFn cells, std::string where = "", LogRow binds = {});
+    // (tests) the trimming and the check of the file that the writer thread does after open() are done
+    void wait_maintained();
+    bool maintained() const;
 
     // "<database dir>/<stem>-YYYYMMDD-HHMMSS.csv"
     std::string export_path(const std::string& stem) const;

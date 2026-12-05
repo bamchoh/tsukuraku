@@ -9,6 +9,7 @@
 #include "alarm.hpp"
 #include "alarm_stats.hpp"
 #include "background_worker.hpp"
+#include "log_jobs.hpp"
 #include "system_i18n.hpp"
 #include "log_query.hpp"
 #include "texts.hpp"
@@ -305,10 +306,14 @@ void register_alarm_summary_actions()
         const int days = std::clamp(std::atoi(arg.c_str()), 0, 3650);
         std::set<std::string> active;
         for(const std::string& n : alarms().active_names()) active.insert(n);
-        std::string path;
-        const int64_t n = alarm_stats_export(alarm_stats_recent(days, active), "", &path);
-        if(n >= 0) HML_INFO("alarm summary: %lld rows exported to %s", static_cast<long long>(n), path.c_str());
-        else HML_WARN("alarm summary: could not be exported");
+        if(!alarms().enabled()) { HML_WARN("alarm summary: could not be exported"); return; }
+        // (beside the UI, as the other exports: the statistics read the whole alarm log)
+        const std::string path = alarms().db().export_path("alarm-summary");
+        start_export("Alarm summary", "", path, [days, active, path](const std::atomic<bool>*, std::string* err) -> int64_t {
+            const int64_t n = alarm_stats_export(alarm_stats_recent(days, active), path);
+            if(n < 0 && err) *err = "cannot write '" + path + "'";
+            return n;
+        });
     });
 }
 

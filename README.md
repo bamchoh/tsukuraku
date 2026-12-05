@@ -529,7 +529,7 @@ sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]
 It installs `hml.service` for the user who runs it with sudo, with this folder and the project (default `examples/lcd35`),
 enables and starts it. `--splash` adds the boot splash, `--sudoers` lets the runtime reboot the Pi and apply System > Network
 without a password (`systemctl reboot`, and `/usr/local/sbin/hml-net`, which sets the IPv4 settings of a connection only). The files in `tools/rpi` are templates (`@USER@`, `@HML@`, `@PROJECT@`); run the script again to change the
-project. `sudo systemctl reload hml` reloads the screen JSON; the log is `hml.log` in the runtime's folder.
+project. `sudo systemctl reload hml` reloads the screen JSON; the log is `hml.log` in the runtime's folder (10 MB at most: at that size its content moves to `hml.log.1`, replacing the one before, and it starts again).
 
 ## Running
 
@@ -1271,7 +1271,7 @@ How to use it:
 
 - `tags[].type`: `bool` / `int` / `float` / `string`. With `min` / `max`, a write from the HMI side (a widget, an action, a script, an OPC UA client)
   is clamped to that range. A value read from a device (Modbus) is not clamped; the value the device holds is shown as it is. A value somebody asked for is not clamped but refused, with a message: one typed into a field or in System > Tags, a scanned code for the scanner's `tag`, `--set`, a message of MQTT, a write of an OPC UA client, a value typed into a recipe or read from its CSV file, a text that a script or a transfer writes to a number tag; a slider, an arc or a list whose own range is wider shows the value the tag took. The same writers refuse a fraction for an `int` tag (`12.7` is not written as 13) and what is not a number - one check for all of them. **A number as text** is the same everywhere - on a screen without a `format`, in MQTT, in a string tag a transfer fills, in the logs, the CSV exports and the System pages: an `int` tag is a whole number with every digit (`1000000`, not `1e+06`), a `float` the shortest text that reads back as the same number (`20.5`, `123456.7`, `1234567.891`), written out in full from 0.000001 up to 1e21 and with an exponent only beyond (`1e+21`, `1e-07`). On a screen a float without a format is shown at 15 significant digits (0.1 + 0.2 is `0.3`; what is sent and stored is `0.30000000000000004`). An `int` tag holds whole numbers exactly up to 2^53 (9007199254740992). A 32 bit float of a PLC (REAL) is taken as the number it stands for (`20.1`, not `20.100000381469727`).
-  When a value outside the range is read, a warning goes to the log once per tag.
+  When a value outside the range is read, a warning goes to the log once per tag. A `string` tag holds 4096 bytes (UTF-8) at most, whoever writes it: a longer text is cut at a whole character (a warning once per tag).
 - `screens` takes file paths (relative to project.json), or screen objects written in place.
 
 ### Driver: sim (simulation)
@@ -3135,6 +3135,16 @@ A destination - here, for `alarm_log.export` / `operation_log.export` / `system_
 inside the project folder (`exports/day.csv`) or on a USB drive; anything else is refused and noted in `security.log`, so that a
 project cannot overwrite the device's own files. `recipes.path` is a folder inside the project. `--check` exports nothing. In every CSV, a cell that begins with `=` `+` `-` `@` (not a number) gets a `'` in front. Files a project names (font, splash, screens, certificates) are inside its folder: no absolute path, no `..`, no device name of Windows (`con.json`, `nul.txt`, `aux/x.png`, `COM1` ...: refused on every system, a project made on Linux is deployed to Windows and back). `display.width` / `height` are 1 to 8192; widgets nest at most 64 deep.
 
+An export started from a screen, a schedule or a script - and the files of `upload.run`, the alarm summary, a backup to a USB memory - runs
+beside the screens: the HMI goes on drawing and operating while the file is written (a data log of a million rows takes a quarter of a minute).
+Several are written one after the other; the same file is not started a second time while it waits or runs, and 32 can wait. The file is
+written as `<name>.part` and gets its name when it is whole: a stop of the runtime or a full disk leaves no half file. It holds the rows
+of the moment the export started. Tags: `sys.export.busy` (1 while one runs or waits), `sys.export.status` (`Data log process: writing ...`,
+then `... 86400 rows written` or `... failed - <why>`), `sys.export.error` (1 when the one that ended last failed) - show them next to the button.
+A log database damaged inside is looked for after every start (beside the HMI) and whenever a read fails: the file is set aside as
+`<name>.db.damaged-<time>` and a new one is started. An export that cannot read its database fails (`--export-*` ends with 5), it does not write "0 rows".
+A log with much to remove (`max_rows` was lowered, the device was off for long) is trimmed while the HMI runs, not before the first screen.
+
 #### Viewing on a screen: `trend` (trend history)
 
 It shows a group of the data log as lines, for a chosen window of time.
@@ -3764,7 +3774,7 @@ on a target without a file system, replace `read_file()` in `project.cpp`.
 
 Download the programs from the [releases](https://github.com/bamchoh/tsukuraku/releases): `windows-x64.zip` (the designer and the
 runtime for a PC: unpack it and start `hml_designer.exe`), `linux-aarch64.tar.gz` (the runtime for a Raspberry Pi, 64-bit
-Raspberry Pi OS 12 or later) and `linux-x64.tar.gz` (the runtime for a PC with Linux, framebuffer). Each has `examples/`, the
+Raspberry Pi OS 12 or later) and `linux-x64.tar.gz` (the runtime for a PC with Linux, framebuffer). Each has `examples/` (`demo` and `lcd35` are projects: `examples/demo/project.json`; `plc_check` is a folder of four, one for each PLC driver: `examples/plc_check/<driver>/project.json`, see `docs/plc-testing.md`), the
 licences (`LICENSE`, `NOTICE`, `licenses/`) and this README. `hml_runtime --version` says which version a program is; the device
 shows it on System > About.
 

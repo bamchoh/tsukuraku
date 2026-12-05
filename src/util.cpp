@@ -13,6 +13,11 @@
 #include <cstdlib>
 #include <mutex>
 #include <thread>
+#if defined(__linux__)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace hml {
 
@@ -146,6 +151,41 @@ std::vector<std::string> s_errors;               // the last few error lines
 
 void set_log_quiet(bool quiet) { s_log_quiet = quiet; }
 
+bool cap_log_file(int fd, long long max_bytes)
+{
+#if defined(__linux__)
+    struct stat st;
+    if(fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < max_bytes) return false;
+    // (a file that is not appended to would go on at its old place after it was emptied, behind a hole)
+    const int fl = fcntl(fd, F_GETFL);
+    if(fl < 0 || !(fl & O_APPEND)) return false;
+    char path[4096];
+    const ssize_t n = readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), path, sizeof path - 1);
+    if(n > 0) {
+        path[n] = 0;
+        // (no link is followed: the copy is a file of the folder the log is in, written as the user the runtime runs as)
+        const int in = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        const int out = in >= 0 ? open((std::string(path) + ".1").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644) : -1;
+        if(in >= 0 && out >= 0) {
+            char buf[65536];
+            ssize_t got;
+            while((got = read(in, buf, sizeof buf)) > 0) {
+                ssize_t done = 0;
+                while(done < got) { const ssize_t w = write(out, buf + done, static_cast<size_t>(got - done)); if(w <= 0) { got = -1; break; } done += w; }
+                if(got < 0) break;
+            }
+        }
+        if(in >= 0) close(in);
+        if(out >= 0) close(out);
+    }
+    // (also when the copy could not be written - a full disk: the bound is what counts)
+    return ftruncate(fd, 0) == 0;
+#else
+    (void)fd; (void)max_bytes;
+    return false;
+#endif
+}
+
 std::vector<std::string> recent_log_errors()
 {
     std::lock_guard<std::mutex> l(s_errors_mu);
@@ -186,6 +226,16 @@ void log(LogLevel level, const std::string& msg)
             repeats = 0;
             std::printf("[hml %-5s] %s\n", name, msg.c_str());
             std::fflush(stdout);
+            // the log file of a device has an upper bound (cap_log_file): looked at every 64 KB written
+            static size_t written = 0;
+            written += msg.size() + 16;
+            if(written >= 65536) {
+                written = 0;
+                if(cap_log_file(1, kLogFileMaxBytes)) {
+                    std::printf("[hml INFO ] the log had reached %lld MB: what was in it is now in the file of the same name with .1 at its end\n", kLogFileMaxBytes / 1048576);
+                    std::fflush(stdout);
+                }
+            }
         }
     }
     if(LogSink sink = s_log_sink.load()) sink(level, msg);

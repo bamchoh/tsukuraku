@@ -381,36 +381,110 @@ std::vector<DataSample> DataLog::query(const std::string& group, int limit, bool
     return out;
 }
 
-int64_t DataLog::export_csv(const std::string& group, std::string path)
+namespace {
+// One row of the data log ({ "tag": value, ... }) read as it comes, without building it in memory: the names it has
+// (the first pass: a tag that is not the group's any more gets a column after them) or its values as the cells of a
+// CSV line (the second pass).
+struct SampleSax {
+    std::map<std::string, size_t>& index;       // the cell of a name (cell 0 is the time)
+    std::vector<std::string>*      cols;        // first pass: a name that has no column yet is added
+    std::vector<std::string>*      cells;       // second pass: the line
+    int    depth = 0;
+    bool   object = false;                      // the row is an object (anything else is no sample)
+    size_t at = static_cast<size_t>(-1);
+
+    std::string* cell()
+    {
+        std::string* c = depth == 1 && cells && at < cells->size() ? &(*cells)[at] : nullptr;
+        if(depth == 1) at = static_cast<size_t>(-1);
+        return c;
+    }
+    bool null() { cell(); return true; }
+    bool boolean(bool v) { if(std::string* c = cell()) *c = v ? "1" : "0"; return true; }
+    bool number_integer(json::number_integer_t v) { if(std::string* c = cell()) *c = std::to_string(v); return true; }
+    bool number_unsigned(json::number_unsigned_t v) { if(std::string* c = cell()) *c = std::to_string(static_cast<int64_t>(v)); return true; }
+    // (every digit the database holds: "%.10g" cut it)
+    bool number_float(json::number_float_t v, const std::string&) { if(std::string* c = cell()) *c = number_text(v); return true; }
+    bool string(std::string& v) { if(std::string* c = cell()) *c = v; return true; }
+    bool binary(json::binary_t&) { cell(); return true; }
+    bool start_object(std::size_t) { if(depth == 0) object = true; else cell(); depth++; return true; }
+    bool end_object() { depth--; return true; }
+    bool start_array(std::size_t) { if(depth > 0) cell(); depth++; return true; }
+    bool end_array() { depth--; return true; }
+    bool key(std::string& k)
+    {
+        if(depth != 1) return true;
+        auto it = index.find(k);
+        if(it != index.end()) at = it->second;
+        else if(cols) { cols->push_back(k); at = index[k] = cols->size(); }
+        else at = static_cast<size_t>(-1);
+        return true;
+    }
+    bool parse_error(std::size_t, const std::string&, const json::exception&) { object = false; return false; }
+};
+} // namespace
+
+LogExport DataLog::export_job(const std::string& group, std::string path)
 {
     Impl& m = *impl_;
-    if(!m.db.is_open()) { HML_ERROR("data log: export failed: the data log is not enabled"); return -1; }
-    std::vector<DataSample> samples = query(group);
     // columns: the group's tags as configured, then anything else found in old rows
     std::vector<std::string> cols;
-    if(Group* g = m.find(group)) cols = g->tag_names;
-    auto has = [&cols](const std::string& k) { for(const std::string& c : cols) if(c == k) return true; return false; };
-    for(const DataSample& s : samples) for(auto it = s.values.begin(); it != s.values.end(); ++it) if(!has(it.key())) cols.push_back(it.key());
-    if(samples.empty() && !m.find(group)) { HML_ERROR("data log: export failed: unknown group '%s'", group.c_str()); return -1; }
+    const Group* g = m.find(group);
+    if(g) cols = g->tag_names;
+    if(path.empty() && m.db.is_open()) path = m.db.export_path("data-" + group);
+    LogDb* db = &m.db;
+    return [db, group, path, cols, known = g != nullptr](const std::atomic<bool>* stop, std::string* err) mutable -> int64_t {
+        auto fail = [err](const std::string& why) { if(err) *err = why; return -1; };
+        if(!db->is_open()) return fail("the data log is not enabled");
+        std::map<std::string, size_t> index;
+        for(size_t i = 0; i < cols.size(); i++) index.emplace(cols[i], i + 1);
+        std::unique_ptr<CsvFile> f;
+        auto file = [&] {
+            if(f) return;
+            f = std::make_unique<CsvFile>(path);
+            std::vector<std::string> header{ "time" };
+            header.insert(header.end(), cols.begin(), cols.end());
+            f->line(header);
+        };
+        std::vector<std::string> cells;
+        int64_t rows = 0, seen = 0;
+        std::string why;
+        // (two passes over the same rows - LogDb::scan: the columns have to be known before the first line is written)
+        const bool read = db->scan("grp = ?1", { group }, 2, [&](int pass, const LogRow& r) {
+            if(stop && *stop) return false;
+            if(r.size() < 4) return true;                           // id, ts, grp, data
+            if(pass == 0) {
+                SampleSax names{ index, &cols, nullptr };
+                json::sax_parse(r[3].s, &names);
+                seen++;
+                return true;
+            }
+            file();
+            if(!f->ok()) return false;
+            cells.resize(cols.size() + 1);
+            for(std::string& c : cells) c.clear();
+            SampleSax values{ index, nullptr, &cells };
+            if(!json::sax_parse(r[3].s, &values) || !values.object) return true;
+            cells[0] = LogDb::format_time(r[1].i);
+            f->line(cells);
+            rows++;
+            return true;
+        }, &why);
+        if(stop && *stop) return fail("stopped");
+        if(!read) return fail(why);
+        if(seen == 0 && !known) return fail("unknown group '" + group + "'");
+        file();
+        if(!f->finish()) return fail("cannot write '" + path + "'");
+        return rows;
+    };
+}
 
-    std::vector<std::string> header{ "time" };
-    header.insert(header.end(), cols.begin(), cols.end());
-    std::vector<std::vector<std::string>> rows;
-    rows.reserve(samples.size());
-    for(const DataSample& s : samples) {
-        std::vector<std::string> row{ LogDb::format_time(s.ts_ms) };
-        for(const std::string& c : cols) {
-            const json* v = jget(s.values, c.c_str());
-            if(!v || v->is_null()) row.emplace_back();
-            else if(v->is_boolean()) row.emplace_back(v->get<bool>() ? "1" : "0");
-            else if(v->is_string()) row.push_back(v->get<std::string>());
-            else if(v->is_number_integer()) row.push_back(std::to_string(v->get<int64_t>()));
-            else row.push_back(number_text(v->get<double>()));       // (every digit the database holds: "%.10g" cut it)
-        }
-        rows.push_back(std::move(row));
-    }
-    if(path.empty()) path = m.db.export_path("data-" + group);
-    return LogDb::write_csv(path, header, rows);
+int64_t DataLog::export_csv(const std::string& group, std::string path)
+{
+    std::string why;
+    const int64_t n = export_job(group, std::move(path))(nullptr, &why);
+    if(n < 0) HML_ERROR("data log: export failed: %s", why.c_str());
+    return n;
 }
 
 DataLog& data_log()

@@ -1,6 +1,8 @@
 // System > Storage: a backup of the project and what was recorded to a USB memory, a new
 // project from it, and back to the one before (transfer.hpp). A SettingsPage like the others.
 #include <filesystem>
+#include <memory>
+#include "log_jobs.hpp"
 #include "operation_log.hpp"
 #include "project.hpp"
 #include "system_i18n.hpp"
@@ -116,7 +118,7 @@ public:
         else if(cmd == "backup") {
             // Writing takes seconds on a USB memory and the screen stands still meanwhile: say so
             // first, and write when that has been drawn (poll()).
-            if(backup_wait_ == 0) backup_wait_ = 2;
+            if(backup_wait_ == 0 && *backup_state_ != 1) backup_wait_ = 2;
             msg = "Writing the backup ... Do not take the USB memory out.";
         }
         else if(cmd == "eject") {
@@ -185,13 +187,30 @@ public:
     bool poll() override
     {
         if(backup_wait_ > 0 && --backup_wait_ == 0) {
-            std::string where, msg = transfer_backup(target(), location_, &where);
-            // (the backup holds the device's own settings - passwords of drivers, mail, uploads, VNC, and the users' PIN data:
-            // whoever has the USB memory has them; it said only where the backup went)
-            if(msg.empty()) { msg = "Backup written to " + where + ". It holds the device's passwords and PINs: keep the USB memory safe."; operation_log().record("system", "backup", "", where); }
-            else msg = "Backup failed: " + msg;
-            HML_INFO("system: storage: %s", msg.c_str());
-            if(Tag* st = tags().find(SystemSettings::tag_name(id(), "status"))) st->set_string(msg, nullptr);
+            // Beside the UI (log_jobs.hpp): the logs can be a gigabyte and a USB memory is slow - the HMI stood still
+            // until all of it was written. The page keeps saying "Writing the backup ..." until the job has ended.
+            *backup_state_ = 1;
+            auto where = std::make_shared<std::string>();
+            const TransferTarget t = target();
+            const bool taken = log_jobs().post("backup", "Backup", "", [t, loc = location_, where](const std::atomic<bool>& stop, std::string& note) {
+                note = transfer_backup(t, loc, where.get(), &stop);
+                const bool ok = note.empty();
+                if(ok) note = *where;
+                return ok;
+            }, [where, state = backup_state_, status = SystemSettings::tag_name(id(), "status")](bool ok, const std::string& note) {
+                // (the backup holds the device's own settings - passwords of drivers, mail, uploads, VNC, and the users' PIN data:
+                // whoever has the USB memory has them; it said only where the backup went)
+                std::string msg;
+                if(ok) { msg = "Backup written to " + *where + ". It holds the device's passwords and PINs: keep the USB memory safe."; operation_log().record("system", "backup", "", *where); }
+                else msg = "Backup failed: " + note;
+                HML_INFO("system: storage: %s", msg.c_str());
+                if(Tag* st = tags().find(status)) st->set_string(msg, nullptr);
+                *state = 2;
+            });
+            if(!taken) *backup_state_ = 0;
+        }
+        if(*backup_state_ == 2) {                     // the backup has ended: the page as it is now
+            *backup_state_ = 0;
             take_form();
             return true;
         }
@@ -263,7 +282,8 @@ private:
     std::string confirm_;               // "install" / "rollback" while the question is shown
     bool        restart_ = false;
     int         restart_ticks_ = 0, ticks_ = 0;
-    int         backup_wait_ = 0;       // > 0: a backup was asked for and is written when this reaches 0
+    int         backup_wait_ = 0;       // > 0: a backup was asked for and is started when this reaches 0
+    std::shared_ptr<int> backup_state_ = std::make_shared<int>(0);     // 1: it is being written (log_jobs), 2: it has ended
     std::string install_note_, install_fp_;   // what the project file picked can do: for the question, and to remember
     std::vector<AccessChange> install_access_;   // what it changes about who may operate the device (for the log)
 };

@@ -385,3 +385,12 @@
 { " s", " 秒" },
 { "! It changes who may operate this device:", "! この装置を操作できる人が変わります:" },
 { "User management is switched off: everybody may operate everything and open the system settings", "ユーザー管理がオフになります: 誰でもすべてを操作でき、システム設定も開けます" },
+
+// ---- review 5 (issue 434): the exports that run beside the UI - what sys.export.status says (log_jobs.hpp)
+{ "Data log", "データログ" },
+{ "Alarm log", "アラームログ" },
+{ "Alarm summary", "アラーム集計" },
+{ "writing ...", "書き込み中 …" },
+{ "failed", "失敗" },
+{ "stopped", "中止しました" },
+{ "%lld rows written", "%lld 行を書き込みました" },

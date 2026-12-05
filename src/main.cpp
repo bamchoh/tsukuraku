@@ -64,6 +64,7 @@
 #include "data_transfer.hpp"
 #include "mail.hpp"
 #include "upload.hpp"
+#include "log_jobs.hpp"
 #include "schedule.hpp"
 #include "sound.hpp"
 #include "vnc.hpp"
@@ -683,10 +684,11 @@ int main(int argc, char** argv)
     hml::scanner().start_devices();                  // IC card readers (PC/SC), when the project asks
     hml::sound().start();
     hml::mail().start();
+    hml::log_jobs().start();                         // exports, the files of an upload, a backup: beside the UI (log_jobs.hpp)
     hml::uploads().start();
     hml::transfers().start();
     // pages that follow outside events; auto logout
-    lv_timer_create([](lv_timer_t*) { hml::system_settings().poll(); hml::users().poll(); hml::recipes().poll(); hml::screen_saver().poll(); hml::sound().poll(); hml::mail().poll(); hml::uploads().poll(); hml::poll_clock_tags(); }, 250, nullptr);
+    lv_timer_create([](lv_timer_t*) { hml::system_settings().poll(); hml::users().poll(); hml::recipes().poll(); hml::screen_saver().poll(); hml::sound().poll(); hml::mail().poll(); hml::log_jobs().poll(); hml::uploads().poll(); hml::poll_clock_tags(); }, 250, nullptr);
     // ("system_log.export" and the other actions of the logs: Project::start_logs)
 
     hml::project().start_drivers();

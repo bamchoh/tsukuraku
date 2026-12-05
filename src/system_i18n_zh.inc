@@ -384,3 +384,12 @@
 { " s", " 秒" },
 { "! It changes who may operate this device:", "! 它会改变谁可以操作本设备：" },
 { "User management is switched off: everybody may operate everything and open the system settings", "用户管理将被关闭：任何人都可以操作一切并打开系统设置" },
+
+// ---- review 5 (issue 434): the exports that run beside the UI - what sys.export.status says (log_jobs.hpp)
+{ "Data log", "数据日志" },
+{ "Alarm log", "报警日志" },
+{ "Alarm summary", "报警统计" },
+{ "writing ...", "正在写入 …" },
+{ "failed", "失败" },
+{ "stopped", "已中止" },
+{ "%lld rows written", "已写入 %lld 行" },

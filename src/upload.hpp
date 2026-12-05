@@ -64,8 +64,9 @@ public:
     bool configured() const;
     const std::vector<UploadTarget>& targets() const;
 
-    // Write the logs of a target ("" = of every target) to files and put them in line. Returns
-    // how many files were written, -1 and *why when there is no such target (or uploads are off).
+    // Write the logs of a target ("" = of every target) to files and put them in line. The files are written beside
+    // the UI (log_jobs.hpp) and each is put in line when it is whole. Returns how many files are written (or being
+    // written), -1 and *why when there is no such target (or uploads are off).
     int  run(const std::string& name, std::string* why = nullptr);
     void poll();
     size_t waiting(const std::string& name = "") const;

@@ -127,6 +127,7 @@ public:
     size_t unacked_count() const;
     // Changes whenever the state of an alarm changes (lists redraw when it differs).
     uint64_t generation() const;
+    uint64_t counted() const;           // (tests) how often the alarms were counted for the sys.alarm.* tags
     int ack_level() const;
     std::vector<std::string> severities() const;           // used by the alarms, in definition order
     // "equipment" of an alarm as the project defines it now (texts resolved; "" = none or unknown).
@@ -176,6 +177,7 @@ public:
     int64_t history_count(const std::string& severity = "", int64_t since_ms = 0);
     // CSV: time,name,event,severity,message,value,user. Empty path = next to the database.
     int64_t export_csv(std::string path = "");
+    LogExport export_job(std::string path = "");       // (beside the UI: log_jobs.hpp)
     LogDb& db();
     // the stretches [stop, start) the runtime was off (the statistics do not count them as active)
     std::vector<std::pair<int64_t, int64_t>> off_periods(int64_t from_ms, int64_t to_ms);

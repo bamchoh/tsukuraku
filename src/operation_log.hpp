@@ -40,6 +40,7 @@ public:
     std::vector<Operation> query(int limit = 0, bool newest_first = false);
     // CSV: time,user,screen,kind,target,old_value,new_value. Empty path = next to the database.
     int64_t export_csv(std::string path = "");
+    LogExport export_job(std::string path = "");       // (beside the UI: log_jobs.hpp)
     LogDb& db();
 
 private:

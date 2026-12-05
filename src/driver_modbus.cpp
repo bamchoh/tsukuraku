@@ -91,12 +91,33 @@ private:
         bool     readable = true, writable = false, swap_words = false;
         bool     blocked = false;      // it would be written, but "write_ranges" does not let it (said on the screen when tried)
         int      pending_writes = 0;   // guarded by qlock_: reads are ignored while a write is queued
+        int      read_refused = -1;    // the exception the unit answers a read with, -1: it is read (said once: refused())
+        int      write_refused = -1;   // the same for a write
         int      regs() const { return (dtype == DType::U32 || dtype == DType::S32 || dtype == DType::Float) ? 2 : 1; }
     };
     struct Write { size_t item; double value; };
 
     // Response PDU length (>= 1), or kFatal / kException / kNoAnswer.
     int  transact(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max);
+    // What a read or a write of an item came to (r: what transact() returned). An exception is said once per item,
+    // until its code changes or the item is read (written) again - which is said once too, as the other drivers do.
+    void refused(Item& it, bool write, int r)
+    {
+        int& was = write ? it.write_refused : it.read_refused;
+        const char* area = it.area == Area::Coil ? "coil" : it.area == Area::Discrete ? "discrete" : it.area == Area::Holding ? "holding" : "input";
+        if(r == kException) {
+            if(was == last_exception_) return;
+            was = last_exception_;
+            const char* what = last_exception_ == 1 ? "illegal function" : last_exception_ == 2 ? "illegal data address" : last_exception_ == 3 ? "illegal data value"
+                             : last_exception_ == 4 ? "device failure" : "exception";
+            HML_WARN("%s: %s '%s' (unit %d, %s:%d): the unit refuses: %s (%d)", type(), write ? "writing" : "reading", it.tag->name().c_str(), it.unit, area,
+                     static_cast<int>(it.addr), what, last_exception_);
+        }
+        else if(r >= 0 && was >= 0) {
+            was = -1;
+            HML_INFO("%s: '%s' (unit %d, %s:%d) can be %s again", type(), it.tag->name().c_str(), it.unit, area, static_cast<int>(it.addr), write ? "written" : "read");
+        }
+    }
     int  transact_tcp(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max);
     int  transact_rtu(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max);
     int  transact_ascii(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max);
@@ -305,7 +326,8 @@ int ModbusDriver::transact(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_
                                      : transact_ascii(unit, pdu, pdu_len, resp, resp_max);
     if(n >= 1 && (resp[0] & 0x80)) {
         last_exception_ = n > 1 ? resp[1] : 0;
-        if(!quiet_exception_) HML_WARN("%s: unit %d: exception fc=0x%02x code=%d", type(), unit, resp[0] & 0x7F, last_exception_);
+        // (not said here: a unit that refuses an address does so at every poll - 145 MB of log a day, and the system
+        // log pushed out in 83 minutes: review 5 FR7. The reads and the writes say it once per item: refused())
         return kException;
     }
     // a serial line is shared: leave the silent time between frames before the next request
@@ -452,7 +474,7 @@ int ModbusDriver::read_item(Item& it)
         if(n == kFatal || n == kNoAnswer) return n;
         if(n < 3) it.tag->set_device_refused(true);      // an exception: the tag does not hold the machine's value (greyed, comm_watch.hpp)
         else if(!write_pending()) it.tag->set_number_from_device((resp[2] & 1) ? 1 : 0, this);
-        return 1;
+        return n == kException ? kException : 1;       // (the unit answered; refused() says an exception once)
     }
     int nregs = it.regs();
     pdu[0] = it.area == Area::Holding ? 0x03 : 0x04;
@@ -465,7 +487,7 @@ int ModbusDriver::read_item(Item& it)
         std::memcpy(b, resp + 2, static_cast<size_t>(nregs) * 2);
         it.tag->set_number_from_device(decode(it, b) * it.scale + it.offset, this);
     }
-    return 1;
+    return n == kException ? kException : 1;
 }
 
 int ModbusDriver::write_item(const Item& it, double value)
@@ -682,8 +704,9 @@ void ModbusDriver::thread_main()
                 w = queue_.front();
                 queue_.pop_front();
             }
-            const Item& it = items_[w.item];
+            Item& it = items_[w.item];
             int r = write_item(it, w.value);
+            refused(it, true, r);
             write_done(*it.tag, Value::number(w.value), r == kFatal || r == kNoAnswer ? WriteResult::NoAnswer : r == kException ? WriteResult::Refused : WriteResult::Sent);
             if(r == kFatal) link_ok = false;
             else if(r == kNoAnswer) {
@@ -711,6 +734,7 @@ void ModbusDriver::thread_main()
             Item& it = items_[i];
             if(!it.readable || unit_silent[it.unit]) continue;
             int r = read_item(it);
+            refused(it, false, r);
             if(r == kFatal) link_ok = false;
             else if(r == kNoAnswer) { unit_silent[it.unit] = true; silent++; note_unit(it.unit, false); }
             else { answered++; note_unit(it.unit, true); }

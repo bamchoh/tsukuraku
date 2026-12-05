@@ -197,6 +197,19 @@ TEST_CASE("system i18n: the questions and messages an operator reads are in ever
     set_system_language("en");
 }
 
+TEST_CASE("system i18n: what sys.export.status says about an export is in every language (review 5 P1)")
+{
+    for(const char* lang : { "ja", "de", "zh" }) {
+        set_system_language(lang);
+        for(const char* t : { "Data log", "Alarm log", "Operation log", "System log", "Alarm summary", "Upload", "Backup", "writing ...", "failed", "stopped", "%lld rows written" }) {
+            CAPTURE(lang); CAPTURE(t);
+            CHECK(sys_text(t) != t);
+        }
+        CHECK(sys_text("%lld rows written").find("%lld") != std::string::npos);
+    }
+    set_system_language("en");
+}
+
 TEST_CASE("system i18n: what an install changes about who may operate the device is asked in every language (review 5 SEC1)")
 {
     // every change that widens access, as access_changes() writes it - with all of them at once

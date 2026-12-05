@@ -542,3 +542,81 @@ TEST_CASE("alarm widgets: random messages and severities do not break anything")
     rt.advance(300);
     hmltest::Lvgl::get().render();
 }
+
+// ---------------------------------------------------------------- review 5 (issue 434): FR6, P2
+
+TEST_CASE("alarm state survives a restart however many rows follow the raise: an alarm not acknowledged, and a shelving (review 5 FR6)"
+          * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    TempDir t;
+    Tag* v = rt.tag("v", TagType::Float, 50);
+    Tag* w = rt.tag("w", TagType::Float, 50);
+    Tag* sup = rt.tag("sup", TagType::Bool, 0);
+    json cfg = J(R"({ "flood_count": 0, "items": [
+        { "name": "a", "tag": "v", "condition": "gt", "value": 80, "suppress_tag": "sup" },
+        { "name": "b", "tag": "w", "condition": "gt", "value": 80, "suppress_tag": "sup" } ] })");
+    REQUIRE(alarms().load(&cfg, t.base()) == 2);
+    rt.advance(1600);
+    v->set_number(90, nullptr); w->set_number(90, nullptr); rt.pump();
+    REQUIRE(alarms().status("a")->active);
+    REQUIRE(alarms().shelve("b", 60, "alice"));                  // (acknowledged by who shelves it)
+    // the machine stops: both are suppressed, and their condition comes and goes - a "suppressed" row each time
+    sup->set_number(1, nullptr); rt.pump();
+    for(int i = 0; i < 25; i++) {
+        v->set_number(70, nullptr); w->set_number(70, nullptr); rt.pump();
+        v->set_number(90, nullptr); w->set_number(90, nullptr); rt.pump();
+    }
+    size_t suppressed = 0;
+    for(const AlarmEvent& e : alarms().query()) suppressed += e.event == "suppressed" ? 1 : 0;
+    REQUIRE(suppressed >= 40);
+    REQUIRE_FALSE(alarms().status("a")->acked);
+    REQUIRE(alarms().status("b")->shelved);
+    const int64_t raised = alarms().status("a")->raised_ms;
+
+    alarms().clear();                                            // "power off"
+    REQUIRE(alarms().load(&cfg, t.base()) == 2);
+    rt.advance(1600);
+    // it read the 16 newest rows of the alarm: all "suppressed" - the alarm nobody had acknowledged was gone
+    CHECK_FALSE(alarms().status("a")->acked);
+    CHECK(alarms().status("a")->raised_ms == raised);
+    CHECK(tags().find("sys.alarm.unacked")->get_number() == 1);
+    CHECK(alarms().status("b")->shelved);                        // (and the shelving was forgotten the same way)
+    CHECK(alarms().status("b")->acked);
+    alarms().clear();
+}
+
+TEST_CASE("alarms: the alarms that change in one pass are counted once, not once each; a name twice is still found (review 5 P2)")
+{
+    Runtime rt;
+    TempDir t;
+    Tag* trip = rt.tag("trip", TagType::Bool, 0);
+    json items = json::array();
+    for(int i = 0; i < 2000; i++) items.push_back({ { "name", "a" + std::to_string(i) }, { "tag", "trip" }, { "first_out", "line" } });
+    items.push_back({ { "name", "a7" }, { "tag", "trip" } });       // (the second of its name: left out)
+    json cfg = { { "flood_count", 0 }, { "items", items } };
+    REQUIRE(alarms().load(&cfg, t.base()) == 2000);
+    rt.advance(1600);
+    uint64_t counted = alarms().counted();
+    trip->set_number(1, nullptr);
+    rt.pump();
+    // (4000 alarms on one trip bit stalled the HMI for a second, 10 000 for six: every alarm walked all of them)
+    CHECK(alarms().counted() == counted + 1);
+    CHECK(tags().find("sys.alarm.active")->get_number() == 2000);
+    CHECK(tags().find("sys.alarm.unacked")->get_number() == 2000);
+    // first-out: one of the group is the first, whichever came first in the pass
+    int firsts = 0;
+    for(const AlarmStatus& s : alarms().current()) firsts += s.first_out ? 1 : 0;
+    CHECK(firsts == 1);
+    counted = alarms().counted();
+    trip->set_number(0, nullptr);
+    rt.pump();
+    CHECK(alarms().counted() == counted + 1);
+    CHECK(tags().find("sys.alarm.active")->get_number() == 0);
+    // one alarm acknowledged by hand: counted at once, as before
+    counted = alarms().counted();
+    CHECK(alarms().ack("a5", "alice"));
+    CHECK(alarms().counted() == counted + 1);
+    CHECK(tags().find("sys.alarm.unacked")->get_number() == 1999);
+    alarms().clear();
+}

@@ -161,6 +161,14 @@ Value Tag::coerce(const Value& in, bool clamp) const
     switch(type_) {
         case TagType::String:
             out.str = in.is_string() ? in.str : in.format();
+            // One limit for every text, whoever writes it - a script, an OPC UA server, a driver (tag.hpp)
+            if(out.str.size() > kTagStringMax) {
+                size_t cut = kTagStringMax;
+                while(cut > 0 && (static_cast<unsigned char>(out.str[cut]) & 0xC0) == 0x80) cut--;      // (not inside a UTF-8 character)
+                if(!text_cut_said_.exchange(true))
+                    HML_WARN("tag '%s': a text of %zu bytes is cut to %zu (a string tag holds %zu bytes at most)", name_.c_str(), out.str.size(), cut, kTagStringMax);
+                out.str.resize(cut);
+            }
             break;
         case TagType::Bool:
             if(in.is_string()) out.num = (iequals(in.str, "true") || std::atof(in.str.c_str()) != 0) ? 1 : 0;
@@ -359,8 +367,14 @@ std::vector<Tag*> TagStore::all() const
     return out;
 }
 
+void TagStore::on_pass_end(SubGroup group, std::function<void()> fn)
+{
+    pass_end_.emplace_back(group, std::move(fn));
+}
+
 void TagStore::unsubscribe_group(SubGroup group)
 {
+    pass_end_.erase(std::remove_if(pass_end_.begin(), pass_end_.end(), [group](const auto& h) { return h.first == group; }), pass_end_.end());
     std::lock_guard<std::mutex> lock(mutex_);
     for(auto& t : tags_) {
         auto& subs = t->subs_;
@@ -411,6 +425,7 @@ void TagStore::dispatch(bool force_ui)
             delivering_must_arrive_ = false;
         }
     }
+    if(!force_ui) for(size_t i = 0; i < pass_end_.size(); i++) pass_end_[i].second();
 }
 
 void TagStore::clear()
@@ -418,6 +433,7 @@ void TagStore::clear()
     std::lock_guard<std::mutex> lock(mutex_);
     tags_.clear();
     index_.clear();
+    pass_end_.clear();
     passes_ = 0;
 }
 
