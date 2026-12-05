@@ -223,8 +223,15 @@ void track_press(lv_event_t* e)   // PRESSED / PRESSING on input fields
 
 // Show text in a textarea bypassing the operator-input filters (accepted_chars / max_length),
 // which lv_textarea_set_text would otherwise apply to the displayed value too ("42.3 rpm").
+static int s_ta_showing = 0;
+bool ta_showing() { return s_ta_showing > 0; }
+
 void ta_show(lv_obj_t* ta, const std::string& text)
 {
+    // LVGL says "the value changed" for the text set here as for a typed one. It is the tag that is shown, nobody
+    // typed: the binding must not take it for an entry (ta_showing) - it wrote the shown, rounded text back to the
+    // PLC, and where a write is refused and the tag shown again, it did so without end (review 5, FR1 and A1).
+    struct Showing { Showing() { s_ta_showing++; } ~Showing() { s_ta_showing--; } } showing;
     // a copy: LVGL (9.6) owns its list and frees it when another one is set
     const char* list = lv_textarea_get_accepted_chars(ta);
     const bool filtered = list != nullptr;

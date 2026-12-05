@@ -21,6 +21,7 @@ static void close_sock(sock_t s) { close(s); }
 
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "refused_release.hpp"
 #include "s7.hpp"
 #include "util.hpp"
 
@@ -1646,4 +1647,19 @@ TEST_CASE("s7: System > Addresses and the tags at the same time, hundreds of tim
     CHECK(tagv("online") == 1);
     CHECK(srv.connections == 1);                                           // never a reconnect
     CHECK(srv.too_long == 0);
+}
+
+// ================================================================ a release the device refuses (review 5, SAF3)
+
+TEST_CASE("s7: the OFF of a held button that the PLC refuses is kept, asked again, and arrives" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeS7Plc srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.db(1, 10); }
+    rt.tag("online", TagType::Bool);
+    Tag* jog = rt.tag("jog", TagType::Bool);
+    REQUIRE(start(rt, s7_cfg(srv, json::parse(R"([ { "tag": "jog", "addr": "DB1.DBX0.0" } ])"))) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.db(1)[0] & 1; },
+                                                  [&](bool on) { srv.refuse = on ? 0x8104 : 0; });
 }

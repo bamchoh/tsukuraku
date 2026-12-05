@@ -1903,7 +1903,7 @@ says so without the project doing anything:
   present one. They are drawn as usual again when the driver answers. Greyed means: the colours go towards grey, and a widget with a background or a picture stays as solid as it was - what it covers does not show through (a "HIGH" lamp placed on a "NORMAL" one); a text or lines alone are drawn faint as well.
 - tags `sys.comm.down` (how many drivers are down) and `sys.comm.drivers` (their names) - for an alarm or a lamp of the project.
 - **an alarm of its own**, when the project has `alarms` (`"alarms": {}` is enough): "No connection: <driver name>" (name `comm.<driver name>`, severity `critical`) is raised when the connection of a driver has been away for 5 seconds and cleared when it has been back for 5 seconds - a link that comes and goes is one alarm, not a flood. It is an alarm like the project's own: the alarm list, the banner, the history, the sound, mail, acknowledge. On the driver, `"comm_alarm": false` leaves it out, and `"comm_alarm": { "severity": "warning", "message": "@plc_lost", "delay_ms": 10000, "clear_delay_ms": 0, "ack": false, "shelvable": true, "equipment": "Line 1", "first_out": "line1", "procedure": { ... } }` changes what it names (the keys of an alarm item; a critical alarm cannot be shelved unless `shelvable` says so). It watches the tag `sys.comm.lost.<driver name>` (1 = not connected now). Every driver with a connection has one: Modbus, SLMP, FINS, S7, EtherNet/IP, MQTT, the OPC UA client. `--check` and the designer's problem list say when `comm_warning` is false and a driver has no such alarm (a lost connection would be said nowhere).
-- **a tag the connected PLC gives no value for** - the read is refused (an address the PLC does not have or does not give: a Modbus exception, an end code of FINS / SLMP, an error of an S7 item or request, an EtherNet/IP status, a bad status or a missing node of an OPC UA server - also after values were read before), or nothing came although the driver has read everything twice (10 s for OPC UA) - is greyed the same way, and the badge says "No value: <tags>"; when alarms watch such a tag, "Alarms not checked: n" (once in the log per alarm, tag `sys.alarm.unchecked`). Tags `sys.comm.no_value` (how many) and `sys.comm.no_value_tags` (the first names). Such a tag held its initial value (or the last one read) before, shown as good, and its alarm never came.
+- **a tag the connected PLC gives no value for** - the read is refused (an address the PLC does not have or does not give: a Modbus exception, an end code of FINS / SLMP, an error of an S7 item or request, an EtherNet/IP status, a bad status or a missing node of an OPC UA server - also after values were read before), or nothing came although the driver has read everything twice (10 s for OPC UA) - is greyed the same way, and the badge says "No value: <tags>"; when alarms watch such a tag - as their `tag`, `value_tag` or `suppress_tag` - "Alarms not checked: n" (once in the log per alarm, tag `sys.alarm.unchecked`). The alarms of a driver whose connection is away (for 3 s or more) are counted the same way (one line in the log for all of them), and an `alarm_banner` or `alarm_list` that has nothing else to show says "Alarms not checked: n" instead of "No alarms" - also with `"comm_alarm": false` and the badge folded or off. Tags `sys.comm.no_value` (how many) and `sys.comm.no_value_tags` (the first names). Such a tag held its initial value (or the last one read) before, shown as good, and its alarm never came.
 
 Not in `--check` and the designer's preview (nothing connects there).
 
@@ -1915,7 +1915,7 @@ A second, orange badge under it says when a write did not arrive - not only the 
   refused, and so is what a widget writes (a switch, a slider, a field): the tag keeps its value (it does not show the new one as if the PLC had it) and the widget shows it again. Writes of scripts made
   without a connection are dropped by the driver and named the same way. "(refused by the device)": the PLC answered a write
   with an error (a Modbus exception, an end code). "(no answer)": the answer to a write did not come. "(does not fit the address)": the driver did not send a value outside what the address holds (the log says by how much). A write that was waiting in the driver's queue when the connection went is named too ("(no connection)"), and one that gave its place because too many were waiting ("(too many writes waiting)"). It goes after 10 s.
-- "⚠ Release waiting to be sent: jog" - see below. It stays for as long as the release waits.
+- "⚠ Release waiting to be sent: jog" - see below. It stays for as long as the release waits ("jog (refused by the device)" when the PLC refuses it).
 
 This badge is shown also with `"comm_warning": false`. A tap folds it like the red one.
 
@@ -1930,6 +1930,9 @@ This badge is shown also with `"comm_warning": false`. A tap folds it like the r
 - **The connection goes while it is held**: what `on_release` writes is the one kind of write that is kept without a
   connection (the newest value of each tag) and sent first when the connection is back, before anything else. Until then the
   badge "Release waiting to be sent" is shown: the PLC may still hold the ON.
+- **The PLC refuses the OFF** (a Modbus exception such as 06 "busy", an end code of SLMP / FINS, an error of S7, EtherNet/IP or OPC UA): it is kept the same way and asked again after 1, 2, 4, 8 and 16 s, then every 30 s - for as long as it is the newest write of that tag (a newer one that is sent takes its place) and until the PLC takes it. The badge says "Release waiting to be sent: jog (refused by the device)" all that time. A PLC that refuses for good (an address it does not have) is asked every 30 s for ever, with the badge up; the log gets three lines in all (the first refusal, "still refuses" after the sixth, and when it is taken).
+- **The drivers are started again while a release waits** ("Apply" on System > Driver): the waiting release goes to the new driver of its tag and is sent first when that one is connected - also when the Apply changed the address of the PLC. (A reload of the screens, F5, does not touch the drivers.) When the runtime itself stops or restarts while the PLC is away, the release cannot be sent: the log says so.
+- **A press that was not written because there was no connection** ("Not sent: jog (no connection)") leaves no release to send: nothing is kept for the reconnect, and no 0 is written to a PLC that never got the 1.
 - **It cannot cover everything**: a power cut of the HMI, a crash, a cable that stays out. The PLC must not depend on the OFF
   arriving. **Recommended: a heartbeat.** The HMI changes a counter all the time, and the PLC program drops every held command
   when the counter stops changing:
@@ -3205,7 +3208,7 @@ and when the alarm is acknowledged (`acked`).
 - The recorded columns are the time, the name, `raised` / `cleared` / `acked`, the severity, the message, the tag value at that moment, and who acknowledged it.
   A database made by an earlier version gets the columns added when it is opened.
 - An acknowledgment is recorded in the operation log too (kind `alarm`).
-- Tags: `sys.alarm.active` (the number of active alarms), `sys.alarm.unacked` (the number of unacknowledged alarms), `sys.alarm.unchecked` (alarms whose tag the connected PLC gives no value for), `sys.alarm.latest` (the message of the alarm to look at first:
+- Tags: `sys.alarm.active` (the number of active alarms), `sys.alarm.unacked` (the number of unacknowledged alarms), `sys.alarm.unchecked` (alarms that cannot be checked now: the PLC gives no value for a tag of theirs, or its connection is away), `sys.alarm.latest` (the message of the alarm to look at first:
   the most severe current one; among those an unacknowledged one; among those the newest), `sys.alarm.latest_severity`.
 - Actions: `{ "action": "call", "fn": "alarm.ack", "arg": "<name>" }` (`arg` omitted = the newest unacknowledged one),
   `{ "action": "call", "fn": "alarm.ack_all" }`, `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` (opens the shelving dialog).
@@ -3215,7 +3218,7 @@ and when the alarm is acknowledged (`acked`).
 What alarm management (ISA-18.2 / IEC 62682) asks for: alarms that mean nothing are not raised.
 
 - **Suppression (by design)**: a condition keeps an alarm away while the machine is stopped, during a changeover and so on.
-  For example `"suppress_tag": "running", "suppress_condition": "eq", "suppress_value": 0` keeps "flow low" away while it is stopped.
+  For example `"suppress_tag": "running", "suppress_condition": "eq", "suppress_value": 0` keeps "flow low" away while it is stopped. A suppress tag that holds no value of the machine - its address is refused, its driver is away (3 s or more), it was not read yet at the start - does not suppress: the alarm is raised as if it had no `suppress_tag`, and it counts as "not checked" (`sys.alarm.unchecked`) until the tag has a value again.
 - **Shelving (by the operator)**: **holding** a row of the alarm list keeps that alarm away for the time chosen (a reason can be
   asked for). When the time is up it comes back by itself, and if its condition holds it is a new alarm, to acknowledge. Tapping a
   shelved row offers "Bring back now". Shelved alarms stay at the bottom of the list in grey: they are not hidden. Shelving lasts over
@@ -3522,8 +3525,8 @@ The value that goes into the tag:
 | String | `2026-11-21 13:05` (with seconds, up to `:09`) | `2026-11-21` | `13:05` (`13:05:09`) |
 | Integer / real | Unix time (seconds). Interpreted in the local time of the device | The Unix time of 0:00 of that day | The number of seconds since 0:00 |
 
-- When there is no seconds roller (no `seconds`), the seconds of the written value are 0.
-- The value is written to the tag at the moment a roller stops. As with other widgets, the write goes through the driver and the operation log. A date or time outside the `min` / `max` of a number tag is not written: the rollers show the tag again and a red note shows the range ("Not written: out of range").
+- Only what was turned is written: what the widget has no roller for stays as the tag has it - the seconds without `seconds`, and the time of day of a tag shown with `"mode": "date"` (a tag that holds a date only, or was never set, stays at 0:00; a text gets seconds or a time only if it had them). A touch on a roller that does not turn it writes nothing.
+- The value is written to the tag at the moment a roller stops. As with other widgets, the write goes through the driver and the operation log, and it is refused while the tag's driver has no connection (the rollers show the tag again, the badge says "Not sent"). A date or time outside the `min` / `max` of a number tag is not written: the rollers show the tag again and a red note shows the range ("Not written: out of range").
 - **With `level`, when a user whose level is too low turns a roller, it goes back and nothing is written** (the same holds when `level` is on the panel that contains the widget).
 - When the tag changes somewhere else (a script, the PLC, another screen), the rollers follow. Even when several input widgets are connected to the same tag,
   only the part of the roller that was operated is applied, and the other parts keep the latest value.

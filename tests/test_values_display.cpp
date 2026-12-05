@@ -593,6 +593,64 @@ TEST_CASE("a widget does not write a tag whose device is away: the tag keeps its
 
 // ================================================================ SAF9 (a field that writes at every key), S18
 
+TEST_CASE("textarea: showing its tag is no entry - nothing is written back, and a refused write that shows the tag again ends (review 5)")
+{
+    Runtime rt;
+    Tag* f = rt.tag("f", TagType::Float, 1234.5678);
+    Tag* note = rt.tag("note", std::string("abc"));
+    for(const char* n : { "f", "note" }) tags().find(n)->set_device_driver("plc");
+    LinkDriver* drv = add_driver("plc");
+    drv->link(true);
+    comm_watch_configure(nullptr);
+
+    lv_obj_t* s = ui().build_screen(json::parse(R"({ "name": "ta", "children": [
+        { "type": "textarea", "one_line": true, "bind": { "text": "f" } },
+        { "type": "textarea", "one_line": true, "bind": { "text": { "tag": "f", "format": "%.1f" } } },
+        { "type": "textarea", "one_line": true, "bind": { "text": "note" } }
+    ] })"), "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("ta", "none"));
+    comm_watch_poll(1000);
+    // the PLC gives values: they are shown, rounded as the format says - and the tag keeps what the PLC said
+    f->set_number(1234.5678, nullptr); rt.pump();
+    f->set_number(12.34, nullptr); rt.pump();
+    CHECK(std::string(lv_textarea_get_text(lv_obj_get_child(s, 1))) == "12.3");
+    CHECK(f->get_number() == 12.34);
+    f->set_number(1234.5678, nullptr); rt.pump();
+    CHECK(f->get_number() == 1234.5678);   // (it was 1234.57: the shown text, written back)
+
+    // the device is away: a value that still comes (a script, another widget) is shown - it ran into itself without end
+    drv->link(false);
+    comm_watch_poll(2000);
+    note->set_string("xyz", nullptr); rt.pump();
+    f->set_number(5, nullptr); rt.pump();
+    CHECK(std::string(lv_textarea_get_text(lv_obj_get_child(s, 2))) == "xyz");
+    CHECK(note->get().str == "xyz");
+    CHECK(f->get_number() == 5);
+
+    comm_watch_configure(nullptr);
+    ui().unload_all();
+    drivers().stop_all();
+}
+
+TEST_CASE("textarea with a level and a bind: a user below the level - the screen is built (it ran into itself without end; review 5)")
+{
+    Runtime rt;
+    rt.tag("note", std::string("a"));
+    const json users_cfg = json::parse(R"({ "list": [ { "name": "op", "level": 1, "pin": "1111" } ] })");
+    users().load(&users_cfg, nullptr, "");
+    lv_obj_t* s = ui().build_screen(json::parse(R"({ "name": "lv", "children": [
+        { "type": "textarea", "level": 2, "bind": { "text": "note" } },
+        { "type": "textarea", "level": 2, "level_deny": "hide", "bind": { "text": "note" } }
+    ] })"), "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("lv", "none"));
+    tags().find("note")->set_string("b", nullptr); rt.pump();
+    CHECK(std::string(lv_textarea_get_text(lv_obj_get_child(s, 0))) == "b");
+    ui().unload_all();
+    users().load(nullptr, nullptr, "");
+}
+
 TEST_CASE("textarea on a number tag: only a whole number is written - \"-\" on the way to \"-5\" and an emptied field wrote 0")
 {
     Runtime rt;
@@ -777,6 +835,186 @@ TEST_CASE("alarm banner and sys.alarm.latest: the most severe first, then an una
     ui().unload_all();
     alarms().clear();
     project().stop_logs();
+}
+
+// ================================================================ review 5, SAF5 / SAF10: alarms that are not checked
+
+namespace {
+bool alarm_active(const char* name)
+{
+    for(const AlarmStatus& a : alarms().current()) if(a.name == name) return a.active;
+    return false;
+}
+std::string texts_under(lv_obj_t* o)
+{
+    std::string all;
+    if(lv_obj_check_type(o, &lv_label_class)) all += std::string(lv_label_get_text(o)) + "\n";
+    for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) all += texts_under(lv_obj_get_child(o, static_cast<int32_t>(i)));
+    return all;
+}
+}
+
+TEST_CASE("alarm: a suppress_tag without a value - its address refused, its device away - does not suppress; the alarm comes and counts as not checked")
+{
+    Runtime rt;
+    TempDir t;
+    LogCapture log;
+    Tag* estop = rt.tag("estop", TagType::Bool, 0);
+    Tag* running = rt.tag("running", TagType::Bool, 0);
+    Tag* mode = rt.tag("mode", TagType::Int, 0);
+    Tag* limit = rt.tag("limit", TagType::Int, 0);
+    for(Tag* x : { estop, running, limit }) { x->set_device_driver("plc"); x->set_device_fed(true); }
+    mode->set_device_driver("drive");
+    mode->set_device_fed(true);
+    LinkDriver* plc = add_driver("plc");
+    LinkDriver* drive = add_driver("drive");
+    comm_watch_configure(nullptr);
+    // "estop": suppressed while the machine is NOT running; "estop2": suppressed in mode 0 (a tag of another device)
+    json acfg = json::parse(R"~({ "items": [
+        { "name": "estop", "tag": "estop", "severity": "critical", "message": "Emergency stop", "suppress_tag": "running", "suppress_condition": "false" },
+        { "name": "estop2", "tag": "estop", "message": "Emergency stop 2", "suppress_tag": "mode", "suppress_condition": "eq", "suppress_value": 0 } ] })~");
+    REQUIRE(alarms().load(&acfg, t.base()) == 2);
+    plc->link(true);
+    drive->link(true);
+    comm_watch_poll(1000);
+    estop->set_number_from_device(1, plc);
+    rt.pump();
+    // the start: the suppress tags were not read yet - the alarms wait for them (not raised for a moment at every start)
+    CHECK_FALSE(alarm_active("estop"));
+    CHECK_FALSE(alarm_active("estop2"));
+    CHECK(tagnum("sys.alarm.unchecked") == 0);
+
+    // the PLC refuses the address of "running": it held its initial 0 = "not running" = suppressed, for ever, without a word
+    running->set_device_refused(true);
+    comm_watch_poll(1500);
+    rt.pump();
+    CHECK(alarm_active("estop"));
+    CHECK_FALSE(alarm_active("estop2"));                     // (its suppress tag may still come)
+    CHECK(tagnum("sys.alarm.unchecked") == 1);
+    CHECK(comm_watch_text().find("Alarms not checked: 1") != std::string::npos);
+    CHECK(log.count("alarm 'estop' is NOT CHECKED: the device gives no value for its tag 'running'") == 1);
+    CHECK(log.count("alarm 'estop': its suppress_tag 'running' has no value") == 1);
+    comm_watch_poll(2000);
+    CHECK(log.count("alarm 'estop': its suppress_tag 'running' has no value") == 1);      // (once)
+
+    // its value comes: suppressed again as the project says (not running), and raised when the machine runs
+    running->set_number_from_device(0, plc);
+    mode->set_number_from_device(0, drive);
+    rt.pump();
+    comm_watch_poll(2500);
+    rt.pump();
+    CHECK_FALSE(alarm_active("estop"));
+    CHECK_FALSE(alarm_active("estop2"));                     // (mode 0: suppressed)
+    CHECK(tagnum("sys.alarm.unchecked") == 0);
+    running->set_number_from_device(1, plc);
+    rt.pump();
+    CHECK(alarm_active("estop"));
+
+    // the device of the other suppress tag goes away: the last value it gave does not suppress for ever
+    drive->link(false);
+    comm_watch_poll(3000);
+    rt.pump();
+    CHECK_FALSE(alarm_active("estop2"));                     // (a short drop: the grace time)
+    comm_watch_poll(3000 + kCommGraceMs);
+    rt.pump();
+    CHECK(alarm_active("estop2"));
+    CHECK(tagnum("sys.alarm.unchecked") == 1);
+    CHECK(log.count("alarm 'estop2': its suppress_tag 'mode' has no value") == 1);
+    // ... and it is back
+    drive->link(true);
+    comm_watch_poll(8000);
+    rt.pump();
+    CHECK_FALSE(alarm_active("estop2"));
+    CHECK(tagnum("sys.alarm.unchecked") == 0);
+
+    alarms().clear();
+    project().stop_logs();
+    comm_watch_configure(nullptr);
+    drivers().stop_all();
+}
+
+TEST_CASE("alarms of a device that is away are not checked: counted, said once in the log, and a banner or list with nothing to show says so - not \"No alarms\"")
+{
+    Runtime rt;
+    TempDir t;
+    LogCapture log;
+    Tag* estop = rt.tag("estop", TagType::Bool, 0);
+    Tag* temp = rt.tag("temp", TagType::Float, 20);
+    Tag* max = rt.tag("max", TagType::Float, 80);
+    Tag* local = rt.tag("local", TagType::Bool, 0);          // (no device: always checked)
+    for(Tag* x : { estop, temp }) { x->set_device_driver("plc"); x->set_device_fed(true); }
+    max->set_device_driver("other");                         // the limit "hot" compares with: another device
+    max->set_device_fed(true);
+    LinkDriver* plc = add_driver("plc");
+    LinkDriver* other = add_driver("other");
+    // (as with "comm_alarm": false - no "No connection" alarm - and "comm_warning": false or the badge folded)
+    const json off = false;
+    comm_watch_configure(&off);
+    json acfg = json::parse(R"~({ "items": [ { "name": "estop", "tag": "estop", "severity": "critical", "message": "Emergency stop" },
+                                             { "name": "hot", "tag": "temp", "condition": "gt", "value_tag": "max", "message": "Too hot" },
+                                             { "name": "door", "tag": "local", "message": "Door open" } ] })~");
+    REQUIRE(alarms().load(&acfg, t.base()) == 3);
+    json scr = { { "name", "al" }, { "children", json::parse(R"json([ { "type": "alarm_banner", "w": 400 }, { "type": "alarm_list", "y": 50, "w": 400, "h": 200 } ])json") } };
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("al", "none"));
+    plc->link(true);
+    other->link(true);
+    estop->set_number_from_device(0, plc);
+    temp->set_number_from_device(25, plc);
+    max->set_number_from_device(80, other);
+    comm_watch_poll(1000);
+    rt.advance(700);
+    CHECK(tagnum("sys.alarm.unchecked") == 0);
+    CHECK(texts_under(s).find("No alarms") != std::string::npos);
+    CHECK(texts_under(s).find("not checked") == std::string::npos);
+
+    // the PLC goes: its alarms keep their state - nothing can be checked, and the screen said "No alarms"
+    plc->link(false);
+    comm_watch_poll(2000);
+    CHECK(tagnum("sys.alarm.unchecked") == 0);               // (a short drop: the grace time)
+    comm_watch_poll(2000 + kCommGraceMs);
+    rt.advance(700);
+    CHECK(tagnum("sys.alarm.unchecked") == 2);
+    CHECK(alarms().unchecked_count() == 2);
+    CHECK(top_text().empty());                               // (the badge is off)
+    const std::string shown = texts_under(s);
+    CHECK(shown.find("No alarms") == std::string::npos);
+    CHECK(texts_under(lv_obj_get_child(s, 0)).find("Alarms not checked: 2") != std::string::npos);     // the banner
+    CHECK(texts_under(lv_obj_get_child(s, 1)).find("Alarms not checked: 2") != std::string::npos);     // the list
+    CHECK(log.count("2 alarm(s) are NOT CHECKED: no connection to the device of their tags ('plc')") == 1);
+    comm_watch_poll(9000);
+    CHECK(log.count("NOT CHECKED") == 1);                    // (one line, once)
+
+    // an alarm that is there is shown as ever; the list still says what is not checked
+    local->set_number(1, nullptr);
+    rt.advance(700);
+    CHECK(texts_under(lv_obj_get_child(s, 0)).find("Door open") != std::string::npos);
+    CHECK(texts_under(lv_obj_get_child(s, 1)).find("Door open") != std::string::npos);
+    CHECK(texts_under(lv_obj_get_child(s, 1)).find("Alarms not checked: 2") != std::string::npos);
+    local->set_number(0, nullptr);
+    alarms().ack_all("");
+    rt.advance(700);
+
+    // back: checked again; then only the device of the limit goes - the alarm that compares with it is not checked
+    plc->link(true);
+    comm_watch_poll(10000);
+    rt.advance(700);
+    CHECK(tagnum("sys.alarm.unchecked") == 0);
+    CHECK(texts_under(lv_obj_get_child(s, 0)).find("No alarms") != std::string::npos);
+    CHECK(log.count("the alarms of the device(s) that were away are checked again") == 1);
+    other->link(false);
+    comm_watch_poll(11000);
+    comm_watch_poll(11000 + kCommGraceMs);
+    rt.advance(700);
+    CHECK(tagnum("sys.alarm.unchecked") == 1);
+    CHECK(texts_under(lv_obj_get_child(s, 0)).find("Alarms not checked: 1") != std::string::npos);
+
+    alarms().clear();
+    project().stop_logs();
+    comm_watch_configure(nullptr);
+    ui().unload_all();
+    drivers().stop_all();
 }
 
 }

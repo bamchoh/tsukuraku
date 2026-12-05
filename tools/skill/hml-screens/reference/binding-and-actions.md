@@ -393,6 +393,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
 - The size is decided by the content (do not write `w` `h`): date + time is about 350 wide, with seconds about 420, date only 230, time only 130, height about 110.
   On a 480x320 screen, 1 per row. If a label goes next to it, place it above.
 - It is an input that changes a setting, so if the existing screens put `level` on settings of the same kind, put the same `level` on it.
+- Only what the operator turned is written: a touch without a turn writes nothing, and what the widget has no roller for (the seconds without `seconds`, the time of day in `"mode": "date"`) stays as the tag has it. While the tag's PLC is not connected nothing is written.
 - In the picture of `--check --render`, the date of the tag's `init` appears on the rollers (the current time if `init` is empty).
 
 ### `meter`

@@ -36,8 +36,25 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
                     HML_WARN("action: '%s' is not written: no connection to '%s'", a.tag->name().c_str(), a.tag->device_driver().c_str());
                     write_notice_post(a.tag->device_driver(), a.tag->name(), WriteProblem::NotConnected);
                     oplog.record("write", a.tag->name(), a.tag->get().format(), "(not written: no connection)");
+                    for(Held& h : held)
+                        if(h.obj == acting_obj && std::find(h.written.begin(), h.written.end(), a.tag) == h.written.end()
+                           && std::find(h.unwritten.begin(), h.unwritten.end(), a.tag) == h.unwritten.end()) h.unwritten.push_back(a.tag);
                     break;
                 }
+                // the release of a press that was refused for this tag, and the device is still away: there is no ON
+                // in the PLC to take back, and nothing is kept for the reconnect (Held)
+                if(list.release && release_skip && std::find(release_skip->begin(), release_skip->end(), a.tag) != release_skip->end()
+                   && tag_device_offline(*a.tag)) {
+                    HML_INFO("action: '%s' is not written at the release: the press was not written either (no connection to '%s')",
+                             a.tag->name().c_str(), a.tag->device_driver().c_str());
+                    break;
+                }
+                if(!list.release)
+                    for(Held& h : held) {
+                        if(h.obj != acting_obj) continue;
+                        h.unwritten.erase(std::remove(h.unwritten.begin(), h.unwritten.end(), a.tag), h.unwritten.end());
+                        if(std::find(h.written.begin(), h.written.end(), a.tag) == h.written.end()) h.written.push_back(a.tag);
+                    }
                 const Value before = a.tag->get();
                 if(a.kind == ActionKind::Set) a.tag->set(a.value, nullptr);
                 else if(a.kind == ActionKind::Toggle) a.tag->set_number(a.tag->get_number() != 0 ? 0 : 1, nullptr);
@@ -74,22 +91,29 @@ void Ui::Impl::on_action_event(lv_event_t* e)
     const ActionList& list = *static_cast<ActionList*>(lv_event_get_user_data(e));
     Impl& m = *ui().impl_;
     std::optional<MustArrive> must;
+    std::vector<Tag*> unwritten;
     if(list.release) {
         // the release of a press that was taken: it runs whoever is logged in by now
         auto h = std::find_if(m.held.begin(), m.held.end(), [&](const Held& x) { return x.obj == obj && x.list == &list; });
-        if(h != m.held.end()) m.held.erase(h);
+        if(h != m.held.end()) { unwritten = std::move(h->unwritten); m.held.erase(h); }
         else if(list.forced || m.denied(obj)) return;       // (it ran already when the widget was taken away)
         must.emplace();                                      // what it writes must reach the device (tag.hpp)
     }
     else if(m.denied(obj)) return;
     const bool was = m.system_touch, was_person = m.person_touch, was_login = m.login_touch;
+    lv_obj_t* was_obj = m.acting_obj;
+    const std::vector<Tag*>* was_skip = m.release_skip;
     m.system_touch = list.system_screen;
     m.login_touch = list.login_screen;
     m.person_touch = true;
+    m.acting_obj = list.release ? nullptr : obj;
+    m.release_skip = list.release ? &unwritten : nullptr;
     m.run_actions(list);
     m.system_touch = was;
     m.person_touch = was_person;
     m.login_touch = was_login;
+    m.acting_obj = was_obj;
+    m.release_skip = was_skip;
 }
 
 // ---------------------------------------------------------------- held widgets (see Held)
@@ -104,7 +128,7 @@ void Ui::Impl::on_held_event(lv_event_t* e)
     if(code == LV_EVENT_PRESSED) {
         if(m.denied(obj)) return;
         list->forced = false;
-        if(h == m.held.end()) m.held.push_back({ obj, list });
+        if(h == m.held.end()) m.held.push_back({ obj, list, {}, {} });
         return;
     }
     if(h == m.held.end()) return;
@@ -121,13 +145,19 @@ void Ui::Impl::force_release(size_t i, const char* why)
     HML_WARN("a widget was pressed and %s: its on_release runs now", why);
     MustArrive must;
     const bool was = system_touch, was_person = person_touch, was_login = login_touch;
+    lv_obj_t* was_obj = acting_obj;
+    const std::vector<Tag*>* was_skip = release_skip;
     system_touch = h.list->system_screen;
     login_touch = h.list->login_screen;
     person_touch = true;
+    acting_obj = nullptr;
+    release_skip = &h.unwritten;
     run_actions(*h.list, true);
     system_touch = was;
     person_touch = was_person;
     login_touch = was_login;
+    acting_obj = was_obj;
+    release_skip = was_skip;
 }
 
 int Ui::Impl::release_all(const char* why)
@@ -294,7 +324,9 @@ std::optional<Action> Ui::Impl::parse_action(const json& j)
 void Ui::Impl::parse_actions(lv_obj_t* obj, const json& w)
 {
     static const struct { const char* key; lv_event_code_t ev; } tbl[] = {
-        { "on_click", LV_EVENT_CLICKED }, { "on_press", LV_EVENT_PRESSED }, { "on_release", LV_EVENT_RELEASED },
+        // (on_release first: its PRESSED handler makes the widget "held" before on_press runs, so that what on_press
+        // could not write is known to the release - Held)
+        { "on_release", LV_EVENT_RELEASED }, { "on_click", LV_EVENT_CLICKED }, { "on_press", LV_EVENT_PRESSED },
         { "on_long_press", LV_EVENT_LONG_PRESSED }, { "on_long_press_repeat", LV_EVENT_LONG_PRESSED_REPEAT },
         { "on_change", LV_EVENT_VALUE_CHANGED }, { "on_ready", LV_EVENT_READY },
     };

@@ -157,15 +157,21 @@ void Binding::on_tag_changed(const Value& v, const void* source)
     }
 }
 
+bool write_refused_offline(Tag& tag)
+{
+    if(!tag_device_offline(tag)) return false;
+    HML_WARN("'%s' is not written: no connection to '%s'", tag.name().c_str(), tag.device_driver().c_str());
+    write_notice_post(tag.device_driver(), tag.name(), WriteProblem::NotConnected);
+    if(operation_log().enabled()) operation_log().record("write", tag.name(), tag.get().format(), "(not written: no connection)");
+    return true;
+}
+
 // widget -> tag (two-way bindings)
 void Binding::on_widget_changed(lv_obj_t* target)
 {
     // No connection to the tag's device: the write would not be sent, and the tag showed the new value as if the PLC
     // had it (the actions refuse the same way: ui_action.cpp). The widget shows the tag again; the screen says so.
-    if(tag_device_offline(*tag)) {
-        HML_WARN("'%s' is not written: no connection to '%s'", tag->name().c_str(), tag->device_driver().c_str());
-        write_notice_post(tag->device_driver(), tag->name(), WriteProblem::NotConnected);
-        if(operation_log().enabled()) operation_log().record("write", tag->name(), tag->get().format(), "(not written: no connection)");
+    if(write_refused_offline(*tag)) {
         if(commit_on_ready) end_edit_session(target);
         on_tag_changed(tag->get(), nullptr);
         return;
@@ -328,6 +334,7 @@ void Binding::tag_event(const Value& v, const void* source)
 void Ui::Impl::on_widget_value_changed(lv_event_t* e)
 {
     Binding* b = static_cast<Binding*>(lv_event_get_user_data(e));
+    if(ta_showing()) return;                // (the tag is being shown in a text field: not an entry)
     if(ui().impl_->denied(lv_event_get_target_obj(e))) { b->on_tag_changed(b->tag->get(), nullptr); return; }   // show the tag again
     // (a field of a system settings screen, typed there: what its guarded tags take - see touched_on_system_screen)
     Impl& m = *ui().impl_;

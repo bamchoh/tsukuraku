@@ -20,6 +20,7 @@ static void close_sock(sock_t s) { close(s); }
 
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "refused_release.hpp"
 #include "util.hpp"
 #include "modbus_link.hpp"
 
@@ -889,4 +890,18 @@ TEST_CASE("drivers: every PLC driver takes its writes through Driver::accept_wri
         CHECK(src.find("requeue_write(") != std::string::npos);
         CHECK(src.find("writes_waiting()") != std::string::npos);
     }
+}
+
+// ================================================================ a release the device refuses (review 5, SAF3)
+
+TEST_CASE("modbus: the OFF of a held button that the PLC refuses with an exception is kept, asked again, and arrives" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    rt.tag("online", TagType::Bool);
+    Tag* jog = rt.tag("jog", TagType::Bool);
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, json::parse(R"([ { "tag": "jog", "area": "coil", "addr": 0 } ])"))) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { auto g = srv.lock(); return srv.coils[0]; },
+                                                  [&](bool on) { srv.exception_fc = on ? 0x05 : 0; });
 }

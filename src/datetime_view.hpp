@@ -11,7 +11,9 @@
 //   int / float   seconds: Unix time in the local time of the device (datetime, date - a date is
 //                 its midnight); seconds since midnight (time)
 // The operator's choice is written when a roller comes to rest, goes the way a write from any
-// widget goes (limits of the tag, the driver, the operation log) and obeys "level".
+// widget goes (limits of the tag, the driver, the operation log, refused while the tag's device is away) and
+// obeys "level". Only what was turned is written: a touch that turns nothing writes nothing, and what the widget has
+// no roller for stays as the tag has it - the time of day of a tag shown in "date" mode, the seconds without "seconds".
 // The day roller follows the month: 28, 29, 30 or 31 days.
 #pragma once
 #include <cstdint>
