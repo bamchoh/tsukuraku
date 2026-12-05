@@ -1,4 +1,5 @@
 #include "comm_watch.hpp"
+#include <algorithm>
 #include <map>
 #include <set>
 #include "alarm.hpp"
@@ -117,7 +118,10 @@ void comm_watch_poll(uint32_t now)
     s_no_value = std::move(none);
     set_tag("sys.comm.no_value", Value::number(static_cast<double>(s_no_value.size()), TagType::Int));
     set_tag("sys.comm.no_value_tags", Value::string(none_names));
-    const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return s_no_value.count(&t) > 0; });
+    // (the device of the tag is away - for longer than the grace time: a short drop does not un-suppress an alarm)
+    const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return s_no_value.count(&t) > 0; }, [&](const Tag& t) {
+        return !t.device_driver().empty() && std::find(down_names.begin(), down_names.end(), t.device_driver()) != down_names.end();
+    });
 
     // The sign in the corner (badge.hpp): a line for each kind. A driver whose "No connection" alarm is what an alarm
     // banner on the screen shows now is left out of the quiet form of its line: the banner is the sentence.

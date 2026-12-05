@@ -19,6 +19,7 @@ static void close_sock(sock_t s) { close(s); }
 
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "refused_release.hpp"
 #include "slmp.hpp"
 #include "util.hpp"
 
@@ -713,4 +714,18 @@ TEST_CASE("slmp: write_ranges that names no valid range allows nothing (it does 
         CHECK_MESSAGE(srv.writes == before, ranges.dump());
         rt.drivers.stop_all();
     }
+}
+
+// ================================================================ a release the device refuses (review 5, SAF3)
+
+TEST_CASE("slmp: the OFF of a held button that the PLC refuses with an end code is kept, asked again, and arrives" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeSlmpServer srv;
+    rt.tag("online", TagType::Bool);
+    Tag* jog = rt.tag("jog", TagType::Bool);
+    REQUIRE(start(rt, slmp_cfg(srv, json::parse(R"([ { "tag": "jog", "addr": "M5" } ])"))) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.bit(kM, 5); },
+                                                  [&](bool on) { srv.end_code = on ? 0x4010 : 0; });
 }

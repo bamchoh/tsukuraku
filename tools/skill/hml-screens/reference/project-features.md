@@ -82,7 +82,7 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 | `ack_level` | Level of the user who can acknowledge (when there is `users`) |
 | `enabled`, `path`, `retention_days`, `max_rows`, `max_size_mb`, `commit_s` | Settings of the record (may be omitted. Default `logs/alarm.db`, 30 days, 100,000 rows, written every second). `enabled: false` records nothing, but the alarms are still watched and shown |
 
-- Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the one to look at first: the most severe, of those an unacknowledged one, of those the newest), `sys.alarm.unchecked` (alarms whose tag the connected PLC gives no value for).
+- Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the one to look at first: the most severe, of those an unacknowledged one, of those the newest), `sys.alarm.unchecked` (alarms that cannot be checked now: the PLC gives no value for a tag of theirs - `tag`, `value_tag`, `suppress_tag` - or its connection is away; `alarm_banner` / `alarm_list` then say "Alarms not checked: n" instead of "No alarms" by themselves - do not build that).
 - A PLC that does not answer: the runtime itself shows a red "No connection" badge and greys everything bound to the driver's tags - texts, bars, and lamps made with
   `bind.bg_color`, `visible`, `enabled` ..., and charts, trends, tables, `datetime_input`, `recipe_table` (do not build that yourself); `sys.comm.down` / `sys.comm.drivers` say which. A tag the connected PLC
   gives no value for (a refused address) is greyed too, with "No value: <tag>" in the badge (`sys.comm.no_value`, `sys.comm.no_value_tags`). `"comm_warning": false` (top level) only for a project with its own lamp.
@@ -99,7 +99,7 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 - A value from a PLC that is not a number (NaN) leaves the alarm as it is until a number comes.
 - Action to acknowledge: `{ "action": "call", "fn": "alarm.ack_all" }` (pressing a row of `alarm_list` acknowledges too).
 - Suppression (an alarm that means nothing while the machine is stopped): on the item, `"suppress_tag": "running",
-  "suppress_condition": "eq", "suppress_value": 0` (written as `condition` / `value`). Do not use it to hide a real problem.
+  "suppress_condition": "eq", "suppress_value": 0` (written as `condition` / `value`). Do not use it to hide a real problem. A suppress tag without a value (PLC away, address refused) does not suppress: the alarm comes.
 - Shelving: holding a row of `alarm_list` lets the operator keep an alarm away for a time (`shelve_minutes`, `shelve_reasons`,
   `shelve_level` on `alarms`; `"shelvable": false` on safety alarms such as an emergency stop; a `"severity": "critical"` alarm is not shelvable unless `"shelvable": true`). `sys.alarm.shelved` is the number
   shelved; `{ "action": "call", "fn": "alarm.shelve", "arg": "<name>" }` opens the dialog from a button.

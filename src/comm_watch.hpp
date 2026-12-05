@@ -8,6 +8,9 @@
 //     screens and does not repeat what an alarm banner on the screen says: badge.hpp.
 //   - the values its tags give are drawn greyed at once (Ui::show_stale): an old value is not taken for the present one.
 //   - tags sys.comm.down (how many drivers are down) and sys.comm.drivers (their names, ", ").
+//   - the alarms that read a tag of it (tag, value_tag, suppress_tag) are "not checked" (Alarms::watch_unchecked: counted
+//     in sys.alarm.unchecked, "Alarms not checked: n" on the badge and in an alarm banner / list with nothing else to
+//     show), and a suppress tag of it does not suppress.
 //
 // A tag the connected device gives no value for - its read is refused (Tag::device_refused: a Modbus exception), or
 // nothing came although the driver has read everything (two rounds; kNoValueMs for a driver that does not read in

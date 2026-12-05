@@ -22,6 +22,7 @@ static void close_sock(sock_t s) { close(s); }
 #include <doctest.h>
 #include "enip.hpp"
 #include "lvgl_fixture.hpp"
+#include "refused_release.hpp"
 #include "util.hpp"
 
 #include <algorithm>
@@ -1916,4 +1917,19 @@ TEST_CASE("enip: System > Addresses and the tags at the same time, hundreds of t
     CHECK(tagv("online") == 1);
     CHECK(srv.connections == 1);                                           // never a reconnect
     CHECK(srv.too_long == 0);
+}
+
+// ================================================================ a release the device refuses (review 5, SAF3)
+
+TEST_CASE("enip: the OFF of a held button that the PLC refuses is kept, asked again, and arrives" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeEnipPlc srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.add("Jog", kCipBool); }
+    rt.tag("online", TagType::Bool);
+    Tag* jog = rt.tag("jog", TagType::Bool);
+    REQUIRE(start(rt, enip_cfg(srv, json::parse(R"([ { "tag": "jog", "addr": "Jog" } ])"))) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("Jog") == Bytes{ 1 }; },
+                                                  [&](bool on) { std::lock_guard<std::mutex> g(srv.mutex); srv.tag("Jog").refuse = on ? 0x0F : 0; });
 }

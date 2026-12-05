@@ -59,6 +59,15 @@ public:
     enum class WriteResult { Sent, Refused, NoAnswer };          // (what became of a write: write_done)
     // The tags whose "must arrive" write (MustArrive, tag.hpp) could not be sent yet.
     std::vector<std::string> kept_writes();
+    // ... and of those, the ones that wait because the device refused them (asked again: see write_done).
+    std::vector<std::string> kept_refused();
+    // The "must arrive" writes that are not confirmed yet are taken out of this driver, which stops (tag name, value),
+    // and given to the one that takes its place (DriverRegistry::stop_all / adopt_kept): sent first when it can.
+    std::vector<std::pair<std::string, Value>> take_kept();
+    void adopt_kept(Tag& tag, const Value& v);
+    // How long after the n-th refusal in a row a refused "must arrive" write is asked again: 1, 2, 4, 8, 16 s, then
+    // every 30 s (write_done).
+    static uint32_t refused_pace_ms(uint32_t n) { return n >= 6 ? 30000u : 1000u << (n ? n - 1 : 0); }
 
 protected:
     void link_set(bool on);                                      // any thread
@@ -72,6 +81,14 @@ protected:
     //    the press had written (review 4, S1).
     bool accept_write(Tag& tag, const Value& v);
     // The driver's thread: a write taken from the queue was sent, was refused by the device, or got no answer.
+    // A "must arrive" write (the OFF of a held button) that the device REFUSES - a Modbus exception such as 06 "busy", an
+    // SLMP / FINS end code, an S7 / CIP / OPC UA status - is not given up: the PLC kept the ON (review 5, SAF3). One rule
+    // for every driver: it stays kept, the screen goes on saying "Release waiting to be sent: <tag> (refused by the
+    // device)", and it is asked again after 1, 2, 4, 8, 16 s and then every 30 s - for as long as it is the newest wish
+    // for that tag (a newer write of the tag that is sent takes its place) and the driver runs. A device that refuses
+    // for good (an address it does not have, a protected area) is asked for ever at that pace: one small request in
+    // 30 s is nothing on the wire, the sign stays on the screen as long as the PLC may hold the ON, and the log gets
+    // three lines in all (the first refusal, "still refused" when the pace has reached 30 s, and when it is taken).
     void write_done(const Tag& tag, const Value& v, WriteResult r);
     // Any thread: a write that was taken (accept_write said yes) is thrown away by the driver without having been sent -
     // it waited in the queue when the connection went, or the queue is full. It is said on the screen as every other
@@ -129,7 +146,7 @@ private:
     std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
     // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read yet
     std::atomic<uint64_t> armed_from_{ 0 };
-    struct Kept { Tag* tag; Value value; bool queued; uint32_t retry_at; };
+    struct Kept { Tag* tag; Value value; bool queued; uint32_t retry_at; uint32_t refused; };   // refused: times in a row
     std::mutex            kept_lock_;
     std::vector<Kept>     kept_;                         // must-arrive writes that are not confirmed yet, one for each tag
     void keep(Tag& tag, const Value& v, bool queued);
@@ -151,7 +168,15 @@ public:
     // what is wrong goes to the log, as at a real start (--check). "sim" is left out (check_drivers.cpp).
     void check(const json* array);
     // Stops the drivers; before that, what waits in their queues gets up to a second to go out (flush_writes).
-    void stop_all();
+    // hand_over: they are started again right away (System > Driver "Apply"): the "must arrive" writes that did not go
+    // out - the OFF of a held button whose PLC is away - are held here for the new drivers (adopt_kept). They went with
+    // the old ones, and the PLC kept the ON after it was back (review 5, SAF4). Without it (the runtime ends) each is
+    // said in the log.
+    void stop_all(bool hand_over = false);
+    // After load(): every write held by stop_all(true) goes to the driver that has its tag now (Tag::device_driver) - also
+    // when the Apply changed that driver's address or the tag's: the release is for the tag, wherever it lives now.
+    // A tag no driver has any more: said in the log and on the screen ("Not sent"). Returns how many were handed on.
+    size_t adopt_kept();
     // UI thread, every pass of the main loop (a timer does it once load() started a driver): Driver::poll_writes
     void poll(uint32_t now);
     // Waits until no connected driver has a write waiting, at most `ms`. True: all went out.
@@ -165,6 +190,7 @@ private:
     std::vector<std::pair<std::string, DriverFactory>> factories_;
     std::vector<std::unique_ptr<Driver>> drivers_;
     lv_timer_t* poll_timer_ = nullptr;
+    std::vector<std::pair<std::string, Value>> handed_;         // (stop_all(true) ... adopt_kept)
 };
 
 // ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.
