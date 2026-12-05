@@ -1901,12 +1901,24 @@
     files.push({ rel: 'screens/cut.json', text: '{ "name": "cut", "children": [ { "type": "label", "text": "half a fi' });
     eq((await host.writeFiles(dir, files)).ok, true);
     try {
+      // (a copy of unsaved work is waiting for this project: it must outlive the time the box below is read - the copy
+      // is written a moment after any change, and the project just opened is "not changed")
+      await App.recStore.call('write', App.recKey(path), JSON.stringify({ time: Date.now(), path, title: 'waiting', project: { title: 'waiting', screens: [] }, screens: [{ file: 'screens/main.json', data: { name: 'main', children: [] } }] }));
+      const wait = App.AUTOSAVE_MS;
+      App.AUTOSAVE_MS = 50;
+      App.doRefresh();
       const opening = App.open(path);
       const said = await shown();
       for (const f of ['screens/main.json', 'screens/cut.json', 'screens/gone.json']) ok(said.includes(f), 'the box names ' + f + ': ' + said.slice(0, 300));
       ok(!said.includes('screens/two.json'), 'not the file that is fine');
       ok(said.includes('9007199254740993 -> 9007199254740992'), 'a number that is read rounded is said, with what it becomes (FR22)');
+      ok(M.st.path === path && Canvas.root.textContent !== undefined && document.getElementById('title-label').textContent.includes('Unread'), 'the project the box is about is the one shown behind it');
+      await new Promise(r => setTimeout(r, 400));
+      App.AUTOSAVE_MS = wait;
       press('OK');
+      for (let i = 0; i < 100 && !modalBox().textContent.includes('waiting'); i++) await new Promise(r => setTimeout(r, 20));
+      ok((await shown()).includes('waiting'), 'the copy is still there after the box, and offered');
+      press('Discard them');
       await opening;
       eq(M.st.screens.map(s => !!s.unread), [true, false, true, true]);
       eq(M.st.dirty, false, 'nothing to save yet');

@@ -31,7 +31,7 @@ Object.assign(App, {
   async confirmDiscard() {
     if (!M.st.dirty) return true;
     if (!(await this.ask('The project has changes that are not saved. Discard them?', 'Discard the changes', 'Keep editing', true))) return false;
-    M.st.dirty = false; this.autosave(true);                   // thrown away on purpose: no safety copy
+    M.st.dirty = false; this.typed.clear(); this.autosave(true);   // thrown away on purpose: no safety copy
     return true;
   },
   // The close button of the window: the host holds the window and asks here first (hml_closeAck says the page is alive;
@@ -48,7 +48,7 @@ Object.assign(App, {
     });
     if (choice === 'cancel') return;
     if (choice === 'save' && !(await this.save(false))) return;     // (not saved - a name not given: stay)
-    if (choice === 'discard') { M.st.dirty = false; this.autosave(true); }
+    if (choice === 'discard') { M.st.dirty = false; this.typed.clear(); this.autosave(true); }
     host.quit();
   },
 
@@ -95,14 +95,20 @@ Object.assign(App, {
     if (!r || !r.ok) { this.toast(I18N.t('open failed: ' + (r && r.error))); return; }
     try { M.loadFromHost(r); } catch (e) { this.toast('parse error: ' + e.message, 6000); return; }
     this.base = M.baseMark();
-    this.rememberTrust();
-    await this.loadLocal();
-    this.remember(path);
-    const lock = await host.projectLock(this.recKey(path));
-    this.second = !!(lock && lock.ok && lock.other);
-    await this.takeStamp();
-    await this.openNotices(r, this.second);
-    await this.offerRecovery();
+    // (the copy of unsaved work of this project is not touched before it was offered: the project is "not changed"
+    // now, and a copy that is written a moment after a change would take that for "nothing to keep")
+    this._recAsking = true;
+    try {
+      this.rememberTrust();
+      await this.loadLocal();
+      this.remember(path);
+      const lock = await host.projectLock(this.recKey(path));
+      this.second = !!(lock && lock.ok && lock.other);
+      await this.takeStamp();
+      this.doRefresh();                                  // (what the boxes below are about is what is seen behind them)
+      await this.openNotices(r, this.second);
+      await this.offerRecovery();
+    } finally { this._recAsking = false; }
     this.refresh();
     setTimeout(() => this.zoomFit(), 50);
   },
