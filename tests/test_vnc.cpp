@@ -785,12 +785,23 @@ TEST_CASE("vnc: wrong passwords are counted per address; a short pause for every
     l.right(good);
     for(int i = 0; i < VncLockout::kLimit - 1; i++) l.wrong(good, t0);
     CHECK_FALSE(l.locked(good, t0));
-    // guessing from many addresses: everybody waits, but only for a moment
+    // guessing from many addresses: nobody else is kept out - not for a moment (review 5 SEC5: everybody was refused
+    // for 5 s after 20 wrong passwords, again and again). The wrong ones get their answer later instead.
     VncLockout m;
-    for(int i = 0; i < VncLockout::kLimitAll; i++) m.wrong(0x0A000000u + static_cast<uint32_t>(i), t0);
-    CHECK(m.locked(good, t0));
-    CHECK_FALSE(m.locked(good, t0 + milliseconds(VncLockout::kPauseAllMs)));
-    CHECK(VncLockout::kPauseAllMs <= 5000);
+    CHECK(m.wrong_answer_ms(t0) == VncLockout::kWrongMs);
+    for(int i = 0; i < VncLockout::kLimitAll; i++) {
+        CHECK_FALSE(m.locked(good, t0));
+        m.wrong(0x0A000000u + static_cast<uint32_t>(i), t0);
+    }
+    CHECK_FALSE(m.locked(good, t0));
+    CHECK_FALSE(m.locked(0x0A0000FFu, t0));                       // (nor an address that was never seen)
+    CHECK(m.wrong_answer_ms(t0) == VncLockout::kWrongAllMs);
+    CHECK(VncLockout::kWrongAllMs > VncLockout::kWrongMs);
+    CHECK(m.wrong_answer_ms(t0 + milliseconds(VncLockout::kPauseAllMs - 1)) == VncLockout::kWrongAllMs);
+    CHECK(m.wrong_answer_ms(t0 + milliseconds(VncLockout::kPauseAllMs)) == VncLockout::kWrongMs);
+    // (and the address that guessed still waits its own pause)
+    for(int i = 0; i < VncLockout::kLimit; i++) m.wrong(bad, t0);
+    CHECK(m.locked(bad, t0));
     // and what is remembered stays small
     for(uint32_t i = 0; i < 5000; i++) m.wrong(0x0B000000u + i, t0 + milliseconds(i));
     CHECK(m.remembered() <= VncLockout::kAddresses);
@@ -832,6 +843,111 @@ TEST_CASE("vnc: five wrong passwords from one address do not keep a viewer from 
     CHECK(reason.find("Too many wrong passwords") != std::string::npos);
     CHECK(other == 0);
     CHECK(same == 1);
+}
+
+TEST_CASE("vnc: wrong passwords from everywhere do not keep the viewer with the right one out (review 5 SEC5)")
+{
+    Runtime rt;
+    rt.tag("clicks", TagType::Int);
+    show_test_screen();
+    rt.advance(50);
+    VncServer srv;
+    srv.set_wrong_answer_ms(100);                                 // (the pause before "wrong password": 2 s each otherwise)
+    const json cfg = remote();
+    REQUIRE(srv.start(&cfg, &kDevice, lv_display_get_default(), "T"));
+    // "other addresses": 127.0.0.2 ... where this system lets a socket be bound to them
+    auto from = [&](Client& c, int n) {
+        c.s = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in me{};
+        me.sin_family = AF_INET;
+        inet_pton(AF_INET, ("127.0.0." + std::to_string(n)).c_str(), &me.sin_addr);
+        if(bind(c.s, reinterpret_cast<sockaddr*>(&me), sizeof(me)) != 0) return false;
+        sockaddr_in a = me;
+        a.sin_port = htons(static_cast<uint16_t>(srv.port()));
+        return connect(c.s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0;
+    };
+    bool can = false;
+    int wrong = 0, right_after = -1, new_after = -1;
+    with_client(rt, [&] {
+        { Client probe; can = from(probe, 2) && probe.login("secret12") == 0; }
+        if(!can) return;
+        // more wrong passwords than the brake for everybody takes, four from each address (none of them is locked itself)
+        for(int i = 0; i < VncLockout::kLimitAll + 4; i++) { Client c; if(from(c, 10 + i / 4) && c.login("nope") == 1) wrong++; }
+        { Client c; if(c.connect_to(srv.port())) right_after = c.login("secret12"); }           // the viewer at 127.0.0.1
+        { Client c; if(from(c, 99)) new_after = c.login("secret12"); }                          // one never seen before
+    });
+    if(!can) { MESSAGE("no second loopback address (127.0.0.2) on this system: not tried"); return; }
+    CHECK(wrong == VncLockout::kLimitAll + 4);
+    CHECK(right_after == 0);
+    CHECK(new_after == 0);
+}
+
+// (review 5 SEC2: Apply of System > Remote, pressed by a viewer, stops and starts the server - from inside an event
+// of the viewer's own pointer. The pointer was deleted there, and LVGL went on with it: heap-use-after-free.)
+TEST_CASE("vnc: the server is stopped and started from a click of its own viewer - the pointer lives until LVGL is done with it")
+{
+    Runtime rt;
+    rt.tag("clicks", TagType::Int);
+    lv_obj_t* scr = show_test_screen();
+    rt.advance(50);
+    static VncServer* s_srv = nullptr;
+    static int s_calls = 0, s_deleted_inside = 0, s_deleted = 0, s_mode = 0;
+    static lv_indev_t* s_indev = nullptr;
+    VncServer srv;
+    s_srv = &srv;
+    s_calls = s_deleted_inside = s_deleted = 0;
+    const json cfg = remote();
+    REQUIRE(srv.start(&cfg, &kDevice, lv_display_get_default(), "T"));
+    // a button over everything that does what Apply does: the settings again (stop + start), or remote viewing off
+    lv_obj_t* b = lv_button_create(scr);
+    lv_obj_set_size(b, 200, 200);
+    lv_obj_set_pos(b, 0, 0);
+    lv_obj_add_event_cb(b, [](lv_event_t*) {
+        s_calls++;
+        s_indev = lv_indev_active();
+        lv_indev_add_event_cb(s_indev, [](lv_event_t*) { s_deleted++; }, LV_EVENT_DELETE, nullptr);
+        const int before = s_deleted;
+        if(s_mode == 0) s_srv->set_local(true, "secret34", false, false);
+        else s_srv->stop();
+        s_deleted_inside += s_deleted - before;
+    }, LV_EVENT_CLICKED, nullptr);
+
+    auto click = [&](const char* password) {
+        Client c;
+        bool ok = false;
+        with_client(rt, [&] {
+            if(!c.connect_to(srv.port()) || c.login(password) != 0) return;
+            const Client::Init init = c.init();
+            c.request(false, init.w, init.h);
+            c.update();
+            c.pointer(true, 20, 20);
+            sleep_ms(250);
+            c.pointer(false, 20, 20);
+            sleep_ms(400);
+            ok = true;
+        });
+        return ok;
+    };
+    // Apply with a new password: the server runs again, the pointer was not deleted under LVGL's feet
+    s_mode = 0;
+    REQUIRE(click("secret12"));
+    for(int i = 0; i < 10; i++) { rt.advance(20); rt.pump(); }
+    CHECK(s_calls == 1);
+    CHECK(s_deleted_inside == 0);
+    CHECK(srv.running());
+    // ... and it is the pointer of the server that runs now: the next viewer presses with it
+    s_mode = 1;
+    REQUIRE(click("secret34"));
+    for(int i = 0; i < 10; i++) { rt.advance(20); rt.pump(); }
+    CHECK(s_calls == 2);
+    CHECK(s_deleted_inside == 0);                                 // not inside its own event ...
+    CHECK(s_deleted >= 1);                                        // ... but once LVGL was done with it: nothing is left behind
+    CHECK_FALSE(srv.running());
+    bool left = false;
+    for(lv_indev_t* i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) left = left || i == s_indev;
+    CHECK_FALSE(left);
+    CHECK(lv_indev_active() != s_indev);
+    s_srv = nullptr;
 }
 
 TEST_CASE("vnc: a password shorter than 6 characters in project.local.json is not used")

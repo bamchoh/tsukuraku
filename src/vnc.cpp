@@ -89,10 +89,11 @@ std::vector<uint8_t> vnc_auth_response(const uint8_t challenge[16], const std::s
 
 bool VncLockout::locked(uint32_t addr, Clock::time_point now) const
 {
-    if(now < all_until_) return true;
     const auto it = fails_.find(addr);
     return it != fails_.end() && now < it->second.until;
 }
+
+int VncLockout::wrong_answer_ms(Clock::time_point now) const { return now < all_until_ ? kWrongAllMs : kWrongMs; }
 
 void VncLockout::wrong(uint32_t addr, Clock::time_point now)
 {
@@ -344,8 +345,25 @@ struct VncServer::Impl {
     std::deque<std::unique_ptr<Pending>> pending;      // server thread
     std::deque<std::unique_ptr<Pending>> ready;        // let in, waiting to be served (one viewer at a time)
     std::atomic<int> press_silence_ms{ kVncPressSilenceMs };
+    std::atomic<int> wrong_answer_ms{ VncLockout::kWrongMs };      // (tests: shorter)
 
     // ---- UI thread
+    // The pointer of the viewer is read by LVGL's own timer - through this: while it is read (and its events run: a
+    // click of the viewer on Apply of System > Remote ends in stop()) it must not be deleted. LVGL goes on with the
+    // pointer after the event (review 5 SEC2: heap-use-after-free). stop() leaves it then (parked); start() takes it
+    // again, and one that nobody took again is deleted here, when LVGL is done with it.
+    bool reading = false, parked = false;
+    static void on_read_timer(lv_timer_t* t)
+    {
+        lv_indev_t* indev = static_cast<lv_indev_t*>(lv_timer_get_user_data(t));
+        Impl* m = static_cast<Impl*>(lv_indev_get_user_data(indev));
+        m->reading = true;
+        lv_indev_read_timer_cb(t);
+        m->reading = false;
+        if(!m->parked) return;
+        m->parked = false;
+        if(!m->running && m->indev == indev) { m->indev = nullptr; lv_indev_delete(indev); }   // (with it this timer: nothing of it is used after)
+    }
     static void on_timer(lv_timer_t* t) { static_cast<Impl*>(lv_timer_get_user_data(t))->tick(); }
     static void on_read(lv_indev_t* indev, lv_indev_data_t* data)
     {
@@ -499,9 +517,16 @@ struct VncServer::Impl {
                 ok = diff == 0;
                 if(!ok) {
                     reason = "Wrong password.";
-                    { std::lock_guard<std::mutex> l(lock_mu); lockout.wrong(from, std::chrono::steady_clock::now()); }   // (counted for this address: the others are not kept out)
+                    int wait_ms = 0;
+                    {
+                        std::lock_guard<std::mutex> l(lock_mu);
+                        const auto now = std::chrono::steady_clock::now();
+                        lockout.wrong(from, now);                 // (counted for this address: the others are not kept out)
+                        wait_ms = wrong_answer_ms > 0 ? lockout.wrong_answer_ms(now) * wrong_answer_ms / VncLockout::kWrongMs : 0;
+                    }
                     HML_WARN("remote: wrong password from a viewer (%s)", ip.c_str());
-                    for(int i = 0; i < 20 && running && !cancel; i++) sleep_ms(100);      // (guessing is slow)
+                    // (guessing is slow - and slower while wrong passwords come from everywhere: VncLockout)
+                    for(int i = 0; i < wait_ms / 100 && running && !cancel; i++) sleep_ms(100);
                 }
                 else { std::lock_guard<std::mutex> l(lock_mu); lockout.right(from); }
             }
@@ -688,10 +713,14 @@ bool VncServer::start(const json* section, const json* local, lv_display_t* disp
     getsockname(m.listen_sock, reinterpret_cast<sockaddr*>(&addr), &len);
     m.bound_port = ntohs(addr.sin_port);
 
-    m.indev = lv_indev_create();
-    lv_indev_set_type(m.indev, LV_INDEV_TYPE_POINTER);
-    lv_indev_set_read_cb(m.indev, &Impl::on_read);
-    lv_indev_set_user_data(m.indev, &m);
+    if(!m.indev) {                                   // (else: the one stop() left because it was being read)
+        m.indev = lv_indev_create();
+        lv_indev_set_type(m.indev, LV_INDEV_TYPE_POINTER);
+        lv_indev_set_read_cb(m.indev, &Impl::on_read);
+        lv_indev_set_user_data(m.indev, &m);
+        lv_timer_set_cb(lv_indev_get_read_timer(m.indev), &Impl::on_read_timer);
+    }
+    m.parked = false;
     lv_indev_set_display(m.indev, disp);
     m.timer = lv_timer_create(&Impl::on_timer, 40, &m);
     m.seq = 0;
@@ -707,7 +736,11 @@ bool VncServer::start(const json* section, const json* local, lv_display_t* disp
 void VncServer::stop()
 {
     Impl& m = *impl_;
-    if(!m.running && m.listen_sock == kBadSock) return;
+    if(!m.running && m.listen_sock == kBadSock) {
+        // (a start that did not get as far as listening - the port is taken - keeps no pointer either)
+        if(m.indev && !m.reading) { lv_indev_delete(m.indev); m.indev = nullptr; }
+        return;
+    }
     m.running = false;
     if(const sock_t c = m.client_sock.load(); c != kBadSock) cut_sock(c);      // (a send that waits returns at once)
     if(m.thread.joinable()) m.thread.join();
@@ -716,8 +749,10 @@ void VncServer::stop()
     m.bound_port = 0;
     if(m.timer) lv_timer_delete(m.timer);
     m.timer = nullptr;
-    if(m.indev) lv_indev_delete(m.indev);
-    m.indev = nullptr;
+    // (not while LVGL reads it - this stop() is then called from one of its own events: on_read_timer)
+    if(m.indev && m.reading) m.parked = true;
+    else if(m.indev) { lv_indev_delete(m.indev); m.indev = nullptr; }
+    m.pressed = false;
     m.connected = false;
 }
 
@@ -728,6 +763,7 @@ bool VncServer::open_to_network() const { return impl_->running && !impl_->passw
 const VncSettings& VncServer::settings() const { return impl_->cfg; }
 bool VncServer::pointer_pressed() const { return impl_->pressed && impl_->connected; }
 void VncServer::set_press_silence_ms(int ms) { impl_->press_silence_ms = std::max(ms, 30); }
+void VncServer::set_wrong_answer_ms(int ms) { impl_->wrong_answer_ms = std::max(ms, 0); }
 
 std::string VncServer::set_local(bool allowed, const std::string& password, bool view_only, bool remove_password)
 {

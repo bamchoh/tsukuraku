@@ -124,6 +124,8 @@ FetchContent_Declare(lvgl
   COMMAND ${CMAKE_COMMAND} -DLVGL_SRC=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/lvgl_label_refr.cmake
   # a layout update goes only where something is marked, not through every widget (see the script; issue 424)
   COMMAND ${CMAKE_COMMAND} -DLVGL_SRC=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/lvgl_layout_walk.cmake
+  # an input device that is deleted is not given out by lv_indev_active() any more (see the script; review 5 SEC2)
+  COMMAND ${CMAKE_COMMAND} -DLVGL_SRC=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/lvgl_indev_delete.cmake
 )
 
 # ---------------------------------------------------------------- Lua 5.4 (scripts, MIT)
