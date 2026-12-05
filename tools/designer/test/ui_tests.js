@@ -2270,6 +2270,15 @@
       eq([M.st.dirty, M.st.undo.length, M.st.project.title, M.screen().children.some(c => c.text === 'half label')], [true, undo, 'Half, edited', true], 'the work is still here');
       await App.autosave(true);
       ok((await copyOf(path)).now, 'and so is its copy');
+      // (a file that another program really changed meanwhile is still asked about - without "Load the files")
+      const stampNow = App.stamp;
+      App.stamp = 'project.json:1:1;';
+      const saving = App.save(false);
+      await shownTitle('The project was changed outside the designer');
+      eq(labels(), ['Cancel', 'Save over them'], 'nothing to load while the Save is half done');
+      press('Cancel');
+      eq(await saving, false);
+      App.stamp = stampNow;
       // the next Save writes the project as it is now, with what was changed since
       M.mutate(() => { M.st.project.title = 'Half, edited again'; });
       host.writeFiles = write;

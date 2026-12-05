@@ -343,13 +343,16 @@ Object.assign(App, {
     };
     // The files are looked at now, not only every few seconds: a file another program changed after the designer
     // read it was written over without a word when the Save came before the next look (review 5, FR13).
-    // (not after a Save of this designer that is half done: what differs then is what it wrote itself)
-    if (this.stamp !== null && !moved && !this.halfSaved) {
+    // (after a Save of this designer that is half done the files it wrote are its own - the look was taken after them -
+    // and "Load the files" is not offered: loading would throw away the very changes that Save was about)
+    if (this.stamp !== null && !moved) {
       const now = await this.readStamp(), changed = now === null ? [] : this.stampChanged(this.stamp, now);
       if (changed.length) {
+        const half = !!this.halfSaved;
         const a = await this.choose('The project was changed outside the designer',
-          I18N.t('These files were changed by another program after the designer read them. Saving writes the project as it is here over them; loading the files discards the changes made here.') + '\n' + changed.map(f => '  ' + f).join('\n'),
-          [{ label: 'Cancel', value: 'cancel' }, { label: 'Load the files', value: 'load', danger: true }, { label: 'Save over them', value: 'save', danger: true }], 'cancel');
+          I18N.t(half ? 'These files were changed by another program after the designer read them. Saving writes the project as it is here over them.'
+            : 'These files were changed by another program after the designer read them. Saving writes the project as it is here over them; loading the files discards the changes made here.') + '\n' + changed.map(f => '  ' + f).join('\n'),
+          [{ label: 'Cancel', value: 'cancel' }].concat(half ? [] : [{ label: 'Load the files', value: 'load', danger: true }]).concat([{ label: 'Save over them', value: 'save', danger: true }]), 'cancel');
         if (a === 'load') { this.stamp = now; await this.reloadFromDisk(); }
         if (a !== 'save') return false;
       }

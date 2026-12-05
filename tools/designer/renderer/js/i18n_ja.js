@@ -1368,3 +1368,7 @@ I18N.PATTERNS_JA.push(
   [/^cannot copy (.*): (.*)$/s, '$1 をコピーできません: $2'],
   [/^parse error: (.*)$/s, '読み込めません: $1'],
 );
+Object.assign(I18N.TEXT_JA, {
+  'These files were changed by another program after the designer read them. Saving writes the project as it is here over them.':
+    'デザイナーが読み込んだあとで、ほかのプログラムがこれらのファイルを変更しました。保存すると、ここにあるプロジェクトで上書きします。',
+});
