@@ -39,6 +39,9 @@ Object.assign(M, {
       return found;
     };
 
+    // what the designer could not read or does not understand in "screens" (it is kept; the runtime does not show it)
+    st.screens.forEach((s, i) => { if (s.unread) out.push({ text: 'screen file "' + s.file + '" could not be read (' + (/^broken/.test(s.unread) ? 'not valid JSON' : s.unread) + '): it is shown as an empty screen, and Save asks before it writes over the file', screen: i, path: [] }); });
+    if ((st.other || []).length) out.push({ text: '"screens" of project.json has ' + st.other.length + ' entry(ies) that are neither a file name nor a screen: kept as they are, ignored by the runtime', view: 'project' });
     const seenTag = new Set();
     (p.tags || []).forEach((t, i) => {
       if (!t.name) out.push({ text: 'a tag has no name', view: 'tags', index: i });
@@ -46,15 +49,17 @@ Object.assign(M, {
       else if (!this.validTagName(t.name)) out.push({ text: 'tag "' + t.name + '": a tag name is letters, digits and _ (no dot: a script cannot write it as tag.name); rename it', view: 'tags', index: i });
       seenTag.add(t.name);
     });
-    // (addTag: the list of problems offers to make it; a tag that shows or hides is a bool, others an int)
     // (addTag: the list of problems offers to make it, once per tag, of the type all its uses ask for: text for the value
-    // of a text field or a label shown with %s, bool for what shows / hides / switches, else int)
+    // of a text field or a label shown with %s, bool for what shows / hides / switches - and for a tag an action sets
+    // to true / false (it became an int: review 5, FR13) -, text for one an action sets to a text, else int)
     const boolUse = ['visible', 'hidden', 'enabled', 'disabled', 'checked', 'on', 'toggle'];
     const unknown = [], kinds = new Map();
     const widgetAt = loc => { const sc = loc.screen !== undefined ? st.screens[loc.screen] : null; if (!sc) return null; let w = sc.data; for (const i of loc.path || []) w = w && (w.children || [])[i]; return w || null; };
-    this.eachTagRef((name, set, loc, what, soft) => {
+    this.eachTagRef((name, set, loc, what, soft, written) => {
       if (soft || okTag(name)) return;
       unknown.push({ name, loc, what });
+      if (typeof written === 'boolean' || (typeof written === 'string' && /^(true|false)$/i.test(written.trim()))) { const kb = kinds.get(name) || new Set(); kb.add('bool'); kinds.set(name, kb); }
+      else if (typeof written === 'string' && written.trim() !== '' && !Number.isFinite(Number(written)) && !/^\{.*\}$/.test(written.trim())) { const ks = kinds.get(name) || new Set(); ks.add('string'); kinds.set(name, ks); }
       const w = widgetAt(loc) || {}, t = w.type, k = kinds.get(name) || new Set();
       const spec = w.bind && typeof w.bind === 'object' ? w.bind[what] : null;
       if ((['textarea', 'text_display', 'password_display'].includes(t) && ['bind', 'text', 'value'].includes(what))

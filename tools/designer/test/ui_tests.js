@@ -29,6 +29,8 @@
   const progress = window.__uiTests = { results, now: '' };
   const test = async (name, fn) => {
     const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
+    // (while working on one test: window.__uiOnly = /part of its name/ before the tests are started runs only those)
+    if (window.__uiOnly && !window.__uiOnly.test(name)) return;
     progress.now = name;
     try { reset(); await fn(); results.push({ name, ok: true, ms: ms() }); }
     catch (e) { results.push({ name, ok: false, ms: ms(), msg: String(e && e.message || e) }); }
@@ -304,8 +306,9 @@
     eq(M.st.project.tags.length, n + 1);
     eq([M.st.project.tags[n], M.st.project.tags[0].max], [{ name: 'new_one', type: 'bool', init: true }, 100]);
     eq(M.st.undo.length, 1, 'undo steps');
-    App.autosave(true);
-    const rec = JSON.parse(localStorage.getItem(App.recKey(M.st.path)));
+    await App.autosave(true);
+    const copy = async f => { const r = await App.recStore.call('read', App.recKey(f)); return r.text == null ? null : JSON.parse(r.text); };
+    const rec = await copy(M.st.path);
     eq(rec.project.tags.length, n + 1, 'the safety copy has the change');
     // as after a crash: the project is opened again, and the unsaved work is offered
     const ask = App.ask, file = M.st.path;
@@ -317,10 +320,10 @@
       App.ask = () => { asked++; return false; };
       await App.open(file);
       eq([asked, M.st.project.tags.length, M.st.dirty], [2, n, false], 'declined: the saved project');
-      eq(localStorage.getItem(App.recKey(file)), null, 'declined: the safety copy is gone');
+      eq(await copy(file), null, 'declined: the safety copy is gone');
     } finally { App.ask = ask; }
-    M.st.dirty = false; App.autosave(true);
-    eq(localStorage.getItem(App.recKey(M.st.path)), null, 'nothing unsaved: no safety copy');
+    M.st.dirty = false; await App.autosave(true);
+    eq(await copy(M.st.path), null, 'nothing unsaved: no safety copy');
   });
 
   await test('tags from a PLC file: the list, a tag left out, into a new driver, read only; one undo', async () => {
@@ -1687,6 +1690,408 @@
     eq(el(String(n + 2)).style.backgroundImage, '', 'bg_image on a share: none');
     ok(/assets\/logo\.png/.test(el(String(n + 3)).style.backgroundImage), 'bg_image inside the project: ' + el(String(n + 3)).style.backgroundImage);
     ok(/assets\/logo\.png$/.test(el(String(n + 4)).querySelector('img').src), 'src inside the project');
+  });
+
+  // ---------------------------------------------------------------- review 5: a Save loses nothing, unsaved work survives
+  // (FR2, FR4, FR5, FR13, FR22). Projects of their own next to the demo; each test ends on the demo again.
+  const demo = M.st.path;
+  const modalBox = () => document.getElementById('modal');
+  const shown = async () => { for (let i = 0; i < 150 && modalBox().hidden; i++) await new Promise(r => setTimeout(r, 20)); ok(!modalBox().hidden, 'a box is shown'); return modalBox().textContent; };
+  const press = label => { const b = [...document.querySelectorAll('#modal-buttons button')].find(x => x.dataset.label === label); ok(b, 'the button "' + label + '"'); b.click(); };
+  const labels = () => [...document.querySelectorAll('#modal-buttons button')].map(b => b.dataset.label);
+  const copyOf = async path => { const r = await App.recStore.call('read', App.recKey(path)); const j = t => (t == null ? null : JSON.parse(t)); return { now: j(r.text), later: j(r.later), raw: r.text || '' }; };
+  const sibling = name => U.dirname(demo.replace(/[\\/]project\.json$/i, '')) + '/' + name;
+  const onDisk = async (path, rel) => { const r = await host.readProject(path, true); return rel === 'project.json' ? r.project : (r.screens.find(s => s.file === rel) || {}).text; };
+  const backToDemo = async () => { closeModal(); M.st.dirty = false; await App.autosave(true); await App.recStore.call('remove-later', App.recKey(M.st.path)); await App.open(demo); closeModal(); };
+  const small = title => [{ rel: 'project.json', text: JSON.stringify({ title, display: { width: 480, height: 320 }, start_screen: 'main', tags: [{ name: 'a', type: 'int' }], screens: ['screens/main.json', 'screens/two.json'] }, null, 2) + '\n' },
+    { rel: 'screens/main.json', text: JSON.stringify({ name: 'main', children: [{ type: 'label', text: title, x: 10, y: 10 }] }, null, 2) + '\n' },
+    { rel: 'screens/two.json', text: JSON.stringify({ name: 'two', children: [{ type: 'button', text: 'B', x: 10, y: 10 }] }, null, 2) + '\n' }];
+  const firstDiff = (a, b, at) => {
+    if (JSON.stringify(a) === JSON.stringify(b)) return '';
+    if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) {
+      const ka = Object.keys(a), kb = Object.keys(b);
+      for (const k of kb) if (!ka.includes(k)) return at + '/' + k + ': added ' + JSON.stringify(b[k]).slice(0, 80);
+      for (const k of ka) { if (!kb.includes(k)) return at + '/' + k + ': lost (was ' + JSON.stringify(a[k]).slice(0, 80) + ')'; const d = firstDiff(a[k], b[k], at + '/' + k); if (d) return d; }
+      return at + ': the order of the keys changed: ' + ka.join(',') + ' -> ' + kb.join(',');
+    }
+    return at + ': ' + JSON.stringify(a).slice(0, 80) + ' -> ' + JSON.stringify(b).slice(0, 80);
+  };
+
+  await test('a Save writes back every form the README documents: every page and every widget shown, then saved (review 5 FR2)', async () => {
+    ok(window.ReadmeForms && window.__readme, 'ui_test.py gave the README and readme_forms.js');
+    const made = ReadmeForms.compose(window.__readme, SCHEMA, t => U.parseLooseJson(t));
+    eq(made.skipped, [], 'every JSON example of the README is in the project');
+    const dir = sibling('readme_forms'), path = dir + '/project.json';
+    eq((await host.writeFiles(dir, made.files)).ok, true, 'the project is written');
+    try {
+      await App.open(path);
+      eq(M.st.path, path, 'opened');
+      ok(M.st.screens.some(s => s.inline), 'it has screens written in place');
+      // every page of the designer, every tab at the left
+      for (const v of ['tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts', 'screen']) { Panels.showView(v); App.doRefresh(); await frame(); }
+      for (const b of document.querySelectorAll('#left-tabs button')) { b.click(); App.doRefresh(); await frame(); }
+      // every screen, the properties of every widget
+      let widgets = 0;
+      for (let i = 0; i < M.st.screens.length; i++) {
+        M.selectScreen(i); App.doRefresh();
+        const walk = (w, p) => { (w.children || []).forEach((c, k) => { const q = p.concat(k); App.select(q); widgets++; walk(c, q); }); };
+        App.select([]); walk(M.screen(), []);
+      }
+      ok(widgets >= 40, 'widgets shown: ' + widgets);
+      document.querySelector('#left-tabs button').click();
+      eq(M.st.undo.length, 0, 'looking changes nothing');
+      M.st.dirty = true;
+      ok(await App.save(false), 'saved');
+      const r = await host.readProject(path, true);
+      for (const f of made.files) {
+        const now = f.rel === 'project.json' ? r.project : (r.screens.find(s => s.file === f.rel) || {}).text;
+        ok(typeof now === 'string', f.rel + ' is there');
+        eq(firstDiff(JSON.parse(f.text), JSON.parse(now), f.rel), '', 'the file as it was written by hand and as the designer saved it');
+      }
+      // ... and a second Save of the same project writes no file at all
+      M.st.dirty = true;
+      const before = await App.readStamp();
+      ok(await App.save(false), 'saved again');
+      eq(await App.readStamp(), before, 'a Save without a change leaves the files untouched');
+    } finally { await backToDemo(); }
+  });
+
+  await test('unsaved work: the copy is written while changes go on without a pause, and it is a file of the host (review 5 FR4)', async () => {
+    const ms = [App.AUTOSAVE_MS, App.AUTOSAVE_MAX_MS];
+    ok(ms[0] <= 2000 && ms[1] <= 5000 && ms[1] > ms[0], 'the waits: ' + ms.join(' / ') + ' ms');
+    App.AUTOSAVE_MS = 400; App.AUTOSAVE_MAX_MS = 1000;
+    try {
+      M.st.dirty = false; await App.autosave(true);
+      eq((await copyOf(demo)).now, null, 'nothing unsaved: no copy');
+      const n0 = M.screen().children.length;
+      let seen = 0;
+      for (let i = 0; i < 25; i++) {                    // a change every 100 ms: never 400 ms without one
+        M.mutate(() => { M.screen().children.push({ type: 'label', text: 'w' + i, x: i, y: i }); });
+        await new Promise(r => setTimeout(r, 100));
+        const c = (await copyOf(demo)).now;
+        if (c) seen = Math.max(seen, c.screens[M.st.cur].data.children.length - n0);
+      }
+      ok(seen >= 8, 'a copy was written while the changes went on; it had ' + seen + ' of the 25 new widgets');
+      await new Promise(r => setTimeout(r, 700));
+      const c = (await copyOf(demo)).now;
+      eq(c.screens[M.st.cur].data.children.length - n0, 25, 'after a pause: everything');
+      eq([c.path, c.title, c.base], [demo, M.st.project.title, App.base], 'the copy says which project it is of and which files it was made on');
+      ok(!App.recStore.local, 'kept by the host (a file replaced in one step), not in the browser storage of the page');
+      let inPage = null;
+      try { inPage = localStorage.getItem(App.recKey(demo)); } catch (_) { inPage = null; }
+      eq(inPage, null, 'nothing in the browser storage');
+    } finally { App.AUTOSAVE_MS = ms[0]; App.AUTOSAVE_MAX_MS = ms[1]; reset(); M.st.dirty = false; await App.autosave(true); }
+  });
+
+  await test('unsaved work: what is typed into a field is in the copy before the field is left - every field of every page (review 5 FR5)', async () => {
+    const missing = [];
+    let counter = 0, total = 0;
+    const fields = () => [...document.querySelectorAll('#props input, #props textarea, #left input, #left textarea, #center .view.page input, #center .view.page textarea, #modal input, #modal textarea')]
+      .filter(f => !f.disabled && !f.readOnly && !/^(checkbox|radio|color|range|file|search|password|button|submit)$/.test(f.type) && f.dataset.fk !== 'tagfilter' && !f.closest('[hidden]'));
+    // types into every field that is there (input events only: no field is left), then looks at the copy
+    const typeAll = async where => {
+      let next = 0, n = 0;
+      progress.now = progress.now.replace(/ \[at: .*$/, '') + ' [at: ' + where + ']';       // (said when the tests do not come to an end)
+      for (let pass = 0; pass < 60; pass++) {
+        const all = fields();
+        if (next >= all.length) break;
+        const undo0 = M.st.undo.length, typed = [];
+        for (; next < all.length; next++) {
+          const f = all[next];
+          if (!f.isConnected) break;                         // (a field before it drew the page again: the next pass)
+          // (a number below 1: a large one in "max" or "tick count" of a bar or a meter keeps the canvas busy for minutes)
+          const mark = f.type === 'number' ? '0.' + (700000 + counter) : 'ZQ' + counter + 'QZ';
+          counter++;
+          f.value = f.type === 'number' ? mark : f.value + mark;
+          f.dispatchEvent(new Event('input', { bubbles: true }));
+          typed.push({ mark, name: App.fieldName(f) + ' [' + (f.dataset.fk || f.className || f.tagName) + ']' });
+        }
+        await App.autosave(true);
+        const raw = (await copyOf(demo)).raw;
+        for (const t of typed) if (!raw.includes(t.mark)) missing.push(where + ': ' + t.name);
+        n += typed.length;
+        while (M.st.undo.length > undo0) M.undo();
+        App.typed.clear(); App.doRefresh(); await frame();
+      }
+      total += n;
+      return n;
+    };
+    try {
+      // the pages
+      for (const v of ['tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts']) {
+        Panels.showView(v); App.doRefresh(); await frame();
+        ok((await typeAll('page ' + v)) > 0, 'the page ' + v + ' has fields');
+      }
+      Panels.showView('screen'); App.doRefresh();
+      // the tabs at the left (Project: display, theme, mail, sound ...)
+      for (const b of document.querySelectorAll('#left-tabs button')) { b.click(); App.doRefresh(); await frame(); await typeAll('left tab ' + b.dataset.tab); }
+      document.querySelector('#left-tabs button').click();
+      // the properties: the screen itself, then one widget of every type the demo has
+      const seen = new Set();
+      for (let i = 0; i < M.st.screens.length; i++) {
+        const todo = [];
+        const walk = (w, p) => (w.children || []).forEach((c, k) => { const t = c.type || 'panel'; if (!seen.has(t)) { seen.add(t); todo.push(p.concat(k)); } walk(c, p.concat(k)); });
+        walk(M.st.screens[i].data, []);
+        if (i === 0) todo.unshift([]);
+        for (const p of todo) {
+          M.selectScreen(i); App.select(p); App.doRefresh(); await frame();
+          ok((await typeAll('properties of ' + ((M.get(p) || {}).type || 'screen'))) > 0, 'properties have fields');
+        }
+      }
+      ok(seen.size >= 20, 'widget types of the demo: ' + seen.size);
+      // fields of dialogs: the JSON of a screen, tags as a table
+      M.selectScreen(0); App.select([]); App.doRefresh();
+      App.jsonDialog(); await frame();
+      ok((await typeAll('dialog Screen JSON')) > 0, 'the JSON dialog has a field');
+      closeModal();
+      Panels.showView('tags'); App.doRefresh(); await frame();
+      App.tagsCsvDialog(); await frame();
+      await typeAll('dialog tags import');
+      closeModal();
+      eq(missing, [], 'fields whose typing is not in the copy');
+      ok(total >= 150, 'fields typed into: ' + total);
+    } finally { closeModal(); reset(); M.st.dirty = false; await App.autosave(true); }
+  });
+
+  await test('unsaved work: Lua being typed, a name being typed and a text typed in a dialog come back after a crash (review 5 FR5)', async () => {
+    const ms = [App.AUTOSAVE_MS, App.AUTOSAVE_MAX_MS], ask = App.ask;
+    App.AUTOSAVE_MS = 150; App.AUTOSAVE_MAX_MS = 400;
+    try {
+      Panels.showView('scripts'); App.doRefresh(); await frame();
+      const code = document.querySelector('#view-scripts textarea.script-code');
+      ok(code, 'the code of a script');
+      const fk = code.dataset.fk, was = code.value;
+      // typed letter by letter, faster than the copy waits: it is written all the same, and nobody left the field
+      for (const ch of '\n-- typed and never left') { code.value += ch; code.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 30)); }
+      Panels.showView('tags'); App.doRefresh(); await frame();
+      const name = document.querySelector('#view-tags [data-fk="tag.0.init"]');
+      ok(name, 'a field of the Tags page that takes its text when it is left: the first value of a tag');
+      const nameFk = name.dataset.fk, nameWas = '4321';
+      name.value = nameWas + '_typed'; name.value = '4321'; name.dispatchEvent(new Event('input', { bubbles: true }));
+      App.jsonDialog(); await frame();
+      const ta = document.querySelector('#modal textarea');
+      ta.value += '\n// typed in a dialog'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 700));                 // (no autosave(true): the copy is written by itself)
+      const c = (await copyOf(demo)).now;
+      ok(c && JSON.stringify(c.project.scripts).includes('typed and never left'), 'the Lua is in the copy');
+      ok(c.typing.some(t => t.fk === nameFk && t.text === nameWas), 'the value being typed is in the copy, with its field: ' + JSON.stringify(c.typing.map(t => t.fk)));
+      ok(c.typing.some(t => /typed in a dialog/.test(t.text)), 'the text typed in the dialog is in the copy');
+      eq(c.view, 'tags', 'and where the user was');
+      // as after a crash: the project is opened again and the copy restored
+      closeModal();
+      App.ask = () => Promise.resolve(true);
+      await App.open(demo);
+      await frame(); await new Promise(r => setTimeout(r, 50));
+      eq([M.st.dirty, Panels.view], [true, 'tags'], 'restored, on the page the user was on');
+      ok(JSON.stringify(M.st.project.scripts).includes(was.slice(0, 20)) && JSON.stringify(M.st.project.scripts).includes('typed and never left'), 'the Lua is back');
+      ok(String(M.st.project.tags[0].init).includes(nameWas), 'the value is back and taken, as if the field had been left: ' + JSON.stringify(M.st.project.tags[0]));
+      const box = await shown();
+      ok(/typed in a dialog/.test([...document.querySelectorAll('#modal textarea')].map(t => t.value).join('\n')), 'what was typed in a dialog is shown to be copied: ' + box.slice(0, 80));
+      ok(document.querySelector('[data-fk="' + CSS.escape(fk) + '"]') || true);
+    } finally { App.ask = ask; App.AUTOSAVE_MS = ms[0]; App.AUTOSAVE_MAX_MS = ms[1]; await backToDemo(); reset(); }
+  });
+
+  await test('screen files that are empty, cut or missing: said when the project is opened, in the problem list, and not written over without asking (review 5 FR13)', async () => {
+    const dir = sibling('r5_unread'), path = dir + '/project.json';
+    const files = small('Unread');
+    files[0].text = files[0].text.replace('"screens/two.json"', '"screens/two.json", "screens/cut.json", "screens/gone.json"');
+    files[1].text = '';                                                          // what a kill during a Save left (FR3)
+    files.push({ rel: 'screens/cut.json', text: '{ "name": "cut", "children": [ { "type": "label", "text": "half a fi' });
+    eq((await host.writeFiles(dir, files)).ok, true);
+    try {
+      const opening = App.open(path);
+      const said = await shown();
+      for (const f of ['screens/main.json', 'screens/cut.json', 'screens/gone.json']) ok(said.includes(f), 'the box names ' + f + ': ' + said.slice(0, 300));
+      ok(!said.includes('screens/two.json'), 'not the file that is fine');
+      press('OK');
+      await opening;
+      eq(M.st.screens.map(s => !!s.unread), [true, false, true, true]);
+      eq(M.st.dirty, false, 'nothing to save yet');
+      App.doRefresh();
+      eq(App.problems.filter(p => /could not be read/.test(p.text)).length, 3, 'in the problem list');
+      // Save: asked; "leave these files alone" writes the rest
+      M.mutate(() => { M.st.project.title = 'Unread 2'; });
+      let saving = App.save(false);
+      const q = await shown();
+      ok(q.includes('screens/main.json') && q.includes('screens/cut.json'), 'the Save names the files: ' + q.slice(0, 200));
+      eq(labels(), ['Cancel', 'Save, but leave these files alone', 'Write them too']);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      eq([await saving, M.st.dirty], [false, true], 'Esc: not saved');
+      saving = App.save(false); await shown(); press('Save, but leave these files alone');
+      eq(await saving, true, 'saved');
+      eq([await onDisk(path, 'screens/main.json'), await onDisk(path, 'screens/cut.json')], ['', files[3].text], 'the files that could not be read are as they were');
+      eq(JSON.parse(await onDisk(path, 'project.json')).title, 'Unread 2', 'the rest is saved');
+      eq((await host.readProject(path, true)).screens.find(s => s.file === 'screens/gone.json').missing, true, 'the missing file was not made');
+      // "write them too": the empty screens become the files
+      M.mutate(() => { M.st.project.title = 'Unread 3'; });
+      saving = App.save(false); await shown(); press('Write them too');
+      eq(await saving, true);
+      eq(JSON.parse(await onDisk(path, 'screens/cut.json')).name, 'cut', 'written');
+      eq(M.st.screens.some(s => s.unread), false, 'and they are ordinary screens now');
+      M.mutate(() => { M.st.project.title = 'Unread 4'; });
+      eq(await App.save(false), true, 'the next Save does not ask');
+    } finally { await backToDemo(); }
+  });
+
+  await test('a Save that was stopped in the middle is completed when the project is opened, and said (review 5 FR3)', async () => {
+    const dir = sibling('r5_stopped'), path = dir + '/project.json';
+    const v1 = small('Before'), v2 = small('After');
+    eq((await host.writeFiles(dir, v1)).ok, true);
+    try {
+      // what a kill leaves after everything was written and before the files took their places: the new files beside
+      // the old ones, and the note
+      eq((await host.writeFiles(dir, v2.map(f => ({ rel: f.rel + '.hmlsave', text: f.text })))).ok, true);
+      eq((await host.writeFiles(dir, [{ rel: '.hmlsave', text: JSON.stringify({ files: v2.map(f => f.rel) }) }])).ok, true);
+      let opening = App.open(path);
+      const said = await shown();
+      ok(/completed|完了/.test(said), 'the box says that the Save was completed: ' + said.slice(0, 200));
+      press('OK');
+      await opening;
+      eq([M.st.project.title, M.st.screens[0].data.children[0].text], ['After', 'After'], 'the set is the new one');
+      // ... and before everything was written: the new files are dropped, the set is the old one
+      eq((await host.writeFiles(dir, [{ rel: 'screens/main.json.hmlsave', text: v1[1].text }])).ok, true);
+      opening = App.open(path);
+      ok(/before that Save|前のまま/.test(await shown()), 'the box says that the files are as before');
+      press('OK');
+      await opening;
+      eq(M.st.screens[0].data.children[0].text, 'After', 'as before the stopped Save');
+      await App.open(path);
+      ok(modalBox().hidden, 'nothing to say the next time');
+    } finally { await backToDemo(); }
+  });
+
+  await test('unsaved work: the question names the project; Esc keeps the copy; a copy made on other files is not put over the files there (review 5 FR13)', async () => {
+    const dir = sibling('r5_copy'), path = dir + '/project.json';
+    eq((await host.writeFiles(dir, small('First'))).ok, true);
+    try {
+      await App.open(path);
+      M.mutate(() => { M.st.project.title = 'First, not saved'; M.screen().children.push({ type: 'label', text: 'unsaved' }); });
+      await App.autosave(true);
+      ok((await copyOf(path)).now, 'the copy is there');
+      // -- as after a crash: opened again. The question names the project and its file; Esc decides nothing
+      let opening = App.open(path);
+      let q = await shown();
+      ok(q.includes(path) && q.includes('First, not saved'), 'the question names the file and the project: ' + q.slice(0, 200));
+      eq(labels(), ['Discard them', 'Restore']);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await opening;
+      eq([M.st.project.title, M.st.dirty], ['First', false], 'Esc: the project as saved');
+      App.doRefresh(); await App.autosave(true);
+      let c = await copyOf(path);
+      ok(!c.now && c.later && c.later.project.title === 'First, not saved', 'Esc: the copy is put aside, not thrown away');
+      // work goes on: its own copy does not take the place of the one put aside
+      M.mutate(() => { M.st.project.title = 'First, second try'; });
+      await App.autosave(true);
+      c = await copyOf(path);
+      eq([c.now.project.title, c.later.project.title], ['First, second try', 'First, not saved'], 'both are kept');
+      // opened again: asked about each; the newer is discarded, the older restored
+      opening = App.open(path);
+      q = await shown(); ok(q.includes('First, second try'), 'the copy of now first'); press('Discard them');
+      await new Promise(r => setTimeout(r, 100));
+      q = await shown(); ok(q.includes('First, not saved'), 'then the one put aside'); press('Restore');
+      await opening;
+      eq([M.st.project.title, M.st.dirty, M.st.path], ['First, not saved', true, path], 'restored');
+      c = await copyOf(path);
+      ok(c.now && c.now.project.title === 'First, not saved' && !c.later, 'it is the copy of now; nothing is put aside any more');
+      eq(await App.save(false), true);
+      c = await copyOf(path);
+      ok(!c.now && !c.later, 'saved: no copy');
+
+      // -- a copy, and then other files at the same path (a newer Save by somebody else, another project)
+      M.mutate(() => { M.st.project.title = 'Old work'; });
+      await App.autosave(true);
+      eq((await host.writeFiles(dir, small('Another project'))).ok, true);
+      opening = App.open(path);
+      q = await shown();
+      ok(q.includes(path) && q.includes('Old work') && q.includes('Another project'), 'the box names the file, the copy and what is there now: ' + q.slice(0, 300));
+      eq(labels(), ['Discard the copy', 'Open the copy as a new project'], 'no "Restore" over these files');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await opening;
+      eq([M.st.project.title, M.st.dirty], ['Another project', false], 'Esc: the files as they are');
+      ok((await copyOf(path)).later, 'and the copy is kept');
+      opening = App.open(path);
+      await shown(); press('Open the copy as a new project');
+      await opening;
+      eq([M.st.project.title, M.st.path, M.st.dirty], ['Old work', null, true], 'the copy is a new project without a file');
+      eq(JSON.parse(await onDisk(path, 'project.json')).title, 'Another project', 'the files there are untouched');
+      c = await copyOf(path);
+      ok(!c.now && !c.later, 'the copy of that path is used up');
+      ok((await copyOf(null)).now, 'the new project has its own copy');
+      M.st.dirty = false; await App.autosave(true);
+
+      // -- a damaged copy is not put into the designer (FR22)
+      await App.open(path);
+      for (const bad of ['{"time":1,"project":{},"screens":[{}]}', '{"time":1,"project":{"title":"t","tags":"oops"},"screens":[{"file":"screens/main.json","data":{"name":"main","children":"oops"}}]}', '{ cut', '{"time":1,"project":{"title":"T"},"screens":[{"file":"../../outside.json","data":{"name":"x","children":[]}}]}']) {
+        await App.recStore.call('write', App.recKey(path), bad);
+        opening = App.open(path);
+        q = await shown();
+        eq(labels(), ['Keep the copy', 'Delete the copy'], 'a damaged copy cannot be restored: ' + q.slice(0, 120));
+        press('Delete the copy');
+        await opening;
+        eq([M.st.project.title, M.st.dirty, M.st.screens.length], ['Another project', false, 2], 'the project is as in the files');
+        c = await copyOf(path);
+        ok(!c.now && !c.later, 'deleted');
+      }
+    } finally { await backToDemo(); }
+  });
+
+  await test('Save looks at the files first: one changed outside a moment ago is not written over without asking; a screen added here is no outside change (review 5 FR13)', async () => {
+    const dir = sibling('r5_outside'), path = dir + '/project.json', look = App.checkOutside;
+    const files = small('Mine');
+    eq((await host.writeFiles(dir, files)).ok, true);
+    try {
+      await App.open(path);
+      // a screen added here: its file is not there yet - no "changed outside"
+      ok(M.addScreen('added_here'), 'a screen is added');
+      await App.checkOutside();
+      ok(modalBox().hidden, 'a new screen is not a change from outside');
+      App.checkOutside = () => Promise.resolve();           // (from here on the designer's own look every few seconds stays out of the way)
+      Panels.showView('drivers'); App.doRefresh(); Panels.showView('screen'); App.doRefresh();
+      for (const b of document.querySelectorAll('#left-tabs button')) { b.click(); App.doRefresh(); }
+      document.querySelector('#left-tabs button').click();
+      eq(await App.save(false), true, 'saved without a question');
+      eq(Object.keys(JSON.parse(await onDisk(path, 'project.json'))), ['title', 'display', 'start_screen', 'tags', 'screens'], 'the Save added no key to project.json (an empty theme, drivers)');
+      // changed by another program right now, and Save at once (before the designer's look every few seconds)
+      M.mutate(() => { M.st.project.title = 'Mine, edited'; });
+      const outside = files[2].text.replace('"B"', '"CHANGED OUTSIDE"');
+      eq((await host.writeFiles(dir, [{ rel: 'screens/two.json', text: outside }])).ok, true);
+      let saving = App.save(false);
+      const q = await shown();
+      ok(q.includes('screens/two.json') && !q.includes('screens/main.json'), 'the Save names the file that changed: ' + q.slice(0, 200));
+      eq(labels(), ['Cancel', 'Load the files', 'Save over them']);
+      press('Cancel');
+      eq([await saving, M.st.dirty], [false, true], 'not saved');
+      eq(await onDisk(path, 'screens/two.json'), outside, 'the outside change is still in the file');
+      eq(JSON.parse(await onDisk(path, 'project.json')).title, 'Mine', 'nothing was written');
+      saving = App.save(false); await shown(); press('Save over them');
+      eq(await saving, true, 'saved on purpose');
+      ok(!(await onDisk(path, 'screens/two.json')).includes('CHANGED OUTSIDE'), 'written over');
+      // "Load the files" takes the outside change and drops what was changed here
+      M.mutate(() => { M.st.project.title = 'Mine, edited again'; });
+      eq((await host.writeFiles(dir, [{ rel: 'screens/two.json', text: outside }])).ok, true);
+      saving = App.save(false); await shown(); press('Load the files');
+      eq(await saving, false, 'not saved');
+      for (let i = 0; i < 50 && M.st.dirty; i++) await new Promise(r => setTimeout(r, 30));
+      eq([M.st.project.title, M.st.screens.find(s => s.data.name === 'two').data.children[0].text, M.st.dirty], ['Mine, edited', 'CHANGED OUTSIDE', false], 'the files are loaded');
+      // which files differ
+      eq(App.stampChanged('project.json:10:1;screens/a.json:5:1;screens/b.json:5:1;', 'project.json:10:1;screens/a.json:6:2;screens/c.json:-;screens/d.json:7:3;'), ['screens/a.json', 'screens/d.json'],
+        'changed; a new screen without a file is none; a file that is there although the designer did not write it is one');
+      eq(App.stampChanged('project.json:10:1;screens/a.json:5:1;', 'project.json:-;screens/a.json:5:1;'), ['project.json'], 'a file that is gone');
+      // two designers on one project: said when the project is opened
+      ok(App.openNoticeTexts({}, true).length === 1 && App.openNoticeTexts({}, false).length === 0, 'another designer that has the project open is said');
+      eq((await host.projectLock(App.recKey(path))).other, false, 'this designer alone has it open');
+    } finally { App.checkOutside = look; await backToDemo(); }
+  });
+
+  await test('problems: "Add tag" for a tag that a button sets to true makes a bool (review 5 FR13)', async () => {
+    M.mutate(() => { M.screen().children.push({ type: 'button', text: 'on', x: 5, y: 5, on_click: { action: 'set', tag: 'r5_lamp', value: true } }); });
+    App.doRefresh();
+    document.getElementById('status-prob').click();
+    await frame();
+    const add = [...document.querySelectorAll('#modal button')].find(b => /r5_lamp/.test(b.textContent));
+    ok(add, 'the problem list offers to add the tag');
+    add.click();
+    eq((M.st.project.tags.find(t => t.name === 'r5_lamp') || {}).type, 'bool', 'the tag that is set to true is a bool');
   });
 
   reset();

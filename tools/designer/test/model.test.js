@@ -182,7 +182,163 @@ test('M.loadFromHost parses the project and screens from the host', () => {
   deq(M.screenNames(), ['first', 'second', 'third']);
   deq(M.tagNames(), ['a']);
 
-  assert.throws(() => M.loadFromHost({ path: 'p', dir: 'd', project: '{}', screens: [{ file: 'bad.json', text: '{ oops' }] }), /bad\.json/);
+  // files changed while the project is open (strict): a file that cannot be read keeps what is open
+  assert.throws(() => M.loadFromHost({ path: 'p', dir: 'd', project: '{}', screens: [{ file: 'bad.json', text: '{ oops' }] }, { strict: true }), /bad\.json/);
+  assert.throws(() => M.loadFromHost({ path: 'p', dir: 'd', project: '{}', screens: [{ file: 'cut.json', text: '' }] }, { strict: true }), /cut\.json: empty/);
+});
+
+// ---------------------------------------------------------------- review 5: a Save loses nothing (FR2, FR13)
+
+test('screens: a screen written in place in project.json is a screen of the designer and is saved back in place (review 5 FR2)', () => {
+  const { M } = load();
+  const project = { title: 'T', start_screen: 'two', x_unknown: { keep: [1, 2] },
+    screens: ['screens/one.json', { name: 'two', popup: true, _note: 'in place', children: [{ type: 'label', text: 'IN PLACE' }] }, 7, { children: [] }, null, 'screens/three.json', ['x']] };
+  M.loadFromHost({ path: '/p/project.json', dir: '/p', project: JSON.stringify(project),
+    screens: [{ file: 'screens/one.json', text: '{ "name": "one", "children": [] }' }, { inline: true }, { inline: true }, { inline: true }, { inline: true }, { file: 'screens/three.json', text: '{ "name": "three", "children": [] }' }, { inline: true }] });
+  deq(M.screenNames(), ['one', 'two', 'screen3', 'three'], 'the screens in place are screens, in their places; one without a name gets one');
+  assert.equal(M.st.cur, 1, 'the start screen is one written in place');
+  deq(M.st.screens.map(s => !!s.inline), [false, true, true, false]);
+  deq(M.screenFiles(), ['screens/one.json', 'screens/three.json'], 'the files on the disk');
+  assert.equal(new Set(M.st.screens.map(s => s.file)).size, 4, 'every screen has a name of its own for the tabs');
+  // nothing changed: the Save writes what was read
+  let files = M.filesToWrite();
+  deq(files.map(f => f.rel), ['project.json', 'screens/one.json', 'screens/three.json'], 'a screen in place is no file');
+  const saved = JSON.parse(files[0].text);
+  deq(saved.screens, ['screens/one.json', project.screens[1], { children: [], name: 'screen3' }, 'screens/three.json', 7, null, ['x']], 'in place again; what is no screen is kept, after the screens');
+  deq(saved.x_unknown, { keep: [1, 2] }, 'a key the designer does not know is kept');
+  assert.ok(M.problems().some(p => /3 entry\(ies\) that are neither a file name nor a screen/.test(p.text)), 'what is no screen is in the problem list');
+  // a section a page of the designer makes when it is shown, left empty, is not written into a project that had none
+  M.st.project.theme = M.st.project.theme || {}; M.st.project.display = M.st.project.display || {}; M.st.project.drivers = M.st.project.drivers || [];
+  deq(Object.keys(JSON.parse(M.filesToWrite()[0].text)), ['title', 'start_screen', 'x_unknown', 'screens'], 'a Save adds no key');
+  M.st.project.theme = { dark: false };
+  deq(JSON.parse(M.filesToWrite()[0].text).theme, { dark: false }, 'one that got a value is written');
+  delete M.st.project.theme;
+  // it is edited like any screen
+  M.st.cur = 1;
+  M.addWidget('button', []);
+  assert.ok(M.renameScreen(1, 'zwei'));
+  M.moveScreen ? M.moveScreen(1, 0) : null;
+  files = M.filesToWrite();
+  const again = JSON.parse(files[0].text);
+  const two = again.screens.find(s => s && typeof s === 'object' && s.name === 'zwei');
+  assert.ok(two, 'renamed, still in place');
+  deq([two.children.length, two.children[1].type, two.popup, two._note, again.start_screen], [2, 'button', true, 'in place', 'zwei']);
+  // undo brings the screen back as one in place
+  while (M.st.undo.length) M.undo();
+  deq(JSON.parse(M.filesToWrite()[0].text).screens, saved.screens, 'after undo: as loaded');
+  // a new screen and a copy of a screen in place are files
+  M.addScreen('neu');
+  M.duplicateScreen(1);
+  deq(M.st.screens.filter(s => !s.inline).map(s => s.file), ['screens/one.json', 'screens/two_copy.json', 'screens/three.json', 'screens/neu.json']);
+  // a screen in place nested without end is refused like a file
+  let deep = { type: 'label' };
+  for (let i = 0; i < 70; i++) deep = { type: 'panel', children: [deep] };
+  assert.throws(() => M.loadFromHost({ path: 'p', dir: 'd', project: JSON.stringify({ screens: [{ name: 'd', children: [deep] }] }), screens: [{ inline: true }] }), /project\.json, screen 1: its widgets are nested deeper/);
+});
+
+test('screens: a file that is empty, missing or cut opens as an empty screen that says so, and is not written by a Save that leaves it alone (review 5 FR13)', () => {
+  const { M } = load();
+  const r = { path: '/p/project.json', dir: '/p', project: JSON.stringify({ title: 'T', screens: ['screens/ok.json', 'screens/empty.json', 'screens/gone.json', 'screens/cut.json', 'screens/list.json'] }),
+    screens: [{ file: 'screens/ok.json', text: '{ "name": "ok", "children": [] }' }, { file: 'screens/empty.json', text: '' }, { file: 'screens/gone.json', text: '', missing: true },
+      { file: 'screens/cut.json', text: '{ "name": "cut", "children": [ { "type": "lab' }, { file: 'screens/list.json', text: '[1, 2]' }] };
+  M.loadFromHost(r);
+  deq(M.st.screens.map(s => s.unread ? s.unread.replace(/:.*/, '') : ''), ['', 'empty', 'missing', 'broken', 'broken']);
+  deq(M.screenNames(), ['ok', 'empty', 'gone', 'cut', 'list'], 'each is there, as an empty screen named after its file');
+  const probs = M.problems().filter(p => /could not be read/.test(p.text));
+  deq(probs.map(p => p.screen), [1, 2, 3, 4], 'each is in the problem list, with its screen');
+  assert.match(probs[0].text, /screens\/empty\.json.*empty.*Save asks/);
+  // the Save that leaves them alone writes the rest
+  const skip = new Set(M.st.screens.filter(s => s.unread).map(s => s.file));
+  deq(M.filesToWrite(skip).map(f => f.rel), ['project.json', 'screens/ok.json']);
+  deq(JSON.parse(M.filesToWrite(skip)[0].text).screens, JSON.parse(r.project).screens, 'project.json still names them');
+  deq(M.filesToWrite().map(f => f.rel).length, 6, 'released: written like the others');
+  // the mark stays through undo / redo (it is part of the screen's entry)
+  M.st.cur = 1; M.addWidget('label', []); M.undo();
+  assert.equal(M.st.screens[1].unread, 'empty');
+});
+
+test('a Save writes back every form the README documents: all of its JSON examples as one project (review 5 FR2)', () => {
+  const { M, U, SCHEMA } = load();
+  const { compose } = require('./readme_forms.js');
+  for (const name of ['README.md', 'README.ja.md']) {
+    const made = compose(fs.readFileSync(path.join(__dirname, '..', '..', '..', name), 'utf8'), SCHEMA, t => U.parseLooseJson(t));
+    assert.ok(made.blocks >= 50, name + ': the JSON examples were found: ' + made.blocks);
+    deq(made.skipped, [], name + ': every example is read (one that is not would not be tested)');
+    assert.ok(made.widgets >= 30 && made.drivers >= 9 && made.screens >= 3, name + ': widgets, drivers and screens: ' + made.widgets + ' / ' + made.drivers + ' / ' + made.screens);
+    const text = rel => made.files.find(f => f.rel === rel).text;
+    const project = JSON.parse(text('project.json'));
+    for (const k of ['alarms', 'data_log', 'recipes', 'users', 'scripts', 'schedules', 'transfers', 'uploads', 'mail', 'sound', 'scanner', 'simulation', 'remote', 'locale', 'screen_saver', 'texts', 'languages'])
+      assert.ok(project[k] !== undefined, name + ': the examples have the section "' + k + '"');
+    assert.ok(project.screens.some(s => s && typeof s === 'object'), 'a screen written in place');
+    M.loadFromHost({ path: '/p/project.json', dir: '/p', project: text('project.json'),
+      screens: project.screens.map(s => typeof s === 'string' ? { file: s, text: text(s) } : { inline: true }) });
+    // (what the pages of the designer call for every project: none of it changes the project)
+    M.problems(); M.tagUses(); M.tagChoices(); M.navLinks();
+    const out = M.filesToWrite();
+    deq(out.map(f => f.rel), made.files.map(f => f.rel), name + ': the same files');
+    for (const f of made.files) assert.equal(out.find(o => o.rel === f.rel).text, f.text, name + ': ' + f.rel + ' is written back as it was read, key for key');
+  }
+});
+
+test('problems: "Add tag" makes a bool of a tag that is set to true / false, a text of one set to a text (review 5 FR13)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.st.project.schedules = [{ name: 's', at: '08:00', do: [{ action: 'set', tag: 'from_schedule', value: false }] }];
+  M.st.screens[0].data.children = [
+    { type: 'button', on_click: { action: 'set', tag: 'lamp', value: true } },
+    { type: 'button', on_click: [{ action: 'set', tag: 'count', value: 5 }, { action: 'set', tag: 'word', value: 'hello' }, { action: 'set', tag: 'text_true', value: 'TRUE' }, { action: 'set', tag: 'numtext', value: '12' }] },
+    { type: 'button', on_click: { action: 'popup', screen: 'main', set: { in_popup: false, in_popup_n: 3 } } },
+    { type: 'button', on_click: { action: 'inc', tag: 'counter' } },
+    { type: 'button', on_click: [{ action: 'set', tag: 'both', value: true }, { action: 'inc', tag: 'both' }] },
+  ];
+  const type = {};
+  for (const p of M.problems()) if (p.addTag) type[p.addTag.name] = p.addTag.type;
+  deq(type, { lamp: 'bool', count: 'int', word: 'string', text_true: 'bool', numtext: 'int', in_popup: 'bool', in_popup_n: 'int', counter: 'int', both: 'bool', from_schedule: 'bool' });
+  M.addNamedTag('lamp', type.lamp);
+  deq(M.st.project.tags.find(t => t.name === 'lamp').type, 'bool');
+});
+
+test('I18N: the texts of review 5 (#434: Save, unsaved work) have a Japanese form', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  // (every text App gives to I18N.t / I18N.f / a button in the parts of app_files.js this review added)
+  const src = fs.readFileSync(path.join(JS_DIR, 'app_files.js'), 'utf8');
+  const from = src.indexOf('openNoticeTexts(r, other)'), to = src.indexOf('// ---- what changed: this project as saved');
+  assert.ok(from > 0 && to > from);
+  const texts = new Set();
+  for (const part of [src.slice(from, src.indexOf('// ---- changes made to the project')), src.slice(src.indexOf('// The files are looked at now'), src.indexOf('const r = await host.writeFiles')), src.slice(src.indexOf('// ---- unsaved work is kept aside'), to)]) {
+    for (const m of part.matchAll(/I18N\.[tf]\('((?:[^'\\]|\\.)*)'/g)) texts.add(m[1]);
+    for (const m of part.matchAll(/(?:label|title): '((?:[^'\\]|\\.)*)'/g)) texts.add(m[1]);
+    for (const m of part.matchAll(/this\.choose\('((?:[^'\\]|\\.)*)'/g)) texts.add(m[1]);
+  }
+  assert.ok(texts.size >= 20, 'texts found: ' + texts.size);
+  for (const raw of texts) {
+    const t = raw.replace(/\\n/g, '\n').replace(/\\'/g, "'");
+    if (t === 'OK' || t === 'Cancel' || t === 'Close') continue;
+    assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
+  }
+  for (const t of ['screen file "screens/a.json" could not be read (empty): it is shown as an empty screen, and Save asks before it writes over the file',
+    'screen file "screens/a.json" could not be read (not valid JSON): it is shown as an empty screen, and Save asks before it writes over the file',
+    '"screens" of project.json has 2 entry(ies) that are neither a file name nor a screen: kept as they are, ignored by the runtime', '"tags" is not a list', 'no screens in it'])
+    assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
+});
+
+test('the mark of the files a copy of unsaved work was made on: the same for the same project, another for another (review 5 FR13)', () => {
+  const { M } = load();
+  const r = title => ({ path: '/p/project.json', dir: '/p', project: JSON.stringify({ title, screens: ['screens/a.json', { name: 'b', children: [] }] }), screens: [{ file: 'screens/a.json', text: '{ "name": "a", "children": [] }' }, { inline: true }] });
+  M.loadFromHost(r('One'));
+  const one = M.baseMark();
+  M.filesToWrite();
+  assert.equal(M.baseMark(), one, 'writing the files does not change it');
+  M.loadFromHost(r('One'));
+  assert.equal(M.baseMark(), one, 'the same files read again: the same mark');
+  assert.equal(M.baseMark(M.st.project, M.st.screens, M.st.other), one, 'of a copy: the same way');
+  M.addWidget('label', []);
+  assert.notEqual(M.baseMark(), one, 'a change is another mark');
+  M.loadFromHost(r('Two'));
+  assert.notEqual(M.baseMark(), one, 'another project at the same path is another mark');
 });
 
 test('M.filesToWrite syncs the screen list into project.json', () => {
