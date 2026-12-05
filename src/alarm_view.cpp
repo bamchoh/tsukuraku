@@ -47,6 +47,16 @@ std::string short_time(int64_t ms, bool with_date)
 
 } // namespace
 
+// (alarm_view.hpp: the "No connection" alarm of the runtime, in the language of now)
+std::string alarm_message_shown(const std::string& name, const std::string& message)
+{
+    if(name.rfind("comm.", 0) != 0) return message;
+    const std::string tail = ": " + name.substr(5);
+    for(const std::string& lang : system_languages())
+        if(message == sys_text_in(lang, "No connection") + tail) return sys_text("No connection") + tail;
+    return message;
+}
+
 // When a shelving ends, for a list: the time ("14:30"), with the day when that is not today ("12-05 14:30", in the
 // order of the display's locale) - "~14:30" for an end weeks away read as this afternoon.
 std::string shelved_until_text(int64_t until_ms, int64_t now_ms)
@@ -288,7 +298,7 @@ struct ListCtx {
                 if(col == "time") make_label(r, short_time(a.raised_ms, false), fg);
                 else if(col == "severity") make_label(r, std::string(severity_symbol(a.severity)) + " " + labels.severity(a.severity), fg);
                 else if(col == "equipment") make_label(r, alarm_text_line(a.equipment, 48), fg);
-                else if(col == "message") make_label(r, alarm_text_line(a.message), fg, true);
+                else if(col == "message") make_label(r, alarm_text_line(alarm_message_shown(a.name, a.message)), fg, true);
                 else if(col == "state") state_label(r, a, fg);
             }
             row_names.push_back(a.name);
@@ -367,7 +377,7 @@ struct ListCtx {
                 if(col == "time") make_label(r, short_time(e.ts_ms, true), fg);
                 else if(col == "severity") make_label(r, std::string(severity_symbol(e.severity)) + " " + labels.severity(e.severity), fg);
                 else if(col == "equipment") make_label(r, alarm_text_line(alarms().equipment_of(e.name), 48), fg);
-                else if(col == "message") make_label(r, alarm_text_line(e.message), fg, true);
+                else if(col == "message") make_label(r, alarm_text_line(alarm_message_shown(e.name, e.message)), fg, true);
                 else if(col == "state") {
                     std::string what = e.event == "raised" ? labels["raised"] : e.event == "cleared" ? labels["cleared_event"]
                                      : e.event == "shelved" ? labels["shelved_event"] : e.event == "unshelved" ? labels["unshelved_event"]
@@ -504,7 +514,7 @@ struct BannerCtx {
             if(top) {
                 // (a narrow banner: the message without the time - the list has it; review 3 SAF-6)
                 const bool narrow = lv_obj_get_width(obj) > 0 && lv_obj_get_width(obj) < 400;
-                std::string text = std::string(severity_symbol(top->severity)) + " " + (narrow ? "" : short_time(top->raised_ms, false) + "  ") + alarm_text_line(top->message);
+                std::string text = std::string(severity_symbol(top->severity)) + " " + (narrow ? "" : short_time(top->raised_ms, false) + "  ") + alarm_text_line(alarm_message_shown(top->name, top->message));
                 if(list.size() > 1) text += vformat("  (+%d)", static_cast<int>(list.size() - 1));
                 if(flood) text = std::string(LV_SYMBOL_WARNING " ") + labels["flood_event"] + "  " + text;
                 lv_label_set_text(label, text.c_str());
@@ -783,7 +793,7 @@ void open_shelve_dialog(const std::string& name_in)
     lv_obj_t* title = lv_label_create(box);
     lv_obj_set_width(title, lv_pct(100));
     lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text(title, (std::string(severity_symbol(st->severity)) + " " + alarm_text_line(st->message)).c_str());
+    lv_label_set_text(title, (std::string(severity_symbol(st->severity)) + " " + alarm_text_line(alarm_message_shown(st->name, st->message))).c_str());
     lv_obj_t* text = lv_label_create(box);
     lv_obj_set_width(text, lv_pct(100));
     lv_label_set_long_mode(text, LV_LABEL_LONG_MODE_WRAP);
@@ -982,7 +992,7 @@ void open_alarm_procedure(const std::string& name_in)
     lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_width(title, 1);
     lv_obj_set_flex_grow(title, 1);
-    lv_label_set_text(title, (std::string(severity_symbol(st->severity)) + " " + alarm_text_line(st->message)).c_str());
+    lv_label_set_text(title, (std::string(severity_symbol(st->severity)) + " " + alarm_text_line(alarm_message_shown(st->name, st->message))).c_str());
     lv_obj_set_style_text_color(title, default_severity_color(st->severity), 0);
     d->step_label = lv_label_create(head);
 

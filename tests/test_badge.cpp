@@ -650,4 +650,51 @@ TEST_CASE("badge: something new while a system page is shown opens the lines the
     p.unload();
 }
 
+// The texts of every label below an object, one a line.
+static void label_texts(lv_obj_t* o, std::string& out)
+{
+    if(lv_obj_check_type(o, &lv_label_class)) out += std::string(lv_label_get_text(o)) + "\n";
+    for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) label_texts(lv_obj_get_child(o, static_cast<int32_t>(i)), out);
+}
+
+TEST_CASE("alarm banner and list: \"No connection: <driver>\" follows the language of the system screens - it kept the language of the start (review 5, U3)")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    set_system_language("de");                                       // the runtime starts in German (the built-in font has its letters)
+    const std::string german = sys_text("No connection") + ": plc";
+    REQUIRE(german != "No connection: plc");
+    const json drv = json::parse(R"([ { "type": "modbus_tcp", "name": "plc", "host": "192.0.2.1" } ])");
+    const json section = json::parse(R"({ "enabled": false, "items": [] })");
+    REQUIRE(alarms().load(&section, "", false, &drv) == 1);          // (the alarm gets its words here)
+    add_driver("plc");
+    comm_watch_configure(nullptr);
+    const json screen{ { "name", "s" }, { "children", json::parse(R"json([ { "type": "alarm_banner", "w": "100%", "h": 36 },
+        { "type": "alarm_list", "y": 40, "w": "100%", "h": 240, "columns": [ "message", "state" ] } ])json") } };
+    REQUIRE(ui().build_screen(screen, ""));
+    REQUIRE(ui().show_screen("s", "none"));
+    uint32_t now = 1000;
+    auto run = [&](uint32_t ms) { for(uint32_t t = 0; t < ms; t += 250) { now += 250; comm_watch_poll(now); rt.advance(250); } };
+    auto shown = [] { std::string all; label_texts(lv_screen_active(), all); return all; };
+    run(7000);
+    REQUIRE(alarms().active("comm.plc"));
+    CHECK_MESSAGE(has(shown(), german.c_str()), shown());
+
+    // "English" is chosen: the screens are built again (Project::rebuild_screens), and the alarm is said in English
+    set_system_language("en");
+    ui().rebuild_all();
+    REQUIRE(ui().show_screen("s", "none", true));
+    run(500);
+    CHECK_MESSAGE(has(shown(), "No connection: plc"), shown());
+    CHECK_MESSAGE(!has(shown(), german.c_str()), shown());
+    // ... and back
+    set_system_language("de");
+    ui().rebuild_all();
+    REQUIRE(ui().show_screen("s", "none", true));
+    run(500);
+    CHECK_MESSAGE(has(shown(), german.c_str()), shown());
+}
+
 } // TEST_SUITE

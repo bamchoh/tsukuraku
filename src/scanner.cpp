@@ -248,7 +248,9 @@ void Scanner::scanned(const std::string& code)
             // (and a fraction for an int tag was rounded: Tag::from_text, the checks of every writer - review 5, SAF7)
             ValueFit fit = ValueFit::Ok;
             const auto v = t->from_text(code, &fit);
-            if(v) t->set(*v, nullptr);
+            // (a tag of a PLC that is away: not written, and said on the screen - as every other writer; the tag showed
+            // the code as if the PLC had it, and it went out when the connection was back: review 5)
+            if(v) { if(!write_refused_offline(*t)) t->set(*v, nullptr); }
             else HML_WARN("scanner: the code scanned is %s tag '%s' (%s) - not written",
                           fit == ValueFit::NotWhole ? "not a whole number, as needed for" : fit == ValueFit::OutOfRange ? "outside the limits of" : "not a value for",
                           tag_.c_str(), type_name(t->type()));
