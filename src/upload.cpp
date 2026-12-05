@@ -14,6 +14,7 @@
 #include "alarm.hpp"
 #include "data_log.hpp"
 #include "logdb.hpp"
+#include "log_jobs.hpp"
 #include "operation_log.hpp"
 #include "project_files.hpp"
 #include "system_log.hpp"
@@ -48,14 +49,14 @@ bool log_ok(const std::string& l)
     return l.rfind("data:", 0) == 0 && l.size() > 5 && l.size() < 100;
 }
 
-// the real logs, written with the functions the "export" actions use
-int64_t export_log(const std::string& log, const std::string& path)
+// the real logs, written with the jobs the "export" actions use (nothing: the log is not recorded)
+LogExport export_job(const std::string& log, const std::string& path)
 {
-    if(log == "alarms") return alarms().enabled() ? alarms().export_csv(path) : -1;
-    if(log == "operation") return operation_log().export_csv(path);
-    if(log == "system") return system_log().export_csv(path);
-    if(log.rfind("data:", 0) == 0) return data_log().export_csv(log.substr(5), path);
-    return -1;
+    if(log == "alarms") return alarms().enabled() ? alarms().export_job(path) : LogExport();
+    if(log == "operation") return operation_log().enabled() ? operation_log().export_job(path) : LogExport();
+    if(log == "system") return system_log().is_open() ? system_log().export_job(path) : LogExport();
+    if(log.rfind("data:", 0) == 0) return data_log().db().is_open() ? data_log().export_job(log.substr(5), path) : LogExport();
+    return LogExport();
 }
 
 } // namespace
@@ -152,6 +153,8 @@ struct Uploads::Impl {
         for(const auto& e : fs::directory_iterator(folder(t.name), ec)) {
             const std::string n = e.path().filename().generic_u8string();
             if(e.is_regular_file(ec) && n.size() > 4 && n.compare(n.size() - 4, 4, ".csv") == 0 && net_file_name(n) == n) s.files.push_back(n);
+            // (a file that was being written when the runtime stopped: never sent, removed)
+            else if(e.is_regular_file(ec) && n.size() > 9 && n.compare(n.size() - 9, 9, ".csv.part") == 0) { std::error_code rec; fs::remove(e.path(), rec); }
         }
         std::sort(s.files.begin(), s.files.end(), [](const std::string& a, const std::string& b) {
             // ..._YYYYMMDD-HHMMSS.csv: by that time, then by name
@@ -217,7 +220,6 @@ struct Uploads::Impl {
 Uploads::Uploads() : impl_(std::make_unique<Impl>())
 {
     impl_->sender = net_upload;
-    impl_->exporter = export_log;
 }
 Uploads::~Uploads() = default;
 
@@ -288,7 +290,7 @@ const std::vector<UploadTarget>& Uploads::targets() const { return impl_->target
 uint64_t Uploads::sent() const { return impl_->sent; }
 uint64_t Uploads::dropped() const { return impl_->dropped; }
 void Uploads::set_sender(Sender s) { impl_->sender = s ? std::move(s) : Sender(net_upload); }
-void Uploads::set_exporter(Exporter e) { impl_->exporter = e ? std::move(e) : Exporter(export_log); }
+void Uploads::set_exporter(Exporter e) { impl_->exporter = std::move(e); }
 void Uploads::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::move(now_ms); }
 
 size_t Uploads::waiting(const std::string& name) const
@@ -312,6 +314,7 @@ int Uploads::run(const std::string& name, std::string* why)
     if(m.read_only) return no("nothing is sent while the project is only checked");
     if(!name.empty() && !m.find(name)) return no("no upload '" + one_line(name, 40) + "'");
     int written = 0, off = 0;
+    const auto failed_now = std::make_shared<int>(0);                    // (the files that failed before this returns)
     // one time for all files of this run (and never the same name twice)
     std::string stamp = LogDb::format_time(m.now()).substr(0, 19);       // "YYYY-MM-DD HH:MM:SS"
     stamp.erase(std::remove_if(stamp.begin(), stamp.end(), [](char c) { return c == '-' || c == ':'; }), stamp.end());
@@ -328,10 +331,22 @@ int Uploads::run(const std::string& name, std::string* why)
             const std::string file = net_file_name((m.title.empty() ? std::string("hml") : m.title) + "_" + what + "_" + stamp + ".csv");
             if(std::find(s.files.begin(), s.files.end(), file) != s.files.end()) continue;       // (a second run within the same second)
             const std::string path = (m.folder(t.name) / fs::u8path(file)).generic_u8string();
-            const int64_t rows = m.exporter(log, path);
-            if(rows < 0 || !fs::is_regular_file(fs::u8path(path), ec)) { HML_WARN("upload '%s': the log \"%s\" could not be written to a file (is it switched on?)", t.name.c_str(), log.c_str()); continue; }
-            s.files.push_back(file);
-            written++;
+            // The file is written beside the UI (log_jobs.hpp: a data log of a million rows kept the HMI still for 12 s)
+            // and is put in line when all of it is there.
+            LogExport job = m.exporter ? LogExport([ex = m.exporter, log, path](const std::atomic<bool>*, std::string*) { return ex(log, path); }) : export_job(log, path);
+            auto failed = [target = t.name, log] { HML_WARN("upload '%s': the log \"%s\" could not be written to a file (is it switched on?)", target.c_str(), log.c_str()); };
+            if(!job) { failed(); continue; }
+            const bool taken = start_export("Upload", t.name + " " + log, path, std::move(job), [mp = &m, target = t.name, file, path, failed, failed_now](int64_t rows) {
+                std::error_code fec;
+                if(rows < 0 || !fs::is_regular_file(fs::u8path(path), fec)) { ++*failed_now; failed(); return; }
+                UploadTarget* tg = mp->find(target);
+                if(!tg) return;                                      // (the project was changed meanwhile)
+                Impl::State& st = mp->state[target];
+                if(std::find(st.files.begin(), st.files.end(), file) == st.files.end()) st.files.push_back(file);
+                mp->trim(*tg);
+                mp->tags_update();
+            });
+            if(taken) written++;
         }
         // a run is a new start for a target whose tries were used up
         s.paused = false;
@@ -340,6 +355,7 @@ int Uploads::run(const std::string& name, std::string* why)
         m.trim(t);
     }
     m.tags_update();
+    written -= *failed_now;
     if(written == 0 && off > 0 && !name.empty()) return no("the upload '" + name + "' is switched off");
     return written;
 }

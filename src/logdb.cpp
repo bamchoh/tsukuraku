@@ -32,6 +32,9 @@ void note_problem(const void* who, const std::string& file, const std::string& w
 }
 constexpr int64_t kPruneEveryMs = 3600 * 1000;
 constexpr int64_t kSizeCheckEveryMs = 60 * 1000;     // a big log can grow by many MB a minute
+// a table up to this size is trimmed in open(), before the first screen (a few ms); a larger one by the writer thread
+constexpr int64_t kTrimAtOpenRows = 50000;
+constexpr int64_t kTrimAtOpenBytes = 64LL * 1024 * 1024;
 
 std::string parent_dir(const std::string& path)
 {
@@ -110,6 +113,54 @@ LogDbConfig parse_log_config(const json* section, const std::string& base_dir, c
     return c;
 }
 
+// ---------------------------------------------------------------- a file that is damaged inside
+
+std::string log_db_set_aside(const std::string& path)
+{
+    std::time_t now = std::time(nullptr);
+    char stamp[32];
+    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
+    const std::string kept = path + ".damaged-" + stamp;
+    std::error_code ec;
+    for(const char* ext : { "", "-wal", "-shm" }) {
+        const auto from = std::filesystem::u8path(path + ext);
+        if(std::filesystem::exists(from, ec)) std::filesystem::rename(from, std::filesystem::u8path(kept + ext), ec);
+    }
+    return kept;
+}
+
+std::string log_db_check(const std::string& path, const std::atomic<bool>* stop)
+{
+    sqlite3* db = nullptr;
+    // (as a reader of the log: read-write without creating the file - a WAL database cannot always be opened read-only)
+    if(sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
+        sqlite3_close(db);
+        db = nullptr;
+        if(sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) { sqlite3_close(db); return std::string(); }
+    }
+    sqlite3_busy_timeout(db, 3000);
+    if(stop) sqlite3_progress_handler(db, 1000, [](void* p) { return static_cast<const std::atomic<bool>*>(p)->load() ? 1 : 0; }, const_cast<std::atomic<bool>*>(stop));
+    std::string bad;
+    sqlite3_stmt* st = nullptr;
+    int rc = sqlite3_prepare_v2(db, "PRAGMA quick_check(1)", -1, &st, nullptr);
+    if(rc == SQLITE_OK) {
+        rc = sqlite3_step(st);
+        if(rc == SQLITE_ROW) {
+            const unsigned char* t = sqlite3_column_text(st, 0);
+            const std::string said = t ? reinterpret_cast<const char*>(t) : "";
+            if(said != "ok") bad = said.empty() ? "quick_check failed" : said;
+        }
+    }
+    // (the check itself cannot read the file: that is the damage. Busy, interrupted, out of memory ... say nothing about it)
+    if(const int code = rc & 0xff; bad.empty() && (code == SQLITE_CORRUPT || code == SQLITE_NOTADB)) bad = sqlite3_errmsg(db);
+    sqlite3_finalize(st);
+    sqlite3_close(db);
+    if(bad.size() > 200) bad = bad.substr(0, 200) + "...";
+    return bad;
+}
+
+// ---------------------------------------------------------------- LogDb
+
 struct LogDb::Impl {
     std::string label, table, index_columns;
     std::vector<Column> columns;
@@ -118,19 +169,33 @@ struct LogDb::Impl {
     std::deque<std::pair<int64_t, LogRow>> queue;
 
     std::mutex    dbmu;                 // lock order: dbmu, then qmu
+    std::atomic<int> waiters{ 0 };      // threads that wait for dbmu: the trimming lets them in between its rounds
     sqlite3*      db = nullptr;
     sqlite3_stmt* ins = nullptr;
     bool          ro = false;
+    bool          wal = false;          // (else a reader stops the writer: scan())
     bool          write_failed = false;
     LogDbConfig   cfg;
     std::atomic<bool> opened{ false };
+    std::atomic<bool> read_failed{ false };     // said once until a read works again
+    std::atomic<bool> damaged{ false };         // broken inside: the writer thread sets the file aside and starts a new one
+    std::atomic<bool> stopping{ false };        // close(): a long job of the writer thread ends at its next round
+    std::atomic<bool> maintained{ true };       // what the writer thread does after open() is done
+    std::atomic<int>  scans{ 0 };
     int64_t       last_prune = 0;
     int64_t       last_size_check = 0;
+    int64_t       last_write = 0;
 
     std::thread             writer;
     std::mutex              wmu;
     std::condition_variable cv;
     bool                    stop = false;
+
+    // dbmu, saying that somebody waits for it
+    struct Lock {
+        std::unique_lock<std::mutex> l;
+        explicit Lock(Impl& m) { m.waiters++; l = std::unique_lock<std::mutex>(m.dbmu); m.waiters--; }
+    };
 
     bool exec(const std::string& sql)
     {
@@ -139,6 +204,15 @@ struct LogDb::Impl {
         HML_ERROR("%s: %s (%s)", label.c_str(), err ? err : "sqlite error", sql.c_str());
         sqlite3_free(err);
         return false;
+    }
+
+    // A read that ended in an error is not the end of the rows (review 5 FR8: an export of a file damaged inside said
+    // "0 rows exported"). Said once until a read works again; a file that is broken is set aside by the writer thread.
+    void read_error(sqlite3* from, const char* what)
+    {
+        const int code = sqlite3_errcode(from) & 0xff;
+        if(!read_failed.exchange(true)) HML_ERROR("%s: '%s' cannot be read (%s): %s", label.c_str(), cfg.path.c_str(), what, sqlite3_errmsg(from));
+        if(code == SQLITE_CORRUPT || code == SQLITE_NOTADB) damaged = true;
     }
 
     // a table made by an older version: add the columns it does not have (they read as NULL)
@@ -163,22 +237,72 @@ struct LogDb::Impl {
         return true;
     }
 
-    int64_t pragma(const char* name)
+    // the first column of the first row as a number (dflt: no row, NULL, an error)
+    int64_t one(const std::string& sql, const LogRow& binds = {}, int64_t dflt = 0)
     {
-        int64_t v = 0;
+        int64_t v = dflt;
         sqlite3_stmt* st = nullptr;
-        if(sqlite3_prepare_v2(db, (std::string("PRAGMA ") + name).c_str(), -1, &st, nullptr) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW)
-            v = sqlite3_column_int64(st, 0);
+        if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
+            for(size_t i = 0; i < binds.size(); i++) bind_cell(st, static_cast<int>(i) + 1, binds[i]);
+            if(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_type(st, 0) != SQLITE_NULL) v = sqlite3_column_int64(st, 0);
+        }
         sqlite3_finalize(st);
         return v;
     }
+    int64_t pragma(const char* name) { return one(std::string("PRAGMA ") + name); }
 
     // Bytes the data occupies. Pages freed by a delete are reused before the file grows, so
     // this (not the file size, which never shrinks) is what has to stay below the limit.
     int64_t used_bytes() { return (pragma("page_count") - pragma("freelist_count")) * pragma("page_size"); }
 
+    // the values of the column each of which keeps rows of its own (the groups of the data log)
+    std::vector<std::string> row_owners()
+    {
+        std::vector<std::string> values;
+        if(cfg.rows_per.empty()) return values;
+        sqlite3_stmt* st = nullptr;
+        if(sqlite3_prepare_v2(db, ("SELECT DISTINCT " + cfg.rows_per + " FROM " + table).c_str(), -1, &st, nullptr) == SQLITE_OK)
+            while(sqlite3_step(st) == SQLITE_ROW) { const unsigned char* t = sqlite3_column_text(st, 0); values.emplace_back(t ? reinterpret_cast<const char*>(t) : ""); }
+        sqlite3_finalize(st);
+        return values;
+    }
+
+    // ---- trimming. Old rows went in one DELETE, with the database held all the while: 11 million rows to remove kept
+    // the HMI from starting for 37 s (review 5 P7), and every hour and every minute the writer thread did the same while
+    // a screen waited for its rows. They go a few thousand at a time now; between two rounds the writer thread (`l`
+    // given) lets go of the database for who waits for it and writes what was queued.
+    static constexpr int kChunk = 2000;
+
+    bool breathe(std::unique_lock<std::mutex>& l)
+    {
+        if(LogDb::now_ms() - last_write >= static_cast<int64_t>(std::max(1, cfg.commit_s)) * 1000) write_queue();
+        l.unlock();
+        while(waiters > 0 && !stopping) std::this_thread::yield();
+        l.lock();
+        return db && !stopping;
+    }
+
+    // removes the rows that "<which>" names (SQL after WHERE, values in binds); false: it was stopped on the way
+    bool remove(const std::string& which, const LogRow& binds, std::unique_lock<std::mutex>* l, int64_t* removed = nullptr)
+    {
+        const std::string sql = "DELETE FROM " + table + " WHERE id IN (SELECT id FROM " + table + " WHERE " + which + " LIMIT " + std::to_string(kChunk) + ")";
+        for(;;) {
+            sqlite3_stmt* st = nullptr;
+            int n = 0;
+            if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
+                for(size_t i = 0; i < binds.size(); i++) bind_cell(st, static_cast<int>(i) + 1, binds[i]);
+                if(sqlite3_step(st) == SQLITE_DONE) n = sqlite3_changes(db);
+                else read_error(db, "removing old rows");
+            }
+            sqlite3_finalize(st);
+            if(removed) *removed += n;
+            if(n < kChunk) return true;
+            if(l && !breathe(*l)) return false;
+        }
+    }
+
     // max_size_mb: drop the oldest tenth of the rows until the data fits again.
-    void limit_size()
+    void limit_size(std::unique_lock<std::mutex>* l)
     {
         last_size_check = LogDb::now_ms();
         if(cfg.max_size_mb <= 0) return;
@@ -186,137 +310,196 @@ struct LogDb::Impl {
         int64_t before = used_bytes(), used = before;
         // (with rows_per - the data log - each group gives up its oldest tenth: one busy group took the whole history of
         // a quiet one, as max_rows did before 0.3.0)
-        std::vector<std::string> groups;
-        if(!cfg.rows_per.empty()) {
-            sqlite3_stmt* st = nullptr;
-            if(sqlite3_prepare_v2(db, ("SELECT DISTINCT " + cfg.rows_per + " FROM " + table).c_str(), -1, &st, nullptr) == SQLITE_OK)
-                while(sqlite3_step(st) == SQLITE_ROW) { const unsigned char* t = sqlite3_column_text(st, 0); groups.emplace_back(t ? reinterpret_cast<const char*>(t) : ""); }
-            sqlite3_finalize(st);
-        }
+        const std::vector<std::string> groups = row_owners();
         for(int round = 0; round < 60 && used > limit; round++) {
-            int removed = 0;
+            int64_t removed = 0;
+            bool go_on = true;
             if(groups.empty()) {
-                if(!exec("DELETE FROM " + table + " WHERE id <= (SELECT MIN(id) + (MAX(id) - MIN(id)) / 10 FROM " + table + ")")) break;
-                removed = sqlite3_changes(db);
+                const int64_t cut = one("SELECT MIN(id) + (MAX(id) - MIN(id)) / 10 FROM " + table, {}, -1);
+                if(cut < 0) break;
+                go_on = remove("id <= ?1", { cut }, l, &removed);
             }
             else {
                 // the group with the most rows gives up its oldest tenth (a tenth of every group each round wore a small
                 // group away while a big one still filled the file)
                 std::string g;
                 int64_t most = -1;
-                for(const std::string& one : groups) {
-                    sqlite3_stmt* cs = nullptr;
-                    if(sqlite3_prepare_v2(db, ("SELECT COUNT(*) FROM " + table + " WHERE " + cfg.rows_per + " = ?1").c_str(), -1, &cs, nullptr) == SQLITE_OK) {
-                        sqlite3_bind_text(cs, 1, one.c_str(), -1, SQLITE_TRANSIENT);
-                        if(sqlite3_step(cs) == SQLITE_ROW && sqlite3_column_int64(cs, 0) > most) { most = sqlite3_column_int64(cs, 0); g = one; }
-                    }
-                    sqlite3_finalize(cs);
-                }
-                sqlite3_stmt* st = nullptr;
-                const std::string sql = "DELETE FROM " + table + " WHERE " + cfg.rows_per + " = ?1 AND id <= (SELECT MIN(id) + (MAX(id) - MIN(id)) / 10 FROM "
-                                      + table + " WHERE " + cfg.rows_per + " = ?1)";
-                if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
-                    sqlite3_bind_text(st, 1, g.c_str(), -1, SQLITE_TRANSIENT);
-                    if(sqlite3_step(st) == SQLITE_DONE) removed += sqlite3_changes(db);
-                }
-                sqlite3_finalize(st);
+                for(const std::string& o : groups)
+                    if(const int64_t n = one("SELECT COUNT(*) FROM " + table + " WHERE " + cfg.rows_per + " = ?1", { o }); n > most) { most = n; g = o; }
+                const int64_t cut = one("SELECT MIN(id) + (MAX(id) - MIN(id)) / 10 FROM " + table + " WHERE " + cfg.rows_per + " = ?1", { g }, -1);
+                if(cut < 0) break;
+                go_on = remove(cfg.rows_per + " = ?1 AND id <= ?2", { g, cut }, l, &removed);
             }
-            if(removed == 0) break;
+            if(!go_on || removed == 0) break;
             used = used_bytes();
         }
         if(used < before) HML_INFO("%s: larger than %d MB, the oldest rows were removed (%.1f MB -> %.1f MB)", label.c_str(), cfg.max_size_mb,
                                    before / 1048576.0, used / 1048576.0);
     }
 
-    void prune()
+    void prune(std::unique_lock<std::mutex>* l)
     {
         last_prune = LogDb::now_ms();
-        if(cfg.retention_days > 0) {
-            sqlite3_stmt* st = nullptr;
-            if(sqlite3_prepare_v2(db, ("DELETE FROM " + table + " WHERE ts < ?1").c_str(), -1, &st, nullptr) == SQLITE_OK) {
-                sqlite3_bind_int64(st, 1, last_prune - static_cast<int64_t>(cfg.retention_days) * 86400 * 1000);
-                sqlite3_step(st);
-            }
-            sqlite3_finalize(st);
-        }
+        if(cfg.retention_days > 0 && !remove("ts < ?1", { last_prune - static_cast<int64_t>(cfg.retention_days) * 86400 * 1000 }, l)) return;
         if(cfg.max_rows > 0 && !cfg.rows_per.empty()) {
             // each value of the column (each data log group) keeps its own newest max_rows
-            std::vector<std::string> values;
-            sqlite3_stmt* st = nullptr;
-            if(sqlite3_prepare_v2(db, ("SELECT DISTINCT " + cfg.rows_per + " FROM " + table).c_str(), -1, &st, nullptr) == SQLITE_OK)
-                while(sqlite3_step(st) == SQLITE_ROW) values.emplace_back(reinterpret_cast<const char*>(sqlite3_column_text(st, 0) ? sqlite3_column_text(st, 0) : reinterpret_cast<const unsigned char*>("")));
-            sqlite3_finalize(st);
-            const std::string sql = "DELETE FROM " + table + " WHERE " + cfg.rows_per + " = ?1 AND id <= (SELECT id FROM " + table + " WHERE " + cfg.rows_per
-                                  + " = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)";
-            // (the delete sorts the whole group in a temporary file - on a Raspberry Pi 1.2 s and 13 MB at every start and
-            // every hour, also when nothing was to go: it runs only for a group that has more rows than it keeps)
-            const std::string count = "SELECT COUNT(*) FROM " + table + " WHERE " + cfg.rows_per + " = ?1";
-            for(const std::string& v : values) {
-                st = nullptr;
-                sqlite3_int64 rows = 0;
-                if(sqlite3_prepare_v2(db, count.c_str(), -1, &st, nullptr) == SQLITE_OK) {
-                    sqlite3_bind_text(st, 1, v.c_str(), -1, SQLITE_TRANSIENT);
-                    if(sqlite3_step(st) == SQLITE_ROW) rows = sqlite3_column_int64(st, 0);
-                }
-                sqlite3_finalize(st);
-                if(rows <= cfg.max_rows) continue;
-                st = nullptr;
-                if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
-                    sqlite3_bind_text(st, 1, v.c_str(), -1, SQLITE_TRANSIENT);
-                    sqlite3_bind_int(st, 2, cfg.max_rows);
-                    sqlite3_step(st);
-                }
-                sqlite3_finalize(st);
+            // (finding the row to cut at sorts the whole group in a temporary file - on a Raspberry Pi 1.2 s and 13 MB at
+            // every start and every hour, also when nothing was to go: only for a group that has more rows than it keeps)
+            for(const std::string& v : row_owners()) {
+                if(one("SELECT COUNT(*) FROM " + table + " WHERE " + cfg.rows_per + " = ?1", { v }) <= cfg.max_rows) continue;
+                const int64_t cut = one("SELECT id FROM " + table + " WHERE " + cfg.rows_per + " = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2", { v, cfg.max_rows }, -1);
+                if(cut >= 0 && !remove(cfg.rows_per + " = ?1 AND id <= ?2", { v, cut }, l)) return;
             }
         }
         else if(cfg.max_rows > 0) {
-            sqlite3_stmt* st = nullptr;
-            std::string sql = "DELETE FROM " + table + " WHERE id <= (SELECT id FROM " + table + " ORDER BY id DESC LIMIT 1 OFFSET ?1)";
-            if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
-                sqlite3_bind_int(st, 1, cfg.max_rows);
-                sqlite3_step(st);
-            }
-            sqlite3_finalize(st);
+            const int64_t cut = one("SELECT id FROM " + table + " ORDER BY id DESC LIMIT 1 OFFSET ?1", { cfg.max_rows }, -1);
+            if(cut >= 0 && !remove("id <= ?1", { cut }, l)) return;
         }
-        limit_size();
+        limit_size(l);
     }
 
-    void write_pending()
+    // ---- the file
+
+    // dbmu held. The connection, the table and its indexes; false with why and SQLite's code.
+    bool open_db(std::string& err, int& code)
     {
-        std::lock_guard<std::mutex> dl(dbmu);
+        // (a reader opens read-write too, without creating the file: see system_log.cpp)
+        int rc = sqlite3_open_v2(cfg.path.c_str(), &db, ro ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+        if(rc != SQLITE_OK && ro) {
+            sqlite3_close(db);
+            rc = sqlite3_open_v2(cfg.path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr);
+        }
+        bool ok = rc == SQLITE_OK;
+        err = ok ? "" : sqlite3_errmsg(db);
+        if(ok && !ro) {
+            sqlite3_busy_timeout(db, 3000);
+            sqlite3_exec(db, "PRAGMA journal_mode=WAL", nullptr, nullptr, nullptr);
+            sqlite3_exec(db, "PRAGMA synchronous=NORMAL", nullptr, nullptr, nullptr);
+            std::string create = "CREATE TABLE IF NOT EXISTS " + table + "(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL";
+            std::string insert = "INSERT INTO " + table + "(ts", marks = "?1";
+            for(size_t i = 0; i < columns.size(); i++) {
+                create += ", " + columns[i].name + " " + columns[i].type;
+                insert += ", " + columns[i].name;
+                marks += ", ?" + std::to_string(i + 2);
+            }
+            insert += ") VALUES(" + marks + ")";
+            ok = exec(create + ")") && add_missing_columns()
+              && exec("CREATE INDEX IF NOT EXISTS " + table + "_ts ON " + table + "(ts)")
+              && (index_columns.empty() || exec("CREATE INDEX IF NOT EXISTS " + table + "_key ON " + table + "(" + index_columns + ")"))
+              && sqlite3_prepare_v2(db, insert.c_str(), -1, &ins, nullptr) == SQLITE_OK;
+            if(!ok) err = sqlite3_errmsg(db);
+        }
+        else if(ok) sqlite3_busy_timeout(db, 3000);
+        if(ok) {
+            wal = false;
+            sqlite3_stmt* st = nullptr;
+            if(sqlite3_prepare_v2(db, "PRAGMA journal_mode", -1, &st, nullptr) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW) {
+                const unsigned char* t = sqlite3_column_text(st, 0);
+                wal = t && std::string(reinterpret_cast<const char*>(t)) == "wal";
+            }
+            sqlite3_finalize(st);
+            return true;
+        }
+        code = db ? (sqlite3_errcode(db) & 0xff) : SQLITE_ERROR;
+        sqlite3_finalize(ins);
+        ins = nullptr;
+        sqlite3_close(db);
+        db = nullptr;
+        return false;
+    }
+
+    // dbmu held, the writer thread. A file found broken while it is in use (the check after open(), a read or a write
+    // that SQLite refused as corrupt) is kept under another name and a new one is started, as open() does for a file
+    // that is no database at all. What waits in the queue goes into the new file.
+    void restart_damaged()
+    {
+        damaged = false;
         if(!db || ro) return;
+        sqlite3_finalize(ins);
+        ins = nullptr;
+        sqlite3_close(db);
+        db = nullptr;
+        const std::string kept = log_db_set_aside(cfg.path);
+        HML_ERROR("%s: '%s' is damaged: kept as %s, a new one is started", label.c_str(), cfg.path.c_str(), kept.c_str());
+        std::string err;
+        int code = 0;
+        if(open_db(err, code)) { read_failed = false; return; }
+        opened = false;
+        HML_ERROR("%s: cannot open '%s': %s", label.c_str(), cfg.path.c_str(), err.c_str());
+        note_problem(this, cfg.path, err);
+    }
+
+    // dbmu held: what add() queued, in one transaction
+    void write_queue()
+    {
+        last_write = LogDb::now_ms();
+        if(!db || ro) return;
+        // (without WAL a reader and a writer exclude each other: an export would make every write wait 3 s and fail.
+        // The rows stay in the queue until the export is through)
+        if(scans > 0 && !wal) return;
         std::deque<std::pair<int64_t, LogRow>> batch;
         {
             std::lock_guard<std::mutex> ql(qmu);
             batch.swap(queue);
         }
-        if(!batch.empty()) {
-            bool ok = sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr) == SQLITE_OK;
-            for(const auto& r : batch) {
-                if(!ok) break;
-                sqlite3_reset(ins);
-                sqlite3_bind_int64(ins, 1, r.first);
-                for(size_t i = 0; i < columns.size(); i++) bind_cell(ins, static_cast<int>(i) + 2, i < r.second.size() ? r.second[i] : LogCell());
-                ok = sqlite3_step(ins) == SQLITE_DONE;
-            }
-            std::string why = ok ? std::string() : sqlite3_errmsg(db);     // (read before ROLLBACK: after it, it said "not an error")
-            if(ok) { ok = sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr) == SQLITE_OK; if(!ok) why = sqlite3_errmsg(db); }
-            if(!ok) sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
-            if(!ok) {
-                // the rows are not lost: they go back before what came meanwhile, and are written when it works again
-                // (the disk busy, full, or the SD card read-only for a while); the queue keeps its limit
-                std::lock_guard<std::mutex> ql(qmu);
-                for(auto it = batch.rbegin(); it != batch.rend(); ++it) queue.push_front(std::move(*it));
-                while(queue.size() > kMaxQueue) queue.pop_front();
-            }
-            if(!ok && !write_failed) HML_ERROR("%s: cannot write to '%s': %s - the rows are kept in memory and written when it works again",
-                                               label.c_str(), cfg.path.c_str(), why.c_str());
-            if(ok && write_failed) HML_INFO("%s: writing to '%s' works again", label.c_str(), cfg.path.c_str());
-            if(ok != !write_failed) note_problem(this, ok ? std::string() : cfg.path, why);   // (this: the Impl)
-            write_failed = !ok;
+        if(batch.empty()) return;
+        bool ok = sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr) == SQLITE_OK;
+        for(const auto& r : batch) {
+            if(!ok) break;
+            sqlite3_reset(ins);
+            sqlite3_bind_int64(ins, 1, r.first);
+            for(size_t i = 0; i < columns.size(); i++) bind_cell(ins, static_cast<int>(i) + 2, i < r.second.size() ? r.second[i] : LogCell());
+            ok = sqlite3_step(ins) == SQLITE_DONE;
         }
-        if(LogDb::now_ms() - last_prune > kPruneEveryMs) prune();
-        else if(LogDb::now_ms() - last_size_check > kSizeCheckEveryMs) limit_size();
+        std::string why = ok ? std::string() : sqlite3_errmsg(db);     // (read before ROLLBACK: after it, it said "not an error")
+        const int code = ok ? 0 : (sqlite3_errcode(db) & 0xff);
+        if(ok) { ok = sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr) == SQLITE_OK; if(!ok) why = sqlite3_errmsg(db); }
+        if(!ok) sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
+        if(!ok) {
+            // the rows are not lost: they go back before what came meanwhile, and are written when it works again
+            // (the disk busy, full, or the SD card read-only for a while); the queue keeps its limit
+            std::lock_guard<std::mutex> ql(qmu);
+            for(auto it = batch.rbegin(); it != batch.rend(); ++it) queue.push_front(std::move(*it));
+            while(queue.size() > kMaxQueue) queue.pop_front();
+        }
+        if(code == SQLITE_CORRUPT || code == SQLITE_NOTADB) damaged = true;
+        if(!ok && !write_failed) HML_ERROR("%s: cannot write to '%s': %s - the rows are kept in memory and written when it works again",
+                                           label.c_str(), cfg.path.c_str(), why.c_str());
+        if(ok && write_failed) HML_INFO("%s: writing to '%s' works again", label.c_str(), cfg.path.c_str());
+        if(ok != !write_failed) note_problem(this, ok ? std::string() : cfg.path, why);   // (this: the Impl)
+        write_failed = !ok;
+    }
+
+    // by_writer: the writer thread - it alone trims and puts a damaged file away (never the thread of the screens,
+    // which calls this through flush() before it reads)
+    void write_pending(bool by_writer = false)
+    {
+        Lock lk(*this);
+        if(by_writer && damaged) restart_damaged();
+        if(!db || ro) return;
+        write_queue();
+        if(!by_writer || stopping) return;
+        if(LogDb::now_ms() - last_prune > kPruneEveryMs) prune(&lk.l);
+        else if(LogDb::now_ms() - last_size_check > kSizeCheckEveryMs) limit_size(&lk.l);
+    }
+
+    // the writer thread, once after open(): the trimming a large log was not kept waiting for, and a look at whether the
+    // file is sound inside - a header that is fine says nothing about the pages after it
+    void maintain(bool trim)
+    {
+        if(trim) {
+            Lock lk(*this);
+            if(db) prune(&lk.l);
+        }
+        if(!stopping) {
+            const std::string bad = log_db_check(cfg.path, &stopping);
+            if(!bad.empty() && !stopping) {
+                HML_ERROR("%s: '%s' is damaged inside: %s", label.c_str(), cfg.path.c_str(), bad.c_str());
+                damaged = true;
+            }
+        }
+        if(!stopping) write_pending(true);
+        maintained = true;
     }
 };
 
@@ -340,56 +523,21 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
     m.cfg = cfg;
     m.ro = read_only;
     m.write_failed = false;
+    m.read_failed = false;
+    m.damaged = false;
     std::error_code ec;
     if(!read_only) std::filesystem::create_directories(std::filesystem::u8path(parent_dir(cfg.path)), ec);
 
-    // (a reader opens read-write too, without creating the file: see system_log.cpp)
-    int rc = sqlite3_open_v2(cfg.path.c_str(), &m.db, read_only ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
-    if(rc != SQLITE_OK && read_only) {
-        sqlite3_close(m.db);
-        rc = sqlite3_open_v2(cfg.path.c_str(), &m.db, SQLITE_OPEN_READONLY, nullptr);
-    }
-    bool ok = rc == SQLITE_OK;
-    std::string err = ok ? "" : sqlite3_errmsg(m.db);
-    if(ok && !read_only) {
-        sqlite3_busy_timeout(m.db, 3000);
-        sqlite3_exec(m.db, "PRAGMA journal_mode=WAL", nullptr, nullptr, nullptr);
-        sqlite3_exec(m.db, "PRAGMA synchronous=NORMAL", nullptr, nullptr, nullptr);
-        std::string create = "CREATE TABLE IF NOT EXISTS " + m.table + "(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL";
-        std::string insert = "INSERT INTO " + m.table + "(ts", marks = "?1";
-        for(size_t i = 0; i < m.columns.size(); i++) {
-            create += ", " + m.columns[i].name + " " + m.columns[i].type;
-            insert += ", " + m.columns[i].name;
-            marks += ", ?" + std::to_string(i + 2);
-        }
-        insert += ") VALUES(" + marks + ")";
-        ok = m.exec(create + ")") && m.add_missing_columns()
-          && m.exec("CREATE INDEX IF NOT EXISTS " + m.table + "_ts ON " + m.table + "(ts)")
-          && (m.index_columns.empty() || m.exec("CREATE INDEX IF NOT EXISTS " + m.table + "_key ON " + m.table + "(" + m.index_columns + ")"))
-          && sqlite3_prepare_v2(m.db, insert.c_str(), -1, &m.ins, nullptr) == SQLITE_OK;
-        if(!ok) err = sqlite3_errmsg(m.db);
-    }
-    else if(ok) sqlite3_busy_timeout(m.db, 3000);
-    if(!ok) {
-        const int code = m.db ? (sqlite3_errcode(m.db) & 0xff) : SQLITE_ERROR;
-        sqlite3_finalize(m.ins);
-        m.ins = nullptr;
-        sqlite3_close(m.db);
-        m.db = nullptr;
+    std::string err;
+    int code = 0;
+    if(!m.open_db(err, code)) {
         dl.unlock();
         HML_ERROR("%s: cannot open '%s': %s", m.label.c_str(), cfg.path.c_str(), err.c_str());
         // A damaged file (not a database any more, or broken inside) would stop the recording for good - and, for the
         // alarm log, used to stop the alarms. It is set aside (kept for a look) and a new one is started, once.
         if(!read_only && !damaged_retry_ && (code == SQLITE_NOTADB || code == SQLITE_CORRUPT)) {
-            std::time_t now = std::time(nullptr);
-            char stamp[32];
-            std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
-            std::error_code rec;
-            for(const char* ext : { "", "-wal", "-shm" }) {
-                const auto from = std::filesystem::u8path(cfg.path + ext);
-                if(std::filesystem::exists(from, rec)) std::filesystem::rename(from, std::filesystem::u8path(cfg.path + ".damaged-" + stamp + ext), rec);
-            }
-            HML_ERROR("%s: '%s' is damaged: kept as %s.damaged-%s, a new one is started", m.label.c_str(), cfg.path.c_str(), cfg.path.c_str(), stamp);
+            const std::string kept = log_db_set_aside(cfg.path);
+            HML_ERROR("%s: '%s' is damaged: kept as %s, a new one is started", m.label.c_str(), cfg.path.c_str(), kept.c_str());
             damaged_retry_ = true;
             const bool again = open(cfg, read_only);
             damaged_retry_ = false;
@@ -403,14 +551,20 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
     if(!read_only) note_problem(impl_.get(), "", "");
     if(read_only) return true;
 
-    m.prune();
+    // Old rows go before the first screen only when that takes no time: a log with much to remove (a "max_rows" made
+    // smaller, a device that was off for longer than "retention_days") is trimmed by the writer thread while the HMI runs.
+    const bool large = m.one("SELECT MAX(id) - MIN(id) FROM " + m.table) > kTrimAtOpenRows || m.used_bytes() > kTrimAtOpenBytes;
+    if(large) m.last_prune = m.last_size_check = now_ms();
+    else m.prune(nullptr);
     dl.unlock();
-    m.writer = std::thread([&m] {
+    m.maintained = false;
+    m.writer = std::thread([&m, large] {
+        m.maintain(large);
         std::unique_lock<std::mutex> l(m.wmu);
         while(!m.stop) {
             m.cv.wait_for(l, std::chrono::seconds(std::max(1, m.cfg.commit_s)), [&m] { return m.stop; });
             l.unlock();
-            m.write_pending();
+            m.write_pending(true);
             l.lock();
         }
     });
@@ -422,6 +576,7 @@ void LogDb::close(bool keep_problem)
     if(!keep_problem) note_problem(impl_.get(), "", "");
     Impl& m = *impl_;
     if(m.writer.joinable()) {
+        m.stopping = true;
         {
             std::lock_guard<std::mutex> l(m.wmu);
             m.stop = true;
@@ -429,7 +584,9 @@ void LogDb::close(bool keep_problem)
         m.cv.notify_all();
         m.writer.join();
         m.stop = false;
+        m.stopping = false;
     }
+    m.maintained = true;
     m.write_pending();
     std::lock_guard<std::mutex> dl(m.dbmu);
     sqlite3_finalize(m.ins);
@@ -447,6 +604,13 @@ bool LogDb::is_open() const { return impl_->opened; }
 bool LogDb::read_only() const { return impl_->ro; }
 const std::string& LogDb::path() const { return impl_->cfg.path; }
 
+bool LogDb::maintained() const { return impl_->maintained; }
+
+void LogDb::wait_maintained()
+{
+    while(!impl_->maintained) sleep_ms(2);
+}
+
 void LogDb::add(LogRow row) { add(now_ms(), std::move(row)); }
 
 void LogDb::add(int64_t ts_ms, LogRow row)
@@ -460,13 +624,33 @@ void LogDb::add(int64_t ts_ms, LogRow row)
 
 void LogDb::flush() { impl_->write_pending(); }
 
+namespace {
+// the row a statement stands on
+void read_row(sqlite3_stmt* st, int ncol, LogRow& row)
+{
+    row.clear();
+    row.reserve(static_cast<size_t>(ncol));
+    for(int c = 0; c < ncol; c++) {
+        switch(sqlite3_column_type(st, c)) {
+            case SQLITE_INTEGER: row.emplace_back(static_cast<int64_t>(sqlite3_column_int64(st, c))); break;
+            case SQLITE_FLOAT:   row.emplace_back(sqlite3_column_double(st, c)); break;
+            case SQLITE_NULL:    row.emplace_back(); break;
+            default: {
+                const unsigned char* s = sqlite3_column_text(st, c);
+                row.emplace_back(std::string(s ? reinterpret_cast<const char*>(s) : ""));
+            }
+        }
+    }
+}
+} // namespace
+
 std::vector<LogRow> LogDb::select(const std::string& columns, const std::string& where, const LogRow& binds, const std::string& tail,
                                   const std::string& from)
 {
     Impl& m = *impl_;
     flush();
     std::vector<LogRow> out;
-    std::lock_guard<std::mutex> dl(m.dbmu);
+    Impl::Lock lk(m);
     if(!m.db) return out;
     std::string sql = "SELECT " + columns + " FROM " + (from.empty() ? m.table : from) + (where.empty() ? "" : " WHERE " + where) + (tail.empty() ? "" : " " + tail);
     sqlite3_stmt* st = nullptr;
@@ -477,18 +661,13 @@ std::vector<LogRow> LogDb::select(const std::string& columns, const std::string&
     }
     for(size_t i = 0; i < binds.size(); i++) bind_cell(st, static_cast<int>(i) + 1, binds[i]);
     const int ncol = sqlite3_column_count(st);
-    while(sqlite3_step(st) == SQLITE_ROW) {
-        LogRow row;
-        for(int c = 0; c < ncol; c++) {
-            switch(sqlite3_column_type(st, c)) {
-                case SQLITE_INTEGER: row.emplace_back(static_cast<int64_t>(sqlite3_column_int64(st, c))); break;
-                case SQLITE_FLOAT:   row.emplace_back(sqlite3_column_double(st, c)); break;
-                case SQLITE_TEXT:    row.emplace_back(std::string(reinterpret_cast<const char*>(sqlite3_column_text(st, c)))); break;
-                default:             row.emplace_back(); break;
-            }
-        }
+    int rc;
+    LogRow row;
+    while((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        read_row(st, ncol, row);
         out.push_back(std::move(row));
     }
+    if(rc != SQLITE_DONE) m.read_error(m.db, "a query"); else m.read_failed = false;
     sqlite3_finalize(st);
     return out;
 }
@@ -497,14 +676,16 @@ int64_t LogDb::count(const std::string& where, const LogRow& binds)
 {
     Impl& m = *impl_;
     flush();
-    std::lock_guard<std::mutex> dl(m.dbmu);
+    Impl::Lock lk(m);
     if(!m.db) return 0;
     std::string sql = "SELECT COUNT(*) FROM " + m.table + (where.empty() ? "" : " WHERE " + where);
     sqlite3_stmt* st = nullptr;
     int64_t n = 0;
     if(sqlite3_prepare_v2(m.db, sql.c_str(), -1, &st, nullptr) == SQLITE_OK) {
         for(size_t i = 0; i < binds.size(); i++) bind_cell(st, static_cast<int>(i) + 1, binds[i]);
-        if(sqlite3_step(st) == SQLITE_ROW) n = sqlite3_column_int64(st, 0);
+        const int rc = sqlite3_step(st);
+        if(rc == SQLITE_ROW) n = sqlite3_column_int64(st, 0);
+        else if(rc != SQLITE_DONE) m.read_error(m.db, "counting the rows");
     }
     sqlite3_finalize(st);
     return n;
@@ -515,7 +696,7 @@ std::vector<LogRow> LogDb::query(const std::string& where, const LogRow& binds, 
     Impl& m = *impl_;
     flush();
     std::vector<LogRow> out;
-    std::lock_guard<std::mutex> dl(m.dbmu);
+    Impl::Lock lk(m);
     if(!m.db) return out;
     std::string sql = "SELECT id, ts";
     for(const Column& c : m.columns) sql += ", " + c.name;
@@ -533,24 +714,70 @@ std::vector<LogRow> LogDb::query(const std::string& where, const LogRow& binds, 
     }
     for(size_t i = 0; i < binds.size(); i++) bind_cell(st, static_cast<int>(i) + 1, binds[i]);
     const int ncol = static_cast<int>(m.columns.size()) + 2;
-    while(sqlite3_step(st) == SQLITE_ROW) {
-        LogRow row;
-        row.reserve(static_cast<size_t>(ncol));
-        for(int c = 0; c < ncol; c++) {
-            switch(sqlite3_column_type(st, c)) {
-                case SQLITE_INTEGER: row.emplace_back(static_cast<int64_t>(sqlite3_column_int64(st, c))); break;
-                case SQLITE_FLOAT:   row.emplace_back(sqlite3_column_double(st, c)); break;
-                case SQLITE_NULL:    row.emplace_back(); break;
-                default: {
-                    const unsigned char* s = sqlite3_column_text(st, c);
-                    row.emplace_back(std::string(s ? reinterpret_cast<const char*>(s) : ""));
-                }
-            }
-        }
+    int rc;
+    LogRow row;
+    while((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        read_row(st, ncol, row);
         out.push_back(std::move(row));
     }
+    if(rc != SQLITE_DONE) m.read_error(m.db, "a query"); else m.read_failed = false;
     sqlite3_finalize(st);
     return out;
+}
+
+bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, const RowFn& on_row, std::string* err)
+{
+    Impl& m = *impl_;
+    auto fail = [err](const std::string& why) { if(err) *err = why; return false; };
+    if(!m.opened) return fail("the log is not open");
+    flush();
+    sqlite3* db = nullptr;
+    if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
+        sqlite3_close(db);
+        db = nullptr;
+        if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+            const std::string why = db ? sqlite3_errmsg(db) : "out of memory";
+            sqlite3_close(db);
+            return fail(why);
+        }
+    }
+    sqlite3_busy_timeout(db, 3000);
+    m.scans++;
+    // one read transaction around every pass: they see the same rows, whatever is written or trimmed meanwhile
+    sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr);
+    // (NOT INDEXED: the rows in the order of their id straight from the table. With "grp = ?1" SQLite took the index
+    // and sorted a million rows in a temporary file first)
+    std::string sql = "SELECT id, ts";
+    for(const Column& c : m.columns) sql += ", " + c.name;
+    sql += " FROM " + m.table + " NOT INDEXED" + (where.empty() ? "" : " WHERE " + where) + " ORDER BY id ASC";
+    const int ncol = static_cast<int>(m.columns.size()) + 2;
+    bool ok = true, stopped = false;
+    std::string why;
+    LogRow row;
+    for(int pass = 0; pass < passes && ok && !stopped; pass++) {
+        sqlite3_stmt* st = nullptr;
+        if(sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr) != SQLITE_OK) {
+            why = sqlite3_errmsg(db);
+            // (a database written by nobody yet has no table: that is an empty log, not an error)
+            if((sqlite3_errcode(db) & 0xff) == SQLITE_ERROR && why.find("no such table") != std::string::npos) { sqlite3_finalize(st); why.clear(); break; }
+            m.read_error(db, "an export");
+            ok = false;
+        }
+        else {
+            for(size_t i = 0; i < binds.size(); i++) bind_cell(st, static_cast<int>(i) + 1, binds[i]);
+            int rc;
+            while((rc = sqlite3_step(st)) == SQLITE_ROW) {
+                read_row(st, ncol, row);
+                if(!on_row(pass, row)) { stopped = true; break; }
+            }
+            if(!stopped && rc != SQLITE_DONE) { why = sqlite3_errmsg(db); m.read_error(db, "an export"); ok = false; }
+        }
+        sqlite3_finalize(st);
+    }
+    sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr);
+    sqlite3_close(db);
+    m.scans--;
+    return ok ? true : fail(why);
 }
 
 std::string LogDb::export_path(const std::string& stem) const
@@ -592,22 +819,90 @@ std::string LogDb::format_time(int64_t ms)
     return buf;
 }
 
+LogExport LogDb::export_job(std::string path, std::vector<std::string> header, CellsFn cells, std::string where, LogRow binds)
+{
+    return [this, path = std::move(path), header = std::move(header), cells = std::move(cells), where = std::move(where), binds = std::move(binds)]
+           (const std::atomic<bool>* stop, std::string* err) -> int64_t {
+        auto fail = [err](const std::string& why) { if(err) *err = why; return -1; };
+        if(!is_open()) return fail("the log is not open");
+        CsvFile f(path);
+        if(!f.ok()) return fail("cannot write '" + path + "'");
+        f.line(header);
+        int64_t rows = 0;
+        std::vector<std::string> line;
+        std::string why;
+        const bool read = scan(where, binds, 1, [&](int, const LogRow& r) {
+            if((stop && *stop) || !f.ok()) return false;
+            line.clear();
+            cells(r, line);
+            f.line(line);
+            rows++;
+            return true;
+        }, &why);
+        if(stop && *stop) return fail("stopped");
+        if(!read) return fail(why);
+        if(!f.finish()) return fail("cannot write '" + path + "'");
+        return rows;
+    };
+}
+
 int64_t LogDb::write_csv(const std::string& path, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows)
 {
+    CsvFile f(path);
+    f.line(header);
+    for(const auto& r : rows) f.line(r);
+    return f.finish() ? static_cast<int64_t>(rows.size()) : -1;
+}
+
+// ---------------------------------------------------------------- CsvFile
+
+CsvFile::CsvFile(std::string path) : path_(std::move(path))
+{
     std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::u8path(parent_dir(path)), ec);
-    std::ofstream f(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
-    if(!f) { HML_ERROR("cannot write '%s'", path.c_str()); return -1; }
-    auto line = [&f](const std::vector<std::string>& cells) {
-        for(size_t i = 0; i < cells.size(); i++) f << (i ? "," : "") << csv_field(cells[i]);
-        f << "\r\n";
-    };
-    f << "\xEF\xBB\xBF";                // BOM: Excel reads the file as UTF-8
-    line(header);
-    for(const auto& r : rows) line(r);
-    f.flush();
-    if(!f) { HML_ERROR("cannot write '%s'", path.c_str()); return -1; }
-    return static_cast<int64_t>(rows.size());
+    std::filesystem::create_directories(std::filesystem::u8path(parent_dir(path_)), ec);
+    f_.open(std::filesystem::u8path(path_ + ".part"), std::ios::binary | std::ios::trunc);
+    ok_ = static_cast<bool>(f_);
+    if(ok_) f_ << "\xEF\xBB\xBF";       // BOM: Excel reads the file as UTF-8
+}
+
+CsvFile::~CsvFile()
+{
+    if(done_) return;
+    f_.close();
+    std::error_code ec;
+    std::filesystem::remove(std::filesystem::u8path(path_ + ".part"), ec);
+}
+
+void CsvFile::line(const std::vector<std::string>& cells)
+{
+    if(!ok_) return;
+    std::string s;
+    for(size_t i = 0; i < cells.size(); i++) { if(i) s += ','; s += csv_field(cells[i]); }
+    s += "\r\n";
+    text(s);
+}
+
+void CsvFile::text(const std::string& raw)
+{
+    if(!ok_) return;
+    f_.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+    ok_ = static_cast<bool>(f_);
+}
+
+bool CsvFile::finish()
+{
+    if(done_) return ok_;
+    done_ = true;
+    if(ok_) { f_.flush(); ok_ = static_cast<bool>(f_); }
+    f_.close();
+    std::error_code ec;
+    const auto part = std::filesystem::u8path(path_ + ".part");
+    if(ok_) { std::filesystem::rename(part, std::filesystem::u8path(path_), ec); ok_ = !ec; }
+    if(!ok_) {
+        HML_ERROR("cannot write '%s'", path_.c_str());
+        std::filesystem::remove(part, ec);
+    }
+    return ok_;
 }
 
 } // namespace hml

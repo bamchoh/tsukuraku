@@ -384,3 +384,12 @@
 { " s", " s" },
 { "! It changes who may operate this device:", "! Es ändert, wer dieses Gerät bedienen darf:" },
 { "User management is switched off: everybody may operate everything and open the system settings", "Die Benutzerverwaltung wird ausgeschaltet: jeder darf alles bedienen und die Systemeinstellungen öffnen" },
+
+// ---- review 5 (issue 434): the exports that run beside the UI - what sys.export.status says (log_jobs.hpp)
+{ "Data log", "Datenprotokoll" },
+{ "Alarm log", "Alarmprotokoll" },
+{ "Alarm summary", "Alarmstatistik" },
+{ "writing ...", "wird geschrieben ..." },
+{ "failed", "fehlgeschlagen" },
+{ "stopped", "abgebrochen" },
+{ "%lld rows written", "%lld Zeilen geschrieben" },

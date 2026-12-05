@@ -1,5 +1,6 @@
 #include "locale_fmt.hpp"
 #include "logdb.hpp"
+#include "log_jobs.hpp"
 #include "sys_tags.hpp"
 #include "project.hpp"
 #include "device_state.hpp"
@@ -365,6 +366,7 @@ bool Project::load(const std::string& path)
     {
         Value v = Value::number(0, TagType::Bool);
         if(!tags().find("sys.log.error")) tags().create("sys.log.error", TagType::Bool, &v, false, 0, 0);
+        log_jobs().create_tags();                    // sys.export.* (log_jobs.hpp)
         if(lv_is_initialized()) start_log_watch();   // (else main() starts it after lv_init: the project is loaded before)
     }
 
@@ -443,21 +445,23 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     auto target = [this](const std::string& requested, const char* what, std::string& out) { return project_export_target(requested, info_.dir, what, out); };
     // { "action": "call", "fn": "system_log.export", "arg": "<file.csv>" } / Lua: call("system_log.export", path)
     // (as the other exports: it took any path, and wrote lines a script chooses over any file the runtime may write)
+    // (they run beside the UI: log_jobs.hpp - the tags sys.export.busy / .status / .error say how far they are)
     ui().register_action("system_log.export", [target](const std::string& arg) {
         std::string path;
         if(!target(arg, "system log", path)) return;
+        if(!system_log().is_open()) { HML_ERROR("system log: export failed: system_log is not enabled"); return; }
         if(path.empty()) path = system_log().default_export_path();
-        int64_t n = system_log().export_csv(path);
-        if(n >= 0) HML_INFO("system log: %lld rows exported to '%s'", static_cast<long long>(n), path.c_str());
+        start_export("System log", "", path, system_log().export_job(path));
     });
     ui().register_action("data_log.export", [target](const std::string& arg) {
         size_t comma = arg.find(',');
         std::string group = arg.substr(0, comma), path;
         if(!target(comma == std::string::npos ? "" : arg.substr(comma + 1), "data log", path)) return;
+        if(!data_log().db().is_open()) { HML_ERROR("data log: export failed: the data log is not enabled"); return; }
         std::vector<std::string> groups = group.empty() ? data_log().groups() : std::vector<std::string>{ group };
         for(const std::string& g : groups) {
-            int64_t n = data_log().export_csv(g, path);
-            if(n >= 0) HML_INFO("data log: %lld rows of group '%s' exported", static_cast<long long>(n), g.c_str());
+            const std::string file = path.empty() ? data_log().db().export_path("data-" + g) : path;
+            start_export("Data log", g, file, data_log().export_job(g, file));
         }
     });
     ui().register_action("data_log.sample", [](const std::string& arg) { data_log().sample(arg); });
@@ -469,14 +473,16 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     ui().register_action("alarm_log.export", [target](const std::string& arg) {
         std::string path;
         if(!target(arg, "alarm log", path)) return;
-        int64_t n = alarms().export_csv(path);
-        if(n >= 0) HML_INFO("alarm log: %lld rows exported", static_cast<long long>(n));
+        if(!alarms().db().is_open()) { HML_ERROR("alarm log: export failed: no alarms are defined"); return; }
+        if(path.empty()) path = alarms().db().export_path("alarm-log");
+        start_export("Alarm log", "", path, alarms().export_job(path));
     });
     ui().register_action("operation_log.export", [target](const std::string& arg) {
         std::string path;
         if(!target(arg, "operation log", path)) return;
-        int64_t n = operation_log().export_csv(path);
-        if(n >= 0) HML_INFO("operation log: %lld rows exported", static_cast<long long>(n));
+        if(!operation_log().enabled()) { HML_ERROR("operation log: export failed: the operation log is not enabled"); return; }
+        if(path.empty()) path = operation_log().db().export_path("operation-log");
+        start_export("Operation log", "", path, operation_log().export_job(path));
     });
     if(check)
         for(const char* name : { "data_log.export", "alarm_log.export", "operation_log.export", "system_log.export", "alarm.export_summary", "mail.send",
@@ -486,6 +492,7 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
 
 void Project::stop_logs()
 {
+    log_jobs().stop();                  // (an export that runs: it reads the logs that are closed below)
     data_log().clear();
     alarms().clear();
     operation_log().clear();

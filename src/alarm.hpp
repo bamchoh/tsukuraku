@@ -177,6 +177,7 @@ public:
     // CSV: time,name,event,severity,message,value,user. Empty path = next to the database.
     int64_t export_csv(std::string path = "");
     LogDb& db();
+    LogExport export_job(std::string path = "");       // (beside the UI: log_jobs.hpp)
     // the stretches [stop, start) the runtime was off (the statistics do not count them as active)
     std::vector<std::pair<int64_t, int64_t>> off_periods(int64_t from_ms, int64_t to_ms);
     // Told about every event as it is recorded ("raised", "cleared", "acked"), on the UI thread.

@@ -10,6 +10,7 @@
 //
 // No dependency on LVGL except through check.hpp (the project is checked before it is installed).
 #pragma once
+#include <atomic>
 #include <string>
 #include <vector>
 #include "capabilities.hpp"
@@ -57,7 +58,8 @@ struct TransferTarget {
 };
 
 // Write a backup below <location>/hml-backup. *out: the folder written. Returns "" or what went wrong.
-std::string transfer_backup(const TransferTarget& t, const std::string& location, std::string* out = nullptr);
+// (it can run beside the UI: log_jobs.hpp. *stop set meanwhile: it ends, and what was written is removed)
+std::string transfer_backup(const TransferTarget& t, const std::string& location, std::string* out = nullptr, const std::atomic<bool>* stop = nullptr);
 
 // Check a project file and put it in the place of the running project. The runtime has to be
 // restarted afterwards. Returns "" or why it was not installed (nothing is changed then).

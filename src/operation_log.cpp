@@ -283,13 +283,23 @@ std::vector<Operation> OperationLog::query(int limit, bool newest_first)
     return out;
 }
 
+LogExport OperationLog::export_job(std::string path)
+{
+    impl_->commit();                    // (a write that still waits to be merged with the next one)
+    if(path.empty() && impl_->db.is_open()) path = impl_->db.export_path("operation-log");
+    return impl_->db.export_job(path, { "time", "user", "screen", "kind", "target", "old_value", "new_value" }, [](const LogRow& r, std::vector<std::string>& cells) {
+        if(r.size() < 8) return;        // id, ts, user, screen, kind, target, old, new
+        cells = { LogDb::format_time(r[1].i), r[2].s, r[3].s, r[4].s, r[5].s, r[6].str(), r[7].str() };
+    });
+}
+
 int64_t OperationLog::export_csv(std::string path)
 {
     if(!impl_->db.is_open()) { HML_ERROR("operation log: export failed: the operation log is not enabled"); return -1; }
-    std::vector<std::vector<std::string>> rows;
-    for(const Operation& o : query()) rows.push_back({ LogDb::format_time(o.ts_ms), o.user, o.screen, o.kind, o.target, o.old_value, o.new_value });
-    if(path.empty()) path = impl_->db.export_path("operation-log");
-    return LogDb::write_csv(path, { "time", "user", "screen", "kind", "target", "old_value", "new_value" }, rows);
+    std::string why;
+    const int64_t n = export_job(std::move(path))(nullptr, &why);
+    if(n < 0) HML_ERROR("operation log: export failed: %s", why.c_str());
+    return n;
 }
 
 OperationLog& operation_log()

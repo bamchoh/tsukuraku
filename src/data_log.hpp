@@ -71,6 +71,9 @@ public:
     LogDb& summary_db();                // the per-minute summary (tests)
     // CSV: time, then one column per tag. Empty path = next to the database. Returns rows, -1 on failure.
     int64_t export_csv(const std::string& group, std::string path = "");
+    // The same as a job that can run beside the UI (log_jobs.hpp): made on the UI thread, it reads the rows one by one
+    // from the database and writes them as it goes - a million rows took 15 s and 1.2 GB in one pass (review 5 P1).
+    LogExport export_job(const std::string& group, std::string path = "");
     LogDb& db();
 
 private:

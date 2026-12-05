@@ -1,5 +1,6 @@
 #include "transfer.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -84,16 +85,36 @@ std::string examine(const TransferTarget& t, const fs::path& file, const fs::pat
     return "";
 }
 
-void copy_tree(const fs::path& from, const fs::path& to)
+// A file copied a piece at a time, so that a stop of the runtime does not wait for a database of a gigabyte to reach
+// a USB memory. False: stopped, or it could not be written (*why).
+bool copy_file_in_pieces(const fs::path& from, const fs::path& to, const std::atomic<bool>* stop, std::string* why)
+{
+    std::ifstream in(from, std::ios::binary);
+    if(!in) return true;                             // (gone meanwhile - the -wal of a database: nothing to copy)
+    std::ofstream out(to, std::ios::binary | std::ios::trunc);
+    std::vector<char> buf(1 << 20);
+    while(out && in) {
+        if(stop && *stop) return false;
+        in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+        if(in.gcount() > 0) out.write(buf.data(), in.gcount());
+    }
+    out.flush();
+    if(out) return true;
+    if(why) *why = "cannot write " + u8(to);
+    return false;
+}
+
+bool copy_tree(const fs::path& from, const fs::path& to, const std::atomic<bool>* stop, std::string* why)
 {
     std::error_code ec;
-    if(!fs::exists(from, ec)) return;
+    if(!fs::exists(from, ec)) return true;
     fs::create_directories(to, ec);
     for(const auto& e : fs::directory_iterator(from, ec)) {
         // (the write-ahead files of a database that is open: the copy of the database itself is what counts)
-        if(e.is_regular_file(ec)) fs::copy_file(e.path(), to / e.path().filename(), fs::copy_options::overwrite_existing, ec);
-        else if(e.is_directory(ec)) copy_tree(e.path(), to / e.path().filename());
+        if(e.is_regular_file(ec)) { if(!copy_file_in_pieces(e.path(), to / e.path().filename(), stop, why)) return false; }
+        else if(e.is_directory(ec)) { if(!copy_tree(e.path(), to / e.path().filename(), stop, why)) return false; }
     }
+    return true;
 }
 
 } // namespace
@@ -333,19 +354,26 @@ std::vector<std::string> transfer_project_files(const std::string& location)
     return out;
 }
 
-std::string transfer_backup(const TransferTarget& t, const std::string& location, std::string* out)
+std::string transfer_backup(const TransferTarget& t, const std::string& location, std::string* out, const std::atomic<bool>* stop)
 {
     std::error_code ec;
     if(location.empty() || !fs::is_directory(fs::u8path(location), ec)) return "no place to write to";
     const std::string name = safe_name(t.name);
+    // Written as "<name>-<time>.part" and given its name when all of it is there: a backup that was stopped on the way
+    // (the runtime stopped, the USB memory was full) is not left looking like a whole one.
     const fs::path dir = fs::u8path(location) / "hml-backup" / (name + "-" + stamp());
-    fs::create_directories(dir, ec);
-    if(ec) return "cannot create " + u8(dir) + ": " + ec.message();
+    fs::path part = dir;
+    part += ".part";
+    fs::create_directories(part, ec);
+    if(ec) return "cannot create " + u8(part) + ": " + ec.message();
     std::string err;
-    if(!pack_project(fs::u8path(t.dir), dir / (name + kProjectArchiveExt), &err)) return "the project could not be written: " + err;
-    copy_tree(fs::u8path(t.dir) / "logs", dir / "logs");
+    auto give_up = [&](const std::string& why) { std::error_code rec; fs::remove_all(part, rec); return why; };
+    if(!pack_project(fs::u8path(t.dir), part / (name + kProjectArchiveExt), &err)) return give_up("the project could not be written: " + err);
+    if(!copy_tree(fs::u8path(t.dir) / "logs", part / "logs", stop, &err)) return give_up(err.empty() ? "stopped" : err);
     const fs::path local = fs::u8path(t.dir) / "project.local.json";
-    if(fs::exists(local, ec)) fs::copy_file(local, dir / "project.local.json", fs::copy_options::overwrite_existing, ec);
+    if(fs::exists(local, ec)) fs::copy_file(local, part / "project.local.json", fs::copy_options::overwrite_existing, ec);
+    fs::rename(part, dir, ec);
+    if(ec) return give_up("cannot write " + u8(dir) + ": " + ec.message());
     if(out) *out = u8(dir);
     return "";
 }

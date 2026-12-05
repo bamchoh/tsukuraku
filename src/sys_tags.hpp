@@ -22,7 +22,7 @@ inline bool hml_runtime_owned_tag(const std::string& name)
     if(name.rfind("sys.", 0) != 0) return false;
     static const char* const exact[] = { "sys.screen", "sys.date", "sys.time", "sys.datetime", "sys.sim.active", "sys.languages", "sys.recipe.status" };
     for(const char* e : exact) if(name == e) return true;
-    static const char* const prefix[] = { "sys.alarm.", "sys.user.", "sys.mail.", "sys.upload." };
+    static const char* const prefix[] = { "sys.alarm.", "sys.user.", "sys.mail.", "sys.upload.", "sys.export." };
     for(const char* p : prefix) if(name.rfind(p, 0) == 0) return true;
     return false;
 }

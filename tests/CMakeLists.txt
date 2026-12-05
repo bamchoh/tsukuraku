@@ -72,6 +72,7 @@ add_executable(hml_tests
   test_script.cpp
   test_system_log.cpp
   test_logs.cpp
+  test_log_jobs.cpp
   test_trend.cpp
   test_recipe.cpp
   test_alarm_view.cpp

@@ -884,10 +884,10 @@ int64_t Alarms::history_count(const std::string& severity, int64_t since_ms)
 int64_t Alarms::export_csv(std::string path)
 {
     if(!impl_->db.is_open()) { HML_ERROR("alarm log: export failed: no alarms are defined"); return -1; }
-    std::vector<std::vector<std::string>> rows;
-    for(const AlarmEvent& e : query()) rows.push_back({ LogDb::format_time(e.ts_ms), e.name, e.event, e.severity, e.message, e.value, e.user });
-    if(path.empty()) path = impl_->db.export_path("alarm-log");
-    return LogDb::write_csv(path, { "time", "name", "event", "severity", "message", "value", "user" }, rows);
+    std::string why;
+    const int64_t n = export_job(std::move(path))(nullptr, &why);
+    if(n < 0) HML_ERROR("alarm log: export failed: %s", why.c_str());
+    return n;
 }
 
 Alarms& alarms()
@@ -908,3 +908,12 @@ std::string alarm_text_line(const std::string& s, size_t max_bytes)
 }
 
 } // namespace hml
+LogExport Alarms::export_job(std::string path)
+{
+    if(path.empty() && impl_->db.is_open()) path = impl_->db.export_path("alarm-log");
+    return impl_->db.export_job(path, { "time", "name", "event", "severity", "message", "value", "user" }, [](const LogRow& r, std::vector<std::string>& cells) {
+        const AlarmEvent e = to_event(r);
+        cells = { LogDb::format_time(e.ts_ms), e.name, e.event, e.severity, e.message, e.value, e.user };
+    });
+}
+
