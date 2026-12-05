@@ -7,10 +7,12 @@ Object.assign(M, {
   // Calls cb(name, set, loc, what, soft) for every place that names a tag. set(newName) changes
   // it there; loc is { screen, path } or { view, index }; what says which property. soft: found
   // in Lua code (tag.name) - renamed with the tag, but not reported when the tag is unknown.
+  // cb(name, set, loc, what, soft, written): written = the constant an action writes into the tag ("set", a popup's
+  // "set"), undefined for every other use
   eachTagRef(cb) {
     const st = this.st, p = st.project;
     if (!p) return;
-    const prop = (o, k, loc, what) => { if (o && typeof o[k] === 'string' && o[k] !== '') cb(o[k], v => { o[k] = v; }, loc, what || k, false); };
+    const prop = (o, k, loc, what, written) => { if (o && typeof o[k] === 'string' && o[k] !== '') cb(o[k], v => { o[k] = v; }, loc, what || k, false, written); };
     const list = (arr, loc, what) => { if (Array.isArray(arr)) arr.forEach((v, i) => { if (typeof v === 'string' && v) cb(v, n => { arr[i] = n; }, loc, what, false); }); };
     // a condition: "tag" or { "tag": ..., "gt": { "tag": ... } }
     const cond = (o, k, loc, what, soft) => {
@@ -45,11 +47,11 @@ Object.assign(M, {
           if (!/^on_/.test(k) || !w[k]) continue;
           for (const act of Array.isArray(w[k]) ? w[k] : [w[k]]) {
             if (!act || typeof act !== 'object') continue;
-            if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, act.action);
+            if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, act.action, act.action === 'set' ? act.value : undefined);
             if (act.action === 'script') lua(act, 'code', loc);
             // "set": { "tag": value } of a popup: the keys are tags (a rename keeps the order)
             if (act.action === 'popup' && act.set && typeof act.set === 'object' && !Array.isArray(act.set))
-              for (const name of Object.keys(act.set)) if (name) cb(name, n => { act.set = this.renameKey(act.set, name, n); }, loc, 'popup set', false);
+              for (const name of Object.keys(act.set)) if (name) cb(name, n => { act.set = this.renameKey(act.set, name, n); }, loc, 'popup set', false, act.set[name]);
           }
         }
         // "animate": { "when": ... } (an unknown tag there is reported with the other animate problems)
@@ -82,7 +84,7 @@ Object.assign(M, {
       const loc = { view: 'project', index: i };
       for (const act of Array.isArray(sc.do) ? sc.do : [sc.do]) {
         if (!act || typeof act !== 'object') continue;
-        if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, 'schedule');
+        if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, act.action === 'toggle' ? 'toggle' : 'schedule', act.action === 'set' ? act.value : undefined);
         if (act.action === 'script') lua(act, 'code', loc);
       }
     });
@@ -92,7 +94,7 @@ Object.assign(M, {
       prop(p.scanner, 'tag', loc, 'scanner');
       for (const act of Array.isArray(p.scanner.on_scan) ? p.scanner.on_scan : [p.scanner.on_scan]) {
         if (!act || typeof act !== 'object') continue;
-        if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, 'scanner');
+        if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, act.action === 'toggle' ? 'toggle' : 'scanner', act.action === 'set' ? act.value : undefined);
         if (act.action === 'script') lua(act, 'code', loc);
       }
     }

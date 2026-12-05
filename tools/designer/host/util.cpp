@@ -38,15 +38,17 @@ std::string read_text(const fs::path& p, bool* ok)
     return ss.str();
 }
 
-bool write_text(const fs::path& p, const std::string& text)
+// A name for a file from any text (the path of a project): 16 hex digits (FNV-1a, 64 bit).
+std::string key_hash(const std::string& key)
 {
-    std::error_code ec;
-    if(p.has_parent_path()) fs::create_directories(p.parent_path(), ec);
-    std::ofstream f(p, std::ios::binary | std::ios::trunc);
-    if(!f) return false;
-    f << text;
-    return f.good();
+    uint64_t h = 1469598103934665603ull;
+    for(unsigned char c : key) { h ^= c; h *= 1099511628211ull; }
+    char buf[20];
+    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(h));
+    return buf;
 }
+
+// (write_text: save.cpp - a file is replaced in one step, never cut)
 
 fs::path exe_dir()
 {

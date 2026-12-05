@@ -1161,6 +1161,19 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - A widget from the palette goes into the middle of what is in view (the next ones a little lower right). A selected widget has handles on
   its corners and sides (on the right and the bottom only when it is aligned), the same size at any zoom.
 - Comments in the screen JSON can be read, but on saving it becomes formatted JSON (without comments).
+- **Save cannot cut a file**: every file is written beside the old one and takes its place in one step, so a crash or a power cut during Save leaves
+  each file whole. The files of one Save belong together: a designer that finds a Save that was stopped in the middle completes it (everything had been
+  written) or drops it (the files are as before), and says so when the project is opened. A file whose content did not change is not touched; the line
+  ends (CR LF) and the UTF-8 mark of a file stay as they were. `<file>.hmlsave` and `.hmlsave` in the project folder are what a stopped Save leaves.
+- **Unsaved work is kept aside**: a copy is written about a second after a change, and every 3 seconds while you work without a pause - with what you
+  are typing into a field (Lua code, a text) before you leave it. After a crash, opening the project offers the copy, with the project file and the time.
+  Esc keeps the copy for the next time. A copy is never put over files that are not the ones it was made on (saved again since, another project in the
+  folder): it can be opened as a new project. The copies are in `%APPDATA%/hml_designer/recovery` (Linux: `~/.config/hml_designer/recovery`).
+- A screen file that is empty, missing or not valid JSON opens as an empty screen: the designer says so, lists it under the problems, and Save asks
+  before it writes over that file. Save also looks at the files first: one that another program changed after the designer read it is not written over
+  without asking. A second designer window on the same project says that the project is open twice.
+- Screens written in place in `"screens"` of project.json are edited like the others and saved back in place; keys and entries the designer does not
+  know are kept as they are.
 - `hml_runtime.exe` is looked for in the same folder as `hml_designer.exe`.
 - The pages themselves are in `tools/designer/renderer/` (`index.html`, `js/*.js`) and are copied to `bin/designer/` at build time.
   The list of the widgets and properties the runtime supports is gathered in `js/schema.js`, so when you add a feature to

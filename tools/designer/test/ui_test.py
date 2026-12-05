@@ -259,6 +259,10 @@ def run(exe, port, arguments):
         time.sleep(1)
         t1 = time.monotonic()
         try:
+            # (for the test that a Save writes back every form the README documents: the README's text and
+            # readme_forms.js, which makes a project of its JSON examples - the page reads no file by itself)
+            readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+            asyncio.run(evaluate(port, "window.__readme = " + json.dumps(readme) + ";\n" + open(os.path.join(HERE, "readme_forms.js"), encoding="utf-8").read() + "\n;true", 30))
             results = asyncio.run(evaluate(port, open(os.path.join(HERE, "ui_tests.js"), encoding="utf-8").read(), RUN_S, events))
         except Exception as e:
             # which test it was: ui_tests.js keeps what it has done so far in the page

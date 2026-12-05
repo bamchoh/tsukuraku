@@ -950,7 +950,7 @@ const Panels = {
     el.append(Props.section('Theme', true,
       U.el('div', { class: 'row' }, U.el('button', { dataset: { fk: fk + '.convert_theme' }, title: 'Turn the colours written on the screens over for the other theme', onclick: () => App.themeDialog() }, (th.dark === false) ? 'Convert to a dark theme…' : 'Convert to a light theme…')),
       ...Props.fields(th, [{ k: 'dark', t: 'bool' }, { k: 'primary', t: 'color' }, { k: 'secondary', t: 'color' }, { k: 'font', t: 'font' }], fk + '.theme')));
-    const raw = U.el('textarea', { rows: 10, class: 'mono', value: JSON.stringify(Object.assign({}, p, { screens: M.st.screens.map(s => s.file) }), null, 2), onchange: e => {
+    const raw = U.el('textarea', { rows: 10, class: 'mono', dataset: { fk: 'project.raw' }, value: JSON.stringify(Object.assign({}, p, { screens: M.screensList() }), null, 2), onchange: e => {
       try { const o = U.parseJson(e.target.value); M.mutate(() => { M.st.project = o; }); } catch (err) { App.toast('JSON: ' + err.message); }
     } });
     el.append(U.el('details', { class: 'sec' }, U.el('summary', null, 'project.json (raw)'), raw));

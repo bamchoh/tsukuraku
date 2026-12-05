@@ -25,6 +25,7 @@ const host = {
   addFont: (dir, which) => host.call('hml_addFont', dir || '', which || 'ja'),
   addIcons: dir => host.call('hml_addIcons', dir || ''),
   writeFiles: (dir, files) => host.call('hml_writeFiles', dir, files),
+  projectLock: key => host.call('hml_projectLock', key || ''),
   openDialog: (kind, dir) => host.call('hml_openDialog', kind, dir || ''),
   saveDialog: (name, dir) => host.call('hml_saveDialog', name, dir || ''),
   pickImage: dir => host.call('hml_pickImage', dir || ''),
@@ -93,6 +94,7 @@ const App = {
   },
   async init() {
     this.splitters();
+    this.watchTyping();
     Canvas.init(); Tree.init(); Props.init(); Panels.init();
     const q = id => document.getElementById(id);
     q('b-new').onclick = () => this.newProjectDialog();
@@ -184,7 +186,7 @@ const App = {
     langSel.onchange = () => { I18N.set(langSel.value); host.settings({ lang: I18N.lang }); this.staticTexts(); this.doRefresh(); };
     this.staticTexts();
     if (this.info.argvProject) await this.open(this.info.argvProject);
-    else { M.newProject('New HMI', 800, 480); M.st.dirty = false; await this.offerRecovery(); }
+    else { M.newProject('New HMI', 800, 480); M.st.dirty = false; this.base = ''; this.second = false; await this.offerRecovery(); }
     this.refresh();
     if (!this.info.runtime) this.toast('hml_runtime not found next to the designer: Preview / Run are unavailable');
   },
@@ -346,7 +348,7 @@ const App = {
   // ---- json --------------------------------------------------------------
   jsonDialog() {
     const scr = M.screen(); if (!scr) return;
-    const ta = U.el('textarea', { class: 'json mono', value: JSON.stringify(scr, null, 2) });
+    const ta = U.el('textarea', { class: 'json mono', dataset: { fk: 'screen.json' }, value: JSON.stringify(scr, null, 2) });
     this.modal({ title: 'Screen JSON: ' + M.st.screens[M.st.cur].file, body: ta, buttons: [{ label: 'Cancel' }, { label: 'Apply', primary: true, onclick: () => {
       try { const o = U.parseLooseJson(ta.value); if (!o.children) o.children = []; if (!o.name) o.name = scr.name; const deep = U.widgetDepthProblem(o); if (deep) throw new Error(deep); M.mutate(() => { M.st.screens[M.st.cur].data = o; M.st.sel = []; }); }
       catch (e) { this.toast('JSON: ' + e.message, 5000); return false; }

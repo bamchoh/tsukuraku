@@ -28,7 +28,7 @@ const M = {
 
   newProject(title, w, h) {
     const st = this.st;
-    st.path = null; st.dir = null; st.archive = false; st.name = '';
+    st.path = null; st.dir = null; st.archive = false; st.name = ''; st.other = []; st.absent = [];
     st.project = this.blankProject(title, w, h);
     st.screens = [{ file: 'screens/main.json', data: this.blankScreen('main') }];
     st.cur = 0; st.sel = []; st.more = []; st.dirty = true; st.undo = []; st.redo = [];
@@ -39,36 +39,108 @@ const M = {
   // (path = .../name.hmlproj, dir = the working folder it is unpacked into). Everything that
   // needs files on disk - Run, Preview, Deploy, images - uses dir; path is what the user sees.
   runPath() { return this.st.dir ? this.st.dir.replace(/[\\/]+$/, '') + '/project.json' : null; },
-  // r = { path, dir, project: text, screens: [{ file, text }], archive, name } from the host
-  loadFromHost(r) {
-    const st = this.st;
+  // r = { path, dir, project: text, screens, archive, name } from the host. r.screens has one entry per entry of
+  // "screens" in project.json, in its order: { file, text } for a file ({ missing: true }: it cannot be read), or
+  // { inline: true } for a screen object written in place - that one is taken from project.json itself.
+  //
+  // What the designer keeps of "screens" (review 5, FR2: a screen written in place was dropped by the next Save):
+  //   a file path          -> { file, data }                       saved into its file
+  //   a screen in place    -> { file: 'project.json#1', inline: true, data }   edited like any screen, saved back in place
+  //   anything else        -> st.other: kept as it is, after the screens (the runtime skips it; a Save must not lose
+  //                           what the designer does not understand)
+  // A screen file that is empty, missing or not readable JSON is opened as an empty screen marked `unread` (why): the
+  // user is told, and a Save does not write over that file without asking (App.save). opt.strict: such a file throws
+  // instead (files changed from outside while the project is open: what is open stays).
+  loadFromHost(r, opt) {
+    const st = this.st, strict = !!(opt && opt.strict);
     const project = U.parseLooseJson(r.project);
+    if (!project || typeof project !== 'object' || Array.isArray(project)) throw new Error('project.json is not an object');
     if (!Array.isArray(project.screens)) project.screens = [];
-    const screens = [];
-    for (const s of r.screens) {
-      let data;
-      try { data = s.text ? U.parseLooseJson(s.text) : null; } catch (e) { throw new Error(s.file + ': ' + e.message); }
-      if (!data || typeof data !== 'object') data = this.blankScreen(U.basename(s.file).replace(/\.json$/i, ''));
-      if (!data.name) data.name = U.basename(s.file).replace(/\.json$/i, '');
+    const given = Array.isArray(r.screens) ? r.screens : [], used = new Set();
+    const screens = [], other = [];
+    const names = new Set();
+    const fileScreen = h => {
+      const base = U.basename(h.file).replace(/\.json$/i, '');
+      let data = null, why = '';
+      if (h.missing) why = 'missing';
+      else if (!String(h.text || '').trim()) why = 'empty';
+      else {
+        // (a file from somewhere else, nested without end: refused - see U.MAX_WIDGET_DEPTH, U.MAX_JSON_DEPTH)
+        if (U.jsonDepth(String(h.text)) > U.MAX_JSON_DEPTH) throw new Error(h.file + ': nested deeper than ' + U.MAX_JSON_DEPTH + ' levels');
+        try { data = U.parseLooseJson(h.text); } catch (e) { why = 'broken: ' + e.message; }
+        if (!why && (!data || typeof data !== 'object' || Array.isArray(data))) { data = null; why = 'broken: not a screen object'; }
+      }
+      if (why && strict) throw new Error(h.file + ': ' + why);
+      if (!data) data = this.blankScreen(base);
+      if (!data.name) data.name = base;
       if (!Array.isArray(data.children)) data.children = [];
-      // (a file from somewhere else, nested without end: refused here - see U.MAX_WIDGET_DEPTH)
       const deep = U.widgetDepthProblem(data);
-      if (deep) throw new Error(s.file + ': ' + deep);
-      screens.push({ file: s.file, data });
+      if (deep) throw new Error(h.file + ': ' + deep);
+      const s = { file: h.file, data };
+      if (why) s.unread = why;
+      return s;
+    };
+    project.screens.forEach((entry, i) => {
+      if (typeof entry === 'string') {
+        let h = given[i] && given[i].file === entry && !used.has(i) ? (used.add(i), given[i]) : null;
+        if (!h) { const k = given.findIndex((g, gi) => g && g.file === entry && !used.has(gi)); if (k >= 0) { used.add(k); h = given[k]; } }
+        screens.push(fileScreen(h || { file: entry, text: '', missing: true }));
+      } else if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+        if (given[i] && given[i].inline) used.add(i);
+        const data = entry;
+        if (!Array.isArray(data.children)) data.children = [];
+        const deep = U.widgetDepthProblem(data);
+        if (deep) throw new Error('project.json, screen ' + (i + 1) + ': ' + deep);
+        screens.push({ file: 'project.json#' + (i + 1), inline: true, data });
+      } else other.push(entry);
+    });
+    // (a host that lists files "screens" does not name: loaded as before)
+    given.forEach((g, gi) => { if (g && typeof g.file === 'string' && !used.has(gi)) screens.push(fileScreen(g)); });
+    // a screen in place without a name gets one (every screen of the designer has a name)
+    for (const s of screens) if (s.data.name) names.add(String(s.data.name).toLowerCase());
+    for (const s of screens) {
+      if (s.data.name) continue;
+      let n = 'screen' + (screens.indexOf(s) + 1);
+      while (names.has(n.toLowerCase())) n += '_';
+      s.data.name = n; names.add(n.toLowerCase());
     }
-    st.path = r.path; st.dir = r.dir; st.project = project; st.screens = screens;
+    st.path = r.path; st.dir = r.dir; st.project = project; st.screens = screens; st.other = other;
+    // (sections the pages of the designer make when they are shown, empty: not written into a project that had none)
+    st.absent = this.MADE_EMPTY.filter(k => project[k] === undefined);
     st.archive = !!r.archive; st.name = r.name || U.basename(r.dir || '');
     st.cur = 0; st.sel = []; st.more = []; st.dirty = false; st.undo = []; st.redo = [];
     const start = screens.findIndex(s => s.data.name === project.start_screen);
     if (start >= 0) st.cur = start;
   },
 
-  filesToWrite() {
+  // "screens" of project.json as it is saved: the file of each screen, a screen written in place as the object it is,
+  // then what was there and is no screen (see loadFromHost)
+  screensList() { const st = this.st; return st.screens.map(s => s.inline ? s.data : s.file).concat(st.other || []); },
+  // The files of a Save. A screen in place is part of project.json. skip: files that are not written (a Set of
+  // names: the screens that could not be read and were not released - see App.save).
+  MADE_EMPTY: ['theme', 'display', 'drivers', 'tags'],
+  filesToWrite(skip) {
     const st = this.st;
-    st.project.screens = st.screens.map(s => s.file);
+    st.project.screens = this.screensList();
+    // (a Save adds no key to a project that did not have it: an empty "theme": {} or "drivers": [] made by a page)
+    for (const k of st.absent || []) { const v = st.project[k]; if (v && typeof v === 'object' && !Object.keys(v).length) delete st.project[k]; }
     const files = [{ rel: 'project.json', text: U.toJson(st.project) }];
-    for (const s of st.screens) files.push({ rel: s.file, text: U.toJson(s.data) });
+    for (const s of st.screens) if (!s.inline && !(skip && skip.has(s.file))) files.push({ rel: s.file, text: U.toJson(s.data) });
     return files;
+  },
+  // the screens that are files (what is on the disk beside project.json)
+  screenFiles() { return this.st.screens.filter(s => !s.inline).map(s => s.file); },
+  // What identifies the project as it is in the files: a short text made of project.json and the screens as the
+  // designer reads them. Taken when the project is loaded and when it is saved; a copy of unsaved work says which
+  // files it was made on (App.offerRecovery: a copy is not put over other files than its own).
+  baseMark(project, screens, other) {
+    const st = this.st;
+    if (project === undefined) { project = st.project; screens = st.screens; other = st.other; }
+    if (!project) return '';
+    const text = JSON.stringify([Object.assign({}, project, { screens: null }), (screens || []).map(s => [s.file, s.data]), other || []]);
+    let h1 = 0x811c9dc5, h2 = 0x1b873593;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193); h2 = Math.imul(h2 + c, 0x5bd1e995) ^ (h2 >>> 13); }
+    return (h1 >>> 0).toString(16) + '-' + (h2 >>> 0).toString(16) + '-' + text.length;
   },
 
   screen() { const s = this.st.screens[this.st.cur]; return s ? s.data : null; },

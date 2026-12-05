@@ -125,6 +125,99 @@ int main()
         fs::remove_all(base, ec);
     }
 
+    // ---- files are replaced in one step, a Save is a set (review 5, FR3: a kill during Save left project.json or a
+    // screen empty or cut). What a kill leaves at each step is made by save_files(..., stop_after) and looked at.
+    {
+        std::error_code ec;
+        const fs::path dir = fs::temp_directory_path() / ("hml_host_save_" + std::to_string(static_cast<long long>(std::time(nullptr))));
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir / "screens", ec);
+        bool ok = false;
+        auto text = [&](const char* rel) { return read_text(dir / upath(rel), &ok); };
+        auto leftovers = [&] {
+            std::string names;
+            for(auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+                const std::string n = ustr(it->path().filename());
+                if(n.find(".hmlsave") != std::string::npos || n.find(".tmp") != std::string::npos) names += n + " ";
+            }
+            return names;
+        };
+        using Files = std::vector<std::pair<std::string, std::string>>;
+        const Files v1{ { "project.json", "{ \"v\": 1 }\n" }, { "screens/a.json", "{ \"a\": 1 }\n" }, { "screens/b.json", "{ \"b\": 1 }\n" } };
+        const Files v2{ { "project.json", "{ \"v\": 2 }\n" }, { "screens/a.json", "{ \"a\": 2 }\n" }, { "screens/b.json", "{ \"b\": 1 }\n" }, { "screens/sub/c.json", "{ \"c\": 2 }\n" } };
+        auto is = [&](const Files& v) { for(const auto& [rel, t] : v) if(text(rel.c_str()) != t) return false; return true; };
+
+        // one file
+        check(write_text(dir / "one.txt", "first") && text("one.txt") == "first", "write_text makes a file");
+        check(write_text(dir / "one.txt", "second, longer") && text("one.txt") == "second, longer", "write_text replaces a file");
+        check(write_text(dir / "one.txt", "") && text("one.txt").empty() && ok, "write_text: an empty text is an empty file");
+        check(leftovers().empty(), "write_text leaves no temporary file: " + leftovers());
+        fs::remove(dir / "one.txt", ec);
+
+        // a Save
+        int n = -1;
+        check(save_files(dir, v1, &n).empty() && n == 3 && is(v1), "a first Save writes every file");
+        check(leftovers().empty(), "nothing is left beside the files: " + leftovers());
+        const auto t_b = fs::last_write_time(dir / "screens" / "b.json", ec);
+        check(save_files(dir, v1, &n).empty() && n == 0, "a Save of the same content writes nothing");
+        check(save_files(dir, v2, &n).empty() && n == 3 && is(v2), "a Save writes the files that changed (a new folder is made)");
+        check(fs::last_write_time(dir / "screens" / "b.json", ec) == t_b, "a file whose content is the same is not touched");
+        check(leftovers().empty(), "nothing is left beside the files: " + leftovers());
+        fs::remove_all(dir / "screens" / "sub", ec);
+        check(save_files(dir, v1, &n).empty() && is(v1), "back to the first version");
+
+        // a kill while the new files are being written: the set is the old one
+        check(save_files(dir, v2, &n, 1) == "stopped" && is(v1), "stopped before the note: every file is still the old one, whole");
+        check(!leftovers().empty(), "(the new files lie beside the old ones)");
+        check(finish_interrupted_save(dir) == "discarded" && is(v1) && leftovers().empty(), "the next designer drops them: the old set, nothing left: " + leftovers());
+        check(!fs::exists(dir / "screens" / "sub" / "c.json", ec), "a file of the stopped Save did not appear");
+        check(finish_interrupted_save(dir).empty(), "nothing to do the second time");
+
+        // a kill after everything was written, before / while the files take their places: the set becomes the new one
+        check(save_files(dir, v2, &n, 2) == "stopped" && is(v1), "stopped after the note: the files are still the old ones");
+        check(finish_interrupted_save(dir) == "completed" && is(v2) && leftovers().empty(), "the next designer completes the Save: the new set: " + leftovers());
+        check(save_files(dir, v1, &n).empty() && is(v1), "back to the first version");
+        fs::remove_all(dir / "screens" / "sub", ec);
+        check(save_files(dir, v2, &n, 3) == "stopped" && !is(v1) && !is(v2), "stopped after the first file took its place: half of each");
+        check(text("project.json") == v1[0].second, "project.json is the last to change");
+        check(finish_interrupted_save(dir) == "completed" && is(v2) && leftovers().empty(), "completed: the new set");
+        // ... and a Save that finds it completes it first, then writes its own
+        check(save_files(dir, v1, &n).empty(), "back to the first version");
+        fs::remove_all(dir / "screens" / "sub", ec);
+        check(save_files(dir, v2, &n, 3) == "stopped", "stopped again");
+        const Files v3{ { "project.json", "{ \"v\": 3 }\n" } };
+        check(save_files(dir, v3, &n).empty() && text("project.json") == v3[0].second && text("screens/a.json") == v2[1].second && text("screens/sub/c.json") == v2[3].second && leftovers().empty(),
+              "a Save after a stopped one: the stopped one is completed, then this one");
+        // a project file's working folder: dropped in any case (the file is unpacked over it)
+        check(save_files(dir, v1, &n, 2) == "stopped" && finish_interrupted_save(dir, false) == "discarded" && text("project.json") == v3[0].second && leftovers().empty(), "not completed when asked to drop");
+        // a note that is damaged completes nothing
+        check(save_files(dir, v1, &n, 2) == "stopped" && write_text(dir / ".hmlsave", "{ cut"), "a damaged note");
+        check(finish_interrupted_save(dir) == "discarded" && text("project.json") == v3[0].second && leftovers().empty(), "a damaged note: the files stay as they are");
+        // a note that names a file outside the folder does not move anything there
+        check(write_text(dir / ".hmlsave", "{\"files\":[\"../outside.json\"]}") && write_text(fs::path(ustr(dir) + "/../outside.json.hmlsave"), "x"), "a note that points outside");
+        finish_interrupted_save(dir);
+        check(!fs::exists(dir.parent_path() / "outside.json", ec), "no file outside the project's folder is replaced");
+        fs::remove(dir.parent_path() / "outside.json.hmlsave", ec);
+
+        // a file that cannot be written: nothing is changed, the message names it
+        check(save_files(dir, v1, &n).empty() && is(v1), "the first version again");
+        fs::permissions(dir / "screens" / "a.json", fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write, fs::perm_options::remove, ec);
+        std::string e = save_files(dir, v2, &n);
+        check(e.find("a.json") != std::string::npos && e.find("nothing was changed") != std::string::npos && is(v1) && leftovers().empty(), "a read-only file: nothing is written: " + e);
+        fs::permissions(dir / "screens" / "a.json", fs::perms::owner_write, fs::perm_options::add, ec);
+        e = save_files(dir, Files{ { "project.json", "{ \"v\": 9 }\n" }, { "project.json/x.json", "x" } }, &n);
+        check(!e.empty() && text("project.json") == v1[0].second && leftovers().empty(), "a file that cannot be made: nothing is written: " + e);
+
+        // the form of the file stays: its mark at the start, its line ends
+        check(keep_form("{\r\n  \"a\": 1\r\n}\r\n", "{\n  \"b\": 2\n}\n") == "{\r\n  \"b\": 2\r\n}\r\n", "CR LF line ends are kept");
+        check(keep_form("\xEF\xBB\xBF{\n}\n", "{\n  \"b\": 2\n}\n") == "\xEF\xBB\xBF{\n  \"b\": 2\n}\n", "the UTF-8 mark is kept");
+        check(keep_form("{\n}\n", "{\n  \"b\": 2\n}\n") == "{\n  \"b\": 2\n}\n" && keep_form("", "x\n") == "x\n" && keep_form("one line", "x\n") == "x\n", "a plain file stays plain");
+        check(write_text(dir / "project.json", "\xEF\xBB\xBF{\r\n  \"v\": 1\r\n}\r\n"), "a project.json with the mark and CR LF");
+        check(save_files(dir, Files{ { "project.json", "{\n  \"v\": 1\n}\n" } }, &n).empty() && n == 0, "the same content in that form: nothing to write");
+        check(save_files(dir, Files{ { "project.json", "{\n  \"v\": 2\n}\n" } }, &n).empty() && n == 1 && text("project.json") == "\xEF\xBB\xBF{\r\n  \"v\": 2\r\n}\r\n", "saved in the form the file had");
+        fs::remove_all(dir, ec);
+    }
+
 #ifdef _WIN32
     // ---- the command line of a program: what the program reads back is what was given (review 4, SEC27)
     const std::vector<std::string> args{ "plain", "", "two words", "C:\\dir with space\\", "C:\\dir\\", "\\\\server\\share\\", "a\"b", "a\\\"b", "a\\\\\"b\\\\",
