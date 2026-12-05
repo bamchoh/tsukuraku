@@ -201,6 +201,33 @@ struct Ctx {
         return datetime_from_number(tag->get_number(), mode);
     }
 
+    // The whole date and time the tag holds - also what this widget has no roller for: the time of day in "date" mode,
+    // the seconds without "seconds". (A number tag that is 0 in "date" mode was never set: its date is a midnight.)
+    std::optional<DateTime> whole_from_tag() const
+    {
+        if(!tag) return std::nullopt;
+        const DateTimeMode whole = mode == DateTimeMode::Time ? DateTimeMode::Time : DateTimeMode::DateAndTime;
+        if(tag->type() == TagType::String) return datetime_parse(tag->get().format(), whole);
+        if(mode == DateTimeMode::Date && tag->get_number() == 0) return from_tag();
+        return datetime_from_number(tag->get_number(), whole);
+    }
+    // t as the tag takes it. The parts the widget has no roller for are in t as the tag had them (entered).
+    double number_of(const DateTime& t) const
+    {
+        return static_cast<double>(datetime_to_number(t, mode == DateTimeMode::Time ? DateTimeMode::Time : DateTimeMode::DateAndTime));
+    }
+    // (a text keeps the parts it had: "2026-11-21 13:05:09" in "date" mode keeps " 13:05:09", "13:05:09" without a
+    // roller for the seconds keeps ":09" - a text that had none gets none)
+    std::string text_of(const DateTime& t, const std::string& old, bool whole_known) const
+    {
+        if(second || !whole_known) return datetime_format(t, mode, seconds);
+        const size_t colons = static_cast<size_t>(std::count(old.begin(), old.end(), ':'));
+        const std::string sec = colons == 2 ? vformat(":%02d", t.second) : std::string();
+        if(mode != DateTimeMode::Date) return datetime_format(t, mode, false) + sec;
+        if(colons == 0) return datetime_format(t, mode, false);
+        return datetime_format(t, mode, false) + (old.find('T') != std::string::npos ? "T" : " ") + vformat("%02d:%02d", t.hour, t.minute) + sec;
+    }
+
     // the tag -> the rollers, when the tag changed (a script, a PLC, another screen)
     void follow()
     {
@@ -217,10 +244,15 @@ struct Ctx {
     {
         if(setting) return;
         DateTime t = read();
-        // Only what the operator turned is an entry. The rest is what the tag says now: it may have
-        // changed since the rollers were set (another widget on the same tag, a script, the PLC).
-        if(tag && have_seen && tag->get().format() != seen) {
-            if(auto cur = from_tag()) {
+        // No roller was turned: a tap on a roller says "changed" too, and the tag was written - with the parts the widget
+        // does not show cut off: a date lost its time of day, a time its seconds, in the PLC (review 5, SAF6).
+        if(t == shown) return;
+        // Only what the operator turned is an entry. The rest is what the tag says now - it may have changed since the
+        // rollers were set (another widget on the same tag, a script, the PLC) - and what the widget has no roller for
+        // stays as the tag has it.
+        bool whole_known = false;
+        if(tag) {
+            if(auto cur = whole_from_tag()) {
                 DateTime base = *cur;
                 if(t.year != shown.year) base.year = t.year;
                 if(t.month != shown.month) base.month = t.month;
@@ -229,16 +261,28 @@ struct Ctx {
                 if(t.minute != shown.minute) base.minute = t.minute;
                 if(second && t.second != shown.second) base.second = t.second;
                 t = base;
+                whole_known = true;
             }
+        }
+        if(!whole_known) {                                    // (nothing to keep: a date is its midnight, a time has no seconds)
+            if(mode == DateTimeMode::Date) t.hour = t.minute = t.second = 0;
+            if(!second) t.second = 0;
         }
         if(day && t.day > days_in_month(t.year, t.month)) t.day = days_in_month(t.year, t.month);     // 31 -> 30, 29 -> 28
         if(!ui().operable(obj)) { put(shown); return; }                                               // not this user: back to what it was
+        // No connection to the tag's device: nothing is written, the rollers show the tag again and the screen says so -
+        // as every other widget does (the tag took the new time while the PLC was away).
+        if(tag && write_refused_offline(*tag)) {
+            const auto cur = from_tag();
+            put(cur ? *cur : shown);
+            return;
+        }
         // Outside the limits of the tag: it was written as the nearest limit, without a word, and the rollers went on
         // showing what was turned (review 4). As a number field: nothing is written, the rollers show the tag again
         // and a red note says what may be entered.
         if(tag && tag->type() != TagType::String) {
             double lo = 0, hi = 0;
-            const double n = static_cast<double>(datetime_to_number(t, mode));
+            const double n = number_of(t);
             if(tag->limits(lo, hi) && (n < lo || n > hi)) {
                 const auto cur = from_tag();
                 put(cur ? *cur : shown);
@@ -251,8 +295,8 @@ struct Ctx {
         if(!tag) return;
         const std::string before = tag->get().format();
         ui().widget_writes(obj, [&] {             // (on a system settings page: the person at it writes its field)
-            if(tag->type() == TagType::String) tag->set_string(datetime_format(t, mode, seconds), nullptr);
-            else tag->set_number(static_cast<double>(datetime_to_number(t, mode)), nullptr);
+            if(tag->type() == TagType::String) tag->set_string(text_of(t, before, whole_known), nullptr);
+            else tag->set_number(number_of(t), nullptr);
         });
         seen = tag->get().format();
         have_seen = true;

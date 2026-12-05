@@ -3,6 +3,7 @@
 #include <doctest.h>
 #include "check.hpp"
 #include "datetime_view.hpp"
+#include "driver.hpp"
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
 #include "project.hpp"
@@ -389,4 +390,114 @@ TEST_CASE("datetime_input: --check takes its keys and finds a wrong one and an u
     CHECK(out.find("children[0] (datetime_input): unknown key \"format\"") != std::string::npos);
     std::error_code ec;
     fs::remove_all(dir, ec);
+}
+
+// ================================================================ review 5, SAF6: only what the person turned is written
+
+namespace {
+class AwayPlc final : public Driver {
+public:
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    void link(bool on) { link_set(on); }
+};
+// a finger that touches a roller and lets go without turning it: LVGL says "changed" all the same
+void tap(lv_obj_t* w, const char* part)
+{
+    lv_obj_t* r = datetime_roller(w, part);
+    if(r) lv_obj_send_event(r, LV_EVENT_VALUE_CHANGED, nullptr);
+}
+}
+
+TEST_CASE("datetime_input: a touch that turns nothing writes nothing; what has no roller stays as the tag has it" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    const double at = static_cast<double>(datetime_to_number({ 2024, 3, 15, 13, 5, 23 }, DT));
+    Tag* day = rt.tag("day", TagType::Int, at);                   // a date and time, shown as a date
+    Tag* tod = rt.tag("tod", TagType::Int, 45296);                // 12:34:56, shown without the seconds
+    Tag* when = rt.tag("when", TagType::Int, at);
+    Tag* unset = rt.tag("unset", TagType::Int, 0);                // (never set: its date is a midnight, as the README says)
+    rt.tag("text_day", std::string("2024-03-15 13:05:23"));
+    rt.tag("text_tod", std::string("12:34:56"));
+    rt.tag("plain_day", std::string("2024-03-15"));
+    rt.tag("plain_when", std::string("2024-03-15 13:05"));
+    lv_obj_t* s = show("only", R"({ "type": "datetime_input", "bind": "day", "mode": "date" },
+                                  { "type": "datetime_input", "bind": "tod", "mode": "time", "y": 60 },
+                                  { "type": "datetime_input", "bind": "when", "y": 120 },
+                                  { "type": "datetime_input", "bind": "text_day", "mode": "date", "y": 180 },
+                                  { "type": "datetime_input", "bind": "text_tod", "mode": "time", "y": 240 },
+                                  { "type": "datetime_input", "bind": "plain_day", "mode": "date", "y": 300 },
+                                  { "type": "datetime_input", "bind": "plain_when", "y": 360 },
+                                  { "type": "datetime_input", "bind": "unset", "mode": "date", "y": 420, "year_min": 1970 })");
+    rt.advance(300);
+    int writes = 0;
+    for(const char* n : { "day", "tod", "when", "unset", "text_day", "text_tod", "plain_day", "plain_when" })
+        tags().find(n)->subscribe(SubGroup::Driver, [&](Tag&, const Value&, const void*) { writes++; }, true);
+    auto w = [&](int i) { return lv_obj_get_child(s, i); };
+
+    // touched, not turned: the tag was written - a date without its time of day, a time without its seconds
+    for(int i = 0; i < 8; i++)
+        for(const char* part : { "year", "month", "day", "hour", "minute", "second" }) tap(w(i), part);
+    rt.pump();
+    CHECK(writes == 0);
+    CHECK(day->get_number() == at);
+    CHECK(tod->get_number() == 45296);
+    CHECK(when->get_number() == at);
+    CHECK(str("text_day") == "2024-03-15 13:05:23");
+    CHECK(str("text_tod") == "12:34:56");
+
+    // turned: that part changes, the parts without a roller stay
+    turn(w(0), "day", 15);                                        // the 16th
+    CHECK(day->get_number() == static_cast<double>(datetime_to_number({ 2024, 3, 16, 13, 5, 23 }, DT)));
+    turn(w(1), "hour", 1);
+    CHECK(tod->get_number() == 1 * 3600 + 34 * 60 + 56);
+    turn(w(2), "minute", 30);
+    CHECK(when->get_number() == static_cast<double>(datetime_to_number({ 2024, 3, 15, 13, 30, 23 }, DT)));
+    turn(w(3), "day", 15);
+    CHECK(str("text_day") == "2024-03-16 13:05:23");
+    turn(w(4), "minute", 35);
+    CHECK(str("text_tod") == "12:35:56");
+    // a text that had no time, no seconds, gets none; a date that was never set is its midnight
+    turn(w(5), "day", 15);
+    CHECK(str("plain_day") == "2024-03-16");
+    turn(w(6), "minute", 30);
+    CHECK(str("plain_when") == "2024-03-15 13:30");
+    turn(w(7), "year", 54);                                       // 2024
+    CHECK(unset->get_number() == static_cast<double>(datetime_to_number({ 2024, 1, 1, 0, 0, 0 }, D)));
+    rt.pump();
+    CHECK(writes == 8);
+    // the same roller touched again: nothing more
+    for(int i = 0; i < 8; i++) tap(w(i), "day");
+    rt.pump();
+    CHECK(writes == 8);
+    ui().unload_all();
+}
+
+TEST_CASE("datetime_input: nothing is written while the tag's device is away - the rollers show the tag again, the screen says \"Not sent\"" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    Tag* at = rt.tag("at", std::string("2024-01-31 13:05"));
+    at->set_device_driver("plc");
+    auto p = std::make_unique<AwayPlc>();
+    AwayPlc* plc = p.get();
+    plc->set_name("plc");
+    plc->link(false);
+    drivers().add(std::move(p));
+    write_notices_clear();
+    lv_obj_t* s = show("away", R"({ "type": "datetime_input", "bind": "at" })");
+    lv_obj_t* w = lv_obj_get_child(s, 0);
+    rt.advance(300);
+    turn(w, "minute", 30);                                        // (the tag took 13:30 while the PLC was away)
+    CHECK(str("at") == "2024-01-31 13:05");
+    CHECK(sel(w, "minute") == "05");
+    bool said = false;
+    for(const WriteNotice& n : write_notices(millis(), 60000)) said = said || (n.tag == "at" && n.why == WriteProblem::NotConnected);
+    CHECK(said);
+    plc->link(true);                                             // connected: written
+    turn(w, "minute", 30);
+    CHECK(str("at") == "2024-01-31 13:30");
+    write_notices_clear();
+    ui().unload_all();
+    drivers().stop_all();
 }
