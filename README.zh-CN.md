@@ -115,8 +115,8 @@ gh attestation verify tsukuraku-0.1.1-windows-x64.zip --repo bamchoh/tsukuraku
 
 ## 0.8.0 之后的变化（升级前请看）
 
-下一个版本会改变下面这些行为。这里只列出可能需要检查项目或设备的部分；完整的列表在 [`changelog.d/`](changelog.d)
-（发布后在 [CHANGELOG.md](CHANGELOG.md)，英文），各项的写法见英文版 README。
+0.9.0 改变了下面这些行为。这里只列出可能需要检查项目或设备的部分；完整的列表在 [CHANGELOG.md](CHANGELOG.md)
+（英文；之后的修改在 [`changelog.d/`](changelog.d)），各项的写法见英文版 README。
 
 **项目文件**
 

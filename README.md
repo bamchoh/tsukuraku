@@ -186,6 +186,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_render_stats.cpp` | What `--stats` says about drawing (frames, the area drawn, the biggest area; nothing when nothing changed) |
 | `test_screen_build.cpp` | The time of a large screen grows with the number of its widgets, not with its square: 1000 against 8000 labels, bars in a panel that scrolls, a mix; 500 against 4000 numeric displays, 250 against 2000 meters; a frame in which every label changes; the first layout leaves the scrollbars as the screen says |
 | `test_lvgl_patches.cpp` | What is changed in LVGL when it is downloaded keeps what LVGL did: the labels that wait for a layout (one list for the display), a layout update that goes only where something is marked (deep in the tree, after a move to another parent, scrolling readjusted) |
+| `test_review5_mediums.cpp` | What every part of a kind does the same way: `write_ranges` in all five PLC drivers (missing, a list, a text, a number, an empty list, a bad range), the numbers of a driver's settings (one table for the drivers, System > Driver and `--check`), the keys `--check` knows (every section, driver, table and object of a widget), the runtime's tags wherever a tag is, the widgets a template adds, a PIN that is tried first. `tools/doc_examples.py` (ctest `doc_examples`) runs every JSON example of the README and the skill through `--check` |
 | `test_runtime_config.cpp` | `hml_runtime.json` and finding the project without arguments (deployed, the only one in `projects/`), the environment a service lacks, a file that is wrong |
 | `test_scanner.cpp` | Code and card readers (a reader's fast keys versus a person typing, Linux key codes, the number from a PC/SC card reader, a card that logs in) |
 | `test_sdl_touch.cpp` | Touch with the SDL backend (a zoom, a finger without the window's id, full screen with black bars) |
@@ -694,13 +695,13 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | What it finds | Examples |
 | --- | --- |
 | Files | Cannot be read, JSON syntax error, no screens, duplicate screen names, no `start_screen`; a `project.local.json` with remote viewing (VNC) that this device did not set (it came with the folder) |
-| Widgets | Unknown `type`, unknown key (a spelling mistake; the runtime silently ignores it), unknown style key; widgets nested deeper than 64 levels, more than 10 000 widgets on a screen or 100 000 in the project (such a screen is not built, and its widgets are not checked); a screen that a Raspberry Pi 4 needs more than about 2 s to open (it is built: → "Checking the load") |
+| Widgets | Unknown `type`, unknown key (a spelling mistake; the runtime silently ignores it), unknown style key; widgets nested deeper than 64 levels, more than 10 000 widgets on a screen or 100 000 in the project (such a screen is not built, and its widgets are not checked; the widgets of a screen's `template` count with every screen that uses it - they are built into each); the objects inside a widget (a series of a chart, a line of a trend, a column of a table, a zone of a meter, the `labels`) with a key they do not have; a screen that a Raspberry Pi 4 needs more than about 2 s to open (it is built: → "Checking the load") |
 | `bind` | Unknown kind, missing tag, unknown key; a colour `map` (`bg_color`, `text_color`, `border_color`, `image_recolor`) on a number or a text tag without `default` (a value that is not in the map gives the widget its own colour: say what "unknown" looks like) |
 | Tags of the runtime | A `sys.` tag that the runtime does not have with this project (a spelling mistake, or `sys.sound.*` without `sound`); an action or an input widget that writes a tag of a system settings page (`sys.<page>.<key>`: only a person on that page changes it) |
 | Actions | Unknown action or key, missing tag, screen, script, language or animation, `popup` to a screen that is not a popup |
 | References | An `"@ID"` that is not in `texts`, a missing image or font file, the group and tags of a trend, the book of a recipe, missing alarm settings |
-| Drivers | Missing tags in the tables (`map`, `items`, `publish` …) and in `status_tag`; a PLC driver that writes without `write_ranges`, `allow_system_write` |
-| Sections | An unknown key at the top and in `display`, `theme`, `tags`, `alarms`, `data_log`, `users`, the logs … (a spelling mistake: `flood_cout`); a tag `type` that is not `bool` / `int` / `float` / `string`; `max_rows` of a log from 1 to 999 (a log keeps at least 1000 rows) |
+| Drivers | Missing tags in the tables (`map`, `items`, `publish` …) and in `status_tag`; a PLC driver that writes without `write_ranges`, `allow_system_write`; a `write_ranges` that is not a list or names no valid range (nothing can be written then - the same for every driver that has it); a key a driver or a row of its tables does not have (`"acess": "ro"`: the row stayed writable); a number outside what the driver takes (`port`, `poll_ms`, `timeout_ms` …) |
+| Sections | An unknown key at the top and in every section - `display` (and its `touch`), `theme`, `font`, `tags`, `alarms`, `data_log`, `users`, the logs, `recipes` (books, items, recipes), `scripts`, `simulation`, `key_management`, `mail`, `schedules` … (a spelling mistake: `flood_cout`, `verfy_ms`); a `"pin"` that is tried first (→ "Users and levels"); a tag `type` that is not `bool` / `int` / `float` / `string`; `max_rows` of a log from 1 to 999 (a log keeps at least 1000 rows) |
 | Characters | Characters that are not in the font (nor in the built-in fonts) |
 | `runtime:` lines | Warnings and errors the runtime gives when it actually loads the project and builds every screen |
 
@@ -759,7 +760,7 @@ moving (animations, images that turn with a recolor), or more drawing threads (a
 | 2000 meters | 0.50 s | 0.25 s | 6.74 s | 0.96 s |
 
 Up to 0.8.0 the time grew with the square of the number. Now a Raspberry Pi 4 needs about 0.1 ms for a label, a bar, an LED or a button and about 0.5 ms for a data display, a text field or a meter.
-`--check` and the designer's list of problems say when a screen would take more than about 2 s to open there (the screen is built all the same; one with more than 10 000 widgets is not). Both count with the same numbers (`openCost` in the designer's `schema.js`).
+`--check` and the designer's list of problems say when a screen would take more than about 2 s to open there (the screen is built all the same; one with more than 10 000 widgets is not). The widgets of a `template` count with every screen that uses it: that is what is built. Both count with the same numbers (`openCost` in the designer's `schema.js`).
 While it runs, a frame in which 1000 of 9900 labels show a new value spends 2 ms in the layout on a PC (it was 140 ms).
 
 Two things keep a screen with thousands of values light; `--stats` shows when one is missing (a big `layout`, frames drawn all the time):
@@ -891,6 +892,7 @@ included in Windows 10/11), and a C++ host takes care of file I/O and of startin
 build\bin\hml_designer.exe                       # start (begin with New / Open)
 build\bin\hml_designer.exe projects\demo\project.json   # start with a project
 build\bin\hml_designer.exe line1.hmlproj                  # start with a project file (the single-file format)
+build\bin\hml_designer.exe --help                         # what the command line takes (deploying and sending a key without the window; --debug: the developer tools)
 ```
 
 | Place | Contents |
@@ -1344,7 +1346,7 @@ How to use it:
   "unit_id": 1,
   "poll_ms": 200,
   "timeout_ms": 1000,
-  "status_tag": "plc_online",
+  "status_tag": "plc_online", "write_ranges": ["holding:0-29", "coil:0-15"],
   "map": [
     { "tag": "speed", "area": "holding", "addr": 0 },
     {
@@ -1371,7 +1373,7 @@ How to use it:
 | Key | Value |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `area` | `coil` (FC1/5), `discrete` (FC2), `holding` (FC3/6/16), `input` (FC4) |
-| `dtype` | `uint16` (default), `int16`, `uint32`, `int32`, `float` (the short names `u16` `s16` `u32` `s32` work too). The 32-bit types take 2 registers; `swap_words` reverses the word order |
+| `dtype` | `uint16` (default), `int16`, `uint32`, `int32`, `float` (the short names `u16` `s16` `u32` `s32` work too). The 32-bit types take 2 registers, the high word first; `"swap_words": true` reverses the word order - written in a row for that row, or among the settings of the driver for every row of its map (a row's own `swap_words`, `true` or `false`, wins) |
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
 | `access` | `rw` (default for coil/holding), `ro`, `wo` |
 | `status_tag` | A bool tag that receives the connection state (optional) |
@@ -1396,7 +1398,7 @@ The driver communicates over a serial port (RS-232 / RS-485, including USB seria
   "device": "/dev/ttyUSB0",
   "baud": 9600, "data_bits": 8, "parity": "none", "stop_bits": 1,
   "unit_id": 1, "poll_ms": 200, "timeout_ms": 500,
-  "status_tag": "plc_online",
+  "status_tag": "plc_online", "write_ranges": ["holding:0-9"],
   "map": [
     { "tag": "speed", "area": "holding", "addr": 0 },
     { "tag": "temp2", "area": "input",   "addr": 10, "dtype": "s16", "scale": 0.1, "unit_id": 2 }
@@ -1482,7 +1484,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 | `dtype` | Word devices: `int16` (default) `uint16` `int32` `uint32` `float` `string` (`length` characters, low byte first). Bit devices are bool |
 | `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
 | `access` | `rw` (default) / `ro` / `wo` |
-| `swap_words` | The high word of a 32-bit value comes first (the default is low word first, as in MELSEC) |
+| `swap_words` | The high word of a 32-bit value comes first (the default is low word first, as in MELSEC). Among the settings of the driver it holds for every row of the map; a row's own `swap_words` wins |
 
 - Reads are grouped per device into batch reads (in words, up to 960 words at a time; a gap of up to 32 words is read through),
   so even 1000 points take only a few requests. Bit devices are read in words, 16 points at a time.
@@ -1527,7 +1529,7 @@ The driver reads and writes the memory of an OMRON PLC (CS / CJ / CP / NJ / NX) 
 | `dtype` | Words: `int16` (default) `uint16` `int32` `uint32` `float` `bcd16` `bcd32` `string` (`length` characters, high byte first). Bits are bool |
 | `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
 | `access` | `rw` (default) / `ro` / `wo` |
-| `swap_words` | The high word of a 32-bit value comes first (the default is low word first) |
+| `swap_words` | The high word of a 32-bit value comes first (the default is low word first). Among the settings of the driver it holds for every row of the map; a row's own `swap_words` wins |
 
 - Reads are grouped per area into "Memory Area Read" commands (up to 990 words at a time; a gap of up to 32 words is read
   through). Bits are taken out of the words that were read.
@@ -1635,12 +1637,12 @@ controller, Rockwell or Omron.** Try it on a controller that controls nothing be
   "poll_ms": 200, "timeout_ms": 1000, "status_tag": "plc_online",
   "write_ranges": ["Setpoint", "Recipe", "HMI_*"],
   "map": [
-    { "tag": "level",  "addr": "Tank_Level" },
-    { "tag": "count",  "addr": "Program:Main.Count" },
-    { "tag": "speed",  "addr": "Line.Speed", "scale": 0.1 },
-    { "tag": "v3",     "addr": "Values[3]" },
-    { "tag": "run",    "addr": "Flags.5" },
-    { "tag": "batch",  "addr": "Batch_Name" },
+    { "tag": "level",  "addr": "Tank_Level", "access": "ro" },
+    { "tag": "count",  "addr": "Program:Main.Count", "access": "ro" },
+    { "tag": "speed",  "addr": "Line.Speed", "scale": 0.1, "access": "ro" },
+    { "tag": "v3",     "addr": "Values[3]", "access": "ro" },
+    { "tag": "run",    "addr": "Flags.5", "access": "ro" },
+    { "tag": "batch",  "addr": "Batch_Name", "access": "ro" },
     { "tag": "sp",     "addr": "Setpoint" },
     { "tag": "start",  "addr": "HMI_Start", "access": "wo", "dtype": "bool" }
   ]
@@ -1918,7 +1920,7 @@ says so without the project doing anything:
   When an `alarm_banner` on the screen shows the "No connection" alarm of the driver (below), the badge does not say the same sentence beside it: only the symbol is shown (a tap on it shows the text). On the runtime's own screens - the system settings and the login screen - the symbol has a place in the header, where it covers no button; the text opens under the header with a tap on the symbol, or by itself when something new goes wrong while such a screen is shown.
 - everything its tags give is drawn greyed at once - texts, bars, switches, and lamps made with `bind.bg_color` / `text_color` / `border_color`, `visible`, `enabled`, an `animate` `when` or a condition that compares with such a tag, and the widgets that read their tags themselves (`chart`, `trend`, `bar_chart`, `xy_chart`, `table`, `datetime_input`, `recipe_table`): an old value is not taken for the
   present one. They are drawn as usual again when the driver answers. Greyed means: the colours go towards grey, and a widget with a background or a picture stays as solid as it was - what it covers does not show through (a "HIGH" lamp placed on a "NORMAL" one); a text or lines alone are drawn faint as well.
-- tags `sys.comm.down` (how many drivers are down) and `sys.comm.drivers` (their names) - for an alarm or a lamp of the project.
+- tags `sys.comm.down` (how many drivers are down) and `sys.comm.drivers` (their names) - for an alarm or a lamp of the project. These and the other tags of the runtime that a project reads (`sys.alarm.*`, `sys.screen`, `sys.recipe.*`, `sys.user.*`, `sys.login.user`, `sys.health.*`, the clock) can be named wherever a tag is: in a binding, a data log group, an alarm, the `tags` that start a script.
 - **an alarm of its own**, when the project has `alarms` (`"alarms": {}` is enough): "No connection: <driver name>" (name `comm.<driver name>`, severity `critical`) is raised when the connection of a driver has been away for 5 seconds and cleared when it has been back for 5 seconds - a link that comes and goes is one alarm, not a flood. It is an alarm like the project's own: the alarm list, the banner, the history, the sound, mail, acknowledge. On the driver, `"comm_alarm": false` leaves it out, and `"comm_alarm": { "severity": "warning", "message": "@plc_lost", "delay_ms": 10000, "clear_delay_ms": 0, "ack": false, "shelvable": true, "equipment": "Line 1", "first_out": "line1", "procedure": { ... } }` changes what it names (the keys of an alarm item; a critical alarm cannot be shelved unless `shelvable` says so). It watches the tag `sys.comm.lost.<driver name>` (1 = not connected now). Every driver with a connection has one: Modbus, SLMP, FINS, S7, EtherNet/IP, MQTT, the OPC UA client. `--check` and the designer's problem list say when `comm_warning` is false and a driver has no such alarm (a lost connection would be said nowhere).
 - **a tag the connected PLC gives no value for** - the read is refused (an address the PLC does not have or does not give: a Modbus exception, an end code of FINS / SLMP, an error of an S7 item or request, an EtherNet/IP status, a bad status or a missing node of an OPC UA server - also after values were read before), or nothing came although the driver has read everything twice (10 s for OPC UA) - is greyed the same way, and the badge says "No value: <tags>"; when alarms watch such a tag - as their `tag`, `value_tag` or `suppress_tag` - "Alarms not checked: n" (once in the log per alarm, tag `sys.alarm.unchecked`). The alarms of a driver whose connection is away (for 3 s or more) are counted the same way (one line in the log for all of them), and an `alarm_banner` or `alarm_list` that has nothing else to show says "Alarms not checked: n" instead of "No alarms" - also with `"comm_alarm": false` and the badge folded or off. Tags `sys.comm.no_value` (how many) and `sys.comm.no_value_tags` (the first names). Such a tag held its initial value (or the last one read) before, shown as good, and its alarm never came.
 
@@ -2082,7 +2084,7 @@ show a maintenance screen on a set day.
   { "name": "stop",    "at": "17:30", "days": ["mon", "tue", "wed", "thu", "fri"],
     "do": [ { "action": "set", "tag": "run_enable", "value": false }, { "action": "goto", "screen": "main" } ] },
   { "name": "report",  "at": "23:59", "catch_up": true, "do": { "action": "script", "name": "daily_report" } },
-  { "name": "service", "at": "2026-12-01 09:00", "do": { "action": "popup", "screen": "service_due" } }
+  { "name": "service", "at": "2099-12-01 09:00", "do": { "action": "popup", "screen": "service_due" } }
 ]
 ```
 
@@ -2402,9 +2404,9 @@ This is active only when `users` is written in project.json; without it, nothing
 "users": {
   "levels": ["Operator", "Maintenance", "Admin"],
   "list": [
-    { "name": "operator", "level": 1, "pin": "1111" },
-    { "name": "maint",    "level": 2, "pin": "2222" },
-    { "name": "admin",    "level": 3, "pin_hash": "pbkdf2-sha256$20000$<salt>$<hash>" }
+    { "name": "operator", "level": 1, "pin": "4827" },
+    { "name": "maint",    "level": 2, "pin": "9053" },
+    { "name": "admin",    "level": 3, "pin": "0000", "pin_temporary": true }
   ],
   "auto_logout_s": 300,
   "max_failures": 5,
@@ -2419,14 +2421,14 @@ This is active only when `users` is written in project.json; without it, nothing
 | `list`          |                                 | The users (up to 16). `name` (up to 16 characters), `level`, `pin` (4 to 8 digits) |
 | `auto_logout_s` | `300`                           | Automatic logout after this many seconds without operation (`0` = never) |
 | `max_failures`  | `5`                             | This many wrong PINs in a row lock that user. The count and a running lock are kept over a restart and a reload (in the device's keys folder, not in the project) |
-| `lock_s`        | `60`                            | The time of the lock (seconds) |
+| `lock_s`        | `60`                            | The time of the first lock (seconds). Each further lock without a right PIN in between is twice as long - 60, 120, 240 s … up to one hour; the right PIN after a lock starts again from `lock_s` |
 | `system_level`  | The highest level               | The level needed to open the system settings screens (`0` = no restriction) |
 | `enabled`       | `true`                          | `false` disables it while keeping the settings |
 
-- A PIN written as `"pin": "1111"` (and a card as `"card"`) is in the clear in project.json, in every `.hmlproj` made of it and
+- A PIN written as `"pin": "4827"` (and a card as `"card"`) is in the clear in project.json, in every `.hmlproj` made of it and
   on every device it is deployed to. `hml_runtime --check` says so as `advice:` (the check still passes) and the designer
-  lists it as a problem: type the PIN in the designer or set it on the device, and only `pin_hash` is kept. The demo projects
-  carry hashes (their PINs are 1111, 2222 and 0000).
+  lists it as a problem: type the PIN in the designer or set it on the device, and only `pin_hash` (`"pbkdf2-sha256$<rounds>$<salt>$<hash>"`) is kept. **A `"pin"` that is tried first** - the same digit throughout (`0000`), digits in a row (`1234`, `9876`), fewer than 4 digits - **is a problem of `--check` and of the designer**; a first PIN that is changed on the device before the machine is used says so with `"pin_temporary": true` (then it is `advice:`). The demo projects
+  carry hashes (their PINs are 1111, 2222 and 0000: demos).
 - A login takes the same work whether the name is unknown, the user is locked or the PIN is wrong: the time does not tell them apart.
 
 **Setting the levels**
@@ -2437,7 +2439,7 @@ Write `level` (the lowest level needed) on screens and widgets.
 { "name": "settings", "level": 2, "children": [ ... ] }
 
 { "type": "button", "text": "Start", "level": 1, "on_click": { "action": "set", "tag": "run", "value": true } }
-{ "type": "button", "text": "Reset", "level": 3, "level_deny": "hide", "on_click": { ... } }
+{ "type": "button", "text": "Reset", "level": 3, "level_deny": "hide", "on_click": { "action": "set", "tag": "fault_reset", "value": true } }
 { "type": "numeric_display", "input": true, "bind": "setpoint", "level": 2, "level_deny": "login" }
 ```
 
@@ -2902,9 +2904,9 @@ The object form can give several properties.
   "hidden":     "maintenance",
   "enabled":    { "tag": "auto_mode", "invert": true },
   "bg_color":   { "tag": "alarm", "map": { "0": "#2e7d32", "1": "#f9a825", "2": "#c62828", "default": "#555" } },
-  "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "false": "#78909c" } },
+  "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "default": "#78909c" } },
   "border_color": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#3b4a5e" } },
-  "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464" } },
+  "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } },
   "options":    "option_list_tag",
   "src":        "image_path_tag"
 }

@@ -186,6 +186,7 @@ build.cmd Debug
 | `test_render_stats.cpp` | `--stats` の描画の数字（フレーム、描いた面積、いちばん大きい面積。何も変わらなければ何もない） |
 | `test_screen_build.cpp` | 大きな画面にかかる時間が、部品の数の 2 乗ではなく数に比例する: ラベル 1000 個と 8000 個、スクロールする枠の中のバー、混ぜたもの。数値表示 500 個と 4000 個、メーター 250 個と 2000 個。全部のラベルが変わる 1 回の描画。最初のレイアウトのあとも、スクロールバーは画面の指定のまま |
 | `test_lvgl_patches.cpp` | ダウンロードした LVGL に加える変更が、LVGL の動きを変えない: レイアウトを待つラベル（ディスプレイに 1 つの一覧）、印の付いた所だけを回るレイアウトの更新（深い階層、別の親へ移したあと、スクロールの戻し） |
+| `test_review5_mediums.cpp` | 同じ種類のものが、どこでも同じに動くこと: 5 つの PLC ドライバーの `write_ranges`（なし、リスト、文字、数、空のリスト、間違った範囲）、ドライバーの設定の数（ドライバー・システム > ドライバー・`--check` で 1 つの表）、`--check` が知っているキー（すべての節・ドライバー・表・部品の中のオブジェクト）、タグを書ける所ならどこでも使えるランタイムのタグ、テンプレートが足す部品の数、最初に試される PIN。`tools/doc_examples.py`（ctest の `doc_examples`）は、README とスキルの JSON の例をすべて `--check` にかけます |
 | `test_runtime_config.cpp` | `hml_runtime.json` と、引数なしでのプロジェクトの探し方（デプロイしたもの、`projects/` のただ 1 つ）、サービスで欠ける環境変数、間違ったファイル |
 | `test_scanner.cpp` | コード・カードの読み取り機（読み取り機の速いキーと人の入力の区別、Linux のキーコード、PC/SC のカード読み取り機の番号、ログインするカード） |
 | `test_sdl_touch.cpp` | SDL 版のタッチ（拡大、ウィンドウの ID のない指、黒い帯のあるフルスクリーン） |
@@ -694,13 +695,13 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | 見つけるもの | 例 |
 | --- | --- |
 | ファイル | 読めない、JSON の文法エラー、画面がない、画面名の重複、`start_screen` がない。この機器で設定していない遠隔表示（VNC）が入った `project.local.json`（フォルダーに付いてきたもの） |
-| 部品 | 知らない `type`、知らないキー（つづりの間違い。ランタイムは黙って無視する）、知らないスタイルのキー。64 段より深い入れ子、1 画面に 10 000 個・プロジェクトに 100 000 個を超える部品（その画面は作られず、部品は点検しない）。Raspberry Pi 4 で開くのに約 2 秒より長くかかる画面（組み立てます: →「負荷の確認」） |
+| 部品 | 知らない `type`、知らないキー（つづりの間違い。ランタイムは黙って無視する）、知らないスタイルのキー。64 段より深い入れ子、1 画面に 10 000 個・プロジェクトに 100 000 個を超える部品（その画面は作られず、部品は点検しない。画面の `template` の部品は、それを使う画面ごとに数えます - 画面ごとに組み立てるからです）。部品の中のオブジェクト（チャートの系列、トレンドの線、表の列、メーターのゾーン、`labels`）にないキー。Raspberry Pi 4 で開くのに約 2 秒より長くかかる画面（組み立てます: →「負荷の確認」） |
 | `bind` | 知らない種類、ないタグ、知らないキー。数値や文字列のタグの色の `map`（`bg_color`、`text_color`、`border_color`、`image_recolor`）に `default` がない（マップにない値ではウィジェット自身の色になる。「不明」の色を決めておく） |
 | ランタイムのタグ | そのプロジェクトのランタイムにない `sys.` のタグ（つづりの間違い、`sound` がないのに `sys.sound.*`）。システム設定のページのタグ（`sys.<page>.<key>`: そのページで人だけが変える）に書き込むアクションや入力部品 |
 | 動作 | 知らない動作・キー、ないタグ・画面・スクリプト・言語・アニメーション、ポップアップでない画面への `popup` |
 | 参照 | `texts` にない `"@ID"`、ない画像・フォントのファイル、トレンドのグループとタグ、レシピのブック、アラームの設定がない |
-| ドライバー | 表（`map`、`items`、`publish` …）と `status_tag` のないタグ。`write_ranges` なしで書き込む PLC ドライバー、`allow_system_write` |
-| 節 | 最上位と `display`、`theme`、`tags`、`alarms`、`data_log`、`users`、各ログの知らないキー（書き間違い: `flood_cout`）。`bool` / `int` / `float` / `string` でないタグの `type`。ログの `max_rows` が 1〜999（ログは 1000 行以上を残す） |
+| ドライバー | 表（`map`、`items`、`publish` …）と `status_tag` のないタグ。`write_ranges` なしで書き込む PLC ドライバー、`allow_system_write`。リストでない、または有効な範囲が 1 つもない `write_ranges`（何も書き込めなくなります。これを持つどのドライバーでも同じ）。ドライバーやその表の行にないキー（`"acess": "ro"`: その行は書き込めるままでした）。ドライバーが受け付ける範囲の外の数（`port`、`poll_ms`、`timeout_ms` …） |
+| 節 | 最上位とすべての節 - `display`（と `touch`）、`theme`、`font`、`tags`、`alarms`、`data_log`、`users`、各ログ、`recipes`（ブック・項目・レシピ）、`scripts`、`simulation`、`key_management`、`mail`、`schedules` … - の知らないキー（書き間違い: `flood_cout`、`verfy_ms`）。最初に試される `"pin"`（→「ユーザーとレベル」）。`bool` / `int` / `float` / `string` でないタグの `type`。ログの `max_rows` が 1〜999（ログは 1000 行以上を残す） |
 | 文字 | フォント（と組み込みフォント）にない文字 |
 | `runtime:` の行 | 実際に読み込んで全画面を作ったときにランタイムが出した警告とエラー |
 
@@ -759,7 +760,7 @@ takes N ms to draw - frames limited to ...」と出ます。速くするには�
 | メーター 2000 個 | 0.50 秒 | 0.25 秒 | 6.74 秒 | 0.96 秒 |
 
 0.8.0 までは、個数の 2 乗で伸びていました。今は Raspberry Pi 4 で、ラベル・バー・LED・ボタンが 1 個およそ 0.1 ms、データ表示・文字の入力欄・メーターが 1 個およそ 0.5 ms です。
-そこで開くのに約 2 秒より長くかかる画面は、`--check` とデザイナーの問題一覧が知らせます（その画面も組み立てます。組み立てないのは、部品が 10 000 個を超える画面です）。どちらも同じ数字で数えます（デザイナーの `schema.js` の `openCost`）。
+そこで開くのに約 2 秒より長くかかる画面は、`--check` とデザイナーの問題一覧が知らせます（その画面も組み立てます。組み立てないのは、部品が 10 000 個を超える画面です）。`template` の部品は、それを使う画面ごとに数えます（実際に組み立てる数です）。どちらも同じ数字で数えます（デザイナーの `schema.js` の `openCost`）。
 動いているとき、ラベル 9900 個のうち 1000 個の値が変わる 1 回の描画で、レイアウトにかかるのは PC で 2 ms です（以前は 140 ms）。
 
 値を何千個も並べる画面を軽く保つには、次の 2 つです。足りないと `--stats` に出ます（`layout` が大きい、描画が止まらない）。
@@ -891,6 +892,7 @@ Windows 10/11 に標準搭載）に HTML/JS の画面を表示し、C++ のホ�
 build\bin\hml_designer.exe                       # 起動（New / Open で開始）
 build\bin\hml_designer.exe projects\demo\project.json   # プロジェクトを指定して起動
 build\bin\hml_designer.exe line1.hmlproj                  # プロジェクトファイル（1 ファイルの形式）を指定して起動
+build\bin\hml_designer.exe --help                         # コマンドラインで使えるもの（ウィンドウを開かずにデプロイ・鍵の送信。--debug: 開発者ツール）
 ```
 
 | 場所                                   | 内容                                                                                                                                                               |
@@ -1344,7 +1346,7 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
   "unit_id": 1,
   "poll_ms": 200,
   "timeout_ms": 1000,
-  "status_tag": "plc_online",
+  "status_tag": "plc_online", "write_ranges": ["holding:0-29", "coil:0-15"],
   "map": [
     { "tag": "speed", "area": "holding", "addr": 0 },
     {
@@ -1371,7 +1373,7 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
 | キー               | 値                                                                                             |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `area`             | `coil` (FC1/5), `discrete` (FC2), `holding` (FC3/6/16), `input` (FC4)                          |
-| `dtype`            | `uint16` (既定), `int16`, `uint32`, `int32`, `float`（短い名前 `u16` `s16` `u32` `s32` も可）。32bit 型は 2 レジスタ、`swap_words` でワード順反転 |
+| `dtype`            | `uint16` (既定), `int16`, `uint32`, `int32`, `float`（短い名前 `u16` `s16` `u32` `s32` も可）。32bit 型は 2 レジスタで、上位ワードが先。`"swap_words": true` でワード順を反転します。行に書けばその行、ドライバーの設定に書けば割り付けのすべての行に効きます（行に書いた `swap_words` は `true` でも `false` でも、そちらが優先） |
 | `scale` / `offset` | タグ値 = 生値 × scale + offset。書き込み時は逆変換                                             |
 | `access`           | `rw` (coil/holding の既定), `ro`, `wo`                                                         |
 | `status_tag`       | 接続状態を書き込む bool タグ（任意）                                                           |
@@ -1396,7 +1398,7 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
   "device": "/dev/ttyUSB0",
   "baud": 9600, "data_bits": 8, "parity": "none", "stop_bits": 1,
   "unit_id": 1, "poll_ms": 200, "timeout_ms": 500,
-  "status_tag": "plc_online",
+  "status_tag": "plc_online", "write_ranges": ["holding:0-9"],
   "map": [
     { "tag": "speed", "area": "holding", "addr": 0 },
     { "tag": "temp2", "area": "input",   "addr": 10, "dtype": "s16", "scale": 0.1, "unit_id": 2 }
@@ -1482,7 +1484,7 @@ SLMP（MC プロトコルの 3E / 4E フレーム、バイナリコード、TCP�
 | `dtype`              | ワードデバイス: `int16`（既定）`uint16` `int32` `uint32` `float` `string`（`length` 文字、下位バイトが先）。ビットデバイスは bool |
 | `scale` / `offset`   | 値 = 生の値 × scale + offset（書き込みは逆算）                                                          |
 | `access`             | `rw`（既定）/ `ro` / `wo`                                                                               |
-| `swap_words`         | 32 ビットの値の上位ワードが先（既定は MELSEC と同じく下位ワードが先）                                   |
+| `swap_words`         | 32 ビットの値の上位ワードが先（既定は MELSEC と同じく下位ワードが先）。ドライバーの設定に書くと割り付けのすべての行に効き、行に書いた `swap_words` が優先 |
 
 - 読み出しは、同じデバイスでまとめて一括読み出し（ワード単位、1 回 960 ワードまで、32 ワードまでの隙間は続けて読む）
   にするので、1000 点でも数回の要求で済みます。ビットデバイスは 16 点ずつワード単位で読みます。
@@ -1527,7 +1529,7 @@ FINS/TCP でオムロンの PLC（CS / CJ / CP / NJ / NX）のメモリを読み
 | `dtype`              | ワード: `int16`（既定）`uint16` `int32` `uint32` `float` `bcd16` `bcd32` `string`（`length` 文字、上位バイトが先）。ビットは bool |
 | `scale` / `offset`   | 値 = 生の値 × scale + offset（書き込みは逆算）                                                          |
 | `access`             | `rw`（既定）/ `ro` / `wo`                                                                               |
-| `swap_words`         | 32 ビットの値の上位ワードが先（既定は下位ワードが先）                                                   |
+| `swap_words`         | 32 ビットの値の上位ワードが先（既定は下位ワードが先）。ドライバーの設定に書くと割り付けのすべての行に効き、行に書いた `swap_words` が優先 |
 
 - 読み出しは、同じエリアでまとめて「メモリエリア読み出し」（1 回 990 ワードまで、32 ワードまでの隙間は続けて読む）に
   します。ビットは、読んだワードから取り出します。
@@ -1635,12 +1637,12 @@ EtherNet/IP（TCP ポート 44818）の CIP 明示メッセージを使います
   "poll_ms": 200, "timeout_ms": 1000, "status_tag": "plc_online",
   "write_ranges": ["Setpoint", "Recipe", "HMI_*"],
   "map": [
-    { "tag": "level",  "addr": "Tank_Level" },
-    { "tag": "count",  "addr": "Program:Main.Count" },
-    { "tag": "speed",  "addr": "Line.Speed", "scale": 0.1 },
-    { "tag": "v3",     "addr": "Values[3]" },
-    { "tag": "run",    "addr": "Flags.5" },
-    { "tag": "batch",  "addr": "Batch_Name" },
+    { "tag": "level",  "addr": "Tank_Level", "access": "ro" },
+    { "tag": "count",  "addr": "Program:Main.Count", "access": "ro" },
+    { "tag": "speed",  "addr": "Line.Speed", "scale": 0.1, "access": "ro" },
+    { "tag": "v3",     "addr": "Values[3]", "access": "ro" },
+    { "tag": "run",    "addr": "Flags.5", "access": "ro" },
+    { "tag": "batch",  "addr": "Batch_Name", "access": "ro" },
     { "tag": "sp",     "addr": "Setpoint" },
     { "tag": "start",  "addr": "HMI_Start", "access": "wo", "dtype": "bool" }
   ]
@@ -1918,7 +1920,7 @@ python tools\opcua_client_test.py --write speed_sp=77   # 書き込み（型は�
   画面の `alarm_banner` がそのドライバーの「通信できません」アラーム（下記）を表示しているときは、同じ文を横に並べません。記号だけを出します（記号に触れると文が出ます）。ランタイム自身の画面（システム設定とログイン画面）では、記号はヘッダーの中の決まった場所に出るので、ボタンを隠しません。文は、記号に触れたとき、またはその画面を表示中に新しい問題が起きたときに、ヘッダーの下に開きます。
 - そのドライバーのタグによる表示は、すぐに薄く表示します（数値・文字・バー・スイッチのほか、`bind.bg_color` / `text_color` / `border_color`、`visible`、`enabled`、`animate` の `when`、そのタグと比べる条件で作ったランプも。タグを自分で読むウィジェット `chart`・`trend`・`bar_chart`・`xy_chart`・`table`・`datetime_input`・`recipe_table` も）。古い値を今の値と見間違えないためです。
   通信が戻ると元に戻ります。「薄く」は、色を灰色に寄せる表示です。背景や画像のあるウィジェットは透けません（「NORMAL」のランプに重ねた「HIGH」のランプの下が見えることはありません）。文字や線だけのものは、あわせて淡く描きます。
-- タグ `sys.comm.down`（切れているドライバーの数）と `sys.comm.drivers`（その名前）。プロジェクトのアラームやランプに使えます。
+- タグ `sys.comm.down`（切れているドライバーの数）と `sys.comm.drivers`（その名前）。プロジェクトのアラームやランプに使えます。これらと、プロジェクトが読むランタイムのほかのタグ（`sys.alarm.*`、`sys.screen`、`sys.recipe.*`、`sys.user.*`、`sys.login.user`、`sys.health.*`、時計）は、タグを書ける所ならどこでも使えます: バインド、データログのグループ、アラーム、スクリプトを起動する `tags`。
 - **ドライバーごとのアラーム**（プロジェクトに `alarms` があるとき。`"alarms": {}` だけでもよい）: ドライバーの通信が 5 秒切れたままだと「通信できません: <ドライバーの名前>」（名前は `comm.<ドライバーの名前>`、重大度は `critical`）が発生し、戻って 5 秒たつと復帰します。切れたり戻ったりを繰り返す回線でも、アラームは 1 件です（フラッドになりません）。プロジェクトのアラームと同じ扱いです: アラーム一覧、バナー、履歴、音、メール、確認。ドライバーに `"comm_alarm": false` と書くと出しません。`"comm_alarm": { "severity": "warning", "message": "@plc_lost", "delay_ms": 10000, "clear_delay_ms": 0, "ack": false, "shelvable": true, "equipment": "Line 1", "first_out": "line1", "procedure": { ... } }` と書くと、書いた項目だけ変わります（アラームの項目と同じキー。重大なアラームは、`shelvable` を書かない限りシェルビングできません）。見ているタグは `sys.comm.lost.<ドライバーの名前>`（1 = 今つながっていない）。通信のあるドライバーすべてにあります: Modbus、SLMP、FINS、S7、EtherNet/IP、MQTT、OPC UA クライアント。`comm_warning` が false で、ドライバーにこのアラームもないとき（通信が切れてもどこにも出ない）は、`--check` とデザイナーの問題一覧が知らせます。
 - **つながっている PLC が値を返さないタグ**（読み出しを拒否された = PLC にない、または読ませないアドレス: Modbus の例外、FINS・SLMP の終了コード、S7 の項目や要求のエラー、EtherNet/IP のステータス、OPC UA サーバーの不良ステータスやないノード。一度読めたあとでも同じ。または、ドライバーが全体を 2 回読んでも値が来ない。OPC UA は 10 秒）も同じく薄く表示し、印に「値がありません: <タグ>」と出します。そのタグを `tag`・`value_tag`・`suppress_tag` として見ているアラームがあれば「監視できないアラーム: n」（アラームごとにログに一度、タグ `sys.alarm.unchecked`）。通信が切れている（3 秒以上）ドライバーのアラームも同じく数えます（ログにはまとめて 1 行）。ほかに出すものがない `alarm_banner`・`alarm_list` は、「No alarms」の代わりに「監視できないアラーム: n」と出します（`"comm_alarm": false` で、印をたたんでいる、または出していないときも）。タグ `sys.comm.no_value`（数）と `sys.comm.no_value_tags`（先頭の名前）。以前は初期値（または最後に読めた値）のまま正常な値として表示され、アラームは出ませんでした。
 
@@ -2082,7 +2084,7 @@ project.json のユーザーの一覧に `"card": "<番号>"` と書くことも
   { "name": "stop",    "at": "17:30", "days": ["mon", "tue", "wed", "thu", "fri"],
     "do": [ { "action": "set", "tag": "run_enable", "value": false }, { "action": "goto", "screen": "main" } ] },
   { "name": "report",  "at": "23:59", "catch_up": true, "do": { "action": "script", "name": "daily_report" } },
-  { "name": "service", "at": "2026-12-01 09:00", "do": { "action": "popup", "screen": "service_due" } }
+  { "name": "service", "at": "2099-12-01 09:00", "do": { "action": "popup", "screen": "service_due" } }
 ]
 ```
 
@@ -2402,9 +2404,9 @@ project.json に `users` を書いたときだけ有効で、書かなければ�
 "users": {
   "levels": ["Operator", "Maintenance", "Admin"],
   "list": [
-    { "name": "operator", "level": 1, "pin": "1111" },
-    { "name": "maint",    "level": 2, "pin": "2222" },
-    { "name": "admin",    "level": 3, "pin_hash": "pbkdf2-sha256$20000$<salt>$<hash>" }
+    { "name": "operator", "level": 1, "pin": "4827" },
+    { "name": "maint",    "level": 2, "pin": "9053" },
+    { "name": "admin",    "level": 3, "pin": "0000", "pin_temporary": true }
   ],
   "auto_logout_s": 300,
   "max_failures": 5,
@@ -2419,14 +2421,14 @@ project.json に `users` を書いたときだけ有効で、書かなければ�
 | `list`          |                                 | ユーザー（最大 16）。`name`（16 文字まで）、`level`、`pin`（4〜8 桁の数字）       |
 | `auto_logout_s` | `300`                           | この秒数だけ操作がないと自動でログアウト（`0` = しない）                          |
 | `max_failures`  | `5`                             | PIN を続けてこの回数まちがえると、そのユーザーをロック。回数とロックは、再起動や読み直しの後も残ります（プロジェクトではなく、装置の keys フォルダーに） |
-| `lock_s`        | `60`                            | ロックの時間（秒）                                                                |
+| `lock_s`        | `60`                            | 最初のロックの時間（秒）。正しい PIN が入らないままロックが続くと、そのたびに 2 倍になります（60、120、240 秒 … 最長 1 時間）。ロックのあとに正しい PIN が入ると `lock_s` に戻ります |
 | `system_level`  | いちばん高いレベル              | システム設定画面を開くのに必要なレベル（`0` = 制限なし）                          |
 | `enabled`       | `true`                          | `false` で設定を残したまま無効にする                                              |
 
-- `"pin": "1111"` と書いた PIN（と `"card"` と書いたカード）は、project.json にも、そこから作る `.hmlproj` にも、デプロイした
+- `"pin": "4827"` と書いた PIN（と `"card"` と書いたカード）は、project.json にも、そこから作る `.hmlproj` にも、デプロイした
   装置にも、そのまま残ります。`hml_runtime --check` は `advice:` として知らせ（チェックは通ります）、デザイナーは問題の一覧に
-  出します。デザイナーで PIN を入力し直すか、装置で設定すると、`pin_hash` だけが残ります。デモのプロジェクトはハッシュで
-  持っています（PIN は 1111、2222、0000）。
+  出します。デザイナーで PIN を入力し直すか、装置で設定すると、`pin_hash`（`"pbkdf2-sha256$<rounds>$<salt>$<hash>"`）だけが残ります。**最初に試される `"pin"`** - 同じ数字の並び（`0000`）、連続した数字（`1234`、`9876`）、4 桁より短いもの - **は、`--check` とデザイナーが問題として出します**。装置を使い始める前に装置で変える仮の PIN には `"pin_temporary": true` を書きます（その場合は `advice:`）。デモのプロジェクトはハッシュで
+  持っています（PIN は 1111、2222、0000。デモ用です）。
 - ログインにかかる手間は、名前が存在しないときも、ロック中も、PIN が違うときも同じです。かかった時間からは区別できません。
 
 **レベルの指定**
@@ -2437,7 +2439,7 @@ project.json に `users` を書いたときだけ有効で、書かなければ�
 { "name": "settings", "level": 2, "children": [ ... ] }
 
 { "type": "button", "text": "Start", "level": 1, "on_click": { "action": "set", "tag": "run", "value": true } }
-{ "type": "button", "text": "Reset", "level": 3, "level_deny": "hide", "on_click": { ... } }
+{ "type": "button", "text": "Reset", "level": 3, "level_deny": "hide", "on_click": { "action": "set", "tag": "fault_reset", "value": true } }
 { "type": "numeric_display", "input": true, "bind": "setpoint", "level": 2, "level_deny": "login" }
 ```
 
@@ -2902,9 +2904,9 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
   "hidden":     "maintenance",
   "enabled":    { "tag": "auto_mode", "invert": true },
   "bg_color":   { "tag": "alarm", "map": { "0": "#2e7d32", "1": "#f9a825", "2": "#c62828", "default": "#555" } },
-  "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "false": "#78909c" } },
+  "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "default": "#78909c" } },
   "border_color": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#3b4a5e" } },
-  "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464" } },
+  "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } },
   "options":    "option_list_tag",
   "src":        "image_path_tag"
 }

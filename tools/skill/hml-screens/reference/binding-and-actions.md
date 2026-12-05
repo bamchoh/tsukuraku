@@ -14,7 +14,7 @@ The list of keys is in `widgets.md`. This file is how to use them.
 - A tag name is letters, digits and `_`, starting with a letter or `_` (`line1_motor_speed`). **No dot**: dots are for the `sys.` tags of the runtime,
   and a script could not write `tag.line1.speed` (`--check` reports such a name; the runtime still loads it, with a warning).
 - With `min` / `max`, writes from the screen are clamped to that range. Add them to numeric tags that can be operated.
-- Tags that start with `sys.` belong to the runtime (`sys.date`, `sys.time`, `sys.datetime`, `sys.screen` (name of the screen being shown), `sys.lang` (the language shown now: a code of `languages`, such as `en`), `sys.languages` (list of languages `ja,en`), `sys.user.name`, `sys.user.level`, `sys.user.level_name`, `sys.user.logged_in`, `sys.alarm.active`, `sys.alarm.unacked`, `sys.alarm.latest` (message of the newest unacknowledged alarm. If there is none, of an active one), `sys.alarm.latest_severity`, `sys.screen.off` and so on). Do not create them.
+- Tags that start with `sys.` belong to the runtime (`sys.date`, `sys.time`, `sys.datetime`, `sys.screen` (name of the screen being shown), `sys.lang` (the language shown now: a code of `languages`, such as `en`), `sys.languages` (list of languages `ja,en`), `sys.user.name`, `sys.user.level`, `sys.user.level_name`, `sys.user.logged_in`, `sys.alarm.active`, `sys.alarm.unacked`, `sys.alarm.latest` (message of the newest unacknowledged alarm. If there is none, of an active one), `sys.alarm.latest_severity`, `sys.screen.off` and so on). Do not create them. They can be named wherever a tag is: in a `bind`, a data log group, an alarm, the `tags` of a script.
   Do not write a `sys.` name that is not here or in `project-features.md` (`--check` reports `sys.` tags that the project does not have.
   `sys.sound.*` and the like exist only when that feature is in `project.json`).
   **Never write a tag of a system settings page** (`sys.<page>.<key>`: `sys.network.*`, `sys.driver_<name>.*`, `sys.mail.to`, `sys.remote.password`,
@@ -37,7 +37,7 @@ The short form `"bind": "tag"` connects to the property that fits the widget (ta
   "visible":    { "tag": "alarm", "eq": 2 },
   "enabled":    { "tag": "auto_mode", "invert": true },
   "bg_color":   { "tag": "alarm", "map": { "0": "#2e7d32", "1": "#f9a825", "2": "#c62828", "default": "#555" } },
-  "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "false": "#78909c" } },
+  "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "default": "#78909c" } },
   "border_color": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#3b4a5e" } },
   "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } }
 }
