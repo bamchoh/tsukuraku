@@ -490,7 +490,13 @@ Active only when written (without it, anyone can operate everything). **Add it o
   For "log out only when the screen goes off", set `auto_logout_s` to `screen_saver.after_s` or more (or 0).
 - **Write a temporary PIN and tell the user "change it in System > Users on the device".** Do not ask for the real PIN and write it
   (`project.json` is a file that is handed to other people). Always include 1 user of `system_level` or higher (without one, nobody can open the system settings).
+  `--check` prints `advice: ... "pin" is written in the clear` for it: that is not a problem (the check passes) - pass it on with the temporary PIN.
 - When users are edited on the device, that device uses its own list (`project.local.json`), and the `list` of `project.json` is no longer used.
+- **Who may operate the device is the device's to agree to.** A project that gives somebody more than the project the device runs - a new user,
+  a higher `level`, another PIN or card, a lower `system_level`, a higher `card_max_level`, a longer `auto_logout_s` (or 0), more `max_failures`,
+  a shorter `lock_s`, `users` removed or `"enabled": false`, `system_access.hold` from `none` to a corner - is not installed by a deploy until
+  a person at the device has read what changes and pressed Install. Do not change these "while you are at it"; when asked to, say that the device will ask.
+  `hml_runtime --capabilities` lists them under "Who may operate the device" (`access` in `--capabilities-json`), without PINs.
 - Do not build a login screen of your own: the keys of the built-in one (`user.key`, `user.select`) are pressed by a person on that screen only -
   called by a script, a schedule, the scanner's `on_scan` or a button of a project screen they are refused. Use `{ "action": "login" }`.
 - Never write a `project.local.json` into a project you hand over: it is the device's own file (users edited there, passwords, remote viewing).
@@ -541,6 +547,8 @@ wherever the focus is; `sys.scan.count` counts the scans (bind a widget or a con
 - The reader must type a US keyboard layout. `--check` reports an unknown key or tag and checks `on_scan`.
 - With `users`, a card logs its user in (up to `users.card_max_level`, default one below `system_level`); a card's number is
   never a scan. Cards are registered on the device (System > Users); do not write card numbers into the project yourself.
+  While a user has a card, codes that are nobody's card are braked (20 at once, then one every 2 s; they wait their turn): a station that
+  scans faster than that for long should not use cards on the same reader.
 
 ## Send to the device (deploy)
 
@@ -557,7 +565,7 @@ hml_designer --deploy project.json --direct --host <device address>             
   When told "tell me how to send it", do not run it; tell the steps: `--check`, the content of `--capabilities`, the 2 commands above,
   that a confirmation appears on the screen of the device, and to change the temporary PIN.
 - Do not guess the address of the device (ask). Do not run `hml_designer --help` (the designer window opens and it stops there).
-- For a first device or a first designer, and for a project that **can do more**, a confirmation appears on the screen of the device
+- For a first device or a first designer, for a project that **can do more**, and for one that **changes who may operate the device** (users, PINs, `system_level` ...), a confirmation appears on the screen of the device
   (System > Deploy). It waits a few minutes until the person at the device presses it; if it is not pressed, nothing is sent. **Tell this before sending**.
 - Values changed on the device (`project.local.json`), such as the user and driver settings, are not overwritten by a deploy.
 - Replacing the runtime itself (`--runtime <file>`) is only when the user says so.
