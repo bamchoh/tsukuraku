@@ -99,8 +99,9 @@ Object.assign(App, {
     await this.loadLocal();
     this.remember(path);
     const lock = await host.projectLock(this.recKey(path));
+    this.second = !!(lock && lock.ok && lock.other);
     await this.takeStamp();
-    await this.openNotices(r, lock && lock.ok && lock.other);
+    await this.openNotices(r, this.second);
     await this.offerRecovery();
     this.refresh();
     setTimeout(() => this.zoomFit(), 50);
@@ -116,6 +117,10 @@ Object.assign(App, {
     const unread = M.st.screens.filter(s => s.unread);
     if (unread.length) out.push(I18N.t('These screen files could not be read. They are shown as empty screens; Save asks before it writes over them. If you have a copy of the files (a backup, Git), close the project, put them back and open it again.')
       + '\n' + unread.map(s => '  ' + s.file + '  (' + this.unreadWhy(s.unread) + ')').join('\n'));
+    const big = [];
+    for (const [file, text] of [['project.json', r && r.project]].concat(((r && r.screens) || []).filter(s => s && s.file).map(s => [s.file, s.text])))
+      for (const n of U.unsafeNumbers(text)) big.push('  ' + file + ': ' + n + ' -> ' + String(Number(n)));
+    if (big.length) out.push(I18N.t('These whole numbers have more digits than the designer keeps exactly (about 15). They are read rounded, and a Save writes the rounded number:') + '\n' + big.slice(0, 10).join('\n'));
     if (other) out.push(I18N.t('This project is open in another designer window as well. The one that saves last writes over the Save of the other: work in one window only.'));
     return out;
   },
@@ -250,7 +255,8 @@ Object.assign(App, {
       }
       st.path = p; st.dir = dir; st.archive = U.isProjectFile(p); st.name = name;
       this.stamp = null;                                  // (another place: nothing was read there)
-      host.projectLock(this.recKey(p));
+      const lock = await host.projectLock(this.recKey(p));
+      this.second = !!(lock && lock.ok && lock.other);
     }
     // The files are looked at now, not only every few seconds: a file another program changed after the designer
     // read it was written over without a word when the Save came before the next look (review 5, FR13).
@@ -334,6 +340,10 @@ Object.assign(App, {
   AUTOSAVE_MAX_MS: 3000,        // after the first change that is not in the copy yet, whatever comes after it
   base: '',                     // M.baseMark() of the project as it is in the files (loaded / saved)
   recKey(path) { return 'hml.recover:' + String(path || '').replace(/\\/g, '/').toLowerCase(); },
+  // The copy of this designer. A second designer on the same project (it was told so) has a copy of its own: the
+  // one of the first is not its to offer, to write over or to remove.
+  second: false,
+  recSlot() { return this.recKey(M.st.path) + (this.second && M.st.path ? '#second' : ''); },
   // Where the copies are: files of the host (<settings>/recovery, replaced in one step). The browser's storage of
   // the page - where they were up to 0.9.0 - is read for a copy made by an older version, and used when there is no host.
   recStore: {
@@ -404,7 +414,7 @@ Object.assign(App, {
     // (a copy that is being offered is not touched: the project is "not changed" while the question is open, and
     // removing its copy then threw away what the user was just asked about)
     if (this._recAsking) return null;
-    const st = M.st, key = this.recKey(st.path);
+    const st = M.st, key = this.recSlot();
     let before = null;
     if (this._recKey && this._recKey !== key) { before = this.recStore.call('remove', this._recKey); this._recText = undefined; }
     this._recKey = key;
@@ -442,7 +452,7 @@ Object.assign(App, {
   // called after a project was opened (or at start, without one): offer what was not saved. The copy of now first,
   // then one that was put aside before (Esc on the question: not decided - it was thrown away, FR13).
   async offerRecovery() {
-    const key = this.recKey(M.st.path);
+    const key = this.recSlot();
     this._recAsking = true;
     try {
       const r = await this.recStore.call('read', key);
@@ -488,7 +498,7 @@ Object.assign(App, {
       this.restoreCopy(rec);
       const st = M.st;
       st.path = null; st.dir = null; st.archive = false; st.name = ''; st.trusted = true;
-      this.stamp = null; this.base = '';
+      this.stamp = null; this.base = ''; this.second = false;
       host.projectLock('');
     }
     // (the copy of now is written again from the project as restored; one that was put aside has done its work)

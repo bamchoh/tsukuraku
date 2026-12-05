@@ -186,7 +186,7 @@ const App = {
     langSel.onchange = () => { I18N.set(langSel.value); host.settings({ lang: I18N.lang }); this.staticTexts(); this.doRefresh(); };
     this.staticTexts();
     if (this.info.argvProject) await this.open(this.info.argvProject);
-    else { M.newProject('New HMI', 800, 480); M.st.dirty = false; this.base = ''; await this.offerRecovery(); }
+    else { M.newProject('New HMI', 800, 480); M.st.dirty = false; this.base = ''; this.second = false; await this.offerRecovery(); }
     this.refresh();
     if (!this.info.runtime) this.toast('hml_runtime not found next to the designer: Preview / Run are unavailable');
   },

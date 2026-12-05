@@ -1894,7 +1894,7 @@
   await test('screen files that are empty, cut or missing: said when the project is opened, in the problem list, and not written over without asking (review 5 FR13)', async () => {
     const dir = sibling('r5_unread'), path = dir + '/project.json';
     const files = small('Unread');
-    files[0].text = files[0].text.replace('"screens/two.json"', '"screens/two.json", "screens/cut.json", "screens/gone.json"');
+    files[0].text = files[0].text.replace('"screens/two.json"', '"screens/two.json", "screens/cut.json", "screens/gone.json"').replace('"type": "int"', '"type": "int", "init": 9007199254740993');
     files[1].text = '';                                                          // what a kill during a Save left (FR3)
     files.push({ rel: 'screens/cut.json', text: '{ "name": "cut", "children": [ { "type": "label", "text": "half a fi' });
     eq((await host.writeFiles(dir, files)).ok, true);
@@ -1903,6 +1903,7 @@
       const said = await shown();
       for (const f of ['screens/main.json', 'screens/cut.json', 'screens/gone.json']) ok(said.includes(f), 'the box names ' + f + ': ' + said.slice(0, 300));
       ok(!said.includes('screens/two.json'), 'not the file that is fine');
+      ok(said.includes('9007199254740993 -> 9007199254740992'), 'a number that is read rounded is said, with what it becomes (FR22)');
       press('OK');
       await opening;
       eq(M.st.screens.map(s => !!s.unread), [true, false, true, true]);
@@ -2080,6 +2081,17 @@
       // two designers on one project: said when the project is opened
       ok(App.openNoticeTexts({}, true).length === 1 && App.openNoticeTexts({}, false).length === 0, 'another designer that has the project open is said');
       eq((await host.projectLock(App.recKey(path))).other, false, 'this designer alone has it open');
+      // ... and the second one keeps its unsaved work apart: the copy of the first is not its to offer or to remove
+      eq([App.second, App.recSlot()], [false, App.recKey(path)]);
+      App.second = true; App._recKey = App.recSlot();          // (as when the project was opened as the second one)
+      try {
+        await App.recStore.call('write', App.recKey(path), JSON.stringify({ time: 1, path, title: 'of the first', base: App.base, project: M.st.project, screens: M.st.screens }));
+        M.mutate(() => { M.st.project.title = 'of the second'; });
+        await App.autosave(true);
+        eq([(await copyOf(path)).now.title, JSON.parse((await App.recStore.call('read', App.recSlot())).text).title], ['of the first', 'of the second'], 'two copies');
+        M.st.dirty = false; await App.autosave(true);
+        eq((await copyOf(path)).now.title, 'of the first', 'the first one stays when the second has nothing unsaved');
+      } finally { App.second = false; await App.recStore.call('remove', App.recKey(path)); }
     } finally { App.checkOutside = look; await backToDemo(); }
   });
 

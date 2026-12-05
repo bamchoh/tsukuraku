@@ -298,6 +298,14 @@ test('problems: "Add tag" makes a bool of a tag that is set to true / false, a t
   deq(M.st.project.tags.find(t => t.name === 'lamp').type, 'bool');
 });
 
+test('U.unsafeNumbers: whole numbers of a file that the designer cannot keep exactly (review 5 FR22)', () => {
+  const { U } = load();
+  deq(U.unsafeNumbers('{ "a": 9007199254740993, "b": 18446744073709551615, "c": -9007199254740993, "ok": [9007199254740992, 1234567890123456, 123456789012345678.5, 1e30, 0.1234567890123456789], "s": "9007199254740993" }'),
+    ['9007199254740993', '18446744073709551615', '-9007199254740993']);
+  deq(U.unsafeNumbers(''), []);
+  deq(U.unsafeNumbers('{ "n": 12 }'), []);
+});
+
 test('I18N: the texts of review 5 (#434: Save, unsaved work) have a Japanese form', () => {
   const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
   for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });

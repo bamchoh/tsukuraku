@@ -1273,6 +1273,8 @@ Object.assign(I18N.TEXT_JA, {
     '次の画面ファイルは読めませんでした。空の画面として表示しています。保存するときは、上書きする前に確認します。ファイルの控え（バックアップ、Git）があれば、プロジェクトを閉じてファイルを戻し、開き直してください。',
   'This project is open in another designer window as well. The one that saves last writes over the Save of the other: work in one window only.':
     'このプロジェクトは、ほかのデザイナーのウィンドウでも開いています。あとから保存したほうが、もう一方の保存を上書きします。作業は 1 つのウィンドウだけで行ってください。',
+  'These whole numbers have more digits than the designer keeps exactly (about 15). They are read rounded, and a Save writes the rounded number:':
+    '次の整数は、デザイナーが正確に保てる桁数（約 15 桁）を超えています。丸めて読み込み、保存すると丸めた数を書きます:',
   'not valid JSON': 'JSON として読めません', 'the file is empty': 'ファイルが空です', 'the file is missing': 'ファイルがありません',
   'These files were changed by another program after the designer read them. Saving writes the project as it is here over them; loading the files discards the changes made here.':
     '次のファイルは、デザイナーが読み込んだあとに、ほかのプログラムが変更しました。保存すると、ここでの内容で上書きします。ファイルを読み込むと、ここでの変更は捨てられます。',
