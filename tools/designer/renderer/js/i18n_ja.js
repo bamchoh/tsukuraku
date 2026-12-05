@@ -1283,3 +1283,53 @@ I18N.PATTERNS_JA.push(
   [/^"(.*)": the number of the card is written in the clear in project\.json \("card"\)\. Register the card on the device \(System > Users > Register card\): only its hash is kept then$/,
     '「$1」: カードの番号が project.json にそのまま書かれています（"card"）。機器で登録し直すと（システム > ユーザー > カード登録）、ハッシュだけを保存します'],
 );
+
+// ---- review 5: a Save loses nothing, unsaved work survives (FR2 - FR5, FR13, FR22)
+Object.assign(I18N.TEXT_JA, {
+  'About this project': 'このプロジェクトについて',
+  'The last Save of this project was stopped in the middle (the designer or the PC stopped). Everything had been written already: the Save was completed now.':
+    'このプロジェクトの前回の保存は途中で止まりました（デザイナーか PC が止まりました）。書き込みは終わっていたので、いま保存を完了しました。',
+  'The last Save of this project was stopped in the middle (the designer or the PC stopped) before everything was written. The files are as they were before that Save.':
+    'このプロジェクトの前回の保存は、書き込みが終わる前に途中で止まりました（デザイナーか PC が止まりました）。ファイルはその保存の前のままです。',
+  'The last Save of this project was stopped in the middle, and it cannot be completed now (a file is in use by another program?). Close the other program and open the project again.':
+    'このプロジェクトの前回の保存は途中で止まり、いまは完了できません（ほかのプログラムがファイルを使っていませんか）。そのプログラムを閉じて、プロジェクトを開き直してください。',
+  'These screen files could not be read. They are shown as empty screens; Save asks before it writes over them. If you have a copy of the files (a backup, Git), close the project, put them back and open it again.':
+    '次の画面ファイルは読めませんでした。空の画面として表示しています。保存するときは、上書きする前に確認します。ファイルの控え（バックアップ、Git）があれば、プロジェクトを閉じてファイルを戻し、開き直してください。',
+  'This project is open in another designer window as well. The one that saves last writes over the Save of the other: work in one window only.':
+    'このプロジェクトは、ほかのデザイナーのウィンドウでも開いています。あとから保存したほうが、もう一方の保存を上書きします。作業は 1 つのウィンドウだけで行ってください。',
+  'These whole numbers have more digits than the designer keeps exactly (about 15). They are read rounded, and a Save writes the rounded number:':
+    '次の整数は、デザイナーが正確に保てる桁数（約 15 桁）を超えています。丸めて読み込み、保存すると丸めた数を書きます:',
+  'not valid JSON': 'JSON として読めません', 'the file is empty': 'ファイルが空です', 'the file is missing': 'ファイルがありません',
+  'These files were changed by another program after the designer read them. Saving writes the project as it is here over them; loading the files discards the changes made here.':
+    '次のファイルは、デザイナーが読み込んだあとに、ほかのプログラムが変更しました。保存すると、ここでの内容で上書きします。ファイルを読み込むと、ここでの変更は捨てられます。',
+  'Save over them': '上書き保存する',
+  'Screen files that could not be read': '読めなかった画面ファイル',
+  'These screen files could not be read when the project was opened; here they are empty screens (and what was added to them since). Writing them replaces what is in the files now.':
+    '次の画面ファイルは、プロジェクトを開いたときに読めませんでした。ここでは空の画面（と、そのあとに足したもの）になっています。書き込むと、いまファイルにある内容は置き換わります。',
+  'Save, but leave these files alone': '保存する（これらのファイルは書かない）', 'Write them too': 'これらも書き込む',
+  'Unsaved work': '保存されていない作業',
+  'a project that was never saved': 'まだ保存していないプロジェクト',
+  'A copy of work that was not saved was found for\n{0}\n(kept {1}), but it is damaged and cannot be restored: {2}':
+    '保存されていない作業の控えが見つかりました。\n{0}\n（{1} の控え）ですが、壊れていて復元できません: {2}',
+  'Keep the copy': '控えを残す', 'Delete the copy': '控えを削除する', 'Discard the copy': '控えを捨てる', 'Open the copy as a new project': '控えを新しいプロジェクトとして開く',
+  'Changes that were not saved were found for\n{0}\n(project "{1}", kept {2}). Restore them?':
+    '保存されていない変更が見つかりました。\n{0}\n（プロジェクト「{1}」、{2} の控え）。復元しますか？',
+  'A copy of work that was not saved was found for\n{0}\n(project "{1}", kept {2}). The files there are not the ones it was made on: they were saved again since, or another project ("{3}") is there now. The copy is not put over them. It can be opened as a new project (Save then asks where to put it; images are not copied).':
+    '保存されていない作業の控えが見つかりました。\n{0}\n（プロジェクト「{1}」、{2} の控え）。そこにあるファイルは、控えを取ったときのものではありません。そのあとに保存し直されたか、別のプロジェクト（「{3}」）が置かれています。控えをそのファイルに重ねることはしません。新しいプロジェクトとして開くことはできます（保存するときに場所を聞きます。画像はコピーされません）。',
+  'What was being typed': '入力中だった内容',
+  'This was being typed when the designer stopped, and its field is not open now. Copy what you need.': 'デザイナーが止まったときに入力中だった内容です。入力していた欄はいま開いていません。必要なものをコピーしてください。',
+  'not a copy of a project': 'プロジェクトの控えではありません', 'no project in it': 'プロジェクトが入っていません', 'no screens in it': '画面が入っていません',
+  'a screen in it is not a screen': '画面として読めないものが入っています',
+});
+I18N.PATTERNS_JA.push(
+  [/^screen file "(.*)" could not be read \(empty\): it is shown as an empty screen, and Save asks before it writes over the file$/,
+    '画面ファイル「$1」が読めませんでした（ファイルが空です）。空の画面として表示しています。保存するときは、上書きする前に確認します'],
+  [/^screen file "(.*)" could not be read \(missing\): it is shown as an empty screen, and Save asks before it writes over the file$/,
+    '画面ファイル「$1」が読めませんでした（ファイルがありません）。空の画面として表示しています。保存するときは、上書きする前に確認します'],
+  [/^screen file "(.*)" could not be read \(not valid JSON\): it is shown as an empty screen, and Save asks before it writes over the file$/,
+    '画面ファイル「$1」が読めませんでした（JSON として読めません）。空の画面として表示しています。保存するときは、上書きする前に確認します'],
+  [/^"screens" of project\.json has (\d+) entry\(ies\) that are neither a file name nor a screen: kept as they are, ignored by the runtime$/,
+    'project.json の "screens" に、ファイル名でも画面でもないものが $1 個あります。そのまま残します（ランタイムは無視します）'],
+  [/^"(tags|drivers|scripts)" is not a list$/, '"$1" がリストではありません'],
+  [/^a screen file outside the project: (.*)$/, 'プロジェクトの外の画面ファイル: $1'],
+);

@@ -104,12 +104,20 @@ json Host::read_project(const std::string& path, bool working_copy)
     // <name>.hmlproj: everything below works on the unpacked copy; "path" stays the file the user opened
     const bool archive = hml::is_project_archive(path);
     const fs::path opened = p;
+    // what a Save that was stopped (a crash, the power) left in the folder: see save.cpp
+    std::string interrupted;
     if(archive) {
         std::string e;
         fs::path work = hml::archive_work_dir(p);
         std::error_code wec;
-        if(!(working_copy && fs::exists(work / "project.json", wec)) && !hml::unpack_project(p, work, &e)) return err(e);
+        const bool unpack = !(working_copy && fs::exists(work / "project.json", wec));
+        // (the project file is the project: what a stopped Save left in its working folder is dropped)
+        if(unpack && fs::is_directory(work, wec) && !finish_interrupted_save(work, false).empty()) interrupted = "discarded";
+        if(unpack && !hml::unpack_project(p, work, &e)) return err(e);
         p = work / "project.json";
+    } else {
+        std::error_code dec;
+        if(fs::is_directory(p.parent_path(), dec)) interrupted = finish_interrupted_save(p.parent_path(), true);
     }
     bool ok = false;
     std::string text = read_text(p, &ok);
@@ -122,11 +130,16 @@ json Host::read_project(const std::string& path, bool working_copy)
         // (a project from somebody else: the files it names are read here and written when it
         // is saved, so none of them may lie outside its folder)
         if(const std::string outside = screens_outside(proj); !outside.empty()) return err(outside);
+        // One entry per entry of "screens", in its order: a file ({ file, text }; missing: the file cannot be read),
+        // or a screen written in place ({ inline: true }: the page takes the object from project.json itself - it was
+        // skipped here, and the next Save wrote the project without it, review 5 FR2).
         for(const auto& s : proj["screens"]) {
-            if(!s.is_string()) continue;
+            if(!s.is_string()) { screens.push_back({ { "inline", true } }); continue; }
             bool sok = false;
             std::string st = read_text(dir / upath(s.get<std::string>()), &sok);
-            screens.push_back({ { "file", s.get<std::string>() }, { "text", sok ? st : "" } });
+            json entry = { { "file", s.get<std::string>() }, { "text", sok ? st : "" } };
+            if(!sok) entry["missing"] = true;
+            screens.push_back(entry);
         }
     }
     json recent = settings.value("recent", json::array());
@@ -134,8 +147,10 @@ json Host::read_project(const std::string& path, bool working_copy)
     for(const auto& r : recent) if(r.is_string() && r.get<std::string>() != ustr(opened) && nr.size() < 10) nr.push_back(r);
     settings["recent"] = nr;
     save_settings();
-    return json{ { "ok", true }, { "path", ustr(opened) }, { "dir", ustr(dir) }, { "project", text }, { "screens", screens }, { "archive", archive },
-                 { "name", archive ? target_name(opened) : ustr(dir.filename()) } };
+    json out{ { "ok", true }, { "path", ustr(opened) }, { "dir", ustr(dir) }, { "project", text }, { "screens", screens }, { "archive", archive },
+              { "name", archive ? target_name(opened) : ustr(dir.filename()) } };
+    if(!interrupted.empty()) out["interrupted"] = interrupted;
+    return out;
 }
 
 // What the project's own files look like now: "rel:size:time;" for project.json and the files
@@ -231,19 +246,20 @@ json Host::install_skill()
     return json{ { "ok", true }, { "path", ustr(to) } };
 }
 
+// The files of one Save. They are written as a set (save.cpp): a stop in the middle leaves every file whole, and
+// the set either the old one or - completed when the project is opened next - the new one.
 json Host::write_files(const std::string& dir, const json& files)
 {
-    fs::path d = upath(dir);
-    std::vector<std::string> failed;
     // nothing at all is written when one of the names would leave the project's folder
     if(const std::string outside = files_outside(files); !outside.empty()) return err(outside);
+    std::vector<std::pair<std::string, std::string>> list;
     for(const auto& f : files) {
         if(!f.is_object() || !f.contains("rel") || !f.contains("text")) continue;
-        fs::path p = d / upath(f["rel"].get<std::string>());
-        if(!write_text(p, f["text"].get<std::string>())) failed.push_back(ustr(p));
+        list.emplace_back(f["rel"].get<std::string>(), f["text"].get<std::string>());
     }
-    if(!failed.empty()) { std::string m = "cannot write: "; for(const auto& s : failed) m += s + " "; return err(m); }
-    return json{ { "ok", true } };
+    int written = 0;
+    if(const std::string e = save_files(upath(dir), list, &written); !e.empty()) return err(e);
+    return json{ { "ok", true }, { "written", written } };
 }
 
 json Host::pick_image(const std::string& dir)
@@ -304,9 +320,13 @@ json Host::archive_dir(const std::string& archive, bool clean)
 // Write the project in `dir` as the project file `archive`.
 json Host::pack_project(const std::string& dir, const std::string& archive)
 {
+    // (packed next to the file, flushed, then put into its place in one step: a stop in the middle leaves the old file)
     std::string e;
-    if(!hml::pack_project(upath(dir), upath(archive), &e)) return err(e);
     std::error_code ec;
+    fs::path packed = upath(archive);
+    packed += ".hmlsave";
+    if(!hml::pack_project(upath(dir), packed, &e)) return err(e);
+    if(!replace_flushed(packed, upath(archive))) { fs::remove(packed, ec); return err("cannot replace " + archive + " (in use by another program?)"); }
     return json{ { "ok", true }, { "bytes", fs::file_size(upath(archive), ec) } };
 }
 
@@ -326,6 +346,68 @@ json Host::copy_project_files(const std::string& from, const std::string& to)
         n++;
     }
     return json{ { "ok", true }, { "copied", n } };
+}
+
+// Unsaved work kept aside, one file per project (key: what the page makes of the project's path) in
+// <settings>/recovery. It was in the browser's storage of the page: written to the disk some seconds later, at most
+// about 5 MB, and gone with the browser's profile. op:
+//   "read"    -> { text, later }: the copy and the one put aside (null: none)
+//   "write"   the copy (replaced in one step: a stop in the middle leaves the one before)
+//   "remove"  the copy;  "remove-later"  the one put aside
+//   "later"   the copy is put aside: not decided now, asked again the next time the project is opened
+json Host::recovery(const std::string& op, const std::string& key, const std::string& text)
+{
+    const fs::path dir = settings_path.parent_path() / "recovery";
+    const fs::path now = dir / (key_hash(key) + ".json"), later = dir / (key_hash(key) + ".later.json");
+    std::error_code ec;
+    if(op == "read") {
+        bool a = false, b = false;
+        const std::string t1 = read_text(now, &a), t2 = read_text(later, &b);
+        return json{ { "ok", true }, { "text", a ? json(t1) : json(nullptr) }, { "later", b ? json(t2) : json(nullptr) } };
+    }
+    if(op == "write") return write_text(now, text) ? json{ { "ok", true } } : err("cannot write " + ustr(now));
+    if(op == "remove") { fs::remove(now, ec); return json{ { "ok", true } }; }
+    if(op == "remove-later") { fs::remove(later, ec); return json{ { "ok", true } }; }
+    if(op == "later") {
+        if(!fs::exists(now, ec)) return json{ { "ok", true } };
+        fs::remove(later, ec);
+        fs::rename(now, later, ec);
+        return ec ? err("cannot keep " + ustr(now)) : json{ { "ok", true } };
+    }
+    return err("unknown operation");
+}
+
+// Who has the project open: this designer says so for as long as it runs (or until it opens another project), and
+// learns whether another designer on this PC said so before - two that edit the same project overwrite each other's
+// Save. -> { other: true } then.
+json Host::project_lock(const std::string& key)
+{
+    if(key == lock_key) return json{ { "ok", true }, { "other", lock_other } };
+#ifdef _WIN32
+    if(lock_handle) { CloseHandle(lock_handle); lock_handle = nullptr; }
+#else
+    if(lock_fd >= 0) { ::close(lock_fd); lock_fd = -1; }
+#endif
+    lock_key = key;
+    lock_other = false;
+    if(key.empty()) return json{ { "ok", true }, { "other", false } };
+#ifdef _WIN32
+    lock_handle = CreateMutexW(nullptr, FALSE, widen("Local\\hml_designer_project_" + key_hash(key)).c_str());
+    lock_other = lock_handle && GetLastError() == ERROR_ALREADY_EXISTS;
+#else
+    std::error_code ec;
+    const fs::path dir = settings_path.parent_path() / "open";
+    fs::create_directories(dir, ec);
+    lock_fd = ::open((dir / (key_hash(key) + ".lock")).c_str(), O_RDWR | O_CREAT, 0600);
+    if(lock_fd >= 0) {
+        struct flock fl{};
+        fl.l_type = F_WRLCK;
+        fl.l_whence = SEEK_SET;
+        lock_other = ::fcntl(lock_fd, F_SETLK, &fl) != 0;
+        if(lock_other) { ::close(lock_fd); lock_fd = -1; }
+    }
+#endif
+    return json{ { "ok", true }, { "other", lock_other } };
 }
 
 } // namespace designer_host

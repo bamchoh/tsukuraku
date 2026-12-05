@@ -12,6 +12,7 @@
 //   deploy_direct.cpp  deploy without SSH (to the runtime itself): identity, known devices, send
 //   compare.cpp        the comparison before a deploy, the deploy record
 //   window.cpp         file dialogs, the close button, showing the window
+//   save.cpp           writing files so that a stop in the middle leaves them whole; a Save as a set of files
 //   util.cpp           strings / paths, text files, base64
 #pragma once
 
@@ -74,7 +75,22 @@ std::string narrow(const std::wstring& w);
 fs::path upath(const std::string& utf8);
 std::string ustr(const fs::path& p);
 std::string read_text(const fs::path& p, bool* ok);
+std::string key_hash(const std::string& key);
+// ---------------------------------------------------------------- writing files (save.cpp)
+// One file, replaced in one step: a stop in the middle (a kill, the power) leaves the file as it was or as it was meant.
 bool write_text(const fs::path& p, const std::string& text);
+// `text` in the form of the file it replaces (`old`): its UTF-8 mark at the start, its CR LF line ends.
+std::string keep_form(const std::string& old, std::string text);
+// The files of one Save ({ rel, text }, inside `dir`) as a set: "" or the message. A file whose content is the same is
+// not touched. stop_after (tests): stop as a kill would - 1 after the new files are written beside the old ones, 2 after
+// the note that they are complete, 3 after the first file took its place.
+std::string save_files(const fs::path& dir, const std::vector<std::pair<std::string, std::string>>& files, int* written = nullptr, int stop_after = 0);
+// What a stopped Save left in a project's folder: "" (nothing), "completed" (everything was written: each file took its
+// place now), "discarded" (not everything was written: the files are as before that Save), "failed" (cannot be
+// completed now). complete = false: dropped in any case (a project file is unpacked over the folder).
+std::string finish_interrupted_save(const fs::path& dir, bool complete = true);
+// `packed` (written next to it) takes the place of `archive`, flushed to the disk first
+bool replace_flushed(const fs::path& packed, const fs::path& archive);
 fs::path exe_dir();
 fs::path config_dir();
 std::string base64(const std::string& in);
@@ -209,6 +225,16 @@ struct Host {
     json archive_dir(const std::string& archive, bool clean);
     json pack_project(const std::string& dir, const std::string& archive);
     json copy_project_files(const std::string& from, const std::string& to);
+    // unsaved work kept aside (one file per project in <settings>/recovery), and who has a project open
+    json recovery(const std::string& op, const std::string& key, const std::string& text);
+    json project_lock(const std::string& key);
+#ifdef _WIN32
+    HANDLE lock_handle = nullptr;
+#else
+    int lock_fd = -1;
+#endif
+    std::string lock_key;
+    bool lock_other = false;
 
     // ---- run.cpp
     json launch(const std::string& project);
