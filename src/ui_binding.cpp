@@ -66,9 +66,14 @@ void Binding::apply_value(double n)
         case Widget::Roller: {
             const double want = std::round(n * scale + offset);
             const lv_roller_mode_t mode = reinterpret_cast<lv_roller_t*>(obj)->mode;
-            std::string opts = lv_roller_get_options(obj);
-            if(unknown) { const size_t nl = opts.rfind('\n'); opts = nl == std::string::npos ? "" : opts.substr(0, nl); }   // (without the "? (..)" entry)
+            // the options of the project: the first `count` lines (an "infinite" roller holds its list several times
+            // over), without the "? (..)" entry at their end
             const uint32_t count = lv_roller_get_option_count(obj) - (unknown ? 1 : 0);
+            std::string opts = lv_roller_get_options(obj);
+            size_t end = 0;
+            for(uint32_t k = 0; k < count && end != std::string::npos; k++) end = opts.find('\n', end + (k ? 1 : 0));
+            if(count == 0) opts.clear();
+            else if(end != std::string::npos) opts.resize(end);
             const bool was = unknown;
             unknown = !(want >= 0 && want < count);
             if(unknown) {

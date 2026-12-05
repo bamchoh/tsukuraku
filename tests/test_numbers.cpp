@@ -664,8 +664,10 @@ TEST_CASE("a dropdown and a roller show \"? (7)\" for a value that is none of th
     lv_obj_t* s = screen_of("st", R"json([
         { "type": "dropdown", "options": ["Stop", "Slow", "Fast"], "bind": { "value": "v" } },
         { "type": "roller", "options": ["Stop", "Slow", "Fast"], "bind": { "value": "v" } },
-        { "type": "roller", "options": ["x"], "bind": { "value": "v", "options": "opts" } }
+        { "type": "roller", "options": ["x"], "bind": { "value": "v", "options": "opts" } },
+        { "type": "roller", "options": ["Stop", "Slow", "Fast"], "infinite": true, "bind": { "value": "v" } }
     ])json");
+    lv_obj_t* ro3 = nth(s, 3);                                              // (it holds its list several times over)
     lv_obj_t* dd = nth(s, 0);
     lv_obj_t* ro = nth(s, 1);
     lv_obj_t* ro2 = nth(s, 2);
@@ -683,6 +685,8 @@ TEST_CASE("a dropdown and a roller show \"? (7)\" for a value that is none of th
         CHECK(ro_text(ro) == want);
         CHECK(ro_text(ro2) == want);
         CHECK(lv_roller_get_option_count(ro) == 4);                         // one entry more, however often
+        CHECK(ro_text(ro3) == want);
+        CHECK(lv_roller_get_option_count(ro3) == 4);
     }
     // rolling to the "?" entry writes nothing
     writes = 0;
@@ -700,6 +704,8 @@ TEST_CASE("a dropdown and a roller show \"? (7)\" for a value that is none of th
     CHECK(dd_text() == "Fast");
     CHECK(ro_text(ro) == "Fast");
     CHECK(lv_roller_get_option_count(ro) == 3);                             // the "?" entry is gone
+    CHECK(ro_text(ro3) == "Fast");
+    CHECK(lv_roller_get_option_count(ro3) == 3);
     CHECK(ro_text(ro2) == "? (2)");
     opts->set_string("A\nB\nC", nullptr);
     rt.pump();
