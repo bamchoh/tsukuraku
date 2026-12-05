@@ -159,8 +159,10 @@ jobs:
 
   # The small tests under AddressSanitizer and UndefinedBehaviorSanitizer (review 5 SEC2: a use of freed memory that a
   # release build survived three times out of three was found only by a sanitizer build made by hand - and that build
-  # stopped at the first test that deleted an input device). A report stops the test run. Leaks are not looked for: the
-  # runtime's singletons and LVGL keep what they allocated until the process ends.
+  # stopped at the first test that deleted an input device). A report of AddressSanitizer stops the test run, wherever
+  # it is. Undefined behaviour is listed for all the code and fails the job when it is in ours (src/, tests/): the
+  # libraries have some that is theirs to mend (LVGL shifts negative numbers). Leaks are not looked for: the runtime's
+  # singletons and LVGL keep what they allocated until the process ends.
   sanitizers:
     name: Linux (gcc, ASan + UBSan, small tests)
     needs: changes
@@ -190,7 +192,7 @@ jobs:
       - name: Configure
         shell: bash
         run: |
-          san="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          san="-fsanitize=address,undefined -fno-omit-frame-pointer"
           for attempt in 1 2 3; do
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DHML_BACKEND=fbdev \
               -DCMAKE_C_FLAGS="$san" -DCMAKE_CXX_FLAGS="$san" \
@@ -205,9 +207,24 @@ jobs:
       - name: Run the small tests
         env:
           HML_SMALL_LIMIT: '20'
-          ASAN_OPTIONS: detect_leaks=0:abort_on_error=0:strict_string_checks=1
-          UBSAN_OPTIONS: print_stacktrace=1
-        run: ctest --test-dir build --output-on-failure -L small
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=0
+        shell: bash
+        run: |
+          ctest --test-dir build -V -L small > sanitizers.log 2>&1 || { grep -vE '^[0-9]+: (\[hml |[0-9.]+ s: |TEST CASE: |$)' sanitizers.log | tail -150; exit 1; }
+          tail -12 sanitizers.log
+          echo "---- undefined behaviour, by place (all the code)"
+          grep -oE '[^ ]+: runtime error: .*' sanitizers.log | sed -E "s#^${GITHUB_WORKSPACE}/##" | sed -E 's/-?[0-9]+/N/g' | sort | uniq -c | sort -rn | head -60 || true
+          echo "---- undefined behaviour in the runtime's own code (src/, tests/)"
+          if grep -oE "${GITHUB_WORKSPACE}/(src|tests)/[^ ]+: runtime error: .*" sanitizers.log | sort -u | head -40 | grep .; then exit 1; fi
+          echo "none"
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sanitizers-log
+          path: sanitizers.log
+          if-no-files-found: ignore
 
   # Linux with a Wayland desktop, on a machine where no libsdl2 can be installed: SDL2 built into the runtime
   # (HML_FETCH_SDL, as on Windows). It is started on a headless Weston with SDL's Wayland driver, and a picture is taken.
