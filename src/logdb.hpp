@@ -89,7 +89,8 @@ using LogExport = std::function<int64_t(const std::atomic<bool>* stop, std::stri
 // "PRAGMA quick_check" of a database file, through a connection of its own (the log goes on being written).
 // "" when the file is sound (or could not be looked at, or *stop came), else what is wrong with it.
 std::string log_db_check(const std::string& path, const std::atomic<bool>* stop = nullptr);
-// A damaged database file is kept as <path>.damaged-YYYYMMDD-HHMMSS (with its -wal and -shm); returns that name.
+// A damaged database file is kept as <path>.damaged-YYYYMMDD-HHMMSS (with its -wal and -shm); returns that name,
+// "" when the file could not be moved (it is open somewhere).
 std::string log_db_set_aside(const std::string& path);
 
 class LogDb {

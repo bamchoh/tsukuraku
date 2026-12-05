@@ -63,6 +63,29 @@ struct LogJobs::Impl {
         }
     }
 
+    // the running job is told to end, the waiting ones are dropped, the thread is joined
+    void halt()
+    {
+        if(th.joinable()) {
+            size_t dropped = 0;
+            {
+                std::lock_guard<std::mutex> l(mu);
+                quit = true;
+                stop_job = true;
+                dropped = waiting.size() + (running ? 1 : 0);
+                waiting.clear();
+            }
+            if(dropped) HML_INFO("%zu job(s) on the logs (exports, uploads, a backup) are stopped: what they were writing is removed", dropped);
+            cv.notify_all();
+            th.join();
+        }
+        ended.clear();
+        quit = false;
+        stop_job = false;
+        threaded = false;
+        shown = nullptr;
+    }
+
     // UI thread: the job has ended
     void finish(Job& job)
     {
@@ -73,7 +96,7 @@ struct LogJobs::Impl {
 };
 
 LogJobs::LogJobs() : impl_(std::make_unique<Impl>()) {}
-LogJobs::~LogJobs() { stop(); }
+LogJobs::~LogJobs() { impl_->halt(); }      // (not stop(): the tags may be gone when the program ends)
 
 void LogJobs::start()
 {
@@ -85,23 +108,7 @@ void LogJobs::start()
 
 void LogJobs::stop()
 {
-    Impl& m = *impl_;
-    if(m.th.joinable()) {
-        {
-            std::lock_guard<std::mutex> l(m.mu);
-            m.quit = true;
-            m.stop_job = true;
-            if(m.running || !m.waiting.empty()) HML_INFO("%zu job(s) on the logs (exports, uploads, a backup) are stopped: what they were writing is removed", m.waiting.size() + (m.running ? 1 : 0));
-            m.waiting.clear();
-        }
-        m.cv.notify_all();
-        m.th.join();
-    }
-    m.ended.clear();
-    m.quit = false;
-    m.stop_job = false;
-    m.threaded = false;
-    m.shown = nullptr;
+    impl_->halt();
     set_bool(kBusyTag, false);
 }
 

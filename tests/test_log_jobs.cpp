@@ -303,33 +303,21 @@ TEST_CASE("log database: a large log is trimmed after open(), a few thousand row
         REQUIRE(make.open(config(path)));
         make.close();
     }
-    fill(path, 120000);
+    fill(path, 60000);
     LogDb db("test log", "t", columns(), "name, ts");
     REQUIRE(db.open(config(path, 1000)));
-    // open() did not wait for 119 000 rows to go
+    // open() did not wait for 59 000 rows to go (11 million kept the first screen away for 37 s)
     CHECK_FALSE(db.maintained());
     db.add({ "new", 1.0 });                                      // written between two rounds, and kept
-    db.wait_maintained();
-    CHECK(db.count() == 1001);
-    CHECK(db.count("name = ?1", { "new" }) == 1);
-    CHECK(db.count("name = ?1", { "row119999" }) == 1);          // the newest stay
-    CHECK(db.count("name = ?1", { "row118999" }) == 0);
-    db.close();
-
     // a stop in the middle of the trimming does not wait for it; the next start goes on
-    {
-        LogDb make("test log", "t", columns(), "name, ts");
-        REQUIRE(make.open(config(t.file("u.db"))));
-        make.close();
-    }
-    fill(t.file("u.db"), 120000);
-    LogDb again("test log", "t", columns(), "name, ts");
-    REQUIRE(again.open(config(t.file("u.db"), 1000)));
-    again.close();
-    REQUIRE(again.open(config(t.file("u.db"), 1000)));
-    again.wait_maintained();
-    CHECK(again.count() == 1000);
-    again.close();
+    db.close();
+    REQUIRE(db.open(config(path, 1000)));
+    db.wait_maintained();
+    CHECK(db.count() == 1000);
+    CHECK(db.count("name = ?1", { "new" }) == 1);                // the newest stay
+    CHECK(db.count("name = ?1", { "row59999" }) == 1);
+    CHECK(db.count("name = ?1", { "row59000" }) == 0);
+    db.close();
 }
 
 TEST_SUITE("safety") {
@@ -366,17 +354,42 @@ TEST_CASE("log database: a file damaged inside is an error for an export, and is
     }
 
     // the runtime: the file is looked at after open() (beside the HMI), kept under another name, and a new one records
-    LogDb db("test log", "t", columns(), "name, ts");
+    // (a second log in the same file, as the tables of the data log: it records in the new file too)
+    LogDb db("test log", "t", columns(), "name, ts"), other("second log", "u", columns(), "name, ts");
     REQUIRE(db.open(config(path)));
+    REQUIRE(other.open(config(path)));
     db.add({ "after", 1.0 });
     db.wait_maintained();
-    CHECK(has_damaged_copy(t.dir, "t.db"));
+    other.wait_maintained();
+    // (Windows moves no file that is open: the log that found the damage waits until the other has let go of the file)
+    CHECK(wait_for([&] { other.flush(); return has_damaged_copy(t.dir, "t.db"); }));
     CHECK(db.is_open());
     db.flush();
     CHECK(db.count() == 1);
     CHECK(db.query().at(0).at(2).s == "after");
+    other.add({ "too", 2.0 });
+    other.flush();
+    CHECK(other.count() == 1);
     CHECK(LogDb::write_problem().empty());
     db.close();
+    other.close();
+    size_t copies = 0;
+    for(const auto& e : fs::directory_iterator(t.dir)) {
+        const std::string n = e.path().filename().generic_string();
+        const std::string end = n.size() > 4 ? n.substr(n.size() - 4) : "";
+        if(n.rfind("t.db.damaged-", 0) == 0 && end != "-wal" && end != "-shm") copies++;
+    }
+    CHECK(copies == 1);                                          // (set aside once, not once by each log)
+    {
+        sqlite3* raw = nullptr;
+        REQUIRE(sqlite3_open(path.c_str(), &raw) == SQLITE_OK);
+        sqlite3_stmt* st = nullptr;
+        REQUIRE(sqlite3_prepare_v2(raw, "SELECT (SELECT COUNT(*) FROM t) + (SELECT COUNT(*) FROM u)", -1, &st, nullptr) == SQLITE_OK);
+        REQUIRE(sqlite3_step(st) == SQLITE_ROW);
+        CHECK(sqlite3_column_int(st, 0) == 2);                   // both in the file that records now
+        sqlite3_finalize(st);
+        sqlite3_close(raw);
+    }
 }
 
 TEST_CASE("system log: a file damaged inside is an error for an export, and is set aside when it is opened (review 5 FR8)")

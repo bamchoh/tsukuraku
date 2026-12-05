@@ -32,6 +32,51 @@ void note_problem(const void* who, const std::string& file, const std::string& w
 }
 constexpr int64_t kPruneEveryMs = 3600 * 1000;
 constexpr int64_t kSizeCheckEveryMs = 60 * 1000;     // a big log can grow by many MB a minute
+// Several logs can share a file (the tables of the data log). When one of them sets the file aside as damaged, the
+// others open the new one too (they went on writing into the file that was put away); and the file is looked at
+// for damage once after a start, not once by each of them.
+std::mutex g_files_mu;
+std::map<std::string, uint64_t> g_aside;                         // file -> how often it was set aside
+std::map<std::string, int> g_open;                               // file -> how many logs have it open (for writing)
+std::map<std::string, bool> g_checked;                           // file -> a check of it was begun since the first of them opened it
+void file_opened(const std::string& path)
+{
+    std::lock_guard<std::mutex> l(g_files_mu);
+    g_open[path]++;
+}
+void file_closed(const std::string& path)
+{
+    std::lock_guard<std::mutex> l(g_files_mu);
+    if(--g_open[path] <= 0) { g_open.erase(path); g_checked.erase(path); }
+}
+uint64_t aside_count(const std::string& path)
+{
+    std::lock_guard<std::mutex> l(g_files_mu);
+    auto it = g_aside.find(path);
+    return it == g_aside.end() ? 0 : it->second;
+}
+uint64_t aside_note(const std::string& path)
+{
+    std::lock_guard<std::mutex> l(g_files_mu);
+    return ++g_aside[path];
+}
+std::map<std::string, bool> g_aside_wanted;                      // file -> one of its logs waits for the others to let go of it
+void aside_want(const std::string& path, bool on)
+{
+    std::lock_guard<std::mutex> l(g_files_mu);
+    if(on) g_aside_wanted[path] = true; else g_aside_wanted.erase(path);
+}
+bool aside_wanted(const std::string& path)
+{
+    std::lock_guard<std::mutex> l(g_files_mu);
+    return g_aside_wanted.count(path) > 0;
+}
+bool claim_check(const std::string& path)
+{
+    std::lock_guard<std::mutex> l(g_files_mu);
+    if(g_checked[path]) return false;
+    return g_checked[path] = true;
+}
 // a table up to this size is trimmed in open(), before the first screen (a few ms); a larger one by the writer thread
 constexpr int64_t kTrimAtOpenRows = 50000;
 constexpr int64_t kTrimAtOpenBytes = 64LL * 1024 * 1024;
@@ -124,7 +169,9 @@ std::string log_db_set_aside(const std::string& path)
     std::error_code ec;
     for(const char* ext : { "", "-wal", "-shm" }) {
         const auto from = std::filesystem::u8path(path + ext);
-        if(std::filesystem::exists(from, ec)) std::filesystem::rename(from, std::filesystem::u8path(kept + ext), ec);
+        if(!std::filesystem::exists(from, ec)) continue;
+        std::filesystem::rename(from, std::filesystem::u8path(kept + ext), ec);
+        if(ec && !*ext) return std::string();           // (the database itself: still open somewhere - Windows moves no open file)
     }
     return kept;
 }
@@ -185,6 +232,8 @@ struct LogDb::Impl {
     int64_t       last_prune = 0;
     int64_t       last_size_check = 0;
     int64_t       last_write = 0;
+    uint64_t      aside_seen = 0;       // aside_count() of the file when it was opened
+    bool          counted = false;      // file_opened() was called
 
     std::thread             writer;
     std::mutex              wmu;
@@ -408,19 +457,76 @@ struct LogDb::Impl {
         return false;
     }
 
-    // dbmu held, the writer thread. A file found broken while it is in use (the check after open(), a read or a write
-    // that SQLite refused as corrupt) is kept under another name and a new one is started, as open() does for a file
-    // that is no database at all. What waits in the queue goes into the new file.
+    // ---- a file found broken while it is in use (the check after open(), a read or a write that SQLite refused as
+    // corrupt): it is kept under another name and a new one is started, as open() does for a file that is no database
+    // at all. What waits in the queue goes into the new file.
+    //
+    // Several logs can have the file open (the tables of the data log), and Windows moves no file that is open: the
+    // one that found the damage lets go of the file and says so (aside_wanted); the others let go of it at their next
+    // look; then the file is moved, and each opens the new one (aside_count). Until then the rows wait in the queue.
+    bool waiting_aside = false;         // this log is the one that moves the file, when the others have let go
+    std::atomic<bool> aside_soon{ false };      // (the same, for the writer thread's wait)
+
+    void let_go()
+    {
+        sqlite3_finalize(ins);
+        ins = nullptr;
+        if(db) sqlite3_close(db);
+        db = nullptr;
+    }
+
+    // dbmu held, the writer thread
     void restart_damaged()
     {
         damaged = false;
         if(!db || ro) return;
-        sqlite3_finalize(ins);
-        ins = nullptr;
-        sqlite3_close(db);
-        db = nullptr;
+        let_go();
+        aside_want(cfg.path, true);
+        waiting_aside = true;
+        aside_soon = true;
+        try_aside();
+    }
+
+    // dbmu held, the writer thread: move the file, if nobody holds it any more
+    void try_aside()
+    {
+        if(aside_seen != aside_count(cfg.path)) {   // (another log of the file has moved it meanwhile: the one there now is new)
+            waiting_aside = false;
+            aside_soon = false;
+            aside_want(cfg.path, false);
+            aside_seen = aside_count(cfg.path);
+            reopen();
+            return;
+        }
         const std::string kept = log_db_set_aside(cfg.path);
+        if(kept.empty()) return;                    // (still open somewhere: at the next look)
+        waiting_aside = false;
+        aside_soon = false;
+        aside_want(cfg.path, false);
+        aside_seen = aside_note(cfg.path);
         HML_ERROR("%s: '%s' is damaged: kept as %s, a new one is started", label.c_str(), cfg.path.c_str(), kept.c_str());
+        reopen();
+    }
+
+    // dbmu held, any thread: what another log of the same file asks for
+    void follow_aside()
+    {
+        if(ro || waiting_aside) return;
+        if(aside_wanted(cfg.path)) {                // it will be moved: let go of it
+            if(db) { let_go(); damaged = false; }
+            return;
+        }
+        const uint64_t moved = aside_count(cfg.path);
+        if(aside_seen == moved && db) return;       // (nothing happened)
+        aside_seen = moved;
+        if(!opened) return;
+        let_go();                                   // it was moved (or the move was given up): the file that is there now
+        damaged = false;
+        reopen();
+    }
+
+    void reopen()
+    {
         std::string err;
         int code = 0;
         if(open_db(err, code)) { read_failed = false; return; }
@@ -475,7 +581,9 @@ struct LogDb::Impl {
     void write_pending(bool by_writer = false)
     {
         Lock lk(*this);
-        if(by_writer && damaged) restart_damaged();
+        if(waiting_aside) { if(by_writer) try_aside(); }
+        else follow_aside();
+        if(by_writer && damaged && !waiting_aside) restart_damaged();
         if(!db || ro) return;
         write_queue();
         if(!by_writer || stopping) return;
@@ -491,9 +599,11 @@ struct LogDb::Impl {
             Lock lk(*this);
             if(db) prune(&lk.l);
         }
-        if(!stopping) {
+        if(!stopping && claim_check(cfg.path)) {
+            const uint64_t asides = aside_count(cfg.path);
             const std::string bad = log_db_check(cfg.path, &stopping);
-            if(!bad.empty() && !stopping) {
+            // (set aside meanwhile by another log of the file: what was looked at is not the file that records now)
+            if(!bad.empty() && !stopping && asides == aside_count(cfg.path)) {
                 HML_ERROR("%s: '%s' is damaged inside: %s", label.c_str(), cfg.path.c_str(), bad.c_str());
                 damaged = true;
             }
@@ -537,19 +647,25 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
         // alarm log, used to stop the alarms. It is set aside (kept for a look) and a new one is started, once.
         if(!read_only && !damaged_retry_ && (code == SQLITE_NOTADB || code == SQLITE_CORRUPT)) {
             const std::string kept = log_db_set_aside(cfg.path);
-            HML_ERROR("%s: '%s' is damaged: kept as %s, a new one is started", m.label.c_str(), cfg.path.c_str(), kept.c_str());
-            damaged_retry_ = true;
-            const bool again = open(cfg, read_only);
-            damaged_retry_ = false;
-            return again;
+            if(!kept.empty()) {
+                aside_note(cfg.path);
+                HML_ERROR("%s: '%s' is damaged: kept as %s, a new one is started", m.label.c_str(), cfg.path.c_str(), kept.c_str());
+                damaged_retry_ = true;
+                const bool again = open(cfg, read_only);
+                damaged_retry_ = false;
+                return again;
+            }
         }
         // (a folder that cannot be written - an install folder that is read-only - said so only in the console)
         if(!read_only) note_problem(impl_.get(), cfg.path, err);
         return false;
     }
     m.opened = true;
+    m.aside_seen = aside_count(cfg.path);
     if(!read_only) note_problem(impl_.get(), "", "");
     if(read_only) return true;
+    file_opened(cfg.path);
+    m.counted = true;
 
     // Old rows go before the first screen only when that takes no time: a log with much to remove (a "max_rows" made
     // smaller, a device that was off for longer than "retention_days") is trimmed by the writer thread while the HMI runs.
@@ -562,7 +678,8 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
         m.maintain(large);
         std::unique_lock<std::mutex> l(m.wmu);
         while(!m.stop) {
-            m.cv.wait_for(l, std::chrono::seconds(std::max(1, m.cfg.commit_s)), [&m] { return m.stop; });
+            // (while the file waits to be set aside: looked at more often - the others let go of it at their own turn)
+            m.cv.wait_for(l, m.aside_soon ? std::chrono::milliseconds(100) : std::chrono::milliseconds(std::max(1, m.cfg.commit_s) * 1000), [&m] { return m.stop; });
             l.unlock();
             m.write_pending(true);
             l.lock();
@@ -587,7 +704,9 @@ void LogDb::close(bool keep_problem)
         m.stopping = false;
     }
     m.maintained = true;
+    if(m.waiting_aside) { m.waiting_aside = false; m.aside_soon = false; aside_want(m.cfg.path, false); }     // (given up: the next start looks again)
     m.write_pending();
+    if(m.counted) { file_closed(m.cfg.path); m.counted = false; }
     std::lock_guard<std::mutex> dl(m.dbmu);
     sqlite3_finalize(m.ins);
     m.ins = nullptr;

@@ -96,6 +96,7 @@ struct SystemLog::Impl {
     std::atomic<bool> read_failed{ false };     // said once until the file is replaced
     std::atomic<bool> damaged{ false };         // broken inside: the writer thread sets the file aside
     std::atomic<bool> stopping{ false };
+    bool          aside_failed = false;         // the damaged file could not be moved (until the next start)
     // the last row written, to fold repeats into it
     int64_t       last_id = 0;
     int           last_level = -1;
@@ -170,7 +171,7 @@ struct SystemLog::Impl {
     void write_pending(bool by_writer = false)
     {
         std::lock_guard<std::mutex> dl(dbmu);
-        if(by_writer && damaged) restart_damaged();
+        if(by_writer && damaged && !aside_failed) restart_damaged();
         if(!db || read_only) return;
         std::deque<Pending> batch;
         {
@@ -253,10 +254,12 @@ struct SystemLog::Impl {
         std::string err;
         int code = 0;
         const bool ok = open_db(err, code);
-        if(ok) read_failed = false;
+        if(ok) read_failed = kept.empty();          // (not moved: the same file again - not said, not tried a second time)
         else opened = false;
+        aside_failed = kept.empty();
         // (after the new file is there: the line is its first row)
-        HML_ERROR("system log: '%s' is damaged: kept as %s, a new one is started", cfg.path.c_str(), kept.c_str());
+        if(!kept.empty()) HML_ERROR("system log: '%s' is damaged: kept as %s, a new one is started", cfg.path.c_str(), kept.c_str());
+        else HML_ERROR("system log: '%s' is damaged and could not be set aside (it is open in another program?)", cfg.path.c_str());
         if(!ok) std::fprintf(stderr, "[hml ERROR] system log: cannot open '%s': %s\n", cfg.path.c_str(), err.c_str());
     }
 
@@ -333,11 +336,13 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
         static thread_local bool retrying = false;
         if(!read_only && !retrying && (code == SQLITE_NOTADB || code == SQLITE_CORRUPT)) {
             const std::string kept = log_db_set_aside(cfg.path);
-            HML_ERROR("system log: '%s' is damaged: kept as %s, a new one is started", cfg.path.c_str(), kept.c_str());
-            retrying = true;
-            const bool again = open(cfg, read_only);
-            retrying = false;
-            return again;
+            if(!kept.empty()) {
+                HML_ERROR("system log: '%s' is damaged: kept as %s, a new one is started", cfg.path.c_str(), kept.c_str());
+                retrying = true;
+                const bool again = open(cfg, read_only);
+                retrying = false;
+                return again;
+            }
         }
         return false;
     }
@@ -349,6 +354,7 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
     attach();
     m.read_failed = false;
     m.damaged = false;
+    m.aside_failed = false;
     m.writer = std::thread([&m] {
         // a look at whether the file is sound inside (a header that is fine says nothing about the pages after it):
         // here, beside the HMI - on a large file it takes a while
