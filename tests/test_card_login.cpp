@@ -92,4 +92,94 @@ TEST_CASE("card login: a card registered on the device is kept as a salted hash,
     CHECK(code() == "0412345678");                              // nobody's card now: a scan
     p.unload();
 }
+
+// (review 5 SEC4: any number of codes could be tried as cards, as fast as the reader types, without a trace -
+// while five wrong PINs lock a user)
+TEST_CASE("card login: codes that are nobody's card are braked - looked at one every two seconds after the first twenty; nobody is locked out")
+{
+    hmltest::Runtime rt;
+    Dir d;
+    uint32_t now = 100000;
+    users().set_clock([&] { return now; }, [] { return 0u; });
+    static std::vector<std::string> lines;
+    lines.clear();
+    Project p;
+    REQUIRE(p.load(d.write(kProject)));
+    set_log_sink([](LogLevel, const std::string& m) { lines.push_back(m); });
+    auto count = [] { return static_cast<int>(tags().find("sys.scan.count")->get_number()); };
+    auto feed = [&](int n, int from) { for(int i = 0; i < n; i++) scanner().deliver("GUESS-" + std::to_string(from + i)); scanner().poll(0); };
+    // twenty at once: each is an ordinary scan, as before
+    feed(Users::kCardFree, 0);
+    CHECK(count() == Users::kCardFree);
+    CHECK(code() == "GUESS-" + std::to_string(Users::kCardFree - 1));
+    // the next ones wait - a card among them too: it is not shown as a scan, and it does not log in before its turn
+    feed(5, 100);
+    scanner().deliver("04A1B2C3");                              // op's card
+    scanner().poll(0);
+    CHECK(count() == Users::kCardFree);
+    CHECK(users().level() == 0);
+    // ... one every two seconds
+    now += Users::kCardEveryMs;
+    scanner().poll(0);
+    CHECK(count() == Users::kCardFree + 1);
+    now += Users::kCardEveryMs - 1;
+    scanner().poll(0);
+    CHECK(count() == Users::kCardFree + 1);
+    // the PIN logs in meanwhile: nobody is locked out by somebody else's codes
+    CHECK(users().login("tech", "2222") == Users::LoginResult::Ok);
+    users().logout("test");
+    // in their order: the four other codes, then the card logs its user in (and gives no tries back)
+    for(int i = 0; i < 4; i++) { now += Users::kCardEveryMs; scanner().poll(0); }
+    CHECK(count() == Users::kCardFree + 5);
+    CHECK(users().level() == 0);
+    scanner().poll(0);
+    CHECK(users().level() == 0);                                // (not before its turn)
+    now += Users::kCardEveryMs;
+    scanner().poll(0);
+    CHECK(users().name() == "op");
+    CHECK(code() == "GUESS-104");                               // the card's number was never a scan
+    // a card that logs in gives no tries back: the place it did not use is all there is
+    feed(1, 200);
+    CHECK(count() == Users::kCardFree + 6);
+    feed(1, 201);
+    CHECK(count() == Users::kCardFree + 6);
+    // said once, without a code
+    int said = 0;
+    for(const std::string& l : lines) {
+        if(l.find("nobody's card") != std::string::npos) said++;
+        CHECK(l.find("GUESS-") == std::string::npos);
+        CHECK(l.find("04A1B2C3") == std::string::npos);
+    }
+    CHECK(said == 1);
+    // a flood: what does not fit waits no longer - dropped, and said
+    for(int i = 0; i < 100; i++) scanner().deliver("FLOOD-" + std::to_string(i));
+    scanner().poll(0);
+    now += 400 * Users::kCardEveryMs;                           // (long after: everything that waited is looked at)
+    for(int i = 0; i < 40; i++) { scanner().poll(0); now += Users::kCardEveryMs; }
+    CHECK(count() <= Users::kCardFree + 5 + 1 + 32);
+    set_log_sink(nullptr);
+    bool dropped = false;
+    for(const std::string& l : lines) dropped = dropped || l.find("code(s) were dropped") != std::string::npos;
+    CHECK(dropped);
+    // a reader of barcodes at its own pace is never braked: one scan every three seconds, for an hour
+    users().logout("test");
+    const int before = count();
+    for(int i = 0; i < 1200; i++) { now += 3000; scanner().deliver("LOT-" + std::to_string(i)); scanner().poll(0); }
+    CHECK(count() == before + 1200);
+    p.unload();
+    users().set_clock(nullptr, nullptr);
+}
+
+TEST_CASE("card login: a project without cards has nothing to guess - its scans are never braked")
+{
+    hmltest::Runtime rt;
+    Dir d;
+    Project p;
+    REQUIRE(p.load(d.write(R"({ "tags": [ { "name": "x" } ], "scanner": {},
+        "users": { "list": [ { "name": "op", "level": 1, "pin": "1111" } ] }, "screens": [ { "name": "main", "children": [] } ] })")));
+    for(int i = 0; i < 200; i++) scanner().deliver("LOT-" + std::to_string(i));
+    scanner().poll(0);
+    CHECK(static_cast<int>(tags().find("sys.scan.count")->get_number()) == 200);
+    p.unload();
+}
 }

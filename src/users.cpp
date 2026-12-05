@@ -11,6 +11,7 @@
 #include "mbedtls/pkcs5.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <ctime>
 #include <map>
@@ -23,8 +24,7 @@ namespace hml {
 
 namespace {
 
-constexpr size_t kMaxUsers = 16;
-constexpr size_t kMaxLevels = 9;
+constexpr size_t kMaxUsers = UsersConfig::kMaxUsers;
 const char* kLoginScreen = "__login";
 
 void set_tag(const std::string& name, TagType type, const Value& v)
@@ -45,8 +45,11 @@ bool same_name(const std::string& a, const std::string& b) { return iequals(a, b
 const char* kPbkdf2 = "pbkdf2-sha256";
 const char* kLockFile = "login_locks.json";
 
+std::atomic<unsigned long long> s_rounds{ 0 };
+
 std::string pbkdf2_hex(const std::string& text, const std::string& salt, int rounds)
 {
+    s_rounds += static_cast<unsigned long long>(std::max(rounds, 0));
     unsigned char out[32] = {};
     if(mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, reinterpret_cast<const unsigned char*>(text.data()), text.size(),
                                      reinterpret_cast<const unsigned char*>(salt.data()), salt.size(), static_cast<unsigned int>(rounds), sizeof out, out) != 0) return "";
@@ -131,6 +134,15 @@ UserSecret UserSecret::make(const std::string& text, const std::string& salt)
     return s;
 }
 
+bool UserSecret::same_as(const UserSecret& other) const
+{
+    if(empty() || other.empty()) return empty() == other.empty();
+    if(kind == Kind::Plain && other.kind == Kind::Plain) return same_secret(hash, other.hash);
+    if(kind == Kind::Plain) return other.matches(hash);
+    if(other.kind == Kind::Plain) return matches(other.hash);
+    return stored() == other.stored();
+}
+
 // ================================================================ static helpers
 
 std::string Users::hash_pin(const std::string& salt, const std::string& pin) { return sha256_hex(salt + ":" + pin); }
@@ -149,63 +161,24 @@ bool Users::valid_name(const std::string& name)
 
 // ================================================================ loading
 
-void Users::parse_list(const json* arr, std::vector<UserInfo>& out) const
-{
-    if(!arr || !arr->is_array()) return;
-    for(const json& j : *arr) {
-        if(!j.is_object()) continue;
-        UserInfo u;
-        u.name = jstr(j, "name", "");
-        if(!valid_name(u.name)) { HML_WARN("users: invalid user name '%s' (1..16 of letters, digits, _ - . space), skipped", u.name.c_str()); continue; }
-        if(std::any_of(out.begin(), out.end(), [&](const UserInfo& o) { return same_name(o.name, u.name); })) {
-            HML_WARN("users: user '%s' is defined twice, the second one is skipped", u.name.c_str());
-            continue;
-        }
-        u.level = static_cast<int>(jnum(j, "level", 1));
-        if(u.level < 1 || u.level > max_level()) {
-            HML_WARN("users: user '%s': level %d is outside 1..%d", u.name.c_str(), u.level, max_level());
-            u.level = std::clamp(u.level, 1, max_level());
-        }
-        u.pin = UserSecret::parse(jstr(j, "pin_hash", ""));
-        if(u.pin.empty()) {
-            // "pin" may be written as a number in a hand-made file
-            // (kept as written - the file has it in the clear anyway; hashed when the list is written on the device)
-            const json* p = jget(j, "pin");
-            std::string pin = p && p->is_string() ? p->get<std::string>() : p && p->is_number_integer() ? std::to_string(p->get<long long>()) : "";
-            if(!valid_pin(pin)) { HML_WARN("users: user '%s' has no usable PIN (4..8 digits), skipped", u.name.c_str()); continue; }
-            u.pin = UserSecret::plain(pin);
-        }
-        // the card: written plainly in the project ("card"), or as kept on the device ("card_hash")
-        u.card = UserSecret::parse(jstr(j, "card_hash", ""));
-        if(u.card.empty())
-            if(const std::string card = jstr(j, "card", ""); !card.empty()) u.card = UserSecret::plain("card:" + card);
-        if(out.size() >= kMaxUsers) { HML_WARN("users: more than %d users, '%s' and the rest are skipped", static_cast<int>(kMaxUsers), u.name.c_str()); break; }
-        out.push_back(std::move(u));
-    }
-}
-
 void Users::load(const json* section, const json* local, const std::string& store)
 {
     clear();
     store_ = store;
-    enabled_ = section && section->is_object() && jbool(*section, "enabled", true);
+    // (read by the function that says what an install changes - access.hpp: what is compared is what is used)
+    std::vector<std::string> warnings;
+    UsersConfig c = users_config(section, local, &warnings);
+    for(const std::string& w : warnings) HML_WARN("%s", w.c_str());
+    enabled_ = c.enabled;
     if(enabled_) {
-        if(const json* names = jget(*section, "levels"); names && names->is_array()) {
-            for(const json& n : *names) if(n.is_string() && level_names_.size() < kMaxLevels) level_names_.push_back(n.get<std::string>());
-        }
-        if(level_names_.empty()) level_names_ = { "Operator", "Maintenance", "Admin" };
-        const json* local_list = local && local->is_object() ? jget(*local, "list") : nullptr;
-        local_ = local_list && local_list->is_array();
-        parse_list(local_ ? local_list : jget(*section, "list"), list_);
-        auto_logout_s_ = std::max(0, static_cast<int>(jnum(*section, "auto_logout_s", 300)));
-        max_failures_ = std::max(1, static_cast<int>(jnum(*section, "max_failures", 5)));
-        lock_s_ = std::max(1, static_cast<int>(jnum(*section, "lock_s", 60)));
-        system_level_ = std::clamp(static_cast<int>(jnum(*section, "system_level", max_level())), 0, max_level());
-        // a card alone opens no more than one level below the system settings (they ask for the PIN)
-        card_max_level_ = std::clamp(static_cast<int>(jnum(*section, "card_max_level", system_level_ > 1 ? system_level_ - 1 : max_level())), 0, max_level());
-        if(list_.empty()) HML_WARN("users: no user is defined: nobody can log in");
-        else if(system_level_ > 0 && std::none_of(list_.begin(), list_.end(), [&](const UserInfo& u) { return u.level >= system_level_; }))
-            HML_WARN("users: no user has level %d: nobody can open the system settings", system_level_);
+        level_names_ = std::move(c.level_names);
+        local_ = c.local;
+        list_ = std::move(c.list);
+        auto_logout_s_ = c.auto_logout_s;
+        max_failures_ = c.max_failures;
+        lock_s_ = c.lock_s;
+        system_level_ = c.system_level;
+        card_max_level_ = c.card_max_level;
         HML_INFO("users: %d user(s)%s, %d level(s), auto logout %d s", static_cast<int>(list_.size()), local_ ? " from project.local.json" : "",
                  max_level(), auto_logout_s_);
         load_locks();
@@ -226,6 +199,9 @@ void Users::clear()
     auto_logout_s_ = 0;
     system_level_ = 0;
     card_max_level_ = 0;
+    card_spent_ = 0;
+    card_slow_said_ = false;
+    locks_unwritten_said_ = false;
     card_for_.clear();
 }
 
@@ -317,7 +293,13 @@ void Users::save_locks() const
         for(auto it = projects.begin(); it != projects.end(); ++it) if(jnum(it.value(), "at", 0) < jnum(oldest.value(), "at", 0)) oldest = it;
         projects.erase(oldest);
     }
-    device_state_write(kLockFile, state);
+    // (a folder that cannot be written - made read-only, full - would give a fresh set of tries with every restart:
+    // said once, where it is kept - review 5 SEC6)
+    if(!device_state_write(kLockFile, state) && !locks_unwritten_said_) {
+        locks_unwritten_said_ = true;
+        HML_WARN("users: wrong PINs and locks cannot be kept in %s (%s): a restart gives new tries", device_state_dir().c_str(), kLockFile);
+        security_note("user", "", "", "login locks cannot be written: a restart gives new tries");
+    }
 }
 
 int Users::failures_left(const std::string& name) const
@@ -335,18 +317,34 @@ void Users::set_current(const std::string& name, int level)
     ui().refresh_access();
 }
 
+unsigned long long Users::hash_rounds_done() { return s_rounds.load(); }
+
+// A login takes the same work however it ends (review 5 SEC3): a name nobody has and a user who is locked answered
+// at once, a wrong PIN after the slow hash - the time told them apart. Those two now compute the hash of the slowest
+// PIN of the list as well (a list written plainly in project.json has none: nothing is slow there, for anybody).
+void Users::burn_like_a_login(const std::string& pin) const
+{
+    int rounds = 0;
+    for(const UserInfo& u : list_) if(u.pin.kind == UserSecret::Kind::Pbkdf2) rounds = std::max(rounds, u.pin.rounds);
+    if(rounds > 0) (void)pbkdf2_hex(pin, "0123456789abcdef", rounds);
+}
+
 Users::LoginResult Users::login(const std::string& name, const std::string& pin, int* wait_s)
 {
     if(wait_s) *wait_s = 0;
+    if(!enabled_) return LoginResult::UnknownUser;
     auto it = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& u) { return same_name(u.name, name); });
-    if(!enabled_ || it == list_.end()) return LoginResult::UnknownUser;
+    if(it == list_.end()) { burn_like_a_login(pin); return LoginResult::UnknownUser; }
     Lock& lock = lock_of(it->name);
     if(lock.locked) {
         int32_t left = static_cast<int32_t>(lock.until_ms - now());
-        if(left > 0) { if(wait_s) *wait_s = (left + 999) / 1000; return LoginResult::Locked; }
+        if(left > 0) { burn_like_a_login(pin); if(wait_s) *wait_s = (left + 999) / 1000; return LoginResult::Locked; }
         lock.locked = false;                                   // the lock has run out: a fresh set of tries
         lock.failures = 0;
     }
+    // (a user whose PIN is kept in a quicker form than another's - the form up to 0.8 beside PBKDF2: the slow one too)
+    if(it->pin.kind != UserSecret::Kind::Pbkdf2 || std::any_of(list_.begin(), list_.end(), [&](const UserInfo& u) { return u.pin.kind == UserSecret::Kind::Pbkdf2 && u.pin.rounds > it->pin.rounds; }))
+        burn_like_a_login(pin);
     if(!it->pin.matches(pin)) {
         lock.failures++;
         if(lock.failures >= max_failures_) {
@@ -402,11 +400,42 @@ UserInfo* Users::card_user(const std::string& code)
     return nullptr;
 }
 
+void Users::card_refill()
+{
+    if(card_spent_ <= 0) { card_spent_ = 0; card_spent_ms_ = now(); return; }
+    const uint32_t back = (now() - card_spent_ms_) / static_cast<uint32_t>(kCardEveryMs);
+    if(back == 0) return;
+    card_spent_ = std::max(0, card_spent_ - static_cast<int>(std::min<uint32_t>(back, static_cast<uint32_t>(kCardFree))));
+    card_spent_ms_ += back * static_cast<uint32_t>(kCardEveryMs);
+    if(card_spent_ == 0) card_slow_said_ = false;
+}
+
+bool Users::card_check_ready()
+{
+    if(!enabled_ || std::none_of(list_.begin(), list_.end(), [](const UserInfo& u) { return u.has_card(); })) return true;   // (no card to guess)
+    card_refill();
+    return card_spent_ < kCardFree;
+}
+
 Users::CardResult Users::login_card(const std::string& code)
 {
     if(!enabled_ || code.empty()) return CardResult::NotACard;
     UserInfo* it = card_user(code);
-    if(!it) return CardResult::NotACard;
+    if(!it) {
+        // nobody's card: an ordinary scan - or a card that is tried. Counted (see kCardFree), the code itself never kept.
+        if(std::any_of(list_.begin(), list_.end(), [](const UserInfo& u) { return u.has_card(); })) {
+            card_refill();
+            if(card_spent_ == 0) card_spent_ms_ = now();
+            card_spent_++;
+            if(card_spent_ >= kCardFree && !card_slow_said_) {
+                card_slow_said_ = true;
+                HML_WARN("users: %d codes in a row that are nobody's card: from now on one code every %d s is looked at (cards and scans wait their turn; the PIN logs in as always)",
+                         card_spent_, kCardEveryMs / 1000);
+                operation_log().record("user", "", "", "card login slowed: " + std::to_string(card_spent_) + " codes that are no card");
+            }
+        }
+        return CardResult::NotACard;
+    }
     if(local_ && !it->card.current()) {                        // (kept anew in the slow form, as a PIN at its login)
         const UserSecret before = it->card;
         std::string salt;

@@ -37,34 +37,10 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "access.hpp"
 #include "jsonutil.hpp"
 
 namespace hml {
-
-// A PIN or a card number as it is kept.
-struct UserSecret {
-    enum class Kind { None, Plain, Sha256, Pbkdf2 };
-    Kind        kind = Kind::None;
-    std::string salt, hash;        // Plain: hash is the text itself, as the project file has it ("pin": "1111")
-    int         rounds = 0;        // Pbkdf2
-    static constexpr int kRounds = 20000;                        // what is written now (see users.cpp)
-    static constexpr int kMinRounds = 1000, kMaxRounds = 2000000;   // what is read (a file cannot ask for minutes)
-    bool empty() const { return kind == Kind::None; }
-    bool matches(const std::string& text) const;
-    bool current() const { return kind == Kind::Pbkdf2 && rounds >= kRounds; }   // nothing to write anew
-    std::string stored() const;                                  // for "pin_hash" / "card_hash" (not for Plain)
-    static UserSecret parse(const std::string& stored);          // None when it is neither form
-    static UserSecret plain(const std::string& text);
-    static UserSecret make(const std::string& text, const std::string& salt = "");   // PBKDF2 ("" = a new salt)
-};
-
-struct UserInfo {
-    std::string name;
-    int         level = 1;
-    UserSecret  pin;
-    UserSecret  card;              // of "card:<number>" (None: no card)
-    bool has_card() const { return !card.empty(); }
-};
 
 class Users {
 public:
@@ -96,6 +72,18 @@ public:
     // it is an ordinary scan. TooHigh: the user's level is above card_max_level (the PIN is needed).
     enum class CardResult { NotACard, Ok, TooHigh };
     CardResult login_card(const std::string& code);
+    // Codes that are nobody's card are braked (review 5 SEC4: any number of them could be tried, without a trace).
+    // The device cannot tell a wrong card from a barcode - both come from a reader, and a code that is no card is an
+    // ordinary scan - so nothing is locked: a station that scans barcodes would lock its own card login, and whoever
+    // waves a wrong card would keep the others out. Instead: kCardFree such codes are looked at at once; after that
+    // one every kCardEveryMs (the reader's codes wait in the scanner meanwhile, in their order - a card too; the PIN
+    // logs in as always). A card that logs in gives nothing back: somebody with a card of their own would try others
+    // between two scans of it. That the brake came on is written to the operation log and security.log, with how
+    // many codes - never a code.
+    static constexpr int kCardFree = 20, kCardEveryMs = 2000;
+    bool card_check_ready();                                  // may the next code be looked at now?
+    // The work one login does, however it ends (the PBKDF2 rounds computed so far - for the test of review 5 SEC3)
+    static unsigned long long hash_rounds_done();
     int  card_max_level() const { return card_max_level_; }
     // System > Users > Register card: the next card read (within 30 s) becomes this user's.
     void await_card(const std::string& name);
@@ -134,9 +122,14 @@ private:
     void load_locks();                                        // from the device's data folder
     void save_locks() const;
     UserInfo* card_user(const std::string& code);             // whose card it is (nullptr: nobody's)
-    void parse_list(const json* arr, std::vector<UserInfo>& out) const;
     void set_current(const std::string& name, int level);
     int         card_max_level_ = 0;
+    int         card_spent_ = 0;                              // of kCardFree: codes that were no card
+    uint32_t    card_spent_ms_ = 0;                           // when the last one was given back
+    bool        card_slow_said_ = false;
+    mutable bool locks_unwritten_said_ = false;               // save_locks: said once for a project
+    void        card_refill();
+    void        burn_like_a_login(const std::string& pin) const;   // the hash of a PIN nobody has
     std::string card_for_;                                    // await_card
     uint32_t    card_until_ = 0;
     std::string save_local();

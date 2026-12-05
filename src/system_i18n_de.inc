@@ -381,3 +381,5 @@
 { "Not a number", "Keine Zahl" },
 { "Out of range", "Außerhalb des Bereichs" },
 { " s", " s" },
+{ "! It changes who may operate this device:", "! Es ändert, wer dieses Gerät bedienen darf:" },
+{ "User management is switched off: everybody may operate everything and open the system settings", "Die Benutzerverwaltung wird ausgeschaltet: jeder darf alles bedienen und die Systemeinstellungen öffnen" },

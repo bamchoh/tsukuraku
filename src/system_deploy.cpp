@@ -86,6 +86,7 @@ public:
                              vformat(T("The project '%s' arrived from %s.").c_str(), held_.name.c_str(), who(held_).c_str()) +
                                                        (held_more_ ? " " + T("It can do other things than the project that runs now:") + "\n" + sys_text_lines(held_caps_.brief()) +
                                                                      (held_caps_.unattended_writes() ? "\n" + T("! Values can reach a device without anybody at the screen.") : "") : std::string()) +
+                                                       (held_wider_.empty() ? std::string() : "\n" + T("! It changes who may operate this device:") + "\n" + sys_text_lines(held_wider_)) +
                                                        (held_.clear_local ? "\n" + T("! It also removes the settings made on this device for the project (System > Driver, users, passwords ...: project.local.json).") : "") +
                                                        "\n" + T("Install it only if you expect this."));
         flag("adding", ds.adding());
@@ -178,7 +179,7 @@ public:
         else if(cmd == "runtime_no") confirm_rt_.clear();
         else if(cmd == "ask") err = ds.set_ask(!ds.ask());
         else if(cmd == "install_yes") {                               // the operator has seen what it can do
-            if(!held_.file.empty()) { install(held_, held_.runtime ? std::string() : held_caps_.fingerprint()); held_ = DeployService::Received{}; ds.set_asking(false); }
+            if(!held_.file.empty()) { install(held_, held_.runtime ? std::string() : held_caps_.fingerprint(), held_access_); held_ = DeployService::Received{}; held_access_.clear(); held_wider_.clear(); ds.set_asking(false); }
             return;                                                   // (install() has set the status)
         }
         else if(cmd == "install_no") {
@@ -189,6 +190,8 @@ public:
                 if(rt) { std::error_code ec; std::filesystem::remove(std::filesystem::u8path(held_.file), ec); }
                 ds.finish(rt ? "the operator of the device did not allow the runtime" : "the operator of the device did not allow this project (it can do other things than the one that runs there)");
                 held_ = DeployService::Received{};
+                held_access_.clear();
+                held_wider_.clear();
                 ds.set_asking(false);
                 err = rt ? "The runtime was not installed." : "The project was not installed.";
             }
@@ -212,6 +215,8 @@ public:
             // (the designer gave up, or nobody answered in time: the question goes away)
             const bool rt = held_.runtime;
             held_ = DeployService::Received{};
+            held_access_.clear();
+            held_wider_.clear();
             ds.set_asking(false);
             set_status(rt ? "The runtime that waited for an answer was not installed (nobody answered in time)."
                                      : "The project that waited for an answer was not installed (nobody answered in time).");
@@ -219,11 +224,13 @@ public:
         }
         if(waiting) {
             if(r.runtime) {
-                if(r.allowed) { install(r, ""); return true; }
+                if(r.allowed) { install(r, "", {}); return true; }
                 // a runtime the operator has to agree to (nothing of it runs before that)
                 held_ = r;
                 held_caps_ = ProjectCapabilities{};
                 held_more_ = false;
+                held_access_.clear();
+                held_wider_.clear();
                 ds.set_asking(true);
                 HML_INFO("deploy: a runtime from %s: waiting for the operator", r.from.c_str());
                 set_status("");
@@ -237,20 +244,27 @@ public:
             const std::string why = transfer_capabilities(target(), r.file, caps);
             if(!why.empty()) { ds.finish(why); set_status("A project was received but not installed: " + why); return true; }
             const bool more = !caps.empty() && caps.fingerprint() != agreed();
-            if(ds.ask() && (more || r.clear_local)) {
+            // Who may do what on this device - users, PINs, cards, the level of the system settings (access.hpp) - is
+            // not the project's to widen without a person here: a designer that was accepted once added an
+            // administrator with a PIN it knew, and nobody was asked (review 5 SEC1).
+            const std::vector<AccessChange> access = install_access_changes(proj_.info().path, caps, r.clear_local);
+            const std::string wider = access_question(access);
+            if(ds.ask() && (more || !wider.empty() || r.clear_local)) {
                 held_ = r;
                 held_caps_ = caps;
                 held_more_ = more;
+                held_access_ = access;
+                held_wider_ = wider;
                 ds.set_asking(true);
                 HML_INFO("deploy: the project '%s' from %s %s: waiting for the operator", r.name.c_str(), r.from.c_str(),
-                         more ? "can do other things than the one before" : "removes the settings made on this device");
+                         more ? "can do other things than the one before" : !wider.empty() ? "changes who may operate this device" : "removes the settings made on this device");
                 set_status("");
                 // the operator must see it wherever they are
                 const std::string screen = SystemSettings::page_screen(id());
                 if(ui().current_screen().value_or("") != screen) ui().show_screen(screen, "none");
                 return true;
             }
-            install(r, caps.fingerprint());
+            install(r, caps.fingerprint(), access);
             return true;
         }
 
@@ -331,7 +345,8 @@ public:
 private:
     // Put what arrived in place, tell the designer, restart. approve: the fingerprint of what
     // the project can do, remembered as agreed to ("" = a runtime: nothing to remember).
-    void install(const DeployService::Received& r, const std::string& approve)
+    // access: what it changes about who may operate the device (written to the log, asked about or not).
+    void install(const DeployService::Received& r, const std::string& approve, const std::vector<AccessChange>& access)
     {
         DeployService& ds = deploy_service();
         const TransferTarget t = target();
@@ -351,6 +366,11 @@ private:
         if(msg.empty()) {
             if(!approve.empty()) ds.set_approved(approve);
             operation_log().record("deploy", r.runtime ? "install runtime" : "install project", r.runtime ? "" : t.name, r.name + " from " + r.designer + " (" + r.from + ")");
+            // (each change its own line: who may do what on the device after this install - also in security.log)
+            for(const AccessChange& c : access) {
+                HML_INFO("deploy: '%s' changes who may operate the device: %s%s", r.name.c_str(), c.wider ? "(more) " : "", c.text.c_str());
+                operation_log().record("deploy", c.wider ? "access widened" : "access changed", c.text, r.name + " from " + r.designer + " (" + r.from + ")");
+            }
             HML_INFO("deploy: %s '%s' installed, restarting", what, r.name.c_str());
             set_status(r.runtime ? "A new runtime was received and put in place. Restarting ..." : "A project was received and installed. Restarting ...");
             restart_ = true;
@@ -408,6 +428,8 @@ private:
     DeployService::Received held_;        // a project the operator is being asked about ("" = none)
     ProjectCapabilities held_caps_;       // what it can do
     bool held_more_ = false;              // it can do more than the one before (else: only the local settings go)
+    std::vector<AccessChange> held_access_;   // what it changes about who may operate the device (for the log)
+    std::string held_wider_;              // those of them that widen access, as the question shows them ("" = none)
     std::string selected_;                // fingerprint of the designer chosen on the page (its row was pressed)
     std::string confirm_;                 // fingerprint waiting for "Remove?" confirmation
     std::string confirm_rt_;              // fingerprint waiting for "Allow to replace the runtime?"

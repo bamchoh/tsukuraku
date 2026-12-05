@@ -210,7 +210,8 @@ void check_system_access(Checker& c, const json& root, const std::vector<Screen>
         if(const json* sa = jget(root, "system_access")) {
             if(!sa->is_object()) c.add("system_access", "\"system_access\" is { \"hold\": \"top_left\", \"hold_s\": 3 }");
             else {
-                static const std::set<std::string> known{ "hold", "hold_s" }, corners{ "top_left", "top_right", "bottom_left", "bottom_right", "none" };
+                static const std::vector<std::string> keys = access_keys_of("system_access");
+                static const std::set<std::string> known(keys.begin(), keys.end()), corners{ "top_left", "top_right", "bottom_left", "bottom_right", "none" };
                 for(auto k = sa->begin(); k != sa->end(); ++k)
                     if(!k.key().empty() && k.key()[0] != '_' && !known.count(k.key())) c.add("system_access", "unknown key \"" + k.key() + "\"");
                 hold = jstr(*sa, "hold", "top_left");

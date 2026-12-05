@@ -601,4 +601,59 @@ TEST_CASE("deploy.json and what the device keeps about itself: only its owner ma
     deploy_service().open("");
 }
 
+// ================================================================ review 5
+
+// (SEC3: a name nobody has and a user who is locked answered at once, a wrong PIN after the slow hash)
+TEST_CASE("users: a login does the same work whether the user is unknown, locked or the PIN is wrong (review 5 SEC3)")
+{
+    Runtime rt;
+    Dir d;
+    Clock clock;
+    clock.install();
+    json cfg = json::parse(kUsers);                                      // 3 tries, 30 s
+    cfg["list"][0] = { { "name", "op" }, { "level", 1 }, { "pin_hash", UserSecret::make("1111").stored() } };
+    cfg["list"][1] = { { "name", "admin" }, { "level", 3 }, { "pin_hash", UserSecret::make("0000").stored() } };
+    // (one more, kept in the form up to 0.8: a single SHA-256)
+    cfg["list"].push_back({ { "name", "old" }, { "level", 1 }, { "pin_hash", "abcd$" + Users::hash_pin("abcd", "4321") } });
+    users().load(&cfg, nullptr, d.path("project/project.local.json"));
+    auto work = [&](const char* name, const char* pin, Users::LoginResult want) {
+        const unsigned long long before = Users::hash_rounds_done();
+        CHECK(users().login(name, pin) == want);
+        return Users::hash_rounds_done() - before;
+    };
+    const unsigned long long wrong = work("op", "9999", Users::LoginResult::WrongPin);
+    CHECK(wrong == static_cast<unsigned long long>(UserSecret::kRounds));
+    CHECK(work("nobody", "9999", Users::LoginResult::UnknownUser) == wrong);
+    CHECK(work("old", "9999", Users::LoginResult::WrongPin) == wrong);    // (a user with a quick hash: as slow as the others)
+    CHECK(work("op", "9999", Users::LoginResult::WrongPin) == wrong);
+    CHECK(work("op", "9999", Users::LoginResult::Locked) == wrong);       // the third: locked now ...
+    CHECK(work("op", "1111", Users::LoginResult::Locked) == wrong);       // ... and while it is
+    CHECK(work("admin", "0000", Users::LoginResult::Ok) == wrong);
+    users().logout("test");
+    users().clear();
+    users().set_clock(nullptr, nullptr);
+}
+
+// (SEC6: a data folder that cannot be written gave a fresh set of tries with every restart, without a word)
+TEST_CASE("users: wrong PINs that cannot be kept are said in the log (review 5 SEC6)")
+{
+    Runtime rt;
+    Dir d;
+    // the "folder" of the device is a file: nothing can be written into it
+    d.write("keys", "not a folder");
+    device_state_set_dir(d.path("keys"));
+    static std::vector<std::string> lines;
+    lines.clear();
+    set_log_sink([](LogLevel, const std::string& m) { lines.push_back(m); });
+    json cfg = json::parse(kUsers);
+    users().load(&cfg, nullptr, d.path("project/project.local.json"));
+    CHECK(users().login("op", "9999") == Users::LoginResult::WrongPin);
+    CHECK(users().login("op", "9999") == Users::LoginResult::WrongPin);
+    set_log_sink(nullptr);
+    int said = 0;
+    for(const std::string& l : lines) if(l.find("wrong PINs and locks cannot be kept") != std::string::npos) said++;
+    CHECK(said == 1);                                                    // (once, not with every wrong PIN)
+    users().clear();
+}
+
 } // TEST_SUITE

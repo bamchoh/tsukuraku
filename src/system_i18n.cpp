@@ -27,6 +27,21 @@ const Language& japanese()
 #include "system_i18n_ja.inc"
         },
         {
+        // who may operate the device after an install (access.hpp: the changes that widen access, a line each)
+        { std::regex(R"(^Adds the user (.*) \(level (\d+)\)$)"), "ユーザー $1 を追加（レベル $2）" },
+        { std::regex(R"(^Adds the user (.*) \(level (\d+), with a card\)$)"), "ユーザー $1 を追加（レベル $2、カード付き）" },
+        { std::regex(R"(^User (.*): level (\d+) -> (\d+)$)"), "ユーザー $1: レベル $2 → $3" },
+        { std::regex(R"(^User (.*): another PIN$)"), "ユーザー $1: PIN が変わります" },
+        { std::regex(R"(^User (.*): a card is added$)"), "ユーザー $1: カードが追加されます" },
+        { std::regex(R"(^User (.*): another card$)"), "ユーザー $1: カードが変わります" },
+        { std::regex(R"(^System settings: from level (\d+) -> (\d+)$)"), "システム設定: レベル $1 以上 → $2 以上" },
+        { std::regex(R"(^A card alone logs in up to level (\d+) -> (\d+)$)"), "カードだけでログインできるレベル: $1 まで → $2 まで" },
+        { std::regex(R"(^Automatic logout: (\d+) s -> never$)"), "自動ログアウト: $1 秒 → なし" },
+        { std::regex(R"(^Automatic logout: (\d+) s -> (\d+) s$)"), "自動ログアウト: $1 秒 → $2 秒" },
+        { std::regex(R"(^Wrong PINs before a lock: (\d+) -> (\d+)$)"), "ロックまでの PIN の誤り: $1 回 → $2 回" },
+        { std::regex(R"(^Lock after wrong PINs: (\d+) s -> (\d+) s$)"), "PIN を誤ったときのロック: $1 秒 → $2 秒" },
+        { std::regex(R"(^Corner that opens the system settings: (.*) -> (.*)$)"), "システム設定を開く隅: $1 → $2" },
+        { std::regex(R"(^\.\.\. \(\+(\d+) more\)$)"), "…（ほか $1 件）" },
         // what a project can do (capabilities.hpp): a line of brief() is "<what>: <item>[ (+N more)]"
         { std::regex(R"(^Writes to: ([\s\S]*)$)"), "書き込む先: $t1" },
         { std::regex(R"(^Sends: ([\s\S]*)$)"), "送り先: $t1" },
@@ -120,6 +135,21 @@ const Language& german()
 #include "system_i18n_de.inc"
         },
         {
+        // who may operate the device after an install (access.hpp: the changes that widen access, a line each)
+        { std::regex(R"(^Adds the user (.*) \(level (\d+)\)$)"), "Neuer Benutzer $1 (Stufe $2)" },
+        { std::regex(R"(^Adds the user (.*) \(level (\d+), with a card\)$)"), "Neuer Benutzer $1 (Stufe $2, mit Karte)" },
+        { std::regex(R"(^User (.*): level (\d+) -> (\d+)$)"), "Benutzer $1: Stufe $2 -> $3" },
+        { std::regex(R"(^User (.*): another PIN$)"), "Benutzer $1: andere PIN" },
+        { std::regex(R"(^User (.*): a card is added$)"), "Benutzer $1: eine Karte kommt hinzu" },
+        { std::regex(R"(^User (.*): another card$)"), "Benutzer $1: andere Karte" },
+        { std::regex(R"(^System settings: from level (\d+) -> (\d+)$)"), "Systemeinstellungen: ab Stufe $1 -> $2" },
+        { std::regex(R"(^A card alone logs in up to level (\d+) -> (\d+)$)"), "Eine Karte allein meldet an bis Stufe $1 -> $2" },
+        { std::regex(R"(^Automatic logout: (\d+) s -> never$)"), "Automatische Abmeldung: $1 s -> nie" },
+        { std::regex(R"(^Automatic logout: (\d+) s -> (\d+) s$)"), "Automatische Abmeldung: $1 s -> $2 s" },
+        { std::regex(R"(^Wrong PINs before a lock: (\d+) -> (\d+)$)"), "Falsche PINs bis zur Sperre: $1 -> $2" },
+        { std::regex(R"(^Lock after wrong PINs: (\d+) s -> (\d+) s$)"), "Sperre nach falschen PINs: $1 s -> $2 s" },
+        { std::regex(R"(^Corner that opens the system settings: (.*) -> (.*)$)"), "Ecke, die die Systemeinstellungen öffnet: $1 -> $2" },
+        { std::regex(R"(^\.\.\. \(\+(\d+) more\)$)"), "... (+$1 weitere)" },
         { std::regex(R"(^A runtime was received but not installed: ([\s\S]*)$)"), "Eine Laufzeit wurde empfangen, aber nicht installiert: $t1" },
         { std::regex(R"(^device (.*) has no NetworkManager connection$)"), "Gerät $1 hat keine NetworkManager-Verbindung" },
         { std::regex(R"(^nmcli: ([\s\S]*)$)"), "Die Netzwerkeinstellung konnte nicht geändert werden (nmcli: $1)" },
@@ -191,6 +221,21 @@ const Language& chinese()
 #include "system_i18n_zh.inc"
         },
         {
+        // who may operate the device after an install (access.hpp: the changes that widen access, a line each)
+        { std::regex(R"(^Adds the user (.*) \(level (\d+)\)$)"), "添加用户 $1（级别 $2）" },
+        { std::regex(R"(^Adds the user (.*) \(level (\d+), with a card\)$)"), "添加用户 $1（级别 $2，带卡）" },
+        { std::regex(R"(^User (.*): level (\d+) -> (\d+)$)"), "用户 $1：级别 $2 → $3" },
+        { std::regex(R"(^User (.*): another PIN$)"), "用户 $1：PIN 已更换" },
+        { std::regex(R"(^User (.*): a card is added$)"), "用户 $1：新增一张卡" },
+        { std::regex(R"(^User (.*): another card$)"), "用户 $1：卡已更换" },
+        { std::regex(R"(^System settings: from level (\d+) -> (\d+)$)"), "系统设置：所需级别 $1 → $2" },
+        { std::regex(R"(^A card alone logs in up to level (\d+) -> (\d+)$)"), "仅凭卡可登录的最高级别：$1 → $2" },
+        { std::regex(R"(^Automatic logout: (\d+) s -> never$)"), "自动注销：$1 秒 → 从不" },
+        { std::regex(R"(^Automatic logout: (\d+) s -> (\d+) s$)"), "自动注销：$1 秒 → $2 秒" },
+        { std::regex(R"(^Wrong PINs before a lock: (\d+) -> (\d+)$)"), "锁定前允许的错误 PIN 次数：$1 → $2" },
+        { std::regex(R"(^Lock after wrong PINs: (\d+) s -> (\d+) s$)"), "输错 PIN 后的锁定时间：$1 秒 → $2 秒" },
+        { std::regex(R"(^Corner that opens the system settings: (.*) -> (.*)$)"), "打开系统设置的角：$1 → $2" },
+        { std::regex(R"(^\.\.\. \(\+(\d+) more\)$)"), "…（另有 $1 项）" },
         { std::regex(R"(^A runtime was received but not installed: ([\s\S]*)$)"), "已接收运行时，但未安装：$t1" },
         { std::regex(R"(^device (.*) has no NetworkManager connection$)"), "设备 $1 没有 NetworkManager 连接" },
         { std::regex(R"(^nmcli: ([\s\S]*)$)"), "无法更改网络设置（nmcli：$1）" },

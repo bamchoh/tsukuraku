@@ -174,7 +174,8 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
 {
     std::vector<std::string> screen_names;
     std::vector<hml::SysTagUse> sys_uses;
-    std::vector<hml::CheckProblem> problems = hml::check_project(project_path, &screen_names, &sys_uses);
+    std::vector<hml::CheckProblem> advice;
+    std::vector<hml::CheckProblem> problems = hml::check_project(project_path, &screen_names, &sys_uses, &advice);
     hml::set_log_quiet(true);
     hml::set_log_sink(check_log_sink);
     bool loaded = hml::project().load(project_path);
@@ -292,6 +293,8 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         const Render& r = renders[ri];
         if(written[ri]) std::printf("rendered: %s%s%s -> %s\n", r.screen.c_str(), r.popup.empty() ? "" : "+", r.popup.c_str(), r.path.c_str());
     }
+    // (not problems: the check passes with them)
+    for(const hml::CheckProblem& p : advice) std::printf("advice: %s\n", p.line().c_str());
     const size_t n = problems.size() + s_check_log.size() + notes.size() + glyphs.size() + ((!loaded && problems.empty()) ? 1 : 0);
     if(n) std::printf("%d problem(s)\n", static_cast<int>(n));
     else std::printf("no problems\n");

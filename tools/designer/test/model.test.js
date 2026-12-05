@@ -3030,3 +3030,57 @@ test('one source: the runtime counts the time to open a screen with the numbers 
   const hpp = fs.readFileSync(path.join(root, 'src', 'jsonutil.hpp'), 'utf8');
   assert.equal(Number(/kMaxScreenWidgets\s*=\s*(\d+)/.exec(hpp)[1]), max_widgets);
 });
+
+// ---- review 5 (#434): who may operate the target; PINs written in the clear
+test('users: a PIN or a card number written in the clear in project.json is said; typing the PIN again keeps only its hash (review 5 SEC6)', () => {
+  const { M } = load();
+  M.newProject();
+  M.st.project.users = { list: [{ name: 'op', level: 1, pin: '1111', card: '04A1B2C3' }, { name: 'admin', level: 3, pin: '0000' }] };
+  const said = () => M.userProblems();
+  assert.ok(said().some(w => w.includes('"op": the PIN is written in the clear in project.json')));
+  assert.ok(said().some(w => w.includes('"admin": the PIN is written in the clear in project.json')));
+  assert.ok(said().some(w => w.includes('"op": the number of the card is written in the clear in project.json')));
+  assert.ok(M.problems().some(x => x.view === 'users' && x.text.includes('written in the clear')));
+  M.setUserPin(0, '1111');
+  M.setUserPin(1, '0000');
+  assert.ok(!said().some(w => w.includes('the PIN is written in the clear')));
+  assert.equal(M.st.project.users.list[0].pin, undefined);
+  assert.match(M.st.project.users.list[0].pin_hash, /^pbkdf2-sha256\$/);
+  // the demo projects carry no PIN in the clear
+  for (const name of ['demo', 'lcd35']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'projects', name, 'project.json'), 'utf8');
+    const users = JSON.parse(text).users;
+    assert.ok(users.list.length > 0);
+    for (const u of users.list) { assert.equal(u.pin, undefined, name); assert.match(u.pin_hash, /^pbkdf2-sha256\$20000\$/, name); }
+  }
+});
+
+test('Deploy dialog: who may operate the target comes from the runtime ("access"); every line has a Japanese form (review 5 SEC1)', () => {
+  const src = fs.readFileSync(path.join(JS_DIR, 'app_run.js'), 'utf8');
+  const App = {};
+  // (the function alone: the dialog itself is drawn in the UI tests)
+  const fn = /accessLines\(c\) \{[^\n]*\}/.exec(src)[0];
+  vm.runInNewContext('App.' + fn.replace(/^accessLines\(c\)/, 'accessLines = function (c)'), { App });
+  deq(App.accessLines(null), []);
+  deq(App.accessLines({ ok: true }), []);                       // (a runtime from before it told)
+  deq(App.accessLines({ ok: false, access: ['x'] }), []);
+  deq(App.accessLines({ ok: true, access: ['User op: level 1, PIN', 7] }), ['User op: level 1, PIN']);
+  assert.match(src, /fold\('Who may operate the target'/);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  // the lines as src/access.cpp writes them (ProjectAccess::lines)
+  const cpp = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'access.cpp'), 'utf8');
+  for (const part of ['"No users: everybody may operate everything and open the system settings"', '"User " + u.name + ": level "', '"System settings: from level "',
+    '"A card alone logs in up to level "', '"Automatic logout: "', '"Locked for "', '"No corner opens the system settings"', ' corner, held "']) assert.ok(cpp.includes(part), part);
+  for (const t of ['Who may operate the target', 'No users: everybody may operate everything and open the system settings', 'User op: level 1, PIN', 'User admin: level 3, PIN and card',
+    'System settings: from level 3', 'System settings: for everybody, without a login', 'A card alone logs in up to level 2', 'Automatic logout: 300 s', 'Automatic logout: never',
+    'Locked for 60 s after 5 wrong PINs', 'The top_left corner, held 3 s, opens the system settings', 'No corner opens the system settings', 'No user is defined: nobody can log in',
+    '"op": the PIN is written in the clear in project.json ("pin"). Type it again here: only its hash is kept then',
+    '"op": the number of the card is written in the clear in project.json ("card"). Register the card on the device (System > Users > Register card): only its hash is kept then']) {
+    const ja = I18N.t(t);
+    assert.notEqual(ja, t, t);
+    assert.match(ja, /[぀-ヿ一-鿿]/, t);
+  }
+});

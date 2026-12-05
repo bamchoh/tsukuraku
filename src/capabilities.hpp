@@ -10,6 +10,8 @@
 //   sends      where it sends data on its own: mail, uploads of the logs, an MQTT broker
 //   listens    the ports it opens for others: OPC UA server, VNC
 //   automatic  what runs without anybody pressing a button: scripts, schedules, transfers
+//   access     who may operate the device: the users (no PIN is shown), the level the system settings ask for,
+//              how the login is guarded (access.hpp)
 //
 // The fingerprint is a hash of the list: the same list, the same fingerprint. Whoever has
 // agreed to one list is asked again only when the list changes - not for every edit of a screen.
@@ -19,6 +21,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "access.hpp"
 #include "jsonutil.hpp"
 
 namespace hml {
@@ -40,6 +43,13 @@ struct ProjectCapabilities {
     // limits of the tags the drivers speak of. Part of the fingerprint: the list above is short on purpose, and what
     // it leaves out must not be what was changed (review 4 SEC11).
     json settings = json::object();
+    // Who may do what on the device (access.hpp): the "users" and "system_access" of the project as they are written.
+    // NOT part of the fingerprint - it is not a question of what was agreed to once, but of what changes on this
+    // device: whoever installs the project compares access() with that of the project that runs (access_changes)
+    // and asks the operator when somebody gets more than they had. Never printed (it holds the PINs of the file).
+    json access_source = json::object();
+    // local_users: "users" of the device's project.local.json - a list edited on the device replaces the project's.
+    ProjectAccess access(const json* local_users = nullptr) const { return ProjectAccess::of(access_source, local_users); }
 
     bool empty() const { return devices.empty() && sends.empty() && listens.empty() && automatic.empty(); }
     // Values can reach a device without anybody at the screen: it writes to one, and something runs by itself.
@@ -60,6 +70,12 @@ void for_each_action(const json& piece, const std::function<void(const std::stri
 // hashes what this gives: a name that is not one inside the project folder is neither run nor read.
 enum class ScriptFile { Ok, Outside, Unreadable };
 ScriptFile project_script_text(const std::string& dir, const std::string& file, std::string& text);
+// What installing `next` over the project that runs (its project.json on disk) changes about who may do what on this
+// device - with the users the device keeps itself (project.local.json beside the running project: its list replaces
+// the project's, before and after, unless the install removes that file: clear_local).
+std::vector<AccessChange> install_access_changes(const std::string& running_project_json, const ProjectCapabilities& next, bool clear_local = false);
+// The question about them, for a small screen: the changes that widen access, a few lines ("" = none widens).
+std::string access_question(const std::vector<AccessChange>& changes, size_t show = 6);
 // From a project.json on disk. False (and *error) when it cannot be read.
 bool project_capabilities_of(const std::string& project_json, ProjectCapabilities& out, std::string* error = nullptr);
 

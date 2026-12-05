@@ -381,3 +381,5 @@
 { "Not a number", "不是数值" },
 { "Out of range", "超出范围" },
 { " s", " 秒" },
+{ "! It changes who may operate this device:", "! 它会改变谁可以操作本设备：" },
+{ "User management is switched off: everybody may operate everything and open the system settings", "用户管理将被关闭：任何人都可以操作一切并打开系统设置" },
