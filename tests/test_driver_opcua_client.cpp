@@ -3,6 +3,7 @@
 // characteristic.
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "refused_release.hpp"
 #include "project.hpp"
 #include "tag.hpp"
 #include "util.hpp"
@@ -149,6 +150,12 @@ public:
         UA_Variant v;
         UA_Variant_setScalar(&v, &value, &UA_TYPES[type]);
         REQUIRE(UA_Server_writeValue(server_, id(name), v) == UA_STATUSCODE_GOOD);
+    }
+
+    // the node takes writes, or refuses them (BadNotWritable)
+    void writable(const char* name, bool on)
+    {
+        REQUIRE(UA_Server_writeAccessLevel(server_, id(name), static_cast<UA_Byte>(UA_ACCESSLEVELMASK_READ | (on ? UA_ACCESSLEVELMASK_WRITE : 0))) == UA_STATUSCODE_GOOD);
     }
 
     uint16_t port = 0;
@@ -500,6 +507,21 @@ TEST_CASE("opcua_client: without cert_file the device makes its certificate once
     CHECK(read_file((dir / "pki" / "own" / "opcua_client.der").generic_string(), 1 << 20) == first);
     std::error_code ec;
     fs::remove_all(dir, ec);
+}
+
+// ================================================================ a release the device refuses (review 5, SAF3)
+
+TEST_CASE("opcua_client: the OFF of a held button that the server refuses is kept, asked again, and arrives" * doctest::test_suite("safety"))
+{
+    TestServer server({ nullptr, false, false });
+    Runtime rt;
+    Tags t(rt);
+    json cfg = base_cfg(server);
+    cfg["security"] = "none";
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1 && t.temp->get_number() == 21.5; }));
+    hmltest::check_refused_release_is_asked_again(rt, t.run, [&]() -> bool { return server.number("Run") == 1; },
+                                                  [&](bool on) { server.writable("Run", !on); });
 }
 
 #endif

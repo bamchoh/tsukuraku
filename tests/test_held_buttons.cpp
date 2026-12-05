@@ -496,4 +496,270 @@ TEST_CASE("the texts of the badge for a write that was not sent are translated")
     set_system_language("en");
 }
 
+// ================================================================ review 5, SAF3: a release the device refuses
+
+namespace {
+std::mutex g_held_log_mutex;
+std::vector<std::string> g_held_log;
+struct HeldLog {
+    HeldLog() { { std::lock_guard<std::mutex> l(g_held_log_mutex); g_held_log.clear(); }
+                set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(g_held_log_mutex); g_held_log.push_back(m); }); }
+    ~HeldLog() { set_log_sink(nullptr); }
+    int count(const std::string& part) const
+    {
+        std::lock_guard<std::mutex> l(g_held_log_mutex);
+        int n = 0;
+        for(const std::string& m : g_held_log) if(m.find(part) != std::string::npos) n++;
+        return n;
+    }
+};
+}
+
+TEST_CASE("held button: a release the device refuses stays kept and shown, is asked again at a slowing pace, and three lines are all the log gets")
+{
+    Jog j;
+    HeldLog log;
+    Plc plc;
+    plc->map(j.cmd);
+    plc.up(j.rt);
+    j.press();
+    plc->answer();
+    j.f.pressed = false;
+    j.rt.advance(100);
+    REQUIRE(plc->queue.size() == 1);                             // the OFF ...
+    plc->answer(FakePlc::WriteResult::Refused);                  // ... and the PLC says no (Modbus exception 06 "busy", an end code)
+    // (it was dropped: "asking again changes nothing" - and the PLC kept the ON)
+    CHECK(plc->kept_writes() == std::vector<std::string>{ "cmd" });
+    CHECK(plc->kept_refused() == std::vector<std::string>{ "cmd" });
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("Release waiting to be sent: cmd (refused by the device)") != std::string::npos);
+    CHECK(write_watch_text().find("Not sent") == std::string::npos);
+    CHECK(log.count("the device refused 'cmd' = 0, the release of a held button: it is kept and asked again") == 1);
+
+    // asked again after 1, 2, 4, 8, 16 s, then every 30 s - not sooner, and for as long as it is refused
+    int asked = 0;
+    for(uint32_t wait : { 1000u, 2000u, 4000u, 8000u, 16000u, 30000u, 30000u, 30000u }) {
+        CAPTURE(wait);
+        CHECK(Driver::refused_pace_ms(static_cast<uint32_t>(asked + 1)) == wait);
+        drivers().poll(millis() + wait - 300);
+        CHECK(plc->queue.empty());
+        drivers().poll(millis() + wait + 100);
+        REQUIRE(plc->queue.size() == 1);
+        CHECK(plc->queue[0].tag == j.cmd);
+        CHECK(plc->queue[0].value == 0);
+        asked++;
+        write_watch_poll(millis());                              // (on the wire: the sign does not go and come)
+        CHECK(write_watch_text().find("Release waiting to be sent: cmd (refused by the device)") != std::string::npos);
+        plc->answer(FakePlc::WriteResult::Refused);
+        CHECK(plc->kept_writes() == std::vector<std::string>{ "cmd" });
+    }
+    // an address the PLC does not have is refused for ever: the log is not flooded
+    CHECK(log.count("the device refused 'cmd'") == 1);
+    CHECK(log.count("the device still refuses 'cmd' = 0 (6 times") == 1);
+    CHECK(log.count("still refuses") == 1);
+    CHECK(log.count("kept from when it could not be sent, is sent now") == 0);
+
+    // the PLC takes it at last
+    drivers().poll(millis() + 30100);
+    REQUIRE(plc->queue.size() == 1);
+    plc->answer();
+    CHECK(plc.wire() == "cmd=1 cmd=0 ");
+    CHECK(plc->kept_writes().empty());
+    CHECK(plc->kept_refused().empty());
+    CHECK(log.count("the device took 'cmd' = 0 now, after it had refused it 9 time(s)") == 1);
+    drivers().poll(millis() + 120000);
+    CHECK(plc->queue.empty());                                   // (once)
+    write_watch_poll(millis());
+    CHECK(write_watch_text().empty());
+}
+
+TEST_CASE("held button: a refused release that waits gives way to a newer write of its tag - it is not sent after it")
+{
+    Jog j;
+    Plc plc;
+    plc->map(j.cmd);
+    plc.up(j.rt);
+    j.press();
+    plc->answer();
+    j.f.pressed = false;
+    j.rt.advance(100);
+    plc->answer(FakePlc::WriteResult::Refused);
+    REQUIRE(plc->kept_refused() == std::vector<std::string>{ "cmd" });
+
+    // the button is pressed again before the OFF was taken: the ON is the newest wish now
+    REQUIRE(ui().show_screen("s", "none"));                      // (its on_release went to the other screen)
+    j.rt.advance(50);
+    j.f.on(j.button);
+    j.rt.advance(100);
+    REQUIRE(j.cmd->get_number() == 1);
+    REQUIRE(plc->queue.size() == 1);
+    CHECK(plc->queue[0].value == 1);
+    CHECK(plc->kept_writes().empty());
+    plc->answer();
+    drivers().poll(millis() + 60000);                            // (the OFF asked again now switched the held button off in the PLC)
+    CHECK(plc->queue.empty());
+    CHECK(plc.wire() == "cmd=1 cmd=1 ");
+
+    // its own release is a new wish: refused, it starts at a second again
+    j.f.pressed = false;
+    j.rt.advance(100);
+    REQUIRE(plc->queue.size() == 1);
+    plc->answer(FakePlc::WriteResult::Refused);
+    drivers().poll(millis() + 1100);
+    REQUIRE(plc->queue.size() == 1);
+    plc->answer();
+    CHECK(plc.wire() == "cmd=1 cmd=1 cmd=0 ");
+    CHECK(plc->kept_writes().empty());
+}
+
+// ================================================================ review 5, SAF4: the drivers are started again
+
+TEST_CASE("drivers started again (System > Driver Apply): a release that waits for its PLC goes to the new driver of the tag, and is sent first")
+{
+    Runtime rt;
+    HeldLog log;
+    Tag* cmd = rt.tag("cmd", TagType::Bool, 1);
+    Tag* gone = rt.tag("gone", TagType::Bool, 1);
+    DriverRegistry reg;
+    FakePlc* made = nullptr;
+    reg.register_type("fake", [&](const json&) { auto p = std::make_unique<FakePlc>(); made = p.get(); return p; });
+    json cfg = json::parse(R"([ { "type": "fake", "name": "plc" } ])");
+    auto up = [&] { made->connect(); made->read_once(); for(int i = 0; i < 3; i++) rt.pump(); };
+    REQUIRE(reg.load(&cfg) == 1);
+    FakePlc* first = made;
+    first->map(cmd);
+    first->map(gone);
+    up();
+    first->down();                                               // the PLC is away ...
+    { MustArrive release; cmd->set_number(0, nullptr); gone->set_number(0, nullptr); }     // ... when the button is let go
+    rt.pump();
+    REQUIRE(first->kept_writes() == std::vector<std::string>{ "cmd", "gone" });
+
+    reg.stop_all(true);                                          // "Apply": the drivers stop ...
+    made = nullptr;
+    REQUIRE(reg.load(&cfg) == 1);                                // ... and new ones start
+    REQUIRE(made != nullptr);
+    made->map(cmd);                                              // ("gone" is not this driver's any more)
+    made->down();
+    gone->set_device_driver("");
+    CHECK(reg.adopt_kept() == 1);
+    // (the kept OFF went with the old driver: the badge was gone, and the PLC kept the ON after it was back)
+    CHECK(made->kept_writes() == std::vector<std::string>{ "cmd" });
+    CHECK(log.count("'gone' = false, the release of a held button, was waiting to be sent: no driver has that tag any more - not sent") == 1);
+    bool said = false;
+    for(const WriteNotice& n : write_notices(millis(), 60000)) said = said || n.tag == "gone";
+    CHECK(said);
+    CHECK(reg.adopt_kept() == 0);                                // (handed on once)
+
+    up();                                                        // the PLC is back
+    reg.poll(millis());
+    REQUIRE(made->queue.size() == 1);
+    CHECK(made->queue[0].tag == cmd);
+    CHECK(made->queue[0].value == 0);
+    made->answer();
+    CHECK(made->kept_writes().empty());
+    reg.poll(millis() + 60000);
+    CHECK(made->queue.empty());
+
+    // one that waits because the PLC refuses it is handed on too, and asked at once by the new driver
+    cmd->set_number(1, nullptr);
+    rt.pump();
+    made->answer();
+    { MustArrive release; cmd->set_number(0, nullptr); }
+    rt.pump();
+    made->answer(FakePlc::WriteResult::Refused);
+    REQUIRE(made->kept_refused() == std::vector<std::string>{ "cmd" });
+    made->down();
+    reg.stop_all(true);
+    REQUIRE(reg.load(&cfg) == 1);
+    made->map(cmd);
+    CHECK(reg.adopt_kept() == 1);
+    up();
+    reg.poll(millis());
+    REQUIRE(made->queue.size() == 1);
+    CHECK(made->queue[0].value == 0);
+    made->answer();
+
+    // the runtime ends (nothing comes after): what could not be sent is said, and is not waiting for a next time
+    { MustArrive release; cmd->set_number(0, nullptr); }
+    rt.pump();
+    made->answer(FakePlc::WriteResult::Refused);
+    made->down();
+    reg.stop_all();
+    CHECK(log.count("'cmd' = false, the release of a held button, was still waiting to be sent when the driver stopped - not sent") == 1);
+    REQUIRE(reg.load(&cfg) == 1);
+    CHECK(reg.adopt_kept() == 0);
+    made->down();
+    reg.stop_all();
+    write_watch_reset();
+}
+
+TEST_CASE("Project::restart_drivers hands the kept releases to the new drivers")
+{
+    // (the wiring of the test above: stop_all(true) ... load ... adopt_kept)
+    const std::string src = read_file((hmltest::source_dir() / "src" / "project.cpp").u8string(), 4u << 20).value_or("");
+    const size_t at = src.find("int Project::restart_drivers()");
+    REQUIRE(at != std::string::npos);
+    const std::string body = src.substr(at, src.find("\n}", at) - at);
+    const size_t stop = body.find("drivers().stop_all(true)"), load = body.find("load_drivers_and_transfers(root_)"), adopt = body.find("drivers().adopt_kept()");
+    REQUIRE(stop != std::string::npos);
+    REQUIRE(load != std::string::npos);
+    REQUIRE(adopt != std::string::npos);
+    CHECK(stop < load);
+    CHECK(load < adopt);
+}
+
+// ================================================================ review 5, SAF16: the press was not written
+
+TEST_CASE("held button: a press refused because the device is away leaves no release to send when it is back")
+{
+    Jog j;
+    Plc plc;
+    plc->map(j.cmd);
+    plc.up(j.rt);
+    plc->down();
+    j.f.on(j.button);                                            // the press: not written (no connection)
+    j.rt.advance(100);
+    CHECK(j.cmd->get_number() == 0);
+    j.f.pressed = false;
+    j.rt.advance(100);
+    CHECK(j.releases->get_number() == 1);                        // the rest of on_release ran
+    // (the release was kept as "must arrive": a 0 went to the PLC at the reconnect although the 1 never had)
+    CHECK(plc->kept_writes().empty());
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("Release waiting") == std::string::npos);
+    CHECK(write_watch_text().find("Not sent: cmd (no connection)") != std::string::npos);     // (the press, as before)
+    plc->connect();
+    drivers().poll(millis());
+    CHECK(plc->queue.empty());
+    CHECK(plc.wire().empty());
+
+    // the device comes back while the finger is down: the release is written as any release
+    plc->down();
+    REQUIRE(ui().show_screen("s", "none"));
+    j.rt.advance(50);
+    j.f.on(j.button);
+    j.rt.advance(100);
+    CHECK(j.cmd->get_number() == 0);
+    plc->connect();
+    j.f.pressed = false;
+    j.rt.advance(100);
+    REQUIRE(plc->queue.size() == 1);
+    CHECK(plc->queue[0].value == 0);
+    plc->answer();
+
+    // a press that was written, and then the connection goes: its release is kept, as ever
+    REQUIRE(ui().show_screen("s", "none"));
+    j.rt.advance(50);
+    j.f.on(j.button);
+    j.rt.advance(100);
+    REQUIRE(j.cmd->get_number() == 1);
+    plc->answer();
+    plc->down();
+    j.f.pressed = false;
+    j.rt.advance(100);
+    CHECK(plc->kept_writes() == std::vector<std::string>{ "cmd" });
+    write_watch_reset();
+}
+
 }
