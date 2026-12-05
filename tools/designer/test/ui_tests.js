@@ -2184,6 +2184,7 @@
     const MARK = '90817';
     const hasIt = () => JSON.stringify([M.st.project, M.st.screens.map(s => s.data)]).includes(MARK);
     const s = stubs();
+    let dialogs = 0;
     try {
       await App.takeStamp();
       const base = M.screen().children.length;
@@ -2202,11 +2203,15 @@
         ['a list with commas', widget(3, '#props [data-fk$=".tags"]')],
         ['the initial value of a tag', async () => { Panels.showView('tags'); App.doRefresh(); await settle(); return document.querySelector('[data-fk="tag.0.init"]'); }],
       ];
-      const click = id => async () => { const b = document.getElementById(id); ok(b && !b.disabled, 'the button ' + id); b.click(); await settle(); };
+      // (each command is waited for until it has come to its end - a box, a dialog of Windows: an answer of the host that
+      // comes later would put its box over the next field)
+      const anyBox = async () => { for (let i = 0; i < 250 && modalBox().hidden; i++) await pause(20); ok(!modalBox().hidden, 'a box is shown'); };
+      const click = (id, end) => async () => { const b = document.getElementById(id); ok(b && !b.disabled, 'the button ' + id); b.click(); await settle(); await end(); };
+      const box = title => () => shownTitle(title);
       const asks = (keyName, mods, title) => async () => { await realKey(keyName, mods); await settle(); await shownTitle(title); };
       const commands = [
-        ['Ctrl+S', async () => { s.written = null; await realKey('s', 'ctrl'); await settle(); ok(s.written && s.written.includes(MARK), 'Ctrl+S writes what was typed'); }],
-        ['Ctrl+Shift+S', async () => { const d = s.saveDialogs; await realKey('s', 'ctrl shift'); await settle(); eq(s.saveDialogs, d + 1, 'Save As ran'); }],
+        ['Ctrl+S', async () => { s.written = null; await realKey('s', 'ctrl'); await shownTitle('Save failed'); ok(s.written && s.written.includes(MARK), 'Ctrl+S writes what was typed'); }],
+        ['Ctrl+Shift+S', async () => { const d = s.saveDialogs; await realKey('s', 'ctrl shift'); for (let i = 0; i < 250 && s.saveDialogs === d; i++) await pause(20); await settle(); eq(s.saveDialogs, d + 1, 'Save As ran'); }],
         ['Ctrl+O', asks('o', 'ctrl', 'Please confirm')],
         ['Ctrl+N', asks('n', 'ctrl', 'Please confirm')],
         ['Ctrl+3 (another page)', async () => { await realKey('3', 'ctrl'); await settle(); eq(Panels.view, 'drivers'); }],
@@ -2221,7 +2226,9 @@
           await shownTitle('The project was changed outside the designer');
           closeModal(); await App.takeStamp();
         }],
-        ...['b-save', 'b-saveas', 'b-preview', 'b-run', 'b-deploy', 'b-compare', 'b-json', 'b-new', 'b-open', 'b-recent'].map(id => ['the button ' + id, click(id)]),
+        ...[['b-save', box('Save failed')], ['b-saveas', async () => { for (let i = 0; i < 250 && s.saveDialogs === dialogs; i++) await pause(20); await settle(); ok(s.saveDialogs > dialogs, 'Save As ran'); }],
+          ['b-preview', box('Save failed')], ['b-run', box('Save failed')], ['b-deploy', box('Deploy to target')], ['b-compare', box('Save failed')], ['b-json', anyBox],
+          ['b-new', box('Please confirm')], ['b-open', box('Please confirm')], ['b-recent', box('Recent projects')]].map(([id, end]) => ['the button ' + id, click(id, end)]),
       ];
       for (const [kind, field] of kinds) for (const [cmd, run] of commands) {
         const what = kind + ' / ' + cmd;
@@ -2235,6 +2242,7 @@
         f.focus(); if (f.select) f.select();
         await realType(MARK);
         ok(App.typed.has(f) && !hasIt(), what + ': typed, and not in the project yet');
+        dialogs = s.saveDialogs;
         await run();
         ok(hasIt(), what + ': what was typed is in the project');
         ok(M.st.dirty, what + ': and the project is "not saved"');
