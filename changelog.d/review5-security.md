@@ -46,3 +46,6 @@
 **Fixed**
 
 - The tests run under AddressSanitizer (they stopped at the first use of a deleted input device).
+- Touch filter (`display.touch`): readings at the ends of the number range - a broken panel - overflowed the arithmetic
+  (undefined behaviour; the log said the readings wandered "-2 px", and with `smooth` the average was wrong where `long`
+  has 32 bits: Windows, a 32 bit Raspberry Pi OS). Found by the new sanitizer job of the CI.
