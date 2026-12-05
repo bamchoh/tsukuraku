@@ -31,3 +31,6 @@
 - Designer: Save wrote over a file that another program had changed a moment before (the designer looked every 3 seconds
   only). It looks at the files when it saves, and asks (#434 FR13).
 - Designer: a project opened in two designer windows: the second one says so (#434 FR22).
+- Designer: a whole number of more than about 15 digits in a project file is read rounded and written rounded by a Save
+  (9007199254740993 becomes ...992). That is as before, but the designer names these numbers when the project is opened
+  (#434 FR22).

@@ -215,7 +215,7 @@ std::string save_files(const fs::path& dir, const std::vector<std::pair<std::str
     if(plan.size() > 1) {
         json names = json::array();
         for(const Item& it : plan) names.push_back(it.rel);
-        if(!write_text(dir / kNote, json{ { "files", names } }.dump() + "\n")) {
+        if(!write_text(dir / kNote, json{ { "files", names } }.dump(-1, ' ', false, json::error_handler_t::replace) + "\n")) {
             for(const Item& it : plan) fs::remove(it.tmp, ec);
             return "cannot write into " + ustr(dir) + " (nothing was changed)";
         }
