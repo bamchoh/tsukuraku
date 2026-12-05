@@ -299,7 +299,16 @@ const U = {
   safeName(text, fallback) {
     return (String(text || '').replace(/[^A-Za-z0-9_.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || fallback || 'project').toLowerCase();
   },
-  dirname(p) { const s = String(p).replace(/\\/g, '/'); const i = s.lastIndexOf('/'); return i < 0 ? '.' : s.slice(0, i); },
+  // (the folder of a file at the root of a drive is "Q:/", and of one at the root "/": "Q:" alone means "where the
+  // program was started, on drive Q" to Windows - a project saved there went into the designer's working folder)
+  dirname(p) {
+    const s = String(p).replace(/\\/g, '/'), i = s.lastIndexOf('/');
+    if (i < 0) return '.';
+    const d = s.slice(0, i);
+    return d === '' || /^[A-Za-z]:$/.test(d) ? d + '/' : d;
+  },
+  // the root of a drive, of a share or of the file system: no folder that has a name
+  isRootDir(dir) { return /^(|[A-Za-z]:|\/\/[^/]+(\/[^/]+)?)\/*$/.test(String(dir).replace(/\\/g, '/')); },
   joinPath(a, b) { return String(a).replace(/[\\/]+$/, '') + '/' + String(b).replace(/^[\\/]+/, ''); },
   // One part of a path that Windows takes for a device, not a file: CON, PRN, AUX, NUL, COM0-9, LPT0-9 - whatever
   // follows the first dot, in any case of letters ("con.json", "NUL.txt", "aux .png"). As windows_device_name of the
@@ -320,7 +329,9 @@ const U = {
     if (!dir || typeof rel !== 'string' || !rel || U.pathLeavesProject(rel)) return '';
     return U.fileUrl(U.joinPath(dir, rel));
   },
-  fileUrl(p) { let s = String(p).replace(/\\/g, '/'); if (!s.startsWith('/')) s = '/' + s; return 'file://' + encodeURI(s); },
+  // (# and ? are part of a file name, not the start of the address's fragment / query: images of a project in a
+  // folder such as "line #2" were not drawn)
+  fileUrl(p) { let s = String(p).replace(/\\/g, '/'); if (!s.startsWith('/')) s = '/' + s; return 'file://' + encodeURI(s).replace(/#/g, '%23').replace(/\?/g, '%3F'); },
 
   esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); },
 

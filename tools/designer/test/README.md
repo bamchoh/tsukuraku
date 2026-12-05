@@ -34,7 +34,7 @@ next to the designer (one test presses Run, which opens the window of the runtim
 
 Each test is listed with its time; the exit code is 0 when all passed, 1 when a test failed and
 2 when the tests could not run to the end (no designer, the page did not come up within 120 s,
-or the tests took more than 300 s - the test that was running is named). On a failure the
+or the tests took more than 600 s - the test that was running is named). On a failure the
 output of the designer and the errors on the console of the page are printed as well.
 
 CI runs it on every pull request and push that changes more than docs: the job "Designer UI" of

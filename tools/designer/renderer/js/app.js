@@ -164,6 +164,14 @@ const App = {
     q('t-in').onclick = () => { const p = M.st.sel; if (!p || !p.length) return; M.reparentWidget(p, 'in', drawnIn(p, p.slice(0, -1).concat(p[p.length - 1] - 1))); };
     q('t-out').onclick = () => { const p = M.st.sel; if (!p || p.length < 2) return; M.reparentWidget(p, 'out', drawnIn(p, p.slice(0, -2))); };
     document.addEventListener('keydown', e => this.onKey(e));
+    // every button of the toolbar is a command: what is being typed is taken before it runs (see takeTyped)
+    document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('#toolbar button, #more-menu button, #center-tabs button, #left-tabs button, #status-prob')) this.takeTyped(); }, true);
+    // while a box is open the focus stays in it
+    document.addEventListener('focusin', e => {
+      if (!this.boxOpen() || !this.boxes.length) return;
+      const m = document.getElementById('modal-box');
+      if (e.target && e.target.nodeType === 1 && !m.contains(e.target)) { const all = this.boxFocusable(); (all[0] || m).focus(); }
+    });
     // The right button: the designer's own menu on a widget (canvas, tree); a text field keeps the browser's (cut, copy,
     // paste); anywhere else nothing - the browser's menu (back, reload, save as, print ...) has nothing to do with the designer.
     document.addEventListener('contextmenu', e => {
@@ -185,10 +193,21 @@ const App = {
     for (const [code, name] of Object.entries(I18N.LANGS)) langSel.append(U.el('option', { value: code, selected: code === I18N.lang }, name));
     langSel.onchange = () => { I18N.set(langSel.value); host.settings({ lang: I18N.lang }); this.staticTexts(); this.doRefresh(); };
     this.staticTexts();
-    if (this.info.argvProject) await this.open(this.info.argvProject);
-    else { M.newProject('New HMI', 800, 480); M.st.dirty = false; this.base = ''; this.second = false; await this.offerRecovery(); }
+    await this.startProject(this.info.argvProject);
     this.refresh();
+    await this.offerOrphans();
     if (!this.info.runtime) this.toast('hml_runtime not found next to the designer: Preview / Run are unavailable');
+  },
+
+  // The project the designer starts with: the one it was started with, else an empty one. A project that cannot be
+  // opened is said in a box that stays, with an empty project behind it (there was a toast of 3.5 s and a designer
+  // without a project, where a click on the palette threw; review 5, D-U9).
+  async startProject(path) {
+    if (path && (await this.open(path))) return;
+    M.newProject('New HMI', 800, 480); M.markClean(); this.base = ''; this.second = false; this.stamp = null; this.halfSaved = null;
+    this.doRefresh();
+    if (path) await this.notice('The project cannot be opened', path + '\n\n' + I18N.t(this.openError));
+    await this.offerRecovery();
   },
 
   // The texts that are part of the page itself (toolbar, tabs): shown in the chosen language.
@@ -217,13 +236,18 @@ const App = {
   },
   doRefresh() {
     const ae = document.activeElement, fk = ae && ae.dataset ? ae.dataset.fk : null;
+    let caret = null;                                        // (the cursor in a text field stays where it was)
+    try { if (fk && typeof ae.selectionStart === 'number') caret = [ae.selectionStart, ae.selectionEnd, ae.value]; } catch (_) { caret = null; }
     this.problems = M.problems();
     this.autosave();
     { const tb = document.getElementById('trial'); if (tb && tb.dataset.scr !== String(M.st.cur) && this.trialRefill) this.trialRefill(); }
     this.renderTabs();
     Canvas.render(); Tree.render(); Props.render(); Panels.render(); this.toolbar(); this.status();
     this.emptyHint();
-    if (fk) { const e = document.querySelector('[data-fk="' + CSS.escape(fk) + '"]'); if (e) e.focus(); }
+    if (fk) {
+      const e = document.querySelector('[data-fk="' + CSS.escape(fk) + '"]');
+      if (e && e !== ae) { e.focus(); if (caret && e.value === caret[2]) { try { e.setSelectionRange(caret[0], caret[1]); } catch (_) { /* (a field without a cursor) */ } } }
+    }
   },
   // An empty screen says what to do next (a new project starts with one).
   emptyHint() {
@@ -273,6 +297,7 @@ const App = {
     const name = !st.path ? I18N.t('(unsaved)') : st.archive ? U.basename(st.path) : U.basename(U.dirname(st.path)) + '/project.json';
     const title = (st.dirty ? '● ' : '') + (st.project ? st.project.title || '' : '') + '  —  ' + name;
     document.getElementById('title-label').textContent = title;
+    document.getElementById('b-save').classList.toggle('unsaved', !!st.dirty);     // (the mark is seen in a narrow window too, where the title is not shown)
     host.setTitle('Tsukuraku Designer — ' + title);
     const noRt = !this.info.runtime;
     document.getElementById('b-preview').disabled = noRt; document.getElementById('b-run').disabled = noRt;
@@ -303,28 +328,133 @@ const App = {
   },
 
   // ---- modal -------------------------------------------------------------
+  // Every box of the designer (a dialog, a question, a notice) is shown by this one function, and they all behave
+  // the same way (review 5, D-U3 / D-U7: a box was one <div> that the next box wrote over - whoever had asked was
+  // never answered -, and the keyboard went on working behind it):
+  //   - one box is shown at a time, the newest. A box that comes while another is open goes on top of it; the one
+  //     below - with everything typed into it - is shown again when the top one is closed. Nothing is replaced.
+  //   - the keyboard stays in the box: Tab goes round its fields and buttons; no shortcut of the designer acts behind it.
+  //   - Esc is the box's own "no": onDismiss when the box has one, else its Cancel / Close button (cancel: true marks
+  //     another one). A box that is busy (canClose says no, or one of its buttons is still at work) stays.
+  //   - Enter presses the highlighted button - never a red one, and not one marked noEnter (Deploy, Replace, Convert:
+  //     they change a machine or the whole project) - from a field of
+  //     one line or when nothing in the box has the focus. On a button, Enter presses that button, as everywhere.
+  //   - a button that throws work away is red (danger) and is never the highlighted one: danger wins over primary.
+  // opt: { title, body, buttons: [{ label, primary, danger, cancel, noEnter, onclick }], onDismiss, canClose }.
+  // onclick may return false (or a Promise of it) to keep the box open. Returns the function that closes this box.
+  boxes: [],
+  boxOpen() { return !document.getElementById('modal').hidden; },
   modal(opt) {
     const m = document.getElementById('modal');
+    if (m.hidden && this.boxes.length) this.closeBoxes();      // (hidden from outside: nobody is left without an answer)
+    const top = this.boxes[this.boxes.length - 1];
+    const box = { opt, buttons: opt.buttons || [{ label: 'Close' }], pressing: 0, closed: false, focus: null, back: top ? null : document.activeElement };
+    if (top) top.focus = document.activeElement;
+    this.boxes.push(box);
+    this.showBox(box, true);
+    return () => this.closeBox(box);
+  },
+  showBox(box, first) {
+    const m = document.getElementById('modal'), opt = box.opt;
     document.getElementById('modal-title').textContent = I18N.t(opt.title || '');
-    const body = document.getElementById('modal-body'); body.innerHTML = '';
+    const body = document.getElementById('modal-body'); body.replaceChildren();
     if (opt.body) body.append(opt.body);
-    const btns = document.getElementById('modal-buttons'); btns.innerHTML = '';
-    this.modalDismiss = opt.onDismiss || null;              // (Esc closes the box: the one who asked is told)
-    this.modalCanClose = opt.canClose || null;
-    const close = () => { m.hidden = true; };
-    for (const b of opt.buttons || [{ label: 'Close' }]) {
-      btns.append(U.el('button', { class: b.primary ? 'primary' : b.danger ? 'danger' : '', dataset: { label: b.label }, onclick: async () => { this.modalDismiss = null; if (!b.onclick || (await b.onclick()) !== false) close(); } }, I18N.t(b.label)));
+    const btns = document.getElementById('modal-buttons'); btns.replaceChildren();
+    for (const b of box.buttons) {
+      const el = U.el('button', { class: b.danger ? 'danger' : b.primary ? 'primary' : '', dataset: { label: b.label }, onclick: () => this.pressBox(box, b) }, I18N.t(b.label));
+      b.el = el;
+      btns.append(el);
     }
     m.hidden = false;
-    const first = body.querySelector('input,textarea,select'); if (first) { first.focus(); if (first.select) first.select(); }
-    return close;
+    // the focus: where it was in this box; else its first field; else the button Enter may press; else its "no"
+    if (!first && box.focus && box.focus.isConnected && m.contains(box.focus)) { box.focus.focus(); return; }
+    const field = [...body.querySelectorAll('input,textarea,select')].find(f => !f.disabled && f.type !== 'hidden' && f.offsetParent !== null);
+    if (field) { field.focus(); if (first && field.select && !field.readOnly) field.select(); return; }
+    const b = this.enterButton(box) || this.cancelButton(box) || box.buttons.find(x => !x.danger && !x.noEnter);
+    if (b && b.el) b.el.focus(); else document.getElementById('modal-box').focus();
+  },
+  enterButton(box) { return box.buttons.find(b => b.primary && !b.danger && !b.noEnter) || null; },
+  cancelButton(box) { return box.buttons.find(b => b.cancel) || box.buttons.find(b => !b.primary && !b.danger && /^(Cancel|Close)$/.test(b.label)) || null; },
+  async pressBox(box, b) {
+    if (box.closed) return;
+    box.pressing++;
+    let keep = false;
+    try { keep = !!b.onclick && (await b.onclick()) === false; } finally { box.pressing--; }
+    if (!keep) this.closeBox(box);
+  },
+  closeBox(box) {
+    if (box.closed) return;
+    box.closed = true;
+    const i = this.boxes.indexOf(box), wasTop = i === this.boxes.length - 1;
+    if (i >= 0) this.boxes.splice(i, 1);
+    if (!wasTop) return;
+    const next = this.boxes[this.boxes.length - 1];
+    if (next) { this.showBox(next, false); return; }
+    document.getElementById('modal').hidden = true;
+    document.getElementById('modal-body').replaceChildren();    // (what was typed into it is no field of the page any more)
+    document.getElementById('modal-buttons').replaceChildren();
+    if (box.back && box.back.isConnected && box.back !== document.body && box.back.focus) box.back.focus();
+  },
+  // Esc, or a box that has to go: the one who asked is told
+  dismissBox(box) {
+    const opt = box.opt;
+    if (box.closed || box.pressing || (opt.canClose && !opt.canClose())) return;
+    if (opt.onDismiss) { this.closeBox(box); opt.onDismiss(); return; }
+    const b = this.cancelButton(box);
+    if (b) this.pressBox(box, b); else this.closeBox(box);
+  },
+  // every box away, the newest first, each one answered as by Esc (the tests; a box hidden from outside)
+  closeBoxes() {
+    for (const box of this.boxes.slice().reverse()) {
+      if (box.closed) continue;
+      box.closed = true;
+      try { if (box.opt.onDismiss) box.opt.onDismiss(); else { const b = this.cancelButton(box); if (b && b.onclick) b.onclick(); } } catch (_) { /* (the box is gone all the same) */ }
+    }
+    this.boxes.length = 0;
+    document.getElementById('modal').hidden = true;
+    document.getElementById('modal-body').replaceChildren();
+    document.getElementById('modal-buttons').replaceChildren();
+  },
+  // what can take the focus in the box, in the order of Tab
+  boxFocusable() {
+    return [...document.getElementById('modal-box').querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex], [role="button"]')]
+      .filter(f => !f.disabled && f.type !== 'hidden' && f.tabIndex >= 0 && f.offsetParent !== null);
+  },
+  // a key while a box is open: the box's own keys, and nothing of the designer behind it
+  boxKey(e, ctrl) {
+    const box = this.boxes[this.boxes.length - 1], m = document.getElementById('modal-box');
+    if (!box) { if (e.key === 'Escape') document.getElementById('modal').hidden = true; return; }
+    if (e.isComposing || e.keyCode === 229) return;              // (a key of the input method: Enter takes the word, Esc drops it)
+    if (e.key === 'Escape') { e.preventDefault(); this.dismissBox(box); return; }
+    if (e.key === 'Tab' && !ctrl && !e.altKey) {
+      if (e.defaultPrevented) return;                            // (a code field: Tab is two spaces)
+      const all = this.boxFocusable(), at = all.indexOf(document.activeElement);
+      if (!all.length) { e.preventDefault(); m.focus(); return; }
+      if (at < 0 || (e.shiftKey && at === 0) || (!e.shiftKey && at === all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+      return;
+    }
+    if (e.key === 'Enter' && !ctrl && !e.altKey && !e.shiftKey) {
+      const t = e.target, tag = t && t.tagName;
+      const line = tag === 'INPUT' && !/^(checkbox|radio|button|submit|file|color|range)$/.test(t.type);
+      if (!(line || !m.contains(t) || t === m) || e.defaultPrevented) return;      // (a button, a list, a text of several lines: their own Enter)
+      const b = this.enterButton(box);
+      if (!b || box.pressing || (b.el && b.el.disabled)) return;
+      e.preventDefault();
+      if (line) { t.blur(); if (t.isConnected) t.focus(); }                        // (what was typed is taken first, as when the field is left)
+      this.pressBox(box, b);
+      return;
+    }
+    // the designer's own shortcuts, and what the browser would do with them, are off (typing and its keys - Ctrl+C / V
+    // / Z in a field - are not the designer's and go on)
+    const k = e.key.toLowerCase();
+    if (e.key === 'F1' || (ctrl && (['s', 'o', 'n'].includes(k) || /^[0-9]$/.test(e.key) || e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp'))) e.preventDefault();
   },
   prompt(title, def) {
     return new Promise(resolve => {
-      const inp = U.el('input', { type: 'text', value: def || '', style: { width: '100%' }, onkeydown: e => { if (e.key === 'Enter') { ok(); } } });
+      const inp = U.el('input', { type: 'text', value: def || '', style: { width: '100%' } });
       let done = false;
-      const ok = () => { if (done) return; done = true; close(); resolve(inp.value.trim() || null); };
-      const close = this.modal({ title, body: inp, buttons: [{ label: 'Cancel', onclick: () => { if (!done) { done = true; resolve(null); } } }, { label: 'OK', primary: true, onclick: () => { ok(); return false; } }] });
+      const answer = v => { if (!done) { done = true; resolve(v); } };
+      this.modal({ title, body: inp, buttons: [{ label: 'Cancel', onclick: () => answer(null) }, { label: 'OK', primary: true, onclick: () => answer(inp.value.trim() || null) }] });
     });
   },
 
@@ -369,6 +499,25 @@ const App = {
     this.zoom(Math.max(0.2, Math.min(2, Math.floor(z * 20) / 20)), true);
   },
 
+  // ---- what is being typed ------------------------------------------------
+  // Most fields take their text when they are left (the Lua of an event, a tag's initial value, tag / list / long
+  // text fields). A command that reads the project while such a field still has the cursor - Save, Deploy, Run,
+  // Preview, New, Open, the close button of the window, a look at the files - read it without that text: Ctrl+S said
+  // "saved" and wrote the old value, the close button closed without asking (review 5, D-U1). So ONE function takes
+  // the field first, as if it had been left, and everything that reads the project calls it: App.command (every
+  // shortcut and every button of the toolbar), save, confirmDiscard, closeRequested, checkOutside.
+  // The cursor stays in the field. A field of a box is not taken (its box has its own "Apply"): what is being typed
+  // there is returned ([{ where, text }]) - for the close button it counts as not saved.
+  takeTyped() {
+    const f = document.activeElement;
+    if (f && f !== document.body && !f.closest('#modal') && (/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) || f.isContentEditable)) {
+      f.blur();
+      if (f.isConnected && !f.isContentEditable) f.focus();
+    }
+    return this.typing().filter(t => t.inBox);
+  },
+  command(fn) { this.takeTyped(); return fn(); },
+
   // ---- keyboard ----------------------------------------------------------
   onKey(e) {
     const inInput = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
@@ -383,22 +532,21 @@ const App = {
     if (e.key === 'F5' || e.key === 'BrowserRefresh' || e.key === 'BrowserBack' || e.key === 'BrowserForward' || e.key === 'F3' || e.key === 'F7'
         || (ctrl && ['r', 'p', 'f', 'g', 'u', 'j', 'h'].includes(k))
         || (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) { e.preventDefault(); return; }
-    if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(e.shiftKey); return; }
-    if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); this.openDialog(); return; }
+    // a box is open: its own keys, and no shortcut acts behind it (they did: Ctrl+S saved behind a question, F1 took the
+    // place of a box that somebody waited on - review 5, D-U3)
+    if (this.boxOpen()) { this.boxKey(e, ctrl); return; }
+    // (the commands of the keyboard go through App.command: what is being typed into a field is taken first)
+    if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); this.command(() => this.save(e.shiftKey)); return; }
+    if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); this.command(() => this.openDialog()); return; }
     if (e.key === 'Escape' && document.getElementById('ctx-menu')) { this.closeMenu(); return; }
     if (ctrl && (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp') && Panels.view === 'screen') {
-      e.preventDefault(); this.nextTab(e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1); return;
+      e.preventDefault(); this.command(() => this.nextTab(e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1)); return;
     }
-    if (e.key === 'F1') { e.preventDefault(); this.shortcutsDialog(); return; }
-    if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); this.newProjectDialog(); return; }
-    if (ctrl && /^[12345678]$/.test(e.key)) { e.preventDefault(); Panels.showView(['screen', 'tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts'][Number(e.key) - 1]); return; }
+    if (e.key === 'F1') { e.preventDefault(); this.command(() => this.shortcutsDialog()); return; }
+    if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); this.command(() => this.newProjectDialog()); return; }
+    if (ctrl && /^[12345678]$/.test(e.key)) { e.preventDefault(); this.command(() => Panels.showView(['screen', 'tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts'][Number(e.key) - 1])); return; }
     if (ctrl && e.key.toLowerCase() === 'z' && !inInput) { e.preventDefault(); if (e.shiftKey) M.redo(); else M.undo(); return; }
     if (ctrl && e.key.toLowerCase() === 'y' && !inInput) { e.preventDefault(); M.redo(); return; }
-    if (!document.getElementById('modal').hidden) {
-      // (a box that is busy - a deploy, a check - says so with canClose: Esc would hide its result)
-      if (e.key === 'Escape' && !(this.modalCanClose && !this.modalCanClose())) { document.getElementById('modal').hidden = true; const f = this.modalDismiss; this.modalDismiss = null; if (f) f(); }
-      return;
-    }
     if (inInput || Panels.view !== 'screen') return;   // widget shortcuts only act on the canvas
     // Ctrl + / Ctrl - / Ctrl 0: the canvas, not the whole window (as Ctrl + wheel over the canvas)
     if (ctrl && (e.key === '+' || e.key === '=' || e.key === ';')) { e.preventDefault(); this.zoom(M.st.zoom * 1.25); return; }

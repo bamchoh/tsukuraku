@@ -1333,3 +1333,38 @@ I18N.PATTERNS_JA.push(
   [/^"(tags|drivers|scripts)" is not a list$/, '"$1" がリストではありません'],
   [/^a screen file outside the project: (.*)$/, 'プロジェクトの外の画面ファイル: $1'],
 );
+// Review 5, the boxes of the designer (#434 D-U1 ... D-U10): a Save that failed or is half done, a project that cannot
+// be opened, copies of unsaved work that were left behind, the reasons the host gives
+Object.assign(I18N.TEXT_JA, {
+  'The project cannot be opened': 'プロジェクトを開けません',
+  'A box is open with text typed into it that is not in the project yet:': '開いているダイアログに、まだプロジェクトに入っていない入力があります:',
+  'Save failed': '保存できませんでした', 'The Save is not complete': '保存が途中で止まっています', 'Try again': 'もう一度保存する',
+  'The project was not saved. The changes are still here in the designer.': 'プロジェクトは保存されていません。変更はデザイナーの中に残っています。',
+  'Not every file could be written: one of them is in use by another program (a virus scanner, an editor, a tool that copies files?). Nothing is lost: the changes are still here in the designer, and the files that were written stay. Close the other program or wait a moment, then press "Try again".':
+    '一部のファイルを書き込めませんでした。ほかのプログラム（ウイルス対策ソフト、エディター、同期ツールなど）がファイルを使っています。変更は失われていません。デザイナーの中に残っていて、書き込めたファイルもそのままです。ほかのプログラムを閉じるか少し待ってから、「もう一度保存する」を押してください。',
+  '{0} is the root of a drive: a project is a folder with a name.': '{0} はドライブの直下です。プロジェクトは名前のあるフォルダーに保存します。',
+  'The copy of unsaved work could not be written ({0}). If the designer stops now, the changes since the last Save are lost: save the project.':
+    '保存していない作業の控えを書き込めませんでした（{0}）。いまデザイナーが止まると、最後に保存してからの変更が失われます。プロジェクトを保存してください。',
+  'Unsaved work that was left behind': '残っている、保存されていない作業',
+  'Copies of work that was not saved are kept on this PC, and no designer that is open works with them: of a project that was moved, renamed or deleted since, or of a window whose project was never saved. Open one as a new project (Save then asks where to put it; images are not copied), or delete it. "Close" keeps them; a copy that belongs to a project is also offered when that project is opened.':
+    '保存されなかった作業の控えがこの PC に残っていて、いま開いているどのデザイナーも使っていません。あとで移動・名前変更・削除されたプロジェクトのもの、または一度も保存しなかったウィンドウのものです。新しいプロジェクトとして開く（保存するときに場所を聞きます。画像はコピーされません）か、削除できます。「閉じる」を押すと残します。プロジェクトがもとの場所にあれば、そのプロジェクトを開いたときにも控えを戻すか聞きます。',
+  'Open as a new project': '新しいプロジェクトとして開く',
+  'Delete the copy of "{0}" ({1})? The changes in it are lost.': '「{0}」（{1}）の控えを削除しますか？ 控えの中の変更は失われます。',
+  'This copy is damaged and cannot be opened: {0}': 'この控えは壊れていて開けません: {0}',
+  'cannot complete the save that was interrupted before (a file is in use?)': '前に途中で止まった保存を完了できません（ファイルがほかのプログラムで使われていませんか？）',
+  'project.json is not valid JSON': 'project.json が JSON として読めません',
+  'unknown error': '原因不明のエラー',
+});
+I18N.PATTERNS_JA.push(
+  [/^cannot write: (.*) \(read-only; nothing was changed\)$/s, '書き込めません: $1（読み取り専用です。何も変更していません）'],
+  [/^cannot write: (.*) \(the path is too long: (\d+) characters, Windows takes 259\) \(nothing was changed\)$/s, '書き込めません: $1（パスが長すぎます: $2 文字。Windows で使えるのは 259 文字までです。何も変更していません）'],
+  [/^cannot write: "(.*)" is not a folder \(nothing was changed\)$/s, '書き込めません: 「$1」はフォルダーではありません（何も変更していません）'],
+  [/^cannot write: (.*) \(nothing was changed\)$/s, '書き込めません: $1（何も変更していません）'],
+  [/^cannot write into (.*) \(nothing was changed\)$/s, '$1 に書き込めません（何も変更していません）'],
+  [/^cannot write: (.*?) ?\(in use by another program\? Save again to complete it\)$/s, '書き込めません: $1（ほかのプログラムが使っていませんか？ もう一度保存すると完了します）'],
+  [/^cannot replace (.*) \(in use by another program\?\)$/s, '$1 を置き換えられません（ほかのプログラムが使っていませんか？）'],
+  [/^cannot create (.*)$/s, '$1 を作れません'],
+  [/^cannot copy (.*) \(the path is too long: (\d+) characters, Windows takes 259\): (.*)$/s, '$1 をコピーできません（パスが長すぎます: $2 文字。Windows で使えるのは 259 文字までです）: $3'],
+  [/^cannot copy (.*): (.*)$/s, '$1 をコピーできません: $2'],
+  [/^parse error: (.*)$/s, '読み込めません: $1'],
+);

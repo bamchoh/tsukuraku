@@ -31,7 +31,7 @@ const M = {
     st.path = null; st.dir = null; st.archive = false; st.name = ''; st.other = []; st.absent = [];
     st.project = this.blankProject(title, w, h);
     st.screens = [{ file: 'screens/main.json', data: this.blankScreen('main') }];
-    st.cur = 0; st.sel = []; st.more = []; st.dirty = true; st.undo = []; st.redo = [];
+    st.cur = 0; st.sel = []; st.more = []; st.dirty = true; st.undo = []; st.redo = []; st.clean = '';
     st.trusted = true;                               // made here: the user's own (App.mayStart)
   },
 
@@ -108,7 +108,8 @@ const M = {
     // (sections the pages of the designer make when they are shown, empty: not written into a project that had none)
     st.absent = this.MADE_EMPTY.filter(k => project[k] === undefined);
     st.archive = !!r.archive; st.name = r.name || U.basename(r.dir || '');
-    st.cur = 0; st.sel = []; st.more = []; st.dirty = false; st.undo = []; st.redo = [];
+    st.cur = 0; st.sel = []; st.more = []; st.undo = []; st.redo = [];
+    this.markClean();
     const start = screens.findIndex(s => s.data.name === project.start_screen);
     if (start >= 0) st.cur = start;
   },
@@ -521,8 +522,19 @@ const M = {
     if (st.more === more && !U.samePath(st.sel, sel)) st.more = [];
     st.dirty = true; App.refresh(); return r;
   },
-  undo() { const st = this.st; if (!st.undo.length) return; st.redo.push(this.snapshot()); this.restore(st.undo.pop()); st.dirty = true; App.refresh(); },
-  redo() { const st = this.st; if (!st.redo.length) return; st.undo.push(this.snapshot()); this.restore(st.redo.pop()); st.dirty = true; App.refresh(); },
+  // (after Undo / Redo the project is "not saved" unless it is again what the files hold: after Save, Undo, Redo the
+  // mark stayed, and closing asked about changes there were none of - review 5, D19)
+  undo() { const st = this.st; if (!st.undo.length) return; st.redo.push(this.snapshot()); this.restore(st.undo.pop()); st.dirty = !this.isClean(); App.refresh(); },
+  redo() { const st = this.st; if (!st.redo.length) return; st.undo.push(this.snapshot()); this.restore(st.redo.pop()); st.dirty = !this.isClean(); App.refresh(); },
+  // The project is what its files hold (it was loaded or saved just now): remembered by its mark. -> the mark
+  // (the mark of what a Save would write: without the empty sections the pages make when they are shown)
+  savedMark() {
+    const st = this.st, p = Object.assign({}, st.project);
+    for (const k of st.absent || []) { const v = p[k]; if (v && typeof v === 'object' && !Object.keys(v).length) delete p[k]; }
+    return this.baseMark(p, st.screens, st.other);
+  },
+  markClean() { const st = this.st; st.dirty = false; st.clean = this.savedMark(); return this.baseMark(); },
+  isClean() { const st = this.st; return !!st.clean && !!st.path && this.savedMark() === st.clean; },
 
   // ---- widgets -----------------------------------------------------------
   newWidget(type) {

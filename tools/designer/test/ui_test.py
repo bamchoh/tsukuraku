@@ -26,7 +26,7 @@ import aiohttp
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 STARTUP_S = 120      # until the page has loaded the project (the first start of WebView2 on a fresh profile is slow)
-RUN_S = 300          # all tests together (about 15 s on a developer PC)
+RUN_S = 600          # all tests together (about 90 s on a developer PC)
 CI = os.environ.get("GITHUB_ACTIONS") == "true"
 
 
@@ -60,14 +60,20 @@ def webview2_runtime():
     return None
 
 
-async def evaluate(port, expr, timeout, events=None):
+async def evaluate(port, expr, timeout, events=None, real_input=False):
     """Evaluates expr in the designer's page (a promise is awaited). Errors and warnings the page writes to its console
-    meanwhile, and exceptions nobody caught, are added to events."""
+    meanwhile, and exceptions nobody caught, are added to events.
+    real_input: the page can ask for real key presses and typing (the browser's own input, as from the keyboard - an
+    event made in the page is not "trusted": it moves no focus with Tab, presses no button with Enter, types nothing).
+    It calls window.__uiInput('{"n": 1, "method": "Input.dispatchKeyEvent", "params": {...}}'); the method (Input.* only)
+    is sent to the browser, and window.__uiInputDone(n, ok) is called in the page when the browser has done it."""
     page = next(t for t in http_json(port, "/json") if t.get("type") == "page" and "index.html" in t.get("url", ""))
     async with aiohttp.ClientSession() as s:
         async with s.ws_connect(page["webSocketDebuggerUrl"], max_msg_size=64 * 1024 * 1024) as ws:
-            if events is not None:
+            if events is not None or real_input:
                 await ws.send_json({"id": 1, "method": "Runtime.enable"})
+            if real_input:
+                await ws.send_json({"id": 3, "method": "Runtime.addBinding", "params": {"name": "__uiInput"}})
             await ws.send_json({"id": 2, "method": "Runtime.evaluate",
                                 "params": {"expression": expr, "awaitPromise": True, "returnByValue": True}})
             deadline = time.monotonic() + timeout
@@ -84,6 +90,16 @@ async def evaluate(port, expr, timeout, events=None):
                 msg = json.loads(raw.data)
                 if msg.get("id") == 2:
                     break
+                if real_input and msg.get("method") == "Runtime.bindingCalled" and msg["params"].get("name") == "__uiInput":
+                    ask = json.loads(msg["params"]["payload"])
+                    if str(ask.get("method", "")).startswith("Input."):
+                        await ws.send_json({"id": 1000 + 2 * int(ask["n"]), "method": ask["method"], "params": ask.get("params", {})})
+                    continue
+                if real_input and isinstance(msg.get("id"), int) and msg["id"] >= 1000 and msg["id"] % 2 == 0:      # (the browser has done it)
+                    n = (msg["id"] - 1000) // 2
+                    done = "window.__uiInputDone && window.__uiInputDone(%d, %s)" % (n, "false" if "error" in msg else "true")
+                    await ws.send_json({"id": 1001 + 2 * n, "method": "Runtime.evaluate", "params": {"expression": done}})
+                    continue
                 if events is not None and msg.get("method") == "Runtime.exceptionThrown":
                     d = msg["params"]["exceptionDetails"]
                     events.append("exception: " + str(d.get("exception", {}).get("description") or d.get("text")))
@@ -176,6 +192,64 @@ def windows_of(pid):
     return found
 
 
+def no_web_view(exe):
+    """Started where no WebView2 runtime is found, the designer says so in a box of Windows and ends with 1 (review 5,
+    D-U9: it ended at once with 0xC0000409 and no word). The runtime is hidden from it with
+    WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = an empty folder; the box is read and closed here."""
+    import ctypes
+    from ctypes import wintypes
+    name = "start-up: without a WebView2 runtime the designer says so in a box and ends with 1 (review 5 D-U9)"
+    work = os.path.realpath(tempfile.mkdtemp(prefix="hml-ui-nowv-"))
+    empty, appdata = os.path.join(work, "empty"), os.path.join(work, "appdata")
+    os.mkdir(empty); os.mkdir(appdata)
+    env = dict(os.environ, WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=empty, APPDATA=appdata)
+    env.pop("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", None)
+    user32 = ctypes.windll.user32
+    p = subprocess.Popen([exe], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    said, t0 = None, time.monotonic()
+    try:
+        while said is None and p.poll() is None and time.monotonic() - t0 < 20:
+            boxes = []
+
+            @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            def each(hwnd, _):
+                owner, cls = wintypes.DWORD(), ctypes.create_unicode_buffer(64)
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                user32.GetClassNameW(hwnd, cls, 64)
+                if owner.value == p.pid and cls.value == "#32770":
+                    boxes.append(hwnd)
+                return True
+            user32.EnumWindows(each, 0)
+            for hwnd in boxes:
+                texts = []
+
+                @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+                def child(h, _):
+                    b = ctypes.create_unicode_buffer(4000)
+                    user32.GetWindowTextW(h, b, 4000)
+                    texts.append(b.value)
+                    return True
+                user32.EnumChildWindows(hwnd, child, 0)
+                said = " ".join(texts)
+                user32.PostMessageW(hwnd, 0x0010, 0, 0)           # (WM_CLOSE: as pressing OK)
+            time.sleep(0.2)
+        if said is None and p.poll() is None:
+            # the designer came up: this machine did not hide the runtime from it (an elevated process takes no
+            # WebView2 settings from the environment - see the top of this file)
+            return {"name": name + (" - NOT CHECKED: the runtime could not be hidden from an elevated process" if elevated() else ""), "ok": elevated(),
+                    "msg": "the designer started although WEBVIEW2_BROWSER_EXECUTABLE_FOLDER names an empty folder"}
+        try:
+            code = p.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            code = None
+        return {"name": name, "ok": said is not None and "WebView2" in said and code == 1,
+                "msg": f"exit code {code if code is None else hex(code & 0xffffffff)}, the box: {said!r}"}
+    finally:
+        if p.poll() is None:
+            p.kill(); p.wait()
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def diagnostics(p, port, events, out_path):
     """What helps to find out why the tests did not run to the end."""
     print("---- the designer")
@@ -263,7 +337,10 @@ def run(exe, port, arguments):
             # readme_forms.js, which makes a project of its JSON examples - the page reads no file by itself)
             readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
             asyncio.run(evaluate(port, "window.__readme = " + json.dumps(readme) + ";\n" + open(os.path.join(HERE, "readme_forms.js"), encoding="utf-8").read() + "\n;true", 30))
-            results = asyncio.run(evaluate(port, open(os.path.join(HERE, "ui_tests.js"), encoding="utf-8").read(), RUN_S, events))
+            # (while working on one test: HML_UI_ONLY=<part of its name, a regular expression> runs only those)
+            if os.environ.get("HML_UI_ONLY"):
+                asyncio.run(evaluate(port, "window.__uiOnly = new RegExp(" + json.dumps(os.environ["HML_UI_ONLY"]) + "); true", 10))
+            results = asyncio.run(evaluate(port, open(os.path.join(HERE, "ui_tests.js"), encoding="utf-8").read(), RUN_S, events, real_input=True))
         except Exception as e:
             # which test it was: ui_tests.js keeps what it has done so far in the page
             try:
@@ -285,6 +362,8 @@ def run(exe, port, arguments):
         only = len(pages) == 1 and "index.html" in pages[0]
         results.append({"name": "security: the browser shows the designer's page and no other (SEC4)", "ok": only,
                         "msg": "pages: " + ", ".join(pages)})
+        if not os.environ.get("HML_UI_ONLY"):
+            results.append(no_web_view(exe))
         failed = report(results)
         print(f"{len(results) - failed} passed, {failed} failed ({time.monotonic() - t1:.1f} s)")
         if not results:

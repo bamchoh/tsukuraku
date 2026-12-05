@@ -13,7 +13,7 @@
   const mouse = (target, type, x, y, more) => target.dispatchEvent(new MouseEvent(type, Object.assign({ bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }, more || {})));
   const clickAt = (path, more) => { const r = el(path).getBoundingClientRect(); mouse(el(path), 'mousedown', r.left + 4, r.top + 4, more); mouse(document, 'mouseup', r.left + 4, r.top + 4, more); };
   const key = (k, more) => document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, more || {})));
-  const closeModal = () => { document.getElementById('modal').hidden = true; };
+  const closeModal = () => { App.closeBoxes(); };            // (every box away, each one answered as by Esc)
   // (a failure names the dialog that is open: one that came by itself - a timer, an answer of the host - is the usual
   // reason for a test that fails once in many runs)
   const openDialog = () => {
@@ -190,7 +190,7 @@
 
   await test('screen tabs: opening, switching with the keyboard, closing', async () => {
     const bar = document.getElementById('screen-tabs');
-    const names = () => [...bar.querySelectorAll('.stab')].map(t => t.firstChild.textContent.replace('● ', ''));
+    const names = () => [...bar.querySelectorAll('.stab')].map(t => t.firstChild.textContent.replace('▶ ', ''));
     App.tabs = [M.st.screens[0].file]; App.doRefresh();
     eq(names(), [M.st.screens[0].data.name]);
     const more = bar.querySelector('select.stab-more');
@@ -1704,7 +1704,7 @@
   const copyOf = async path => { const r = await App.recStore.call('read', App.recKey(path)); const j = t => (t == null ? null : JSON.parse(t)); return { now: j(r.text), later: j(r.later), raw: r.text || '' }; };
   const sibling = name => U.dirname(demo.replace(/[\\/]project\.json$/i, '')) + '/' + name;
   const onDisk = async (path, rel) => { const r = await host.readProject(path, true); return rel === 'project.json' ? r.project : (r.screens.find(s => s.file === rel) || {}).text; };
-  const backToDemo = async () => { closeModal(); M.st.dirty = false; await App.autosave(true); await App.recStore.call('remove-later', App.recKey(M.st.path)); await App.open(demo); closeModal(); };
+  const backToDemo = async () => { closeModal(); App.typed.clear(); M.st.dirty = false; await App.autosave(true); await App.recStore.call('remove-later', App.recKey(M.st.path)); await App.open(demo); closeModal(); };
   const small = title => [{ rel: 'project.json', text: JSON.stringify({ title, display: { width: 480, height: 320 }, start_screen: 'main', tags: [{ name: 'a', type: 'int' }], screens: ['screens/main.json', 'screens/two.json'] }, null, 2) + '\n' },
     { rel: 'screens/main.json', text: JSON.stringify({ name: 'main', children: [{ type: 'label', text: title, x: 10, y: 10 }] }, null, 2) + '\n' },
     { rel: 'screens/two.json', text: JSON.stringify({ name: 'two', children: [{ type: 'button', text: 'B', x: 10, y: 10 }] }, null, 2) + '\n' }];
@@ -2031,7 +2031,7 @@
       eq(JSON.parse(await onDisk(path, 'project.json')).title, 'Another project', 'the files there are untouched');
       c = await copyOf(path);
       ok(!c.now && !c.later, 'the copy of that path is used up');
-      ok((await copyOf(null)).now, 'the new project has its own copy');
+      ok((await App.recStore.call('read', App.recSlot())).text, 'the new project has its own copy');
       M.st.dirty = false; await App.autosave(true);
 
       // -- a damaged copy is not put into the designer (FR22)
@@ -2126,6 +2126,645 @@
     ok(add, 'the problem list offers to add the tag');
     add.click();
     eq((M.st.project.tags.find(t => t.name === 'r5_lamp') || {}).type, 'bool', 'the tag that is set to true is a bool');
+  });
+
+  // ---------------------------------------------------------------- review 5 (#434 D-U1 ... D-U10): what is being typed, the boxes,
+  // a Save that fails, copies of unsaved work. Real keys and real typing: the browser's own input, sent by ui_test.py
+  // (see evaluate there) - an event made in the page moves no focus with Tab and types nothing.
+  const inputWaiting = new Map();
+  let inputSeq = 0;
+  window.__uiInputDone = (n, good) => { const f = inputWaiting.get(n); inputWaiting.delete(n); if (f) f(good); };
+  const cdp = (method, params) => new Promise((resolve, reject) => {
+    if (typeof window.__uiInput !== 'function') { reject(new Error('real input is not available: the tests are run by ui_test.py')); return; }
+    const n = ++inputSeq;
+    const timer = setTimeout(() => { inputWaiting.delete(n); reject(new Error(method + ': no answer of the browser')); }, 15000);
+    inputWaiting.set(n, good => { clearTimeout(timer); if (good) resolve(); else reject(new Error(method + ' was refused by the browser')); });
+    window.__uiInput(JSON.stringify({ n, method, params }));
+  });
+  const VK = { Escape: 27, Enter: 13, Tab: 9, Delete: 46, F1: 112, ArrowLeft: 37, ArrowRight: 39 };
+  const realKey = async (k, mods) => {
+    mods = mods || '';
+    const m = (mods.includes('alt') ? 1 : 0) | (mods.includes('ctrl') ? 2 : 0) | (mods.includes('shift') ? 8 : 0);
+    const vk = VK[k] || k.toUpperCase().charCodeAt(0);
+    const code = k.length > 1 ? k : /[a-z]/i.test(k) ? 'Key' + k.toUpperCase() : 'Digit' + k;
+    const base = { key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: m };
+    const text = (m & 3) ? null : k === 'Enter' ? '\r' : k.length === 1 ? k : null;
+    await cdp('Input.dispatchKeyEvent', Object.assign({ type: text ? 'keyDown' : 'rawKeyDown' }, base, text ? { text } : {}));
+    await cdp('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, base));
+    await frame();
+  };
+  const realType = async text => { await cdp('Input.insertText', { text }); await frame(); };
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const settle = async () => { await pause(0); await frame(); await pause(0); };      // (what was put off - a refresh, an answer of the host - is done)
+  const openTitle = () => (modalBox().hidden ? '' : document.getElementById('modal-title').textContent);
+  const shownTitle = async title => { const want = I18N.t(title); for (let i = 0; i < 200 && openTitle() !== want; i++) await pause(20); eq(openTitle(), want, 'the box that is shown'); };
+  const gone = async () => { for (let i = 0; i < 150 && !modalBox().hidden; i++) await pause(20); ok(modalBox().hidden, 'no box is open'); };
+  const pending = async p => (await Promise.race([p.then(() => false), pause(150).then(() => true)]));
+  const inBox = () => document.getElementById('modal-box').contains(document.activeElement);
+  // (the commands a test must not really run: the files, the native dialogs, closing the window)
+  const stubs = () => {
+    const keep = { writeFiles: host.writeFiles, saveDialog: host.saveDialog, openDialog: host.openDialog, quit: host.quit, closeAck: host.closeAck, readStamp: App.readStamp,
+      directInfo: host.directInfo, directDeploy: host.directDeploy, deploy: host.deploy, deployCheck: host.deployCheck, folderInfo: host.folderInfo, packProject: host.packProject, call: host.call, reload: App.reloadFromDisk };
+    const n = { quit: 0, written: null, deploys: 0, saveDialogs: 0, openDialogs: 0 };
+    host.writeFiles = (dir, files) => { n.written = JSON.stringify(files); return Promise.resolve({ ok: false, error: 'cannot write: ' + dir + '/project.json (nothing was changed)' }); };
+    host.saveDialog = () => { n.saveDialogs++; return Promise.resolve(''); };
+    host.openDialog = () => { n.openDialogs++; return Promise.resolve(''); };
+    host.quit = () => { n.quit++; return Promise.resolve({ ok: true }); };
+    host.closeAck = () => Promise.resolve({ ok: true });
+    host.directInfo = () => { n.deploys++; return Promise.resolve({ ok: false, error: 'test' }); };
+    host.directDeploy = () => { n.deploys++; return Promise.resolve({ ok: false, error: 'test' }); };
+    host.deploy = () => { n.deploys++; return Promise.resolve({ ok: false, error: 'test' }); };
+    host.deployCheck = () => Promise.resolve({ ok: false, error: 'test' });
+    n.restore = () => { for (const k of ['writeFiles', 'saveDialog', 'openDialog', 'quit', 'closeAck', 'directInfo', 'directDeploy', 'deploy', 'deployCheck', 'folderInfo', 'packProject', 'call']) host[k] = keep[k]; App.readStamp = keep.readStamp; App.reloadFromDisk = keep.reload; };
+    n.real = keep;
+    return n;
+  };
+
+  await test('what is being typed is taken before every command that reads the project: each kind of field, each command (review 5 D-U1)', async () => {
+    const MARK = '90817';
+    const hasIt = () => JSON.stringify([M.st.project, M.st.screens.map(s => s.data)]).includes(MARK);
+    const s = stubs();
+    try {
+      await App.takeStamp();
+      const base = M.screen().children.length;
+      M.mutate(() => { M.screen().children.push(
+        { type: 'button', text: 'lua', x: 5, y: 5, on_click: { action: 'script', code: '' } },
+        { type: 'button', text: 'set', x: 5, y: 60, on_click: { action: 'set', tag: '', value: 1 } },
+        { type: 'dropdown', x: 5, y: 120, options: ['a'] },
+        { type: 'trend', x: 200, y: 5, w: 200, h: 120 }); });
+      // (the page is drawn before the field is taken: the one that is typed into is the one that stays)
+      const widget = (i, sel) => async () => { Panels.showView('screen'); App.select([base + i]); App.doRefresh(); await settle(); return document.querySelector(sel); };
+      // the fields that take their text when they are left
+      const kinds = [
+        ['the Lua of an event', widget(0, '#props textarea.code')],
+        ['a tag field', widget(1, '#props input[list="dl-tags"]')],
+        ['a list of lines', widget(2, '#props textarea:not(.code)')],
+        ['a list with commas', widget(3, '#props [data-fk$=".tags"]')],
+        ['the initial value of a tag', async () => { Panels.showView('tags'); App.doRefresh(); await settle(); return document.querySelector('[data-fk="tag.0.init"]'); }],
+      ];
+      const click = id => async () => { const b = document.getElementById(id); ok(b && !b.disabled, 'the button ' + id); b.click(); await settle(); };
+      const asks = (keyName, mods, title) => async () => { await realKey(keyName, mods); await settle(); await shownTitle(title); };
+      const commands = [
+        ['Ctrl+S', async () => { s.written = null; await realKey('s', 'ctrl'); await settle(); ok(s.written && s.written.includes(MARK), 'Ctrl+S writes what was typed'); }],
+        ['Ctrl+Shift+S', async () => { const d = s.saveDialogs; await realKey('s', 'ctrl shift'); await settle(); eq(s.saveDialogs, d + 1, 'Save As ran'); }],
+        ['Ctrl+O', asks('o', 'ctrl', 'Please confirm')],
+        ['Ctrl+N', asks('n', 'ctrl', 'Please confirm')],
+        ['Ctrl+3 (another page)', async () => { await realKey('3', 'ctrl'); await settle(); eq(Panels.view, 'drivers'); }],
+        ['F1', asks('F1', '', 'Keyboard shortcuts')],
+        ['the close button of the window', async () => { const q = s.quit; App.closeRequested(); await settle(); await shownTitle('Close the designer'); eq(s.quit, q, 'the window stays'); }],
+        ['a look at the files (changed outside)', async () => {
+          App.stamp = 'project.json:1:1;'; App.readStamp = async () => 'project.json:2:2;';
+          let loads = 0; App.reloadFromDisk = async () => { loads++; };
+          await App.checkOutsideNow(); await settle();
+          App.readStamp = s.real.readStamp; App.reloadFromDisk = s.real.reload;
+          eq(loads, 0, 'the files are not loaded over what was typed');
+          await shownTitle('The project was changed outside the designer');
+          closeModal(); await App.takeStamp();
+        }],
+        ...['b-save', 'b-saveas', 'b-preview', 'b-run', 'b-deploy', 'b-compare', 'b-json', 'b-new', 'b-open', 'b-recent'].map(id => ['the button ' + id, click(id)]),
+      ];
+      for (const [kind, field] of kinds) for (const [cmd, run] of commands) {
+        const what = kind + ' / ' + cmd;
+        closeModal();
+        while (M.st.undo.length > 1) M.undo();
+        App.typed.clear();
+        await settle();
+        const f = await field();
+        ok(f, kind + ': its field is on the page');
+        M.st.dirty = false;                                   // (as saved: only what is typed is unsaved)
+        f.focus(); if (f.select) f.select();
+        await realType(MARK);
+        ok(App.typed.has(f) && !hasIt(), what + ': typed, and not in the project yet');
+        await run();
+        ok(hasIt(), what + ': what was typed is in the project');
+        ok(M.st.dirty, what + ': and the project is "not saved"');
+      }
+    } finally { s.restore(); closeModal(); await backToDemo(); }
+  });
+
+  await test('a Save that is half done is no change "from outside": a box that stays with "Try again", nothing is loaded over the work, the next Save writes the project as it is now; a Save that failed stays on the screen, in Japanese (review 5 D-U2, D17)', async () => {
+    const dir = sibling('r5_half'), path = dir + '/project.json', write = host.writeFiles;
+    eq((await write(dir, small('Half'))).ok, true);
+    try {
+      await App.open(path);
+      M.mutate(() => { M.st.project.title = 'Half, edited'; M.screen().children.push({ type: 'label', text: 'half label', x: 3, y: 3 }); });
+      const undo = M.st.undo.length;
+      // what the host does and says when one file of several is held by another program: project.json is written, the
+      // screen is not, the note stays
+      host.writeFiles = async (d, files) => {
+        await write(d, files.filter(f => f.rel === 'project.json'));
+        return { ok: false, half: true, error: 'cannot write: ' + d + '/screens/main.json (in use by another program? Save again to complete it)' };
+      };
+      eq(await App.save(false), false, 'not saved');
+      await shownTitle('The Save is not complete');
+      ok(/もう一度保存すると完了/.test(modalBox().textContent), 'the reason in Japanese: ' + modalBox().textContent.slice(0, 300));
+      eq(labels(), ['Close', 'Try again']);
+      await pause(400);
+      ok(!modalBox().hidden, 'the box stays');
+      press('Close');
+      await gone();
+      ok(App.halfSaved, 'the designer knows that its Save is half done');
+      // the files this Save wrote are not "changed by another program": nothing is offered to be loaded
+      for (let i = 0; i < 3; i++) { await App.checkOutside(); await settle(); }
+      ok(modalBox().hidden, 'no box "changed outside the designer"');
+      eq([M.st.dirty, M.st.undo.length, M.st.project.title, M.screen().children.some(c => c.text === 'half label')], [true, undo, 'Half, edited', true], 'the work is still here');
+      await App.autosave(true);
+      ok((await copyOf(path)).now, 'and so is its copy');
+      // the next Save writes the project as it is now, with what was changed since
+      M.mutate(() => { M.st.project.title = 'Half, edited again'; });
+      host.writeFiles = write;
+      eq(await App.save(false), true, 'saved');
+      eq([App.halfSaved, M.st.dirty], [null, false]);
+      eq(JSON.parse(await onDisk(path, 'project.json')).title, 'Half, edited again', 'project.json as it is now');
+      ok((await onDisk(path, 'screens/main.json')).includes('half label'), 'the screen with its change');
+      // a Save that fails altogether: a box that stays, the reason in the language of the designer; Try again saves
+      M.mutate(() => { M.st.project.title = 'Half, a third time'; });
+      host.writeFiles = async d => ({ ok: false, error: 'cannot write: ' + d + '/project.json (read-only; nothing was changed)' });
+      eq(await App.save(false), false);
+      await shownTitle('Save failed');
+      ok(/読み取り専用/.test(modalBox().textContent), 'the reason in Japanese: ' + modalBox().textContent.slice(0, 300));
+      await pause(400);
+      ok(!modalBox().hidden, 'the box stays');
+      eq(M.st.dirty, true);
+      host.writeFiles = write;
+      press('Try again');
+      for (let i = 0; i < 100 && M.st.dirty; i++) await pause(20);
+      eq([M.st.dirty, JSON.parse(await onDisk(path, 'project.json')).title], [false, 'Half, a third time'], '"Try again" saved it');
+    } finally { host.writeFiles = write; await backToDemo(); }
+  });
+
+  await test('boxes: the keyboard stays in the box, no shortcut acts behind it, Esc is its own "no", a button that throws work away is red and never the highlighted one - on each kind of box (review 5 D-U3, D16)', async () => {
+    const s = stubs();
+    const realSave = App.save, realNew = App.newProjectDialog, realOpen = App.openDialog;
+    const count = { save: 0, fresh: 0, open: 0 };
+    const key1 = 'hml.recover:r5-box-test';
+    try {
+      await App.takeStamp();
+      // (so that Ctrl+Z could do something, and the list of problems has one)
+      M.mutate(() => { M.get([1]).x = (M.get([1]).x || 0) + 1; M.screen().children.push({ type: 'label', x: 2, y: 2, bind: { text: 'r5_no_such_tag' } }); });
+      const rec = base => JSON.stringify({ time: 1, path: M.st.path, title: 'copy', base, project: Object.assign({}, M.st.project, { title: 'copy' }), screens: M.st.screens, other: [] });
+      // every kind of box the designer has: [name, how it is opened, what Esc answers (when the box is a question)]
+      const kinds = [
+        ['the keyboard shortcuts', () => App.shortcutsDialog()],
+        ['a question', () => App.ask('Really?', 'Yes', 'No'), false],
+        ['a question that deletes', () => App.ask('Delete it?', 'Delete', 'Keep it', true), false],
+        ['a choice', () => App.choose('Choose', 'one of them', [{ label: 'Cancel', value: 'no' }, { label: 'This one', value: 'yes', primary: true }], 'esc'), 'esc'],
+        ['a notice', () => App.notice('Notice', 'read me'), true],
+        ['a name', () => App.prompt('Name', 'x'), null],
+        ['the JSON of a screen', () => { App.jsonDialog(); }],
+        ['a new project', () => { realNew.call(App); }],
+        ['the recent projects', () => { App.recentDialog(); }],
+        ['the problems', () => { App.problemsDialog(); }],
+        ['find and replace', () => { App.replaceDialog(); }],
+        ['the screen map', () => { App.screenMap(); }],
+        ['tags: import / export', () => { App.tagsCsvDialog(); }],
+        ['texts: import / export', () => { App.textsCsvDialog(); }],
+        ['the library: import / export', () => { App.libraryDialog(); }],
+        ['another display size', () => { App.resizeDialog(); }],
+        ['another theme', () => { App.themeDialog(); }],
+        ['the AI assistant', () => { App.aiDialog(); }],
+        ['deploy', () => { App.deployDialog(); }],
+        ['closing the designer', () => { M.st.dirty = true; App.closeRequested(); }],
+        ['the files were changed outside', () => { M.st.dirty = true; App.stamp = 'project.json:1:1;'; App.readStamp = async () => 'project.json:2:2;'; App.checkOutsideNow(); }],
+        ['Save: the files were changed outside', () => { M.st.dirty = true; App.stamp = 'project.json:1:1;'; App.readStamp = async () => 'project.json:2:2;'; return realSave.call(App, false); }, false],
+        ['Save: screen files that could not be read', () => { M.st.screens[0].unread = 'empty'; return realSave.call(App, false); }, false],
+        ['a Save that failed', () => { App.saveFailed('cannot write: x (nothing was changed)', false); }],
+        ['a Save that is half done', () => { App.saveFailed('cannot write: x (in use by another program? Save again to complete it)', true); }],
+        ['unsaved work: restore it?', () => App.offerCopy(key1, 'text', rec(App.base)), 'kept'],
+        ['unsaved work made on other files', () => App.offerCopy(key1, 'text', rec('other-files')), 'kept'],
+        ['a project that cannot be opened', () => App.openOrSay(sibling('r5_not_there') + '/project.json'), false],
+        ['where a tag is used', () => { App.usesDialog(M.st.project.tags[0].name); }],
+        ['tags from a PLC file', () => { App.plcImportDialog(); }],
+        ['unsaved work that was left behind', async () => {
+          await App.recStore.call('write', key1 + '-left', rec('other-files'));
+          await App.recStore.call('read', App.recSlot());
+          return App.offerOrphans();
+        }],
+      ];
+      App.save = function () { count.save++; return Promise.resolve(false); };
+      App.newProjectDialog = function () { count.fresh++; };
+      App.openDialog = function () { count.open++; };
+      const loses = /^(Discard|Delete|Load the files|Close without saving|Remove|Save over them|Write them too)/;
+      for (const [name, open, escValue] of kinds) {
+        closeModal();
+        App.readStamp = s.real.readStamp;
+        delete M.st.screens[0].unread;
+        await App.takeStamp();
+        Panels.showView('screen'); App.select([1]); App.doRefresh();
+        M.st.dirty = false;
+        const answer = open();
+        for (let i = 0; i < 200 && modalBox().hidden; i++) await pause(20);
+        ok(!modalBox().hidden, name + ': the box is shown');
+        await settle();
+        const title = openTitle(), depth = App.boxes.length, box = App.boxes[depth - 1];
+        const state = () => JSON.stringify([App.boxes.length, openTitle(), count, Panels.view, M.st.undo.length, M.st.redo.length, M.screen().children.length, M.get([1]).x, s.deploys, s.quit]);
+        // -- a button that throws work away is red, and it is not the one Enter presses
+        for (const b of document.querySelectorAll('#modal-buttons button')) {
+          ok(!(b.classList.contains('primary') && b.classList.contains('danger')), name + ': "' + b.dataset.label + '" is not highlighted and red at once');
+          if (loses.test(b.dataset.label)) ok(b.classList.contains('danger') && !b.classList.contains('primary'), name + ': "' + b.dataset.label + '" is red, not highlighted');
+        }
+        const enter = App.enterButton(box);
+        ok(!enter || !loses.test(enter.label), name + ': Enter does not press "' + (enter && enter.label) + '"');
+        ok(!document.activeElement.classList.contains('danger'), name + ': the focus does not start on a red button');
+        // -- the focus is in the box, and Tab keeps it there (round from the last to the first, and back)
+        ok(inBox(), name + ': the focus is in the box, on ' + document.activeElement.tagName);
+        const all = App.boxFocusable();
+        ok(all.length >= 1, name + ': something in the box takes the focus');
+        for (let i = 0; i < Math.min(all.length, 4) + 1; i++) { await realKey('Tab'); ok(inBox(), name + ': Tab ' + (i + 1) + ' stays in the box (on ' + document.activeElement.tagName + '#' + document.activeElement.id + ')'); }
+        all[all.length - 1].focus();
+        await realKey('Tab');
+        ok(document.activeElement === all[0], name + ': Tab on the last one goes to the first');
+        await realKey('Tab', 'shift');
+        ok(document.activeElement === all[all.length - 1], name + ': Shift+Tab on the first one goes to the last');
+        // -- no shortcut of the designer acts behind the box
+        const before = state();
+        for (const [k, mods] of [['F1', ''], ['s', 'ctrl'], ['s', 'ctrl shift'], ['z', 'ctrl'], ['y', 'ctrl'], ['n', 'ctrl'], ['o', 'ctrl'], ['2', 'ctrl'], ['Delete', ''], ['ArrowRight', '']]) {
+          await realKey(k, mods);
+          eq(state(), before, name + ': ' + (mods ? mods + '+' : '') + k + ' does nothing behind the box');
+        }
+        // -- Esc is the box's own "no": the box goes, and who asked is answered
+        ok(inBox(), name + ': the focus is still in the box');
+        await realKey('Escape');
+        for (let i = 0; i < 100 && App.boxes.length >= depth; i++) await pause(20);
+        ok(App.boxes.length === depth - 1 && openTitle() !== title, name + ': Esc closes the box');
+        if (escValue !== undefined) {
+          ok(answer && !(await pending(answer)), name + ': Esc answers the one who asked');
+          eq(await answer, escValue, name + ': what Esc answers');
+        } else if (answer && answer.then) {
+          ok(!(await pending(answer)), name + ': Esc ends the question');
+        }
+      }
+    } finally {
+      App.save = realSave; App.newProjectDialog = realNew; App.openDialog = realOpen;
+      s.restore(); closeModal(); delete M.st.screens[0].unread;
+      await App.recStore.call('remove', key1); await App.recStore.call('remove-later', key1); await App.recStore.call('remove', key1 + '-left');
+      await App.recStore.call('read', App.recSlot());
+      await backToDemo();
+    }
+  });
+
+  await test('boxes: Enter presses the highlighted button and never a red one; a second box waits on top of the first, which comes back with what was typed; a box at the opening of a project does not switch the copies off; Deploy does not go on behind a question (review 5 D-U3, D-U7)', async () => {
+    const s = stubs();
+    const notices = App.openNoticeTexts;
+    try {
+      // -- Enter
+      let p = App.ask('Really?', 'Yes', 'No');
+      await settle(); await realKey('Enter');
+      eq(await p, true, 'Enter is the highlighted button');
+      p = App.ask('Delete it?', 'Delete', 'Keep it', true);
+      await settle(); await realKey('Enter');
+      eq(await p, false, 'a question that deletes: Enter is "Keep it"');
+      p = App.ask('Delete it?', 'Delete', 'Keep it', true);
+      await settle(); document.getElementById('modal-box').focus(); await realKey('Enter');
+      ok(await pending(p), 'with the focus on no button, Enter does not press the red one');
+      await realKey('Escape');
+      eq(await p, false);
+      p = App.ask('Really?', 'Yes', 'No');
+      await settle(); document.getElementById('modal-box').focus(); await realKey('Enter');
+      eq(await p, true, 'with the focus on no button, Enter is the highlighted one');
+      p = App.prompt('Name', 'old');
+      await settle(); await realType('typed'); await realKey('Enter');
+      eq(await p, 'typed', 'a name: Enter in the field is OK');
+      p = App.prompt('Name', 'old');
+      await settle();
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));   // (Enter that takes a word of the input method)
+      ok(await pending(p), 'Enter of the input method (Japanese) does not press the button');
+      await realKey('Escape');
+      eq(await p, null, 'Esc: no name');
+      // (the files changed outside: Enter keeps the work)
+      let loads = 0;
+      App.reloadFromDisk = async () => { loads++; };
+      await App.takeStamp();
+      M.mutate(() => { M.st.project.title = 'mine'; });
+      App.stamp = 'project.json:1:1;'; App.readStamp = async () => 'project.json:2:2;';
+      await App.checkOutsideNow();
+      await shownTitle('The project was changed outside the designer');
+      await realKey('Enter');
+      await gone();
+      eq([loads, M.st.project.title, M.st.dirty], [0, 'mine', true], 'Enter keeps the changes made here');
+      App.readStamp = s.real.readStamp; App.reloadFromDisk = s.real.reload;
+      M.undo(); M.st.dirty = false; await App.takeStamp();
+      // (Deploy: Enter in a field does not deploy)
+      App.deployDialog();
+      await shownTitle('Deploy to target');
+      const hostField = document.querySelector('#modal .deploy-host input');
+      hostField.focus();
+      await realType('192.0.2.1');
+      const d0 = s.deploys;
+      await realKey('Enter');
+      await settle();
+      eq([s.deploys, openTitle()], [d0, I18N.t('Deploy to target')], 'Enter in a field of the Deploy box sends nothing');
+
+      // -- Deploy while Save has a question: the question is on top, nothing is sent behind it, the Deploy box comes back
+      M.st.screens[0].unread = 'empty';
+      M.st.dirty = true;
+      press('Deploy');
+      await shownTitle('Screen files that could not be read');
+      eq(s.deploys, d0, 'nothing is sent while the question is open');
+      press('Cancel');
+      await shownTitle('Deploy to target');
+      eq([s.deploys, document.querySelector('#modal .deploy-host input').value], [d0, '192.0.2.1'], 'Cancel: nothing sent, the Deploy box is back with what was typed');
+      delete M.st.screens[0].unread; M.st.dirty = false;
+      await realKey('Escape');
+      await gone();
+
+      // -- a second box waits on top; the first one comes back, not answered meanwhile
+      const p1 = App.prompt('First', 'one');
+      await settle(); await realType('kept text');
+      const p2 = App.ask('Second?', 'Yes', 'No');
+      await settle();
+      eq([App.boxes.length, document.querySelector('#modal .ask-text').textContent], [2, 'Second?'], 'the second one is shown');
+      await realKey('Enter');
+      eq(await p2, true);
+      await shownTitle('First');
+      ok(await pending(p1), 'the first one was not answered by the second');
+      eq([document.querySelector('#modal input').value, document.activeElement === document.querySelector('#modal input')], ['kept text', true], 'it is back with what was typed, the cursor in its field');
+      await realKey('Enter');
+      eq(await p1, 'kept text');
+      await gone();
+
+      // -- the box shown when a project is opened: F1 and Esc, or Tab and Enter, and the copies of unsaved work go on
+      App.openNoticeTexts = () => ['A note about this project.'];
+      for (const keys of [[['F1', ''], ['Escape', '']], [['Tab', ''], ['Tab', ''], ['Tab', ''], ['Tab', ''], ['Enter', '']]]) {
+        const opening = App.open(demo);
+        await shownTitle('About this project');
+        for (const [k, mods] of keys) await realKey(k, mods);
+        await opening;
+        await gone();
+        eq(App._recAsking, false, 'the question about the copy is over');
+        M.mutate(() => { M.st.project.title = 'changed after the box'; });
+        await App.autosave(true);
+        ok((await copyOf(demo)).now, 'a copy of the unsaved work is written');
+        M.undo(); M.st.dirty = false; await App.autosave(true);
+      }
+    } finally { App.openNoticeTexts = notices; s.restore(); closeModal(); delete M.st.screens[0].unread; await backToDemo(); }
+  });
+
+  await test('"Discard the changes" discards when the next project is there, not before: Esc in "New project", Cancel in the Open dialog, a project that cannot be opened (review 5 D-U5)', async () => {
+    const dir = sibling('r5_discard'), path = dir + '/project.json', s = stubs();
+    eq((await s.real.writeFiles(dir, small('Discard'))).ok, true);
+    try {
+      await App.open(path);
+      M.mutate(() => { M.screen().children.push({ type: 'label', text: 'my work', x: 3, y: 3 }); });
+      await App.autosave(true);
+      const still = async what => {
+        eq([M.st.dirty, M.st.undo.length, M.screen().children.some(c => c.text === 'my work'), M.st.path], [true, 1, true, path], what + ': the work is here, not saved');
+        ok(/^●/.test(document.getElementById('title-label').textContent), what + ': the mark is shown');
+        await App.autosave(true);
+        ok((await copyOf(path)).now, what + ': its copy is kept');
+      };
+      // New: "Discard the changes", then Esc in "New project"
+      await realKey('n', 'ctrl');
+      await shownTitle('Please confirm');
+      press('Discard the changes');
+      await shownTitle('New project');
+      await realKey('Escape');
+      await gone();
+      await still('Esc in "New project"');
+      // Open: "Discard the changes", then Cancel in the dialog of Windows
+      let o = App.openDialog();
+      await shownTitle('Please confirm');
+      press('Discard the changes');
+      await o;
+      await still('Cancel in the Open dialog');
+      // Open: a project that cannot be read - said in a box that stays
+      host.openDialog = () => Promise.resolve(sibling('r5_not_there') + '/project.json');
+      o = App.openDialog();
+      await shownTitle('Please confirm');
+      press('Discard the changes');
+      await shownTitle('The project cannot be opened');
+      ok(/r5_not_there/.test(modalBox().textContent) && /読めません/.test(modalBox().textContent), 'which one, and why, in Japanese: ' + modalBox().textContent);
+      await pause(300);
+      ok(!modalBox().hidden, 'the box stays');
+      press('OK');
+      await o;
+      await still('a project that cannot be opened');
+      // Recent: the same
+      const recent = App.recent;
+      App.recent = [sibling('r5_not_there') + '/project.json'];
+      App.recentDialog();
+      await shownTitle('Recent projects');
+      document.querySelector('#modal .recent .item').click();
+      await shownTitle('Please confirm');
+      press('Discard the changes');
+      await shownTitle('The project cannot be opened');
+      press('OK');
+      await shownTitle('Recent projects');
+      await realKey('Escape');
+      await gone();
+      App.recent = recent;
+      await still('a recent project that cannot be opened');
+      // ... and when the next project is there, they are gone, with their copy (the same project again: not offered back)
+      host.openDialog = () => Promise.resolve(path);
+      o = App.openDialog();
+      await shownTitle('Please confirm');
+      press('Discard the changes');
+      await o;
+      ok(modalBox().hidden, 'nothing is offered to be restored');
+      eq([M.st.dirty, M.screen().children.some(c => c.text === 'my work')], [false, false], 'discarded');
+      const c = await copyOf(path);
+      ok(!c.now && !c.later, 'and the copy is gone');
+    } finally { s.restore(); closeModal(); await backToDemo(); }
+  });
+
+  await test('unsaved work: a copy of an older version is kept on Esc; each window has its own copy; copies that no designer works with are listed at start, opened as a new project or deleted (review 5 D-U4, D-U6, D-U10)', async () => {
+    const dir = sibling('r5_orphans'), path = dir + '/project.json';
+    eq((await host.writeFiles(dir, small('Orphans'))).ok, true);
+    const ids = [];
+    try {
+      await App.open(path);
+      const mk = (p, title, time, base) => JSON.stringify({ time, path: p, title, base: base || 'other-files', project: Object.assign({}, U.clone(M.st.project), { title }), screens: U.clone(M.st.screens), other: [] });
+      // -- a copy left in the browser's storage by 0.9.0 or older: Esc on "Restore them?" keeps it
+      localStorage.setItem(App.recKey(path), mk(path, 'From 0.9.0', 1700000000000, App.base));
+      let offering = App.offerRecovery();
+      await shownTitle('Please confirm');
+      ok(/復元しますか/.test(modalBox().textContent), 'the copy of the older version is offered');
+      ok(document.querySelector('#modal-buttons button[data-label="Discard them"]').classList.contains('danger'), '"Discard them" is red');
+      await realKey('Escape');
+      await offering;
+      eq(localStorage.getItem(App.recKey(path)), null, 'it is a file of the host now');
+      ok((await copyOf(path)).later, 'Esc: kept for the next time');
+      offering = App.offerRecovery();
+      await shownTitle('Please confirm');
+      press('Restore');
+      await offering;
+      eq([M.st.project.title, M.st.dirty], ['From 0.9.0', true], 'offered again, and restored');
+      M.st.dirty = false; await App.autosave(true);
+      await App.open(path);
+
+      // -- each window its own copy
+      eq(App.recSlot(), App.recKey(path), 'the first window on a project: the copy of the project');
+      App.second = true;
+      eq(App.recSlot(), App.recKey(path) + '#win-' + App.windowId, 'a second window on it: its own');
+      App.second = false;
+      const p0 = M.st.path; M.st.path = null;
+      eq(App.recSlot(), 'hml.recover:#new-' + App.windowId, 'a window without a project file: its own');
+      M.st.path = p0;
+      ok(App.windowId.length >= 8, 'the window has an id');
+
+      // -- copies that no designer works with
+      await App.recStore.call('write', App.recKey('C:/gone/moved/project.json'), mk('C:/gone/moved/project.json', 'Moved away', 1700000000000));
+      await App.recStore.call('write', 'hml.recover:#new-deadwindow', mk('', 'Never saved', 1700000100000));
+      await App.recStore.call('write', App.recKey(path) + '#win-deadwindow', mk(path, 'Second window', 1700000200000));
+      await App.recStore.call('read', App.recSlot());              // (this window works with its own copy again)
+      const left = async () => (await App.recStore.call('list', '')).copies.filter(c => !c.claimed);
+      let list = await left();
+      for (const c of list) ids.push(c.id);
+      eq(list.map(c => c.title).sort(), ['Moved away', 'Never saved', 'Second window'], 'the host lists them: ' + JSON.stringify(list));
+      ok(list.every(c => c.size > 100 && Number.isFinite(c.time)), 'with size and time');
+      eq((await App.recStore.call('read-id', '../settings.json')).ok, false, 'a name that is no copy is refused');
+      eq((await App.recStore.call('remove-id', '..\\settings.json')).ok, false, 'also to remove');
+      offering = App.offerOrphans();
+      await shownTitle('Unsaved work that was left behind');
+      const rows = () => [...document.querySelectorAll('#modal .orphan')], row = t => rows().find(r => r.querySelector('b').textContent === t);
+      eq(rows().length, 3, 'three copies are offered');
+      ok(/C:\/gone\/moved\/project\.json/.test(row('Moved away').textContent) && /kB/.test(row('Moved away').textContent) && /20\d\d/.test(row('Moved away').textContent), 'name, path, time, size: ' + row('Moved away').textContent);
+      ok(row('Never saved').textContent.includes(I18N.t('a project that was never saved')), 'one that had no file says so');
+      // delete one: asked first
+      row('Moved away').querySelector('button.danger').click();
+      await shownTitle('Please confirm');
+      press('Keep it');
+      await shownTitle('Unsaved work that was left behind');
+      eq(rows().length, 3, 'kept');
+      row('Moved away').querySelector('button.danger').click();
+      await shownTitle('Please confirm');
+      press('Delete the copy');
+      await shownTitle('Unsaved work that was left behind');
+      for (let i = 0; i < 50 && rows().length !== 2; i++) await pause(20);
+      eq([rows().length, (await left()).map(c => c.title).sort()], [2, ['Never saved', 'Second window']], 'deleted');
+      // open one as a new project
+      row('Never saved').querySelector('button:not(.danger)').click();
+      await offering;
+      await gone();
+      eq([M.st.project.title, M.st.path, M.st.dirty], ['Never saved', null, true], 'it is a project without a file, not saved');
+      eq((await left()).map(c => c.title), ['Second window'], 'its old copy is used up');
+      ok((await App.recStore.call('read', App.recSlot())).text, 'and it has the copy of this window');
+      M.st.dirty = false; await App.autosave(true);
+      // Esc keeps what is left
+      await App.open(path);
+      offering = App.offerOrphans();
+      await shownTitle('Unsaved work that was left behind');
+      eq(rows().length, 1);
+      await realKey('Escape');
+      await offering;
+      eq((await left()).map(c => c.title), ['Second window'], 'Esc: kept');
+    } finally {
+      closeModal();
+      for (const id of ids) await App.recStore.call('remove-id', id);
+      try { localStorage.removeItem(App.recKey(path)); } catch (_) { /* no storage */ }
+      await App.recStore.call('read', App.recSlot());
+      await backToDemo();
+    }
+  });
+
+  await test('Save: the root of a drive is no project folder; a first Save that fails asks for the place again; a project the designer cannot be started with is said, with an empty project behind (review 5 D-U8, D-U9)', async () => {
+    const s = stubs();
+    try {
+      eq([U.dirname('Q:\\project.json'), U.dirname('Q:/project.json'), U.dirname('/project.json'), U.dirname('C:/a/b.json'), U.dirname('x.json')], ['Q:/', 'Q:/', '/', 'C:/a', '.'], 'the folder of a file');
+      eq(['Q:/', 'Q:', '/', '', '//server/share', 'C:/a', '/home/x'].map(d => U.isRootDir(d)), [true, true, true, true, true, false, false], 'which folder is a root');
+      // (the host does not take a folder without its place: "Q:" is "where the designer was started, on Q")
+      for (const d of ['Q:', '', 'somewhere', '.']) {
+        const r = await s.real.writeFiles(d, [{ rel: 'r5_must_not_be_written.json', text: '{}' }]);
+        ok(r && r.ok === false && /not a folder/.test(r.error), 'the host refuses the folder "' + d + '": ' + JSON.stringify(r));
+      }
+      // the root of a drive: a folder of its own, no "Save here anyway"
+      host.folderInfo = () => Promise.resolve({ ok: true, others: 0, names: [] });
+      const asking = App.ownFolder('Q:/project.json');
+      await shownTitle('Save the project in its own folder?');
+      ok(!labels().includes('Save here anyway'), 'the root itself is not offered: ' + labels());
+      ok(/Q:\//.test(modalBox().textContent), 'and the box says why');
+      document.querySelector('#modal input').value = 'my-hmi';
+      press('Create the folder');
+      eq(await asking, 'Q:/my-hmi/project.json', 'a folder with a name');
+      // (a folder that is no root and holds nothing: taken as it is)
+      eq(await App.ownFolder(sibling('r5_new_place') + '/project.json'), sibling('r5_new_place') + '/project.json');
+
+      // a first Save that fails: the project has no place yet, and the next Save asks again
+      const place = sibling('r5_first_save') + '/project.json';
+      M.newProject('First save', 480, 320); App.base = ''; App.stamp = null; App.doRefresh();
+      host.saveDialog = () => { s.saveDialogs++; return Promise.resolve(place); };
+      const d0 = s.saveDialogs;
+      eq(await App.save(false), false, 'the write fails');
+      await shownTitle('Save failed');
+      closeModal();
+      eq([M.st.path, M.st.dir, M.st.dirty], [null, null, true], 'the project did not move to the place that failed');
+      eq(await App.save(false), false);
+      eq(s.saveDialogs, d0 + 2, 'Save asks for the place again');
+      closeModal();
+      // a project file whose place cannot be written (the working folder can): the same
+      host.writeFiles = s.real.writeFiles;
+      host.saveDialog = () => { s.saveDialogs++; return Promise.resolve(sibling('r5_first_save.hmlproj')); };
+      host.packProject = () => Promise.resolve({ ok: false, error: 'cannot replace x.hmlproj (in use by another program?)' });
+      eq(await App.save(false), false);
+      await shownTitle('Save failed');
+      closeModal();
+      eq([M.st.path, M.st.archive], [null, false], 'a project file that could not be written is not the place either');
+      host.packProject = s.real.packProject;
+      host.saveDialog = () => { s.saveDialogs++; return Promise.resolve(place); };
+      eq(await App.save(false), true, 'and then it is saved');
+      eq([M.st.path, M.st.dirty, M.st.name], [place, false, 'r5_first_save']);
+      eq(JSON.parse(await onDisk(place, 'project.json')).title, 'First save');
+
+      // started with a project that cannot be opened
+      const bad = sibling('r5_not_there') + '/project.json';
+      const starting = App.startProject(bad);
+      await shownTitle('The project cannot be opened');
+      ok(modalBox().textContent.includes(bad) && /読めません/.test(modalBox().textContent), 'which one and why: ' + modalBox().textContent);
+      ok(M.st.project && !M.st.path && M.screen(), 'an empty project is behind the box');
+      await pause(300);
+      ok(!modalBox().hidden, 'the box stays');
+      press('OK');
+      await starting;
+      await gone();
+      Panels.showView('screen');
+      document.querySelector('#tab-widgets button.pal').click();
+      await frame();
+      eq(M.screen().children.length, 1, 'a click on the palette adds a widget');
+    } finally { s.restore(); closeModal(); await backToDemo(); }
+  });
+
+  await test('the "not saved" mark goes after Save, Undo, Redo; a copy of unsaved work that cannot be written is said; a tag made for the text of a label is a text (review 5 D19, D23, D24)', async () => {
+    const dir = sibling('r5_mark'), path = dir + '/project.json', call = host.call;
+    eq((await host.writeFiles(dir, small('Mark'))).ok, true);
+    try {
+      await App.open(path);
+      const mark = () => /^●/.test(document.getElementById('title-label').textContent);
+      const drawn = async () => { App.doRefresh(); await frame(); };
+      M.mutate(() => { M.st.project.title = 'Mark 2'; });
+      await drawn();
+      eq([M.st.dirty, mark()], [true, true], 'changed');
+      M.undo(); await drawn();
+      eq([M.st.dirty, mark()], [false, false], 'Undo back to what the files hold: nothing to save');
+      M.redo(); await drawn();
+      eq([M.st.dirty, mark()], [true, true]);
+      eq(await App.save(false), true);
+      M.undo(); await drawn();
+      eq([M.st.dirty, mark()], [true, true], 'Undo after Save: not what was saved');
+      M.redo(); await drawn();
+      eq([M.st.dirty, mark()], [false, false], 'Save, Undo, Redo: what was saved - no mark');
+      const quit = host.quit, ack = host.closeAck;
+      let quits = 0;
+      host.quit = () => { quits++; return Promise.resolve({ ok: true }); };
+      host.closeAck = () => Promise.resolve({ ok: true });
+      try { await App.closeRequested(); eq([quits, modalBox().hidden], [1, true], 'and the close button does not ask'); } finally { host.quit = quit; host.closeAck = ack; }
+
+      // the copy cannot be written
+      host.call = (name, ...args) => (name === 'hml_recovery' && args[0] === 'write' ? Promise.resolve({ ok: false, error: 'cannot write C:/x/recovery/1.json' }) : call.call(host, name, ...args));
+      M.mutate(() => { M.st.project.title = 'Mark 3'; });
+      await App.autosave(true);
+      const toast = document.getElementById('toast');
+      ok(!toast.hidden && /控えを書き込めません/.test(toast.textContent), 'said: ' + toast.textContent);
+      host.call = call;
+      M.mutate(() => { M.st.project.title = 'Mark 4'; });
+      await App.autosave(true);
+      eq(((await copyOf(path)).now || {}).title, 'Mark 4', 'the next change is tried again, and written');
+
+      // "Add tag" for the text of a label
+      M.mutate(() => { M.screen().children.push({ type: 'label', x: 5, y: 5, bind: { text: 'r5_label_text' } }, { type: 'label', x: 5, y: 40, bind: { text: { tag: 'r5_label_number', format: '%d pcs' } } }); });
+      App.doRefresh();
+      const add = name => M.problems().find(p => p.addTag && p.addTag.name === name).addTag.type;
+      eq([add('r5_label_text'), add('r5_label_number')], ['string', 'int'], 'a text; a number where the format asks for one');
+    } finally { host.call = call; closeModal(); await backToDemo(); }
   });
 
   reset();

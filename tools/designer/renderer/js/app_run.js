@@ -417,7 +417,8 @@ Object.assign(App, {
       { label: 'Check', onclick: async () => { if (!busy) { busy = true; out.innerHTML = ''; await runCheck(); busy = false; } return false; } },
       // what changed against what the target runs now (the screens before / after, the rest as a list)
       { label: 'What changed …', onclick: () => { if (!busy) setTimeout(() => this.compareDialog(values(), () => this.deployDialog()), 0); } },
-      { label: 'Deploy', primary: true, onclick: async () => {
+      // (noEnter: Enter in a field of this box does not start a deploy - it replaces what a machine runs)
+      { label: 'Deploy', primary: true, noEnter: true, onclick: async () => {
       if (busy) return false;
       const v = values();
       out.innerHTML = '';

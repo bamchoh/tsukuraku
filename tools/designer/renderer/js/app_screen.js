@@ -144,7 +144,8 @@ Object.assign(App, {
       bar.append(U.el('div', { class: 'stab' + (i === st.cur ? ' active' : ''), title: s.file,
         onmousedown: e => { if (e.button === 1) { e.preventDefault(); this.closeTab(f); } },
         onclick: () => { if (i !== M.st.cur) M.selectScreen(i); } },
-        U.el('span', null, (st.project.start_screen === s.data.name ? '● ' : '') + s.data.name),
+        // (the start screen: an arrow - a dot here looked like the dot that means "not saved" in the title, D18)
+        U.el('span', { title: st.project.start_screen === s.data.name ? I18N.t('start screen') : undefined }, (st.project.start_screen === s.data.name ? '▶ ' : '') + s.data.name),
         this.tabs.length > 1 ? U.el('span', { class: 'x', title: 'Close the tab (the screen stays in the project)', onclick: e => { e.stopPropagation(); this.closeTab(f); } }, '×') : null));
     }
     // "+" makes a new screen (it looked like that, but it only opened one there was); the screens that

@@ -9,12 +9,13 @@ Object.assign(App, {
   // which did not answer "Restore them?"). yes / no name what the buttons do; danger: the yes button is red.
   // Resolves true for yes; no, Esc and closing the box resolve false.
   // dismissed: what Esc / closing the box answers (default false; null = "not decided" for a question whose no loses something)
-  ask(question, yes, no, danger, dismissed) {
+  // noLoses: the no button is the one that throws something away - it is the red one
+  ask(question, yes, no, danger, dismissed, noLoses) {
     return new Promise(resolve => {
       let done = false;
       const answer = v => { if (!done) { done = true; resolve(v); } };
       this.modal({ title: 'Please confirm', body: U.el('div', { class: 'ask-text' }, I18N.t(question)), onDismiss: () => answer(dismissed === undefined ? false : dismissed), buttons: [
-        { label: no || 'Cancel', onclick: () => answer(false) },
+        { label: no || 'Cancel', danger: !!noLoses, onclick: () => answer(false) },
         { label: yes || 'OK', primary: !danger, danger: !!danger, onclick: () => answer(true) }] });
     });
   },
@@ -28,27 +29,55 @@ Object.assign(App, {
         buttons: buttons.map(b => ({ label: b.label, primary: !!b.primary, danger: !!b.danger, onclick: () => answer(b.value) })) });
     });
   },
+  // Something that stays until it was read (a toast of a few seconds was gone before anybody looked).
+  notice(title, text) { return this.choose(title, text, [{ label: 'OK', value: true, primary: true, cancel: true }], true); },
+  // "Discard the changes?" before another project takes the place of this one (New, Open, Open recent). The answer
+  // alone changes nothing: the changes and their copy go when the other project is really there (discardNow). They
+  // went at once - and Cancel in the next step left the changes on the screen, not marked, without a copy: closing
+  // then did not ask (review 5, D-U5).
+  _discard: null,
   async confirmDiscard() {
+    this._discard = null;
+    this.takeTyped();
     if (!M.st.dirty) return true;
     if (!(await this.ask('The project has changes that are not saved. Discard them?', 'Discard the changes', 'Keep editing', true))) return false;
-    M.st.dirty = false; this.typed.clear(); this.autosave(true);   // thrown away on purpose: no safety copy
+    this._discard = this.recSlot();
     return true;
   },
-  // The close button of the window: the host holds the window and asks here first (hml_closeAck says the page is alive;
-  // without it the host closes after a moment, so that a broken page cannot keep the window open).
+  // the other project is there: what was to be discarded goes, with its copy (thrown away on purpose)
+  async discardNow() {
+    const slot = this._discard;
+    this._discard = null;
+    this.typed.clear();
+    if (!slot) return;
+    this._recText = undefined;
+    await this.recStore.call('remove', slot);
+  },
+  // The close button of the window: the host holds the window and asks here first (hml_closeAck says the page is
+  // alive; without it the host asks the person itself after a moment, so that a broken page cannot keep the window open).
+  // What is being typed counts: a field of the page is taken into the project first; a text typed into a box that is
+  // open (which has its own Apply) is "not saved" as well.
   async closeRequested() {
     host.closeAck();
-    if (!M.st.dirty) { this.typed.clear(); this.autosave(true); host.quit(); return; }
-    const choice = await new Promise(resolve => {
-      this.modal({ title: 'Close the designer', body: U.el('div', { class: 'ask-text' }, I18N.t('The project has changes that are not saved.')),
-        onDismiss: () => resolve('cancel'), buttons: [
-          { label: 'Cancel', onclick: () => resolve('cancel') },
-          { label: 'Close without saving', danger: true, onclick: () => resolve('discard') },
-          { label: 'Save and close', primary: true, onclick: () => resolve('save') }] });
-    });
-    if (choice === 'cancel') return;
-    if (choice === 'save' && !(await this.save(false))) return;     // (not saved - a name not given: stay)
-    if (choice === 'discard') { M.st.dirty = false; this.typed.clear(); this.autosave(true); }
+    if (this._closeAsking) return;                     // (the question is open already)
+    const inBox = this.takeTyped(), dirty = M.st.dirty;
+    if (!dirty && !inBox.length) { this.typed.clear(); this.autosave(true); host.quit(); return; }
+    this._closeAsking = true;
+    let choice = 'cancel';
+    try {
+      const text = (dirty ? I18N.t('The project has changes that are not saved.') : '')
+        + (inBox.length ? (dirty ? '\n\n' : '') + I18N.t('A box is open with text typed into it that is not in the project yet:') + '\n' + inBox.map(t => '  ' + t.where).join('\n') : '');
+      choice = await new Promise(resolve => {
+        this.modal({ title: 'Close the designer', body: U.el('div', { class: 'ask-text' }, text),
+          onDismiss: () => resolve('cancel'), buttons: [
+            { label: 'Cancel', onclick: () => resolve('cancel') },
+            { label: 'Close without saving', danger: true, onclick: () => resolve('discard') }]
+            .concat(dirty ? [{ label: 'Save and close', primary: true, onclick: () => resolve('save') }] : []) });
+      });
+      if (choice === 'cancel') return;
+      if (choice === 'save' && !(await this.save(false))) return;     // (not saved - a name not given: stay)
+    } finally { this._closeAsking = false; }
+    if (choice === 'discard') { M.st.dirty = false; this.typed.clear(); const w = this.autosave(true); if (w) await w; }
     host.quit();
   },
 
@@ -76,8 +105,11 @@ Object.assign(App, {
       U.el('option', { value: 'sc' }, I18N.t('Simplified Chinese (Noto Sans SC, 1.7 MB)')));
     body.append(U.el('div', { class: 'row' }, U.el('label', null, 'Font'), jp),
       U.el('div', { class: 'hint' }, I18N.t('Letters that the font of the project does not have are shown as empty boxes. "European languages": Latin with all accents (ä é ñ ł ő ş …), Greek, Cyrillic, the euro sign. It can be added later on the Project tab.')));
-    this.modal({ title: 'New project', body, buttons: [{ label: 'Cancel' }, { label: 'Create', primary: true, onclick: async () => {
+    this.modal({ title: 'New project', body, buttons: [{ label: 'Cancel', onclick: () => { this._discard = null; } }, { label: 'Create', primary: true, onclick: async () => {
       M.newProject(title.value.trim() || 'New HMI', Number(w.value) || 800, Number(h.value) || 480);
+      this.base = ''; this.stamp = null; this.halfSaved = null; this.second = false;
+      host.projectLock('');
+      await this.discardNow();
       if (chosen && chosen.touch && Number(w.value) === chosen.width && Number(h.value) === chosen.height) M.st.project.display.touch = U.clone(chosen.touch);
       this.refresh();
       setTimeout(() => this.zoomFit(), 50);          // (the whole screen in view, as after opening a project)
@@ -88,17 +120,29 @@ Object.assign(App, {
   async openDialog() {
     if (!(await this.confirmDiscard())) return;
     const p = await host.openDialog('project', M.st.path ? U.dirname(M.st.path) : '');
-    if (p) await this.open(p);
+    if (!p) { this._discard = null; return; }        // (cancelled: nothing is discarded)
+    await this.openOrSay(p);
   },
+  // Open, and say in a box that stays when it cannot be opened (the project that was open stays as it is).
+  async openOrSay(path) {
+    if (await this.open(path)) return true;
+    this._discard = null;
+    await this.notice('The project cannot be opened', path + '\n\n' + I18N.t(this.openError));
+    return false;
+  },
+  // -> true: the project is open. false: it is not, App.openError says why, and what was open stays untouched.
+  openError: '',
   async open(path) {
     const r = await host.readProject(path);
-    if (!r || !r.ok) { this.toast(I18N.t('open failed: ' + (r && r.error))); return; }
-    try { M.loadFromHost(r); } catch (e) { this.toast('parse error: ' + e.message, 6000); return; }
+    if (!r || !r.ok) { this.openError = String((r && r.error) || 'unknown error'); return false; }
+    try { M.loadFromHost(r); } catch (e) { this.openError = 'parse error: ' + e.message; return false; }
     this.base = M.baseMark();
+    this.halfSaved = null;
     // (the copy of unsaved work of this project is not touched before it was offered: the project is "not changed"
     // now, and a copy that is written a moment after a change would take that for "nothing to keep")
     this._recAsking = true;
     try {
+      await this.discardNow();                           // (the project before this one: discarded now that this one is there)
       this.rememberTrust();
       await this.loadLocal();
       this.remember(path);
@@ -111,6 +155,7 @@ Object.assign(App, {
     } finally { this._recAsking = false; }
     this.refresh();
     setTimeout(() => this.zoomFit(), 50);
+    return true;
   },
   // What the user has to know about the project that was just opened, before working on it (each was silent:
   // review 5, FR3 / FR13 / FR22): a Save that was stopped in the middle, screen files that could not be read, another
@@ -134,7 +179,7 @@ Object.assign(App, {
   async openNotices(r, other) {
     const texts = this.openNoticeTexts(r, other);
     if (!texts.length) return;
-    await this.choose('About this project', texts.join('\n\n'), [{ label: 'OK', value: true, primary: true }], true);
+    await this.notice('About this project', texts.join('\n\n'));
   },
 
   // ---- changes made to the project's files from outside -------------------------------
@@ -160,16 +205,22 @@ Object.assign(App, {
     if (!this.checking) this.checking = this.checkOutsideNow().finally(() => { this.checking = null; });
     return this.checking;
   },
+  // (not while a box is open - it is looked at again afterwards -, and not while a Save of this designer is half
+  // done: the files it has written already are no change "by another program", and loading them would throw away the
+  // very changes that Save was about - review 5, D-U2)
   async checkOutsideNow() {
-    if (this.stamp === null || !M.st.path || !document.getElementById('modal').hidden) return;
+    if (this.stamp === null || !M.st.path || this.boxOpen() || this.halfSaved) return;
     {
       const now = await this.readStamp();
       if (now === null || !this.stampChanged(this.stamp, now).length) return;
+      if (this.boxOpen() || this.halfSaved) return;
       this.stamp = now;                                   // asked once per change
+      this.takeTyped();                                   // (what is being typed is a change made here)
       if (!M.st.dirty) { await this.reloadFromDisk(); return; }
+      // (the answer that throws work away is red and not the one Enter presses - it was the highlighted one, D16)
       this.modal({ title: 'The project was changed outside the designer',
         body: U.el('div', { class: 'hint' }, 'Its files were changed by another program, and there are changes here that are not saved. Loading the files discards the changes made here; keeping them means the next Save overwrites the files.'),
-        buttons: [{ label: 'Keep my changes' }, { label: 'Load the files', primary: true, onclick: () => { this.reloadFromDisk(); } }] });
+        buttons: [{ label: 'Keep my changes', primary: true, cancel: true }, { label: 'Load the files', danger: true, onclick: () => { this.reloadFromDisk(); } }] });
     }
   },
   // Read the files again, staying on the same screen. A project file (.hmlproj) is read from its
@@ -184,7 +235,7 @@ Object.assign(App, {
     this.rememberTrust();                            // (changed from outside: what it can do may be another list now)
     const i = M.st.screens.findIndex(s => s.data.name === cur);
     if (i >= 0) M.st.cur = i;
-    if (wasArchive) M.st.dirty = true;
+    if (wasArchive) { M.st.dirty = true; M.st.clean = ''; }
     await this.loadLocal();
     this.refresh();
     if (view && Panels.showView) Panels.showView(view);
@@ -229,14 +280,34 @@ Object.assign(App, {
     let close = null;
     if (!this.recent.length) body.append(U.el('div', { class: 'hint' }, 'No project was opened yet.'));
     for (const p of this.recent) {
-      body.append(U.el('div', { class: 'item', onclick: async () => { if (!(await this.confirmDiscard())) return; close(); await this.open(p); } },
+      body.append(U.el('div', { class: 'item', onclick: async () => { if (!(await this.confirmDiscard())) return; if (await this.openOrSay(p)) close(); } },
         U.el('div', null, U.basename(/project\.json$/i.test(p) ? U.dirname(p) : p)), U.el('div', { class: 'where' }, p)));
     }
     close = this.modal({ title: 'Recent projects', body, buttons: [{ label: 'Close' }] });
   },
+  // A Save that did not write everything: said in a box that stays, with the reason in the language of the designer
+  // and "Try again" (it was a toast of 6 s - review 5, D17). half: some of the files are written and the rest waits (a
+  // file was held by another program): nothing is lost, the changes are still here, and the next Save completes it.
+  halfSaved: null,                // { error }: a Save of this designer is half done (see checkOutsideNow)
+  saveFailed(error, half) {
+    const lead = half
+      ? 'Not every file could be written: one of them is in use by another program (a virus scanner, an editor, a tool that copies files?). Nothing is lost: the changes are still here in the designer, and the files that were written stay. Close the other program or wait a moment, then press "Try again".'
+      : 'The project was not saved. The changes are still here in the designer.';
+    this.modal({ title: half ? 'The Save is not complete' : 'Save failed',
+      body: U.el('div', { class: 'ask-text' }, I18N.t(lead) + '\n\n' + I18N.t(String(error || 'unknown error'))),
+      buttons: [{ label: 'Close' }, { label: 'Try again', primary: true, onclick: () => { setTimeout(() => this.save(false), 0); } }] });
+    return false;
+  },
+  // -> true: saved. Everything that reads the project to write, send or start it comes through here (Save, Save As,
+  // Preview, Run, Deploy, What changed, the close button): what is being typed into a field is taken first.
   async save(as) {
+    this.takeTyped();
     const st = M.st;
     if (!st.project) return false;
+    // where it goes: the place it has, or - the first Save, Save As - the one that is chosen now. The project moves
+    // there only when it was written there: a first Save that failed (a path too long, a folder that cannot be
+    // written) left the failed place as the project's, and Save never asked again (review 5, D-U8).
+    let to = { path: st.path, dir: st.dir, archive: !!st.archive, name: st.name }, moved = false;
     if (!st.path || as) {
       // one file by default (<name>.hmlproj); a project that is a folder stays one unless the
       // other form is picked in the dialog
@@ -247,7 +318,7 @@ Object.assign(App, {
       let dir, name;
       if (U.isProjectFile(p)) {
         const a = await host.archiveDir(p, true);                 // its working folder on this PC
-        if (!a || !a.ok) { this.toast(I18N.t('save failed: ' + (a && a.error)), 6000); return false; }
+        if (!a || !a.ok) return this.saveFailed(a && a.error);
         dir = a.dir; name = a.name;
       } else {
         p = await this.ownFolder(p);
@@ -257,21 +328,28 @@ Object.assign(App, {
       // the project moves: its images and other files come along
       if (from) {
         const c = await host.copyProjectFiles(from, dir);
-        if (!c || !c.ok) { this.toast(I18N.t('save failed: ' + (c && c.error)), 6000); return false; }
+        if (!c || !c.ok) return this.saveFailed(c && c.error);
       }
-      st.path = p; st.dir = dir; st.archive = U.isProjectFile(p); st.name = name;
-      this.stamp = null;                                  // (another place: nothing was read there)
-      const lock = await host.projectLock(this.recKey(p));
-      this.second = !!(lock && lock.ok && lock.other);
+      to = { path: p, dir, archive: U.isProjectFile(p), name };
+      moved = true;
     }
+    const place = async () => {
+      if (!moved) return;
+      moved = false;
+      st.path = to.path; st.dir = to.dir; st.archive = to.archive; st.name = to.name;
+      this.stamp = null;                                  // (another place: nothing was read there)
+      const lock = await host.projectLock(this.recKey(to.path));
+      this.second = !!(lock && lock.ok && lock.other);
+    };
     // The files are looked at now, not only every few seconds: a file another program changed after the designer
     // read it was written over without a word when the Save came before the next look (review 5, FR13).
-    if (this.stamp !== null) {
+    // (not after a Save of this designer that is half done: what differs then is what it wrote itself)
+    if (this.stamp !== null && !moved && !this.halfSaved) {
       const now = await this.readStamp(), changed = now === null ? [] : this.stampChanged(this.stamp, now);
       if (changed.length) {
         const a = await this.choose('The project was changed outside the designer',
           I18N.t('These files were changed by another program after the designer read them. Saving writes the project as it is here over them; loading the files discards the changes made here.') + '\n' + changed.map(f => '  ' + f).join('\n'),
-          [{ label: 'Cancel', value: 'cancel' }, { label: 'Load the files', value: 'load' }, { label: 'Save over them', value: 'save', danger: true }], 'cancel');
+          [{ label: 'Cancel', value: 'cancel' }, { label: 'Load the files', value: 'load', danger: true }, { label: 'Save over them', value: 'save', danger: true }], 'cancel');
         if (a === 'load') { this.stamp = now; await this.reloadFromDisk(); }
         if (a !== 'save') return false;
       }
@@ -287,14 +365,27 @@ Object.assign(App, {
       if (a === 'skip') skip = new Set(unread.map(s => s.file));
       else for (const s of unread) delete s.unread;
     }
-    const r = await host.writeFiles(st.dir, M.filesToWrite(skip));
-    if (!r || !r.ok) { this.toast(I18N.t('save failed: ' + (r && r.error)), 6000); return false; }
-    if (st.archive) {
-      const z = await host.packProject(st.dir, st.path);
-      if (!z || !z.ok) { this.toast(I18N.t('save failed: ' + (z && z.error)), 6000); return false; }
+    // (what is written is the project as it is now - also when a Save before this one was half done: the host completes
+    // that one first and then writes what differs)
+    const r = await host.writeFiles(to.dir, M.filesToWrite(skip));
+    if (!r || !r.ok) {
+      if (r && r.half) {
+        // the files that were written are this designer's own: the project is at that place now, and they are no
+        // change "from outside"
+        await place();
+        this.halfSaved = { error: String(r.error || '') };
+        await this.takeStamp();
+        this.refresh();
+      }
+      return this.saveFailed(r && r.error, !!(r && r.half));
     }
-    st.dirty = false;
-    this.base = M.baseMark();
+    if (to.archive) {
+      const z = await host.packProject(to.dir, to.path);
+      if (!z || !z.ok) return this.saveFailed(z && z.error);
+    }
+    await place();
+    this.halfSaved = null;
+    this.base = M.markClean();
     if (as) await this.loadLocal();
     this.refresh();
     await this.takeStamp();
@@ -308,12 +399,15 @@ Object.assign(App, {
   // the two up: offer a folder of its own. Returns the path to save to, or null (cancelled).
   async ownFolder(path) {
     const dir = U.dirname(path);
+    // (the root of a drive has no name: a project cannot be that folder - "Save here anyway" is not offered there)
+    const root = U.isRootDir(dir);
     const info = await host.folderInfo(dir);
-    if (!info || !info.ok || !info.others) return path;
+    if (!root && (!info || !info.ok || !info.others)) return path;
     const base = U.safeName(M.st.project && M.st.project.title, 'hmi-project');
     const name = U.el('input', { type: 'text', value: base, spellcheck: false });
     const body = U.el('div', { class: 'deploy' },
-      U.el('div', { class: 'warn' }, 'This folder already contains ' + info.others + ' other item(s): ' + info.names.join(', ') + (info.others > info.names.length ? ', …' : '')),
+      root ? U.el('div', { class: 'warn' }, I18N.f('{0} is the root of a drive: a project is a folder with a name.', dir))
+        : U.el('div', { class: 'warn' }, 'This folder already contains ' + info.others + ' other item(s): ' + info.names.join(', ') + (info.others > info.names.length ? ', …' : '')),
       U.el('div', { class: 'hint' }, 'A project should have a folder of its own: project.json, screens/ and assets/ are created in it, and its name is the name of the project on the target.'),
       U.el('div', { class: 'row' }, U.el('label', null, 'new folder'), name),
       U.el('div', { class: 'hint' }, 'Letters, digits, . _ - only (it is also used as the folder name on the target).'));
@@ -321,13 +415,13 @@ Object.assign(App, {
       let done = false;
       const finish = v => { if (!done) { done = true; resolve(v); } };
       this.modal({ title: 'Save the project in its own folder?', body, buttons: [
-        { label: 'Cancel', onclick: () => finish(null) },
-        { label: 'Save here anyway', onclick: () => finish(path) },
+        { label: 'Cancel', onclick: () => finish(null) }]
+        .concat(root ? [] : [{ label: 'Save here anyway', onclick: () => finish(path) }]).concat([
         { label: 'Create the folder', primary: true, onclick: () => {
           const n = name.value.trim();
           if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(n)) { this.toast('folder name: letters, digits, . _ - (not starting with . or -)'); return false; }
           finish(dir.replace(/[\\/]+$/, '') + '/' + n + '/project.json');
-        } }] });
+        } }]) });
     });
   },
   async pickImage() {
@@ -337,7 +431,9 @@ Object.assign(App, {
   },
 
   // ---- unsaved work is kept aside, in case the designer is closed or crashes ------
-  // One copy per project (by its path; a project that has no file yet: one for all). It holds the project and its
+  // One copy per project (by its path) and window (a project that has no file yet, or a second window on a project:
+  // a copy of that window's own - they shared one, and the second window took or removed the work of the first;
+  // review 5, D-U6). It holds the project and its
   // screens as they are in the designer, what is being typed into a field and is not in the project yet, and which
   // files it was made on. It is written a moment after a change - and while changes go on without a pause, every few
   // seconds all the same (review 5, FR4: every change put the copy off again, so that somebody who worked without a
@@ -347,9 +443,11 @@ Object.assign(App, {
   base: '',                     // M.baseMark() of the project as it is in the files (loaded / saved)
   recKey(path) { return 'hml.recover:' + String(path || '').replace(/\\/g, '/').toLowerCase(); },
   // The copy of this designer. A second designer on the same project (it was told so) has a copy of its own: the
-  // one of the first is not its to offer, to write over or to remove.
+  // one of the first is not its to offer, to write over or to remove. So has every window whose project has no file
+  // yet. Such a copy is found again by the list of copies that no designer works with (offerOrphans).
   second: false,
-  recSlot() { return this.recKey(M.st.path) + (this.second && M.st.path ? '#second' : ''); },
+  windowId: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
+  recSlot() { return !M.st.path ? this.recKey('') + '#new-' + this.windowId : this.recKey(M.st.path) + (this.second ? '#win-' + this.windowId : ''); },
   // Where the copies are: files of the host (<settings>/recovery, replaced in one step). The browser's storage of
   // the page - where they were up to 0.9.0 - is read for a copy made by an older version, and used when there is no host.
   recStore: {
@@ -359,8 +457,15 @@ Object.assign(App, {
         const r = await host.call('hml_recovery', op, key, text || '');
         if (r && (r.ok || !/host function missing/.test(String(r.error || '')))) {
           try {
-            if (op === 'read' && r.ok && r.text == null) r.text = localStorage.getItem(key);          // (an older version's)
-            if (op === 'remove' || op === 'later' || op === 'write') localStorage.removeItem(key);
+            // A copy an older version (up to 0.9.0) left in the browser's storage becomes a file of the host, and
+            // only then leaves the storage: "not now" (Esc) on its question removed it for good (review 5, D-U4).
+            const old = op === 'read' && r.ok && r.text == null ? localStorage.getItem(key) : null;
+            if (old !== null) {
+              r.text = old;
+              const w = await host.call('hml_recovery', 'write', key, old);
+              if (w && w.ok) localStorage.removeItem(key);
+            }
+            if (r.ok && (op === 'remove' || op === 'write' || (op === 'read' && old === null && r.text != null))) localStorage.removeItem(key);
           } catch (_) { /* no storage */ }
           return r;
         }
@@ -368,6 +473,7 @@ Object.assign(App, {
       }
       try {
         const later = key + '#later';
+        if (op === 'list') return { ok: true, copies: [] };
         if (op === 'read') return { ok: true, text: localStorage.getItem(key), later: localStorage.getItem(later) };
         if (op === 'write') localStorage.setItem(key, text);
         if (op === 'remove') localStorage.removeItem(key);
@@ -402,7 +508,7 @@ Object.assign(App, {
     const out = [];
     for (const f of [...this.typed.keys()]) {
       if (!f.isConnected) { this.typed.delete(f); continue; }
-      out.push({ fk: (f.dataset && f.dataset.fk) || '', where: this.fieldName(f), text: String(f.value) });
+      out.push({ fk: (f.dataset && f.dataset.fk) || '', where: this.fieldName(f), text: String(f.value), inBox: !!f.closest('#modal') });
     }
     return out;
   },
@@ -437,7 +543,15 @@ Object.assign(App, {
     } catch (_) { return before; }
     if (text === this._recText) return before;                   // (nothing new since the copy was written)
     this._recText = text;
-    return this.recStore.call('write', key, '{"time":' + Date.now() + ',' + text.slice(1));
+    // (a copy that cannot be written - the disk is full, the folder cannot be written - is said, once: the work was
+    // believed to be kept; review 5, D24. It is tried again with the next change.)
+    return this.recStore.call('write', key, '{"time":' + Date.now() + ',' + text.slice(1)).then(r => {
+      const failed = !r || !r.ok;
+      if (failed) this._recText = undefined;
+      if (failed && !this._recFailed) this.toast(I18N.f('The copy of unsaved work could not be written ({0}). If the designer stops now, the changes since the last Save are lost: save the project.', I18N.t(String((r && r.error) || '?'))), 12000);
+      this._recFailed = failed;
+      return r;
+    });
   },
   // Is this a copy the designer can show? '' or what is wrong (a copy that is cut or was changed by hand was put
   // into the designer as it was: an empty window, errors at every click - review 5, FR22).
@@ -488,7 +602,7 @@ Object.assign(App, {
     const mine = !M.st.path || !rec.base || rec.base === this.base;
     if (mine) {
       // (Esc / closing the box decides nothing: the copy is put aside and offered again the next time)
-      const r = await this.ask(I18N.f('Changes that were not saved were found for\n{0}\n(project "{1}", kept {2}). Restore them?', where, title, when), 'Restore', 'Discard them', false, null);
+      const r = await this.ask(I18N.f('Changes that were not saved were found for\n{0}\n(project "{1}", kept {2}). Restore them?', where, title, when), 'Restore', 'Discard them', false, null, true);
       if (r === null) return keep();
       if (r === false) return drop();
       this.restoreCopy(rec);
@@ -501,11 +615,7 @@ Object.assign(App, {
         [{ label: 'Discard the copy', value: 'drop', danger: true }, { label: 'Open the copy as a new project', value: 'new', primary: true }], 'keep');
       if (a === 'keep' || a === undefined) return keep();
       if (a === 'drop') return drop();
-      this.restoreCopy(rec);
-      const st = M.st;
-      st.path = null; st.dir = null; st.archive = false; st.name = ''; st.trusted = true;
-      this.stamp = null; this.base = ''; this.second = false;
-      host.projectLock('');
+      this.copyAsNew(rec);
     }
     // (the copy of now is written again from the project as restored; one that was put aside has done its work)
     this._recAsking = false; this._recText = undefined;
@@ -514,6 +624,79 @@ Object.assign(App, {
     if (which === 'later' || !mine) await drop();
     this._recAsking = true;
     return 'restored';
+  },
+  // A copy as a project that has no file yet: Save asks where to put it.
+  copyAsNew(rec) {
+    this.restoreCopy(rec);
+    const st = M.st;
+    st.path = null; st.dir = null; st.archive = false; st.name = ''; st.trusted = true; st.clean = '';
+    this.stamp = null; this.base = ''; this.second = false; this.halfSaved = null;
+    host.projectLock('');
+  },
+  // Copies that no designer works with: of a project that was moved, renamed or deleted since, of a window that had no
+  // project file, of a second window on a project. They could not be reached, and were never removed (review 5,
+  // D-U10 / D-U6). Said at start: each one can be opened as a new project, or deleted. (The copy of a project that
+  // is still where it was is also offered when that project is opened.)
+  async offerOrphans() {
+    await this.adoptOldCopies();
+    const r = await this.recStore.call('list', '');
+    let list = (r && r.ok && Array.isArray(r.copies) ? r.copies : []).filter(c => c && typeof c.id === 'string' && !c.claimed);
+    if (!list.length) return;
+    list.sort((a, b) => (Number(b.time) || 0) - (Number(a.time) || 0));
+    const size = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' kB');
+    const rows = U.el('div', { class: 'orphans' });
+    let close = null;
+    const draw = () => {
+      rows.replaceChildren();
+      for (const c of list) {
+        rows.append(U.el('div', { class: 'orphan', dataset: { copy: c.id } },
+          U.el('div', { class: 'what' }, U.el('b', null, c.title || '?'),
+            U.el('div', { class: 'where' }, c.path || I18N.t('a project that was never saved')),
+            U.el('div', { class: 'dim' }, (Number.isFinite(c.time) ? new Date(c.time).toLocaleString() : '?') + '  ·  ' + size(Number(c.size) || 0))),
+          U.el('button', { class: 'mini', onclick: async () => {
+            if (!(await this.confirmDiscard())) return;
+            const t = await this.recStore.call('read-id', c.id);
+            let rec = null;
+            try { rec = JSON.parse(t && t.text); } catch (_) { rec = null; }
+            const bad = this.recProblem(rec);
+            if (bad) { this._discard = null; await this.notice('Unsaved work', I18N.f('This copy is damaged and cannot be opened: {0}', I18N.t(bad))); return; }
+            await this.discardNow();
+            this.copyAsNew(rec);
+            this._recText = undefined;
+            const w = this.autosave(true);                 // (it is this window's copy now; then the old one goes)
+            const wr = w ? await w : null;
+            if (wr && wr.ok) await this.recStore.call('remove-id', c.id);
+            if (close) close();
+            this.refresh();
+            setTimeout(() => this.zoomFit(), 50);
+          } }, I18N.t('Open as a new project')),
+          U.el('button', { class: 'mini danger', onclick: async () => {
+            if (!(await this.ask(I18N.f('Delete the copy of "{0}" ({1})? The changes in it are lost.', c.title || '?', c.path || I18N.t('a project that was never saved')), 'Delete the copy', 'Keep it', true))) return;
+            await this.recStore.call('remove-id', c.id);
+            list = list.filter(x => x !== c);
+            if (!list.length && close) close(); else draw();
+          } }, I18N.t('Delete the copy'))));
+      }
+    };
+    draw();
+    const body = U.el('div', null,
+      U.el('div', { class: 'hint' }, 'Copies of work that was not saved are kept on this PC, and no designer that is open works with them: of a project that was moved, renamed or deleted since, or of a window whose project was never saved. Open one as a new project (Save then asks where to put it; images are not copied), or delete it. "Close" keeps them; a copy that belongs to a project is also offered when that project is opened.'),
+      rows);
+    await new Promise(resolve => {
+      close = this.modal({ title: 'Unsaved work that was left behind', body, onDismiss: resolve, buttons: [{ label: 'Close', onclick: resolve }] });
+      const closeBox = close;
+      close = () => { closeBox(); resolve(); };
+    });
+  },
+  // Copies an older version (up to 0.9.0) kept in the browser's storage of the page become files of the host, where
+  // the list finds them (one of a project that is not opened again was never seen).
+  async adoptOldCopies() {
+    if (this.recStore.local) return;
+    let keys = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('hml.recover:') && !k.endsWith('#later')) keys.push(k); } } catch (_) { keys = []; }
+    const mine = this.recSlot();
+    for (const k of keys) await this.recStore.call('read', k);       // (reading one moves it: see recStore)
+    if (keys.length) await this.recStore.call('read', mine);         // (the copy this window works with is its own again)
   },
   // Put a copy into the designer: the project and its screens, where the user was, and what was being typed.
   restoreCopy(rec) {
@@ -550,6 +733,7 @@ Object.assign(App, {
   async compareDialog(target, back) {
     const st = M.st;
     if (!st.path) { this.toast(I18N.t('Save the project first'), 3000); return; }
+    this.takeTyped();
     if (st.dirty && !(await this.save(false))) return;          // (what is compared is the project as saved)
     const sel = U.el('select', { dataset: { fk: 'cmp.source' } });
     if (target && target.host) {

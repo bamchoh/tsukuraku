@@ -117,7 +117,7 @@ Object.assign(App, {
     for (const e of [whole, mcase, create, defs]) e.box.onchange = show;
     const body = U.el('div', { class: 'replace-dlg' }, U.el('div', { class: 'rep-line' }, what, scope), U.el('div', { class: 'rep-line' }, find, U.el('span', null, '→'), repl),
       U.el('div', { class: 'rep-line' }, whole, mcase), create, defs, count, list);
-    this.modal({ title: 'Find and replace', body, buttons: [{ label: 'Close' }, { label: 'Replace', primary: true, onclick: () => {
+    this.modal({ title: 'Find and replace', body, buttons: [{ label: 'Close' }, { label: 'Replace', primary: true, noEnter: true, onclick: () => {
       const o = read();
       if (!M.replacePlan(o).length) { this.toast('Nothing to replace.', 2000); return false; }
       const r = M.replaceApply(o);
@@ -132,7 +132,7 @@ Object.assign(App, {
     const body = U.el('div', null, U.el('div', { class: 'rep-count' }, msg), U.el('div', { class: 'prob-list', id: 'rep-problems' },
       ...r.newProblems.slice(0, 200).map(pr => U.el('div', { class: 'item' }, U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, this.whereText(pr))))));
     this.modal({ title: I18N.f('Replaced - but there are {0} new problem(s)', r.newProblems.length), body,
-                 buttons: [{ label: 'Undo the replacement', onclick: () => { M.undo(); this.toast('Undone.', 2000); } }, { label: 'Keep it', primary: true }] });
+                 buttons: [{ label: 'Undo the replacement', onclick: () => { M.undo(); this.toast('Undone.', 2000); } }, { label: 'Keep it', primary: true, cancel: true }] });
   },
   // The whole project for a display of another size.
   resizeDialog() {
@@ -141,7 +141,7 @@ Object.assign(App, {
     const w = U.el('input', { type: 'number', id: 'size-w', value: d.w, min: 64, max: 8192 }), h = U.el('input', { type: 'number', id: 'size-h', value: d.h, min: 64, max: 8192 });
     const body = U.el('div', null, U.el('div', { class: 'rep-line' }, w, U.el('span', null, '×'), h),
       U.el('div', { class: 'hint' }, 'Every screen is scaled: positions, sizes, spacings; fonts become the nearest size there is. Sizes in % stay. Look at the screens afterwards - texts may need another font. One step that can be undone.'));
-    this.modal({ title: I18N.f('Convert the project to another display size (now {0} × {1})', d.w, d.h), body, buttons: [{ label: 'Cancel' }, { label: 'Convert', primary: true, onclick: () => {
+    this.modal({ title: I18N.f('Convert the project to another display size (now {0} × {1})', d.w, d.h), body, buttons: [{ label: 'Cancel' }, { label: 'Convert', primary: true, noEnter: true, onclick: () => {
       if (!M.resizeProject(Number(w.value), Number(h.value))) { this.toast('Give another size (64 to 8192).', 2500); return false; }
       this.toast(I18N.f('{0} screen(s) converted', M.st.screens.length), 3000);
     } }] });
@@ -152,7 +152,7 @@ Object.assign(App, {
     if (!M.st.project) return;
     const dark = !(M.st.project.theme && M.st.project.theme.dark === false);
     const body = U.el('div', null, U.el('div', { class: 'hint' }, 'Every colour written on the screens is turned over in lightness and keeps its hue: dark panels become light, white text dark. Colours that stand out (a green lamp, a red button) stay. The theme switches too. Look at the screens afterwards; Undo takes it back.'));
-    this.modal({ title: dark ? 'Convert the project to a light theme' : 'Convert the project to a dark theme', body, buttons: [{ label: 'Cancel' }, { label: 'Convert', primary: true, onclick: () => {
+    this.modal({ title: dark ? 'Convert the project to a light theme' : 'Convert the project to a dark theme', body, buttons: [{ label: 'Cancel' }, { label: 'Convert', primary: true, noEnter: true, onclick: () => {
       const n = M.convertTheme(!dark);
       this.toast(I18N.f('{0} colour(s) changed', n || 0), 3000);
     } }] });
