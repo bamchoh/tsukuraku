@@ -91,6 +91,7 @@ public:
     std::string take_card(const std::string& code);           // the card read for the user waiting: a message
     std::string set_card(const std::string& name, const std::string& code);   // "" code: no card; "" = done, else a message
     int  failures_left(const std::string& name) const;        // tries before the lock
+    int  locked_for(const std::string& name) const;           // seconds until this user may try again (0: not locked)
 
     // Something needs `required`: show the login screen; after a login that is high enough
     // continue to resume_screen ("" = back to where the operator was).
@@ -106,6 +107,9 @@ public:
     // ---- editing on the device (stored in project.local.json). Return "" or a message.
     std::string set_user(const std::string& name, int level, const std::string& pin);   // add, or change (pin "" = keep)
     std::string remove_user(const std::string& name);
+    // What set_user would refuse, without changing anything ("" = it would be taken): for a page that asks a question
+    // before it saves
+    std::string user_problem(const std::string& name, int level, const std::string& pin) const;
 
     static std::string hash_pin(const std::string& salt, const std::string& pin);    // the form up to 0.8: sha256 of "<salt>:<pin>"
     static bool valid_pin(const std::string& pin);            // 4..8 digits
@@ -160,6 +164,7 @@ Users& users();
 // The built-in login screen ("__login") and its actions (system_users.cpp).
 std::vector<json> login_screens(int width, int height);
 void register_user_actions();
-void refresh_login_tags();           // after the user list or the login state changed
+void login_tick();                   // the countdown of a lock on the login screen (Users::poll)
+void refresh_login_tags();          // after the user list or the login state changed
 
 } // namespace hml

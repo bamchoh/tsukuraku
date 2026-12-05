@@ -289,7 +289,7 @@ TEST_CASE("users: the level of widgets (disable / hide / login) and of screens")
     ui().call_action("user.key", "C");
     CHECK(tagstr("sys.login.pin") == "PIN");
     keypad("9999");
-    CHECK(tagstr("sys.login.message") == "Wrong PIN (2 more tries).");
+    CHECK(tagstr("sys.login.message") == "Wrong PIN. 2 more tries.");
     keypad("1111");                                              // right, but the level is too low for what was asked
     CHECK(users().level() == 1);
     CHECK(ui().current_screen().value_or("") == "__login");
@@ -417,6 +417,7 @@ TEST_CASE("users: the system settings need system_level; users can be edited on 
         tags().find("sys.users.name")->set_string(name, nullptr);
         tags().find("sys.users.level")->set_number(level - 1, nullptr);      // the dropdown's index
         tags().find("sys.users.pin")->set_string(pin, nullptr);
+        tags().find("sys.users.pin2")->set_string(pin, nullptr); // (typed twice: test_review5_mediums_b.cpp has the slips)
     };
 
     // ---- add
@@ -433,6 +434,9 @@ TEST_CASE("users: the system settings need system_level; users can be edited on 
     CHECK(tagstr("sys.users.status").find("name:") == 0);
     form("nina", 2, "4444");
     sys.command("users", "save");
+    CHECK(tagnum("sys.users.ask") == 1);                         // the first change on the device: it keeps its own list from now on
+    CHECK(users().list().size() == 3);
+    sys.command("users", "save_yes");
     CHECK(tagstr("sys.users.status") == "'nina' added.");
     CHECK(tagstr("sys.users.name") == "");                       // the form is empty again
     CHECK(tagstr("sys.users.pin") == "");
@@ -494,6 +498,7 @@ TEST_CASE("users: the system settings need system_level; users can be edited on 
     // ---- deleting the user who is logged in logs him out (after a second admin exists)
     form("boss", 3, "7777");
     sys.command("users", "save");
+    sys.command("users", "save_yes");                            // (a PIN that opens the system settings: asked first)
     sys.command("users", "delete", "3");
     sys.command("users", "delete_yes");
     CHECK(users().level() == 0);

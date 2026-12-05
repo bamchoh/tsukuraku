@@ -106,6 +106,7 @@ add_executable(hml_tests
   test_screen_build.cpp
   test_lvgl_patches.cpp
   test_review5_mediums.cpp
+  test_review5_mediums_b.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
 # (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)
