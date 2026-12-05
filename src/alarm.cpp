@@ -51,6 +51,9 @@ struct Alarm {
     int64_t     shelve_ms = 0;              // for how long it was shelved (never ends later than now + this: cap_shelving)
     std::string shelved_by, shelve_reason;
     bool        unchecked_said = false;     // "is not checked" is in the log (Alarms::watch_unchecked)
+    // The suppress tag has no value of the machine: its device is away, or gives none for it (Alarms::watch_unchecked
+    // says so, every half second). It does not suppress then - see suppressed_by_state.
+    bool        sup_missing = false;
     bool        hit = false;                // the condition held while suppressed: recorded once until it goes
 
     // state
@@ -105,9 +108,14 @@ struct Alarm {
         }
     }
 
+    // A suppress tag that holds no value of the machine - its address is refused, its driver is away, nothing was read
+    // yet - does not suppress: it held its initial 0 (or the last value from before the connection went), and with
+    // "suppress_condition": "false" (suppressed while the machine is NOT running) a critical alarm never came, without
+    // a word (review 5, SAF5). The alarm is raised as if it had no suppress tag, and counts as "not checked".
+    bool sup_has_no_value() const { return sup_tag && (sup_missing || sup_tag->device_refused()); }
     bool suppressed_by_state() const
     {
-        if(!sup_tag) return false;
+        if(!sup_tag || sup_has_no_value()) return false;
         const Value v = sup_tag->get();
         if(sup_cond == Cond::True) return v.truthy();
         if(sup_cond == Cond::False) return !v.truthy();
@@ -231,7 +239,14 @@ struct Alarms::Impl {
     }
 
     // the tags of the alarm still hold their initial values: the PLC has not answered since the start
-    static bool waiting(const Alarm& a) { return a.tag->waiting_for_device() || (a.value_tag && a.value_tag->waiting_for_device()); }
+    // (the suppress tag too, for the moment the start takes: an alarm that is suppressed was raised until its suppress
+    // tag was read. Not once it is known to have no value - the alarm waited for ever: suppressed_by_state)
+    static bool waiting(const Alarm& a)
+    {
+        return a.tag->waiting_for_device() || (a.value_tag && a.value_tag->waiting_for_device())
+               || (a.sup_tag && a.sup_tag->waiting_for_device() && !a.sup_has_no_value());
+    }
+    bool away_said = false;                     // "not checked: no connection" is in the log (watch_unchecked)
 
     void update(Alarm& a)
     {
@@ -458,6 +473,7 @@ void Alarms::clear()
     m.shelve_minutes = alarm_default_shelve_minutes();
     m.shelve_reasons.clear();
     m.unchecked = 0;
+    m.away_said = false;
     m.db.close();
     m.runs.close();
     m.ack_level = 0;
@@ -784,19 +800,43 @@ int Alarms::severity_rank(const std::string& s)
 
 void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::move(now_ms); }
 
-size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value)
+size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away)
 {
     Impl& m = *impl_;
-    size_t n = 0;
+    size_t n = 0, n_away = 0;
+    std::string away_of;
+    // every tag an alarm reads: the one it watches, the one it compares with, the one that suppresses it
+    auto first = [](const Alarm& a, const std::function<bool(const Tag&)>& is) -> const Tag* {
+        if(!is) return nullptr;
+        for(const Tag* t : { static_cast<const Tag*>(a.tag), static_cast<const Tag*>(a.value_tag), static_cast<const Tag*>(a.sup_tag) }) if(t && is(*t)) return t;
+        return nullptr;
+    };
     for(auto& a : m.items) {
-        const Tag* none = no_value(*a->tag) ? a->tag : a->value_tag && no_value(*a->value_tag) ? a->value_tag : nullptr;
+        const Tag* none = first(*a, no_value);
+        const Tag* gone = none ? nullptr : first(*a, away);
         if(none) {
             n++;
             if(!a->unchecked_said) HML_ERROR("alarm '%s' is NOT CHECKED: the device gives no value for its tag '%s'", a->name.c_str(), none->name().c_str());
         }
         else if(a->unchecked_said) HML_INFO("alarm '%s' is checked again", a->name.c_str());
         a->unchecked_said = none != nullptr;
+        if(gone) {
+            n++;
+            if(n_away++ == 0) away_of = gone->device_driver();
+        }
+        // a suppress tag without a value does not suppress: the alarm is looked at again when that changes
+        const bool missing = a->sup_tag && ((no_value && no_value(*a->sup_tag)) || (away && away(*a->sup_tag)));
+        if(missing != a->sup_missing) {
+            a->sup_missing = missing;
+            if(missing) HML_WARN("alarm '%s': its suppress_tag '%s' has no value (the device is away, or gives none): the alarm is not suppressed until it has one",
+                                 a->name.c_str(), a->sup_tag->name().c_str());
+            m.update(*a);
+        }
     }
+    // (one line for a connection that went, not one for each alarm - the driver has said that it is away)
+    if(n_away && !m.away_said) HML_ERROR("%d alarm(s) are NOT CHECKED: no connection to the device of their tags ('%s')", static_cast<int>(n_away), away_of.c_str());
+    else if(!n_away && m.away_said) HML_INFO("the alarms of the device(s) that were away are checked again");
+    m.away_said = n_away > 0;
     if(n != m.unchecked) { m.unchecked = n; m.changed(); }
     return n;
 }

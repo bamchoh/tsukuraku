@@ -155,10 +155,16 @@ public:
     // the order of a flood: the most severe first, then the oldest (the first ones are the likely cause)
     static int severity_rank(const std::string& severity);
 
-    // Alarms that cannot be checked: the device is connected and gives no value for their tag (comm_watch.hpp calls it
-    // with what it knows, every half second). Each is said once in the log (and once more when it is checked again);
-    // sys.alarm.unchecked counts them, and the badge of comm_watch shows the number. Returns how many.
-    size_t watch_unchecked(const std::function<bool(const Tag&)>& no_value);
+    // Alarms that cannot be checked (comm_watch.hpp calls it with what it knows, every half second):
+    //  - no_value: the device is connected and gives no value for a tag of the alarm. Each is said once in the log (and
+    //    once more when it is checked again).
+    //  - away: the device of a tag of the alarm is not connected (for longer than the grace time). One line in the log
+    //    for all of them. With "comm_alarm": false and the badge folded or off, "No alarms" stood on the screen while
+    //    nothing could be checked (review 5, SAF10).
+    // A tag of the alarm: "tag", "value_tag" and "suppress_tag" - a suppress tag without a value does not suppress.
+    // sys.alarm.unchecked counts them, the badge of comm_watch shows the number, and an alarm_banner / alarm_list that
+    // has nothing else to show says "Alarms not checked: n" instead of "No alarms". Returns how many.
+    size_t watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away = nullptr);
     size_t unchecked_count() const;
 
     // (tests) the clock shelving runs on, in ms since the epoch; nullptr = the real one

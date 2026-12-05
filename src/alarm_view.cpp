@@ -120,6 +120,13 @@ struct Labels {
     }
 };
 
+// What a banner / a list of the current alarms says in place of "No alarms" while n alarms cannot be checked
+// (Alarms::watch_unchecked): the runtime's own words, in the language of the system screens, as the badge has them.
+std::string alarms_unchecked_text(size_t n)
+{
+    return std::string(LV_SYMBOL_WARNING " ") + sys_text("Alarms not checked") + ": " + std::to_string(n);
+}
+
 lv_obj_t* make_label(lv_obj_t* parent, const std::string& text, lv_color_t color, bool grow = false)
 {
     lv_obj_t* l = lv_label_create(parent);
@@ -253,6 +260,16 @@ struct ListCtx {
             lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
             lv_obj_set_style_pad_all(l, 6, 0);
             lv_obj_set_style_radius(l, 4, 0);
+        }
+        // alarms that cannot be checked now (their device is away or gives no value): said here - "No alarms" was a lie
+        if(const size_t n = alarms().unchecked_count()) {
+            lv_obj_t* l = make_label(body, alarms_unchecked_text(n), lv_color_black());
+            lv_obj_set_width(l, lv_pct(100));
+            lv_obj_set_style_bg_color(l, lv_palette_main(LV_PALETTE_AMBER), 0);
+            lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+            lv_obj_set_style_pad_all(l, 6, 0);
+            lv_obj_set_style_radius(l, 4, 0);
+            if(list.empty()) return;
         }
         if(list.empty()) { empty_row(labels["empty"]); return; }
         const size_t shown = std::min(list.size(), static_cast<size_t>(std::max(1, rows)));
@@ -495,6 +512,14 @@ struct BannerCtx {
                 lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
                 lv_obj_set_style_text_color(label, colors.text, 0);
                 blinking = !top->acked;
+            }
+            else if(const size_t n = alarms().unchecked_count()) {
+                // nothing to show, but not "No alarms": alarms cannot be checked now (their device is away or gives no value)
+                lv_label_set_text(label, alarms_unchecked_text(n).c_str());
+                lv_obj_set_style_bg_color(obj, lv_palette_main(LV_PALETTE_AMBER), 0);
+                lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+                lv_obj_set_style_text_color(label, lv_color_black(), 0);
+                blinking = false;
             }
             else {
                 lv_label_set_text(label, labels["idle"].c_str());
