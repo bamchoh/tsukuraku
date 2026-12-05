@@ -1,6 +1,7 @@
 #include "alarm.hpp"
 #include <cmath>
 #include <algorithm>
+#include <map>
 #include <set>
 #include <cstdlib>
 #include <tuple>
@@ -214,9 +215,33 @@ struct Alarms::Impl {
         }
     }
 
+    // The sys.alarm.* tags are counted from all alarms. That was done after every alarm that changed: 4000 alarms on
+    // one trip bit stalled the HMI for a second, 10 000 for six, at every raise and every clear (review 5 P2). While
+    // several alarms are looked at in a row - a pass of the tags, a timer that walks them - it is done once, after them.
+    int  batch = 0;
+    bool in_pass = false, stale = false;
+    struct Batch {
+        Impl& m;
+        explicit Batch(Impl& impl) : m(impl) { m.batch++; }
+        ~Batch() { if(--m.batch == 0 && m.stale && !m.in_pass) m.settle(); }
+    };
+    void pass_end() { in_pass = false; if(stale && batch == 0) settle(); }
+    // an alarm of a group that was there (raised or not acknowledged, not shelved) when it was looked at last: while it
+    // still is, a new alarm of the group is not the first (no walk through all alarms for every raise)
+    std::map<std::string, const Alarm*> first_out_witness;
+
     void changed()
     {
         gen++;
+        if(batch > 0 || in_pass) { stale = true; return; }
+        settle();
+    }
+
+    uint64_t counted = 0;
+    void settle()
+    {
+        stale = false;
+        counted++;
         size_t active = 0, unacked = 0, shelved = 0;
         // the one to look at first: the most severe; of those an unacknowledged one; of those the newest (it was the
         // newest unacknowledged whatever it was - a warning hid a critical alarm that came before it)
@@ -281,10 +306,13 @@ struct Alarms::Impl {
             a.seq = ++seq;
             // first-out: the first of its group, when none of the group is there yet
             if(!a.first_out_group.empty()) {
-                bool other = false;
-                for(const auto& b : items)
-                    if(b.get() != &a && b->first_out_group == a.first_out_group && b->current() && !b->shelved) other = true;
+                const Alarm*& witness = first_out_witness[a.first_out_group];
+                bool other = witness && witness != &a && witness->current() && !witness->shelved;
+                if(!other)
+                    for(const auto& b : items)
+                        if(b.get() != &a && b->first_out_group == a.first_out_group && b->current() && !b->shelved) { other = true; witness = b.get(); break; }
                 a.first_out = !other;
+                if(!other) witness = &a;
             }
             a.acked = !a.need_ack;              // a new occurrence has to be acknowledged again
             a.acked_ms = 0;
@@ -341,36 +369,48 @@ struct Alarms::Impl {
             }, 1000, this);
     }
 
-    // The state at the end of the last run, from its newest events. After the newest "raised"
-    // there can only be one "cleared" and one "acked", so a few rows are enough.
+    // The state at the end of the last run, from the rows that decide it - however many others follow them. (It was
+    // read from the 16 newest rows of the alarm: an alarm that waited for its acknowledgement while its condition came
+    // and went under a suppression - a "suppressed" row each time - was no alarm any more after a restart, and a
+    // shelving was forgotten the same way: review 5 FR6.)
     void restore(Alarm& a)
     {
         a.active = false; a.acked = true;
         a.shelved = false; a.shelved_until = 0; a.shelved_by.clear(); a.shelve_reason.clear();
-        // (a few rows of shelving and suppression can come after the newest raise)
-        std::vector<LogRow> rows = db.query("name = ?1", { a.name }, 16, true);
-        bool cleared = false, acked = false, shelving_seen = false;
+        // the newest shelving or its end
+        for(const LogRow& r : db.query("name = ?1 AND event IN ('shelved', 'unshelved')", { a.name }, 1, true)) {
+            const AlarmEvent e = to_event(r);
+            if(e.event != "shelved") break;
+            const int64_t until = std::atoll(e.value.c_str());
+            if(until > now() && a.shelvable) {
+                a.shelved = true; a.shelved_until = until; a.shelved_by = e.user;
+                const size_t sp = e.value.find(' ');
+                if(sp != std::string::npos) a.shelve_reason = e.value.substr(sp + 1);
+                // how long it was shelved for (the row's own time to its end); what makes no sense - a clock
+                // that jumped - is the longest shelving there is
+                const int64_t len = until - e.ts_ms;
+                a.shelve_ms = len >= 60000 && len <= kMaxShelveMs ? len : kMaxShelveMs;
+                cap_shelving(a);
+            }
+        }
+        // The newest raise, and the clear and the acknowledgement that came after it. One query finds them as a rule
+        // (after a raise there is one "cleared" and one "acked" at most); when it does not reach the raise, each is asked for.
+        constexpr int kLook = 8;
+        std::vector<LogRow> rows = db.query("name = ?1 AND event IN ('raised', 'cleared', 'acked')", { a.name }, kLook, true);
+        const bool reached = std::any_of(rows.begin(), rows.end(), [](const LogRow& r) { return r.size() > 3 && r[3].s == "raised"; });
+        if(!reached && static_cast<int>(rows.size()) == kLook) {
+            rows = db.query("name = ?1 AND event = 'raised'", { a.name }, 1, true);
+            if(!rows.empty()) {
+                const int64_t raise_id = rows[0][0].i;
+                std::vector<LogRow> after = db.query("name = ?1 AND event = 'cleared' AND id > ?2", { a.name, raise_id }, 1, true);
+                for(LogRow& r : db.query("name = ?1 AND event = 'acked' AND id > ?2", { a.name, raise_id }, 1, true)) after.push_back(std::move(r));
+                after.push_back(std::move(rows[0]));
+                rows = std::move(after);
+            }
+        }
+        bool cleared = false, acked = false;
         for(const LogRow& r : rows) {
             AlarmEvent e = to_event(r);
-            if(e.event == "shelved" || e.event == "unshelved") {
-                if(shelving_seen) continue;
-                shelving_seen = true;
-                if(e.event == "shelved") {
-                    const int64_t until = std::atoll(e.value.c_str());
-                    if(until > now() && a.shelvable) {
-                        a.shelved = true; a.shelved_until = until; a.shelved_by = e.user;
-                        const size_t sp = e.value.find(' ');
-                        if(sp != std::string::npos) a.shelve_reason = e.value.substr(sp + 1);
-                        // how long it was shelved for (the row's own time to its end); what makes no sense - a clock
-                        // that jumped - is the longest shelving there is
-                        const int64_t len = until - e.ts_ms;
-                        a.shelve_ms = len >= 60000 && len <= kMaxShelveMs ? len : kMaxShelveMs;
-                        cap_shelving(a);
-                    }
-                }
-                continue;
-            }
-            if(e.event == "suppressed") continue;
             if(e.event == "cleared") { if(!cleared) { cleared = true; a.cleared_ms = e.ts_ms; } }
             else if(e.event == "acked") { if(!acked) { acked = true; a.acked_ms = e.ts_ms; a.acked_by = e.user; } }
             else if(e.event == "raised") {
@@ -458,7 +498,7 @@ Alarms::~Alarms() = default;
 void Alarms::clear()
 {
     Impl& m = *impl_;
-    if(!m.items.empty()) tags().unsubscribe_group(SubGroup::Alarm);
+    tags().unsubscribe_group(SubGroup::Alarm);          // (with the hook at the end of a pass)
     if(m.hold_timer) { lv_timer_delete(m.hold_timer); m.hold_timer = nullptr; }
     if(m.delay_timer) { lv_timer_delete(m.delay_timer); m.delay_timer = nullptr; }
     if(m.shelve_timer) { lv_timer_delete(m.shelve_timer); m.shelve_timer = nullptr; }
@@ -469,6 +509,9 @@ void Alarms::clear()
     m.flood_count = kAlarmFloodCount;
     m.flood_minutes = kAlarmFloodMinutes;
     m.items.clear();
+    m.first_out_witness.clear();
+    m.batch = 0;
+    m.in_pass = m.stale = false;
     m.shelve_level = 0;
     m.shelve_minutes = alarm_default_shelve_minutes();
     m.shelve_reasons.clear();
@@ -551,13 +594,13 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
         all.push_back(std::move(c));
     }
     {
+        std::set<std::string> names;
         for(size_t ai = 0; ai < all.size(); ai++) {
             const json& aj = all[ai];
             auto a = std::make_unique<Alarm>();
             a->name = jstr(aj, "name", "");
             if(a->name.empty()) { HML_WARN("alarm without \"name\" skipped"); continue; }
-            bool dup = false;
-            for(const auto& o : m.items) dup = dup || o->name == a->name;
+            const bool dup = !names.insert(a->name).second;         // (a walk through all alarms for each one: 0.5 s at 10 000)
             if(dup && ai >= own) continue;                       // (the project has an alarm of that name)
             if(dup) { HML_WARN("alarm '%s' defined twice, keeping the first", a->name.c_str()); continue; }
             if(!jbool(aj, "enabled", true)) continue;
@@ -611,19 +654,25 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
 
             Alarm* raw = a.get();
             Impl* mp = &m;
-            a->tag->subscribe(SubGroup::Alarm, [mp, raw](Tag&, const Value&, const void*) { mp->update(*raw); });
-            if(a->value_tag) a->value_tag->subscribe(SubGroup::Alarm, [mp, raw](Tag&, const Value&, const void*) { mp->update(*raw); });
-            if(a->sup_tag && a->sup_tag != a->tag && a->sup_tag != a->value_tag)
-                a->sup_tag->subscribe(SubGroup::Alarm, [mp, raw](Tag&, const Value&, const void*) { mp->update(*raw); });
+            // (in_pass: the sys.alarm.* tags are set once, at the end of this pass of the tags - pass_end())
+            auto on_tag = [mp, raw](Tag&, const Value&, const void*) { mp->in_pass = true; mp->update(*raw); };
+            a->tag->subscribe(SubGroup::Alarm, on_tag);
+            if(a->value_tag) a->value_tag->subscribe(SubGroup::Alarm, on_tag);
+            if(a->sup_tag && a->sup_tag != a->tag && a->sup_tag != a->value_tag) a->sup_tag->subscribe(SubGroup::Alarm, on_tag);
             m.items.push_back(std::move(a));
         }
     }
-    for(auto& a : m.items) m.restore(*a);
-    for(auto& a : m.items) m.start(*a);
+    tags().on_pass_end(SubGroup::Alarm, [mp = &m] { mp->pass_end(); });
+    {
+        Impl::Batch all_at_once(m);
+        for(auto& a : m.items) m.restore(*a);
+        for(auto& a : m.items) m.start(*a);
+    }
     m.watch_shelving();
     if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->delay_ms > 0 || a->clear_delay_ms > 0; }))
         m.delay_timer = lv_timer_create([](lv_timer_t* t) {
             Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
+            Impl::Batch all_at_once(*mp);
             for(auto& a : mp->items) if(a->pending && !a->held) mp->update(*a);
         }, 200, &m);
     if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->held; })) {
@@ -631,6 +680,7 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
         m.hold_timer = lv_timer_create([](lv_timer_t* t) {
             Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
             bool still = false;
+            Impl::Batch all_at_once(*mp);
             for(auto& a : mp->items) {
                 if(!a->held) continue;
                 if(Impl::waiting(*a)) { still = true; continue; }                  // the PLC: as long as it takes
@@ -654,6 +704,7 @@ size_t Alarms::count() const { return impl_->items.size(); }
 LogDb& Alarms::db() { return impl_->db; }
 std::vector<std::pair<int64_t, int64_t>> Alarms::off_periods(int64_t from_ms, int64_t to_ms) { return impl_->runs.off(from_ms, to_ms); }
 uint64_t Alarms::generation() const { return impl_->gen; }
+uint64_t Alarms::counted() const { return impl_->counted; }
 int Alarms::ack_level() const { return impl_->ack_level; }
 
 bool Alarms::active(const std::string& name) const
@@ -803,6 +854,7 @@ void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::mo
 size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away)
 {
     Impl& m = *impl_;
+    Impl::Batch all_at_once(m);
     size_t n = 0, n_away = 0;
     std::string away_of;
     // every tag an alarm reads: the one it watches, the one it compares with, the one that suppresses it
@@ -881,6 +933,15 @@ int64_t Alarms::history_count(const std::string& severity, int64_t since_ms)
     return impl_->db.count(where, binds);
 }
 
+LogExport Alarms::export_job(std::string path)
+{
+    if(path.empty() && impl_->db.is_open()) path = impl_->db.export_path("alarm-log");
+    return impl_->db.export_job(path, { "time", "name", "event", "severity", "message", "value", "user" }, [](const LogRow& r, std::vector<std::string>& cells) {
+        const AlarmEvent e = to_event(r);
+        cells = { LogDb::format_time(e.ts_ms), e.name, e.event, e.severity, e.message, e.value, e.user };
+    });
+}
+
 int64_t Alarms::export_csv(std::string path)
 {
     if(!impl_->db.is_open()) { HML_ERROR("alarm log: export failed: no alarms are defined"); return -1; }
@@ -908,12 +969,3 @@ std::string alarm_text_line(const std::string& s, size_t max_bytes)
 }
 
 } // namespace hml
-LogExport Alarms::export_job(std::string path)
-{
-    if(path.empty() && impl_->db.is_open()) path = impl_->db.export_path("alarm-log");
-    return impl_->db.export_job(path, { "time", "name", "event", "severity", "message", "value", "user" }, [](const LogRow& r, std::vector<std::string>& cells) {
-        const AlarmEvent e = to_event(r);
-        cells = { LogDb::format_time(e.ts_ms), e.name, e.event, e.severity, e.message, e.value, e.user };
-    });
-}
-

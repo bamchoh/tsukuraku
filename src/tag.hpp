@@ -193,6 +193,9 @@ public:
     // notifications are kept for the next normal dispatch.
     void dispatch(bool force_ui);
     // UI thread, inside a subscriber called by dispatch(): the write that is delivered now was made under MustArrive
+    // Called at the end of every dispatch(false), after the subscribers: for who has to do something once after all
+    // the tags of a pass (the alarms count themselves once, not after each one). Removed by unsubscribe_group().
+    void on_pass_end(SubGroup group, std::function<void()> fn);
     bool delivering_must_arrive() const { return delivering_must_arrive_; }
     // how many times dispatch(false) ran since the tags were made (the passes of the main loop): any thread
     uint64_t passes() const { return passes_.load(); }
@@ -217,6 +220,7 @@ private:
 // While one lives, this thread writes guarded tags (the runtime itself: the page that owns the fields).
 struct TagGuardPass {
     TagGuardPass();
+    std::vector<std::pair<SubGroup, std::function<void()>>> pass_end_;      // (UI thread)
     ~TagGuardPass();
     TagGuardPass(const TagGuardPass&) = delete;
     TagGuardPass& operator=(const TagGuardPass&) = delete;

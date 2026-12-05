@@ -367,8 +367,14 @@ void TagStore::unsubscribe_group(SubGroup group)
         subs.erase(std::remove_if(subs.begin(), subs.end(),
                                   [group](const Tag::Subscriber& s) { return s.group == group; }),
                    subs.end());
+void TagStore::on_pass_end(SubGroup group, std::function<void()> fn)
+{
+    pass_end_.emplace_back(group, std::move(fn));
+}
+
         t->command_subs_ = std::any_of(subs.begin(), subs.end(), [](const Tag::Subscriber& s) { return s.commands; });
         if(!t->command_subs_) t->command_ = false;
+    pass_end_.erase(std::remove_if(pass_end_.begin(), pass_end_.end(), [group](const auto& h) { return h.first == group; }), pass_end_.end());
     }
 }
 
@@ -419,6 +425,7 @@ void TagStore::clear()
     tags_.clear();
     index_.clear();
     passes_ = 0;
+    if(!force_ui) for(size_t i = 0; i < pass_end_.size(); i++) pass_end_[i].second();
 }
 
 TagStore& tags()
@@ -426,5 +433,6 @@ TagStore& tags()
     static TagStore store;
     return store;
 }
+    pass_end_.clear();
 
 } // namespace hml
