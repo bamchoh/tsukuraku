@@ -1,0 +1,17 @@
+{
+ "description": "A PLC coil that is also published to MQTT (a fake broker): ON while the PLC is there, OFF while it is away (refused: the PLC is the tag's device, not the broker), a tag of the HMI only published, then the PLC back",
+ "device": "modbus",
+ "broker": true,
+ "plan": "2.5:down,9:up",
+ "run_ms": 12000,
+ "clicks": [
+  "100,50,1500",
+  "300,50,6500",
+  "500,50,7000"
+ ],
+ "watch": [
+  "run",
+  "note",
+  "plc_ok"
+ ]
+}

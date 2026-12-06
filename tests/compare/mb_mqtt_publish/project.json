@@ -1,0 +1,117 @@
+{
+ "title": "mqtt_publish",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "run",
+   "type": "bool"
+  },
+  {
+   "name": "note",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "run",
+     "area": "coil",
+     "addr": 1
+    }
+   ],
+   "write_ranges": [
+    "coil:0-15"
+   ]
+  },
+  {
+   "type": "mqtt",
+   "name": "mq",
+   "host": "127.0.0.1",
+   "port": 1883,
+   "tls": false,
+   "client_id": "compare",
+   "publish": [
+    {
+     "tag": "run",
+     "topic": "cmp/run"
+    },
+    {
+     "tag": "note",
+     "topic": "cmp/note"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mqtt publish"
+    },
+    {
+     "type": "button",
+     "name": "b_on",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "on",
+     "on_click": {
+      "action": "set",
+      "tag": "run",
+      "value": true
+     }
+    },
+    {
+     "type": "button",
+     "name": "b_off",
+     "x": 220,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "off",
+     "on_click": {
+      "action": "set",
+      "tag": "run",
+      "value": false
+     }
+    },
+    {
+     "type": "button",
+     "name": "b_note",
+     "x": 420,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "note",
+     "on_click": {
+      "action": "inc",
+      "tag": "note",
+      "by": 1
+     }
+    }
+   ]
+  }
+ ]
+}

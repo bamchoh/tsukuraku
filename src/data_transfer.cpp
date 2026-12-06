@@ -158,23 +158,57 @@ std::vector<std::string> transfer_rings(const std::vector<TransferItem>& items)
     return out;
 }
 
-std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json* drivers)
+std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json* drivers, bool mqtt_too)
 {
-    std::vector<std::pair<std::string, std::string>> out;
-    if(!drivers || !drivers->is_array()) return out;
+    // Only the drivers that talk to a device holding the value, by their "map" rows. An MQTT driver's "publish" /
+    // "subscribe" and the OPC UA server are left out on purpose: they pass a tag on to others (telemetry, outside
+    // access) and do not hold its value - a PLC tag that is also published belongs to the PLC, and a tag of the HMI
+    // that is only published stays a tag of the HMI (written freely, never greyed while the broker is away). A sim has
+    // no connection to lose.
+    static const char* kDevice[] = { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip", "opcua_client" };
+    struct Owner { std::string tag, driver; bool writes; };
+    std::vector<Owner> found;                               // (one per tag, in the order of the project)
+    std::map<std::string, size_t> index;                    // tag -> its place in found
+    if(!drivers || !drivers->is_array()) return {};
     for(const json& d : *drivers) {
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;
         const std::string type = jstr(d, "type", "");
-        if(type.empty() || type == "sim" || type == "opcua_server" || type == "opcua") continue;        // (no connection to lose)
+        if(std::find_if(std::begin(kDevice), std::end(kDevice), [&](const char* k) { return type == k; }) == std::end(kDevice)) continue;
+        const json* map = jget(d, "map");
+        if(!map || !map->is_array()) continue;
         const std::string name = jstr(d, "name", type);
-        for(auto it = d.begin(); it != d.end(); ++it) {
-            if(!it.value().is_array()) continue;
-            for(const json& row : it.value()) {
-                if(row.is_object() && row.contains("tag") && row["tag"].is_string()) out.emplace_back(row["tag"].get<std::string>(), name);
-                else if(row.is_string() && (it.key() == "tags" || it.key() == "publish" || it.key() == "subscribe")) out.emplace_back(row.get<std::string>(), name);
-            }
+        for(const json& row : *map) {
+            if(!row.is_object() || !row.contains("tag") || !row["tag"].is_string()) continue;
+            // (the default "access" as the drivers take it: an OPC UA node, a Modbus input register / discrete input are read only)
+            const std::string area = jstr(row, "area", "holding");
+            const bool ro_default = type == "opcua_client" ||
+                                    (type.rfind("modbus", 0) == 0 && (iequals(area, "input") || iequals(area, "ir") || iequals(area, "discrete") || iequals(area, "di")));
+            const bool writes = !iequals(jstr(row, "access", ro_default ? "ro" : "rw"), "ro");
+            const std::string tag = row["tag"].get<std::string>();
+            // a tag in the maps of two devices: its device is the one that writes it (where a button's value goes), else
+            // the first one (two that write it: --check says "also written by")
+            auto [at, fresh] = index.emplace(tag, found.size());
+            if(fresh) found.push_back({ tag, name, writes });
+            else if(writes && !found[at->second].writes) found[at->second] = { tag, name, writes };
         }
     }
+    // (a transfer also waits for the broker of a tag that has no device: an MQTT driver's value comes over that connection)
+    if(mqtt_too)
+        for(const json& d : *drivers) {
+            if(!d.is_object() || !jbool(d, "enabled", true) || jstr(d, "type", "") != "mqtt") continue;
+            const std::string name = jstr(d, "name", "mqtt");
+            for(const char* key : { "subscribe", "publish" }) {
+                const json* rows = jget(d, key);
+                if(!rows || !rows->is_array()) continue;
+                for(const json& row : *rows) {
+                    const json* tag = row.is_string() ? &row : row.is_object() ? jget(row, "tag") : nullptr;
+                    if(tag && tag->is_string() && index.emplace(tag->get<std::string>(), found.size()).second) found.push_back({ tag->get<std::string>(), name, false });
+                }
+            }
+        }
+    std::vector<std::pair<std::string, std::string>> out;
+    out.reserve(found.size());
+    for(Owner& o : found) out.emplace_back(std::move(o.tag), std::move(o.driver));
     return out;
 }
 
@@ -360,7 +394,7 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
     std::map<std::string, Driver*> by_name;
     for(Driver* d : registry.all()) by_name[d->name()] = d;
     std::map<std::string, std::string> owner;
-    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) owner.emplace(tag, drv);
+    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg, true)) owner.emplace(tag, drv);
     const std::vector<std::string> rings = transfer_rings(m.items);
     m.run.resize(m.items.size());
     for(size_t i = 0; i < m.items.size(); i++) {
