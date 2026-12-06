@@ -69,6 +69,10 @@ public:
     // A tag written now is sent: connected, the device read completely once since the start, and the main loop has
     // passed since (accept_write). UI thread.
     bool     takes_writes() const;
+    // The device was read once since the start (and the main loop has passed since): before, nothing is written to it
+    // - a start script, --set, a schedule that catches up (write_tag.cpp). Once true it stays: later, only the
+    // connection keeps a write back. UI thread.
+    bool     read_since_start() const;
 
     // ---- the heartbeat (a PLC driver whose settings name "heartbeat_tag"; README "Heartbeat")
     // A number the HMI counts up - 0, 1, 2 ... up to heartbeat_wrap(), then 0 again - every "heartbeat_ms" (default

@@ -1,0 +1,82 @@
+{
+ "title": "mb_script_writes",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  { "name": "p_ok", "type": "int", "min": 0, "max": 100 },
+  { "name": "p_hi", "type": "int", "min": 0, "max": 100 },
+  { "name": "p_frac", "type": "int" },
+  { "name": "p_text", "type": "int" },
+  { "name": "p_ro", "type": "int" },
+  { "name": "p_start", "type": "int" },
+  { "name": "p_set", "type": "int" },
+  { "name": "h_set", "type": "int" },
+  { "name": "res", "type": "string" },
+  { "name": "plc_ok", "type": "bool" }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    { "tag": "p_ok", "area": "holding", "addr": 0 },
+    { "tag": "p_hi", "area": "holding", "addr": 1 },
+    { "tag": "p_frac", "area": "holding", "addr": 2 },
+    { "tag": "p_text", "area": "holding", "addr": 3 },
+    { "tag": "p_ro", "area": "holding", "addr": 4, "access": "ro" },
+    { "tag": "p_start", "area": "holding", "addr": 5 },
+    { "tag": "p_set", "area": "holding", "addr": 6 }
+   ],
+   "write_ranges": [
+    "holding:0-99"
+   ]
+  }
+ ],
+ "scripts": [
+  {
+   "name": "at_start",
+   "trigger": "startup",
+   "code": "tag.p_start = 42"
+  },
+  {
+   "name": "writes",
+   "code": [
+    "local r = {}",
+    "local function w(name, v) local ok = pcall(function() tag[name] = v end) r[#r + 1] = name .. (ok and ':ok' or ':error') end",
+    "w('p_ok', 55)",
+    "w('p_hi', 150)",
+    "w('p_frac', 2.5)",
+    "w('p_text', 'abc')",
+    "w('p_ro', 9)",
+    "tag.res = table.concat(r, ' ')"
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    { "type": "label", "x": 10, "y": 440, "text": "mb_script_writes" },
+    {
+     "type": "button",
+     "name": "b_run",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "run",
+     "on_click": { "action": "script", "name": "writes" }
+    }
+   ]
+  }
+ ]
+}

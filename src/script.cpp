@@ -23,6 +23,7 @@
 #include "capabilities.hpp"
 #include "lua_guard.hpp"
 #include "project_files.hpp"
+#include "write_tag.hpp"
 
 namespace hml {
 namespace {
@@ -99,6 +100,7 @@ struct ScriptEngine::Impl {
     size_t      mem_used = 0;                   // bytes the Lua state holds now
     size_t      mem_limit = kMemoryLimit;       // 0 = no limit
     const void* source = nullptr;               // "source" of tag writes made by the running script
+    std::map<std::string, std::string> refused_said;   // tag -> why its last write was refused, as said (l_tag_set)
     int         errors = 0;
     std::string last_error;
 
@@ -124,49 +126,43 @@ struct ScriptEngine::Impl {
         push_value(L, check_tag(L)->get());
         return 1;
     }
+    // tag.x = v: the one write pipeline (write_tag.hpp), as a person's write - without the operation log (the action
+    // that ran the script has its "script" line; a timer or a tag change is nobody's). What the script got wrong is an
+    // error of the script (pcall catches it): a tag it may not write (2), a value the tag does not take (3) - outside
+    // min / max, a fraction for an int, a text that is no number; 120 was put at the limit 100 without a word, "120"
+    // was an error (#452 BUG-6). What the device decides is not: a row that does not write the tag (4), no connection
+    // or not read yet since the start (5) - the tag keeps its value, the run goes on; said once per tag and reason
+    // (the log, the "Not sent" sign), as a transfer does: an interval script writes again every time.
     static int l_tag_set(lua_State* L)
     {
         Tag* t = check_tag(L);
-        const void* src = self(L)->source;
-        // what the runtime reports (the screen shown, the alarms, the clock ...) is not the script's to write
-        if(hml_runtime_owned_tag(t->name())) return luaL_error(L, "tag '%s' is reported by the runtime: a script cannot write it", t->name().c_str());
-        // the fields and the status lines of the system settings pages are typed by a person on that page
-        if(t->guarded()) return luaL_error(L, "tag '%s' belongs to the system settings: only a person on that page can change it (open it with the action \"system\")", t->name().c_str());
-        // a value that does not fit the tag is an error of the script, not a silent 0 / false / nan
-        const bool number = t->type() == TagType::Int || t->type() == TagType::Float;
+        Impl* m = self(L);
+        Value v;
         switch(lua_type(L, 3)) {
-            case LUA_TBOOLEAN: t->set(Value::number(lua_toboolean(L, 3), TagType::Bool), src); break;
-            case LUA_TNUMBER: {
-                const lua_Number n = lua_tonumber(L, 3);
-                if(number && !std::isfinite(n)) return luaL_error(L, "tag '%s': %s is not a number it can hold", t->name().c_str(), lua_tostring(L, 3));
-                t->set_number(n, src);
-                break;
-            }
+            case LUA_TBOOLEAN: v = Value::number(lua_toboolean(L, 3), TagType::Bool); break;
+            case LUA_TNUMBER: v = Value::number(lua_tonumber(L, 3)); break;
             case LUA_TSTRING: {
                 size_t len = 0;
                 const char* s = lua_tolstring(L, 3, &len);
-                const std::string text(s, len);
-                if(number) {
-                    // a text for a number tag: the whole text is the number, and one the tag takes as it is - "12.7"
-                    // was 13 in an int tag, "120" the limit 100 (Tag::from_text, the checks of every writer of a text)
-                    std::string why;
-                    const auto v = t->from_text(text, nullptr, &why);
-                    if(!v) return luaL_error(L, "tag '%s': %s", t->name().c_str(), why.c_str());
-                    t->set(*v, src);
-                    break;
-                }
-                else if(t->type() == TagType::Bool) {
-                    // (the words a bool takes everywhere else: true / on / 1, false / off / 0)
-                    const bool on = text == "true" || text == "on" || text == "1";
-                    if(!on && text != "false" && text != "off" && text != "0") return luaL_error(L, "tag '%s': \"%s\" is not true or false", t->name().c_str(), text.c_str());
-                    t->set(Value::number(on ? 1 : 0, TagType::Bool), src);
-                    break;
-                }
-                t->set_string(text, src);
+                v = Value::string(std::string(s, len));            // (a number / bool tag: Tag::from_text, the words of every writer)
                 break;
             }
-            default: luaL_error(L, "tag '%s': cannot assign a %s value", t->name().c_str(), luaL_typename(L, 3));
+            default: return luaL_error(L, "tag '%s': cannot assign a %s value", t->name().c_str(), luaL_typename(L, 3));
         }
+        const WriteOrigin origin{ WriteFrom::Script, m->source };
+        const WriteInput in = WriteInput::exact(v);
+        TagGuardSuspend not_a_page;                                 // (a field of a system page: a person on it only)
+        const WriteResult c = write_check(*t, in, origin);
+        const auto said = m->refused_said.find(t->name());
+        const bool told = !c.ok() && said != m->refused_said.end() && said->second == c.why;
+        const WriteResult r = told ? c : write_tag(*t, in, origin);
+        if(r.ok()) { m->refused_said.erase(t->name()); return 0; }
+        m->refused_said[t->name()] = r.why;
+        if(r.step == WriteStep::Tag) {
+            if(t->guarded()) return luaL_error(L, "tag '%s' belongs to the system settings: only a person on that page can change it (open it with the action \"system\")", t->name().c_str());
+            return luaL_error(L, "tag '%s' is reported by the runtime: a script cannot write it", t->name().c_str());
+        }
+        if(r.step == WriteStep::Value) return luaL_error(L, "tag '%s': %s - not written", t->name().c_str(), r.why.c_str());
         return 0;
     }
     static int l_print(lua_State* L)
@@ -657,6 +653,7 @@ void ScriptEngine::clear()
     if(m.L) m.close();
     m.errors = 0;
     m.last_error.clear();
+    m.refused_said.clear();
 }
 
 int ScriptEngine::load(const json* list, const std::string& base_dir)

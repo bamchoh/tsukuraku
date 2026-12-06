@@ -66,7 +66,6 @@ TEST_CASE("script: tags are read and written with their own types")
         tag.count = tag.count + 1
         tag.temp = tag.temp * 2
         tag.state = tag.state .. "!"
-        tag.speed = 250
         tag["sys.x"] = 7
     )~", "t"));
     CHECK(r->get().str == "boolean,integer,float,string");
@@ -74,9 +73,14 @@ TEST_CASE("script: tags are read and written with their own types")
     CHECK(i->get_number() == 6);
     CHECK(f->get_number() == doctest::Approx(3.0));
     CHECK(s->get().str == "Idle!");
-    CHECK(lim->get_number() == 100);                 // the tag's limits still apply
     CHECK(dotted->get_number() == 7);
     CHECK(scripts().error_count() == 0);
+    // the tag's limits apply: a number outside is an error, as a text outside is (it was put at the limit - #452 BUG-6)
+    CHECK_FALSE(scripts().exec("tag.speed = 250", "t"));
+    CHECK(scripts().last_error().find("tag 'speed': 250 is outside 0 .. 100 - not written") != std::string::npos);
+    CHECK(lim->get_number() == 0);
+    CHECK(scripts().exec("tag.speed = 100", "t"));
+    CHECK(lim->get_number() == 100);
 
     // numbers / strings are coerced to the tag type like any other write
     CHECK(scripts().exec("tag.run = 0  tag.count = '42'  tag.state = 12", "t"));

@@ -18,6 +18,8 @@ const char* write_from_name(WriteFrom from)
         case WriteFrom::Monitor: return "tag monitor";
         case WriteFrom::Recipe: return "recipe";
         case WriteFrom::Transfer: return "transfer";
+        case WriteFrom::Script: return "script";
+        case WriteFrom::CommandLine: return "--set";
         default: return "schedule";
     }
 }
@@ -41,6 +43,14 @@ Driver* driver_named(const std::string& name)
     if(name.empty()) return nullptr;
     for(Driver* d : drivers().all()) if(d->name() == name) return d;
     return nullptr;
+}
+
+// A start script, --set: what they write to a device before its driver read it since the start does not go to it
+// (driver.hpp) - the rule of the start, said in the log as before, without the "Not sent" sign: nothing failed, and a
+// person who sees the sign at every start learns to overlook it.
+bool at_start(const WriteOrigin& origin, const Driver* d)
+{
+    return d && (origin.from == WriteFrom::Script || origin.from == WriteFrom::CommandLine) && !d->read_since_start();
 }
 
 } // namespace
@@ -98,6 +108,9 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
             return refuse(WriteStep::Route, *problem, vformat("'%s' does not write it (%s)", d->name().c_str(), write_problem_text(*problem)));
 
     // 5 LINK: the driver takes writes now - connected, and its device read once since (one meaning of "offline")
+    if(d && d->link_state() != -1 && !d->takes_writes() && at_start(origin, d))
+        return refuse(WriteStep::Link, WriteProblem::NotConnected,
+                      vformat("'%s' has not read its device since the start: what is written before does not go to it", d->name().c_str()));
     if(d && d->link_state() != -1 && !d->takes_writes())
         return refuse(WriteStep::Link, WriteProblem::NotConnected,
                       d->link_state() == 1 ? vformat("'%s' has not read its device yet", d->name().c_str()) : vformat("no connection to '%s'", d->name().c_str()));
@@ -118,8 +131,9 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
 {
     OperationLog& oplog = operation_log();
     const char* kind = origin.from == WriteFrom::Monitor ? "monitor" : "write";
-    // (a recipe has a line of its own, one per recipe; a transfer is nobody's write: neither has a line per tag)
-    const bool logged = oplog.enabled() && origin.from != WriteFrom::Recipe && origin.from != WriteFrom::Transfer;
+    // (a recipe has a line of its own, one per recipe; a transfer is nobody's write; a script's run is the action's
+    // "script" line, or nobody's (a timer, a tag change): none of them has a line per tag)
+    const bool logged = oplog.enabled() && origin.from != WriteFrom::Recipe && origin.from != WriteFrom::Transfer && origin.from != WriteFrom::Script;
     const Value before = tag.get();
     auto shown = [&](const Value& v) { return origin.secret ? std::string("***") : v.format(); };
     Value v;
@@ -129,7 +143,8 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     // screen - the "Not sent" sign, or the entry's red note at the field it was typed into
     if(!r.ok()) {
         HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), r.why.c_str());
-        if(!(r.step == WriteStep::Value && origin.field_note)) write_notice_post(tag.device_driver(), tag.name(), r.problem);
+        if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d)))
+            write_notice_post(tag.device_driver(), tag.name(), r.problem);
         const char* short_why = r.step == WriteStep::Value ? fit_text(r.fit) : r.step == WriteStep::Link ? "no connection" : write_problem_text(r.problem);
         if(logged) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");
         return r;

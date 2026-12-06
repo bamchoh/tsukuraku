@@ -220,10 +220,14 @@ that C does not have, `%Q`, is an error of the script) / `os.difftime(a, b)` / `
 The libraries are `string` `table` `math` `utf8` `coroutine` (files and processes cannot be used). A run that exceeds 500 ms is stopped (`pcall` does not catch that; no `__gc`; a search takes a text of up to 1 MB). A script cannot write the tags of the system settings pages (`sys.<page>.<key>`: `sys.remote.*`, `sys.network.*`, `sys.driver_<name>.*`, `sys.mail.to`, `sys.<page>.status` ...) nor call `user.key`.
 Memory is up to 32 MB for all scripts together (the script that exceeds it fails with "not enough memory"). Do not pile up large tables or strings in globals.
 
-- A value that does not fit the tag is an error of the script (a word into a number tag, `nan` / `inf`, `"yes"` into a bool: `true` / `false` / `on` / `off` /
-  `1` / `0` are taken). The `sys.` tags that the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.date` / `sys.time`, `sys.user.*`, `sys.mail.*`,
+- A value that does not fit the tag is an error of the script and is not written - a number as a text is: outside the tag's `min` / `max`
+  (it is not put at the limit), a fraction for an `int` tag (it is not rounded), a word into a number tag, `nan` / `inf`, `"yes"` into a bool
+  (`true` / `false` / `on` / `off` / `1` / `0` are taken, in any case). Fit the value first: `math.max(lo, math.min(hi, v))`, `math.floor(v + 0.5)`
+  (`pcall` catches the error if the script should go on). The `sys.` tags that the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.date` / `sys.time`, `sys.user.*`, `sys.mail.*`,
   `sys.upload.*`, `sys.health.*`, `sys.comm.*`, `sys.log.*`, `sys.sim.active` ...) cannot be written; the ones that are settings (`sys.lang`, `sys.sound.*`, `sys.screen.off` ...) can.
-- A written tag is sent to the equipment if it is a tag connected to equipment. **Do not write values that the equipment owns (the actual temperature and the like) from a script** ("Moving values without equipment" below is a different matter).
+- A written tag is sent to the equipment if it is a tag connected to equipment. When the equipment cannot take it now (no connection, not read yet
+  since the start, a row with `"access": "ro"` or outside `write_ranges`), the write is not made and it is no error: the tag keeps its value
+  (read it back to know), the script goes on, the log says it once per tag and the screen shows "Not sent" (not at the start). **Do not write values that the equipment owns (the actual temperature and the like) from a script** ("Moving values without equipment" below is a different matter).
 - Scripts run in `--check --render` too (periodic ones run a few times before rendering).
 
 ## Date and time

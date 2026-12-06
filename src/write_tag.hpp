@@ -15,6 +15,7 @@
 //   4 ROUTE   the driver that writes the tag (Tag::device_driver) is asked: does a row of its map write it
 //             (Driver::write_route: "ro", a bit of a word, outside "write_ranges")?
 //   5 LINK    does that driver take writes now (Driver::takes_writes: connected, and its device read once since)?
+//             (a start script, --set before the device was read since the start: said in the log, without the sign)
 //   6 COMMIT  the tag is set (Tag::set: a command for the drivers); one line in the operation log; a refusal at 2 - 5
 //             is one line too, and one notice: the "Not sent" sign (write_notice_post) - or, for a value typed into a
 //             field, the field's own red note (the entry shows it: it knows the field's units).
@@ -41,6 +42,8 @@ enum class WriteFrom {
     Monitor,     // System > Tags (the operation log says "monitor")
     Recipe,      // a recipe written: every item checked first (write_check), then written; one operation-log line per recipe
     Transfer,    // a transfer between devices: no operation-log line, only a change is committed (Tag::set_if_changed)
+    Script,      // a Lua script (tag.x = v): no operation-log line per tag - the action that ran it has its "script" line
+    CommandLine, // --set tag=value of a normal start (not of --check: a picture of a state, nothing is written)
 };
 const char* write_from_name(WriteFrom from);
 
