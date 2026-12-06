@@ -962,3 +962,27 @@ TEST_CASE("check: call - the internal functions are a problem; lang.set, user.lo
     CHECK_FALSE(has(s.advice, "children[8]"));
     CHECK_FALSE(has(s.advice, "children[9]"));
 }
+
+TEST_CASE("check: a textarea on a tag of a PLC is advised to be a data display with input - not one on a tag of the HMI (issue #452)")
+{
+    Proj p;
+    p.write("project.json", std::string(R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "lot", "type": "string" }, { "name": "note", "type": "string" }, { "name": "pub", "type": "string" }, { "name": "rd", "type": "string" } ],
+      "drivers": [ { "type": "slmp", "host": "h", "write_ranges": [ "D0-D99" ], "map": [ { "tag": "lot", "addr": "D10", "dtype": "string", "length": 10 },
+                                                                                       { "tag": "rd", "addr": "D30", "dtype": "string", "length": 10 } ] },
+                   { "type": "mqtt", "host": "b", "publish": [ "pub" ] } ], )json") + kUsers + " }");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "textarea", "bind": "lot" },
+      { "type": "textarea", "bind": { "text": { "tag": "lot" } } },
+      { "type": "textarea", "bind": "note" },
+      { "type": "textarea", "bind": "pub" },
+      { "type": "text_display", "input": true, "bind": "lot" },
+      { "type": "textarea", "bind": { "text": { "tag": "lot", "two_way": false } } },
+      { "type": "textarea", "bind": { "text": { "tag": "rd" } } } ] })json");
+    const Said s = check_both(p);
+    CHECK(s.problems.empty());
+    CHECK(has(s.advice, "children[0] (textarea): textarea on \"lot\", a tag of a PLC: use a data display with \"input\": true: a textarea writes the tag at every change"));
+    CHECK(has(s.advice, "children[1] (textarea): textarea on \"lot\""));
+    for(const char* none : { "children[2]", "children[3]", "children[4]", "children[5]" }) { CAPTURE(none); CHECK_FALSE(has(s.advice, none)); }
+    CHECK(has(s.advice, "children[6] (textarea): textarea on \"rd\""));
+}

@@ -3733,3 +3733,16 @@ test('M.problems / M.advice: call - the internal functions are a problem, three 
   for (const fn of M.INTERNAL_FNS.concat(Object.keys(M.FN_ACTIONS))) assert.ok(!offered.includes(fn), fn + ' is offered');
   inJapanese(texts(M.findings()).filter(x => /^call:/.test(x)));
 });
+
+test('M.advice: a textarea on a tag of a PLC is advised to be a data display with input - not one on a tag of the HMI (#452)', () => {
+  const { M, texts } = plcProject();
+  M.st.screens[0].data.children = [
+    { type: 'textarea', bind: 'lot' }, { type: 'textarea', bind: { text: { tag: 'lot' } } }, { type: 'textarea', bind: 'note' },
+    { type: 'text_display', input: true, bind: 'lot' }, { type: 'textarea', bind: { text: { tag: 'lot', two_way: false } } }];
+  const at = (list, i) => list.filter(x => x.screen === 0 && x.path && x.path[0] === i).map(x => x.text);
+  deq(at(M.advice(), 0), ['textarea on "lot", a tag of a PLC: use a data display with "input": true: a textarea writes the tag at every change']);
+  assert.equal(at(M.advice(), 1).length, 1);
+  for (const i of [2, 3, 4]) deq(at(M.advice(), i), [], 'widget ' + i);
+  assert.ok(!texts(M.problems()).some(t => /textarea/.test(t)));
+  inJapanese(texts(M.advice()).filter(x => /^textarea/.test(x)));
+});

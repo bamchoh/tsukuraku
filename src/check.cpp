@@ -3,6 +3,7 @@
 // and what every part uses - a tag that exists, an "@id" of the texts, a format, a value a tag can hold, an image.
 // (The parts of the check: see check_internal.hpp.)
 #include "check_internal.hpp"
+#include "data_transfer.hpp"
 #include "driver.hpp"
 #include "sys_tags.hpp"
 #include "users.hpp"
@@ -308,6 +309,8 @@ void check_definitions(Checker& c, const json& root)
     // ("alarms": {} is enough: the runtime's own alarms - "No connection: <driver>" - are there without "items")
     if(const json* al = jget(root, "alarms")) c.has_alarms = al->is_object();
     if(const json* us = jget(root, "users")) c.has_users = us->is_object() && jbool(*us, "enabled", true);
+    // (the tags whose device is a PLC, as the runtime gives Tag::device_driver - #453)
+    for(const auto& [tag, driver] : transfer_tag_drivers(jget(root, "drivers"))) c.device_tags.insert(tag);
     for(const char* n : { "system", "operation" })
         if(const json* sec = jget(root, (std::string(n) + "_log").c_str()); sec && sec->is_object() && jbool(*sec, "enabled", true)) c.log_sections.insert(n);
     if(const json* f = jget(root, "font")) {

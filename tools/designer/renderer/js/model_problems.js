@@ -32,6 +32,15 @@ Object.assign(M, {
     const a = typeof r.access === 'string' ? r.access.toLowerCase() : '';
     return ['ro', 'rw', 'wo'].includes(a) ? a : 'ro';
   },
+  // The tags of a PLC: in the map of an enabled PLC-type driver (as the runtime gives a tag its device: transfer_tag_drivers)
+  plcTags() {
+    const out = new Set(), p = this.st.project || {};
+    for (const d of Array.isArray(p.drivers) ? p.drivers : [])
+      if (d && d.enabled !== false && M.HEARTBEAT_TYPES.includes(d.type) && Array.isArray(d.map))
+        for (const r of d.map) if (r && typeof r.tag === 'string' && r.tag) out.add(r.tag);
+    return out;
+  },
+
   // ---- problems -------------------------------------------------------------
   // Things in the project that will not work on the device: names that do not exist, and the
   // like. Each entry: { text, screen, path } for a widget or { text, view, index } for a page.
@@ -45,7 +54,7 @@ Object.assign(M, {
     const out = [];
     const tags = new Set(this.tagNames()), screens = new Set(st.screens.map(s => s.data.name)), scripts = new Set(this.scriptNames());
     const okTag = n => tags.has(n) || /^sys\./.test(n);          // sys.*: made by the runtime (user, system settings)
-    const usersOn = this.usersOn();
+    const usersOn = this.usersOn(), plcTags = this.plcTags();
     // A constant an action writes ("set", a popup's "set") that the tag does not take as it is written: outside its
     // min / max the nearest limit is written, a fraction for an int tag is rounded - without a word on the device
     // (as --check: Checker::check_value_for). '' when it is fine, or no constant number.
@@ -306,6 +315,12 @@ Object.assign(M, {
             if (a.action === 'call' && this.INTERNAL_FNS.includes(a.fn)) out.push(Object.assign({ text: 'call: ' + a.fn + ' is an internal function: a project cannot use it' }, at));
             else if (a.action === 'call' && this.FN_ACTIONS[a.fn]) out.push(Object.assign({ advice: true, text: 'call: ' + a.fn + ' is the same as the action ' + this.FN_ACTIONS[a.fn] + ': use the action' }, at));
           }
+        }
+        // a textarea writes its tag at every change (every key): on a PLC's tag every key is a write to the PLC (#452)
+        if (w.type === 'textarea' && w.bind) {
+          const specs = typeof w.bind === 'string' ? [w.bind] : typeof w.bind === 'object' ? [w.bind.text, w.bind.value] : [];
+          const plc = specs.map(s => typeof s === 'string' ? s : s && typeof s === 'object' && s.two_way !== false ? s.tag : '').find(t => t && plcTags.has(t));
+          if (plc) out.push(Object.assign({ advice: true, text: 'textarea on "' + plc + '", a tag of a PLC: use a data display with "input": true: a textarea writes the tag at every change' }, at));
         }
         if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));
         for (const t of this.animateProblems(w, tags)) out.push(Object.assign({ text: 'animate: ' + t }, at));

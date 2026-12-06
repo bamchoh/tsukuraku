@@ -2855,7 +2855,7 @@ When a screen has `"template": "<name of another screen>"`, **the widgets of tha
 | `meter`               | Meter with a needle: `min`, `max`, `angle`, `ticks`, `major_every`, `decimals`, `unit`, `show_value`, `needle_color`, `zones` (see "Meter: `meter`" below) |
 | `led`                 | `color`, `on`                                                                                                             |
 | `dropdown` / `roller` | `options` (array), `selected`, (`visible_rows`, `infinite`). A bound value that is none of the options is shown as `? (7)`, not as an option                                                               |
-| `textarea`            | `text`, `placeholder`, `one_line`, `password`, `max_length`, `accepted_chars`                                             |
+| `textarea`            | `text`, `placeholder`, `one_line`, `password`, `max_length`, `accepted_chars`. It writes its tag at every change (every key): on a tag of a PLC use a `text_display` / `numeric_display` with `"input": true` (`--check` advises it) |
 | `numeric_display`     | Numeric display: `input`, `decimals`, `format`, `unit`, `min`, `max`, `placeholder`, `accepted_chars` (see "Data displays" below) |
 | `text_display`        | Text display: `input`, `text`, `placeholder`, `max_length`, `accepted_chars`, `one_line`                                  |
 | `password_display`    | Password input (always masked): `input` (default true), `placeholder`, `max_length`, `accepted_chars`                     |

@@ -221,6 +221,19 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     if(screen) return;
 
     if(const json* an = jget(w, "animate")) check_animate(where, type, *an);
+    // a textarea writes its tag at every change (every key): on a PLC's tag every key is a write to the PLC (#452)
+    if(type == "textarea")
+        if(const json* b = jget(w, "bind")) {
+            std::string plc;
+            auto look = [&](const std::string& kind, const json& spec) {
+                const json* t = spec.is_string() ? &spec : spec.is_object() ? jget(spec, "tag") : nullptr;
+                if(plc.empty() && t && t->is_string() && device_tags.count(t->get<std::string>()) && bind_writes(w, kind, spec)) plc = t->get<std::string>();
+            };
+            if(b->is_string()) look("", *b);
+            else if(b->is_object()) for(auto k = b->begin(); k != b->end(); ++k) look(k.key(), k.value());
+            if(!plc.empty())
+                advise(where, "textarea on \"" + plc + "\", a tag of a PLC: use a data display with \"input\": true: a textarea writes the tag at every change");
+        }
     // "held_feedback" of a held button (held_feedback.hpp): a tag, or { "tag", "after_ms", "enabled" }; false = off
     if(const json* hf = jget(w, "held_feedback"); hf && !(hf->is_boolean() && !hf->get<bool>())) {
         // a tag that the screen on the template gives ("${...}"): the runtime does not check it (held_feedback.hpp)

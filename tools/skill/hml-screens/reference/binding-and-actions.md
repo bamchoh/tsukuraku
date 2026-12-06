@@ -26,6 +26,8 @@ The list of keys is in `widgets.md`. This file is how to use them.
 ## bind
 
 The short form `"bind": "tag"` connects to the property that fits the widget (table in `widgets.md`). Input widgets are two-way automatically.
+For a value typed into a tag of a PLC use a `numeric_display` / `text_display` with `"input": true` (it writes on OK only), not a `textarea`: a
+`textarea` writes its tag at every key - every key a write to the PLC (`--check` advises it).
 
 ```json
 "bind": {

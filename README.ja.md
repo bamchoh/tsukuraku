@@ -2855,7 +2855,7 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 | `meter`               | 針のメーター: `min`, `max`, `angle`, `ticks`, `major_every`, `decimals`, `unit`, `show_value`, `needle_color`, `zones`（下記「メーター」） |
 | `led`                 | `color`, `on`                                                                                                             |
 | `dropdown` / `roller` | `options` (配列), `selected`, (`visible_rows`, `infinite`)。バインドした値がどの選択肢でもないときは `? (7)` と表示し、選択肢としては見せない                                                                |
-| `textarea`            | `text`, `placeholder`, `one_line`, `password`, `max_length`, `accepted_chars`                                             |
+| `textarea`            | `text`, `placeholder`, `one_line`, `password`, `max_length`, `accepted_chars`。変わるたびに（キーごとに）タグを書くので、PLC のタグには `"input": true` の `text_display` / `numeric_display` を使う（`--check` が助言する） |
 | `numeric_display`     | 数値表示器: `input`, `decimals`, `format`, `unit`, `min`, `max`, `placeholder`, `accepted_chars`（下記「データ表示器」）  |
 | `text_display`        | 文字列表示器: `input`, `text`, `placeholder`, `max_length`, `accepted_chars`, `one_line`                                   |
 | `password_display`    | パスワード入力器（常に伏せ字）: `input` (既定 true), `placeholder`, `max_length`, `accepted_chars`                         |
