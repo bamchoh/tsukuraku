@@ -193,3 +193,30 @@ TEST_CASE("check: a time or a count outside its range is advice with what is use
     CHECK_MESSAGE(!in(c, "\nproject.json: drivers[0]"), c);
     CHECK_MESSAGE(!in(c, "\nproject.json: drivers[1] (broker): qos"), c);
 }
+
+// ================================================================ Q10: a whole number a tag cannot hold as it is written
+
+TEST_CASE("Tag::from_text: a whole number beyond 2^53 that cannot be held as it is written is refused with the reason (review 5, Q10)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    Tag* big = rt.tag("big", TagType::Int, 0);
+    std::string why;
+    ValueFit fit = ValueFit::Ok;
+    // (--set big=9007199254740993 wrote 9007199254740992 and said nothing)
+    CHECK_FALSE(big->from_text("9007199254740993", &fit, &why));
+    CHECK(fit == ValueFit::OutOfRange);
+    CHECK(why == "9007199254740993 cannot be held as it is written: whole numbers are exact up to 9007199254740992 (2^53), the nearest one beyond is 9007199254740992");
+    CHECK_FALSE(big->from_text(" -9007199254740993 ", &fit, &why));
+    CHECK(why.find("-9007199254740993 cannot be held as it is written") == 0);
+    CHECK(why.find("the nearest one beyond is -9007199254740992") != std::string::npos);
+    CHECK_FALSE(big->from_text("18014398509481985", &fit, &why));
+    // what a double holds exactly is taken as ever
+    for(const char* fine : { "9007199254740992", "-9007199254740992", "9007199254740991", "9007199254740994", "18014398509481984", "+0009007199254740992", "1152921504606846976", "0", "42" }) {
+        CAPTURE(fine);
+        const auto v = big->from_text(fine, &fit, &why);
+        REQUIRE(v);
+        CHECK(fit == ValueFit::Ok);
+        CHECK(why.empty());
+    }
+    CHECK(big->from_text("9007199254740992")->num == 9007199254740992.0);
+}

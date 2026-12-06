@@ -324,7 +324,10 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
     m.write_failed = false;
     m.min_level = static_cast<int>(cfg.level);
     std::error_code ec;
-    if(!read_only) std::filesystem::create_directories(std::filesystem::u8path(parent_dir(cfg.path)), ec);
+    if(!read_only) {
+        std::filesystem::create_directories(std::filesystem::u8path(parent_dir(cfg.path)), ec);
+        log_export_leftovers(parent_dir(cfg.path));
+    }
 
     std::string err;
     int code = 0;
@@ -510,6 +513,8 @@ LogExport SystemLog::export_job(const std::string& csv_path, const SystemLogQuer
         auto fail = [err](const std::string& why) { if(err) *err = why; return -1; };
         if(!is_open()) return fail("system_log is not enabled");
         flush();
+        // (the file is damaged and about to be moved away: no new connection to it - logdb.hpp)
+        if(m.damaged || log_db_aside_pending(m.cfg.path)) return fail("the log file is damaged and is being replaced by a new one: try again");
         // a connection of its own: the rows one by one inside one read transaction, while the log goes on being written
         sqlite3* db = nullptr;
         {
@@ -526,6 +531,8 @@ LogExport SystemLog::export_job(const std::string& csv_path, const SystemLogQuer
             sqlite3_busy_timeout(db, 3000);
             sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr);
         }
+        // (a stop ends one long step too)
+        if(stop) sqlite3_progress_handler(db, 1000, [](void* p) { return static_cast<const std::atomic<bool>*>(p)->load() ? 1 : 0; }, const_cast<std::atomic<bool>*>(stop));
         CsvFile f(csv_path);
         if(!f.ok()) { sqlite3_close(db); return fail("cannot write '" + csv_path + "'"); }
         f.text("time,level,source,message,count,last_time\r\n");
@@ -551,7 +558,7 @@ LogExport SystemLog::export_job(const std::string& csv_path, const SystemLogQuer
                        + (count > 1 ? format_time(sqlite3_column_int64(st, 2)) : std::string()) + "\r\n");
                 rows++;
             }
-            if(rc != SQLITE_ROW && rc != SQLITE_DONE) { why = sqlite3_errmsg(db); m.read_error(db); ok = false; }
+            if(rc != SQLITE_ROW && rc != SQLITE_DONE && !(stop && *stop)) { why = sqlite3_errmsg(db); m.read_error(db); ok = false; }
         }
         sqlite3_finalize(st);
         sqlite3_close(db);

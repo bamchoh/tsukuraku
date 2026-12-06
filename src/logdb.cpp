@@ -1,4 +1,5 @@
 #include "logdb.hpp"
+#include <set>
 #include "project_archive.hpp"
 #include <algorithm>
 #include "util.hpp"
@@ -71,6 +72,9 @@ bool aside_wanted(const std::string& path)
     std::lock_guard<std::mutex> l(g_files_mu);
     return g_aside_wanted.count(path) > 0;
 }
+thread_local const std::atomic<bool>* t_query_stop = nullptr;    // (LogDbStop)
+int stop_progress(void* p) { return static_cast<const std::atomic<bool>*>(p)->load() ? 1 : 0; }
+std::set<std::string> g_cleaned_dirs;                             // (log_export_leftovers: once for a folder)
 bool claim_check(const std::string& path)
 {
     std::lock_guard<std::mutex> l(g_files_mu);
@@ -183,6 +187,43 @@ std::string log_db_set_aside(const std::string& path)
     return kept;
 }
 
+bool log_db_aside_pending(const std::string& path) { return aside_wanted(path); }
+void log_db_aside_pending(const std::string& path, bool on) { aside_want(path, on); }
+
+LogDbStop::LogDbStop(const std::atomic<bool>* stop) : was_(t_query_stop) { t_query_stop = stop; }
+LogDbStop::~LogDbStop() { t_query_stop = was_; }
+
+bool log_export_leftover_name(const std::string& n)
+{
+    // "<what>-YYYYMMDD-HHMMSS.csv.part"
+    static const char tail[] = "-dddddddd-dddddd.csv.part";
+    const size_t len = sizeof tail - 1;
+    if(n.size() <= len) return false;
+    const std::string end = n.substr(n.size() - len);
+    for(size_t i = 0; i < len; i++)
+        if(tail[i] == 'd' ? !(end[i] >= '0' && end[i] <= '9') : end[i] != tail[i]) return false;
+    const std::string what = n.substr(0, n.size() - len);
+    for(const char* ours : { "alarm-log", "alarm-summary", "operation-log", "system-log" }) if(what == ours) return true;
+    return what.rfind("data-", 0) == 0 && what.size() > 5;
+}
+
+size_t log_export_leftovers(const std::string& dir)
+{
+    {
+        std::lock_guard<std::mutex> l(g_files_mu);
+        if(!g_cleaned_dirs.insert(dir).second) return 0;
+    }
+    size_t n = 0;
+    std::error_code ec;
+    for(const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(dir), ec)) {
+        std::error_code fec;
+        if(!e.is_regular_file(fec) || !log_export_leftover_name(e.path().filename().u8string())) continue;
+        if(std::filesystem::remove(e.path(), fec)) n++;
+    }
+    if(n) HML_INFO("%zu export file(s) that were not finished when the runtime stopped the last time (*.csv.part in '%s') are removed", n, dir.c_str());
+    return n;
+}
+
 std::string log_db_check(const std::string& path, const std::atomic<bool>* stop)
 {
     sqlite3* db = nullptr;
@@ -197,7 +238,7 @@ std::string log_db_check(const std::string& path, const std::atomic<bool>* stop)
         sqlite3_busy_timeout(db, 3000);
         sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr);
     }
-    if(stop) sqlite3_progress_handler(db, 1000, [](void* p) { return static_cast<const std::atomic<bool>*>(p)->load() ? 1 : 0; }, const_cast<std::atomic<bool>*>(stop));
+    if(stop) sqlite3_progress_handler(db, 1000, stop_progress, const_cast<std::atomic<bool>*>(stop));
     std::string bad;
     sqlite3_stmt* st = nullptr;
     int rc = sqlite3_prepare_v2(db, "PRAGMA quick_check(1)", -1, &st, nullptr);
@@ -648,7 +689,10 @@ bool LogDb::open(const LogDbConfig& cfg, bool read_only)
     m.read_failed = false;
     m.damaged = false;
     std::error_code ec;
-    if(!read_only) std::filesystem::create_directories(std::filesystem::u8path(parent_dir(cfg.path)), ec);
+    if(!read_only) {
+        std::filesystem::create_directories(std::filesystem::u8path(parent_dir(cfg.path)), ec);
+        log_export_leftovers(parent_dir(cfg.path));
+    }
 
     std::string err;
     int code = 0;
@@ -847,16 +891,22 @@ std::vector<LogRow> LogDb::query(const std::string& where, const LogRow& binds, 
     const int ncol = static_cast<int>(m.columns.size()) + 2;
     int rc;
     LogRow row;
+    // (a job beside the UI that is told to stop: LogDbStop)
+    const std::atomic<bool>* stop = t_query_stop;
+    if(stop) sqlite3_progress_handler(m.db, 1000, stop_progress, const_cast<std::atomic<bool>*>(stop));
     while((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        if(stop && *stop) break;
         read_row(st, ncol, row);
         out.push_back(std::move(row));
     }
+    if(stop) sqlite3_progress_handler(m.db, 0, nullptr, nullptr);
+    if(stop && *stop) { sqlite3_finalize(st); return out; }
     if(rc != SQLITE_DONE) m.read_error(m.db, "a query"); else m.read_failed = false;
     sqlite3_finalize(st);
     return out;
 }
 
-bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, const RowFn& on_row, std::string* err)
+bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, const RowFn& on_row, std::string* err, const std::atomic<bool>* stop)
 {
     Impl& m = *impl_;
     auto fail = [err](const std::string& why) { if(err) *err = why; return false; };
@@ -865,6 +915,9 @@ bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, cons
     sqlite3* db = nullptr;
     {
         std::lock_guard<std::recursive_mutex> files(log_db_file_mutex());
+        // the file is damaged and waits to be moved away: no new connection to it (the export yields - it kept the
+        // file in use, and on Windows the damaged file was never set aside while exports kept coming)
+        if(!m.ro && aside_wanted(m.cfg.path)) return fail("the log file is damaged and is being replaced by a new one: try again");
         if(sqlite3_open_v2(m.cfg.path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {
             sqlite3_close(db);
             db = nullptr;
@@ -876,6 +929,7 @@ bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, cons
         }
         sqlite3_busy_timeout(db, 3000);
         m.scans++;
+        if(stop) sqlite3_progress_handler(db, 1000, stop_progress, const_cast<std::atomic<bool>*>(stop));
         // one read transaction around every pass: they see the same rows, whatever is written or trimmed meanwhile
         sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr);
         sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr);
@@ -905,6 +959,7 @@ bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, cons
                 read_row(st, ncol, row);
                 if(!on_row(pass, row)) { stopped = true; break; }
             }
+            if(stop && *stop) stopped = true;                   // (SQLITE_INTERRUPT of the progress handler: not an error of the file)
             if(!stopped && rc != SQLITE_DONE) { why = sqlite3_errmsg(db); m.read_error(db, "an export"); ok = false; }
         }
         sqlite3_finalize(st);
@@ -912,6 +967,7 @@ bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, cons
     sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr);
     sqlite3_close(db);
     m.scans--;
+    if(stop && *stop) return fail("stopped");
     return ok ? true : fail(why);
 }
 
@@ -973,7 +1029,7 @@ LogExport LogDb::export_job(std::string path, std::vector<std::string> header, C
             f.line(line);
             rows++;
             return true;
-        }, &why);
+        }, &why, stop);
         if(stop && *stop) return fail("stopped");
         if(!read) return fail(why);
         if(!f.finish()) return fail("cannot write '" + path + "'");

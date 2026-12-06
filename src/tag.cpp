@@ -217,6 +217,22 @@ std::optional<Value> Tag::from_text(const std::string& text, ValueFit* fit_out, 
     ValueFit f = ValueFit::NotAValue;
     if(!v) { if(why) *why = "\"" + text + "\" is not a " + (type_ == TagType::Bool ? "bool" : "number"); }
     else f = fit(*v, why);
+    // A whole number written out that a tag cannot hold as it is written: the numbers are doubles, whole ones are all
+    // there up to 2^53 only - "9007199254740993" was written as 9007199254740992 without a word (review 5, Q10).
+    if(f == ValueFit::Ok && type_ == TagType::Int && std::fabs(v->num) >= 9007199254740992.0) {
+        std::string digits = text;
+        digits.erase(0, digits.find_first_not_of(" \t\r\n"));
+        digits.erase(digits.find_last_not_of(" \t\r\n") + 1);
+        const bool neg = !digits.empty() && digits[0] == '-';
+        if(!digits.empty() && (digits[0] == '-' || digits[0] == '+')) digits.erase(0, 1);
+        digits.erase(0, std::min(digits.find_first_not_of('0'), digits.size() - 1));
+        const std::string held = vformat("%.0f", std::fabs(v->num));
+        if(!digits.empty() && digits.find_first_not_of("0123456789") == std::string::npos && digits != held) {
+            f = ValueFit::OutOfRange;
+            if(why) *why = std::string(neg ? "-" : "") + digits + " cannot be held as it is written: whole numbers are exact up to 9007199254740992 (2^53), the nearest one beyond is "
+                           + (neg ? "-" : "") + held;
+        }
+    }
     if(fit_out) *fit_out = f;
     if(f != ValueFit::Ok) return std::nullopt;
     return v;
