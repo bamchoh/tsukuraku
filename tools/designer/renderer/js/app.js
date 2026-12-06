@@ -232,13 +232,29 @@ const App = {
   // ---- refresh -----------------------------------------------------------
   refresh() {
     if (this.refreshTimer) return;
-    this.refreshTimer = setTimeout(() => { this.refreshTimer = 0; this.doRefresh(); }, 0);
+    this.refreshTimer = setTimeout(() => { this.refreshTimer = 0; this.doRefresh(true); }, 0);
   },
-  doRefresh() {
+  // The problems of the project: worked out when they are asked for, once for what the project is now - not at every
+  // refresh (a look at every widget, tag and row of the project: at every key in a field that shows its value at
+  // once). After a change the status bar shows the new count a moment later (problemsSoon); whoever reads
+  // `App.problems`, and a refresh that is called for by name, has them at once.
+  get problems() {
+    if (this.probStale || !this.probList) { this.probList = M.problems(); this.probStale = false; }
+    return this.probList;
+  },
+  set problems(list) { this.probList = list; this.probStale = false; },
+  problemsSoon() {
+    clearTimeout(this.probTimer);
+    this.probTimer = setTimeout(() => { this.probTimer = 0; if (this.probStale) this.status(); }, 200);
+  },
+  // later: called by refresh() - after a change, a key in a field. The problems are counted a moment later then.
+  doRefresh(later) {
     const ae = document.activeElement, fk = ae && ae.dataset ? ae.dataset.fk : null;
     let caret = null;                                        // (the cursor in a text field stays where it was)
     try { if (fk && typeof ae.selectionStart === 'number') caret = [ae.selectionStart, ae.selectionEnd, ae.value]; } catch (_) { caret = null; }
-    this.problems = M.problems();
+    this.probStale = true;
+    this.probLater = later === true && !!this.probList;
+    if (!this.probLater) { clearTimeout(this.probTimer); this.probTimer = 0; }
     this.autosave();
     { const tb = document.getElementById('trial'); if (tb && tb.dataset.scr !== String(M.st.cur) && this.trialRefill) this.trialRefill(); }
     this.renderTabs();
@@ -307,7 +323,9 @@ const App = {
   status(msg) {
     const el = document.getElementById('status-text');
     if (msg) { el.textContent = msg; return; }
-    const prob = document.getElementById('status-prob'), n = this.problems.length;
+    // (after a change that came from a field: the count of before stays for a moment - problemsSoon)
+    if (this.probLater && this.probStale) { this.probLater = false; this.problemsSoon(); }
+    const prob = document.getElementById('status-prob'), n = (this.probStale && this.probTimer ? this.probList : this.problems).length;
     prob.textContent = n ? '⚠ ' + I18N.f('{0} problem(s)', n) : I18N.t('no problems');
     prob.className = n ? '' : 'none';
     prob.title = n ? I18N.t('Show what will not work on the device') : '';

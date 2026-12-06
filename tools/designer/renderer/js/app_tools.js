@@ -158,8 +158,7 @@ Object.assign(App, {
     } }] });
   },
 
-  // ---- problems: what will not work on the device --------------------------
-  problems: [],
+  // ---- problems: what will not work on the device (App.problems: app.js) ------
   problemsDialog() {
     const list = this.problems;
     if (!list.length) return;

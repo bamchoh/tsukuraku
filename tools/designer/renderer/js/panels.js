@@ -8,6 +8,7 @@ const Panels = {
   init() {
     document.querySelectorAll('#left-tabs button').forEach(b => b.addEventListener('click', () => this.show(b.dataset.tab)));
     document.querySelectorAll('#center-tabs button').forEach(b => b.addEventListener('click', () => this.showView(b.dataset.view)));
+    for (const page of document.querySelectorAll('.page, .tab-body')) page.addEventListener('scroll', () => this.drawWindows(), { passive: true });
     this.show('widgets');
   },
   // center area: 'screen' (canvas), 'tags', 'drivers', 'scripts' or 'logs'
@@ -19,6 +20,8 @@ const Panels = {
   },
   showView(v) {
     if (this.view === v) return;
+    // (the page that is left is not kept: it is drawn again when it is opened - see render)
+    if (this.VIEWS[this.view]) document.getElementById('view-' + this.view).innerHTML = '';
     this.view = v;
     document.querySelectorAll('#center-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
     document.getElementById('canvas-wrap').hidden = v !== 'screen';
@@ -31,27 +34,38 @@ const Panels = {
     document.getElementById('view-texts').hidden = v !== 'texts';
     document.getElementById('right').hidden = v !== 'screen';   // widget tree / props only matter on the canvas
     this.showLeft();
+    this.renderView();                                          // (there at once: what opened it may look for a field of it)
     App.refresh();
   },
   show(tab) {
     this.tab = tab;
     this.showLeft();
     document.querySelectorAll('#left-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    document.querySelectorAll('.tab-body').forEach(d => { d.hidden = d.id !== 'tab-' + tab; });
+    document.querySelectorAll('.tab-body').forEach(d => { d.hidden = d.id !== 'tab-' + tab; if (d.hidden) d.innerHTML = ''; });
     this.render();
   },
 
+  // Only what is shown is drawn. Every page and every tab was drawn again at every refresh - the table of the tags,
+  // the rows of the selected driver, the alarms, the pictures of all screens - also while the canvas was what was
+  // open: with 2010 tags a refresh took 0.5 s and the document had 93 000 nodes, with 10 030 tags 2.5 s and 448 000
+  // (review 5 PCP4). A page that is not open is drawn when it is opened (showView, show).
+  VIEWS: { tags: 'renderTags', drivers: 'renderDrivers', scripts: 'renderScripts', logs: 'renderLogs', users: 'renderUsers', recipes: 'renderRecipes', texts: 'renderTexts' },
+  LEFT: { widgets: 'renderWidgets', screens: 'renderScreens', project: 'renderProject' },
+  // one page or tab, drawn where it was scrolled to (its place is emptied and filled: the browser would go to its top)
+  drawn(id, fn) {
+    const el = document.getElementById(id), y = el ? el.scrollTop : 0;
+    this[fn]();
+    if (el && y) el.scrollTop = y;
+    this.drawWindows();
+  },
+  renderView() { const fn = this.VIEWS[this.view]; if (fn) this.drawn('view-' + this.view, fn); },
+  renderLeft() {
+    if (this.view !== 'screen' && this.tab !== 'project') return;      // (not shown: showLeft)
+    this.drawn('tab-' + this.tab, this.LEFT[this.tab] || 'renderWidgets');
+  },
   render() {
-    this.renderWidgets();
-    this.renderScreens();
-    this.renderTags();
-    this.renderDrivers();
-    this.renderScripts();
-    this.renderLogs();
-    this.renderUsers();
-    this.renderRecipes();
-    this.renderTexts();
-    this.renderProject();
+    this.renderLeft();
+    this.renderView();
     // The suggestions of every tag field: built again only when the tags changed. (Rebuilt on every refresh, with
     // 2000 tags and the inputs that use the list, each edit froze the designer for about 2 s.)
     const choices = M.tagChoices(), key = choices.map(t => t.name + '' + (t.note || '')).join('');
@@ -149,6 +163,7 @@ const Panels = {
       this.tagFilter = ''; M.addTag();
       // draw now, and drop the refresh that is still to come: it would draw the row again and lose the selection
       clearTimeout(App.refreshTimer); App.refreshTimer = 0; App.doRefresh();
+      if (this.tagsWindow) this.tagsWindow.show(M.st.project.tags.length - 1);       // (a long list: the last rows are drawn when they are in view)
       const n = M.st.project.tags.length, inp = document.querySelector('[data-fk="tag.' + (n - 1) + '.name"]') || [...document.querySelectorAll('#view-tags input[data-fk$=".name"]')].pop();
       if (inp) { inp.scrollIntoView({ block: 'nearest' }); inp.focus(); inp.select(); }
     };
@@ -157,10 +172,12 @@ const Panels = {
     const tbl = U.el('table', { class: 'grid' });
     tbl.append(U.el('tr', null, ...['#', 'name', 'type', 'init', 'min', 'max', 'used', ''].map(h => U.el('th', null, I18N.label(h)))));
     const uses = M.tagUses();
-    tags.forEach((t, i) => {
-      if (q && !(t.name || '').toLowerCase().includes(q)) return;
+    const shown = [];                                             // the tags the filter lets through, by their place in the list
+    tags.forEach((t, i) => { if (!q || (t.name || '').toLowerCase().includes(q)) shown.push(i); });
+    this.tagsWindow = this.rowsWindow(tbl, shown.length, k => {
+      const i = shown[k], t = tags[i];
       const fk = 'tag.' + i;
-      tbl.append(U.el('tr', null,
+      return U.el('tr', null,
         U.el('td', { class: 'idx' }, String(i + 1)),
         U.el('td', { style: { width: '34%' } }, U.el('input', { type: 'text', value: t.name || '', dataset: { fk: fk + '.name' }, onchange: e => App.renameTag(i, e.target.value) })),
         U.el('td', { style: { width: '110px' } }, U.el('select', { dataset: { fk: fk + '.type' }, onchange: e => M.setTagType(t, e.target.value) },
@@ -186,7 +203,7 @@ const Panels = {
         U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: async () => {
           const n = (uses.get(t.name) || []).length;
           if (!n || await App.ask(I18N.f('Tag "{0}" is used in {1} place(s). Delete it anyway?', t.name, n), 'Delete', 'Keep it', true)) M.removeTag(i);
-        } }, '×'))));
+        } }, '×')));
     });
     el.append(tbl);
     if (!tags.length) el.append(U.el('div', { class: 'hint' }, 'No tags yet. Tags are the named values that widgets bind to and drivers read / write.'));
@@ -369,7 +386,8 @@ const Panels = {
     items.forEach((it, i) => { if (typeof it === 'string') items[i] = { tag: it }; });
     const tbl = U.el('table', { class: 'grid' });
     tbl.append(U.el('tr', null, ...tdef.columns.map(c => U.el('th', { title: I18N.named(c.k) ? c.k : '' }, I18N.label(c.k))), U.el('th')));
-    items.forEach((it, i) => {
+    this.rowsWindow(tbl, items.length, i => {
+      const it = items[i];
       // a cell this row does not use (a "period_ms" of a follow item, the value of an alarm that is
       // on when its tag is): dimmed while it is empty, marked when it holds a value that is ignored
       const used = tdef.uses ? tdef.uses(it) : null;
@@ -392,8 +410,8 @@ const Panels = {
         : tdef.detail === 'alarm_procedure' ? U.el('button', { class: 'mini' + (M.procedureSteps(it) ? ' on' : ''), dataset: { fk: fk + '.' + tdef.key + '.' + i + '.procedure' },
           title: I18N.t('Procedure: what the operator can do about this alarm (steps with a text and a picture, a contact) - shown on the device from the alarm list and the banner'),
           onclick: () => this.alarmProcedureDialog(it) }, M.procedureSteps(it) ? I18N.f('{0} steps', M.procedureSteps(it)) : I18N.t('Procedure')) : null;
-      tbl.append(U.el('tr', null, ...cells, U.el('td', { class: 'act' }, more, U.el('button', { class: 'mini danger', title: I18N.t('Remove this row (Ctrl+Z brings it back)'),
-        onclick: () => { M.mutate(() => { items.splice(i, 1); if (!items.length && tdef.emptyMeansAll) delete obj[tdef.key]; }); App.toast(I18N.t('Removed (Ctrl+Z brings it back)'), 2500); } }, '×'))));
+      return U.el('tr', null, ...cells, U.el('td', { class: 'act' }, more, U.el('button', { class: 'mini danger', title: I18N.t('Remove this row (Ctrl+Z brings it back)'),
+        onclick: () => { M.mutate(() => { items.splice(i, 1); if (!items.length && tdef.emptyMeansAll) delete obj[tdef.key]; }); App.toast(I18N.t('Removed (Ctrl+Z brings it back)'), 2500); } }, '×')));
     });
     const add = U.el('button', { class: 'mini', onclick: () => M.mutate(() => {
       const it = {};
@@ -405,6 +423,69 @@ const Panels = {
     const io = U.el('button', { class: 'mini', title: 'The rows as lines of text: copy them into a spreadsheet, or paste lines from one',
       onclick: () => App.rowsCsvDialog(obj, tdef) }, 'Import / export …');
     return U.el('div', null, U.el('h4', null, tdef.label), tbl, U.el('div', { class: 'row' }, add, io));
+  },
+
+  // ---- the rows of a long table, in a window ------------------------------
+  // A table of more than WIN_MIN rows has in the document only the rows that are in view, and some above and below;
+  // the others are a gap of their height, and are made when they scroll into view. (Every row of every table was in
+  // the document: 2010 tags were 16 000 cells and 6000 fields, the 1000 rows of a driver the same again - review 5
+  // PCP4.) A shorter table is drawn whole, as ever.
+  // makeRow(i) -> the <tr> of row i. -> the window ({ show(i): bring row i into view }), or null for a short table.
+  WIN_MIN: 200, WIN_MORE: 20, winRow: 32,
+  wins: [],
+  rowsWindow(tbl, n, makeRow) {
+    if (n <= this.WIN_MIN) { for (let i = 0; i < n; i++) tbl.append(makeRow(i)); return null; }
+    tbl.classList.add('win');
+    const cols = tbl.rows[0] ? tbl.rows[0].cells.length : 1;
+    const gap = () => U.el('tr', { class: 'win-gap' }, U.el('td', { colSpan: cols }));
+    const top = gap(), bottom = gap();
+    tbl.append(top, bottom);
+    const win = { tbl, n, first: 0, last: 0, row: this.winRow };
+    const page = () => tbl.closest('.page, .tab-body');
+    win.draw = force => {
+      const pg = tbl.isConnected ? page() : null;
+      let first = 0, count = 3 * this.WIN_MORE;
+      if (pg) {
+        const real = top.nextSibling !== bottom ? top.nextSibling.getBoundingClientRect().height : 0;
+        if (real > 8) win.row = this.winRow = real;              // (the height of a row as it is drawn; kept for the next time the table is made: its length is right from the start)
+        const into = pg.getBoundingClientRect().top - top.getBoundingClientRect().top;       // how far the rows are scrolled past the top of the page (the gap begins where row 0 does)
+        first = Math.max(0, Math.min(n - 1, Math.floor(into / win.row) - this.WIN_MORE));
+        count = Math.ceil(pg.clientHeight / win.row) + 2 * this.WIN_MORE;
+      }
+      const last = Math.min(n, first + count);
+      if (!force && first === win.first && last === win.last) return;
+      // a field of a row that goes: what was typed in it is taken first (leaving a field takes it)
+      const ae = document.activeElement, at = ae && tbl.contains(ae) ? ae.closest('tr') : null;
+      if (at && at.dataset.win !== undefined && (+at.dataset.win < first || +at.dataset.win >= last) && ae.blur) ae.blur();
+      // the rows that stay are left as they are (a field with the cursor in it keeps it); the others go, the new ones come
+      const have = new Set();
+      for (let r = top.nextSibling; r !== bottom;) { const next = r.nextSibling, i = +r.dataset.win; if (i < first || i >= last) r.remove(); else have.add(i); r = next; }
+      let at2 = top.nextSibling;
+      for (let i = first; i < last; i++) {
+        if (have.has(i)) { at2 = at2.nextSibling; continue; }
+        const r = makeRow(i);
+        r.dataset.win = String(i);
+        tbl.insertBefore(r, at2);
+      }
+      top.firstChild.style.height = first * win.row + 'px';
+      bottom.firstChild.style.height = (n - last) * win.row + 'px';
+      win.first = first; win.last = last;
+    };
+    win.show = i => {
+      const pg = page();
+      if (!pg || !tbl.isConnected) return;
+      const rows = top.getBoundingClientRect().top - pg.getBoundingClientRect().top + pg.scrollTop;       // where row 0 is, in the page
+      pg.scrollTop = Math.max(0, rows + i * win.row - pg.clientHeight / 2);
+      win.draw();
+    };
+    win.last = -1;
+    win.draw();                                                  // (the first rows now; the right ones when the table is on its page: drawWindows)
+    this.wins.push(win);
+    return win;
+  },
+  drawWindows() {
+    this.wins = this.wins.filter(w => w.tbl.isConnected);
+    for (const w of this.wins) w.draw();
   },
 
   // The procedure of an alarm: its steps (a text, a picture of the project) in order, and a contact. Every change goes

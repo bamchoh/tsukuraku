@@ -271,6 +271,85 @@
     eq(M.st.undo.length, 1, 'undo steps');
   });
 
+  // Every page and every row of every table was drawn at every refresh: 2010 tags were 93 000 nodes and 0.5 s (review 5 PCP4)
+  await test('a large project: only the page that is open is drawn, a long table has only the rows in view, the problems are counted off the refresh that a field asks for', async () => {
+    const keep = { snap: M.snapshot(), undo: M.st.undo.slice(), redo: M.st.redo.slice(), dirty: M.st.dirty, view: Panels.view };
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    try {
+      const n0 = M.st.project.tags.length;
+      for (let i = 0; i < 1500; i++) M.st.project.tags.push({ name: 'big' + String(i).padStart(4, '0'), type: 'int' });
+      const n = M.st.project.tags.length;
+      // ---- the canvas is open: the other pages hold nothing
+      Panels.showView('screen'); App.doRefresh();
+      for (const v of Object.keys(Panels.VIEWS)) eq(document.getElementById('view-' + v).childElementCount, 0, 'the page "' + v + '" is not drawn while it is not open');
+      ok(document.getElementsByTagName('*').length < 12000, 'nodes with the canvas open: ' + document.getElementsByTagName('*').length);
+      // ---- the tags: there at once when the page is opened, and only the rows in view
+      Panels.showView('tags');
+      ok(document.querySelector('#view-tags [data-fk="tag.0.name"]'), 'the first row is there as soon as the page is opened');
+      App.doRefresh(); await frame();
+      const page = document.getElementById('view-tags'), rows = () => page.querySelectorAll('table.grid tr[data-win]');
+      ok(rows().length >= 10 && rows().length < 150, 'rows in the document: ' + rows().length + ' of ' + n);
+      ok(page.querySelector('.page-head .dim').textContent.includes(String(n)), 'the count is of all tags: ' + page.querySelector('.page-head .dim').textContent);
+      ok(!document.querySelector('[data-fk="tag.' + (n - 1) + '.name"]'), 'the last row is not made yet');
+      ok(page.scrollHeight > n * 20, 'the page is as long as all rows: ' + page.scrollHeight);
+      // scrolled to the end: the last rows are made, the first are gone
+      page.scrollTop = page.scrollHeight; page.dispatchEvent(new Event('scroll')); await frame();
+      ok(document.querySelector('[data-fk="tag.' + (n - 1) + '.name"]'), 'the last row is there when it is scrolled to');
+      ok(!document.querySelector('[data-fk="tag.0.name"]'), 'the first row is gone');
+      ok(rows().length < 150, 'rows in the document at the end: ' + rows().length);
+      // a refresh keeps the place, and a field with the cursor in it keeps it while the page scrolls a little
+      const last = document.querySelector('[data-fk="tag.' + (n - 1) + '.name"]');
+      last.focus();
+      const y = page.scrollTop;
+      App.doRefresh(); await frame();
+      ok(Math.abs(page.scrollTop - y) < 40, 'a refresh stays where it was scrolled to: ' + page.scrollTop + ' / ' + y);
+      eq(document.activeElement && document.activeElement.dataset.fk, 'tag.' + (n - 1) + '.name', 'the field keeps the cursor over a refresh');
+      const same = document.activeElement;
+      page.scrollTop -= 64; page.dispatchEvent(new Event('scroll')); await frame();
+      ok(document.activeElement === same, 'a row that stays in view is not made again');
+      // what is typed in a row that scrolls out of view is taken, not lost
+      same.value = 'typed_then_scrolled';
+      same.addEventListener('blur', () => same.dispatchEvent(new Event('change')), { once: true });   // (as the browser does for a text that was typed)
+      page.scrollTop = 0; page.dispatchEvent(new Event('scroll')); await frame();
+      await wait(0); App.doRefresh();
+      eq(M.st.project.tags[n - 1].name, 'typed_then_scrolled', 'the name typed before the row went out of view');
+      // the filter narrows the rows; "+ Add tag" brings the new last row into view with its name ready
+      const filter = page.querySelector('[data-fk="tagfilter"]');
+      filter.value = 'big148'; filter.dispatchEvent(new Event('input'));
+      eq(document.querySelectorAll('#view-tags table.grid input[data-fk$=".name"]').length, 10, 'the rows the filter lets through');
+      [...document.querySelectorAll('#view-tags .page-head button')].pop().click(); await frame();
+      eq(M.st.project.tags.length, n + 1, 'a tag was added');
+      eq(document.activeElement && document.activeElement.dataset.fk, 'tag.' + n + '.name', 'the new tag is in view, its name ready to be typed over');
+      // ---- a short table is whole, as ever
+      M.st.project.tags.length = n0; Panels.tagFilter = '';
+      App.doRefresh();
+      eq(document.querySelectorAll('#view-tags table.grid input[data-fk$=".name"]').length, n0, 'every row of a short table');
+      eq(document.querySelectorAll('#view-tags tr.win-gap').length, 0, 'no gaps in a short table');
+      // ---- the problems: at once for a refresh called by name and for whoever reads them; a moment later after a change of a field
+      Panels.showView('screen'); App.doRefresh();
+      const st = document.getElementById('status-prob'), before = App.problems.length;
+      let counted = 0;
+      const real = M.problems;
+      M.problems = function () { counted++; return real.apply(this, arguments); };
+      try {
+        M.mutate(() => { M.screen().children.push({ type: 'label', text: 'x', bind: { text: 'no_such_tag_pcp4' } }); });
+        await wait(0); await frame();                             // (the refresh a change asks for has run)
+        eq(counted, 0, 'the refresh after a change does not count the problems itself');
+        await wait(350);
+        eq(counted, 1, 'they are counted once, a moment later');
+        ok(st.textContent.includes(String(before + 1)), 'the status bar follows: ' + st.textContent);
+        eq(App.problems.length, before + 1, 'whoever reads them has them');
+        App.refresh(); App.refresh(); await wait(0); await frame(); await wait(350);
+        eq(counted, 2, 'once for a burst of refreshes');
+        App.doRefresh();
+        eq(counted, 3, 'a refresh called by name counts at once');
+      } finally { M.problems = real; }
+    } finally {
+      M.restore(keep.snap); M.st.undo = keep.undo; M.st.redo = keep.redo; M.st.dirty = keep.dirty; Panels.tagFilter = '';
+      Panels.showView(keep.view); App.doRefresh();
+    }
+  });
+
   await test('style copy / paste, lock and hide on the canvas', async () => {
     clickAt('1');
     const st = JSON.stringify(M.styleOf(M.get([1])));
