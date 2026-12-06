@@ -1,0 +1,28 @@
+{
+ "description": "Modbus TCP reads: u16 s16 float s32 u32, scale + offset, swap_words in a row (32 and 16 bit), the driver's own swap_words (never used), default_swap_words, a 'bit' key (never read), input, coils, discrete, a gap of one register",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:0=1234,holding:1=65535,holding:2=16800,holding:3=52429,holding:4=65534,holding:5=7616,holding:6=45776,holding:7=24064,holding:8=52429,holding:9=16800,holding:10=250,holding:12=8,holding:13=65531,input:0=65446,coil:0=1,coil:2=1,discrete:1=1,holding:30=52429,holding:31=16800"
+ ],
+ "run_ms": 4000,
+ "watch": [
+  "u16",
+  "s16",
+  "f32",
+  "s32",
+  "u32",
+  "f32sw",
+  "scaled",
+  "bitw",
+  "s16sw",
+  "inp",
+  "c0",
+  "c1",
+  "c2",
+  "d1",
+  "dsw",
+  "plc_ok",
+  "dsw_drv_ok"
+ ]
+}

@@ -399,6 +399,7 @@
 { "Alarm log", "Alarmprotokoll" },
 { "Alarm summary", "Alarmstatistik" },
 { "writing ...", "wird geschrieben ..." },
+{ "not written before", "zuvor nicht geschrieben" },
 { "failed", "fehlgeschlagen" },
 { "stopped", "abgebrochen" },
 { "%lld rows written", "%lld Zeilen geschrieben" },

@@ -1,0 +1,6 @@
+# mb_units: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
++ u255: 0 | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
+- R holding 0 x1 255 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
+- u255: 10 | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
+- unit-silent 44 | changelog.d/review5-regressions.md (Changed: an address outside its range - unit_id 300 - is never made to fit; the driver is not started)
