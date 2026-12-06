@@ -47,9 +47,10 @@ TOP = ['title', 'start_screen', 'tags', 'drivers', 'screens', 'font', 'theme', '
 
 
 def schema():
-    """What the designer knows (widget types, driver types, events, style objects): src/check_schema.inc."""
+    """What the designer knows (widget types, driver types, events, style objects): src/check_schema.inc - its pieces
+    of text joined (MSVC takes a string literal of 16 KB at most: the JSON is cut into several)."""
     text = open(os.path.join(REPO, 'src', 'check_schema.inc'), encoding='utf-8').read()
-    return json.loads(text[text.index('R"hmlschema(') + len('R"hmlschema('):text.rindex(')hmlschema"')])
+    return json.loads(''.join(re.findall(r'R"hmlschema\((.*?)\)hmlschema"', text, re.S)))
 
 
 S = schema()
