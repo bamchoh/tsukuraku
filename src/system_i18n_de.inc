@@ -329,7 +329,6 @@
 { "Shelved until", "Zurückgestellt bis" },
 { "No connection", "Keine Verbindung" },
 // a write that did not reach its device (write_watch.hpp)
-{ "Release waiting to be sent", "Loslassen wartet auf das Senden" },
 { "Not sent", "Nicht gesendet" },
 { "no connection", "keine Verbindung" },
 { "refused by the device", "vom Gerät abgelehnt" },

@@ -257,15 +257,12 @@ int Project::restart_drivers()
         if(ui().release_held("the drivers are started again")) tags().dispatch(false);
     }
     transfers().clear();
-    // (a release that cannot go out now - its PLC is away, or refuses it - is held for the new drivers: review 5, SAF4)
-    drivers().stop_all(true);
+    drivers().stop_all();
     json fresh = parse_json_file(info_.path);
     if(!fresh.is_null()) root_ = std::move(fresh);
     apply_local_overlay();
     // (the system pages are not refreshed here: unsaved edits on other pages must survive an Apply)
-    const int n = load_drivers_and_transfers(root_);
-    drivers().adopt_kept();
-    return n;
+    return load_drivers_and_transfers(root_);
 }
 
 // A file the project names: inside its folder, or "" (and an error in the log) - project_files.hpp

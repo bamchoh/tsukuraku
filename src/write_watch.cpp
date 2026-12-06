@@ -1,5 +1,4 @@
 #include "write_watch.hpp"
-#include <algorithm>
 #include "badge.hpp"
 #include "driver.hpp"
 #include "system_i18n.hpp"
@@ -35,25 +34,14 @@ std::string some(const std::vector<std::string>& names)
 
 void write_watch_poll(uint32_t now)
 {
-    std::vector<std::string> kept, lost;
-    std::vector<std::string> kept_names;
-    for(Driver* d : drivers().all()) {
-        // (one the device refuses says so: it is not the connection that is waited for)
-        const std::vector<std::string> refused = d->kept_refused();
-        for(const std::string& t : d->kept_writes()) {
-            kept_names.push_back(t);
-            kept.push_back(std::find(refused.begin(), refused.end(), t) == refused.end() ? t : t + " (" + sys_text(why_text(WriteProblem::Refused)) + ")");
-        }
-    }
+    std::vector<std::string> lost;
     const std::vector<WriteNotice> notices = write_notices(now, kWriteNoticeMs);
     for(auto n = notices.rbegin(); n != notices.rend(); ++n) lost.push_back(n->tag + " (" + sys_text(why_text(n->why)) + ")");     // (the newest first)
     // the sign in the corner (badge.hpp): a line for each kind; a write that is lost again is a new problem
     std::vector<BadgeLine> lines;
     std::vector<std::string> problems;
     const std::string mark = LV_SYMBOL_WARNING " ";
-    for(const std::string& t : kept_names) problems.push_back("kept:" + t);
     for(const WriteNotice& n : notices) problems.push_back(vformat("lost:%s:%u", n.tag.c_str(), static_cast<unsigned>(n.at)));
-    if(!kept.empty()) lines.push_back({ mark + sys_text("Release waiting to be sent") + ": " + some(kept), "" });
     if(!lost.empty()) lines.push_back({ mark + sys_text("Not sent") + ": " + some(lost), "" });
     s_text.clear();
     for(BadgeLine& l : lines) {

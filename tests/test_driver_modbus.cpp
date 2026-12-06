@@ -830,8 +830,8 @@ TEST_CASE("modbus link: connecting to a closed port says \"refused\", and gives 
     CHECK(ok->open());
 }
 
-// review 4, S1 and S14: with the real driver and a server
-TEST_CASE("modbus: the OFF of a held button written while the PLC is away is sent first when it is back; a refused write is told" * doctest::test_suite("safety"))
+// issue #452, rule A (and review 4, S14): with the real driver and a server
+TEST_CASE("modbus: rule A: the OFF of a held button made while the PLC is away is not sent when it is back - the PLC's ON is read; a refused write is told" * doctest::test_suite("safety"))
 {
     Runtime rt;
     auto srv = std::make_unique<FakeModbusServer>();
@@ -842,11 +842,10 @@ TEST_CASE("modbus: the OFF of a held button written while the PLC is away is sen
     json map = json::parse(R"([ { "tag": "jog", "area": "coil", "addr": 0 }, { "tag": "sp", "area": "holding", "addr": 0 } ])");
     REQUIRE(start_modbus(rt, modbus_cfg(*srv, map)) == 1);
     Driver* d = rt.drivers.all()[0];
-    auto wait_polling = [&](auto pred, uint32_t ms) {            // (as the main loop: the tags, then the drivers)
+    auto wait_polling = [&](auto pred, uint32_t ms) {            // (as the main loop)
         const uint32_t t0 = millis();
         for(;;) {
             tags().dispatch(false);
-            rt.drivers.poll(millis());
             if(pred()) return true;
             if(millis() - t0 > ms) return false;
             sleep_ms(5);
@@ -859,17 +858,22 @@ TEST_CASE("modbus: the OFF of a held button written while the PLC is away is sen
 
     srv.reset();                                                 // the PLC goes
     REQUIRE(wait_polling([] { return tagv("online") == 0; }, 5000));
-    { MustArrive release; jog->set_number(0, nullptr); }         // the finger is lifted ("on_release")
+    { HeldRelease release; jog->set_number(0, nullptr); }        // the finger is lifted ("on_release"): not sent, not kept
     sp->set_number(5, nullptr);                                  // and something else is written: dropped, as before
     tags().dispatch(false);
-    CHECK(d->kept_writes() == std::vector<std::string>{ "jog" });
+    CHECK_FALSE(d->takes_writes());
+    bool said = false;
+    for(const WriteNotice& n : write_notices(millis(), 60000)) said = said || (n.tag == "jog" && n.why == WriteProblem::NotConnected);
+    CHECK(said);
 
-    srv = std::make_unique<FakeModbusServer>(port);              // it is back, with the coil still ON
+    srv = std::make_unique<FakeModbusServer>(port);              // it is back, with the coil still ON: that is the truth now
     { auto g = srv->lock(); srv->coils[0] = true; }
-    REQUIRE(wait_polling([&] { auto g = srv->lock(); return !srv->coils[0]; }, 9000));
-    REQUIRE(wait_polling([&] { return d->kept_writes().empty() && tagv("jog") == 0 && tagv("sp") == 0; }, 3000));
-    CHECK(srv->count(0x05) == 1);
+    REQUIRE(wait_polling([] { return tagv("online") == 1 && tagv("jog") == 1; }, 9000));
+    wait_polling([] { return false; }, 1500);                    // (rounds of reading: nothing goes out by itself)
+    CHECK(srv->count(0x05) == 0);
     CHECK(srv->count(0x06) == 0);
+    { auto g = srv->lock(); CHECK(srv->coils[0]); }
+    CHECK(tagv("sp") == 0);
 
     // the PLC refuses a write with an exception: told (the screen shows it, write_watch.cpp)
     srv->exception_fc = 0x06;
@@ -899,7 +903,6 @@ TEST_CASE("modbus: writes made as the PLC goes are each said on the screen - sen
         const uint32_t t0 = millis();
         for(;;) {
             tags().dispatch(false);
-            rt.drivers.poll(millis());
             if(pred()) return true;
             if(millis() - t0 > ms) return false;
             sleep_ms(5);
@@ -924,7 +927,7 @@ TEST_CASE("modbus: writes made as the PLC goes are each said on the screen - sen
 }
 
 // The rule for a write without a connection is one, in the base (driver.hpp): every driver with a connection asks it,
-// and tells what became of each write - a driver that does not keeps the ON of a held button in the PLC.
+// and tells what became of each write - a driver that does not leaves a refused OFF of a held button unseen.
 TEST_CASE("drivers: every PLC driver takes its writes through Driver::accept_write and reports them with write_done" * doctest::test_suite("safety"))
 {
     for(const char* name : { "driver_modbus.cpp", "driver_fins.cpp", "driver_slmp.cpp", "driver_s7.cpp", "driver_enip.cpp", "driver_opcua_client.cpp" }) {
@@ -933,14 +936,13 @@ TEST_CASE("drivers: every PLC driver takes its writes through Driver::accept_wri
         REQUIRE_FALSE(src.empty());
         CHECK(src.find("accept_write(") != std::string::npos);
         CHECK(src.find("write_done(") != std::string::npos);
-        CHECK(src.find("requeue_write(") != std::string::npos);
         CHECK(src.find("writes_waiting()") != std::string::npos);
     }
 }
 
-// ================================================================ a release the device refuses (review 5, SAF3)
+// ================================================================ a release the device refuses (issue #452, rule A)
 
-TEST_CASE("modbus: the OFF of a held button that the PLC refuses with an exception is kept, asked again, and arrives" * doctest::test_suite("safety"))
+TEST_CASE("modbus: rule A: the OFF of a held button that the PLC refuses with an exception is shown and not asked again" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeModbusServer srv;
@@ -948,7 +950,7 @@ TEST_CASE("modbus: the OFF of a held button that the PLC refuses with an excepti
     Tag* jog = rt.tag("jog", TagType::Bool);
     REQUIRE(start_modbus(rt, modbus_cfg(srv, json::parse(R"([ { "tag": "jog", "area": "coil", "addr": 0 } ])"))) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
-    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { auto g = srv.lock(); return srv.coils[0]; },
+    hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { auto g = srv.lock(); return srv.coils[0]; },
                                                   [&](bool on) { srv.exception_fc = on ? 0x05 : 0; });
 }
 
@@ -1176,7 +1178,6 @@ TEST_CASE("modbus: an address that names no device - unit 300, port 99999, a uni
         // what is written to its tag is not sent, and the runtime stops as ever
         tags().find("h")->set_number(5, nullptr);
         rt.pump();
-        rt.drivers.poll(millis());
         CHECK_FALSE(d->takes_writes());
         rt.drivers.stop_all();
         CHECK(rt.drivers.all().empty());

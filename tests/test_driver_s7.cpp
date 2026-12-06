@@ -1649,9 +1649,9 @@ TEST_CASE("s7: System > Addresses and the tags at the same time, hundreds of tim
     CHECK(srv.too_long == 0);
 }
 
-// ================================================================ a release the device refuses (review 5, SAF3)
+// ================================================================ a release the device refuses (issue #452, rule A)
 
-TEST_CASE("s7: the OFF of a held button that the PLC refuses is kept, asked again, and arrives" * doctest::test_suite("safety"))
+TEST_CASE("s7: rule A: the OFF of a held button that the PLC refuses is shown and not asked again" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeS7Plc srv;
@@ -1660,6 +1660,6 @@ TEST_CASE("s7: the OFF of a held button that the PLC refuses is kept, asked agai
     Tag* jog = rt.tag("jog", TagType::Bool);
     REQUIRE(start(rt, s7_cfg(srv, json::parse(R"([ { "tag": "jog", "addr": "DB1.DBX0.0" } ])"))) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
-    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.db(1)[0] & 1; },
+    hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.db(1)[0] & 1; },
                                                   [&](bool on) { srv.refuse = on ? 0x8104 : 0; });
 }

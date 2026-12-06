@@ -1,5 +1,5 @@
 // The runtime's own sign in the corner of the display: what comm_watch.hpp ("No connection", "No value", "Alarms not
-// checked" - red) and write_watch.hpp ("Release waiting to be sent", "Not sent" - orange) have to say, over every screen
+// checked" - red) and write_watch.hpp ("Not sent" - orange) have to say, over every screen
 // and popup. A line each, as wide as its text: 60 % of the width of the display and two lines at most, then dots.
 //
 // It can be put away, never switched off (a lost connection must be seen):

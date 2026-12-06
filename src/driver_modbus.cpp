@@ -139,7 +139,6 @@ private:
     void note_unit(uint8_t unit, bool answers);
     void thread_main();
     void on_tag_changed(Tag& tag, const Value& v, const void* source);
-    void requeue_write(Tag& tag, const Value& v) override { on_tag_changed(tag, v, nullptr); }
 
     Framing     framing_;
     bool        serial_ = false;      // a serial port (not RTU / ASCII through TCP)

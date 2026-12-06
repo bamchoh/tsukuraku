@@ -329,7 +329,6 @@
 { "Shelved until", "シェルビング中。戻る時刻:" },
 { "No connection", "通信できません" },
 // a write that did not reach its device (write_watch.hpp)
-{ "Release waiting to be sent", "ボタンを離した指令を送信待ち" },
 { "Not sent", "書き込めませんでした" },
 { "no connection", "通信できません" },
 { "refused by the device", "機器が拒否" },

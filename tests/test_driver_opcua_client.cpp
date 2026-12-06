@@ -509,9 +509,9 @@ TEST_CASE("opcua_client: without cert_file the device makes its certificate once
     fs::remove_all(dir, ec);
 }
 
-// ================================================================ a release the device refuses (review 5, SAF3)
+// ================================================================ a release the device refuses (issue #452, rule A)
 
-TEST_CASE("opcua_client: the OFF of a held button that the server refuses is kept, asked again, and arrives" * doctest::test_suite("safety"))
+TEST_CASE("opcua_client: rule A: the OFF of a held button that the server refuses is shown and not asked again" * doctest::test_suite("safety"))
 {
     TestServer server({ nullptr, false, false });
     Runtime rt;
@@ -520,7 +520,7 @@ TEST_CASE("opcua_client: the OFF of a held button that the server refuses is kep
     cfg["security"] = "none";
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1 && t.temp->get_number() == 21.5; }));
-    hmltest::check_refused_release_is_asked_again(rt, t.run, [&]() -> bool { return server.number("Run") == 1; },
+    hmltest::check_refused_release_is_shown_and_not_asked_again(rt, t.run, [&]() -> bool { return server.number("Run") == 1; },
                                                   [&](bool on) { server.writable("Run", !on); });
 }
 

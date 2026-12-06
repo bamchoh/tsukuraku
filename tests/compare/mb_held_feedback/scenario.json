@@ -1,5 +1,5 @@
 {
- "description": "A jog button with a write-only command coil and a separate discrete feedback, held across a disconnect: the feedback is ON, the PLC drops it while the device is away (it stopped the drive on the lost link); released while away, the OFF must still be written to the command coil after the reconnect",
+ "description": "A jog button with a write-only command coil and a separate discrete feedback, held across a disconnect: the feedback is ON, the PLC drops it while the device is away (it stopped the drive on the lost link); released while away, the OFF is not kept and nothing is written after the reconnect (rule A: the PLC's own watchdog drops the command)",
  "device": "modbus",
  "plan": "2.5:down,4:set+discrete/1/0,6:up",
  "run_ms": 10000,
