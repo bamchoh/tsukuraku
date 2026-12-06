@@ -19,6 +19,7 @@ static void close_sock(sock_t s) { close(s); }
 #endif
 
 #include <doctest.h>
+#include "comm_watch.hpp"
 #include "lvgl_fixture.hpp"
 #include "refused_release.hpp"
 #include "util.hpp"
@@ -92,6 +93,11 @@ public:
     std::vector<Asked> asked;                   // every read request (guarded by mutex)
     std::set<uint16_t> no_holding;              // holding registers the unit does not have: a read that touches one is refused (guarded by mutex)
     std::atomic<int>   most{ 0 };               // > 0: more registers or bits than this in one read are refused (exception 3)
+    std::atomic<int>   over{ 0 };               // ... or (1) not answered, (2) the connection is closed, (3) only `most` are answered
+    std::atomic<int>   busy_at{ 0 };            // > 0: the read of more than one register or bit with this number is refused once (exception 6)
+    std::atomic<bool>  mute{ false };           // nothing is answered
+    std::atomic<bool>  refuse_all{ false };     // every read is refused (exception 2): a PLC in program mode
+    std::atomic<int>   multi{ 0 };              // (the reads of more than one so far)
     std::atomic<int>   delay_ms{ 0 };           // the unit takes this long for an answer
     std::atomic<int>   requests{ 0 };
     std::vector<Asked> asked_since(size_t from) { auto g = lock(); return std::vector<Asked>(asked.begin() + static_cast<std::ptrdiff_t>(std::min(from, asked.size())), asked.end()); }
@@ -146,6 +152,8 @@ private:
 
             uint8_t resp[260];
             int rlen = handle(pdu, len, resp);
+            if(rlen == 0) continue;                                      // (no answer)
+            if(rlen < 0) return;                                         // (the connection is closed)
             uint8_t frame[7 + 260];
             std::memcpy(frame, hdr, 7);
             frame[4] = static_cast<uint8_t>((rlen + 1) >> 8);
@@ -161,6 +169,7 @@ private:
         if(fc <= 16) fc_count[fc]++;
         uint16_t addr = static_cast<uint16_t>((pdu[1] << 8) | pdu[2]);
         uint16_t qty = len >= 5 ? static_cast<uint16_t>((pdu[3] << 8) | pdu[4]) : 0;
+        if(mute) return 0;
         if(exception_fc == fc) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 2; return 2; }
         requests++;
         if(delay_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms.load()));
@@ -168,7 +177,14 @@ private:
         std::lock_guard<std::mutex> g(mutex);
         if(fc >= 1 && fc <= 4) {
             asked.push_back({ fc, addr, qty });
-            if(most > 0 && qty > most) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 3; return 2; }
+            if(most > 0 && qty > most) {
+                if(over == 1) return 0;
+                if(over == 2) return -1;
+                if(over == 3) qty = static_cast<uint16_t>(most.load());
+                else { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 3; return 2; }
+            }
+            if(qty > 1 && ++multi == busy_at) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 6; return 2; }
+            if(refuse_all) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 2; return 2; }
             if(fc == 0x03)
                 for(int i = 0; i < qty; i++)
                     if(no_holding.count(static_cast<uint16_t>(addr + i))) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 2; return 2; }
@@ -1131,7 +1147,7 @@ TEST_CASE("modbus: an address that names no device - unit 300, port 99999, a uni
 {
     struct Bad { const char* key; json value; bool row; const char* says; };
     for(const Bad& b : { Bad{ "unit_id", 300, false, "unit_id 300 is not a whole number 0 .. 255" }, Bad{ "unit_id", -1, false, "unit_id -1 is not" },
-                         Bad{ "unit_id", 1.5, false, "unit_id 1.5 is not" }, Bad{ "unit_id", "7", false, "unit_id \"7\" is not" },
+                         Bad{ "unit_id", 1.5, false, "unit_id 1.5 is not" }, Bad{ "unit_id", "seven", false, "unit_id \"seven\" is not" },
                          Bad{ "port", 99999, false, "port 99999 is not a whole number 1 .. 65535" }, Bad{ "unit_id", 256, true, "map[0]: unit_id 256 is not a whole number 0 .. 255" } }) {
         CAPTURE(b.says);
         Runtime rt;
@@ -1356,4 +1372,163 @@ TEST_CASE("modbus: a round of reading that takes longer than poll_ms is said onc
     // in time again: said, and a later overrun would be said anew
     srv.delay_ms = 0;
     CHECK(wait_for([&] { return log.count("within \"poll_ms\" (20 ms) again") == 1; }, 8000));
+}
+
+// ================================================================ review 5, Z1 / Z7: a block that fails
+
+namespace {
+// 20 registers in a row, holding 0 .. 19 = 300 + i; the unit takes `most` in one request and does `over` with more
+struct TwentyInARow {
+    Runtime rt;
+    FakeModbusServer srv;
+    BlockLog log;
+    explicit TwentyInARow(int most, int over, int timeout_ms = 300)
+    {
+        srv.most = most;
+        srv.over = over;
+        { auto g = srv.lock(); for(size_t i = 0; i < 20; i++) srv.holding[i] = static_cast<uint16_t>(300 + i); }
+        rt.tag("online", TagType::Bool);
+        json map = json::array();
+        for(int i = 0; i < 20; i++) { rt.tag("t" + std::to_string(i), TagType::Int, -1); map.push_back({ { "tag", "t" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }
+        json cfg = modbus_cfg(srv, map);
+        cfg["timeout_ms"] = timeout_ms;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+    }
+    bool all_read() { for(int i = 0; i < 20; i++) if(tagv(("t" + std::to_string(i)).c_str()) != 300 + i) return false; return true; }
+    // what the requests of the next rounds asked for
+    std::vector<Asked> later(uint32_t ms = 150) { const size_t from = srv.asked_count(); sleep_ms(ms); return srv.asked_since(from); }
+};
+bool all_qty(const std::vector<Asked>& l, int lo, int hi) { return !l.empty() && std::all_of(l.begin(), l.end(), [&](const Asked& a) { return a.qty >= lo && a.qty <= hi; }); }
+}
+
+TEST_CASE("modbus: a unit that gives no answer to a request longer than it takes, or closes the connection on it - its items are read one by one at once, the connection stays (review 5, Z1)" * doctest::test_suite("safety"))
+{
+    for(int over : { 1, 2 }) {
+        CAPTURE(over);
+        TwentyInARow u(8, over);
+        // the first round already: every value, and online (the HMI never connected again)
+        REQUIRE(wait_for([&] { return u.all_read() && tagv("online") == 1; }, 3000));
+        // from then on one by one, as 0.9.1 read them: the block is not asked again - no timeout, no new connection
+        const std::vector<Asked> later = u.later();
+        CHECK(later.size() >= 20);
+        CHECK(all_qty(later, 1, 1));
+        CHECK(u.srv.connections == 2);                           // (the one the block broke, and the one after it)
+        { auto g = u.srv.lock(); u.srv.holding[13] = 1313; }
+        CHECK(wait_for([] { return tagv("t13") == 1313; }));
+        CHECK(tagv("online") == 1);
+        CHECK(u.log.count("a request for 20 registers from holding:0 got no answer") == 1);
+        CHECK(u.log.count("reconnecting") == 0);
+    }
+}
+
+TEST_CASE("modbus: a unit that is gone is not taken for a block that fails - the block stays, the connection goes and comes as ever (review 5, Z1)")
+{
+    TwentyInARow u(0, 0, 150);
+    REQUIRE(wait_for([&] { return u.all_read() && tagv("online") == 1; }, 3000));
+    u.srv.mute = true;
+    REQUIRE(wait_for([] { return tagv("online") == 0; }, 3000));
+    { auto g = u.srv.lock(); u.srv.holding[5] = 555; }
+    u.srv.mute = false;
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("t5") == 555; }, 5000));
+    CHECK(wait_for([&] { return all_qty(u.later(), 20, 20); }, 3000));
+    CHECK(u.log.count("got no answer") == 0);
+}
+
+TEST_CASE("modbus: a unit that answers a long request short is asked for less (review 5, Z1)")
+{
+    TwentyInARow u(8, 3);
+    REQUIRE(wait_for([&] { return u.all_read() && tagv("online") == 1; }, 3000));
+    CHECK(wait_for([&] { return all_qty(u.later(), 2, 8); }, 3000));
+    CHECK(u.log.count("short or wrong") >= 1);
+    { auto g = u.srv.lock(); u.srv.holding[17] = 1717; }
+    CHECK(wait_for([] { return tagv("t17") == 1717; }));
+}
+
+TEST_CASE("modbus: a busy unit, or one that refuses everything for a while, does not cut the blocks for good (review 5, Z7)")
+{
+    {
+        TwentyInARow u(0, 0);
+        u.srv.busy_at = 3;                                       // (exception 6, once)
+        REQUIRE(wait_for([&] { return u.all_read() && u.srv.multi >= 6; }, 3000));
+        CHECK(all_qty(u.later(), 20, 20));
+        CHECK(u.log.count("from now on at most") == 0);
+    }
+    {
+        TwentyInARow u(0, 0);
+        REQUIRE(wait_for([&] { return u.all_read(); }, 3000));
+        u.srv.refuse_all = true;                                 // a PLC in program mode
+        CHECK(wait_for([] { return tags().find("t7")->device_refused(); }, 3000));
+        sleep_ms(100);
+        u.srv.refuse_all = false;
+        { auto g = u.srv.lock(); u.srv.holding[7] = 777; }
+        REQUIRE(wait_for([] { return tagv("t7") == 777 && !tags().find("t7")->device_refused(); }, 3000));
+        CHECK(wait_for([&] { return all_qty(u.later(), 20, 20); }, 3000));          // back in one request
+    }
+    {
+        // a unit that refuses a long request every time (exception 3) is asked for less, as before
+        TwentyInARow u(8, 0);
+        REQUIRE(wait_for([&] { return u.all_read(); }, 3000));
+        CHECK(wait_for([&] { return all_qty(u.later(), 1, 8); }, 3000));
+    }
+}
+
+TEST_CASE("modbus: an address written as a text that is a number, or a unit written true, runs as it did in 0.9.1 (review 5, Z9)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    { auto g = srv.lock(); srv.holding[0] = 4711; srv.holding[1] = 42; }
+    rt.tag("online", TagType::Bool);
+    rt.tag("h", TagType::Float);
+    rt.tag("u", TagType::Float);
+    json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "h", "area": "holding", "addr": 0 }, { "tag": "u", "area": "holding", "addr": 1, "unit_id": true } ])"));
+    cfg["port"] = std::to_string(srv.port());                     // "port": "502"
+    cfg["unit_id"] = " 1 ";                                       // "unit_id": "1"
+    CHECK(driver_address_problem(cfg, "modbus_tcp").empty());
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("h") == 4711 && tagv("u") == 42; }));
+    CHECK(srv.bad_unit == 0);                                     // (true is unit 1, as 0.9.1 read it)
+    // what 0.9.1 read otherwise: false is 0, null / a list the default; a text that is no number names no device
+    double n = -1;
+    CHECK(driver_address_form(json(false), n) == AddressForm::Bool);
+    CHECK(n == 0);
+    CHECK(driver_address_form(json(nullptr), n) == AddressForm::Default);
+    CHECK(driver_address_form(json::array(), n) == AddressForm::Default);
+    CHECK(driver_address_form(json("12abc"), n) == AddressForm::NoNumber);
+    CHECK(driver_address_form(json(""), n) == AddressForm::NoNumber);
+    CHECK(driver_address_form(json("502"), n) == AddressForm::Text);
+    CHECK(n == 502);
+    CHECK(driver_address_problem(json::parse(R"({ "port": null })"), "modbus_tcp").empty());
+    CHECK(driver_address_problem(json::parse(R"({ "port": false })"), "modbus_tcp") == "port false is not a whole number 1 .. 65535");
+    CHECK(driver_address_problem(json::parse(R"({ "port": "502x" })"), "modbus_tcp") == "port \"502x\" is not a whole number 1 .. 65535");
+}
+
+TEST_CASE("a driver that is not started says why on the badge and on its System > Driver page - not as a cable fault (review 5, Z10)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    rt.tag("online", TagType::Bool);
+    rt.tag("h", TagType::Float);
+    json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "h", "area": "holding", "addr": 0 } ])"));
+    cfg["unit_id"] = 300;
+    cfg["name"] = "press";
+    json arr = json::array({ cfg });                              // (the registry the badge looks at)
+    drivers().register_builtins();
+    CHECK(drivers().load(&arr) == 0);
+    REQUIRE(drivers().all().size() == 1);
+    Driver* d = drivers().all()[0];
+    REQUIRE(d->parked());
+    CHECK(d->parked_why().key == "unit_id");
+    CHECK(d->parked_why().value == "300");
+    CHECK(d->parked_why().range == "0 .. 255");
+    CHECK(driver_parked_text(d->parked_why()) == "Not started: unit_id 300 is out of range (0 .. 255)");
+    tags().find("h")->set_device_driver("press");
+    comm_watch_configure(nullptr);
+    comm_watch_poll(1000);
+    comm_watch_poll(9000);                                        // (after the grace time)
+    const std::string badge = comm_watch_text();
+    MESSAGE(badge);
+    CHECK(badge.find("press: Not started: unit_id 300 is out of range (0 .. 255)") != std::string::npos);
+    CHECK(badge.find("No connection") == std::string::npos);
+    drivers().stop_all();
+    comm_watch_poll(10000);
 }
