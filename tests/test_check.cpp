@@ -860,3 +860,129 @@ TEST_CASE("check: held_feedback with a template parameter is advice - the runtim
     CHECK_FALSE(has(l, "held_feedback"));
     CHECK(has(a, "held_feedback: not checked: held_feedback with a template parameter (\"${fb}\") - name the tag itself"));
 }
+
+namespace {
+// The problems and the advice of a project, as lines.
+struct Said { std::vector<std::string> problems, advice; };
+Said check_both(const Proj& p)
+{
+    Said s;
+    std::vector<CheckProblem> advice;
+    for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice)) s.problems.push_back(x.line());
+    for(const CheckProblem& x : advice) s.advice.push_back(x.line());
+    for(const auto& l : s.problems) MESSAGE("problem: " << l);
+    for(const auto& l : s.advice) MESSAGE("advice: " << l);
+    return s;
+}
+const char* kUsers = R"("users": { "list": [ { "name": "admin", "level": 3, "pin": "9999" } ] })";
+} // namespace
+
+TEST_CASE("check: an access of a map row it does not know is a problem - read only now; \"RW\" is advice (issue #452)" * doctest::test_suite("safety"))
+{
+    Proj p;
+    p.write("project.json", std::string(R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "a", "type": "int" }, { "name": "b", "type": "int" }, { "name": "c", "type": "int" }, { "name": "d", "type": "int" } ],
+      "drivers": [
+        { "type": "slmp", "host": "h", "write_ranges": [ "D0-D99" ],
+          "map": [ { "tag": "a", "addr": "D1", "access": "r0" }, { "tag": "b", "addr": "D2", "access": "RW" }, { "tag": "c", "addr": "D3", "access": "read" },
+                   { "tag": "d", "addr": "D4", "access": 1 } ] },
+        { "type": "opcua_server", "security": "none", "tags": [ { "tag": "a", "access": "writeonly" }, { "tag": "b", "access": "ro" } ] } ], )json") + kUsers + " }");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const Said s = check_both(p);
+    CHECK(has(s.problems, "drivers[0] (slmp): map[0]: access \"r0\" is not ro, rw or wo (it is taken as ro: the value is not written)"));
+    CHECK(has(s.problems, "drivers[0] (slmp): map[2]: access \"read\" is not ro, rw or wo"));
+    CHECK(has(s.problems, "drivers[0] (slmp): map[3]: access 1 is not ro, rw or wo"));
+    CHECK(has(s.problems, "drivers[1] (opcua_server): tags[0]: access \"writeonly\" is not ro, rw or wo"));
+    CHECK_FALSE(has(s.problems, "map[1]"));
+    CHECK_FALSE(has(s.problems, "tags[1]"));
+    CHECK(has(s.advice, "drivers[0] (slmp): map[1]: access \"RW\": write it in small letters (\"rw\")"));
+}
+
+TEST_CASE("check: a corner of system_access it does not know is a problem - no corner opens the settings now; a capital is advice (issue #452)" * doctest::test_suite("safety"))
+{
+    Proj p;
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "system_access": { "hold": "middle" } })json");
+    Said s = check_both(p);
+    CHECK(has(s.problems, "system_access: hold: \"middle\" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)"));
+    CHECK(has(s.problems, "the system settings cannot be opened on the device"));       // (as with "none")
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "system_access": { "hold": "Bottom_Left" } })json");
+    s = check_both(p);
+    CHECK_FALSE(has(s.problems, "system_access"));
+    CHECK(has(s.advice, "system_access: hold: \"Bottom_Left\": write it in small letters (\"bottom_left\")"));
+}
+
+TEST_CASE("check: a project with a PLC and without users is advised to add them (issue #452)" * doctest::test_suite("security"))
+{
+    Proj p;
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    auto project = [&](const std::string& drivers, const std::string& more) {
+        p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "x", "type": "int" } ], "drivers": [ )json" + drivers + " ]" + more + " }");
+    };
+    const std::string plc = R"json({ "type": "slmp", "host": "h", "write_ranges": [ "D0-D99" ], "map": [ { "tag": "x", "addr": "D1" } ] })json";
+    project(plc, "");
+    Said s = check_both(p);
+    CHECK(s.problems.empty());
+    CHECK(has(s.advice, "users: the project talks to a PLC and has no \"users\": without users anybody who holds the top_left corner for 3 s opens the system settings"));
+    project(plc, R"(, "system_access": { "hold": "bottom_right", "hold_s": 5 })");
+    CHECK(has(check_both(p).advice, "holds the bottom_right corner for 5 s"));
+    project(plc, std::string(", ") + kUsers);
+    CHECK_FALSE(has(check_both(p).advice, "has no \"users\""));
+    project(R"json({ "type": "sim", "items": [ { "tag": "x" } ] }, { "type": "mqtt", "host": "b", "publish": [ "x" ] })json", "");      // (no PLC)
+    CHECK_FALSE(has(check_both(p).advice, "has no \"users\""));
+    project(std::string(plc.substr(0, plc.size() - 1)) + R"(, "enabled": false })", "");                                       // (switched off)
+    CHECK_FALSE(has(check_both(p).advice, "has no \"users\""));
+}
+
+TEST_CASE("check: call - the internal functions are a problem; lang.set, user.login, user.logout are advice to use the action (issue #452)")
+{
+    Proj p;
+    p.write("project.json", std::string(R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "languages": [ "en", "ja" ], )json") + kUsers + " }");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "button", "on_click": { "action": "call", "fn": "user.key", "arg": "1" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "user.select", "arg": "1" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "user.cancel" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "system.refresh", "arg": "network" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "system.leave", "arg": "network" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "lang.set", "arg": "ja" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "user.login" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "user.logout" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "system.apply", "arg": "network" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "alarm.ack_all" } } ] })json");
+    const Said s = check_both(p);
+    int i = 0;
+    for(const char* fn : { "user.key", "user.select", "user.cancel", "system.refresh", "system.leave" }) {
+        CAPTURE(fn);
+        CHECK(has(s.problems, "children[" + std::to_string(i++) + "] (button): on_click (call): " + fn + " is an internal function: a project cannot use it"));
+    }
+    CHECK(has(s.advice, "children[5] (button): on_click (call): lang.set is the same as the action { \"action\": \"language\", \"lang\": ... }: use the action"));
+    CHECK(has(s.advice, "children[6] (button): on_click (call): user.login is the same as the action { \"action\": \"login\" }: use the action"));
+    CHECK(has(s.advice, "children[7] (button): on_click (call): user.logout is the same as the action { \"action\": \"logout\" }: use the action"));
+    CHECK(s.problems.size() == 5);
+    CHECK_FALSE(has(s.advice, "children[8]"));
+    CHECK_FALSE(has(s.advice, "children[9]"));
+}
+
+TEST_CASE("check: a textarea on a tag of a PLC is advised to be a data display with input - not one on a tag of the HMI (issue #452)")
+{
+    Proj p;
+    p.write("project.json", std::string(R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "lot", "type": "string" }, { "name": "note", "type": "string" }, { "name": "pub", "type": "string" }, { "name": "rd", "type": "string" } ],
+      "drivers": [ { "type": "slmp", "host": "h", "write_ranges": [ "D0-D99" ], "map": [ { "tag": "lot", "addr": "D10", "dtype": "string", "length": 10 },
+                                                                                       { "tag": "rd", "addr": "D30", "dtype": "string", "length": 10 } ] },
+                   { "type": "mqtt", "host": "b", "publish": [ "pub" ] } ], )json") + kUsers + " }");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "textarea", "bind": "lot" },
+      { "type": "textarea", "bind": { "text": { "tag": "lot" } } },
+      { "type": "textarea", "bind": "note" },
+      { "type": "textarea", "bind": "pub" },
+      { "type": "text_display", "input": true, "bind": "lot" },
+      { "type": "textarea", "bind": { "text": { "tag": "lot", "two_way": false } } },
+      { "type": "textarea", "bind": { "text": { "tag": "rd" } } } ] })json");
+    const Said s = check_both(p);
+    CHECK(s.problems.empty());
+    CHECK(has(s.advice, "children[0] (textarea): textarea on \"lot\", a tag of a PLC: use a data display with \"input\": true: a textarea writes the tag at every change"));
+    CHECK(has(s.advice, "children[1] (textarea): textarea on \"lot\""));
+    for(const char* none : { "children[2]", "children[3]", "children[4]", "children[5]" }) { CAPTURE(none); CHECK_FALSE(has(s.advice, none)); }
+    CHECK(has(s.advice, "children[6] (textarea): textarea on \"rd\""));
+}

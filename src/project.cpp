@@ -163,7 +163,7 @@ static void mark_device_fed_tags(const json* drivers)
         if(std::find_if(std::begin(kPlc), std::end(kPlc), [&](const char* k) { return type == k; }) == std::end(kPlc)) continue;
         if(const json* map = jget(d, "map"); map && map->is_array())
             for(const json& row : *map) {
-                if(!row.is_object() || jstr(row, "access", "rw") == "wo") continue;
+                if(!row.is_object() || map_access(row, "rw") == "wo") continue;
                 if(Tag* t = tags().find(jstr(row, "tag", ""))) t->set_device_fed(true);
             }
     }

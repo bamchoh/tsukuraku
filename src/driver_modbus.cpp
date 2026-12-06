@@ -274,9 +274,9 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         // (the driver's "default_swap_words" unless the row says its own; a 16-bit row has no word order - swapped, it read 0)
         it.swap_words = it.regs() == 2 && jbool(m, "swap_words", swap_words);
         bool can_write = (it.area == Area::Coil || it.area == Area::Holding);
-        std::string access = jstr(m, "access", can_write ? "rw" : "ro");
-        it.readable = !iequals(access, "wo");
-        it.writable = can_write && !iequals(access, "ro");
+        const std::string access = map_access(m, can_write ? "rw" : "ro", type(), tagname);     // (one it does not know: read only)
+        it.readable = access != "wo";
+        it.writable = can_write && access != "ro";
         std::string why;
         if(it.writable && !write_allowed(it.area, it.addr, it.regs(), why)) {
             HML_WARN("%s: tag '%s': %s:%d is not written (%s)", type(), tagname.c_str(), it.area == Area::Coil ? "coil" : "holding", static_cast<int>(it.addr), why.c_str());

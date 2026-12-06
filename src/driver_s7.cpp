@@ -258,9 +258,9 @@ S7Driver::S7Driver(const json& cfg)
         }
         it.scale = jnum(m, "scale", 1);
         it.offset = jnum(m, "offset", 0);
-        std::string access = jstr(m, "access", "rw");
-        it.readable = !iequals(access, "wo");
-        it.writable = !iequals(access, "ro");
+        const std::string access = map_access(m, "rw", type(), tagname);       // (one it does not know: read only)
+        it.readable = access != "wo";
+        it.writable = access != "ro";
         std::string why;
         if(it.writable && !write_allowed(*addr, it.bytes(), why)) {
             if(jhas(m, "access") || addr->area != kS7AreaInput) HML_WARN("s7: tag '%s': %s is not written (%s)", tagname.c_str(), name.c_str(), why.c_str());

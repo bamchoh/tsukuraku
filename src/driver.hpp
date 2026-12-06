@@ -318,6 +318,13 @@ extern const WriteRangeKind kModbusWriteRange, kSlmpWriteRange, kFinsWriteRange,
 // The tag belongs to a driver whose connection is down now: what is written to it is not sent (UI thread).
 bool tag_device_offline(const Tag& t);
 
+// ---- "access" of a row of a driver's map (and of the OPC UA server's "tags"): ONE reading for the drivers and for what
+// reads the project besides them (--check, --capabilities, the tags' devices). "ro", "rw" or "wo" in any case of the
+// letters ("RW" is "rw"); dflt when the row has none. A value it does not know ("r0", "read", "writeonly", a number)
+// never makes a row writable (#452: it was taken as "rw" - written): it is "ro". With `driver` it is said in the log
+// once, where the driver reads its map: "<driver>: tag '<tag>': unknown access "r0": read only".
+std::string map_access(const json& row, const char* dflt, const char* driver = nullptr, const std::string& tag = "");
+
 // Built-in drivers
 std::unique_ptr<Driver> make_sim_driver(const json& cfg);
 std::unique_ptr<Driver> make_modbus_tcp_driver(const json& cfg);

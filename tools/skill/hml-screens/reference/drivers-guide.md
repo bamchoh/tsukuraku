@@ -12,6 +12,9 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
   (`wo` for those that are not read back, such as a command that is ON only while pressed). For Modbus (`"holding:100-199"`, `"coil:0-15"`), SLMP, FINS, S7 and EtherNet/IP, put only the ranges that may be written into `write_ranges`
   (`["D100-D199", "M0-M15"]`; S7: bytes, `["DB1.DBB0-DB1.DBB19", "MB10-MB11"]`; EtherNet/IP: the tag names of the rows that write, `["Setpoint", "HMI_Start"]`).
   Do not write the system areas (SM / SD, A of FINS, the inputs I of S7) (do not add `allow_system_write`).
+  `access` is `ro`, `rw` or `wo`, in small letters: another value (`r0`, `read`) is a `--check` problem, and the row is read only.
+- **Users**: a project with a PLC driver and no `users` lets anybody who holds the corner of the screen for 3 s open the system settings
+  (the driver's settings, Deploy ...): `--check` advises it. Do not add `users` unasked - say it in the report.
 - **Do not write passwords or keys**: up to the user name may be written. The password is entered on the device's System screen (`--check` tells you).
   Leave encryption at the default (MQTT is `tls: true`, `verify: true`; OPC UA is `security: "sign_encrypt"`). Turn encryption off only when asked, and write it in the report.
 - **In existing `drivers`, change only what was asked** (do not reorder, delete or rename other rows).

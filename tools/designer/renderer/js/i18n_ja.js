@@ -226,6 +226,7 @@ Object.assign(I18N.TEXT_JA, {
     'どれか 1 つをドラッグすると全部が動きます。矢印キーで 1 px（Shift で 10 px）移動。Ctrl+C / Ctrl+V でコピーと貼り付け、Ctrl+D で複製、Del で削除。Ctrl+クリックで部品を選択に追加 / 解除します。',
   'Problems ({0})': '問題 ({0})', '{0} problem(s)': '問題 {0} 件', 'no problems': '問題なし',
   'Show what will not work on the device': '装置で動かない箇所を一覧表示します',
+  'no problems, {0} advice': '問題なし（助言 {0} 件）', 'Show the advice': '助言を一覧表示します', 'Advice': '助言', 'Advice ({0})': '助言 ({0})',
   'a tag has no name': '名前のないタグがあります',
   'a level is set, but user management is off (Users tab)': '必要レベルが設定されていますが、ユーザー管理がオフです（ユーザー タブ）',
 });
@@ -1435,4 +1436,15 @@ I18N.PATTERNS_JA.push(
   [/^(.*): heartbeat_tag "(.*)": its limits \(min \/ max\) do not take 0 and 1 - the heartbeat counts 0, 1, 2 \.\.\.$/, '$1: ハートビートのタグ「$2」: 最小・最大が 0 と 1 を含みません - ハートビートは 0, 1, 2 … と数えます'],
   [/^(.*): heartbeat_tag "(.*)": the heartbeat must be a word: a bit never changes - map it to a register \/ word, not a coil or a bit$/, '$1: ハートビートのタグ「$2」: ハートビートはワードに割り付けます。ビットは変わりません - コイルやビットではなく、レジスタ・ワードに割り付けてください'],
   [/^(.*): heartbeat_tag "(.*)": this driver does not write it - put it in the map of this driver, on a word that is written \(access rw or wo\)$/, '$1: ハートビートのタグ「$2」: このドライバーはこのタグを書きません - このドライバーの割り付けに、書き込むワード（access rw か wo）として入れてください'],
+);
+// the risky defaults and the advice of #452
+I18N.PATTERNS_JA.push(
+  [/^(.*): access (.*) is not ro, rw or wo \(it is taken as ro: the value is not written\)$/, '$1: access $2 は ro・rw・wo のどれでもありません（ro として扱います: 値は書き込まれません）'],
+  [/^(.*): access "(.*)": write it in small letters \("(.*)"\)$/, '$1: access「$2」: 小文字で書いてください（"$3"）'],
+  [/^system_access: hold "(.*)" is not top_left, top_right, bottom_left, bottom_right or none \(it is taken as none: no corner opens the system settings\)$/, 'system_access: hold「$1」は top_left・top_right・bottom_left・bottom_right・none のどれでもありません（none として扱います: どの角もシステム設定を開きません）'],
+  [/^the project talks to a PLC and has no users: without users anybody who holds the (.*) corner for (.*) s opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、$1 の角を $2 秒押さえた人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
+  [/^the project talks to a PLC and has no users: without users anybody who presses a button with \{ "action": "system" \} opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、{ "action": "system" } のボタンを押した人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
+  [/^call: (.*) is an internal function: a project cannot use it$/, 'call: $1 は内部用の関数です: プロジェクトからは使えません'],
+  [/^call: (.*) is the same as the action (.*): use the action$/, 'call: $1 は動作 $2 と同じです: その動作を使ってください'],
+  [/^textarea on "(.*)", a tag of a PLC: use a data display with "input": true: a textarea writes the tag at every change$/, 'PLC のタグ「$1」につないだ textarea: データ表示に "input": true を付けて使ってください（textarea は変わるたびにタグを書きます）'],
 );

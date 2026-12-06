@@ -182,7 +182,7 @@ ProjectCapabilities project_capabilities(const json& root, const std::string& di
             const WriteRangeKind* kind = write_range_kind(type);
             const bool nothing = kind && read_write_ranges(d, *kind).nothing();
             auto can_write = [&type, nothing](const json& row) {
-                if(nothing || !row.is_object() || iequals(jstr(row, "access", ""), "ro")) return false;
+                if(nothing || !row.is_object() || map_access(row, "rw") == "ro") return false;
                 if(type.rfind("modbus", 0) == 0) {
                     const std::string area = lower(jstr(row, "area", "holding"));
                     if(area == "input" || area == "ir" || area == "discrete" || area == "di") return false;

@@ -21,16 +21,40 @@ Object.assign(M, {
     return false;
   },
 
+  // "call" functions (#452; --check says the same): the runtime's own - the keys of the login screen, the plumbing of the
+  // system settings screens - which a project cannot use, and three that an action does (the runtime still takes them)
+  INTERNAL_FNS: ['user.key', 'user.select', 'user.cancel', 'system.refresh', 'system.leave'],
+  FN_ACTIONS: { 'lang.set': '{ "action": "language", "lang": ... }', 'user.login': '{ "action": "login" }', 'user.logout': '{ "action": "logout" }' },
+  // The "access" of a row as the runtime reads it (src/driver.cpp map_access): "ro", "rw" or "wo" in any case of the
+  // letters; dflt when it has none; one it does not know is "ro" (#452: it was taken as rw)
+  rowAccess(r, dflt = 'rw') {
+    if (!r || typeof r !== 'object' || r.access === undefined || r.access === null) return dflt;
+    const a = typeof r.access === 'string' ? r.access.toLowerCase() : '';
+    return ['ro', 'rw', 'wo'].includes(a) ? a : 'ro';
+  },
+  // The tags of a PLC: in the map of an enabled PLC-type driver (as the runtime gives a tag its device: transfer_tag_drivers)
+  plcTags() {
+    const out = new Set(), p = this.st.project || {};
+    for (const d of Array.isArray(p.drivers) ? p.drivers : [])
+      if (d && d.enabled !== false && M.HEARTBEAT_TYPES.includes(d.type) && Array.isArray(d.map))
+        for (const r of d.map) if (r && typeof r.tag === 'string' && r.tag) out.add(r.tag);
+    return out;
+  },
+
   // ---- problems -------------------------------------------------------------
   // Things in the project that will not work on the device: names that do not exist, and the
   // like. Each entry: { text, screen, path } for a widget or { text, view, index } for a page.
-  problems() {
+  // advice(): what --check says as advice - it works, and may not be what was meant (findings(): both, the advice
+  // with advice: true).
+  problems() { return this.findings().filter(x => !x.advice); },
+  advice() { return this.findings().filter(x => x.advice); },
+  findings() {
     const st = this.st, p = st.project;
     if (!p) return [];
     const out = [];
     const tags = new Set(this.tagNames()), screens = new Set(st.screens.map(s => s.data.name)), scripts = new Set(this.scriptNames());
     const okTag = n => tags.has(n) || /^sys\./.test(n);          // sys.*: made by the runtime (user, system settings)
-    const usersOn = this.usersOn();
+    const usersOn = this.usersOn(), plcTags = this.plcTags();
     // A constant an action writes ("set", a popup's "set") that the tag does not take as it is written: outside its
     // min / max the nearest limit is written, a fraction for an int tag is rounded - without a word on the device
     // (as --check: Checker::check_value_for). '' when it is fine, or no constant number.
@@ -288,7 +312,15 @@ Object.assign(M, {
             if (a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'unknown script "' + a.name + '"' }, at));
             if ((a.action === 'login' || a.action === 'logout') && !usersOn) out.push(Object.assign({ text: 'action "' + a.action + '" needs user management (Users tab)' }, at));
             for (const t of constProblems(a)) out.push(Object.assign({ text: t }, at));
+            if (a.action === 'call' && this.INTERNAL_FNS.includes(a.fn)) out.push(Object.assign({ text: 'call: ' + a.fn + ' is an internal function: a project cannot use it' }, at));
+            else if (a.action === 'call' && this.FN_ACTIONS[a.fn]) out.push(Object.assign({ advice: true, text: 'call: ' + a.fn + ' is the same as the action ' + this.FN_ACTIONS[a.fn] + ': use the action' }, at));
           }
+        }
+        // a textarea writes its tag at every change (every key): on a PLC's tag every key is a write to the PLC (#452)
+        if (w.type === 'textarea' && w.bind) {
+          const specs = typeof w.bind === 'string' ? [w.bind] : typeof w.bind === 'object' ? [w.bind.text, w.bind.value] : [];
+          const plc = specs.map(s => typeof s === 'string' ? s : s && typeof s === 'object' && s.two_way !== false ? s.tag : '').find(t => t && plcTags.has(t));
+          if (plc) out.push(Object.assign({ advice: true, text: 'textarea on "' + plc + '", a tag of a PLC: use a data display with "input": true: a textarea writes the tag at every change' }, at));
         }
         if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));
         for (const t of this.animateProblems(w, tags)) out.push(Object.assign({ text: 'animate: ' + t }, at));
@@ -298,12 +330,22 @@ Object.assign(M, {
       };
       visit(s.data, []);
     });
+    // "access" of a row (#452; as --check): one the runtime does not know is read only - it was taken as rw, written
+    const accessSaid = (n, r, at) => {
+      if (r.access === undefined || r.access === null) return;
+      const a = typeof r.access === 'string' ? r.access.toLowerCase() : '';
+      if (!['ro', 'rw', 'wo'].includes(a)) out.push(Object.assign({ text: n + ': access ' + JSON.stringify(r.access) + ' is not ro, rw or wo (it is taken as ro: the value is not written)' }, at));
+      else if (a !== r.access) out.push(Object.assign({ advice: true, text: n + ': access "' + r.access + '": write it in small letters ("' + a + '")' }, at));
+    };
     (p.drivers || []).forEach((d, i) => {
+      if ((d.type === 'opcua_server' || d.type === 'opcua') && Array.isArray(d.tags))
+        d.tags.forEach((r, ri) => { if (r && typeof r === 'object') accessSaid((d.name || d.type) + ': tag ' + (ri + 1), r, { view: 'drivers', index: i, row: ri }); });
       // rows of a map the runtime skips (it said so only in its log: the designer showed "no problems")
       if (Array.isArray(d.map)) d.map.forEach((r, ri) => {
         if (!r || typeof r !== 'object') return;
         const at = { view: 'drivers', index: i, row: ri }, n = (d.name || d.type) + ': map row ' + (ri + 1);
         if (!r.tag) out.push(Object.assign({ text: n + ': no tag (the row is skipped)' }, at));
+        accessSaid(n, r, at);
         if (/^(modbus|slmp|fins)/.test(d.type) && r.addr === undefined && r.address === undefined && r.device === undefined) out.push(Object.assign({ text: n + ': no address (the row is skipped)' }, at));
       });
       if ((d.type === 'modbus_rtu' || d.type === 'modbus_ascii') && !d.device && !d.host) out.push({ text: (d.name || d.type) + ': no serial port (device) is set', view: 'drivers', index: i });
@@ -339,7 +381,7 @@ Object.assign(M, {
         const n = (d.name || d.type) + ': heartbeat_tag "' + d.heartbeat_tag + '"', at = { view: 'drivers', index: i };
         const t = tagDefs.get(d.heartbeat_tag) || {}, type = t.type || 'float';
         const area = r => String(r.area || 'holding').toLowerCase();
-        const written = r => r && typeof r === 'object' && r.tag === d.heartbeat_tag && r.access !== 'ro'
+        const written = r => r && typeof r === 'object' && r.tag === d.heartbeat_tag && M.rowAccess(r) !== 'ro'
           && !(String(d.type).startsWith('modbus') && ['input', 'ir', 'discrete', 'di'].includes(area(r)));
         if (type === 'bool' || type === 'string') out.push(Object.assign({ text: n + ' is a ' + type + ' tag: the heartbeat counts 0, 1, 2 ... (an int tag)' }, at));
         else if ((typeof t.min === 'number' && t.min > 0) || (typeof t.max === 'number' && t.max < 1))
@@ -355,7 +397,7 @@ Object.assign(M, {
       if (modbus || ['slmp', 'fins', 's7', 'enip', 'ethernet_ip'].includes(d.type)) {
         const n = d.name || d.type, at = { view: 'drivers', index: i };
         if (d.allow_system_write === true) out.push(Object.assign({ text: n + ': allow_system_write: the system areas of the PLC (SM / SD ...) can be written' }, at));
-        const writes = r => r && typeof r === 'object' && r.access !== 'ro' && !(modbus && ['input', 'ir', 'discrete', 'di'].includes(String(r.area || 'holding').toLowerCase()));
+        const writes = r => r && typeof r === 'object' && M.rowAccess(r) !== 'ro' && !(modbus && ['input', 'ir', 'discrete', 'di'].includes(String(r.area || 'holding').toLowerCase()));
         if (d.write_ranges === undefined && (d.map || []).some(writes))
           out.push(Object.assign({ text: n + ': no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)' }, at));
       }
@@ -423,6 +465,17 @@ Object.assign(M, {
         + '): they are shown as empty boxes. Project tab > Font > "Add the font for European languages"', view: 'screen' });
     }
     for (const w of this.userProblems()) out.push({ text: w, view: 'users' });
+    // the corner that opens the system settings (#452; as --check): one the runtime does not know is none
+    const sa = p.system_access && typeof p.system_access === 'object' ? p.system_access : {}, corners = ['top_left', 'top_right', 'bottom_left', 'bottom_right', 'none'];
+    const hold = sa.hold === undefined ? 'top_left' : String(sa.hold).toLowerCase();
+    if (!corners.includes(hold)) out.push({ text: 'system_access: hold "' + sa.hold + '" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)', view: 'project' });
+    // a PLC and no users (#452; as --check): anybody at the device opens the system settings
+    if (!usersOn && (Array.isArray(p.drivers) ? p.drivers : []).some(d => d && d.enabled !== false && M.HEARTBEAT_TYPES.includes(d.type))) {
+      const s = typeof sa.hold_s === 'number' ? Math.min(10, Math.max(2, sa.hold_s)) : 3;
+      out.push({ advice: true, view: 'users', text: 'the project talks to a PLC and has no users: without users anybody who '
+        + (corners.includes(hold) && hold !== 'none' ? 'holds the ' + hold + ' corner for ' + s + ' s' : 'presses a button with { "action": "system" }')
+        + ' opens the system settings (the driver\'s settings, Deploy, Storage ...) - add users where that matters (Users tab)' });
+    }
     for (const r of this.recipeProblems()) out.push(r);
     for (const t of this.textProblems()) out.push(t);
     return out;

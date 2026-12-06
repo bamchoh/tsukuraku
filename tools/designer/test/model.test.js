@@ -3649,3 +3649,100 @@ test('M.problems: the heartbeat of a PLC driver - an int tag this driver writes;
     assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
   for (const f of SCHEMA.drivers.modbus_tcp.fields.filter(x => /^heartbeat/.test(x.k))) assert.notEqual(I18N.t(f.hint), f.hint, 'no Japanese hint: ' + f.k);
 });
+
+// (#452: a project with a PLC driver; the texts of what is said, and their Japanese form)
+function plcProject() {
+  const g = load();
+  g.M.newProject('T', 800, 480);
+  const p = g.M.st.project;
+  p.tags = [{ name: 'a', type: 'int' }, { name: 'b', type: 'int' }, { name: 'lot', type: 'string' }, { name: 'note', type: 'string' }];
+  p.drivers = [{ type: 'slmp', name: 'plc', host: 'h', write_ranges: ['D0-D99'], map: [{ tag: 'a', addr: 'D1', access: 'r0' }, { tag: 'b', addr: 'D2', access: 'RW' }, { tag: 'lot', addr: 'D10', dtype: 'string', length: 10 }] },
+    { type: 'opcua_server', name: 'srv', security: 'none', tags: [{ tag: 'a', access: 'writeonly' }, { tag: 'b', access: 'ro' }] }];
+  return Object.assign(g, { p, texts: list => list.map(x => x.text) });
+}
+function inJapanese(texts) {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.ok(texts.length);
+  for (const t of texts) assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
+}
+
+test('M.problems: an access of a map row the runtime does not know is a problem - read only now; "RW" is advice (#452)', () => {
+  const { M, p, texts } = plcProject();
+  assert.ok(texts(M.problems()).includes('plc: map row 1: access "r0" is not ro, rw or wo (it is taken as ro: the value is not written)'), texts(M.problems()).join(' | '));
+  assert.ok(texts(M.problems()).includes('srv: tag 1: access "writeonly" is not ro, rw or wo (it is taken as ro: the value is not written)'));
+  assert.ok(!texts(M.problems()).some(t => /map row 2|tag 2/.test(t)));
+  assert.ok(texts(M.advice()).includes('plc: map row 2: access "RW": write it in small letters ("rw")'));
+  deq([M.rowAccess({}), M.rowAccess({}, 'ro'), M.rowAccess({ access: 'Wo' }), M.rowAccess({ access: 'read' }), M.rowAccess({ access: 1 })], ['rw', 'ro', 'wo', 'ro', 'ro']);
+  // (a heartbeat on a row with an unknown access is not written)
+  p.tags.push({ name: 'beat', type: 'int' });
+  p.drivers[0].heartbeat_tag = 'beat';
+  p.drivers[0].map.push({ tag: 'beat', addr: 'D20', access: 'read' });
+  assert.ok(texts(M.problems()).some(t => /heartbeat_tag "beat": this driver does not write it/.test(t)));
+  inJapanese(texts(M.findings()).filter(x => /access/.test(x)));
+});
+
+test('M.problems: a corner of system_access the runtime does not know is a problem - no corner opens the settings now (#452)', () => {
+  const { M, p, texts } = plcProject();
+  p.system_access = { hold: 'middle' };
+  assert.ok(texts(M.problems()).includes('system_access: hold "middle" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)'));
+  p.system_access = { hold: 'Top_Right' };
+  assert.ok(!texts(M.problems()).some(t => /system_access/.test(t)));
+  p.system_access = { hold: 'middle' };
+  inJapanese(texts(M.problems()).filter(x => /system_access/.test(x)));
+});
+
+test('M.advice: a project with a PLC and without users is advised to add them - advice, not a problem (#452)', () => {
+  const { M, p, texts } = plcProject();
+  const users = /has no users/;
+  assert.ok(texts(M.advice()).some(t => /^the project talks to a PLC and has no users: without users anybody who holds the top_left corner for 3 s opens the system settings/.test(t)));
+  assert.ok(!texts(M.problems()).some(t => users.test(t)));
+  deq(M.findings().length, M.problems().length + M.advice().length);
+  p.system_access = { hold: 'bottom_right', hold_s: 5 };
+  assert.ok(texts(M.advice()).some(t => /holds the bottom_right corner for 5 s/.test(t)));
+  p.system_access = { hold: 'none' };
+  assert.ok(texts(M.advice()).some(t => /presses a button with \{ "action": "system" \}/.test(t)));
+  inJapanese(texts(M.advice()).filter(x => users.test(x)));
+  M.setUsers(true);
+  assert.ok(!texts(M.advice()).some(t => users.test(t)));
+  M.setUsers(false);
+  p.drivers[0].enabled = false;                                          // (switched off; the OPC UA server is no PLC)
+  assert.ok(!texts(M.advice()).some(t => users.test(t)));
+});
+
+test('M.problems / M.advice: call - the internal functions are a problem, three are advice to use the action; the designer offers neither (#452)', () => {
+  const { M, texts } = plcProject();
+  M.st.screens[0].data.children = [
+    { type: 'button', on_click: { action: 'call', fn: 'user.key', arg: '1' } },
+    { type: 'button', on_click: { action: 'call', fn: 'system.refresh', arg: 'network' } },
+    { type: 'button', on_click: { action: 'call', fn: 'lang.set', arg: 'ja' } },
+    { type: 'button', on_click: { action: 'call', fn: 'user.logout' } },
+    { type: 'button', on_click: { action: 'call', fn: 'alarm.ack_all' } }];
+  const at = (list, i) => list.filter(x => x.screen === 0 && x.path && x.path[0] === i).map(x => x.text);
+  deq(at(M.problems(), 0), ['call: user.key is an internal function: a project cannot use it']);
+  deq(at(M.problems(), 1), ['call: system.refresh is an internal function: a project cannot use it']);
+  deq(at(M.advice(), 2), ['call: lang.set is the same as the action { "action": "language", "lang": ... }: use the action']);
+  deq(at(M.advice(), 3), ['call: user.logout is the same as the action { "action": "logout" }: use the action']);
+  deq(at(M.advice(), 4).concat(at(M.problems(), 4)), []);
+  // the list of functions the designer offers has neither kind (index.html)
+  const html = fs.readFileSync(path.join(JS_DIR, '..', 'index.html'), 'utf8');
+  const offered = [...html.match(/<datalist id="dl-fns">(.*?)<\/datalist>/)[1].matchAll(/value="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(offered.includes('alarm.ack_all') && offered.includes('system.apply'));
+  for (const fn of M.INTERNAL_FNS.concat(Object.keys(M.FN_ACTIONS))) assert.ok(!offered.includes(fn), fn + ' is offered');
+  inJapanese(texts(M.findings()).filter(x => /^call:/.test(x)));
+});
+
+test('M.advice: a textarea on a tag of a PLC is advised to be a data display with input - not one on a tag of the HMI (#452)', () => {
+  const { M, texts } = plcProject();
+  M.st.screens[0].data.children = [
+    { type: 'textarea', bind: 'lot' }, { type: 'textarea', bind: { text: { tag: 'lot' } } }, { type: 'textarea', bind: 'note' },
+    { type: 'text_display', input: true, bind: 'lot' }, { type: 'textarea', bind: { text: { tag: 'lot', two_way: false } } }];
+  const at = (list, i) => list.filter(x => x.screen === 0 && x.path && x.path[0] === i).map(x => x.text);
+  deq(at(M.advice(), 0), ['textarea on "lot", a tag of a PLC: use a data display with "input": true: a textarea writes the tag at every change']);
+  assert.equal(at(M.advice(), 1).length, 1);
+  for (const i of [2, 3, 4]) deq(at(M.advice(), i), [], 'widget ' + i);
+  assert.ok(!texts(M.problems()).some(t => /textarea/.test(t)));
+  inJapanese(texts(M.advice()).filter(x => /^textarea/.test(x)));
+});
