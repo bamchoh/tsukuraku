@@ -1402,6 +1402,7 @@ How to use it:
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
 | `access` | `rw` (default for coil/holding), `ro`, `wo` |
 | `status_tag` | A bool tag that receives the connection state (optional) |
+| `heartbeat_tag` / `heartbeat_ms` | A number the HMI counts up and writes, for the PLC to watch: [Heartbeat](#heartbeat) (every PLC driver) |
 | `write_ranges` | The registers and coils where writes are allowed: `["holding:100-199", "coil:0-15"]`. When omitted, every coil and holding register of the map can be written (`--check` and the designer say so). A list without a valid range allows nothing. It applies to the Addresses page too |
 | `timeout_ms` | How long to wait for an answer (default 1000). Also the longest wait to connect - at least 1 s (2.5 s on Windows); the same for FINS, SLMP, S7 and EtherNet/IP |
 
@@ -1976,15 +1977,40 @@ This badge is shown also with `"comm_warning": false`. A tap folds it like the r
 - **The PLC refuses the OFF** (a Modbus exception such as 06 "busy", an end code of SLMP / FINS, an error of S7, EtherNet/IP or OPC UA) or does not answer it: the badge says "Not sent: jog (refused by the device)" ("(no answer)") at once and keeps saying it until a write of that tag is sent - not only for 10 s, since the PLC may still hold the ON. It is not asked again: the person at the HMI decides, and presses again. (A driver that takes a write without an answer for a lost connection - Modbus TCP, SLMP, FINS, S7, EtherNet/IP - drops the connection then: as above.)
 - **The drivers are started again** ("Apply" on System > Driver): a held button is released first and its OFF goes out before the drivers stop (up to 1 s); an OFF that cannot be sent is not handed to the new drivers. (A reload of the screens, F5, does not touch the drivers.)
 - **A press that was not written because there was no connection** ("Not sent: jog (no connection)"): its release is refused the same way while the connection is away; when the connection is back by then, the release is written as any other write.
-- **The real protection is in the PLC**: a lost connection, a power cut of the HMI, a crash, a cable that stays out - the HMI cannot cover them. The PLC must not depend on the OFF
-  arriving: give it a **communication watchdog - a heartbeat**. The HMI changes a counter all the time, and the PLC program drops every held command
-  when the counter stops changing:
+- **The real protection is in the PLC**: a lost connection, a power cut of the HMI, a crash, a frozen screen, a cable that stays out - the HMI cannot cover them. The PLC must not depend on the OFF
+  arriving: give it a **communication watchdog - [a heartbeat](#heartbeat)**. The HMI counts a number up all the time, and the PLC program drops every held command
+  when the number stops changing. A hard-wired enabling device stays the answer where a held command can hurt somebody.
+
+### Heartbeat
+
+A PLC driver (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP, the OPC UA client) writes a heartbeat when its settings name a tag for it:
+
 ```json
-"scripts": [ { "name": "heartbeat", "trigger": "interval", "interval_ms": 500, "code": "tag.hmi_beat = (tag.hmi_beat + 1) % 1000" } ]
+{ "type": "modbus_tcp", "host": "192.168.0.10", "heartbeat_tag": "hmi_beat", "heartbeat_ms": 1000, "write_ranges": ["holding:90-90", "coil:0-15"],
+  "map": [ { "tag": "hmi_beat", "area": "holding", "addr": 90, "access": "wo" }, { "tag": "jog_fwd", "area": "coil", "addr": 3 } ] }
 ```
 
-  In the PLC: when `hmi_beat` has not changed for 1.5 s, reset the jog bits (and whatever else must not stay ON without an
-  operator). A hard-wired enabling device stays the answer where a held command can hurt somebody.
+| Key | Value |
+| --- | --- |
+| `heartbeat_tag` | An `int` tag of the project (a `float` one works too). Without it there is no heartbeat. It must be in the `map` of this driver, on a word that is written (`rw` or `wo`) and inside `write_ranges` - a word, not a bit (a bit would stay 1) |
+| `heartbeat_ms` | How often it counts up: 1000 ms (default), 100 .. 60000 |
+
+- The value counts 0, 1, 2 ... and starts again at 0 after 32767 (what a 16-bit word of every PLC holds), or after the tag's `max` when that is lower. A `bool` or `string` tag cannot be one.
+- **The main loop of the HMI counts it**, not the driver's thread: when the screen freezes, the heartbeat stops too, and the PLC sees it. A loop that was held up writes one beat when it runs again (it does not catch up).
+- It is written through the driver's normal write path to the tag's address - only while the connection is up and after the PLC was read once: nothing at the start, nothing kept for when the connection is back. It is not in the operation log (nobody did it).
+- When the PLC refuses it (or does not answer, or the value does not fit the address), the log and the orange badge say so once, not at every beat; it is written on at every beat and said again after the PLC took it once more. A lost connection is said by the red badge; the log says once that the heartbeat stopped.
+- `--check` and the designer's problem list (the driver's page has both fields) say when the tag does not exist, is a `bool` or `string` tag, or is not written by this driver; `--check` also when its row is outside `write_ranges`. A project with held buttons (`on_press` / `on_release`) and no heartbeat gets advice from `--check`.
+
+**In the PLC**: a watchdog that drops what only the HMI may hold ON. In ladder terms, in this order (N times `heartbeat_ms`, N = 3 or more - a busy network or a slow round of reading delays a beat):
+
+```
+|-[ HMI_BEAT == LAST_BEAT ]--------------( TON T_HB  N x heartbeat_ms )-|   unchanged: the timer runs (a new value resets it for one scan)
+|-[ HMI_BEAT <> LAST_BEAT ]--------------[ MOV HMI_BEAT LAST_BEAT ]-----|   keep the value seen
+|-[ T_HB.Q ]-----------------------------( SET HMI_LOST )---------------|   N beats missed: the HMI is gone or frozen
+|-[ HMI_LOST ]---------------------------( RST JOG_FWD ) ( RST JOG_REV )-|   drop every momentary / jog output of the HMI, stop the axis
+```
+
+Reset `HMI_LOST` by a person, or when the beats have come again for a while - as the machine needs. **The HMI's own rules help only while it is connected and running**: the OFF of a held button is sent by the HMI ([above](#commands-that-are-on-only-while-a-button-is-pressed-jog-inching)); when it crashes, freezes, loses its power or its cable, only the PLC can take the ON back, and the heartbeat is how it knows.
 
 ## Screen saver
 

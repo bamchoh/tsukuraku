@@ -183,6 +183,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     static const std::set<std::string> common = str_set(S["common"]), selectors = str_set(S["selectors"]), events = str_set(S["events"]);
     static const std::set<std::string> any = str_set(S["widget"]), screen_keys = str_set(S["screen"]);
     if(!w.is_object()) { add(path, "a widget is an object { \"type\": ... }"); return; }
+    if(w.contains("on_press") && w.contains("on_release")) held_buttons = true;
     std::string type = screen ? "" : jstr(w, "type", "");
     if(type == "container") type = "panel";
     const std::string where = screen ? path : path + " (" + (type.empty() ? "?" : type) + ")";

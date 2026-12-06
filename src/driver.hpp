@@ -61,6 +61,35 @@ public:
     // passed since (accept_write). UI thread.
     bool     takes_writes() const;
 
+    // ---- the heartbeat (a PLC driver whose settings name "heartbeat_tag"; README "Heartbeat")
+    // A number the HMI counts up - 0, 1, 2 ... up to heartbeat_wrap(), then 0 again - every "heartbeat_ms" (default
+    // 1000), written to the tag's address of THIS driver through its normal write path. The PLC watches it: when it
+    // stops changing, the HMI is gone or frozen, and the PLC drops what only the HMI may hold ON (a jog).
+    //   - Counted by the main loop (DriverRegistry::heartbeat_tick, a timer of the UI thread: main.cpp), never by the driver's thread: a
+    //     screen that freezes stops the heartbeat too.
+    //   - Written only while the driver takes writes (takes_writes: connected, read once): nothing is written at the
+    //     start nor kept for when the connection is back. Not an operation of a person (not in the operation log).
+    //   - A refusal of the device, or the connection lost, is said once (the log, and the badge), not at every beat.
+    // Does this driver write the tag to its device (a row of its map that is written, inside its "write_ranges")?
+    virtual bool writes_tag(const Tag& tag) const { (void)tag; return false; }
+    // ... and writes it to a bit (a coil, a bit device, a bit of a word, a BOOL): a heartbeat there never changes - it
+    // is 1 from the second beat on, and the PLC sees no change. As far as the map tells (an EtherNet/IP tag without
+    // "dtype" and an OPC UA node are known from the PLC only: heartbeat_on_bit).
+    virtual bool writes_tag_as_bit(const Tag& tag) const { (void)tag; return false; }
+    // The driver types that offer it (the PLC drivers: Modbus, SLMP, FINS, S7, EtherNet/IP, the OPC UA client).
+    static bool heartbeat_type(const std::string& type);
+    // What the heartbeat of a tag of this type and these limits counts up to before it starts again from 0 - the
+    // lower of 32767 (what an int16 word of the PLC holds) and the tag's "max" - or why the tag cannot be one ("" = it can).
+    static std::string heartbeat_tag_problem(const Tag& tag, double* wrap = nullptr);
+    // UI thread, after the driver is made and before start(): reads "heartbeat_tag" / "heartbeat_ms". What is wrong is
+    // an error in the log, and the heartbeat is off (also for --check, which reads the log). True: it is on.
+    bool heartbeat_setup(const json& cfg);
+    const Tag* heartbeat_tag() const { return beat_.tag; }
+    uint32_t heartbeat_ms() const { return beat_.interval; }
+    double   heartbeat_wrap() const { return beat_.wrap; }
+    // UI thread, at every pass of the heartbeat's timer of the main loop (DriverRegistry::heartbeat_tick): the next beat when it is time.
+    void heartbeat_tick(uint32_t now);
+
     // ---- writes (UI thread unless said otherwise)
     // True while a write waits in the driver's queue or is on the wire (to let them go out before the driver stops).
     virtual bool writes_waiting() { return false; }
@@ -120,12 +149,28 @@ protected:
     // why != "": the write is not sent - said in the log and on the screen (write_watch.hpp: "Not sent: <tag> (does not fit the address)"). True: do not write.
     bool refuse_write(const std::string& tag, const std::string& why) const;
     void link_polled();
+    // The driver's thread: true for a write of the heartbeat that the device refused again - the driver does not say it
+    // in the log once more (the first refusal was said: heartbeat_done).
+    bool heartbeat_quiet(const Tag& tag) const { return &tag == beat_.tag && beat_.refusals.load() > 0; }
+    // Any thread: the PLC says the heartbeat's address is a bit (an EtherNet/IP BOOL, an OPC UA Boolean node). Said
+    // once (the log, the badge), and no beat is written any more.
+    void heartbeat_on_bit();
     bool device_next(uint64_t& id, DeviceRequest& r);           // the driver's thread
     void device_done(uint64_t id, DeviceResult r);
     void device_fail_all(const std::string& why);               // no connection: nobody waits in vain
 
 private:
     std::string name_;
+    struct Beat {
+        Tag*     tag = nullptr;                          // (set before start(), not changed after)
+        uint32_t interval = 1000, next_at = 0;
+        double   wrap = 32767, value = -1;               // value: the last one written (-1: none yet)
+        bool     running = false;                        // (UI thread) beats are written now
+        mutable std::atomic<uint32_t> refusals{ 0 };     // the beats in a row the device did not take (any thread)
+        std::atomic<bool> bit{ false };                  // the PLC says the address is a bit: no beats (heartbeat_on_bit)
+    } beat_;
+    // write_done / refuse_write of the heartbeat's tag: said once until the device takes a beat again. True: it was one.
+    bool heartbeat_done(const Tag& tag, bool taken, int why) const;      // (why: a WriteProblem)
     std::mutex  device_lock_;
     std::deque<std::pair<uint64_t, DeviceRequest>> device_in_;
     std::deque<std::pair<uint64_t, DeviceResult>>  device_out_;
@@ -163,6 +208,9 @@ public:
     void stop_all();
     // Waits until no connected driver has a write waiting, at most `ms`. True: all went out.
     bool flush_writes(uint32_t ms);
+    // UI thread: the heartbeats of the drivers that have one (Driver::heartbeat_tick) - from a timer of the main loop
+    // (main.cpp), so that a frozen screen stops them.
+    void heartbeat_tick(uint32_t now);
     // The drivers that run, in the order of the project.
     std::vector<Driver*> all() const;
     // One more, already started (tests).

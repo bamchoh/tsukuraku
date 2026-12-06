@@ -1,0 +1,85 @@
+{
+ "title": "heartbeat",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "jog",
+   "type": "bool"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  },
+  {
+   "name": "hmi_beat",
+   "type": "int"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "heartbeat_tag": "hmi_beat",
+   "heartbeat_ms": 1000,
+   "map": [
+    {
+     "tag": "jog",
+     "area": "coil",
+     "addr": 1
+    },
+    {
+     "tag": "hmi_beat",
+     "area": "holding",
+     "addr": 10,
+     "access": "wo"
+    }
+   ],
+   "write_ranges": [
+    "coil:0-15",
+    "holding:10-10"
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "heartbeat"
+    },
+    {
+     "type": "button",
+     "name": "b_jog",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "jog",
+     "on_press": {
+      "action": "set",
+      "tag": "jog",
+      "value": true
+     },
+     "on_release": {
+      "action": "set",
+      "tag": "jog",
+      "value": false
+     }
+    }
+   ]
+  }
+ ]
+}
