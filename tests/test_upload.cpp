@@ -610,19 +610,22 @@ TEST_CASE("upload: a failed upload is not hidden by another one that goes well -
     log_jobs().wait_idle();
     CHECK(f.files("b").size() == 1);                             // ("b" went well, after "a")
     CHECK(error() == 1);                                         // (it was 0: the last job won)
-    CHECK(status() == "Upload a: failed - operation: could not be written");
+    // "b" ended last: the status says how "b" went, and names "a" that still stands (it said "a failed" - review 5, Y8)
+    CHECK(status().rfind("Upload b: ", 0) == 0);
+    CHECK(status().find("(not written before: Upload a)") != std::string::npos);
     {
         std::lock_guard<std::mutex> l(g_up_log_mu);
         const auto said = std::find_if(g_up_log.begin(), g_up_log.end(), [](const std::string& m) { return m.find("upload 'a': the file of the log \"operation\" could not be written") != std::string::npos; });
         CHECK(said != g_up_log.end());
         for(const std::string& m : g_up_log) CHECK(m.find("is it switched on") == std::string::npos);     // (the log is there)
     }
-    // another run of "b" alone: still the error of "a"
+    // another run of "b" alone: it says that it went well, and that "a" still stands (review 5, Y8)
     f.now += 60000;
     CHECK(uploads().run("b") == 1);
     log_jobs().wait_idle();
     CHECK(error() == 1);
-    CHECK(status() == "Upload a: failed - operation: could not be written");
+    CHECK(status().rfind("Upload b: ", 0) == 0);
+    CHECK(status().find("(not written before: Upload a)") != std::string::npos);
     // "a" goes well: over
     f.missing.clear();
     f.now += 60000;

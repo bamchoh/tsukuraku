@@ -56,8 +56,15 @@ struct LogJobs::Impl {
     {
         failed.erase(std::remove_if(failed.begin(), failed.end(), [&](const auto& f) { return f.first == kind; }), failed.end());
         if(!ok) failed.emplace_back(kind, text);
-        // (what went well is not said over a failure that stands: the newest of those is what the status says)
-        set_text(kStatusTag, ok && !failed.empty() ? failed.back().second : text);
+        // The status says what happened to THIS job - an export that went well read "failed" when another kind had
+        // failed before (review 5, Y8). A failure that stands is named after it: sys.export.error says that one does.
+        std::string shown = text;
+        if(ok && !failed.empty()) {
+            std::string kinds;
+            for(const auto& f : failed) kinds += (kinds.empty() ? "" : ", ") + f.first;
+            shown += "  (" + sys_text("not written before") + ": " + kinds + ")";
+        }
+        set_text(kStatusTag, shown);
         set_bool(kErrorTag, !failed.empty());
     }
 

@@ -95,7 +95,7 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
   `sys.log.error` is 1 while a log cannot be written (a full disk, a read-only SD card): show it, or raise an alarm on it.
   An export (`data_log.export` and the others, `upload.run`, `alarm.export_summary`, a backup) runs beside the screens: next to its button show
   `{ "type": "label", "bind": { "text": "sys.export.status" } }` (`Data log process: writing ...` / `... 86400 rows written` / `... failed - <why>`);
-  `sys.export.busy` is 1 while one runs or waits (`"bind": { "enabled": { "tag": "sys.export.busy", "eq": 0 } }` on the button), `sys.export.error` 1 when the last one failed.
+  `sys.export.busy` is 1 while one runs or waits (`"bind": { "enabled": { "tag": "sys.export.busy", "eq": 0 } }` on the button), `sys.export.error` 1 while a kind of export / upload whose last run failed has not gone well since (the status names it).
   A `string` tag holds 4096 bytes at most (a longer text is cut).
 - The device's own health, every 5 s (for a service page, or to send on with MQTT / the OPC UA server like any tag; read only):
   `sys.health.uptime` (s), `sys.health.cpu` (% of one core), `sys.health.memory` (MB held), `sys.health.disk_free` (MB),
