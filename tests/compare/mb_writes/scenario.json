@@ -1,0 +1,25 @@
+{
+ "description": "Modbus TCP writes from buttons: set u16, toggle a coil (twice), jog press + release, float, s32, scale, swap_words",
+ "device": "modbus",
+ "run_ms": 12000,
+ "clicks": [
+  "100,50,1500",
+  "300,50,2500",
+  "500,50,3500,1500",
+  "100,170,6000",
+  "300,170,7000",
+  "500,170,8000",
+  "100,290,9000",
+  "300,50,10000"
+ ],
+ "watch": [
+  "w_set",
+  "lamp",
+  "jog",
+  "wf",
+  "ws32",
+  "wsc",
+  "wsw",
+  "plc_ok"
+ ]
+}

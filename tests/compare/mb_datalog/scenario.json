@@ -1,0 +1,18 @@
+{
+ "description": "A data log group recording on change (an int and a 32-bit float); another station changes the int at 2 s and 4 s; the group is exported to CSV at 6 s",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:0=1,holding:2=16800,holding:3=52429"
+ ],
+ "plan": "2:set+holding/0/2,4:set+holding/0/3",
+ "run_ms": 8000,
+ "clicks": [
+  "100,50,6000"
+ ],
+ "watch": [
+  "a",
+  "f",
+  "plc_ok"
+ ]
+}

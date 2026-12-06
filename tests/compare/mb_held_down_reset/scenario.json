@@ -1,0 +1,12 @@
+{
+ "description": "As mb_held_down, but the PLC program resets the bit while the device is away: at the reconnect it holds the OFF already",
+ "device": "modbus",
+ "plan": "2.5:down,5:set+coil/1/0,6:up",
+ "run_ms": 10000,
+ "clicks": [
+  "100,50,1500,3000"
+ ],
+ "watch": [
+  "plc_ok"
+ ]
+}

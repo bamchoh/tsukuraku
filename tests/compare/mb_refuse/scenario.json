@@ -1,0 +1,26 @@
+{
+ "description": "Ten registers in a row; the device refuses holding 5 (exception 2) at the start, takes it from 3 s, refuses it again from 5 s",
+ "device": "modbus",
+ "device_args": [
+  "--refuse",
+  "holding:5",
+  "--set",
+  "holding:0=100,holding:1=101,holding:2=102,holding:3=103,holding:4=104,holding:5=105,holding:6=106,holding:7=107,holding:8=108,holding:9=109"
+ ],
+ "plan": "3:unrefuse+holding/5,5:refuse+holding/5",
+ "run_ms": 7000,
+ "watch": [
+  "h0",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "h7",
+  "h8",
+  "h9",
+  "plc_ok",
+  "sys.comm.no_value"
+ ]
+}

@@ -1,0 +1,132 @@
+{
+ "title": "mb_long_exc",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "h0",
+   "type": "int"
+  },
+  {
+   "name": "h1",
+   "type": "int"
+  },
+  {
+   "name": "h2",
+   "type": "int"
+  },
+  {
+   "name": "h3",
+   "type": "int"
+  },
+  {
+   "name": "h4",
+   "type": "int"
+  },
+  {
+   "name": "h5",
+   "type": "int"
+  },
+  {
+   "name": "h6",
+   "type": "int"
+  },
+  {
+   "name": "h7",
+   "type": "int"
+  },
+  {
+   "name": "h8",
+   "type": "int"
+  },
+  {
+   "name": "h9",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "h0",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "h1",
+     "area": "holding",
+     "addr": 1
+    },
+    {
+     "tag": "h2",
+     "area": "holding",
+     "addr": 2
+    },
+    {
+     "tag": "h3",
+     "area": "holding",
+     "addr": 3
+    },
+    {
+     "tag": "h4",
+     "area": "holding",
+     "addr": 4
+    },
+    {
+     "tag": "h5",
+     "area": "holding",
+     "addr": 5
+    },
+    {
+     "tag": "h6",
+     "area": "holding",
+     "addr": 6
+    },
+    {
+     "tag": "h7",
+     "area": "holding",
+     "addr": 7
+    },
+    {
+     "tag": "h8",
+     "area": "holding",
+     "addr": 8
+    },
+    {
+     "tag": "h9",
+     "area": "holding",
+     "addr": 9
+    }
+   ],
+   "write_ranges": []
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_long_exc"
+    }
+   ]
+  }
+ ]
+}

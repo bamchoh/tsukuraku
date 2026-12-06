@@ -1,0 +1,12 @@
+{
+ "description": "A refused OFF of a jog button; another station switches the bit OFF and then ON again before the device takes writes again: the HMI must not switch the other station's ON off",
+ "device": "modbus",
+ "plan": "2.5:busyw,5.5:set+coil/1/0,7:set+coil/1/1,7.5:normal",
+ "run_ms": 14000,
+ "clicks": [
+  "100,50,1500,2000"
+ ],
+ "watch": [
+  "plc_ok"
+ ]
+}

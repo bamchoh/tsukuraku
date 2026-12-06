@@ -209,6 +209,25 @@ Linux では `./build.sh` のあとに `build-<backend>/bin/hml_tests` を実行
 GitHub Actions（`.github/workflows/ci.yml`）が push / PR ごとに Windows (MSVC, sdl) と Linux (gcc, fbdev) で
 テストを実行し、続けてランタイムとデザイナーのフルビルドも行います。デザイナーの UI テストは Windows の別のジョブで実行します。
 
+### 前のリリースとの比較
+
+単体テストは書いた人が思いついたことを確かめます。動いているプロジェクトが PLC に対して何をするかは、前のリリースと
+比べてもう一度確かめます。CI のジョブ「Compare with the previous release」は `tests/compare/` のシナリオのプロジェクトを、
+`tools/compare/BASELINE` に書いたリリースのランタイム（その `linux-x64` のアセット）と新しいビルドの両方で動かします。
+相手はどちらも、受けた要求をすべて書き残す偽の機器
+（`tools/compare/fake_modbus.py`、`fake_slmp.py`。Python だけで動きます）です。
+シナリオ（`project.json` の隣の `scenario.json`）には、機器の値と時刻ごとの予定（アドレスを拒む、書き込みを受けない、
+いなくなって戻る、別の局が値を変える）、クリック（`--click`）、動かす時間、見るタグを書きます。比べるのは要求
+（書き込みはその順に、その間の読み出しは集合として）、見るタグの値（1 秒に 1 回、同じ値が続けば 1 回）、書かれた CSV ファイルです。
+
+違いがあるとジョブは失敗します。ただし `tools/compare/expected/<シナリオ>.txt` に 1 行ずつ書いた違いは別です:
+`<+|-> <記録の行> | <理由>`（`-` はリリースだけ、`+` は新しいビルドだけ、`*` は任意の文字）。
+理由にはそれを書いた変更履歴の項目を挙げます（`changelog.d/<ファイル>.md` か `CHANGELOG.md`）。意図しない違いは退行です。
+直すのはコードで、一覧ではありません。レポート（差分、各行に印つき）はジョブのログとそのサマリー、アーティファクト
+`compare-with-release`（各実行の記録とランタイムのログつき）にあります。リリースのあとは `BASELINE` にそのタグを書き、
+一覧を空にします。PC では `python tools/compare/compare.py --new <hml_runtime> --old <リリースの
+hml_runtime> [--only mb_writes] [--self-check]`（`--self-check` は各ランタイムを 2 回動かします。新しいシナリオは同じ結果になる必要があります）。
+
 ### PLC シミュレーターとの接続確認（Karakuri）
 
 単体テストの通信相手は、このリポジトリで書いた模擬です。同じ思い違いが両方に入ると気づけないので、別の実装である

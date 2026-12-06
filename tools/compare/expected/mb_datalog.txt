@@ -1,0 +1,10 @@
+# mb_datalog: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
++ row: T,1,20.1 | changelog.d/review5-numbers.md (Changed: a number as text is made in one place - the CSV exports were cut at ten digits; a 32 bit float is the number it stands for)
++ row: T,2,20.1 | changelog.d/review5-numbers.md (Changed: a number as text is made in one place - the CSV exports were cut at ten digits; a 32 bit float is the number it stands for)
++ row: T,3,20.1 | changelog.d/review5-numbers.md (Changed: a number as text is made in one place - the CSV exports were cut at ten digits; a 32 bit float is the number it stands for)
+- row: T,1,20.10000038 | changelog.d/review5-numbers.md (Changed: a number as text is made in one place - the CSV exports were cut at ten digits; a 32 bit float is the number it stands for)
+- row: T,2,20.10000038 | changelog.d/review5-numbers.md (Changed: a number as text is made in one place - the CSV exports were cut at ten digits; a 32 bit float is the number it stands for)
+- row: T,3,20.10000038 | changelog.d/review5-numbers.md (Changed: a number as text is made in one place - the CSV exports were cut at ten digits; a 32 bit float is the number it stands for)
++ f: 20.100000000000001 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)
+- f: 20.100000381469727 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)

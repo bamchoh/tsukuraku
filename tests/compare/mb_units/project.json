@@ -1,0 +1,107 @@
+{
+ "title": "mb_units",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "u255",
+   "type": "int"
+  },
+  {
+   "name": "u1",
+   "type": "int"
+  },
+  {
+   "name": "u0",
+   "type": "int"
+  },
+  {
+   "name": "u2",
+   "type": "int"
+  },
+  {
+   "name": "b300",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  },
+  {
+   "name": "bad_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 255,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "u255",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "u1",
+     "area": "holding",
+     "addr": 1,
+     "unit_id": 1
+    },
+    {
+     "tag": "u0",
+     "area": "holding",
+     "addr": 2,
+     "unit_id": 0
+    },
+    {
+     "tag": "u2",
+     "area": "holding",
+     "addr": 3,
+     "unit_id": 2
+    }
+   ],
+   "write_ranges": []
+  },
+  {
+   "type": "modbus_tcp",
+   "name": "bad",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 300,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "bad_ok",
+   "map": [
+    {
+     "tag": "b300",
+     "area": "holding",
+     "addr": 5
+    }
+   ],
+   "write_ranges": []
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_units"
+    }
+   ]
+  }
+ ]
+}

@@ -209,6 +209,25 @@ To leave the tests out, add `-DHML_TESTS=OFF`.
 GitHub Actions (`.github/workflows/ci.yml`) runs the tests on Windows (MSVC, sdl) and Linux (gcc, fbdev) on every push / PR,
 and then also does a full build of the runtime and the designer. A Windows job of its own runs the designer's UI tests.
 
+### Comparison with the previous release
+
+A unit test checks what its author thought of. What a running project does on a PLC is checked once more by comparing
+it with the release before: the job "Compare with the previous release" of the CI runs the scenario projects of
+`tests/compare/` on the runtime of the release named in `tools/compare/BASELINE` (its `linux-x64` asset) and on the new
+build, each against a fake device (`tools/compare/fake_modbus.py`, `fake_slmp.py`: Python, no packages) that writes down
+every request. A scenario (`scenario.json` beside its `project.json`) gives the device's values and a plan in time
+(refuse an address, take no writes, go away and come back, another station changes a value), the clicks (`--click`), the
+time to run and the tags to watch. Compared are the requests (writes in their order, the reads between them as a set),
+the values of the watched tags (one a second, a repeated value once) and the CSV files the run wrote.
+
+A difference fails the job unless `tools/compare/expected/<scenario>.txt` lists it, one line each:
+`<+|-> <line of the record> | <reason>` (`-` only in the release, `+` only in the new build, `*` for any characters);
+the reason names the changelog entry that says it (`changelog.d/<file>.md` or `CHANGELOG.md`). A difference that is not
+meant is a regression: correct the code, not the list. The report (the diff, each line marked) is in the job's log, its
+summary and the artifact `compare-with-release` (with each run's record and runtime log). After a release, put its tag in
+`BASELINE` and empty the lists. On a PC: `python tools/compare/compare.py --new <hml_runtime> --old <hml_runtime of the
+release> [--only mb_writes] [--self-check]` (`--self-check` runs each runtime twice: a new scenario must give the same).
+
 ### Checking the drivers against a PLC simulator (Karakuri)
 
 The communication partners of the unit tests are mocks written in this repository. If the same misunderstanding is in both, nobody notices it, so

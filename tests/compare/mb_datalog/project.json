@@ -1,0 +1,87 @@
+{
+ "title": "mb_datalog",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "a",
+   "type": "int"
+  },
+  {
+   "name": "f",
+   "type": "float"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "a",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "f",
+     "area": "holding",
+     "addr": 2,
+     "dtype": "float"
+    }
+   ],
+   "write_ranges": []
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_datalog"
+    },
+    {
+     "type": "button",
+     "name": "b_export",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "export",
+     "on_click": {
+      "action": "call",
+      "fn": "data_log.export",
+      "arg": "proc,exports/proc.csv"
+     }
+    }
+   ]
+  }
+ ],
+ "data_log": {
+  "groups": [
+   {
+    "name": "proc",
+    "trigger": "change",
+    "tags": [
+     "a",
+     "f"
+    ]
+   }
+  ]
+ }
+}

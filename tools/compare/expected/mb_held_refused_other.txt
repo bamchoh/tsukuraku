@@ -1,0 +1,4 @@
+# mb_held_refused_other: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
++ R coil 1 x1 1 ok | changelog.d/review5-held-off-alarms.md (Changed: a refused OFF of a held button is kept and asked again after 1, 2, 4 ... s)
++ W coil 1 [0] 1 exc6 | changelog.d/review5-held-off-alarms.md (Changed: a refused OFF of a held button is kept and asked again after 1, 2, 4 ... s)
