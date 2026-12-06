@@ -11,10 +11,7 @@
 - The badge ("No connection", "Not sent" ...) folds by itself after 6 seconds on the system settings and the login
   screen (the symbol in the header stays; on a project's screens it stays open as before), and a tap beside a shorter
   line goes to what is under it.
-- Modbus reads items whose addresses touch in one request (up to 125 registers / 2000 bits). A device sees fewer and
-  longer requests; one that takes fewer registers in a request than the protocol allows is found out and asked for
-  less, and a gap in the map is never read through. Nothing to do; a map whose items are next to each other is read
-  faster. A write goes out during the pause between two rounds, not only at the start of the next one.
+- Modbus: a write goes out during the pause between two rounds of reading, not only at the start of the next one.
 - `datetime_input`: a number tag that is 0 holds no date (`datetime` and `date` mode). The rollers show the present
   date and time; east of Greenwich they showed 1 January 1970 and widened the years to 1970. A project that used 0 as
   "1970-01-01" on purpose: give the tag another value.
