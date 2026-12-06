@@ -13,6 +13,422 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.10.0 - 2026-12-06
+
+The fifth quality review, run by trying rather than reading: what a running project shows, writes and keeps is right in
+more of the cases that happen on a plant floor - a PLC that refuses or goes away while a button is held, an alarm whose
+suppress tag has no value, numbers of more than six digits, an export of a large log (it no longer stops the HMI),
+the designer's Save and recovery, and who may operate a device after a deploy. **Read "Changed" before you update**:
+`--check` finds more (a device does not install a project with problems), several values are shown more exactly, and
+a few refusals are new. From this version on, every change is run against the previous release on the same projects
+and simulated PLCs (CI), so that what a running project does cannot change without being written here.
+
+**Changed**
+
+- Designer: every box (a dialog, a question, a notice) keeps the keyboard. Tab goes round the box, Enter presses the
+  highlighted button - never a red one, and not Deploy, Replace or Convert -, Esc is the box's own Cancel, and no shortcut
+  (F1, Ctrl+S, Ctrl+Z, Ctrl+N, Ctrl+O, Ctrl+1..8, Delete, the arrows) acts behind it. A box that comes while another is
+  open goes on top; the first one comes back when it is closed. Nothing to do; if you pressed Ctrl+S while a dialog was
+  open, close the dialog first.
+- Designer: "Load the files" (the project was changed outside) is a red button and no longer the highlighted one; Enter
+  keeps the changes made in the designer. "Discard them" in "Restore the unsaved changes?" is red as well.
+- Designer: a window whose project has no file yet, and a second window on a project, keep their unsaved work in a copy
+  of their own. Such a copy is not offered by a "Restore?" question any more but in the list "Unsaved work that was left
+  behind", shown at start when copies exist that no open designer works with. Open the one you want as a new project.
+- Designer: a failed Save and a project that cannot be opened are said in a box that stays until it is closed (they were
+  messages that disappeared after a few seconds).
+- Designer: a project cannot be saved into the root of a drive (`Q:\project.json`): the designer asks for a folder with a
+  name there. Use a folder.
+- Designer: the screen tab of the start screen is marked with an arrow (it was a dot, like the mark for "not saved"); the
+  Save button shows the dot while there are unsaved changes.
+- Designer: the tag that "Add tag" makes for the text of a label is a text tag (it was an int), unless the format of the
+  label asks for a number (`%d`, `%.1f`).
+- Designer: unsaved work is kept in files now (`%APPDATA%/hml_designer/recovery`, Linux `~/.config/hml_designer/recovery`), not
+  in the browser storage of the designer. A copy an older version left is still offered once. Nothing to do.
+- Designer: a screen file that is empty, missing or not valid JSON no longer stops the project from opening (not valid JSON did)
+  and is no longer taken for an empty screen without a word (an empty file was). It opens as an empty screen, the designer says
+  so, and Save asks before it writes over that file. Put the file back from a backup and open the project again.
+- Designer: Save does not rewrite a file whose content did not change, and keeps the line ends (CR LF) and the UTF-8 mark a
+  file had. A project kept in Git no longer shows every screen as changed after one Save. While a Save runs, and after one that
+  was stopped, the project folder has `<file>.hmlsave` files and `.hmlsave`: leave them, the designer completes or removes them.
+- Designer: the type of a tag made with "Add tag" from the problem list follows its use: a tag that an action sets to
+  true / false is made a bool (it was an int).
+- Held buttons (`on_press` ON / `on_release` OFF): an OFF that the PLC refuses - a Modbus exception such as 06 "busy", an
+  end code of SLMP / FINS, an error of S7, EtherNet/IP or OPC UA - was given up, and the PLC kept the ON. It is kept now
+  and asked again after 1, 2, 4, 8 and 16 s, then every 30 s, until the PLC takes it or the tag is written anew; the badge
+  says "Release waiting to be sent: <tag> (refused by the device)" all that time. A release whose address the PLC does not
+  have is therefore asked every 30 s for ever, with the badge up: correct the address (or the PLC's write protection).
+- Alarms: a `suppress_tag` that holds no value of the machine (its address is refused, its driver is away for 3 s or more)
+  does not suppress any more - the alarm is raised and counts as "not checked". An alarm that was silently suppressed this
+  way comes now: look at the suppress tag's address when an alarm appears that never did.
+- Alarms: `sys.alarm.unchecked` also counts the alarms of a driver whose connection is away (it counted only tags a
+  connected PLC gives no value for), the badge shows "Alarms not checked: n" for them too, and an `alarm_banner` /
+  `alarm_list` with nothing else to show says "Alarms not checked: n" instead of its "No alarms" text. A project that
+  compares `sys.alarm.unchecked` with 0 sees it rise while a PLC is away.
+- `datetime_input` writes only what was turned. What the widget has no roller for stays as the tag has it: the seconds
+  without `"seconds": true` (they were set to 0), and the time of day of a number or text tag shown with `"mode": "date"`
+  (it was set to 0:00; a tag that holds a date only, or 0, still gets 0:00). A project that relied on the seconds being
+  cleared: give the widget `"seconds": true`, or clear them in a script.
+- Exports run beside the screens (quality review 5, #434): `data_log.export`, `alarm_log.export`, `operation_log.export`,
+  `system_log.export`, `alarm.export_summary`, the files of `upload.run` and the backup to a USB memory are written by a
+  thread of their own. The action returns at once and the file is there a moment later - a script or a schedule that
+  used the file right after the call has to wait for `sys.export.busy` to be 0 (new tags: `sys.export.busy`,
+  `sys.export.status`, `sys.export.error`). `upload.run` puts a file in line when it is written, so `sys.upload.waiting`
+  rises a moment after the call. While a file is written it is named `<name>.part`.
+- A `string` tag holds 4096 bytes (UTF-8) at most, whoever writes it - a script, a driver, an initial value. A longer text
+  is cut at a whole character and that is said once per tag in the log. A project that kept longer texts in a tag has to
+  split them.
+- Modbus: an address the unit refuses is said once per item in the log (`reading 'tag' (unit 1, holding:2000): the unit
+  refuses: illegal data address (2)`), and once more when it can be read again - not as `exception fc=... code=...` at
+  every poll. Who searched the log for `exception fc=` searches for `the unit refuses` now.
+- `hml.log` on a device is 10 MB at most: at that size its content moves to `hml.log.1` (replacing the one before) and
+  the file starts again.
+- **`--check` finds more, and a device does not install a project that has problems** (a deploy, a project from a USB
+  memory): run `hml_runtime <project.json> --check` (or look at the designer's list of problems) on your projects before
+  the next deploy. What is new is in the entries below: a key the runtime does not read, a
+  `write_ranges` that is not a list, a number of a driver outside its range, a screen that is too big with its template.
+  A project that runs on a device goes on running; it is the next install that is refused until the project is corrected.
+- `write_ranges` is read by one function for every driver that has it (Modbus, SLMP, FINS, S7, EtherNet/IP), for
+  `--check` and for `--capabilities`. An S7 driver whose `write_ranges` is not a list (a text, a number, an object) writes
+  **nothing** now and says so, as the other four always did - it was taken for "no limit", everything could be written,
+  and `--check` passed. Write it as a list: `"write_ranges": ["DB1.DBB0-DB1.DBB99"]`. `--capabilities` no longer counts
+  the rows of a driver whose `write_ranges` names nothing valid as values the project can write.
+- `--check` knows every key of project.json from one table (the designer's `schema.js`, `projectKeys` and the fields and
+  columns of each driver). A key that is not in it is said in every section - it was said in some: `"acess": "ro"` on a row
+  of SLMP / FINS / S7 / EtherNet/IP (the row stayed writable), `"enabld": false` on a script, `"verfy_ms"` in `recipes`,
+  a misspelled setting of a driver, a key of `recipes.books`, `key_management`, `font`, `display.touch`, `simulation`, a
+  series of a chart, a line of a trend, a column of a table, a zone of a meter, the `labels` of an alarm list, an alarm
+  summary, a recipe table and a trend. A project that passed may get "unknown key" lines now: each names a key the
+  runtime never read. `length` and `bit` in a row of a Modbus map (never read) and `status_tag` on a `sim` driver are among them.
+- The numbers among a driver's settings come from one table for the drivers, System > Driver and `--check`: `port`
+  1 .. 65535, `poll_ms` 10 .. 3600000, `timeout_ms`, `reconnect_ms`, `keepalive_s`, `unit_id`, `rack`, `slot`, the route
+  of SLMP and FINS. A `port` outside 1 .. 65535 in project.json or project.local.json is not used any more - the driver
+  takes its default port and says so (99999 was used as 34463). Other numbers outside their range are the nearest allowed
+  one, as before, and are said in the log.
+- System > Driver refuses a number outside what the driver takes, with the range ("Port: 1 .. 65535 (a whole number)",
+  in the language of the system screens), and an address that was emptied. Nothing is saved then, and the other entries
+  stay as they were typed. It said "Applied" for port 99999 and for a poll interval of -1.
+- A `"pin"` in project.json that is tried first - the same digit throughout (`0000`), digits in a row (`1234`, `9876`),
+  fewer than 4 digits - is said by `--check` as `advice:` and listed by the designer (the project is still installed:
+  the examples of 0.9.1 and before carried such PINs). Choose another PIN; a first PIN that is changed on the device
+  before the machine is used says so with `"pin_temporary": true` on that user. A PIN kept as `pin_hash` cannot be looked at and is not. The designer says so when such a PIN is
+  typed. The skill (`hml-screens`) tells the AI to choose a random PIN for every project and to name it in its report.
+- The widgets of a screen's `template` count with every screen that uses it - that is what is built: for the limit of
+  10 000 widgets a screen (the runtime does not build such a screen), 100 000 a project, and the "slow to open" warning of
+  `--check` and of the designer. A screen of 5000 widgets on a template of 6000 was built with 11 000 and passed.
+- `hml_designer --help` prints what the command line takes and ends; an option the designer does not know is said and
+  ends with 2. It opened the designer window in both cases.
+- System > Users: a new PIN is typed twice (PIN and Again); with one entry, or two that differ, nothing is saved and the
+  page says why. A PIN of a user who may open the system settings is asked about before it is saved, and the first
+  change of the users on a device says, before it is saved, that the device keeps its own list from then on. Nothing
+  to do in a project; whoever adds users on the device types the PIN twice now.
+- The stale look (a value whose PLC is away) is lighter: the colours go 30 % towards grey (60 %), a text alone is drawn
+  at 80 % (50 %), and a text that would read worse than 4.5 : 1 against the fill behind it is put right while the
+  widget is stale - white on an orange, blue or red fill becomes dark text on it. A stale widget that is disabled is
+  drawn solid. A project that told stale from live by how dark it was: look at its screens once with the PLC away.
+- The badge ("No connection", "Not sent" ...) folds by itself after 6 seconds on the system settings and the login
+  screen (the symbol in the header stays; on a project's screens it stays open as before), and a tap beside a shorter
+  line goes to what is under it.
+- `datetime_input`: a number tag that is 0 holds no date (`datetime` and `date` mode). The rollers show the present
+  date and time; east of Greenwich they showed 1 January 1970 and widened the years to 1970. A project that used 0 as
+  "1970-01-01" on purpose: give the tag another value.
+- `table`: only the rows in view are brought up to date every 250 ms; a row that scrolls into view shows its tags then.
+- `--check` and the designer's list of problems count the cells of a `table` in the time a screen takes to open: a
+  screen with a table at its limits (2000 x 32) is said now. It is built and works as before.
+- A number as text is made in one place now, and is never rounded to six digits (it was `%g`): an `int` tag is a whole
+  number with every digit (`1000000`, it was `1e+06` on a numeric display), a `float` the shortest text that reads back as
+  the same number (`123456.7`, it was `123457`; `1234567.891`, it was `1.23457e+06`), written out in full from 0.000001 up
+  to 1e21. That is what a screen shows without a `format` / `decimals`, what MQTT publishes, what a transfer puts into a
+  string tag, what the alarm log, the operation log, the CSV exports (they were cut at ten digits) and the System pages
+  hold. A float that a script or a `scale` computes and that is shown without a format has all its digits now
+  (`33.333333333333336` where `33.3333` was shown; on a screen at most 15 significant digits, so 0.1 + 0.2 is `0.3`): give
+  such a display `decimals` or a `format`. A program that reads the MQTT payloads or the CSV files gets more digits, and
+  no exponent below 1e21.
+- A 32 bit float read from a PLC (REAL of Modbus, S7, SLMP, FINS, EtherNet/IP; Float of OPC UA) is taken as the number
+  it stands for: `20.1`, not `20.100000381469727`. The tag, the logs and MQTT hold `20.1`; written back it is the same
+  float. A script that compared such a value with the long form sees the short one.
+- An input field (`numeric_display` / `text_display` with `input`) that is confirmed with OK without anything typed writes
+  nothing and leaves no entry in the operation log. It wrote the text it showed - the rounded value: `1234567` became
+  `1234570`, and with `"decimals": 1` a tag of 0.15 became 0.1. A project that used "tap, OK" to send the shown value
+  again: type the value, or use a button with `set`.
+- A fraction for an `int` tag, a number outside the limits of the tag and what is not a number are refused by every writer
+  of a typed or a sent text, in one check: an input field, System > Tags (`12.7` was written as 13), `--set` (the same), a
+  scanned code for the scanner's `tag`, a recipe (typed or imported), MQTT, a client of the OPC UA server, a script that
+  assigns a text to a number tag (`tag.n = "12.7"` is an error of the script now; `tag.n = 12.7` rounds as before), and
+  a transfer from a string tag to an `int` tag (`"12.6"` is "bad value", it was written as 13 - a transfer from a float
+  tag still rounds).
+- System > Tags: nothing is written while the device of the tag is away - the page says "Not written: no connection to
+  the device.", the badge says "Not sent", and the operation log records that it was not written (it said `tag = value`
+  in green and recorded a write the PLC never got). The values of such a device are grey in the list. TRUE and FALSE
+  are red, as Write is, and stand at the right of the bar.
+- `popup` with `"set"`: a tag whose device is away is not written (it changed on the HMI only), as `set` is not.
+- `dropdown` / `roller`: a bound value that is none of the options is shown as `? (7)` - 7 was shown as the last option,
+  -1 as the first. The roller has that text as one more entry while it lasts; rolling to it writes nothing.
+- A colour `map` (`bg_color`, `text_color`, `border_color`, `image_recolor`) without `default`: a value that is not in
+  the map gives the widget its own colour back; it kept the colour of the value before. `--check` reports such a map on
+  a number or a text tag: give it a `default` (the colour of "unknown").
+- Modbus, SLMP, FINS: `"swap_words"` among the settings of a **driver** is not used, as it never was (the designer of
+  0.9.1 offered it on the Modbus TCP driver; the runtime read `swap_words` in the rows of the map only). A project that
+  has it reads and writes exactly as before. The runtime's log at the start and `--check` (as advice) name it. If every
+  32-bit value of the device really has the other word order, use the new `"default_swap_words": true` - in the designer:
+  the driver's page shows the old setting as "not used (it never was)" with one click to move it over.
+- Drivers: an **address** among the settings that is outside its range - `port`, Modbus `unit_id` (also in a row of the
+  map), S7 `rack` / `slot`, EtherNet/IP `slot`, the SLMP and FINS network / station / node numbers - is never made to fit
+  any more (0.9.1 cut it to its bits: unit 300 talked to unit 44, port 99999 to port 34463). The driver is not started and
+  is shown as a lost connection ("No connection" badge and alarm, its values greyed, its status tag false); the log says
+  why, and `--check` reports it as a problem. Correct the number. Modbus TCP takes `unit_id` 0 .. 255 (255 is the usual
+  unit of a device addressed by its IP alone), a serial line 0 .. 247.
+- Drivers: a **time** outside its range (`poll_ms` below 10, a `timeout_ms`, `keepalive_s`, `reconnect_ms`, `publish_ms`
+  beyond its limits) is brought to the nearest allowed value, as every release did - now said in the log at the start and
+  as advice of `--check` (not a problem: such a project is still installed). Modbus takes any `timeout_ms` from 1 ms and
+  every driver any `poll_ms` from 10 ms, as before.
+- Held buttons: the OFF of a held button that the PLC refused is no longer asked for ever regardless of what the PLC
+  holds. It ends as soon as the tag is read from the PLC at the value the release wants (by a read made after the
+  refusal) - the PLC program reset the bit, another station did - and what changes the bit after that is not undone. No
+  release is kept for a press that the PLC did not get (the ON was refused, dropped with the connection, did not fit the
+  address, was refused on the screen): it is written once. A row that is written and never read (`"access": "wo"`) is
+  asked for as long as it is refused, as before.
+- Uploads: the files of one upload are one job - written one after the other and put in line together. If one of them
+  cannot be written the whole run fails (`sys.export.error`, the log) and none of its files is sent; before, the others
+  were sent without it. A log that the project does not record is still left out with a warning.
+- Exports: a job that is not started - the same file is being written already, or 32 jobs are waiting - sets
+  `sys.export.error` and says so in `sys.export.status`; it was a line in the log only.
+- A whole number beyond 9007199254740992 (2^53) that cannot be held as it is written (`--set big=9007199254740993`, typed
+  into a field of an int tag) is refused with the reason; the nearest number was written without a word.
+- Deploy: a project that gives somebody **more** on the device than the project it runs is asked about at the device, whatever
+  its capability fingerprint: a new user, a higher level, another PIN or card, a lower `system_level`, a higher
+  `card_max_level`, a longer `auto_logout_s` (or 0), more `max_failures`, a shorter `lock_s`, `users` removed or switched
+  off, `system_access.hold` from `none` to a corner. The question lists the changes in words (never a PIN) and, with users,
+  is answered by somebody who may open the system settings. What only takes away is installed as before. A deploy that
+  changes a user's PIN or adds a user therefore waits for **Install** at the device once; the same PIN written as
+  `pin_hash` with another salt cannot be told from another PIN and is asked about too. "Ask before a project that can do
+  more" switches this question off together with the other one.
+- The capability fingerprint now covers the `simulation` section and the `sim` drivers (which tags are moved, and how far):
+  a device that agreed to a project with simulated values asks once more at the next deploy of it.
+- `--capabilities` has a section "Who may operate the device", `--capabilities-json` a key `access` (the users with their
+  level, the level of the system settings, how the login is guarded - no PIN, no card number).
+- Card login: while a user has a card, codes that are nobody's card are braked - 20 at once, then one every 2 s; what the
+  reader reads meanwhile waits its turn (up to 32 codes, more are dropped). A station that scans barcodes faster than that
+  for long on the reader that also reads cards will see its scans arrive late: use another reader for the cards, or PINs.
+- Remote viewing (VNC): 20 wrong passwords in a row no longer keep everybody out for 5 s. Viewers from other addresses are
+  always let in; for a minute a wrong password gets its answer after 10 s instead of 2 s.
+- `hml_runtime --check` prints `advice:` lines that are not problems (the check passes, the exit code stays 0): a PIN or a
+  card number written in the clear in project.json. The designer lists these as problems of the Users tab. The demo
+  projects carry `pin_hash` now (the PINs are the same).
+- Driver addresses written as a text are read as 0.9.1 read them again: `"port": "502"`, `"unit_id": "1"` as the number,
+  a row `"unit_id": true` as 1 (null, a list or an object: the default) - the driver starts. `--check` advises to write
+  the number. A text that is no number (`"port": "abc"`) still keeps the driver from starting. Nothing to do for a project
+  that ran on 0.9.1.
+- A stale button no longer shows its own colour (a bound `bg_color` either) while its value is old: it is grey until the
+  device answers again.
+- Designer / `--check`: the driver's own `"swap_words"` (never used) is advice to remove it - that changes nothing. "Use as
+  default_swap_words" asks first: it swaps every 32-bit value of the driver after the next deploy, only for a device whose
+  values have been wrong all along.
+
+**Added**
+
+- For contributors: the CI compares what a running project does with the previous release (job "Compare with the previous
+  release"). The projects of `tests/compare/` (Modbus TCP reads of every data type, units, writes from buttons, held
+  buttons across a disconnect and a refusal, a refused address, a device that ignores long requests, an alarm with a
+  `suppress_tag`, a data log export, SLMP) run on the release named in `tools/compare/BASELINE` and on the new build
+  against fake devices that write down every request; a difference fails the job unless
+  `tools/compare/expected/<scenario>.txt` names the changelog entry that says it. See README, "Comparison with the
+  previous release".
+- Modbus, SLMP, FINS: `"default_swap_words": true` among the settings of the driver is the word order of every 32-bit row
+  of its map; a row's own `swap_words` (`true` or `false`) wins. The designer has the setting on all five drivers and the
+  column `swap_words` in the Modbus map now. (The designer of 0.9.1 offered "swap words" on the Modbus TCP driver as
+  `"swap_words"`, which the runtime read in the rows only: that key stays without effect - see **Changed**.)
+- `tools/doc_examples.py` (ctest `doc_examples`): every JSON example of README.md, README.ja.md and the skill is completed
+  into a small project and run through `hml_runtime --check`.
+
+**Security**
+
+- A project from an accepted designer could add an administrator with a PIN it knew, lower `system_level` or raise
+  `card_max_level`, and was installed without a question: none of this was part of what a device compares. It is compared
+  now (see Changed), with the users the device keeps itself: a list edited on the device still replaces the project's, so a
+  project cannot add a user there. Every change of who may operate the device by an install - from a designer or a USB
+  memory, asked about or not - is written to the operation log and `security.log` (`access widened` / `access changed`).
+- The keys that decide this, and the sections of project.json with what each means for the fingerprint, are tables in the
+  source (`src/access.cpp`) that `--check` takes its known keys from and a test walks: a key added later has to be placed.
+- Remote viewing: pressing Apply on System > Remote from a viewer used freed memory (the viewer's pointer was deleted
+  inside its own click). The pointer is kept until LVGL is done with it.
+- LVGL: an input device that was deleted stayed "the active one" when its last read had ended early (a screen fading in, the
+  device switched off), and the runtime wrote into freed memory at the next "nothing more of this press". Deleting one
+  forgets it (a patch applied when LVGL is downloaded: `cmake/lvgl_indev_delete.cmake`).
+- Login: a name nobody has and a locked user answered at once, a wrong PIN after the slow hash. All three take the same
+  work now.
+- Card login: codes could be tried as cards without limit and without a trace. They are braked (see Changed), and the
+  operation log and `security.log` say `card login slowed` with how many codes.
+- Remote viewing: one attacker with a few addresses could keep every viewer out with wrong passwords (see Changed).
+- Wrong PINs and locks that cannot be written to the device's data folder (read-only, full) are said in the log and in
+  `security.log`: a restart would give new tries.
+
+**Fixed**
+
+- `sys.export.status` says how the newest export or upload went. After an export that failed, the next one of another
+  kind that went well was shown as the old failure ("Operation log: failed ..."). The failure that still stands is
+  named after it (`(not written before: Operation log)`), and `sys.export.error` stays 1 until that kind goes well.
+- Drivers: a held button whose tag is written to a write-only command row (`"access": "wo"`, e.g. coil 100) and read from
+  another row for feedback (e.g. discrete input 100) - the usual command + feedback pair. When the button was released while
+  the connection was away, the OFF was not sent when it came back if the feedback read OFF (the PLC had stopped the drive on
+  the lost link): the command coil stayed ON. A kept release is now judged "held by the device already" only by a read of
+  the address it is written to (same area, address, bit, unit, type, scale and offset), and only for a tag that is read
+  nowhere else. A tag that is never read there, or is also read at another address (a feedback row beside a `"wo"` or
+  `rw` command row), gets its release sent when the connection is back, as in 0.9.1, and a release the device refuses
+  is not kept but said once, as for any write-only row (#434 Y10).
+- Designer: while a field that takes its text when it is left was being typed into (the Lua of an event, a tag's initial
+  value, tag / list / long text fields), the close button closed the window without asking and the text was gone with its
+  copy; Ctrl+O and Ctrl+N skipped the question, and Ctrl+S said "saved" but wrote the old value. Every command that reads
+  the project - Save, Save As, Preview, Run, Deploy, What changed, New, Open, Open recent, the close button, the look at
+  files changed outside - now takes the field first (#434 D-U1).
+- Designer: a Save of several files of which one was held by another program for more than about two seconds (a virus
+  scanner, an editor, a sync tool) was taken for "changed by another program" a moment later, and the highlighted answer
+  "Load the files" threw the work away for good. The designer now knows that its own Save is half done: it says so in a
+  box with "Try again", offers nothing to load, keeps the work and its copy, and the next Save writes the project as it
+  is then (#434 D-U2).
+- Designer: a key pressed at the box that is shown when a project is opened (F1 and Esc, or Tab and Enter) switched the
+  copies of unsaved work off for the rest of the session. A Save question no longer takes the place of the Deploy dialog
+  while the deploy goes on with nothing on the screen: the question is on top, and nothing is sent before it is answered
+  (#434 D-U3, D-U7).
+- Designer: Esc on "Restore?" for a copy left by 0.9.0 or older deleted the copy. "Discard the changes" (New, Open, Open
+  recent) took effect before the next step: after Esc in "New project" or Cancel in the Open dialog the changes were still
+  on the canvas, not marked, without a copy. They are discarded when the next project is open (#434 D-U4, D-U5).
+- Designer: two windows without a saved project shared one copy of unsaved work, and the copy of a second window on a
+  project was never offered again. Copies of projects that were moved, renamed or deleted could not be reached and were
+  never removed (#434 D-U6, D-U10).
+- Designer: saving to the root of a drive wrote the project into the folder the designer was started from. After a first
+  Save that failed (a path too long, a folder that cannot be written) Save never asked for a place again (#434 D-U8).
+- Designer: without the WebView2 runtime the designer ended at once without a word, and when WebView2 did not answer it
+  stayed for ever with a window nobody could see. It says what is missing and what to do in a message box (Japanese or
+  English) and ends with exit code 1. Started with a project that cannot be opened, it says so in a box that stays and
+  shows an empty project (a click on the palette threw an error) (#434 D-U9).
+- Designer: images of a project in a folder with `#` in its name were not drawn. When the page was busy for more than
+  1.5 seconds the close button closed without asking; the designer asks now. The reason of a failed Save is given in
+  Japanese when the designer is, and a path that is too long is called that. After Save, Undo, Redo the "not saved" mark
+  stayed. A copy of unsaved work that cannot be written is said (#434, low findings).
+- Designer: a screen written in place in `"screens"` of project.json - a form the README gives - was dropped by the next Save,
+  without a word. It is a screen of the designer now, edited like the others and saved back in place; entries of `"screens"`
+  that are neither a file nor a screen are kept too (#434 FR2).
+- Designer: a crash, a kill or a power cut during Save could leave project.json or a screen file empty or cut. Every file the
+  designer writes (project, screens, the project file `.hmlproj`, settings, the copy of unsaved work, records) is written
+  beside the old one and takes its place in one step. The files of one Save are a set: a Save that was stopped is completed
+  or dropped as a whole when the project is opened next, and the designer says which (#434 FR3).
+- Designer: the copy of unsaved work was put off by every change, so somebody who worked without a pause of 1.5 s had none. It
+  is written a second after a change and every 3 seconds while changes go on (#434 FR4).
+- Designer: what is being typed was not in the copy of unsaved work - Lua code typed for minutes, or any field that takes its
+  text when it is left. It is now, and comes back into its field when the copy is restored (#434 FR5).
+- Designer: the question about unsaved work showed a date only. It names the project file and the project; a copy that was
+  made on other files than the ones at that path (saved again since, another project there) is not put over them but can be
+  opened as a new project; Esc on the question keeps the copy for the next time (it threw it away); a damaged copy is not
+  put into the designer (#434 FR13, FR22).
+- Designer: Save wrote over a file that another program had changed a moment before (the designer looked every 3 seconds
+  only). It looks at the files when it saves, and asks (#434 FR13).
+- Designer: a project opened in two designer windows: the second one says so (#434 FR22).
+- Designer: a whole number of more than about 15 digits in a project file is read rounded and written rounded by a Save
+  (9007199254740993 becomes ...992). That is as before, but the designer names these numbers when the project is opened
+  (#434 FR22).
+- Designer: a very large number typed into the division lines of a chart (`hdiv`, `vdiv`) made the designer stand still. The
+  canvas draws at most 255, as the runtime does.
+- Held buttons: "Apply" on System > Driver threw away the OFF that was waiting for a PLC that is away (or refuses it): the
+  badge went, and the PLC kept the ON after it was back. The waiting release goes to the new driver of its tag now and is
+  sent first.
+- Held buttons: a release was written at the reconnect also when its press had been refused for want of a connection (a 0
+  for a 1 the PLC never got). Nothing is kept for such a press now.
+- Alarms: with `"comm_alarm": false` and the badge folded or off, the banner and the list said "No alarms" while the PLC
+  was away and nothing could be checked.
+- `datetime_input`: a touch on a roller that did not turn it wrote the tag (and cut off its seconds or its time of day), and
+  a turn was written to the tag while its PLC was away, where every other widget is refused. Neither writes now; the second
+  is said on the screen ("Not sent: <tag> (no connection)").
+- A CSV export of the data log from a screen, and the nightly `upload.run`, froze the HMI: a data log at its default
+  size (a million rows) for 15 s with 1.2 GB of memory, 120 000 rows of 300 tags for 145 s with 6.9 GB - nothing was
+  drawn, no touch, no alarm, no script, no write to a PLC meanwhile. The rows are read one by one from a snapshot of the
+  database and written as they come: the longest pass of the main loop during the export is a few milliseconds, the memory
+  stays where it was. A stop of the runtime while a file is written leaves no half file (#434 PCP1).
+- A log with much to remove at the start (`max_rows` lowered, a device that was off for longer than `retention_days`:
+  37 s before the first screen for 11 million rows) is trimmed while the HMI runs, a few thousand rows at a time; the
+  hourly trimming does not hold the database for its whole length either (#434 P7).
+- A log database damaged inside was not noticed: an export said "0 rows exported" and ended with 0. A read that fails is
+  an error now (the log, `sys.export.status`, exit code 5 of `--export-*`), the file is checked after every start beside
+  the HMI and set aside as `<name>.db.damaged-<time>` like one that is no database at all, and a new one records (#434 FR8).
+- A PLC that refused mapped addresses filled the log (145 MB a day in `hml.log`, which had no upper bound) and pushed
+  everything else out of the system log in 83 minutes (#434 FR7).
+- An alarm that nobody had acknowledged was gone after a restart when more than 16 `suppressed` rows followed its raise
+  (its condition came and went while the machine was stopped); a shelving was forgotten the same way. The state is
+  restored from the rows that decide it, however many follow (#434 FR6).
+- Many alarms changing in one pass stalled the HMI: 4000 alarms on one trip bit for a second, 10 000 for six, at every
+  raise and every clear. The alarms are counted once per pass (4000: 31 ms, 10 000: 87 ms) (#434 PCP2).
+- A long text without a space froze the HMI when a label showed it (30 000 characters 0.6 s, 100 000 6 s, 300 000 a
+  minute): LVGL walked the rest of the word for every line. It stops at the letter that does not fit (#434 FR9).
+- Schedules: a `catch_up` schedule whose last run was written while the clock was ahead caught nothing up until the
+  clock had passed that time. A last run that is still to come is counted from now (#434 FR20).
+- README: `examples/plc_check` of a release is a folder of four projects (one for each PLC driver), not a project (#434 PCP9).
+- The runtime's own tags can be named wherever a tag is. A data log group, an alarm and the `tags` of a script could not
+  use `sys.alarm.active`, `sys.alarm.unacked`, `sys.screen`, `sys.recipe.*` or `sys.login.user` ("unknown tag" in the log,
+  the column, the alarm or the trigger left out): those tags were made after the parts that look them up. `--check` said
+  "unknown tag" for the documented `sys.comm.down`, `sys.comm.drivers`, `sys.comm.no_value`.
+- A keyboard that a screen puts inside a panel: the press that closes it also worked a button of that panel (the dim
+  shade lay under the whole panel). The shade lies over the panel now, with the keyboard left out.
+- The alarm "No connection: <driver>" is shown in the language of the system screens as it is now - in the banner, the
+  alarm list, the history, the summary and the procedure. It kept the language the runtime started in. (`sys.alarm.latest`
+  and a mail still carry the text as it was made.)
+- The scanner's `tag`: a scanned code is not written to a tag whose PLC is away (it is said on the screen, as for every
+  other write); it was written to the tag and went out with the next connection.
+- Two `hml_runtime --check` at the same time: each removed the other's scratch folder when it ended ("cannot open ...
+  data.db" in the one still running).
+- `build.sh` is executable in git: `./build.sh` after a clone on Linux said "Permission denied".
+- README, skill, manual: the examples that did not pass `--check` as written (a Modbus map without `write_ranges`, rows of
+  the EtherNet/IP example outside its `write_ranges`, a schedule with a date in the past, colour maps without `default`,
+  PINs `1111` / `0000`); `lock_s` is the first lock - each further one in a row is twice as long, up to an hour; the
+  manual's alarm page names the words of the demo project as such and the severities the runtime has; the Chinese
+  README no longer calls 0.9.0 "the next version"; SECURITY.md says which versions get fixes.
+- Login: "Locked. Try again in 60 s." did not count, stayed after the lock was over, and was shown only after a PIN
+  and OK. The login screen says the lock as soon as the locked user is chosen, counts the real time down (a lock in a
+  row is twice as long, up to an hour), shows the keys as not usable and ends by itself. "1 more try", not "1 more tries".
+- System > Tags: a stale value was a grey of 3.3 : 1 (2.1 : 1 on the chosen row); now 7 : 1 (4.6 : 1).
+- `table`: a table of many columns took 15 times as long to open as its cells are more (2000 x 32 texts: 5.9 s, now
+  0.5 s), and a pass in which all its tags changed took 0.7 s (now 5 ms).
+- Modbus: a round of reading that takes longer than `poll_ms` is said in the log, once, with the numbers.
+- Designer: every page and every table was drawn again at every refresh. Only the page that is open is drawn, a table of
+  more than 200 rows holds the rows in view, and the problems are counted a moment after a change instead of at every
+  key. With 2010 tags a refresh takes 22 ms (628 ms), Save 0.16 s (6.4 s), the designer 440 MB (1734 MB); with 10 030
+  tags a refresh takes 46 ms and the designer 496 MB (the review: 2.3 s, 6.4 GB).
+- Tests: no test depends on the ones before it any more (the language of the system screens, a font file, a user on
+  the login screen stayed set), nor on the time zone of the machine; the CI runs the small tests once more in a
+  random order, west of Greenwich (`ctest -L random`, the seed is printed).
+- `--check` said "the project has no alarms" for an `alarm_banner` / `alarm_list` with `"alarms": {}`, which is enough
+  for the runtime's own "No connection" alarms.
+- Opening the number pad wrote a "Deprecated" warning of LVGL to the log every time.
+- The trend showed a value of a million or more at three digits (`1.23e+06`), the cells of a log view at six.
+- `upload.run` of an upload with more than 33 logs lost the files after the 33rd (the alarm, operation and system logs
+  of an upload that lists them last) without any sign.
+- "Acknowledge all" with thousands of unacknowledged alarms held the HMI still (2.1 s at 10 000 alarms): the alarms
+  are walked once and counted once now.
+- Modbus: `"swap_words": true` in a row of a 16-bit type read 0; a 16-bit row has no word order.
+- An export that was cut off by a power failure left its `.part` file for ever: the ones the runtime named itself
+  (`data-<group>-...`, `alarm-log-...`, `alarm-summary-...`, `operation-log-...`, `system-log-...`) are removed at the next start.
+- A damaged log file was never set aside on Windows while exports kept coming: an export does not open a file that waits
+  to be set aside.
+- A stop of the runtime waited for an export inside one long step of the database, and for the alarm summary.
+- The tests run under AddressSanitizer (they stopped at the first use of a deleted input device).
+- Touch filter (`display.touch`): readings at the ends of the number range - a broken panel - overflowed the arithmetic
+  (undefined behaviour; the log said the readings wandered "-2 px", and with `smooth` the average was wrong where `long`
+  has 32 bits: Windows, a 32 bit Raspberry Pi OS). Found by the new sanitizer job of the CI.
+- A held button's release (`on_release`) for a row that is never read (`"access": "wo"`) that the device refuses is not
+  asked again (as in 0.9.1): asked again it switched off what another station had switched on. It is said once in the log
+  and as "Not sent: <tag> (refused by the device)".
+- A release kept while the connection was away is sent when the device is back only after the device was read once: if it
+  holds the release's value by then (its program or another station reset it), the release is over and not sent.
+- `sys.export.error`: a failed export or upload stays an error until a job of the same kind ("Upload a", "Data log fast")
+  ends well; another job that goes well in the same run hid it. The status keeps naming the failure. The log no longer asks
+  "(is it switched on?)" for a log whose file could not be written.
+- A stale button whose text is a PLC value is drawn plainly stale: one dark grey with a light edge and white text (8.4 : 1),
+  its fill too (it stayed as live and its text read 2.9 .. 3.6 : 1, dark text on the theme blue looked live). A colour that
+  changes while a widget is stale (`bind.bg_color` of a local tag) makes its texts be looked at again at once (1.27 : 1).
+- A driver that is not started because an address is out of range says so on the badge and on its System > Driver page
+  ("Not started: unit_id 300 is out of range (0 .. 255)") instead of looking like a cable fault.
+- Designer: a problem of a row far down a long table (a tag, a row of a driver's map) goes to that row; a long map on a
+  driver's page draws the rows it is scrolled to, and a change in a row no longer jumps to the top of the page.
+
 ## 0.9.1 - 2026-12-05
 
 **If you run 0.9.0 with a `textarea` bound to a tag of a PLC, take this version**: 0.9.0 ended the HMI when the connection
