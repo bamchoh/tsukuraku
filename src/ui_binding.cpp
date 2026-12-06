@@ -683,44 +683,64 @@ void put_right(lv_obj_t* o, lv_part_t part, lv_style_prop_t prop, lv_color_t col
     lv_obj_set_local_style_prop(o, prop, v, static_cast<lv_style_selector_t>(part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2));
 }
 
+// How a text and the fill behind it are drawn: through so many veils, the text so strong (of 255).
+struct Drawn { int text_veils = 0, fill_veils = 0, opa = 255; };
+double drawn_ratio(const Drawn& d, lv_color_t text, lv_color_t fill)
+{
+    const lv_color_t b = veiled(fill, d.fill_veils);
+    lv_color_t t = veiled(text, d.text_veils);
+    if(d.opa < 255) t = lv_color_mix(t, b, static_cast<lv_opa_t>(d.opa));
+    const double lt = luminance(t), lb = luminance(b);
+    return (std::max(lt, lb) + 0.05) / (std::min(lt, lb) + 0.05);
+}
+lv_color_t towards(lv_color_t from, lv_color_t to, int step) { return lv_color_mix(to, from, static_cast<lv_opa_t>(step * 255 / 16)); }
+// The least step (of 16) of the text towards `to` that reads well enough against the fill - or of the fill towards
+// `to` against the text; 17: none does.
+int least_text(const Drawn& d, lv_color_t text, lv_color_t to, lv_color_t fill, double want)
+{
+    for(int k = 0; k <= 16; k++) if(drawn_ratio(d, towards(text, to, k), fill) >= want) return k;
+    return 17;
+}
+int least_fill(const Drawn& d, lv_color_t text, lv_color_t fill, lv_color_t to, double want)
+{
+    for(int k = 0; k <= 16; k++) if(drawn_ratio(d, text, towards(fill, to, k)) >= want) return k;
+    return 17;
+}
+
 void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
 {
-    // (put right already: a look at what came since. A fill that was changed for another text keeps the state too -
+    // (put right already: a look at what came since. A fill that was changed for another text has the state too -
     // then this text is looked at against the fill as it is now.)
-    if(lv_obj_has_state(o, LV_STATE_USER_2) && lv_obj_get_local_style_prop(o, LV_STYLE_TEXT_COLOR, nullptr,
-                                                   static_cast<lv_style_selector_t>(part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2)) == LV_STYLE_RES_FOUND) return;
+    if(lv_obj_has_state(o, LV_STATE_USER_2)) {
+        lv_style_value_t had;
+        had.num = 0;
+        if(lv_obj_get_local_style_prop(o, LV_STYLE_TEXT_COLOR, &had, static_cast<lv_style_selector_t>(part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2)) == LV_STYLE_RES_FOUND) return;
+    }
     const Fill f = fill_behind(o, part);
     if(!f.obj) return;
     bool ours = false;                                           // the fill is the stale widget's
     for(lv_obj_t* p = f.obj; p && !ours; p = lv_obj_get_parent(p)) ours = p == root;
-    const int text_veils = veils(o), fill_veils = veils(f.obj), opa = strength(o);
-    auto fill_drawn = [&](lv_color_t c) { return veiled(c, fill_veils); };
-    auto ratio = [&](lv_color_t text, lv_color_t fill) {         // as both are drawn
-        const lv_color_t b = fill_drawn(fill);
-        lv_color_t t = veiled(text, text_veils);
-        if(opa < 255) t = lv_color_mix(t, b, static_cast<lv_opa_t>(opa));
-        const double lt = luminance(t), lb = luminance(b);
-        return (std::max(lt, lb) + 0.05) / (std::min(lt, lb) + 0.05);
-    };
+    Drawn d;
+    d.text_veils = veils(o);
+    d.fill_veils = veils(f.obj);
+    d.opa = strength(o);
     const double want = kStaleContrast + 0.1;                    // (a little over: the colours are rounded on their way)
     const lv_color_t text = lv_obj_get_style_text_color(o, part), fill = lv_obj_get_style_bg_color(f.obj, f.part);
-    if(ratio(text, fill) >= want) return;
-    // the least step (of 16) towards `to` that reads well enough; 17: none does
-    auto least = [&](auto&& at) { int k = 0; while(k <= 16 && at(k) < want) k++; return k; };
-    auto step = [](lv_color_t from, lv_color_t to, int k) { return lv_color_mix(to, from, static_cast<lv_opa_t>(k * 255 / 16)); };
+    if(drawn_ratio(d, text, fill) >= want) return;
     const lv_color_t white = lv_color_white(), black = lv_color_black();
-    const lv_color_t end = ratio(white, fill) >= ratio(black, fill) ? white : black;
-    const int k = least([&](int i) { return ratio(step(text, end, i), fill); });
+    const bool light = drawn_ratio(d, white, fill) >= drawn_ratio(d, black, fill);      // the text reads better towards white
+    const lv_color_t end = light ? white : black;
+    const int k = least_text(d, text, end, fill, want);
     if(k <= 16 || !ours) {
-        put_right(o, part, LV_STYLE_TEXT_COLOR, step(text, end, std::min(k, 16)));
+        put_right(o, part, LV_STYLE_TEXT_COLOR, towards(text, end, std::min(k, 16)));
         return;
     }
     // the fill as well: the text white and the fill darker, or the text black and the fill lighter - the smaller change
-    const int darker = least([&](int i) { return ratio(white, step(fill, black, i)); });
-    const int lighter = least([&](int i) { return ratio(black, step(fill, white, i)); });
-    const bool to_dark = darker < lighter || (darker == lighter && end.red == white.red);
+    const int darker = least_fill(d, white, fill, black, want);
+    const int lighter = least_fill(d, black, fill, white, want);
+    const bool to_dark = darker < lighter || (darker == lighter && light);
     put_right(o, part, LV_STYLE_TEXT_COLOR, to_dark ? white : black);
-    put_right(f.obj, f.part, LV_STYLE_BG_COLOR, step(fill, to_dark ? black : white, std::min(to_dark ? darker : lighter, 16)));
+    put_right(f.obj, f.part, LV_STYLE_BG_COLOR, towards(fill, to_dark ? black : white, std::min(to_dark ? darker : lighter, 16)));
 }
 
 void walk_readable(lv_obj_t* root, lv_obj_t* o)
