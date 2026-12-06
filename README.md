@@ -194,6 +194,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `run_small.cmake` | Runs the small tests and fails a test that takes more than 2 s, with its name |
 | `check_nonascii.cmake` | `hml_runtime --check` on a copy of the demo in a folder whose name has Japanese letters and a space |
 | `tools/designer/test/model.test.js` | util / schema / model of the designer (`node --test`, no dependency packages) |
+| `tools/spec_drift.test.js` | The keys of a project against the table of keys (`node --test`; `tools/spec_drift.js`, below) |
 | `tools/designer/test/ui_tests.js` | The designer's UI tests (Windows, not part of CTest): mouse, keyboard and buttons on the page of the real designer - `python -I tools/designer/test/ui_test.py` (see `tools/designer/test/README.md`) |
 | `smoke_runtime.cmake` | Starts the executable `hml_runtime` headless with the demo project (the SDL dummy driver) and checks the screenshot and the exit code |
 
@@ -208,6 +209,11 @@ To leave the tests out, add `-DHML_TESTS=OFF`.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the tests on Windows (MSVC, sdl) and Linux (gcc, fbdev) on every push / PR,
 and then also does a full build of the runtime and the designer. A Windows job of its own runs the designer's UI tests.
+
+The keys of a project are listed once, in the designer's `schema.js` (`node tools/skill/gen_reference.js` makes `src/check_schema.inc`
+and the skill's lists from it). `node tools/spec_drift.js` (CTest `spec_drift`, and in the CI) checks that every key the runtime reads in
+a place is in that table and every key of the table is read there, and that a default the designer's hints or this README state is the
+runtime's. A difference known today is a line of `tools/spec_drift_allow.txt` with its reason; a new one fails and says what to do.
 
 ### Comparison with the previous release
 
@@ -3114,7 +3120,7 @@ Common setting keys:
 | `max_size_mb`    | `1000`                                   | When the size of the database (MB) exceeds this, the oldest rows are deleted (`0` = unlimited). A group with many tags in one row has large rows, so the number of rows alone cannot keep the size down |
 | `commit_s`       | `5` (data log), `1` (alarms, operation log) | Seconds between writes to the file (1 to 60). Once a second, a data log of 5 tags wrote about 1.4 GB a day to an SD card |
 
-Writes are done in the background, in batches every `commit_s` seconds (default 5: fewer writes to an SD card;
+Writes are done in the background, in batches every `commit_s` seconds (default 5 for the data log, 1 for alarms and the operation log: fewer writes to an SD card;
 a power loss can lose what was not written yet). When the file cannot be written for a while (busy, full, a read-only
 SD card), the rows wait in memory and are written when it works again; the system log says both.
 Changes of the settings take effect when the runtime is restarted.

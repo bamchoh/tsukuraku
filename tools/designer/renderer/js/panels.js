@@ -752,12 +752,14 @@ const Panels = {
 
   // ---- logs: data log (tag values), alarms, operation log, system log. Each is recorded in its
   // own SQLite database on the device, only while its section exists in project.json.
-  LOG_DB_FIELDS(path, rows) {
+  // (commit: the runtime's default of commit_s for that log - 1 for the alarms and the operation log, 5 for the data
+  // log; none for the system log, which does not read it)
+  LOG_DB_FIELDS(path, rows, commit) {
     return [{ k: 'path', t: 'text', hint: 'database file, relative to project.json (default ' + path + ')' },
       { k: 'retention_days', t: 'number', hint: 'rows older than this are deleted (default 30, 0 = keep forever)' },
       { k: 'max_rows', t: 'number', hint: 'oldest rows are deleted above this (default ' + rows + ', 0 = unlimited)' },
       { k: 'max_size_mb', t: 'number', hint: 'size of the database in MB; the oldest rows are deleted above this (default 1000, 0 = unlimited)' },
-      { k: 'commit_s', t: 'number', hint: 'seconds between writes to the file, 1 to 60 (default 5): fewer writes to an SD card; a power cut loses what was not written yet' }];
+      { k: 'commit_s', t: 'number', hint: 'seconds between writes to the file, 1 to 60' + (commit ? ' (default ' + commit + ')' : '') + ': fewer writes to an SD card; a power cut loses what was not written yet' }];
   },
   renderLogs() {
     const page = document.getElementById('view-logs'); page.innerHTML = '';
@@ -778,7 +780,7 @@ const Panels = {
       page.append(box);
     };
     section('data_log', 'Data log', 'Tag values over time, in groups, for trends and bar charts. A group is recorded at a fixed interval, when one of its tags changes, when a tag turns on, or only when a button asks for it. To take the records out as a CSV file, put the action call data_log.export on a button.',
-      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, this.LOG_DB_FIELDS('logs/data.db', 1000000), fk)),
+      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, this.LOG_DB_FIELDS('logs/data.db', 1000000, 5), fk)),
         this.tableEditor(o, { key: 'groups', label: 'Groups', onRename: (a, b) => M.renameDataLogGroupRefs(a, b), columns: [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers },
           { k: 'interval_ms', t: 'number', opt: true }, { k: 'tags', t: 'csv', opt: true }, { k: 'trigger_tag', t: 'tag', opt: true }] }, fk)]);
     section('alarms', 'Alarms', 'A condition on a tag: while it holds, the alarm is raised; every raise and clear is recorded. "true" means the tag is on; the others compare the tag with a value, or with another tag. To take the records out as a CSV file, put the action call alarm_log.export on a button.',
@@ -788,8 +790,8 @@ const Panels = {
           { k: 'shelve_reasons', t: 'csv', hint: 'reasons to choose from when shelving (empty = no reason asked)' },
           { k: 'flood_count', t: 'number', placeholder: '10', hint: 'this many alarms within flood_minutes is an alarm flood (default 10; 0 = off)' },
           { k: 'flood_minutes', t: 'number', placeholder: '10', hint: 'the window of flood_count, in minutes (default 10)' }]
-          .concat(this.LOG_DB_FIELDS('logs/alarm.db', 100000)), fk)),
-        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', detail: 'alarm_procedure', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'latch', 'delay_ms', 'clear_delay_ms', 'level', 'group', 'sound', 'shelvable', 'suppress_tag', 'suppress_condition', 'suppress_value', 'first_out'],
+          .concat(this.LOG_DB_FIELDS('logs/alarm.db', 100000, 1)), fk)),
+        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', detail: 'alarm_procedure', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'delay_ms', 'clear_delay_ms', 'shelvable', 'suppress_tag', 'suppress_condition', 'suppress_value', 'first_out'],
           // "true" / "false" compare with nothing; with a tag to compare with, the value is not read; the deadband is for
           // the comparisons of size (gt lt ge le)
           uses: it => ['true', 'false', undefined, ''].includes(it.condition) ? [] : (it.value_tag ? ['value_tag'] : ['value', 'value_tag'])
@@ -805,7 +807,7 @@ const Panels = {
         U.el('div', { class: 'hint' }, 'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".')]);
     section('operation_log', 'Operation log', 'What the operator did on the screens: values written (old and new), screen changes, scripts and functions started from buttons. What is typed into a password field is never stored. To take the records out as a CSV file, put the action call operation_log.export on a button.',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, Props.row('user_tag', Props.editor(o, 'user_tag', { t: 'tag' }, fk), 'string tag holding the current operator; its value is stored with every row'),
-        ...Props.fields(o, this.LOG_DB_FIELDS('logs/operation.db', 100000), fk))]);
+        ...Props.fields(o, this.LOG_DB_FIELDS('logs/operation.db', 100000, 1), fk))]);
     section('system_log', 'System log', 'What the runtime says about itself: script errors, devices connected and lost, messages from loading the project, and what scripts write with log() and warn(). To take it out as a CSV file, put the action call system_log.export on a button.',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, [{ k: 'level', t: 'select', o: ['', 'info', 'warn', 'error'], empty: 'info', hint: 'minimum level that is recorded' }]
         .concat(this.LOG_DB_FIELDS('logs/system.db', 100000)), fk))]);
