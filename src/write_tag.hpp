@@ -39,6 +39,8 @@ enum class WriteFrom {
     Program,     // the actions of a schedule, or the "on_scan" of a scanner: nobody touched (Ui::run_actions)
     Scanner,     // the scanner's "tag": the code that was scanned
     Monitor,     // System > Tags (the operation log says "monitor")
+    Recipe,      // a recipe written: every item checked first (write_check), then written; one operation-log line per recipe
+    Transfer,    // a transfer between devices: no operation-log line, only a change is committed (Tag::set_if_changed)
 };
 const char* write_from_name(WriteFrom from);
 
@@ -72,5 +74,9 @@ struct WriteResult {
 
 // Writes `in` to `tag` for `origin` - steps 2 to 6 above. UI thread. Refused: the tag is as it was.
 WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin);
+
+// Steps 2 to 5 only: would write_tag write it now? Nothing is changed, logged or shown - the caller says a refusal (a
+// recipe: all items or none; a transfer: waits for the start window without a sign).
+WriteResult write_check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin);
 
 } // namespace hml

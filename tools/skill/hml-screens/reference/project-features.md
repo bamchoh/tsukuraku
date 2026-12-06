@@ -184,6 +184,7 @@ Holds named sets of tags (the setpoints of each product); choose one in `recipe_
   `recipe.save` (`"book,name"`: saves with the current values of the tags), `recipe.delete` (`"book,name"`),
   `recipe.export` (`"book[,file]"`), `recipe.import` (`"book,file"`).
   `recipes.level` is needed for `write` / `save` / `delete` / `import` (if it is not enough, the login screen appears and nothing is done). Anyone can do `select` and `export`.
+- A recipe is written whole or not at all: an item on a row its PLC does not write (`ro`, outside `write_ranges`), a `sys.` tag of the runtime, or a PLC not connected makes `recipe.write` write nothing (`sys.recipe.status` names the item). Put only setpoints the PLC lets the HMI write into `items`.
 - `recipes.level` is **one setting shared by all books**. To give only a certain `recipe_table` a higher level, put `"level"` on that widget.
 - `sys.recipe.<book name>.selected` holds the **first recipe** from startup (it is not empty). Do not write it from a screen (selecting is `recipe.select`).
   To change the colour of the selected button: `"bind": { "bg_color": { "tag": "sys.recipe.<book name>.selected", "map": { "<recipe name>": "<colour>", "default": "<colour>" } } }`.
@@ -333,7 +334,7 @@ Copies the value of a tag to another tag (PLC → another PLC and the like). Doe
 | `when` | Condition: a tag name, or `{ "tag": "mode", "eq": 2 }` (`eq ne gt lt ge le`) |
 | `enabled` | `false`: not run |
 
-A loop (A → B → A) is not run (`--check` points it out). Up to 500 items.
+A loop (A → B → A) is not run (`--check` points it out). A `to` on a row its driver does not write (`ro`, outside `write_ranges`) is never written (state `destination: not writable`). Up to 500 items.
 
 ## Mail (`mail`)
 

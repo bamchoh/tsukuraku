@@ -15,6 +15,7 @@
 #include "tag.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "write_tag.hpp"
 
 namespace hml {
 
@@ -32,6 +33,7 @@ const char* transfer_state_text(TransferState s)
         case TransferState::ConditionFalse: return "condition not met";
         case TransferState::BadValue:       return "not a number";
         case TransferState::OutOfRange:     return "out of range";
+        case TransferState::NotWritable:    return "destination: not writable";
     }
     return "?";
 }
@@ -475,12 +477,22 @@ int Transfers::poll(uint32_t now)
         r.pending = false;
         r.last = now;
         r.wrote_once = true;
+        const TransferState was = r.problem;
         Value v;
         const TransferState vs = m.value_for(t, r, v);
         r.problem = vs;
         t.state = vs;
         if(vs != TransferState::Ok) continue;
-        if(r.dst.tag->set_if_changed(v, this)) { t.written++; written++; }
+        // One write pipeline (write_tag.hpp), without the operation log. The destination's driver connected but its
+        // device not read yet: waited for as after a reconnection, without a sign (the tag took the value and the driver
+        // dropped it). A row that does not write the tag ("ro", outside "write_ranges"): not written - said in the log
+        // and the sign once, and again when the source changes, not at every period.
+        const WriteOrigin from{ WriteFrom::Transfer, this };
+        const WriteResult c = write_check(*r.dst.tag, WriteInput::exact(v), from);
+        if(c.step == WriteStep::Link) { blocked(TransferState::DestWait); continue; }
+        const WriteResult w = c.ok() || was != TransferState::NotWritable ? write_tag(*r.dst.tag, WriteInput::exact(v), from) : c;
+        if(!w.ok()) { r.problem = t.state = w.step == WriteStep::Value ? TransferState::OutOfRange : TransferState::NotWritable; continue; }
+        if(w.changed) { t.written++; written++; }
     }
     // the log: one line when the picture changes, not one per transfer and second
     if(!m.items.empty() && (m.summary_at == 0 || now - m.summary_at >= 1000)) {
@@ -533,6 +545,7 @@ std::string state_shown(TransferState s)
         case TransferState::ConditionFalse: return sys_text("Condition not met");
         case TransferState::BadValue:       return sys_text("Not a number");
         case TransferState::OutOfRange:     return sys_text("Out of range");
+        case TransferState::NotWritable:    return sys_text("Destination: not writable");
     }
     return "?";
 }

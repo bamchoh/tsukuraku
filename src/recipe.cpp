@@ -14,6 +14,7 @@
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
+#include "write_tag.hpp"
 
 namespace hml {
 namespace {
@@ -310,17 +311,23 @@ std::string Recipes::write(const std::string& bk, const std::string& name0)
         std::string e = check_value(item, v);
         if(!e.empty()) return fail(say("not_written", { { "name", name }, { "error", e } }));
     }
-    // (with the PLC away the values went into the tags - the screen showed them as written - and nowhere else)
+    // ... and would be written now, each as a write of its own would be (write_tag.hpp, steps 2 - 5): a tag of the
+    // runtime, a row of the PLC that does not write it or is outside "write_ranges" - the others were written and the
+    // PLC held a mix (#452). With the PLC away the values went into the tags - the screen showed them as written - and
+    // nowhere else.
     std::string away;
-    for(const auto& [item, v] : r->values)
-        if(const Tag* t = tags().find(item); t && tag_device_offline(*t)) away += (away.empty() ? "" : ", ") + item;
+    for(const auto& [item, v] : r->values) {
+        const WriteResult c = write_check(*tags().find(item), WriteInput::exact(v), { WriteFrom::Recipe });
+        if(c.step == WriteStep::Link) away += (away.empty() ? "" : ", ") + item;
+        else if(!c.ok()) return fail(say("not_written", { { "name", name }, { "error", "'" + item + "': " + c.why } }));
+    }
     if(!away.empty()) return fail(say("not_written", { { "name", name }, { "error", "the PLC is not connected (" + away + ")" } }));
     verify_ = Verify{};
     for(const std::string& item : b->items) {
         auto it = r->values.find(item);
         if(it == r->values.end()) continue;
         Tag* t = tags().find(item);
-        t->set(it->second, nullptr);
+        write_tag(*t, WriteInput::exact(it->second), { WriteFrom::Recipe });
         verify_.expected[item] = t->get();
         // the connection this value goes out on, as it is now: the check only believes what was read after this
         if(Driver* d = driver_named(t->device_driver()); d && d->link_state() >= 0 && !verify_.links.count(d->name()))

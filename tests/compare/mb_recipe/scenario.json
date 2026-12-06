@@ -1,0 +1,17 @@
+{
+ "description": "A recipe of two items written to a Modbus PLC: one item is outside write_ranges (holding:0-0)",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:0=1,holding:1=2"
+ ],
+ "run_ms": 7000,
+ "clicks": [
+  "100,50,2500"
+ ],
+ "watch": [
+  "r_ok",
+  "plc_ok",
+  "sys.recipe.status"
+ ]
+}

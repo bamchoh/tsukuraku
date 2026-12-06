@@ -1,0 +1,9 @@
+# mb_recipe: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- W holding 0 [11] 1 ok | a recipe with an item outside write_ranges writes no item (it wrote the others): changelog.d/write-pipeline-3.md
+- R holding 0 x1 1 ok | (the reads after that write) changelog.d/write-pipeline-3.md
+- R holding 1 x1 1 ok | (the reads after that write) changelog.d/write-pipeline-3.md
+- r_ok: 1 -> 11 | the item that can be written is not written either: changelog.d/write-pipeline-3.md
++ r_ok: 1 | the item that can be written is not written either: changelog.d/write-pipeline-3.md
+- sys.recipe.status:  -> 'A' written, checking ... -> 'A': the PLC holds other values: r_out = 2 (not 22) | the check after the write found the item that was not sent: changelog.d/write-pipeline-3.md
++ sys.recipe.status:  -> recipe 'A' not written: 'r_out': 'plc' does not write it (not in write_ranges) | the recipe is refused before anything is written, naming the item and why: changelog.d/write-pipeline-3.md

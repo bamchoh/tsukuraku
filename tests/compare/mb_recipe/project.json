@@ -1,0 +1,97 @@
+{
+ "title": "mb_recipe",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "r_ok",
+   "type": "int"
+  },
+  {
+   "name": "r_out",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "r_ok",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "r_out",
+     "area": "holding",
+     "addr": 1
+    }
+   ],
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "holding:0-0"
+   ]
+  }
+ ],
+ "recipes": {
+  "verify_ms": 2000,
+  "books": [
+   {
+    "name": "b",
+    "items": [
+     "r_ok",
+     "r_out"
+    ],
+    "recipes": [
+     {
+      "name": "A",
+      "values": {
+       "r_ok": 11,
+       "r_out": 22
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_recipe"
+    },
+    {
+     "type": "button",
+     "name": "b_write",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "write A",
+     "on_click": {
+      "action": "call",
+      "fn": "recipe.write",
+      "arg": "b,A"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,10 +1,12 @@
 // The one way a tag is written for a person or the project (write_tag.hpp, issue #452): every entry that moved to it,
 // against every reason it refuses - and that what it lets through reaches the driver once.
 #include <doctest.h>
+#include "data_transfer.hpp"
 #include "datetime_view.hpp"
 #include "driver.hpp"
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
+#include "recipe.hpp"
 #include "scanner.hpp"
 #include "system_settings.hpp"
 #include "ui.hpp"
@@ -40,6 +42,7 @@ public:
     }
     void up(Runtime& rt) { link_set(true); link_polled(); for(int i = 0; i < 3; i++) rt.pump(); }
     void connected_not_read() { link_set(true); }
+    void link_polled_for_test() { link_polled(); }
     void down() { link_set(false); }
     std::map<const Tag*, std::optional<WriteProblem>> route;
     std::vector<Value> queue;
@@ -300,4 +303,158 @@ TEST_CASE("write pipeline: the words of the \"Not sent\" sign for a tag that is 
     CHECK(std::string(write_problem_text(WriteProblem::NotWritable)) == "not writable");
     CHECK(std::string(write_problem_text(WriteProblem::BadValue)) == "invalid value");
     CHECK(std::string(write_problem_text(WriteProblem::NotAllowed)) == "not in write_ranges");
+}
+
+// A recipe and a transfer write for the project, not at a person's touch: a recipe checks every item first
+// (write_check) and writes all or nothing, with one operation-log line per recipe and its status instead of the sign;
+// a transfer has no operation-log line, waits through the start window without a sign, and says a destination it does
+// not write once.
+TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a recipe writes all items or none, a transfer nothing of a destination that is not written" * doctest::test_suite("safety"))
+{
+    const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_rt_" + std::to_string(millis()));
+    fs::create_directories(dir);
+    static std::vector<std::string> warned;
+    for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::Offline, Reason::NotReadYet }) {
+        for(const bool recipe : { true, false }) {
+            if(!recipe && (reason == Reason::Tag || reason == Reason::Value)) continue;    // (a transfer's own: "sys." is not taken, a value outside is "out of range")
+            const std::string what = std::string(recipe ? "recipe" : "transfer") + ", " + reason_name(reason);
+            CAPTURE(what);
+            Runtime rt;
+            warned.clear();
+            set_log_sink([](LogLevel, const std::string& m) { if(m.find("is not written") != std::string::npos) warned.push_back(m); });
+            struct Done {
+                ~Done() { set_log_sink(nullptr); write_notices_clear(); operation_log().clear(); recipes().clear(); transfers().clear(); drivers().stop_all(); }
+            } done;
+            const std::string name = reason == Reason::Tag ? "sys.alarm.pipe" : "pipe";
+            const Value zero = Value::number(0, TagType::Int);
+            Tag* t = tags().create(name, TagType::Int, &zero, true, 0, 100);
+            Tag* other = tags().create("other", TagType::Int, &zero, false, 0, 0);       // (a tag of the HMI)
+            REQUIRE(t);
+            REQUIRE(other);
+            auto p = std::make_unique<PipePlc>();
+            PipePlc* plc = p.get();
+            plc->set_name("plc");
+            plc->down();
+            drivers().add(std::move(p));
+            plc->map(t);
+            if(reason == Reason::ReadOnly) plc->route[t] = WriteProblem::NotWritable;
+            if(reason == Reason::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+            if(reason == Reason::NotReadYet) plc->connected_not_read();
+            else if(reason != Reason::Offline) plc->up(rt);
+            json oplog_cfg = json::object();
+            REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
+            const size_t lines_before = operation_log().query().size();         // (the same file for every case)
+            plc->queue.clear();
+            write_notices_clear();
+
+            if(recipe) {
+                const json cfg{ { "verify_ms", 0 },
+                                { "books", json::array({ { { "name", "b" }, { "items", json::array({ "other", name }) },
+                                                           { "recipes", json::array({ { { "name", "A" }, { "values", { { "other", 5 }, { name, reason == Reason::Value ? 500 : 7 } } } } }) } } }) } };
+                REQUIRE(recipes().load(&cfg, dir.string()) == 1);
+                const std::string err = recipes().write("b", "A");
+                rt.pump();
+                std::vector<Operation> ops = operation_log().query();
+                ops.erase(ops.begin(), ops.begin() + static_cast<std::ptrdiff_t>(std::min(lines_before, ops.size())));
+                CHECK(write_notices(millis(), 60000).empty());                 // (the recipe's status says it)
+                if(reason == Reason::Allowed) {
+                    CHECK(err.empty());
+                    CHECK(t->get_number() == 7);
+                    CHECK(other->get_number() == 5);
+                    CHECK(plc->queue.size() == 1);
+                    REQUIRE(ops.size() == 1);                                  // one line for the recipe, none per item
+                    CHECK(ops[0].kind == "recipe");
+                    CHECK(ops[0].new_value == "write A");
+                    continue;
+                }
+                CHECK(err.find("not written") != std::string::npos);
+                CHECK(err.find(name) != std::string::npos);                   // (the item, and why)
+                if(reason == Reason::Offline || reason == Reason::NotReadYet) CHECK(err.find("the PLC is not connected (pipe)") != std::string::npos);
+                if(reason == Reason::WriteRanges) CHECK(err.find("not in write_ranges") != std::string::npos);
+                if(reason == Reason::ReadOnly) CHECK(err.find("not writable") != std::string::npos);
+                if(reason == Reason::Tag) CHECK(err.find("reported by the runtime") != std::string::npos);
+                CHECK(t->get_number() == 0);                                  // all or nothing
+                CHECK(other->get_number() == 0);
+                CHECK(plc->queue.empty());
+                CHECK(ops.empty());                                            // (a recipe that is not written: its status)
+                continue;
+            }
+
+            // a transfer from a tag of the HMI to the PLC's tag, every 100 ms
+            const json drivers_cfg = json::parse(R"([ { "name": "plc", "type": "modbus_tcp", "map": [ { "tag": "pipe" } ] } ])");
+            const json defs = json::parse(R"([ { "name": "t", "from": "other", "to": "pipe", "trigger": "cyclic", "every_ms": 100 } ])");
+            REQUIRE(transfers().load(&defs, &drivers_cfg, drivers()) == 1);
+            uint32_t now = 1000;
+            auto run = [&](int times) { for(int i = 0; i < times; i++) { rt.pump(); transfers().poll(now += 100); rt.pump(); } };
+            run(1);
+            if(reason != Reason::Offline && reason != Reason::NotReadYet) plc->link_polled_for_test();    // (a round read since it connected)
+            other->set_number(7, nullptr);
+            run(5);
+            const TransferState st = transfers().items()[0].state;
+            CHECK(operation_log().query().size() == lines_before);            // (nobody's write: no line)
+            if(reason == Reason::Allowed) {
+                CHECK(t->get_number() == 7);
+                CHECK(plc->queue.size() == 1);
+                CHECK(st == TransferState::Ok);
+                CHECK(write_notices(millis(), 60000).empty());
+                continue;
+            }
+            CHECK(t->get_number() == 0);
+            CHECK(plc->queue.empty());
+            if(reason == Reason::Offline || reason == Reason::NotReadYet) {
+                CHECK(st == (reason == Reason::Offline ? TransferState::DestOffline : TransferState::DestWait));
+                CHECK(write_notices(millis(), 60000).empty());
+                CHECK(warned.empty());
+                continue;
+            }
+            CHECK(st == TransferState::NotWritable);
+            const std::vector<WriteNotice> notices = write_notices(millis(), 60000);
+            REQUIRE(notices.size() == 1);
+            CHECK(notices[0].why == (reason == Reason::ReadOnly ? WriteProblem::NotWritable : WriteProblem::NotAllowed));
+            CHECK(warned.size() == 1);                                         // once in five periods ...
+            other->set_number(8, nullptr);
+            run(3);
+            CHECK(warned.size() == 2);                                         // ... and again for a new value
+            CHECK(t->get_number() == 0);
+        }
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+TEST_CASE("write pipeline: a transfer in the start window of its destination's driver (connected, read, the main loop not passed yet) waits, without a sign, and writes then" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    struct Done {
+        ~Done() { write_notices_clear(); transfers().clear(); drivers().stop_all(); }
+    } done;
+    const Value zero = Value::number(0, TagType::Int);
+    Tag* t = tags().create("pipe", TagType::Int, &zero, false, 0, 0);
+    Tag* src = tags().create("other", TagType::Int, &zero, false, 0, 0);
+    auto p = std::make_unique<PipePlc>();
+    PipePlc* plc = p.get();
+    plc->set_name("plc");
+    plc->down();
+    drivers().add(std::move(p));
+    plc->map(t);
+    const json drivers_cfg = json::parse(R"([ { "name": "plc", "type": "modbus_tcp", "map": [ { "tag": "pipe" } ] } ])");
+    const json defs = json::parse(R"([ { "name": "t", "from": "other", "to": "pipe" } ])");
+    REQUIRE(transfers().load(&defs, &drivers_cfg, drivers()) == 1);
+    src->set_number(7, nullptr);
+    rt.pump();
+    uint32_t now = 1000;
+    plc->connected_not_read();
+    transfers().poll(now += 100);                                      // (connected: the transfer waits for a read)
+    plc->link_polled_for_test();
+    transfers().poll(now += 100);                                      // read - but the driver takes writes from the next pass
+    CHECK(transfers().items()[0].state == TransferState::DestWait);
+    CHECK(t->get_number() == 0);
+    CHECK(write_notices(millis(), 60000).empty());
+    for(int i = 0; i < 3; i++) rt.pump();
+    REQUIRE(plc->takes_writes());
+    transfers().poll(now += 100);
+    rt.pump();
+    CHECK(t->get_number() == 7);
+    CHECK(plc->queue.size() == 1);
+    CHECK(transfers().items()[0].state == TransferState::Ok);
 }

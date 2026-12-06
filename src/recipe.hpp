@@ -15,7 +15,8 @@
 // "recipes/<book>.json" next to project.json ({ "version": 1, "recipes": [...] }), written
 // atomically; a deploy does not touch it (like logs/). Once that file exists it is the book.
 //
-// Writing a recipe checks every value first (type, the tag's min / max): if one is wrong,
+// Writing a recipe checks every value first (type, the tag's min / max), and that every item would be
+// written now (write_tag.hpp: write_check - the tag, the PLC's row, its connection): if one is not,
 // nothing is written. After "verify_ms" the values are compared with what the driver has read back
 // from the PLC since the write; differences are reported in sys.recipe.status. A value that was not
 // read back (the connection was lost) is "not checked" - never "checked" (Recipes::poll).

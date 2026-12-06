@@ -381,6 +381,8 @@ TEST_CASE("recipes: \"written and checked\" only for values read from the device
     drivers().stop_all();
     LinkDriver* drv = add_driver("plc");
     drv->link(true);
+    drv->rounds(1);
+    REQUIRE(rt.wait_writable());                             // (read once: before that a recipe is not written either - #452 BUG-9)
     recipes().set_clock([&] { return clock; });
     json cfg = json::parse(R"~({ "verify_ms": 1000, "books": [ { "name": "p", "items": ["a", "b", "c"],
         "recipes": [ { "name": "B", "values": { "a": 201, "b": 202, "c": 203 } } ] } ] })~");

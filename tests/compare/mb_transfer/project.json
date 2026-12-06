@@ -1,0 +1,95 @@
+{
+ "title": "mb_transfer",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "src",
+   "type": "int"
+  },
+  {
+   "name": "copy",
+   "type": "int"
+  },
+  {
+   "name": "far",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  },
+  {
+   "name": "far_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "src",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "copy",
+     "area": "holding",
+     "addr": 1
+    }
+   ],
+   "status_tag": "plc_ok"
+  },
+  {
+   "type": "modbus_tcp",
+   "name": "plc2",
+   "host": "127.0.0.1",
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "far",
+     "area": "holding",
+     "addr": 0
+    }
+   ],
+   "status_tag": "far_ok"
+  }
+ ],
+ "transfers": [
+  {
+   "name": "to_copy",
+   "from": "src",
+   "to": "copy"
+  },
+  {
+   "name": "to_far",
+   "from": "src",
+   "to": "far"
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_transfer"
+    }
+   ]
+  }
+ ]
+}
