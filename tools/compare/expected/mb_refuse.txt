@@ -1,15 +1,2 @@
 # mb_refuse: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ R holding 0 x10 1 exc2 | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-+ R holding 0 x10 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-+ R holding 0 x5 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-+ R holding 6 x4 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 0 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 1 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 2 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 3 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 4 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 6 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 7 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 8 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 9 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged

@@ -1,11 +1,4 @@
 # mb_writes: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ R coil 0 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-+ R holding 20 x5 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R coil 0 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R coil 1 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 20 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 22 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 24 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
 + wf: 0 -> 20.100000000000001 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)
 - wf: 0 -> 20.100000381469727 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)

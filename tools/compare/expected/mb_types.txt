@@ -1,20 +1,5 @@
 # mb_types: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ R coil 0 x3 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-+ R holding 0 x11 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-+ R holding 12 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R coil 0 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R coil 1 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R coil 2 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 0 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 1 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 10 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 12 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 13 x1 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 2 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 4 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 6 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-- R holding 8 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
 + dsw: 20.100000000000001 | changelog.d/review5-mediums-a.md (Added: default_swap_words among the settings of the driver)
 - dsw: -107613440 | changelog.d/review5-mediums-a.md (Added: default_swap_words among the settings of the driver)
 + f32: 20.100000000000001 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)
