@@ -14,7 +14,9 @@
 //     the symbol shows all of it.
 //   - on the runtime's own screens (the system settings, the login screen) the sign has a place of its own in the
 //     header (a panel with "__badge_slot": true): the symbol, which covers nothing. The lines open under the header
-//     with a tap on the symbol, or by themselves when something new goes wrong while such a screen is shown.
+//     with a tap on the symbol, or by themselves when something new goes wrong while such a screen is shown - and
+//     fold again by themselves after kBadgeOwnScreenMs: there they lie over what a person works on.
+//   - each line takes a tap for itself: beside a shorter line the tap goes to what is under it.
 // UI thread.
 #pragma once
 #include <cstdint>
@@ -26,6 +28,7 @@
 namespace hml {
 
 constexpr uint32_t kBadgeReopenMin = 10;
+constexpr uint32_t kBadgeOwnScreenMs = 6000;      // how long the lines stay open on one of the runtime's own screens
 
 enum class BadgeSource { Comm, Write };
 struct BadgeLine {

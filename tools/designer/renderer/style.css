@@ -161,6 +161,9 @@ table.grid td.unused { opacity: .3; }
 table.grid td.unused:hover, table.grid td.unused:focus-within { opacity: 1; }
 table.grid td.ignored input, table.grid td.ignored select { text-decoration: line-through; color: var(--dim); }
 table.grid td input, table.grid td select { width: 100%; }
+/* a long table shows only the rows in view (panels.js rowsWindow): its rows are one height, the gaps stand for the others */
+table.grid.win tr { height: 32px; }
+table.grid.win tr.win-gap, table.grid.win tr.win-gap td { height: 0; padding: 0; border: 0; background: none !important; }
 
 /* full-size Tags / Drivers pages in the center area */
 .page { overflow: auto; padding: 12px 16px; background: var(--bg); }

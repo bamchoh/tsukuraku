@@ -22,6 +22,7 @@ struct LoginState {
     std::string user;                   // picked user
     std::string pin;                    // typed so far
     std::string message;
+    int         lock_shown = 0;         // the seconds of the lock as they are on the screen (0: no lock is shown)
 } s_login;
 
 void set_tag(const std::string& name, TagType type, const Value& v)
@@ -35,9 +36,18 @@ void set_flag(const std::string& name, bool on) { set_tag(name, TagType::Bool, V
 
 std::string describe(const UserInfo& u) { return u.name + "  (" + users().level_name(u.level) + ")" + (u.has_card() ? "   " + sys_text("card") : std::string()); }
 
+// The lock as the login screen says it: the time that is really left (each lock in a row is twice as long, up to an hour)
+std::string lock_text(int seconds)
+{
+    if(seconds <= 60) return vformat("Locked. Try again in %d s.", seconds);
+    return vformat("Locked. Try again in %d min %d s.", seconds / 60, seconds % 60);
+}
+
 void login_key(const std::string& key)
 {
     Users& us = users();
+    // (a locked user: the keys are shown as not usable - a press that comes all the same types nothing)
+    if(key != "OK" && !s_login.user.empty() && us.locked_for(s_login.user) > 0) { s_login.pin.clear(); refresh_login_tags(); return; }
     if(key == "C") s_login.pin.clear();
     else if(key == "BS") { if(!s_login.pin.empty()) s_login.pin.pop_back(); }
     else if(key == "OK") {
@@ -56,8 +66,11 @@ void login_key(const std::string& key)
                     return;
                 }
             }
-            else if(r == Users::LoginResult::Locked) s_login.message = vformat("Locked. Try again in %d s.", wait);
-            else if(r == Users::LoginResult::WrongPin) s_login.message = vformat("Wrong PIN (%d more tries).", us.failures_left(s_login.user));
+            else if(r == Users::LoginResult::Locked) s_login.message.clear();      // (the lock is said by refresh_login_tags, with the time that is left now)
+            else if(r == Users::LoginResult::WrongPin) {
+                const int left = us.failures_left(s_login.user);
+                s_login.message = left == 1 ? std::string("Wrong PIN. 1 more try.") : vformat("Wrong PIN. %d more tries.", left);
+            }
             else s_login.message = "Unknown user.";
         }
     }
@@ -80,7 +93,12 @@ void refresh_login_tags()
     std::string mask;
     for(size_t i = 0; i < s_login.pin.size(); i++) mask += i ? " *" : "*";
     set_text("sys.login.pin", mask.empty() ? "PIN" : mask);
-    std::string msg = s_login.message;
+    // A locked user: said as soon as the user is chosen, counted down (login_tick), and gone when the lock is over -
+    // the text was written once, at the press of OK, and stayed "60 s" for good (review 5 U1)
+    const int locked = s_login.user.empty() ? 0 : us.locked_for(s_login.user);
+    s_login.lock_shown = locked;
+    set_flag("sys.login.locked", locked > 0);
+    std::string msg = locked > 0 ? lock_text(locked) : s_login.message;
     if(msg.empty() && us.required() > 0 && us.level() < us.required()) msg = us.level_name(us.required()) + " or higher is needed.";
     set_text("sys.login.message", sys_text(msg));
     for(int i = 0; i < kSlots; i++) {
@@ -88,6 +106,16 @@ void refresh_login_tags()
         set_flag("sys.login.u" + std::to_string(i + 1) + "_used", used);
         set_text("sys.login.u" + std::to_string(i + 1), used ? list[static_cast<size_t>(i)].name : "");
     }
+}
+
+void reset_login_screen() { s_login = LoginState{}; }
+bool login_screen_touched() { return !s_login.user.empty() || !s_login.pin.empty() || !s_login.message.empty(); }
+
+void login_tick()
+{
+    if(!users().enabled()) return;
+    const int locked = s_login.user.empty() ? 0 : users().locked_for(s_login.user);
+    if(locked != s_login.lock_shown) refresh_login_tags();
 }
 
 void register_user_actions()
@@ -175,7 +203,8 @@ std::vector<json> login_screens(int width, int height)
         const std::string key = k;
         const char* color = key == "OK" ? "#2e7d32" : key == "C" ? "#455a64" : "#2c3e50";
         keys.push_back(json{ { "type", "button" }, { "text", key }, { "w", key_w }, { "h", key_h }, { "style", { { "bg_color", color } } },
-                             { "style_label", { { "font", compact ? 18 : 22 } } }, { "on_click", call("user.key", key) } });
+                             { "style_label", { { "font", compact ? 18 : 22 } } }, { "bind", { { "disabled", "sys.login.locked" } } },
+                             { "on_click", call("user.key", key) } });
     }
     out.push_back(json{
         { "name", "__login" }, { "scrollable", false }, { "style", { { "bg_color", bg }, { "pad", 0 } } },
@@ -246,13 +275,16 @@ public:
         SettingField level; level.key = "level"; level.label = "level"; level.type = SettingField::Type::Select; level.options = us.level_names();
         level.value = us.level_name(form_level_ >= 1 ? form_level_ : 1); out.push_back(level);
         SettingField pin; pin.key = "pin"; pin.label = "pin"; pin.type = SettingField::Type::Text; pin.password = true; pin.value = ""; out.push_back(pin);
+        pin.key = pin.label = "pin2"; out.push_back(pin);         // the new PIN a second time: it is typed blind
 
         const auto& list = us.list();
         const UserInfo* del = nullptr;
         for(const UserInfo& u : list) if(iequals(u.name, confirm_)) del = &u;
         if(!del) confirm_.clear();
         flag("confirm", del != nullptr);
-        info("confirm_text", del ? "Delete the user '" + del->name + "'?" : "");
+        info("confirm_text", del ? sys_text("Delete the user '" + del->name + "'?") + first_edit_note() : "");
+        flag("ask", !ask_text_.empty());                          // the question before a save (pending_)
+        info("ask_text", ask_text_);
         info("count", sys_text(vformat(list.size() == 1 ? "%d user%s" : "%d users%s", static_cast<int>(list.size()), us.local_list() ? ", edited on this device" : ", as defined in the project")) +
                       (selected_.empty() && !list.empty() ? "\n" + sys_text("Tap a user to change or delete it.") : std::string()));
         bool chosen = false;
@@ -277,13 +309,36 @@ public:
         std::string msg;
         auto tag_text = [&](const char* key) { Tag* t = tags().find(SystemSettings::tag_name(id(), key)); return t ? t->get().format() : std::string(); };
         if(cmd == "save") {                                       // add a user, or change the one with this name
-            std::string name = tag_text("name"), pin = tag_text("pin");
+            std::string name = tag_text("name"), pin = tag_text("pin"), pin2 = tag_text("pin2");
             Tag* lt = tags().find(SystemSettings::tag_name(id(), "level"));
             int level = lt ? static_cast<int>(lt->get_number()) + 1 : 1;      // the dropdown's index
-            const bool existed = std::any_of(us.list().begin(), us.list().end(), [&](const UserInfo& u) { return iequals(u.name, name); });
-            msg = us.set_user(name, level, pin);
-            if(msg.empty()) { msg = existed ? "'" + name + "' changed." : "'" + name + "' added."; form_name_.clear(); form_level_ = 1; }
-            else { form_name_ = name; form_level_ = level; }      // keep what was typed
+            form_name_ = name; form_level_ = level;               // keep what was typed (a PIN is never left in its field)
+            pending_ = Pending{};
+            ask_text_.clear();
+            // A PIN is typed blind: one slip, and nobody knows the PIN that was saved - and for the only user who may
+            // open the system settings there is no way back on the device. So it is typed twice (review 5 U4).
+            if(pin != pin2) msg = pin2.empty() ? "Type the new PIN a second time, under Again: it is not shown while it is typed." : "The two PINs are not the same. Type the new PIN twice.";
+            else if(msg = us.user_problem(name, level, pin); msg.empty()) {
+                const bool existed = find(name) != nullptr;
+                const bool opens_system = !pin.empty() && us.system_level() > 0 && level >= us.system_level();
+                if(opens_system) ask_text_ = sys_text(existed ? "Change the PIN of '" + name + "'?" : "Add '" + name + "' with this PIN?") + "\n" +
+                                             sys_text("You will need this PIN to open the system settings.");
+                const std::string note = first_edit_note();
+                if(ask_text_.empty() && !note.empty()) ask_text_ = sys_text(existed ? "Change '" + name + "'?" : "Add '" + name + "'?");
+                ask_text_ += note;
+                if(ask_text_.empty()) msg = save(name, level, pin);
+                else pending_ = Pending{ name, level, pin };
+            }
+        }
+        else if(cmd == "save_yes") {
+            if(!pending_.name.empty()) msg = save(pending_.name, pending_.level, pending_.pin);
+            pending_ = Pending{};
+            ask_text_.clear();
+        }
+        else if(cmd == "save_no") {
+            if(!pending_.name.empty()) msg = "Nothing was changed.";
+            pending_ = Pending{};
+            ask_text_.clear();
         }
         else if(cmd == "edit") {                                  // a row was touched: put it into the form
             int slot = std::atoi(arg.c_str());
@@ -292,7 +347,7 @@ public:
                 form_name_ = u.name;
                 form_level_ = u.level;
                 selected_ = u.name;                               // (and it is the one Delete below is about)
-                msg = "Change the level, or type a new PIN, then press Save. An empty PIN keeps the old one.";
+                msg = "Change the level, or type a new PIN twice, then press Save. An empty PIN keeps the old one.";
             }
         }
         else if(cmd == "delete") {                                // the user chosen, or the row given
@@ -311,9 +366,9 @@ public:
             else if(!scanner().enabled()) msg = "No card reader is set up in the project (scanner).";
             else {
                 us.await_card(selected_);
-                msg = "Hold the card of '" + selected_ + "' to the reader (within 30 s).";
+                msg = sys_text("Hold the card of '" + selected_ + "' to the reader (within 30 s).") + first_edit_note();
                 if(const UserInfo* u = find(selected_); u && u->level > us.card_max_level())
-                    msg += "\n" + vformat("Its level is above %d: the card alone will not log it in (the PIN will).", us.card_max_level());
+                    msg += "\n" + sys_text(vformat("Its level is above %d: the card alone will not log it in (the PIN will).", us.card_max_level()));
             }
         }
         else if(cmd == "uncard") {
@@ -349,6 +404,9 @@ public:
             label("PIN"),
             json{ { "type", "password_display" }, { "input", true }, { "flex_grow", 1 }, { "max_length", 8 }, { "accepted_chars", "0123456789" }, { "bind", tag("pin") },
                   { "style", { { "font", font }, { "pad", 6 } } } },
+            label("Again"),
+            json{ { "type", "password_display" }, { "input", true }, { "flex_grow", 1 }, { "max_length", 8 }, { "accepted_chars", "0123456789" }, { "bind", tag("pin2") },
+                  { "style", { { "font", font }, { "pad", 6 } } } },
         })));
         rows.push_back(json{ { "type", "label" }, { "w", "100%" }, { "bind", { { "text", tag("count") } } }, { "style", { { "font", font }, { "text_color", muted } } } });
         // a user: press its row to put it into the form (and to choose it for Delete below)
@@ -372,7 +430,8 @@ public:
     }
     std::vector<PageDialog> dialogs() const override
     {
-        return { { "confirm", "confirm_text", { "Delete", "delete_yes", PageAction::Kind::Danger, "", "" }, { "Cancel", "delete_no", PageAction::Kind::Neutral, "", "" }, false } };
+        return { { "confirm", "confirm_text", { "Delete", "delete_yes", PageAction::Kind::Danger, "", "" }, { "Cancel", "delete_no", PageAction::Kind::Neutral, "", "" }, false },
+                 { "ask", "ask_text", { "Save", "save_yes", PageAction::Kind::Primary, "", "" }, { "Cancel", "save_no", PageAction::Kind::Neutral, "", "" }, true } };
     }
 
 private:
@@ -381,6 +440,23 @@ private:
         for(const UserInfo& u : users().list()) if(iequals(u.name, name)) return &u;
         return nullptr;
     }
+    // The first change on the device makes the device use its own list of users from then on (README): said at that
+    // moment, before it is saved - not found out after the next deploy. "" once the device has its own list.
+    static std::string first_edit_note()
+    {
+        if(users().local_list()) return "";
+        return "\n" + sys_text("From now on this device keeps its own list of users: the users of a project that is sent later are not used.");
+    }
+    std::string save(const std::string& name, int level, const std::string& pin)
+    {
+        const bool existed = find(name) != nullptr;
+        std::string msg = users().set_user(name, level, pin);
+        if(msg.empty()) { msg = existed ? "'" + name + "' changed." : "'" + name + "' added."; form_name_.clear(); form_level_ = 1; }
+        return msg;
+    }
+    struct Pending { std::string name; int level = 1; std::string pin; };
+    Pending     pending_;           // what Save asked about, waiting for the answer
+    std::string ask_text_;          // ... and the question (in the language shown)
     std::string form_name_;
     int         form_level_ = 1;
     std::string selected_;          // the user chosen on the page (its row was pressed)

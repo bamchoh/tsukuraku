@@ -248,6 +248,9 @@ Object.assign(M, {
       const load = this.openCost(s.data, st.screens.map(x => x.data)), C = SCHEMA.openCost;
       const withT = load.template ? ' with those of its template "' + load.template + '"' : '';
       if (load.widgets > C.max_widgets) out.push({ text: 'the screen has more than ' + C.max_widgets + ' widgets' + withT + ': it is not built', screen: si, path: [] });
+      else if (load.ms > C.slow_ms && load.cells)                // (a table is one widget: its cells are what takes the time)
+        out.push({ text: 'the screen has ' + load.widgets + ' widgets' + withT + ' and ' + load.cells + ' cells in its tables: a Raspberry Pi 4 needs about '
+          + (load.ms / 1000).toFixed(1) + ' s to open it (a cell of a table: about ' + C.cell_ms + ' ms there; a widget: ' + C.widget_ms + ' to ' + C.heavy_ms + ' ms)', screen: si, path: [] });
       else if (load.ms > C.slow_ms)
         out.push({ text: 'the screen has ' + load.widgets + ' widgets' + withT + (load.heavy ? ', ' + load.heavy + ' of them data displays, text fields or meters' : '')
           + ': a Raspberry Pi 4 needs about ' + (load.ms / 1000).toFixed(1) + ' s to open it (a label, a bar, a button: about ' + C.widget_ms
@@ -397,10 +400,19 @@ Object.assign(M, {
   // of the screen's "template" - and of the template's template - count too, as the runtime builds them into every
   // screen that uses the template (the chain ends at a template that is not there, is a popup, was already taken, or
   // after 8; they were not counted: review 5, FR12).
-  // -> { widgets, heavy, ms, template: the name of its template when that added widgets }
+  // The cells of every `table` count too (what the runtime shows of it: table_rows x table_columns at most, and the
+  // row of titles): a table is one widget, and at its limits 64 000 texts (review 5 PCP5: "no problems").
+  // -> { widgets, heavy, ms, template: the name of its template when that added widgets, cells: of its tables, when there are any }
   openCost(screen, screens) {
     const C = SCHEMA.openCost;
-    let widgets = 0, heavy = 0;
+    let widgets = 0, heavy = 0, cells = 0;
+    const cellsOf = w => {
+      if (!Array.isArray(w.rows)) return 0;
+      const rows = Math.min(w.rows.length, C.table_rows);
+      let cols = Array.isArray(w.columns) ? w.columns.length : 0;
+      for (let r = 0; r < rows; r++) if (Array.isArray(w.rows[r])) cols = Math.max(cols, w.rows[r].length);
+      return (rows + (w.header === false ? 0 : 1)) * Math.min(cols, C.table_columns);
+    };
     const count = root => {
       const todo = [root];
       while (todo.length) {                                      // (no call per level: a screen may nest as deep as it likes)
@@ -410,6 +422,7 @@ Object.assign(M, {
         for (const c of ch) {
           if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
           if (typeof c.type === 'string' && C.heavy.includes(c.type.toLowerCase())) heavy++;
+          if (typeof c.type === 'string' && c.type.toLowerCase() === 'table') cells += cellsOf(c);
           todo.push(c);
         }
       }
@@ -423,8 +436,9 @@ Object.assign(M, {
       count(t);
       next = t.template;
     }
-    const out = { widgets, heavy, ms: (widgets - Math.min(heavy, widgets)) * C.widget_ms + heavy * C.heavy_ms };
+    const out = { widgets, heavy, ms: (widgets - Math.min(heavy, widgets)) * C.widget_ms + heavy * C.heavy_ms + cells * C.cell_ms };
     if (widgets !== own) out.template = String(screen.template);
+    if (cells) out.cells = cells;
     return out;
   },
 

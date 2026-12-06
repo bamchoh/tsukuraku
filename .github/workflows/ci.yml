@@ -138,6 +138,11 @@ jobs:
           HML_SMALL_LIMIT: ${{ runner.os == 'Windows' && '6' || '2' }}
         run: ctest --test-dir build --output-on-failure -L small
 
+      # (the same tests in an order that is drawn, with the clock of New York: a test that needs another one to have run
+      # before it, or the time zone of the machine, fails here - tests/run_random.cmake prints the seed to run it again)
+      - name: Run the small tests in a random order, west of Greenwich
+        run: ctest --test-dir build --output-on-failure -L random
+
       - name: Run the medium tests
         if: runner.os == 'Linux' || github.event_name != 'pull_request'
         run: ctest --test-dir build --output-on-failure -L medium

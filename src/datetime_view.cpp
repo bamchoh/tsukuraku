@@ -194,21 +194,31 @@ struct Ctx {
         return t;
     }
 
+    // A number tag that is 0 holds no date: it was never set. (Read as a time it is 1970-01-01 east of Greenwich and
+    // 1969-12-31 west of it, which is no date here - so the rollers showed 1 January 1970 on one device and today on
+    // another, and the year that was turned got another month and day: review 5 MD4.) It is shown as a text that is
+    // empty is: now, until a roller is turned. (In "time" mode 0 is 0:00, a time like any other.)
+    bool never_set() const { return tag && tag->type() != TagType::String && mode != DateTimeMode::Time && tag->get_number() == 0; }
+    static DateTime now_or(int year)
+    {
+        return datetime_from_number(static_cast<double>(std::time(nullptr)), DateTimeMode::DateAndTime).value_or(DateTime{ year, 1, 1, 0, 0, 0 });
+    }
+
     std::optional<DateTime> from_tag() const
     {
-        if(!tag) return std::nullopt;
+        if(!tag || never_set()) return std::nullopt;
         if(tag->type() == TagType::String) return datetime_parse(tag->get().format(), mode);
         return datetime_from_number(tag->get_number(), mode);
     }
 
     // The whole date and time the tag holds - also what this widget has no roller for: the time of day in "date" mode,
-    // the seconds without "seconds". (A number tag that is 0 in "date" mode was never set: its date is a midnight.)
+    // the seconds without "seconds". (A number tag that was never set holds none: what is turned then is what the
+    // rollers show, a date at its midnight.)
     std::optional<DateTime> whole_from_tag() const
     {
-        if(!tag) return std::nullopt;
+        if(!tag || never_set()) return std::nullopt;
         const DateTimeMode whole = mode == DateTimeMode::Time ? DateTimeMode::Time : DateTimeMode::DateAndTime;
         if(tag->type() == TagType::String) return datetime_parse(tag->get().format(), whole);
-        if(mode == DateTimeMode::Date && tag->get_number() == 0) return from_tag();
         return datetime_from_number(tag->get_number(), whole);
     }
     // t as the tag takes it. The parts the widget has no roller for are in t as the tag had them (entered).
@@ -237,6 +247,7 @@ struct Ctx {
         seen = now;
         have_seen = true;
         if(auto t = from_tag()) put(*t);
+        else if(never_set()) put(now_or(year_min));              // (set back to 0 by a script: not the date it had)
     }
 
     // the operator turned a roller
@@ -387,8 +398,7 @@ lv_obj_t* build_datetime_input(lv_obj_t* parent, const json& w)
     }
 
     // until the tag says something: now (shown, written only when the operator turns a roller)
-    DateTime now = datetime_from_number(static_cast<double>(std::time(nullptr)), DateTimeMode::DateAndTime).value_or(DateTime{ c->year_min, 1, 1, 0, 0, 0 });
-    c->put(now);
+    c->put(Ctx::now_or(c->year_min));
     c->follow();
 
     registry()[obj] = c;

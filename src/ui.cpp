@@ -173,8 +173,13 @@ void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
             auto it = off.emplace(obj, stale).first;
             it->second = it->second || stale;
         }
-        for(const auto& [obj, stale] : off)
-            set_stale(obj, stale);
+        bool changed = false;
+        for(const auto& [obj, stale] : off) changed = set_stale(obj, stale) || changed;
+        // their texts stay readable (ui_binding.cpp): looked at again when something changed - a stale widget may lie in
+        // another - and now and then on the screen that is shown, for what a stale widget built since (rows, a list)
+        const bool again = scr->obj == lv_screen_active() && ++scr->stale_looks % 2 == 0;
+        if(changed || again)
+            for(const auto& [obj, stale] : off) if(stale) stale_readable(obj, changed);
     }
 }
 

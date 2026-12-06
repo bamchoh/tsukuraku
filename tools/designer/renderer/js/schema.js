@@ -220,7 +220,11 @@ const SCHEMA = {
   // area and a scale are several LVGL objects). From slow_ms on, the designer's problems list and `hml_runtime --check`
   // (src/check_schema.inc, made from this file) say so. That is not a limit: the screen is built and works.
   // max_widgets: a screen with more is not built (kMaxScreenWidgets in src/jsonutil.hpp; a test compares the two).
-  openCost: { widget_ms: 0.1, heavy_ms: 0.5, slow_ms: 2000, heavy: ['numeric_display', 'text_display', 'password_display', 'textarea', 'meter'], max_widgets: 10000 },
+  // cell_ms: a cell of a `table` (the widget is one, its cells are what takes the time: a table at its limits of
+  // table_rows x table_columns - kMaxRows, kMaxColumns of src/table_view.cpp - is 64 000 of them). An estimate, not
+  // measured on a Raspberry Pi: 0.0066 ms a cell on a PC, times the 6 that a meter or a data display is slower there.
+  openCost: { widget_ms: 0.1, heavy_ms: 0.5, slow_ms: 2000, heavy: ['numeric_display', 'text_display', 'password_display', 'textarea', 'meter'], max_widgets: 10000,
+              cell_ms: 0.04, table_rows: 2000, table_columns: 32 },
   flags: [
     { k: 'hidden', t: 'bool' }, { k: 'disabled', t: 'bool' }, { k: 'clickable', t: 'bool' },
     { k: 'scrollable', t: 'bool' }, { k: 'scrollbar', t: 'select', o: ['', 'off', 'on', 'auto', 'active'] },

@@ -14,6 +14,8 @@ enum class Tap { None, Folded, Opened };
 Tap s_tap = Tap::None;                    // what the person did last (None: nothing since something new went wrong)
 bool s_fresh = false;                     // something new went wrong while one of the runtime's own screens was shown
 uint32_t s_folded_at = 0, s_now = 0;
+uint32_t s_own_open_at = 0;               // since when the lines are open on one of the runtime's own screens
+bool s_own_open = false;
 uint32_t s_reopen_ms = kBadgeReopenMin * 60000;
 lv_obj_t* s_lines = nullptr;              // on the top layer: the lines
 lv_obj_t* s_corner = nullptr;             // on the top layer: the symbol
@@ -51,6 +53,9 @@ void on_delete(lv_event_t* e)                  // (the top layer was emptied: Ui
     if(lv_event_get_target_obj(e) == s_corner) s_corner = nullptr;
 }
 
+int32_t s_reach = 0;                      // how far around the lines a touch is still theirs (a line under 40 px)
+void on_reach(lv_event_t* e) { lv_event_set_ext_draw_size(e, s_reach); }
+
 void on_slot_delete(lv_event_t* e)
 {
     s_slots.erase(std::remove(s_slots.begin(), s_slots.end(), lv_event_get_target_obj(e)), s_slots.end());
@@ -69,10 +74,17 @@ lv_obj_t* touch_area(lv_obj_t* parent, lv_event_cb_t on_tap)
     return o;
 }
 
-lv_obj_t* pill(lv_obj_t* parent, int32_t pad_hor)
+// A line or the sign of the symbol. A line takes the tap itself (`touched`): the lines are as wide as their texts, and
+// the room beside a shorter one belongs to what is under it - all lines were one touch area as wide as the widest
+// (review 5 U6). The tap goes on to the lines' own handler.
+lv_obj_t* pill(lv_obj_t* parent, int32_t pad_hor, bool touched = false)
 {
     lv_obj_t* l = lv_label_create(parent);
-    lv_obj_set_clickable(l, false);
+    lv_obj_set_clickable(l, touched);
+    if(touched) {
+        lv_obj_set_event_bubble(l, true);
+        lv_obj_set_style_opa(l, LV_OPA_70, LV_STATE_PRESSED);
+    }
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(l, lv_color_white(), 0);
     lv_obj_set_style_pad_hor(l, pad_hor, 0);
@@ -138,6 +150,8 @@ void render()
     lv_obj_t* slot = slot_shown();
     if(!slot) s_fresh = false;                                   // (it was seen open on the project's screen)
     s_open = any && !shown.empty() && s_tap != Tap::Folded && (s_tap == Tap::Opened || !slot || s_fresh);
+    if(!(s_open && slot)) s_own_open = false;
+    else if(!s_own_open) { s_own_open = true; s_own_open_at = s_now; }
 
     // the symbol in the headers: there while there is something to say
     for(lv_obj_t* s : s_slots) {
@@ -161,13 +175,16 @@ void render()
     lv_display_t* disp = lv_obj_get_display(lv_layer_top());
     if(!s_lines) {
         s_lines = touch_area(lv_layer_top(), on_lines_tap);
+        lv_obj_set_clickable(s_lines, false);                    // (its lines are touched, not the room between and beside them)
+        lv_obj_set_overflow_visible(s_lines, true);              // (... and what a line takes around it for a finger: LVGL asks the children only within this)
+        lv_obj_add_event_cb(s_lines, on_reach, LV_EVENT_REFR_EXT_DRAW_SIZE, nullptr);
         lv_obj_set_size(s_lines, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(s_lines, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(s_lines, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_START);
         lv_obj_set_style_pad_row(s_lines, 4, 0);
     }
     while(lv_obj_get_child_count(s_lines) > shown.size()) lv_obj_delete(lv_obj_get_child(s_lines, -1));
-    while(lv_obj_get_child_count(s_lines) < shown.size()) pill(s_lines, 8);
+    while(lv_obj_get_child_count(s_lines) < shown.size()) pill(s_lines, 8, true);
     // Each as wide as its text, on one line - at most 60 % of the display: a longer one (two writes with their reasons)
     // goes on on a second line, and what is longer still is cut with dots.
     const int32_t most = lv_display_get_horizontal_resolution(disp) * 60 / 100;
@@ -182,11 +199,18 @@ void render()
         lv_obj_set_style_bg_color(l, colour(shown[i].from), 0);
         lv_label_set_text(l, shown[i].text.c_str());
     }
-    // (a finger: 40 px at least - what a line lacks is taken around it)
+    // (a finger: 40 px at least - what a line lacks is taken around it; between two lines the nearer one takes the tap)
     lv_obj_update_layout(s_lines);
-    const int32_t h = lv_obj_get_height(s_lines);
-    const int32_t around = h < 40 ? (40 - h + 1) / 2 : 0;
-    lv_obj_set_ext_click_area(s_lines, around);
+    int32_t around = 0;
+    for(size_t i = 0; i < shown.size(); i++) {
+        lv_obj_t* l = lv_obj_get_child(s_lines, static_cast<int32_t>(i));
+        const int32_t h = lv_obj_get_height(l);
+        const int32_t more = h < 40 ? (40 - h + 1) / 2 : 0;
+        lv_obj_set_ext_click_area(l, more);
+        if(i == 0) around = more;
+        if(i == 0 || more > s_reach) s_reach = more;
+    }
+    lv_obj_refresh_ext_draw_size(s_lines);                       // (on_reach: a touch that far around the lines is looked at by them)
     if(slot) {
         // under the header of the screen, at the right end of what is in it (what takes the tap ends under the header too)
         lv_obj_t* header = lv_obj_get_parent(slot);
@@ -213,6 +237,7 @@ void badge_set(BadgeSource from, std::vector<BadgeLine> lines, const std::vector
     if(fresh) {                                                  // something new: it is said again
         s_tap = Tap::None;
         s_fresh = slot_shown() != nullptr;
+        s_own_open = false;                                      // (... for its whole time)
     }
     if(s_src[0].lines.empty() && s_src[1].lines.empty()) { s_tap = Tap::None; s_fresh = false; }
     render();
@@ -228,6 +253,13 @@ void badge_poll(uint32_t now_ms)
 {
     s_now = now_ms;
     if(s_tap == Tap::Folded && s_reopen_ms && now_ms - s_folded_at >= s_reopen_ms) s_tap = Tap::None;
+    // On the runtime's own screens the lines lie over the page a person works on (System > Tags: the value, the "x" of
+    // the form, part of the entry field): they fold by themselves after a few seconds - the symbol in the header goes
+    // on saying that something is wrong, and a tap on it shows the lines again. They stayed until tapped (review 5 U6).
+    if(s_own_open && now_ms - s_own_open_at >= kBadgeOwnScreenMs) {
+        s_fresh = false;
+        if(s_tap == Tap::Opened) s_tap = Tap::None;
+    }
     render();
 }
 
@@ -250,6 +282,7 @@ void badge_reset()
     for(Source& s : s_src) { s.lines.clear(); s.problems.clear(); }
     s_tap = Tap::None;
     s_fresh = false;
+    s_own_open = false;
     s_reopen_ms = kBadgeReopenMin * 60000;
     render();
 }

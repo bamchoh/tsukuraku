@@ -363,13 +363,16 @@ void check_files_and_display(Checker& c, const json& root)
 struct OpenCost {
     double widget_ms, heavy_ms, slow_ms;
     std::set<std::string> heavy;
+    double cell_ms;                       // a cell of a "table": the widget is one, at its limits it is 64 000 texts (review 5 PCP5)
+    size_t table_rows, table_columns;     // what a table shows at most (table_view.cpp)
 };
 
 static const OpenCost& open_cost()
 {
     static const OpenCost cost = [] {
         const json& o = schema()["open_cost"];
-        return OpenCost{ o["widget_ms"].get<double>(), o["heavy_ms"].get<double>(), o["slow_ms"].get<double>(), str_set(o["heavy"]) };
+        return OpenCost{ o["widget_ms"].get<double>(), o["heavy_ms"].get<double>(), o["slow_ms"].get<double>(), str_set(o["heavy"]),
+                         o["cell_ms"].get<double>(), o["table_rows"].get<size_t>(), o["table_columns"].get<size_t>() };
     }();
     return cost;
 }
@@ -385,6 +388,29 @@ static size_t count_heavy_widgets(const json& w)
         std::transform(type.begin(), type.end(), type.begin(), [](unsigned char x) { return static_cast<char>(std::tolower(x)); });
         if(open_cost().heavy.count(type)) n++;
         n += count_heavy_widgets(c);
+    }
+    return n;
+}
+
+// The cells of the tables below w, as the runtime shows them (and the designer counts them: openCost of model_problems.js).
+static size_t count_table_cells(const json& w)
+{
+    size_t n = 0;
+    const json* ch = jget(w, "children");
+    if(!ch || !ch->is_array()) return 0;
+    for(const json& c : *ch) {
+        if(!c.is_object()) continue;
+        std::string type = jstr(c, "type", "");
+        std::transform(type.begin(), type.end(), type.begin(), [](unsigned char x) { return static_cast<char>(std::tolower(x)); });
+        if(const json* rows = jget(c, "rows"); type == "table" && rows && rows->is_array()) {
+            const size_t shown = std::min(rows->size(), open_cost().table_rows);
+            const json* columns = jget(c, "columns");
+            size_t cols = columns && columns->is_array() ? columns->size() : 0;
+            for(size_t r = 0; r < shown; r++) if((*rows)[r].is_array()) cols = std::max(cols, (*rows)[r].size());
+            const json* header = jget(c, "header");
+            n += (shown + (header && header->is_boolean() && !header->get<bool>() ? 0 : 1)) * std::min(cols, open_cost().table_columns);
+        }
+        n += count_table_cells(c);
     }
     return n;
 }
@@ -428,7 +454,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
         // screen passed with "no problems" (review 5, FR12).
         std::map<std::string, const Screen*> by_name;
         for(const Screen& s : screens) if(s.def.is_object()) by_name.emplace(jstr(s.def, "name", ""), &s);
-        struct Built { size_t own = 0, widgets = 0, heavy = 0; };
+        struct Built { size_t own = 0, widgets = 0, heavy = 0, cells = 0; };
         std::vector<Built> built(screens.size());
         for(size_t i = 0; i < screens.size(); i++) {             // (before any "children" is taken out below)
             const Screen& s = screens[i];
@@ -436,6 +462,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
             Built& b = built[i];
             b.own = b.widgets = count_widgets(s.def, kMaxProjectWidgets);
             b.heavy = count_heavy_widgets(s.def);
+            b.cells = count_table_cells(s.def);
             std::vector<std::string> seen{ jstr(s.def, "name", "") };
             for(std::string next = jstr(s.def, "template", ""); !next.empty() && seen.size() <= 8;) {
                 auto t = by_name.find(next);
@@ -443,6 +470,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                 seen.push_back(next);
                 b.widgets += count_widgets(t->second->def, kMaxProjectWidgets);
                 b.heavy += count_heavy_widgets(t->second->def);
+                b.cells += count_table_cells(t->second->def);
                 next = jstr(t->second->def, "template", "");
             }
         }
@@ -460,10 +488,15 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                 c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has more than " + std::to_string(kMaxScreenWidgets) + " widgets" + with + ": it is not built, and its widgets are not checked");
                 s.def.erase("children");
             }
-            else if(const double ms = static_cast<double>(n - std::min(heavy, n)) * open_cost().widget_ms + static_cast<double>(heavy) * open_cost().heavy_ms; ms > open_cost().slow_ms) {
+            else if(const double ms = static_cast<double>(n - std::min(heavy, n)) * open_cost().widget_ms + static_cast<double>(heavy) * open_cost().heavy_ms
+                                      + static_cast<double>(built[i].cells) * open_cost().cell_ms; ms > open_cost().slow_ms) {
                 // (said, and the screen is built and checked as ever: it works, it is slow to open)
                 c.file = s.file;
-                c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has " + std::to_string(n) + " widgets" + with + (heavy ? ", " + std::to_string(heavy) + " of them data displays, text fields or meters" : "")
+                if(built[i].cells)                               // (a table is one widget: its cells are what takes the time)
+                    c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has " + std::to_string(n) + " widgets" + with + " and " + std::to_string(built[i].cells)
+                          + " cells in its tables: a Raspberry Pi 4 needs about " + vformat("%.1f", ms / 1000) + " s to open it (a cell of a table: about " + vformat("%g", open_cost().cell_ms)
+                          + " ms there; a widget: " + vformat("%g", open_cost().widget_ms) + " to " + vformat("%g", open_cost().heavy_ms) + " ms)");
+                else c.add(s.file == pj ? "screen \"" + name + "\"" : "", "the screen has " + std::to_string(n) + " widgets" + with + (heavy ? ", " + std::to_string(heavy) + " of them data displays, text fields or meters" : "")
                       + ": a Raspberry Pi 4 needs about " + vformat("%.1f", ms / 1000) + " s to open it (a label, a bar, a button: about " + vformat("%g", open_cost().widget_ms)
                       + " ms each there; a data display, a text field, a meter: about " + vformat("%g", open_cost().heavy_ms) + " ms)");
             }

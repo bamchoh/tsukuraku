@@ -106,6 +106,7 @@ add_executable(hml_tests
   test_screen_build.cpp
   test_lvgl_patches.cpp
   test_review5_mediums.cpp
+  test_review5_mediums_b.cpp
   test_review5_regressions.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
@@ -135,6 +136,11 @@ add_test(NAME hml_tests_small COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_t
 set_tests_properties(hml_tests_small PROPERTIES LABELS small TIMEOUT 300)
 add_test(NAME hml_tests_medium COMMAND hml_tests --source-file=${HML_MEDIUM_FILTER})
 set_tests_properties(hml_tests_medium PROPERTIES LABELS medium TIMEOUT 900)
+# The small tests in an order that is drawn, west of Greenwich (run_random.cmake): what a test leaves set for the next
+# one, and what depends on the time zone of the machine. The CI runs it; the seed is printed.
+add_test(NAME hml_tests_random COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_tests> -DMEDIUM=${HML_MEDIUM_FILTER}
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/run_random.cmake)
+set_tests_properties(hml_tests_random PROPERTIES LABELS random TIMEOUT 300)
 
 # The designer host's checks that need no window (tools/designer/test/host_test.cpp), where the designer is built
 if(TARGET hml_designer_host_tests)

@@ -49,9 +49,11 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace hml {
 namespace {
@@ -96,6 +98,14 @@ private:
         int      regs() const { return (dtype == DType::U32 || dtype == DType::S32 || dtype == DType::Float) ? 2 : 1; }
     };
     struct Write { size_t item; double value; };
+    // What one request reads: neighbours of one unit and one area (plan_blocks). `count` registers or bits from `addr`.
+    struct Block {
+        uint8_t  unit = 1;
+        Area     area = Area::Holding;
+        uint16_t addr = 0;
+        int      count = 0;
+        std::vector<size_t> items;     // by address
+    };
 
     // Response PDU length (>= 1), or kFatal / kException / kNoAnswer.
     int  transact(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max);
@@ -123,6 +133,10 @@ private:
     int  transact_ascii(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max);
     int  read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline);   // 1 ok, 0 timeout, -1 error
     int  read_item(Item& it);                       // 1 answered, kNoAnswer, kFatal
+    void plan_blocks();
+    static void add_blocks(std::vector<Block>& out, const std::vector<Item>& items, std::vector<size_t> list, int most);
+    int  read_block(size_t b, int& requests);       // as read_item; a block the unit refuses is read item by item, and taken apart
+    void take(Item& it, const uint8_t* data, int first, int count);   // the value of an item out of what a block answered
     int  write_item(const Item& it, double value);
     int  device_do(const DeviceRequest& rq, DeviceResult& rs);
     static double decode(const Item& it, const uint8_t* b);
@@ -149,6 +163,9 @@ private:
     uint32_t    poll_ms_ = 200, timeout_ms_ = 1000;
     Tag*        status_tag_ = nullptr;
     std::vector<Item> items_;
+    std::vector<Block> blocks_;        // what is read, request by request (the driver thread, once it runs)
+    int         late_rounds_ = 0, timely_rounds_ = 0;
+    bool        late_said_ = false;    // "a round takes longer than poll_ms" was said (once, until the rounds are in time again)
     struct Range { Area area; uint32_t from, to; };
     std::vector<Range> write_ranges_;
     bool               write_limited_ = false;   // "write_ranges" is there: only what it lists is written (nothing, if it lists nothing valid)
@@ -283,7 +300,50 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         if(!it.readable && !it.writable && !it.blocked) continue;
         items_.push_back(it);
     }
+    plan_blocks();
     ok_ = true;
+}
+
+// ---------------------------------------------------------------- what one request reads
+// One request per mapped item made the age of a value grow with the size of the map: 5000 registers were 5000
+// requests a round, 400 items on a PLC that takes 5 ms an answer were 2 s late with poll_ms 200 (review 5 PCP3).
+// Neighbours of one unit and one area go into one request, as the protocol means it: up to 125 registers (FC 3 / 4)
+// or 2000 bits (FC 1 / 2).
+// Only addresses the map names are asked for: a gap between two items is NOT read through, not even one register.
+// A Modbus device may refuse a request that touches an address it does not have (exception 2) - and then the whole
+// block has no value; a PLC, unlike it, has every address of a device. So "neighbours" are items whose addresses
+// touch or overlap (a 32-bit value takes two registers).
+constexpr int kModbusMaxRegisters = 125, kModbusMaxBits = 2000;
+
+void ModbusDriver::add_blocks(std::vector<Block>& out, const std::vector<Item>& items, std::vector<size_t> list, int most)
+{
+    auto words = [&](size_t i) { const Item& it = items[i]; return it.area == Area::Coil || it.area == Area::Discrete ? 1 : it.regs(); };
+    std::sort(list.begin(), list.end(), [&](size_t a, size_t b) { return items[a].addr != items[b].addr ? items[a].addr < items[b].addr : a < b; });
+    Block* cur = nullptr;                                        // (what is in `out` already is not added to)
+    for(size_t i : list) {
+        const Item& it = items[i];
+        const int from = it.addr, to = from + words(i);
+        const bool same = cur && cur->unit == it.unit && cur->area == it.area;
+        const int limit = std::min(most, it.area == Area::Coil || it.area == Area::Discrete ? kModbusMaxBits : kModbusMaxRegisters);
+        if(!same || from > cur->addr + cur->count || std::max(cur->addr + cur->count, to) - cur->addr > limit) {
+            out.push_back(Block{ it.unit, it.area, it.addr, 0, {} });
+            cur = &out.back();
+        }
+        cur->count = std::max(cur->addr + cur->count, to) - cur->addr;
+        cur->items.push_back(i);
+    }
+}
+
+void ModbusDriver::plan_blocks()
+{
+    blocks_.clear();
+    std::map<std::pair<int, int>, std::vector<size_t>> groups;       // unit, area
+    for(size_t i = 0; i < items_.size(); i++)
+        if(items_[i].readable) groups[{ items_[i].unit, static_cast<int>(items_[i].area) }].push_back(i);
+    for(auto& [key, list] : groups) { (void)key; add_blocks(blocks_, items_, std::move(list), kModbusMaxBits); }
+    size_t read = 0;
+    for(const Block& b : blocks_) read += b.items.size();
+    if(read > blocks_.size()) HML_INFO("%s: %d item(s) are read with %d request(s) a round (neighbours of an area in one request)", type(), static_cast<int>(read), static_cast<int>(blocks_.size()));
 }
 
 bool ModbusDriver::start()
@@ -489,6 +549,89 @@ int ModbusDriver::read_item(Item& it)
         it.tag->set_number_from_device(decode(it, b) * it.scale + it.offset, this);
     }
     return n == kException ? kException : 1;
+}
+
+void ModbusDriver::take(Item& it, const uint8_t* data, int first, int count)
+{
+    {
+        std::lock_guard<std::mutex> lock(qlock_);                // (a write of the operator is on its way: this value is older)
+        if(it.pending_writes > 0) return;
+    }
+    const int at = it.addr - first;
+    if(it.area == Area::Coil || it.area == Area::Discrete) {
+        if(at < 0 || at >= count) return;
+        it.tag->set_number_from_device((data[at / 8] >> (at % 8)) & 1, this);
+        return;
+    }
+    if(at < 0 || at + it.regs() > count) return;
+    uint8_t b[4] = { 0, 0, 0, 0 };
+    std::memcpy(b, data + at * 2, static_cast<size_t>(it.regs()) * 2);
+    it.tag->set_number_from_device(decode(it, b) * it.scale + it.offset, this);
+}
+
+// One request for a block. The unit refuses it (an exception): one address in it may be the reason, and the others
+// must not lose their values for it - every item of the block is read by itself, at once, and says its own refusal
+// (once: refused()). Then the block is taken apart for the rounds to come: an item that is refused is asked by itself
+// from now on, its neighbours go on in blocks to its left and right. When no single item is refused the unit does not
+// take that many in one request: the block is halved.
+int ModbusDriver::read_block(size_t index, int& requests)
+{
+    if(blocks_[index].items.size() == 1 && blocks_[index].count <= 2) {                   // (one item: as ever)
+        Item& it = items_[blocks_[index].items[0]];
+        requests++;
+        const int r = read_item(it);
+        refused(it, false, r);
+        return r;
+    }
+    const Block b = blocks_[index];                              // (a copy: the list is changed below)
+    const bool bits = b.area == Area::Coil || b.area == Area::Discrete;
+    uint8_t pdu[5], resp[260];
+    pdu[0] = b.area == Area::Coil ? 0x01 : b.area == Area::Discrete ? 0x02 : b.area == Area::Holding ? 0x03 : 0x04;
+    pdu[1] = static_cast<uint8_t>(b.addr >> 8); pdu[2] = static_cast<uint8_t>(b.addr & 0xFF);
+    pdu[3] = static_cast<uint8_t>(b.count >> 8); pdu[4] = static_cast<uint8_t>(b.count & 0xFF);
+    requests++;
+    const int n = transact(b.unit, pdu, 5, resp, sizeof(resp));
+    if(n == kFatal || n == kNoAnswer) return n;
+    const int need = 2 + (bits ? (b.count + 7) / 8 : b.count * 2);
+    if(n >= need) {
+        for(size_t i : b.items) { Item& it = items_[i]; take(it, resp + 2, b.addr, b.count); refused(it, false, 1); }
+        return 1;
+    }
+    // refused (or an answer that is too short): item by item
+    const uint8_t code = n == kException ? last_exception_ : 0;
+    std::vector<size_t> good, bad;
+    for(size_t i : b.items) {
+        Item& it = items_[i];
+        requests++;
+        const int r = read_item(it);
+        if(r == kFatal || r == kNoAnswer) return r;
+        refused(it, false, r);
+        (r == kException ? bad : good).push_back(i);
+    }
+    const char* area = b.area == Area::Coil ? "coil" : b.area == Area::Discrete ? "discrete" : b.area == Area::Holding ? "holding" : "input";
+    std::vector<Block> parts;
+    if(!bad.empty()) {
+        // around what is refused. (The good ones on its two sides are no neighbours any more: add_blocks does not read through it.)
+        std::vector<size_t> run;
+        auto flush = [&] { if(!run.empty()) add_blocks(parts, items_, run, kModbusMaxBits); run.clear(); };
+        for(size_t i : b.items) {
+            if(std::find(bad.begin(), bad.end(), i) == bad.end()) { run.push_back(i); continue; }
+            flush();
+            parts.push_back(Block{ b.unit, b.area, items_[i].addr, bits ? 1 : items_[i].regs(), { i } });
+        }
+        flush();
+        HML_INFO("%s: unit %d, %s:%d..%d: %d of %d item(s) are refused; they are asked one by one, the others in %d request(s)", type(), b.unit, area,
+                 static_cast<int>(b.addr), b.addr + b.count - 1, static_cast<int>(bad.size()), static_cast<int>(b.items.size()), static_cast<int>(parts.size() - bad.size()));
+    }
+    else {
+        const int half = std::max(1, b.count / 2);
+        add_blocks(parts, items_, b.items, half);
+        HML_WARN("%s: unit %d refuses %d %s from %s:%d in one request (exception %d), but reads each of them: from now on at most %d in a request", type(), b.unit, b.count,
+                 bits ? "bits" : "registers", area, static_cast<int>(b.addr), code, half);
+    }
+    blocks_.erase(blocks_.begin() + static_cast<std::ptrdiff_t>(index));
+    blocks_.insert(blocks_.begin() + static_cast<std::ptrdiff_t>(index), parts.begin(), parts.end());
+    return bad.empty() ? 1 : kException;
 }
 
 int ModbusDriver::write_item(const Item& it, double value)
@@ -729,16 +872,18 @@ void ModbusDriver::thread_main()
             device_done(id, std::move(rs));
         }
 
-        for(size_t i = 0; link_ok && i < items_.size() && running_; i++) {
+        int requests = 0;
+        for(size_t i = 0; link_ok && i < blocks_.size() && running_; i++) {
             if(i % 8 == 7) drain_writes();                       // (a write waits for 8 reads at most)
             if(!link_ok) break;
-            Item& it = items_[i];
-            if(!it.readable || unit_silent[it.unit]) continue;
-            int r = read_item(it);
-            refused(it, false, r);
+            const uint8_t unit = blocks_[i].unit;
+            if(unit_silent[unit]) continue;
+            const size_t before = blocks_.size();
+            int r = read_block(i, requests);                     // (may take the block apart: the parts are read from the next round on)
+            if(blocks_.size() > before) i += blocks_.size() - before;
             if(r == kFatal) link_ok = false;
-            else if(r == kNoAnswer) { unit_silent[it.unit] = true; silent++; note_unit(it.unit, false); }
-            else { answered++; note_unit(it.unit, true); }
+            else if(r == kNoAnswer) { unit_silent[unit] = true; silent++; note_unit(unit, false); }
+            else { answered++; note_unit(unit, true); }
         }
 
         if(!link_ok) {
@@ -765,8 +910,32 @@ void ModbusDriver::thread_main()
 
         link_polled();
         uint32_t elapsed = millis() - cycle_start;
+        // A round that takes longer than "poll_ms": the values on the screen are older than the project asks for, and
+        // nothing said so (review 5 PCP3). Said once, with the numbers, when three rounds in a row were late with every
+        // unit answering (a unit that is silent has its own line); again only after the rounds were in time for a while.
+        if(silent == 0 && elapsed > poll_ms_) {
+            timely_rounds_ = 0;
+            if(++late_rounds_ >= 3 && !late_said_) {
+                late_said_ = true;
+                HML_WARN("%s: a round of reading takes %u ms, longer than \"poll_ms\" (%u ms): %d request(s) for %d item(s), about %u ms each. The values are that much "
+                         "older than asked for - a longer \"poll_ms\", fewer items, or items next to each other (they share a request) help",
+                         type(), static_cast<unsigned>(elapsed), static_cast<unsigned>(poll_ms_), requests, static_cast<int>(items_.size()),
+                         static_cast<unsigned>(requests > 0 ? elapsed / static_cast<uint32_t>(requests) : 0));
+            }
+        }
+        else if(silent == 0) {
+            late_rounds_ = 0;
+            if(late_said_ && ++timely_rounds_ >= 50) { late_said_ = false; HML_INFO("%s: the rounds of reading are within \"poll_ms\" (%u ms) again", type(), static_cast<unsigned>(poll_ms_)); }
+        }
         uint32_t rest = elapsed < poll_ms_ ? poll_ms_ - elapsed : 0;
-        for(uint32_t t = 0; t < rest && running_; t += 10) sleep_ms(rest - t < 10 ? rest - t : 10);
+        // (a write does not wait for the next round: with the reads of a round in a few requests most of "poll_ms" is
+        // this pause, and what the operator pressed sat in the queue for it)
+        for(uint32_t t = 0; t < rest && running_ && link_ok; t += 10) {
+            sleep_ms(rest - t < 10 ? rest - t : 10);
+            bool waiting = false;
+            { std::lock_guard<std::mutex> lock(qlock_); waiting = !queue_.empty(); }
+            if(waiting) drain_writes();
+        }
     }
     stream_->close();
     set_online(false);

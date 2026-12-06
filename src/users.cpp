@@ -217,6 +217,9 @@ void Users::clear()
     card_slow_said_ = false;
     locks_unwritten_said_ = false;
     card_for_.clear();
+    home_.clear();
+    resume_anim_.clear();
+    reset_login_screen();                      // (the user picked and the digits typed are of the users that are gone)
 }
 
 std::string Users::level_name(int level) const
@@ -320,6 +323,16 @@ int Users::failures_left(const std::string& name) const
 {
     for(const Lock& l : locks_) if(same_name(l.name, name)) return std::max(0, max_failures_ - l.failures);
     return max_failures_;
+}
+
+int Users::locked_for(const std::string& name) const
+{
+    for(const Lock& l : locks_) {
+        if(!same_name(l.name, name) || !l.locked) continue;
+        const int32_t left = static_cast<int32_t>(l.until_ms - now());
+        return left > 0 ? (left + 999) / 1000 : 0;
+    }
+    return 0;
 }
 
 void Users::set_current(const std::string& name, int level)
@@ -548,6 +561,7 @@ void Users::finish_login(bool ok)
 
 void Users::poll()
 {
+    login_tick();
     if(!enabled_ || level_ == 0 || auto_logout_s_ <= 0) return;
     uint32_t limit = static_cast<uint32_t>(auto_logout_s_) * 1000u;
     if(inactive() >= limit && now() - login_at_ms_ >= limit) logout("auto logout");
@@ -577,7 +591,7 @@ std::string Users::save_local()
     return "";
 }
 
-std::string Users::set_user(const std::string& name, int level, const std::string& pin)
+std::string Users::user_problem(const std::string& name, int level, const std::string& pin) const
 {
     if(!enabled_) return "user management is not enabled";
     if(!valid_name(name)) return "name: 1 to 16 letters, digits, _ - . or spaces";
@@ -591,10 +605,24 @@ std::string Users::set_user(const std::string& name, int level, const std::strin
         if(level > level_) return "you cannot give a level above your own (" + std::to_string(level_) + ")";
         if(it != list_.end() && it->level > level_) return "'" + it->name + "' has a higher level than you: only a user of that level or above can change them";
     }
-    std::vector<UserInfo> before = list_;
     if(it == list_.end()) {
         if(pin.empty()) return "a new user needs a PIN (4 to 8 digits)";
         if(list_.size() >= kMaxUsers) return "no more than " + std::to_string(kMaxUsers) + " users";
+    }
+    else {
+        const bool was_manager = system_level_ > 0 && it->level >= system_level_;
+        const bool others = std::any_of(list_.begin(), list_.end(), [&](const UserInfo& u) { return &u != &*it && u.level >= system_level_; });
+        if(was_manager && level < system_level_ && !others) return "'" + it->name + "' is the last user who can open the system settings";
+    }
+    return "";
+}
+
+std::string Users::set_user(const std::string& name, int level, const std::string& pin)
+{
+    if(const std::string problem = user_problem(name, level, pin); !problem.empty()) return problem;
+    auto it = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& u) { return same_name(u.name, name); });
+    std::vector<UserInfo> before = list_;
+    if(it == list_.end()) {
         UserInfo u;
         u.name = name;
         u.level = level;
@@ -604,9 +632,6 @@ std::string Users::set_user(const std::string& name, int level, const std::strin
         operation_log().record("user", name, "", "added, level " + std::to_string(level));
     }
     else {
-        const bool was_manager = system_level_ > 0 && it->level >= system_level_;
-        const bool others = std::any_of(list_.begin(), list_.end(), [&](const UserInfo& u) { return &u != &*it && u.level >= system_level_; });
-        if(was_manager && level < system_level_ && !others) return "'" + it->name + "' is the last user who can open the system settings";
         std::string what;
         if(it->level != level) what = "level " + std::to_string(it->level) + " -> " + std::to_string(level);
         it->level = level;
