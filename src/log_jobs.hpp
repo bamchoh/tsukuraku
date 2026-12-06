@@ -5,8 +5,10 @@
 //
 // What a screen can show (tags only the runtime writes):
 //   sys.export.busy    1 while a job runs or waits
-//   sys.export.status  what the last job says: "<what>: writing ...", "<what>: 1000000 rows written", "<what>: failed - <why>"
-//   sys.export.error   1 when the job that ended last failed (0 again when one ends well)
+//   sys.export.status  what the last job says: "<what>: writing ...", "<what>: 1000000 rows written", "<what>: failed - <why>";
+//                      while a failure stands (below), a job that ends well does not say over it: the newest failure stays
+//   sys.export.error   1 while a job failed (or was not taken) and no job of the SAME kind ("Upload a", "Data log fast")
+//                      has ended well since - another job that goes well does not hide it (review 5, Z2)
 //
 // A second job started meanwhile waits for its turn. The same job twice (the same file) is not taken a second time
 // while the first waits or runs, nor are more than kMaxWaiting (32) waiting ones: a job that is not taken is an error -
