@@ -33,15 +33,20 @@ const Props = {
     const t = f.t || 'text', v = obj[k];
     const attrs = { dataset: { fk: fk + '.' + k } };
     // An empty field means "the default": say what that is, in the field itself (it was only in
-    // the tooltip: "... (default 30, 0 = keep forever)").
+    // the tooltip: "... (default 30, 0 = keep forever)"). The default is the table's (schema.js "d"); a hint that
+    // states one (a page whose keys are not in the table yet: users) is read as before.
     const dflt = f.hint && /default ([^,;)]+)/.exec(f.hint);
-    if (dflt) attrs.placeholder = dflt[1].trim();
+    if (f.d !== undefined && typeof f.d !== 'boolean' && f.d !== '') attrs.placeholder = String(f.d);
+    else if (dflt) attrs.placeholder = dflt[1].trim();
     const st = { on: false };                       // the state of a live edit of this field
     switch (t) {
       case 'number': {
         // letters in a number field: the browser calls them '' - that is not "cleared" (the widget jumped
         // to 0): the value is left as it was
         const num = s => (s === '' ? '' : isNaN(Number(s)) ? undefined : Number(s));
+        // (the range of the table: the arrows of the field stay inside it, and a value outside is marked)
+        if (typeof f.min === 'number') attrs.min = f.min;
+        if (typeof f.max === 'number') attrs.max = f.max;
         return U.el('input', Object.assign(attrs, { type: 'number', step: 'any', value: v === undefined ? '' : v,
           oninput: e => { if (!(e.target.validity && e.target.validity.badInput)) this.live(st, obj, k, num(e.target.value)); },
           onchange: e => {
@@ -208,15 +213,21 @@ const Props = {
     if (f('w') && f('h')) rows.push(U.el('div', { class: 'row pair' }, half('w'), half('h')));
     return rows.concat(this.fields(w, common.filter(c => !['x', 'y', 'w', 'h'].includes(c.k)), fk));
   },
-  row(label, input, hint) {
-    const tip = I18N.named(label) ? label + (hint ? '\n' + I18N.t(hint) : '') : I18N.t(hint || '');
+  // (f: the field - what the table says of it, its default and range, is a line of the tooltip)
+  row(label, input, hint, f) {
+    const tip = [I18N.named(label) ? label : '', hint ? I18N.t(hint) : '', this.specLine(f)].filter(Boolean).join('\n');
     return U.el('div', { class: 'row', title: tip }, U.el('label', null, I18N.label(label)), input);
   },
+  // "default 50 · 1 .. 500 ms" of a field, from the table (schema.js); '' when it says nothing
+  specLine(f) { return f && typeof f === 'object' ? SCHEMA.specText(f, w => I18N.t(w)) : ''; },
+  // A project page's fields with what the table says of their keys (schema.js values: SCHEMA.spec) - the default,
+  // the range, the values. place: 'mail', 'alarms.items' ... The field's own k / t / hint stay.
+  withSpecs(place, defs) { return defs.map(f => Object.assign({}, SCHEMA.spec(place, f.k), f)); },
   fields(obj, defs, fk) {
     return defs.map(f => f.t === 'list' ? this.listEditor(obj, f, fk) : f.t === 'map' ? this.mapEditor(obj, f, fk) : f.t === 'cells' ? this.cellsEditor(obj, f, fk)
       : f.t === 'actions' ? U.el('div', { class: 'list-actions' }, U.el('div', { class: 'row', title: f.k + (f.hint ? '\n' + I18N.t(f.hint) : '') }, U.el('label', null, I18N.label(f.label || f.k)), U.el('span', { class: 'dim' }, I18N.t(f.hint || ''))),
           ...this.actionCards(obj, f.k, fk + '.' + f.k))
-      : this.row(f.label || f.k, this.editor(obj, f.k, f, fk), f.hint));
+      : this.row(f.label || f.k, this.editor(obj, f.k, f, fk), f.hint, f));
   },
 
   // ---- properties that are lists and tables ------------------------------
@@ -230,7 +241,7 @@ const Props = {
       set: (t, k, v) => { const it = list[i]; if (it && typeof it === 'object') it[k] = v; else list[i] = f.wrap && k !== f.wrap && it !== undefined && it !== null ? { [f.wrap]: it, [k]: v } : { [k]: v }; return true; },
       deleteProperty: (t, k) => { const it = list[i]; if (it && typeof it === 'object') delete it[k]; else if (f.wrap && k === f.wrap) list[i] = ''; return true; },
     });
-    const one = (i, sf) => { const e = this.editor(holder(i), sf.k, sf, fk + '.' + f.k + '.' + i); e.title = I18N.label(sf.label || sf.k) + (sf.hint ? '\n' + I18N.t(sf.hint) : '');
+    const one = (i, sf) => { const e = this.editor(holder(i), sf.k, sf, fk + '.' + f.k + '.' + i); e.title = [I18N.label(sf.label || sf.k), sf.hint ? I18N.t(sf.hint) : '', this.specLine(sf)].filter(Boolean).join('\n');
       if (e.placeholder !== undefined && !e.placeholder) e.placeholder = I18N.label(sf.label || sf.k); return e; };
     const upDel = i => [
       U.el('button', { class: 'mini', title: 'Move up', disabled: i === 0, dataset: { fk: fk + '.' + f.k + '.' + i + '.up' }, onclick: () => M.mutate(() => { list.splice(i - 1, 0, list.splice(i, 1)[0]); }) }, '↑'),

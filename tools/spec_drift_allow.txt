@@ -1,7 +1,7 @@
 # The known differences of tools/spec_drift.js (issue #452, U0): the runtime, the table of keys (schema.js), the
 # designer and the README. Each line:
 #   check | place | key | what differs | why | to fix in U1   (or: on purpose)
-# check: not-in-table, not-read, default (the "what differs" then starts with designer or README), designer-name.
+# check: not-in-table, not-read, default (the "what differs" then starts with table, designer or README), hint-default, designer-name.
 # A new difference fails the test, and so does a line here that matches nothing any more (take it out).
 
 # ---- read by the runtime, not a key of a project: the runtime's own files and messages (on purpose)
@@ -30,11 +30,7 @@ not-in-table | transfers | area | a driver row's key, read by data_transfer.cpp 
 not-in-table | transfers | access | a driver row's key, read by data_transfer.cpp | whether the row can be written | on purpose
 not-in-table | widget:datetime_input | value | a binding's kind, read by datetime_view.cpp | "bind": { "value": "tag" } (schema.js bindKinds has it) | on purpose
 
-# ---- read by the runtime, not in the table yet (to fix in U1)
-not-in-table | transfers | tag | "when": { "tag", "eq" ... } of a transfer | the table has "when" but not the keys of its object form; --check cannot tell a misspelt one | to fix in U1
-not-in-table | table.cell | text | a cell { "text": ... } without a tag | read by table_view.cpp, not in schema.js projectKeys "table.cell": --check calls it unknown | to fix in U1
-
 # ---- in the table, not read
 not-read | tags | comment | a note: the runtime ignores it | a tag's comment is for people (as any "_key") | on purpose
-not-read | system_log | max_size_mb | the designer offers it for the system log, the runtime does not read it | the system log is trimmed by retention_days and max_rows only (README "System log") | to fix in U1
-not-read | system_log | commit_s | the designer offers it for the system log, the runtime does not read it | README: "commit_s of the other logs has no effect on the system log" | to fix in U1
+not-read | system_log | max_size_mb | a key of every log (log_db) that the system log does not read | the system log is trimmed by retention_days and max_rows only (README "System log"); kept in the table so that --check does not refuse a project that has it (the designer offered it up to U1 and offers it no more) | on purpose
+not-read | system_log | commit_s | a key of every log (log_db) that the system log does not read | README: "commit_s of the other logs has no effect on the system log"; kept in the table so that --check does not refuse a project that has it (the designer offered it up to U1 and offers it no more) | on purpose

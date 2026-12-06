@@ -11,12 +11,19 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..', '..');
 const OUT = path.join(__dirname, 'hml-screens', 'reference', 'widgets.md');
 
+// (the table as data; LIVE: with its functions - specs(), specText() ...)
+let LIVE = null;
 function loadSchema() {
   const ctx = vm.createContext({});
   const src = fs.readFileSync(path.join(ROOT, 'tools', 'designer', 'renderer', 'js', 'schema.js'), 'utf8');
   vm.runInContext(src, ctx, { filename: 'schema.js' });
-  return JSON.parse(JSON.stringify(vm.runInContext('SCHEMA', ctx)));
+  LIVE = vm.runInContext('SCHEMA', ctx);
+  return JSON.parse(JSON.stringify(LIVE));
 }
+// what the table says of a key besides its type: "default 50 · 1 .. 500 ms" ('' when nothing); the official spelling
+// of the other names it takes ("hr" -> "holding") are not told: they are accepted, not taught
+const specNote = (place, key) => LIVE.specText(LIVE.spec(place, key));
+const withSpec = (text, place, key) => { const n = specNote(place, key); return n ? (text ? text + ' — ' + n : n) : text; };
 
 const code = s => '`' + s + '`';
 function fieldType(f, S) {
@@ -47,7 +54,7 @@ function generate() {
     '"Created with" is what the designer writes for a new widget: sensible default sizes. Every widget also takes the common keys below.', '',
     '| type | what | own properties | created with |', '| --- | --- | --- | --- |');
   for (const [name, t] of Object.entries(S.types)) {
-    const props = t.props.map(p => code(p.k) + ' (' + fieldType(p, S) + ')');
+    const props = t.props.map(p => code(p.k) + ' (' + withSpec(fieldType(p, S), 'widget:' + name, p.k) + ')');
     if (t.container) props.push(code('children') + ' (array of widgets)');
     if (t.series) props.push(code('series') + ' (`[{ "tag", "color", "scale" }]`)');
     if (EXTRA[name]) props.push(EXTRA[name]);
@@ -57,9 +64,9 @@ function generate() {
     Object.entries(S.naturalBind).map(([t, k]) => code(t) + ' → ' + code(k)).join(', '), '');
 
   L.push('## Common keys of every widget', '', '| key | value |', '| --- | --- |');
-  for (const f of S.common) L.push('| ' + code(f.k) + ' | ' + (f.t === 'size' ? 'number (px), `"50%"`, `"content"`, `"full"`' : fieldType(f, S)) + ' |');
-  for (const f of S.flags.concat(S.flex)) L.push('| ' + code(f.k) + ' | ' + fieldType(f, S) + ' |');
-  for (const f of S.access) L.push('| ' + code(f.k) + ' | ' + fieldType(f, S) + ' — ' + f.hint + ' |');
+  for (const f of S.common) L.push('| ' + code(f.k) + ' | ' + (f.t === 'size' ? 'number (px), `"50%"`, `"content"`, `"full"`' : withSpec(fieldType(f, S), 'widget', f.k)) + ' |');
+  for (const f of S.flags.concat(S.flex)) L.push('| ' + code(f.k) + ' | ' + withSpec(fieldType(f, S), 'widget', f.k) + ' |');
+  for (const f of S.access) L.push('| ' + code(f.k) + ' | ' + withSpec(fieldType(f, S), 'widget', f.k) + ' — ' + f.hint + ' |');
   L.push('');
 
   L.push('## Styles', '',
@@ -85,7 +92,7 @@ function generate() {
   L.push('## Held button feedback (`"held_feedback"`)', '',
     'On a widget with `on_press` and `on_release` (a jog button): a tag name, or `{ ' + S.heldFeedback.map(f => '"' + f.k + '"').join(', ') + ' }`; `false` = off.', '',
     '| key | value |', '| --- | --- |');
-  for (const f of S.heldFeedback) L.push('| ' + code(f.k) + ' | ' + fieldType(f, S) + ' — ' + f.hint + ' |');
+  for (const f of S.heldFeedback) L.push('| ' + code(f.k) + ' | ' + withSpec(fieldType(f, S), 'held_feedback', f.k) + ' — ' + f.hint + ' |');
   L.push('', 'The alarm is `held.<tag>`. How to use it: drivers-guide.md ("Commands only while pressed").', '');
 
   L.push('## Animation (`"animate"` of any widget)', '',
@@ -115,13 +122,13 @@ function generateDrivers() {
     L.push('## `' + type + '` — ' + d.label, '');
     if (d.fields.length) {
       L.push('| key | value | note |', '| --- | --- | --- |');
-      for (const f of d.fields) L.push('| ' + code(f.k) + ' | ' + cell(fieldType(f, S)) + ' | ' + cell(f.hint || '') + ' |');
+      for (const f of d.fields) L.push('| ' + code(f.k) + ' | ' + cell(withSpec(fieldType(f, S), 'drv:' + type, f.k)) + ' | ' + cell(f.hint || '') + ' |');
       L.push('');
     }
     for (const t of d.tables || (d.table ? [d.table] : [])) {
       L.push('`' + t.key + '` (' + t.label + '): an array of rows' + (t.stringItems ? ' (a row may also be just the tag name)' : '') + '. Columns:', '');
       L.push('| column | value | |', '| --- | --- | --- |');
-      for (const c of t.columns) L.push('| ' + code(c.k) + ' | ' + cell(fieldType(c, S)) + ' | ' + cell((c.opt ? 'optional. ' : '') + (c.placeholder ? 'e.g. ' + c.placeholder : '') + (c.hint || '')) + ' |');
+      for (const c of t.columns) L.push('| ' + code(c.k) + ' | ' + cell(withSpec(fieldType(c, S), 'drv:' + type + '.' + t.key, c.k)) + ' | ' + cell((c.opt ? 'optional. ' : '') + (c.placeholder ? 'e.g. ' + c.placeholder : '') + (c.hint || '')) + ' |');
       L.push('');
     }
   }
@@ -154,12 +161,65 @@ function generateInc() {
       for (const [alias, type] of Object.entries(K.alias)) out[alias] = out[type];
       return out;
     })(),
+    // what each key takes, place by place (schema.js: the fields' d / min / max / o / alias ... and "values"): ONE check
+    // of range, whole number and values (Checker::check_values). Places: those of "keys", "widget", "widget:<type>",
+    // "held_feedback", "drv:<type>" and "drv:<type>.<table>".
+    values: (() => {
+      const out = {}, drop = new Set(['unit', 'dNote', 'dPC']);
+      const places = Object.keys(S.projectKeys).filter(p => p !== 'log_db').concat(['widget', 'held_feedback'], Object.keys(S.types).map(t => 'widget:' + t));
+      for (const [type, d] of Object.entries(S.drivers)) {
+        places.push('drv:' + type);
+        for (const t of d.tables || (d.table ? [d.table] : [])) places.push('drv:' + type + '.' + t.key);
+      }
+      for (const p of places) {
+        const sp = {};
+        for (const [k, s] of Object.entries(LIVE.specs(p))) {
+          const c = Object.fromEntries(Object.entries(s).filter(([a]) => !drop.has(a)));
+          if (Object.keys(c).length) sp[k] = c;
+        }
+        if (Object.keys(sp).length) out[p] = sp;
+      }
+      for (const [alias, type] of Object.entries(S.driverKeys.alias)) for (const p of Object.keys(out)) {
+        if (p === 'drv:' + type || p.startsWith('drv:' + type + '.')) out['drv:' + alias + p.slice(4 + type.length)] = out[p];
+      }
+      return out;
+    })(),
+    type_alias: S.typeAlias,
   };
-  return '// Generated by tools/skill/gen_reference.js from tools/designer/renderer/js/schema.js. Do not edit by hand.\n' +
-         'R"hmlschema(' + JSON.stringify(data) + ')hmlschema"\n';
+  // (MSVC takes a string literal of 16 KB at most: the text is cut into pieces, which the compiler joins)
+  const text = JSON.stringify(data), pieces = [];
+  for (let i = 0; i < text.length; i += 12000) pieces.push('R"hmlschema(' + text.slice(i, i + 12000) + ')hmlschema"');
+  return '// Generated by tools/skill/gen_reference.js from tools/designer/renderer/js/schema.js. Do not edit by hand.\n' + pieces.join('\n') + '\n';
 }
 
-const outputs = [[OUT, generate()], [INC, generateInc()], [DRIVERS, generateDrivers()]];
+// reference/settings.md: the keys of project.json outside the screens and the drivers, with what they take
+const SETTINGS = path.join(__dirname, 'hml-screens', 'reference', 'settings.md');
+function generateSettings() {
+  const S = loadSchema();
+  const cell = s => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const L = ['# Settings of project.json: defaults and ranges', '',
+    '<!-- Generated by tools/skill/gen_reference.js from tools/designer/renderer/js/schema.js. Do not edit by hand. -->', '',
+    'Every key the runtime reads outside the screens and the drivers, section by section ("alarms.items": a row of the list',
+    '`items` of `alarms`). What each section is for and how to write it: project-features.md. A key that is not listed is',
+    'ignored by the runtime. "default": what is used when the key is not written; a range: what the device takes (outside it,',
+    '`hml_runtime --check` says so). Only the keys with a default or a range are listed here; settings.md does not list',
+    'the other names some values have (they are accepted, but write the ones listed).', '',
+    '| section | key | default, range, values |', '| --- | --- | --- |'];
+  const logs = ['alarms', 'data_log', 'operation_log', 'system_log'];
+  for (const [place, own] of Object.entries(S.projectKeys)) {
+    if (place === 'log_db') continue;
+    for (const k of logs.includes(place) ? own.concat(S.projectKeys.log_db) : own) {
+      if (place === 'system_log' && (k === 'commit_s' || k === 'max_size_mb')) continue;       // (not read for the system log)
+      const s = LIVE.spec(place, k), o = (s.o || []).filter(x => x !== '');
+      const text = [LIVE.specText(s), o.length ? o.map(x => '`' + x + '`').join(' / ') : ''].filter(Boolean).join(' — ');
+      if (text) L.push('| `' + place + '` | `' + k + '` | ' + cell(text) + ' |');
+    }
+  }
+  L.push('');
+  return L.join('\n');
+}
+
+const outputs = [[OUT, generate()], [INC, generateInc()], [DRIVERS, generateDrivers()], [SETTINGS, generateSettings()]];
 if (process.argv.includes('--check')) {
   for (const [file, text] of outputs) {
     const have = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : '';

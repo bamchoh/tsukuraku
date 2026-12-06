@@ -28,14 +28,14 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | key | value | note |
 | --- | --- | --- |
 | `host` | text |  |
-| `port` | number |  |
-| `unit_id` | number |  |
-| `poll_ms` | number |  |
-| `timeout_ms` | number |  |
+| `port` | number — default 502 · 1 .. 65535, a whole number |  |
+| `unit_id` | number — default 1 · 0 .. 255, a whole number |  |
+| `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
+| `timeout_ms` | number — default 1000 ms · 1 .. 4294967295 ms, a whole number |  |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
-| `heartbeat_ms` | number | how often the heartbeat counts up (default 1000; 100 .. 60000) |
+| `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 
@@ -44,13 +44,13 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | column | value | |
 | --- | --- | --- |
 | `tag` | tag name |  |
-| `area` | `holding` / `input` / `coil` / `discrete` |  |
+| `area` | `holding` / `input` / `coil` / `discrete` — default holding |  |
 | `addr` | number | the register number from 0 in its area (40001 = holding 0, 30001 = input 0) |
 | `dtype` | `int16` / `uint16` / `int32` / `uint32` / `float` / `bool` |  |
-| `scale` | number |  |
-| `offset` | number |  |
-| `access` | `rw` / `ro` / `wo` |  |
-| `unit_id` | number | optional.  |
+| `scale` | number — default 1 |  |
+| `offset` | number — default 0 |  |
+| `access` | `rw` / `ro` / `wo` — default rw; ro for an input register or a discrete input |  |
+| `unit_id` | number — default the unit_id of the driver · 0 .. 255, a whole number | optional.  |
 | `swap_words` | true / false | optional. the low word of this 32-bit value comes first (also when the driver does not say so) |
 
 ## `modbus_rtu` — Modbus RTU client (serial)
@@ -58,34 +58,34 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | key | value | note |
 | --- | --- | --- |
 | `device` | text | serial port: /dev/ttyUSB0 on the device, COM4 on Windows. Leave empty and fill in host / port to go through a serial gateway (TCP) |
-| `baud` | `1200` / `2400` / `4800` / `9600` / `19200` / `38400` / `57600` / `115200` |  |
-| `data_bits` | `7` / `8` |  |
-| `parity` | `none` / `even` / `odd` |  |
-| `stop_bits` | `1` / `2` |  |
-| `unit_id` | number | unit (slave) address; a row of the map may name another one |
-| `poll_ms` | number |  |
-| `timeout_ms` | number | how long to wait for an answer (default 500) |
+| `baud` | `1200` / `2400` / `4800` / `9600` / `19200` / `38400` / `57600` / `115200` — default 9600 · 50 .. 4000000, a whole number |  |
+| `data_bits` | `7` / `8` — default 8 · 7 .. 8, a whole number |  |
+| `parity` | `none` / `even` / `odd` — default none |  |
+| `stop_bits` | `1` / `2` — default 1 · 1 .. 2, a whole number |  |
+| `unit_id` | number — default 1 · 0 .. 247, a whole number | unit (slave) address; a row of the map may name another one |
+| `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
+| `timeout_ms` | number — default 500 ms · 1 .. 4294967295 ms, a whole number | how long to wait for an answer |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
-| `heartbeat_ms` | number | how often the heartbeat counts up (default 1000; 100 .. 60000) |
+| `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 | `host` | text | serial gateway: its address (only without device) |
-| `port` | number | serial gateway: its TCP port |
+| `port` | number — default 502 · 1 .. 65535, a whole number | serial gateway: its TCP port |
 
 `map` (Register map): an array of rows. Columns:
 
 | column | value | |
 | --- | --- | --- |
 | `tag` | tag name |  |
-| `area` | `holding` / `input` / `coil` / `discrete` |  |
+| `area` | `holding` / `input` / `coil` / `discrete` — default holding |  |
 | `addr` | number | the register number from 0 in its area (40001 = holding 0, 30001 = input 0) |
 | `dtype` | `int16` / `uint16` / `int32` / `uint32` / `float` / `bool` |  |
-| `scale` | number |  |
-| `offset` | number |  |
-| `access` | `rw` / `ro` / `wo` |  |
-| `unit_id` | number | optional.  |
+| `scale` | number — default 1 |  |
+| `offset` | number — default 0 |  |
+| `access` | `rw` / `ro` / `wo` — default rw; ro for an input register or a discrete input |  |
+| `unit_id` | number — default the unit_id of the driver · 0 .. 247, a whole number | optional.  |
 | `swap_words` | true / false | optional. the low word of this 32-bit value comes first (also when the driver does not say so) |
 
 ## `modbus_ascii` — Modbus ASCII client (serial)
@@ -93,34 +93,34 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | key | value | note |
 | --- | --- | --- |
 | `device` | text | serial port: /dev/ttyUSB0 on the device, COM4 on Windows. Leave empty and fill in host / port to go through a serial gateway (TCP) |
-| `baud` | `1200` / `2400` / `4800` / `9600` / `19200` / `38400` / `57600` / `115200` |  |
-| `data_bits` | `7` / `8` |  |
-| `parity` | `none` / `even` / `odd` |  |
-| `stop_bits` | `1` / `2` |  |
-| `unit_id` | number | unit (slave) address; a row of the map may name another one |
-| `poll_ms` | number |  |
-| `timeout_ms` | number | how long to wait for an answer (default 500) |
+| `baud` | `1200` / `2400` / `4800` / `9600` / `19200` / `38400` / `57600` / `115200` — default 9600 · 50 .. 4000000, a whole number |  |
+| `data_bits` | `7` / `8` — default 7 · 7 .. 8, a whole number |  |
+| `parity` | `none` / `even` / `odd` — default even |  |
+| `stop_bits` | `1` / `2` — default 1 · 1 .. 2, a whole number |  |
+| `unit_id` | number — default 1 · 0 .. 247, a whole number | unit (slave) address; a row of the map may name another one |
+| `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
+| `timeout_ms` | number — default 500 ms · 1 .. 4294967295 ms, a whole number | how long to wait for an answer |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
-| `heartbeat_ms` | number | how often the heartbeat counts up (default 1000; 100 .. 60000) |
+| `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 | `host` | text | serial gateway: its address (only without device) |
-| `port` | number | serial gateway: its TCP port |
+| `port` | number — default 502 · 1 .. 65535, a whole number | serial gateway: its TCP port |
 
 `map` (Register map): an array of rows. Columns:
 
 | column | value | |
 | --- | --- | --- |
 | `tag` | tag name |  |
-| `area` | `holding` / `input` / `coil` / `discrete` |  |
+| `area` | `holding` / `input` / `coil` / `discrete` — default holding |  |
 | `addr` | number | the register number from 0 in its area (40001 = holding 0, 30001 = input 0) |
 | `dtype` | `int16` / `uint16` / `int32` / `uint32` / `float` / `bool` |  |
-| `scale` | number |  |
-| `offset` | number |  |
-| `access` | `rw` / `ro` / `wo` |  |
-| `unit_id` | number | optional.  |
+| `scale` | number — default 1 |  |
+| `offset` | number — default 0 |  |
+| `access` | `rw` / `ro` / `wo` — default rw; ro for an input register or a discrete input |  |
+| `unit_id` | number — default the unit_id of the driver · 0 .. 247, a whole number | optional.  |
 | `swap_words` | true / false | optional. the low word of this 32-bit value comes first (also when the driver does not say so) |
 
 ## `slmp` — Mitsubishi SLMP / MC protocol (MELSEC)
@@ -128,18 +128,18 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | key | value | note |
 | --- | --- | --- |
 | `host` | text |  |
-| `port` | number | the SLMP port of the CPU or of the Ethernet unit (Karakuri: 5007) |
-| `frame` | `3e` / `4e` |  |
-| `poll_ms` | number |  |
-| `timeout_ms` | number | how long to wait for an answer (default 1000) |
+| `port` | number — default 5007 · 1 .. 65535, a whole number | the SLMP port of the CPU or of the Ethernet unit (Karakuri: 5007) |
+| `frame` | `3e` / `4e` — default 3e |  |
+| `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
+| `timeout_ms` | number — default 1000 ms · 50 .. 60000 ms, a whole number | how long to wait for an answer |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
-| `heartbeat_ms` | number | how often the heartbeat counts up (default 1000; 100 .. 60000) |
-| `network` | number | route: network number (default 0 = the station itself) |
-| `pc` | number | route: PC number (default 255) |
-| `io` | number | route: request destination module I/O number (default 1023 = 0x3FF, the CPU) |
-| `station` | number | route: request destination station number (default 0) |
+| `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `network` | number — default 0 · 0 .. 255, a whole number | route: network number (0 = the station itself) |
+| `pc` | number — default 255 · 0 .. 255, a whole number | route: PC number |
+| `io` | number — default 1023 · 0 .. 65535, a whole number | route: request destination module I/O number (1023 = 0x3FF, the CPU) |
+| `station` | number — default 0 · 0 .. 255, a whole number | route: request destination station number |
 | `write_ranges` | array of texts | only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD) |
 | `allow_system_write` | true / false | also write SM / SD (the CPU's own relays and registers) |
 | `default_swap_words` | true / false | the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
@@ -151,10 +151,10 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `tag` | tag name |  |
 | `addr` | text | e.g. D100 / M0 / X1F / D10.3 |
 | `dtype` | `int16` / `uint16` / `int32` / `uint32` / `float` / `string` |  |
-| `length` | number | optional.  |
-| `scale` | number |  |
-| `offset` | number |  |
-| `access` | `rw` / `ro` / `wo` |  |
+| `length` | number — default 16 | optional.  |
+| `scale` | number — default 1 |  |
+| `offset` | number — default 0 |  |
+| `access` | `rw` / `ro` / `wo` — default rw |  |
 | `swap_words` | true / false | optional.  |
 
 ## `fins` — OMRON FINS (FINS/TCP)
@@ -162,17 +162,17 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | key | value | note |
 | --- | --- | --- |
 | `host` | text |  |
-| `port` | number | the FINS/TCP port of the CPU or of the Ethernet unit (default 9600) |
-| `poll_ms` | number |  |
-| `timeout_ms` | number | how long to wait for an answer (default 1000) |
+| `port` | number — default 9600 · 1 .. 65535, a whole number | the FINS/TCP port of the CPU or of the Ethernet unit |
+| `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
+| `timeout_ms` | number — default 1000 ms · 50 .. 60000 ms, a whole number | how long to wait for an answer |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
-| `heartbeat_ms` | number | how often the heartbeat counts up (default 1000; 100 .. 60000) |
-| `dest_network` | number | route: destination network address (default 0 = the local network) |
-| `dest_node` | number | route: destination node address (default 0 = the PLC the connection goes to) |
-| `dest_unit` | number | route: destination unit address (default 0 = the CPU) |
-| `node` | number | our own node address (default 0 = the PLC gives us one) |
+| `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `dest_network` | number — default 0 · 0 .. 255, a whole number | route: destination network address (0 = the local network) |
+| `dest_node` | number — default 0 · 0 .. 255, a whole number | route: destination node address (0 = the PLC the connection goes to) |
+| `dest_unit` | number — default 0 · 0 .. 255, a whole number | route: destination unit address (0 = the CPU) |
+| `node` | number — default 0 · 0 .. 254, a whole number | our own node address (0 = the PLC gives us one) |
 | `write_ranges` | array of texts | only these may be written, e.g. D0-D999, W0-W99 (empty = everything except the Auxiliary Area) |
 | `allow_system_write` | true / false | also write the Auxiliary Area (A: the CPU's own flags and settings) |
 | `default_swap_words` | true / false | the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
@@ -184,10 +184,10 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `tag` | tag name |  |
 | `addr` | text | e.g. D100 / CIO10 / W0.00 / H5 / E0_100 / T1 |
 | `dtype` | `int16` / `uint16` / `int32` / `uint32` / `float` / `bcd16` / `bcd32` / `string` |  |
-| `length` | number | optional.  |
-| `scale` | number |  |
-| `offset` | number |  |
-| `access` | `rw` / `ro` / `wo` |  |
+| `length` | number — default 16 | optional.  |
+| `scale` | number — default 1 |  |
+| `offset` | number — default 0 |  |
+| `access` | `rw` / `ro` / `wo` — default rw |  |
 | `swap_words` | true / false | optional.  |
 
 ## `s7` — Siemens S7 (S7comm, PUT/GET)
@@ -195,15 +195,15 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | key | value | note |
 | --- | --- | --- |
 | `host` | text | S7-1200 / 1500: permit "PUT/GET communication" in the protection settings of the CPU, and turn "Optimized block access" off for the DBs that are read |
-| `port` | number | ISO-on-TCP (default 102) |
-| `rack` | number | the rack of the CPU (default 0) |
-| `slot` | number | the slot of the CPU: 1 for S7-1200 / 1500 (default), 2 for S7-300 |
-| `poll_ms` | number |  |
-| `timeout_ms` | number | how long to wait for an answer (default 1000) |
+| `port` | number — default 102 · 1 .. 65535, a whole number | ISO-on-TCP |
+| `rack` | number — default 0 · 0 .. 7, a whole number | the rack of the CPU |
+| `slot` | number — default 1 · 0 .. 31, a whole number | the slot of the CPU: 1 for S7-1200 / 1500, 2 for S7-300 |
+| `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
+| `timeout_ms` | number — default 1000 ms · 50 .. 60000 ms, a whole number | how long to wait for an answer |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
-| `heartbeat_ms` | number | how often the heartbeat counts up (default 1000; 100 .. 60000) |
+| `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 | `write_ranges` | array of texts | only these bytes may be written, e.g. DB1.DBB0-DB1.DBB99, MB0-MB19, DB5 (a whole DB) (empty = everything except the inputs) |
 | `allow_system_write` | true / false | also write the inputs (I: the CPU overwrites them with what the modules read) |
 
@@ -214,24 +214,24 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `tag` | tag name |  |
 | `addr` | text | e.g. DB1.DBX0.0 / DB1.DBW4 / DB1.DBD6 / MW10 / I0.0 / QB0 |
 | `dtype` | `bool` / `uint8` / `int8` / `int16` / `uint16` / `int32` / `uint32` / `float` / `string` |  |
-| `length` | number | optional.  |
-| `scale` | number |  |
-| `offset` | number |  |
-| `access` | `rw` / `ro` / `wo` |  |
+| `length` | number — default 16 | optional.  |
+| `scale` | number — default 1 |  |
+| `offset` | number — default 0 |  |
+| `access` | `rw` / `ro` / `wo` — default rw |  |
 
 ## `enip` — EtherNet/IP (Logix, Omron NJ / NX: tags by name)
 
 | key | value | note |
 | --- | --- | --- |
 | `host` | text | the controller, or the Ethernet module in its rack. Logix: the tags need External Access Read/Write; Omron NJ / NX: the variables must be published to the network |
-| `port` | number | EtherNet/IP (default 44818) |
+| `port` | number — default 44818 · 1 .. 65535, a whole number | EtherNet/IP |
 | `path` | text | the route to the CPU: 1,0 = the backplane, slot 0 (ControlLogix; the default when empty). none = no route: CompactLogix 5380, Micro800, Omron NJ / NX |
-| `poll_ms` | number |  |
-| `timeout_ms` | number | how long to wait for an answer (default 1000) |
+| `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
+| `timeout_ms` | number — default 1000 ms · 50 .. 60000 ms, a whole number | how long to wait for an answer |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
-| `heartbeat_ms` | number | how often the heartbeat counts up (default 1000; 100 .. 60000) |
+| `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 | `write_ranges` | array of texts | only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map) |
 
 `map` (Device map): an array of rows. Columns:
@@ -241,16 +241,16 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `tag` | tag name |  |
 | `addr` | text | e.g. Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5 |
 | `dtype` | `bool` / `sint` / `int` / `dint` / `lint` / `usint` / `uint` / `udint` / `ulint` / `real` / `lreal` / `string` |  |
-| `scale` | number |  |
-| `offset` | number |  |
-| `access` | `rw` / `ro` / `wo` |  |
+| `scale` | number — default 1 |  |
+| `offset` | number — default 0 |  |
+| `access` | `rw` / `ro` / `wo` — default rw |  |
 
 ## `mqtt` — MQTT client
 
 | key | value | note |
 | --- | --- | --- |
 | `host` | text | the broker |
-| `port` | number | default 8883 (TLS), 1883 without TLS |
+| `port` | number — default 8883 (TLS), 1883 without TLS · 1 .. 65535, a whole number | the port of the broker |
 | `tls` | true / false | encrypted (TLS 1.2 / 1.3). Without it user name, password and values can be read on the network |
 | `verify` | true / false | check the broker's certificate and host name. Without it anybody on the way can pretend to be the broker |
 | `ca_file` | text | the CA certificate of the broker (PEM), relative to project.json. On Linux the system's CAs when empty |
@@ -261,13 +261,13 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | `status_topic` | text | "online" (retained) while connected, "offline" as the last will |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
-| `payload` | `value` / `json` | value: 21.5 / json: {"v": 21.5, "ts": ms} |
-| `qos` | `0` / `1` | default of the published tags |
-| `retain` | true / false | default of the published tags |
+| `payload` | `value` / `json` — default value | value: 21.5 / json: {"v": 21.5, "ts": ms} |
+| `qos` | `0` / `1` — default 0 · 0 .. 1, a whole number | what the published tags use when their row does not say |
+| `retain` | true / false | what the published tags use when their row does not say |
 | `accept_retained` | true / false | take a retained message of a subscribed topic as a command too. Off (default): it is ignored - the broker hands it out again at every connect, and it would be written again each time |
-| `keepalive_s` | number |  |
-| `timeout_ms` | number | connect / handshake (default 5000) |
-| `reconnect_ms` | number | first wait before connecting again; doubles up to 30 s (default 1000) |
+| `keepalive_s` | number — default 30 s · 5 .. 3600 s, a whole number |  |
+| `timeout_ms` | number — default 5000 ms · 200 .. 60000 ms, a whole number | connect / handshake |
+| `reconnect_ms` | number — default 1000 ms · 100 .. 30000 ms, a whole number | first wait before connecting again; doubles up to 30 s |
 
 `publish` (Publish (tag values to the broker; { }: one JSON message of several tags - "fields", "const", "ts")): an array of rows (a row may also be just the tag name). Columns:
 
@@ -275,9 +275,9 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | --- | --- | --- |
 | `tag` | tag name |  |
 | `topic` | text | e.g. (the tag name) |
-| `mode` | `change` / `interval` |  |
-| `interval_ms` | number |  |
-| `qos` | `0` / `1` |  |
+| `mode` | `change` / `interval` — default change |  |
+| `interval_ms` | number — default 1000 ms · 100 .. 86400000 ms |  |
+| `qos` | `0` / `1` — default qos of the driver · 0 .. 1, a whole number |  |
 | `retain` | true / false | optional.  |
 
 `subscribe` (Subscribe (commands: only these tags can be written; { }: the values of one JSON message - "fields")): an array of rows (a row may also be just the tag name). Columns:
@@ -293,20 +293,20 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | key | value | note |
 | --- | --- | --- |
 | `endpoint` | text | opc.tcp://host:4840 of the server |
-| `security` | `sign_encrypt` / `sign` / `none` | none: values can be read and changed on the network |
+| `security` | `sign_encrypt` / `sign` / `none` — default sign_encrypt | none: values can be read and changed on the network |
 | `policy` | text | e.g. Basic256Sha256, Aes128_Sha256_RsaOaep |
 | `server_cert` | text | the server's certificate (DER / PEM) to trust, relative to project.json; more can be put in pki/trusted/ on the device |
 | `verify` | true / false | check the server's certificate. Without it anybody on the way can pretend to be the server |
 | `cert_file` | text | this client's certificate (DER). Empty: the device makes one at the first start (pki/own/opcua_client.der); the server has to trust it |
 | `key_file` | text | its private key |
 | `application_uri` | text | must be the URI in the client certificate |
-| `publish_ms` | number | how often the server sends changes (default 500) |
-| `timeout_ms` | number | connect (default 5000) |
-| `reconnect_ms` | number | first wait before connecting again; doubles up to 30 s (default 1000) |
+| `publish_ms` | number — default 500 ms · 50 .. 60000 ms, a whole number | how often the server sends changes |
+| `timeout_ms` | number — default 5000 ms · 500 .. 60000 ms, a whole number | connect |
+| `reconnect_ms` | number — default 1000 ms · 100 .. 30000 ms, a whole number | first wait before connecting again; doubles up to 30 s |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
-| `heartbeat_ms` | number | how often the heartbeat counts up (default 1000; 100 .. 60000) |
+| `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 
 `map` (Nodes): an array of rows. Columns:
 
@@ -314,16 +314,16 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | --- | --- | --- |
 | `tag` | tag name |  |
 | `node` | text | e.g. ns=2;s=Temp / nsu=urn:...;i=5 |
-| `access` | `ro` / `rw` |  |
+| `access` | `ro` / `rw` — default ro |  |
 
 ## `opcua_server` — OPC UA server
 
 | key | value | note |
 | --- | --- | --- |
-| `port` | number |  |
+| `port` | number — default 4840 · 1 .. 65535, a whole number |  |
 | `namespace` | text |  |
 | `folder` | text |  |
-| `security` | `sign_encrypt` / `sign` / `none` | sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read the values (writing is refused, unless allow_insecure_write is on) |
+| `security` | `sign_encrypt` / `sign` / `none` — default sign_encrypt | sign_encrypt: only signed and encrypted sessions; sign: signed too; none: anybody on the network can read the values (writing is refused, unless allow_insecure_write is on) |
 | `allow_insecure_write` | true / false | with security "none" only: clients may change the values too. Anybody on the network can then write the tags, and through them the PLC |
 | `client_certs` | array of texts | the certificates (DER) of the clients it lets in, relative to project.json; more can be put in pki/trusted/ on the device. Nobody else gets in |
 | `cert_file` | text | the certificate of this server (DER). Empty: the device makes one at the first start (pki/own/opcua_server.der); the clients have to trust it |
@@ -336,4 +336,4 @@ Only what is listed here exists. **How to add or change a driver safely: drivers
 | column | value | |
 | --- | --- | --- |
 | `tag` | tag name |  |
-| `access` | `rw` / `ro` |  |
+| `access` | `rw` / `ro` — default rw |  |

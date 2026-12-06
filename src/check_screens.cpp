@@ -185,12 +185,15 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     if(!w.is_object()) { add(path, "a widget is an object { \"type\": ... }"); return; }
     if(w.contains("on_press") && w.contains("on_release")) held_buttons = true;
     std::string type = screen ? "" : jstr(w, "type", "");
-    if(type == "container") type = "panel";
+    // another name of a type that the runtime builds ("obj", "container": a panel - D8): advice, checked as that type
+    std::string alias;
+    if(const json& ta = S["type_alias"]; !screen && ta.contains(type)) { alias = type; type = ta[type].get<std::string>(); }
     const std::string where = screen ? path : path + " (" + (type.empty() ? "?" : type) + ")";
     std::set<std::string> own;
     if(!screen) {
         if(type.empty()) { add(where, "no \"type\""); return; }
         if(!S["types"].contains(type)) { add(where, "unknown widget type \"" + type + "\""); return; }
+        if(!alias.empty()) advise(where, "type \"" + alias + "\": write \"" + type + "\" (another name of it)");
         own = str_set(S["types"][type]);
     }
     for(auto it = w.begin(); it != w.end(); ++it) {
@@ -227,8 +230,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
             const json* t = jget(*hf, "tag");
             if(!t || !t->is_string()) add(where, "held_feedback: no \"tag\" (the tag that says the PLC's jog is active)");
             else held_tag(*t);
-            if(const json* ms = jget(*hf, "after_ms"); ms && (!ms->is_number() || ms->get<double>() < 0 || ms->get<double>() > 3600000))
-                add(where, "held_feedback: \"after_ms\" is a number of milliseconds, 0 .. 3600000 (default 2000)");
+            check_values(where, *hf, "held_feedback", "held_feedback");      // (after_ms: 0 .. 3600000 ms)
             if(const json* en = jget(*hf, "enabled"); en && !en->is_boolean()) add(where, "held_feedback: \"enabled\" is true or false");
         }
         else if(hf->is_string()) held_tag(*hf);
@@ -310,35 +312,17 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
            && (equal_ok ? w[hi].get<double>() < w[lo].get<double>() : w[hi].get<double>() <= w[lo].get<double>()))
             add(where, std::string(hi) + " has to be above " + lo);
     };
-    auto one_of = [&](const char* key, std::initializer_list<const char*> ok, const char* dflt) {
-        if(!w.contains(key)) return;
-        const std::string v = jstr(w, key, dflt);
-        for(const char* o : ok) if(v == o) return;
-        std::string list;
-        for(const char* o : ok) list += (list.empty() ? "" : ", ") + std::string(o);
-        add(where, std::string(key) + ": \"" + v + "\" is not one of " + list);
-    };
     if(type == "chart" || type == "trend" || type == "meter" || type == "bar" || type == "slider" || type == "arc") range("min", "max", false);
-    if(type == "trend") {
-        if(w.contains("range_s") && jnum(w, "range_s", 3600) < 60) add(where, "range_s: the window is 60 s at least (the runtime takes 60)");
-    }
-    if(type == "bar_chart") {
-        if(w.contains("bars") && (jnum(w, "bars", 12) < 1 || jnum(w, "bars", 12) > 48)) add(where, "bars: 1 to 48");
-        if(w.contains("bucket_s") && (jnum(w, "bucket_s", 3600) < 60 || jnum(w, "bucket_s", 3600) > 86400)) add(where, "bucket_s: 60 to 86400 (a bar is a minute at least: the runtime takes the nearest)");
-    }
+    // (trend range_s: 60 s at least; bar_chart bars 1 .. 48, bucket_s 60 .. 86400, mode, start; alarm_list mode;
+    // alarm_summary sort, days 1 or more; log_view min_level)
+    check_values(where, w, "widget:" + type);
     if(type == "alarm_list") {
-        one_of("mode", { "current", "history" }, "current");
         if(const json* cl = jget(w, "columns"); cl && cl->is_array())
             for(const json& col : *cl) {
                 const std::string n = col.is_string() ? col.get<std::string>() : "";
                 if(n != "time" && n != "severity" && n != "message" && n != "state") add(where, "columns: \"" + n + "\" is not time, severity, message or state");
             }
     }
-    if(type == "alarm_summary") {
-        one_of("sort", { "count", "time" }, "count");
-        if(w.contains("days") && jnum(w, "days", 7) < 1) add(where, "days: 1 or more");
-    }
-    if(type == "log_view") one_of("min_level", { "info", "warn", "error" }, "info");
     if(type == "trend") {
         const std::string g = jstr(w, "group", "");
         auto it = groups.find(g);
@@ -356,10 +340,6 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
         if(it == groups.end()) add(where, g.empty() ? "no \"group\" (a data log group)" : "unknown data log group \"" + g + "\"");
         else if(t.empty()) add(where, "no \"tag\" (a tag of the data log group)");
         else if(!it->second.empty() && !it->second.count(t)) add(where, "data log group \"" + g + "\" does not record \"" + t + "\"");
-        const std::string mode = jstr(w, "mode", "increase");
-        if(mode != "increase" && mode != "value") add(where, "mode: \"" + mode + "\" is not increase or value");
-        const std::string start = jstr(w, "start", "now");
-        if(start != "now" && start != "day") add(where, "start: \"" + start + "\" is not now or day");
         if(const json* tg = jget(w, "target"); tg && (tg->is_string() || tg->is_object())) need_tag(where, "target", tg->is_string() ? *tg : tg->value("tag", json("")));
     }
     if(type == "recipe_table") {

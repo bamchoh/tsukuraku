@@ -27,6 +27,13 @@ function load() {
   return g;
 }
 
+// src/check_schema.inc (made from schema.js by tools/skill/gen_reference.js) as data: its pieces of text joined (MSVC
+// takes a string literal of 16 KB at most, so the JSON is cut into several)
+function readInc() {
+  const inc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'check_schema.inc'), 'utf8');
+  return JSON.parse([...inc.matchAll(/R"hmlschema\((.*?)\)hmlschema"/gs)].map(m => m[1]).join(''));
+}
+
 // ---------------------------------------------------------------- util.js
 
 test('U.parseLooseJson accepts comments, a BOM and keeps // inside strings', () => {
@@ -1669,8 +1676,8 @@ test('M sound: a wrong output, volume, line or sound is a problem; the sys.sound
     assert.equal(M.problems().length, base, JSON.stringify(ok) + ': ' + M.problems().map(x => x.text).join(' | '));
   }
   assert.ok(M.tagChoices().some(t => t.name === 'sys.sound.mute'));
-  const bad = [[5, /an object/], [[], /an object/], [{ output: 'speaker' }, /output "speaker"/], [{ output: 'gpio' }, /needs the GPIO line/], [{ gpio: 1.5 }, /gpio is the number/], [{ gpio: -1 }, /gpio is the number/],
-               [{ volume: 101 }, /volume is 0 to 100/], [{ volume: '80' }, /volume is 0 to 100/], [{ alarm_every_s: -1 }, /alarm_every_s/], [{ touch: 'ding' }, /touch "ding" is no built-in/],
+  const bad = [[5, /an object/], [[], /an object/], [{ output: 'speaker' }, /output "speaker"/], [{ output: 'gpio' }, /needs the GPIO line/], [{ gpio: 1.5 }, /gpio 1.5: 0 \.\. 511 \(a whole number\)/], [{ gpio: -1 }, /gpio -1: 0 \.\. 511/],
+               [{ volume: 101 }, /volume 101: 0 \.\. 100/], [{ volume: '80' }, /volume "80" is not a number/], [{ alarm_every_s: -1 }, /alarm_every_s -1: 0 or more/], [{ touch: 'ding' }, /touch "ding" is no built-in/],
                [{ alarm: '../a.wav' }, /alarm "..\/a.wav"/], [{ touch: '/etc/a.wav' }, /touch/], [{ touch: 'C:/a.wav' }, /touch/], [{ alarm: 'a.mp3' }, /alarm/], [{ touch: 5 }, /touch/]];
   for (const [snd, re] of bad) {
     p.sound = snd;
@@ -2496,8 +2503,8 @@ test('problems: what --check finds in alarms and schedules, the designer finds t
     alarms: { items: [{ name: 'hi', tag: 'v', condition: 'gt', value: 1, delay_ms: -1, deadband: -2 }] },
     schedules: [{ name: 's', at: '08:00', do: [{ action: 'set' }, { action: 'goto' }] }] };
   const texts = M.problems().map(p => p.text);
-  assert.ok(texts.includes('alarm "hi": delay_ms is a number of 0 or more'));
-  assert.ok(texts.includes('alarm "hi": deadband is a number of 0 or more'));
+  assert.ok(texts.includes('alarm "hi": delay_ms -1: 0 or more'));
+  assert.ok(texts.includes('alarm "hi": deadband -2: 0 or more'));
   assert.ok(texts.includes('schedule "s": set without a tag'));
   assert.ok(texts.includes('schedule "s": goto without a screen'));
   assert.ok(!texts.some(t => /undefined/.test(t)));
@@ -2863,8 +2870,7 @@ test('problems: keys a widget or a screen does not take (colour), unknown style 
     ['unknown widget type "gauge"', 0, [3]],
   ]);
   // one source: the lists are those of `hml_runtime --check` (src/check_schema.inc is made from schema.js)
-  const inc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'check_schema.inc'), 'utf8');
-  const S = JSON.parse(/R"hmlschema\((.*)\)hmlschema"/s.exec(inc)[1]);
+  const S = readInc();
   deq(S.widget, SCHEMA.widgetKeys);
   deq(S.screen, SCHEMA.screenKeys);
   assert.ok(S.types.alarm_list.includes('colors'));
@@ -3232,8 +3238,7 @@ test('one source: the runtime counts the time to open a screen with the numbers 
   const root = path.join(__dirname, '..', '..', '..');
   // (src/check_schema.inc is made from schema.js - gen_reference.js --check fails in CI when it is old - and
   // src/check.cpp reads the numbers from it: it has none of its own)
-  const inc = fs.readFileSync(path.join(root, 'src', 'check_schema.inc'), 'utf8');
-  const S = JSON.parse(/R"hmlschema\((.*)\)hmlschema"/s.exec(inc)[1]);
+  const S = readInc();
   const { max_widgets, ...cost } = SCHEMA.openCost;
   deq(S.open_cost, cost);
   const cpp = fs.readFileSync(path.join(root, 'src', 'check.cpp'), 'utf8');
@@ -3439,7 +3444,7 @@ test('problems: the widgets of a template count with every screen that uses it, 
 
 test('schema: "default_swap_words" is a setting of every driver with 16-bit words, "swap_words" a column of its map - what the runtime reads (review 5 FR10, Q2)', () => {
   const { SCHEMA } = load();
-  const inc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'check_schema.inc'), 'utf8').match(/R"hmlschema\((.*)\)hmlschema"/s)[1]);
+  const inc = readInc();
   for (const type of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins']) {
     const d = SCHEMA.drivers[type];
     const f = d.fields.find(x => x.k === 'default_swap_words'), c = d.table.columns.find(x => x.k === 'swap_words');
@@ -3483,8 +3488,7 @@ test('problems: a driver\'s own "swap_words" is named as not used, in Japanese t
 
 test('schema: the keys of project.json that hml_runtime --check knows are one table, and src/check_schema.inc is made of it (review 5 FR11)', () => {
   const { SCHEMA } = load();
-  const inc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'check_schema.inc'), 'utf8');
-  const data = JSON.parse(inc.slice(inc.indexOf('R"hmlschema(') + 12, inc.lastIndexOf(')hmlschema"')));
+  const data = readInc();
   deq(data.keys, SCHEMA.projectKeys);
   // every driver type: its fields and the columns of its tables, with what only project.json holds
   for (const [type, d] of Object.entries(SCHEMA.drivers)) {
@@ -3552,8 +3556,8 @@ test('M held_feedback: problems as --check, the tag follows a rename, the shorte
   ];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), [
-    'held_feedback: "after_ms" is a number of milliseconds, 0 .. 3600000 (default 2000)',
     'held_feedback: "enabled" is true or false',
+    'held_feedback: after_ms -1: 0 .. 3600000',
     'held_feedback: no "tag" (the tag that says the PLC\'s jog is active)',
     'held_feedback: the widget is not a held button (it needs on_press and on_release): nothing is checked',
     'held_feedback: unknown key "dealy" (ignored by the runtime)',
@@ -3648,4 +3652,125 @@ test('M.problems: the heartbeat of a PLC driver - an int tag this driver writes;
     'plc: heartbeat_tag "beat": this driver does not write it - put it in the map of this driver, on a word that is written (access rw or wo)', bitMsg])
     assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
   for (const f of SCHEMA.drivers.modbus_tcp.fields.filter(x => /^heartbeat/.test(x.k))) assert.notEqual(I18N.t(f.hint), f.hint, 'no Japanese hint: ' + f.k);
+});
+
+// ---------------------------------------------------------------- the table of keys: defaults, ranges, values (#452, U1)
+test('table: what a key takes - its default, range, values - and the line of its tooltip', () => {
+  const { SCHEMA } = load();
+  // a project place: its own entry and, for a log, those of every log (log_db)
+  deq(SCHEMA.spec('mail', 'queue'), { d: 50, min: 1, max: 500, whole: true, out: 'advice' });
+  deq(SCHEMA.spec('alarms', 'commit_s'), { min: 1, max: 60, whole: true, unit: 's', out: 'advice', d: 1 });
+  assert.equal(SCHEMA.spec('data_log', 'commit_s').d, 5);
+  assert.equal(SCHEMA.spec('system_log', 'commit_s').d, undefined);          // (the system log does not read it)
+  // a widget's own key (D2: refresh_ms has five defaults and floors), a driver's setting and a column of its map
+  deq([5, 'trend', 'bar_chart', 'xy_chart', 'log_view', 'alarm_summary'].slice(1).map(t => [SCHEMA.spec('widget:' + t, 'refresh_ms').d, SCHEMA.spec('widget:' + t, 'refresh_ms').min]),
+    [[2000, 250], [10000, 1000], [250, 50], [2000, 500], [5000, 1000]]);
+  deq(SCHEMA.spec('drv:s7', 'port'), { d: 102, min: 1, max: 65535, whole: true, address: true, out: 'problem' });
+  assert.equal(SCHEMA.spec('drv:ethernet_ip', 'slot').max, 255);           // (another name of a driver type, a key the designer does not edit)
+  assert.deepEqual(plain(SCHEMA.spec('drv:modbus_rtu.map', 'area').alias), { hr: 'holding', ir: 'input', di: 'discrete' });
+  // the line of the tooltip
+  assert.equal(SCHEMA.specText(SCHEMA.spec('mail', 'queue')), 'default 50 · 1 .. 500, a whole number');
+  assert.equal(SCHEMA.specText(SCHEMA.spec('widget:log_view', 'refresh_ms')), 'default 2000 ms · ≥ 500 ms (or 0)');
+  assert.equal(SCHEMA.specText(SCHEMA.spec('widget:alarm_list', 'shelve_on_hold'), w => ({ default: '既定', on: 'オン' })[w] || w), '既定 オン');
+  assert.equal(SCHEMA.specText(SCHEMA.spec('key_management', 'enabled')), 'default true on the device (fbdev / drm), false on a PC (SDL)');
+  assert.equal(SCHEMA.specText({}), '');
+});
+
+test('table: ONE check of range, whole number and values - the words of hml_runtime --check (Checker::check_values)', () => {
+  const { SCHEMA } = load();
+  const said = (place, o) => SCHEMA.valueProblems(place, o).map(p => (p.advice ? 'advice: ' : 'problem: ') + p.text);
+  // a number the runtime takes the nearest of: advice that names it (D6)
+  deq(said('mail', { queue: 1000, retries: -1, timeout_ms: 50, port: 99999 }),
+    ['advice: queue 1000: 1 .. 500 (a whole number) - the device uses 500', 'advice: retries -1: 0 .. 100 (a whole number) - the device uses 0',
+     'advice: timeout_ms 50: 1000 .. 120000 (a whole number) - the device uses 1000']);                 // (port: the mail section's own check)
+  deq(said('uploads', { retry_s: 1.5, keep: 0 }), ['advice: retry_s 1.5: 5 .. 86400 (a whole number) - the device uses 5', 'advice: keep 0: 1 .. 500 (a whole number) - the device uses 1']);
+  deq(said('recipes', { verify_ms: 70000 }), ['advice: verify_ms 70000: 0 .. 60000 - the device uses 60000']);
+  deq(said('alarms', { commit_s: 0, flood_minutes: 5000 }), ['advice: commit_s 0: 1 .. 60 (a whole number) - the device uses 1', 'advice: flood_minutes 5000: 1 .. 1440 (a whole number) - the device uses 1440']);
+  // what --check refused before the table stays a problem: below "ok", a text where a number is, a problem range
+  deq(said('scanner', { gap_ms: 2, min_length: 0 }), ['advice: gap_ms 2: 5 .. 1000 (a whole number) - the device uses 5', 'problem: min_length 0: 1 or more']);
+  deq(said('alarms.items', { delay_ms: -1, clear_delay_ms: 7200000, deadband: 'x' }),
+    ['problem: delay_ms -1: 0 or more', 'advice: clear_delay_ms 7200000: 0 .. 3600000 - the device uses 3600000', 'problem: deadband "x" is not a number (0 or more)']);
+  deq(said('sound', { volume: 120, gpio: 3.5, output: 'speaker' }),
+    ['problem: volume 120: 0 .. 100', 'problem: gpio 3.5: 0 .. 511 (a whole number)', 'problem: output "speaker" is not one of auto, audio, gpio, none']);
+  deq(said('widget:bar_chart', { bars: 100, bucket_s: 5, start: 'week' }), ['problem: bars 100: 1 .. 48', 'problem: bucket_s 5: 60 .. 86400', 'problem: start "week" is not one of now, day']);
+  deq(said('widget:trend', { range_s: 10 }), ['problem: range_s 10: 60 or more']);
+  // a text where a number is: a problem where --check refused it before; a "loose" key is read as the runtime reads it
+  deq(said('widget:bar_chart', { bars: '100' }), ['problem: bars "100": 1 .. 48']);
+  deq(said('widget:bar_chart', { bars: '12' }), []);
+  deq(said('screen_saver', { after_s: '60' }), ['problem: after_s "60" is not a number (0 or more)']);
+  deq(said('mail', { queue: '1000', retries: null }), ['advice: queue "1000": 1 .. 500 (a whole number) - the device uses 500', 'advice: retries null is not a number - the device uses 5']);
+  deq(said('widget:trend', { range_s: 40000000 }), ['advice: range_s 40000000: 60 .. 31622400 - the device uses 31622400']);
+  // only while another key says so (D3: a script's interval_ms counts with "trigger": "interval"; a data log group's too)
+  deq(said('scripts', { trigger: 'interval', interval_ms: 5 }), ['problem: interval_ms 5: 10 or more']);
+  deq(said('scripts', { trigger: 'tag', interval_ms: 5 }), []);
+  deq(said('data_log.groups', { interval_ms: 50 }), ['advice: interval_ms 50: 100 or more - the device uses 100']);
+  deq(said('data_log.groups', { trigger: 'change', interval_ms: 50 }), []);
+  deq(said('drv:mqtt.publish', { interval_ms: 50, qos: 2 }), ['advice: interval_ms 50: 100 .. 86400000 - the device uses 100', 'advice: qos 2: 0 .. 1 (a whole number) - the device uses 1']);
+  // another name or another case of a value: advice with the official one (D7, D10); unknown: a problem
+  deq(said('drv:modbus_tcp.map', { area: 'hr', access: 'RO' }), ['advice: area "hr": write "holding" (another name of it)', 'advice: access "RO": write "ro" (the same for the device)']);
+  deq(said('drv:modbus_tcp.map', { area: 'hreg', access: 'r0' }),
+    ['problem: area "hreg" is not one of holding, input, coil, discrete (it is taken as holding)', 'problem: access "r0" is not one of rw, ro, wo (it is taken as rw: the value is written)']);
+  deq(said('drv:opcua_client.map', { access: 'wo' }), ['advice: access "wo": write "rw" (another name of it)']);
+  deq(said('simulation.items', { mode: 'sawtooth' }), ['advice: mode "sawtooth": write "ramp" (another name of it)']);
+  deq(said('simulation.items', { mode: 'Sine' }), ['advice: mode "Sine": write "sine" (the same for the device)']);
+  deq(said('schedules', { days: 'all' }), ['advice: days "all": write "daily" (another name of it)']);
+  deq(said('schedules', { days: ['Mon', 'fri'] }), ['advice: days "Mon": write "mon" (the same for the device)']);
+  deq(said('drv:opcua_server', { security: 'maybe' }), ['problem: security "maybe" is not one of sign_encrypt, sign, none']);
+  deq(said('locale', { date: 'german', decimal: ',' }), ['problem: date "german" is not one of ymd, dmy, mdy']);
+  // no text at all: the runtime takes the default, as for a key that is not there - advice
+  deq(said('locale', { date: 5 }), ['advice: date 5 is not one of ymd, dmy, mdy - the device uses "ymd"']);
+  // what is right says nothing; a key the table says nothing of neither
+  deq(said('mail', { queue: 500, retries: 0 }), []);
+  deq(said('widget:log_view', { refresh_ms: 0, min_level: 'warn' }), []);
+  deq(said('drv:modbus_tcp.map', { area: 'coil', access: '' }), []);
+  deq(said('nowhere', { x: 1 }), []);
+});
+
+test('table: the numbers of a driver (D5) - the designer checks them as --check does: an address is a problem, a time advice', () => {
+  const { SCHEMA } = load();
+  const said = d => SCHEMA.driverNumberProblems(d).map(p => (p.advice ? 'advice: ' : 'problem: ') + (p.at ? p.at + ': ' : '') + p.text);
+  deq(said({ type: 'modbus_tcp', port: 70000, unit_id: 300, poll_ms: 0, timeout_ms: 5000000000, map: [{ tag: 'x', unit_id: 256 }] }), [
+    'problem: port 70000: 1 .. 65535 (a whole number) - the driver is not started (a number made to fit would be another device\'s)',
+    'problem: unit_id 300: 0 .. 255 (a whole number) - the driver is not started (a number made to fit would be another device\'s)',
+    'problem: poll_ms: more than 0 ms',
+    'advice: timeout_ms 5000000000: 1 .. 4294967295 (a whole number) - 4294967295 is used',
+    'problem: map[0]: unit_id 256: 0 .. 255 (a whole number) - the driver is not started (a number made to fit would be another device\'s)']);
+  deq(said({ type: 'modbus_rtu', unit_id: 248, baud: 10, port: '502' }), [
+    'problem: unit_id 248: 0 .. 247 (a whole number) - the driver is not started (a number made to fit would be another device\'s)',
+    'advice: baud 10: 50 .. 4000000 (a whole number)',
+    'advice: port "502" is a text: it is read as 502 - write it as a number']);
+  deq(said({ type: 's7', rack: 8, slot: 1 }), ['problem: rack 8: 0 .. 7 (a whole number) - the driver is not started (a number made to fit would be another device\'s)']);
+  deq(said({ type: 'mqtt', keepalive_s: 1, qos: 1, reconnect_ms: 60000 }),
+    ['advice: keepalive_s 1: 5 .. 3600 (a whole number) - 5 is used', 'advice: reconnect_ms 60000: 100 .. 30000 (a whole number) - 30000 is used']);
+  deq(said({ type: 'slmp', port: 5007, network: 0, pc: 255, io: 1023 }), []);
+});
+
+test('problems: the designer says the table\'s ranges and values, with the drivers\' numbers; the advice is marked', () => {
+  const { M } = load();
+  M.newProject('t', 800, 480);
+  const p = M.st.project;
+  p.tags = [{ name: 'n', type: 'int' }];
+  p.mail = { host: 'smtp.example.com', from: 'a@example.com', to: 'b@example.com', queue: 1000 };
+  p.drivers = [{ type: 'modbus_tcp', name: 'plc', host: 'h', port: 0, write_ranges: ['holding:0-9'], map: [{ tag: 'n', area: 'hr', addr: 1 }] }];
+  M.screen().children = [{ type: 'obj', w: 10, h: 10 }, { type: 'bar_chart', group: 'g', tag: 'n', bars: 100 }];
+  const all = M.problems();
+  const find = re => all.find(x => re.test(x.text));
+  assert.ok(find(/^mail: queue 1000: 1 \.\. 500 \(a whole number\) - the device uses 500$/).advice);
+  assert.ok(!find(/^plc: port 0: 1 \.\. 65535/).advice);
+  assert.ok(find(/^plc: map row 1: area "hr": write "holding" \(another name of it\)$/).advice);
+  assert.ok(find(/^type "obj": write "panel" \(another name of it\)$/));
+  assert.ok(!all.some(x => /unknown widget type "obj"/.test(x.text)));
+  assert.ok(!find(/^bars 100: 1 \.\. 48$/).advice);
+});
+
+test('table: the designer\'s number fields and hints take the default and the range from the table, not from a hint text', () => {
+  const { SCHEMA } = load();
+  const src = ['schema.js', 'panels.js'].map(f => fs.readFileSync(path.join(JS_DIR, f), 'utf8')).join('\n');
+  // (a hint of a key the table has a default of says no default of its own: tools/spec_drift.js "hint-default")
+  for (const [type, d] of Object.entries(SCHEMA.drivers))
+    for (const f of d.fields.concat(...(d.tables || (d.table ? [d.table] : [])).map(t => t.columns)))
+      if (f.t === 'number' && f.d !== undefined) assert.ok(!/\bdefault\b/.test(f.hint || ''), type + '.' + f.k + ': ' + f.hint);
+  // (left: the pages whose keys are not in the table yet - users, system_access)
+  const left = src.split('\n').filter(l => /\(default \d+\)/.test(l.replace(/\/\/.*$/, '')) && !/k: '(max_failures|lock_s|hold_s)'/.test(l));
+  deq(left, []);
 });

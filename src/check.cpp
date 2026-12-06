@@ -67,6 +67,146 @@ std::set<std::string> str_set(const json& arr)
     return out;
 }
 
+// ================================================================ the table's values (check_schema.inc "values")
+
+namespace {
+// what a key takes at a place: its entry of "values", or null
+const json* value_spec(const std::string& place, const std::string& key)
+{
+    const json& all = schema()["values"];
+    auto p = all.find(place);
+    if(p == all.end()) return nullptr;
+    auto k = p->find(key);
+    return k == p->end() ? nullptr : &*k;
+}
+// "1 .. 500", "10 or more", "at most 60"
+std::string range_text(const json& lo, const json& hi)
+{
+    if(lo.is_number() && hi.is_number()) return number_text(lo.get<double>()) + " .. " + number_text(hi.get<double>());
+    if(lo.is_number()) return number_text(lo.get<double>()) + " or more";
+    if(hi.is_number()) return "at most " + number_text(hi.get<double>());
+    return "";
+}
+// The official spelling of v ("" when v is one, or is unknown); alias: v is another name (not another case)
+std::string official_of(const json& s, const std::string& v, bool& alias)
+{
+    alias = false;
+    const json* o = jget(s, "o");
+    if(!o || !o->is_array()) return "";
+    for(const json& x : *o) if(x.is_string() && x.get<std::string>() == v && !v.empty()) return "";
+    const bool nocase = jbool(s, "nocase", false);
+    if(const json* al = jget(s, "alias"); al && al->is_object())
+        for(auto a = al->begin(); a != al->end(); ++a)
+            if(a.key() == v || (nocase && iequals(a.key(), v))) { alias = true; return a.value().get<std::string>(); }
+    if(nocase) for(const json& x : *o) if(x.is_string() && !x.get<std::string>().empty() && iequals(x.get<std::string>(), v)) return x.get<std::string>();
+    return "";
+}
+} // namespace
+
+std::string Checker::table_value(const std::string& place, const std::string& key, const std::string& v)
+{
+    const json* s = value_spec(place, key);
+    bool alias = false;
+    const std::string to = s ? official_of(*s, v, alias) : "";
+    return to.empty() ? v : to;
+}
+
+void Checker::check_values(const std::string& where, const json& o, const std::string& place, const std::string& what, bool numbers)
+{
+    if(!o.is_object()) return;
+    const json& all = schema()["values"];
+    auto pit = all.find(place);
+    if(pit == all.end()) return;
+    const json& S = *pit;
+    const std::string pre = what.empty() ? "" : what + ": ";
+    auto q = [](const json& v) { return v.is_string() ? "\"" + v.get<std::string>() + "\"" : json_text(v); };
+    for(auto it = o.begin(); it != o.end(); ++it) {
+        const std::string& k = it.key();
+        auto sit = S.find(k);
+        if(sit == S.end()) continue;
+        const json& s = *sit;
+        const json& v = it.value();
+        const bool ranged = s.contains("min") || s.contains("max");
+        if(!numbers && ranged) continue;
+        // (only while another key has one of these values: "interval_ms" of a script with "trigger": "interval")
+        if(const json* when = jget(s, "when"); when && when->is_object()) {
+            bool on = true;
+            for(auto w = when->begin(); w != when->end() && on; ++w) {
+                json sibling;
+                if(const json* sv = jget(o, w.key().c_str()); sv && sv->is_string()) sibling = *sv;
+                else if(auto ss = S.find(w.key()); ss != S.end() && ss->contains("d")) sibling = (*ss)["d"];
+                on = std::find(w.value().begin(), w.value().end(), sibling) != w.value().end();
+            }
+            if(!on) continue;
+        }
+        const std::string how = jstr(s, "out", "");          // (what a value outside is: "problem" or "advice")
+        auto say = [&](const std::string& text, bool advice) { if(advice) advise(where, pre + text); else add(where, pre + text); };
+        // ---- one of the values (or a list of them: the days of a schedule)
+        if(const json* ov = jget(s, "o"); ov && ov->is_array() && !ranged) {
+            std::string list;
+            bool empty_ok = false;
+            for(const json& x : *ov) {
+                const std::string t = x.is_string() ? x.get<std::string>() : x.dump();
+                if(t.empty()) { empty_ok = true; continue; }
+                list += (list.empty() ? "" : ", ") + t;
+            }
+            std::vector<json> words;
+            if(jbool(s, "list", false) && v.is_string()) {
+                std::string word;
+                for(char ch : v.get<std::string>() + " ") {
+                    if(ch == ' ' || ch == ',') { if(!word.empty()) words.push_back(word); word.clear(); }
+                    else word += ch;
+                }
+            }
+            else if(jbool(s, "list", false) && v.is_array()) words.assign(v.begin(), v.end());
+            else words.push_back(v);
+            for(const json& w : words) {
+                if(w.is_string()) {
+                    const std::string ws = w.get<std::string>();
+                    if(ws.empty() ? empty_ok : std::any_of(ov->begin(), ov->end(), [&](const json& x) { return x.is_string() && x.get<std::string>() == ws; })) continue;
+                    bool alias = false;
+                    if(const std::string to = official_of(s, ws, alias); !to.empty()) {
+                        say(k + " " + q(w) + ": write \"" + to + "\" (" + (alias ? "another name of it" : "the same for the device") + ")", true);
+                        continue;
+                    }
+                }
+                // (no text at all - a number, true: the runtime takes its default, as for a key that is not there)
+                if(!w.is_string() && !how.empty() && s.contains("d")) { say(k + " " + q(w) + " is not one of " + list + " - the device uses " + q(s["d"]), true); continue; }
+                if(how == "problem") say(k + " " + q(w) + " is not one of " + list + (s.contains("note") ? " (" + jstr(s, "note", "") + ")" : ""), false);
+                else if(how == "advice") say(k + " " + q(w) + " is not one of " + list + (s.contains("d") ? " - the device uses " + q(s["d"]) : ""), true);
+            }
+            continue;
+        }
+        // ---- a number in its range
+        const bool whole = jbool(s, "whole", false);
+        if(how.empty() || (!ranged && !whole)) continue;
+        const json lo = s.value("min", json()), hi = s.value("max", json());
+        const json* ok = jget(s, "ok");
+        const bool hard = (ok && ok->is_array() && ok->size() == 2) || how == "problem";
+        const std::string range = range_text(lo, hi) + (whole ? " (a whole number)" : "");
+        // a value that is no number: where --check refused it before the table (a problem range, "ok") it is a problem,
+        // unless the key is "loose"; elsewhere it is read as the runtime reads it (jnum: true 1, a text as atof, anything
+        // else the default) and checked as that number
+        double x = 0;
+        if(v.is_number()) x = v.get<double>();
+        else if(hard && !jbool(s, "loose", false)) { say(k + " " + q(v) + " is not a number (" + range + ")", false); continue; }
+        else if(v.is_boolean() || v.is_string()) x = jscalar_to_number(v, 0);
+        else { if(s.contains("d")) say(k + " " + q(v) + " is not a number - the device uses " + q(s["d"]), true); continue; }
+        const std::string shown = v.is_number() ? number_text(x) : q(v);
+        if(const json* off = jget(s, "off"); off && off->is_number() && off->get<double>() == x) continue;
+        const double a = lo.is_number() ? lo.get<double>() : -INFINITY, b = hi.is_number() ? hi.get<double>() : INFINITY;
+        if(hard) {
+            const json klo = ok ? (*ok)[0] : lo, khi = ok ? (*ok)[1] : hi;
+            if((klo.is_number() && x < klo.get<double>()) || (khi.is_number() && x > khi.get<double>()) || (how == "problem" && whole && x != std::floor(x))) {
+                say(k + " " + shown + ": " + (ok ? range_text(klo, khi) : range), false);
+                continue;
+            }
+        }
+        if(x < a || x > b || (whole && x != std::floor(x)))
+            say(k + " " + shown + ": " + range + " - the device uses " + number_text(std::clamp(whole ? std::trunc(x) : x, a, b)), true);
+    }
+}
+
 // ================================================================ what every part uses
 
 // The JSON of a file, or null (and a problem).
@@ -516,6 +656,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
     // the sections of project.json
     check_scripts(c, root);
     check_alarms(c, root);
+    check_section_values(c, root);
     check_recipes(c, root);
     check_screen_saver(c, root);
     check_mqtt_tls(c, root);

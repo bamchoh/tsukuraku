@@ -42,8 +42,7 @@ void check_opcua_server(Checker& c, const json& root)
             const std::string type = jstr(d, "type", "");
             if(!d.is_object() || (type != "opcua_server" && type != "opcua")) continue;
             const std::string w = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type) + ")";
-            const std::string sec = jstr(d, "security", "sign_encrypt");
-            if(sec != "sign_encrypt" && sec != "sign" && sec != "none") c.add(w, "security: \"" + sec + "\" (sign_encrypt, sign, none)");
+            const std::string sec = jstr(d, "security", "sign_encrypt");        // (one of sign_encrypt, sign, none: check_driver_settings)
             // a risky setting (review 4 SEC6): said, as the designer's problem list says it
             if(sec == "none" && jbool(d, "allow_insecure_write", false))
                 c.add(w, "allow_insecure_write with \"security\": \"none\": anybody on the network can change the values, and with them what the PLC gets");
@@ -72,9 +71,10 @@ void check_mqtt_messages(Checker& c, const json& root)
                 if(!rows || !rows->is_array()) continue;
                 for(size_t r = 0; r < rows->size(); r++) {
                     const json& row = (*rows)[r];
+                    const std::string w = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", "mqtt") + "): " + key + "[" + std::to_string(r) + "]";
+                    c.check_values(w, row, std::string("drv:mqtt.") + key);
                     const json* f = row.is_object() ? jget(row, "fields") : nullptr;
                     if(!f) continue;
-                    const std::string w = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", "mqtt") + "): " + key + "[" + std::to_string(r) + "]";
                     if(row.contains("tag")) c.add(w, "a message has \"fields\", not \"tag\"");
                     const std::string topic = jstr(row, "topic", "");
                     if(topic.empty()) c.add(w, "a message needs a \"topic\"");
@@ -116,6 +116,8 @@ void check_driver_settings(Checker& c, const json& root)
             // of that type (check_schema.inc "drivers"). "acess": "ro" on a row of slmp / fins / s7 / enip - the row stayed
             // writable - was said for Modbus only; a driver's own settings were not looked at (review 5, FR11).
             if(const std::set<std::string>* known = driver_known_keys(type)) c.unknown_keys(where, d, *known);
+            // the values of its settings that the table checks (an OPC UA server's "security" ...); the numbers below
+            c.check_values(where, d, "drv:" + type, "", false);
             for(auto t = d.begin(); t != d.end(); ++t) {
                 const std::set<std::string>* cols = t.value().is_array() ? driver_known_keys(type, t.key()) : nullptr;
                 if(!cols) continue;
@@ -180,8 +182,7 @@ void check_driver_settings(Checker& c, const json& root)
                 else if(!ca->is_boolean() && !ca->is_object()) c.add(where, "comm_alarm: true, false, or an object (severity, message, delay_ms, clear_delay_ms, ack, shelvable, equipment, first_out, procedure)");
                 else if(ca->is_object()) {
                     c.unknown_keys(where, *ca, "comm_alarm", "comm_alarm");
-                    for(const char* k : { "delay_ms", "clear_delay_ms" })
-                        if(const json* v = jget(*ca, k); v && (!v->is_number() || v->get<double>() < 0)) c.add(where, std::string("comm_alarm: ") + k + ": a number of 0 or more");
+                    c.check_values(where, *ca, "comm_alarm", "comm_alarm");      // (delay_ms, clear_delay_ms: 0 or more)
                 }
             }
             // nothing says that the connection is lost (review 4, SAF16): the badge is switched off, and there is no alarm
@@ -205,10 +206,10 @@ void check_driver_settings(Checker& c, const json& root)
             if(const WriteRangeKind* kind = write_range_kind(type)) {
                 const WriteRanges wr = read_write_ranges(d, *kind);
                 if(!wr.limited) {
-                    if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [modbus](const json& r) {
-                           if(!r.is_object() || jstr(r, "access", "") == "ro") return false;
-                           const std::string area = jstr(r, "area", "holding");
-                           return !modbus || !(iequals(area, "input") || iequals(area, "ir") || iequals(area, "discrete") || iequals(area, "di"));
+                    if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [&](const json& r) {
+                           if(!r.is_object() || Checker::table_value("drv:" + type + ".map", "access", jstr(r, "access", "")) == "ro") return false;
+                           const std::string area = Checker::table_value("drv:" + type + ".map", "area", jstr(r, "area", "holding"));
+                           return !modbus || !(area == "input" || area == "discrete");
                        }))
                         c.add(where, "no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)");
                 }
@@ -220,17 +221,14 @@ void check_driver_settings(Checker& c, const json& root)
                 const json& row = (*map)[r];
                 if(!row.is_object()) continue;
                 const std::string w = where + ": map[" + std::to_string(r) + "]";
-                const std::string access = jstr(row, "access", "");
-                if(!access.empty() && access != "ro" && access != "rw" && access != "wo")
-                    c.add(w, "access \"" + access + "\" is not ro, rw or wo (it is taken as rw: the value is written)");
+                // access (ro, rw, wo) and a Modbus area (holding, input, coil, discrete): the table - another name ("hr",
+                // "ir", "di") or another case ("RO") the drivers take too is advice (D7, D10); the rest is said in the
+                // official spelling the drivers read it as
+                const std::string place = "drv:" + type + ".map";
+                c.check_values(w, row, place, "", false);          // (a row's unit_id: with the numbers above)
+                const std::string access = Checker::table_value(place, "access", jstr(row, "access", ""));
                 if(type.rfind("modbus", 0) == 0) {
-                    // (the short names the driver takes: "ir" is an input register, "di" a discrete input - the check said
-                    // "ir" "is taken as holding", and the driver reads it as input: review 5)
-                    std::string area = jstr(row, "area", "holding");
-                    if(iequals(area, "ir")) area = "input";
-                    else if(iequals(area, "di")) area = "discrete";
-                    if(area != "holding" && area != "input" && area != "coil" && area != "discrete")
-                        c.add(w, "area \"" + area + "\" is not holding, input, coil or discrete (it is taken as holding)");
+                    const std::string area = Checker::table_value(place, "area", jstr(row, "area", "holding"));
                     if((area == "input" || area == "discrete") && (access == "rw" || access == "wo"))
                         c.add(w, "a" + std::string(area == "input" ? "n input register" : " discrete input") + " cannot be written (access " + access + ")");
                     if(!row.contains("addr")) c.add(w, "no \"addr\"");
@@ -286,7 +284,7 @@ void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromD
                 const bool enip = type == "enip" || type == "ethernet_ip";
                 const bool real_dt = dtype == "float" || (enip && (iequals(dtype, "real") || iequals(dtype, "lreal") || iequals(dtype, "double") ||
                                                                    iequals(dtype, "f32") || iequals(dtype, "f64")));
-                if(!tag.empty() && !from_device.count(tag)) from_device[tag] = { w, jstr(row, "access", "") };
+                if(!tag.empty() && !from_device.count(tag)) from_device[tag] = { w, Checker::table_value("drv:" + type + ".map", "access", jstr(row, "access", "")) };
                 if(tt != c.tag_types.end() && !addr.empty() && tt->second == "int") {
                     const double scale = jnum(row, "scale", 1), offset = jnum(row, "offset", 0);
                     if(real_dt) c.add(w, "tag \"" + tag + "\" is int, the address holds a real number (its fraction is lost: make the tag float)");
@@ -311,18 +309,19 @@ void check_simulation(Checker& c, const json& root, const std::map<std::string, 
 {
     auto check_sim = [&](const std::string& where, const json* items) {
         if(!items || !items->is_array()) { c.add(where, "no \"items\""); return; }
-        static const std::set<std::string> modes{ "sine", "triangle", "ramp", "sawtooth", "square", "toggle", "random", "counter", "cycle", "follow" };
+        const std::string place = where == "simulation" ? "simulation.items" : "drv:sim.items";
         for(size_t i = 0; i < items->size(); i++) {
             const json& it = (*items)[i];
             const std::string w = where + ": items[" + std::to_string(i) + "]";
             if(!it.is_object()) { c.add(w, "not an object"); continue; }
             if(where == "simulation") c.unknown_keys(w, it, "simulation.items");          // (a "sim" driver: with the rows of every driver, check_driver_settings)
-            const std::string mode = jstr(it, "mode", "sine");
+            // (the mode: one of the table's - "sawtooth" and "toggle" are other names of ramp and square, any case is taken)
+            c.check_values(w, it, place);
+            const std::string mode = Checker::table_value(place, "mode", jstr(it, "mode", "sine"));
             // a value the PLC gives must not be made up as well: it would fight the real one (and a
             // "follow" item writes its idle value even while "when" is false)
             if(auto fd = from_device.find(jstr(it, "tag", "")); fd != from_device.end())
                 c.add(w, "\"" + fd->first + "\" is read from the device (" + fd->second.where + "): leave it out of the simulation");
-            if(!modes.count(mode)) c.add(w, "unknown mode \"" + mode + "\" (sine triangle ramp square random counter cycle follow)");
             if(it.contains("min") && it.contains("max") && jnum(it, "min", 0) > jnum(it, "max", 100)) c.add(w, "min is above max");
             if(it.contains("period_ms") && jnum(it, "period_ms", 1000) <= 0) c.add(w, "period_ms: more than 0");
             if(mode != "cycle") if(auto t = c.tag_types.find(jstr(it, "tag", "")); t != c.tag_types.end() && t->second == "string")

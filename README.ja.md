@@ -211,10 +211,12 @@ Linux では `./build.sh` のあとに `build-<backend>/bin/hml_tests` を実行
 GitHub Actions（`.github/workflows/ci.yml`）が push / PR ごとに Windows (MSVC, sdl) と Linux (gcc, fbdev) で
 テストを実行し、続けてランタイムとデザイナーのフルビルドも行います。デザイナーの UI テストは Windows の別のジョブで実行します。
 
-プロジェクトのキーは、デザイナーの `schema.js` に 1 か所だけ書きます（`node tools/skill/gen_reference.js` がそこから `src/check_schema.inc`
-とスキルの一覧を作ります）。`node tools/spec_drift.js`（CTest `spec_drift`、CI でも実行）は、ランタイムがある場所で読むキーがすべてその表にあり、
-表のキーがすべてそこで読まれていること、デザイナーのヒントやこの README が書く既定値がランタイムのものと同じことを確かめます。
-今わかっている違いは `tools/spec_drift_allow.txt` に理由と一緒に 1 行ずつ書いてあり、新しい違いは失敗して、何をすればよいかを示します。
+プロジェクトのキーは、デザイナーの `schema.js` に 1 か所だけ、それぞれが受け付けるもの（既定値、範囲と整数か、単位、値の一覧、ランタイムが
+同じに受け付ける別名）と一緒に書きます（`node tools/skill/gen_reference.js` がそこから `src/check_schema.inc` とスキルの一覧を作り、`--check`、
+デザイナーのヒント・数の欄・問題一覧がそれを読みます）。`node tools/spec_drift.js`（CTest `spec_drift`、CI でも実行）は、ランタイムがある場所で
+読むキーがすべてその表にあり、表のキーがすべてそこで読まれていること、表の既定値がランタイムのものと同じこと、この README が書く既定値が表の
+ものと同じことを確かめます。今わかっている違いは
+`tools/spec_drift_allow.txt` に理由と一緒に 1 行ずつ書いてあり、新しい違いは失敗して、何をすればよいかを示します。
 
 ### 前のリリースとの比較
 
@@ -728,6 +730,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | 参照 | `texts` にない `"@ID"`、ない画像・フォントのファイル、トレンドのグループとタグ、レシピのブック、アラームの設定がない |
 | ドライバー | 表（`map`、`items`、`publish` …）と `status_tag` のないタグ。`write_ranges` なしで書き込む PLC ドライバー、`allow_system_write`。リストでない、または有効な範囲が 1 つもない `write_ranges`（何も書き込めなくなります。これを持つどのドライバーでも同じ）。ドライバーやその表の行にないキー（`"acess": "ro"`: その行は書き込めるままでした）。ドライバーが受け付ける範囲の外の数（`port`、`poll_ms`、`timeout_ms` …） |
 | 節 | 最上位とすべての節 - `display`（と `touch`）、`theme`、`font`、`tags`、`alarms`、`data_log`、`users`、各ログ、`recipes`（ブック・項目・レシピ）、`scripts`、`simulation`、`key_management`、`mail`、`schedules` … - の知らないキー（書き間違い: `flood_cout`、`verfy_ms`）。最初に試される `"pin"`（→「ユーザーとレベル」）。`bool` / `int` / `float` / `string` でないタグの `type`。ログの `max_rows` が 1〜999（ログは 1000 行以上を残す） |
+| 値 | ランタイムが受け付ける範囲の外の数、知らない値（アラーム一覧の `"mode": "past"`）: 各キーが受け付けるものは 1 つの表（`schema.js`）にあります。ランタイムがいちばん近い値を使う数は、その値を言う助言です（`mail` の `"queue": 1000`: 「機器は 500 を使います」。`commit_s`、`verify_ms`、`gap_ms` …）。ランタイムが同じに受け付ける値の別名や大文字小文字の違いは、正式な書き方を言う助言です（`"area": "hr"` → `holding`、`"access": "RO"` → `ro`、`"type": "obj"` → `panel`、`"days": "all"` → `daily`） |
 | 文字 | フォント（と組み込みフォント）にない文字 |
 | `runtime:` の行 | 実際に読み込んで全画面を作ったときにランタイムが出した警告とエラー |
 
@@ -741,7 +744,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
   描いた言語と状態のものです（`screen "main": text "21.5 ℃": no glyph for: ℃`）。
 - 描くときは、いちばん高いユーザーレベルでログインした状態です。アラーム・トレンド・レシピは装置と同じように動きますが、
   記録は一時フォルダーに置いて終了時に消します。機器につながないので、値は `init` と `--set` のままです。
-- 部品やキーの一覧は、デザイナーの `schema.js` から生成した `src/check_schema.inc` です（`node tools/skill/gen_reference.js`。
+- 部品やキーの一覧と、各キーが受け付けるものは、デザイナーの `schema.js` から生成した `src/check_schema.inc` です（`node tools/skill/gen_reference.js`。
   ずれるとテストが落ちます）。訳の抜けや、収まらないかもしれない長い訳は、デザイナーの問題一覧で見ます。
 
 ### 負荷の確認

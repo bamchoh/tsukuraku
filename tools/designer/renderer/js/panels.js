@@ -407,7 +407,7 @@ const Panels = {
     // "tags": ["temp", {"tag": "x", "access": "ro"}] - edit everything in object form (the runtime accepts both)
     items.forEach((it, i) => { if (typeof it === 'string') items[i] = { tag: it }; });
     const tbl = U.el('table', { class: 'grid' });
-    tbl.append(U.el('tr', null, ...tdef.columns.map(c => U.el('th', { title: I18N.named(c.k) ? c.k : '' }, I18N.label(c.k))), U.el('th')));
+    tbl.append(U.el('tr', null, ...tdef.columns.map(c => U.el('th', { title: [I18N.named(c.k) ? c.k : '', Props.specLine(c)].filter(Boolean).join(String.fromCharCode(10)) }, I18N.label(c.k))), U.el('th')));
     this.tableWins[tdef.key] = { fk: fk + '.' + tdef.key, win: this.rowsWindow(tbl, items.length, i => {
       const it = items[i];
       // a cell this row does not use (a "period_ms" of a follow item, the value of an alarm that is
@@ -670,8 +670,8 @@ const Panels = {
     page.append(U.el('div', { class: 'hint' }, 'A recipe book is a list of tags (items) and named sets of values for them. On the device, the "Recipe table" widget shows a book: pick a recipe, compare it with the current values, write it to the PLC, save the current values as a recipe. Values are checked against the tags\' min / max before anything is written.'));
     if (books.length) {
       page.append(U.el('div', { class: 'drv-fields' },
-        Props.row('level', Props.editor(r, 'level', { t: 'number' }, fk), 'user level needed to write, save or delete recipes on the device (0 / empty = everybody)'),
-        Props.row('verify_ms', Props.editor(r, 'verify_ms', { t: 'number' }, fk), 'after a write: compare the tags with what was written after this many ms (default 2000, 0 = do not check)')));
+        ...Props.fields(r, Props.withSpecs('recipes', [{ k: 'level', t: 'number', hint: 'user level needed to write, save or delete recipes on the device (0 / empty = everybody)' },
+          { k: 'verify_ms', t: 'number', hint: 'after a write: compare the tags with what was written after this many ms (0 = do not check)' }]), fk)));
     }
     books.forEach((b, bi) => {
       if (!Array.isArray(b.items)) b.items = [];
@@ -752,14 +752,15 @@ const Panels = {
 
   // ---- logs: data log (tag values), alarms, operation log, system log. Each is recorded in its
   // own SQLite database on the device, only while its section exists in project.json.
-  // (commit: the runtime's default of commit_s for that log - 1 for the alarms and the operation log, 5 for the data
-  // log; none for the system log, which does not read it)
-  LOG_DB_FIELDS(path, rows, commit) {
-    return [{ k: 'path', t: 'text', hint: 'database file, relative to project.json (default ' + path + ')' },
-      { k: 'retention_days', t: 'number', hint: 'rows older than this are deleted (default 30, 0 = keep forever)' },
-      { k: 'max_rows', t: 'number', hint: 'oldest rows are deleted above this (default ' + rows + ', 0 = unlimited)' },
-      { k: 'max_size_mb', t: 'number', hint: 'size of the database in MB; the oldest rows are deleted above this (default 1000, 0 = unlimited)' },
-      { k: 'commit_s', t: 'number', hint: 'seconds between writes to the file, 1 to 60' + (commit ? ' (default ' + commit + ')' : '') + ': fewer writes to an SD card; a power cut loses what was not written yet' }];
+  // (their defaults - the file, the rows, commit_s: 1 for the alarms and the operation log, 5 for the data log - are the
+  // table's: schema.js values; the system log reads neither commit_s nor max_size_mb)
+  LOG_DB_FIELDS(log) {
+    return Props.withSpecs(log, [{ k: 'path', t: 'text', hint: 'database file, relative to project.json' },
+      { k: 'retention_days', t: 'number', hint: 'rows older than this are deleted (0 = keep forever)' },
+      { k: 'max_rows', t: 'number', hint: 'oldest rows are deleted above this (0 = unlimited)' },
+      { k: 'max_size_mb', t: 'number', hint: 'size of the database in MB; the oldest rows are deleted above this (0 = unlimited)' },
+      { k: 'commit_s', t: 'number', hint: 'seconds between writes to the file: fewer writes to an SD card; a power cut loses what was not written yet' }]
+      .filter(f => log !== 'system_log' || !['max_size_mb', 'commit_s'].includes(f.k)));      // (the system log reads neither)
   },
   renderLogs() {
     const page = document.getElementById('view-logs'); page.innerHTML = '';
@@ -780,37 +781,37 @@ const Panels = {
       page.append(box);
     };
     section('data_log', 'Data log', 'Tag values over time, in groups, for trends and bar charts. A group is recorded at a fixed interval, when one of its tags changes, when a tag turns on, or only when a button asks for it. To take the records out as a CSV file, put the action call data_log.export on a button.',
-      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, this.LOG_DB_FIELDS('logs/data.db', 1000000, 5), fk)),
-        this.tableEditor(o, { key: 'groups', label: 'Groups', onRename: (a, b) => M.renameDataLogGroupRefs(a, b), columns: [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers },
-          { k: 'interval_ms', t: 'number', opt: true }, { k: 'tags', t: 'csv', opt: true }, { k: 'trigger_tag', t: 'tag', opt: true }] }, fk)]);
+      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, this.LOG_DB_FIELDS('data_log'), fk)),
+        this.tableEditor(o, { key: 'groups', label: 'Groups', onRename: (a, b) => M.renameDataLogGroupRefs(a, b), columns: Props.withSpecs('data_log.groups', [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers },
+          { k: 'interval_ms', t: 'number', opt: true }, { k: 'tags', t: 'csv', opt: true }, { k: 'trigger_tag', t: 'tag', opt: true }]) }, fk)]);
     section('alarms', 'Alarms', 'A condition on a tag: while it holds, the alarm is raised; every raise and clear is recorded. "true" means the tag is on; the others compare the tag with a value, or with another tag. To take the records out as a CSV file, put the action call alarm_log.export on a button.',
-      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, [{ k: 'ack_level', t: 'number', hint: 'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)' },
+      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, Props.withSpecs('alarms', [{ k: 'ack_level', t: 'number', hint: 'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)' },
           { k: 'shelve_level', t: 'number', hint: 'user level needed to shelve an alarm (empty = as ack_level)' },
           { k: 'shelve_minutes', t: 'csv', placeholder: '30, 60, 480', hint: 'the times an operator can shelve an alarm for, in minutes (1 to 1440)' },
           { k: 'shelve_reasons', t: 'csv', hint: 'reasons to choose from when shelving (empty = no reason asked)' },
-          { k: 'flood_count', t: 'number', placeholder: '10', hint: 'this many alarms within flood_minutes is an alarm flood (default 10; 0 = off)' },
-          { k: 'flood_minutes', t: 'number', placeholder: '10', hint: 'the window of flood_count, in minutes (default 10)' }]
-          .concat(this.LOG_DB_FIELDS('logs/alarm.db', 100000, 1)), fk)),
+          { k: 'flood_count', t: 'number', hint: 'this many alarms within flood_minutes is an alarm flood (0 = off)' },
+          { k: 'flood_minutes', t: 'number', hint: 'the window of flood_count, in minutes' }])
+          .concat(this.LOG_DB_FIELDS('alarms')), fk)),
         this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', detail: 'alarm_procedure', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'delay_ms', 'clear_delay_ms', 'shelvable', 'suppress_tag', 'suppress_condition', 'suppress_value', 'first_out'],
           // "true" / "false" compare with nothing; with a tag to compare with, the value is not read; the deadband is for
           // the comparisons of size (gt lt ge le)
           uses: it => ['true', 'false', undefined, ''].includes(it.condition) ? [] : (it.value_tag ? ['value_tag'] : ['value', 'value_tag'])
-            .concat(['gt', 'lt', 'ge', 'le'].includes(it.condition) ? ['deadband'] : []), columns: [{ k: 'name', t: 'text' }, { k: 'tag', t: 'tag' }, { k: 'condition', t: 'select', o: SCHEMA.alarmConditions },
+            .concat(['gt', 'lt', 'ge', 'le'].includes(it.condition) ? ['deadband'] : []), columns: Props.withSpecs('alarms.items', [{ k: 'name', t: 'text' }, { k: 'tag', t: 'tag' }, { k: 'condition', t: 'select', o: SCHEMA.alarmConditions },
           { k: 'value', t: 'text', opt: true }, { k: 'value_tag', t: 'tag', opt: true }, { k: 'severity', t: 'select', o: SCHEMA.alarmSeverities }, { k: 'message', t: 'text', opt: true },
           { k: 'equipment', t: 'text', opt: true }, { k: 'ack', t: 'bool', opt: true },
           { k: 'delay_ms', t: 'number', opt: true }, { k: 'clear_delay_ms', t: 'number', opt: true }, { k: 'deadband', t: 'number', opt: true },
           { k: 'shelvable', t: 'bool', opt: true }, { k: 'suppress_tag', t: 'tag', opt: true }, { k: 'suppress_condition', t: 'select', o: SCHEMA.alarmConditions, opt: true },
-          { k: 'suppress_value', t: 'text', opt: true }, { k: 'first_out', t: 'text', opt: true }] }, fk),
+          { k: 'suppress_value', t: 'text', opt: true }, { k: 'first_out', t: 'text', opt: true }]) }, fk),
         U.el('div', { class: 'hint' }, 'Alarm flood: when flood_count alarms or more come within flood_minutes, the lists show the most severe and the oldest first under a red line, and mail is sent once for the flood instead of for every alarm (tag sys.alarm.flood). first_out: a group name - of the alarms of a group, the first one raised is marked "1ST" (the cause; the others followed it).'),
         U.el('div', { class: 'hint' }, 'Suppression: while suppress_tag meets suppress_condition (with suppress_value; e.g. the machine is stopped), the alarm is not raised - only recorded as "suppressed". Shelving: an operator holds a row of the alarm list to keep an alarm away for a time; it comes back by itself (shelvable: off forbids it). Tag sys.alarm.shelved; action call "alarm.shelve".'),
         U.el('div', { class: 'hint' }, 'Against a value that wavers around its limit: delay_ms - raised only when the condition has held this long (ms); clear_delay_ms - cleared only when it has been gone this long; deadband - once raised, a comparison (gt lt ge le) clears only this far back over the value (gt 80 with 2: cleared at 78).'),
         U.el('div', { class: 'hint' }, 'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".')]);
     section('operation_log', 'Operation log', 'What the operator did on the screens: values written (old and new), screen changes, scripts and functions started from buttons. What is typed into a password field is never stored. To take the records out as a CSV file, put the action call operation_log.export on a button.',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, Props.row('user_tag', Props.editor(o, 'user_tag', { t: 'tag' }, fk), 'string tag holding the current operator; its value is stored with every row'),
-        ...Props.fields(o, this.LOG_DB_FIELDS('logs/operation.db', 100000, 1), fk))]);
+        ...Props.fields(o, this.LOG_DB_FIELDS('operation_log'), fk))]);
     section('system_log', 'System log', 'What the runtime says about itself: script errors, devices connected and lost, messages from loading the project, and what scripts write with log() and warn(). To take it out as a CSV file, put the action call system_log.export on a button.',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, [{ k: 'level', t: 'select', o: ['', 'info', 'warn', 'error'], empty: 'info', hint: 'minimum level that is recorded' }]
-        .concat(this.LOG_DB_FIELDS('logs/system.db', 100000)), fk))]);
+        .concat(this.LOG_DB_FIELDS('system_log')), fk))]);
     const names = M.tagNames(), unknown = new Set();
     for (const g of (p.data_log && p.data_log.groups) || []) for (const t of [].concat(g.tags || [], g.trigger_tag || [])) if (!names.includes(t)) unknown.add(t);
     for (const a of (p.alarms && p.alarms.items) || []) for (const t of [].concat(a.tag || [], a.value_tag || [], a.suppress_tag || [])) if (!names.includes(t)) unknown.add(t);
@@ -836,9 +837,9 @@ const Panels = {
     el.append(Props.section('Display', true,
       Props.row('display preset', preset, I18N.t('Sets the size and the touch correction for a known display.')),
       U.el('div', { class: 'row' }, U.el('button', { dataset: { fk: fk + '.resize' }, title: 'Scale every screen for a display of another size', onclick: () => App.resizeDialog() }, 'Convert to another size…')),
-      ...Props.fields(d, [{ k: 'width', t: 'number' }, { k: 'height', t: 'number' }, { k: 'zoom', t: 'number', hint: 'SDL window zoom (PC only)' },
-        { k: 'rotation', t: 'select', o: ['', '0', '90', '180', '270'] }, { k: 'dpi', t: 'number', hint: 'theme scale, default 130' },
-        { k: 'max_fps', t: 'number', hint: 'frames per second at most (default 60)' }, { k: 'draw_share', t: 'number', hint: '% of the time drawing may take at most, so that touch, tags and scripts keep the rest (default 50; 100 = no limit)' }], fk + '.display')));
+      ...Props.fields(d, Props.withSpecs('display', [{ k: 'width', t: 'number' }, { k: 'height', t: 'number' }, { k: 'zoom', t: 'number', hint: 'SDL window zoom (PC only)' },
+        { k: 'rotation', t: 'select', o: ['', '0', '90', '180', '270'] }, { k: 'dpi', t: 'number', hint: 'theme scale' },
+        { k: 'max_fps', t: 'number', hint: 'frames per second at most' }, { k: 'draw_share', t: 'number', hint: '% of the time drawing may take at most, so that touch, tags and scripts keep the rest (100 = no limit)' }]), fk + '.display')));
     // touch correction: resistive panels report raw values that have to be mapped to the screen
     const cal = Array.isArray(touch.calibration) && touch.calibration.length === 4 ? touch.calibration : ['', '', '', ''];
     const calib = U.el('div', { class: 'calib' }, ...['left edge', 'top edge', 'right edge', 'bottom edge'].map((name, i) =>
@@ -886,8 +887,8 @@ const Panels = {
         { k: 'tag', t: 'tag', label: 'scanner_tag', hint: 'also written into this tag (a string tag; optional)' },
         { k: 'on_scan', t: 'actions', label: 'on_scan', hint: 'what happens at each scan (optional)' },
         { k: 'end', t: 'select', o: ['', 'timeout'], empty: 'enter', hint: 'enter: the reader ends a code with Enter (most do). timeout: a pause ends it' },
-        { k: 'gap_ms', t: 'number', hint: 'ms between the characters of a reader at most (default 50): a person types slower' },
-        { k: 'min_length', t: 'number', hint: 'the shortest code (default 3)' }], fk + '.scanner') : []),
+        { k: 'gap_ms', t: 'number', hint: 'ms between the characters of a reader at most: a person types slower' },
+        { k: 'min_length', t: 'number', hint: 'the shortest code' }].map(f => Object.assign({}, SCHEMA.spec('scanner', f.k), f)), fk + '.scanner') : []),
       U.el('div', { class: 'hint' }, 'sys.scan.code holds the last code, sys.scan.count counts the scans (the same code twice is seen). The reader must type a US keyboard layout.')));
     // the system settings screens: their language, and the corner that opens them (src/system_access.hpp)
     const saHolder = new Proxy({}, {
@@ -914,10 +915,10 @@ const Panels = {
       has: (t, k) => !!p.screen_saver && k in p.screen_saver,
     });
     el.append(Props.section('Screen saver', false,
-      ...Props.fields(ssHolder, [
+      ...Props.fields(ssHolder, Props.withSpecs('screen_saver', [
         { k: 'after_s', t: 'number', hint: 'the screen goes dark after this many seconds without a touch (0 / empty = never). The touch that wakes it presses nothing. Can be changed on the device: System > Display' },
         { k: 'wake_on_alarm', t: 'bool', hint: 'a new alarm wakes the screen' },
-        { k: 'logout', t: 'bool', hint: 'log the user out when the screen goes dark' }], fk + '.ss'),
+        { k: 'logout', t: 'bool', hint: 'log the user out when the screen goes dark' }]), fk + '.ss'),
       U.el('div', { class: 'hint' }, 'Raspberry Pi: the backlight is switched off where the display allows it (/sys/class/backlight), else the screen is only made black. Tag sys.screen.off: 1 while dark; write 1 to make it dark now.')));
     // "remote": the VNC server of the device (README: remote display). "on" here = "enabled": true; off takes the
     // section away. Who may connect is the device's (System > Remote: the password), never the project's.
@@ -934,8 +935,8 @@ const Panels = {
     const rmOn = !!(p.remote && p.remote.enabled);
     el.append(Props.section('Remote display (VNC)', rmOn,
       ...Props.fields(rmHolder, [{ k: 'on', t: 'bool', label: 'remote display', hint: 'the device can be seen and used from a PC or a phone with a VNC viewer' }].concat(!rmOn ? [] : [
-        { k: 'port', t: 'number', hint: 'default 5900 (in the viewer: <address of the device>:5900)' },
-        { k: 'view_only', t: 'bool', hint: 'the viewer only sees the screen: its clicks do nothing' }]), fk + '.remote'),
+        { k: 'port', t: 'number', hint: 'in the viewer: <address of the device>:5900' },
+        { k: 'view_only', t: 'bool', hint: 'the viewer only sees the screen: its clicks do nothing' }].map(f => Object.assign({}, SCHEMA.spec('remote', f.k), f))), fk + '.remote'),
       U.el('div', { class: 'hint' }, 'Until a password is set on the device (System > Remote, 6 characters or more), only the device itself can connect: '
         + 'use an SSH tunnel - ssh -L 5900:127.0.0.1:5900 <user>@<device>, then the viewer to localhost:5900. VNC is not encrypted: use it on a closed network only. '
         + 'A password is never written into the project.')));
@@ -954,11 +955,11 @@ const Panels = {
     el.append(Props.section('Sound', !!p.sound,
       ...Props.fields(sndHolder, [{ k: 'on', t: 'bool', label: 'sound', hint: 'a sound for a touch and for a new alarm' }].concat(!p.sound ? [] : [
         { k: 'output', t: 'select', o: ['', 'audio', 'gpio', 'none'], empty: '(auto)', hint: 'audio: the sound device (Windows, ALSA). gpio: a buzzer on a GPIO line (Raspberry Pi). auto: gpio when a line is given, else audio' },
-        { k: 'volume', t: 'number', hint: '0 to 100 (default 80; a buzzer has no volume). Can be changed on the device: System > Sound' },
+        { k: 'volume', t: 'number', ...SCHEMA.spec('sound', 'volume'), hint: 'a buzzer has no volume. Can be changed on the device: System > Sound' },
         { k: 'touch', t: 'text', placeholder: 'click', hint: 'the sound of a touch: click, beep, alarm, a WAV file of the project (assets/tap.wav), or off' },
         { k: 'alarm', t: 'text', label: 'alarm_sound', placeholder: 'alarm', hint: 'the sound of a new alarm: click, beep, alarm, a WAV file of the project, or off' },
-        { k: 'alarm_every_s', t: 'number', hint: 'the alarm sound starts again every N seconds until the alarms are acknowledged (default 3; 0 = once)' },
-        { k: 'gpio', t: 'number', hint: 'the GPIO line of the buzzer (Raspberry Pi: the GPIO number, e.g. 18)' },
+        { k: 'alarm_every_s', t: 'number', ...SCHEMA.spec('sound', 'alarm_every_s'), hint: 'the alarm sound starts again every N seconds until the alarms are acknowledged (0 = once)' },
+        { k: 'gpio', t: 'number', ...SCHEMA.spec('sound', 'gpio'), hint: 'the GPIO line of the buzzer (Raspberry Pi: the GPIO number, e.g. 18)' },
         { k: 'gpio_active_low', t: 'bool', hint: 'the buzzer sounds while the line is low' },
         { k: 'device', t: 'text', placeholder: 'default', hint: 'Linux: the ALSA device (default, plughw:1,0 ...)' }]), fk + '.snd'),
       U.el('div', { class: 'hint' }, 'A sound file is a WAV (PCM, 8 or 16 bit) inside the project folder. Tags: sys.sound.mute, sys.sound.volume, sys.sound.alarm (1 while the alarm sound is on; a button that writes 0 silences it until the next alarm). A button can play a sound: { "action": "call", "fn": "sound.play", "arg": "beep" }. A device without a sound output stays silent and works as before.')));
@@ -995,32 +996,32 @@ const Panels = {
         { k: 'username', t: 'text', hint: 'the user name for the mail server (empty: no login). The password is not kept in the project: set it on the device, System > Mail' },
         { k: 'verify', t: 'bool', hint: 'check the certificate of the server (leave this on)' },
         { k: 'ca_file', t: 'text', hint: 'a file with the certificate of the CA of the server (empty: the certificates the system trusts)' },
-        { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer of the server (default 10000)' },
-        { k: 'retry_s', t: 'number', hint: 'a mail that was not delivered is sent again after this many seconds, then after 2 times that, 3 times that ... (default 60)' },
-        { k: 'retries', t: 'number', hint: 'how many times it is sent again before it is given up (default 5)' },
-        { k: 'queue', t: 'number', hint: 'how many mails may wait to be sent (default 50); beyond it the oldest are dropped' }]), fk + '.mail'),
+        { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer of the server' },
+        { k: 'retry_s', t: 'number', hint: 'a mail that was not delivered is sent again after this many seconds, then after 2 times that, 3 times that ...' },
+        { k: 'retries', t: 'number', hint: 'how many times it is sent again before it is given up' },
+        { k: 'queue', t: 'number', hint: 'how many mails may wait to be sent; beyond it the oldest are dropped' }].map(f => Object.assign({}, SCHEMA.spec('mail', f.k), f))), fk + '.mail'),
       ...(!p.mail ? [] : [U.el('h4', null, I18N.t('Which alarms are mailed')), ...Props.fields(mailAlarmHolder, [
         { k: 'send_alarms', t: 'bool', hint: 'off: no alarm is mailed (a button or a script can still send a mail)' }].concat(p.mail.alarms === false ? [] : [
         { k: 'events', t: 'csv', placeholder: 'raised', hint: 'when: raised (default), cleared, acked - separated by commas' },
         { k: 'severities', t: 'csv', placeholder: '(all)', hint: 'which severities: critical, warning, info ... (empty: all)' },
-        { k: 'min_interval_s', t: 'number', hint: 'the same alarm is not mailed again sooner than this (seconds, default 60)' },
+        { k: 'min_interval_s', t: 'number', ...SCHEMA.spec('mail.alarms', 'min_interval_s'), hint: 'the same alarm is not mailed again sooner than this (seconds)' },
         { k: 'subject', t: 'text', placeholder: '[{project}] {alarm.severity}: {alarm.message}', hint: 'the subject. {tag name} is the value of a tag; {project} {time} {alarm.name} {alarm.message} {alarm.severity} {alarm.value} {alarm.event} {alarm.time} {alarm.user}' },
         { k: 'body', t: 'longtext', placeholder: '{alarm.time}\n{alarm.message}', hint: 'the text of the mail, with the same {names} as the subject' }]), fk + '.mail.alarms')]),
       U.el('div', { class: 'hint' }, 'A new alarm is sent as a mail to the recipients. A mail that cannot be delivered waits and is tried again; the screen never waits for the mail server. The password belongs on the device (System > Mail), not into the project file. A button can send a mail: { "action": "call", "fn": "mail.send", "arg": "Subject\\nText with {tag}" }.')));
     // uploads: the logs as CSV files, handed to a server (src/upload.hpp)
     el.append(Props.section('Uploads', Array.isArray(p.uploads) && p.uploads.length > 0,
       Props.listEditor(p, { k: 'uploads', t: 'list', max: 10, form: true, hint: 'the logs as CSV files, sent to a server',
-        fields: [{ k: 'name', t: 'text' }, { k: 'url', t: 'text', label: 'upload_url', placeholder: 'https://files.example.com/hml/', hint: 'https://server/dir/ (PUT of each file), or a URL to POST to; http:// and ftp://server/dir/ are not secured' },
+        fields: Props.withSpecs('uploads', [{ k: 'name', t: 'text' }, { k: 'url', t: 'text', label: 'upload_url', placeholder: 'https://files.example.com/hml/', hint: 'https://server/dir/ (PUT of each file), or a URL to POST to; http:// and ftp://server/dir/ are not secured' },
                  { k: 'method', t: 'select', o: ['', 'post'], empty: 'put', hint: 'put: each file is stored under the URL + its name. post: the file is sent to the URL as it is' },
                  { k: 'logs', t: 'csv', label: 'upload_logs', hint: 'what is sent: data:<group>, alarms, operation, system' },
                  { k: 'username', t: 'text', hint: 'the user name for the server (empty: no login). The password is set on the device: System > Upload' },
                  { k: 'verify', t: 'bool', hint: 'check the certificate of the server (leave this on)' },
                  { k: 'ca_file', t: 'text', hint: 'a file with the certificate of the CA of the server (empty: the certificates the system trusts)' },
-                 { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer of the server (default 30000)' },
-                 { k: 'retry_s', t: 'number', hint: 'a file that was not delivered is sent again after this many seconds, then after 2 times that ... (default 300)' },
-                 { k: 'retries', t: 'number', hint: 'how many times it is sent again (default 3); the file is kept after that and goes with the next run' },
-                 { k: 'keep', t: 'number', hint: 'how many files may wait to be sent (default 20); beyond it the oldest are deleted' },
-                 { k: 'enabled', t: 'bool', hint: 'off: kept, not sent' }],
+                 { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer of the server' },
+                 { k: 'retry_s', t: 'number', hint: 'a file that was not delivered is sent again after this many seconds, then after 2 times that ...' },
+                 { k: 'retries', t: 'number', hint: 'how many times it is sent again; the file is kept after that and goes with the next run' },
+                 { k: 'keep', t: 'number', hint: 'how many files may wait to be sent; beyond it the oldest are deleted' },
+                 { k: 'enabled', t: 'bool', hint: 'off: kept, not sent' }]),
         item: () => ({ name: 'upload' + ((p.uploads || []).length + 1), url: 'https://', logs: ['alarms'] }) }, fk + '.upl'),
       // (one upload.run without a name runs every upload: a renamed upload is not cut off; pressed again, nothing is added)
       (() => {
@@ -1039,8 +1040,8 @@ const Panels = {
       Props.listEditor(p, { k: 'transfers', t: 'list', max: 500, form: true, hint: 'values copied from one tag to another',
         fields: [{ k: 'name', t: 'text' }, { k: 'from', t: 'tag', label: 'transfer_from', hint: 'the tag the value is taken from' }, { k: 'to', t: 'tag', label: 'transfer_to', hint: 'the tag the value is written to' },
                  { k: 'trigger', t: 'select', o: ['', 'cyclic'], empty: '(on change)', hint: 'on change: when the source changes. cyclic: also every period (sets the destination right again when it was changed elsewhere)' },
-                 { k: 'every_ms', t: 'number', hint: 'cyclic: the period in ms (default 1000, at least 100)' },
-                 { k: 'scale', t: 'number', hint: 'the value is multiplied by this (default 1)' }, { k: 'offset', t: 'number', hint: '... and this is added (default 0)' },
+                 { k: 'every_ms', t: 'number', ...SCHEMA.spec('transfers', 'every_ms'), hint: 'cyclic: the period in ms' },
+                 { k: 'scale', t: 'number', ...SCHEMA.spec('transfers', 'scale'), hint: 'the value is multiplied by this' }, { k: 'offset', t: 'number', ...SCHEMA.spec('transfers', 'offset'), hint: '... and this is added' },
                  { k: 'out_of_range', t: 'select', o: ['', 'clamp'], empty: '(not written)', hint: 'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)' },
                  { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
                  { k: 'when', t: 'cond', label: 'transfer_when', hint: 'only while this holds (optional): a tag that is true, or a tag compared with a value' }],

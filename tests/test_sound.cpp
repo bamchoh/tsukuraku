@@ -721,9 +721,9 @@ TEST_CASE("sound: --check finds a wrong output, a sound that is none, a file tha
     CHECK(problems(R"({ "output": "audio", "device": "plughw:1,0", "touch": "beep", "alarm": "alarm" })") == "");
     CHECK(problems("5").find("sound: an object is needed") != std::string::npos);
     const std::string out = problems(R"({ "output": "speaker", "volume": 150, "gpio": 1.5, "alarm_every_s": -1, "touch": "assets/bad.wav", "alarm": "../x.wav", "loud": true })");
-    CHECK(out.find("output: \"speaker\" is not") != std::string::npos);
-    CHECK(out.find("volume: 0 to 100") != std::string::npos);
-    CHECK(out.find("gpio: the number") != std::string::npos);
+    CHECK(out.find("output \"speaker\" is not one of auto, audio, gpio, none") != std::string::npos);
+    CHECK(out.find("volume 150: 0 .. 100") != std::string::npos);
+    CHECK(out.find("gpio 1.5: 0 .. 511 (a whole number)") != std::string::npos);
     CHECK(out.find("alarm_every_s") != std::string::npos);
     CHECK(out.find("touch: \"assets/bad.wav\":") != std::string::npos);
     CHECK(out.find("alarm: \"../x.wav\" is no built-in sound") != std::string::npos);
