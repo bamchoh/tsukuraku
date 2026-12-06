@@ -787,13 +787,7 @@ void ModbusDriver::thread_main()
             if(late_said_ && ++timely_rounds_ >= 50) { late_said_ = false; HML_INFO("%s: the rounds of reading are within \"poll_ms\" (%u ms) again", type(), static_cast<unsigned>(poll_ms_)); }
         }
         uint32_t rest = elapsed < poll_ms_ ? poll_ms_ - elapsed : 0;
-        // (a write does not wait for the next round: what the operator pressed sat in the queue for the rest of this pause)
-        for(uint32_t t = 0; t < rest && running_ && link_ok; t += 10) {
-            sleep_ms(rest - t < 10 ? rest - t : 10);
-            bool waiting = false;
-            { std::lock_guard<std::mutex> lock(qlock_); waiting = !queue_.empty(); }
-            if(waiting) drain_writes();
-        }
+        for(uint32_t t = 0; t < rest && running_; t += 10) sleep_ms(rest - t < 10 ? rest - t : 10);
     }
     stream_->close();
     set_online(false);
