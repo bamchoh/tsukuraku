@@ -31,16 +31,26 @@ test('a key the table lists, and no file of its place reads, is found', () => {
   assert.deepStrictEqual(fresh(files), ['not-read | screen_saver | dim_after_s']);
 });
 
-test('a designer hint whose default is not the runtime\'s is found (D1: commit_s "default 5" for the alarms)', () => {
-  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/panels.js', "LOG_DB_FIELDS('logs/alarm.db', 100000, 1)", "LOG_DB_FIELDS('logs/alarm.db', 100000, 5)")),
+test('a default of the table that is not the runtime\'s is found (D1: commit_s 5 for the alarms; U1: the table has the defaults)', () => {
+  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/schema.js', "max_rows: { d: 100000 }, commit_s: { d: 1 },\n              ack_level", "max_rows: { d: 100000 }, commit_s: { d: 5 },\n              ack_level")),
     ['default | alarms | commit_s']);
-  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/panels.js', "'how many mails may wait to be sent (default 50)", "'how many mails may wait to be sent (default 40)")),
-    ['default | mail | queue']);
-  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/schema.js', "hint: 'ISO-on-TCP (default 102)'", "hint: 'ISO-on-TCP (default 1102)'")),
-    ['default | drv:s7 | port']);
+  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/schema.js', "queue: { d: 50,", "queue: { d: 40,")),
+    ['default | mail | queue', 'default | mail | queue']);         // (the table against the runtime, the README against the table)
+  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/schema.js', "...SPEC_DRV.port(102)", "...SPEC_DRV.port(1102)")), ['default | drv:s7 | port']);
+  // a widget's own default (D2: refresh_ms has five)
+  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/schema.js', "{ k: 'refresh_ms', t: 'number', d: 5000,", "{ k: 'refresh_ms', t: 'number', d: 2000,")),
+    ['default | widget:alarm_summary | refresh_ms', 'default | widget:alarm_summary | refresh_ms']);
 });
 
-test('a README default that is not the runtime\'s is found', () => {
+test('a designer hint that states a default the table has is said twice (the tooltip shows the table\'s)', () => {
+  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/panels.js', "'how many mails may wait to be sent; beyond", "'how many mails may wait to be sent (default 50); beyond")),
+    ['hint-default | mail | queue']);
+  // the shown value of an empty select is the select's: compared with the table
+  assert.deepStrictEqual(fresh(change('tools/designer/renderer/js/schema.js', "empty: 'current', d: 'current'", "empty: 'history', d: 'current'")),
+    ['default | widget:alarm_list | mode']);
+});
+
+test('a README default that is not the table\'s is found', () => {
   assert.deepStrictEqual(fresh(change('README.md', '| `retention_days` | `30` ', '| `retention_days` | `31` ')), ['default | log_db | retention_days']);
   // one of two defaults left out (commit_s: 5 for the data log, 1 for the alarms and the operation log)
   assert.deepStrictEqual(fresh(change('README.md', "| `commit_s`       | `5` (data log), `1` (alarms, operation log) |", "| `commit_s`       | `5` |")),
@@ -50,6 +60,8 @@ test('a README default that is not the runtime\'s is found', () => {
 test('a runtime default that changes is found against the designer and the README', () => {
   const r = fresh(change('src/upload.cpp', '"keep", 20)', '"keep", 25)'));
   assert.ok(r.includes('default | uploads | keep'), r.join('\n'));
+  // a README section of two drivers: both defaults named
+  assert.deepStrictEqual(fresh(change('README.md', '| `data_bits` | RTU `8`, ASCII `7` |', '| `data_bits` | `8` |')), ['default | drv:modbus_rtu|drv:modbus_ascii | data_bits']);
 });
 
 test('a name in a designer table list that is no column is found (D14: latch, level, group, sound)', () => {

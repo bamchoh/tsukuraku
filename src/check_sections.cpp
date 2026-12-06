@@ -49,7 +49,7 @@ void check_scripts(Checker& c, const json& root)
             if(!s.is_object()) continue;
             const std::string where = "scripts[" + std::to_string(i) + "] (" + jstr(s, "name", "?") + ")";
             const std::string trig = jstr(s, "trigger", "manual");
-            if(trig == "interval" && jnum(s, "interval_ms", 1000) < 10) c.add(where, "interval_ms: 10 or more (the runtime takes 10: a hundred runs a second)");
+            c.check_values(where, s, "scripts");                 // (interval_ms: 10 or more - the runtime takes 10)
             if((trig == "screen_show" || trig == "screen_hide") && !c.screens.count(jstr(s, "screen", "")))
                 c.add(where, trig + ": unknown screen \"" + jstr(s, "screen", "") + "\" (it never runs)");
             if(const std::string f = jstr(s, "file", ""); !f.empty()) {
@@ -71,8 +71,7 @@ void check_alarms(Checker& c, const json& root)
             const std::string where = "alarms.items[" + std::to_string(i) + "] (" + jstr(a, "name", "?") + ")";
             // (a misspelt "delay_ms" or "deadband" did nothing, and was not said)
             c.unknown_keys(where, a, "alarms.items");
-            for(const char* k : { "delay_ms", "clear_delay_ms", "deadband" })
-                if(const json* v = jget(a, k); v && (!v->is_number() || v->get<double>() < 0)) c.add(where, std::string(k) + ": a number of 0 or more");
+            c.check_values(where, a, "alarms.items");            // (delay_ms, clear_delay_ms, deadband: 0 or more)
             static const std::set<std::string> conds{ "true", "false", "eq", "ne", "gt", "lt", "ge", "le" };
             // suppressed by design: a tag that is known, and a condition that is one
             if(const json* st = jget(a, "suppress_tag"); st && st->is_string() && !st->get<std::string>().empty()) {
@@ -115,6 +114,18 @@ void check_alarms(Checker& c, const json& root)
         }
 }
 
+// ---- the logs, the recipes, key management: the numbers the runtime takes the nearest of (the table: commit_s 1 .. 60,
+// verify_ms 0 .. 60000, flood_count ... - D6), a data log group's interval
+void check_section_values(Checker& c, const json& root)
+{
+    for(const char* s : { "alarms", "data_log", "operation_log", "system_log", "recipes", "key_management" })
+        if(const json* sec = jget(root, s); sec && sec->is_object()) c.check_values(s, *sec, s);
+    if(const json* dl = jget(root, "data_log"); dl && dl->is_object())
+        if(const json* gs = jget(*dl, "groups"); gs && gs->is_array())
+            for(size_t i = 0; i < gs->size(); i++)
+                c.check_values("data_log.groups[" + std::to_string(i) + "] (" + jstr((*gs)[i], "name", "?") + ")", (*gs)[i], "data_log.groups");
+}
+
 // ---- recipes: the values a recipe holds
 void check_recipes(Checker& c, const json& root)
 {
@@ -152,7 +163,7 @@ void check_screen_saver(Checker& c, const json& root)
         else {
             c.unknown_keys("screen_saver", *ss, "screen_saver");
             for(const char* k : { "wake_on_alarm", "logout" }) if(const json* v = jget(*ss, k); v && !v->is_boolean()) c.add("screen_saver", std::string(k) + ": true or false");
-            if(const json* a = jget(*ss, "after_s"); a && (!a->is_number() || a->get<double>() < 0)) c.add("screen_saver", "after_s: seconds, 0 or more (0 = never)");
+            c.check_values("screen_saver", *ss, "screen_saver");      // (after_s: seconds, 0 or more - 0 = never)
         }
     }
 }
@@ -172,9 +183,7 @@ void check_locale(Checker& c, const json& root)
         if(!lo->is_object()) c.add("locale", "\"locale\" is { \"date\": \"dmy\", \"decimal\": \",\" }");
         else {
             c.unknown_keys("locale", *lo, "locale");
-            const std::string date = jstr(*lo, "date", "ymd"), dec = jstr(*lo, "decimal", ".");
-            if(date != "ymd" && date != "dmy" && date != "mdy") c.add("locale", "date: \"" + date + "\" is not ymd, dmy or mdy");
-            if(dec != "." && dec != ",") c.add("locale", "decimal: \"" + dec + "\" is not \".\" or \",\"");
+            c.check_values("locale", *lo, "locale");                  // (date: ymd, dmy, mdy; decimal: "." or ",")
         }
     }
 }
@@ -239,7 +248,7 @@ void check_remote(Checker& c, const json& root)
         if(!rm->is_object()) c.add("remote", "\"remote\" is { \"enabled\": true, \"port\": 5900, \"view_only\": false }");
         else {
             c.unknown_keys("remote", *rm, "remote");
-            if(const json* port = jget(*rm, "port"); port && (!port->is_number() || jnum(*rm, "port", 5900) < 0 || jnum(*rm, "port", 5900) > 65535)) c.add("remote", "port is 0..65535");
+            c.check_values("remote", *rm, "remote");                  // (port: 0 .. 65535)
             if(!jstr(*rm, "password", "").empty()) c.add("remote", "\"password\" is not used: the password of the VNC server is set on the device (System > Remote; kept in project.local.json). Until then only the device itself (127.0.0.1) can connect. Take it out of the project");
         }
     }
@@ -253,6 +262,7 @@ void check_mail(Checker& c, const json& root)
         for(const std::string& p : mail_parse(*ml, nullptr, mc)) c.add("mail", p);
         if(ml->is_object()) {
             c.unknown_keys("mail", *ml, "mail");
+            c.check_values("mail", *ml, "mail");                      // (timeout_ms, retry_s, retries, queue: the nearest is used)
             if(!jstr(*ml, "password", "").empty()) c.add("mail", "the password is in the project file: everybody who gets the project can read it. Better: leave it out and set it on the device (System > Mail; kept in project.local.json)");
             if(jstr(*ml, "security", "starttls") == "none") c.add("mail", "\"security\": \"none\": the mails" + std::string(jstr(*ml, "username", "").empty() ? "" : ", the user name and the password") + " can be read on the network");
             if(!jbool(*ml, "verify", true)) c.add("mail", "\"verify\": false: the certificate of the server is not checked (anybody can pose as the server)");
@@ -262,6 +272,7 @@ void check_mail(Checker& c, const json& root)
             }
             if(const json* al = jget(*ml, "alarms"); al && al->is_object()) {
                 c.unknown_keys("mail", *al, "mail.alarms", "alarms");
+                c.check_values("mail", *al, "mail.alarms", "alarms");
                 if(!c.has_alarms && !(al->contains("events") && (*al)["events"].is_array() && (*al)["events"].empty())) c.add("mail", "alarms are to be mailed, but the project has no \"alarms\"");
             }
         }
@@ -286,6 +297,7 @@ void check_uploads(Checker& c, const json& root)
                 if(!upload_parse(u, nullptr, t, &err)) { c.add(where, err); continue; }
                 if(!names.insert(t.name).second) c.add(where, "the name is used twice");
                 c.unknown_keys(where, u, "uploads");
+                c.check_values(where, u, "uploads");                 // (keep, retries, retry_s, timeout_ms: the nearest is used)
                 if(!t.password.empty()) c.add(where, "the password is in the project file: everybody who gets the project can read it. Better: leave it out and set it on the device (System > Upload; kept in project.local.json)");
                 if(!t.url.secure()) c.add(where, t.url.scheme + ":// is not secured: the files" + std::string(t.username.empty() ? "" : ", the user name and the password") + " can be read on the network (https:// secures them)");
                 else if(!t.tls.verify) c.add(where, "\"verify\": false: the certificate of the server is not checked (anybody can pose as the server)");
@@ -311,10 +323,8 @@ void check_scanner(Checker& c, const json& root)
         else {
             c.unknown_keys("scanner", *sc, "scanner");
             if(sc->contains("tag")) c.need_tag("scanner", "tag", (*sc)["tag"]);
-            if(const json* e = jget(*sc, "end"); e && !(e->is_string() && (e->get<std::string>() == "enter" || e->get<std::string>() == "timeout")))
-                c.add("scanner", "end: \"enter\" (default) or \"timeout\"");
-            for(const char* n : { "gap_ms", "min_length" })
-                if(const json* v = jget(*sc, n); v && (!v->is_number() || v->get<double>() < 1)) c.add("scanner", std::string(n) + ": a number, 1 or more");
+            // (end: enter or timeout; gap_ms 5 .. 1000, min_length 1 .. 1000 - below 1 a problem, as before; D6)
+            c.check_values("scanner", *sc, "scanner");
             if(const json* a = jget(*sc, "on_scan")) c.check_actions("scanner", "on_scan", *a);
         }
     }
@@ -362,12 +372,10 @@ void check_sound(Checker& c, const json& root)
         if(!so->is_object()) c.add("sound", "an object is needed");
         else {
             c.unknown_keys("sound", *so, "sound");
+            // (output: auto, audio, gpio, none; gpio: a line 0 .. 511; volume 0 .. 100; alarm_every_s: 0 or more, 0 = once)
+            c.check_values("sound", *so, "sound");
             const std::string out = jstr(*so, "output", "auto");
-            if(out != "auto" && out != "audio" && out != "gpio" && out != "none") c.add("sound", "output: \"" + out + "\" is not auto, audio, gpio or none");
-            if(const json* g = jget(*so, "gpio"); g && (!g->is_number_integer() || g->get<double>() < 0 || g->get<double>() > 511)) c.add("sound", "gpio: the number of a GPIO line (0..511)");
             if(out == "gpio" && !jhas(*so, "gpio")) c.add("sound", "output \"gpio\" needs \"gpio\" (the line of the buzzer)");
-            if(const json* v = jget(*so, "volume"); v && (!v->is_number() || v->get<double>() < 0 || v->get<double>() > 100)) c.add("sound", "volume: 0 to 100");
-            if(const json* v = jget(*so, "alarm_every_s"); v && (!v->is_number() || v->get<double>() < 0)) c.add("sound", "alarm_every_s: seconds (0 = once)");
             for(const char* key : { "touch", "alarm" }) {
                 const json* v = jget(*so, key);
                 if(!v || v->is_boolean()) continue;
@@ -399,6 +407,7 @@ void check_schedules(Checker& c, const json& root)
                 if(!schedule_parse(s, item, &err)) { c.add(where, err); continue; }
                 if(!names.insert(item.name).second) c.add(where, "the name is used twice");
                 c.unknown_keys(where, s, "schedules");
+                c.check_values(where, s, "schedules");
                 if(item.once && s.contains("days")) c.add(where, "\"days\" has no meaning for a schedule with a date");
                 if(const json* cu = jget(s, "catch_up"); cu && !cu->is_boolean()) c.add(where, "catch_up: true or false");
                 if(const json* d = jget(s, "do"); d && d->is_array() && d->empty()) c.add(where, "\"do\" is empty: it does nothing");

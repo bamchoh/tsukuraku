@@ -142,9 +142,8 @@ Object.assign(M, {
     // alarms and data log groups without a name: the runtime skips them (an alarm that silently does not exist)
     (((p.alarms || {}).items) || []).forEach((a, i) => {
       if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' });
-      // (as --check: a delay or a deadband below 0 is no setting)
-      if (a && typeof a === 'object') for (const k of ['delay_ms', 'clear_delay_ms', 'deadband'])
-        if (a[k] !== undefined && a[k] !== '' && !(Number(a[k]) >= 0)) out.push({ text: 'alarm "' + (a.name || i + 1) + '": ' + k + ' is a number of 0 or more', view: 'logs' });
+      // (as --check, from the table: a delay or a deadband below 0 is no setting, a delay above an hour is an hour)
+      for (const v of SCHEMA.valueProblems('alarms.items', a)) out.push({ text: 'alarm "' + (a.name || i + 1) + '": ' + v.text, view: 'logs', advice: v.advice });
       // (as --check: a procedure without steps is none; a step needs a text or a picture)
       const pr = a && typeof a === 'object' ? a.procedure : null;
       if (pr && typeof pr === 'object') {
@@ -234,11 +233,8 @@ Object.assign(M, {
       const loc = { view: 'project' }, so = p.sound;
       if (!so || typeof so !== 'object' || Array.isArray(so)) out.push(Object.assign({ text: 'sound: an object is needed' }, loc));
       else {
-        if (so.output !== undefined && !['auto', 'audio', 'gpio', 'none'].includes(so.output)) out.push(Object.assign({ text: 'sound: output "' + so.output + '" is not auto, audio, gpio or none' }, loc));
+        // (output, gpio, volume, alarm_every_s: the table - with the other sections below)
         if (so.output === 'gpio' && so.gpio === undefined) out.push(Object.assign({ text: 'sound: output "gpio" needs the GPIO line of the buzzer' }, loc));
-        if (so.gpio !== undefined && !(Number.isInteger(so.gpio) && so.gpio >= 0 && so.gpio <= 511)) out.push(Object.assign({ text: 'sound: gpio is the number of a GPIO line (0..511)' }, loc));
-        if (so.volume !== undefined && !(typeof so.volume === 'number' && so.volume >= 0 && so.volume <= 100)) out.push(Object.assign({ text: 'sound: volume is 0 to 100' }, loc));
-        if (so.alarm_every_s !== undefined && !(typeof so.alarm_every_s === 'number' && so.alarm_every_s >= 0)) out.push(Object.assign({ text: 'sound: alarm_every_s is a number of seconds (0 = once)' }, loc));
         for (const k of ['touch', 'alarm']) {
           const v = so[k];
           if (v === undefined || typeof v === 'boolean' || v === '' || ['click', 'beep', 'alarm'].includes(v)) continue;
@@ -326,10 +322,51 @@ Object.assign(M, {
         for (const t of this.animateProblems(w, tags)) out.push(Object.assign({ text: 'animate: ' + t }, at));
         for (const t of this.heldFeedbackProblems(w)) out.push(Object.assign({ text: t }, at));
         for (const t of this.unknownKeys(w, !path.length)) out.push(Object.assign({ text: t }, at));
+        // the range and the values of its own keys (the table: as --check)
+        if (path.length) for (const v of SCHEMA.valueProblems('widget:' + (Object.prototype.hasOwnProperty.call(SCHEMA.typeAlias, w.type) ? SCHEMA.typeAlias[w.type] : w.type), w))
+          out.push(Object.assign({ text: v.text, advice: v.advice }, at));
         (w.children || []).forEach((c, i) => visit(c, path.concat(i)));
       };
       visit(s.data, []);
     });
+    // ---- the ranges and the values of the table (schema.js; as --check: Checker::check_values): the sections, their
+    // lists, the drivers' settings and rows. "advice": the device takes it (the nearest, another name of a value).
+    {
+      const sec = (place, o, view, name) => { for (const v of SCHEMA.valueProblems(place, o)) out.push({ text: (name || place) + ': ' + v.text, view, advice: v.advice }); };
+      const list = (key, place, view, label) => { if (Array.isArray(key)) key.forEach((o, i) => sec(place, o, view, label + ' "' + ((o && o.name) || i + 1) + '"')); };
+      for (const s of ['alarms', 'data_log', 'operation_log', 'system_log']) if (p[s] && typeof p[s] === 'object') sec(s, p[s], 'logs');
+      if (p.data_log && typeof p.data_log === 'object') list(p.data_log.groups, 'data_log.groups', 'logs', 'data log group');
+      if (p.recipes && typeof p.recipes === 'object') sec('recipes', p.recipes, 'recipes');
+      list(p.scripts, 'scripts', 'scripts', 'script');
+      for (const s of ['screen_saver', 'locale', 'remote', 'mail', 'scanner', 'sound', 'key_management']) if (p[s] && typeof p[s] === 'object') sec(s, p[s], 'project');
+      if (p.mail && typeof p.mail === 'object' && p.mail.alarms && typeof p.mail.alarms === 'object') sec('mail.alarms', p.mail.alarms, 'project', 'mail: alarms');
+      list(p.uploads, 'uploads', 'project', 'upload');
+      list(p.schedules, 'schedules', 'project', 'schedule');
+      if (p.simulation && typeof p.simulation === 'object') list(p.simulation.items, 'simulation.items', 'project', 'simulation item');
+      (p.drivers || []).forEach((d, i) => {
+        if (!d || typeof d !== 'object') return;
+        const n = d.name || d.type, at = { view: 'drivers', index: i };
+        // its numbers (D5: an address outside its range - the driver is not started; a time, a count - the nearest is used)
+        for (const v of SCHEMA.driverNumberProblems(d)) out.push(Object.assign({ text: n + ': ' + (v.at ? v.at + ': ' : '') + v.text, advice: v.advice }, at));
+        // the other values of its settings (an OPC UA server's "security") and of its rows (access, a Modbus area ...)
+        const S = SCHEMA.specs('drv:' + d.type), plain = {};
+        for (const [k, v] of Object.entries(d)) if (!S[k] || (S[k].min === undefined && S[k].max === undefined)) plain[k] = v;
+        for (const v of SCHEMA.valueProblems('drv:' + d.type, plain)) out.push(Object.assign({ text: n + ': ' + v.text, advice: v.advice }, at));
+        if (Array.isArray(d.map)) d.map.forEach((r, ri) => {
+          const row = {};
+          const C = SCHEMA.specs('drv:' + d.type + '.map');
+          if (r && typeof r === 'object') for (const [k, v] of Object.entries(r)) if (!C[k] || (C[k].min === undefined && C[k].max === undefined)) row[k] = v;
+          for (const v of SCHEMA.valueProblems('drv:' + d.type + '.map', row)) out.push(Object.assign({ text: n + ': map row ' + (ri + 1) + ': ' + v.text, advice: v.advice }, at, { row: ri }));
+        });
+        for (const t of ['publish', 'subscribe']) if (d.type === 'mqtt' && Array.isArray(d[t])) d[t].forEach((r, ri) => {
+          for (const v of SCHEMA.valueProblems('drv:mqtt.' + t, r)) out.push(Object.assign({ text: n + ': ' + t + '[' + ri + ']: ' + v.text, advice: v.advice }, at));
+        });
+        if (d.type === 'sim') (Array.isArray(d.items) ? d.items : []).forEach((r, ri) => {
+          for (const v of SCHEMA.valueProblems('drv:sim.items', r)) out.push(Object.assign({ text: n + ': items[' + ri + ']: ' + v.text, advice: v.advice }, at));
+        });
+        if (d.comm_alarm && typeof d.comm_alarm === 'object') for (const v of SCHEMA.valueProblems('comm_alarm', d.comm_alarm)) out.push(Object.assign({ text: n + ': comm_alarm: ' + v.text, advice: v.advice }, at));
+      });
+    }
     // "access" of a row (#452; as --check): one the runtime does not know is read only - it was taken as rw, written
     const accessSaid = (n, r, at) => {
       if (r.access === undefined || r.access === null) return;
@@ -567,7 +604,7 @@ Object.assign(M, {
     if (hf && typeof hf === 'object' && !Array.isArray(hf)) {
       for (const k of Object.keys(hf)) if (k[0] !== '_' && !SCHEMA.projectKeys.held_feedback.includes(k)) out.push('held_feedback: unknown key "' + k + '" (ignored by the runtime)');
       if (typeof hf.tag !== 'string' || !hf.tag) out.push('held_feedback: no "tag" (the tag that says the PLC\'s jog is active)');
-      if (hf.after_ms !== undefined && !(typeof hf.after_ms === 'number' && hf.after_ms >= 0 && hf.after_ms <= 3600000)) out.push('held_feedback: "after_ms" is a number of milliseconds, 0 .. 3600000 (default 2000)');
+      for (const v of SCHEMA.valueProblems('held_feedback', hf)) out.push('held_feedback: ' + v.text);
       if (hf.enabled !== undefined && typeof hf.enabled !== 'boolean') out.push('held_feedback: "enabled" is true or false');
     }
     else if (typeof hf === 'string') { if (!hf) out.push('held_feedback: no tag'); }

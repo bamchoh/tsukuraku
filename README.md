@@ -211,10 +211,12 @@ To leave the tests out, add `-DHML_TESTS=OFF`.
 GitHub Actions (`.github/workflows/ci.yml`) runs the tests on Windows (MSVC, sdl) and Linux (gcc, fbdev) on every push / PR,
 and then also does a full build of the runtime and the designer. A Windows job of its own runs the designer's UI tests.
 
-The keys of a project are listed once, in the designer's `schema.js` (`node tools/skill/gen_reference.js` makes `src/check_schema.inc`
-and the skill's lists from it). `node tools/spec_drift.js` (CTest `spec_drift`, and in the CI) checks that every key the runtime reads in
-a place is in that table and every key of the table is read there, and that a default the designer's hints or this README state is the
-runtime's. A difference known today is a line of `tools/spec_drift_allow.txt` with its reason; a new one fails and says what to do.
+The keys of a project are listed once, in the designer's `schema.js`, with what each takes: its default, its range (a whole number or not, its
+unit), its values and the other names the runtime takes for them (`node tools/skill/gen_reference.js` makes `src/check_schema.inc` and the
+skill's lists from it; `--check`, the designer's hints, its number fields and its problems list read it). `node tools/spec_drift.js` (CTest
+`spec_drift`, and in the CI) checks that every key the runtime reads in a place is in that table and every key of the table is read there, that
+the table's default is the runtime's, and that a default this README states is the table's. A difference known today is a line of
+`tools/spec_drift_allow.txt` with its reason; a new one fails and says what to do.
 
 ### Comparison with the previous release
 
@@ -728,6 +730,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | References | An `"@ID"` that is not in `texts`, a missing image or font file, the group and tags of a trend, the book of a recipe, missing alarm settings |
 | Drivers | Missing tags in the tables (`map`, `items`, `publish` …) and in `status_tag`; a PLC driver that writes without `write_ranges`, `allow_system_write`; a `write_ranges` that is not a list or names no valid range (nothing can be written then - the same for every driver that has it); a key a driver or a row of its tables does not have (`"acess": "ro"`: the row stayed writable); a number outside what the driver takes (`port`, `poll_ms`, `timeout_ms` …) |
 | Sections | An unknown key at the top and in every section - `display` (and its `touch`), `theme`, `font`, `tags`, `alarms`, `data_log`, `users`, the logs, `recipes` (books, items, recipes), `scripts`, `simulation`, `key_management`, `mail`, `schedules` … (a spelling mistake: `flood_cout`, `verfy_ms`); a `"pin"` that is tried first (→ "Users and levels"); a tag `type` that is not `bool` / `int` / `float` / `string`; `max_rows` of a log from 1 to 999 (a log keeps at least 1000 rows) |
+| Values | A number outside the range the runtime takes, or a value it does not know (`"mode": "past"` of an alarm list): one table says what each key takes (`schema.js`). A number of which the runtime takes the nearest is advice that names it (`"queue": 1000` of `mail`: "the device uses 500"; `commit_s`, `verify_ms`, `gap_ms` … ); another name or another case of a value that the runtime takes too is advice that names the official one (`"area": "hr"` → `holding`, `"access": "RO"` → `ro`, `"type": "obj"` → `panel`, `"days": "all"` → `daily`) |
 | Characters | Characters that are not in the font (nor in the built-in fonts) |
 | `runtime:` lines | Warnings and errors the runtime gives when it actually loads the project and builds every screen |
 
@@ -741,7 +744,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
   the language and state that were drawn (`screen "main": text "21.5 ℃": no glyph for: ℃`).
 - When it draws, a user of the highest level is logged in. Alarms, trends and recipes work as on the device, but
   the records are put in a temporary folder and deleted on exit. As it connects to no device, the values stay at `init` and `--set`.
-- The list of widgets and keys is `src/check_schema.inc`, generated from the designer's `schema.js` (`node tools/skill/gen_reference.js`.
+- The list of widgets and keys, and what each key takes, is `src/check_schema.inc`, generated from the designer's `schema.js` (`node tools/skill/gen_reference.js`.
   A test fails if they drift apart). Missing translations, and long translations that may not fit, are shown in the designer's problem list.
 
 ### Checking the load

@@ -7,9 +7,12 @@
 //   not-in-table  a key that the runtime reads in that place (a literal in jstr / jnum / jbool / jhas / jget /
 //                 driver_number / .contains / .value in the files of that place) and that the table does not list
 //   not-read      a key that the table lists for a place and that no file of that place names
-//   default       a default that the designer's hint ("default N" in schema.js / panels.js / props.js, or the shown
-//                 value of an empty select) or the README (a "Default" column, or "Default N" in the row of the key)
-//                 states, and that is not what the runtime uses (the literal default of its jnum / jstr ... call)
+//   default       a default of the table ("d" of a key in schema.js, U1) that is not what the runtime uses (the literal
+//                 default of its jnum / jstr ... call); a default that the README states (a "Default" column, or
+//                 "Default N" in the row of the key) or the shown value of an empty select of the designer, that is
+//                 not the table's (where the table has none: not the runtime's); a designer hint of a key the table
+//                 has no default of ("default N" in schema.js / panels.js / props.js), that is not the runtime's
+//   hint-default  a designer hint that still states a default the table has (the tooltip shows the table's: twice)
 //   designer-name a name in a designer table's `always` list that is no column of that table
 // Each known difference of today is a line of tools/spec_drift_allow.txt, with the reason. A new one fails; a line
 // that no longer matches anything fails too (take it out).
@@ -61,7 +64,7 @@ const PROJECT_FILES = {
   key_management: { own: ['key_service.cpp'], shared: ['system_keys.cpp'] }, screen_saver: { own: ['screen_saver.cpp'] },
   locale: { own: ['locale_fmt.cpp'] }, remote: { own: ['vnc.cpp'] }, mail: { own: ['mail.cpp'] }, 'mail.alarms': { own: ['mail.cpp'] },
   uploads: { own: ['upload.cpp'], shared: ['net_upload.cpp'] }, scanner: { own: ['scanner.cpp'], shared: ['pcsc_reader.cpp'] },
-  transfers: { own: ['data_transfer.cpp'] }, sound: { own: ['sound.cpp'], shared: ['sound_output.cpp'] }, schedules: { own: ['schedule.cpp'] },
+  transfers: { own: ['data_transfer.cpp'] }, 'transfers.when': { own: ['data_transfer.cpp'] }, sound: { own: ['sound.cpp'], shared: ['sound_output.cpp'] }, schedules: { own: ['schedule.cpp'] },
   // objects inside a widget
   bind: { shared: ['ui_binding.cpp', 'ui_input.cpp'] }, 'chart.series': { shared: ['ui_widget.cpp'] }, 'trend.tags': { own: ['trend_view.cpp'] },
   'xy_chart.series': { own: ['xy_chart_view.cpp'] }, 'table.columns': { own: ['table_view.cpp'] }, 'table.cell': { own: ['table_view.cpp'], shared: ['ui_binding.cpp'] },
@@ -262,10 +265,11 @@ function norm(v) {
 // (from the source text: the project's settings pages). -> [{ place, key, values: Set, where }]
 function designerHints(S, P) {
   const out = [];
+  // (the shown value of an empty select is the select's own: compared with the table, never a hint that says it twice)
   const fromField = (place, f, where) => {
     const v = hintDefaults(f.hint);
-    if (f.t === 'select' && typeof f.empty === 'string' && f.empty && !f.empty.startsWith('(')) v.add(norm(f.empty));
     if (v.size) out.push({ place, key: f.k, values: v, where });
+    if (f.t === 'select' && typeof f.empty === 'string' && f.empty && !f.empty.startsWith('(')) out.push({ place, key: f.k, values: new Set([norm(f.empty)]), where, select: true });
   };
   for (const [t, d] of Object.entries(S.types)) for (const f of d.props) fromField('widget:' + t, f, 'schema.js types.' + t);
   for (const f of S.common.concat(S.flags, S.flex, S.access)) fromField('widget', f, 'schema.js common');
@@ -298,8 +302,8 @@ function sourceHints(text, file, P) {
   for (const m of text.matchAll(/\{\s*k:\s*'([a-z_]+)'((?:[^{}]|\{[^{}]*\})*)\}/g)) {
     const body = m[2], hint = /hint:\s*'((?:[^'\\]|\\.)*)'/.exec(body), empty = /empty:\s*'([^']*)'/.exec(body), sel = /t:\s*'select'/.test(body);
     const values = hintDefaults(hint && hint[1]);
-    if (sel && empty && empty[1] && !empty[1].startsWith('(')) values.add(norm(empty[1]));
     if (values.size) fields.push({ key: m[1], values, idx: m.index });
+    if (sel && empty && empty[1] && !empty[1].startsWith('(')) fields.push({ key: m[1], values: new Set([norm(empty[1])]), idx: m.index, select: true });
   }
   for (const m of text.matchAll(/Props\.row\('([a-z_]+)',[^\n]*?,\s*'((?:[^'\\]|\\.)*)'\)/g)) {
     const values = hintDefaults(m[2]);
@@ -314,15 +318,15 @@ function sourceHints(text, file, P) {
     if (m[3]) out.push({ place: sec[0], key: 'commit_s', values: new Set([m[3]]), where });
   }
   for (const f of fields) {
-    const where = file + ':' + lineAt(f.idx);
+    const where = file + ':' + lineAt(f.idx), select = f.select;
     const method = methodAt(f.idx);
     if (file === 'panels.js' && method === 'LOG_DB_FIELDS') {
       // the generic keys of every log section (the ones the call gives are added above)
       if (/'\s*\+\s*\w+\s*\+\s*'/.test(lines[lineAt(f.idx) - 1])) continue;
-      for (const sec of Object.keys(LOG_SECTIONS)) out.push({ place: sec, key: f.key, values: f.values, where });
+      for (const sec of Object.keys(LOG_SECTIONS)) out.push({ place: sec, key: f.key, values: f.values, where, select });
       continue;
     }
-    if (file !== 'panels.js') { const c = projectPlaces.filter(p => p.keys.has(f.key)); if (c.length === 1) out.push({ place: c[0].place, key: f.key, values: f.values, where }); continue; }
+    if (file !== 'panels.js') { const c = projectPlaces.filter(p => p.keys.has(f.key)); if (c.length === 1) out.push({ place: c[0].place, key: f.key, values: f.values, where, select }); continue; }
     let place = null;
     const cands = projectPlaces.filter(p => p.keys.has(f.key));
     if (cands.length === 1) place = cands[0].place;
@@ -336,7 +340,7 @@ function sourceHints(text, file, P) {
     if (!place && method in PANEL_METHOD && PANEL_METHOD[method]) place = PANEL_METHOD[method];
     if (!place && method === 'renderLogs') { const sec = [...text.slice(0, f.idx).matchAll(/section\('([a-z_]+)'/g)].pop(); if (sec && P.has(sec[1]) && P.get(sec[1]).keys.has(f.key)) place = sec[1]; }
     if (place && NOT_IN_TABLE.has(place)) continue;
-    out.push({ place: place || '?', key: f.key, values: f.values, where });
+    out.push({ place: place || '?', key: f.key, values: f.values, where, select });
   }
   return out;
 }
@@ -368,7 +372,7 @@ function designerNames(S, P) {
 // A Default column ("| Key | Default | Description |") or "Default N" in the row of the key. Its place: the section it is
 // in (README_HEADINGS: the first heading above whose text has the words), else the only place whose table has the key.
 const README_HEADINGS = [
-  ['Driver: sim', 'drv:sim'], ['Driver: modbus_rtu', 'drv:modbus_rtu'], ['Driver: modbus_tcp', 'drv:modbus_tcp'], ['Driver: slmp', 'drv:slmp'],
+  ['Driver: sim', 'drv:sim'], ['Driver: modbus_rtu', 'drv:modbus_rtu|drv:modbus_ascii'], ['Driver: modbus_tcp', 'drv:modbus_tcp'], ['Driver: slmp', 'drv:slmp'],
   ['Driver: fins', 'drv:fins'], ['Driver: s7', 'drv:s7'], ['Driver: enip', 'drv:enip'], ['Driver: mqtt', 'drv:mqtt'],
   ['Driver: opcua_client', 'drv:opcua_client'], ['Driver: opcua_server', 'drv:opcua_server'],
   ['Alarms (`alarms`)', 'alarms'], ['Data log (`data_log`)', 'data_log'], ['Operation log', 'operation_log'], ['System log', 'system_log'],
@@ -403,7 +407,8 @@ function readmeDefaults(P) {
     }
     if (!values.size) continue;
     let place = heading;
-    if (place === 'log_db' || !place || !(P.has(place) && P.get(place).keys.has(key))) {
+    if (place && place.includes('|') && place.split('|').every(x => P.has(x) && P.get(x).keys.has(key))) { /* a section of several places */ }
+    else if (place === 'log_db' || !place || !(P.has(place) && P.get(place).keys.has(key))) {
       const c = [...P.values()].filter(p => p.keys.has(key) && (place === 'log_db' ? p.logdb : true));
       place = place === 'log_db' ? 'log_db' : (c.length === 1 ? c[0].place : null);
     }
@@ -461,24 +466,46 @@ function findings() {
     }
   }
 
-  // default: what the designer / the README states against the runtime's literal default
+  // default (U1): the table's default ("d" of a field of schema.js, or of its `values`) against the runtime's literal one
+  // (the defaults of a key in the table: "d", and "dPC" where a PC build has another - key_management.enabled)
+  const tableDefault = (place, key) => { const s = S.specs(place)[key]; return s && s.d !== undefined ? [s.d].concat(s.dPC !== undefined ? [s.dPC] : []).map(norm) : undefined; };
+  for (const p of P.values()) {
+    if (p.kind === 'widget' && !p.place.startsWith('widget')) continue;            // (styles, events, actions: no defaults in the table)
+    for (const key of p.keys) {
+      const d = tableDefault(p.place, key);
+      if (d === undefined) continue;
+      const rt = new Set([...runtimeDefaults(p, key)].map(norm));
+      if (rt.size && !d.some(x => rt.has(x))) out.push({ check: 'default', place: p.place, key, by: 'table', what: 'table ' + d.join(' / ') + ' (schema.js), runtime ' + [...rt].join(' / ') });
+    }
+  }
+  // ... and what the README states (a "Default" column, "Default N") against the table's, or the runtime's where the table
+  // has none; a designer hint that still states a default the table has is said twice (the tooltip shows the table's):
+  // "hint-default". A hint of a key the table has no default of is compared with the runtime, as before.
   const said = designerHints(S, P).map(x => ({ ...x, by: 'designer' })).concat(readmeDefaults(P).map(x => ({ ...x, by: 'README' })));
   for (const s of said) {
     if (s.place === '?') { out.push({ check: 'default', place: '?', key: s.key, what: 'cannot tell the place of the hint at ' + s.where + ' - add it to PANEL_SUFFIX / PANEL_METHOD in tools/spec_drift.js' }); continue; }
     // (the README's "Logging" table: the keys of the data log, the alarms and the operation log; the system log has its own)
-    const places = s.place === 'log_db' ? [...P.values()].filter(p => p.logdb && p.place !== 'system_log') : [P.get(s.place)].filter(Boolean);
+    // (a README section of several places - "modbus_rtu / modbus_ascii": "drv:modbus_rtu|drv:modbus_ascii")
+    const several = s.place === 'log_db' || s.place.includes('|');
+    const places = s.place === 'log_db' ? [...P.values()].filter(p => p.logdb && p.place !== 'system_log') : s.place.split('|').map(x => P.get(x)).filter(Boolean);
     if (!places.length) continue;
-    const rt = new Set(places.flatMap(p => [...runtimeDefaults(p, s.key)].map(norm)));
-    if (process.argv.includes('--debug')) console.error('compare', s.by, s.place, s.key, [...s.values].join('/'), '<->', [...rt].join('/'), s.where);
-    if (!rt.size) continue;                              // no literal default in the code: nothing to compare with
+    const table = places.map(p => tableDefault(p.place, s.key));
+    const fromTable = table.every(d => d !== undefined);
+    if (s.by === 'designer' && fromTable && !s.select) {
+      out.push({ check: 'hint-default', place: s.place, key: s.key, what: 'the hint at ' + s.where + ' states a default (' + [...s.values].join(' / ') + '): the table has it (' + table.join(' / ') + ')' });
+      continue;
+    }
+    const ref = fromTable ? new Set(table.flat()) : new Set(places.flatMap(p => [...runtimeDefaults(p, s.key)].map(norm)));
+    if (process.argv.includes('--debug')) console.error('compare', s.by, s.place, s.key, [...s.values].join('/'), '<->', [...ref].join('/'), s.where);
+    if (!ref.size) continue;                             // no literal default in the code: nothing to compare with
     // ("alarm.db" for "logs/alarm.db": the README shortens a list of paths)
     const same = (a, b) => a === b || (b.includes('/') && b.endsWith('/' + a));
-    const wrong = [...s.values].filter(v => ![...rt].some(r => same(v, r)));
+    const wrong = [...s.values].filter(v => ![...ref].some(r => same(v, r)));
     // a place with several defaults (commit_s: 1 for alarms, 5 for the data log) - a text that names only one is wrong
-    const missing = s.place === 'log_db' ? [...rt].filter(r => ![...s.values].some(v => same(v, r))) : [];
+    const missing = several ? [...ref].filter(r => ![...s.values].some(v => same(v, r))) : [];
     if (wrong.length || missing.length)
       out.push({ check: 'default', place: s.place, key: s.key, by: s.by,
-                 what: s.by + ' ' + [...s.values].join(' / ') + ' (' + s.where + '), runtime ' + [...rt].join(' / ') });
+                 what: s.by + ' ' + [...s.values].join(' / ') + ' (' + s.where + '), ' + (fromTable ? 'table ' : 'runtime ') + [...ref].join(' / ') });
   }
   out.push(...designerNames(S, P));
   return out;
@@ -519,7 +546,8 @@ const HOW = {
   'not-in-table': 'The runtime reads a key that the table does not list. If projects may write it: add it to tools/designer/renderer/js/schema.js ' +
                   '(projectKeys / the driver\'s fields or driverKeys / the widget type\'s props) and run  node tools/skill/gen_reference.js.',
   'not-read': 'The table lists a key that no file of its place reads. Read it in the runtime, or take it out of schema.js (and run node tools/skill/gen_reference.js).',
-  default: 'The designer\'s hint or the README states a default that is not the runtime\'s. Correct the text (panels.js / props.js / schema.js hint, README.md and README.ja.md).',
+  default: 'The table\'s default ("d" in schema.js) is not the runtime\'s, or the README or a designer select states one that is not the table\'s. Correct the table (and run node tools/skill/gen_reference.js) or the text (README.md and README.ja.md).',
+  'hint-default': 'A designer hint states a default that the table has: the tooltip shows the table\'s. Take it out of the hint (panels.js / props.js / schema.js).',
   'designer-name': 'A designer table lists a name that is no column of the table. Take it out of the list (or add the column).',
 };
 function report(r, verbose) {

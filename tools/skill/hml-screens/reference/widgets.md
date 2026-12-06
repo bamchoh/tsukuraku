@@ -16,32 +16,32 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 | `button` | Button | `text` (text), `checkable` (true / false) | `{"text":"Button"}` |
 | `switch` | Switch | `checked` (true / false) | - |
 | `checkbox` | Checkbox | `text` (text), `checked` (true / false) | `{"text":"Check"}` |
-| `slider` | Slider | `min` (number), `max` (number), `value` (number) | `{"w":200,"min":0,"max":100}` |
-| `bar` | Bar | `min` (number), `max` (number), `value` (number) | `{"w":200,"h":10,"min":0,"max":100}` |
-| `arc` | Arc | `min` (number), `max` (number), `value` (number), `start_angle` (number), `end_angle` (number), `rotation` (number), `adjustable` (true / false) | `{"w":130,"h":130,"min":0,"max":100}` |
+| `slider` | Slider | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0) | `{"w":200,"min":0,"max":100}` |
+| `bar` | Bar | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0) | `{"w":200,"h":10,"min":0,"max":100}` |
+| `arc` | Arc | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `start_angle` (number — default 135), `end_angle` (number — default 45), `rotation` (number — default 0), `adjustable` (true / false) | `{"w":130,"h":130,"min":0,"max":100}` |
 | `led` | LED | `color` (color), `on` (true / false) | `{"w":26,"h":26,"color":"#4caf50"}` |
 | `dropdown` | Dropdown | `options` (array of texts), `selected` (number) | `{"w":160,"options":["Option 1","Option 2","Option 3"]}` |
-| `roller` | Roller | `options` (array of texts), `selected` (number), `visible_rows` (number), `infinite` (true / false) | `{"w":120,"options":["One","Two","Three"],"visible_rows":3}` |
+| `roller` | Roller | `options` (array of texts), `selected` (number — default 0), `visible_rows` (number — default 3), `infinite` (true / false) | `{"w":120,"options":["One","Two","Three"],"visible_rows":3}` |
 | `textarea` | Text area | `text` (text), `placeholder` (text), `one_line` (true / false), `password` (true / false), `max_length` (number), `accepted_chars` (text) | `{"w":200,"one_line":true,"placeholder":"type here"}` |
 | `numeric_display` | Numeric display | `input` (true / false), `decimals` (number), `format` (text), `unit` (text), `min` (number), `max` (number), `placeholder` (text), `accepted_chars` (text) | `{"w":120,"decimals":1}` |
 | `text_display` | Text display | `input` (true / false), `text` (text), `placeholder` (text), `max_length` (number), `accepted_chars` (text), `one_line` (true / false) | `{"w":160}` |
 | `password_display` | Password input | `input` (true / false), `placeholder` (text), `max_length` (number), `accepted_chars` (text) | `{"w":160,"max_length":8}` |
-| `image` | Image | `src` (image path), `fit` (`contain` / `stretch` / `tile` / `center`), `zoom` (number), `rotation` (number) | - |
-| `chart` | Chart | `chart_type` (`line` / `bar` / `scatter`), `points` (number), `min` (number), `max` (number), `sample_ms` (number), `hdiv` (number), `vdiv` (number), `update_mode` (`shift` / `circular`), `no_points` (true / false), `series` (`[{ "tag", "color", "scale" }]`) | `{"w":300,"h":160,"chart_type":"line","points":100,"min":0,"max":100,"sample_ms":500,"hdiv":3,"vdiv":5,"series":[]}` |
-| `spinner` | Spinner | `time` (number), `angle` (number) | `{"w":60,"h":60}` |
+| `image` | Image | `src` (image path), `fit` (`contain` / `stretch` / `tile` / `center`), `zoom` (number — default 1), `rotation` (number — default 0) | - |
+| `chart` | Chart | `chart_type` (`line` / `bar` / `scatter` — default line), `points` (number — default 50), `min` (number — default 0), `max` (number — default 100), `sample_ms` (number — default 500 ms), `hdiv` (number — default 5), `vdiv` (number — default 8), `update_mode` (`shift` / `circular` — default shift), `no_points` (true / false), `series` (`[{ "tag", "color", "scale" }]`) | `{"w":300,"h":160,"chart_type":"line","points":100,"min":0,"max":100,"sample_ms":500,"hdiv":3,"vdiv":5,"series":[]}` |
+| `spinner` | Spinner | `time` (number — default 1000 ms), `angle` (number — default 60) | `{"w":60,"h":60}` |
 | `keyboard` | Keyboard | - | `{"align":"bottom_mid","w":"100%","h":"45%"}` |
-| `trend` | Trend | `group` (data log group name), `tags` (array of texts), `range_s` (number), `min` (number), `max` (number), `buckets` (number), `refresh_ms` (number), `legend` (true / false), `tags` items may be `{ "tag", "color" }`; `labels` (`{ "now" }`) | `{"w":"100%","h":300,"range_s":3600}` |
-| `bar_chart` | Bar chart | `group` (data log group name), `tag` (tag name), `mode` (`increase` / `value`), `bucket_s` (number), `bars` (number), `start` (`now` / `day`), `max` (number), `target` (number), `color` (color), `target_color` (color), `decimals` (number), `show_values` (true / false), `label` (text), `refresh_ms` (number) | `{"w":600,"h":260,"mode":"increase","bucket_s":3600,"bars":12}` |
-| `recipe_table` | Recipe table | `book` (recipe book name), `row_height` (number), `labels` (object of texts) | `{"w":"100%","h":300}` |
+| `trend` | Trend | `group` (data log group name), `tags` (array of texts), `range_s` (number — default 3600 s · 60 .. 31622400 s), `min` (number — default 0), `max` (number), `buckets` (number — default 200), `refresh_ms` (number — default 2000 ms · 250 .. 600000 ms), `legend` (true / false — default on), `tags` items may be `{ "tag", "color" }`; `labels` (`{ "now" }`) | `{"w":"100%","h":300,"range_s":3600}` |
+| `bar_chart` | Bar chart | `group` (data log group name), `tag` (tag name), `mode` (`increase` / `value` — default increase), `bucket_s` (number — default 3600 s · 60 .. 86400 s), `bars` (number — default 12; with start "day": 24 (the whole day) · 1 .. 48), `start` (`now` / `day` — default now), `max` (number), `target` (number), `color` (color), `target_color` (color), `decimals` (number — default 0), `show_values` (true / false), `label` (text), `refresh_ms` (number — default 10000 ms · 1000 .. 3600000 ms) | `{"w":600,"h":260,"mode":"increase","bucket_s":3600,"bars":12}` |
+| `recipe_table` | Recipe table | `book` (recipe book name), `row_height` (number — default 40), `labels` (object of texts) | `{"w":"100%","h":300}` |
 | `line` | Line | `points` ([[x, y], ...]) | `{"points":[[0,0],[120,60]]}` |
-| `xy_chart` | XY chart | `x_tag` (tag name), `x_min` (number), `x_max` (number), `y_tag` (tag name), `y_min` (number), `y_max` (number), `points` (number), `sample_ms` (number), `refresh_ms` (number), `mode` (`line` / `dots`), `color` (color), `hdiv` (number), `vdiv` (number), `decimals` (number), `clear_tag` (tag name), `series` (list of `{ "x_tag", "y_tag", "color" }`, up to 3) | `{"w":300,"h":240,"x_min":0,"x_max":100,"y_min":0,"y_max":100}` |
+| `xy_chart` | XY chart | `x_tag` (tag name), `x_min` (number), `x_max` (number), `y_tag` (tag name), `y_min` (number), `y_max` (number), `points` (number — default 200 · 2 .. 2000), `sample_ms` (number — default 100 ms), `refresh_ms` (number — default 250 ms · 50 .. 10000 ms), `mode` (`line` / `dots` — default line), `color` (color), `hdiv` (number — default 5), `vdiv` (number — default 5), `decimals` (number — default 0), `clear_tag` (tag name), `series` (list of `{ "x_tag", "y_tag", "color" }`, up to 3) | `{"w":300,"h":240,"x_min":0,"x_max":100,"y_min":0,"y_max":100}` |
 | `table` | Table | `header` (true / false), `columns` (list of `{ "title", "width", "align" }` (or just the title), up to 32), `rows` (list of rows; a row is a list of cells; a cell is a text, a number or `{ "tag", "format", "map" }`) | `{"w":"100%","h":200,"columns":["Name",{"title":"Value","align":"right"}],"rows":[["A","1"],["B","2"]]}` |
-| `datetime_input` | Date and time input | `mode` (`datetime` / `date` / `time`), `seconds` (true / false), `year_min` (number), `year_max` (number) | `{"mode":"datetime"}` |
-| `meter` | Meter | `min` (number), `max` (number), `value` (number), `angle` (number), `ticks` (number), `major_every` (number), `decimals` (number), `unit` (text), `show_value` (true / false), `needle_color` (color), `zones` (list of `{ "from", "to", "color" }`, up to 8) | `{"w":200,"h":200,"min":0,"max":100}` |
-| `log_view` | Log view | `source` (`system` / `operation` / `data`), `group` (data log group name), `columns` (array of texts), `rows` (number), `days` (number), `min_level` (`info` / `warn` / `error`), `filter` (true / false), `filter_tag` (tag name), `refresh_ms` (number), `labels` (object: a text per key (the title of each column, and the text shown when there is no row (empty))), `widths` (object: a number per key (the width of a column in pixels (empty: the columns share what is left))) | `{"w":"100%","h":300,"source":"system"}` |
-| `alarm_summary` | Alarm summary | `days` (number), `sort` (`count` / `time`), `rows` (number), `severity` (text), `bars` (true / false), `refresh_ms` (number), `kpis` (true / false), `labels` (object: a text per key (the texts of the widget)) | `{"w":"100%","h":300,"days":7}` |
-| `alarm_list` | Alarm list | `mode` (`current` / `history`), `rows` (number), `row_height` (number), `columns` (array of texts), `ack_on_tap` (true / false), `shelve_on_hold` (true / false), `procedure` (true / false), `severity` (text), `days` (number), `labels` (object of texts) | `{"w":"100%","h":240,"ack_on_tap":true}` |
-| `alarm_banner` | Alarm banner | `blink` (true / false), `ack_on_tap` (true / false), `procedure` (true / false), `labels` (object of texts) | `{"w":"100%","h":36}` |
+| `datetime_input` | Date and time input | `mode` (`datetime` / `date` / `time` — default datetime), `seconds` (true / false), `year_min` (number — default 2020), `year_max` (number — default 2040) | `{"mode":"datetime"}` |
+| `meter` | Meter | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `angle` (number — default 270), `ticks` (number — default 21), `major_every` (number — default 5), `decimals` (number — default 0), `unit` (text), `show_value` (true / false), `needle_color` (color), `zones` (list of `{ "from", "to", "color" }`, up to 8) | `{"w":200,"h":200,"min":0,"max":100}` |
+| `log_view` | Log view | `source` (`system` / `operation` / `data` — default system), `group` (data log group name), `columns` (array of texts), `rows` (number — default 10), `days` (number — default 0), `min_level` (`info` / `warn` / `error` — default info), `filter` (true / false), `filter_tag` (tag name), `refresh_ms` (number — default 2000 ms · ≥ 500 ms (or 0)), `labels` (object: a text per key (the title of each column, and the text shown when there is no row (empty))), `widths` (object: a number per key (the width of a column in pixels (empty: the columns share what is left))) | `{"w":"100%","h":300,"source":"system"}` |
+| `alarm_summary` | Alarm summary | `days` (number — default 7 · 1 .. 3650, a whole number), `sort` (`count` / `time` — default count), `rows` (number — default 10), `severity` (text), `bars` (true / false), `refresh_ms` (number — default 5000 ms · ≥ 1000 ms (or 0)), `kpis` (true / false), `labels` (object: a text per key (the texts of the widget)) | `{"w":"100%","h":300,"days":7}` |
+| `alarm_list` | Alarm list | `mode` (`current` / `history` — default current), `rows` (number — default 20 (current), 50 (history)), `row_height` (number — default 40), `columns` (array of texts), `ack_on_tap` (true / false), `shelve_on_hold` (true / false — default on), `procedure` (true / false — default on), `severity` (text), `days` (number — default 0), `labels` (object of texts) | `{"w":"100%","h":240,"ack_on_tap":true}` |
+| `alarm_banner` | Alarm banner | `blink` (true / false), `ack_on_tap` (true / false), `procedure` (true / false — default on), `labels` (object of texts) | `{"w":"100%","h":36}` |
 
 A short `"bind": "tag"` binds this property of each type:
 
@@ -66,8 +66,8 @@ A short `"bind": "tag"` binds this property of each type:
 | `flex_cross` | `start` / `center` / `end` |
 | `flex_track` | `start` / `center` / `end` / `space_between` / `space_around` / `space_evenly` |
 | `flex_grow` | number |
-| `level` | number — minimum user level to operate this (0 / empty = everybody). Levels are defined on the Users tab |
-| `level_deny` | `disable` / `hide` / `login` — for users below the level: disable (greyed out), hide, or login (looks normal; a touch opens the login screen) |
+| `level` | number — default 0 — minimum user level to operate this (0 / empty = everybody). Levels are defined on the Users tab |
+| `level_deny` | `disable` / `hide` / `login` — default disable — for users below the level: disable (greyed out), hide, or login (looks normal; a touch opens the login screen) |
 
 ## Styles
 
@@ -159,7 +159,7 @@ On a widget with `on_press` and `on_release` (a jog button): a tag name, or `{ "
 | key | value |
 | --- | --- |
 | `tag` | tag name — the tag of the PLC that says its jog is active (not the tag the button writes): when it stays ON while nobody holds the button, an alarm (critical; needs the Alarms section). Empty: not checked |
-| `after_ms` | number — how long it may stay ON after the button was let go, in ms (default 2000) |
+| `after_ms` | number — default 2000 ms · 0 .. 3600000 ms — how long it may stay ON after the button was let go |
 | `enabled` | true / false — off: not checked, the tag is kept (a site that jogs from another panel too) |
 
 The alarm is `held.<tag>`. How to use it: drivers-guide.md ("Commands only while pressed").

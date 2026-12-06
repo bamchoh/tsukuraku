@@ -73,6 +73,17 @@ struct Checker {
     void unknown_keys(const std::string& where, const json& o, const char* place, const std::string& what = "") { unknown_keys(where, o, known_keys(place), what); }
     std::vector<CheckProblem> advice;                          // not problems: said, the check still passes
     void advise(const std::string& where, const std::string& text) { advice.push_back({ file, where, text }); }
+    // ONE check of range, whole number and values (issue #452, U1): every key of the object `o` that the table of keys
+    // says something of at `place` ("mail", "alarms.items", "widget:trend", "drv:modbus_tcp.map" ...: check_schema.inc
+    // "values", from the designer's schema.js). Outside the range or the values: a problem or advice, as the table's
+    // "out" says ("advice": the runtime takes the nearest - "the device uses ..."); another name or another case of a
+    // value that the runtime takes too: advice naming the official one. The same words as the designer's problems list
+    // (schema.js SCHEMA.valueProblems). numbers false: the keys with a range are left out (a driver's settings: their
+    // numbers are driver_number_range's, check_driver_settings).
+    void check_values(const std::string& where, const json& o, const std::string& place, const std::string& what = "", bool numbers = true);
+    // The value of a key as the runtime takes it, in its official spelling ("hr" -> "holding", "RO" -> "ro" for a
+    // Modbus row's area / access); the value itself when the table knows no other spelling of it.
+    static std::string table_value(const std::string& place, const std::string& key, const std::string& v);
 
     // ---- check.cpp
     json read(const std::string& rel);                         // the JSON of a file, or null (and a problem)
@@ -126,6 +137,7 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
 // check_sections.cpp
 void check_scripts(Checker& c, const json& root);
 void check_alarms(Checker& c, const json& root);
+void check_section_values(Checker& c, const json& root);
 void check_recipes(Checker& c, const json& root);
 void check_screen_saver(Checker& c, const json& root);
 void check_mqtt_tls(Checker& c, const json& root);          // (check_drivers.cpp)

@@ -76,6 +76,8 @@ and render them with the runtime (`hml_runtime`) in the same folder as the desig
 - The setting keys of the features outside the screen (template screens, alarms, data logging, recipes, scripts, date and time tags, moving values without equipment,
   schedules, sound, data transfer between equipment, mail, sending logs) are in **`reference/project-features.md`**.
   These are written in `project.json`. Add or change them only when asked (if asked for an alarm, trend or recipe screen, you may add its settings).
+  The default and the range of each of those keys (what is used when a key is left out, what the device takes) are in
+  **`reference/settings.md`** (generated from the designer's definitions, as `widgets.md`). Leave a key out when its default is what is wanted.
 - Samples that work as they are: `examples/` (`project.json`, `screens/overview.json`, the popup `screens/confirm_stop.json`).
 
 ## Rules for making screens

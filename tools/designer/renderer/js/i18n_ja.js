@@ -38,9 +38,9 @@ Object.assign(I18N.TEXT_JA, {
     'レベルが足りないユーザーへの見せ方: disable（薄く表示して操作不可）、hide（非表示）、login（通常表示。触るとログイン画面）',
 
   // ---- project tab
-  'SDL window zoom (PC only)': 'PC で動かすときのウィンドウ拡大率', 'theme scale, default 130': 'テーマの拡大基準（既定 130）',
-  'frames per second at most (default 60)': '1 秒に描く回数の上限（既定 60）',
-  '% of the time drawing may take at most, so that touch, tags and scripts keep the rest (default 50; 100 = no limit)': '描画に使ってよい時間の割合。残りはタッチ・タグ・スクリプトのため（既定 50。100 = 制限なし）',
+  'SDL window zoom (PC only)': 'PC で動かすときのウィンドウ拡大率', 'theme scale': 'テーマの拡大基準',
+  'frames per second at most': '1 秒に描く回数の上限',
+  '% of the time drawing may take at most, so that touch, tags and scripts keep the rest (100 = no limit)': '描画に使ってよい時間の割合。残りはタッチ・タグ・スクリプトのため（100 = 制限なし）',
   'the panel reports X where the screen has Y': 'タッチパネルの X が画面の Y にあたる場合にオン',
   'empty = auto detect': '空欄 = 自動検出',
   'Shown during boot by hml-splash.service (hml_runtime --splash) until the HMI starts. PNG, centred and shrunk to fit; empty = the project title. Background default: black.':
@@ -63,7 +63,7 @@ Object.assign(I18N.TEXT_JA, {
   'serial port: /dev/ttyUSB0 on the device, COM4 on Windows. Leave empty and fill in host / port to go through a serial gateway (TCP)':
     'シリアルポート。装置では /dev/ttyUSB0、Windows では COM4 など。空欄にしてホスト / ポートを入れると、シリアル–イーサネット変換器（TCP）経由になります',
   'unit (slave) address; a row of the map may name another one': 'ユニット（スレーブ）番号。割り付けの行ごとに別の番号を指定できます',
-  'how long to wait for an answer (default 500)': '応答を待つ時間（既定 500）',
+  'how long to wait for an answer': '応答を待つ時間',
   'serial gateway: its address (only without device)': 'シリアル変換器のアドレス（シリアルポートが空欄のときだけ）', 'serial gateway: its TCP port': 'シリアル変換器の TCP ポート',
   'device on this PC': 'この PC でのポート', 'e.g. COM4 (empty: the same as device)': '例: COM4（空欄ならシリアルポートと同じ）',
   'the port to use when the project runs on this PC (Run / Preview). Kept on this PC (project.local.json), not deployed':
@@ -79,8 +79,8 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- logs
   'Data log': '変数ロギング', 'Alarms': 'アラーム', 'Operation log': '操作ログ', 'System log': 'システムログ', ' record': ' 記録する', 'Groups': 'グループ',
-  'rows older than this are deleted (default 30, 0 = keep forever)': 'これより古い行を削除（既定 30、0 = 無期限）',
-  'size of the database in MB; the oldest rows are deleted above this (default 1000, 0 = unlimited)': 'データベースの容量（MB）。超えたら古い行から削除（既定 1000、0 = 無制限）',
+  'rows older than this are deleted (0 = keep forever)': 'これより古い行を削除（0 = 無期限）',
+  'size of the database in MB; the oldest rows are deleted above this (0 = unlimited)': 'データベースの容量（MB）。超えたら古い行から削除（0 = 無制限）',
   'string tag holding the current operator; its value is stored with every row': '現在のオペレーター名を持つ文字列タグ。各行にその値を記録します',
   'minimum level that is recorded': '記録する最低レベル',
   'Tag values over time, in groups. A group is recorded periodically (interval), when one of its tags changes (change; interval_ms = minimum time between samples), when trigger_tag turns on (tag), or only on request (manual: call "data_log.sample"). Export: hml_runtime --export-data-log out.csv project.json --group <name>, or call "data_log.export" (arg = group or group,file).':
@@ -203,9 +203,6 @@ I18N.PATTERNS_JA = [
   [/^A new key was created: (.*)$/, '新しい鍵を作りました: $1'],
   [/^Sending the key to (.*) \(port (\d+)\)\. On the target's screen open System > Keys, turn Key management on, and accept the key if it shows this fingerprint:$/, '$1（ポート $2）へ鍵を送ります。ターゲットの画面で System > Keys を開き、Key management をオンにして、次のフィンガープリントが表示されたら Accept を押してください:'],
   [/^Project → (.*)$/, 'プロジェクト → $1'],
-  [/^database file, relative to project\.json \(default (.*)\)$/, 'データベースファイル（project.json からの相対パス。既定 $1）'],
-  [/^oldest rows are deleted above this \(default (\d+), 0 = unlimited\)$/, 'これを超えたら古い行から削除（既定 $1、0 = 無制限）'],
-  [/^seconds between writes to the file, 1 to 60 \(default (\d+)\): fewer writes to an SD card; a power cut loses what was not written yet$/, 'ファイルに書く間隔（秒、1〜60、既定 $1）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます'],
   [/^"(.*)" has no PIN \(4 to 8 digits\)$/, '「$1」に PIN がありません（4〜8 桁の数字）'], [/^"(.*)" is defined twice$/, '「$1」が 2 回定義されています'],
   [/^"(.*)": a name is 1 to 16 letters, digits, _ - \. or spaces$/, '「$1」: 名前は 1〜16 文字の英数字、_ - . 、空白です'],
   [/^"(.*)": the level must be 1 to (\d+)$/, '「$1」: レベルは 1〜$2 です'],
@@ -348,7 +345,7 @@ Object.assign(I18N.TEXT_JA, {
   'A recipe book is a list of tags (items) and named sets of values for them. On the device, the "Recipe table" widget shows a book: pick a recipe, compare it with the current values, write it to the PLC, save the current values as a recipe. Values are checked against the tags\' min / max before anything is written.':
     'レシピブックは、タグ（項目）の一覧と、それぞれの値の組（レシピ）に名前を付けたものです。装置では部品「レシピ表」で表示し、レシピを選んで現在値と比べ、PLC へ書き込み、現在値をレシピとして保存できます。書き込む前に、すべての値をタグの最小値・最大値で確かめます（1 つでも外れていれば何も書きません）。',
   'user level needed to write, save or delete recipes on the device (0 / empty = everybody)': '装置でレシピを書き込む・保存する・削除するのに必要なレベル（0 / 空欄 = 誰でも）',
-  'after a write: compare the tags with what was written after this many ms (default 2000, 0 = do not check)': '書き込んだあと、この時間 (ms) が経ったらタグの値と書いた値を比べる（既定 2000、0 = 比べない）',
+  'after a write: compare the tags with what was written after this many ms (0 = do not check)': '書き込んだあと、この時間 (ms) が経ったらタグの値と書いた値を比べる（0 = 比べない）',
   'the tags of this book, comma separated': 'このブックのタグ（カンマ区切り）',
   'One recipe per line: name, then one value per item. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the recipes of the book are replaced. Cells that a spreadsheet would read as a formula get a leading apostrophe.':
     '1 行に 1 レシピ: 名前、続けて項目ごとの値。表計算ソフトへコピーするか、表計算ソフトの行をここへ貼り付けて（カンマ区切りでもタブ区切りでも可）「取り込む」を押すと、このブックのレシピが置き換わります。表計算ソフトが数式と読むセルには、先頭にアポストロフィを付けます。',
@@ -370,11 +367,11 @@ Object.assign(I18N.KEYS_JA, { dest_network: '相手先ネットワークアド�
 Object.assign(I18N.TEXT_JA, {
   'OMRON FINS (FINS/TCP)': 'オムロン FINS (FINS/TCP)',
   'OMRON FINS (FINS/TCP) (fins)': 'オムロン FINS (FINS/TCP) (fins)',
-  'the FINS/TCP port of the CPU or of the Ethernet unit (default 9600)': 'CPU または Ethernet ユニットの FINS/TCP のポート番号（既定 9600）',
-  'route: destination network address (default 0 = the local network)': '経路: 相手先ネットワークアドレス（既定 0 = 自分のネットワーク）',
-  'route: destination node address (default 0 = the PLC the connection goes to)': '経路: 相手先ノードアドレス（既定 0 = 接続した PLC）',
-  'route: destination unit address (default 0 = the CPU)': '経路: 相手先号機アドレス（既定 0 = CPU ユニット）',
-  'our own node address (default 0 = the PLC gives us one)': '自分のノードアドレス（既定 0 = PLC が割り当てる）',
+  'the FINS/TCP port of the CPU or of the Ethernet unit': 'CPU または Ethernet ユニットの FINS/TCP のポート番号',
+  'route: destination network address (0 = the local network)': '経路: 相手先ネットワークアドレス（0 = 自分のネットワーク）',
+  'route: destination node address (0 = the PLC the connection goes to)': '経路: 相手先ノードアドレス（0 = 接続した PLC）',
+  'route: destination unit address (0 = the CPU)': '経路: 相手先号機アドレス（0 = CPU ユニット）',
+  'our own node address (0 = the PLC gives us one)': '自分のノードアドレス（0 = PLC が割り当てる）',
   'only these may be written, e.g. D0-D999, W0-W99 (empty = everything except the Auxiliary Area)': 'ここに書いた範囲だけ書き込める。例: D0-D999, W0-W99（空欄 = 特殊補助リレー以外すべて）',
   "also write the Auxiliary Area (A: the CPU's own flags and settings)": '特殊補助リレー（A: CPU 自身のフラグと設定）にも書き込む',
   'D100 / CIO10 / W0.00 / H5 / E0_100 / T1': 'D100 / CIO10 / W0.00 / H5 / E0_100 / T1',
@@ -387,9 +384,9 @@ Object.assign(I18N.TEXT_JA, {
   'Siemens S7 (S7comm, PUT/GET) (s7)': 'シーメンス S7 (S7comm、PUT/GET) (s7)',
   'S7-1200 / 1500: permit "PUT/GET communication" in the protection settings of the CPU, and turn "Optimized block access" off for the DBs that are read':
     'S7-1200 / 1500 では、CPU の保護の設定で「PUT/GET 通信でのアクセスを許可」を有効にし、読み書きする DB の「最適化ブロックアクセス」を外してください',
-  'ISO-on-TCP (default 102)': 'ISO-on-TCP のポート番号（既定 102）',
-  'the rack of the CPU (default 0)': 'CPU のラック番号（既定 0）',
-  'the slot of the CPU: 1 for S7-1200 / 1500 (default), 2 for S7-300': 'CPU のスロット番号: S7-1200 / 1500 は 1（既定）、S7-300 は 2',
+  'ISO-on-TCP': 'ISO-on-TCP のポート番号',
+  'the rack of the CPU': 'CPU のラック番号',
+  'the slot of the CPU: 1 for S7-1200 / 1500, 2 for S7-300': 'CPU のスロット番号: S7-1200 / 1500 は 1、S7-300 は 2',
   'only these bytes may be written, e.g. DB1.DBB0-DB1.DBB99, MB0-MB19, DB5 (a whole DB) (empty = everything except the inputs)':
     'ここに書いたバイトの範囲だけ書き込める。例: DB1.DBB0-DB1.DBB99, MB0-MB19, DB5（DB 全体）（空欄 = 入力以外すべて）',
   'also write the inputs (I: the CPU overwrites them with what the modules read)': '入力（I: CPU がモジュールから読んだ値で上書きする領域）にも書き込む',
@@ -403,7 +400,7 @@ Object.assign(I18N.TEXT_JA, {
   'EtherNet/IP (Logix, Omron NJ / NX: tags by name) (enip)': 'EtherNet/IP（Logix、オムロン NJ / NX: タグ名で読み書き）(enip)',
   'the controller, or the Ethernet module in its rack. Logix: the tags need External Access Read/Write; Omron NJ / NX: the variables must be published to the network':
     'コントローラー、またはそのラックの Ethernet モジュール。Logix ではタグの External Access を Read/Write に、オムロン NJ / NX では変数をネットワーク公開にしてください',
-  'EtherNet/IP (default 44818)': 'EtherNet/IP のポート番号（既定 44818）',
+  'EtherNet/IP': 'EtherNet/IP のポート番号',
   'the route to the CPU: 1,0 = the backplane, slot 0 (ControlLogix; the default when empty). none = no route: CompactLogix 5380, Micro800, Omron NJ / NX':
     'CPU までのルート: 1,0 = バックプレーンのスロット 0（ControlLogix。空欄のときの既定）。none = ルートなし: CompactLogix 5380、Micro800、オムロン NJ / NX',
   'only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map)':
@@ -420,11 +417,11 @@ Object.assign(I18N.TEXT_JA, {
   'Mitsubishi SLMP / MC protocol (MELSEC) (slmp)': '三菱電機 SLMP / MC プロトコル (MELSEC) (slmp)',
   'Device map': 'デバイスの割り付け',
   'the SLMP port of the CPU or of the Ethernet unit (Karakuri: 5007)': 'CPU または Ethernet ユニットの SLMP のポート番号（Karakuri は 5007）',
-  'how long to wait for an answer (default 1000)': '応答を待つ時間（既定 1000）',
-  'route: network number (default 0 = the station itself)': '経路: ネットワーク番号（既定 0 = 接続した局そのもの）',
-  'route: PC number (default 255)': '経路: PC 番号（既定 255）',
-  'route: request destination module I/O number (default 1023 = 0x3FF, the CPU)': '経路: 要求先ユニット I/O 番号（既定 1023 = 0x3FF、CPU）',
-  'route: request destination station number (default 0)': '経路: 要求先局番（既定 0）',
+  
+  'route: network number (0 = the station itself)': '経路: ネットワーク番号（0 = 接続した局そのもの）',
+  'route: PC number': '経路: PC 番号',
+  'route: request destination module I/O number (1023 = 0x3FF, the CPU)': '経路: 要求先ユニット I/O 番号（1023 = 0x3FF、CPU）',
+  'route: request destination station number': '経路: 要求先局番',
   'only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD)': 'ここに書いた範囲だけ書き込める。例: D0-D999, M0-M99（空欄 = SM / SD 以外すべて）',
   'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)': 'ここに書いた範囲だけ書き込める。例: holding:100-199, coil:0-15（空欄 = 割り付けにあるコイルと保持レジスタのすべて）',
   "also write SM / SD (the CPU's own relays and registers)": 'SM / SD（CPU 自身の特殊リレー・特殊レジスタ）にも書き込む',
@@ -464,8 +461,8 @@ Object.assign(I18N.TEXT_JA, {
   "check the server's certificate. Without it anybody on the way can pretend to be the server": 'サーバーの証明書を確認する。切ると途中の誰でもサーバーになりすませます',
   "this client's certificate (DER). Empty: the device makes one at the first start (pki/own/opcua_client.der); the server has to trust it": 'このクライアントの証明書（DER）。空欄なら装置が初回に作ります（pki/own/opcua_client.der）。サーバー側で信頼させてください',
   'must be the URI in the client certificate': 'クライアント証明書の URI と同じにする',
-  'how often the server sends changes (default 500)': 'サーバーが変化を送る間隔（既定 500）',
-  'connect (default 5000)': '接続の時間制限（既定 5000）',
+  'how often the server sends changes': 'サーバーが変化を送る間隔',
+  'connect': '接続の時間制限',
   'ns=2;s=Temp / nsu=urn:...;i=5': 'ns=2;s=Temp / nsu=urn:...;i=5',
 });
 I18N.PATTERNS_JA.push(
@@ -489,7 +486,7 @@ Object.assign(I18N.TEXT_JA, {
   'Subscribe (commands: only these tags can be written)': '受信（指令: ここにあるタグだけ書き込まれる）',
   'Subscribe (commands: only these tags can be written; fields of a JSON message: a row with "fields", in raw JSON)': '受信（指令: ここにあるタグだけ書き込まれる）。JSON メッセージの中の値なら "fields" の行: raw JSON で編集',
   'the broker': 'ブローカー',
-  'default 8883 (TLS), 1883 without TLS': '既定 8883（TLS）、TLS なしは 1883',
+  'the port of the broker': 'ブローカーのポート番号',
   'encrypted (TLS 1.2 / 1.3). Without it user name, password and values can be read on the network': '暗号化する（TLS 1.2 / 1.3）。切るとユーザー名・パスワード・値がネットワーク上で読めます',
   "check the broker's certificate and host name. Without it anybody on the way can pretend to be the broker": 'ブローカーの証明書とホスト名を確認する。切ると途中の誰でもブローカーになりすませます',
   "the CA certificate of the broker (PEM), relative to project.json. On Linux the system's CAs when empty": 'ブローカーの CA 証明書（PEM、project.json からの相対パス）。Linux では空欄ならシステムの CA',
@@ -499,9 +496,9 @@ Object.assign(I18N.TEXT_JA, {
   'put before every topic, e.g. plant/line1/pump1/': 'すべてのトピックの前に付く。例: plant/line1/pump1/',
   '"online" (retained) while connected, "offline" as the last will': '接続中は "online"（保持）、切れたら遺言 (last will) で "offline"',
   'value: 21.5 / json: {"v": 21.5, "ts": ms}': 'value: 21.5 / json: {"v": 21.5, "ts": ミリ秒}',
-  'default of the published tags': '送信するタグの既定',
-  'connect / handshake (default 5000)': '接続とハンドシェイクの時間制限（既定 5000）',
-  'first wait before connecting again; doubles up to 30 s (default 1000)': '再接続までの最初の待ち。30 秒まで倍に延びる（既定 1000）',
+  'what the published tags use when their row does not say': '送信するタグの行に書いていないときの値',
+  'connect / handshake': '接続とハンドシェイクの時間制限',
+  'first wait before connecting again; doubles up to 30 s': '再接続までの最初の待ち。30 秒まで倍に延びる',
   '(the tag name)': '（タグ名）',
 });
 I18N.PATTERNS_JA.push(
@@ -519,10 +516,10 @@ Object.assign(I18N.KEYS_JA, { rows: '行数', row_height: '行の高さ', column
   flood_count: '大量発生とみなす件数', flood_minutes: '大量発生を数える時間 (分)', first_out: 'ファーストアウトのグループ' });
 Object.assign(I18N.TEXT_JA, {
   'the numbers of alarm management above the list - a day, the most in 10 min, in a flood, chattering, standing - each with its target, red when over': '一覧の上に、アラーム管理の数字（1 日の件数、10 分の最大、大量発生、ばたつき、出っぱなし）を目安と並べて出します。目安を超えると赤くなります',
-  'this many alarms within flood_minutes is an alarm flood (default 10; 0 = off)': '大量発生を数える時間のうちにこの件数のアラームが出たら、大量発生とみなします（既定 10。0 = 見ない）',
-  'the window of flood_count, in minutes (default 10)': '大量発生の件数を数える時間（分。既定 10）',
+  'this many alarms within flood_minutes is an alarm flood (0 = off)': '大量発生を数える時間のうちにこの件数のアラームが出たら、大量発生とみなします（0 = 見ない）',
+  'the window of flood_count, in minutes': '大量発生の件数を数える時間（分）',
   'Alarm flood: when flood_count alarms or more come within flood_minutes, the lists show the most severe and the oldest first under a red line, and mail is sent once for the flood instead of for every alarm (tag sys.alarm.flood). first_out: a group name - of the alarms of a group, the first one raised is marked "1ST" (the cause; the others followed it).': '大量発生: 決めた時間のうちに決めた件数以上のアラームが出ると、一覧は赤い行の下に、重い順・古い順に並びます。メールはアラームごとではなく、大量発生として 1 通だけ送ります（タグ sys.alarm.flood）。ファーストアウト: グループの名前。同じグループのアラームのうち、最初に出たものに「1ST」の印が付きます（原因。ほかはそのあとに出たもの）。',
-  'holding a row offers to shelve the alarm (default on)': '行を長押しすると、そのアラームのシェルビングを選べます（既定でオン）',
+  'holding a row offers to shelve the alarm': '行を長押しすると、そのアラームのシェルビングを選べます',
   'user level needed to shelve an alarm (empty = as ack_level)': 'アラームをシェルビングするのに必要なレベル（空 = 確認に必要なレベルと同じ）',
   'the times an operator can shelve an alarm for, in minutes (1 to 1440)': '作業者が選べるシェルビングの時間（分。1〜1440）',
   'reasons to choose from when shelving (empty = no reason asked)': 'シェルビングのときに選ぶ理由（空 = 理由を聞かない）',
@@ -596,7 +593,7 @@ Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転�
 Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(変化したとき)', '(not written)': '(書かない)', 'values copied from one tag to another': 'タグの値を別のタグに写す',
   'the tag the value is taken from': '値を取るタグ', 'the tag the value is written to': '値を書くタグ',
   'on change: when the source changes. cyclic: also every period (sets the destination right again when it was changed elsewhere)': '変化したとき: 転送元が変わったとき。cyclic: 周期ごとにも書く（転送先がほかで書き換えられても元に戻す）',
-  'cyclic: the period in ms (default 1000, at least 100)': 'cyclic のときの周期 ms（既定 1000、100 以上）', 'the value is multiplied by this (default 1)': '値にこれを掛ける（既定 1）', '... and this is added (default 0)': '…さらにこれを足す（既定 0）',
+  'cyclic: the period in ms': 'cyclic のときの周期 ms', 'the value is multiplied by this': '値にこれを掛ける', '... and this is added': '…さらにこれを足す',
   'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)': '転送先のタグの上下限を外れた値: 書かない、または近いほうの限界値を書く（clamp）',
   'only while this holds (optional): "run" or { "tag": "mode", "eq": 2 }': 'この条件が成り立つ間だけ転送する（省略可）: "run" または { "tag": "mode", "eq": 2 }',
   'A transfer copies the value of one tag to another: from one PLC to another, or to a higher system. Nothing is written while the driver of either tag has no connection; after the connection is back the transfer waits until the values were read again and goes on with the newest value. A value that is not a number or outside the limits of the destination tag is not written. Transfers that form a ring are not run. On the device: System > Transfers shows what runs and what waits, and why.':
@@ -604,10 +601,10 @@ Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(�
 Object.assign(I18N.KEYS_JA, { sound: '音を使う', output: '出力先', volume: '音量', touch: 'タッチ音', alarm_sound: 'アラーム音', alarm_every_s: 'アラーム音の間隔 (秒)', gpio: 'ブザーの GPIO', gpio_active_low: 'Low で鳴る', device: 'ALSA デバイス' });
 Object.assign(I18N.TEXT_JA, { 'Sound': '音', '(auto)': '(自動)', 'a sound for a touch and for a new alarm': 'タッチしたときと、新しいアラームのときに音を出す',
   'audio: the sound device (Windows, ALSA). gpio: a buzzer on a GPIO line (Raspberry Pi). auto: gpio when a line is given, else audio': 'audio: 音声デバイス（Windows、ALSA）。gpio: GPIO につないだブザー（Raspberry Pi）。自動: GPIO の番号があれば gpio、なければ audio',
-  '0 to 100 (default 80; a buzzer has no volume). Can be changed on the device: System > Sound': '0〜100（既定 80。ブザーに音量はありません）。装置の System > Sound で変えられます',
+  'a buzzer has no volume. Can be changed on the device: System > Sound': 'ブザーに音量はありません。装置の System > Sound で変えられます',
   'the sound of a touch: click, beep, alarm, a WAV file of the project (assets/tap.wav), or off': 'タッチ音: click、beep、alarm、プロジェクトの WAV ファイル（assets/tap.wav）、または off',
   'the sound of a new alarm: click, beep, alarm, a WAV file of the project, or off': '新しいアラームの音: click、beep、alarm、プロジェクトの WAV ファイル、または off',
-  'the alarm sound starts again every N seconds until the alarms are acknowledged (default 3; 0 = once)': 'アラームが確認されるまで、N 秒ごとに鳴らし直す（既定 3。0 = 1 回だけ）',
+  'the alarm sound starts again every N seconds until the alarms are acknowledged (0 = once)': 'アラームが確認されるまで、N 秒ごとに鳴らし直す（0 = 1 回だけ）',
   'the GPIO line of the buzzer (Raspberry Pi: the GPIO number, e.g. 18)': 'ブザーをつないだ GPIO（Raspberry Pi: GPIO 番号。例 18）', 'the buzzer sounds while the line is low': 'Low のときに鳴るブザー',
   'Linux: the ALSA device (default, plughw:1,0 ...)': 'Linux: ALSA のデバイス（default、plughw:1,0 など）',
   'A sound file is a WAV (PCM, 8 or 16 bit) inside the project folder. Tags: sys.sound.mute, sys.sound.volume, sys.sound.alarm (1 while the alarm sound is on; a button that writes 0 silences it until the next alarm). A button can play a sound: { "action": "call", "fn": "sound.play", "arg": "beep" }. A device without a sound output stays silent and works as before.':
@@ -686,22 +683,22 @@ Object.assign(I18N.KEYS_JA, { username: 'ユーザー名', retry_s: '再送の�
 Object.assign(I18N.VALUES_JA, { top_left: '左上', top_right: '右上', bottom_left: '左下', bottom_right: '右下' });
 Object.assign(I18N.TEXT_JA, {
   'Which alarms are mailed': 'メールで送るアラーム',
-  'how long to wait for an answer of the server (default 10000)': 'サーバーの応答を待つ時間（既定 10000 ms）',
-  'how long to wait for an answer of the server (default 30000)': 'サーバーの応答を待つ時間（既定 30000 ms）',
-  'a mail that was not delivered is sent again after this many seconds, then after 2 times that, 3 times that ... (default 60)': '届かなかったメールを、この秒数の後、その 2 倍、3 倍…の後に送り直します（既定 60）',
-  'how many times it is sent again before it is given up (default 5)': '送り直す回数。これを超えるとあきらめます（既定 5）',
-  'how many mails may wait to be sent (default 50); beyond it the oldest are dropped': '送信を待てるメールの数（既定 50）。超えると古いものから捨てます',
+  'how long to wait for an answer of the server': 'サーバーの応答を待つ時間',
+  
+  'a mail that was not delivered is sent again after this many seconds, then after 2 times that, 3 times that ...': '届かなかったメールを、この秒数の後、その 2 倍、3 倍…の後に送り直します',
+  'how many times it is sent again before it is given up': '送り直す回数。これを超えるとあきらめます',
+  'how many mails may wait to be sent; beyond it the oldest are dropped': '送信を待てるメールの数。超えると古いものから捨てます',
   'off: no alarm is mailed (a button or a script can still send a mail)': 'オフ: アラームはメールしません（ボタンやスクリプトからは送れます）',
   'when: raised (default), cleared, acked - separated by commas': '送るとき: raised（発生、既定）、cleared（復帰）、acked（確認）をカンマで区切って',
   'which severities: critical, warning, info ... (empty: all)': '送る重要度: critical, warning, info …（空 = すべて）',
-  'the same alarm is not mailed again sooner than this (seconds, default 60)': '同じアラームは、この秒数より短い間隔では送りません（既定 60）',
+  'the same alarm is not mailed again sooner than this (seconds)': '同じアラームは、この秒数より短い間隔では送りません',
   'the subject. {tag name} is the value of a tag; {project} {time} {alarm.name} {alarm.message} {alarm.severity} {alarm.value} {alarm.event} {alarm.time} {alarm.user}': '件名。{タグ名} でタグの値。ほかに {project} {time} {alarm.name} {alarm.message} {alarm.severity} {alarm.value} {alarm.event} {alarm.time} {alarm.user}',
   'the text of the mail, with the same {names} as the subject': 'メールの本文。件名と同じ {名前} が使えます',
   'check the certificate of the server (leave this on)': 'サーバーの証明書を確かめます（オンのままにしてください）',
   'a file with the certificate of the CA of the server (empty: the certificates the system trusts)': 'サーバーの CA 証明書のファイル（空 = システムが信頼する証明書）',
-  'a file that was not delivered is sent again after this many seconds, then after 2 times that ... (default 300)': '届かなかったファイルを、この秒数の後、その 2 倍…の後に送り直します（既定 300）',
-  'how many times it is sent again (default 3); the file is kept after that and goes with the next run': '送り直す回数（既定 3）。その後もファイルは残り、次の実行で送ります',
-  'how many files may wait to be sent (default 20); beyond it the oldest are deleted': '送信を待てるファイルの数（既定 20）。超えると古いものから消します',
+  'a file that was not delivered is sent again after this many seconds, then after 2 times that ...': '届かなかったファイルを、この秒数の後、その 2 倍…の後に送り直します',
+  'how many times it is sent again; the file is kept after that and goes with the next run': '送り直す回数。その後もファイルは残り、次の実行で送ります',
+  'how many files may wait to be sent; beyond it the oldest are deleted': '送信を待てるファイルの数。超えると古いものから消します',
   'a time that passed while the device was off runs once when it starts again (within 1 day)': '装置が止まっていた間に過ぎた時刻の分を、次の起動時に 1 回だけ実行します（1 日以内）',
   'line chart: only the line, no dot on each value (off: a dot on each value)': '折れ線グラフ: 線だけを描き、値ごとの点は描きません（オフ: 値ごとに点を描く）',
   'System settings screens': 'システム設定画面',
@@ -714,7 +711,7 @@ Object.assign(I18N.TEXT_JA, {
 Object.assign(I18N.TEXT_JA, {
   'Screen saver': '画面消灯', 'Remote display (VNC)': '遠隔表示（VNC）',
   'the device can be seen and used from a PC or a phone with a VNC viewer': 'PC やスマートフォンの VNC ビューアーから、装置の画面を見て操作できるようにします',
-  'default 5900 (in the viewer: <address of the device>:5900)': '既定 5900（ビューアーには <装置のアドレス>:5900 と入れます）',
+  'in the viewer: <address of the device>:5900': 'ビューアーには <装置のアドレス>:5900 と入れます',
   'the viewer only sees the screen: its clicks do nothing': 'ビューアーは画面を見るだけで、クリックは効きません',
   'Until a password is set on the device (System > Remote, 6 characters or more), only the device itself can connect: use an SSH tunnel - ssh -L 5900:127.0.0.1:5900 <user>@<device>, then the viewer to localhost:5900. VNC is not encrypted: use it on a closed network only. A password is never written into the project.':
     '装置でパスワードを設定するまで（システム > Remote、6 文字以上）は、装置自身からしかつなげません。SSH のトンネルを使ってください: ssh -L 5900:127.0.0.1:5900 <ユーザー>@<装置> を実行したまま、ビューアーで localhost:5900 につなぎます。VNC は暗号化されないので、閉じたネットワークでだけ使ってください。パスワードはプロジェクトには書きません。',
@@ -873,7 +870,7 @@ I18N.PATTERNS_JA.push(
   [/^alarm (\d+) has no name \(the runtime skips it\)$/, 'アラーム $1 に名前がありません（ランタイムは読み飛ばします）'],
   [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
 );
-Object.assign(I18N.TEXT_JA, { 'seconds between writes to the file, 1 to 60: fewer writes to an SD card; a power cut loses what was not written yet': 'ファイルに書く間隔（秒、1〜60）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます' });
+Object.assign(I18N.TEXT_JA, { 'seconds between writes to the file: fewer writes to an SD card; a power cut loses what was not written yet': 'ファイルに書く間隔（秒）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます' });
 Object.assign(I18N.TEXT_JA, {
   'the device closed the connection': '装置が接続を切りました',
   'the device did not answer': '装置から応答がありません',
@@ -966,7 +963,6 @@ I18N.PATTERNS_JA.push(
   [/^upload (.*): logs: the project has no (operation|system) log$/, 'アップロード $1: プロジェクトに $2 ログがありません'],
   [/^upload (.*): the password is in the project file: everybody who gets the project can read it\. Set it on the device instead \(System > Upload\)$/, 'アップロード $1: パスワードがプロジェクトのファイルに入っています。プロジェクトを受け取った人は誰でも読めます。装置で設定してください（システム設定「アップロード」）'],
   [/^upload (.*): "verify": false: the certificate of the server is not checked$/, 'アップロード $1: verify が false です。サーバーの証明書を確かめません'],
-  [/^alarm "(.*)": (delay_ms|clear_delay_ms|deadband) is a number of 0 or more$/, 'アラーム「$1」: $2 は 0 以上の数です'],
 );
 Object.assign(I18N.TEXT_JA, {
   'a schedule has no name': '名前のないスケジュールがあります',
@@ -1052,8 +1048,8 @@ Object.assign(I18N.TEXT_JA, {
   'a barcode or card reader that types like a keyboard (USB): what it reads goes to sys.scan.code, wherever the focus is': 'キーボードとして動くバーコード / カードリーダー（USB）: 読んだものは、どこにフォーカスがあっても sys.scan.code に入ります',
   'also written into this tag (a string tag; optional)': 'このタグにも書き込む（文字のタグ。省略可）', 'what happens at each scan (optional)': '読み取るたびに起こす動作（省略可）',
   'enter: the reader ends a code with Enter (most do). timeout: a pause ends it': 'enter: 読み取り機が Enter で終える（ほとんどがこれ）。timeout: 間が空いたら終わり',
-  'ms between the characters of a reader at most (default 50): a person types slower': '読み取り機の文字の間隔の上限（ミリ秒、既定 50）。人が打つのはもっと遅い',
-  'the shortest code (default 3)': '最短の長さ（既定 3）',
+  'ms between the characters of a reader at most: a person types slower': '読み取り機の文字の間隔の上限（ミリ秒）。人が打つのはもっと遅い',
+  'the shortest code': '最短の長さ',
   'sys.scan.code holds the last code, sys.scan.count counts the scans (the same code twice is seen). The reader must type a US keyboard layout.': 'sys.scan.code に最後に読んだもの、sys.scan.count に読み取りの回数が入ります（同じものを続けて読んでも分かります）。読み取り機は英語配列のキーボードとして送る設定にしてください。',
 });
 Object.assign(I18N.KEYS_JA, { card_max_level: 'カードだけで入れる上限のレベル' });
@@ -1101,7 +1097,7 @@ I18N.PATTERNS_JA.push(
 // ---- the procedure of an alarm
 Object.assign(I18N.KEYS_JA, { procedure: '対処手順の印' });
 Object.assign(I18N.TEXT_JA, {
-  'alarms with a procedure get a mark; a tap on it opens the steps (default on)': '対処手順のあるアラームに印を出し、押すと手順が開きます（既定: 出す）',
+  'alarms with a procedure get a mark; a tap on it opens the steps': '対処手順のあるアラームに印を出し、押すと手順が開きます',
   '(no picture)': '（写真なし）', 'Procedure': '手順', 'Step': '手順', 'Picture': '写真', '+ Step': '+ 手順', 'Contact': '連絡先',
   'e.g. Check that valve V-3 is open': '例: バルブ V-3 が開いているか見る', 'e.g. Maintenance, ext. 123': '例: 保全 内線 123',
   'Procedure: what the operator can do about this alarm (steps with a text and a picture, a contact) - shown on the device from the alarm list and the banner':
@@ -1176,10 +1172,10 @@ Object.assign(I18N.TEXT_JA, {
   'a lift shorter than this is not a lift (0 = off; 60): a finger dragged over a resistive panel loses contact for a moment, and the drag became a tap': 'これより短い離れは離れと見なさない（ms。0 = なし。60 など）: 抵抗膜のパネルでは、なぞる指が一瞬離れ、なぞりがタップになっていました',
   'pixels before a list scrolls (10; 8 with jitter, which already takes the wander out)': '一覧がスクロールし始めるまでの距離（px。10。jitter を使うなら 8）',
   'one line per touch in the system log: how far the readings wandered': 'タッチごとに 1 行、システムログに読み取りのぶれを書く',
-  'the names under the chart (default on); a name that does not fit next to the buttons goes on below': 'グラフの下に名前を出す（既定: 出す）。ボタンの横に入らない名前は下の行へ',
+  'the names under the chart; a name that does not fit next to the buttons goes on below': 'グラフの下に名前を出す。ボタンの横に入らない名前は下の行へ',
   'increase: what the tag grew by in each bar (a counter: production per hour); value: its last value in each bar': 'increase: 棒ごとのタグの増え分（カウンター: 1 時間ごとの生産数）。value: 棒ごとの最後の値',
   'one bar = this many seconds, on the clock (3600 = whole hours)': '1 本の棒 = この秒数（時計に合わせる。3600 = 1 時間ごと）',
-  '1 .. 48, the newest on the right': '1〜48。右が新しい',
+  'the newest on the right': '右が新しい',
   'now: the last bars up to now; day: from midnight on': 'now: 今までの直近の棒。day: 0 時から',
   'the top of the scale (empty: the largest bar)': '目盛りの上限（空: いちばん大きい棒）',
   'a line at this value': 'この値に線を引く',
@@ -1410,14 +1406,13 @@ Object.assign(I18N.TEXT_JA, {
   'Held button: PLC feedback': '押しボタン（寸動）: PLC の返り',
   'the tag of the PLC that says its jog is active (not the tag the button writes): when it stays ON while nobody holds the button, an alarm (critical; needs the Alarms section). Empty: not checked':
     'PLC の「寸動中」を表すタグ（ボタンが書き込むタグとは別）: 誰もボタンを押していないのに ON のままなら、アラームを出します（重大度 critical。アラームの設定が要ります）。空: 確かめません',
-  'how long it may stay ON after the button was let go, in ms (default 2000)': 'ボタンを離してから ON のままでよい時間 (ms、既定 2000)',
+  'how long it may stay ON after the button was let go': 'ボタンを離してから ON のままでよい時間',
   'off: not checked, the tag is kept (a site that jogs from another panel too)': 'オフ: 確かめません。タグは残ります（別の操作盤からも寸動する現場向け）',
 });
 I18N.PATTERNS_JA.push(
   [/^held_feedback: unknown key "(.*)" \(ignored by the runtime\)$/, '押しボタンの返り: 不明なキー「$1」（ランタイムは無視します）'],
   [/^held_feedback: no "tag" \(the tag that says the PLC's jog is active\)$/, '押しボタンの返り: "tag"（PLC の寸動中を表すタグ）がありません'],
   [/^held_feedback: no tag$/, '押しボタンの返り: タグがありません'],
-  [/^held_feedback: "after_ms" is a number of milliseconds, 0 \.\. 3600000 \(default 2000\)$/, '押しボタンの返り: "after_ms" はミリ秒の数です（0 〜 3600000、既定 2000）'],
   [/^held_feedback: "enabled" is true or false$/, '押しボタンの返り: "enabled" は true か false です'],
   [/^held_feedback: a tag, or \{ "tag", "after_ms", "enabled" \} \(false: off\)$/, '押しボタンの返り: タグ、または { "tag", "after_ms", "enabled" } です（false: オフ）'],
   [/^held_feedback: the widget is not a held button \(it needs on_press and on_release\): nothing is checked$/, '押しボタンの返り: この部品は押しボタン（寸動）ではありません（on_press と on_release が要ります）: 何も確かめません'],
@@ -1429,7 +1424,7 @@ Object.assign(I18N.KEYS_JA, { heartbeat_tag: 'ハートビートのタグ', hear
 Object.assign(I18N.TEXT_JA, {
   'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat':
     'HMI が数え上げて（0, 1, 2 … 32767 の次は 0）PLC に書く int のタグ。書き込むワードに割り付けます（rw / wo、write_ranges の中）。PLC はこれを見張り、変わらなくなったら寸動・押している間だけの出力を落とします（README の「ハートビート」）。空欄 = ハートビートなし',
-  'how often the heartbeat counts up (default 1000; 100 .. 60000)': 'ハートビートを数え上げる間隔（既定 1000。100 〜 60000）',
+  'how often the heartbeat counts up': 'ハートビートを数え上げる間隔',
 });
 I18N.PATTERNS_JA.push(
   [/^(.*): heartbeat_tag "(.*)" is a (bool|string) tag: the heartbeat counts 0, 1, 2 \.\.\. \(an int tag\)$/, '$1: ハートビートのタグ「$2」は $3 のタグです: ハートビートは 0, 1, 2 … と数えます（int のタグにしてください）'],
@@ -1447,4 +1442,34 @@ I18N.PATTERNS_JA.push(
   [/^call: (.*) is an internal function: a project cannot use it$/, 'call: $1 は内部用の関数です: プロジェクトからは使えません'],
   [/^call: (.*) is the same as the action (.*): use the action$/, 'call: $1 は動作 $2 と同じです: その動作を使ってください'],
   [/^textarea on "(.*)", a tag of a PLC: use a data display with "input": true: a textarea writes the tag at every change$/, 'PLC のタグ「$1」につないだ textarea: データ表示に "input": true を付けて使ってください（textarea は変わるたびにタグを書きます）'],
+);
+
+// the hints whose defaults and ranges are now the table's (schema.js; issue #452, U1)
+Object.assign(I18N.TEXT_JA, {
+  'database file, relative to project.json': 'データベースファイル（project.json からの相対パス）',
+  'oldest rows are deleted above this (0 = unlimited)': 'これを超えたら古い行から削除（0 = 無制限）',
+  'how often it reads the log again while it shows now': '「今」を表示している間、ログを読み直す間隔',
+  'how often it reads the log again': 'ログを読み直す間隔',
+  'how often the curves are drawn again': '曲線を描き直す間隔',
+  'how often it reads the log again (0 = only when it is opened)': 'ログを読み直す間隔（0 = 開いたときだけ）',
+  'how often it reads the log again (0 = only when an alarm changes)': 'ログを読み直す間隔（0 = アラームが変わったときだけ）',
+  // the words of the line the table adds to a tooltip: "default 50 · 1 .. 500 ms"
+  default: '既定', on: 'オン', off: 'オフ', 'a whole number': '整数', or: 'または',
+});
+
+// the words of ONE check of range, whole number and values (schema.js SCHEMA.valueProblems, as --check says them; #452 U1):
+// "<where>: <key> <value>: ..." - the place in front stays as it is
+I18N.PATTERNS_JA.push(
+  [/^(.*) (\S+) (".*"|\S+): write "(.*)" \(another name of it\)$/, '$1 $2 $3: 「$4」と書いてください（その別名です。機器は同じに扱います）'],
+  [/^(\S+) (".*"|\S+): write "(.*)" \(another name of it\)$/, '$1 $2: 「$3」と書いてください（その別名です。機器は同じに扱います）'],
+  [/^(.*?)(\S+) (".*"|\S+): write "(.*)" \(the same for the device\)$/, '$1$2 $3: 「$4」と書いてください（機器には同じです）'],
+  [/^(.*) is not one of (.*) - the device uses (.*)$/, '$1 は $2 のどれでもありません。機器は $3 を使います'],
+  [/^(.*) is not one of (.*) \(it is taken as (\w+)(.*)\)$/, '$1 は $2 のどれでもありません（$3 として扱われます$4）'],
+  [/^(.*) is not one of (.*)$/, '$1 は $2 のどれでもありません'],
+  [/^(.*) is not a number \((.*)\)$/, '$1 は数ではありません（$2）'],
+  [/^(.*) (-?[\d.e+]+): (.*) - the device uses (-?[\d.e+]+)$/, '$1 $2: $3。機器は $4 を使います'],
+  [/^(.*) (-?[\d.e+]+): (-?[\d.e+]+) \.\. (-?[\d.e+]+) \(a whole number\)$/, '$1 $2: $3 〜 $4 の整数です'],
+  [/^(.*) (-?[\d.e+]+): (-?[\d.e+]+) \.\. (-?[\d.e+]+)$/, '$1 $2: $3 〜 $4 です'],
+  [/^(.*) (-?[\d.e+]+): (-?[\d.e+]+) or more$/, '$1 $2: $3 以上です'],
+  [/^(.*) (-?[\d.e+]+): at most (-?[\d.e+]+)$/, '$1 $2: $3 以下です'],
 );

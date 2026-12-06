@@ -480,7 +480,7 @@ TEST_CASE("comm alarm: none without \"drivers\" given; an alarm of the project w
     // what "comm_alarm" may be
     out = check(head + R"("alarms": {}, "drivers": [ { "type": "modbus_tcp", "name": "plc", "host": "192.0.2.1", "comm_alarm": { "severty": "info", "delay_ms": -1 }, )" + map + " } ] }");
     CHECK(out.find("comm_alarm: unknown key \"severty\"") != std::string::npos);
-    CHECK(out.find("comm_alarm: delay_ms: a number of 0 or more") != std::string::npos);
+    CHECK(out.find("comm_alarm: delay_ms -1: 0 or more") != std::string::npos);
     out = check(head + R"("alarms": {}, "drivers": [ { "type": "modbus_tcp", "name": "plc", "host": "192.0.2.1", "comm_alarm": "yes", )" + map + " } ] }");
     CHECK(out.find("comm_alarm: true, false, or an object") != std::string::npos);
     out = check(head + R"("alarms": {}, "drivers": [ { "type": "sim", "items": [], "comm_alarm": true } ] })");

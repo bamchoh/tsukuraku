@@ -197,9 +197,11 @@ const M = {
   unknownKeys(w, screen) {
     const out = [];
     if (!w || typeof w !== 'object' || Array.isArray(w)) return out;
-    const type = screen ? '' : (w.type === 'container' ? 'panel' : w.type);
+    // (another name of a type that the runtime builds - obj, container: a panel - is that type, and said: SCHEMA.typeAlias)
+    const type = screen ? '' : (Object.prototype.hasOwnProperty.call(SCHEMA.typeAlias, w.type) ? SCHEMA.typeAlias[w.type] : w.type);
     const t = SCHEMA.types[type];
     if (!screen && !t) { out.push(w.type ? 'unknown widget type "' + w.type + '"' : 'a widget without "type"'); return out; }
+    if (!screen && type !== w.type) out.push('type "' + w.type + '": write "' + type + '" (another name of it)');
     const known = new Set([].concat(SCHEMA.common, SCHEMA.flags, SCHEMA.flex, SCHEMA.access).map(f => f.k)
       .concat(screen ? SCHEMA.screenKeys : SCHEMA.widgetKeys.concat(t.props.map(f => f.k), t.series ? ['series'] : [], SCHEMA.typeExtraKeys[type] || [], SCHEMA.events)));
     for (const k of Object.keys(w)) {

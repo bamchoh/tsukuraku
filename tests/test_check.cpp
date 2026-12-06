@@ -1,6 +1,8 @@
 // hml_runtime --check (check.hpp): what is wrong in a project, found from its files.
 #include <doctest.h>
 #include "check.hpp"
+#include "check_internal.hpp"
+#include "driver.hpp"
 #include "jsonutil.hpp"
 #include "lvgl_fixture.hpp"
 #include "screenshot.hpp"
@@ -425,7 +427,7 @@ TEST_CASE("check: OPC UA server: security, certificate files, no password in the
                    { "type": "opcua_server", "security": "none" } ] })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
     const auto lines = p.check();
-    CHECK(has(lines, "drivers[0] (opcua_server): security: \"maybe\""));
+    CHECK(has(lines, "drivers[0] (opcua_server): security \"maybe\" is not one of sign_encrypt, sign, none"));
     CHECK(has(lines, "cert_file and key_file go together"));
     CHECK(has(lines, "cert_file: no file \"certs/s.der\""));
     CHECK(has(lines, "client_certs: no file \"certs/scada.der\""));
@@ -503,7 +505,7 @@ TEST_CASE("check: locale is { date: ymd | dmy | mdy, decimal: . | , }")
     project(R"json(, "locale": { "date": "dmy", "decimal": "," })json");
     CHECK_FALSE(has(p.check(), "locale"));
     project(R"json(, "locale": { "date": "german" })json");
-    CHECK(has(p.check(), "is not ymd, dmy or mdy"));
+    CHECK(has(p.check(), "locale: date \"german\" is not one of ymd, dmy, mdy"));
     project(R"json(, "locale": { "decimal": ";" })json");
     CHECK(has(p.check(), "decimal"));
     project(R"json(, "locale": { "time": "12h" })json");
@@ -582,17 +584,18 @@ TEST_CASE("check: what a bug hunt found the runtime took silently")
     for(const char* want : {
             "alarms.items[0] (a1): condition \"gt\" needs \"value\" or \"value_tag\"", "alarms.items[1] (a2): condition: \"weird\" is not",
             "alarms.items[2] (a3): condition \"lt\" on a text tag", "recipe \"r\": n: 500 is outside the tag's min .. max", "recipe \"r\": zz is not an item",
-            "recipe \"r\" is there twice", "recipe \"r\": n: \"x\" is not a number", "scripts[0] (fast): interval_ms: 10 or more",
+            "recipe \"r\" is there twice", "recipe \"r\": n: \"x\" is not a number", "scripts[0] (fast): interval_ms 0: 10 or more",
             "scripts[1] (show): screen_show: unknown screen \"nowhere\"", "scripts[2] (out): file: \"../x.lua\" is outside the project folder",
             "simulation: items[0]: min is above max", "simulation: items[1]: mode \"ramp\" writes numbers", "simulation: items[2]: period_ms: more than 0",
-            "screen_saver: unknown key \"dim\"", "screen_saver: after_s: seconds", "schedules[0] (old): the date is past", "schedules[1] (none): \"do\" is empty",
+            "screen_saver: unknown key \"dim\"", "screen_saver: after_s -5: 0 or more", "schedules[0] (old): the date is past", "schedules[1] (none): \"do\" is empty",
             "schedules[1] (none): catch_up: true or false", "(mqtt): port 1883 is MQTT without TLS", "big.json: the popup (700 x 500) is larger than the display (480 x 320)",
             "template_args: t: \"@nosuch\" is not an id of \"texts\"", "bind.text.format: \"%d of %d\": more than one conversion", "bind.text.format: \"%n\"",
             "bind.visible: one condition only (2 given", "format: \"%10000d\": a width of 10000", "on_click (set): value: \"abc\" is not a number",
             "on_click (set): value: \"maybe\" is not true or false", "on_click (call): unknown fn \"no.such\"", "data_log.sample: unknown data log group \"nogroup\"",
             "on_click (close): \"a\" is a screen, not a popup", "on_click (popup): set.n: \"x\" is not a number", "(trend): max has to be above min",
-            "(trend): range_s: the window is 60 s at least", "(bar_chart): bars: 1 to 48", "(bar_chart): bucket_s: 60 to 86400", "(alarm_list): mode: \"past\" is not one of",
-            "(alarm_list): columns: \"who\"", "(alarm_summary): sort: \"name\"", "(alarm_summary): days: 1 or more", "(log_view): min_level: \"fatal\"" }) {
+            "(trend): range_s 10: 60 or more", "(bar_chart): bars 100: 1 .. 48", "(bar_chart): bucket_s 5: 60 .. 86400", "(alarm_list): mode \"past\" is not one of current, history",
+            "(alarm_list): columns: \"who\"", "(alarm_summary): sort \"name\" is not one of count, time", "(alarm_summary): days -3: 1 or more",
+            "(log_view): min_level \"fatal\" is not one of info, warn, error" }) {
         CAPTURE(want);
         CHECK(has(l, want));
     }
@@ -624,7 +627,8 @@ TEST_CASE("check: driver settings the runtime took silently")
     for(const auto& x : l) MESSAGE(x);
     for(const char* want : { "drivers[0] (modbus-tcp): unknown type \"modbus-tcp\"", "drivers[1] (modbus_tcp): port 70000", "poll_ms: more than 0 ms",
                              "unit_id 300: 0 .. 255", "a password in project.json", "status_tag \"st\" is int", "map[0]: unknown key \"address\"",
-                             "map[0]: access \"readonly\" is not ro, rw or wo", "map[0]: no \"addr\"", "map[1]: area \"inputs\" is not holding",
+                             "map[0]: access \"readonly\" is not ro, rw or wo (it is taken as ro: the value is not written)", "map[0]: no \"addr\"",
+                             "map[1]: area \"inputs\" is not one of holding, input, coil, discrete (it is taken as holding)",
                              "drivers[2] (modbus_tcp): map[0]: tag \"x\" is also written by drivers[1]" }) {
         CAPTURE(want);
         CHECK(has(l, want));
@@ -677,7 +681,7 @@ TEST_CASE("check: an alarm's unknown key and the values of its delays")
     p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
     const auto l = p.check();
     CHECK(has(l, "unknown key \"delay\""));
-    CHECK(has(l, "deadband: a number of 0 or more"));
+    CHECK(has(l, "alarms.items[0] (hi): deadband -1: 0 or more"));
 }
 
 TEST_CASE("check: the procedure of an alarm - pictures that are there, texts that are ids, steps and keys")
@@ -826,7 +830,7 @@ TEST_CASE("check: held_feedback of a held button - an unknown tag, a widget that
     CHECK(has(l, "children[1] (button): held_feedback: unknown tag \"nope\""));
     CHECK(has(l, "children[2] (button): held_feedback: the widget is not a held button (it needs on_press and on_release): nothing is checked"));
     CHECK(has(l, "children[3] (button): held_feedback: unknown key \"dealy\" (ignored by the runtime)"));
-    CHECK(has(l, "children[3] (button): held_feedback: \"after_ms\" is a number of milliseconds, 0 .. 3600000 (default 2000)"));
+    CHECK(has(l, "children[3] (button): held_feedback: after_ms -1: 0 .. 3600000"));
     CHECK(has(l, "children[3] (button): held_feedback: \"enabled\" is true or false"));
     CHECK(has(l, "children[4] (button): held_feedback: no \"tag\""));
     CHECK(has(l, "children[5] (button): held_feedback: a tag, or { \"tag\", \"after_ms\", \"enabled\" } (false: off)"));
@@ -985,4 +989,153 @@ TEST_CASE("check: a textarea on a tag of a PLC is advised to be a data display w
     CHECK(has(s.advice, "children[1] (textarea): textarea on \"lot\""));
     for(const char* none : { "children[2]", "children[3]", "children[4]", "children[5]" }) { CAPTURE(none); CHECK_FALSE(has(s.advice, none)); }
     CHECK(has(s.advice, "children[6] (textarea): textarea on \"rd\""));
+}
+
+// ---- the table of keys (issue #452, U1): ONE check of range, whole number and values, from the designer's schema.js
+TEST_CASE("check: a number the runtime takes the nearest of is advice that names it (the table's ranges; #452 D3, D6)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "n", "type": "int" }, { "name": "s", "type": "string" } ],
+      "alarms": { "commit_s": 0, "flood_minutes": 5000, "items": [ { "name": "hi", "tag": "n", "delay_ms": 7200000 } ] },
+      "data_log": { "commit_s": 90, "groups": [ { "name": "fast", "tags": ["n"], "interval_ms": 50 }, { "name": "chg", "tags": ["n"], "trigger": "change", "interval_ms": 50 } ] },
+      "recipes": { "verify_ms": 70000, "books": [] },
+      "scripts": [ { "name": "slow", "trigger": "tag", "tags": ["n"], "interval_ms": 5, "code": "" } ],
+      "mail": { "host": "smtp.example.com", "from": "a@example.com", "to": "b@example.com", "queue": 1000, "retries": -1, "timeout_ms": 50, "alarms": { "min_interval_s": 100000 } },
+      "uploads": [ { "name": "u", "url": "https://files.example.com/x/", "logs": ["alarms"], "keep": 0, "retry_s": 1.5 } ],
+      "scanner": { "tag": "s", "gap_ms": 2, "min_length": 2000 },
+      "drivers": [ { "type": "mqtt", "host": "127.0.0.1", "publish": [ { "tag": "n", "mode": "interval", "interval_ms": 50, "qos": 2 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const Said s = check_both(p);
+    for(const auto& x : s.problems) MESSAGE("problem: " << x);
+    for(const auto& x : s.advice) MESSAGE("advice: " << x);
+    for(const char* want : {
+            "alarms: commit_s 0: 1 .. 60 (a whole number) - the device uses 1", "alarms: flood_minutes 5000: 1 .. 1440 (a whole number) - the device uses 1440",
+            "alarms.items[0] (hi): delay_ms 7200000: 0 .. 3600000 - the device uses 3600000", "data_log: commit_s 90: 1 .. 60 (a whole number) - the device uses 60",
+            "data_log.groups[0] (fast): interval_ms 50: 100 or more - the device uses 100", "recipes: verify_ms 70000: 0 .. 60000 - the device uses 60000",
+            "mail: queue 1000: 1 .. 500 (a whole number) - the device uses 500", "mail: retries -1: 0 .. 100 (a whole number) - the device uses 0",
+            "mail: timeout_ms 50: 1000 .. 120000 (a whole number) - the device uses 1000", "mail: alarms: min_interval_s 100000: 0 .. 86400 (a whole number) - the device uses 86400",
+            "uploads[0] (u): keep 0: 1 .. 500 (a whole number) - the device uses 1", "uploads[0] (u): retry_s 1.5: 5 .. 86400 (a whole number) - the device uses 5",
+            "scanner: gap_ms 2: 5 .. 1000 (a whole number) - the device uses 5", "scanner: min_length 2000: 1 .. 1000 (a whole number) - the device uses 1000",
+            "publish[0]: interval_ms 50: 100 .. 86400000 - the device uses 100", "publish[0]: qos 2: 0 .. 1 (a whole number) - the device uses 1" }) {
+        CAPTURE(want);
+        CHECK(has(s.advice, want));
+        CHECK_FALSE(has(s.problems, want));
+    }
+    CHECK_FALSE(has(s.advice, "data_log.groups[1]"));             // (a group "on change": interval_ms is the least time between two samples)
+    CHECK_FALSE(has(s.advice, "scripts[0]"));                      // (a script that is not run by the clock: its interval_ms is not read)
+    CHECK_FALSE(has(s.problems, "scripts[0]"));
+    CHECK(s.problems.empty());                                     // (the device takes all of it: the project is still installed)
+    // what --check refused before the table stays a problem: a scanner's gap below 1, a delay below 0, a script's interval
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "n", "type": "int" } ],
+      "alarms": { "items": [ { "name": "hi", "tag": "n", "delay_ms": -1, "deadband": "x" } ] }, "scanner": { "gap_ms": 0 },
+      "scripts": [ { "name": "fast", "trigger": "interval", "interval_ms": 5, "code": "" } ], "sound": { "volume": 120, "gpio": 3.5 } })json");
+    const Said t = check_both(p);
+    for(const char* want : { "alarms.items[0] (hi): delay_ms -1: 0 or more", "alarms.items[0] (hi): deadband \"x\" is not a number (0 or more)", "scanner: gap_ms 0: 1 or more",
+                             "scripts[0] (fast): interval_ms 5: 10 or more", "sound: volume 120: 0 .. 100", "sound: gpio 3.5: 0 .. 511 (a whole number)" }) {
+        CAPTURE(want);
+        CHECK(has(t.problems, want));
+    }
+}
+
+TEST_CASE("check: another name or another case of a value the runtime takes is advice naming the official one (#452 D7, D8, D10)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "h", "type": "int" }, { "name": "i", "type": "int" }, { "name": "d", "type": "bool" }, { "name": "r", "type": "int" }, { "name": "sw", "type": "float" },
+                { "name": "o", "type": "int" } ],
+      "schedules": [ { "name": "every", "at": "08:00", "days": "all", "do": { "action": "set", "tag": "h", "value": 1 } },
+                     { "name": "fri", "at": "09:00", "days": ["Mon", "fri"], "do": { "action": "set", "tag": "h", "value": 2 } } ],
+      "simulation": { "items": [ { "tag": "sw", "mode": "sawtooth" }, { "tag": "sw", "mode": "Sine" } ] },
+      "drivers": [
+        { "type": "modbus_tcp", "host": "h", "write_ranges": ["holding:0-99"], "map": [
+            { "tag": "h", "area": "hr", "addr": 1 }, { "tag": "i", "area": "Input", "addr": 2 }, { "tag": "d", "area": "di", "addr": 3 },
+            { "tag": "r", "addr": 4, "access": "RO" } ] },
+        { "type": "modbus_tcp", "host": "h2", "write_ranges": ["holding:0-99"], "map": [ { "tag": "r", "addr": 5 } ] },
+        { "type": "opcua_client", "endpoint": "opc.tcp://h:4840", "map": [ { "tag": "o", "node": "ns=2;s=x", "access": "wo" } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [ { "type": "obj", "w": 10, "h": 10 }, { "type": "container", "children": [] } ] })json");
+    const Said s = check_both(p);
+    for(const auto& x : s.problems) MESSAGE("problem: " << x);
+    for(const auto& x : s.advice) MESSAGE("advice: " << x);
+    for(const char* want : {
+            "schedules[0] (every): days \"all\": write \"daily\" (another name of it)", "schedules[1] (fri): days \"Mon\": write \"mon\" (the same for the device)",
+            "simulation: items[0]: mode \"sawtooth\": write \"ramp\" (another name of it)", "simulation: items[1]: mode \"Sine\": write \"sine\" (the same for the device)",
+            "drivers[0] (modbus_tcp): map[0]: area \"hr\": write \"holding\" (another name of it)", "map[1]: area \"Input\": write \"input\" (the same for the device)",
+            "map[2]: area \"di\": write \"discrete\" (another name of it)", "map[3]: access \"RO\": write it in small letters (\"ro\")",
+            "children[0] (panel): type \"obj\": write \"panel\" (another name of it)", "children[1] (panel): type \"container\": write \"panel\" (another name of it)" }) {
+        CAPTURE(want);
+        CHECK(has(s.advice, want));
+    }
+    // ("hr" was "not holding ..." and "obj" an unknown type: the runtime reads both - D7, D8. A row "RO" is read only: no
+    // second writer of "r" - D10)
+    CHECK(s.problems.empty());
+    // an unknown value is still a problem
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "h", "type": "int" } ],
+      "simulation": { "items": [ { "tag": "h", "mode": "zigzag" } ] },
+      "drivers": [ { "type": "modbus_tcp", "host": "h", "write_ranges": ["holding:0-99"], "map": [ { "tag": "h", "area": "hreg", "addr": 1, "access": "r0" } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [ { "type": "objekt" } ] })json");
+    const Said t = check_both(p);
+    for(const char* want : { "simulation: items[0]: mode \"zigzag\" is not one of sine, triangle, ramp, square, random, counter, cycle, follow",
+                             "map[0]: area \"hreg\" is not one of holding, input, coil, discrete (it is taken as holding)",
+                             "map[0]: access \"r0\" is not ro, rw or wo (it is taken as ro: the value is not written)", "unknown widget type \"objekt\"" }) {
+        CAPTURE(want);
+        CHECK(has(t.problems, want));
+    }
+}
+
+TEST_CASE("check: the numbers of the drivers in the table (schema.js) are the ones the drivers take (driver_number_range; #452 D5)")
+{
+    // every setting of every driver type, and the "unit_id" of a Modbus row: a range in the table if and only if the
+    // drivers have one, and the same one (the designer's problems list and its fields read the table)
+    const json& values = schema()["values"];
+    size_t compared = 0;
+    for(auto t = schema()["drivers"].begin(); t != schema()["drivers"].end(); ++t) {
+        const std::string type = t.key();
+        std::vector<std::pair<std::string, std::string>> keys;              // place, key
+        for(const json& k : t.value()["keys"]) keys.push_back({ "drv:" + type, k.get<std::string>() });
+        if(t.value()["tables"].contains("map")) keys.push_back({ "drv:" + type + ".map", "unit_id" });
+        for(const auto& [place, key] : keys) {
+            CAPTURE(place);
+            CAPTURE(key);
+            const json* s = values.contains(place) && values[place].contains(key) ? &values[place][key] : nullptr;
+            const bool ranged = s && s->contains("min") && s->contains("max");
+            const DriverNumberRange* r = driver_number_range(type, key);
+            if(place.find(".map") != std::string::npos && !r) continue;     // (only Modbus has a unit per row)
+            CHECK(ranged == (r != nullptr));
+            if(!ranged || !r) continue;
+            compared++;
+            CHECK((*s)["min"].get<double>() == r->min);
+            CHECK((*s)["max"].get<double>() == r->max);
+            CHECK(s->value("whole", false) == r->whole);
+            CHECK(s->value("address", false) == r->address);
+            // an address outside is a problem (the driver is not started), a time or a count advice (the nearest is used)
+            CHECK(s->value("out", std::string()) == (r->address ? "problem" : "advice"));
+        }
+    }
+    CHECK(compared > 60);
+}
+
+TEST_CASE("check: a text where the table wants a number - a problem where --check refused one before, read as the runtime reads it elsewhere (#452 U1)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "n", "type": "int" } ],
+      "data_log": { "groups": [ { "name": "g", "tags": ["n"] } ] }, "screen_saver": { "after_s": "60" },
+      "mail": { "host": "smtp.example.com", "from": "a@example.com", "to": "b@example.com", "queue": "1000", "retries": null } })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [ { "type": "bar_chart", "group": "g", "tag": "n", "bars": "100" },
+      { "type": "bar_chart", "group": "g", "tag": "n", "bars": "12" } ] })json");
+    const Said s = check_both(p);
+    for(const auto& x : s.problems) MESSAGE("problem: " << x);
+    for(const auto& x : s.advice) MESSAGE("advice: " << x);
+    CHECK(has(s.problems, "children[0] (bar_chart): bars \"100\": 1 .. 48"));            // (jnum reads "100": as --check did)
+    CHECK_FALSE(has(s.problems, "children[1] (bar_chart)"));
+    CHECK(has(s.problems, "screen_saver: after_s \"60\" is not a number (0 or more)"));     // (--check refused a text here before)
+    CHECK(has(s.advice, "mail: queue \"1000\": 1 .. 500 (a whole number) - the device uses 500"));
+    CHECK(has(s.advice, "mail: retries null is not a number - the device uses 5"));
+    // (a word where the table has values, and no text at all: the runtime takes the default - advice)
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "locale": { "date": 5 }, "scanner": { "end": true } })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const Said t = check_both(p);
+    CHECK(t.problems.empty());
+    CHECK(has(t.advice, "locale: date 5 is not one of ymd, dmy, mdy - the device uses \"ymd\""));
+    CHECK(has(t.advice, "scanner: end true is not one of enter, timeout - the device uses \"enter\""));
 }
