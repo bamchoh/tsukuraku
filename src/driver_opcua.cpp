@@ -24,12 +24,18 @@
 // Reads are served live from the tag store. A client writes in the type of the node (another
 // type is refused by the server with BadTypeMismatch); a value outside the min / max of the tag is refused
 // with BadOutOfRange (as MQTT does; it was clamped and answered Good: the client thought its value was taken).
+// Then the one write pipeline (write_tag.hpp, from the network): the answer says why it is not written - a tag the
+// runtime reports or a field of a system page, a row its PLC does not write ("ro", outside "write_ranges"):
+// BadNotWritable; its PLC away: BadNoCommunication; connected but not read yet: BadWaitingForInitialData (it was Good,
+// and nothing reached the PLC). No operation-log line, no "Not sent" sign: the client has the answer; the log says a
+// refusal once per node and reason.
 // The server runs on its own thread; the tag store is thread-safe, so no queueing is needed.
 #include "driver.hpp"
 #include "project.hpp"
 #include "project_files.hpp"
 #include "tag.hpp"
 #include "util.hpp"
+#include "write_tag.hpp"
 
 #if defined(HML_WITH_OPCUA)
 
@@ -89,6 +95,7 @@ private:
     struct Node {
         Tag* tag;
         bool writable;
+        std::string refused_said = {};   // why the pipeline refused the last write, as said in the log (server thread)
     };
 
     static UA_StatusCode on_read(UA_Server*, const UA_NodeId*, void*, const UA_NodeId*, void* ctx,
@@ -169,6 +176,17 @@ OpcUaServerDriver::OpcUaServerDriver(const json& cfg)
 
 // ---------------------------------------------------------------- data source callbacks (server thread)
 
+// The answer to a client for a write the pipeline refused (write_tag.hpp: where it stopped)
+UA_StatusCode opcua_write_status(const WriteResult& r)
+{
+    switch(r.step) {
+        case WriteStep::None: return UA_STATUSCODE_GOOD;
+        case WriteStep::Value: return r.fit == ValueFit::NotAValue ? UA_STATUSCODE_BADTYPEMISMATCH : UA_STATUSCODE_BADOUTOFRANGE;
+        case WriteStep::Link: return r.not_read ? UA_STATUSCODE_BADWAITINGFORINITIALDATA : UA_STATUSCODE_BADNOCOMMUNICATION;
+        default: return UA_STATUSCODE_BADNOTWRITABLE;                      // (Tag, Route: it is not written from here)
+    }
+}
+
 UA_StatusCode OpcUaServerDriver::on_read(UA_Server*, const UA_NodeId*, void*, const UA_NodeId*, void* ctx,
                                          UA_Boolean with_timestamp, const UA_NumericRange*, UA_DataValue* out)
 {
@@ -226,10 +244,14 @@ UA_StatusCode OpcUaServerDriver::on_write(UA_Server*, const UA_NodeId*, void*, c
     // What the tag does not take as it is - NaN and inf (they were taken into tags), a number outside its limits (it was
     // clamped, and answered Good), a fraction for an int tag, a text for a number: Tag::fit, the checks of every writer.
     if(node->tag->fit(v) != ValueFit::Ok) return v.is_string() ? UA_STATUSCODE_BADTYPEMISMATCH : UA_STATUSCODE_BADOUTOFRANGE;
-    // `this` is not available in a static callback; the node pointer identifies the driver well enough
-    // as a write source (the driver never subscribes to tags, so echo suppression is not needed).
-    node->tag->set(v, node);
-    return UA_STATUSCODE_GOOD;
+    // The one write pipeline: the tag, its PLC's row, its PLC's connection - the tag changes only when it goes through.
+    // (`this` is not available in a static callback; the node pointer identifies the driver well enough as a write
+    // source: the driver never subscribes to tags, so echo suppression is not needed.)
+    const hml::WriteResult r = write_tag(*node->tag, WriteInput::exact(v), { WriteFrom::OpcUa, node });
+    if(r.ok()) { node->refused_said.clear(); return UA_STATUSCODE_GOOD; }
+    if(node->refused_said != r.why) HML_WARN("opcua: a client's write of '%s' is refused: %s", node->tag->name().c_str(), r.why.c_str());
+    node->refused_said = r.why;
+    return opcua_write_status(r);
 }
 
 // ---------------------------------------------------------------- server lifecycle (UI thread)

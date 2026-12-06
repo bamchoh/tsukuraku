@@ -21,7 +21,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <memory>
 #include <optional>
+#include "driver.hpp"
+#include "operation_log.hpp"
 #include "project.hpp"
 #include <cstring>
 #include <mutex>
@@ -587,6 +591,105 @@ TEST_CASE("opcua server: without cert_file the device makes its certificate once
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
+}
+
+namespace {
+// A PLC driver without a PLC (as in test_write_pipeline.cpp): the rows it writes, its connection, what it would send.
+class UaPlc final : public Driver {
+public:
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    bool link_polls_cyclically() const override { return true; }
+    std::optional<WriteProblem> write_route(const Tag& t) const override { auto it = route.find(&t); return it == route.end() ? std::nullopt : it->second; }
+    void map(Tag* t)
+    {
+        t->set_device_driver(name());
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this && accept_write(tag, v)) queue.push_back(v); }, true);
+    }
+    void up(Runtime& rt) { link_set(true); link_polled(); for(int i = 0; i < 3; i++) rt.pump(); }
+    void connected_not_read() { link_set(true); }
+    void down() { link_set(false); }
+    std::map<const Tag*, std::optional<WriteProblem>> route;
+    std::vector<Value> queue;
+};
+} // namespace
+
+// A client's write goes through the one write pipeline (write_tag.hpp): every reason it is not written is a Bad status
+// that says which (it was Good when the tag's PLC was away or did not write the row, or when the guard refused it) -
+// and the tag keeps its value, nothing goes to the PLC, nothing in the operation log, no "Not sent" sign.
+TEST_CASE("opcua server: every reason a client's write is not written -> its status code; the tag as it was" * doctest::test_suite("safety"))
+{
+    enum class Why { Allowed, NodeRo, Type, Range, Long, Runtime, Guarded, RowRo, WriteRanges, Away, NotRead };
+    struct Case { Why why; const char* name; UA_StatusCode want; };
+    const Case cases[] = {
+        { Why::Allowed, "allowed", UA_STATUSCODE_GOOD },
+        { Why::NodeRo, "a node \"access\": \"ro\"", UA_STATUSCODE_BADNOTWRITABLE },
+        { Why::Type, "another type than the node's", UA_STATUSCODE_BADTYPEMISMATCH },
+        { Why::Range, "outside min / max", UA_STATUSCODE_BADOUTOFRANGE },
+        { Why::Long, "a text longer than 256 bytes", UA_STATUSCODE_BADOUTOFRANGE },
+        { Why::Runtime, "a tag the runtime reports", UA_STATUSCODE_BADNOTWRITABLE },
+        { Why::Guarded, "a field of a system page", UA_STATUSCODE_BADNOTWRITABLE },
+        { Why::RowRo, "a row its PLC does not write", UA_STATUSCODE_BADNOTWRITABLE },
+        { Why::WriteRanges, "outside write_ranges", UA_STATUSCODE_BADNOTWRITABLE },
+        { Why::Away, "its PLC away", UA_STATUSCODE_BADNOCOMMUNICATION },
+        { Why::NotRead, "its PLC connected, not read yet", UA_STATUSCODE_BADWAITINGFORINITIALDATA },
+    };
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("hml_opcua_pipeline_" + std::to_string(millis()));
+    fs::create_directories(dir);
+    for(const Case& c : cases) {
+        const std::string what = c.name;
+        CAPTURE(what);
+        Runtime rt;
+        struct Done {
+            ~Done() { write_notices_clear(); operation_log().clear(); drivers().stop_all(); }
+        } done;
+        const bool text = c.why == Why::Long;
+        const std::string name = c.why == Why::Runtime ? "sys.alarm.pipe" : "pipe";
+        const Value init = text ? Value::string("a") : Value::number(10, TagType::Int);
+        Tag* t = tags().create(name, text ? TagType::String : TagType::Int, &init, !text, 0, 100);
+        REQUIRE(t);
+        if(c.why == Why::Guarded) t->set_guarded(true);
+        auto p = std::make_unique<UaPlc>();
+        UaPlc* plc = p.get();
+        plc->set_name("plc");
+        plc->down();
+        drivers().add(std::move(p));
+        plc->map(t);
+        if(c.why == Why::RowRo) plc->route[t] = WriteProblem::NotWritable;
+        if(c.why == Why::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+        if(c.why == Why::NotRead) plc->connected_not_read();
+        else if(c.why != Why::Away) plc->up(rt);
+        json oplog_cfg = json::object();
+        REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
+        const size_t lines_before = operation_log().query().size();
+        json node = { { "tag", name }, { "access", c.why == Why::NodeRo ? "ro" : "rw" } };
+        uint16_t port = start_opcua(rt, json{ { "tags", json::array({ node }) } });
+        REQUIRE(port != 0);
+        Client cl(port);
+        plc->queue.clear();
+        write_notices_clear();
+        const std::string before = t->get().format();
+
+        UA_StatusCode rc;
+        if(text) rc = cl.write_string(name.c_str(), std::string(300, 'x').c_str());
+        else if(c.why == Why::Type) rc = cl.write<UA_Int32>(name.c_str(), 7, &UA_TYPES[UA_TYPES_INT32]);
+        else rc = cl.write<UA_Int64>(name.c_str(), c.why == Why::Range ? 500 : 7, &UA_TYPES[UA_TYPES_INT64]);
+        rt.pump();
+        CHECK_MESSAGE(rc == c.want, UA_StatusCode_name(rc));
+        CHECK(operation_log().query().size() == lines_before);           // (outside access: not a person's operation)
+        CHECK(write_notices(millis(), 60000).empty());                    // (the person at the panel did nothing)
+        if(c.why == Why::Allowed) {
+            CHECK(t->get_number() == 7);
+            CHECK(plc->queue.size() == 1);
+            continue;
+        }
+        CHECK(t->get().format() == before);
+        CHECK(plc->queue.empty());
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }
 
 #else

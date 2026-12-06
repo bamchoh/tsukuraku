@@ -1,0 +1,120 @@
+{
+ "title": "mqtt_in_writes",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "sp",
+   "type": "int",
+   "min": 0,
+   "max": 100
+  },
+  {
+   "name": "ro_v",
+   "type": "int"
+  },
+  {
+   "name": "far",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  },
+  {
+   "name": "far_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "sp",
+     "area": "holding",
+     "addr": 0
+    }
+   ]
+  },
+  {
+   "type": "modbus_tcp",
+   "name": "plc3",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 30000,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "ro_v",
+     "area": "holding",
+     "addr": 1,
+     "access": "ro"
+    }
+   ]
+  },
+  {
+   "type": "modbus_tcp",
+   "name": "plc2",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "far_ok",
+   "map": [
+    {
+     "tag": "far",
+     "area": "holding",
+     "addr": 0
+    }
+   ]
+  },
+  {
+   "type": "mqtt",
+   "name": "mq",
+   "host": "127.0.0.1",
+   "port": 1883,
+   "tls": false,
+   "client_id": "compare",
+   "subscribe": [
+    {
+     "tag": "sp",
+     "topic": "cmd/sp"
+    },
+    {
+     "tag": "ro_v",
+     "topic": "cmd/ro"
+    },
+    {
+     "tag": "far",
+     "topic": "cmd/far"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mqtt in"
+    }
+   ]
+  }
+ ]
+}

@@ -21,6 +21,13 @@
 //             field, the field's own red note (the entry shows it: it knows the field's units).
 //   7 RESULT  what the device answers comes back through the driver (Driver::write_done -> the "Not sent" sign; the
 //             OFF of a held button keeps its sign until the tag is written anew - rule A, driver.hpp).
+//
+// From the network (an MQTT message on a subscribed topic, a write of an OPC UA client): outside access - who is the
+// peer (the broker's / the server's own checks before: a topic subscribed by name, the access of the node, security),
+// steps 2 - 6 as for everybody, but a refusal is not said here: no operation-log line and no "Not sent" sign (the
+// person at the panel did nothing), the caller answers the peer (an OPC UA status code) or says it in the log. These
+// call write_tag from their own thread: what it asks (the tag store, DriverRegistry::all, the driver's map and link)
+// may be asked from any.
 #pragma once
 #include <optional>
 #include <string>
@@ -44,7 +51,11 @@ enum class WriteFrom {
     Transfer,    // a transfer between devices: no operation-log line, only a change is committed (Tag::set_if_changed)
     Script,      // a Lua script (tag.x = v): no operation-log line per tag - the action that ran it has its "script" line
     CommandLine, // --set tag=value of a normal start (not of --check: a picture of a state, nothing is written)
+    Mqtt,        // a message on a subscribed MQTT topic (the driver's thread): a refusal is in the log, once per topic
+    OpcUa,       // a write of an OPC UA client to a node of the server (the server's thread): a refusal is a Bad status
 };
+// From the network (Mqtt, OpcUa): not a person, nothing on the screen or in the operation log - the peer is answered
+bool write_from_network(WriteFrom from);
 const char* write_from_name(WriteFrom from);
 
 struct WriteOrigin {
@@ -71,11 +82,13 @@ struct WriteResult {
     WriteProblem problem = WriteProblem::NotWritable;   // (Tag, Route, Link)
     ValueFit     fit = ValueFit::Ok;                    // (Value)
     std::string  why;                                   // in English, for the log
+    bool         not_read = false;                      // (Link) connected, but the device not read yet since
     bool         changed = false;                       // (committed) the tag holds another value now
     bool ok() const { return step == WriteStep::None; }
 };
 
-// Writes `in` to `tag` for `origin` - steps 2 to 6 above. UI thread. Refused: the tag is as it was.
+// Writes `in` to `tag` for `origin` - steps 2 to 6 above. UI thread (from the network: its own). Refused: the tag is as
+// it was.
 WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin);
 
 // Steps 2 to 5 only: would write_tag write it now? Nothing is changed, logged or shown - the caller says a refusal (a

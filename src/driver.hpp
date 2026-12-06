@@ -229,14 +229,16 @@ public:
     // UI thread: the heartbeats of the drivers that have one (Driver::heartbeat_tick) - from a timer of the main loop
     // (main.cpp), so that a frozen screen stops them.
     void heartbeat_tick(uint32_t now);
-    // The drivers that run, in the order of the project.
+    // The drivers that run, in the order of the project. Any thread: an MQTT driver or the OPC UA server writes a tag
+    // from its own thread (write_tag asks which driver writes it) while the drivers are loaded one after the other.
     std::vector<Driver*> all() const;
     // One more, already started (tests).
-    void add(std::unique_ptr<Driver> d) { drivers_.push_back(std::move(d)); }
+    void add(std::unique_ptr<Driver> d) { std::lock_guard<std::mutex> l(list_lock_); drivers_.push_back(std::move(d)); }
 
 private:
     std::vector<std::pair<std::string, DriverFactory>> factories_;
-    std::vector<std::unique_ptr<Driver>> drivers_;
+    std::vector<std::unique_ptr<Driver>> drivers_;   // (changed on the UI thread only, under list_lock_: all() reads it from any)
+    mutable std::mutex list_lock_;
 };
 
 // ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.

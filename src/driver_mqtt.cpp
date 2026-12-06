@@ -28,7 +28,10 @@
 //
 // A value that arrives for a subscribed tag is checked (a number for numeric tags, true / false /
 // 1 / 0 for bools, at most 256 bytes of text, the tag's min / max) and written; anything else is
-// refused and logged. A RETAINED message on a subscribed topic is ignored (logged once per topic): the broker
+// refused and logged. Then the one write pipeline (write_tag.hpp, from the network): a tag the runtime reports or a
+// field of a system page, a row its PLC does not write ("ro", outside "write_ranges"), a PLC that is away or not read
+// yet - refused, the tag keeps its value; there is nobody to answer, so it is said in the log, once per topic and
+// reason (again after a write of it went through). A RETAINED message on a subscribed topic is ignored (logged once per topic): the broker
 // hands its copy out again at every connect, so an old command would be written to the PLC after each
 // reconnect or restart. "accept_retained": true (driver or entry) takes them, for a topic that holds a state
 // (a set point that is to be restored), not a command. While the broker cannot be reached the newest value of each "change"
@@ -41,6 +44,7 @@
 #include "project_files.hpp"
 #include "tag.hpp"
 #include "util.hpp"
+#include "write_tag.hpp"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -122,6 +126,7 @@ private:
     std::mutex mu_;
     std::map<size_t, Value> pending_;                // pub index -> newest value not sent yet
     std::map<uint16_t, MqttBytes> inflight_;         // QoS 1 not acknowledged (worker thread only)
+    std::map<std::string, std::string> refused_said_; // topic -> tag: why the pipeline refused it, as said (worker thread only)
     uint16_t next_id_ = 1;
     bool ok_ = false;
 };
@@ -349,18 +354,31 @@ bool MqttDriver::apply_command(const Sub& s, const std::string& raw)
 bool MqttDriver::apply_text(Tag* t, const std::string& from, const std::string& payload)
 {
     std::string why;
+    Value v;
     if(payload.size() > 256) why = "longer than 256 bytes";
     else if(!mqtt::valid_utf8(payload)) why = "not UTF-8 text";
-    else if(t->type() == TagType::String) { t->set(Value::string(payload), this); }
+    else if(t->type() == TagType::String) v = Value::string(payload);
     else {
         // the whole text is the number, in decimal ("42abc" gave 42, "0x10" 16, "3,14" 3), a whole number for an int
         // tag (12.7 was rounded to 13), inside the limits of the tag: Tag::from_text, the checks of every writer of
         // what comes from outside
         ValueFit fit = ValueFit::Ok;
-        if(const auto v = t->from_text(payload, &fit, &why)) t->set(*v, this);
+        if(const auto parsed = t->from_text(payload, &fit, &why)) v = *parsed;
         else if(fit == ValueFit::NotAValue) why = t->type() == TagType::Bool ? "not a bool" : "not a number";   // (without the text a peer sent)
     }
     if(!why.empty()) { HML_WARN("mqtt: '%s' -> %s refused: %s", from.c_str(), t->name().c_str(), why.c_str()); return false; }
+    // the one write pipeline: the tag, its PLC's row, its PLC's connection (write_tag.hpp). Nobody to answer: the log
+    // says a refusal once per topic and reason - a peer that sends every second while the PLC is away is one line.
+    const hml::WriteResult r = write_tag(*t, WriteInput::exact(v), { WriteFrom::Mqtt, this });
+    const std::string key = from + " -> " + t->name();
+    if(!r.ok()) {
+        auto said = refused_said_.find(key);
+        if(said == refused_said_.end() || said->second != r.why)
+            HML_WARN("mqtt: '%s' -> %s refused: %s", from.c_str(), t->name().c_str(), r.why.c_str());
+        refused_said_[key] = r.why;
+        return false;
+    }
+    refused_said_.erase(key);
     HML_INFO("mqtt: %s = %s (from '%s')", t->name().c_str(), t->get().format().c_str(), from.c_str());
     return true;
 }
