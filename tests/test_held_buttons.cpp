@@ -895,6 +895,157 @@ TEST_CASE("drivers: a row \"access\": \"wo\" of a PLC driver is a tag the driver
     write_watch_reset();
 }
 
+// ================================================================ review 5, Y10: a kept release is judged by a read of its own address
+
+namespace {
+// a driver of `type` loaded with the rows of `rows` (DriverRegistry::load: what it reads back is from the map); the tag
+// "cmd" was written ON, and read back at ON from whatever the map reads for it
+struct MappedCmd {
+    Runtime rt;
+    Tag* cmd;
+    HeldLog log;
+    DriverRegistry reg;
+    FakePlc* made = nullptr;
+    MappedCmd(const char* type, const char* rows, TagType tt = TagType::Bool, double on = 1)
+    {
+        cmd = rt.tag("cmd", tt, 0);
+        rt.tag("permit", TagType::Bool, 0);
+        reg.register_type(type, [&](const json&) { auto p = std::make_unique<FakePlc>(); made = p.get(); return p; });
+        json cfg = json::array({ json{ { "type", type }, { "name", "plc" }, { "map", json::parse(rows) } } });
+        REQUIRE(reg.load(&cfg) == 1);
+        made->map(cmd);
+        made->connect();
+        made->read_once();
+        for(int i = 0; i < 3; i++) rt.pump();
+        cmd->set_number(on, nullptr);
+        rt.pump();
+        REQUIRE(made->queue.size() == 1);
+        made->answer();
+        made->report(cmd, on);
+        made->read_once();
+    }
+    ~MappedCmd() { made->down(); reg.stop_all(); write_watch_reset(); }
+    void release(double off) { { MustArrive r; cmd->set_number(off, nullptr); } rt.pump(); }
+    // the connection went, the release was made, the connection is back and a round read `off` for the tag (a feedback
+    // input of the PLC that stopped the drive): true = the release was sent
+    bool sent_after_reconnect(double off)
+    {
+        made->down();
+        release(off);
+        REQUIRE(made->kept_writes() == std::vector<std::string>{ "cmd" });
+        made->connect();
+        made->report(cmd, off);
+        made->read_once();
+        made->poll_writes(millis());
+        if(made->queue.empty()) {
+            CHECK(made->kept_writes().empty());
+            CHECK(log.count("holds that value already") == 1);
+            return false;
+        }
+        REQUIRE(made->queue.size() == 1);
+        CHECK(made->queue[0].value == doctest::Approx(off));
+        made->answer();
+        CHECK(made->kept_writes().empty());
+        return true;
+    }
+    // the device refused the release: true = it is kept (and ends when a read gives its value), false = not kept, said once
+    bool kept_when_refused(double off)
+    {
+        release(off);
+        REQUIRE(made->queue.size() == 1);
+        made->answer(FakePlc::WriteResult::Refused);
+        if(made->kept_refused().empty()) {
+            CHECK(made->kept_writes().empty());
+            CHECK(log.count("The row is never read") == 1);
+            for(uint32_t ms : { 1100u, 40000u }) { made->read_once(); made->poll_writes(millis() + ms); CHECK(made->queue.empty()); }
+            return false;
+        }
+        CHECK(made->kept_refused() == std::vector<std::string>{ "cmd" });
+        made->read_once();                                       // (the round that ran at the refusal is over)
+        made->poll_writes(millis());
+        CHECK(made->kept_refused() == std::vector<std::string>{ "cmd" });
+        made->report(cmd, off);
+        made->poll_writes(millis());
+        CHECK(made->kept_writes().empty());
+        CHECK(log.count("the device holds that value now") == 1);
+        return true;
+    }
+};
+}
+
+TEST_CASE("held button: a write-only command row with a feedback read at another address - the release is sent when the link is back, as 0.9.1 did (review 5, Y10)")
+{
+    // jog: the command coil is written, a discrete input says whether the drive runs. The PLC stopped the drive when the
+    // link dropped: the feedback reads OFF, the command coil is still ON - the OFF must go out
+    const char* rows = R"([ { "tag": "cmd", "area": "coil", "addr": 100, "access": "wo" }, { "tag": "cmd", "area": "discrete", "addr": 100 } ])";
+    SUBCASE("kept for no connection: sent") { MappedCmd m("modbus_tcp", rows); CHECK(m.sent_after_reconnect(0)); CHECK(m.made->wire.size() == 2); }
+    SUBCASE("refused by the device: not kept, said once") { MappedCmd m("modbus_tcp", rows); CHECK_FALSE(m.kept_when_refused(0)); }
+    SUBCASE("the same address of another unit is another address") {
+        const char* unit = R"([ { "tag": "cmd", "area": "coil", "addr": 100, "access": "wo", "unit_id": 2 }, { "tag": "cmd", "area": "coil", "addr": 100, "access": "ro" } ])";
+        MappedCmd m("modbus_tcp", unit);
+        CHECK(m.sent_after_reconnect(0));
+    }
+    SUBCASE("a read of the same address for another tag does not count") {
+        const char* other = R"([ { "tag": "cmd", "area": "coil", "addr": 100, "access": "wo" }, { "tag": "permit", "area": "coil", "addr": 100, "access": "ro" } ])";
+        MappedCmd m("modbus_tcp", other);
+        CHECK(m.sent_after_reconnect(0));
+    }
+}
+
+TEST_CASE("held button: a command row that is also read - its read-back still ends the kept release (review 5, Y10)")
+{
+    SUBCASE("one row, read and written, plus a feedback: kept for no connection, over when read at OFF") {
+        MappedCmd m("modbus_tcp", R"([ { "tag": "cmd", "area": "coil", "addr": 100 }, { "tag": "cmd", "area": "discrete", "addr": 100 } ])");
+        CHECK_FALSE(m.sent_after_reconnect(0));
+    }
+    SUBCASE("one row, read and written: refused, kept until read at OFF") {
+        MappedCmd m("modbus_tcp", R"([ { "tag": "cmd", "area": "coil", "addr": 100, "access": "rw" } ])");
+        CHECK(m.kept_when_refused(0));
+    }
+    SUBCASE("a write-only row and a read-only row of the same address (written alike but for case and spaces)") {
+        const char* rows = R"([ { "tag": "cmd", "area": "coil", "addr": 100, "access": "wo" }, { "tag": "cmd", "area": " Coil ", "addr": 100, "access": "ro" } ])";
+        { MappedCmd m("modbus_tcp", rows); CHECK_FALSE(m.sent_after_reconnect(0)); }
+        { MappedCmd m("modbus_tcp", rows); CHECK(m.kept_when_refused(0)); }
+    }
+}
+
+TEST_CASE("held button: a bit of a word - only a read of the same bit judges the kept release (review 5, Y10)")
+{
+    SUBCASE("written DB1.DBX0.3, read DB1.DBX0.4: sent / not kept") {
+        const char* rows = R"([ { "tag": "cmd", "addr": "DB1.DBX0.3", "access": "wo" }, { "tag": "cmd", "addr": "DB1.DBX0.4", "access": "ro" } ])";
+        { MappedCmd m("s7", rows); CHECK(m.sent_after_reconnect(0)); }
+        { MappedCmd m("s7", rows); CHECK_FALSE(m.kept_when_refused(0)); }
+    }
+    SUBCASE("written DB1.DBX0.3, its word DB1.DBW0 read: another address") {
+        MappedCmd m("s7", R"([ { "tag": "cmd", "addr": "DB1.DBX0.3", "access": "wo" }, { "tag": "cmd", "addr": "DB1.DBW0", "access": "ro" } ])");
+        CHECK(m.sent_after_reconnect(0));
+    }
+    SUBCASE("written and read DB1.DBX0.3: judged by the read") {
+        const char* rows = R"([ { "tag": "cmd", "addr": "DB1.DBX0.3", "access": "wo" }, { "tag": "cmd", "addr": "db1.dbx0.3", "access": "ro" } ])";
+        { MappedCmd m("s7", rows); CHECK_FALSE(m.sent_after_reconnect(0)); }
+        { MappedCmd m("s7", rows); CHECK(m.kept_when_refused(0)); }
+    }
+}
+
+TEST_CASE("held button: scaled rows - the kept release is judged only by a read of the same address with the same scale (review 5, Y10)")
+{
+    SUBCASE("written and read holding 10, scale 0.1: judged by the read") {
+        const char* rows = R"([ { "tag": "cmd", "area": "holding", "addr": 10, "scale": 0.1, "access": "wo" }, { "tag": "cmd", "area": "holding", "addr": 10, "scale": 0.1, "access": "ro" } ])";
+        { MappedCmd m("modbus_tcp", rows, TagType::Float, 7.3); CHECK_FALSE(m.sent_after_reconnect(0.5)); }
+        { MappedCmd m("modbus_tcp", rows, TagType::Float, 7.3); CHECK(m.kept_when_refused(0.5)); }
+    }
+    SUBCASE("written holding 10, read input 10 (scaled alike): sent / not kept") {
+        const char* rows = R"([ { "tag": "cmd", "area": "holding", "addr": 10, "scale": 0.1, "access": "wo" }, { "tag": "cmd", "area": "input", "addr": 10, "scale": 0.1 } ])";
+        { MappedCmd m("modbus_tcp", rows, TagType::Float, 7.3); CHECK(m.sent_after_reconnect(0.5)); }
+        { MappedCmd m("modbus_tcp", rows, TagType::Float, 7.3); CHECK_FALSE(m.kept_when_refused(0.5)); }
+    }
+    SUBCASE("the same register read with another offset: what it reads is not what was written - sent") {
+        const char* rows = R"([ { "tag": "cmd", "area": "holding", "addr": 10, "offset": 5, "access": "wo" }, { "tag": "cmd", "area": "holding", "addr": 10, "access": "ro" } ])";
+        MappedCmd m("modbus_tcp", rows, TagType::Float, 7.3);
+        CHECK(m.sent_after_reconnect(0.5));
+    }
+}
+
 TEST_CASE("held button: a refused release of a scaled number ends at the value as the tag holds it")
 {
     Runtime rt;

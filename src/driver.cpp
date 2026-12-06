@@ -195,20 +195,47 @@ void DriverRegistry::register_builtins()
     register_type("opcua_client", make_opcua_client_driver);
 }
 
-// The tags of a driver's map that it writes and never reads: rows "access": "wo" of a PLC driver that does not read
-// such a row (the ones with "write_ranges"; opcua_client reads every row), and no other row of the same tag.
+namespace {
+// Two rows of a map name the same address: they are alike in everything but "tag" and "access" - area, address, bit,
+// unit, and also type, scale and offset, so that the value read is the value written as the tag holds it. (Texts
+// alike but for case and the spaces around them.) Rows written differently that mean the same place count as two:
+// the release is then sent as for a row that is never read - as 0.9.1 did - never judged by another address.
+bool same_address(const json& a, const json& b)
+{
+    auto text = [](const json& v) { std::string s = v.get<std::string>(); s.erase(0, s.find_first_not_of(" \t\r\n")); s.erase(s.find_last_not_of(" \t\r\n") + 1); return s; };
+    auto alike = [&](const json& x, const json& y) { return x.is_string() && y.is_string() ? iequals(text(x), text(y)) : x == y; };
+    auto covered = [&](const json& from, const json& in) {
+        for(auto it = from.begin(); it != from.end(); ++it) {
+            if(it.key() == "tag" || it.key() == "access") continue;
+            const auto o = in.find(it.key());
+            if(o == in.end() || !alike(it.value(), *o)) return false;
+        }
+        return true;
+    };
+    return covered(a, b) && covered(b, a);
+}
+}
+
+// The tags of a driver's map whose kept release cannot be looked at: a row "access": "wo" of a PLC driver that does not
+// read such a row (the ones with "write_ranges"; opcua_client reads every row), and no row of the same tag that reads
+// THAT address. A tag that is written to one address and read at another - the usual command coil + feedback input -
+// is one of them: the feedback says what the machine does, not what the command holds (the PLC stopped the drive when
+// the link dropped, the command coil is still ON), and a release judged "there already" by it was never sent
+// (review 5, Y10).
 static std::vector<const Tag*> write_only_tags(const json& cfg, const std::string& type)
 {
-    std::vector<const Tag*> wo, read;
+    std::vector<const Tag*> wo;
     const json* map = jget(cfg, "map");
     if(!write_range_kind(type) || !map || !map->is_array()) return wo;
     for(const json& row : *map) {
-        if(!row.is_object()) continue;
+        if(!row.is_object() || !iequals(jstr(row, "access", ""), "wo")) continue;
         const Tag* t = tags().find(jstr(row, "tag", ""));
-        if(!t) continue;
-        (iequals(jstr(row, "access", ""), "wo") ? wo : read).push_back(t);
+        if(!t || std::find(wo.begin(), wo.end(), t) != wo.end()) continue;
+        const bool read = std::any_of(map->begin(), map->end(), [&](const json& r) {
+            return r.is_object() && !iequals(jstr(r, "access", ""), "wo") && tags().find(jstr(r, "tag", "")) == t && same_address(row, r);
+        });
+        if(!read) wo.push_back(t);
     }
-    wo.erase(std::remove_if(wo.begin(), wo.end(), [&](const Tag* t) { return std::find(read.begin(), read.end(), t) != read.end(); }), wo.end());
     return wo;
 }
 

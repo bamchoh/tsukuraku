@@ -75,8 +75,9 @@ public:
     // and given to the one that takes its place (DriverRegistry::stop_all / adopt_kept): sent first when it can.
     std::vector<std::pair<std::string, Value>> take_kept();
     void adopt_kept(Tag& tag, const Value& v);
-    // The tags this driver writes and never reads: a row "access": "wo" (and no other row of the tag) of a driver that
-    // does not read such a row (DriverRegistry::load). What the device holds for them cannot be looked at (write_done).
+    // The tags this driver writes and never reads: a row "access": "wo" (and no row of the tag that reads the same
+    // address - a feedback read at another address does not count, review 5 Y10) of a driver that does not read such a
+    // row (DriverRegistry::load). What the device holds for them cannot be looked at (write_done).
     void set_write_only(std::vector<const Tag*> tags) { std::lock_guard<std::mutex> lock(kept_lock_); write_only_ = std::move(tags); }
     // How long after the n-th refusal in a row a refused "must arrive" write is asked again: 1, 2, 4, 8, 16 s, then
     // every 30 s (write_done).
