@@ -75,9 +75,9 @@ public:
     // and given to the one that takes its place (DriverRegistry::stop_all / adopt_kept): sent first when it can.
     std::vector<std::pair<std::string, Value>> take_kept();
     void adopt_kept(Tag& tag, const Value& v);
-    // The tags this driver writes and never reads: a row "access": "wo" (and no row of the tag that reads the same
-    // address - a feedback read at another address does not count, review 5 Y10) of a driver that does not read such a
-    // row (DriverRegistry::load). What the device holds for them cannot be looked at (write_done).
+    // The tags whose written address this driver does not read back: only rows "access": "wo", or a tag that is also
+    // read at another address than the one it is written to (a feedback row, review 5 Y10), of a driver that does not
+    // read a "wo" row (DriverRegistry::load). What the device holds for them cannot be looked at (write_done).
     void set_write_only(std::vector<const Tag*> tags) { std::lock_guard<std::mutex> lock(kept_lock_); write_only_ = std::move(tags); }
     // How long after the n-th refusal in a row a refused "must arrive" write is asked again: 1, 2, 4, 8, 16 s, then
     // every 30 s (write_done).
@@ -112,13 +112,13 @@ protected:
     // at the refusal is over; with one that gets changes sent (opcua_client), the newest report once report_lag_ms()
     // have passed, if one came since the refusal. The value is compared as the tag holds it (after "scale" / "offset",
     // the bit of a word as 0 / 1; numbers to 1 part in a million: a float32 in the PLC). A row that is written and
-    // never read ("access": "wo") cannot be looked at: its refused release is NOT kept (as in 0.9.1) - said once in the
+    // never read ("access": "wo"), or a tag also read at another address, cannot be looked at: its refused release is NOT kept (as in 0.9.1) - said once in the
     // log and on the screen ("Not sent: <tag> (refused by the device)"); asked again, it switched off what another
     // station had switched on meanwhile (review 5, Z5).
     //
     // A release kept because the connection was away is sent when it is back only after a round of reading: if the
-    // device holds its value by then, it is over and not sent (wait_for_read, review 5 Z6). A row that is never read,
-    // and a driver that does not read in rounds (opcua_client), send it at once, as 0.9.1 did.
+    // device holds its value by then, it is over and not sent (wait_for_read, review 5 Z6). A row that is never read
+    // (or a tag also read at another address), and a driver that does not read in rounds (opcua_client), send it at once, as 0.9.1 did.
     //
     // And NO release is kept for a press that the device did not take - it refused it, the write was dropped (no
     // connection, a full queue), it did not fit: there is no ON of this HMI in the PLC, and an OFF sent minutes later

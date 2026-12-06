@@ -750,7 +750,7 @@ TEST_CASE("held button: a refused release of a row that is never read (\"access\
     write_watch_poll(millis());
     CHECK(write_watch_text().find("Not sent: cmd (refused by the device)") != std::string::npos);
     CHECK(write_watch_text().find("Release waiting") == std::string::npos);
-    CHECK(log.count("the device refused 'cmd' = 0, the release of a held button. The row is never read") == 1);
+    CHECK(log.count("the device refused 'cmd' = 0, the release of a held button. The address it is written to is not read back") == 1);
     CHECK(plc.wire() == "cmd=1 ");
     write_watch_reset();
 }
@@ -956,7 +956,7 @@ struct MappedCmd {
         made->answer(FakePlc::WriteResult::Refused);
         if(made->kept_refused().empty()) {
             CHECK(made->kept_writes().empty());
-            CHECK(log.count("The row is never read") == 1);
+            CHECK(log.count("The address it is written to is not read back") == 1);
             for(uint32_t ms : { 1100u, 40000u }) { made->read_once(); made->poll_writes(millis() + ms); CHECK(made->queue.empty()); }
             return false;
         }
@@ -973,7 +973,7 @@ struct MappedCmd {
 };
 }
 
-TEST_CASE("held button: a write-only command row with a feedback read at another address - the release is sent when the link is back, as 0.9.1 did (review 5, Y10)")
+TEST_CASE("held button: a command row with a feedback read at another address - the release is sent when the link is back, as 0.9.1 did (review 5, Y10)")
 {
     // jog: the command coil is written, a discrete input says whether the drive runs. The PLC stopped the drive when the
     // link dropped: the feedback reads OFF, the command coil is still ON - the OFF must go out
@@ -985,6 +985,11 @@ TEST_CASE("held button: a write-only command row with a feedback read at another
         MappedCmd m("modbus_tcp", unit);
         CHECK(m.sent_after_reconnect(0));
     }
+    SUBCASE("a command row that is read too (\"rw\"), plus the feedback: the tag's value may be the feedback's - sent / not kept") {
+        const char* rw = R"([ { "tag": "cmd", "area": "coil", "addr": 100 }, { "tag": "cmd", "area": "discrete", "addr": 100 } ])";
+        { MappedCmd m("modbus_tcp", rw); CHECK(m.sent_after_reconnect(0)); }
+        { MappedCmd m("modbus_tcp", rw); CHECK_FALSE(m.kept_when_refused(0)); }
+    }
     SUBCASE("a read of the same address for another tag does not count") {
         const char* other = R"([ { "tag": "cmd", "area": "coil", "addr": 100, "access": "wo" }, { "tag": "permit", "area": "coil", "addr": 100, "access": "ro" } ])";
         MappedCmd m("modbus_tcp", other);
@@ -992,12 +997,8 @@ TEST_CASE("held button: a write-only command row with a feedback read at another
     }
 }
 
-TEST_CASE("held button: a command row that is also read - its read-back still ends the kept release (review 5, Y10)")
+TEST_CASE("held button: a command row that is also read, and read nowhere else - its read-back still ends the kept release (review 5, Y10)")
 {
-    SUBCASE("one row, read and written, plus a feedback: kept for no connection, over when read at OFF") {
-        MappedCmd m("modbus_tcp", R"([ { "tag": "cmd", "area": "coil", "addr": 100 }, { "tag": "cmd", "area": "discrete", "addr": 100 } ])");
-        CHECK_FALSE(m.sent_after_reconnect(0));
-    }
     SUBCASE("one row, read and written: refused, kept until read at OFF") {
         MappedCmd m("modbus_tcp", R"([ { "tag": "cmd", "area": "coil", "addr": 100, "access": "rw" } ])");
         CHECK(m.kept_when_refused(0));

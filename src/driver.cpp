@@ -216,25 +216,30 @@ bool same_address(const json& a, const json& b)
 }
 }
 
-// The tags of a driver's map whose kept release cannot be looked at: a row "access": "wo" of a PLC driver that does not
-// read such a row (the ones with "write_ranges"; opcua_client reads every row), and no row of the same tag that reads
-// THAT address. A tag that is written to one address and read at another - the usual command coil + feedback input -
-// is one of them: the feedback says what the machine does, not what the command holds (the PLC stopped the drive when
-// the link dropped, the command coil is still ON), and a release judged "there already" by it was never sent
-// (review 5, Y10).
+// The tags of a driver's map whose kept release cannot be looked at, of a PLC driver that does not read a row "access":
+// "wo" (the ones with "write_ranges"; opcua_client reads every row): every tag but those whose rows in the map all name
+// one address, read by at least one of them. A tag that is never read (only "wo" rows) is one; so is a tag that is also
+// read at another address than the one it is written to - the usual command coil + feedback input, with the command row
+// "wo" or "rw": the tag's value may come from the feedback, which says what the machine does, not what the command
+// holds (the PLC stopped the drive when the link dropped, the command coil is still ON), and a release judged "there
+// already" by it was never sent (review 5, Y10).
 static std::vector<const Tag*> write_only_tags(const json& cfg, const std::string& type)
 {
-    std::vector<const Tag*> wo;
+    std::vector<const Tag*> wo, seen;
     const json* map = jget(cfg, "map");
     if(!write_range_kind(type) || !map || !map->is_array()) return wo;
     for(const json& row : *map) {
-        if(!row.is_object() || !iequals(jstr(row, "access", ""), "wo")) continue;
+        if(!row.is_object()) continue;
         const Tag* t = tags().find(jstr(row, "tag", ""));
-        if(!t || std::find(wo.begin(), wo.end(), t) != wo.end()) continue;
-        const bool read = std::any_of(map->begin(), map->end(), [&](const json& r) {
-            return r.is_object() && !iequals(jstr(r, "access", ""), "wo") && tags().find(jstr(r, "tag", "")) == t && same_address(row, r);
-        });
-        if(!read) wo.push_back(t);
+        if(!t || std::find(seen.begin(), seen.end(), t) != seen.end()) continue;
+        seen.push_back(t);
+        bool read = false, one = true;
+        for(const json& r : *map) {
+            if(!r.is_object() || tags().find(jstr(r, "tag", "")) != t) continue;
+            if(!iequals(jstr(r, "access", ""), "wo")) read = true;
+            if(!same_address(row, r)) one = false;
+        }
+        if(!read || !one) wo.push_back(t);
     }
     return wo;
 }
@@ -677,7 +682,7 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
             if(r == WriteResult::Sent) { kept_.erase(k); break; }
             // refused, and so was the press before it (its answer came after the release was taken): nothing to take back
             if(r == WriteResult::Refused && untaken(tag)) { kept_.erase(k); kept = false; no_press = true; break; }
-            // refused, and the row is never read: whether the device holds it by now cannot be seen - asked again, it
+            // refused, and the address is not read back ("wo", or the tag is also read elsewhere): whether the device holds it by now cannot be seen - asked again, it
             // switched off what another station switched on meanwhile (review 5, Z5). Not kept, as 0.9.1 did not
             if(r == WriteResult::Refused && !reads_back(tag)) { kept_.erase(k); kept = false; unread = true; break; }
             // no answer: again after a second. Refused: again, less and less often (driver.hpp)
@@ -701,8 +706,8 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
         else if(kept && r == WriteResult::Sent) set_untaken(tag, false);
     }
     if(unread) {
-        HML_WARN("%s: the device refused '%s' = %s, the release of a held button. The row is never read (\"access\": \"wo\"): whether the "
-                 "device holds that value by now cannot be seen, and asked again it could undo what another station did - it is not asked again",
+        HML_WARN("%s: the device refused '%s' = %s, the release of a held button. The address it is written to is not read back (a row \"access\": \"wo\", "
+                 "or the tag is also read at another address): whether the device holds that value by now cannot be seen, and asked again it could undo what another station did - it is not asked again",
                  type(), tag.name().c_str(), v.format().c_str());
         write_notice_post(name_, tag.name(), WriteProblem::Refused);
         return;
