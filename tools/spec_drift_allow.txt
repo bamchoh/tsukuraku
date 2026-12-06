@@ -1,0 +1,40 @@
+# The known differences of tools/spec_drift.js (issue #452, U0): the runtime, the table of keys (schema.js), the
+# designer and the README. Each line:
+#   check | place | key | what differs | why | to fix in U1   (or: on purpose)
+# check: not-in-table, not-read, default (the "what differs" then starts with designer or README), designer-name.
+# A new difference fails the test, and so does a line here that matches nothing any more (take it out).
+
+# ---- read by the runtime, not a key of a project: the runtime's own files and messages (on purpose)
+not-in-table | operation_log | hour_start | its own state file, not project.json | the counters of the notes it wrote (operation_log.cpp) | on purpose
+not-in-table | operation_log | period_start | its own state file, not project.json | the counters of the notes it wrote (operation_log.cpp) | on purpose
+not-in-table | operation_log | left_out_said | its own state file, not project.json | the counters of the notes it wrote (operation_log.cpp) | on purpose
+not-in-table | operation_log | hour_lines | its own state file, not project.json | the counters of the notes it wrote (operation_log.cpp) | on purpose
+not-in-table | operation_log | period_lines | its own state file, not project.json | the counters of the notes it wrote (operation_log.cpp) | on purpose
+not-in-table | operation_log | left_out | its own state file, not project.json | the counters of the notes it wrote (operation_log.cpp) | on purpose
+not-in-table | mail | mails | its own queue file, not project.json | the mails that wait to be sent survive a restart (mail.cpp) | on purpose
+not-in-table | mail | time | its own queue file, not project.json | a mail that waits: when it was made (mail.cpp) | on purpose
+not-in-table | mail | attempts | its own queue file, not project.json | a mail that waits: how often it was tried (mail.cpp) | on purpose
+not-in-table | schedules | last | the device's state, not project.json | when a schedule last ran, kept on the device (schedule.cpp) | on purpose
+not-in-table | screen_saver | screen_saver | project.local.json, not project.json | the time set on the device (System > Display) is device-local | on purpose
+not-in-table | src:project.cpp | window | project.local.json, not project.json | the PC window's place and size are device-local | on purpose
+not-in-table | drv:mqtt | v | an MQTT message, not project.json | a JSON payload {"v": value} of a subscribed topic | on purpose
+not-in-table | src:ui_widget.cpp | __badge_slot | made by the runtime, not project.json | an internal widget of the "No connection" badge | on purpose
+not-in-table | src:ui_action.cpp | action | the name of an action, not a key of one | the table lists the actions by this name (schema.js actions) | on purpose
+
+# ---- keys of another place, read where they are used (on purpose)
+not-in-table | alarms | type | a driver's key, read by alarm.cpp | the "No connection" alarm of each driver (comm_alarm) is made from the drivers | on purpose
+not-in-table | alarms | comm_alarm | a driver's key, read by alarm.cpp | the same: the driver's comm_alarm decides its alarm | on purpose
+not-in-table | transfers | type | a driver's key, read by data_transfer.cpp | a transfer finds the driver of a tag | on purpose
+not-in-table | transfers | map | a driver's key, read by data_transfer.cpp | a transfer finds the driver row of a tag | on purpose
+not-in-table | transfers | area | a driver row's key, read by data_transfer.cpp | whether the row can be written (a Modbus input register cannot) | on purpose
+not-in-table | transfers | access | a driver row's key, read by data_transfer.cpp | whether the row can be written | on purpose
+not-in-table | widget:datetime_input | value | a binding's kind, read by datetime_view.cpp | "bind": { "value": "tag" } (schema.js bindKinds has it) | on purpose
+
+# ---- read by the runtime, not in the table yet (to fix in U1)
+not-in-table | transfers | tag | "when": { "tag", "eq" ... } of a transfer | the table has "when" but not the keys of its object form; --check cannot tell a misspelt one | to fix in U1
+not-in-table | table.cell | text | a cell { "text": ... } without a tag | read by table_view.cpp, not in schema.js projectKeys "table.cell": --check calls it unknown | to fix in U1
+
+# ---- in the table, not read
+not-read | tags | comment | a note: the runtime ignores it | a tag's comment is for people (as any "_key") | on purpose
+not-read | system_log | max_size_mb | the designer offers it for the system log, the runtime does not read it | the system log is trimmed by retention_days and max_rows only (README "System log") | to fix in U1
+not-read | system_log | commit_s | the designer offers it for the system log, the runtime does not read it | README: "commit_s of the other logs has no effect on the system log" | to fix in U1

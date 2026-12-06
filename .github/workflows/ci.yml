@@ -445,6 +445,9 @@ jobs:
           node-version: 20
       - name: Run designer unit tests
         run: node --test tools/designer/test/model.test.js
+      # the keys the runtime reads against the table of keys (schema.js), the designer's hints and the README (#452 U0)
+      - name: Spec drift
+        run: node --test tools/spec_drift.test.js
       # (the changelog in pieces: each pull request adds a file to changelog.d/ - see its README)
       - name: Changelog pieces
         run: node --test tools/changelog.test.js && node tools/changelog.js --check

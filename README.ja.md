@@ -194,6 +194,7 @@ build.cmd Debug
 | `run_small.cmake` | 小のテストを実行し、2 秒を超えたテストを名前を挙げて失敗にする |
 | `check_nonascii.cmake` | 日本語と空白を含む名前のフォルダーにコピーしたデモで `hml_runtime --check` |
 | `tools/designer/test/model.test.js`                  | デザイナーの util / schema / model（`node --test`、依存パッケージなし）                                                     |
+| `tools/spec_drift.test.js` | プロジェクトのキーと、キーの表との突き合わせ（`node --test`。`tools/spec_drift.js`、下を参照） |
 | `tools/designer/test/ui_tests.js` | デザイナーの UI テスト（Windows、CTest には入りません）: 実際のデザイナーのページでマウス・キーボード・ボタンを操作 - `python -I tools/designer/test/ui_test.py`（`tools/designer/test/README.md` を参照） |
 | `smoke_runtime.cmake`                                | 実行ファイル `hml_runtime` をデモプロジェクトでヘッドレス起動（SDL dummy ドライバー）し、スクリーンショットと終了コードを確認 |
 
@@ -208,6 +209,11 @@ Linux では `./build.sh` のあとに `build-<backend>/bin/hml_tests` を実行
 
 GitHub Actions（`.github/workflows/ci.yml`）が push / PR ごとに Windows (MSVC, sdl) と Linux (gcc, fbdev) で
 テストを実行し、続けてランタイムとデザイナーのフルビルドも行います。デザイナーの UI テストは Windows の別のジョブで実行します。
+
+プロジェクトのキーは、デザイナーの `schema.js` に 1 か所だけ書きます（`node tools/skill/gen_reference.js` がそこから `src/check_schema.inc`
+とスキルの一覧を作ります）。`node tools/spec_drift.js`（CTest `spec_drift`、CI でも実行）は、ランタイムがある場所で読むキーがすべてその表にあり、
+表のキーがすべてそこで読まれていること、デザイナーのヒントやこの README が書く既定値がランタイムのものと同じことを確かめます。
+今わかっている違いは `tools/spec_drift_allow.txt` に理由と一緒に 1 行ずつ書いてあり、新しい違いは失敗して、何をすればよいかを示します。
 
 ### 前のリリースとの比較
 
@@ -3114,7 +3120,7 @@ bool タグは Lua の真偽値です。`if tag.run then` と書いてくださ�
 | `max_size_mb`    | `1000`                                   | データベースの容量（MB）がこれを超えたら古い行から削除（`0` = 無制限）。1 行に多くのタグを入れるグループは行が大きくなるので、行数だけでは容量を抑えられない |
 | `commit_s`       | `5`（データログ）、`1`（アラーム・操作ログ） | ファイルに書く間隔（秒、1〜60）。1 秒ごとだと、5 タグのデータログで SD カードに 1 日約 1.4 GB 書いていました |
 
-書き込みは `commit_s` 秒ごと（既定 5 秒。SD カードへの書き込みを減らすため）にバックグラウンドでまとめて行います（電源断で、まだ書いていない分が
+書き込みは `commit_s` 秒ごと（既定はデータログ 5 秒、アラームと操作ログ 1 秒。SD カードへの書き込みを減らすため）にバックグラウンドでまとめて行います（電源断で、まだ書いていない分が
 失われることがあります）。ファイルにしばらく書けないとき（使用中、容量不足、読み取り専用になった SD カード）は、行をメモリーに残して、
 書けるようになってから書きます。どちらもシステムログに出ます。
 設定の変更はランタイムの再起動で反映されます。
