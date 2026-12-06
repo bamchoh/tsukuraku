@@ -121,8 +121,8 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   project that has it, take it out (that changes nothing); do not turn it into `default_swap_words` unless the user says the 32-bit values have been wrong.
   `unit_id`: 0 .. 255 for `modbus_tcp` (255: a device addressed by its IP alone), 0 .. 247 on a serial line. An address outside its range (a port, a unit,
   a rack / slot, a station / node number) is not made to fit: the driver is not started, and `--check` says so.
-  Rows whose addresses touch are read in one request (up to 125 registers / 2000 bits): put what belongs together next to each other. A gap is never
-  read through (the device may not have those addresses), so each gap costs one more request a round; when a round takes longer than `poll_ms` the log says so.
+  Each row is read with a request of its own (a round is as many requests as rows): when a round takes longer than `poll_ms` the log says so - then
+  map fewer rows or make `poll_ms` longer.
 - **SLMP (Mitsubishi MELSEC)**: as written in GX Works: `D100` `M0` `X1F` `Y20` `W1A` `ZR100` (X Y B W SB SW DX DY ZR are hexadecimal). `D10.3` is a bit of a word (read-only).
 - **FINS (Omron)**: `D100` `CIO10` `W0.00` `H5` `A0` `E0_100` `T1` `C1` (`.00` to `.15` are bits). BCD values are `bcd16` / `bcd32`.
 - **S7 (Siemens)**: as written in STEP 7 / TIA Portal, with the absolute address (not the symbolic name `"Data".speed`: if the table has only names, ask for the

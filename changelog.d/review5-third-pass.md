@@ -1,13 +1,5 @@
 **Fixed**
 
-- Modbus: a device that gives no answer to a request longer than it takes, or closes the connection on it, or a slow line
-  where the answer of a block takes longer than `timeout_ms`, was never connected again since neighbours are read in one
-  request (the HMI reconnected for ever, every value greyed). A block of several items that fails in any way is read item by
-  item at once; one the unit did not answer (or closed the connection on) while it answers its items one by one is read item
-  by item for the rest of the run, as 0.9.1 read every item, and the connection stays. RTU / ASCII the same.
-- Modbus: a passing refusal (exception 6 "busy" once) or a PLC that refuses every address for a while (program mode) no
-  longer cuts the blocks for good: an address refused by itself joins its block again once it is read, a block is halved
-  only for a definite answer (exception 1 / 2 / 3, a short or wrong answer) or a passing one three rounds in a row.
 - A held button's release (`on_release`) for a row that is never read (`"access": "wo"`) that the device refuses is not
   asked again (as in 0.9.1): asked again it switched off what another station had switched on. It is said once in the log
   and as "Not sent: <tag> (refused by the device)".
@@ -30,9 +22,6 @@
   a row `"unit_id": true` as 1 (null, a list or an object: the default) - the driver starts. `--check` advises to write
   the number. A text that is no number (`"port": "abc"`) still keeps the driver from starting. Nothing to do for a project
   that ran on 0.9.1.
-- Modbus: a unit that did not answer (or closed the connection on) a block is read item by item for the rest of the run;
-  the log says it once ("a request for 20 registers from holding:0 got no answer ..."). Lower `poll_ms` or fewer rows if
-  the rounds get long; nothing else to do.
 - A stale button no longer shows its own colour (a bound `bg_color` either) while its value is old: it is grey until the
   device answers again.
 - Designer / `--check`: the driver's own `"swap_words"` (never used) is advice to remove it - that changes nothing. "Use as

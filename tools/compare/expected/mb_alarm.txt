@@ -1,7 +1,5 @@
 # mb_alarm: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ R holding 0 x2 1 exc2 | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
-+ R holding 0 x2 1 ok | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged
 + row: T,temp_high,cleared,warning,Temperature high,80, | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
 + row: T,temp_high,raised,warning,Temperature high,80, | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
 + rows: 3 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)

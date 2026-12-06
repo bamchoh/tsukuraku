@@ -1,6 +1,6 @@
 // Review 5 (issue #434), the medium findings of usability and performance: a PIN typed once and blind (U4), the lock of
 // the login that did not count (U1), the badge that stayed open over the page (U6), the stale look that could not be
-// read (U5), Modbus asking once per item (PCP3), a table at its limits (PCP5).
+// read (U5), a table at its limits (PCP5).
 #include <doctest.h>
 #include "check.hpp"
 #include "comm_watch.hpp"
