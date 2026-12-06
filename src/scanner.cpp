@@ -9,6 +9,7 @@
 #include "system_settings.hpp"
 #include "ui.hpp"
 #include "users.hpp"
+#include "write_tag.hpp"
 #include "jsonutil.hpp"
 #include "util.hpp"
 
@@ -242,18 +243,13 @@ void Scanner::scanned(const std::string& code)
     if(Tag* t = tags().find("sys.scan.code")) t->set(Value::string(code), nullptr);
     if(Tag* t = tags().find("sys.scan.count")) t->set_number(t->get_number() + 1, nullptr);
     if(!tag_.empty()) {
-        // (into a number tag a code that is no number was written as 0 - or as the digits it starts with - and one
-        // outside the limits as the nearest limit: not written, said without the code itself - review 4, SAF17)
+        // What the tag takes as it is - write_tag (write_tag.hpp): a code that is no number for a number tag, a fraction
+        // for an int tag or one outside the limits is refused (review 4 SAF17, review 5 SAF7), so is a write the PLC
+        // would not get (no connection, a read only row ...); each is said on the screen and in the operation log.
         if(Tag* t = tags().find(tag_)) {
-            // (and a fraction for an int tag was rounded: Tag::from_text, the checks of every writer - review 5, SAF7)
-            ValueFit fit = ValueFit::Ok;
-            const auto v = t->from_text(code, &fit);
-            // (a tag of a PLC that is away: not written, and said on the screen - as every other writer; the tag showed
-            // the code as if the PLC had it, and it went out when the connection was back: review 5)
-            if(v) { if(!write_refused_offline(*t)) t->set(*v, nullptr); }
-            else HML_WARN("scanner: the code scanned is %s tag '%s' (%s) - not written",
-                          fit == ValueFit::NotWhole ? "not a whole number, as needed for" : fit == ValueFit::OutOfRange ? "outside the limits of" : "not a value for",
-                          tag_.c_str(), type_name(t->type()));
+            WriteOrigin o;
+            o.from = WriteFrom::Scanner;
+            write_tag(*t, WriteInput::exact(Value::string(code)), o);
         }
     }
     if(!on_scan_.is_null()) ui().run_actions(on_scan_);

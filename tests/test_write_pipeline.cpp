@@ -5,6 +5,8 @@
 #include "driver.hpp"
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
+#include "scanner.hpp"
+#include "system_settings.hpp"
 #include "ui.hpp"
 #include "util.hpp"
 #include "write_tag.hpp"
@@ -78,6 +80,7 @@ struct Entry {
     bool        can_be_bad;                 // the entry can give a value the tag does not take
     bool        field;                      // ... and says that at its field (a red note), not in the "Not sent" sign
     std::string after;                      // the tag after a good write (Value::format)
+    const char* note_tag = nullptr;         // the field's note is in this tag (a page's status line), not a red label
 };
 
 const DateTime kAt{ 2024, 1, 31, 13, 5, 0 };
@@ -135,6 +138,22 @@ std::vector<Entry> entries()
         { "schedule", WriteFrom::Program, TagType::Int, true, 0, 100, Value::number(10, TagType::Int), R"([ { "type": "label", "text": "-" } ])",
           [](lv_obj_t*, bool good, const std::string& tag) { ui().run_actions(json{ { "action", "set" }, { "tag", tag }, { "value", good ? 7 : 500 } }); },
           true, false, "7" },
+        { "scanner tag", WriteFrom::Scanner, TagType::Int, true, 0, 100, Value::number(10, TagType::Int), R"([ { "type": "label", "text": "-" } ])",
+          [](lv_obj_t*, bool good, const std::string& tag) { const json cfg{ { "tag", tag } }; scanner().configure(&cfg); scanner().scanned(good ? "7" : "500"); },
+          true, false, "7" },
+        { "System > Tags", WriteFrom::Monitor, TagType::Int, true, 0, 100, Value::number(10, TagType::Int), R"([ { "type": "label", "text": "-" } ])",
+          [](lv_obj_t*, bool good, const std::string& tag) {
+              SystemSettings& sys = system_settings();
+              if(!sys.page("monitor")) { sys.add_page(make_monitor_page()); sys.create_tags(); }
+              auto type = [](const char* key, const std::string& v) { TagGuardPass person; tags().find(std::string("sys.monitor.") + key)->set_string(v, nullptr); };
+              type("filter", tag);
+              sys.command("monitor", "find");
+              sys.command("monitor", "select", "1");
+              REQUIRE(tags().find("sys.monitor.sel_name")->get().str.rfind(tag + " ", 0) == 0);
+              type("value", good ? "7" : "500");
+              sys.command("monitor", "write");
+          },
+          true, true, "7", "sys.monitor.status" },                       // (the page's status line says a value it does not take)
     };
 }
 
@@ -160,7 +179,7 @@ std::string replace_all(std::string s, const std::string& from, const std::strin
 
 } // namespace
 
-TEST_CASE("write pipeline: every entry of the screen x every reason to refuse - refused: the tag as it was, one notice, one line in the operation log; allowed: the driver gets it once" * doctest::test_suite("safety"))
+TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System > Tags) x every reason to refuse - refused: the tag as it was, one notice, one line in the operation log; allowed: the driver gets it once" * doctest::test_suite("safety"))
 {
     const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_" + std::to_string(millis()));
     fs::create_directories(dir);
@@ -172,7 +191,7 @@ TEST_CASE("write pipeline: every entry of the screen x every reason to refuse - 
             CAPTURE(reason_name(reason));
             Runtime rt;
             struct Done {                                             // (also when a REQUIRE stops the case)
-                ~Done() { write_notices_clear(); operation_log().clear(); ui().unload_all(); drivers().stop_all(); }
+                ~Done() { write_notices_clear(); operation_log().clear(); ui().unload_all(); drivers().stop_all(); scanner().clear(); }
             } done;
             const std::string name = reason == Reason::Tag ? "sys.alarm.pipe" : "pipe";       // (sys_tags.hpp: the runtime reports it)
             Tag* t = tags().create(name, e.type, &e.init, e.limits, e.lo, e.hi);
@@ -189,7 +208,7 @@ TEST_CASE("write pipeline: every entry of the screen x every reason to refuse - 
             else if(reason != Reason::Offline) plc->up(rt);
             json oplog_cfg = json::object();
             REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
-            auto writes = [] { std::vector<Operation> w; for(const Operation& op : operation_log().query()) if(op.kind == "write") w.push_back(op); return w; };
+            auto writes = [] { std::vector<Operation> w; for(const Operation& op : operation_log().query()) if(op.kind == "write" || op.kind == "monitor") w.push_back(op); return w; };
             const size_t lines_before = writes().size();
             REQUIRE(ui().build_screen(json::parse(R"({ "name": "pop", "popup": true, "w": 100, "h": 60, "children": [ { "type": "label", "text": "p" } ] })"), ""));
             lv_obj_t* s = ui().build_screen(json{ { "name", "main" }, { "children", json::parse(replace_all(e.screen, "TAG", name)) } }, "");
@@ -221,7 +240,7 @@ TEST_CASE("write pipeline: every entry of the screen x every reason to refuse - 
             const bool at_field = reason == Reason::Value && e.field;
             if(at_field) {
                 CHECK(notices.empty());
-                CHECK(note().find("Not written") != std::string::npos);
+                CHECK((e.note_tag ? tags().find(e.note_tag)->get().str : note()).find("Not written") != std::string::npos);
             }
             else {
                 REQUIRE(notices.size() == 1);

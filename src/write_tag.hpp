@@ -37,6 +37,8 @@ enum class WriteFrom {
     PopupSet,    // the "set" of a popup action
     DateTime,    // a date / time widget
     Program,     // the actions of a schedule, or the "on_scan" of a scanner: nobody touched (Ui::run_actions)
+    Scanner,     // the scanner's "tag": the code that was scanned
+    Monitor,     // System > Tags (the operation log says "monitor")
 };
 const char* write_from_name(WriteFrom from);
 

@@ -600,7 +600,7 @@ TEST_CASE("System > Tags while the PLC is away: nothing is written, the page say
     for(const WriteNotice& n : write_notices(millis(), 60000)) noticed = noticed || (n.tag == "sp" && n.why == WriteProblem::NotConnected);
     CHECK(noticed);                                                         // the badge "Not sent: sp (no connection)"
     for(const Operation& op : operation_log().query()) {
-        CHECK(op.kind != "monitor");                                        // (it recorded "monitor c_tog true -> false")
+        CHECK(op.kind == "monitor");                                        // (a refusal, not "monitor c_tog true -> false")
         CHECK(op.new_value == "(not written: no connection)");
     }
     CHECK(operation_log().query().size() == 2);
@@ -610,6 +610,7 @@ TEST_CASE("System > Tags while the PLC is away: nothing is written, the page say
     sys.command("monitor", "write");
     CHECK(local->get_number() == 9);
     plc->link(true);
+    REQUIRE(rt.wait_writable());                                            // (connected and read once: write_tag.hpp, step 5)
     sys.command("monitor", "select", "1");
     CHECK_FALSE(on("s1"));
     CHECK_FALSE(on("sel_stale"));

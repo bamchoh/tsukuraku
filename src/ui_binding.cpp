@@ -219,15 +219,6 @@ void Binding::put_color(lv_style_prop_t color, lv_style_prop_t opa, const std::o
     if(opa != LV_STYLE_PROP_INV) put(opa, own_opa, ov);
 }
 
-bool write_refused_offline(Tag& tag)
-{
-    if(!tag_device_offline(tag)) return false;
-    HML_WARN("'%s' is not written: no connection to '%s'", tag.name().c_str(), tag.device_driver().c_str());
-    write_notice_post(tag.device_driver(), tag.name(), WriteProblem::NotConnected);
-    if(operation_log().enabled()) operation_log().record("write", tag.name(), tag.get().format(), "(not written: no connection)");
-    return true;
-}
-
 // widget -> tag (two-way bindings)
 void Binding::on_widget_changed(lv_obj_t* target)
 {

@@ -308,11 +308,6 @@ struct Held {
 
 // "level": N on a widget: only users of that level may operate it. What the others get:
 //   "level_deny": "disable" (default) | "hide" | "login" (looks normal, a touch opens the login screen)
-// A widget is about to write `tag` for the person at it, and the tag's device is not connected: true - do not write (the
-// tag showed the new value as if the PLC had it). Said in the log, on the screen ("Not sent: <tag> (no connection)") and
-// in the operation log. Every widget that writes a tag by itself asks here (bindings, datetime_input).
-bool write_refused_offline(Tag& tag);
-
 struct AccessRule {
     enum class Deny { Disable, Hide, Login };
     lv_obj_t* obj = nullptr;
