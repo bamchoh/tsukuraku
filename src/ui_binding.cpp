@@ -680,6 +680,7 @@ void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
     };
     const double want = kStaleContrast + 0.1;                    // (a little over: the colours are rounded on their way)
     const lv_color_t text = lv_obj_get_style_text_color(o, part), fill = lv_obj_get_style_bg_color(f.obj, f.part);
+    HML_INFO("DIAG text part %d of %p on %p: %.2f", static_cast<int>(part), static_cast<void*>(o), static_cast<void*>(f.obj), ratio(text, fill));
     if(ratio(text, fill) >= want) return;
     const lv_style_selector_t sel_text = static_cast<lv_style_selector_t>(part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2);
     // the least step (of 16) towards `to` that reads well enough; 17: none does
@@ -723,8 +724,11 @@ void forget_readable(lv_obj_t* o)
 void stale_readable(lv_obj_t* obj, bool afresh)
 {
     if(!lv_obj_has_state(obj, LV_STATE_USER_4)) return;
+    HML_INFO("DIAG readable %p afresh %d", static_cast<void*>(obj), afresh ? 1 : 0);
     if(afresh) forget_readable(obj);
+    HML_INFO("DIAG forgot");
     walk_readable(obj, obj);
+    HML_INFO("DIAG walked");
 }
 
 bool set_stale(lv_obj_t* obj, bool stale)
