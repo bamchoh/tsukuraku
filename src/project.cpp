@@ -155,12 +155,11 @@ const json* Project::driver_base_config(const std::string& key) const
 // answers, and the alarms on them wait for that (Tag::waiting_for_device)
 static void mark_device_fed_tags(const json* drivers)
 {
-    static const char* kPlc[] = { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "opcua_client" };
     if(!drivers || !drivers->is_array()) return;
     for(const json& d : *drivers) {
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;
         const std::string type = jstr(d, "type", "");
-        if(std::find_if(std::begin(kPlc), std::end(kPlc), [&](const char* k) { return type == k; }) == std::end(kPlc)) continue;
+        if(!plc_driver_type(type)) continue;
         if(const json* map = jget(d, "map"); map && map->is_array())
             for(const json& row : *map) {
                 if(!row.is_object() || map_access(row, "rw") == "wo") continue;
