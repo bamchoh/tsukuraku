@@ -717,3 +717,10 @@ TEST_CASE("transfer: --check finds unknown tags, a ring, a wrong trigger and a d
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
+
+TEST_CASE("plc_driver_type: one list for every place that asks - EtherNet/IP under both its names, any letter case")
+{
+    for(const char* t : { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip", "opcua_client", "ENIP", "Ethernet_IP" })
+    { CAPTURE(t); CHECK(hml::plc_driver_type(t)); CHECK(hml::Driver::heartbeat_type(t)); }
+    for(const char* t : { "mqtt", "opcua_server", "opcua", "sim", "", "modbus" }) { CAPTURE(t); CHECK_FALSE(hml::plc_driver_type(t)); }
+}

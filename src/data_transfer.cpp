@@ -165,7 +165,6 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
     // access) and do not hold its value - a PLC tag that is also published belongs to the PLC, and a tag of the HMI
     // that is only published stays a tag of the HMI (written freely, never greyed while the broker is away). A sim has
     // no connection to lose.
-    static const char* kDevice[] = { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip", "opcua_client" };
     struct Owner { std::string tag, driver; bool writes; };
     std::vector<Owner> found;                               // (one per tag, in the order of the project)
     std::map<std::string, size_t> index;                    // tag -> its place in found
@@ -173,7 +172,7 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
     for(const json& d : *drivers) {
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;
         const std::string type = jstr(d, "type", "");
-        if(std::find_if(std::begin(kDevice), std::end(kDevice), [&](const char* k) { return type == k; }) == std::end(kDevice)) continue;
+        if(!plc_driver_type(type)) continue;
         const json* map = jget(d, "map");
         if(!map || !map->is_array()) continue;
         const std::string name = jstr(d, "name", type);

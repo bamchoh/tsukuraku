@@ -566,9 +566,7 @@ void Alarms::clear()
 
 bool driver_type_has_link(const std::string& type)
 {
-    for(const char* t : { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip", "mqtt", "opcua_client" })
-        if(iequals(type, t)) return true;
-    return false;
+    return plc_driver_type(type) || iequals(type, "mqtt");
 }
 
 json comm_alarm_items(const json* drivers)

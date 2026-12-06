@@ -454,12 +454,17 @@ void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full)
 
 // ---------------------------------------------------------------- the heartbeat (driver.hpp)
 
-bool Driver::heartbeat_type(const std::string& type)
+bool plc_driver_type(const std::string& type)
 {
+    // The drivers that talk to a device holding the values (a PLC, a controller, an OPC UA server they are clients of).
+    // ONE list: the hand-written copies drifted - "ethernet_ip", the other name of "enip", was missing from one of them,
+    // so a project that wrote it got another behaviour than one that wrote "enip" (review of #462).
     static const char* const types[] = { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip", "opcua_client" };
     for(const char* t : types) if(iequals(type, t)) return true;
     return false;
 }
+
+bool Driver::heartbeat_type(const std::string& type) { return plc_driver_type(type); }
 
 std::string Driver::heartbeat_tag_problem(const Tag& tag, double* wrap)
 {

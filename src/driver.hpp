@@ -234,6 +234,9 @@ std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     /
 void write_notices_clear();
 
 DriverRegistry& drivers();
+// A driver type that talks to a device holding the values (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP under
+// both its names, the OPC UA client) - not MQTT, the OPC UA server or a simulation. Any letter case.
+bool plc_driver_type(const std::string& type);
 
 // ---- the numbers among a driver's settings (port, poll_ms, timeout_ms ...): what each may be. ONE table for the drivers
 // (driver_number: what they use), for System > Driver (the page refuses what is outside and says the range) and for
