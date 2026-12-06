@@ -367,6 +367,7 @@
 { "h", "h" },
 { "Alarm flood: %d alarms in %d min", "Alarmflut: %d Alarme in %d min" },
 { "Alarm flood over: %d alarms", "Alarmflut vorbei: %d Alarme" },
+{ "%s is ON while nobody holds the button", "%s ist EIN, obwohl niemand die Taste hält" },
 // ---- alarms: performance
 { "%s a day (target %s)", "%s pro Tag (Ziel %s)" },
 { "%s in 10 min at most (target %s)", "höchstens %s in 10 min (Ziel %s)" },

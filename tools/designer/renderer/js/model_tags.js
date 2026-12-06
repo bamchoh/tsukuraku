@@ -63,6 +63,10 @@ Object.assign(M, {
         });
         // the cells of a table that follow a tag; the tag a log view filters by
         if (w.type === 'table' && Array.isArray(w.rows)) for (const row of w.rows) if (Array.isArray(row)) for (const cell of row) if (cell && typeof cell === 'object' && !Array.isArray(cell)) prop(cell, 'tag', loc, 'table');
+        // the PLC's "jog active" of a held button: a tag, or { "tag", "after_ms", "enabled" }
+        // (a "${...}" of a template is not checked: not reported as unknown - heldFeedbackProblems says so)
+        const hfo = typeof w.held_feedback === 'string' ? w : w.held_feedback && typeof w.held_feedback === 'object' ? w.held_feedback : null, hfk = hfo === w ? 'held_feedback' : 'tag';
+        if (hfo && typeof hfo[hfk] === 'string' && hfo[hfk] !== '') cb(hfo[hfk], v => { hfo[hfk] = v; }, loc, 'held_feedback', /\$\{/.test(hfo[hfk]));
         if (w.type === 'log_view') prop(w, 'filter_tag', loc, 'filter');
         if (w.type === 'bar_chart') prop(w, 'tag', loc, 'bar_chart');
         if (w.type === 'xy_chart') { for (const k of ['x_tag', 'y_tag', 'clear_tag']) prop(w, k, loc, 'xy_chart'); for (const s3 of Array.isArray(w.series) ? w.series : []) if (s3 && typeof s3 === 'object') { prop(s3, 'x_tag', loc, 'xy_chart'); prop(s3, 'y_tag', loc, 'xy_chart'); } }

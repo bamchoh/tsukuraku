@@ -214,6 +214,30 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     if(screen) return;
 
     if(const json* an = jget(w, "animate")) check_animate(where, type, *an);
+    // "held_feedback" of a held button (held_feedback.hpp): a tag, or { "tag", "after_ms", "enabled" }; false = off
+    if(const json* hf = jget(w, "held_feedback"); hf && !(hf->is_boolean() && !hf->get<bool>())) {
+        // a tag that the screen on the template gives ("${...}"): the runtime does not check it (held_feedback.hpp)
+        auto held_tag = [&](const json& t) {
+            if(t.get<std::string>().find("${") != std::string::npos)
+                advise(where, "held_feedback: not checked: held_feedback with a template parameter (\"" + t.get<std::string>() + "\") - name the tag itself");
+            else need_tag(where, "held_feedback", t);
+        };
+        if(hf->is_object()) {
+            unknown_keys(where, *hf, "held_feedback", "held_feedback");
+            const json* t = jget(*hf, "tag");
+            if(!t || !t->is_string()) add(where, "held_feedback: no \"tag\" (the tag that says the PLC's jog is active)");
+            else held_tag(*t);
+            if(const json* ms = jget(*hf, "after_ms"); ms && (!ms->is_number() || ms->get<double>() < 0 || ms->get<double>() > 3600000))
+                add(where, "held_feedback: \"after_ms\" is a number of milliseconds, 0 .. 3600000 (default 2000)");
+            if(const json* en = jget(*hf, "enabled"); en && !en->is_boolean()) add(where, "held_feedback: \"enabled\" is true or false");
+        }
+        else if(hf->is_string()) held_tag(*hf);
+        else add(where, "held_feedback: a tag, or { \"tag\", \"after_ms\", \"enabled\" } (false: off)");
+        if(!jget(w, "on_press") || !jget(w, "on_release"))
+            add(where, "held_feedback: the widget is not a held button (it needs on_press and on_release): nothing is checked");
+        else if(!has_alarms)
+            advise(where, "held_feedback: the project has no \"alarms\": the alarm \"ON while nobody holds the button\" cannot be raised");
+    }
     // the objects inside a widget - the series of a chart, the lines of a trend, the columns of a table, the zones of
     // a meter, the "labels" of the widgets that show texts of their own: their keys (known_keys, one table). A
     // misspelled "colour" of a series or "emtpy" of the labels did nothing, and was not said (review 5, FR11).

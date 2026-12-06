@@ -3,6 +3,8 @@
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
 #include "driver.hpp"
+#include "alarm.hpp"
+#include "held_feedback.hpp"
 
 namespace hml {
 
@@ -81,7 +83,7 @@ void Ui::Impl::on_action_event(lv_event_t* e)
         auto h = std::find_if(m.held.begin(), m.held.end(), [&](const Held& x) { return x.obj == obj && x.list == &list; });
         // what it writes is the OFF of a held button (tag.hpp) - when there was a press: one that the level refused
         // wrote nothing, and its release (somebody logged in meanwhile) has nothing to take back
-        if(h != m.held.end()) { m.held.erase(h); release.emplace(); }
+        if(h != m.held.end()) { m.held.erase(h); release.emplace(); m.held_changed(list); }
         else if(list.forced || m.denied(obj)) return;       // (it ran already when the widget was taken away)
     }
     else if(m.denied(obj)) return;
@@ -107,7 +109,7 @@ void Ui::Impl::on_held_event(lv_event_t* e)
     if(code == LV_EVENT_PRESSED) {
         if(m.denied(obj)) return;
         list->forced = false;
-        if(h == m.held.end()) m.held.push_back({ obj, list });
+        if(h == m.held.end()) { m.held.push_back({ obj, list }); m.held_changed(*list); }
         return;
     }
     if(h == m.held.end()) return;
@@ -120,6 +122,7 @@ void Ui::Impl::force_release(size_t i, const char* why)
 {
     const Held h = held[i];
     held.erase(held.begin() + static_cast<std::ptrdiff_t>(i));
+    held_changed(*h.list);
     h.list->forced = true;
     HML_WARN("a widget was pressed and %s: its on_release runs now", why);
     HeldRelease release;
@@ -131,6 +134,14 @@ void Ui::Impl::force_release(size_t i, const char* why)
     system_touch = was;
     person_touch = was_person;
     login_touch = was_login;
+}
+
+// "Nobody holds it": none of the held widgets has this feedback tag (several buttons for one command share it)
+void Ui::Impl::held_changed(const ActionList& list)
+{
+    if(list.feedback.empty()) return;
+    const bool any = std::any_of(held.begin(), held.end(), [&](const Held& x) { return x.list->feedback == list.feedback; });
+    alarms().set_held(list.feedback, any);
 }
 
 int Ui::Impl::release_all(const char* why)
@@ -320,6 +331,9 @@ void Ui::Impl::parse_actions(lv_obj_t* obj, const json& w)
         lv_obj_add_event_cb(obj, &Impl::on_action_event, t.ev, list.get());
         if(t.ev == LV_EVENT_RELEASED) {
             list->release = true;
+            // a held button (on_press and on_release) that names the PLC's "jog active": held_feedback.hpp
+            if(const json* hf = jget(w, "held_feedback"); hf && jget(w, "on_press"))
+                if(auto f = parse_held_feedback(*hf)) list->feedback = f->tag;
             for(lv_event_code_t ev : { LV_EVENT_PRESSED, LV_EVENT_PRESS_LOST, LV_EVENT_DELETE }) lv_obj_add_event_cb(obj, &Impl::on_held_event, ev, list.get());
         }
         action_lists.push_back(std::move(list));

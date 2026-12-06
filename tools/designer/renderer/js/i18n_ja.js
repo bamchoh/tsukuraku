@@ -1403,6 +1403,26 @@ Object.assign(I18N.TEXT_JA, {
 // review 5, Q2: a setting that was offered and never used
 I18N.PATTERNS_JA.push([/^(.*): "(.*)" among the settings of the driver is not used, and never was: the values the project reads are the ones it always read - remove it \(that changes nothing\)$/,
   '$1: ドライバーの設定 "$2" は使われていません（これまでも使われていませんでした）: プロジェクトが読む値はこれまでと同じです - 削除してください（何も変わりません）']);
+// issue #452: the PLC's "jog active" of a held button (held_feedback)
+Object.assign(I18N.KEYS_JA, { held_feedback: '押しボタンの返り (PLC)', after_ms: '許す時間 (ms)' });
+Object.assign(I18N.TEXT_JA, {
+  'Held button: PLC feedback': '押しボタン（寸動）: PLC の返り',
+  'the tag of the PLC that says its jog is active (not the tag the button writes): when it stays ON while nobody holds the button, an alarm (critical; needs the Alarms section). Empty: not checked':
+    'PLC の「寸動中」を表すタグ（ボタンが書き込むタグとは別）: 誰もボタンを押していないのに ON のままなら、アラームを出します（重大度 critical。アラームの設定が要ります）。空: 確かめません',
+  'how long it may stay ON after the button was let go, in ms (default 2000)': 'ボタンを離してから ON のままでよい時間 (ms、既定 2000)',
+  'off: not checked, the tag is kept (a site that jogs from another panel too)': 'オフ: 確かめません。タグは残ります（別の操作盤からも寸動する現場向け）',
+});
+I18N.PATTERNS_JA.push(
+  [/^held_feedback: unknown key "(.*)" \(ignored by the runtime\)$/, '押しボタンの返り: 不明なキー「$1」（ランタイムは無視します）'],
+  [/^held_feedback: no "tag" \(the tag that says the PLC's jog is active\)$/, '押しボタンの返り: "tag"（PLC の寸動中を表すタグ）がありません'],
+  [/^held_feedback: no tag$/, '押しボタンの返り: タグがありません'],
+  [/^held_feedback: "after_ms" is a number of milliseconds, 0 \.\. 3600000 \(default 2000\)$/, '押しボタンの返り: "after_ms" はミリ秒の数です（0 〜 3600000、既定 2000）'],
+  [/^held_feedback: "enabled" is true or false$/, '押しボタンの返り: "enabled" は true か false です'],
+  [/^held_feedback: a tag, or \{ "tag", "after_ms", "enabled" \} \(false: off\)$/, '押しボタンの返り: タグ、または { "tag", "after_ms", "enabled" } です（false: オフ）'],
+  [/^held_feedback: the widget is not a held button \(it needs on_press and on_release\): nothing is checked$/, '押しボタンの返り: この部品は押しボタン（寸動）ではありません（on_press と on_release が要ります）: 何も確かめません'],
+  [/^held_feedback: the project has no "alarms": the alarm "ON while nobody holds the button" cannot be raised$/, '押しボタンの返り: プロジェクトにアラームの設定がありません: 「誰も押していないのに ON」のアラームを出せません'],
+);
+I18N.PATTERNS_JA.push([/^held_feedback: not checked: held_feedback with a template parameter \("(.*)"\) - name the tag itself$/, '押しボタンの返り: 確かめません: テンプレートの引数（「$1」）は使えません - タグそのものを書いてください']);
 // the heartbeat of a PLC driver (README: Heartbeat)
 Object.assign(I18N.KEYS_JA, { heartbeat_tag: 'ハートビートのタグ', heartbeat_ms: 'ハートビートの間隔 (ms)' });
 Object.assign(I18N.TEXT_JA, {

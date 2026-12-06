@@ -665,8 +665,23 @@ const Props = {
     const addEv = U.el('select', { class: 'add-event', onchange: e => { const ev = e.target.value; if (!ev) return; M.mutate(() => { w[ev] = [firstAction()]; }); this.openActionList(ev); } },
       U.el('option', { value: '' }, I18N.t('+ add event…')));
     for (const ev of SCHEMA.events) if (w[ev] === undefined) { const n = evName(ev); addEv.append(U.el('option', { value: ev }, n.includes(ev) ? n : n + '  (' + ev + ')')); }
+    // a held button (on_press + on_release): the PLC's "jog active" it is checked against
+    if ((w.on_press !== undefined && w.on_release !== undefined) || w.held_feedback !== undefined) blocks.push(this.heldFeedbackBlock(w, fk));
     // (a button without an event does nothing: its section is open, so that "+ add event" is seen)
     return this.section('Events / actions', blocks.length > 0 || w.type === 'button', ...blocks, U.el('div', { class: 'row' }, addEv));
+  },
+
+  // "held_feedback" of a held button: a tag, or { "tag", "after_ms", "enabled" } (src/held_feedback.hpp). The fields
+  // edit it as an object; it is written in its shortest form - the tag alone when the rest is the default.
+  heldFeedbackBlock(w, fk) {
+    const holder = new Proxy({}, {
+      get: (t, k) => M.heldFeedback(w)[k],
+      set: (t, k, v) => { M.setHeldFeedback(w, k, v); return true; },
+      deleteProperty: (t, k) => { M.setHeldFeedback(w, k, undefined); return true; },
+    });
+    return U.el('div', { class: 'ev-block held-feedback', dataset: { ev: 'held_feedback' } },
+      U.el('div', { class: 'row ev-head' }, U.el('b', null, I18N.t('Held button: PLC feedback'))),
+      ...this.fields(holder, SCHEMA.heldFeedback, fk + '.held_feedback'));
   },
 
   // After the panel was drawn again: the kind of the (last) action of this event, opened as a list.

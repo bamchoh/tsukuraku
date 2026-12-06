@@ -39,6 +39,7 @@ bool alarm_banner_shows(const std::string& alarm);
 // and kept it: after "English" was chosen the banner, the list and the history went on saying it in Japanese, the one
 // alarm a person must be able to read (review 5, U3). Where it is shown, those words - in whichever language they were
 // made or recorded - are said in the language of now. A message the project gave the alarm itself is left as it is.
+// The same for "held.<tag>": "<tag> is ON while nobody holds the button" (held_feedback.hpp).
 std::string alarm_message_shown(const std::string& name, const std::string& message);
 // When a shelving ends, as the list shows it: "14:30" today, with the day when it is another one.
 std::string shelved_until_text(int64_t until_ms, int64_t now_ms);

@@ -82,6 +82,12 @@ function generate() {
   L.push('', 'An event can be put on any widget. A screen file itself takes `name`, `children`, the style objects, the common keys (`scrollable`, `flex` ..., `level`) and, for a popup, `popup`, `dim`, `w`, `h`, `x`, `y`, `align`. It takes no `bind` and no events. `template` (the name of another screen) builds the screen on that one: the widgets of the template come first, the screen\'s own on top; `template_args` (`{ "title": "Pump 2" }`) fills the `${title}` in the texts of the template, `${screen}` is the name of the screen.');
   L.push('', 'Screen change animations (`"anim"`): ' + S.anims.map(code).join(', ') + '.', '');
 
+  L.push('## Held button feedback (`"held_feedback"`)', '',
+    'On a widget with `on_press` and `on_release` (a jog button): a tag name, or `{ ' + S.heldFeedback.map(f => '"' + f.k + '"').join(', ') + ' }`; `false` = off.', '',
+    '| key | value |', '| --- | --- |');
+  for (const f of S.heldFeedback) L.push('| ' + code(f.k) + ' | ' + fieldType(f, S) + ' — ' + f.hint + ' |');
+  L.push('', 'The alarm is `held.<tag>`. How to use it: drivers-guide.md ("Commands only while pressed").', '');
+
   L.push('## Animation (`"animate"` of any widget)', '',
     'One object or a list. Keys: ' + S.animate.keys.map(code).join(', ') + '.', '',
     '| key | value |', '| --- | --- |',

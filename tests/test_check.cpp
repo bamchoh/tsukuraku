@@ -805,3 +805,58 @@ TEST_CASE("check: a screen a Raspberry Pi 4 needs more than 2 s to open is said 
     l = p.check();
     CHECK(has(l, "the screen has 9002 widgets, 3000 of them data displays, text fields or meters: a Raspberry Pi 4 needs about 2.1 s to open it"));
 }
+
+TEST_CASE("check: held_feedback of a held button - an unknown tag, a widget that is no held button, a project without alarms (issue #452)")
+{
+    Proj p;
+    const char* screen = R"json({ "name": "a", "children": [
+      { "type": "button", "held_feedback": "fb", "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } },
+      { "type": "button", "held_feedback": "nope", "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } },
+      { "type": "button", "held_feedback": "fb", "on_click": { "action": "toggle", "tag": "cmd" } },
+      { "type": "button", "held_feedback": { "tag": "fb", "after_ms": -1, "enabled": "yes", "dealy": 1 },
+        "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } },
+      { "type": "button", "held_feedback": { "after_ms": 100 }, "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } },
+      { "type": "button", "held_feedback": 3, "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } },
+      { "type": "button", "held_feedback": false, "on_click": { "action": "toggle", "tag": "cmd" } } ] })json";
+    p.write("screens/a.json", screen);
+    const std::string tags = R"("tags": [ { "name": "cmd", "type": "bool" }, { "name": "fb", "type": "bool" } ])";
+    p.write("project.json", R"({ "start_screen": "a", "screens": [ "screens/a.json" ], )" + tags + R"(, "alarms": { "items": [] } })");
+    std::vector<std::string> l = p.check();
+    CHECK_FALSE(has(l, "children[0] (button)"));
+    CHECK(has(l, "children[1] (button): held_feedback: unknown tag \"nope\""));
+    CHECK(has(l, "children[2] (button): held_feedback: the widget is not a held button (it needs on_press and on_release): nothing is checked"));
+    CHECK(has(l, "children[3] (button): held_feedback: unknown key \"dealy\" (ignored by the runtime)"));
+    CHECK(has(l, "children[3] (button): held_feedback: \"after_ms\" is a number of milliseconds, 0 .. 3600000 (default 2000)"));
+    CHECK(has(l, "children[3] (button): held_feedback: \"enabled\" is true or false"));
+    CHECK(has(l, "children[4] (button): held_feedback: no \"tag\""));
+    CHECK(has(l, "children[5] (button): held_feedback: a tag, or { \"tag\", \"after_ms\", \"enabled\" } (false: off)"));
+    CHECK_FALSE(has(l, "children[6] (button)"));                 // false: off - nothing to say
+    // without "alarms": advice, the check passes
+    p.write("project.json", R"({ "start_screen": "a", "screens": [ "screens/a.json" ], )" + tags + " }");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "button", "held_feedback": "fb", "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } } ] })json");
+    std::vector<CheckProblem> advice;
+    const auto problems = check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
+    std::vector<std::string> a;
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    for(const CheckProblem& x : problems) MESSAGE(x.line());
+    CHECK(problems.empty());
+    CHECK(has(a, "held_feedback: the project has no \"alarms\": the alarm \"ON while nobody holds the button\" cannot be raised"));
+}
+
+TEST_CASE("check: held_feedback with a template parameter is advice - the runtime does not check it (issue #452)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/t.json", "screens/a.json" ],
+      "tags": [ { "name": "cmd", "type": "bool" }, { "name": "fb", "type": "bool" } ], "alarms": { "items": [] } })json");
+    p.write("screens/t.json", R"json({ "name": "t", "children": [
+      { "type": "button", "held_feedback": "${fb}", "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "template": "t", "template_args": { "fb": "fb" }, "children": [] })json");
+    std::vector<CheckProblem> advice;
+    const auto problems = check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
+    std::vector<std::string> a, l;
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    for(const CheckProblem& x : problems) l.push_back(x.line());
+    CHECK_FALSE(has(l, "held_feedback"));
+    CHECK(has(a, "held_feedback: not checked: held_feedback with a template parameter (\"${fb}\") - name the tag itself"));
+}

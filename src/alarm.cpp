@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <tuple>
 #include "tag.hpp"
+#include "driver.hpp"
 #include "texts.hpp"
 #include "util.hpp"
 #include "lvgl.h"
@@ -65,6 +66,12 @@ struct Alarm {
     std::string acked_by, value;
     bool        held = false;               // active at the last stop, not by the tag's first value: kept (see start)
     bool        settling = false;           // raised by the initial value of a tag no driver reads: waits kSettleMs (start)
+    // the alarm of a held button's "held_feedback" (held_feedback.hpp): its tag is ON while nobody holds the button
+    bool        held_watch = false;
+    bool        pressed = false;            // ... a widget that names its tag is held now (Alarms::set_held)
+    bool        no_value = false;           // ... its tag has no value of the machine now (Alarms::watch_unchecked)
+    bool        link_stale = false;         // ... its driver's link is down, or not read again since it came back
+    uint64_t    seen_epoch = 0, polls_at = 0;   // ... the connection last seen (Driver::link_epoch) and its reads then
 
     bool current() const { return active || !acked; }
 
@@ -84,6 +91,9 @@ struct Alarm {
     bool evaluate() const
     {
         Value v = tag->get();
+        // held button: ON and nobody holds it. While it is held the alarm stays as it is - it clears when the tag goes
+        // OFF, not because a finger is on the button again (the PLC still says ON)
+        if(held_watch) return v.truthy() && (!pressed || active);
         if(cond == Cond::True) return v.truthy();
         if(cond == Cond::False) return !v.truthy();
         bool str = false;
@@ -273,6 +283,34 @@ struct Alarms::Impl {
     }
     bool away_said = false;                     // "not checked: no connection" is in the log (watch_unchecked)
 
+    // Held button: the feedback holds no value of the machine as soon as its driver's link is down - not only after the
+    // grace time of comm_watch (watch_unchecked): the last value read before the connection went is not the PLC's now,
+    // and an alarm on it is a false one. After a reconnect it waits for a complete read of the device (a driver that
+    // reads in rounds), since the tag holds the value from before until then.
+    static bool feedback_stale(Alarm& a)
+    {
+        const std::string& dn = a.tag->device_driver();
+        if(dn.empty()) return false;
+        Driver* d = nullptr;
+        for(Driver* x : drivers().all()) if(x->name() == dn) { d = x; break; }
+        if(!d || d->link_state() < 0) return false;
+        // (down: the reads so far are from before; the connection that comes next is epoch + 1 - a read after it counts)
+        if(d->link_state() == 0) { a.seen_epoch = d->link_epoch() + 1; a.polls_at = d->link_polls(); return true; }
+        if(d->link_epoch() != a.seen_epoch) { a.seen_epoch = d->link_epoch(); a.polls_at = d->link_polls(); }
+        return d->link_polls_cyclically() && d->link_polls() <= a.polls_at;
+    }
+    // (the delay timer: a link that went or came is looked at every 200 ms - no tag changes then)
+    void watch_links()
+    {
+        for(auto& a : items) {
+            if(!a->held_watch || a->held) continue;
+            const bool stale = feedback_stale(*a);
+            if(stale == a->link_stale) continue;
+            a->link_stale = stale;
+            update(*a);
+        }
+    }
+
     void update(Alarm& a)
     {
         if(waiting(a)) { a.held = true; return; }   // (a write of the HMI side, an initial value: not the machine's)
@@ -285,6 +323,9 @@ struct Alarms::Impl {
             return;
         }
         a.nan_said = false;
+        // (held button: the tag has no value of the machine - its device is away, it is refused: not checked, neither
+        // raised nor cleared; the delay starts again when a value comes)
+        if(a.held_watch && (a.no_value || a.tag->device_refused() || feedback_stale(a))) { a.pending = false; return; }
         bool now = a.evaluate();
         const bool blocked = a.blocked();
         // not raised while suppressed; that the condition held is recorded (after a clear it causes), once until it goes
@@ -553,7 +594,7 @@ json comm_alarm_items(const json* drivers)
     return out;
 }
 
-int Alarms::load(const json* section, const std::string& base_dir, bool read_only, const json* drivers)
+int Alarms::load(const json* section, const std::string& base_dir, bool read_only, const json* drivers, const std::vector<HeldFeedback>* held)
 {
     Impl& m = *impl_;
     clear();
@@ -593,6 +634,9 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
         if(!tags().find(jstr(c, "tag", ""))) { const Value off = Value::number(0, TagType::Bool); tags().create(jstr(c, "tag", ""), TagType::Bool, &off, false, 0, 0); }
         all.push_back(std::move(c));
     }
+    // ... and the alarms of the held buttons (held_feedback.hpp) - on the project's own tags
+    const size_t held_from = all.size();
+    if(held) for(json& h : held_feedback_alarm_items(*held)) all.push_back(std::move(h));
     {
         std::set<std::string> names;
         for(size_t ai = 0; ai < all.size(); ai++) {
@@ -652,6 +696,7 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
                 }
             }
 
+            a->held_watch = ai >= held_from;
             Alarm* raw = a.get();
             Impl* mp = &m;
             // (in_pass: the sys.alarm.* tags are set once, at the end of this pass of the tags - pass_end())
@@ -669,10 +714,11 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
         for(auto& a : m.items) m.start(*a);
     }
     m.watch_shelving();
-    if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->delay_ms > 0 || a->clear_delay_ms > 0; }))
+    if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->delay_ms > 0 || a->clear_delay_ms > 0 || a->held_watch; }))
         m.delay_timer = lv_timer_create([](lv_timer_t* t) {
             Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
             Impl::Batch all_at_once(*mp);
+            mp->watch_links();
             for(auto& a : mp->items) if(a->pending && !a->held) mp->update(*a);
         }, 200, &m);
     if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->held; })) {
@@ -889,6 +935,11 @@ size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, 
             n++;
             if(n_away++ == 0) away_of = gone->device_driver();
         }
+        // held button: neither raised nor cleared while its tag has no value; looked at again when one comes
+        if(a->held_watch && (none != nullptr || gone != nullptr) != a->no_value) {
+            a->no_value = !a->no_value;
+            m.update(*a);
+        }
         // a suppress tag without a value does not suppress: the alarm is looked at again when that changes
         const bool missing = a->sup_tag && ((no_value && no_value(*a->sup_tag)) || (away && away(*a->sup_tag)));
         if(missing != a->sup_missing) {
@@ -906,6 +957,17 @@ size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, 
     return n;
 }
 size_t Alarms::unchecked_count() const { return impl_->unchecked; }
+
+void Alarms::set_held(const std::string& tag, bool held)
+{
+    Impl& m = *impl_;
+    Impl::Batch all_at_once(m);
+    for(auto& a : m.items) {
+        if(!a->held_watch || a->pressed == held || a->tag->name() != tag) continue;
+        a->pressed = held;
+        if(!a->held) m.update(*a);              // (still as at the last stop until its tag has a value: start)
+    }
+}
 size_t Alarms::shelved_count() const { size_t n = 0; for(const auto& a : impl_->items) n += a->shelved ? 1 : 0; return n; }
 int Alarms::shelve_level() const { return impl_->shelve_level; }
 const std::vector<int>& Alarms::shelve_minutes() const { return impl_->shelve_minutes; }

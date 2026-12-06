@@ -47,6 +47,11 @@
 // sys.comm.lost.<driver name> (1 = not connected now; comm_watch.hpp keeps it). Only with an "alarms" section.
 // (Loss of communication was a badge only, which "comm_warning": false takes away: no sound, no mail, no row.)
 //
+// Held button: "held.<tag>", "<tag> is ON while nobody holds the button", severity "critical" - the "held_feedback" of a
+// held button (held_feedback.hpp) is ON while none of the widgets that name it is held, for its after_ms. It clears when
+// the tag goes OFF (not when the button is held again). Neither raised nor cleared while the tag has no value of the
+// machine (watch_unchecked: not checked). Only with an "alarms" section.
+//
 // Tags kept up to date: sys.alarm.active (number of active alarms), sys.alarm.unacked (number not
 // acknowledged), sys.alarm.shelved, sys.alarm.flood, sys.alarm.unchecked (alarms whose tag the connected device gives
 // no value for), sys.alarm.latest (the message of the alarm to look at first: the most severe current one; among
@@ -59,6 +64,7 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include "held_feedback.hpp"
 #include "logdb.hpp"
 
 namespace hml {
@@ -112,7 +118,9 @@ public:
     // last run (active, acknowledged) is read back first, so an alarm that was active and stays
     // active is not recorded again. Returns the number of alarms.
     // drivers: "drivers" of the project - their "No connection" alarms are added (comm_alarm_items)
-    int  load(const json* section, const std::string& base_dir, bool read_only = false, const json* drivers = nullptr);
+    // held: the "held_feedback" of the held buttons of the screens - their alarms are added (held_feedback.hpp)
+    int  load(const json* section, const std::string& base_dir, bool read_only = false, const json* drivers = nullptr,
+              const std::vector<HeldFeedback>* held = nullptr);
     void clear();
 
     bool   enabled() const;
@@ -167,6 +175,9 @@ public:
     // has nothing else to show says "Alarms not checked: n" instead of "No alarms". Returns how many.
     size_t watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away = nullptr);
     size_t unchecked_count() const;
+
+    // A widget whose "held_feedback" is `tag` is held now (true) / none of them is any more (false): the Ui says so.
+    void set_held(const std::string& tag, bool held);
 
     // (tests) the clock shelving runs on, in ms since the epoch; nullptr = the real one
     void set_clock(std::function<int64_t()> now_ms);

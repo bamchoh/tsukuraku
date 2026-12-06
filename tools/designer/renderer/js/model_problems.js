@@ -292,6 +292,7 @@ Object.assign(M, {
         }
         if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));
         for (const t of this.animateProblems(w, tags)) out.push(Object.assign({ text: 'animate: ' + t }, at));
+        for (const t of this.heldFeedbackProblems(w)) out.push(Object.assign({ text: t }, at));
         for (const t of this.unknownKeys(w, !path.length)) out.push(Object.assign({ text: t }, at));
         (w.children || []).forEach((c, i) => visit(c, path.concat(i)));
       };
@@ -503,5 +504,40 @@ Object.assign(M, {
       }
     }
     return out;
+  },
+
+  // What is wrong in a widget's "held_feedback" (the PLC's "jog active" of a held button; as --check). An unknown tag
+  // is said with the other unknown tags (eachTagRef).
+  heldFeedbackProblems(w) {
+    const out = [], hf = w.held_feedback, p = this.st.project || {};
+    if (hf === undefined || hf === false) return out;
+    if (hf && typeof hf === 'object' && !Array.isArray(hf)) {
+      for (const k of Object.keys(hf)) if (k[0] !== '_' && !SCHEMA.projectKeys.held_feedback.includes(k)) out.push('held_feedback: unknown key "' + k + '" (ignored by the runtime)');
+      if (typeof hf.tag !== 'string' || !hf.tag) out.push('held_feedback: no "tag" (the tag that says the PLC\'s jog is active)');
+      if (hf.after_ms !== undefined && !(typeof hf.after_ms === 'number' && hf.after_ms >= 0 && hf.after_ms <= 3600000)) out.push('held_feedback: "after_ms" is a number of milliseconds, 0 .. 3600000 (default 2000)');
+      if (hf.enabled !== undefined && typeof hf.enabled !== 'boolean') out.push('held_feedback: "enabled" is true or false');
+    }
+    else if (typeof hf === 'string') { if (!hf) out.push('held_feedback: no tag'); }
+    else out.push('held_feedback: a tag, or { "tag", "after_ms", "enabled" } (false: off)');
+    const tag = typeof hf === 'string' ? hf : hf && typeof hf === 'object' ? hf.tag : '';
+    if (typeof tag === 'string' && /\$\{/.test(tag)) out.push('held_feedback: not checked: held_feedback with a template parameter ("' + tag + '") - name the tag itself');
+    if (w.on_press === undefined || w.on_release === undefined) out.push('held_feedback: the widget is not a held button (it needs on_press and on_release): nothing is checked');
+    else if (!p.alarms || typeof p.alarms !== 'object') out.push('held_feedback: the project has no "alarms": the alarm "ON while nobody holds the button" cannot be raised');
+    return out;
+  },
+  // "held_feedback" of a widget as an object (a copy): { tag, after_ms, enabled } - what is not written is not there
+  heldFeedback(w) {
+    const v = w.held_feedback;
+    return typeof v === 'string' ? { tag: v } : v && typeof v === 'object' && !Array.isArray(v) ? Object.assign({}, v) : v === false ? { enabled: false } : {};
+  },
+  // One field of it changed (undefined / '': back to the default). Written in its shortest form: the tag alone when the
+  // rest is the default; nothing when nothing is left.
+  setHeldFeedback(w, k, v) {
+    const o = this.heldFeedback(w);
+    if (v === undefined || v === '' || v === null) delete o[k]; else o[k] = v;
+    const keys = Object.keys(o);
+    if (!keys.length) delete w.held_feedback;
+    else if (keys.length === 1 && keys[0] === 'tag') w.held_feedback = o.tag;
+    else w.held_feedback = o;
   },
 });
