@@ -497,9 +497,9 @@ Active only when written (without it, anyone can operate everything). **Add it o
   project you made) **and tell the user every PIN you wrote, with "change it in System > Users on the device"**. Do not ask for the real PIN and write it
   (`project.json` is a file that is handed to other people). Always include 1 user of `system_level` or higher (without one, nobody can open the system settings).
   `--check` prints `advice: ... "pin" is written in the clear` for it: that is not a problem (the check passes) - pass it on with the PINs.
-- **A PIN that is tried first is a problem of `--check` and of the designer**: the same digit throughout (`0000`, `1111`), digits in a row (`1234`, `9876`),
+- **A PIN that is tried first is named by `--check` (`advice:`) and by the designer**: the same digit throughout (`0000`, `1111`), digits in a row (`1234`, `9876`),
   fewer than 4 digits. Never write one because it is easy to remember. Only when the user asks for such a first PIN in so many words: add
-  `"pin_temporary": true` to that user (the check then says it as `advice:`), and say in the report that it must be changed on the device before the machine is used.
+  `"pin_temporary": true` to that user, and say in the report that it must be changed on the device before the machine is used.
 - When users are edited on the device, that device uses its own list (`project.local.json`), and the `list` of `project.json` is no longer used.
 - **Who may operate the device is the device's to agree to.** A project that gives somebody more than the project the device runs - a new user,
   a higher `level`, another PIN or card, a lower `system_level`, a higher `card_max_level`, a longer `auto_logout_s` (or 0), more `max_failures`,
