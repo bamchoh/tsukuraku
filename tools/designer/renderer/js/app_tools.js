@@ -186,6 +186,9 @@ Object.assign(App, {
       Panels.showView(pr.view);
     }
     this.doRefresh();
+    // the row of the problem into view: a tag, a row of a driver's map (review 5, Z12)
+    if (pr.view === 'tags' && pr.index !== undefined) Panels.showRow('tags', pr.index);
+    if (pr.view === 'drivers' && pr.row !== undefined) Panels.showRow('map', pr.row);
     // the widget of the problem into view (it may be on another screen, or outside this one)
     if (pr.screen !== undefined && pr.path) setTimeout(() => {
       const el = document.querySelector('#canvas [data-path="' + U.pathStr(pr.path) + '"]');

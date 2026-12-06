@@ -284,7 +284,7 @@ Object.assign(M, {
       // rows of a map the runtime skips (it said so only in its log: the designer showed "no problems")
       if (Array.isArray(d.map)) d.map.forEach((r, ri) => {
         if (!r || typeof r !== 'object') return;
-        const at = { view: 'drivers', index: i }, n = (d.name || d.type) + ': map row ' + (ri + 1);
+        const at = { view: 'drivers', index: i, row: ri }, n = (d.name || d.type) + ': map row ' + (ri + 1);
         if (!r.tag) out.push(Object.assign({ text: n + ': no tag (the row is skipped)' }, at));
         if (/^(modbus|slmp|fins)/.test(d.type) && r.addr === undefined && r.address === undefined && r.device === undefined) out.push(Object.assign({ text: n + ': no address (the row is skipped)' }, at));
       });
@@ -310,7 +310,7 @@ Object.assign(M, {
       // a setting that was offered and never used (schema.js driverKeys.unused; --check says the same, as advice)
       for (const [old, now] of Object.entries(SCHEMA.driverKeys.unused))
         if (d[old] === true && SCHEMA.drivers[d.type] && SCHEMA.drivers[d.type].fields.some(f => f.k === now))
-          out.push({ text: (d.name || d.type) + ': "' + old + '" among the settings of the driver is not used, and never was: use "' + now + '" (one click on the driver\'s page) or take it out', view: 'drivers', index: i });
+          out.push({ text: (d.name || d.type) + ': "' + old + '" among the settings of the driver is not used, and never was: the values the project reads are the ones it always read - remove it (that changes nothing)', view: 'drivers', index: i });
       // nothing says that the connection is lost (review 4 SAF16; --check says the same): no badge and no alarm
       if (['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins', 's7', 'enip', 'ethernet_ip', 'mqtt', 'opcua_client'].includes(d.type) && d.enabled !== false
           && p.comm_warning === false && (!p.alarms || typeof p.alarms !== 'object' || d.comm_alarm === false))
@@ -346,27 +346,27 @@ Object.assign(M, {
       }
       if (d.type === 'fins') {
         if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
-        for (const row of Array.isArray(d.map) ? d.map : []) {
-          if (row && row.addr !== undefined && !U.finsAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i });
-        }
+        (Array.isArray(d.map) ? d.map : []).forEach((row, ri) => {
+          if (row && row.addr !== undefined && !U.finsAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i, row: ri });
+        });
       }
       if (d.type === 's7') {
         if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
-        for (const row of Array.isArray(d.map) ? d.map : []) {
-          if (row && row.addr !== undefined && !U.s7Address(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i });
-        }
+        (Array.isArray(d.map) ? d.map : []).forEach((row, ri) => {
+          if (row && row.addr !== undefined && !U.s7Address(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i, row: ri });
+        });
       }
       if (d.type === 'enip' || d.type === 'ethernet_ip') {
         if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
-        for (const row of Array.isArray(d.map) ? d.map : []) {
-          if (row && row.addr !== undefined && !U.enipAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a tag name', view: 'drivers', index: i });
-        }
+        (Array.isArray(d.map) ? d.map : []).forEach((row, ri) => {
+          if (row && row.addr !== undefined && !U.enipAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a tag name', view: 'drivers', index: i, row: ri });
+        });
       }
       if (d.type === 'slmp') {
         if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
-        for (const row of Array.isArray(d.map) ? d.map : []) {
-          if (row && row.addr !== undefined && !U.slmpAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i });
-        }
+        (Array.isArray(d.map) ? d.map : []).forEach((row, ri) => {
+          if (row && row.addr !== undefined && !U.slmpAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a device address', view: 'drivers', index: i, row: ri });
+        });
       }
     });
     (p.scripts || []).forEach((s, i) => {
