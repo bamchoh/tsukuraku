@@ -214,7 +214,7 @@ and then also does a full build of the runtime and the designer. A Windows job o
 A unit test checks what its author thought of. What a running project does on a PLC is checked once more by comparing
 it with the release before: the job "Compare with the previous release" of the CI runs the scenario projects of
 `tests/compare/` on the runtime of the release named in `tools/compare/BASELINE` (its `linux-x64` asset) and on the new
-build, each against a fake device (`tools/compare/fake_modbus.py`, `fake_slmp.py`: Python, no packages) that writes down
+build, each against a fake device (`tools/compare/fake_modbus.py`, `fake_slmp.py`: Python, no packages; with `"broker": true` also a fake MQTT broker, `fake_mqtt.py`, whose messages are compared too) that writes down
 every request. A scenario (`scenario.json` beside its `project.json`) gives the device's values and a plan in time
 (refuse an address, take no writes, go away and come back, another station changes a value), the clicks (`--click`), the
 time to run and the tags to watch. Compared are the requests (writes in their order, the reads between them as a set),
@@ -1949,8 +1949,8 @@ Not in `--check` and the designer's preview (nothing connects there).
 
 A second, orange badge under it says when a write did not arrive - not only the log:
 
-- "⚠ Not sent: run (no connection)" - a button's `set` / `toggle` / `inc` / `dec` for a tag whose driver has no connection is
-  refused, and so is what a widget writes (a switch, a slider, a field): the tag keeps its value (it does not show the new one as if the PLC had it) and the widget shows it again. Writes of scripts made
+- "⚠ Not sent: run (no connection)" - a button's `set` / `toggle` / `inc` / `dec` for a tag whose device has no connection is
+  refused, and so is what a widget writes (a switch, a slider, a field). A tag's device is the PLC driver whose `map` has it (Modbus, SLMP, FINS, S7, EtherNet/IP, the OPC UA client; in two maps: the one that writes it, else the first) - an MQTT `publish` / `subscribe` or the OPC UA server never makes it one: a PLC tag also published to MQTT is refused while the PLC is away, not while the broker is, and a tag of the HMI only published is written freely and never greyed. The tag keeps its value (it does not show the new one as if the PLC had it) and the widget shows it again. Writes of scripts made
   without a connection are dropped by the driver and named the same way. "(refused by the device)": the PLC answered a write
   with an error (a Modbus exception, an end code). "(no answer)": the answer to a write did not come. "(does not fit the address)": the driver did not send a value outside what the address holds (the log says by how much). A write that was waiting in the driver's queue when the connection went is named too ("(no connection)"), and one that gave its place because too many were waiting ("(too many writes waiting)"). It goes after 10 s.
 - "⚠ Release waiting to be sent: jog" - see below. It stays for as long as the release waits ("jog (refused by the device)" when the PLC refuses it).

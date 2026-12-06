@@ -10,7 +10,9 @@ For every scenario it records, for each runtime:
   - the requests the device got: the writes in their order, the reads (and connections) between two writes as a sorted
     set, the steps of the device's plan (refuse, down, another station's value ...) where they came;
   - the values: the line the injected script logs every second, repeated lines once;
-  - the CSV files the run wrote: name (digits as N), header, the rows with times replaced by T.
+  - the CSV files the run wrote: name (digits as N), header, the rows with times replaced by T;
+  - with "broker": true in scenario.json: what a fake MQTT broker (fake_mqtt.py) got, in its order - the project's MQTT
+    drivers are pointed at it.
 A line that is in one record and not in the other is a difference. It fails the run unless tools/compare/expected/
 <scenario>.txt lists it with a reason that names the changelog entry. The report (compare-out/report.md) has every
 difference, the expected ones marked. Exit code: 0 no unexplained difference, 1 there are, 2 the comparison could not run.
@@ -48,8 +50,9 @@ def lua_watch(tags):
             "log('V'.." + "..".join(parts) + ")")
 
 
-def prepare(name, sc, work, port):
-    """Copy the scenario's project to work/project, the drivers on our port, with the watching script."""
+def prepare(name, sc, work, port, broker_port=None):
+    """Copy the scenario's project to work/project, the drivers on our port (MQTT on the fake broker's), with the
+    watching script."""
     src = os.path.join(SCEN, name)
     dst = os.path.join(work, 'project')
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns('scenario.json', 'logs'))
@@ -59,6 +62,8 @@ def prepare(name, sc, work, port):
     for d in p.get('drivers', []):
         if 'port' in d and d.get('type') in ('modbus_tcp', 'slmp'):
             d['port'] = port
+        if d.get('type') == 'mqtt' and broker_port:
+            d.update(host='127.0.0.1', port=broker_port, tls=False)
     p.setdefault('scripts', []).append({'name': 'compare_values', 'trigger': 'interval', 'interval_ms': 1000,
                                         'code': lua_watch(sc['watch'])})
     with open(pj, 'w', encoding='utf-8') as f:
@@ -85,9 +90,21 @@ def fakefb(out):
     return so
 
 
+def start_broker(work):
+    """The fake MQTT broker of a scenario with "broker": true - on a port the system gives (it says which)."""
+    b = subprocess.Popen([sys.executable, '-I', os.path.join(HERE, 'fake_mqtt.py'), '--port', '0',
+                          '--log', os.path.join(work, 'broker.jsonl')], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    line = b.stdout.readline().split()
+    if len(line) != 2 or line[0] != b'ready':
+        b.kill()
+        raise RuntimeError('the fake broker did not start: ' + b.stdout.read().decode('utf-8', 'replace'))
+    return b, int(line[1])
+
+
 def run_one(exe, name, sc, work, port, out):
     os.makedirs(work)
-    pj, disp = prepare(name, sc, work, port)
+    broker, broker_port = start_broker(work) if sc.get('broker') else (None, None)
+    pj, disp = prepare(name, sc, work, port, broker_port)
     if not free_port(port):
         raise RuntimeError('port %d is in use' % port)
     req = os.path.join(work, 'requests.jsonl')
@@ -119,6 +136,9 @@ def run_one(exe, name, sc, work, port, out):
     time.sleep(0.2)
     dev.kill()
     dev.wait()
+    if broker:
+        broker.kill()
+        broker.wait()
     if os.path.exists(os.path.join(work, 'fb.raw')):
         os.remove(os.path.join(work, 'fb.raw'))   # (the picture; the report does not need it)
     return record(work, rc, sc['watch'])
@@ -206,11 +226,20 @@ def files_section(work):
     return out
 
 
+def broker_section(path):
+    """What the fake broker got, in its order (times in a payload as T)."""
+    with open(path, encoding='utf-8') as f:
+        events = [json.loads(l) for l in f if l.strip()]
+    return [' '.join(TIME.sub('T', str(x)) for x in e) for e in events]
+
+
 def record(work, rc, watch):
     lines = ['## exit code %d' % rc, '## requests']
     lines += requests_section(os.path.join(work, 'requests.jsonl'))
     lines += ['## values'] + values_section(os.path.join(work, 'runtime.log'), watch)
     lines += ['## files'] + files_section(work)
+    if os.path.exists(os.path.join(work, 'broker.jsonl')):
+        lines += ['## broker'] + broker_section(os.path.join(work, 'broker.jsonl'))
     return lines
 
 

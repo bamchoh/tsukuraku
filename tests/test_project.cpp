@@ -270,6 +270,27 @@ TEST_CASE("Project::start_drivers loads the drivers array through the global reg
     CHECK(none.start_drivers() == 0);
 }
 
+TEST_CASE("Project: a PLC tag that is also published to MQTT belongs to the PLC; a tag only published belongs to no device")
+{
+    TempProject tp;
+    static bool builtins_registered = (drivers().register_builtins(), true);
+    (void)builtins_registered;
+    for(const char* order : { "plc first", "mqtt first" }) {
+        CAPTURE(order);
+        Runtime rt;
+        const std::string plc = R"({ "type": "modbus_tcp", "name": "plc", "host": "0.0.0.0", "port": 1, "map": [ { "tag": "run", "area": "coil", "addr": 0 } ] })";
+        const std::string mqtt = R"({ "type": "mqtt", "name": "mq", "host": "0.0.0.0", "port": 1, "publish": [ "run", "note" ] })";
+        const std::string list = std::string(order)[0] == 'p' ? plc + "," + mqtt : mqtt + "," + plc;
+        Project p;
+        REQUIRE(p.load(tp.project(R"({ "tags": [ { "name": "run", "type": "bool" }, { "name": "note", "type": "int" } ], "drivers": [ )" + list + " ] }")));
+        p.start_drivers();
+        // (the device: a write to "run" is refused while the PLC is away, its value greyed; "note" is the HMI's)
+        CHECK(tags().find("run")->device_driver() == "plc");
+        CHECK(tags().find("note")->device_driver().empty());
+        drivers().stop_all();
+    }
+}
+
 TEST_CASE("Project: the \"simulation\" section runs apart from the drivers; sys.sim.active says so")
 {
     Runtime rt;

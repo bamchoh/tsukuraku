@@ -63,8 +63,12 @@ struct TransferItem {
 bool transfer_parse(const json& j, TransferItem& out, std::string* err = nullptr);
 // The names of the transfers that are part of a ring.
 std::vector<std::string> transfer_rings(const std::vector<TransferItem>& items);
-// tag -> the driver it belongs to, from the "drivers" of a project (only drivers with a connection to lose)
-std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json* drivers);
+// tag -> its device: the PLC-type driver (Modbus, SLMP, FINS, S7, EtherNet/IP, OPC UA client) whose "map" reads or
+// writes it, one per tag - mapped by two, the one that writes it, else the first. MQTT and the OPC UA server never make a
+// tag a device's. The one source of Tag::device_driver (project.cpp) and of the transfers' drivers; mqtt_too (the
+// transfers): a tag with no device gets the MQTT driver that publishes / subscribes it (its value travels over that
+// connection - a transfer waits for it).
+std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json* drivers, bool mqtt_too = false);
 
 class Transfers {
 public:

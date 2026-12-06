@@ -167,7 +167,8 @@ static void mark_device_fed_tags(const json* drivers)
     }
 }
 
-// Every tag a driver with a connection reads or writes knows that driver (tag_device_offline)
+// Every tag a device driver reads or writes knows that driver (tag_device_offline) - the device, not an MQTT broker it is
+// also published to (transfer_tag_drivers)
 static void mark_device_drivers(const json* drivers_cfg)
 {
     for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) if(Tag* t = tags().find(tag)) t->set_device_driver(drv);
