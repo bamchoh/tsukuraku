@@ -150,7 +150,7 @@ OpcUaServerDriver::OpcUaServerDriver(const json& cfg)
             std::string name = e.is_string() ? e.get<std::string>() : jstr(e, "tag", "");
             Tag* tag = tags().find(name);
             if(!tag) { HML_WARN("opcua: unknown tag '%s'", name.c_str()); continue; }
-            bool writable = !iequals(e.is_object() ? jstr(e, "access", "rw") : "rw", "ro");
+            bool writable = !e.is_object() || map_access(e, "rw", "opcua", name) != "ro";     // (one it does not know: read only)
             nodes_.push_back(std::make_unique<Node>(Node{ tag, writable }));
         }
     }

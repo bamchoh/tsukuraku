@@ -3649,3 +3649,37 @@ test('M.problems: the heartbeat of a PLC driver - an int tag this driver writes;
     assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
   for (const f of SCHEMA.drivers.modbus_tcp.fields.filter(x => /^heartbeat/.test(x.k))) assert.notEqual(I18N.t(f.hint), f.hint, 'no Japanese hint: ' + f.k);
 });
+
+// (#452: a project with a PLC driver; the texts of what is said, and their Japanese form)
+function plcProject() {
+  const g = load();
+  g.M.newProject('T', 800, 480);
+  const p = g.M.st.project;
+  p.tags = [{ name: 'a', type: 'int' }, { name: 'b', type: 'int' }, { name: 'lot', type: 'string' }, { name: 'note', type: 'string' }];
+  p.drivers = [{ type: 'slmp', name: 'plc', host: 'h', write_ranges: ['D0-D99'], map: [{ tag: 'a', addr: 'D1', access: 'r0' }, { tag: 'b', addr: 'D2', access: 'RW' }, { tag: 'lot', addr: 'D10', dtype: 'string', length: 10 }] },
+    { type: 'opcua_server', name: 'srv', security: 'none', tags: [{ tag: 'a', access: 'writeonly' }, { tag: 'b', access: 'ro' }] }];
+  return Object.assign(g, { p, texts: list => list.map(x => x.text) });
+}
+function inJapanese(texts) {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.ok(texts.length);
+  for (const t of texts) assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
+}
+
+test('M.problems: an access of a map row the runtime does not know is a problem - read only now; "RW" is advice (#452)', () => {
+  const { M, p, texts } = plcProject();
+  assert.ok(texts(M.problems()).includes('plc: map row 1: access "r0" is not ro, rw or wo (it is taken as ro: the value is not written)'), texts(M.problems()).join(' | '));
+  assert.ok(texts(M.problems()).includes('srv: tag 1: access "writeonly" is not ro, rw or wo (it is taken as ro: the value is not written)'));
+  assert.ok(!texts(M.problems()).some(t => /map row 2|tag 2/.test(t)));
+  assert.ok(texts(M.advice()).includes('plc: map row 2: access "RW": write it in small letters ("rw")'));
+  deq([M.rowAccess({}), M.rowAccess({}, 'ro'), M.rowAccess({ access: 'Wo' }), M.rowAccess({ access: 'read' }), M.rowAccess({ access: 1 })], ['rw', 'ro', 'wo', 'ro', 'ro']);
+  // (a heartbeat on a row with an unknown access is not written)
+  p.tags.push({ name: 'beat', type: 'int' });
+  p.drivers[0].heartbeat_tag = 'beat';
+  p.drivers[0].map.push({ tag: 'beat', addr: 'D20', access: 'read' });
+  assert.ok(texts(M.problems()).some(t => /heartbeat_tag "beat": this driver does not write it/.test(t)));
+  inJapanese(texts(M.findings()).filter(x => /access/.test(x)));
+});

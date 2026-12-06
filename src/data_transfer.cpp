@@ -183,7 +183,7 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
             const std::string area = jstr(row, "area", "holding");
             const bool ro_default = type == "opcua_client" ||
                                     (type.rfind("modbus", 0) == 0 && (iequals(area, "input") || iequals(area, "ir") || iequals(area, "discrete") || iequals(area, "di")));
-            const bool writes = !iequals(jstr(row, "access", ro_default ? "ro" : "rw"), "ro");
+            const bool writes = map_access(row, ro_default ? "ro" : "rw") != "ro";
             const std::string tag = row["tag"].get<std::string>();
             // a tag in the maps of two devices: its device is the one that writes it (where a button's value goes), else
             // the first one (two that write it: --check says "also written by")

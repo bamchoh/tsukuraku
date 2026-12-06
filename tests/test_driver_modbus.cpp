@@ -508,20 +508,22 @@ TEST_CASE("modbus: access modes")
 {
     Runtime rt;
     FakeModbusServer srv;
-    { auto g = srv.lock(); srv.holding[0] = 1; srv.holding[1] = 2; srv.holding[2] = 3; srv.input[0] = 4; srv.discrete[0] = true; }
+    { auto g = srv.lock(); srv.holding[0] = 1; srv.holding[1] = 2; srv.holding[2] = 3; srv.holding[3] = 6; srv.holding[4] = 7; srv.input[0] = 4; srv.discrete[0] = true; }
     rt.tag("online", TagType::Bool);
-    for(const char* n : { "rw", "ro", "wo", "in", "di", "c" }) rt.tag(n, TagType::Float);
+    for(const char* n : { "rw", "ro", "wo", "in", "di", "c", "typo", "upper" }) rt.tag(n, TagType::Float);
     json map = json::parse(R"([
         { "tag": "rw", "area": "holding", "addr": 0 },
         { "tag": "ro", "area": "holding", "addr": 1, "access": "ro" },
         { "tag": "wo", "area": "holding", "addr": 2, "access": "WO" },
         { "tag": "in", "area": "input",   "addr": 0 },
         { "tag": "di", "area": "discrete","addr": 0 },
-        { "tag": "c",  "area": "coil",    "addr": 0, "access": "ro" }
+        { "tag": "c",  "area": "coil",    "addr": 0, "access": "ro" },
+        { "tag": "typo", "area": "holding", "addr": 3, "access": "r0" },
+        { "tag": "upper", "area": "holding", "addr": 4, "access": "RW" }
     ])");
     REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
     // (online: the values come during the first round, the driver takes writes once it is complete)
-    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("rw") == 1 && tagv("ro") == 2 && tagv("in") == 4 && tagv("di") == 1; }));
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("rw") == 1 && tagv("ro") == 2 && tagv("in") == 4 && tagv("di") == 1 && tagv("typo") == 6 && tagv("upper") == 7; }));
     CHECK(tagv("wo") == 0);                                 // write-only: never polled
     {
         auto g = srv.lock();
@@ -533,6 +535,8 @@ TEST_CASE("modbus: access modes")
     REQUIRE(rt.wait_writable());
     tags().find("wo")->set_number(77, nullptr);
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[2] == 77; }));
+    tags().find("upper")->set_number(78, nullptr);                // "RW" is rw
+    REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[4] == 78; }));
 
     // read-only / input / discrete tags: UI writes never reach the wire
     int before06 = srv.count(0x06), before05 = srv.count(0x05);
@@ -540,13 +544,46 @@ TEST_CASE("modbus: access modes")
     tags().find("in")->set_number(50, nullptr);
     tags().find("di")->set_number(0, nullptr);
     tags().find("c")->set_number(1, nullptr);
+    tags().find("typo")->set_number(50, nullptr);                 // an access it does not know: read only (#452), not rw
     tags().dispatch(false);
     sleep_ms(150);
     CHECK(srv.count(0x06) == before06);
     CHECK(srv.count(0x05) == before05);
     auto g = srv.lock();
     CHECK(srv.holding[1] == 2);
+    CHECK(srv.holding[3] == 6);
     CHECK_FALSE(srv.coils[0]);
+}
+
+namespace {
+std::mutex g_access_mu;
+std::vector<std::string> g_access_log;
+void access_capture(LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(g_access_mu); g_access_log.push_back(m); }
+}
+
+TEST_CASE("drivers: the access of a map row - any case of the letters; one it does not know is read only, said once (issue #452)" * doctest::test_suite("safety"))
+{
+    const json rows = json::parse(R"([ {}, { "access": "RW" }, { "access": "Ro" }, { "access": "wo" }, { "access": "r0" }, { "access": "read" },
+                                       { "access": "writeonly" }, { "access": 1 }, { "access": null } ])");
+    CHECK(map_access(rows[0], "rw") == "rw");
+    CHECK(map_access(rows[0], "ro") == "ro");                    // (the default of the driver: an input register, an OPC UA node)
+    CHECK(map_access(rows[1], "ro") == "rw");
+    CHECK(map_access(rows[2], "rw") == "ro");
+    CHECK(map_access(rows[3], "rw") == "wo");
+    for(size_t i = 4; i <= 7; i++) { CAPTURE(rows[i].dump()); CHECK(map_access(rows[i], "rw") == "ro"); }
+    CHECK(map_access(rows[8], "rw") == "rw");                    // null: not written
+    {
+        std::lock_guard<std::mutex> l(g_access_mu);
+        g_access_log.clear();
+    }
+    set_log_sink(access_capture);
+    map_access(rows[4], "rw", "slmp", "speed");
+    map_access(rows[1], "rw", "slmp", "speed");                  // (a known one says nothing)
+    map_access(rows[4], "rw");                                   // (without a driver: --check, --capabilities - nothing in the log)
+    set_log_sink(nullptr);
+    std::lock_guard<std::mutex> l(g_access_mu);
+    REQUIRE(g_access_log.size() == 1);
+    CHECK(g_access_log[0].find("slmp: tag 'speed': unknown access \"r0\": read only") != std::string::npos);
 }
 
 TEST_CASE("modbus: an exception response keeps the connection and the other items alive")

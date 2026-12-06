@@ -232,8 +232,8 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
             if(!it.tag) { HML_WARN("opcua_client: unknown tag '%s'", tn.c_str()); continue; }
             it.node_text = jstr(row, "node", "");
             if(it.node_text.empty()) { HML_WARN("opcua_client: '%s' has no \"node\"", tn.c_str()); continue; }
-            const std::string acc = jstr(row, "access", "ro");
-            it.writable = iequals(acc, "rw") || iequals(acc, "wo");
+            const std::string acc = map_access(row, "ro", "opcua_client", tn);
+            it.writable = acc == "rw" || acc == "wo";
             items_.push_back(std::move(it));
         }
     }

@@ -21,10 +21,21 @@ Object.assign(M, {
     return false;
   },
 
+  // The "access" of a row as the runtime reads it (src/driver.cpp map_access): "ro", "rw" or "wo" in any case of the
+  // letters; dflt when it has none; one it does not know is "ro" (#452: it was taken as rw)
+  rowAccess(r, dflt = 'rw') {
+    if (!r || typeof r !== 'object' || r.access === undefined || r.access === null) return dflt;
+    const a = typeof r.access === 'string' ? r.access.toLowerCase() : '';
+    return ['ro', 'rw', 'wo'].includes(a) ? a : 'ro';
+  },
   // ---- problems -------------------------------------------------------------
   // Things in the project that will not work on the device: names that do not exist, and the
   // like. Each entry: { text, screen, path } for a widget or { text, view, index } for a page.
-  problems() {
+  // advice(): what --check says as advice - it works, and may not be what was meant (findings(): both, the advice
+  // with advice: true).
+  problems() { return this.findings().filter(x => !x.advice); },
+  advice() { return this.findings().filter(x => x.advice); },
+  findings() {
     const st = this.st, p = st.project;
     if (!p) return [];
     const out = [];
@@ -298,12 +309,22 @@ Object.assign(M, {
       };
       visit(s.data, []);
     });
+    // "access" of a row (#452; as --check): one the runtime does not know is read only - it was taken as rw, written
+    const accessSaid = (n, r, at) => {
+      if (r.access === undefined || r.access === null) return;
+      const a = typeof r.access === 'string' ? r.access.toLowerCase() : '';
+      if (!['ro', 'rw', 'wo'].includes(a)) out.push(Object.assign({ text: n + ': access ' + JSON.stringify(r.access) + ' is not ro, rw or wo (it is taken as ro: the value is not written)' }, at));
+      else if (a !== r.access) out.push(Object.assign({ advice: true, text: n + ': access "' + r.access + '": write it in small letters ("' + a + '")' }, at));
+    };
     (p.drivers || []).forEach((d, i) => {
+      if ((d.type === 'opcua_server' || d.type === 'opcua') && Array.isArray(d.tags))
+        d.tags.forEach((r, ri) => { if (r && typeof r === 'object') accessSaid((d.name || d.type) + ': tag ' + (ri + 1), r, { view: 'drivers', index: i, row: ri }); });
       // rows of a map the runtime skips (it said so only in its log: the designer showed "no problems")
       if (Array.isArray(d.map)) d.map.forEach((r, ri) => {
         if (!r || typeof r !== 'object') return;
         const at = { view: 'drivers', index: i, row: ri }, n = (d.name || d.type) + ': map row ' + (ri + 1);
         if (!r.tag) out.push(Object.assign({ text: n + ': no tag (the row is skipped)' }, at));
+        accessSaid(n, r, at);
         if (/^(modbus|slmp|fins)/.test(d.type) && r.addr === undefined && r.address === undefined && r.device === undefined) out.push(Object.assign({ text: n + ': no address (the row is skipped)' }, at));
       });
       if ((d.type === 'modbus_rtu' || d.type === 'modbus_ascii') && !d.device && !d.host) out.push({ text: (d.name || d.type) + ': no serial port (device) is set', view: 'drivers', index: i });
@@ -339,7 +360,7 @@ Object.assign(M, {
         const n = (d.name || d.type) + ': heartbeat_tag "' + d.heartbeat_tag + '"', at = { view: 'drivers', index: i };
         const t = tagDefs.get(d.heartbeat_tag) || {}, type = t.type || 'float';
         const area = r => String(r.area || 'holding').toLowerCase();
-        const written = r => r && typeof r === 'object' && r.tag === d.heartbeat_tag && r.access !== 'ro'
+        const written = r => r && typeof r === 'object' && r.tag === d.heartbeat_tag && M.rowAccess(r) !== 'ro'
           && !(String(d.type).startsWith('modbus') && ['input', 'ir', 'discrete', 'di'].includes(area(r)));
         if (type === 'bool' || type === 'string') out.push(Object.assign({ text: n + ' is a ' + type + ' tag: the heartbeat counts 0, 1, 2 ... (an int tag)' }, at));
         else if ((typeof t.min === 'number' && t.min > 0) || (typeof t.max === 'number' && t.max < 1))
@@ -355,7 +376,7 @@ Object.assign(M, {
       if (modbus || ['slmp', 'fins', 's7', 'enip', 'ethernet_ip'].includes(d.type)) {
         const n = d.name || d.type, at = { view: 'drivers', index: i };
         if (d.allow_system_write === true) out.push(Object.assign({ text: n + ': allow_system_write: the system areas of the PLC (SM / SD ...) can be written' }, at));
-        const writes = r => r && typeof r === 'object' && r.access !== 'ro' && !(modbus && ['input', 'ir', 'discrete', 'di'].includes(String(r.area || 'holding').toLowerCase()));
+        const writes = r => r && typeof r === 'object' && M.rowAccess(r) !== 'ro' && !(modbus && ['input', 'ir', 'discrete', 'di'].includes(String(r.area || 'holding').toLowerCase()));
         if (d.write_ranges === undefined && (d.map || []).some(writes))
           out.push(Object.assign({ text: n + ': no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)' }, at));
       }

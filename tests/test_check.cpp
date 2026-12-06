@@ -860,3 +860,40 @@ TEST_CASE("check: held_feedback with a template parameter is advice - the runtim
     CHECK_FALSE(has(l, "held_feedback"));
     CHECK(has(a, "held_feedback: not checked: held_feedback with a template parameter (\"${fb}\") - name the tag itself"));
 }
+
+namespace {
+// The problems and the advice of a project, as lines.
+struct Said { std::vector<std::string> problems, advice; };
+Said check_both(const Proj& p)
+{
+    Said s;
+    std::vector<CheckProblem> advice;
+    for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice)) s.problems.push_back(x.line());
+    for(const CheckProblem& x : advice) s.advice.push_back(x.line());
+    for(const auto& l : s.problems) MESSAGE("problem: " << l);
+    for(const auto& l : s.advice) MESSAGE("advice: " << l);
+    return s;
+}
+const char* kUsers = R"("users": { "list": [ { "name": "admin", "level": 3, "pin": "9999" } ] })";
+} // namespace
+
+TEST_CASE("check: an access of a map row it does not know is a problem - read only now; \"RW\" is advice (issue #452)" * doctest::test_suite("safety"))
+{
+    Proj p;
+    p.write("project.json", std::string(R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "a", "type": "int" }, { "name": "b", "type": "int" }, { "name": "c", "type": "int" }, { "name": "d", "type": "int" } ],
+      "drivers": [
+        { "type": "slmp", "host": "h", "write_ranges": [ "D0-D99" ],
+          "map": [ { "tag": "a", "addr": "D1", "access": "r0" }, { "tag": "b", "addr": "D2", "access": "RW" }, { "tag": "c", "addr": "D3", "access": "read" },
+                   { "tag": "d", "addr": "D4", "access": 1 } ] },
+        { "type": "opcua_server", "security": "none", "tags": [ { "tag": "a", "access": "writeonly" }, { "tag": "b", "access": "ro" } ] } ], )json") + kUsers + " }");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const Said s = check_both(p);
+    CHECK(has(s.problems, "drivers[0] (slmp): map[0]: access \"r0\" is not ro, rw or wo (it is taken as ro: the value is not written)"));
+    CHECK(has(s.problems, "drivers[0] (slmp): map[2]: access \"read\" is not ro, rw or wo"));
+    CHECK(has(s.problems, "drivers[0] (slmp): map[3]: access 1 is not ro, rw or wo"));
+    CHECK(has(s.problems, "drivers[1] (opcua_server): tags[0]: access \"writeonly\" is not ro, rw or wo"));
+    CHECK_FALSE(has(s.problems, "map[1]"));
+    CHECK_FALSE(has(s.problems, "tags[1]"));
+    CHECK(has(s.advice, "drivers[0] (slmp): map[1]: access \"RW\": write it in small letters (\"rw\")"));
+}
