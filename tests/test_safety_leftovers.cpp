@@ -58,6 +58,7 @@ public:
     }
     void up(Runtime& rt) { link_set(true); link_polled(); for(int i = 0; i < 3; i++) rt.pump(); }
     void link(bool on) { link_set(on); }
+    void polled() { link_polled(); }
     void down()                                                   // (as every driver's set_online(false))
     {
         link_set(false);
@@ -154,6 +155,7 @@ TEST_CASE("a write that waited in a driver's queue when the connection went is s
     CHECK(write_watch_text().find("Release waiting to be sent: jog") != std::string::npos);
 
     plc->link(true);
+    plc->polled();                                                // (a round of reading first: review 5, Z6)
     drivers().poll(millis());
     REQUIRE(plc->queue.size() == 1);                              // the release again, not the setpoint
     CHECK(plc->queue[0].tag == jog);

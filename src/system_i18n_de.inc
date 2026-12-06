@@ -358,6 +358,8 @@
 { "Not written: confirm with OK", "Nicht geschrieben: mit OK bestätigen" },
 { "Not written: no connection to the device.", "Nicht geschrieben: keine Verbindung zum Gerät." },
 { "No value", "Kein Wert" },
+{ "Not started", "Nicht gestartet" },
+{ "%s is out of range (%s)", "%s liegt außerhalb des Bereichs (%s)" },
 { "Alarms not checked", "Nicht überwachte Alarme" },
 { "connection lost", "Verbindung unterbrochen" },
 { "no answer from the device", "keine Antwort vom Gerät" },

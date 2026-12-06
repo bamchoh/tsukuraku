@@ -359,6 +359,8 @@
 { "Not written: confirm with OK", "書きませんでした: OK で確定してください" },
 { "Not written: no connection to the device.", "書きませんでした: 機器と通信できません。" },
 { "No value", "値がありません" },
+{ "Not started", "開始していません" },
+{ "%s is out of range (%s)", "%s は範囲外です (%s)" },
 { "Alarms not checked", "監視できないアラーム" },
 { "connection lost", "通信が切れました" },
 { "no answer from the device", "機器から応答がありません" },

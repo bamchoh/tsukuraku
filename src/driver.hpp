@@ -20,6 +20,10 @@
 
 namespace hml {
 
+// An address among a driver's settings that names no device (driver_address_problem): the setting, its value as
+// written, and the range it must be in - "unit_id", "300", "0 .. 255".
+struct DriverAddressProblem { std::string key, value, range; };
+
 class Driver {
 public:
     virtual ~Driver() = default;
@@ -31,8 +35,9 @@ public:
     void set_name(std::string n) { name_ = std::move(n); }
     // Made, but not started and never to be: its settings name no device (driver_address_problem). It counts as a
     // driver whose connection is lost - the badge, the alarm, the values greyed - and nothing is sent.
-    void park() { parked_ = true; link_set(false); }
+    void park(DriverAddressProblem why = {}) { parked_ = true; parked_why_ = std::move(why); link_set(false); }
     bool parked() const { return parked_; }
+    const DriverAddressProblem& parked_why() const { return parked_why_; }
 
     // ---- addresses that no tag is mapped to (System > Addresses, device_access.hpp)
     // A driver that can do it answers true and looks at the requests in its own thread, between
@@ -70,6 +75,9 @@ public:
     // and given to the one that takes its place (DriverRegistry::stop_all / adopt_kept): sent first when it can.
     std::vector<std::pair<std::string, Value>> take_kept();
     void adopt_kept(Tag& tag, const Value& v);
+    // The tags this driver writes and never reads: a row "access": "wo" (and no other row of the tag) of a driver that
+    // does not read such a row (DriverRegistry::load). What the device holds for them cannot be looked at (write_done).
+    void set_write_only(std::vector<const Tag*> tags) { std::lock_guard<std::mutex> lock(kept_lock_); write_only_ = std::move(tags); }
     // How long after the n-th refusal in a row a refused "must arrive" write is asked again: 1, 2, 4, 8, 16 s, then
     // every 30 s (write_done).
     static uint32_t refused_pace_ms(uint32_t n) { return n >= 6 ? 30000u : 1000u << (n ? n - 1 : 0); }
@@ -103,7 +111,13 @@ protected:
     // at the refusal is over; with one that gets changes sent (opcua_client), the newest report once report_lag_ms()
     // have passed, if one came since the refusal. The value is compared as the tag holds it (after "scale" / "offset",
     // the bit of a word as 0 / 1; numbers to 1 part in a million: a float32 in the PLC). A row that is written and
-    // never read ("access": "wo") cannot be looked at: its refused release is asked for as long as the driver runs.
+    // never read ("access": "wo") cannot be looked at: its refused release is NOT kept (as in 0.9.1) - said once in the
+    // log and on the screen ("Not sent: <tag> (refused by the device)"); asked again, it switched off what another
+    // station had switched on meanwhile (review 5, Z5).
+    //
+    // A release kept because the connection was away is sent when it is back only after a round of reading: if the
+    // device holds its value by then, it is over and not sent (wait_for_read, review 5 Z6). A row that is never read,
+    // and a driver that does not read in rounds (opcua_client), send it at once, as 0.9.1 did.
     //
     // And NO release is kept for a press that the device did not take - it refused it, the write was dropped (no
     // connection, a full queue), it did not fit: there is no ON of this HMI in the PLC, and an OFF sent minutes later
@@ -166,6 +180,7 @@ private:
     std::atomic<int>      link_{ -1 };
     uint64_t              offline_said_ = UINT64_MAX;    // (UI thread: accept_write)
     bool                  startup_said_ = false, resending_ = false, parked_ = false;
+    DriverAddressProblem  parked_why_;
     std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
     // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read yet
     std::atomic<uint64_t> armed_from_{ 0 };
@@ -173,7 +188,13 @@ private:
         Tag* tag; Value value; bool queued; uint32_t retry_at; uint32_t refused;      // refused: times in a row
         // since the first refusal: what the device reports for the tag is looked at (end_fulfilled)
         bool armed = false; uint64_t polls0 = 0, reports0 = 0; uint32_t refused_at = 0;
+        // kept while the connection was away: before it is sent, the device is read once (send_kept, review 5 Z6) -
+        // reports0 is then the count of the reports before the connection came back, polls0 the rounds when it came
+        bool recheck = false;
     };
+    std::vector<const Tag*> write_only_;                 // (under kept_lock_) set_write_only
+    bool reads_back(const Tag& tag) const { return std::find(write_only_.begin(), write_only_.end(), &tag) == write_only_.end(); }   // (kept_lock_ held)
+    void wait_for_read(Kept& k);                         // (kept_lock_ held) k waits for a round of reading before it is sent
     mutable std::mutex    kept_lock_;
     std::vector<Kept>     kept_;                         // must-arrive writes that are not confirmed yet, one for each tag
     // the tags whose newest ordinary write of this HMI the device did not get (refused, dropped, did not fit, no
@@ -267,7 +288,17 @@ const DriverNumberRange* driver_number_range(const std::string& type, const std:
 double driver_number(const json& cfg, const char* type, const char* key, double dflt);
 // An address among the settings (and, for Modbus, a "unit_id" in a row of the map) that is outside its range or no
 // number: what and why ("unit_id 300 is not a whole number 0 .. 255"), or "". The driver must not be started.
-std::string driver_address_problem(const json& cfg, const std::string& type);
+// A number of an address written otherwise is read as 0.9.1 read it (the drivers take it so: jnum): a text that is a
+// number as that number ("port": "502"), true / false as 1 / 0, and null, a list or an object as the default - no
+// problem then (--check advises to write the number). A text that is no number ("port": "abc") names no device.
+std::string driver_address_problem(const json& cfg, const std::string& type, DriverAddressProblem* what = nullptr);
+// How 0.9.1 read the value of an address: Number (a number), Text (a text that is a number: n), Bool (n = 0 / 1),
+// Default (null, a list, an object: the default is used), NoNumber (a text that is not a number).
+enum class AddressForm { Number, Text, Bool, Default, NoNumber };
+AddressForm driver_address_form(const json& v, double& n);
+// The text for the badge and System > Driver of a driver that is not started (park): "unit_id is out of range (0 .. 255)",
+// in the language of the system screens.
+std::string driver_parked_text(const DriverAddressProblem& p);
 
 // ---- the word order of the 32-bit rows of a driver with 16-bit words (modbus_*, slmp, fins)
 // A row of the map says it: "swap_words": true / false. What a row is that does not say it: "default_swap_words" among

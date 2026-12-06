@@ -133,6 +133,15 @@ void check_driver_settings(Checker& c, const json& root)
             static const std::set<std::string> nearest_used{ "poll_ms", "timeout_ms", "reconnect_ms", "publish_ms", "keepalive_s" };
             auto number_problem = [&](const std::string& at, const std::string& key, const json& v, const DriverNumberRange& r) {
                 if(v.is_number() && r.has(v.get<double>())) return;
+                // an address written otherwise is read as 0.9.1 read it - the driver starts (driver_address_problem): advice
+                if(r.address) {
+                    double n = 0;
+                    const AddressForm f = driver_address_form(v, n);
+                    const std::string as = key + " " + json_text(v);
+                    if(f == AddressForm::Default) { c.advise(at, as + " is not a number: the default is used, as 0.9.1 did - write the number"); return; }
+                    if(f == AddressForm::Text && r.has(n)) { c.advise(at, as + " is a text: it is read as " + number_text(n) + " - write it as a number"); return; }
+                    if(f == AddressForm::Bool && r.has(n)) { c.advise(at, as + " is read as " + number_text(n) + ", as 0.9.1 did - write the number"); return; }
+                }
                 const std::string range = key + " " + json_text(v) + ": " + r.text() + (r.whole ? " (a whole number)" : "");
                 if(r.address) c.add(at, range + " - the driver is not started (a number made to fit would be another device's)");
                 else if((key == "poll_ms" || key == "timeout_ms") && (!v.is_number() || v.get<double>() <= 0)) c.add(at, key + ": more than 0 ms");
