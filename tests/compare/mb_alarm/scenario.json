@@ -1,0 +1,23 @@
+{
+ "description": "An alarm (temp > 50) suppressed while 'running' is 0; the device refuses the address of 'running' until 3 s; the alarm log is exported at 5 s",
+ "device": "modbus",
+ "device_args": [
+  "--refuse",
+  "holding:1",
+  "--set",
+  "holding:0=80,holding:1=0"
+ ],
+ "plan": "3:unrefuse+holding/1",
+ "run_ms": 7000,
+ "clicks": [
+  "100,50,5000"
+ ],
+ "watch": [
+  "temp",
+  "running",
+  "plc_ok",
+  "sys.alarm.active",
+  "sys.alarm.unacked",
+  "sys.alarm.unchecked"
+ ]
+}

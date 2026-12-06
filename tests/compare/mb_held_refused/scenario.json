@@ -1,0 +1,12 @@
+{
+ "description": "A jog button whose OFF the device refuses (exception 6 busy) for 3 s, then takes again",
+ "device": "modbus",
+ "plan": "2.5:busyw,5.5:normal",
+ "run_ms": 12000,
+ "clicks": [
+  "100,50,1500,2000"
+ ],
+ "watch": [
+  "plc_ok"
+ ]
+}

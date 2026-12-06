@@ -400,6 +400,7 @@
 { "Alarm log", "アラームログ" },
 { "Alarm summary", "アラーム集計" },
 { "writing ...", "書き込み中 …" },
+{ "not written before", "書けなかったもの" },
 { "failed", "失敗" },
 { "stopped", "中止しました" },
 { "%lld rows written", "%lld 行を書き込みました" },

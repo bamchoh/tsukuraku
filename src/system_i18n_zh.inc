@@ -399,6 +399,7 @@
 { "Alarm log", "报警日志" },
 { "Alarm summary", "报警统计" },
 { "writing ...", "正在写入 …" },
+{ "not written before", "此前未写入" },
 { "failed", "失败" },
 { "stopped", "已中止" },
 { "%lld rows written", "已写入 %lld 行" },

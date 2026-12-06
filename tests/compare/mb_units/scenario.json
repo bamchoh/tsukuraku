@@ -1,0 +1,20 @@
+{
+ "description": "Modbus TCP units: 255 for the driver, 1 and 0 in rows, a unit (2) the device does not answer, a second driver with unit_id 300",
+ "device": "modbus",
+ "device_args": [
+  "--units",
+  "0,1,255",
+  "--set",
+  "holding:0=10,holding:1=11,holding:2=12,holding:3=13,holding:5=15"
+ ],
+ "run_ms": 5000,
+ "watch": [
+  "u255",
+  "u1",
+  "u0",
+  "u2",
+  "b300",
+  "plc_ok",
+  "bad_ok"
+ ]
+}
