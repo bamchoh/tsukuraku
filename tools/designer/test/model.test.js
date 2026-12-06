@@ -3711,3 +3711,25 @@ test('M.advice: a project with a PLC and without users is advised to add them - 
   p.drivers[0].enabled = false;                                          // (switched off; the OPC UA server is no PLC)
   assert.ok(!texts(M.advice()).some(t => users.test(t)));
 });
+
+test('M.problems / M.advice: call - the internal functions are a problem, three are advice to use the action; the designer offers neither (#452)', () => {
+  const { M, texts } = plcProject();
+  M.st.screens[0].data.children = [
+    { type: 'button', on_click: { action: 'call', fn: 'user.key', arg: '1' } },
+    { type: 'button', on_click: { action: 'call', fn: 'system.refresh', arg: 'network' } },
+    { type: 'button', on_click: { action: 'call', fn: 'lang.set', arg: 'ja' } },
+    { type: 'button', on_click: { action: 'call', fn: 'user.logout' } },
+    { type: 'button', on_click: { action: 'call', fn: 'alarm.ack_all' } }];
+  const at = (list, i) => list.filter(x => x.screen === 0 && x.path && x.path[0] === i).map(x => x.text);
+  deq(at(M.problems(), 0), ['call: user.key is an internal function: a project cannot use it']);
+  deq(at(M.problems(), 1), ['call: system.refresh is an internal function: a project cannot use it']);
+  deq(at(M.advice(), 2), ['call: lang.set is the same as the action { "action": "language", "lang": ... }: use the action']);
+  deq(at(M.advice(), 3), ['call: user.logout is the same as the action { "action": "logout" }: use the action']);
+  deq(at(M.advice(), 4).concat(at(M.problems(), 4)), []);
+  // the list of functions the designer offers has neither kind (index.html)
+  const html = fs.readFileSync(path.join(JS_DIR, '..', 'index.html'), 'utf8');
+  const offered = [...html.match(/<datalist id="dl-fns">(.*?)<\/datalist>/)[1].matchAll(/value="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(offered.includes('alarm.ack_all') && offered.includes('system.apply'));
+  for (const fn of M.INTERNAL_FNS.concat(Object.keys(M.FN_ACTIONS))) assert.ok(!offered.includes(fn), fn + ' is offered');
+  inJapanese(texts(M.findings()).filter(x => /^call:/.test(x)));
+});

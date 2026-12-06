@@ -1444,4 +1444,6 @@ I18N.PATTERNS_JA.push(
   [/^system_access: hold "(.*)" is not top_left, top_right, bottom_left, bottom_right or none \(it is taken as none: no corner opens the system settings\)$/, 'system_access: hold「$1」は top_left・top_right・bottom_left・bottom_right・none のどれでもありません（none として扱います: どの角もシステム設定を開きません）'],
   [/^the project talks to a PLC and has no users: without users anybody who holds the (.*) corner for (.*) s opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、$1 の角を $2 秒押さえた人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
   [/^the project talks to a PLC and has no users: without users anybody who presses a button with \{ "action": "system" \} opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、{ "action": "system" } のボタンを押した人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
+  [/^call: (.*) is an internal function: a project cannot use it$/, 'call: $1 は内部用の関数です: プロジェクトからは使えません'],
+  [/^call: (.*) is the same as the action (.*): use the action$/, 'call: $1 は動作 $2 と同じです: その動作を使ってください'],
 );

@@ -933,3 +933,32 @@ TEST_CASE("check: a project with a PLC and without users is advised to add them 
     project(std::string(plc.substr(0, plc.size() - 1)) + R"(, "enabled": false })", "");                                       // (switched off)
     CHECK_FALSE(has(check_both(p).advice, "has no \"users\""));
 }
+
+TEST_CASE("check: call - the internal functions are a problem; lang.set, user.login, user.logout are advice to use the action (issue #452)")
+{
+    Proj p;
+    p.write("project.json", std::string(R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "languages": [ "en", "ja" ], )json") + kUsers + " }");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "button", "on_click": { "action": "call", "fn": "user.key", "arg": "1" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "user.select", "arg": "1" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "user.cancel" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "system.refresh", "arg": "network" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "system.leave", "arg": "network" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "lang.set", "arg": "ja" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "user.login" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "user.logout" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "system.apply", "arg": "network" } },
+      { "type": "button", "on_click": { "action": "call", "fn": "alarm.ack_all" } } ] })json");
+    const Said s = check_both(p);
+    int i = 0;
+    for(const char* fn : { "user.key", "user.select", "user.cancel", "system.refresh", "system.leave" }) {
+        CAPTURE(fn);
+        CHECK(has(s.problems, "children[" + std::to_string(i++) + "] (button): on_click (call): " + fn + " is an internal function: a project cannot use it"));
+    }
+    CHECK(has(s.advice, "children[5] (button): on_click (call): lang.set is the same as the action { \"action\": \"language\", \"lang\": ... }: use the action"));
+    CHECK(has(s.advice, "children[6] (button): on_click (call): user.login is the same as the action { \"action\": \"login\" }: use the action"));
+    CHECK(has(s.advice, "children[7] (button): on_click (call): user.logout is the same as the action { \"action\": \"logout\" }: use the action"));
+    CHECK(s.problems.size() == 5);
+    CHECK_FALSE(has(s.advice, "children[8]"));
+    CHECK_FALSE(has(s.advice, "children[9]"));
+}

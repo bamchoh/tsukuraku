@@ -21,6 +21,10 @@ Object.assign(M, {
     return false;
   },
 
+  // "call" functions (#452; --check says the same): the runtime's own - the keys of the login screen, the plumbing of the
+  // system settings screens - which a project cannot use, and three that an action does (the runtime still takes them)
+  INTERNAL_FNS: ['user.key', 'user.select', 'user.cancel', 'system.refresh', 'system.leave'],
+  FN_ACTIONS: { 'lang.set': '{ "action": "language", "lang": ... }', 'user.login': '{ "action": "login" }', 'user.logout': '{ "action": "logout" }' },
   // The "access" of a row as the runtime reads it (src/driver.cpp map_access): "ro", "rw" or "wo" in any case of the
   // letters; dflt when it has none; one it does not know is "ro" (#452: it was taken as rw)
   rowAccess(r, dflt = 'rw') {
@@ -299,6 +303,8 @@ Object.assign(M, {
             if (a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'unknown script "' + a.name + '"' }, at));
             if ((a.action === 'login' || a.action === 'logout') && !usersOn) out.push(Object.assign({ text: 'action "' + a.action + '" needs user management (Users tab)' }, at));
             for (const t of constProblems(a)) out.push(Object.assign({ text: t }, at));
+            if (a.action === 'call' && this.INTERNAL_FNS.includes(a.fn)) out.push(Object.assign({ text: 'call: ' + a.fn + ' is an internal function: a project cannot use it' }, at));
+            else if (a.action === 'call' && this.FN_ACTIONS[a.fn]) out.push(Object.assign({ advice: true, text: 'call: ' + a.fn + ' is the same as the action ' + this.FN_ACTIONS[a.fn] + ': use the action' }, at));
           }
         }
         if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));

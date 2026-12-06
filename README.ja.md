@@ -3043,6 +3043,10 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 `login` はログイン画面を開き、`logout` はログアウトします（→「ユーザー管理」）。
 
 `system` は組み込みのシステム設定画面（下記）を開きます。`call` はランタイムに登録された名前付きアクションを呼びます。
+いくつかの関数はランタイムの内部用で、プロジェクトからは使えません: `user.key`、`user.select`、`user.cancel`（ログイン画面の
+キー。プロジェクトから呼ぶと断られる）、`system.refresh`、`system.leave`（システム設定画面）。`--check` は問題として知らせ、
+デザイナーの候補にもありません。`lang.set`、`user.login`、`user.logout` は動作 `language`、`login`、`logout` と同じです。
+今も動きますが、`--check` はその動作を使うよう助言し、デザイナーの候補は動作だけです。
 
 `restart` は Raspberry Pi（fbdev / drm バックエンド）では OS を再起動し、PC（SDL バックエンド）ではアプリを
 再起動します。`"what": "app"` / `"system"` で明示もできます。OS の再起動は `systemctl reboot` を `sudo -n`

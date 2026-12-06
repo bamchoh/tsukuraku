@@ -3043,6 +3043,10 @@ with `name` (see "Scripts (Lua)" below).
 `login` opens the login screen, and `logout` logs out (→ "Users").
 
 `system` opens the built-in system settings screens (below). `call` calls a named action registered in the runtime.
+Some functions are the runtime's own and a project cannot use them: `user.key`, `user.select`, `user.cancel` (the keys of the
+login screen - refused when a project calls them), `system.refresh`, `system.leave` (the system settings screens); `--check`
+says it as a problem, and the designer does not offer them. `lang.set`, `user.login` and `user.logout` are the same as the actions
+`language`, `login` and `logout`: they still work, `--check` advises the action, and the designer offers the action only.
 
 `restart` reboots the OS on a Raspberry Pi (the fbdev / drm backends) and restarts the application on a PC (the SDL
 backend). `"what": "app"` / `"system"` states it explicitly. The OS reboot calls `systemctl reboot` through
