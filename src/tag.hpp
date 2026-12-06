@@ -137,6 +137,8 @@ public:
     // the OPC UA server, a broker, a device - is refused: the value stays, set() returns false.
     void set_guarded(bool on) { guarded_ = on; }
     bool guarded() const { return guarded_; }
+    // A write with this source now (on this thread) would be refused by the guard (write_tag asks before it writes)
+    bool guard_refuses(const void* source) const { return refused(source); }
 
     // Read from a PLC by a driver: until the first value comes (set_from_device), what the tag holds is its initial value,
     // not the machine's - alarms wait for it (an alarm raised or cleared on that value was false).

@@ -36,6 +36,7 @@
 #include <vector>
 
 namespace hml {
+struct WriteInput;                // (write_tag.hpp)
 inline namespace ui_detail {
 
 // ================================================================ helpers (ui_style.cpp)
@@ -230,7 +231,7 @@ struct Binding {
     void tag_event(const Value& v, const void* source);
     void on_widget_changed(lv_obj_t* target);
     void write_from_widget(lv_obj_t* target);
-    bool refuse_unfit(lv_obj_t* target, double& tag_value);    // what the tag does not take as it is (Tag::fit): not written (said)
+    bool write(lv_obj_t* target, const WriteInput& in);       // through write_tag; refused: the widget shows the tag again (said)
     std::optional<double> typed_number(lv_obj_t* target);     // what a number field holds: the whole text is a number, else nothing (said)
     // What may be typed into a number field: "min"/"max" of the widget and the limits of the tag, in the widget's units
     // ("lo – hi", "≥ lo", "≤ hi"; "" = anything).

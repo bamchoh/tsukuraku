@@ -147,6 +147,7 @@ struct Item {                          // a row of the map
     std::optional<EnipType> declared;  // "dtype"
     double      scale = 1, offset = 0;
     bool        readable = true, writable = false;
+    bool        blocked = false;       // it would be written, but "write_ranges" does not let it (write_route)
     int         pending_writes = 0;    // guarded by qlock_
     size_t      read = 0;              // its tag of the PLC (reads_)
     std::string last_error;            // said once
@@ -185,6 +186,17 @@ public:
     ~EnipDriver() override { stop(); }
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
+    // (write_tag, step 4: driver.hpp)
+    std::optional<WriteProblem> write_route(const Tag& t) const override
+    {
+        bool blocked = false;
+        for(const auto& it : items_) {
+            if(it.tag != &t) continue;
+            if(it.writable) return std::nullopt;
+            blocked = blocked || it.blocked;
+        }
+        return blocked ? WriteProblem::NotAllowed : WriteProblem::NotWritable;
+    }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.addr.bit >= 0 || (it.declared && it.declared->code == kCipBool))) return true; return false; }
     const char* type() const override { return "enip"; }
     bool start() override;
@@ -345,6 +357,7 @@ EnipDriver::EnipDriver(const json& cfg)
         if(it.writable && !write_allowed(*addr, why)) {
             HML_WARN("enip: tag '%s': %s is not written (%s)", tagname.c_str(), it.name.c_str(), why.c_str());
             it.writable = false;
+            it.blocked = true;
         }
         if(!it.readable && !it.writable) continue;
         // rows that name the same tag of the PLC (or bits of one integer) share its read

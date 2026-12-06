@@ -1,0 +1,73 @@
+// The one way a tag is written on behalf of somebody (issue #452, "one write pipeline").
+//
+// Every entry that writes a tag for a person or for the project calls write_tag(); the tag changes there and nowhere
+// else, after every check that could keep the value from the device. Before, the tag changed first (the screen showed
+// it) and the driver decided afterwards whether it could send it - so each entry kept its own copy of "would the driver
+// refuse?", and some had none: the screen showed values that never reached the PLC.
+//
+//   1 WHO     the level of the person - checked by the entry where the touch is, at press time (Ui: on_access_press,
+//             denied, operable); a held button's release runs whoever is logged in by then. The origin says who it was.
+//   2 TAG     one rule for the system tags: a field of a system settings page (Tag::guarded) is written by a person on
+//             that page only (the store's guard says); any other tag the runtime reports (sys_tags.hpp
+//             hml_runtime_owned_tag: sys.screen, sys.alarm.* ...) is written by nobody.
+//   3 VALUE   parsed (a text for a number / bool tag: Tag::from_text) and fitted (Tag::fit: whole, limits, a number):
+//             what does not fit is refused. Only a slider / an arc and inc / dec take the nearest limit (Fit::Clamp).
+//   4 ROUTE   the driver that writes the tag (Tag::device_driver) is asked: does a row of its map write it
+//             (Driver::write_route: "ro", a bit of a word, outside "write_ranges")?
+//   5 LINK    does that driver take writes now (Driver::takes_writes: connected, and its device read once since)?
+//   6 COMMIT  the tag is set (Tag::set: a command for the drivers); one line in the operation log; a refusal at 2 - 5
+//             is one line too, and one notice: the "Not sent" sign (write_notice_post) - or, for a value typed into a
+//             field, the field's own red note (the entry shows it: it knows the field's units).
+//   7 RESULT  what the device answers comes back through the driver (Driver::write_done -> the "Not sent" sign; the
+//             OFF of a held button keeps its sign until the tag is written anew - rule A, driver.hpp).
+#pragma once
+#include <optional>
+#include <string>
+#include "driver.hpp"
+#include "tag.hpp"
+
+namespace hml {
+
+// Who writes. Only the entries that moved to write_tag are here (the others still write on their own - the order in
+// which they move: issue #452).
+enum class WriteFrom {
+    Widget,      // a widget bound to the tag that writes it back: text field, slider, arc, dropdown, roller, checkbox, switch, radio
+    Action,      // set / toggle / inc / dec of a widget's event (on_click, on_press, on_change ...)
+    Release,     // the same in "on_release" - also when the held widget was taken away (HeldRelease, tag.hpp)
+    PopupSet,    // the "set" of a popup action
+    DateTime,    // a date / time widget
+    Program,     // the actions of a schedule, or the "on_scan" of a scanner: nobody touched (Ui::run_actions)
+};
+const char* write_from_name(WriteFrom from);
+
+struct WriteOrigin {
+    WriteFrom   from = WriteFrom::Action;
+    const void* source = nullptr;      // the write's source in the tag store (a binding ignores its own echo)
+    bool        secret = false;        // a password field: the operation log has "***" for the values
+    bool        field_note = false;    // a refused value is said by the entry, at its field (else: the "Not sent" sign)
+};
+
+struct WriteInput {
+    enum class Fit { Exact, Clamp };
+    Value value;
+    Fit   fit = Fit::Exact;            // Clamp: the nearest limit is written (a slider, an arc, inc / dec)
+    static WriteInput exact(Value v) { WriteInput w; w.value = std::move(v); return w; }
+    static WriteInput clamped(double n) { WriteInput w; w.value = Value::number(n); w.fit = Fit::Clamp; return w; }
+};
+
+// Where a write stopped (None: it was committed)
+enum class WriteStep { None, Tag, Value, Route, Link };
+
+struct WriteResult {
+    WriteStep    step = WriteStep::None;
+    WriteProblem problem = WriteProblem::NotWritable;   // (Tag, Route, Link)
+    ValueFit     fit = ValueFit::Ok;                    // (Value)
+    std::string  why;                                   // in English, for the log
+    bool         changed = false;                       // (committed) the tag holds another value now
+    bool ok() const { return step == WriteStep::None; }
+};
+
+// Writes `in` to `tag` for `origin` - steps 2 to 6 above. UI thread. Refused: the tag is as it was.
+WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin);
+
+} // namespace hml

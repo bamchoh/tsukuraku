@@ -643,6 +643,7 @@ TEST_CASE("popup: the tags it sets are not written while their device is away" *
     for(const WriteNotice& n : write_notices(millis(), 60000)) noticed = noticed || (n.tag == "unit" && n.why == WriteProblem::NotConnected);
     CHECK(noticed);
     plc->link(true);
+    REQUIRE(rt.wait_writable());                                // (and read once: before that it is not written either - #452 BUG-9)
     ui().run_actions(J(R"({ "action": "close" })"));
     lv_obj_send_event(lv_obj_get_child(s, 0), LV_EVENT_CLICKED, nullptr);
     rt.advance(20);

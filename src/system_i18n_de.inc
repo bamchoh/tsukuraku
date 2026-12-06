@@ -335,6 +335,8 @@
 { "does not fit the address", "passt nicht in die Adresse" },
 { "not in write_ranges", "nicht in write_ranges" },
 { "too many writes waiting", "zu viele Schreibvorgänge warten" },
+{ "not writable", "nicht beschreibbar" },
+{ "invalid value", "ungültiger Wert" },
 { "no answer", "keine Antwort" },
 { "Bring back now", "Jetzt zurückholen" },
 { "Show as (F11 switches)", "Anzeige (F11 schaltet um)" },

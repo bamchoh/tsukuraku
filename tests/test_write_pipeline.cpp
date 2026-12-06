@@ -1,0 +1,245 @@
+// The one way a tag is written for a person or the project (write_tag.hpp, issue #452): every entry that moved to it,
+// against every reason it refuses - and that what it lets through reaches the driver once.
+#include <doctest.h>
+#include "datetime_view.hpp"
+#include "driver.hpp"
+#include "lvgl_fixture.hpp"
+#include "operation_log.hpp"
+#include "ui.hpp"
+#include "util.hpp"
+#include "write_tag.hpp"
+
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+using namespace hml;
+using hmltest::Runtime;
+namespace fs = std::filesystem;
+
+namespace {
+
+// A PLC driver as the real ones are, without a PLC: the rows it writes (write_route), its connection, and what it
+// would send (`queue`).
+class PipePlc final : public Driver {
+public:
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    bool link_polls_cyclically() const override { return true; }
+    std::optional<WriteProblem> write_route(const Tag& t) const override { auto it = route.find(&t); return it == route.end() ? std::nullopt : it->second; }
+    void map(Tag* t)
+    {
+        t->set_device_driver(name());
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this && accept_write(tag, v)) queue.push_back(v); }, true);
+    }
+    void up(Runtime& rt) { link_set(true); link_polled(); for(int i = 0; i < 3; i++) rt.pump(); }
+    void connected_not_read() { link_set(true); }
+    void down() { link_set(false); }
+    std::map<const Tag*, std::optional<WriteProblem>> route;
+    std::vector<Value> queue;
+};
+
+std::string note()
+{
+    std::string text;                                            // (the red note is a label on the top layer)
+    for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
+        lv_obj_t* c = lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i));
+        if(lv_obj_check_type(c, &lv_label_class)) text = lv_label_get_text(c);
+    }
+    return text;
+}
+
+lv_obj_t* nth(lv_obj_t* parent, int32_t idx)
+{
+    int32_t seen = 0;
+    for(uint32_t i = 0; i < lv_obj_get_child_count(parent); i++) {
+        lv_obj_t* c = lv_obj_get_child(parent, static_cast<int32_t>(i));
+        if(lv_obj_check_type(c, &lv_dropdownlist_class)) continue;
+        if(seen++ == idx) return c;
+    }
+    return nullptr;
+}
+
+// One entry: how its tag is made, the screen it writes from, what it does (good: a value the tag takes, else one it
+// does not - when the entry can make one), and what the tag holds after a good write.
+struct Entry {
+    const char* name;
+    WriteFrom   from;
+    TagType     type;
+    bool        limits;
+    double      lo, hi;
+    Value       init;
+    const char* screen;                     // (TAG is replaced by the tag's name)
+    std::function<void(lv_obj_t* scr, bool good, const std::string& tag)> act;
+    bool        can_be_bad;                 // the entry can give a value the tag does not take
+    bool        field;                      // ... and says that at its field (a red note), not in the "Not sent" sign
+    std::string after;                      // the tag after a good write (Value::format)
+};
+
+const DateTime kAt{ 2024, 1, 31, 13, 5, 0 };
+double at_number() { return static_cast<double>(datetime_to_number(kAt, DateTimeMode::DateAndTime)); }
+
+void click(lv_obj_t* scr, int idx = 0) { lv_obj_send_event(nth(scr, idx), LV_EVENT_CLICKED, nullptr); }
+
+std::vector<Entry> entries()
+{
+    return {
+        { "switch", WriteFrom::Widget, TagType::Bool, false, 0, 0, Value::number(0, TagType::Bool), R"([ { "type": "switch", "bind": "TAG" } ])",
+          [](lv_obj_t* s, bool, const std::string&) { lv_obj_t* o = nth(s, 0); lv_obj_add_state(o, LV_STATE_CHECKED); lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr); },
+          false, true, "true" },
+        { "slider", WriteFrom::Widget, TagType::Int, true, 0, 50, Value::number(10, TagType::Int), R"([ { "type": "slider", "min": 0, "max": 100, "bind": "TAG" } ])",
+          [](lv_obj_t* s, bool, const std::string&) { lv_obj_t* o = nth(s, 0); lv_slider_set_value(o, 90, LV_ANIM_OFF); lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr); },
+          false, true, "50" },                                           // (a slider stops at the tag's limit)
+        { "arc", WriteFrom::Widget, TagType::Int, false, 0, 0, Value::number(10, TagType::Int), R"([ { "type": "arc", "min": 0, "max": 100, "bind": "TAG" } ])",
+          [](lv_obj_t* s, bool, const std::string&) { lv_obj_t* o = nth(s, 0); lv_arc_set_value(o, 40); lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr); },
+          false, true, "40" },
+        { "field", WriteFrom::Widget, TagType::Int, true, 0, 100, Value::number(10, TagType::Int), R"([ { "type": "numeric_display", "bind": "TAG", "input": true } ])",
+          [](lv_obj_t* s, bool good, const std::string&) { lv_obj_t* o = nth(s, 0); lv_textarea_set_text(o, good ? "77" : "12.5"); lv_obj_send_event(o, LV_EVENT_READY, nullptr); },
+          true, true, "77" },
+        { "dropdown", WriteFrom::Widget, TagType::Int, true, 0, 1, Value::number(0, TagType::Int), R"([ { "type": "dropdown", "options": ["a", "b", "c"], "bind": "TAG" } ])",
+          [](lv_obj_t* s, bool good, const std::string&) { lv_obj_t* o = nth(s, 0); lv_dropdown_set_selected(o, good ? 1 : 2); lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr); },
+          true, true, "1" },
+        { "roller", WriteFrom::Widget, TagType::Int, true, 0, 1, Value::number(0, TagType::Int), R"([ { "type": "roller", "options": ["a", "b", "c"], "bind": "TAG" } ])",
+          [](lv_obj_t* s, bool good, const std::string&) { lv_obj_t* o = nth(s, 0); lv_roller_set_selected(o, good ? 1 : 2, LV_ANIM_OFF); lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr); },
+          true, true, "1" },
+        { "set", WriteFrom::Action, TagType::Int, true, 0, 100, Value::number(10, TagType::Int),
+          R"([ { "type": "button", "on_click": { "action": "set", "tag": "TAG", "value": 7 } }, { "type": "button", "on_click": { "action": "set", "tag": "TAG", "value": 500 } } ])",
+          [](lv_obj_t* s, bool good, const std::string&) { click(s, good ? 0 : 1); }, true, false, "7" },
+        { "set \"1\"", WriteFrom::Action, TagType::Int, true, 0, 100, Value::number(10, TagType::Int),
+          R"([ { "type": "button", "on_click": { "action": "set", "tag": "TAG", "value": "1" } }, { "type": "button", "on_click": { "action": "set", "tag": "TAG", "value": "1x" } } ])",
+          [](lv_obj_t* s, bool good, const std::string&) { click(s, good ? 0 : 1); }, true, false, "1" },
+        { "toggle", WriteFrom::Action, TagType::Bool, false, 0, 0, Value::number(0, TagType::Bool),
+          R"([ { "type": "button", "on_click": { "action": "toggle", "tag": "TAG" } } ])", [](lv_obj_t* s, bool, const std::string&) { click(s); }, false, false, "true" },
+        { "inc", WriteFrom::Action, TagType::Int, true, 0, 100, Value::number(99, TagType::Int),
+          R"([ { "type": "button", "on_click": { "action": "inc", "tag": "TAG", "by": 5 } } ])", [](lv_obj_t* s, bool, const std::string&) { click(s); }, false, false, "100" },
+        { "dec", WriteFrom::Action, TagType::Int, true, 0, 100, Value::number(10, TagType::Int),
+          R"([ { "type": "button", "on_click": { "action": "dec", "tag": "TAG" } } ])", [](lv_obj_t* s, bool, const std::string&) { click(s); }, false, false, "9" },
+        { "on_release", WriteFrom::Release, TagType::Int, true, 0, 100, Value::number(1, TagType::Int),
+          R"([ { "type": "button", "on_release": { "action": "set", "tag": "TAG", "value": 0 } }, { "type": "button", "on_release": { "action": "set", "tag": "TAG", "value": 500 } } ])",
+          [](lv_obj_t* s, bool good, const std::string&) { lv_obj_send_event(nth(s, good ? 0 : 1), LV_EVENT_RELEASED, nullptr); }, true, false, "0" },
+        { "popup set", WriteFrom::PopupSet, TagType::Int, true, 0, 100, Value::number(10, TagType::Int),
+          R"([ { "type": "button", "on_click": { "action": "popup", "screen": "pop", "set": { "TAG": 7 } } }, { "type": "button", "on_click": { "action": "popup", "screen": "pop", "set": { "TAG": 500 } } } ])",
+          [](lv_obj_t* s, bool good, const std::string&) { click(s, good ? 0 : 1); }, true, false, "7" },
+        { "datetime", WriteFrom::DateTime, TagType::Int, true, at_number() - 10, at_number() + 10, Value::number(at_number(), TagType::Int),
+          R"([ { "type": "datetime_input", "bind": "TAG", "year_min": 2020, "year_max": 2030 } ])",
+          [](lv_obj_t* s, bool, const std::string&) { lv_obj_t* m = datetime_roller(nth(s, 0), "minute"); lv_roller_set_selected(m, 30, LV_ANIM_OFF); lv_obj_send_event(m, LV_EVENT_VALUE_CHANGED, nullptr); },
+          true, true, "" },                                              // (the limits are the bad case: a good one has none)
+        { "datetime (text)", WriteFrom::DateTime, TagType::String, false, 0, 0, Value::string("2024-01-31 13:05"),
+          R"([ { "type": "datetime_input", "bind": "TAG", "year_min": 2020, "year_max": 2030 } ])",
+          [](lv_obj_t* s, bool, const std::string&) { lv_obj_t* m = datetime_roller(nth(s, 0), "minute"); lv_roller_set_selected(m, 30, LV_ANIM_OFF); lv_obj_send_event(m, LV_EVENT_VALUE_CHANGED, nullptr); },
+          false, true, "2024-01-31 13:30" },
+        { "schedule", WriteFrom::Program, TagType::Int, true, 0, 100, Value::number(10, TagType::Int), R"([ { "type": "label", "text": "-" } ])",
+          [](lv_obj_t*, bool good, const std::string& tag) { ui().run_actions(json{ { "action", "set" }, { "tag", tag }, { "value", good ? 7 : 500 } }); },
+          true, false, "7" },
+    };
+}
+
+enum class Reason { Allowed, Tag, Value, ReadOnly, WriteRanges, Offline, NotReadYet };
+const char* reason_name(Reason r)
+{
+    switch(r) {
+        case Reason::Allowed: return "allowed";
+        case Reason::Tag: return "a tag the runtime reports";
+        case Reason::Value: return "a value the tag does not take";
+        case Reason::ReadOnly: return "a read only row";
+        case Reason::WriteRanges: return "outside write_ranges";
+        case Reason::Offline: return "no connection";
+        default: return "connected, the device not read yet";
+    }
+}
+
+std::string replace_all(std::string s, const std::string& from, const std::string& to)
+{
+    for(size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size())) s.replace(at, from.size(), to);
+    return s;
+}
+
+} // namespace
+
+TEST_CASE("write pipeline: every entry of the screen x every reason to refuse - refused: the tag as it was, one notice, one line in the operation log; allowed: the driver gets it once" * doctest::test_suite("safety"))
+{
+    const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_" + std::to_string(millis()));
+    fs::create_directories(dir);
+    for(const Entry& e : entries()) {
+        for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::Offline, Reason::NotReadYet }) {
+            if(reason == Reason::Value && !e.can_be_bad) continue;
+            if(e.after.empty() && reason != Reason::Value) continue;     // (an entry that is here for its bad value only)
+            CAPTURE(e.name);
+            CAPTURE(reason_name(reason));
+            Runtime rt;
+            struct Done {                                             // (also when a REQUIRE stops the case)
+                ~Done() { write_notices_clear(); operation_log().clear(); ui().unload_all(); drivers().stop_all(); }
+            } done;
+            const std::string name = reason == Reason::Tag ? "sys.alarm.pipe" : "pipe";       // (sys_tags.hpp: the runtime reports it)
+            Tag* t = tags().create(name, e.type, &e.init, e.limits, e.lo, e.hi);
+            REQUIRE(t);
+            auto p = std::make_unique<PipePlc>();
+            PipePlc* plc = p.get();
+            plc->set_name("plc");
+            plc->down();
+            drivers().add(std::move(p));
+            plc->map(t);
+            if(reason == Reason::ReadOnly) plc->route[t] = WriteProblem::NotWritable;
+            if(reason == Reason::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+            if(reason == Reason::NotReadYet) plc->connected_not_read();
+            else if(reason != Reason::Offline) plc->up(rt);
+            json oplog_cfg = json::object();
+            REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
+            auto writes = [] { std::vector<Operation> w; for(const Operation& op : operation_log().query()) if(op.kind == "write") w.push_back(op); return w; };
+            const size_t lines_before = writes().size();
+            REQUIRE(ui().build_screen(json::parse(R"({ "name": "pop", "popup": true, "w": 100, "h": 60, "children": [ { "type": "label", "text": "p" } ] })"), ""));
+            lv_obj_t* s = ui().build_screen(json{ { "name", "main" }, { "children", json::parse(replace_all(e.screen, "TAG", name)) } }, "");
+            REQUIRE(s);
+            REQUIRE(ui().show_screen("main", "none"));
+            rt.advance(50);
+            rt.pump();
+            plc->queue.clear();
+            write_notices_clear();
+            const std::string before = t->get().format();
+
+            CHECK(note().find("Not written") == std::string::npos);
+            e.act(s, reason != Reason::Value, name);
+            rt.pump();
+
+            const std::vector<Operation> ops = writes();
+            const std::vector<WriteNotice> notices = write_notices(millis(), 60000);
+            CHECK(ops.size() == lines_before + 1);                    // one line, refused or written
+            if(reason == Reason::Allowed) {
+                CHECK(t->get().format() == e.after);
+                CHECK(plc->queue.size() == 1);
+                CHECK(notices.empty());
+                if(ops.size() == lines_before + 1) { CHECK(ops.back().target == name); CHECK(ops.back().new_value == e.after); }
+                continue;
+            }
+            CHECK(t->get().format() == before);                       // refused: the tag as it was
+            CHECK(plc->queue.empty());
+            if(ops.size() == lines_before + 1) CHECK(ops.back().new_value.rfind("(not written: ", 0) == 0);
+            const bool at_field = reason == Reason::Value && e.field;
+            if(at_field) {
+                CHECK(notices.empty());
+                CHECK(note().find("Not written") != std::string::npos);
+            }
+            else {
+                REQUIRE(notices.size() == 1);
+                CHECK(notices[0].tag == name);
+                const WriteProblem want = reason == Reason::Tag || reason == Reason::ReadOnly ? WriteProblem::NotWritable
+                                        : reason == Reason::WriteRanges ? WriteProblem::NotAllowed
+                                        : reason == Reason::Value ? WriteProblem::BadValue : WriteProblem::NotConnected;
+                CHECK(notices[0].why == want);
+            }
+        }
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+TEST_CASE("write pipeline: the words of the \"Not sent\" sign for a tag that is not written and for a value that is refused" * doctest::test_suite("usability"))
+{
+    CHECK(std::string(write_problem_text(WriteProblem::NotWritable)) == "not writable");
+    CHECK(std::string(write_problem_text(WriteProblem::BadValue)) == "invalid value");
+    CHECK(std::string(write_problem_text(WriteProblem::NotAllowed)) == "not in write_ranges");
+}

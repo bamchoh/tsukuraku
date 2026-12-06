@@ -4,11 +4,11 @@
 #include <cstdio>
 #include <ctime>
 #include <unordered_map>
-#include "operation_log.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
 #include "ui_internal.hpp"
 #include "util.hpp"
+#include "write_tag.hpp"
 
 namespace hml {
 
@@ -281,37 +281,32 @@ struct Ctx {
         }
         if(day && t.day > days_in_month(t.year, t.month)) t.day = days_in_month(t.year, t.month);     // 31 -> 30, 29 -> 28
         if(!ui().operable(obj)) { put(shown); return; }                                               // not this user: back to what it was
-        // No connection to the tag's device: nothing is written, the rollers show the tag again and the screen says so -
-        // as every other widget does (the tag took the new time while the PLC was away).
-        if(tag && write_refused_offline(*tag)) {
+        if(!tag) { put(t); return; }
+        // write_tag (write_tag.hpp): what the tag does not take - outside its limits, no connection to its device - is
+        // not written; the rollers show the tag again. (Outside the limits it was written as the nearest limit, without
+        // a word, and the rollers went on showing what was turned: review 4.)
+        const std::string before = tag->get().format();
+        WriteResult r;
+        ui().widget_writes(obj, [&] {             // (on a system settings page: the person at it writes its field)
+            WriteOrigin o;
+            o.from = WriteFrom::DateTime;
+            o.field_note = true;
+            r = write_tag(*tag, WriteInput::exact(tag->type() == TagType::String ? Value::string(text_of(t, before, whole_known)) : Value::number(number_of(t))), o);
+        });
+        if(!r.ok()) {
             const auto cur = from_tag();
             put(cur ? *cur : shown);
-            return;
-        }
-        // Outside the limits of the tag: it was written as the nearest limit, without a word, and the rollers went on
-        // showing what was turned (review 4). As a number field: nothing is written, the rollers show the tag again
-        // and a red note says what may be entered.
-        if(tag && tag->type() != TagType::String) {
             double lo = 0, hi = 0;
-            const double n = number_of(t);
-            if(tag->limits(lo, hi) && (n < lo || n > hi)) {
-                const auto cur = from_tag();
-                put(cur ? *cur : shown);
+            if(r.step == WriteStep::Value && r.fit == ValueFit::OutOfRange && tag->limits(lo, hi)) {
                 auto text = [&](double v) { const auto d = datetime_from_number(v, mode); return d ? datetime_format(*d, mode, seconds) : number_text(v); };
                 show_note(obj, sys_text("Not written: out of range") + "  " + text(lo) + " - " + text(hi), true, 4000);
-                return;
             }
+            else if(r.step == WriteStep::Value) show_note(obj, sys_text("Not written: not a number"), true, 4000);
+            return;
         }
         put(t);
-        if(!tag) return;
-        const std::string before = tag->get().format();
-        ui().widget_writes(obj, [&] {             // (on a system settings page: the person at it writes its field)
-            if(tag->type() == TagType::String) tag->set_string(text_of(t, before, whole_known), nullptr);
-            else tag->set_number(number_of(t), nullptr);
-        });
         seen = tag->get().format();
         have_seen = true;
-        if(seen != before) operation_log().record("write", tag->name(), before, seen);
     }
 
     void tick()

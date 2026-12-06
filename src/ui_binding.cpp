@@ -4,6 +4,7 @@
 #include "ui_internal.hpp"
 #include "driver.hpp"
 #include "meter_view.hpp"
+#include "write_tag.hpp"
 #include "src/widgets/roller/lv_roller_private.h"   // the mode of a roller (its options are set again with it)
 
 namespace hml {
@@ -237,21 +238,28 @@ void Binding::on_widget_changed(lv_obj_t* target)
         on_tag_changed(tag->get(), nullptr);
         return;
     }
-    // No connection to the tag's device: the write would not be sent, and the tag showed the new value as if the PLC
-    // had it (the actions refuse the same way: ui_action.cpp). The widget shows the tag again; the screen says so.
-    if(write_refused_offline(*tag)) {
-        if(commit_on_ready) end_edit_session(target);
-        on_tag_changed(tag->get(), nullptr);
-        return;
-    }
-    if(!operation_log().enabled()) { write_from_widget(target); return; }
-    const Value before = tag->get();
     write_from_widget(target);
-    const Value after = tag->get();
-    if(before.num == after.num && before.str == after.str) return;
-    // never store what was typed into a password field
-    const bool secret = wk == Widget::Textarea && lv_textarea_get_password_mode(target);
-    operation_log().record("write", tag->name(), secret ? "***" : before.format(), secret ? "***" : after.format());
+}
+
+// The widget's value to the tag: write_tag (write_tag.hpp) - the operation log, the "Not sent" sign for a tag that is
+// not written now (no connection, a read only row ...). Refused: the widget shows the tag again - a field that writes
+// at every key keeps what is being typed when the value is what is wrong ("-" is on its way to "-5") - and a red note
+// says what is wrong with the value.
+bool Binding::write(lv_obj_t* target, const WriteInput& in)
+{
+    WriteOrigin o;
+    o.from = WriteFrom::Widget;
+    o.source = this;
+    o.secret = wk == Widget::Textarea && lv_textarea_get_password_mode(target);      // (never what was typed into a password field)
+    o.field_note = true;
+    const WriteResult r = write_tag(*tag, in, o);
+    if(r.ok()) return true;
+    if(r.step == WriteStep::Value)
+        show_note(target, r.fit == ValueFit::NotWhole ? sys_text("Not written: whole numbers only")
+                        : r.fit == ValueFit::OutOfRange ? sys_text("Not written: out of range") + "  " + range_text()
+                        : sys_text("Not written: not a number"), true, 4000);
+    if(r.step != WriteStep::Value || commit_on_ready || wk != Widget::Textarea) on_tag_changed(tag->get(), nullptr);
+    return false;
 }
 
 bool Binding::range(double& lo, double& hi, bool& has_lo, bool& has_hi) const
@@ -292,21 +300,13 @@ std::optional<double> Binding::typed_number(lv_obj_t* target)
     return std::nullopt;
 }
 
-// What the tag does not take as it is - a fraction for an int tag (12.7 was written as 13, without a word: review 4),
-// a number beyond what it holds: Tag::fit, the one place of these checks. Nothing is written, a field that is confirmed
-// shows the tag again and a red note says why. `tag_value` is in the units of the tag (a field with "scale": 0.1 on an
-// int tag takes 12.7 - it is 127; what the division leaves of it, 127.00000000000001, is 127).
-bool Binding::refuse_unfit(lv_obj_t* target, double& tag_value)
+// A number typed for an int tag, in the units of the tag: a field with "scale": 0.1 on an int tag takes 12.7 - it is
+// 127; what the division leaves of it, 127.00000000000001, is 127. (A fraction is refused by write_tag: 12.7 was written
+// as 13, without a word - review 4.)
+static double typed_for_tag(const Tag& tag, double v)
 {
-    if(tag->type() == TagType::Int && std::isfinite(tag_value)
-       && std::fabs(tag_value - std::round(tag_value)) <= 1e-9 * std::max(1.0, std::fabs(tag_value))) tag_value = std::round(tag_value);
-    const ValueFit fit = tag->fit(Value::number(tag_value));
-    if(fit == ValueFit::Ok) return false;
-    if(commit_on_ready) on_tag_changed(tag->get(), nullptr);
-    show_note(target, fit == ValueFit::NotWhole ? sys_text("Not written: whole numbers only")
-                    : fit == ValueFit::OutOfRange ? sys_text("Not written: out of range") + "  " + range_text()
-                    : sys_text("Not written: not a number"), true, 4000);
-    return true;
+    if(tag.type() == TagType::Int && std::isfinite(v) && std::fabs(v - std::round(v)) <= 1e-9 * std::max(1.0, std::fabs(v))) return std::round(v);
+    return v;
 }
 
 void Binding::write_from_widget(lv_obj_t* target)
@@ -319,9 +319,9 @@ void Binding::write_from_widget(lv_obj_t* target)
     if(kind == BindKind::Checked) {
         bool on = lv_obj_has_state(target, LV_STATE_CHECKED);
         if(invert) on = !on;
-        if(cmp == Cmp::Eq && cmp_tag) { if(on) tag->set(cmp_tag->get(), this); }          // radio button: copy the compared tag
-        else if(cmp == Cmp::Eq && !cmp_is_str) { if(on) tag->set_number(cmp_num, this); }
-        else tag->set_number(on ? 1 : 0, this);
+        if(cmp == Cmp::Eq && cmp_tag) { if(on) write(target, WriteInput::exact(cmp_tag->get())); }          // radio button: copy the compared tag
+        else if(cmp == Cmp::Eq && !cmp_is_str) { if(on) write(target, WriteInput::exact(Value::number(cmp_num))); }
+        else write(target, WriteInput::exact(Value::number(on ? 1 : 0)));
         return;
     }
     if(kind == BindKind::Text) {
@@ -340,11 +340,9 @@ void Binding::write_from_widget(lv_obj_t* target)
                     show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
                     return;
                 }
-                double tv = *n;
-                if(refuse_unfit(target, tv)) return;
-                tag->set_number(tv, this);
+                if(!write(target, WriteInput::exact(Value::number(typed_for_tag(*tag, *n))))) return;
             }
-            else tag->set_string(std::string(lv_textarea_get_text(target)), this);
+            else if(!write(target, WriteInput::exact(Value::string(lv_textarea_get_text(target))))) return;
             if(commit_on_ready) on_tag_changed(tag->get(), nullptr);   // normalised echo: the tag, as the field shows it
         }
         return;
@@ -379,10 +377,15 @@ void Binding::write_from_widget(lv_obj_t* target)
                 return;
             }
         }
-        if(wk == Widget::Textarea && refuse_unfit(target, tv)) return;
-        if(vmin && tv < *vmin) tv = *vmin;
-        if(vmax && tv > *vmax) tv = *vmax;
-        tag->set_number(tv, this);
+        // A slider or an arc stops at the ends of its range and the tag's limits (what it can be pulled to is wider than
+        // what the tag takes); a typed number and the choice of a list are refused when the tag does not take them.
+        const bool clamps = wk == Widget::Slider || wk == Widget::Arc;
+        if(clamps) {
+            if(vmin && tv < *vmin) tv = *vmin;
+            if(vmax && tv > *vmax) tv = *vmax;
+        }
+        else tv = typed_for_tag(*tag, tv);
+        if(!write(target, clamps ? WriteInput::clamped(tv) : WriteInput::exact(Value::number(tv)))) return;
         // show what was actually stored (clamped by min/max and the tag limits, formatted) - also a slider, an arc or a
         // list whose own range is wider than the tag's limits: it stayed on 80 while the tag held 50 (review 4, SAF17)
         // (and a list that showed "? (..)": it shows the choice now)

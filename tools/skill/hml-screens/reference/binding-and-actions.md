@@ -13,7 +13,7 @@ The list of keys is in `widgets.md`. This file is how to use them.
 
 - A tag name is letters, digits and `_`, starting with a letter or `_` (`line1_motor_speed`). **No dot**: dots are for the `sys.` tags of the runtime,
   and a script could not write `tag.line1.speed` (`--check` reports such a name; the runtime still loads it, with a warning).
-- With `min` / `max`, writes from the screen are clamped to that range. Add them to numeric tags that can be operated.
+- With `min` / `max`, a slider, an arc and `inc` / `dec` stop at that range; a typed value, the `value` of a `set` and the choice of a list outside it are refused (not written, and said on the screen). Add them to numeric tags that can be operated.
 - Tags that start with `sys.` belong to the runtime (`sys.date`, `sys.time`, `sys.datetime`, `sys.screen` (name of the screen being shown), `sys.lang` (the language shown now: a code of `languages`, such as `en`), `sys.languages` (list of languages `ja,en`), `sys.user.name`, `sys.user.level`, `sys.user.level_name`, `sys.user.logged_in`, `sys.alarm.active`, `sys.alarm.unacked`, `sys.alarm.latest` (message of the newest unacknowledged alarm. If there is none, of an active one), `sys.alarm.latest_severity`, `sys.screen.off` and so on). Do not create them. They can be named wherever a tag is: in a `bind`, a data log group, an alarm, the `tags` of a script.
   Do not write a `sys.` name that is not here or in `project-features.md` (`--check` reports `sys.` tags that the project does not have.
   `sys.sound.*` and the like exist only when that feature is in `project.json`).
@@ -206,7 +206,7 @@ On an event (`on_click` and so on), write one action or an array (run in order).
 ]
 ```
 
-- Write the `value` of `set` as a JSON value that matches the type of the tag (`true` / `false`, a number, a string). A number outside the tag's `min` / `max` is written as the nearest limit, a fraction for an `int` tag is rounded: `--check` and the designer's list of problems name such a constant (also in a popup's `set`, a schedule's `do`, the scanner's `on_scan`) - write the value that is meant.
+- Write the `value` of `set` as a JSON value that matches the type of the tag (`true` / `false`, a number, a string). A number outside the tag's `min` / `max`, a fraction for an `int` tag and a text that is no number for a number tag are not written (the screen says "Not sent: <tag> (invalid value)"): `--check` and the designer's list of problems name such a constant (also in a popup's `set`, a schedule's `do`, the scanner's `on_scan`) - write the value that is meant.
 - ON only while pressed: `set` true in `on_press`, `set` false in `on_release`. `on_release` also runs when the button is disabled, hidden or
   removed while it is held; what it writes while the PLC is not connected is NOT kept or sent later (drivers-guide.md, "Commands only while pressed": add the heartbeat, a watchdog in the PLC).
   `"held_feedback": "<tag>"` on such a button names the PLC's "jog active" bit: an alarm when it stays ON while nobody holds the button (drivers-guide.md, same section).

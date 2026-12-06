@@ -2,9 +2,9 @@
 // screen file and run; and "level" - who may operate a widget, and what the others get.
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
-#include "driver.hpp"
 #include "alarm.hpp"
 #include "held_feedback.hpp"
+#include "write_tag.hpp"
 
 namespace hml {
 
@@ -15,43 +15,35 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
     // (actions are never the runtime's own writes - also when a page's command started them: a schedule run from its page)
     TagGuardSuspend not_the_runtime;
     OperationLog& oplog = operation_log();
+    // (who writes: write_tag.hpp - a person's touch, the OFF of a held button, or a schedule / a scan that nobody touched)
+    WriteOrigin by;
+    by.from = list.release ? WriteFrom::Release : detached > 0 ? WriteFrom::Program : WriteFrom::Action;
     for(const Action& a : list.actions) {
         if(only_writes && a.kind != ActionKind::Set && a.kind != ActionKind::Toggle && a.kind != ActionKind::Inc && a.kind != ActionKind::Dec
            && a.kind != ActionKind::Script) continue;
         switch(a.kind) {
             case ActionKind::Goto:   oplog.record("screen", a.screen); show_screen(a.screen, a.anim); break;
             case ActionKind::Back:   oplog.record("screen", "(back)"); ui().back(); break;
-            case ActionKind::Popup:
-                // (a tag of a device that is away is not written, as "set" is not: the tag showed the value as if the
-                // PLC had it - review 5, SAF8)
-                for(const auto& [t, v] : a.sets) if(!write_refused_offline(*t)) t->set(v, nullptr);
+            case ActionKind::Popup: {
+                // (which machine the popup is about: written as "set" is - write_tag)
+                WriteOrigin popup = by;
+                popup.from = WriteFrom::PopupSet;
+                for(const auto& [t, v] : a.sets) write_tag(*t, WriteInput::exact(v), popup);
                 if(open_popup(a.screen)) oplog.record("screen", "popup " + a.screen);
                 break;
+            }
             case ActionKind::Close:  close_popup(a.screen); break;
             case ActionKind::Set:
             case ActionKind::Toggle:
             case ActionKind::Inc:
-            case ActionKind::Dec: {
-                if(hml_runtime_owned_tag(a.tag->name())) { HML_WARN("%s: '%s' is reported by the runtime; it is not written", a.kind == ActionKind::Set ? "set" : "action", a.tag->name().c_str()); break; }
-                // No connection to the tag's device: the write would not be sent. The tag keeps its value - it showed the
-                // new one, as if the PLC had it - and the screen says so (write_watch.cpp). The OFF of a held button too:
-                // it is not kept for the reconnect, which is a start - what is read then is the truth (driver.hpp).
-                if(tag_device_offline(*a.tag)) {
-                    HML_WARN("action: '%s' is not written: no connection to '%s'", a.tag->name().c_str(), a.tag->device_driver().c_str());
-                    write_notice_post(a.tag->device_driver(), a.tag->name(), WriteProblem::NotConnected);
-                    oplog.record("write", a.tag->name(), a.tag->get().format(), "(not written: no connection)");
-                    break;
-                }
-                const Value before = a.tag->get();
-                if(a.kind == ActionKind::Set) a.tag->set(a.value, nullptr);
-                else if(a.kind == ActionKind::Toggle) a.tag->set_number(a.tag->get_number() != 0 ? 0 : 1, nullptr);
-                else a.tag->set_number(a.tag->get_number() + (a.kind == ActionKind::Inc ? a.by : -a.by), nullptr);
-                if(oplog.enabled()) {
-                    const Value after = a.tag->get();
-                    if(before.num != after.num || before.str != after.str) oplog.record("write", a.tag->name(), before.format(), after.format());
-                }
+            case ActionKind::Dec:
+                // The value of "set" as the project wrote it (a value the tag does not take is refused); inc / dec stop
+                // at the limits. No connection: not written, and not kept for later - also the OFF of a held button: a
+                // reconnect is a start, what is read then is the truth (driver.hpp).
+                if(a.kind == ActionKind::Set) write_tag(*a.tag, WriteInput::exact(a.value), by);
+                else if(a.kind == ActionKind::Toggle) write_tag(*a.tag, WriteInput::exact(Value::number(a.tag->get_number() != 0 ? 0 : 1)), by);
+                else write_tag(*a.tag, WriteInput::clamped(a.tag->get_number() + (a.kind == ActionKind::Inc ? a.by : -a.by)), by);
                 break;
-            }
             case ActionKind::Reload: oplog.record("system", "reload"); if(app.request_reload) app.request_reload(); break;
             case ActionKind::Exit:   oplog.record("system", "exit"); if(app.request_exit) app.request_exit(); break;
             case ActionKind::Restart: oplog.record("system", "restart"); if(app.request_restart) app.request_restart(a.restart); break;
