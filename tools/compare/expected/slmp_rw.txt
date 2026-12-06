@@ -1,8 +1,4 @@
 # slmp_rw: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ R D 100 x31 word ok | changelog.d/review5-held-off-alarms.md (Changed: a refused OFF of a held button is kept and asked again after 1, 2, 4 ... s)
-+ R M 0 x1 word ok | changelog.d/review5-held-off-alarms.md (Changed: a refused OFF of a held button is kept and asked again after 1, 2, 4 ... s)
-+ W M 6 [0] bit end4031 | changelog.d/review5-held-off-alarms.md (Changed: a refused OFF of a held button is kept and asked again after 1, 2, 4 ... s)
-+ W M 6 [0] bit ok | changelog.d/review5-held-off-alarms.md (Changed: a refused OFF of a held button is kept and asked again after 1, 2, 4 ... s)
 + d110: 20.100000000000001 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)
 - d110: 20.100000381469727 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)

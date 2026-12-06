@@ -854,9 +854,9 @@ TEST_CASE("fins: write_ranges that names no valid range allows nothing (it does 
     }
 }
 
-// ================================================================ a release the device refuses (review 5, SAF3)
+// ================================================================ a release the device refuses (issue #452, rule A)
 
-TEST_CASE("fins: the OFF of a held button that the PLC refuses with an end code is kept, asked again, and arrives" * doctest::test_suite("safety"))
+TEST_CASE("fins: rule A: the OFF of a held button that the PLC refuses with an end code is shown and not asked again" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeFinsServer srv;
@@ -864,7 +864,7 @@ TEST_CASE("fins: the OFF of a held button that the PLC refuses with an end code 
     Tag* jog = rt.tag("jog", TagType::Bool);
     REQUIRE(start(rt, fins_cfg(srv, json::parse(R"([ { "tag": "jog", "addr": "CIO10.01" } ])"))) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
-    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return (srv.word(kCIO, 10) >> 1) & 1; },
+    hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return (srv.word(kCIO, 10) >> 1) & 1; },
                                                   [&](bool on) { srv.end_code = on ? 0x2101 : 0; });
 }
 

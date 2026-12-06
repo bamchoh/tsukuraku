@@ -731,7 +731,6 @@ int main(int argc, char** argv)
         const clock::time_point t0 = clock::now();
         hml::platform::poll();
         hml::tags().dispatch(false);
-        hml::drivers().poll(hml::millis());          // (what was kept for when a connection is back goes out first)
         const clock::time_point t1 = clock::now();
         uint32_t wait = lv_timer_handler();
         hml::health_note_pass(us_since(t0));

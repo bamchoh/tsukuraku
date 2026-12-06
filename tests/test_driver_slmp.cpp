@@ -716,9 +716,9 @@ TEST_CASE("slmp: write_ranges that names no valid range allows nothing (it does 
     }
 }
 
-// ================================================================ a release the device refuses (review 5, SAF3)
+// ================================================================ a release the device refuses (issue #452, rule A)
 
-TEST_CASE("slmp: the OFF of a held button that the PLC refuses with an end code is kept, asked again, and arrives" * doctest::test_suite("safety"))
+TEST_CASE("slmp: rule A: the OFF of a held button that the PLC refuses with an end code is shown and not asked again" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeSlmpServer srv;
@@ -726,7 +726,7 @@ TEST_CASE("slmp: the OFF of a held button that the PLC refuses with an end code 
     Tag* jog = rt.tag("jog", TagType::Bool);
     REQUIRE(start(rt, slmp_cfg(srv, json::parse(R"([ { "tag": "jog", "addr": "M5" } ])"))) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
-    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.bit(kM, 5); },
+    hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.bit(kM, 5); },
                                                   [&](bool on) { srv.end_code = on ? 0x4010 : 0; });
 }
 

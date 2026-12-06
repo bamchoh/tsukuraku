@@ -261,12 +261,10 @@ bool Tag::not_a_number(const Value& in)
 }
 
 namespace {
-thread_local int t_guard_pass = 0, t_must_arrive = 0, t_echo = 0;
+thread_local int t_guard_pass = 0, t_release = 0, t_echo = 0;
 }
-MustArrive::MustArrive() { t_must_arrive++; }
-MustArrive::~MustArrive() { t_must_arrive--; }
-MustArrivePause::MustArrivePause() : was_(t_must_arrive) { t_must_arrive = 0; }
-MustArrivePause::~MustArrivePause() { t_must_arrive += was_; }
+HeldRelease::HeldRelease() { t_release++; }
+HeldRelease::~HeldRelease() { t_release--; }
 TagEcho::TagEcho() { t_echo++; }
 TagEcho::~TagEcho() { t_echo--; }
 TagGuardPass::TagGuardPass() { t_guard_pass++; }
@@ -306,19 +304,7 @@ bool Tag::set_from_device(const Value& v, const void* source)
                  "values written from the HMI)",
                  name_.c_str(), nv.format().c_str(), Value::number(min_).format().c_str(), Value::number(max_).format().c_str());
     }
-    {
-        std::lock_guard<std::mutex> lock(store_.mutex_);
-        device_value_ = nv;
-        device_reports_++;
-    }
     return store(std::move(nv), source, true);
-}
-
-uint64_t Tag::device_report(Value& v) const
-{
-    std::lock_guard<std::mutex> lock(store_.mutex_);
-    v = device_value_;
-    return device_reports_;
 }
 
 bool Tag::store(Value nv, const void* source, bool from_device, bool command)
@@ -344,9 +330,9 @@ bool Tag::store(Value nv, const void* source, bool from_device, bool command)
             command_ = true;
             last_source_ = source;
             last_from_device_ = false;
-            must_arrive_ = t_must_arrive > 0;
+            release_ = t_release > 0;
         }
-        else if(changed) must_arrive_ = t_must_arrive > 0;
+        else if(changed) release_ = t_release > 0;
     }
     return changed;
 }
@@ -430,7 +416,7 @@ void TagStore::dispatch(bool force_ui)
         Value v;
         const void* src;
         std::vector<Tag::Subscriber> subs;
-        bool changed = false, must = false;
+        bool changed = false, release = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if(i >= tags_.size()) break;
@@ -438,8 +424,8 @@ void TagStore::dispatch(bool force_ui)
             if(!t->dirty_ && !t->command_ && !force_ui) continue;
             changed = t->dirty_;
             if(!force_ui) {                      // a forced refresh keeps pending driver notifications
-                must = t->must_arrive_;
-                t->dirty_ = t->command_ = t->must_arrive_ = false;
+                release = t->release_;
+                t->dirty_ = t->command_ = t->release_ = false;
             }
             v = t->value_;
             src = force_ui ? nullptr : t->last_source_;
@@ -450,9 +436,9 @@ void TagStore::dispatch(bool force_ui)
             if(force_ui && s.group != SubGroup::UI) continue;
             // a write that changed nothing is for those who send commands to a device only
             if(!force_ui && !changed && !s.commands) continue;
-            delivering_must_arrive_ = must;
+            delivering_release_ = release;
             s.cb(*t, v, src);
-            delivering_must_arrive_ = false;
+            delivering_release_ = false;
         }
     }
     if(!force_ui) for(size_t i = 0; i < pass_end_.size(); i++) pass_end_[i].second();

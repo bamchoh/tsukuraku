@@ -195,55 +195,6 @@ void DriverRegistry::register_builtins()
     register_type("opcua_client", make_opcua_client_driver);
 }
 
-namespace {
-// Two rows of a map name the same address: they are alike in everything but "tag" and "access" - area, address, bit,
-// unit, and also type, scale and offset, so that the value read is the value written as the tag holds it. (Texts
-// alike but for case and the spaces around them.) Rows written differently that mean the same place count as two:
-// the release is then sent as for a row that is never read - as 0.9.1 did - never judged by another address.
-bool same_address(const json& a, const json& b)
-{
-    auto text = [](const json& v) { std::string s = v.get<std::string>(); s.erase(0, s.find_first_not_of(" \t\r\n")); s.erase(s.find_last_not_of(" \t\r\n") + 1); return s; };
-    auto alike = [&](const json& x, const json& y) { return x.is_string() && y.is_string() ? iequals(text(x), text(y)) : x == y; };
-    auto covered = [&](const json& from, const json& in) {
-        for(auto it = from.begin(); it != from.end(); ++it) {
-            if(it.key() == "tag" || it.key() == "access") continue;
-            const auto o = in.find(it.key());
-            if(o == in.end() || !alike(it.value(), *o)) return false;
-        }
-        return true;
-    };
-    return covered(a, b) && covered(b, a);
-}
-}
-
-// The tags of a driver's map whose kept release cannot be looked at, of a PLC driver that does not read a row "access":
-// "wo" (the ones with "write_ranges"; opcua_client reads every row): every tag but those whose rows in the map all name
-// one address, read by at least one of them. A tag that is never read (only "wo" rows) is one; so is a tag that is also
-// read at another address than the one it is written to - the usual command coil + feedback input, with the command row
-// "wo" or "rw": the tag's value may come from the feedback, which says what the machine does, not what the command
-// holds (the PLC stopped the drive when the link dropped, the command coil is still ON), and a release judged "there
-// already" by it was never sent (review 5, Y10).
-static std::vector<const Tag*> write_only_tags(const json& cfg, const std::string& type)
-{
-    std::vector<const Tag*> wo, seen;
-    const json* map = jget(cfg, "map");
-    if(!write_range_kind(type) || !map || !map->is_array()) return wo;
-    for(const json& row : *map) {
-        if(!row.is_object()) continue;
-        const Tag* t = tags().find(jstr(row, "tag", ""));
-        if(!t || std::find(seen.begin(), seen.end(), t) != seen.end()) continue;
-        seen.push_back(t);
-        bool read = false, one = true;
-        for(const json& r : *map) {
-            if(!r.is_object() || tags().find(jstr(r, "tag", "")) != t) continue;
-            if(!iequals(jstr(r, "access", ""), "wo")) read = true;
-            if(!same_address(row, r)) one = false;
-        }
-        if(!read || !one) wo.push_back(t);
-    }
-    return wo;
-}
-
 int DriverRegistry::load(const json* array)
 {
     if(!array || !array->is_array()) return 0;
@@ -275,14 +226,11 @@ int DriverRegistry::load(const json* array)
             drivers_.push_back(std::move(d));
             continue;
         }
-        d->set_write_only(write_only_tags(cfg, *type));
         if(!d->start()) { HML_WARN("driver '%s' failed to start", d->name().c_str()); continue; }
         HML_INFO("driver '%s' (%s) started", d->name().c_str(), d->type());
         drivers_.push_back(std::move(d));
         started++;
     }
-    if(started && !poll_timer_ && lv_is_initialized())
-        poll_timer_ = lv_timer_create([](lv_timer_t* t) { static_cast<DriverRegistry*>(lv_timer_get_user_data(t))->poll(millis()); }, 20, this);
     return started;
 }
 
@@ -301,11 +249,6 @@ void DriverRegistry::check(const json* array)
     tags().unsubscribe_group(SubGroup::Driver);           // (what the drivers subscribed to is gone with them)
 }
 
-void DriverRegistry::poll(uint32_t now)
-{
-    for(auto& d : drivers_) d->poll_writes(now);
-}
-
 bool DriverRegistry::flush_writes(uint32_t ms)
 {
     const uint32_t t0 = millis();
@@ -313,7 +256,6 @@ bool DriverRegistry::flush_writes(uint32_t ms)
         bool waiting = false;
         for(auto& d : drivers_) {
             if(d->link_state() != 1) continue;               // (nothing goes out there)
-            d->poll_writes(millis());
             if(d->writes_waiting()) waiting = true;
         }
         if(!waiting) return true;
@@ -322,47 +264,14 @@ bool DriverRegistry::flush_writes(uint32_t ms)
     }
 }
 
-void DriverRegistry::stop_all(bool hand_over)
+void DriverRegistry::stop_all()
 {
     // What was just written - the OFF of a button that was held when the runtime is told to stop - goes out first: the
     // queues went with the drivers, and the PLC kept the ON (review 4, S3).
     if(!drivers_.empty() && !flush_writes(1000)) HML_WARN("drivers: writes were still waiting after 1 s; they are not sent");
-    if(poll_timer_) { if(lv_is_initialized()) lv_timer_delete(poll_timer_); poll_timer_ = nullptr; }
     for(auto it = drivers_.rbegin(); it != drivers_.rend(); ++it) if(!(*it)->parked()) (*it)->stop();
-    // a release that did not go out (its PLC is away, or refuses it): for the driver that comes next - or said
-    if(!hand_over) handed_.clear();
-    for(auto& d : drivers_) {
-        for(auto& k : d->take_kept()) {
-            if(hand_over) handed_.push_back(std::move(k));
-            else HML_WARN("%s: '%s' = %s, the release of a held button, was still waiting to be sent when the driver stopped - not sent",
-                          d->name().c_str(), k.first.c_str(), k.second.format().c_str());
-        }
-    }
     tags().unsubscribe_group(SubGroup::Driver);
     drivers_.clear();
-}
-
-size_t DriverRegistry::adopt_kept()
-{
-    size_t n = 0;
-    for(auto& [name, value] : handed_) {
-        Tag* t = tags().find(name);
-        Driver* to = nullptr;
-        if(t && !t->device_driver().empty())
-            for(auto& d : drivers_) if(d->name() == t->device_driver()) { to = d.get(); break; }
-        if(!to) {
-            HML_WARN("drivers: '%s' = %s, the release of a held button, was waiting to be sent: no driver has that tag any more - not sent",
-                     name.c_str(), value.format().c_str());
-            write_notice_post(t ? t->device_driver() : "", name, WriteProblem::NotConnected);
-            continue;
-        }
-        HML_INFO("%s: '%s' = %s, the release of a held button that was waiting to be sent, is taken over by the driver started now",
-                 to->name().c_str(), name.c_str(), value.format().c_str());
-        to->adopt_kept(*t, value);
-        n++;
-    }
-    handed_.clear();
-    return n;
 }
 
 std::vector<Driver*> DriverRegistry::all() const
@@ -430,7 +339,6 @@ bool Driver::refuse_write(const std::string& tag, const std::string& why) const
     if(why.empty()) return false;
     HML_WARN("%s: writing '%s': %s - not written", type(), tag.c_str(), why.c_str());
     write_notice_post(name_, tag, WriteProblem::DoesNotFit);
-    if(const Tag* t = tags().find(tag)) { std::lock_guard<std::mutex> lock(kept_lock_); set_untaken(*t, true); }
     return true;
 }
 
@@ -441,16 +349,6 @@ void Driver::link_set(bool on)
     if(link_.exchange(on ? 1 : 0) != 1 && on) {
         link_epoch_++;
         if(!link_polls_cyclically()) arm();
-    }
-    if(!on) {
-        // what was in the queue is gone with the connection: the kept ones wait for it again - and for a read of the
-        // device after it is back (wait_for_read)
-        std::lock_guard<std::mutex> lock(kept_lock_);
-        for(Kept& k : kept_) { k.queued = false; k.retry_at = 0; if(!k.refused) wait_for_read(k); }
-    }
-    else {
-        std::lock_guard<std::mutex> lock(kept_lock_);
-        for(Kept& k : kept_) if(k.recheck) k.polls0 = link_polls_.load();
     }
 }
 
@@ -469,192 +367,31 @@ void Driver::arm()
     armed_from_ = p + 1 < 3 ? 3 : p + 1;
 }
 
-bool Driver::untaken(const Tag& tag) const
-{
-    return std::find(untaken_.begin(), untaken_.end(), &tag) != untaken_.end();
-}
-
-void Driver::set_untaken(const Tag& tag, bool on) const
-{
-    const auto it = std::find(untaken_.begin(), untaken_.end(), &tag);
-    if(on && it == untaken_.end()) untaken_.push_back(&tag);
-    else if(!on && it != untaken_.end()) untaken_.erase(it);
-}
-
-void Driver::keep(Tag& tag, const Value& v, bool queued)
-{
-    std::lock_guard<std::mutex> lock(kept_lock_);
-    // (sent again by send_kept: the same wish, its refusals count on; written anew: a new wish)
-    for(Kept& k : kept_)
-        if(k.tag == &tag) {
-            k.value = v; k.queued = queued; k.retry_at = 0;
-            if(!resending_) { k.refused = 0; k.armed = false; }
-            if(queued) k.recheck = false;
-            else wait_for_read(k);
-            return;
-        }
-    kept_.push_back({ &tag, v, queued, 0, 0 });
-    if(!queued) wait_for_read(kept_.back());
-}
-
-// A release kept while the connection is away is not sent blind when it is back: the device is read once first, and
-// if it holds the release's value by then (the PLC program reset the bit, another station did - while this HMI could
-// not see it), the release is over: sent, the stale OFF landed on what somebody did after it (review 5, Z6). Not for a
-// row that is never read ("access": "wo") nor for a driver that does not read in rounds (opcua_client gets changes
-// sent): those are sent at once, as in 0.9.1.
-void Driver::wait_for_read(Kept& k)
-{
-    k.recheck = link_polls_cyclically() && reads_back(*k.tag);
-    if(!k.recheck) return;
-    Value seen;
-    k.reports0 = k.tag->device_report(seen);
-    k.polls0 = link_polls_.load();
-}
-
 namespace {
-// what the device reports is what the release wants (as the tag holds both; a float32 of the PLC is not the double)
-bool same_value(const Value& a, const Value& b)
-{
-    if(a.is_string() != b.is_string()) return false;
-    if(a.is_string()) return a.str == b.str;
-    return std::fabs(a.num - b.num) <= 1e-6 * std::max({ 1.0, std::fabs(a.num), std::fabs(b.num) });
-}
+bool same_value(const Value& a, const Value& b) { return a.is_string() == b.is_string() && (a.is_string() ? a.str == b.str : a.num == b.num); }
 }
 
-// UI thread, every pass: a refused release whose wish the device fulfils by now is over (driver.hpp: write_done).
-void Driver::end_fulfilled(uint32_t now)
+// (releases_lock_ held) the release of `tag` with the value `v` that was taken: it is not waited for any more
+bool Driver::release_done(const Tag& tag, const Value* v)
 {
-    struct Done { std::string tag; Value value; uint32_t refused; };
-    std::vector<Done> done;
-    {
-        std::lock_guard<std::mutex> lock(kept_lock_);
-        const bool rounds = link_polls_cyclically();
-        const uint64_t polls = link_polls_.load();
-        for(auto k = kept_.begin(); k != kept_.end();) {
-            // (one that is on the wire now: its answer first - taken away here, the answer were an ordinary write's)
-            if(!k->refused || k->queued) { ++k; continue; }
-            Value seen;
-            const uint64_t n = k->tag->device_report(seen);
-            bool judge = false;
-            if(!k->armed) {
-                if(rounds ? polls >= k->polls0 + 1 : static_cast<int32_t>(now - k->refused_at) >= static_cast<int32_t>(report_lag_ms())) {
-                    k->armed = true;
-                    judge = !rounds && n != k->reports0;        // (rounds: the reports from here on were read after the refusal)
-                    k->reports0 = n;
-                }
-            }
-            else if(n != k->reports0) { judge = true; k->reports0 = n; }
-            if(judge && same_value(seen, k->value)) {
-                done.push_back({ k->tag->name(), k->value, k->refused });
-                k = kept_.erase(k);
-                continue;
-            }
-            ++k;
-        }
+    for(auto it = releases_.begin(); it != releases_.end(); ++it) {
+        if(it->first != &tag || (v && !same_value(it->second, *v))) continue;
+        releases_.erase(it);
+        return true;
     }
-    for(const Done& d : done)
-        HML_WARN("%s: '%s' = %s, the release of a held button that the device refused (%u time(s)): the device holds that value now "
-                 "(read back) - the release is over and not asked again; what changes the value from here on is not undone",
-                 type(), d.tag.c_str(), d.value.format().c_str(), static_cast<unsigned>(d.refused));
-}
-
-std::vector<std::pair<std::string, Value>> Driver::take_kept()
-{
-    std::vector<std::pair<std::string, Value>> out;
-    std::lock_guard<std::mutex> lock(kept_lock_);
-    for(const Kept& k : kept_) out.emplace_back(k.tag->name(), k.value);
-    kept_.clear();
-    return out;
-}
-
-void Driver::adopt_kept(Tag& tag, const Value& v)
-{
-    std::lock_guard<std::mutex> lock(kept_lock_);
-    for(Kept& k : kept_) if(k.tag == &tag) return;              // (a newer one is there already)
-    kept_.push_back({ &tag, v, false, 0, 0 });
-    wait_for_read(kept_.back());
-}
-
-void Driver::send_kept(uint32_t now)
-{
-    std::vector<Kept> todo, over;
-    {
-        std::lock_guard<std::mutex> lock(kept_lock_);
-        const uint64_t polls = link_polls_.load();
-        for(auto k = kept_.begin(); k != kept_.end();) {
-            if(k->queued || (k->retry_at != 0 && static_cast<int32_t>(now - k->retry_at) < 0)) { ++k; continue; }
-            if(k->recheck) {
-                // (wait_for_read) a round of reading that ended after the connection came back
-                if(polls < k->polls0 + 1) { ++k; continue; }
-                k->recheck = false;
-                Value seen;
-                if(k->tag->device_report(seen) != k->reports0 && same_value(seen, k->value)) { over.push_back(*k); k = kept_.erase(k); continue; }
-            }
-            todo.push_back(*k);
-            ++k;
-        }
-    }
-    for(const Kept& k : over)
-        HML_WARN("%s: '%s' = %s, the release of a held button kept while the connection was away, is not sent: the device was read when it was "
-                 "back and holds that value already - what changes it from here on is not undone", type(), k.tag->name().c_str(), k.value.format().c_str());
-    for(Kept& k : todo) {
-        // (not a line for every time a refused one is asked again)
-        if(!k.refused) HML_INFO("%s: '%s' = %s, kept from when it could not be sent, is sent now, before anything else", type(), k.tag->name().c_str(), k.value.format().c_str());
-        resending_ = true;
-        requeue_write(*k.tag, k.value);
-        resending_ = false;
-        // The driver did not take it (accept_write was not reached: the tag is not this driver's any more - an Apply
-        // changed its map): it would be offered again on every pass of the main loop, for ever.
-        bool gone = false;
-        {
-            std::lock_guard<std::mutex> lock(kept_lock_);
-            for(auto it = kept_.begin(); it != kept_.end(); ++it) {
-                if(it->tag != k.tag || it->queued) continue;
-                kept_.erase(it);
-                gone = true;
-                break;
-            }
-        }
-        if(gone) {
-            HML_WARN("%s: '%s' = %s, the release of a held button that was waiting to be sent, is not this driver's to write - not sent", type(), k.tag->name().c_str(), k.value.format().c_str());
-            write_notice_post(name_, k.tag->name(), WriteProblem::NotConnected);
-        }
-    }
+    return false;
 }
 
 bool Driver::accept_write(Tag& tag, const Value& v)
 {
-    bool must = resending_ || tags().delivering_must_arrive();
-    if(must && !resending_) {
-        // the release of a press that the device did not take: there is no ON of this HMI to take back (driver.hpp)
-        std::lock_guard<std::mutex> lock(kept_lock_);
-        if(untaken(tag)) {
-            must = false;
-            HML_INFO("%s: '%s' = %s is the release of a press that the device did not take: it is written as any other value and not kept",
-                     type(), tag.name().c_str(), v.format().c_str());
-        }
-    }
-    const int link = link_.load();
-    const bool up = takes_writes();
-    if(up) {
-        if(!resending_) send_kept(millis());                   // (those first)
-        if(must) keep(tag, v, true);
-        else {
-            // a newer wish for the tag goes out: the release kept for it (refused, waiting to be asked again) is not
-            // the newest any more - asked again later, it took the new value back
-            std::lock_guard<std::mutex> lock(kept_lock_);
-            kept_.erase(std::remove_if(kept_.begin(), kept_.end(), [&](const Kept& k) { return k.tag == &tag; }), kept_.end());
-            set_untaken(tag, false);                           // (what becomes of this one is open)
-        }
+    if(takes_writes()) {
+        std::lock_guard<std::mutex> lock(releases_lock_);
+        release_done(tag, nullptr);                            // (a newer write of the tag: what becomes of this one counts)
+        if(tags().delivering_release()) releases_.emplace_back(&tag, v);
         return true;
     }
-    if(must) {
-        keep(tag, v, false);
-        HML_WARN("%s: not connected: '%s' = %s is kept and sent first when the connection is back", type(), tag.name().c_str(), v.format().c_str());
-        return false;
-    }
-    { std::lock_guard<std::mutex> lock(kept_lock_); set_untaken(tag, true); }
-    if(link == 1) {                                            // connected, but the device was not read yet: the start
+    // Not sent, and not kept for later - also not the OFF of a held button: a reconnect is a start (driver.hpp)
+    if(link_.load() == 1) {                                    // connected, but the device was not read yet: the start
         if(!startup_said_) {
             startup_said_ = true;
             HML_WARN("%s: '%s' (and what else is written before the device was read for the first time) is not sent: "
@@ -670,90 +407,19 @@ bool Driver::accept_write(Tag& tag, const Value& v)
 
 void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
 {
-    bool kept = false, no_press = false, unread = false;
-    uint32_t refused = 0;                                      // (of a kept one: how often in a row, this time included)
-    {
-        std::lock_guard<std::mutex> lock(kept_lock_);
-        for(auto k = kept_.begin(); k != kept_.end(); ++k) {
-            if(k->tag != &tag || !k->queued) continue;
-            if(v.is_string() != k->value.is_string() || (v.is_string() ? v.str != k->value.str : v.num != k->value.num)) continue;
-            kept = true;
-            refused = k->refused;
-            if(r == WriteResult::Sent) { kept_.erase(k); break; }
-            // refused, and so was the press before it (its answer came after the release was taken): nothing to take back
-            if(r == WriteResult::Refused && untaken(tag)) { kept_.erase(k); kept = false; no_press = true; break; }
-            // refused, and the address is not read back ("wo", or the tag is also read elsewhere): whether the device holds it by now cannot be seen - asked again, it
-            // switched off what another station switched on meanwhile (review 5, Z5). Not kept, as 0.9.1 did not
-            if(r == WriteResult::Refused && !reads_back(tag)) { kept_.erase(k); kept = false; unread = true; break; }
-            // no answer: again after a second. Refused: again, less and less often (driver.hpp)
-            if(r == WriteResult::Refused) {
-                refused = ++k->refused;
-                if(refused == 1) {                              // from here on the reports of the device are looked at (end_fulfilled)
-                    Value seen;
-                    k->armed = false;
-                    k->polls0 = link_polls_.load();
-                    k->reports0 = tag.device_report(seen);
-                    k->refused_at = millis();
-                }
-            }
-            k->queued = false;
-            k->retry_at = millis() + (r == WriteResult::Refused ? refused_pace_ms(refused) : 1000);
-            if(k->retry_at == 0) k->retry_at = 1;
-            break;
-        }
-        // the newest ordinary write of the tag: did the device get it? (no answer: it may have)
-        if(!kept && !no_press && !unread && r != WriteResult::NoAnswer) set_untaken(tag, r == WriteResult::Refused);
-        else if(kept && r == WriteResult::Sent) set_untaken(tag, false);
-    }
-    if(unread) {
-        HML_WARN("%s: the device refused '%s' = %s, the release of a held button. The address it is written to is not read back (a row \"access\": \"wo\", "
-                 "or the tag is also read at another address): whether the device holds that value by now cannot be seen, and asked again it could undo what another station did - it is not asked again",
-                 type(), tag.name().c_str(), v.format().c_str());
-        write_notice_post(name_, tag.name(), WriteProblem::Refused);
-        return;
-    }
-    if(no_press) {
-        HML_WARN("%s: the device refused '%s' = %s, the release of a held button, and it had refused the press too: there is nothing to "
-                 "take back - not kept", type(), tag.name().c_str(), v.format().c_str());
-        write_notice_post(name_, tag.name(), WriteProblem::Refused);
-        return;
-    }
-    if(kept && r == WriteResult::Refused) {
-        if(refused == 1)
-            HML_WARN("%s: the device refused '%s' = %s, the release of a held button: it is kept and asked again (after 1 s, then less often) "
-                     "until the device takes it or the tag is written anew", type(), tag.name().c_str(), v.format().c_str());
-        else if(refused == 6)
-            HML_WARN("%s: the device still refuses '%s' = %s (%u times: does the address exist, may it be written?) - it is asked every 30 s "
-                     "from now on, and not said again", type(), tag.name().c_str(), v.format().c_str(), static_cast<unsigned>(refused));
-    }
-    else if(kept && r == WriteResult::Sent && refused)
-        HML_WARN("%s: the device took '%s' = %s now, after it had refused it %u time(s)", type(), tag.name().c_str(), v.format().c_str(), static_cast<unsigned>(refused));
-    else if(r == WriteResult::Refused) write_notice_post(name_, tag.name(), WriteProblem::Refused);
-    else if(r == WriteResult::NoAnswer && !kept) write_notice_post(name_, tag.name(), WriteProblem::NoAnswer);
+    bool release;
+    { std::lock_guard<std::mutex> lock(releases_lock_); release = release_done(tag, &v); }
+    if(r == WriteResult::Sent) { write_notice_settle(tag.name()); return; }
+    if(release)
+        HML_WARN("%s: '%s' = %s, the release of a held button, %s - it is not sent again; the screen says so until the tag is "
+                 "written anew (the device may still hold the ON)", type(), tag.name().c_str(), v.format().c_str(),
+                 r == WriteResult::Refused ? "was refused by the device" : "got no answer");
+    write_notice_post(name_, tag.name(), r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer, release);
 }
 
 void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full)
 {
-    bool no_press = false;
-    {
-        std::lock_guard<std::mutex> lock(kept_lock_);
-        for(auto k = kept_.begin(); k != kept_.end(); ++k) {
-            if(k->tag != &tag) continue;
-            if(v.is_string() != k->value.is_string() || (v.is_string() ? v.str != k->value.str : v.num != k->value.num)) continue;
-            // (its press was dropped with it, or refused: the device has no ON of ours)
-            if(untaken(tag)) { kept_.erase(k); no_press = true; break; }
-            k->queued = false;                                 // (not in the queue any more: sent when it can be)
-            k->retry_at = 0;
-            return;
-        }
-        if(!no_press) set_untaken(tag, true);
-    }
-    if(no_press) {
-        HML_WARN("%s: '%s' = %s, the release of a held button, was waiting to be sent when %s, and its press did not reach the device "
-                 "either: there is nothing to take back - not kept", type(), tag.name().c_str(), v.format().c_str(),
-                 queue_full ? "too many writes were waiting" : "the connection went");
-        return;
-    }
+    { std::lock_guard<std::mutex> lock(releases_lock_); release_done(tag, &v); }
     HML_WARN("%s: '%s' = %s was waiting to be sent when %s - not sent", type(), tag.name().c_str(), v.format().c_str(),
              queue_full ? "too many writes were waiting" : "the connection went");
     write_notice_post(name_, tag.name(), queue_full ? WriteProblem::QueueFull : WriteProblem::NotConnected);
@@ -765,35 +431,6 @@ bool Driver::takes_writes() const
     return link_.load() == 1 && from != 0 && tags().passes() >= from;
 }
 
-void Driver::poll_writes(uint32_t now)
-{
-    if(!takes_writes()) return;
-    end_fulfilled(now);
-    send_kept(now);
-    // a kept write that is neither in the queue nor on the wire any more (the driver did not take it: a value that does
-    // not fit): it is not waiting for anything
-    if(!writes_waiting()) {
-        std::lock_guard<std::mutex> lock(kept_lock_);
-        kept_.erase(std::remove_if(kept_.begin(), kept_.end(), [](const Kept& k) { return k.queued; }), kept_.end());
-    }
-}
-
-std::vector<std::string> Driver::kept_writes()
-{
-    std::vector<std::string> out;
-    std::lock_guard<std::mutex> lock(kept_lock_);
-    for(const Kept& k : kept_) if(!k.queued || link_.load() != 1 || k.refused) out.push_back(k.tag->name());
-    return out;
-}
-
-std::vector<std::string> Driver::kept_refused()
-{
-    std::vector<std::string> out;
-    std::lock_guard<std::mutex> lock(kept_lock_);
-    for(const Kept& k : kept_) if(k.refused) out.push_back(k.tag->name());
-    return out;
-}
-
 // ---------------------------------------------------------------- writes that did not arrive, for the screen
 
 namespace {
@@ -801,18 +438,24 @@ std::mutex s_notice_lock;
 std::vector<WriteNotice> s_notices;
 }
 
-void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why)
+void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why, bool lasting)
 {
     std::lock_guard<std::mutex> lock(s_notice_lock);
     s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return n.tag == tag; }), s_notices.end());
     if(s_notices.size() >= 16) s_notices.erase(s_notices.begin());
-    s_notices.push_back({ driver, tag, why, millis() });
+    s_notices.push_back({ driver, tag, why, millis(), lasting });
+}
+
+void write_notice_settle(const std::string& tag)
+{
+    std::lock_guard<std::mutex> lock(s_notice_lock);
+    s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return n.lasting && n.tag == tag; }), s_notices.end());
 }
 
 std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms)
 {
     std::lock_guard<std::mutex> lock(s_notice_lock);
-    s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return now - n.at > max_age_ms; }), s_notices.end());
+    s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return !n.lasting && now - n.at > max_age_ms; }), s_notices.end());
     return s_notices;
 }
 

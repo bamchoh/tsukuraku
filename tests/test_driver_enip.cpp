@@ -1919,9 +1919,9 @@ TEST_CASE("enip: System > Addresses and the tags at the same time, hundreds of t
     CHECK(srv.too_long == 0);
 }
 
-// ================================================================ a release the device refuses (review 5, SAF3)
+// ================================================================ a release the device refuses (issue #452, rule A)
 
-TEST_CASE("enip: the OFF of a held button that the PLC refuses is kept, asked again, and arrives" * doctest::test_suite("safety"))
+TEST_CASE("enip: rule A: the OFF of a held button that the PLC refuses is shown and not asked again" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeEnipPlc srv;
@@ -1930,6 +1930,6 @@ TEST_CASE("enip: the OFF of a held button that the PLC refuses is kept, asked ag
     Tag* jog = rt.tag("jog", TagType::Bool);
     REQUIRE(start(rt, enip_cfg(srv, json::parse(R"([ { "tag": "jog", "addr": "Jog" } ])"))) == 1);
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
-    hmltest::check_refused_release_is_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("Jog") == Bytes{ 1 }; },
+    hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("Jog") == Bytes{ 1 }; },
                                                   [&](bool on) { std::lock_guard<std::mutex> g(srv.mutex); srv.tag("Jog").refuse = on ? 0x0F : 0; });
 }
