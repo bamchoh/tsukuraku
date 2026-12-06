@@ -2,6 +2,7 @@
 // one from a snapshot and writes a file that has its name only when it is whole (P1); a large log is trimmed after
 // open(), not in it (P7); a database damaged inside is an error and is set aside (FR8).
 #include <doctest.h>
+#include "system_i18n.hpp"
 #include <sqlite3.h>
 
 #include <algorithm>
@@ -150,6 +151,9 @@ TEST_CASE("log jobs: a job runs beside the UI; sys.export.* say how far it is; a
     CHECK(text("sys.export.status") == "Data log g: writing ...");
     // the same file again: not a second time. Another one: it waits for its turn
     CHECK_FALSE(log_jobs().post("a.csv", "Data log", "g", slow));
+    // ... and a job that is not taken is an error, where a failed one is said (review 5, Q4: it was a line of the log)
+    CHECK(num("sys.export.error") == 1);
+    CHECK(text("sys.export.status") == "Data log g: failed - it is being written already");
     CHECK(log_jobs().post("b.csv", "Alarm log", "", [](const std::atomic<bool>&, std::string& note) { note = "the disk is full"; return false; },
                           [&](bool ok, const std::string& note) { ended.push_back(std::string(ok ? "b ok " : "b failed ") + note); }));
     log_jobs().poll();
@@ -178,6 +182,32 @@ TEST_CASE("log jobs: a job runs beside the UI; sys.export.* say how far it is; a
     CHECK(second == 0);
     CHECK_FALSE(log_jobs().busy());
     CHECK(num("sys.export.busy") == 0);
+    CHECK(num("sys.export.error") == 1);                         // (jobs that were dropped are not a success)
+    CHECK(text("sys.export.status") == "stopped");
+}
+
+TEST_CASE("log jobs: more waiting jobs than the limit are refused as an error - sys.export.error, the status, the log (review 5, Q4)")
+{
+    Runtime rt;
+    log_jobs().create_tags();
+    log_jobs().start();
+    std::atomic<bool> go{ false }, started{ false };
+    std::atomic<int> ran{ 0 };
+    auto slow = [&](const std::atomic<bool>& stop, std::string&) { started = true; while(!go && !stop) sleep_ms(1); ran++; return true; };
+    REQUIRE(log_jobs().post("first", "Data log", "g", slow));
+    REQUIRE(wait_for([&] { return started.load(); }));
+    for(size_t i = 0; i < LogJobs::kMaxWaiting; i++) REQUIRE(log_jobs().post("w" + std::to_string(i), "Data log", "g", slow));
+    CHECK(num("sys.export.error") == 0);
+    CHECK_FALSE(log_jobs().post("one too many", "Alarm log", "", slow));
+    CHECK(num("sys.export.error") == 1);
+    CHECK(text("sys.export.status") == "Alarm log: failed - too many jobs are waiting");
+    go = true;
+    log_jobs().wait_idle();
+    CHECK(ran == static_cast<int>(LogJobs::kMaxWaiting) + 1);
+    CHECK(num("sys.export.error") == 0);                         // (the jobs that were taken ended well)
+    log_jobs().stop();
+    for(const char* lang : { "ja", "de", "zh" })
+        for(const char* en : { "it is being written already", "too many jobs are waiting", "%d files written", "could not be written" }) { CAPTURE(en); CHECK(sys_text_known(en, lang)); }
 }
 
 TEST_CASE("log export: rows one by one from a snapshot, into a file that has its name only when it is whole; a stop leaves nothing")
@@ -458,4 +488,101 @@ TEST_CASE("backup to a USB memory: stopped on the way, nothing is left that look
     size_t entries = 0;
     for(const auto& e : fs::directory_iterator(t.dir / "usb" / "hml-backup")) { (void)e; entries++; }
     CHECK(entries == 1);
+}
+
+// ================================================================ review 5, Q7 - Q9: what an export leaves, yields to, and how fast it stops
+
+TEST_CASE("log export: a .part left by a kill or a power cut is removed when the log is opened - only the names the exports make (review 5, Q7)")
+{
+    TempDir t;
+    auto touch = [&](const char* name) { std::ofstream(fs::u8path(t.file(name)), std::ios::binary) << "half"; };
+    const std::vector<std::string> ours{ "data-fast-20261206-101500.csv.part", "alarm-log-20261206-101501.csv.part", "alarm-summary-20261206-101502.csv.part",
+                                         "operation-log-20261206-101503.csv.part", "system-log-20261206-101504.csv.part", "data-a-b-20261206-101505.csv.part" };
+    const std::vector<std::string> not_ours{ "mine.csv.part", "notes-20261206-101500.csv.part", "data-fast-20261206-101500.csv", "data-fast-2026120-101500.csv.part",
+                                             "data-fast-20261206-101500.csv.part.bak", "data--20261206-101500.csv.partx", "download.part", "alarm-log-2026x206-101500.csv.part" };
+    for(const std::string& n : ours) { CAPTURE(n); CHECK(log_export_leftover_name(n)); touch(n.c_str()); }
+    for(const std::string& n : not_ours) { CAPTURE(n); CHECK_FALSE(log_export_leftover_name(n)); touch(n.c_str()); }
+    LogDb db("test log", "t", columns(), "name, ts");
+    // (what export_path makes is what is cleaned: the two cannot drift apart)
+    REQUIRE(db.open(config(t.file("t.db"))));
+    for(const char* stem : { "data-fast", "alarm-log", "alarm-summary", "operation-log" }) {
+        const std::string made = db.export_path(stem);
+        CHECK(log_export_leftover_name(made.substr(made.find_last_of('/') + 1) + ".part"));
+    }
+    for(const std::string& n : ours) { CAPTURE(n); CHECK_FALSE(fs::exists(fs::u8path(t.file(n.c_str())))); }
+    for(const std::string& n : not_ours) { CAPTURE(n); CHECK(fs::exists(fs::u8path(t.file(n.c_str())))); }
+    // once for a folder: an export that runs when a second log of the folder is opened keeps its file
+    touch("data-fast-20261206-111500.csv.part");
+    LogDb other("second log", "u", columns(), "name, ts");
+    REQUIRE(other.open(config(t.file("u.db"))));
+    CHECK(fs::exists(fs::u8path(t.file("data-fast-20261206-111500.csv.part"))));
+    // a reader (--export-*) removes nothing
+    TempDir r;
+    std::ofstream(fs::u8path(r.file("alarm-log-20261206-101501.csv.part")), std::ios::binary) << "half";
+    { LogDb make("test log", "t", columns(), "name, ts"); }
+    fs::copy_file(fs::u8path(t.file("t.db")), fs::u8path(r.file("t.db")));
+    LogDb reader("test log", "t", columns(), "name, ts");
+    reader.open(config(r.file("t.db")), true);
+    CHECK(fs::exists(fs::u8path(r.file("alarm-log-20261206-101501.csv.part"))));
+}
+
+TEST_CASE("log export: while a damaged file waits to be set aside an export opens no connection to it - it yields, and works again after (review 5, Q8)")
+{
+    TempDir t;
+    const std::string path = t.file("t.db");
+    LogDb db("test log", "t", columns(), "name, ts");
+    REQUIRE(db.open(config(path)));
+    db.add({ "a", 1.0 });
+    db.flush();
+    auto cells = [](const LogRow& r, std::vector<std::string>& line) { line = { r[2].s }; };
+    std::string err;
+    log_db_aside_pending(path, true);                            // (a log of the file found it damaged and waits for the others to let go)
+    CHECK(log_db_aside_pending(path));
+    CHECK(db.export_job(t.file("out.csv"), { "name" }, cells)(nullptr, &err) == -1);
+    CHECK(err.find("is being replaced by a new one") != std::string::npos);
+    CHECK_FALSE(fs::exists(fs::u8path(t.file("out.csv"))));
+    CHECK_FALSE(fs::exists(fs::u8path(t.file("out.csv.part"))));
+    int rows = 0;
+    CHECK_FALSE(db.scan("", {}, 1, [&](int, const LogRow&) { rows++; return true; }, &err));
+    CHECK(rows == 0);
+    log_db_aside_pending(path, false);
+    CHECK(db.export_job(t.file("out.csv"), { "name" }, cells)(nullptr, &err) == 1);
+}
+
+TEST_CASE("log export: a stop ends a scan and a query inside one long step of the database, not at the next row (review 5, Q9)")
+{
+    TempDir t;
+    const std::string path = t.file("t.db");
+    LogDb db("test log", "t", columns(), "name, ts");
+    REQUIRE(db.open(config(path)));
+    db.add({ "first", 0.0 });
+    db.flush();
+    fill(path, 20000);
+    // a WHERE that passes over every row and gives none: row() is never asked (the stop was looked at there only)
+    std::atomic<bool> stop{ true };
+    std::string err;
+    int rows = 0;
+    CHECK_FALSE(db.scan("name = 'nobody'", {}, 1, [&](int, const LogRow&) { rows++; return true; }, &err, &stop));
+    CHECK(err == "stopped");
+    CHECK(rows == 0);
+    CHECK(LogDb::write_problem().empty());                       // (a stop is not a damaged file)
+    auto cells = [](const LogRow& r, std::vector<std::string>& line) { line = { r[2].s }; };
+    CHECK(db.export_job(t.file("out.csv"), { "name" }, cells, "name = 'nobody'")(&stop, &err) == -1);
+    CHECK(err == "stopped");
+    CHECK_FALSE(fs::exists(fs::u8path(t.file("out.csv.part"))));
+    // without a stop: read to the end, as ever
+    stop = false;
+    CHECK(db.scan("name = 'nobody'", {}, 1, [&](int, const LogRow&) { rows++; return true; }, &err, &stop));
+    CHECK(db.scan("", {}, 1, [&](int, const LogRow&) { rows++; return true; }, &err));
+    CHECK(rows == 20001);
+    // query() of a job that is told to stop (the alarm summary reads the whole alarm log through it)
+    CHECK(db.query("", {}, 0, false).size() == 20001);
+    {
+        stop = true;
+        LogDbStop prompt(&stop);
+        CHECK(db.query("", {}, 0, false).size() < 20001);
+        CHECK(db.query("name = 'nobody'", {}, 0, false).empty());
+    }
+    CHECK(db.query("", {}, 0, false).size() == 20001);            // (only while the LogDbStop lives)
+    CHECK(LogDb::write_problem().empty());
 }

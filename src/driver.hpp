@@ -2,6 +2,7 @@
 // the outside world (PLC, simulation, ...). Each driver is created from one object of
 // the project's "drivers" array, keyed by its "type".
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -28,6 +29,10 @@ public:
 
     const std::string& name() const { return name_; }
     void set_name(std::string n) { name_ = std::move(n); }
+    // Made, but not started and never to be: its settings name no device (driver_address_problem). It counts as a
+    // driver whose connection is lost - the badge, the alarm, the values greyed - and nothing is sent.
+    void park() { parked_ = true; link_set(false); }
+    bool parked() const { return parked_; }
 
     // ---- addresses that no tag is mapped to (System > Addresses, device_access.hpp)
     // A driver that can do it answers true and looks at the requests in its own thread, between
@@ -89,6 +94,21 @@ protected:
     // for good (an address it does not have, a protected area) is asked for ever at that pace: one small request in
     // 30 s is nothing on the wire, the sign stays on the screen as long as the PLC may hold the ON, and the log gets
     // three lines in all (the first refusal, "still refused" when the pace has reached 30 s, and when it is taken).
+    //
+    // It ENDS when the wish is fulfilled, by whoever: the tag is read from the device at the value the release wants
+    // (the PLC program reset the bit, another station did). From then on a change of that bit is somebody else's and
+    // not this HMI's to undo: asked again later, the stale OFF switched off what another station had just switched on
+    // (review 5, Q1). The read must have STARTED after the refusal - one that was on its way then may hold what was
+    // there before the press: with a driver that reads in rounds, a report that comes after the round that was running
+    // at the refusal is over; with one that gets changes sent (opcua_client), the newest report once report_lag_ms()
+    // have passed, if one came since the refusal. The value is compared as the tag holds it (after "scale" / "offset",
+    // the bit of a word as 0 / 1; numbers to 1 part in a million: a float32 in the PLC). A row that is written and
+    // never read ("access": "wo") cannot be looked at: its refused release is asked for as long as the driver runs.
+    //
+    // And NO release is kept for a press that the device did not take - it refused it, the write was dropped (no
+    // connection, a full queue), it did not fit: there is no ON of this HMI in the PLC, and an OFF sent minutes later
+    // would undo somebody else's. Such a release is written once, as any other write (said on the screen when it does
+    // not arrive). A press that got no answer may have been taken: its release is kept.
     void write_done(const Tag& tag, const Value& v, WriteResult r);
     // Any thread: a write that was taken (accept_write said yes) is thrown away by the driver without having been sent -
     // it waited in the queue when the connection went, or the queue is full. It is said on the screen as every other
@@ -129,6 +149,9 @@ public:
 protected:
     // why != "": the write is not sent - said in the log and on the screen (write_watch.hpp: "Not sent: <tag> (does not fit the address)"). True: do not write.
     bool refuse_write(const std::string& tag, const std::string& why) const;
+    // A driver that does not read in rounds: how long after a refusal the newest report of the device is one that was
+    // made after it (see write_done).
+    virtual uint32_t report_lag_ms() const { return 2000; }
     void link_polled();
     bool device_next(uint64_t& id, DeviceRequest& r);           // the driver's thread
     void device_done(uint64_t id, DeviceResult r);
@@ -142,13 +165,23 @@ private:
     uint64_t    device_id_ = 0;
     std::atomic<int>      link_{ -1 };
     uint64_t              offline_said_ = UINT64_MAX;    // (UI thread: accept_write)
-    bool                  startup_said_ = false, resending_ = false;
+    bool                  startup_said_ = false, resending_ = false, parked_ = false;
     std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
     // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read yet
     std::atomic<uint64_t> armed_from_{ 0 };
-    struct Kept { Tag* tag; Value value; bool queued; uint32_t retry_at; uint32_t refused; };   // refused: times in a row
-    std::mutex            kept_lock_;
+    struct Kept {
+        Tag* tag; Value value; bool queued; uint32_t retry_at; uint32_t refused;      // refused: times in a row
+        // since the first refusal: what the device reports for the tag is looked at (end_fulfilled)
+        bool armed = false; uint64_t polls0 = 0, reports0 = 0; uint32_t refused_at = 0;
+    };
+    mutable std::mutex    kept_lock_;
     std::vector<Kept>     kept_;                         // must-arrive writes that are not confirmed yet, one for each tag
+    // the tags whose newest ordinary write of this HMI the device did not get (refused, dropped, did not fit, no
+    // connection): their release is not kept (under kept_lock_)
+    mutable std::vector<const Tag*> untaken_;
+    bool untaken(const Tag& tag) const;                  // (kept_lock_ held)
+    void set_untaken(const Tag& tag, bool on) const;     // (kept_lock_ held)
+    void end_fulfilled(uint32_t now);
     void keep(Tag& tag, const Value& v, bool queued);
     void send_kept(uint32_t now);
     void arm();
@@ -208,18 +241,44 @@ DriverRegistry& drivers();
 // (driver_number: what they use), for System > Driver (the page refuses what is outside and says the range) and for
 // `--check`. Each driver had its own cast or clamp, the page none: a port 99999 typed on the device was "Applied" and
 // the driver talked to port 34463 (99999 in 16 bits); a poll interval of -1 was "Applied" (review 5, U2).
+//
+// The table holds what the drivers of every release TOOK, not what looks sensible: a project that ran must run the same
+// after an update (review 5, Q3 - "unit_id 0 .. 247" lost the PLC of a Modbus TCP project with unit 255, the usual
+// unit id of a device addressed by IP alone). Two kinds of numbers:
+//   address  which device is talked to (port, unit, rack / slot, network / station / node numbers). Outside its range
+//            there is no "nearest": the driver is NOT started - a wrapped or clamped number is another device's - and
+//            it is shown as a lost connection (DriverRegistry::load: the log, the "No connection" badge, the status
+//            tag false). A problem of `--check`.
+//   timing   (poll_ms, timeout_ms, keepalive_s ...) outside its range the nearest allowed value is used, as every
+//            release did (a fraction is cut off, as a cast did) - said in the log at the start, advice of `--check`.
 struct DriverNumberRange {
     double min, max;
     bool   whole;                        // a whole number (a port, a count)
+    bool   address = false;              // names the device (see above)
     std::string text() const;            // "1 .. 65535"
     bool has(double v) const { return std::isfinite(v) && v >= min && v <= max && (!whole || v == std::floor(v)); }
+    double nearest(double v) const { return std::clamp(whole ? std::trunc(v) : v, min, max); }      // (v is finite)
 };
 // The range of the setting `key` of a driver of `type`; nullptr: not a number with limits (a text, a switch, a key the
 // table does not know).
 const DriverNumberRange* driver_number_range(const std::string& type, const std::string& key);
 // The setting as the driver uses it: cfg[key] (dflt when it is not there). A value outside its range is said in the log
-// and the nearest allowed one is used - for "port" the default (a nearest port is nobody's port).
+// and the nearest allowed one is used - for an address the default (the driver is not started with it: see above).
 double driver_number(const json& cfg, const char* type, const char* key, double dflt);
+// An address among the settings (and, for Modbus, a "unit_id" in a row of the map) that is outside its range or no
+// number: what and why ("unit_id 300 is not a whole number 0 .. 255"), or "". The driver must not be started.
+std::string driver_address_problem(const json& cfg, const std::string& type);
+
+// ---- the word order of the 32-bit rows of a driver with 16-bit words (modbus_*, slmp, fins)
+// A row of the map says it: "swap_words": true / false. What a row is that does not say it: "default_swap_words" among
+// the settings of the driver (false when it is not there).
+// The driver's own "swap_words" is NOT that default, and is not read at all: the designer offered it on the Modbus TCP
+// driver up to 0.9.1 and no runtime used it. Read as the default (for some hours of main, review 5 FR10), a project
+// that had it ticked read and WROTE every 32-bit row the other way round after an update (review 5, Q2): an update
+// must not change what a running project reads and writes. It is named instead - in the log when the driver is made,
+// and as advice of `--check` (driver_old_swap_words: the text, "" when the key is not there or false).
+bool driver_default_swap_words(const json& cfg, const char* type);
+std::string driver_old_swap_words(const json& cfg);
 
 // ---- "write_ranges" (modbus_*, slmp, fins, s7, enip): ONE reading for the five drivers, for --check and for
 // --capabilities (review 5, MD1: each driver read the key on its own, and S7 took a "write_ranges" that is not a list

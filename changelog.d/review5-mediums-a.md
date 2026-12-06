@@ -38,10 +38,10 @@
 
 **Added**
 
-- Modbus, SLMP, FINS: `"swap_words": true` among the settings of the driver is the word order of every 32-bit row of its
-  map; a row's own `swap_words` (`true` or `false`) wins. The designer offered "swap words" on the Modbus TCP driver and
-  the runtime read it in the rows only, which the designer's Modbus map had no column for: the setting did nothing. The
-  designer has the setting on all five drivers and the column in the Modbus map now.
+- Modbus, SLMP, FINS: `"default_swap_words": true` among the settings of the driver is the word order of every 32-bit row
+  of its map; a row's own `swap_words` (`true` or `false`) wins. The designer has the setting on all five drivers and the
+  column `swap_words` in the Modbus map now. (The designer of 0.9.1 offered "swap words" on the Modbus TCP driver as
+  `"swap_words"`, which the runtime read in the rows only: that key stays without effect - see **Changed**.)
 - `tools/doc_examples.py` (ctest `doc_examples`): every JSON example of README.md, README.ja.md and the skill is completed
   into a small project and run through `hml_runtime --check`.
 

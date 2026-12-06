@@ -533,6 +533,30 @@
     eq(d.tags, undefined, 'the last row removed: all tags again (no empty list)');
   });
 
+  await test('drivers: a driver\'s own "swap_words" (never used) is shown as not used, one click moves it to default_swap_words (review 5 Q2)', async () => {
+    M.mutate(() => { M.st.project.drivers = (M.st.project.drivers || []).concat([{ type: 'modbus_tcp', name: 'old', host: 'h', swap_words: true, write_ranges: ['holding:0-9'], map: [] }]); });
+    const i = M.st.project.drivers.length - 1, d = M.st.project.drivers[i];
+    Panels.showView('drivers'); Panels.driverSel = i; App.doRefresh();
+    const q = s => document.querySelector('#view-drivers [data-fk="drv.' + i + '.' + s + '"]');
+    ok(q('swap_words.unused'), 'the old key is shown');
+    ok(/never was|使われていません/.test(q('swap_words.unused').textContent), 'as not used: ' + q('swap_words.unused').textContent);
+    const box = q('default_swap_words');
+    ok(box && box.type === 'checkbox' && !box.checked, 'the setting the designer writes now is default_swap_words, off');
+    ok(M.problems().some(p => /"swap_words" among the settings of the driver is not used/.test(p.text)), 'named in the problems list');
+    eq([d.swap_words, d.default_swap_words], [true, undefined], 'looking changes nothing');
+    q('swap_words.move').click();
+    App.doRefresh();
+    eq([d.swap_words, d.default_swap_words], [undefined, true], 'moved over');
+    ok(!q('swap_words.unused') && q('default_swap_words').checked, 'the old row is gone, the box is ticked');
+    ok(!M.problems().some(p => /never was/.test(p.text)), 'no problem any more');
+    // "swap_words": false: nothing to move, only to take out
+    M.mutate(() => { delete d.default_swap_words; d.swap_words = false; }); App.doRefresh();
+    ok(q('swap_words.unused') && !q('swap_words.move') && q('swap_words.remove'), 'false: only "Remove"');
+    q('swap_words.remove').click(); App.doRefresh();
+    eq([d.swap_words, d.default_swap_words], [undefined, undefined], 'taken out');
+    M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
+  });
+
   await test('drivers: an MQTT driver with TLS on, a publish and a subscribe table; no TLS is a problem', async () => {
     Panels.showView('drivers'); App.doRefresh();
     const sel = [...document.querySelectorAll('#view-drivers select')].find(s => [...s.options].some(o => o.value === 'mqtt'));

@@ -50,7 +50,7 @@ const I18N = {
     init: '初期値',
     // drivers
     enabled: '有効', host: 'ホスト', port: 'ポート', unit_id: 'ユニット番号', poll_ms: 'ポーリング周期 (ms)', timeout_ms: 'タイムアウト (ms)',
-    status_tag: '接続状態タグ', swap_words: 'ワード順を入れ替え', device: 'シリアルポート', baud: 'ボーレート', data_bits: 'データ長',
+    status_tag: '接続状態タグ', swap_words: 'ワード順を入れ替え', default_swap_words: 'ワード順を入れ替え（全行）', device: 'シリアルポート', baud: 'ボーレート', data_bits: 'データ長',
     parity: 'パリティ', stop_bits: 'ストップビット', namespace: '名前空間', folder: 'フォルダー名', area: '種別', addr: 'アドレス',
     dtype: 'データ型', access: 'アクセス', mode: 'モード', period_ms: '周期 (ms)', values: '値の一覧',
     // logs

@@ -15,6 +15,7 @@
 #include "data_log.hpp"
 #include "logdb.hpp"
 #include "log_jobs.hpp"
+#include "system_i18n.hpp"
 #include "operation_log.hpp"
 #include "project_files.hpp"
 #include "system_log.hpp"
@@ -313,7 +314,7 @@ int Uploads::run(const std::string& name, std::string* why)
     if(!m.configured) return no("the project has no \"uploads\"");
     if(m.read_only) return no("nothing is sent while the project is only checked");
     if(!name.empty() && !m.find(name)) return no("no upload '" + one_line(name, 40) + "'");
-    int written = 0, off = 0;
+    int written = 0, off = 0, refused = 0;
     const auto failed_now = std::make_shared<int>(0);                    // (the files that failed before this returns)
     // one time for all files of this run (and never the same name twice)
     std::string stamp = LogDb::format_time(m.now()).substr(0, 19);       // "YYYY-MM-DD HH:MM:SS"
@@ -325,28 +326,62 @@ int Uploads::run(const std::string& name, std::string* why)
         Impl::State& s = m.state[t.name];
         std::error_code ec;
         fs::create_directories(m.folder(t.name), ec);
+        // ONE job for the upload: its files are written one after the other, beside the UI (log_jobs.hpp: a data log of
+        // a million rows kept the HMI still for 12 s), and put in line together when all of them are there. A job for
+        // each file met the limit of waiting jobs: an upload of 40 logs lost 7 files - the alarm, operation and system
+        // logs - without a word (review 5, Q4). A file that cannot be written fails the run as a whole: its set is
+        // complete or not there.
+        struct Item { std::string log, file, path; LogExport job; };
+        const auto items = std::make_shared<std::vector<Item>>();
         for(const std::string& log : t.logs) {
             std::string what = log;
             std::replace(what.begin(), what.end(), ':', '-');
             const std::string file = net_file_name((m.title.empty() ? std::string("hml") : m.title) + "_" + what + "_" + stamp + ".csv");
             if(std::find(s.files.begin(), s.files.end(), file) != s.files.end()) continue;       // (a second run within the same second)
             const std::string path = (m.folder(t.name) / fs::u8path(file)).generic_u8string();
-            // The file is written beside the UI (log_jobs.hpp: a data log of a million rows kept the HMI still for 12 s)
-            // and is put in line when all of it is there.
             LogExport job = m.exporter ? LogExport([ex = m.exporter, log, path](const std::atomic<bool>*, std::string*) { return ex(log, path); }) : export_job(log, path);
-            auto failed = [target = t.name, log] { HML_WARN("upload '%s': the log \"%s\" could not be written to a file (is it switched on?)", target.c_str(), log.c_str()); };
-            if(!job) { failed(); continue; }
-            const bool taken = start_export("Upload", t.name + " " + log, path, std::move(job), [mp = &m, target = t.name, file, path, failed, failed_now](int64_t rows) {
-                std::error_code fec;
-                if(rows < 0 || !fs::is_regular_file(fs::u8path(path), fec)) { ++*failed_now; failed(); return; }
-                UploadTarget* tg = mp->find(target);
-                if(!tg) return;                                      // (the project was changed meanwhile)
-                Impl::State& st = mp->state[target];
-                if(std::find(st.files.begin(), st.files.end(), file) == st.files.end()) st.files.push_back(file);
-                mp->trim(*tg);
-                mp->tags_update();
-            });
-            if(taken) written++;
+            // (a log the project does not record: said, the others are sent - as ever)
+            if(!job) { HML_WARN("upload '%s': the log \"%s\" could not be written to a file (is it switched on?)", t.name.c_str(), log.c_str()); continue; }
+            items->push_back({ log, file, path, std::move(job) });
+        }
+        if(!items->empty()) {
+            // (the texts are looked up here, on the UI thread)
+            const std::string files_written = sys_text("%d files written"), stopped = sys_text("stopped"), not_written = sys_text("could not be written");
+            const auto bad = std::make_shared<std::string>();           // the log that failed
+            const bool taken = log_jobs().post("upload " + t.name, "Upload", t.name,
+                [items, bad, files_written, stopped, not_written](const std::atomic<bool>& stop, std::string& note) {
+                    for(size_t i = 0; i < items->size(); i++) {
+                        const Item& it = (*items)[i];
+                        std::string why;
+                        const int64_t rows = stop ? -1 : it.job(&stop, &why);
+                        std::error_code fec;
+                        if(rows >= 0 && fs::is_regular_file(fs::u8path(it.path), fec)) continue;
+                        for(size_t j = 0; j <= i; j++) fs::remove(fs::u8path((*items)[j].path), fec);
+                        *bad = it.log;
+                        note = stop ? stopped : it.log + ": " + (why.empty() ? not_written : why);
+                        return false;
+                    }
+                    note = vformat(files_written.c_str(), static_cast<int>(items->size()));
+                    return true;
+                },
+                [mp = &m, target = t.name, items, bad, failed_now](bool ok, const std::string& note) {
+                    if(!ok) {
+                        *failed_now += static_cast<int>(items->size());
+                        HML_ERROR("upload '%s': the log \"%s\" could not be written to a file (is it switched on?) - %s: none of the %zu file(s) of this run is sent",
+                                  target.c_str(), bad->c_str(), note.c_str(), items->size());
+                        return;
+                    }
+                    UploadTarget* tg = mp->find(target);
+                    if(!tg) return;                                      // (the project was changed meanwhile)
+                    Impl::State& st = mp->state[target];
+                    for(const Item& it : *items) if(std::find(st.files.begin(), st.files.end(), it.file) == st.files.end()) st.files.push_back(it.file);
+                    HML_INFO("upload '%s': %zu file(s) written, waiting to be sent", target.c_str(), items->size());
+                    mp->trim(*tg);
+                    mp->tags_update();
+                });
+            // (not taken: the same upload is still being written, or too many jobs wait - an error of sys.export.*, log_jobs.cpp)
+            if(taken) written += static_cast<int>(items->size());
+            else refused++;
         }
         // a run is a new start for a target whose tries were used up
         s.paused = false;
@@ -356,6 +391,7 @@ int Uploads::run(const std::string& name, std::string* why)
     }
     m.tags_update();
     written -= *failed_now;
+    if(written == 0 && refused > 0) return no("the files of the upload are being written already, or too many jobs on the logs are waiting");
     if(written == 0 && off > 0 && !name.empty()) return no("the upload '" + name + "' is switched off");
     return written;
 }

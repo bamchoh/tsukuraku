@@ -53,7 +53,8 @@ public:
     const char* type() const override { return "fake"; }
     bool start() override { return true; }
     void stop() override {}
-    bool link_polls_cyclically() const override { return true; }
+    bool link_polls_cyclically() const override { return rounds; }
+    uint32_t report_lag_ms() const override { return 2000; }
     bool writes_waiting() override { return !queue.empty(); }
     void requeue_write(Tag& t, const Value& v) override { take(t, v); }
     void take(Tag& t, const Value& v) { if(accept_write(t, v)) queue.push_back({ &t, v.num }); }
@@ -65,6 +66,10 @@ public:
     void connect() { link_set(true); }
     void read_once() { link_polled(); }
     void down() { link_set(false); queue.clear(); }              // (as the drivers do: what waited is gone)
+    void report(Tag* t, double v) { t->set_number_from_device(v, this); }        // the device was read: it holds v
+    void drop() { for(const W& w : queue) write_dropped(*w.tag, Value::number(w.value)); queue.clear(); }   // the connection went with these waiting
+    void misfit() { for(const W& w : queue) refuse_write(w.tag->name(), "does not fit"); queue.clear(); }    // the driver does not send them
+    bool rounds = true;                                          // reads in rounds (the PLC drivers) / gets changes sent (opcua_client)
     void answer(WriteResult r = WriteResult::Sent)                // everything in the queue went out (or not)
     {
         for(const W& w : queue) { write_done(*w.tag, Value::number(w.value), r); if(r == WriteResult::Sent) wire.push_back(w); }
@@ -610,6 +615,247 @@ TEST_CASE("held button: a refused release that waits gives way to a newer write 
     plc->answer();
     CHECK(plc.wire() == "cmd=1 cmd=1 cmd=0 ");
     CHECK(plc->kept_writes().empty());
+}
+
+// ================================================================ review 5, Q1: a refused release ends when the device holds its value
+
+namespace {
+// the jog button was pressed (the PLC took the ON), released, and the PLC refused the OFF
+struct RefusedRelease {
+    Jog j;
+    HeldLog log;
+    Plc plc;
+    explicit RefusedRelease(bool rounds = true)
+    {
+        plc->rounds = rounds;
+        plc->map(j.cmd);
+        plc.up(j.rt);
+        plc->report(j.cmd, 0);
+        j.press();
+        plc->answer();
+        plc->report(j.cmd, 1);                                   // (read back: the PLC holds the ON)
+        plc->read_once();
+        j.f.pressed = false;
+        j.rt.advance(100);
+        REQUIRE(plc->queue.size() == 1);
+        plc->answer(FakePlc::WriteResult::Refused);
+        REQUIRE(plc->kept_refused() == std::vector<std::string>{ "cmd" });
+    }
+    bool waiting() { return plc->kept_writes() == std::vector<std::string>{ "cmd" }; }
+    // nothing is asked again, however long it takes
+    void check_over()
+    {
+        CHECK(plc->kept_writes().empty());
+        CHECK(plc->kept_refused().empty());
+        for(uint32_t ms : { 1100u, 3000u, 40000u, 400000u }) { drivers().poll(millis() + ms); CHECK(plc->queue.empty()); }
+        write_watch_poll(millis());
+        CHECK(write_watch_text().find("Release waiting") == std::string::npos);
+        CHECK(log.count("the device holds that value now") == 1);
+    }
+};
+}
+
+TEST_CASE("held button: a refused release is over when the device is read at its value - what another station sets later is not undone")
+{
+    RefusedRelease r;
+    // the PLC program resets the bit by itself; the round after the one that ran at the refusal reads it
+    r.plc->read_once();
+    drivers().poll(millis());
+    CHECK(r.waiting());                                          // (nothing was read yet)
+    r.plc->report(r.j.cmd, 0);
+    drivers().poll(millis());
+    r.check_over();
+    // another station switches it on, seconds later (the stale OFF of this HMI landed on it at the next asking)
+    r.plc->report(r.j.cmd, 1);
+    r.plc->read_once();
+    r.j.rt.advance(50);
+    r.check_over();
+    CHECK(r.plc.wire() == "cmd=1 ");
+    CHECK(r.j.cmd->get_number() == 1);                           // (shown as the PLC holds it)
+}
+
+TEST_CASE("held button: a read that was on its way when the release was refused does not end it")
+{
+    RefusedRelease r;
+    // the round that runs at the refusal: its read of the bit may be from before the press
+    r.plc->report(r.j.cmd, 0);
+    drivers().poll(millis());
+    CHECK(r.waiting());
+    r.plc->read_once();                                          // that round is over
+    drivers().poll(millis());
+    CHECK(r.waiting());
+    // the next round reads the ON the PLC holds: asked again, as before
+    r.plc->report(r.j.cmd, 1);
+    drivers().poll(millis());
+    CHECK(r.waiting());
+    drivers().poll(millis() + 1100);
+    REQUIRE(r.plc->queue.size() == 1);
+    // (while it is on the wire nothing is decided: its answer comes first)
+    r.plc->report(r.j.cmd, 0);
+    drivers().poll(millis());
+    CHECK(r.waiting());
+    r.plc->answer(FakePlc::WriteResult::Refused);
+    CHECK(r.waiting());
+    r.plc->report(r.j.cmd, 1);
+    drivers().poll(millis());
+    CHECK(r.waiting());
+    // ... until a read gives the OFF
+    r.plc->report(r.j.cmd, 0);
+    drivers().poll(millis());
+    r.check_over();
+    CHECK(r.plc.wire() == "cmd=1 ");
+}
+
+TEST_CASE("held button: a refused release of a driver that gets changes sent ends by a report made after the refusal")
+{
+    RefusedRelease r(false);
+    // a change sampled before the refusal arrives after it: not believed at once ...
+    r.plc->report(r.j.cmd, 0);
+    drivers().poll(millis() + 500);
+    CHECK(r.waiting());
+    r.plc->report(r.j.cmd, 1);                                   // ... and the newer one says the PLC holds the ON
+    drivers().poll(millis() + 2100);
+    CHECK(r.waiting());
+    REQUIRE(r.plc->queue.size() == 1);                           // (asked again meanwhile)
+    r.plc->answer(FakePlc::WriteResult::Refused);
+    // from then on a report counts as it comes
+    r.plc->report(r.j.cmd, 0);
+    drivers().poll(millis() + 2200);
+    r.check_over();
+}
+
+TEST_CASE("held button: a refused release whose tag the device never reports (a write-only row) is asked for as long as it is refused")
+{
+    Jog j;
+    Plc plc;
+    plc->map(j.cmd);
+    plc.up(j.rt);
+    j.press();
+    plc->answer();
+    j.f.pressed = false;
+    j.rt.advance(100);
+    plc->answer(FakePlc::WriteResult::Refused);
+    for(int i = 0; i < 4; i++) {
+        plc->read_once();                                        // rounds go by; the tag is not in them
+        drivers().poll(millis() + 40000);
+        REQUIRE(plc->queue.size() == 1);
+        plc->answer(FakePlc::WriteResult::Refused);
+        CHECK(plc->kept_refused() == std::vector<std::string>{ "cmd" });
+    }
+}
+
+TEST_CASE("held button: a refused release of a scaled number ends at the value as the tag holds it")
+{
+    Runtime rt;
+    Tag* sp = rt.tag("sp", TagType::Float, 0);
+    Plc plc;
+    plc->map(sp);
+    plc.up(rt);
+    sp->set_number(7.3, nullptr);
+    rt.pump();
+    plc->answer();
+    { MustArrive release; sp->set_number(0.1, nullptr); }
+    rt.pump();
+    plc->answer(FakePlc::WriteResult::Refused);
+    REQUIRE(plc->kept_refused() == std::vector<std::string>{ "sp" });
+    plc->read_once();
+    drivers().poll(millis());
+    plc->report(sp, 0.2);
+    drivers().poll(millis());
+    CHECK(plc->kept_refused() == std::vector<std::string>{ "sp" });
+    plc->report(sp, static_cast<double>(0.1f));                  // (a float32 of the PLC: 0.100000001490116)
+    drivers().poll(millis());
+    CHECK(plc->kept_writes().empty());
+}
+
+TEST_CASE("held button: no release is kept for a press that the device did not take")
+{
+    Jog j;
+    HeldLog log;
+    Plc plc;
+    plc->map(j.cmd);
+    plc.up(j.rt);
+    auto again = [&] { REQUIRE(ui().show_screen("s", "none")); j.rt.advance(50); j.f.on(j.button); j.rt.advance(100); };
+    auto lift = [&] { j.f.pressed = false; j.rt.advance(100); };
+    auto nothing_kept = [&] {
+        CHECK(plc->kept_writes().empty());
+        for(uint32_t ms : { 1100u, 40000u }) { drivers().poll(millis() + ms); CHECK(plc->queue.empty()); }
+        write_watch_poll(millis());
+        CHECK(write_watch_text().find("Release waiting") == std::string::npos);
+    };
+
+    SUBCASE("the device refused the press") {
+        j.press();
+        plc->answer(FakePlc::WriteResult::Refused);              // (an address that may not be written, "busy")
+        lift();
+        REQUIRE(plc->queue.size() == 1);                         // written once, as any other value ...
+        CHECK(plc->queue[0].value == 0);
+        plc->answer(FakePlc::WriteResult::Refused);
+        nothing_kept();                                          // ... and not asked again (it was, for ever)
+        write_watch_poll(millis());
+        CHECK(write_watch_text().find("Not sent: cmd (refused by the device)") != std::string::npos);
+        CHECK(plc.wire().empty());
+    }
+    SUBCASE("the device refused the press, and the answer came after the finger was up") {
+        j.press();
+        lift();
+        REQUIRE(plc->queue.size() == 2);                         // the ON and the OFF wait together
+        plc->answer(FakePlc::WriteResult::Refused);
+        nothing_kept();
+        CHECK(log.count("it had refused the press too") == 1);
+    }
+    SUBCASE("the press was waiting when the connection went") {
+        j.press();
+        lift();
+        REQUIRE(plc->queue.size() == 2);
+        plc->drop();
+        plc->down();
+        plc->connect();
+        nothing_kept();
+        CHECK(plc.wire().empty());
+    }
+    SUBCASE("the press did not fit the address") {
+        j.press();
+        plc->misfit();
+        lift();
+        plc->answer(FakePlc::WriteResult::Refused);
+        nothing_kept();
+    }
+    SUBCASE("the press was refused on the screen (no connection), and the device is back at the release") {
+        plc->down();
+        j.f.on(j.button);
+        j.rt.advance(100);
+        CHECK(j.cmd->get_number() == 0);
+        plc->connect();
+        lift();
+        REQUIRE(plc->queue.size() == 1);
+        plc->answer(FakePlc::WriteResult::Refused);
+        nothing_kept();
+    }
+    SUBCASE("a press that got no answer may have been taken: its release is kept") {
+        j.press();
+        plc->answer(FakePlc::WriteResult::NoAnswer);
+        lift();
+        plc->answer(FakePlc::WriteResult::Refused);
+        CHECK(plc->kept_refused() == std::vector<std::string>{ "cmd" });
+    }
+    SUBCASE("a press that was taken after one that was refused: its release is kept") {
+        j.press();
+        plc->answer(FakePlc::WriteResult::Refused);
+        lift();
+        plc->answer();
+        again();
+        lift();                                                  // (before the answer to the press: what becomes of it is open)
+        REQUIRE(plc->queue.size() == 2);
+        plc->answer(FakePlc::WriteResult::Sent);
+        CHECK(plc->kept_writes().empty());
+        again();
+        plc->answer();
+        lift();
+        plc->answer(FakePlc::WriteResult::Refused);
+        CHECK(plc->kept_refused() == std::vector<std::string>{ "cmd" });
+    }
+    write_watch_reset();
 }
 
 // ================================================================ review 5, SAF4: the drivers are started again

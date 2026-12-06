@@ -112,8 +112,11 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
 
 - **Modbus** (`modbus_tcp` / `modbus_rtu` / `modbus_ascii`): `area` and `addr` (a number counted from 0). If the table has 5-digit / 6-digit numbers,
   40001 → 0 of `holding`, 30001 → 0 of `input`, 10001 → 0 of `discrete`, 00001 → 0 of `coil`. `coil` / `discrete` are bool tags.
-  32 bits uses two in a row (`addr` and `addr + 1`). If the word order is reversed, `"swap_words": true` - on the driver when the whole device is so
-  (every row of its map then), in a row for that row alone (a row's own `swap_words` wins). SLMP and FINS take it the same way.
+  32 bits uses two in a row (`addr` and `addr + 1`). If the word order is reversed: `"swap_words": true` in the row; when the whole device is so,
+  `"default_swap_words": true` among the settings of the driver (every row without its own `swap_words` then). SLMP and FINS take it the same way.
+  Never write `"swap_words"` among the settings of the driver: it is not used (and never was) - `--check` names it as advice.
+  `unit_id`: 0 .. 255 for `modbus_tcp` (255: a device addressed by its IP alone), 0 .. 247 on a serial line. An address outside its range (a port, a unit,
+  a rack / slot, a station / node number) is not made to fit: the driver is not started, and `--check` says so.
   Rows whose addresses touch are read in one request (up to 125 registers / 2000 bits): put what belongs together next to each other. A gap is never
   read through (the device may not have those addresses), so each gap costs one more request a round; when a round takes longer than `poll_ms` the log says so.
 - **SLMP (Mitsubishi MELSEC)**: as written in GX Works: `D100` `M0` `X1F` `Y20` `W1A` `ZR100` (X Y B W SB SW DX DY ZR are hexadecimal). `D10.3` is a bit of a word (read-only).

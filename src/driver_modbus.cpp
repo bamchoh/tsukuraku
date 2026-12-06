@@ -257,9 +257,9 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         stream_ = make_serial_stream(serial_cfg_);
     }
 
-    // "swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
-    // (the designer offered it on the driver, and only the rows were read: review 5, FR10)
-    const bool swap_words = jbool(cfg, "swap_words", false);
+    // "default_swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
+    // ("swap_words"). The driver's own "swap_words" is not read, as it never was - and said (driver.hpp; review 5, Q2)
+    const bool swap_words = driver_default_swap_words(cfg, type());
     for(const json& m : *map) {
         std::string tagname = jstr(m, "tag", "");
         Tag* tag = tags().find(tagname);
@@ -285,7 +285,8 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         it.addr = static_cast<uint16_t>(jnum(m, "addr", 0));
         it.scale = jnum(m, "scale", 1);
         it.offset = jnum(m, "offset", 0);
-        it.swap_words = jbool(m, "swap_words", swap_words);       // (the driver's "swap_words" unless the row says its own)
+        // (the driver's "default_swap_words" unless the row says its own; a 16-bit row has no word order - swapped, it read 0)
+        it.swap_words = it.regs() == 2 && jbool(m, "swap_words", swap_words);
         bool can_write = (it.area == Area::Coil || it.area == Area::Holding);
         std::string access = jstr(m, "access", can_write ? "rw" : "ro");
         it.readable = !iequals(access, "wo");

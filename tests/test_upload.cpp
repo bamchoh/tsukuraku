@@ -2,6 +2,7 @@
 // again, what is kept where. Grouped by ISO/IEC 25010 characteristic (issue #67). No network and
 // no log databases: the "server" and the "logs" are functions of the test; so is the clock.
 #include <doctest.h>
+#include "log_jobs.hpp"
 #include "lvgl_fixture.hpp"
 #include "check.hpp"
 #include "operation_log.hpp"
@@ -176,12 +177,14 @@ TEST_CASE("upload: a run writes each log to a file and the files are sent one by
     CHECK(uploads().sent() == 3);
     CHECK(uploads().status("nightly").find("sent ") == 0);
     CHECK(tags().find("sys.upload.error")->get_number() == 0);
-    // a log that is not there (switched off): the others go
+    // a log that cannot be written: the run fails as a whole - no part of a set is sent (review 5, Q4)
     f.missing = "alarms";
     f.now += 60000;
-    CHECK(uploads().run("") == 2);                               // "" = every upload
+    CHECK(uploads().run("") == 0);                               // "" = every upload
+    CHECK(f.files("nightly").empty());                           // (the file written before it is taken away again)
+    CHECK(uploads().waiting() == 0);
     f.run(2000);
-    CHECK(f.got.size() == 5);
+    CHECK(f.got.size() == 3);
     // a second run in the same second does not make the same files twice
     f.missing.clear();
     CHECK(uploads().run("nightly") == 3);
@@ -516,4 +519,69 @@ TEST_CASE("upload: --check finds a URL that is none, logs that are not there, an
     CHECK(out.find("uploads[4]: an upload is") != std::string::npos);
     CHECK(f.got.empty());
     CHECK_FALSE(fs::exists(f.dir / "logs" / "upload"));
+}
+
+// ================================================================ review 5, Q4: one upload is one job
+
+TEST_CASE("upload: 40 logs in one upload are one job beside the UI - all 40 files are written, none is lost to the limit of waiting jobs (review 5, Q4)")
+{
+    Fixture f;
+    std::string logs;
+    for(int i = 0; i < 37; i++) logs += "\"data:g" + std::to_string(i) + "\", ";
+    f.configure(R"([ { "name": "nightly", "url": "https://files.plant.example/hml/", "keep": 100, "logs": [ )" + logs + R"("alarms", "operation", "system" ] } ])");
+    log_jobs().create_tags();
+    log_jobs().start();
+    struct Stop { ~Stop() { log_jobs().stop(); } } stop_jobs;
+    CHECK(uploads().run("nightly") == 40);
+    log_jobs().wait_idle();
+    CHECK(f.exported.size() == 40);                              // (33: the queue took 32 waiting jobs and the one that ran)
+    CHECK(f.files("nightly").size() == 40);
+    CHECK(uploads().waiting("nightly") == 40);
+    CHECK(tags().find("sys.export.error")->get_number() == 0);
+    CHECK(tags().find("sys.export.status")->get().str == "Upload nightly: 40 files written");
+    for(const char* last : { "_alarms_", "_operation_", "_system_" }) {
+        CAPTURE(last);
+        const auto files = f.files("nightly");
+        CHECK(std::any_of(files.begin(), files.end(), [&](const std::string& n) { return n.find(last) != std::string::npos; }));
+    }
+
+    // a file that cannot be written fails the whole run, and it is an error of sys.export.*
+    f.missing = "operation";
+    f.now += 60000;
+    f.exported.clear();
+    CHECK(uploads().run("nightly") == 40);                       // (being written)
+    log_jobs().wait_idle();
+    CHECK(f.exported.size() == 39);                              // up to the one that failed
+    CHECK(f.files("nightly").size() == 40);                      // only the set of the run before
+    CHECK(uploads().waiting("nightly") == 40);
+    CHECK(tags().find("sys.export.error")->get_number() == 1);
+    CHECK(tags().find("sys.export.status")->get().str == "Upload nightly: failed - operation: could not be written");
+}
+
+TEST_CASE("upload: a run that is asked for while the same upload is still being written is refused, and said (review 5, Q4)")
+{
+    Fixture f;
+    std::atomic<bool> go{ false }, started{ false };
+    uploads().set_exporter([&](const std::string&, const std::string& path) -> int64_t {
+        started = true;
+        while(!go) sleep_ms(1);
+        std::ofstream(fs::u8path(path), std::ios::binary) << "x\r\n";
+        return 1;
+    });
+    f.configure(kCfg);
+    log_jobs().create_tags();
+    log_jobs().start();
+    struct Stop { std::atomic<bool>& go; ~Stop() { go = true; log_jobs().stop(); } } stop_jobs{ go };
+    CHECK(uploads().run("nightly") == 3);
+    for(int i = 0; i < 2000 && !started; i++) sleep_ms(1);
+    f.now += 60000;
+    std::string why;
+    CHECK(uploads().run("nightly", &why) == -1);
+    CHECK(why.find("being written already") != std::string::npos);
+    CHECK(tags().find("sys.export.error")->get_number() == 1);
+    CHECK(tags().find("sys.export.status")->get().str == "Upload nightly: failed - it is being written already");
+    go = true;
+    log_jobs().wait_idle();
+    CHECK(uploads().waiting("nightly") == 3);                    // the first run is whole
+    CHECK(tags().find("sys.export.error")->get_number() == 0);
 }

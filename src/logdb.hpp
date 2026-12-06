@@ -97,6 +97,29 @@ std::recursive_mutex& log_db_file_mutex();
 // A damaged database file is kept as <path>.damaged-YYYYMMDD-HHMMSS (with its -wal and -shm); returns that name,
 // "" when the file could not be moved (it is open somewhere).
 std::string log_db_set_aside(const std::string& path);
+// A log's file is damaged and one of its logs waits to move it away (LogDb, the system log): who would open another
+// connection to it now - an export - does not: on Windows no file that is open is moved, and exports that came one
+// after the other kept the damaged file in use for good (review 5, Q8).
+bool log_db_aside_pending(const std::string& path);
+void log_db_aside_pending(const std::string& path, bool on);
+// The files an export left behind when the runtime was killed or the power went while it wrote: "<name>.csv.part" in
+// the folder of a log, for the names the exports themselves make ("<what>-YYYYMMDD-HHMMSS.csv": LogDb::export_path,
+// the system log's). Removed once for each folder, when the first log of it is opened - no export runs there yet.
+// Nothing else is touched: a file an export was told to write under another name, another program's files.
+// Returns how many were removed.
+size_t log_export_leftovers(const std::string& dir);
+bool   log_export_leftover_name(const std::string& file_name);
+// While one lives (in this thread), query() / select() of this thread end at once when *stop becomes true (their rows
+// are not complete then: the caller looks at *stop): for a job beside the UI that reads a whole log through them
+// (the alarm summary) - a stop of the runtime waited for it.
+struct LogDbStop {
+    explicit LogDbStop(const std::atomic<bool>* stop);
+    ~LogDbStop();
+    LogDbStop(const LogDbStop&) = delete;
+    LogDbStop& operator=(const LogDbStop&) = delete;
+private:
+    const std::atomic<bool>* was_;
+};
 
 class LogDb {
 public:
@@ -135,7 +158,9 @@ public:
     // rows, the writer does not wait, and the memory used does not grow with the table. row() returns false to stop.
     // False and *err when the database could not be read to the end (a file damaged inside: review 5 FR8).
     using RowFn = std::function<bool(int pass, const LogRow& row)>;
-    bool scan(const std::string& where, const LogRow& binds, int passes, const RowFn& row, std::string* err = nullptr);
+    // stop: the scan ends at once when it becomes true, also inside one long step of SQLite (a WHERE that passes over a
+    // million rows without giving one: row() was not asked meanwhile) - false, as for a row() that said stop.
+    bool scan(const std::string& where, const LogRow& binds, int passes, const RowFn& row, std::string* err = nullptr, const std::atomic<bool>* stop = nullptr);
     // The table as a CSV file (CsvFile), row by row with scan(): cells() makes the line of a row. Nothing is read or
     // written until the job is run - on any thread, while this LogDb stays open (log_jobs.hpp sees to that).
     using CellsFn = std::function<void(const LogRow& row, std::vector<std::string>& cells)>;

@@ -1373,7 +1373,7 @@ How to use it:
 | Key | Value |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `area` | `coil` (FC1/5), `discrete` (FC2), `holding` (FC3/6/16), `input` (FC4) |
-| `dtype` | `uint16` (default), `int16`, `uint32`, `int32`, `float` (the short names `u16` `s16` `u32` `s32` work too). The 32-bit types take 2 registers, the high word first; `"swap_words": true` reverses the word order - written in a row for that row, or among the settings of the driver for every row of its map (a row's own `swap_words`, `true` or `false`, wins) |
+| `dtype` | `uint16` (default), `int16`, `uint32`, `int32`, `float` (the short names `u16` `s16` `u32` `s32` work too). The 32-bit types take 2 registers, the high word first; `"swap_words": true` in a row reverses the word order of that row. For a device whose every 32-bit value is the other way round, write `"default_swap_words": true` among the settings of the driver: it is what a row is that does not say `swap_words` itself (a row's own `swap_words`, `true` or `false`, wins). The driver's own `"swap_words"` is not used and never was (the designer of 0.9.1 offered it): the runtime's log and `--check` name it, the designer moves it to `default_swap_words` with one click. A 16-bit row has no word order |
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
 | `access` | `rw` (default for coil/holding), `ro`, `wo` |
 | `status_tag` | A bool tag that receives the connection state (optional) |
@@ -1413,7 +1413,7 @@ The driver communicates over a serial port (RS-232 / RS-485, including USB seria
 | `data_bits` | RTU `8`, ASCII `7` | RTU allows only 8 |
 | `parity` | RTU `none`, ASCII `even` | `none` / `even` / `odd` |
 | `stop_bits` | `1` | `1` / `2` |
-| `unit_id` | `1` | The unit (slave) number of the other side. A `unit_id` in a row of `map` overrides it for that row |
+| `unit_id` | `1` | The unit (slave) number of the other side: `0` .. `247` on a serial line. A `unit_id` in a row of `map` overrides it for that row. (Modbus TCP: `0` .. `255` - `255` is the usual unit of a device addressed by its IP alone.) A number outside is never made to fit - it would be another unit's: the driver is not started, and is shown as a lost connection (the log says why; `--check` says it before) |
 | `timeout_ms` | `500` | How long to wait for a response |
 | `host` / `port` | | Written instead of `device`, these send the same frames over TCP (a serial–Ethernet converter) |
 
@@ -1484,7 +1484,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 | `dtype` | Word devices: `int16` (default) `uint16` `int32` `uint32` `float` `string` (`length` characters, low byte first). Bit devices are bool |
 | `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
 | `access` | `rw` (default) / `ro` / `wo` |
-| `swap_words` | The high word of a 32-bit value comes first (the default is low word first, as in MELSEC). Among the settings of the driver it holds for every row of the map; a row's own `swap_words` wins |
+| `swap_words` | In a row of the map: the high word of this 32-bit value comes first (the default is low word first, as in MELSEC). `"default_swap_words": true` among the settings of the driver holds for every row that does not say `swap_words` itself; the driver's own `"swap_words"` is not used (see Modbus) |
 
 - Reads are grouped per device into batch reads (in words, up to 960 words at a time; a gap of up to 32 words is read through),
   so even 1000 points take only a few requests. Bit devices are read in words, 16 points at a time.
@@ -1529,7 +1529,7 @@ The driver reads and writes the memory of an OMRON PLC (CS / CJ / CP / NJ / NX) 
 | `dtype` | Words: `int16` (default) `uint16` `int32` `uint32` `float` `bcd16` `bcd32` `string` (`length` characters, high byte first). Bits are bool |
 | `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
 | `access` | `rw` (default) / `ro` / `wo` |
-| `swap_words` | The high word of a 32-bit value comes first (the default is low word first). Among the settings of the driver it holds for every row of the map; a row's own `swap_words` wins |
+| `swap_words` | In a row of the map: the high word of this 32-bit value comes first (the default is low word first). `"default_swap_words": true` among the settings of the driver holds for every row that does not say `swap_words` itself; the driver's own `"swap_words"` is not used (see Modbus) |
 
 - Reads are grouped per area into "Memory Area Read" commands (up to 990 words at a time; a gap of up to 32 words is read
   through). Bits are taken out of the words that were read.
@@ -1949,7 +1949,7 @@ This badge is shown also with `"comm_warning": false`. A tap folds it like the r
 - **The connection goes while it is held**: what `on_release` writes is the one kind of write that is kept without a
   connection (the newest value of each tag) and sent first when the connection is back, before anything else. Until then the
   badge "Release waiting to be sent" is shown: the PLC may still hold the ON.
-- **The PLC refuses the OFF** (a Modbus exception such as 06 "busy", an end code of SLMP / FINS, an error of S7, EtherNet/IP or OPC UA): it is kept the same way and asked again after 1, 2, 4, 8 and 16 s, then every 30 s - for as long as it is the newest write of that tag (a newer one that is sent takes its place) and until the PLC takes it. The badge says "Release waiting to be sent: jog (refused by the device)" all that time. A PLC that refuses for good (an address it does not have) is asked every 30 s for ever, with the badge up; the log gets three lines in all (the first refusal, "still refuses" after the sixth, and when it is taken).
+- **The PLC refuses the OFF** (a Modbus exception such as 06 "busy", an end code of SLMP / FINS, an error of S7, EtherNet/IP or OPC UA): it is kept the same way and asked again after 1, 2, 4, 8 and 16 s, then every 30 s - for as long as it is the newest write of that tag (a newer one that is sent takes its place) and until the PLC takes it. The badge says "Release waiting to be sent: jog (refused by the device)" all that time. A PLC that refuses for good (an address it does not have) is asked every 30 s for ever, with the badge up; the log gets three lines in all (the first refusal, "still refuses" after the sixth, and when it is taken). It ends without being sent when the wish is fulfilled by somebody else: as soon as the tag is read from the PLC at the value the release wants (the PLC program reset the bit itself) - by a read made after the refusal - the release is over, the badge goes, and what changes the bit later (another station switches it on) is not undone by this HMI. A row that is written and never read (`"access": "wo"`) cannot be looked at: it is asked for as long as it is refused. And no release is kept for a press that the PLC did not get - it refused the ON, the ON was dropped with the connection, it did not fit the address: such a release is written once, as any other value.
 - **The drivers are started again while a release waits** ("Apply" on System > Driver): the waiting release goes to the new driver of its tag and is sent first when that one is connected - also when the Apply changed the address of the PLC. (A reload of the screens, F5, does not touch the drivers.) When the runtime itself stops or restarts while the PLC is away, the release cannot be sent: the log says so.
 - **A press that was not written because there was no connection** ("Not sent: jog (no connection)") leaves no release to send: nothing is kept for the reconnect, and no 0 is written to a PLC that never got the 1.
 - **It cannot cover everything**: a power cut of the HMI, a crash, a cable that stays out. The PLC must not depend on the OFF
@@ -2224,8 +2224,8 @@ The logs (data log, alarms, operation log, system log) are made into CSV files a
   - The password is kept only in `project.local.json` and does not appear in the log, on the screen or in the operation log.
 - During `--check`, no file is written and nothing is sent.
 - Not supported: FTPS / SFTP, sending only the difference (the whole of the log is sent every time), compression, token authentication such as OAuth, proxies.
-- Large logs: a file is read and sent 16 KB at a time, so sending does not increase the memory. However, the CSV export is the same as the existing export feature and
-  reads all rows on the UI thread (100,000 rows can take a few seconds). Run it at a time without operation, such as at night.
+- Large logs: a file is read and sent 16 KB at a time, so sending does not increase the memory. The CSV export is the same as the existing export feature: it
+  is written beside the screens, row by row (`sys.export.busy` is 1 meanwhile): the HMI goes on while a large log is written. The files of one upload are written one after the other and sent only when all of them are there.
 - What was checked:
   - Against servers that are not ours (`http.server` of the Python standard library, pyftpdlib 2.2.0. Started in WSL), from the runtime on Windows:
     with HTTP PUT, HTTPS PUT and POST (with login), and FTP (passive, with login), **that the file arrives and its content can be read as CSV**,
@@ -3137,8 +3137,8 @@ project cannot overwrite the device's own files. `recipes.path` is a folder insi
 
 An export started from a screen, a schedule or a script - and the files of `upload.run`, the alarm summary, a backup to a USB memory - runs
 beside the screens: the HMI goes on drawing and operating while the file is written (a data log of a million rows takes a quarter of a minute).
-Several are written one after the other; the same file is not started a second time while it waits or runs, and 32 can wait. The file is
-written as `<name>.part` and gets its name when it is whole: a stop of the runtime or a full disk leaves no half file. It holds the rows
+Several are written one after the other; the same file is not started a second time while it waits or runs, and 32 can wait (an upload is one of them, however many files it has). One that is not taken is an error: `sys.export.error` 1 and the status `... failed - it is being written already` / `too many jobs are waiting`. The file is
+written as `<name>.part` and gets its name when it is whole: a stop of the runtime or a full disk leaves no half file (after a power cut, the `.part` of an export with the name the runtime gave it is removed at the next start). It holds the rows
 of the moment the export started. Tags: `sys.export.busy` (1 while one runs or waits), `sys.export.status` (`Data log process: writing ...`,
 then `... 86400 rows written` or `... failed - <why>`), `sys.export.error` (1 when the one that ended last failed) - show them next to the button.
 A log database damaged inside is looked for after every start (beside the HMI) and whenever a read fails: the file is set aside as

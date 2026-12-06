@@ -785,10 +785,23 @@ bool Alarms::ack(const std::string& name, const std::string& user)
 
 int Alarms::ack_all(const std::string& user)
 {
-    std::vector<std::string> names;
-    for(const auto& a : impl_->items) if(!a->acked) names.push_back(a->name);
+    // One walk, and the sys.alarm.* tags counted once after it. It went through ack() for each name - a search through
+    // all alarms and a count of all alarms for every one of them: 10 000 unacknowledged alarms (a flood) held the HMI
+    // still for 2.1 s at the touch of "acknowledge all" (review 5, Q5). The rows of the log are queued and written
+    // by the log's own thread in one transaction (logdb.cpp).
+    Impl& m = *impl_;
+    Impl::Batch all_at_once(m);
+    const int64_t ts = LogDb::now_ms();
     int n = 0;
-    for(const std::string& name : names) n += ack(name, user) ? 1 : 0;
+    for(auto& a : m.items) {
+        if(a->acked) continue;
+        a->acked = true;
+        a->acked_ms = ts;
+        a->acked_by = user;
+        m.record(*a, ts, "acked", user);
+        n++;
+    }
+    if(n) m.changed();
     return n;
 }
 
