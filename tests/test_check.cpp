@@ -911,3 +911,25 @@ TEST_CASE("check: a corner of system_access it does not know is a problem - no c
     CHECK_FALSE(has(s.problems, "system_access"));
     CHECK(has(s.advice, "system_access: hold: \"Bottom_Left\": write it in small letters (\"bottom_left\")"));
 }
+
+TEST_CASE("check: a project with a PLC and without users is advised to add them (issue #452)" * doctest::test_suite("security"))
+{
+    Proj p;
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    auto project = [&](const std::string& drivers, const std::string& more) {
+        p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "x", "type": "int" } ], "drivers": [ )json" + drivers + " ]" + more + " }");
+    };
+    const std::string plc = R"json({ "type": "slmp", "host": "h", "write_ranges": [ "D0-D99" ], "map": [ { "tag": "x", "addr": "D1" } ] })json";
+    project(plc, "");
+    Said s = check_both(p);
+    CHECK(s.problems.empty());
+    CHECK(has(s.advice, "users: the project talks to a PLC and has no \"users\": without users anybody who holds the top_left corner for 3 s opens the system settings"));
+    project(plc, R"(, "system_access": { "hold": "bottom_right", "hold_s": 5 })");
+    CHECK(has(check_both(p).advice, "holds the bottom_right corner for 5 s"));
+    project(plc, std::string(", ") + kUsers);
+    CHECK_FALSE(has(check_both(p).advice, "has no \"users\""));
+    project(R"json({ "type": "sim", "items": [ { "tag": "x" } ] }, { "type": "mqtt", "host": "b", "publish": [ "x" ] })json", "");      // (no PLC)
+    CHECK_FALSE(has(check_both(p).advice, "has no \"users\""));
+    project(std::string(plc.substr(0, plc.size() - 1)) + R"(, "enabled": false })", "");                                       // (switched off)
+    CHECK_FALSE(has(check_both(p).advice, "has no \"users\""));
+}

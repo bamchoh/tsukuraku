@@ -3693,3 +3693,21 @@ test('M.problems: a corner of system_access the runtime does not know is a probl
   p.system_access = { hold: 'middle' };
   inJapanese(texts(M.problems()).filter(x => /system_access/.test(x)));
 });
+
+test('M.advice: a project with a PLC and without users is advised to add them - advice, not a problem (#452)', () => {
+  const { M, p, texts } = plcProject();
+  const users = /has no users/;
+  assert.ok(texts(M.advice()).some(t => /^the project talks to a PLC and has no users: without users anybody who holds the top_left corner for 3 s opens the system settings/.test(t)));
+  assert.ok(!texts(M.problems()).some(t => users.test(t)));
+  deq(M.findings().length, M.problems().length + M.advice().length);
+  p.system_access = { hold: 'bottom_right', hold_s: 5 };
+  assert.ok(texts(M.advice()).some(t => /holds the bottom_right corner for 5 s/.test(t)));
+  p.system_access = { hold: 'none' };
+  assert.ok(texts(M.advice()).some(t => /presses a button with \{ "action": "system" \}/.test(t)));
+  inJapanese(texts(M.advice()).filter(x => users.test(x)));
+  M.setUsers(true);
+  assert.ok(!texts(M.advice()).some(t => users.test(t)));
+  M.setUsers(false);
+  p.drivers[0].enabled = false;                                          // (switched off; the OPC UA server is no PLC)
+  assert.ok(!texts(M.advice()).some(t => users.test(t)));
+});

@@ -448,6 +448,13 @@ Object.assign(M, {
     const sa = p.system_access && typeof p.system_access === 'object' ? p.system_access : {}, corners = ['top_left', 'top_right', 'bottom_left', 'bottom_right', 'none'];
     const hold = sa.hold === undefined ? 'top_left' : String(sa.hold).toLowerCase();
     if (!corners.includes(hold)) out.push({ text: 'system_access: hold "' + sa.hold + '" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)', view: 'project' });
+    // a PLC and no users (#452; as --check): anybody at the device opens the system settings
+    if (!usersOn && (Array.isArray(p.drivers) ? p.drivers : []).some(d => d && d.enabled !== false && M.HEARTBEAT_TYPES.includes(d.type))) {
+      const s = typeof sa.hold_s === 'number' ? Math.min(10, Math.max(2, sa.hold_s)) : 3;
+      out.push({ advice: true, view: 'users', text: 'the project talks to a PLC and has no users: without users anybody who '
+        + (corners.includes(hold) && hold !== 'none' ? 'holds the ' + hold + ' corner for ' + s + ' s' : 'presses a button with { "action": "system" }')
+        + ' opens the system settings (the driver\'s settings, Deploy, Storage ...) - add users where that matters (Users tab)' });
+    }
     for (const r of this.recipeProblems()) out.push(r);
     for (const t of this.textProblems()) out.push(t);
     return out;

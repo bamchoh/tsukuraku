@@ -2623,7 +2623,7 @@ go before the end does nothing.
 
 - The corner is a square of 1/8 of the shorter side of the screen, at least 48 px (480x320: 48 px, 800x480: 60 px).
 - It is the same door as `{ "action": "system" }`: with `users`, the login for `users.system_level` comes first. Without `users`
-  anybody at the device can open the settings this way - as with a button. Add users, or set `"hold": "none"`, where that matters.
+  anybody at the device can open the settings this way - as with a button. Add users, or set `"hold": "none"`, where that matters. A project with a PLC driver (Modbus, SLMP, FINS, S7, EtherNet/IP, OPC UA client) and no `users` is told so as advice of `--check` and in the designer's list of problems.
 - When the menu opens, the rest of that touch is dropped: a button under the finger gets no click. What a widget does while it is
   held (`repeat`, a long press) has happened by then: do not put such a widget into that corner, or choose another corner.
 - The touch that wakes a dark screen does not count, nor a touch that slides out of the corner, nor one on the system screens.

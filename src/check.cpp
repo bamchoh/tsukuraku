@@ -554,6 +554,18 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                                 "or its connection goes while one is held, only the PLC can drop the output - give the driver a \"heartbeat_tag\" and let the "
                                 "PLC watch it (README: Heartbeat)");
     }
+    // a PLC and no "users" (#452): anybody at the device opens the system settings - and there the driver's settings, Deploy,
+    // Storage ... Advice: a machine in a locked cabinet, or one where everybody may, needs none
+    if(!c.has_users)
+        if(const json* dl = jget(root, "drivers"); dl && dl->is_array() && std::any_of(dl->begin(), dl->end(), [](const json& d) {
+               return d.is_object() && jbool(d, "enabled", true) && Driver::heartbeat_type(jstr(d, "type", ""));
+           })) {
+            const ProjectAccess pa = ProjectAccess::of(root);
+            c.advise("users", "the project talks to a PLC and has no \"users\": without users anybody who " +
+                              (pa.hold == "none" ? std::string("presses a button with { \"action\": \"system\" }")
+                                                 : "holds the " + pa.hold + " corner for " + vformat("%g", pa.hold_s) + " s") +
+                              " opens the system settings (the driver's settings, Deploy, Storage ...) - add \"users\" where that matters (README: Users)");
+        }
     if(sys_uses) *sys_uses = std::move(c.sys_uses);
     return c.out;
 }
