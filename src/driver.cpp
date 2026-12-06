@@ -12,6 +12,9 @@ namespace hml {
 // (a heartbeat whose tag the driver does not write: DriverRegistry::check, Driver::heartbeat_setup)
 static const char* const kHeartbeatNotWritten = "this driver does not write it: map it in this driver's \"map\" to a word of the PLC that is written "
                                                 "(access rw or wo) and inside its \"write_ranges\"";
+// (... or writes it to a bit)
+static const char* const kHeartbeatBit = "the heartbeat must be a word: a bit never changes (it is 1 from the second beat on) - map it to a "
+                                         "register / word (a holding register, D, DM, DBW / MW, an INT or DINT tag)";
 
 // ---- the numbers among a driver's settings (driver.hpp)
 std::string DriverNumberRange::text() const { return number_text(min) + " .. " + number_text(max); }
@@ -304,8 +307,9 @@ void DriverRegistry::check(const json* array)
             if(!d) HML_WARN("driver '%s' cannot be used with these settings", jstr(cfg, "name", *type).c_str());
             // the heartbeat's tag must be one this driver writes (the rest of it check_drivers.cpp says, with the place)
             else if(const std::string hb = jstr(cfg, "heartbeat_tag", ""); !hb.empty() && Driver::heartbeat_type(*type))
-                if(const Tag* t = tags().find(hb); t && Driver::heartbeat_tag_problem(*t).empty() && !d->writes_tag(*t))
-                    HML_WARN("driver '%s' (%s): heartbeat_tag \"%s\": %s - the driver runs WITHOUT a heartbeat", jstr(cfg, "name", *type).c_str(), type->c_str(), hb.c_str(), kHeartbeatNotWritten);
+                if(const Tag* t = tags().find(hb); t && Driver::heartbeat_tag_problem(*t).empty() && (!d->writes_tag(*t) || d->writes_tag_as_bit(*t)))
+                    HML_WARN("driver '%s' (%s): heartbeat_tag \"%s\": %s - the driver runs WITHOUT a heartbeat", jstr(cfg, "name", *type).c_str(), type->c_str(), hb.c_str(),
+                             d->writes_tag(*t) ? kHeartbeatBit : kHeartbeatNotWritten);
             break;
         }
     }
@@ -805,12 +809,14 @@ bool Driver::heartbeat_setup(const json& cfg)
     beat_.running = false;
     beat_.value = -1;
     beat_.refusals = 0;
+    beat_.bit = false;
     const std::string name = jstr(cfg, "heartbeat_tag", "");
     if(name.empty() || !heartbeat_type(type())) return false;
     Tag* t = tags().find(name);
     double wrap = 32767;
     std::string why = !t ? std::string("there is no such tag") : heartbeat_tag_problem(*t, &wrap);
     if(why.empty() && !writes_tag(*t)) why = kHeartbeatNotWritten;
+    if(why.empty() && writes_tag_as_bit(*t)) why = kHeartbeatBit;
     if(!why.empty()) {
         HML_ERROR("driver '%s' (%s): heartbeat_tag \"%s\": %s - the driver runs WITHOUT a heartbeat", name_.c_str(), type(), name.c_str(), why.c_str());
         return false;
@@ -822,9 +828,16 @@ bool Driver::heartbeat_setup(const json& cfg)
     return true;
 }
 
+void Driver::heartbeat_on_bit()
+{
+    if(!beat_.tag || beat_.bit.exchange(true)) return;
+    HML_ERROR("%s: heartbeat_tag \"%s\": the PLC holds a BOOL there - %s; no beat is written any more", name_.c_str(), beat_.tag->name().c_str(), kHeartbeatBit);
+    write_notice_post(name_, beat_.tag->name(), WriteProblem::DoesNotFit);
+}
+
 void Driver::heartbeat_tick(uint32_t now)
 {
-    if(!beat_.tag) return;
+    if(!beat_.tag || beat_.bit.load()) return;
     if(!takes_writes()) {
         // (the connection went: the "No connection" badge and the driver's own lines say it - this is said once)
         if(beat_.running) {

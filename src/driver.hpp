@@ -72,6 +72,10 @@ public:
     //   - A refusal of the device, or the connection lost, is said once (the log, and the badge), not at every beat.
     // Does this driver write the tag to its device (a row of its map that is written, inside its "write_ranges")?
     virtual bool writes_tag(const Tag& tag) const { (void)tag; return false; }
+    // ... and writes it to a bit (a coil, a bit device, a bit of a word, a BOOL): a heartbeat there never changes - it
+    // is 1 from the second beat on, and the PLC sees no change. As far as the map tells (an EtherNet/IP tag without
+    // "dtype" and an OPC UA node are known from the PLC only: heartbeat_on_bit).
+    virtual bool writes_tag_as_bit(const Tag& tag) const { (void)tag; return false; }
     // The driver types that offer it (the PLC drivers: Modbus, SLMP, FINS, S7, EtherNet/IP, the OPC UA client).
     static bool heartbeat_type(const std::string& type);
     // What the heartbeat of a tag of this type and these limits counts up to before it starts again from 0 - the
@@ -196,6 +200,9 @@ protected:
     // The driver's thread: true for a write of the heartbeat that the device refused again - the driver does not say it
     // in the log once more (the first refusal was said: heartbeat_done).
     bool heartbeat_quiet(const Tag& tag) const { return &tag == beat_.tag && beat_.refusals.load() > 0; }
+    // Any thread: the PLC says the heartbeat's address is a bit (an EtherNet/IP BOOL, an OPC UA Boolean node). Said
+    // once (the log, the badge), and no beat is written any more.
+    void heartbeat_on_bit();
     bool device_next(uint64_t& id, DeviceRequest& r);           // the driver's thread
     void device_done(uint64_t id, DeviceResult r);
     void device_fail_all(const std::string& why);               // no connection: nobody waits in vain
@@ -208,6 +215,7 @@ private:
         double   wrap = 32767, value = -1;               // value: the last one written (-1: none yet)
         bool     running = false;                        // (UI thread) beats are written now
         mutable std::atomic<uint32_t> refusals{ 0 };     // the beats in a row the device did not take (any thread)
+        std::atomic<bool> bit{ false };                  // the PLC says the address is a bit: no beats (heartbeat_on_bit)
     } beat_;
     // write_done / refuse_write of the heartbeat's tag: said once until the device takes a beat again. True: it was one.
     bool heartbeat_done(const Tag& tag, bool taken, int why) const;      // (why: a WriteProblem)

@@ -3557,6 +3557,24 @@ test('M.problems: the heartbeat of a PLC driver - an int tag this driver writes;
   M.st.project.drivers[0].heartbeat_tag = 'ghost';
   assert.ok(M.problems().some(p => /unknown tag "ghost"/.test(p.text) && p.view === 'drivers'));
   M.st.project.drivers[0].heartbeat_tag = 'beat';
+  // on a bit it never changes: every driver type whose map tells it (an OPC UA node's type is known from the server only)
+  const bitMsg = 'plc: heartbeat_tag "beat": the heartbeat must be a word: a bit never changes - map it to a register / word, not a coil or a bit';
+  const onBit = (type, row, word) => {
+    M.st.project.drivers = [{ type, name: 'plc', host: 'h', heartbeat_tag: 'beat', map: [Object.assign({ tag: 'beat' }, row)] }];
+    deq(hb(), [bitMsg], type + ' ' + JSON.stringify(row));
+    M.st.project.drivers[0].map = [Object.assign({ tag: 'beat' }, word)];
+    deq(hb(), [], type + ' ' + JSON.stringify(word));
+  };
+  onBit('modbus_tcp', { area: 'coil', addr: 3 }, { area: 'holding', addr: 3 });
+  onBit('modbus_rtu', { area: 'coil', addr: 3 }, { area: 'holding', addr: 3, dtype: 'bool' });      // (Modbus: "bool" on a register is read as uint16)
+  onBit('slmp', { addr: 'M100' }, { addr: 'D100' });
+  onBit('slmp', { addr: 'Y1F' }, { addr: 'W1F' });
+  onBit('fins', { addr: 'CIO100.05' }, { addr: 'DM100' });
+  onBit('s7', { addr: 'DB1.DBX0.0' }, { addr: 'DB1.DBW0' });
+  onBit('s7', { addr: 'M0.1' }, { addr: 'MW10' });
+  onBit('enip', { addr: 'Flags.5' }, { addr: 'HmiBeat' });
+  onBit('enip', { addr: 'HmiBeat', dtype: 'bool' }, { addr: 'HmiBeat', dtype: 'dint' });
+  M.st.project.drivers = [{ type: 'modbus_tcp', name: 'plc', host: 'h', write_ranges: ['holding:0-9'], heartbeat_tag: 'beat', map: [{ tag: 'beat', area: 'holding', addr: 5 }] }];
   const refs = [];
   M.eachTagRef((name, set, loc, what) => { if (what === 'heartbeat_tag') refs.push(name); });
   deq(refs, ['beat']);
@@ -3572,7 +3590,7 @@ test('M.problems: the heartbeat of a PLC driver - an int tag this driver writes;
   I18N.init();
   for (const t of ['plc: heartbeat_tag "bit" is a bool tag: the heartbeat counts 0, 1, 2 ... (an int tag)',
     'plc: heartbeat_tag "from1": its limits (min / max) do not take 0 and 1 - the heartbeat counts 0, 1, 2 ...',
-    'plc: heartbeat_tag "beat": this driver does not write it - put it in the map of this driver, on a word that is written (access rw or wo)'])
+    'plc: heartbeat_tag "beat": this driver does not write it - put it in the map of this driver, on a word that is written (access rw or wo)', bitMsg])
     assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
   for (const f of SCHEMA.drivers.modbus_tcp.fields.filter(x => /^heartbeat/.test(x.k))) assert.notEqual(I18N.t(f.hint), f.hint, 'no Japanese hint: ' + f.k);
 });

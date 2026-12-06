@@ -185,6 +185,7 @@ public:
     ~EnipDriver() override { stop(); }
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
+    bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.addr.bit >= 0 || (it.declared && it.declared->code == kCipBool))) return true; return false; }
     const char* type() const override { return "enip"; }
     bool start() override;
     void stop() override;
@@ -790,6 +791,8 @@ EnipDriver::Result EnipDriver::write_value(Read& r, int bit, const Value& v, con
 
 EnipDriver::Result EnipDriver::write_item(Item& it, const Value& v)
 {
+    // (the heartbeat on a tag the PLC says is a BOOL: it would never change - driver.hpp heartbeat_on_bit)
+    if(it.tag == heartbeat_tag() && it.read < reads_.size() && reads_[it.read].known && reads_[it.read].type.code == kCipBool) heartbeat_on_bit();
     Value raw = v;
     if(!v.is_string() && it.addr.bit < 0) raw = Value::number(it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number());
     std::string why;

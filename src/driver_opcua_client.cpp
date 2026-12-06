@@ -398,6 +398,8 @@ bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
         if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc)); return false; }
         it.type = UA_findDataType(&dt);
         UA_NodeId_clear(&dt);
+        // (the heartbeat on a Boolean node: it would never change - driver.hpp heartbeat_on_bit)
+        if(it.tag == heartbeat_tag() && it.type == &UA_TYPES[UA_TYPES_BOOLEAN]) heartbeat_on_bit();
     }
     return true;
 }

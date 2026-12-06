@@ -6,6 +6,20 @@
 Object.assign(M, {
   // The driver types that may have a heartbeat (src/driver.cpp Driver::heartbeat_type).
   HEARTBEAT_TYPES: ['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins', 's7', 'enip', 'ethernet_ip', 'opcua_client'],
+  // A row of a driver's map that writes a bit (a coil, a bit device, a bit of a word, a BOOL): a heartbeat there never
+  // changes (src/driver_*.cpp writes_tag_as_bit). An OPC UA node's type, and an EtherNet/IP tag's without "dtype", are
+  // known from the PLC only.
+  heartbeatOnBit(type, r) {
+    const t = String(type || ''), dt = String(r.dtype || '').toLowerCase();
+    // (a "dtype" of bool is a bit for S7 and EtherNet/IP; Modbus and SLMP take a word for it - src/driver_*.cpp)
+    if ((t === 's7' || t === 'enip' || t === 'ethernet_ip') && (dt === 'bool' || dt === 'bit')) return true;
+    if (t.startsWith('modbus')) return String(r.area || 'holding').toLowerCase() === 'coil';
+    if (t === 'slmp') { const a = U.slmpAddress(r.addr); return !!a && (a.bit >= 0 || U.SLMP_DEVICES.some(x => x[0] === a.dev && x[2])); }
+    if (t === 'fins') { const a = U.finsAddress(r.addr); return !!a && a.bit >= 0; }
+    if (t === 's7') { const a = U.s7Address(r.addr); return !!a && a.bit >= 0; }
+    if (t === 'enip' || t === 'ethernet_ip') { const a = U.enipAddress(r.addr); return !!a && a.bit >= 0; }
+    return false;
+  },
 
   // ---- problems -------------------------------------------------------------
   // Things in the project that will not work on the device: names that do not exist, and the
@@ -331,6 +345,8 @@ Object.assign(M, {
           out.push(Object.assign({ text: n + ': its limits (min / max) do not take 0 and 1 - the heartbeat counts 0, 1, 2 ...' }, at));
         else if (!(Array.isArray(d.map) ? d.map : []).some(written))
           out.push(Object.assign({ text: n + ': this driver does not write it - put it in the map of this driver, on a word that is written (access rw or wo)' }, at));
+        else if ((Array.isArray(d.map) ? d.map : []).some(r => written(r) && M.heartbeatOnBit(d.type, r)))
+          out.push(Object.assign({ text: n + ': the heartbeat must be a word: a bit never changes - map it to a register / word, not a coil or a bit' }, at));
       }
       // risky settings (review 3 SAF-4; --check says the same)
       // (Modbus too - review 4 SEC18; there the rows that can write are the coils and holding registers)

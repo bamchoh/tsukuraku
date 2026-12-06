@@ -43,6 +43,7 @@ public:
         queue.clear();
     }
     void misfit() { for(const W& w : queue) refuse_write(w.tag->name(), "does not fit"); queue.clear(); }
+    void plc_says_bit() { heartbeat_on_bit(); }              // (an EtherNet/IP BOOL, an OPC UA Boolean node)
     Tag* mapped = nullptr;
     bool writable = true;
     std::vector<W> queue;
@@ -382,4 +383,59 @@ TEST_CASE("check: the heartbeat's tag and interval; held buttons without a heart
             "drivers": [ { "type": "mqtt", "host": "h", "tls": false, "heartbeat_tag": "beat" } ], "screens": [ { "name": "s", "children": [] } ] })", p, a);
         CHECK(has(p, "unknown key \"heartbeat_tag\""));
     }
+}
+
+TEST_CASE("heartbeat: on a bit it never changes - every driver type says so (--check, the runtime) and writes no beat" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    rt.tag("beat", TagType::Int, 0);
+    { std::lock_guard<std::mutex> l(s_lock); s_log.clear(); }
+    set_log_sink(capture);
+    // each: a bit of the map, then the same driver with a word (no problem)
+    const json cfgs = json::parse(R"([
+        { "type": "modbus_tcp", "name": "mb_coil", "host": "h", "heartbeat_tag": "beat", "write_ranges": [ "coil:0-9" ], "map": [ { "tag": "beat", "area": "coil", "addr": 5 } ] },
+        { "type": "modbus_rtu", "name": "mb_bool", "device": "COM9", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "area": "coil", "addr": 5 } ] },
+        { "type": "modbus_tcp", "name": "mb_word", "host": "h", "heartbeat_tag": "beat", "write_ranges": [ "holding:0-9" ], "map": [ { "tag": "beat", "area": "holding", "addr": 5 } ] },
+        { "type": "slmp", "name": "slmp_m", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "M100" } ] },
+        { "type": "slmp", "name": "slmp_y", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "Y1F" } ] },
+        { "type": "slmp", "name": "slmp_d", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "D100" } ] },
+        { "type": "fins", "name": "fins_bit", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "CIO100.05" } ] },
+        { "type": "fins", "name": "fins_dm", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "DM100" } ] },
+        { "type": "s7", "name": "s7_dbx", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "DB1.DBX0.0" } ] },
+        { "type": "s7", "name": "s7_m", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "M0.1" } ] },
+        { "type": "s7", "name": "s7_dbw", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "DB1.DBW0" } ] },
+        { "type": "enip", "name": "enip_bitof", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "Flags.5" } ] },
+        { "type": "enip", "name": "enip_bool", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "HmiBeat", "dtype": "bool" } ] },
+        { "type": "enip", "name": "enip_dint", "host": "h", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "addr": "HmiBeat", "dtype": "dint" } ] } ])");
+    DriverRegistry reg;
+    reg.register_builtins();
+    reg.check(&cfgs);
+    set_log_sink(nullptr);
+    for(const char* bit : { "mb_coil", "mb_bool", "slmp_m", "slmp_y", "fins_bit", "s7_dbx", "s7_m", "enip_bitof", "enip_bool" })
+        CHECK_MESSAGE(said(std::string("driver '") + bit + "' (") > 0, bit);
+    CHECK(said("the heartbeat must be a word: a bit never changes") == 9);
+    for(const char* word : { "mb_word", "slmp_d", "fins_dm", "s7_dbw", "enip_dint" }) CHECK_MESSAGE(said(std::string("driver '") + word + "'") == 0, word);
+    // the runtime: no heartbeat on a bit
+    std::unique_ptr<Driver> d = make_modbus_tcp_driver(cfgs[0]);
+    REQUIRE(d);
+    CHECK(d->writes_tag(*tags().find("beat")));
+    CHECK(d->writes_tag_as_bit(*tags().find("beat")));
+    CHECK_FALSE(d->heartbeat_setup(cfgs[0]));
+}
+
+TEST_CASE("heartbeat: the PLC says its address is a BOOL (EtherNet/IP, OPC UA): said once, and no beat is written any more")
+{
+    Beat b;
+    REQUIRE(b.setup_ok);
+    b.up();
+    b.tick(0);
+    CHECK(b.sent() == std::vector<double>{ 0 });
+    b.d->plc_says_bit();
+    b.d->plc_says_bit();
+    for(int i = 0; i < 3; i++) b.tick(1000);
+    CHECK(b.sent() == std::vector<double>{ 0 });
+    CHECK(said("the heartbeat must be a word: a bit never changes") == 1);
+    auto notices = write_notices(millis(), 60000);
+    REQUIRE(notices.size() == 1);
+    CHECK(notices[0].why == WriteProblem::DoesNotFit);
 }

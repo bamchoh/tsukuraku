@@ -1412,5 +1412,6 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^(.*): heartbeat_tag "(.*)" is a (bool|string) tag: the heartbeat counts 0, 1, 2 \.\.\. \(an int tag\)$/, '$1: ハートビートのタグ「$2」は $3 のタグです: ハートビートは 0, 1, 2 … と数えます（int のタグにしてください）'],
   [/^(.*): heartbeat_tag "(.*)": its limits \(min \/ max\) do not take 0 and 1 - the heartbeat counts 0, 1, 2 \.\.\.$/, '$1: ハートビートのタグ「$2」: 最小・最大が 0 と 1 を含みません - ハートビートは 0, 1, 2 … と数えます'],
+  [/^(.*): heartbeat_tag "(.*)": the heartbeat must be a word: a bit never changes - map it to a register \/ word, not a coil or a bit$/, '$1: ハートビートのタグ「$2」: ハートビートはワードに割り付けます。ビットは変わりません - コイルやビットではなく、レジスタ・ワードに割り付けてください'],
   [/^(.*): heartbeat_tag "(.*)": this driver does not write it - put it in the map of this driver, on a word that is written \(access rw or wo\)$/, '$1: ハートビートのタグ「$2」: このドライバーはこのタグを書きません - このドライバーの割り付けに、書き込むワード（access rw か wo）として入れてください'],
 );
