@@ -581,6 +581,8 @@ TEST_CASE("a widget does not write a tag whose device is away: the tag keeps its
     CHECK(local->get_number() == 1);
 
     drv->link(true);                                         // connected: written
+    drv->rounds(1);
+    REQUIRE(rt.wait_writable());                                // (and read once: before that it is not written either - #452 BUG-9)
     turn(sw);
     CHECK(run->get_number() == 1);
     lv_textarea_set_text(field, "77");

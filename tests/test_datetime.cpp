@@ -509,6 +509,7 @@ TEST_CASE("datetime_input: nothing is written while the tag's device is away - t
     for(const WriteNotice& n : write_notices(millis(), 60000)) said = said || (n.tag == "at" && n.why == WriteProblem::NotConnected);
     CHECK(said);
     plc->link(true);                                             // connected: written
+    REQUIRE(rt.wait_writable());                                // (and read once: before that it is not written either - #452 BUG-9)
     turn(w, "minute", 30);
     CHECK(str("at") == "2024-01-31 13:30");
     write_notices_clear();

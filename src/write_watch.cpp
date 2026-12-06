@@ -8,18 +8,6 @@ namespace hml {
 namespace {
 std::string s_text;
 
-const char* why_text(WriteProblem w)
-{
-    switch(w) {
-        case WriteProblem::Refused: return "refused by the device";
-        case WriteProblem::NoAnswer: return "no answer";
-        case WriteProblem::DoesNotFit: return "does not fit the address";
-        case WriteProblem::NotAllowed: return "not in write_ranges";
-        case WriteProblem::QueueFull: return "too many writes waiting";
-        default: return "no connection";
-    }
-}
-
 // "a, b, c ..." - what fits a corner of the screen
 std::string some(const std::vector<std::string>& names)
 {
@@ -36,7 +24,7 @@ void write_watch_poll(uint32_t now)
 {
     std::vector<std::string> lost;
     const std::vector<WriteNotice> notices = write_notices(now, kWriteNoticeMs);
-    for(auto n = notices.rbegin(); n != notices.rend(); ++n) lost.push_back(n->tag + " (" + sys_text(why_text(n->why)) + ")");     // (the newest first)
+    for(auto n = notices.rbegin(); n != notices.rend(); ++n) lost.push_back(n->tag + " (" + sys_text(write_problem_text(n->why)) + ")");     // (the newest first)
     // the sign in the corner (badge.hpp): a line for each kind; a write that is lost again is a new problem
     std::vector<BadgeLine> lines;
     std::vector<std::string> problems;

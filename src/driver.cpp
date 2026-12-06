@@ -1,6 +1,7 @@
 #include "driver.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -587,6 +588,20 @@ void write_notices_clear()
 {
     std::lock_guard<std::mutex> lock(s_notice_lock);
     s_notices.clear();
+}
+
+const char* write_problem_text(WriteProblem why)
+{
+    switch(why) {
+        case WriteProblem::Refused: return "refused by the device";
+        case WriteProblem::NoAnswer: return "no answer";
+        case WriteProblem::DoesNotFit: return "does not fit the address";
+        case WriteProblem::NotAllowed: return "not in write_ranges";
+        case WriteProblem::QueueFull: return "too many writes waiting";
+        case WriteProblem::NotWritable: return "not writable";
+        case WriteProblem::BadValue: return "invalid value";
+        default: return "no connection";
+    }
 }
 
 bool tag_device_offline(const Tag& t)

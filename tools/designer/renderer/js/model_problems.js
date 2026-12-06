@@ -55,9 +55,9 @@ Object.assign(M, {
     const tags = new Set(this.tagNames()), screens = new Set(st.screens.map(s => s.data.name)), scripts = new Set(this.scriptNames());
     const okTag = n => tags.has(n) || /^sys\./.test(n);          // sys.*: made by the runtime (user, system settings)
     const usersOn = this.usersOn(), plcTags = this.plcTags();
-    // A constant an action writes ("set", a popup's "set") that the tag does not take as it is written: outside its
-    // min / max the nearest limit is written, a fraction for an int tag is rounded - without a word on the device
-    // (as --check: Checker::check_value_for). '' when it is fine, or no constant number.
+    // A constant an action writes ("set", a popup's "set") that the tag does not take as it is written - outside its
+    // min / max, a fraction for an int tag: the device does not write it (as --check: Checker::check_value_for). ''
+    // when it is fine, or no constant number.
     const tagDefs = new Map((Array.isArray(p.tags) ? p.tags : []).map(t => typeof t === 'string' ? [t, { type: 'float' }] : [t && t.name, t || {}]));
     const constProblem = (tag, v) => {
       const t = tagDefs.get(tag), type = t && (t.type || 'float');
@@ -66,8 +66,8 @@ Object.assign(M, {
       if (!Number.isFinite(n)) return '';
       const lo = typeof t.min === 'number' ? t.min : -Infinity, hi = typeof t.max === 'number' ? t.max : Infinity;
       if ((typeof t.min === 'number' || typeof t.max === 'number') && (n < lo || n > hi))
-        return JSON.stringify(v) + ' is outside the limits of "' + tag + '" (' + (typeof t.min === 'number' ? t.min : '') + ' .. ' + (typeof t.max === 'number' ? t.max : '') + '): the nearest limit is written';
-      if (type === 'int' && n !== Math.floor(n)) return JSON.stringify(v) + ' has a fraction, "' + tag + '" is int: it is rounded';
+        return JSON.stringify(v) + ' is outside the limits of "' + tag + '" (' + (typeof t.min === 'number' ? t.min : '') + ' .. ' + (typeof t.max === 'number' ? t.max : '') + '): it is not written';
+      if (type === 'int' && n !== Math.floor(n)) return JSON.stringify(v) + ' has a fraction, "' + tag + '" is int: it is not written';
       return '';
     };
     // (the problems of the actions of one list: a widget's event, a schedule's "do", the scanner's "on_scan")

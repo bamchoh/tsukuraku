@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 #include "device_access.hpp"
@@ -23,6 +24,14 @@ namespace hml {
 // An address among a driver's settings that names no device (driver_address_problem): the setting, its value as
 // written, and the range it must be in - "unit_id", "300", "0 .. 255".
 struct DriverAddressProblem { std::string key, value, range; };
+
+// What became of a write that did not reach a device (write_watch.cpp, write_tag.hpp)
+// (NotAllowed: outside the driver's "write_ranges"; DoesNotFit: the driver did not send it - Driver::refuse_write;
+// QueueFull: too many writes were waiting and this one gave its place - Driver::write_dropped; NotWritable: the tag is
+// not written - a read only row, a tag the runtime reports (write_tag.hpp); BadValue: the value does not fit the tag)
+enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit, QueueFull, NotWritable, BadValue };
+// The words of the "Not sent" sign for it, in English ("no connection", "refused by the device" ...): sys_text translates
+const char* write_problem_text(WriteProblem why);
 
 class Driver {
 public:
@@ -91,6 +100,11 @@ public:
     void heartbeat_tick(uint32_t now);
 
     // ---- writes (UI thread unless said otherwise)
+    // Step 4 of write_tag (write_tag.hpp): does this driver send a write of `tag` to its device? nullopt: yes - also
+    // what a driver without a map of rows answers. A PLC driver answers from its map: NotAllowed for a row outside
+    // "write_ranges", NotWritable for a row that is not written ("ro", a Modbus input, an SLMP bit of a word) or that the
+    // driver did not take. Asked before the tag changes: the screen never shows a value that was not sent for that.
+    virtual std::optional<WriteProblem> write_route(const Tag& tag) const { (void)tag; return std::nullopt; }
     // True while a write waits in the driver's queue or is on the wire (to let them go out before the driver stops).
     virtual bool writes_waiting() { return false; }
     enum class WriteResult { Sent, Refused, NoAnswer };          // (what became of a write: write_done)
@@ -222,9 +236,6 @@ private:
 };
 
 // ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.
-// (NotAllowed: outside the driver's "write_ranges"; DoesNotFit: the driver did not send it - Driver::refuse_write;
-// QueueFull: too many writes were waiting and this one gave its place - Driver::write_dropped)
-enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit, QueueFull };
 // lasting: the OFF of a held button that did not arrive while the connection was there - shown until a write of the tag
 // is sent (write_notice_settle), not only max_age_ms
 struct WriteNotice { std::string driver, tag; WriteProblem why; uint32_t at; bool lasting = false; };

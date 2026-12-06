@@ -666,9 +666,9 @@ TEST_CASE("check: a constant that \"set\" cannot write as it is - outside the ta
     for(const CheckProblem& p : check_project((t.dir / "project.json").generic_string())) l.push_back(p.line());
     auto count = [&](const std::string& part) { return std::count_if(l.begin(), l.end(), [&](const std::string& x) { return x.find(part) != std::string::npos; }); };
     for(const auto& x : l) MESSAGE(x);
-    CHECK(count("on_click (set): value: 500 is outside the limits of \"sp\" (0 .. 100): the nearest limit is written") == 1);
+    CHECK(count("on_click (set): value: 500 is outside the limits of \"sp\" (0 .. 100): it is not written") == 1);
     CHECK(count("on_click (set): value: -1 is outside the limits of \"sp\"") == 1);
-    CHECK(count("on_click (set): value: 12.7 has a fraction, \"sp\" is int: it is rounded") == 1);
+    CHECK(count("on_click (set): value: 12.7 has a fraction, \"sp\" is int: it is not written") == 1);
     CHECK(count("on_click (set): value: \"1.5\" is outside the limits of \"f\" (0 .. 1)") == 1);
     CHECK(count("on_click (set): value: \"x\" is not a number") == 1);
     CHECK(count("on_click (popup): set.sp: 200 is outside the limits of \"sp\"") == 1);

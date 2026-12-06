@@ -127,6 +127,8 @@ public:
     bool writes_waiting() override { std::lock_guard<std::mutex> l(mu_); return !writes_.empty() || writing_; }
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
+    // (write_tag, step 4: driver.hpp)
+    std::optional<WriteProblem> write_route(const Tag& t) const override { return writes_tag(t) ? std::nullopt : std::optional<WriteProblem>(WriteProblem::NotWritable); }
     const char* type() const override { return "opcua_client"; }
     bool start() override;
     void stop() override;

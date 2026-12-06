@@ -3117,9 +3117,9 @@ test('M problems: a constant of "set" outside the tag\'s limits, or with a fract
     { action: 'set', tag: 'sp', value: 12.7 }, { action: 'set', tag: 'f', value: 0.5 }, { action: 'set', tag: 'f', value: '1.5' }, { action: 'set', tag: 'i', value: 1e9 },
     { action: 'set', tag: 'plain', value: -12.5 }, { action: 'set', tag: 'b', value: true }, { action: 'set', tag: 'b', value: 5 }] }];
   const texts = M.problems().map(p => p.text);
-  for (const t of ['set: 500 is outside the limits of "sp" (0 .. 100): the nearest limit is written', 'set: -1 is outside the limits of "sp" (0 .. 100): the nearest limit is written',
-    'set: 12.7 has a fraction, "sp" is int: it is rounded', 'set: "1.5" is outside the limits of "f" (0 .. 1): the nearest limit is written',
-    'schedule "night": set: 101 is outside the limits of "sp" (0 .. 100): the nearest limit is written', 'scanner: set: "2.5" has a fraction, "i" is int: it is rounded'])
+  for (const t of ['set: 500 is outside the limits of "sp" (0 .. 100): it is not written', 'set: -1 is outside the limits of "sp" (0 .. 100): it is not written',
+    'set: 12.7 has a fraction, "sp" is int: it is not written', 'set: "1.5" is outside the limits of "f" (0 .. 1): it is not written',
+    'schedule "night": set: 101 is outside the limits of "sp" (0 .. 100): it is not written', 'scanner: set: "2.5" has a fraction, "i" is int: it is not written'])
     assert.ok(texts.includes(t), t + ' / ' + texts.join(' | '));
   assert.equal(texts.filter(t => /outside the limits|has a fraction/.test(t)).length, 6, texts.join(' | '));   // the limits themselves, a float's fraction, a tag without limits: fine
   const at = M.problems().find(x => /12\.7/.test(x.text));

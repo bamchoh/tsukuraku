@@ -293,13 +293,13 @@ void Checker::check_value_for(const std::string& where, const std::string& what,
         if(v.is_boolean() || (v.is_string() && !num_text(v.get<std::string>())) || v.is_structured())
             add(where, what + ": " + v.dump() + " is not a number (\"" + tag + "\" is " + type + ")");
         else if(written_as_it_is && (v.is_number() || v.is_string())) {
-            // A constant the tag does not take as it is written: outside its min / max the nearest limit is written,
-            // a fraction for an int tag is rounded - without a word on the device (review 4).
+            // A constant the tag does not take as it is written - outside its min / max, a fraction for an int tag: the
+            // device does not write it (write_tag; it wrote the nearest limit, the rounded number, without a word - review 4).
             const double n = v.is_number() ? v.get<double>() : std::strtod(v.get<std::string>().c_str(), nullptr);
             if(auto r = tag_range.find(tag); r != tag_range.end() && (n < r->second.first || n > r->second.second))
-                add(where, what + ": " + v.dump() + " is outside the limits of \"" + tag + "\" (" + number_text(r->second.first) + " .. " + number_text(r->second.second) + "): the nearest limit is written");
+                add(where, what + ": " + v.dump() + " is outside the limits of \"" + tag + "\" (" + number_text(r->second.first) + " .. " + number_text(r->second.second) + "): it is not written");
             else if(type == "int" && std::isfinite(n) && n != std::floor(n))
-                add(where, what + ": " + v.dump() + " has a fraction, \"" + tag + "\" is int: it is rounded");
+                add(where, what + ": " + v.dump() + " has a fraction, \"" + tag + "\" is int: it is not written");
         }
     }
     else if(type == "bool") {
