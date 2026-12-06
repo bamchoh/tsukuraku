@@ -1,5 +1,6 @@
 #include "driver.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -589,6 +590,17 @@ bool tag_device_offline(const Tag& t)
     if(name.empty()) return false;
     for(Driver* d : drivers().all()) if(d->name() == name) return d->link_state() == 0;
     return false;
+}
+
+std::string map_access(const json& row, const char* dflt, const char* driver, const std::string& tag)
+{
+    const json* a = row.is_object() ? jget(row, "access") : nullptr;
+    if(!a || a->is_null()) return dflt;
+    std::string v = a->is_string() ? a->get<std::string>() : json_text(*a);
+    for(char& ch : v) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if(a->is_string() && (v == "ro" || v == "rw" || v == "wo")) return v;
+    if(driver) HML_WARN("%s: tag '%s': unknown access %s: read only (access is ro, rw or wo)", driver, tag.c_str(), json_text(*a).c_str());
+    return "ro";
 }
 
 DriverRegistry& drivers()

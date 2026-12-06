@@ -33,8 +33,9 @@ const SPEC_DRV = {
   timeout: (d, min, max) => ({ d, min, max, whole: true, unit: 'ms', out: 'advice' }),
   heartbeat: { d: 1000, min: 100, max: 60000, whole: true, unit: 'ms', out: 'advice' },
   reconnect: { d: 1000, min: 100, max: 30000, whole: true, unit: 'ms', out: 'advice' },
-  // a row of a map: what it may do. (The drivers read it in any case; anything else is taken as rw.)
-  access: { d: 'rw', o: ['', 'rw', 'ro', 'wo'], nocase: true, out: 'problem', note: 'it is taken as rw: the value is written' },
+  // a row of a map: what it may do. Checked by src/driver.cpp map_access's rules (any case; an unknown value is read only),
+  // in check_driver_settings and the problems list - not by the table's check: it states the values and the default
+  access: { d: 'rw', o: ['', 'rw', 'ro', 'wo'] },
 };
 
 const SCHEMA = {
@@ -755,7 +756,7 @@ const SCHEMA = {
                { k: 'heartbeat_ms', t: 'number', ...SPEC_DRV.heartbeat, hint: 'how often the heartbeat counts up' }],
       table: { key: 'map', label: 'Nodes', columns: [
         { k: 'tag', t: 'tag' }, { k: 'node', t: 'text', placeholder: 'ns=2;s=Temp / nsu=urn:...;i=5' },
-        { k: 'access', t: 'select', o: ['', 'ro', 'rw'], d: 'ro', alias: { wo: 'rw' }, nocase: true, out: 'problem', note: 'it is taken as ro' }] },
+        { k: 'access', t: 'select', o: ['', 'ro', 'rw'], d: 'ro' }] },
     },
     opcua_server: {
       label: 'OPC UA server',

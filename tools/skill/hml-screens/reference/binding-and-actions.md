@@ -26,6 +26,8 @@ The list of keys is in `widgets.md`. This file is how to use them.
 ## bind
 
 The short form `"bind": "tag"` connects to the property that fits the widget (table in `widgets.md`). Input widgets are two-way automatically.
+For a value typed into a tag of a PLC use a `numeric_display` / `text_display` with `"input": true` (it writes on OK only), not a `textarea`: a
+`textarea` writes its tag at every key - every key a write to the PLC (`--check` advises it).
 
 ```json
 "bind": {
@@ -216,6 +218,8 @@ On an event (`on_click` and so on), write one action or an array (run in order).
   `sound.play` (`arg` is the name of the sound) / `sound.stop` / `sound.silence`, `mail.send` (`arg` is `"Subject\nBody"`) / `mail.test`,
   `upload.run` (`arg` is a name in `uploads`. When omitted, all). The last 3 groups work only when the project has
   that feature (`sound` / `mail` / `uploads`) (see "Using features outside the screens from a screen" below). Do not write other names.
+  `user.key`, `user.select`, `user.cancel`, `system.refresh`, `system.leave` are internal (the login and system screens): a project cannot use them
+  (`--check`: a problem). For `lang.set`, `user.login`, `user.logout` write the actions `language`, `login`, `logout` (`--check` advises them).
 - `system` opens the built-in system settings screen (even without a button, on the device, pressing the top-left corner of the screen for 3 seconds opens it). `reload` `exit` `restart` are for maintenance. Do not put them on ordinary screens.
 - `script` is Lua. Write it briefly in `code`, or call one in `scripts` of `project.json` with `name`. Tags are `tag.<name>`.
 

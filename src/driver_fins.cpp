@@ -222,9 +222,9 @@ FinsDriver::FinsDriver(const json& cfg)
         it.scale = jnum(m, "scale", 1);
         it.offset = jnum(m, "offset", 0);
         it.swap_words = jbool(m, "swap_words", swap_words);       // (the driver's "default_swap_words" unless the row says its own)
-        std::string access = jstr(m, "access", "rw");
-        it.readable = !iequals(access, "wo");
-        it.writable = !iequals(access, "ro");
+        const std::string access = map_access(m, "rw", type(), tagname);       // (one it does not know: read only)
+        it.readable = access != "wo";
+        it.writable = access != "ro";
         std::string why;
         if(it.writable && !write_allowed(*addr, it.dtype == DType::Bool ? 1 : it.words(), why)) {
             if(jhas(m, "access") || !addr->system) HML_WARN("fins: tag '%s': %s is not written (%s)", tagname.c_str(), name.c_str(), why.c_str());

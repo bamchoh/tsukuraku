@@ -1404,7 +1404,7 @@ How to use it:
 | `area` | `coil` (FC1/5), `discrete` (FC2), `holding` (FC3/6/16), `input` (FC4) |
 | `dtype` | `uint16` (default), `int16`, `uint32`, `int32`, `float` (the short names `u16` `s16` `u32` `s32` work too). The 32-bit types take 2 registers, the high word first; `"swap_words": true` in a row reverses the word order of that row. For a device whose every 32-bit value is the other way round, write `"default_swap_words": true` among the settings of the driver: it is what a row is that does not say `swap_words` itself (a row's own `swap_words`, `true` or `false`, wins). The driver's own `"swap_words"` is not used and never was (the designer of 0.9.1 offered it): the runtime's log and `--check` name it: take it out, that changes nothing (the designer: "Remove"; "Use as default_swap_words" asks first, for a device whose values have been wrong all along). A 16-bit row has no word order |
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
-| `access` | `rw` (default for coil/holding), `ro`, `wo` |
+| `access` | `rw` (default for coil/holding), `ro`, `wo`; in any case of the letters (`RW` is `rw`). Any other value (`r0`, `read`) is `ro`, and `--check` says it |
 | `status_tag` | A bool tag that receives the connection state (optional) |
 | `heartbeat_tag` / `heartbeat_ms` | A number the HMI counts up and writes, for the PLC to watch: [Heartbeat](#heartbeat) (every PLC driver) |
 | `write_ranges` | The registers and coils where writes are allowed: `["holding:100-199", "coil:0-15"]`. When omitted, every coil and holding register of the map can be written (`--check` and the designer say so). A list without a valid range allows nothing. It applies to the Addresses page too |
@@ -1513,7 +1513,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 | `addr` | Written as in GX Works: `D100` `W1A` `R0` `ZR100` `M0` `X1F` `Y20` `B0` `L0` `F0` `V0` `S0` `TS0` `TC0` `TN0` `SS0` `SC0` `SN0` `CS0` `CC0` `CN0` `SM400` `SD0` `SB0` `SW0` `DX0` `DY0` `Z0`. X Y B W SB SW DX DY ZR are hexadecimal. `D10.3` is a bit of a word (read only) |
 | `dtype` | Word devices: `int16` (default) `uint16` `int32` `uint32` `float` `string` (`length` characters, low byte first). Bit devices are bool |
 | `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
-| `access` | `rw` (default) / `ro` / `wo` |
+| `access` | `rw` (default) / `ro` / `wo` (another value: `ro`, as for Modbus) |
 | `swap_words` | In a row of the map: the high word of this 32-bit value comes first (the default is low word first, as in MELSEC). `"default_swap_words": true` among the settings of the driver holds for every row that does not say `swap_words` itself; the driver's own `"swap_words"` is not used (see Modbus) |
 
 - Reads are grouped per device into batch reads (in words, up to 960 words at a time; a gap of up to 32 words is read through),
@@ -1558,7 +1558,7 @@ The driver reads and writes the memory of an OMRON PLC (CS / CJ / CP / NJ / NX) 
 | `addr` | Written as in CX-Programmer: `D100` (`DM100` also works) `CIO10` (a bare number `10` is CIO too) `W5` `H7` `A440` `E0_100` (bank 0 of EM. The bank is hexadecimal, 0 to 18) `T3` `C4` (the present value of a timer / counter). `D100.03` `W0.15` are bits (00 to 15) |
 | `dtype` | Words: `int16` (default) `uint16` `int32` `uint32` `float` `bcd16` `bcd32` `string` (`length` characters, high byte first). Bits are bool |
 | `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
-| `access` | `rw` (default) / `ro` / `wo` |
+| `access` | `rw` (default) / `ro` / `wo` (another value: `ro`, as for Modbus) |
 | `swap_words` | In a row of the map: the high word of this 32-bit value comes first (the default is low word first). `"default_swap_words": true` among the settings of the driver holds for every row that does not say `swap_words` itself; the driver's own `"swap_words"` is not used (see Modbus) |
 
 - Reads are grouped per area into "Memory Area Read" commands (up to 990 words at a time; a gap of up to 32 words is read
@@ -1620,7 +1620,7 @@ controls nothing before you rely on it, and start with rows that are `"access": 
 | `addr` | Written as in STEP 7 / TIA Portal, upper or lower case, with or without a leading `%`. Data blocks: `DB1.DBX0.0` (a bit) `DB1.DBB2` (a byte) `DB1.DBW4` (a word) `DB1.DBD6` (a double word). Flags: `M0.0` `MB1` `MW2` `MD4`. Inputs: `I0.0` `IB0` `IW0` `ID0` (German `E0.0` `EB0` ...). Outputs: `Q0.0` `QB0` `QW0` `QD0` (German `A0.0` `AB0` ...). The number is the byte (0 to 65535), the bit is 0 to 7. Symbolic names (`"Data".speed`), timers, counters and the peripheral areas are not supported |
 | `dtype` | The address says how many bytes, `dtype` how they are read. A bit: bool. A byte (`DBB`): `uint8` (default) `int8`, or `string` (`length` = the declared length of the STRING, 1 to 254). A word (`DBW`): `int16` (default) `uint16`. A double word (`DBD`): `int32` (default) `uint32` `float`. A `dtype` of another size is a mistake: the driver says so (also in `--check`) and uses the default |
 | `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
-| `access` | `rw` (default) / `ro` / `wo` |
+| `access` | `rw` (default) / `ro` / `wo` (another value: `ro`, as for Modbus) |
 
 - Every value is big-endian, as the CPU stores it (there is no `swap_words`). S7 types and how to map them: Bool → a bit; Byte / USInt → `DBB`; SInt → `DBB` + `int8`;
   Int → `DBW`; Word / UInt → `DBW` + `uint16`; DInt → `DBD`; DWord / UDInt → `DBD` + `uint32`; Real → `DBD` + `float`; String[n] → `DBB` + `string` + `"length": n`.
@@ -1688,7 +1688,7 @@ controller, Rockwell or Omron.** Try it on a controller that controls nothing be
 | `addr` | The tag as in Studio 5000 / Sysmac Studio: `Tank_Level`, `Program:Main.Count` (a tag of a program), `Line.Speed` (a member of a structure), `Values[3]` (an array element), `Grid[1,2]` (2 or 3 dimensions), `Lines[2].Speed`, `Local:1:I.Data`. **A number after the last dot is a bit** of an integer (SINT, INT, DINT, LINT and the unsigned ones): `Flags.5`, `Values[3].0`. Upper or lower case do not matter (as in the controller) |
 | `dtype` | Optional: the PLC says the type of every value it sends, and that is how it is read. `bool` `sint` `int` `dint` `lint` `usint` `uint` `udint` `ulint` `real` `lreal` `string` (also `int16`, `float` ...). A `dtype` that does not match what the PLC says is said once in the log (the PLC's type is used). It is useful for a `"wo"` row: without it the driver reads the tag once before the first write, to know its type |
 | `scale` / `offset` | Value = raw value × scale + offset (a write calculates backwards) |
-| `access` | `rw` (default) / `ro` / `wo` |
+| `access` | `rw` (default) / `ro` / `wo` (another value: `ro`, as for Modbus) |
 
 - Types: BOOL, SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL, BYTE / WORD / DWORD / LWORD, and the **STRING of Logix** (LEN + 82 characters; read
   and written: a write sets LEN and the characters, the rest 0, at most 82). The strings of Omron (CIP STRING) and SHORT_STRING are **read only**: writing them is
@@ -1825,7 +1825,7 @@ verifies the certificate of the server.** The implementation is open62541 (MPL-2
 | `publish_ms` | The interval at which the server sends changes (the subscription. Default 500) |
 | `timeout_ms` / `reconnect_ms`| Default 5000 ms (connect) / 1000 ms (the first wait before a reconnect. It doubles up to 30 seconds) |
 | `status_tag` | 1 while connected |
-| `map[]` | `tag`, `node` (`ns=2;s=Temp`, `ns=3;i=1001`, or `nsu=urn:...;s=...` written with the namespace URI), `access`: `ro` (default) / `rw` |
+| `map[]` | `tag`, `node` (`ns=2;s=Temp`, `ns=3;i=1001`, or `nsu=urn:...;s=...` written with the namespace URI), `access`: `ro` (default) / `rw` (another value: `ro`, as for Modbus) |
 
 - Values are received through a subscription (Boolean, integers, Float, Double, String, LocalizedText. Arrays are not supported).
 - **Only the rows with `"access": "rw"` write to the server.** The value is converted to the data type of the node; a value that does not fit
@@ -1861,7 +1861,7 @@ reaches the screens and the other drivers (Modbus and so on). The implementation
 | `port` | The listening port (default 4840). The endpoint is `opc.tcp://<host>:<port>` |
 | `namespace` | The namespace URI of the tag nodes. The index is assigned at startup (normally 2) |
 | `folder` | The name of the folder created directly under `Objects/` (default `Tsukuraku`) |
-| `tags` | The tags to expose. When omitted, all tags are exposed as readable and writable. An element is a string or `{ "tag", "access": "rw" / "ro" }` |
+| `tags` | The tags to expose. When omitted, all tags are exposed as readable and writable. An element is a string or `{ "tag", "access": "rw" / "ro" }` (another value: `ro`, as for Modbus) |
 | `security` | `sign_encrypt` (**default**: only signed and encrypted sessions), `sign` (signed-only ones too), `none` (no security: a warning; anybody on the network can read the values, **nobody can write**) |
 | `allow_insecure_write` | Only with `"security": "none"`: `true` lets clients write too - anybody on the network can then change the tags, and through them the PLC. Default `false`; `--check`, the designer and the list of what a project can do say it |
 | `client_certs` | The certificates (DER) of the clients it lets in, relative to project.json. More can be put in `pki/trusted/` on the device. **Nobody else gets in**; with none, every client is refused |
@@ -2621,12 +2621,12 @@ go before the end does nothing.
 
 | Key | Description |
 | -------- | ------------------------------------------------------------------------------------------------ |
-| `hold`   | The corner: `"top_left"` (default), `"top_right"`, `"bottom_left"`, `"bottom_right"`, or `"none"` (holding opens nothing) |
+| `hold`   | The corner: `"top_left"` (default), `"top_right"`, `"bottom_left"`, `"bottom_right"`, or `"none"` (holding opens nothing). Any case of the letters; a value it does not know is `"none"` too, and `--check` says it (it was `"top_left"` up to 0.10.0) |
 | `hold_s` | How long to hold, 2 to 10 seconds (default 3) |
 
 - The corner is a square of 1/8 of the shorter side of the screen, at least 48 px (480x320: 48 px, 800x480: 60 px).
 - It is the same door as `{ "action": "system" }`: with `users`, the login for `users.system_level` comes first. Without `users`
-  anybody at the device can open the settings this way - as with a button. Add users, or set `"hold": "none"`, where that matters.
+  anybody at the device can open the settings this way - as with a button. Add users, or set `"hold": "none"`, where that matters. A project with a PLC driver (Modbus, SLMP, FINS, S7, EtherNet/IP, OPC UA client) and no `users` is told so as advice of `--check` and in the designer's list of problems.
 - When the menu opens, the rest of that touch is dropped: a button under the finger gets no click. What a widget does while it is
   held (`repeat`, a long press) has happened by then: do not put such a widget into that corner, or choose another corner.
 - The touch that wakes a dark screen does not count, nor a touch that slides out of the corner, nor one on the system screens.
@@ -2858,7 +2858,7 @@ When a screen has `"template": "<name of another screen>"`, **the widgets of tha
 | `meter`               | Meter with a needle: `min`, `max`, `angle`, `ticks`, `major_every`, `decimals`, `unit`, `show_value`, `needle_color`, `zones` (see "Meter: `meter`" below) |
 | `led`                 | `color`, `on`                                                                                                             |
 | `dropdown` / `roller` | `options` (array), `selected`, (`visible_rows`, `infinite`). A bound value that is none of the options is shown as `? (7)`, not as an option                                                               |
-| `textarea`            | `text`, `placeholder`, `one_line`, `password`, `max_length`, `accepted_chars`                                             |
+| `textarea`            | `text`, `placeholder`, `one_line`, `password`, `max_length`, `accepted_chars`. It writes its tag at every change (every key): on a tag of a PLC use a `text_display` / `numeric_display` with `"input": true` (`--check` advises it) |
 | `numeric_display`     | Numeric display: `input`, `decimals`, `format`, `unit`, `min`, `max`, `placeholder`, `accepted_chars` (see "Data displays" below) |
 | `text_display`        | Text display: `input`, `text`, `placeholder`, `max_length`, `accepted_chars`, `one_line`                                  |
 | `password_display`    | Password input (always masked): `input` (default true), `placeholder`, `max_length`, `accepted_chars`                     |
@@ -3046,6 +3046,10 @@ with `name` (see "Scripts (Lua)" below).
 `login` opens the login screen, and `logout` logs out (→ "Users").
 
 `system` opens the built-in system settings screens (below). `call` calls a named action registered in the runtime.
+Some functions are the runtime's own and a project cannot use them: `user.key`, `user.select`, `user.cancel` (the keys of the
+login screen - refused when a project calls them), `system.refresh`, `system.leave` (the system settings screens); `--check`
+says it as a problem, and the designer does not offer them. `lang.set`, `user.login` and `user.logout` are the same as the actions
+`language`, `login` and `logout`: they still work, `--check` advises the action, and the designer offers the action only.
 
 `restart` reboots the OS on a Raspberry Pi (the fbdev / drm backends) and restarts the application on a PC (the SDL
 backend). `"what": "app"` / `"system"` states it explicitly. The OS reboot calls `systemctl reboot` through

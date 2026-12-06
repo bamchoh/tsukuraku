@@ -89,9 +89,10 @@ ProjectAccess ProjectAccess::of(const json& root, const json* local_users)
     ProjectAccess a;
     if(!root.is_object()) return a;
     a.users = users_config(jget(root, "users"), local_users);
-    // (as SystemAccess::configure reads it: a corner it does not know is the top left one)
+    // (as SystemAccess::configure reads it: a corner it does not know is none - #452)
     if(const json* sa = jget(root, "system_access"); sa && sa->is_object()) {
         const std::string where = jstr(*sa, "hold", "top_left");
+        a.hold = "none";
         for(const char* k : { "top_left", "top_right", "bottom_left", "bottom_right", "none" }) if(iequals(where, k)) a.hold = k;
         a.hold_s = std::clamp(jnum(*sa, "hold_s", 3), 2.0, 10.0);
     }

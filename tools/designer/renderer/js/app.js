@@ -239,10 +239,16 @@ const App = {
   // once). After a change the status bar shows the new count a moment later (problemsSoon); whoever reads
   // `App.problems`, and a refresh that is called for by name, has them at once.
   get problems() {
-    if (this.probStale || !this.probList) { this.probList = M.problems(); this.probStale = false; }
+    if (this.probStale || !this.probList) {
+      const all = M.findings();
+      this.probList = all.filter(x => !x.advice);
+      this.advList = all.filter(x => x.advice);             // (advice: it works - said, not counted as a problem)
+      this.probStale = false;
+    }
     return this.probList;
   },
-  set problems(list) { this.probList = list; this.probStale = false; },
+  get advice() { return this.problems && this.advList || []; },
+  set problems(list) { this.probList = list; this.advList = []; this.probStale = false; },
   problemsSoon() {
     clearTimeout(this.probTimer);
     this.probTimer = setTimeout(() => { this.probTimer = 0; if (this.probStale) this.status(); }, 200);
@@ -325,10 +331,10 @@ const App = {
     if (msg) { el.textContent = msg; return; }
     // (after a change that came from a field: the count of before stays for a moment - problemsSoon)
     if (this.probLater && this.probStale) { this.probLater = false; this.problemsSoon(); }
-    const prob = document.getElementById('status-prob'), n = (this.probStale && this.probTimer ? this.probList : this.problems).length;
-    prob.textContent = n ? '⚠ ' + I18N.f('{0} problem(s)', n) : I18N.t('no problems');
-    prob.className = n ? '' : 'none';
-    prob.title = n ? I18N.t('Show what will not work on the device') : '';
+    const prob = document.getElementById('status-prob'), n = (this.probStale && this.probTimer ? this.probList : this.problems).length, adv = (this.advList || []).length;
+    prob.textContent = n ? '⚠ ' + I18N.f('{0} problem(s)', n) : adv ? I18N.f('no problems, {0} advice', adv) : I18N.t('no problems');
+    prob.className = n ? '' : adv ? 'none advice' : 'none';
+    prob.title = n ? I18N.t('Show what will not work on the device') : adv ? I18N.t('Show the advice') : '';
     const w = M.selected(), d = M.display(), many = M.selection().length;
     let s = d.w + '×' + d.h;
     if (many > 1) s += '  |  ' + I18N.f('{0} widgets selected', many);

@@ -207,7 +207,7 @@ void check_driver_settings(Checker& c, const json& root)
                 const WriteRanges wr = read_write_ranges(d, *kind);
                 if(!wr.limited) {
                     if(const json* m = jget(d, "map"); m && m->is_array() && std::any_of(m->begin(), m->end(), [&](const json& r) {
-                           if(!r.is_object() || Checker::table_value("drv:" + type + ".map", "access", jstr(r, "access", "")) == "ro") return false;
+                           if(!r.is_object() || map_access(r, "rw") == "ro") return false;
                            const std::string area = Checker::table_value("drv:" + type + ".map", "area", jstr(r, "area", "holding"));
                            return !modbus || !(area == "input" || area == "discrete");
                        }))
@@ -215,18 +215,33 @@ void check_driver_settings(Checker& c, const json& root)
                 }
                 for(const std::string& p : wr.problems) c.add(where, p);
             }
+            // "access" of a row, as the drivers read it (driver.hpp map_access): one it does not know is read only (#452: it
+            // was taken as rw - written); "RW" is "rw"
+            auto access_of = [&c](const std::string& w, const json& row) {
+                const std::string access = map_access(row, "");
+                if(const json* a = jget(row, "access"); a && !a->is_null()) {
+                    const std::string raw = a->is_string() ? a->get<std::string>() : "";
+                    if(!iequals(raw, "ro") && !iequals(raw, "rw") && !iequals(raw, "wo"))
+                        c.add(w, "access " + a->dump() + " is not ro, rw or wo (it is taken as ro: the value is not written)");
+                    else if(raw != access) c.advise(w, "access " + a->dump() + ": write it in small letters (\"" + access + "\")");
+                }
+                return access;
+            };
+            if(const json* tl = (type == "opcua_server" || type == "opcua") ? jget(d, "tags") : nullptr; tl && tl->is_array())
+                for(size_t r = 0; r < tl->size(); r++)
+                    if((*tl)[r].is_object()) access_of(where + ": tags[" + std::to_string(r) + "]", (*tl)[r]);
             const json* map = jget(d, "map");
             if(!map || !map->is_array()) continue;
             for(size_t r = 0; r < map->size(); r++) {
                 const json& row = (*map)[r];
                 if(!row.is_object()) continue;
                 const std::string w = where + ": map[" + std::to_string(r) + "]";
-                // access (ro, rw, wo) and a Modbus area (holding, input, coil, discrete): the table - another name ("hr",
-                // "ir", "di") or another case ("RO") the drivers take too is advice (D7, D10); the rest is said in the
-                // official spelling the drivers read it as
+                // a Modbus area (holding, input, coil, discrete): the table - another name ("hr", "ir", "di") or another case the
+                // driver takes too is advice (D7); the rest is said in the official spelling the driver reads it as. (access:
+                // access_of above, map_access's rules)
                 const std::string place = "drv:" + type + ".map";
                 c.check_values(w, row, place, "", false);          // (a row's unit_id: with the numbers above)
-                const std::string access = Checker::table_value(place, "access", jstr(row, "access", ""));
+                const std::string access = access_of(w, row);
                 if(type.rfind("modbus", 0) == 0) {
                     const std::string area = Checker::table_value(place, "area", jstr(row, "area", "holding"));
                     if((area == "input" || area == "discrete") && (access == "rw" || access == "wo"))
@@ -284,7 +299,7 @@ void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromD
                 const bool enip = type == "enip" || type == "ethernet_ip";
                 const bool real_dt = dtype == "float" || (enip && (iequals(dtype, "real") || iequals(dtype, "lreal") || iequals(dtype, "double") ||
                                                                    iequals(dtype, "f32") || iequals(dtype, "f64")));
-                if(!tag.empty() && !from_device.count(tag)) from_device[tag] = { w, Checker::table_value("drv:" + type + ".map", "access", jstr(row, "access", "")) };
+                if(!tag.empty() && !from_device.count(tag)) from_device[tag] = { w, map_access(row, "") };
                 if(tt != c.tag_types.end() && !addr.empty() && tt->second == "int") {
                     const double scale = jnum(row, "scale", 1), offset = jnum(row, "offset", 0);
                     if(real_dt) c.add(w, "tag \"" + tag + "\" is int, the address holds a real number (its fraction is lost: make the tag float)");

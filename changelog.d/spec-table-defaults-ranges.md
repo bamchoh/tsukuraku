@@ -13,10 +13,10 @@
     alarm summary's `days` above 3650, `sound.alarm_every_s` above 3600. The runtime still decides its own limits:
     nothing it does has changed.
   - Another name or another case of a value that the runtime takes too is advice that names the official one: a Modbus
-    row's `"area": "hr"` / `"ir"` / `"di"` and any case (`"hr"` was a problem: "not holding, input ..."), a row's
-    `"access"` in any case (`"RO"` was a problem, and the row was counted as one that writes), a widget `"type": "obj"`
-    or `"container"` (a panel; `"obj"` was an unknown type, a problem), a simulated `"mode": "sawtooth"` / `"toggle"` and
-    any case, a schedule's `"days": "all"` and any case, an OPC UA client row's `"access": "wo"`. They stay accepted.
+    row's `"area": "hr"` / `"ir"` / `"di"` and any case (`"hr"` was a problem: "not holding, input ..."), a widget
+    `"type": "obj"` or `"container"` (a panel; `"obj"` was an unknown type, a problem), a simulated `"mode": "sawtooth"` /
+    `"toggle"` and any case, a schedule's `"days": "all"` and any case. They stay accepted. (A row's `"access"` keeps
+    its own check, the drivers' rules.)
   - A word where the table has values (`locale.date`, `scanner.end`, `sound.output`, a widget's `mode` ...) that is no
     text at all (`"date": 5`) is advice: the runtime takes the default, as for a key that is not there (for
     `scanner.end` this was a problem).

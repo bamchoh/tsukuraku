@@ -1404,7 +1404,7 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
 | `area`             | `coil` (FC1/5), `discrete` (FC2), `holding` (FC3/6/16), `input` (FC4)                          |
 | `dtype`            | `uint16` (既定), `int16`, `uint32`, `int32`, `float`（短い名前 `u16` `s16` `u32` `s32` も可）。32bit 型は 2 レジスタで、上位ワードが先。行に `"swap_words": true` と書くと、その行のワード順を反転します。32 ビットの値がすべて逆順の機器では、ドライバーの設定に `"default_swap_words": true` と書きます。`swap_words` を書いていない行の既定になります（行に書いた `swap_words` は `true` でも `false` でも、そちらが優先）。ドライバーの設定の `"swap_words"` は使われません（これまでも使われていませんでした。0.9.1 のデザイナーが出していた項目です）。ランタイムのログと `--check` が知らせます。削除してください。何も変わりません（デザイナーでは「外す」。「default_swap_words として使う」は、値がずっと間違っていた機器のためのもので、先に確認します）。16 ビットの行にワード順はありません |
 | `scale` / `offset` | タグ値 = 生値 × scale + offset。書き込み時は逆変換                                             |
-| `access`           | `rw` (coil/holding の既定), `ro`, `wo`                                                         |
+| `access`           | `rw` (coil/holding の既定), `ro`, `wo`。大文字でもよい（`RW` は `rw`）。ほかの値（`r0`、`read`）は `ro` になり、`--check` が知らせる                                                         |
 | `status_tag`       | 接続状態を書き込む bool タグ（任意）                                                           |
 | `heartbeat_tag` / `heartbeat_ms` | HMI が数え上げて書き、PLC が見張る数: [ハートビート](#ハートビート)（PLC のドライバーすべて） |
 | `write_ranges` | 書き込みを許すレジスタとコイル: `["holding:100-199", "coil:0-15"]`。省略すると、割り付けにあるコイルと保持レジスタのすべてに書けます（`--check` とデザイナーがそう知らせます）。正しい範囲が 1 つもないリストでは何も書けません。Addresses ページにも効きます |
@@ -1513,7 +1513,7 @@ SLMP（MC プロトコルの 3E / 4E フレーム、バイナリコード、TCP�
 | `addr`               | GX Works の書き方: `D100` `W1A` `R0` `ZR100` `M0` `X1F` `Y20` `B0` `L0` `F0` `V0` `S0` `TS0` `TC0` `TN0` `SS0` `SC0` `SN0` `CS0` `CC0` `CN0` `SM400` `SD0` `SB0` `SW0` `DX0` `DY0` `Z0`。X Y B W SB SW DX DY ZR は 16 進。`D10.3` はワードのビット（読み取りのみ） |
 | `dtype`              | ワードデバイス: `int16`（既定）`uint16` `int32` `uint32` `float` `string`（`length` 文字、下位バイトが先）。ビットデバイスは bool |
 | `scale` / `offset`   | 値 = 生の値 × scale + offset（書き込みは逆算）                                                          |
-| `access`             | `rw`（既定）/ `ro` / `wo`                                                                               |
+| `access`             | `rw`（既定）/ `ro` / `wo`（ほかの値は Modbus と同じく `ro`）                                                                               |
 | `swap_words`         | 割り付けの行に書く: この 32 ビットの値は上位ワードが先（既定は MELSEC と同じく下位ワードが先）。ドライバーの設定の `"default_swap_words": true` は、`swap_words` を書いていないすべての行に効きます。ドライバーの設定の `"swap_words"` は使われません（Modbus の説明を参照） |
 
 - 読み出しは、同じデバイスでまとめて一括読み出し（ワード単位、1 回 960 ワードまで、32 ワードまでの隙間は続けて読む）
@@ -1558,7 +1558,7 @@ FINS/TCP でオムロンの PLC（CS / CJ / CP / NJ / NX）のメモリを読み
 | `addr`               | CX-Programmer の書き方: `D100`（`DM100` も可）`CIO10`（数字だけの `10` も CIO）`W5` `H7` `A440` `E0_100`（EM のバンク 0。バンクは 16 進で 0〜18）`T3` `C4`（タイマ・カウンタの現在値）。`D100.03` `W0.15` はビット（00〜15） |
 | `dtype`              | ワード: `int16`（既定）`uint16` `int32` `uint32` `float` `bcd16` `bcd32` `string`（`length` 文字、上位バイトが先）。ビットは bool |
 | `scale` / `offset`   | 値 = 生の値 × scale + offset（書き込みは逆算）                                                          |
-| `access`             | `rw`（既定）/ `ro` / `wo`                                                                               |
+| `access`             | `rw`（既定）/ `ro` / `wo`（ほかの値は Modbus と同じく `ro`）                                                                               |
 | `swap_words`         | 割り付けの行に書く: この 32 ビットの値は上位ワードが先（既定は下位ワードが先）。ドライバーの設定の `"default_swap_words": true` は、`swap_words` を書いていないすべての行に効きます。ドライバーの設定の `"swap_words"` は使われません（Modbus の説明を参照） |
 
 - 読み出しは、同じエリアでまとめて「メモリエリア読み出し」（1 回 990 ワードまで、32 ワードまでの隙間は続けて読む）に
@@ -1620,7 +1620,7 @@ S7comm（「PUT/GET」通信のプロトコル）を ISO-on-TCP（RFC 1006、TCP
 | `addr`               | STEP 7 / TIA Portal の書き方。大文字でも小文字でも、先頭の `%` はあってもなくてもよい。データブロック: `DB1.DBX0.0`（ビット）`DB1.DBB2`（バイト）`DB1.DBW4`（ワード）`DB1.DBD6`（ダブルワード）。メモリ: `M0.0` `MB1` `MW2` `MD4`。入力: `I0.0` `IB0` `IW0` `ID0`（ドイツ語表記 `E0.0` `EB0` …）。出力: `Q0.0` `QB0` `QW0` `QD0`（ドイツ語表記 `A0.0` `AB0` …）。数字はバイト（0〜65535）、ビットは 0〜7。シンボル名（`"Data".speed`）、タイマ、カウンタ、ペリフェラル領域には対応していない |
 | `dtype`              | アドレスがバイト数を、`dtype` が読み方を決める。ビット: bool。バイト（`DBB`）: `uint8`（既定）`int8`、または `string`（`length` = STRING の宣言した長さ、1〜254）。ワード（`DBW`）: `int16`（既定）`uint16`。ダブルワード（`DBD`）: `int32`（既定）`uint32` `float`。大きさの合わない `dtype` は誤り: ドライバーがそう伝え（`--check` でも）、既定の型を使う |
 | `scale` / `offset`   | 値 = 生の値 × scale + offset（書き込みは逆算）                                                          |
-| `access`             | `rw`（既定）/ `ro` / `wo`                                                                               |
+| `access`             | `rw`（既定）/ `ro` / `wo`（ほかの値は Modbus と同じく `ro`）                                                                               |
 
 - 値はすべて、CPU が持っているとおりのビッグエンディアンです（`swap_words` はありません）。S7 の型との対応: Bool → ビット、Byte / USInt → `DBB`、
   SInt → `DBB` + `int8`、Int → `DBW`、Word / UInt → `DBW` + `uint16`、DInt → `DBD`、DWord / UDInt → `DBD` + `uint32`、Real → `DBD` + `float`、
@@ -1688,7 +1688,7 @@ EtherNet/IP（TCP ポート 44818）の CIP 明示メッセージを使います
 | `addr`               | Studio 5000 / Sysmac Studio と同じタグの書き方: `Tank_Level`、`Program:Main.Count`（プログラムのタグ）、`Line.Speed`（構造体のメンバー）、`Values[3]`（配列の要素）、`Grid[1,2]`（2 次元・3 次元）、`Lines[2].Speed`、`Local:1:I.Data`。**最後のドットのあとの数字は整数のビット**です（SINT・INT・DINT・LINT と符号なしのもの）: `Flags.5`、`Values[3].0`。大文字小文字は区別しません（コントローラーと同じ） |
 | `dtype`              | 省略可: PLC は送る値ごとに型を言うので、その型で読みます。`bool` `sint` `int` `dint` `lint` `usint` `uint` `udint` `ulint` `real` `lreal` `string`（`int16`、`float` なども可）。PLC の言う型と違う `dtype` は、ログに 1 回だけ書きます（使うのは PLC の型）。役に立つのは `"wo"` の行です: ないと、最初の書き込みの前に型を知るため 1 回読みます |
 | `scale` / `offset`   | 値 = 生の値 × scale + offset（書き込みは逆算）                                                          |
-| `access`             | `rw`（既定）/ `ro` / `wo`                                                                               |
+| `access`             | `rw`（既定）/ `ro` / `wo`（ほかの値は Modbus と同じく `ro`）                                                                               |
 
 - 型: BOOL、SINT、INT、DINT、LINT、USINT、UINT、UDINT、ULINT、REAL、LREAL、BYTE / WORD / DWORD / LWORD、そして **Logix の STRING**（LEN と 82 文字。
   読み書きとも。書き込みは LEN と文字を書き、残りは 0、最大 82 文字）。オムロンの文字列（CIP の STRING）と SHORT_STRING は**読むだけ**で、書き込みにはまだ
@@ -1825,7 +1825,7 @@ MQTT 3.1.1 でブローカーに接続し、タグの値を送り（publish）�
 | `publish_ms`                 | サーバーが変化を送る間隔（サブスクリプション。既定 500）                                         |
 | `timeout_ms` / `reconnect_ms`| 既定 5000 ms（接続）/ 1000 ms（再接続の最初の待ち。30 秒まで倍に延びる）                         |
 | `status_tag`                 | 接続中は 1                                                                                    |
-| `map[]`                      | `tag`、`node`（`ns=2;s=Temp`、`ns=3;i=1001`、名前空間 URI で書く `nsu=urn:...;s=...`）、`access`: `ro`（既定）/ `rw` |
+| `map[]`                      | `tag`、`node`（`ns=2;s=Temp`、`ns=3;i=1001`、名前空間 URI で書く `nsu=urn:...;s=...`）、`access`: `ro`（既定）/ `rw`（ほかの値は Modbus と同じく `ro`） |
 
 - 値はサブスクリプションで受け取ります（Boolean、整数、Float、Double、String、LocalizedText。配列は未対応）。
 - **サーバーへの書き込みは `"access": "rw"` の行だけ**です。値はノードのデータ型に変換し、入らないもの
@@ -1861,7 +1861,7 @@ OPC UA クライアントから読み書きでき、クライアントからの�
 | `port`      | 待ち受けポート（既定 4840）。エンドポイントは `opc.tcp://<host>:<port>`                           |
 | `namespace` | タグノードの名前空間 URI。インデックスは起動時に割り当てられます（通常 2）                        |
 | `folder`    | `Objects/` 直下に作るフォルダ名（既定 `Tsukuraku`）                                                     |
-| `tags`      | 公開するタグ。省略時は全タグを読み書き可で公開。要素は文字列か `{ "tag", "access": "rw" / "ro" }` |
+| `tags`      | 公開するタグ。省略時は全タグを読み書き可で公開。要素は文字列か `{ "tag", "access": "rw" / "ro" }`（ほかの値は Modbus と同じく `ro`） |
 | `security` | `sign_encrypt`（**既定**: 署名と暗号化のセッションだけ）、`sign`（署名だけのものも）、`none`（セキュリティなし。警告を出します。ネットワークの誰でも値を読めますが、**書き込みは誰にもできません**） |
 | `allow_insecure_write` | `"security": "none"` のときだけ: `true` でクライアントの書き込みも許します。ネットワークの誰でもタグを、タグを通して PLC を書き換えられるようになります。既定は `false`。`--check`、デザイナー、「プロジェクトにできること」の一覧に出ます |
 | `client_certs` | 受け入れるクライアントの証明書（DER。project.json からの相対）。装置の `pki/trusted/` に置いたものも加わります。**それ以外は入れません**（1 つもなければ、どのクライアントも断ります） |
@@ -2621,12 +2621,12 @@ Tags、Addresses、Schedule、Sound など）も、同じ決まりに従いま�
 
 | キー     | 内容                                                                                             |
 | -------- | ------------------------------------------------------------------------------------------------ |
-| `hold`   | 隅の位置: `"top_left"`（既定）、`"top_right"`、`"bottom_left"`、`"bottom_right"`、`"none"`（長押しでは開かない） |
+| `hold`   | 隅の位置: `"top_left"`（既定）、`"top_right"`、`"bottom_left"`、`"bottom_right"`、`"none"`（長押しでは開かない）。大文字でもよい。知らない値も `"none"` になり、`--check` が知らせる（0.10.0 までは `"top_left"`） |
 | `hold_s` | 押し続ける秒数。2〜10（既定 3）                                                                  |
 
 - 隅は、画面の短い辺の 1/8（最小 48 px）の正方形です（480x320 で 48 px、800x480 で 60 px）。
 - `{ "action": "system" }` と同じ入口です。`users` があれば、`users.system_level` のログインが先に出ます。`users` がなければ、
-  装置の前にいる人は誰でもこの方法で設定を開けます（ボタンを置いた場合と同じ）。困る場合は、ユーザーを足すか `"hold": "none"` にします。
+  装置の前にいる人は誰でもこの方法で設定を開けます（ボタンを置いた場合と同じ）。困る場合は、ユーザーを足すか `"hold": "none"` にします。PLC のドライバー（Modbus、SLMP、FINS、S7、EtherNet/IP、OPC UA クライアント）があって `users` のないプロジェクトには、`--check` とデザイナーの問題一覧が助言として知らせます。
 - メニューが開いたとき、そのタッチの残りは捨てられます。指の下のボタンはクリックになりません。ただし、押している間に動く部品
   （`repeat`、長押し）は、その時点までに動いています。そういう部品をその隅に置かないか、別の隅を選んでください。
 - 消灯中の画面を点灯させるタッチ、隅から外へ出たタッチ、システム設定の画面でのタッチは数えません。
@@ -2858,7 +2858,7 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 | `meter`               | 針のメーター: `min`, `max`, `angle`, `ticks`, `major_every`, `decimals`, `unit`, `show_value`, `needle_color`, `zones`（下記「メーター」） |
 | `led`                 | `color`, `on`                                                                                                             |
 | `dropdown` / `roller` | `options` (配列), `selected`, (`visible_rows`, `infinite`)。バインドした値がどの選択肢でもないときは `? (7)` と表示し、選択肢としては見せない                                                                |
-| `textarea`            | `text`, `placeholder`, `one_line`, `password`, `max_length`, `accepted_chars`                                             |
+| `textarea`            | `text`, `placeholder`, `one_line`, `password`, `max_length`, `accepted_chars`。変わるたびに（キーごとに）タグを書くので、PLC のタグには `"input": true` の `text_display` / `numeric_display` を使う（`--check` が助言する） |
 | `numeric_display`     | 数値表示器: `input`, `decimals`, `format`, `unit`, `min`, `max`, `placeholder`, `accepted_chars`（下記「データ表示器」）  |
 | `text_display`        | 文字列表示器: `input`, `text`, `placeholder`, `max_length`, `accepted_chars`, `one_line`                                   |
 | `password_display`    | パスワード入力器（常に伏せ字）: `input` (既定 true), `placeholder`, `max_length`, `accepted_chars`                         |
@@ -3046,6 +3046,10 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 `login` はログイン画面を開き、`logout` はログアウトします（→「ユーザー管理」）。
 
 `system` は組み込みのシステム設定画面（下記）を開きます。`call` はランタイムに登録された名前付きアクションを呼びます。
+いくつかの関数はランタイムの内部用で、プロジェクトからは使えません: `user.key`、`user.select`、`user.cancel`（ログイン画面の
+キー。プロジェクトから呼ぶと断られる）、`system.refresh`、`system.leave`（システム設定画面）。`--check` は問題として知らせ、
+デザイナーの候補にもありません。`lang.set`、`user.login`、`user.logout` は動作 `language`、`login`、`logout` と同じです。
+今も動きますが、`--check` はその動作を使うよう助言し、デザイナーの候補は動作だけです。
 
 `restart` は Raspberry Pi（fbdev / drm バックエンド）では OS を再起動し、PC（SDL バックエンド）ではアプリを
 再起動します。`"what": "app"` / `"system"` で明示もできます。OS の再起動は `systemctl reboot` を `sudo -n`

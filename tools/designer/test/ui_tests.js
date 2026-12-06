@@ -329,8 +329,8 @@
       Panels.showView('screen'); App.doRefresh();
       const st = document.getElementById('status-prob'), before = App.problems.length;
       let counted = 0;
-      const real = M.problems;
-      M.problems = function () { counted++; return real.apply(this, arguments); };
+      const real = M.findings;                              // (App reads the problems and the advice at once: M.findings)
+      M.findings = function () { counted++; return real.apply(this, arguments); };
       try {
         M.mutate(() => { M.screen().children.push({ type: 'label', text: 'x', bind: { text: 'no_such_tag_pcp4' } }); });
         await wait(0); await frame();                             // (the refresh a change asks for has run)
@@ -343,7 +343,7 @@
         eq(counted, 2, 'once for a burst of refreshes');
         App.doRefresh();
         eq(counted, 3, 'a refresh called by name counts at once');
-      } finally { M.problems = real; }
+      } finally { M.findings = real; }
     } finally {
       M.restore(keep.snap); M.st.undo = keep.undo; M.st.redo = keep.redo; M.st.dirty = keep.dirty; Panels.tagFilter = '';
       Panels.showView(keep.view); App.doRefresh();
