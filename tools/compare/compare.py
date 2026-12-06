@@ -13,6 +13,8 @@ For every scenario it records, for each runtime:
   - the CSV files the run wrote: name (digits as N), header, the rows with times replaced by T;
   - with "broker": true in scenario.json: what a fake MQTT broker (fake_mqtt.py) got, in its order - the project's MQTT
     drivers are pointed at it.
+  - with "away": ["<driver>", ...] in scenario.json: those drivers are pointed at a port of their own that the tool holds
+    bound without listening for the whole run - a device that is away, whatever runs on the machine (a simulator on 502).
 A line that is in one record and not in the other is a difference. It fails the run unless tools/compare/expected/
 <scenario>.txt lists it with a reason that names the changelog entry. The report (compare-out/report.md) has every
 difference, the expected ones marked. Exit code: 0 no unexplained difference, 1 there are, 2 the comparison could not run.
@@ -50,7 +52,18 @@ def lua_watch(tags):
             "log('V'.." + "..".join(parts) + ")")
 
 
-def prepare(name, sc, work, port, broker_port=None):
+def away_ports(sc):
+    """A socket for each "away" driver: bound, never listening, held until the run ends - a connection to its port is
+    refused, and nothing else can take the port meanwhile."""
+    out = {}
+    for name in sc.get('away', []):
+        s = socket.socket()
+        s.bind(('127.0.0.1', 0))
+        out[name] = s
+    return out
+
+
+def prepare(name, sc, work, port, broker_port=None, away=None):
     """Copy the scenario's project to work/project, the drivers on our port (MQTT on the fake broker's), with the
     watching script."""
     src = os.path.join(SCEN, name)
@@ -60,10 +73,15 @@ def prepare(name, sc, work, port, broker_port=None):
     with open(pj, encoding='utf-8') as f:
         p = json.load(f)
     for d in p.get('drivers', []):
-        if 'port' in d and d.get('type') in ('modbus_tcp', 'slmp'):
+        if away and d.get('name') in away:
+            d.update(host='127.0.0.1', port=away[d['name']].getsockname()[1])
+        elif 'port' in d and d.get('type') in ('modbus_tcp', 'slmp'):
             d['port'] = port
         if d.get('type') == 'mqtt' and broker_port:
             d.update(host='127.0.0.1', port=broker_port, tls=False)
+    missing = set(away or ()) - {d.get('name') for d in p.get('drivers', [])}
+    if missing:
+        raise RuntimeError('"away" names no driver of the project: %s' % ', '.join(sorted(missing)))
     p.setdefault('scripts', []).append({'name': 'compare_values', 'trigger': 'interval', 'interval_ms': 1000,
                                         'code': lua_watch(sc['watch'])})
     with open(pj, 'w', encoding='utf-8') as f:
@@ -104,7 +122,8 @@ def start_broker(work):
 def run_one(exe, name, sc, work, port, out):
     os.makedirs(work)
     broker, broker_port = start_broker(work) if sc.get('broker') else (None, None)
-    pj, disp = prepare(name, sc, work, port, broker_port)
+    away = away_ports(sc)
+    pj, disp = prepare(name, sc, work, port, broker_port, away)
     if not free_port(port):
         raise RuntimeError('port %d is in use' % port)
     req = os.path.join(work, 'requests.jsonl')
@@ -136,6 +155,8 @@ def run_one(exe, name, sc, work, port, out):
     time.sleep(0.2)
     dev.kill()
     dev.wait()
+    for s in away.values():
+        s.close()
     if broker:
         broker.kill()
         broker.wait()

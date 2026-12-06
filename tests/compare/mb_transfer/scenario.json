@@ -1,6 +1,9 @@
 {
- "description": "Transfers between two Modbus PLCs: from one register to another of the same PLC, and to a second PLC that is away; the source changes at 2 s",
+ "description": "Transfers between two Modbus PLCs: from one register to another of the same PLC, and to a second PLC that is away (its own port, where nothing listens); the source changes at 2 s",
  "device": "modbus",
+ "away": [
+  "plc2"
+ ],
  "device_args": [
   "--set",
   "holding:0=5"

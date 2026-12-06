@@ -224,7 +224,7 @@ GitHub Actions（`.github/workflows/ci.yml`）が push / PR ごとに Windows (M
 比べてもう一度確かめます。CI のジョブ「Compare with the previous release」は `tests/compare/` のシナリオのプロジェクトを、
 `tools/compare/BASELINE` に書いたリリースのランタイム（その `linux-x64` のアセット）と新しいビルドの両方で動かします。
 相手はどちらも、受けた要求をすべて書き残す偽の機器
-（`tools/compare/fake_modbus.py`、`fake_slmp.py`。Python だけで動きます。`"broker": true` なら偽の MQTT ブローカー `fake_mqtt.py` も動かし、受けたメッセージも比べます）です。
+（`tools/compare/fake_modbus.py`、`fake_slmp.py`。Python だけで動きます。`"broker": true` なら偽の MQTT ブローカー `fake_mqtt.py` も動かし、受けたメッセージも比べます。`"away"` に書いたドライバーは、ツールが待ち受けずに押さえているポートに向けます: ほかに何が動いていても、いない機器になります）です。
 シナリオ（`project.json` の隣の `scenario.json`）には、機器の値と時刻ごとの予定（アドレスを拒む、書き込みを受けない、
 いなくなって戻る、別の局が値を変える）、クリック（`--click`）、動かす時間、見るタグを書きます。比べるのは要求
 （書き込みはその順に、その間の読み出しは集合として）、見るタグの値（1 秒に 1 回、同じ値が続けば 1 回）、書かれた CSV ファイルです。

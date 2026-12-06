@@ -54,6 +54,7 @@
    "type": "modbus_tcp",
    "name": "plc2",
    "host": "127.0.0.1",
+   "port": 502,
    "unit_id": 1,
    "poll_ms": 200,
    "timeout_ms": 500,
