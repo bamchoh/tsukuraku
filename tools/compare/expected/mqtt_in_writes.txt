@@ -1,0 +1,11 @@
+# mqtt_in_writes: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+# (0.9.1 put a command from MQTT into the tag although its PLC did not write it: an "ro" row, a PLC that is away, a PLC
+# that went down - the tag showed the value until the PLC was read again, and the log said it was taken. Nothing was
+# sent to a PLC in either: the requests are the same.)
+- sp: 0 -> 50 -> 60 -> 70 -> 60 | a command for a tag whose PLC is down is refused, the tag keeps its value: changelog.d/write-pipeline-5.md
++ sp: 0 -> 50 -> 60 | a command for a tag whose PLC is down is refused, the tag keeps its value: changelog.d/write-pipeline-5.md
+- ro_v: 3 -> 7 | a command for an "ro" row is refused, the tag keeps the PLC's value: changelog.d/write-pipeline-5.md
++ ro_v: 3 | a command for an "ro" row is refused, the tag keeps the PLC's value: changelog.d/write-pipeline-5.md
+- far: 0 -> 5 -> 6 | a command for a tag whose PLC is away is refused: changelog.d/write-pipeline-5.md
++ far: 0 | a command for a tag whose PLC is away is refused: changelog.d/write-pipeline-5.md

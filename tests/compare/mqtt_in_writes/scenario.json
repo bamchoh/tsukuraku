@@ -1,0 +1,58 @@
+{
+ "description": "Commands from MQTT (a fake broker that sends them) to PLC tags: in range (written), out of range (refused), to an ro row (refused - 0.9.1 showed the value until that row, read every 30 s, was read again), to a second PLC that is away (refused - 0.9.1 showed it), and in range while the first PLC is down (refused - 0.9.1 showed it until the PLC was read again)",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:1=3"
+ ],
+ "away": [
+  "plc2"
+ ],
+ "broker": true,
+ "broker_send": [
+  [
+   2,
+   "cmd/sp",
+   "50"
+  ],
+  [
+   3,
+   "cmd/sp",
+   "500"
+  ],
+  [
+   4,
+   "cmd/ro",
+   "7"
+  ],
+  [
+   4.5,
+   "cmd/far",
+   "5"
+  ],
+  [
+   6.5,
+   "cmd/far",
+   "6"
+  ],
+  [
+   7,
+   "cmd/sp",
+   "60"
+  ],
+  [
+   9.5,
+   "cmd/sp",
+   "70"
+  ]
+ ],
+ "plan": "8.5:down,12:up",
+ "run_ms": 15000,
+ "watch": [
+  "sp",
+  "ro_v",
+  "far",
+  "plc_ok",
+  "far_ok"
+ ]
+}

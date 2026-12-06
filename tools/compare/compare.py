@@ -12,7 +12,8 @@ For every scenario it records, for each runtime:
   - the values: the line the injected script logs every second, repeated lines once;
   - the CSV files the run wrote: name (digits as N), header, the rows with times replaced by T;
   - with "broker": true in scenario.json: what a fake MQTT broker (fake_mqtt.py) got, in its order - the project's MQTT
-    drivers are pointed at it.
+    drivers are pointed at it. "broker_send": [[seconds, topic, payload], ...] makes it a peer that sends those messages
+    (seconds after the runtime subscribed; the topic with the project's topic_prefix).
   - with "away": ["<driver>", ...] in scenario.json: those drivers are pointed at a port of their own that the tool holds
     bound without listening for the whole run - a device that is away, whatever runs on the machine (a simulator on 502).
 A line that is in one record and not in the other is a difference. It fails the run unless tools/compare/expected/
@@ -108,10 +109,11 @@ def fakefb(out):
     return so
 
 
-def start_broker(work):
+def start_broker(work, send=()):
     """The fake MQTT broker of a scenario with "broker": true - on a port the system gives (it says which)."""
     b = subprocess.Popen([sys.executable, '-I', os.path.join(HERE, 'fake_mqtt.py'), '--port', '0',
-                          '--log', os.path.join(work, 'broker.jsonl')], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                          '--log', os.path.join(work, 'broker.jsonl'), '--send', json.dumps(list(send))],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     line = b.stdout.readline().split()
     if len(line) != 2 or line[0] != b'ready':
         b.kill()
@@ -121,7 +123,7 @@ def start_broker(work):
 
 def run_one(exe, name, sc, work, port, out):
     os.makedirs(work)
-    broker, broker_port = start_broker(work) if sc.get('broker') else (None, None)
+    broker, broker_port = start_broker(work, sc.get('broker_send', ())) if sc.get('broker') else (None, None)
     away = away_ports(sc)
     pj, disp = prepare(name, sc, work, port, broker_port, away)
     if not free_port(port):

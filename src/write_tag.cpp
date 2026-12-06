@@ -20,9 +20,13 @@ const char* write_from_name(WriteFrom from)
         case WriteFrom::Transfer: return "transfer";
         case WriteFrom::Script: return "script";
         case WriteFrom::CommandLine: return "--set";
+        case WriteFrom::Mqtt: return "mqtt";
+        case WriteFrom::OpcUa: return "opcua";
         default: return "schedule";
     }
 }
+
+bool write_from_network(WriteFrom from) { return from == WriteFrom::Mqtt || from == WriteFrom::OpcUa; }
 
 namespace {
 
@@ -111,9 +115,11 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     if(d && d->link_state() != -1 && !d->takes_writes() && at_start(origin, d))
         return refuse(WriteStep::Link, WriteProblem::NotConnected,
                       vformat("'%s' has not read its device since the start: what is written before does not go to it", d->name().c_str()));
-    if(d && d->link_state() != -1 && !d->takes_writes())
+    if(d && d->link_state() != -1 && !d->takes_writes()) {
+        r.not_read = d->link_state() == 1;
         return refuse(WriteStep::Link, WriteProblem::NotConnected,
                       d->link_state() == 1 ? vformat("'%s' has not read its device yet", d->name().c_str()) : vformat("no connection to '%s'", d->name().c_str()));
+    }
     out = v;
     return r;
 }
@@ -129,6 +135,17 @@ WriteResult write_check(const Tag& tag, const WriteInput& in, const WriteOrigin&
 
 WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
 {
+    Value v;
+    Driver* d = nullptr;
+    if(write_from_network(origin.from)) {
+        // the network's: steps 2 - 6 without a word - the caller answers the peer (any thread)
+        WriteResult r = check(tag, in, origin, v, d);
+        if(!r.ok()) return r;
+        const Value before = tag.get();
+        tag.set(v, origin.source);
+        r.changed = !same_value(before, tag.get());
+        return r;
+    }
     OperationLog& oplog = operation_log();
     const char* kind = origin.from == WriteFrom::Monitor ? "monitor" : "write";
     // (a recipe has a line of its own, one per recipe; a transfer is nobody's write; a script's run is the action's
@@ -136,8 +153,6 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     const bool logged = oplog.enabled() && origin.from != WriteFrom::Recipe && origin.from != WriteFrom::Transfer && origin.from != WriteFrom::Script;
     const Value before = tag.get();
     auto shown = [&](const Value& v) { return origin.secret ? std::string("***") : v.format(); };
-    Value v;
-    Driver* d = nullptr;
     WriteResult r = check(tag, in, origin, v, d);
     // A refusal at steps 2 - 5: the tag stays as it is; said in the log, once in the operation log, and once on the
     // screen - the "Not sent" sign, or the entry's red note at the field it was typed into

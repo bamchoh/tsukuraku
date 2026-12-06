@@ -584,3 +584,64 @@ TEST_CASE("write pipeline: a script's value is checked as every writer's - a num
     CHECK(b->get_number() == 1);
     CHECK(n->get_number() == 25);
 }
+
+// From the network - an MQTT message on a subscribed topic, a write of an OPC UA client (their own threads): steps 2 - 6
+// as for everybody, but nothing on the screen and nothing in the operation log - the person at the panel did nothing;
+// the driver answers the peer (an OPC UA status: test_driver_opcua.cpp) or says it in the log once per topic
+// (test_driver_mqtt.cpp). Here: the pipeline itself, x every reason.
+TEST_CASE("write pipeline: MQTT in and the OPC UA server x every reason to refuse - refused: the tag as it was, where it stopped, no sign, no operation-log line" * doctest::test_suite("safety"))
+{
+    const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_net_" + std::to_string(millis()));
+    fs::create_directories(dir);
+    for(const WriteFrom from : { WriteFrom::Mqtt, WriteFrom::OpcUa }) {
+        for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::Offline, Reason::NotReadYet }) {
+            const std::string what = std::string(write_from_name(from)) + ", " + reason_name(reason);
+            CAPTURE(what);
+            Runtime rt;
+            struct Done {
+                ~Done() { write_notices_clear(); operation_log().clear(); drivers().stop_all(); }
+            } done;
+            const std::string name = reason == Reason::Tag ? "sys.alarm.pipe" : "pipe";
+            const Value zero = Value::number(0, TagType::Int);
+            Tag* t = tags().create(name, TagType::Int, &zero, true, 0, 100);
+            REQUIRE(t);
+            auto p = std::make_unique<PipePlc>();
+            PipePlc* plc = p.get();
+            plc->set_name("plc");
+            plc->down();
+            drivers().add(std::move(p));
+            plc->map(t);
+            if(reason == Reason::ReadOnly) plc->route[t] = WriteProblem::NotWritable;
+            if(reason == Reason::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+            if(reason == Reason::NotReadYet) plc->connected_not_read();
+            else if(reason != Reason::Offline) plc->up(rt);
+            json oplog_cfg = json::object();
+            REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
+            const size_t lines_before = operation_log().query().size();
+            plc->queue.clear();
+            write_notices_clear();
+
+            const int peer = 0;                                               // (the driver: the write's source)
+            const WriteResult r = write_tag(*t, WriteInput::exact(Value::number(reason == Reason::Value ? 500 : 7)), { from, &peer });
+            rt.pump();
+            CHECK(operation_log().query().size() == lines_before);           // outside access: not a person's operation
+            CHECK(write_notices(millis(), 60000).empty());                    // the person at the panel did nothing
+            if(reason == Reason::Allowed) {
+                CHECK(r.ok());
+                CHECK(t->get_number() == 7);
+                CHECK(plc->queue.size() == 1);
+                continue;
+            }
+            CHECK(t->get_number() == 0);
+            CHECK(plc->queue.empty());
+            const WriteStep step = reason == Reason::Tag ? WriteStep::Tag : reason == Reason::Value ? WriteStep::Value
+                                 : reason == Reason::ReadOnly || reason == Reason::WriteRanges ? WriteStep::Route : WriteStep::Link;
+            CHECK(r.step == step);
+            if(step == WriteStep::Route) CHECK(r.problem == (reason == Reason::ReadOnly ? WriteProblem::NotWritable : WriteProblem::NotAllowed));
+            if(step == WriteStep::Link) CHECK(r.not_read == (reason == Reason::NotReadYet));   // (OPC UA: BadWaitingForInitialData / BadNoCommunication)
+            CHECK_FALSE(r.why.empty());                                        // (the driver says it in the log)
+        }
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}

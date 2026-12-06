@@ -233,12 +233,14 @@ int DriverRegistry::load(const json* array)
                       d->name().c_str(), d->type(), why.c_str());
             d->park(what);
             if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) if(Tag* t = tags().find(*st)) t->set_number(0, nullptr);
+            std::lock_guard<std::mutex> l(list_lock_);
             drivers_.push_back(std::move(d));
             continue;
         }
         d->heartbeat_setup(cfg);
         if(!d->start()) { HML_WARN("driver '%s' failed to start", d->name().c_str()); continue; }
         HML_INFO("driver '%s' (%s) started", d->name().c_str(), d->type());
+        std::lock_guard<std::mutex> l(list_lock_);
         drivers_.push_back(std::move(d));
         started++;
     }
@@ -293,11 +295,13 @@ void DriverRegistry::stop_all()
     if(!drivers_.empty() && !flush_writes(1000)) HML_WARN("drivers: writes were still waiting after 1 s; they are not sent");
     for(auto it = drivers_.rbegin(); it != drivers_.rend(); ++it) if(!(*it)->parked()) (*it)->stop();
     tags().unsubscribe_group(SubGroup::Driver);
+    std::lock_guard<std::mutex> l(list_lock_);       // (every driver's thread has ended: none writes a tag now)
     drivers_.clear();
 }
 
 std::vector<Driver*> DriverRegistry::all() const
 {
+    std::lock_guard<std::mutex> l(list_lock_);
     std::vector<Driver*> out;
     for(const auto& d : drivers_) out.push_back(d.get());
     return out;

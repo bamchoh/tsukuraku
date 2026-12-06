@@ -10,6 +10,7 @@
 #endif
 
 #include <doctest.h>
+#include "driver.hpp"
 #include "lvgl_fixture.hpp"
 #include "mqtt.hpp"
 #include "project.hpp"
@@ -27,7 +28,10 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <map>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <string>
 #include <thread>
@@ -882,4 +886,98 @@ TEST_CASE("mqtt: JSON messages: wrong settings are left out")
     CHECK(log.has("unknown tag 'nope'"));
     CHECK(log.has("wildcards are not allowed"));
     CHECK(broker.subscriptions().empty());
+}
+
+namespace {
+// A PLC driver without a PLC (as in test_write_pipeline.cpp): the rows it writes, its connection, what it would send.
+class MqPlc final : public Driver {
+public:
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    bool link_polls_cyclically() const override { return true; }
+    std::optional<WriteProblem> write_route(const Tag& t) const override { auto it = route.find(&t); return it == route.end() ? std::nullopt : it->second; }
+    void map(Tag* t)
+    {
+        t->set_device_driver(name());
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this && accept_write(tag, v)) queue.push_back(v); }, true);
+    }
+    void up(Runtime& rt) { link_set(true); link_polled(); for(int i = 0; i < 3; i++) rt.pump(); }
+    void down() { link_set(false); }
+    std::map<const Tag*, std::optional<WriteProblem>> route;
+    std::vector<Value> queue;
+};
+size_t log_count(const std::string& part)
+{
+    std::lock_guard<std::mutex> l(g_log_mu);
+    size_t n = 0;
+    for(const auto& m : g_log) n += m.find(part) != std::string::npos;
+    return n;
+}
+} // namespace
+
+// A command goes through the one write pipeline (write_tag.hpp): a row its PLC does not write, a PLC that is away, a
+// tag the runtime reports are refused - the tag keeps its value (it showed the command, and the log said "ro = 7"
+// although nothing reached the PLC: #452 BUG-5). Nobody to answer: the log says it once per topic and reason, again
+// after a command of that topic went through; no "Not sent" sign, no operation-log line (nobody at the panel did it).
+TEST_CASE("mqtt: a command for a tag its PLC does not write now is refused - said once per topic and reason, no sign" * doctest::test_suite("safety"))
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    Runtime rt;
+    struct Done {
+        ~Done() { write_notices_clear(); drivers().stop_all(); }
+    } done;
+    Tag* ok = rt.tag("ok", TagType::Int, 1, 0, 100);
+    Tag* ro = rt.tag("ro", TagType::Int, 1, 0, 100);
+    Tag* away = rt.tag("far", TagType::Int, 1, 0, 100);
+    Tag* sys = rt.tag("sys.alarm.pipe", TagType::Int, 0);
+    auto p1 = std::make_unique<MqPlc>();
+    auto p2 = std::make_unique<MqPlc>();
+    MqPlc* plc = p1.get();
+    MqPlc* plc2 = p2.get();
+    plc->set_name("plc");
+    plc2->set_name("plc2");
+    plc2->down();
+    drivers().add(std::move(p1));
+    drivers().add(std::move(p2));
+    plc->map(ok);
+    plc->map(ro);
+    plc2->map(away);
+    plc->route[ro] = WriteProblem::NotWritable;
+    plc->up(rt);                                                         // (plc2: away)
+    json cfg = plain_cfg(broker.port);
+    cfg["subscribe"] = json::array({ "ok", "ro", "far", "sys.alarm.pipe" });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return broker.subscriptions().size() == 4; }));
+
+    for(int i = 0; i < 3; i++) {
+        broker.send(mqtt::publish("plant/p1/ro", "7", 0, false, 0));
+        broker.send(mqtt::publish("plant/p1/far", "7", 0, false, 0));
+        broker.send(mqtt::publish("plant/p1/sys.alarm.pipe", "7", 0, false, 0));
+    }
+    broker.send(mqtt::publish("plant/p1/ok", "7", 0, false, 0));       // and one that goes through, last
+    REQUIRE(wait_for(rt, [&] { return ok->get_number() == 7; }));
+    CHECK(plc->queue.size() == 1);
+    CHECK(ro->get_number() == 1);
+    CHECK(away->get_number() == 1);
+    CHECK(sys->get_number() == 0);
+    CHECK(plc2->queue.empty());
+    CHECK(log_count("'plant/p1/ro' -> ro refused: 'plc' does not write it (not writable)") == 1);
+    CHECK(log_count("'plant/p1/far' -> far refused: no connection to 'plc2'") == 1);
+    CHECK(log_count("'plant/p1/sys.alarm.pipe' -> sys.alarm.pipe refused: it is reported by the runtime") == 1);
+    CHECK_FALSE(log.has("ro = 7"));                                      // (it said the command was taken)
+    CHECK_FALSE(log.has("far = 7"));
+    CHECK(write_notices(millis(), 60000).empty());
+
+    // the PLC back: written; away again: said again
+    plc2->up(rt);
+    broker.send(mqtt::publish("plant/p1/far", "8", 0, false, 0));
+    REQUIRE(wait_for(rt, [&] { return away->get_number() == 8; }));
+    CHECK(plc2->queue.size() == 1);
+    plc2->down();
+    broker.send(mqtt::publish("plant/p1/far", "9", 0, false, 0));
+    CHECK(wait_for(rt, [&] { return log_count("'plant/p1/far' -> far refused: no connection to 'plc2'") == 2; }));
+    CHECK(away->get_number() == 8);
+    CHECK(broker.online());
 }
