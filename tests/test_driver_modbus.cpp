@@ -954,11 +954,17 @@ TEST_CASE("modbus: writes made as the PLC goes are each said on the screen - sen
     for(Tag* t : sp) t->set_number(9, nullptr);                  // ... as six setpoints are written
     tags().dispatch(false);
     REQUIRE(wait_polling([] { return tagv("online") == 0; }, 5000));
-    // none of them reached the PLC, and every one is said: no connection, or no answer for the one that was on the wire
+    // none of them reached the PLC, and every one is said: no connection, or no answer for the one that was on the wire.
+    // (The link is said to be down before the driver has said what it dropped: wait for the notices, not for "online"
+    // alone - on a slow machine the first one came a moment after the look.)
+    auto said_of = [](const std::vector<WriteNotice>& said, int i) {
+        return std::any_of(said.begin(), said.end(), [&](const WriteNotice& n) { return n.tag == "sp" + std::to_string(i) && (n.why == WriteProblem::NotConnected || n.why == WriteProblem::NoAnswer); });
+    };
+    wait_polling([&] { const auto said = write_notices(millis(), 60000); for(int i = 0; i < 6; i++) if(!said_of(said, i)) return false; return true; }, 3000);
     const std::vector<WriteNotice> said = write_notices(millis(), 60000);
     for(int i = 0; i < 6; i++) {
         CAPTURE(i);
-        CHECK(std::any_of(said.begin(), said.end(), [&](const WriteNotice& n) { return n.tag == "sp" + std::to_string(i) && (n.why == WriteProblem::NotConnected || n.why == WriteProblem::NoAnswer); }));
+        CHECK(said_of(said, i));
     }
     write_notices_clear();
 }
