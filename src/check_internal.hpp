@@ -61,6 +61,7 @@ struct Checker {
     std::map<std::string, std::set<std::string>> groups;      // data log group -> its tags (empty = all)
     bool has_texts = false, has_alarms = false, has_users = false;
     bool level_said = false;                                   // "level without users" is said once, where it is first seen
+    bool held_buttons = false;                                 // a widget with "on_press" and "on_release" (held down: a jog)
     std::set<std::string> log_sections;                       // "system" / "operation": the project records that log
     std::string file;                                          // the file being read
 

@@ -75,15 +75,20 @@ is kept and sent first when it is back (after one read: if the PLC holds the OFF
 read at the address it is written to and nowhere else; with a feedback row at another address it is sent at once) / asked
 again until the PLC takes it (the screen shows "Release waiting to be sent") - but a refused OFF of a `"wo"` row, or of a
 tag with a feedback row at another address, is not asked again (it
-cannot be read back; prefer `rw` for a jog command the PLC lets the HMI read); it also survives "Apply" on System > Driver. That does not cover a power cut of the HMI or a cable that stays out, so **add a heartbeat
-whenever you make a jog button** and say in the report what the PLC has to do with it:
+cannot be read back; prefer `rw` for a jog command the PLC lets the HMI read); it also survives "Apply" on System > Driver. That does not cover a power cut, a crash or a frozen screen of the HMI or a cable that stays out, so **add a heartbeat
+whenever you make a jog button** (`--check` advises it) and say in the report what the PLC has to do with it. It is a setting of the PLC driver, not a script:
 
 ```json
-"scripts": [ { "name": "heartbeat", "trigger": "interval", "interval_ms": 500, "code": "tag.hmi_beat = (tag.hmi_beat + 1) % 1000" } ]
+{ "type": "modbus_tcp", "host": "192.168.0.10", "heartbeat_tag": "hmi_beat", "heartbeat_ms": 1000, "write_ranges": ["holding:90-90", "coil:0-15"],
+  "map": [ { "tag": "hmi_beat", "area": "holding", "addr": 90, "access": "wo" }, { "tag": "jog_fwd", "area": "coil", "addr": 3 } ] }
 ```
 
-`hmi_beat` is an int tag mapped to a register (`rw` or `wo`). The PLC program resets the jog bits when the register has not
-changed for 1.5 s.
+`hmi_beat` is an `int` tag (not bool, not string) mapped in THAT driver's `map` to a word that is written (`rw` or `wo`, inside
+`write_ranges` - a word, not a bit). The HMI's main loop counts it 0, 1, 2 ... 32767 (or the tag's `max`), then 0, every
+`heartbeat_ms` (default 1000, 100 .. 60000), only while the PLC is connected and was read once; a frozen screen stops it. Every
+PLC driver has it (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP, OPC UA client); MQTT and the OPC UA server do not.
+Tell the PLC side: when the word has not changed for N x `heartbeat_ms` (N = 3 or more), reset every jog / momentary bit of
+the HMI and stop the axis (README "Heartbeat" has the ladder).
 
 Other rules of writing that a screen design depends on:
 

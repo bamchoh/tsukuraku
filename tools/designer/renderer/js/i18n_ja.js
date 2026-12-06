@@ -1402,3 +1402,15 @@ Object.assign(I18N.TEXT_JA, {
 // review 5, Q2: a setting that was offered and never used
 I18N.PATTERNS_JA.push([/^(.*): "(.*)" among the settings of the driver is not used, and never was: the values the project reads are the ones it always read - remove it \(that changes nothing\)$/,
   '$1: ドライバーの設定 "$2" は使われていません（これまでも使われていませんでした）: プロジェクトが読む値はこれまでと同じです - 削除してください（何も変わりません）']);
+// the heartbeat of a PLC driver (README: Heartbeat)
+Object.assign(I18N.KEYS_JA, { heartbeat_tag: 'ハートビートのタグ', heartbeat_ms: 'ハートビートの間隔 (ms)' });
+Object.assign(I18N.TEXT_JA, {
+  'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat':
+    'HMI が数え上げて（0, 1, 2 … 32767 の次は 0）PLC に書く int のタグ。書き込むワードに割り付けます（rw / wo、write_ranges の中）。PLC はこれを見張り、変わらなくなったら寸動・押している間だけの出力を落とします（README の「ハートビート」）。空欄 = ハートビートなし',
+  'how often the heartbeat counts up (default 1000; 100 .. 60000)': 'ハートビートを数え上げる間隔（既定 1000。100 〜 60000）',
+});
+I18N.PATTERNS_JA.push(
+  [/^(.*): heartbeat_tag "(.*)" is a (bool|string) tag: the heartbeat counts 0, 1, 2 \.\.\. \(an int tag\)$/, '$1: ハートビートのタグ「$2」は $3 のタグです: ハートビートは 0, 1, 2 … と数えます（int のタグにしてください）'],
+  [/^(.*): heartbeat_tag "(.*)": its limits \(min \/ max\) do not take 0 and 1 - the heartbeat counts 0, 1, 2 \.\.\.$/, '$1: ハートビートのタグ「$2」: 最小・最大が 0 と 1 を含みません - ハートビートは 0, 1, 2 … と数えます'],
+  [/^(.*): heartbeat_tag "(.*)": this driver does not write it - put it in the map of this driver, on a word that is written \(access rw or wo\)$/, '$1: ハートビートのタグ「$2」: このドライバーはこのタグを書きません - このドライバーの割り付けに、書き込むワード（access rw か wo）として入れてください'],
+);

@@ -3535,3 +3535,44 @@ test('users: a PIN that is tried first is a problem unless its user says "pin_te
       assert.ok(M.weakPin(m[1]) === '' || /"pin_temporary": true/.test(m[0]), f.join('/') + ': ' + m[0]);
   }
 });
+
+test('M.problems: the heartbeat of a PLC driver - an int tag this driver writes; offered on the page of every PLC driver (README: Heartbeat)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'beat', type: 'int' }, { name: 'bit', type: 'bool' }, { name: 'from1', type: 'int', min: 1, max: 9 }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', name: 'plc', host: 'h', write_ranges: ['holding:0-9'], heartbeat_tag: 'beat', map: [{ tag: 'beat', area: 'holding', addr: 5 }] }];
+  const hb = () => M.problems().map(p => p.text).filter(t => /heartbeat/.test(t));
+  deq(hb(), []);
+  M.st.project.drivers[0].map[0].access = 'ro';
+  deq(hb(), ['plc: heartbeat_tag "beat": this driver does not write it - put it in the map of this driver, on a word that is written (access rw or wo)']);
+  M.st.project.drivers[0].map[0].access = 'rw';
+  M.st.project.drivers[0].map[0].area = 'input';
+  assert.equal(hb().length, 1);
+  M.st.project.drivers[0].map[0].area = 'holding';
+  M.st.project.drivers[0].heartbeat_tag = 'bit';
+  deq(hb(), ['plc: heartbeat_tag "bit" is a bool tag: the heartbeat counts 0, 1, 2 ... (an int tag)']);
+  M.st.project.drivers[0].heartbeat_tag = 'from1';
+  deq(hb(), ['plc: heartbeat_tag "from1": its limits (min / max) do not take 0 and 1 - the heartbeat counts 0, 1, 2 ...']);
+  // an unknown tag is said as every unknown tag, and a rename of the tag follows it
+  M.st.project.drivers[0].heartbeat_tag = 'ghost';
+  assert.ok(M.problems().some(p => /unknown tag "ghost"/.test(p.text) && p.view === 'drivers'));
+  M.st.project.drivers[0].heartbeat_tag = 'beat';
+  const refs = [];
+  M.eachTagRef((name, set, loc, what) => { if (what === 'heartbeat_tag') refs.push(name); });
+  deq(refs, ['beat']);
+  // the fields: on every PLC driver and only there (--check reads the same table: check_schema.inc)
+  for (const [type, d] of Object.entries(SCHEMA.drivers)) {
+    const has = d.fields.some(f => f.k === 'heartbeat_tag' && f.t === 'tag') && d.fields.some(f => f.k === 'heartbeat_ms' && f.t === 'number');
+    assert.equal(has, M.HEARTBEAT_TYPES.includes(type), type);
+  }
+  // the problems have a Japanese form
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of ['plc: heartbeat_tag "bit" is a bool tag: the heartbeat counts 0, 1, 2 ... (an int tag)',
+    'plc: heartbeat_tag "from1": its limits (min / max) do not take 0 and 1 - the heartbeat counts 0, 1, 2 ...',
+    'plc: heartbeat_tag "beat": this driver does not write it - put it in the map of this driver, on a word that is written (access rw or wo)'])
+    assert.notEqual(I18N.t(t), t, 'no Japanese form: ' + t);
+  for (const f of SCHEMA.drivers.modbus_tcp.fields.filter(x => /^heartbeat/.test(x.k))) assert.notEqual(I18N.t(f.hint), f.hint, 'no Japanese hint: ' + f.k);
+});

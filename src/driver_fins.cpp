@@ -84,6 +84,7 @@ public:
     explicit FinsDriver(const json& cfg);
     ~FinsDriver() override { stop(); }
     bool ok() const { return ok_; }
+    bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     const char* type() const override { return "fins"; }
     bool start() override;
     void stop() override;
@@ -488,7 +489,7 @@ FinsDriver::Result FinsDriver::write_item(const Item& it, const Value& v)
         for(uint16_t x : w) { data.push_back(static_cast<uint8_t>(x >> 8)); data.push_back(static_cast<uint8_t>(x)); }
     }
     Result r = transact(0x01, 0x02, data, out, &code);
-    if(r == kEndCode) HML_WARN("fins: writing '%s' (%s): %s", it.tag->name().c_str(), fins_format_address(it.addr).c_str(), fins_end_code_text(code).c_str());
+    if(r == kEndCode && !heartbeat_quiet(*it.tag)) HML_WARN("fins: writing '%s' (%s): %s", it.tag->name().c_str(), fins_format_address(it.addr).c_str(), fins_end_code_text(code).c_str());
     return r;
 }
 

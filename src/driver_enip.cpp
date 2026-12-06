@@ -184,6 +184,7 @@ public:
     explicit EnipDriver(const json& cfg);
     ~EnipDriver() override { stop(); }
     bool ok() const { return ok_; }
+    bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     const char* type() const override { return "enip"; }
     bool start() override;
     void stop() override;
@@ -793,7 +794,7 @@ EnipDriver::Result EnipDriver::write_item(Item& it, const Value& v)
     if(!v.is_string() && it.addr.bit < 0) raw = Value::number(it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number());
     std::string why;
     const Result r = write_value(reads_[it.read], it.addr.bit, raw, it.declared, it.name, why);
-    if(r == kRefused) HML_WARN("enip: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
+    if(r == kRefused && !heartbeat_quiet(*it.tag)) HML_WARN("enip: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
     if(r == kInvalid) {
         HML_WARN("enip: writing '%s' (%s): not written: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
     }

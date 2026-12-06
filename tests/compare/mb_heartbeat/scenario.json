@@ -1,0 +1,13 @@
+{
+ "description": "A driver with a heartbeat (holding 10, every second) and a jog button: the beats go out while the device is there, stop while it is away and go on after it was read again",
+ "device": "modbus",
+ "plan": "3.5:down,5.5:up",
+ "run_ms": 8500,
+ "clicks": [
+  "100,50,1000,800"
+ ],
+ "watch": [
+  "plc_ok",
+  "jog"
+ ]
+}

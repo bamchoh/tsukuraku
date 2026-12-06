@@ -96,6 +96,7 @@ public:
     explicit S7Driver(const json& cfg);
     ~S7Driver() override { stop(); }
     bool ok() const { return ok_; }
+    bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     const char* type() const override { return "s7"; }
     bool start() override;
     void stop() override;
@@ -639,7 +640,7 @@ S7Driver::Result S7Driver::write_item(const Item& it, const Value& v)
     }
     std::string why;
     const Result r = write_bytes(a, data.data(), static_cast<int>(data.size()), why);
-    if(r == kRefused) HML_WARN("s7: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), s7_format_address(it.addr).c_str(), why.c_str());
+    if(r == kRefused && !heartbeat_quiet(*it.tag)) HML_WARN("s7: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), s7_format_address(it.addr).c_str(), why.c_str());
     return r;
 }
 

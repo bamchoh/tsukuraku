@@ -87,6 +87,7 @@ public:
     std::string device_help() const override { return "D100  W1F  R0  ZR100  M10  X1F  Y20  B0  SM400  SD0  (X Y B W: hexadecimal)"; }
     ~SlmpDriver() override { stop(); }
     bool ok() const { return ok_; }
+    bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     const char* type() const override { return "slmp"; }
     bool start() override;
     void stop() override;
@@ -438,7 +439,7 @@ SlmpDriver::Result SlmpDriver::write_item(const Item& it, const Value& v)
         for(uint16_t x : w) { data.push_back(static_cast<uint8_t>(x)); data.push_back(static_cast<uint8_t>(x >> 8)); }
         r = transact(kCmdWrite, 0x0000, data, out);
     }
-    if(r == kEndCode) HML_WARN("slmp: writing '%s' (%s): %s", it.tag->name().c_str(), slmp_format_address(it.addr).c_str(),
+    if(r == kEndCode && !heartbeat_quiet(*it.tag)) HML_WARN("slmp: writing '%s' (%s): %s", it.tag->name().c_str(), slmp_format_address(it.addr).c_str(),
                                slmp_end_code_text(static_cast<uint16_t>(out[0] | (out[1] << 8))).c_str());
     return r;
 }
