@@ -1,0 +1,78 @@
+{
+ "title": "held",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "jog",
+   "type": "bool"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "jog",
+     "area": "coil",
+     "addr": 1,
+     "access": "wo"
+    },
+    {
+     "tag": "jog",
+     "area": "discrete",
+     "addr": 1
+    }
+   ],
+   "write_ranges": [
+    "coil:0-15"
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "held"
+    },
+    {
+     "type": "button",
+     "name": "b_jog",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "jog",
+     "on_press": {
+      "action": "set",
+      "tag": "jog",
+      "value": true
+     },
+     "on_release": {
+      "action": "set",
+      "tag": "jog",
+      "value": false
+     }
+    }
+   ]
+  }
+ ]
+}
