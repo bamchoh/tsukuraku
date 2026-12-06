@@ -169,7 +169,8 @@ TEST_CASE("stale: every kind of binding of a device tag is greyed while its driv
     for(size_t i = 0; i < kinds.size(); i++) {
         CAPTURE(kinds[i].first);
         CHECK(stale(i));
-        CHECK(lv_obj_get_style_recolor_opa(widgets[i], LV_PART_MAIN) > LV_OPA_TRANSP);  // drawn greyed
+        // drawn greyed: veiled, or a button in the one grey of a stale button (review 5, Z3)
+        CHECK((lv_obj_get_style_recolor_opa(widgets[i], LV_PART_MAIN) > LV_OPA_TRANSP || lv_color_eq(lv_obj_get_style_bg_color(widgets[i], LV_PART_MAIN), lv_color_hex(0x4d4d4d))));
     }
     CHECK_FALSE(stale(kinds.size()));                                          // (a tag no driver reads: never)
     drv->link(true);

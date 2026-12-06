@@ -158,9 +158,11 @@ void Binding::on_tag_changed(const Value& v, const void* source)
         // before, a known state for an unknown value (review 5, SAF9).
         case BindKind::BgColor:
             put_color(LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA, map_color(v));
+            stale_colours_changed(obj);
             break;
         case BindKind::TextColor:
             put_color(LV_STYLE_TEXT_COLOR, LV_STYLE_PROP_INV, map_color(v));
+            stale_colours_changed(obj);
             break;
         case BindKind::BorderColor:
             // (the width comes from the style: a widget without a border shows nothing)
@@ -592,8 +594,42 @@ lv_style_t* stale_faint_style()
     if(!made) { lv_style_init(&st); lv_style_set_opa(&st, kStaleFaint); made = true; }
     return &st;
 }
+// A stale BUTTON is drawn in one fixed way: a dark grey fill with a lighter edge, its texts white - 8.4 : 1, and the
+// same on the dark and the light theme. The veil never reached a button's fill (its text was the stale widget - the
+// label in it - and the fill stayed as live, also in 0.9.1), and a veiled red, blue or theme-blue fill gave its text
+// 2.9 .. 3.6 : 1, or left dark text on a bright fill that looked live (review 5, Z3). A fill of the button's own (a
+// bound bg_color, a pressed or checked colour) does not come through: what it says is an old value too (Z4).
+static const lv_color_t kStaleButtonFill = lv_color_hex(0x4d4d4d), kStaleButtonEdge = lv_color_hex(0x9e9e9e), kStaleButtonText = lv_color_hex(0xffffff);
+lv_style_t* stale_button_style()
+{
+    static lv_style_t st;
+    static bool made = false;
+    if(!made) {
+        lv_style_init(&st);
+        lv_style_set_bg_color(&st, kStaleButtonFill);
+        lv_style_set_bg_opa(&st, LV_OPA_COVER);
+        lv_style_set_bg_grad_dir(&st, LV_GRAD_DIR_NONE);
+        lv_style_set_bg_image_opa(&st, LV_OPA_TRANSP);
+        lv_style_set_border_color(&st, kStaleButtonEdge);
+        lv_style_set_border_width(&st, 2);
+        lv_style_set_border_opa(&st, LV_OPA_COVER);
+        lv_style_set_text_color(&st, kStaleButtonText);
+        lv_style_set_recolor_opa(&st, LV_OPA_TRANSP);                 // (the theme veils a disabled button: whether it can be pressed is an old value too)
+        lv_style_set_opa(&st, LV_OPA_COVER);
+        made = true;
+    }
+    return &st;
+}
+bool is_button(lv_obj_t* obj) { return obj && lv_obj_check_type(obj, &lv_button_class); }
+lv_obj_t* stale_widget(lv_obj_t* obj)
+{
+    // the text of a button is a label in it: the button is what is stale (its fill too)
+    lv_obj_t* parent = obj ? lv_obj_get_parent(obj) : nullptr;
+    return obj && lv_obj_check_type(obj, &lv_label_class) && is_button(parent) ? parent : obj;
+}
 void add_stale_styles(lv_obj_t* obj)
 {
+    if(is_button(obj)) { lv_obj_add_style(obj, stale_button_style(), LV_STATE_USER_4); return; }
     lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);
     lv_obj_add_style(obj, stale_faint_style(), static_cast<lv_state_t>(LV_STATE_USER_3 | LV_STATE_USER_4));   // (both: then it is the one that counts)
 }
@@ -718,6 +754,11 @@ void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
     }
     const Fill f = fill_behind(o, part);
     if(!f.obj) return;
+    // a text on a stale button: the one fixed colour of that look (stale_button_style), whatever colour it had
+    if(f.part == LV_PART_MAIN && is_button(f.obj) && lv_obj_has_state(f.obj, LV_STATE_USER_4)) {
+        if(f.obj != o) put_right(o, part, LV_STYLE_TEXT_COLOR, kStaleButtonText);
+        return;
+    }
     bool ours = false;                                           // the fill is the stale widget's
     for(lv_obj_t* p = f.obj; p && !ours; p = lv_obj_get_parent(p)) ours = p == root;
     Drawn d;
@@ -775,6 +816,18 @@ void stale_readable(lv_obj_t* obj, bool afresh)
     if(!lv_obj_has_state(obj, LV_STATE_USER_4)) return;
     if(afresh) forget_readable(obj);
     walk_readable(obj, obj);
+}
+
+// A colour of a widget changed (a colour binding): a text of a stale widget that was put right for the colour before is
+// looked at again now - a stale text kept the colour made for the old fill, 1.27 : 1 on the new one (review 5, Z4). The
+// stale widget the widget is in (or is), and the stale ones in it: what lies behind them may be this colour.
+void stale_colours_changed(lv_obj_t* obj)
+{
+    lv_obj_t* top = nullptr;
+    for(lv_obj_t* o = obj; o; o = lv_obj_get_parent(o)) if(lv_obj_has_state(o, LV_STATE_USER_4)) top = o;
+    if(top) { stale_readable(top, true); return; }
+    const uint32_t n = lv_obj_get_child_count(obj);
+    for(uint32_t i = 0; i < n; i++) stale_colours_changed(lv_obj_get_child(obj, static_cast<int32_t>(i)));
 }
 
 bool set_stale(lv_obj_t* obj, bool stale)
@@ -851,7 +904,8 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
     if(building) building->bindings.push_back(raw);
     // what a PLC / device says: greyed while its driver is not connected or gives no value (show_stale) - an old value
     // is not shown as now. Every kind of binding: a lamp is a colour, a "visible", an animation as often as a text.
-    if(binding_shows_stale(*raw) && (!building || building->stale_objs.insert(obj).second)) add_stale_styles(obj);   // (once per widget)
+    // (the text of a button: the button is what is greyed - stale_widget)
+    if(lv_obj_t* sw = stale_widget(obj); binding_shows_stale(*raw) && (!building || building->stale_objs.insert(sw).second)) add_stale_styles(sw);   // (once per widget)
     bindings.push_back(std::move(b));
     tag->subscribe(SubGroup::UI, [raw](Tag&, const Value& v, const void* src) { raw->tag_event(v, src); });
     if(raw->cmp_tag) {
