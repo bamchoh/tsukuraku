@@ -50,6 +50,13 @@ std::string short_time(int64_t ms, bool with_date)
 // (alarm_view.hpp: the "No connection" alarm of the runtime, in the language of now)
 std::string alarm_message_shown(const std::string& name, const std::string& message)
 {
+    // (the alarm of a held button's "held_feedback": held_feedback.hpp)
+    if(name.rfind(kHeldAlarmPrefix, 0) == 0) {
+        const std::string tag = name.substr(std::char_traits<char>::length(kHeldAlarmPrefix));
+        for(const std::string& lang : system_languages())
+            if(message == held_feedback_message_in(lang, tag)) return held_feedback_message(tag);
+        return message;
+    }
     if(name.rfind("comm.", 0) != 0) return message;
     const std::string tail = ": " + name.substr(5);
     for(const std::string& lang : system_languages())

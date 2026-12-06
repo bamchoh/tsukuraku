@@ -367,6 +367,7 @@
 { "h", "小时" },
 { "Alarm flood: %d alarms in %d min", "报警泛滥：%d 条（%d 分钟内）" },
 { "Alarm flood over: %d alarms", "报警泛滥结束：%d 条" },
+{ "%s is ON while nobody holds the button", "%s 为 ON，但无人按住按钮" },
 // ---- alarms: performance
 { "%s a day (target %s)", "每天 %s 条（目标 %s 以下）" },
 { "%s in 10 min at most (target %s)", "10 分钟最多 %s 条（目标 %s 以下）" },

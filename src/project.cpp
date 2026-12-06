@@ -33,6 +33,8 @@
 #include "users.hpp"
 #include "util.hpp"
 #include <fstream>
+#include <functional>
+#include "held_feedback.hpp"
 #include <sstream>
 
 namespace hml {
@@ -245,6 +247,30 @@ static int load_drivers_and_transfers(const json& root)
     }
     transfers().load(jget(root, "transfers"), jget(root, "drivers"), drivers());
     return n;
+}
+
+// The "held_feedback" of every held button (on_press and on_release) of the screens - held_feedback.hpp: the alarms make
+// one alarm for each tag. All screens, not only those built yet (they are built later, one at a time): it is checked
+// always. (A template's "${...}" is the screen's: left out.)
+static std::vector<HeldFeedback> held_feedback_uses(const json& root, const std::string& dir)
+{
+    std::vector<HeldFeedback> out;
+    std::function<void(const json&, int)> walk = [&](const json& w, int depth) {
+        if(!w.is_object() || depth > 64) return;
+        if(const json* hf = jget(w, "held_feedback"); hf && jget(w, "on_press") && jget(w, "on_release"))
+            if(auto f = parse_held_feedback(*hf); f && f->tag.find("${") == std::string::npos) out.push_back(*f);
+        if(const json* ch = jget(w, "children"); ch && ch->is_array()) for(const json& c : *ch) walk(c, depth + 1);
+    };
+    const json* screens = jget(root, "screens");
+    if(!screens || !screens->is_array()) return out;
+    for(const json& s : *screens) {
+        if(!s.is_string()) { walk(s, 0); continue; }
+        const std::string file = project_file_path(s.get<std::string>(), dir, "screens");
+        if(file.empty()) continue;
+        const json def = parse_json_file(file);
+        walk(def, 0);
+    }
+    return out;
 }
 
 int Project::restart_drivers()
@@ -460,7 +486,10 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     mail().set_read_only(read_only || check);                    // (before the alarms are looked at: an alarm of a check mails nobody)
     // the tags a PLC driver reads: they hold their initial value until it answers (the alarms wait for it)
     if(!read_only) mark_device_fed_tags(jget(root_, "drivers"));
-    alarms().load(jget(root_, "alarms"), dir, read_only, jget(root_, "drivers"));
+    {
+        const std::vector<HeldFeedback> held = read_only || !jget(root_, "alarms") ? std::vector<HeldFeedback>{} : held_feedback_uses(root_, info_.dir);
+        alarms().load(jget(root_, "alarms"), dir, read_only, jget(root_, "drivers"), &held);
+    }
     operation_log().load(jget(root_, "operation_log"), dir, read_only);
     if(read_only) return;
     recipes().load(jget(root_, "recipes"), info_.dir);

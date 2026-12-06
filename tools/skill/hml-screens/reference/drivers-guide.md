@@ -85,6 +85,14 @@ say in the report what the PLC has to do with it:
 `hmi_beat` is an int tag mapped to a register (`rw` or `wo`). The PLC program resets the jog bits when the register has not
 changed for 1.5 s.
 
+When the PLC has a bit that says its jog is active (a running output, a "jog active" flag - ask, or name it in the report),
+put it on the jog button as `"held_feedback": "jog_active"` (a tag of its own, read from the PLC: not the tag the button
+writes). When nobody holds the button and that tag stays ON for 2 s, the alarm `held.jog_active` ("jog_active is ON while
+nobody holds the button", critical) is raised; it clears when the tag goes OFF. Several buttons for one jog name the same tag
+(one alarm; "nobody holds" = none of them). `{ "tag": "jog_active", "after_ms": 3000 }` sets the delay, `"enabled": false`
+switches it off and keeps the tag. It needs an `alarms` section (`"alarms": { "items": [] }` is enough) - and it does not
+replace the heartbeat: it tells the operator, the PLC's watchdog stops the machine.
+
 Other rules of writing that a screen design depends on:
 
 - A button's `set` / `toggle` / `inc` / `dec` for a tag whose driver is not connected is refused (the tag keeps its value, the

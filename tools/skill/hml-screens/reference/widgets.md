@@ -152,6 +152,18 @@ An event can be put on any widget. A screen file itself takes `name`, `children`
 
 Screen change animations (`"anim"`): `none`, `fade`, `slide_left`, `slide_right`, `slide_top`, `slide_bottom`, `over_left`, `over_right`, `move_left`, `move_right`, `move_top`, `move_bottom`.
 
+## Held button feedback (`"held_feedback"`)
+
+On a widget with `on_press` and `on_release` (a jog button): a tag name, or `{ "tag", "after_ms", "enabled" }`; `false` = off.
+
+| key | value |
+| --- | --- |
+| `tag` | tag name — the tag of the PLC that says its jog is active (not the tag the button writes): when it stays ON while nobody holds the button, an alarm (critical; needs the Alarms section). Empty: not checked |
+| `after_ms` | number — how long it may stay ON after the button was let go, in ms (default 2000) |
+| `enabled` | true / false — off: not checked, the tag is kept (a site that jogs from another panel too) |
+
+The alarm is `held.<tag>`. How to use it: drivers-guide.md ("Commands only while pressed").
+
 ## Animation (`"animate"` of any widget)
 
 One object or a list. Keys: `preset`, `prop`, `from`, `to`, `time`, `delay`, `playback`, `repeat`, `path`, `when`, `files`.

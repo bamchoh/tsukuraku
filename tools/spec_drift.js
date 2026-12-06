@@ -65,7 +65,7 @@ const PROJECT_FILES = {
   // objects inside a widget
   bind: { shared: ['ui_binding.cpp', 'ui_input.cpp'] }, 'chart.series': { shared: ['ui_widget.cpp'] }, 'trend.tags': { own: ['trend_view.cpp'] },
   'xy_chart.series': { own: ['xy_chart_view.cpp'] }, 'table.columns': { own: ['table_view.cpp'] }, 'table.cell': { own: ['table_view.cpp'], shared: ['ui_binding.cpp'] },
-  'meter.zones': { own: ['meter_view.cpp'] }, 'alarm_list.labels': { own: ['alarm_view.cpp'] }, 'alarm_summary.labels': { own: ['alarm_summary_view.cpp'] },
+  'meter.zones': { own: ['meter_view.cpp'] }, held_feedback: { own: ['held_feedback.cpp'] }, 'alarm_list.labels': { own: ['alarm_view.cpp'] }, 'alarm_summary.labels': { own: ['alarm_summary_view.cpp'] },
   'recipe_table.labels': { own: ['recipe_view.cpp'] }, 'trend.labels': { own: ['trend_view.cpp'] },
 };
 const WIDGET_SHARED = ['ui_widget.cpp', 'ui_input.cpp', 'ui_binding.cpp', 'ui_style.cpp', 'ui.cpp', 'ui_action.cpp', 'access.cpp'];

@@ -25,6 +25,11 @@ const SCHEMA = {
   // access control of a widget / a screen (needs "users" in the project)
   access: [{ k: 'level', t: 'number', hint: 'minimum user level to operate this (0 / empty = everybody). Levels are defined on the Users tab' },
            { k: 'level_deny', t: 'select', o: ['', 'disable', 'hide', 'login'], empty: 'disable', hint: 'for users below the level: disable (greyed out), hide, or login (looks normal; a touch opens the login screen)' }],
+  // "held_feedback" of a held button (on_press + on_release; src/held_feedback.hpp): the PLC's "jog active", apart from
+  // the tag the button writes. The designer writes the tag alone when the rest is the default.
+  heldFeedback: [{ k: 'tag', t: 'tag', hint: 'the tag of the PLC that says its jog is active (not the tag the button writes): when it stays ON while nobody holds the button, an alarm (critical; needs the Alarms section). Empty: not checked' },
+                 { k: 'after_ms', t: 'number', hint: 'how long it may stay ON after the button was let go, in ms (default 2000)' },
+                 { k: 'enabled', t: 'bool', hint: 'off: not checked, the tag is kept (a site that jogs from another panel too)' }],
   alarmConditions: ['true', 'false', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'],
   alarmSeverities: ['warning', 'critical', 'info'],
   scriptTriggers: ['manual', 'startup', 'interval', 'tag', 'screen_show', 'screen_hide'],
@@ -136,7 +141,7 @@ const SCHEMA = {
   // takes these keys, a screen file those of screenKeys; typeExtraKeys: what a type takes that is edited only as
   // JSON. A key that is none of them is ignored by the runtime: the designer's problems list and `hml_runtime --check`
   // (src/check_schema.inc, made from this file) say so.
-  widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate'],
+  widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate', 'held_feedback'],
   screenKeys: ['name', 'children', 'popup', 'dim', 'template', 'template_args'],
   typeExtraKeys: { alarm_list: ['colors'], alarm_banner: ['colors'] },
   // ---- Every key the runtime reads in project.json, place by place: THE table of `hml_runtime --check` for misspelled
@@ -193,6 +198,8 @@ const SCHEMA = {
     'table.columns': ['title', 'width', 'align'],
     'table.cell': ['tag', 'format', 'map'],
     'meter.zones': ['from', 'to', 'color'],
+    // "held_feedback" of a held button (on_press + on_release): a tag, or this object (src/held_feedback.hpp)
+    held_feedback: ['tag', 'after_ms', 'enabled'],
     // "labels" of a widget: the texts it shows by itself. (alarm_list / alarm_banner: also "severity.<name>", the word
     // of a severity. log_view: also the name of a column, its title - not looked at.)
     'alarm_list.labels': ['unacked', 'active', 'cleared', 'acked', 'empty', 'idle', 'all', 'more', 'raised', 'cleared_event', 'acked_event', 'shelved', 'shelved_event',

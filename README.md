@@ -181,6 +181,7 @@ Many tests also belong to a test suite named after a quality characteristic of I
 | `test_comm_watch.cpp` | A PLC that does not answer (the mark on every screen after the grace time, its values greyed, `sys.comm.*`) |
 | `test_values_display.cpp` | What is shown and written is the machine's / the operator's, or it says that it is not: **every kind of binding greyed while its PLC is away**, **a tag the PLC gives no value for (greyed, counted, its alarm "not checked")**, **a recipe is "checked" only against values read after the write**, **a value that does not fit its address is not written, for every type**, a number field writes whole numbers only, NaN to a bool / int tag, shelving and a clock set back, which alarm the banner shows |
 | `test_held_buttons.cpp` | Commands that are ON only while a button is pressed (`on_release` runs when the button is disabled, hidden, removed, its screen left, its popup closed, the screens reloaded, the runtime stopped; **a release made without a connection is not kept: shown, and not sent when it is back; a refused release is shown until the tag is written again**; the drivers send what waits before they stop), a write of the value a tag already holds is sent, nothing is written before the first read, the badge for a write that did not arrive |
+| `test_held_feedback_alarm.cpp` | `held_feedback` of a held button: the alarm `held.<tag>` after the delay while nobody holds it (not while held, not before the delay, two buttons on one tag), cleared when the tag goes OFF, neither raised nor cleared while the tag has no value; off, no `alarms` |
 | `test_frame_pacer.cpp` | Frame pacing (`display.draw_share`, `display.max_fps`: light frames at full rate, heavy frames spread out, the limits) |
 | `test_health.cpp` | Device health tags `sys.health.*` (memory, disk, uptime, CPU, temperature) |
 | `test_render_stats.cpp` | What `--stats` says about drawing (frames, the area drawn, the biggest area; nothing when nothing changed) |
@@ -1985,6 +1986,14 @@ This badge is shown also with `"comm_warning": false`. A tap folds it like the r
 
   In the PLC: when `hmi_beat` has not changed for 1.5 s, reset the jog bits (and whatever else must not stay ON without an
   operator). A hard-wired enabling device stays the answer where a held command can hurt somebody.
+
+**Nobody holds the button, and the PLC still jogs.** A held button may name the tag that tells whether the PLC's jog is active - apart from the tag it writes, so a device that is only written can have it read from elsewhere (`held_feedback`):
+```json
+{ "type": "button", "text": "JOG +", "on_press": { "action": "set", "tag": "jog_fwd", "value": true },
+  "on_release": { "action": "set", "tag": "jog_fwd", "value": false }, "held_feedback": "jog_active" }
+```
+
+When nobody holds the button (none of the buttons that name the same tag) and `jog_active` stays ON for 2 s, the alarm `held.jog_active` "jog_active is ON while nobody holds the button" (critical) is raised - checked all the time, not only after a reconnect. It clears when the tag goes OFF; holding the button again does not clear it. While the tag has no value (its device away, nothing read yet) it is neither raised nor cleared: the alarm counts as "not checked". `{ "tag": "jog_active", "after_ms": 3000 }` sets the delay; `"enabled": false` switches it off and keeps the tag (a site that jogs from another panel too). It needs an `alarms` section: `--check` says when it is missing, when the tag is unknown, and when the widget has no `on_press` + `on_release`. It is a sign for the operator - the heartbeat above is still what stops the machine.
 
 ## Screen saver
 

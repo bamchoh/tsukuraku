@@ -3535,3 +3535,55 @@ test('users: a PIN that is tried first is a problem unless its user says "pin_te
       assert.ok(M.weakPin(m[1]) === '' || /"pin_temporary": true/.test(m[0]), f.join('/') + ': ' + m[0]);
   }
 });
+
+test('M held_feedback: problems as --check, the tag follows a rename, the shortest form is written (#452)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'cmd', type: 'bool' }, { name: 'fb', type: 'bool' }];
+  M.st.project.alarms = { items: [] };
+  const held = (hf) => ({ type: 'button', held_feedback: hf, on_press: { action: 'set', tag: 'cmd', value: true }, on_release: { action: 'set', tag: 'cmd', value: false } });
+  M.screen().children = [
+    held('fb'),
+    held('nope'),
+    { type: 'button', held_feedback: 'fb', on_click: { action: 'toggle', tag: 'cmd' } },
+    held({ tag: 'fb', after_ms: -1, enabled: 'yes', dealy: 1 }),
+    held({ after_ms: 100 }),
+    held(false),
+  ];
+  const texts = M.problems().map(p => p.text);
+  deq(texts.sort(), [
+    'held_feedback: "after_ms" is a number of milliseconds, 0 .. 3600000 (default 2000)',
+    'held_feedback: "enabled" is true or false',
+    'held_feedback: no "tag" (the tag that says the PLC\'s jog is active)',
+    'held_feedback: the widget is not a held button (it needs on_press and on_release): nothing is checked',
+    'held_feedback: unknown key "dealy" (ignored by the runtime)',
+    'unknown tag "nope" (held_feedback)',
+  ]);
+  // without "alarms": said (the alarm cannot be raised)
+  delete M.st.project.alarms;
+  M.screen().children = [held('fb')];
+  deq(M.problems().map(p => p.text), ['held_feedback: the project has no "alarms": the alarm "ON while nobody holds the button" cannot be raised']);
+  M.st.project.alarms = { items: [] };
+  // a rename of the tag: the string and the object form follow
+  M.screen().children = [held('fb'), held({ tag: 'fb', after_ms: 3000 })];
+  assert.equal(M.renameTag(1, 'jog_active'), 2);
+  deq(M.screen().children.map(w => w.held_feedback), ['jog_active', { tag: 'jog_active', after_ms: 3000 }]);
+  // the fields of the panel: the tag alone when the rest is the default; off keeps the tag
+  const w = held(undefined);
+  delete w.held_feedback;
+  M.setHeldFeedback(w, 'tag', 'fb');
+  assert.equal(w.held_feedback, 'fb');
+  M.setHeldFeedback(w, 'after_ms', 3000);
+  deq(w.held_feedback, { tag: 'fb', after_ms: 3000 });
+  M.setHeldFeedback(w, 'after_ms', undefined);
+  assert.equal(w.held_feedback, 'fb');
+  M.setHeldFeedback(w, 'enabled', false);
+  deq(w.held_feedback, { tag: 'fb', enabled: false });
+  deq(M.heldFeedback(w), { tag: 'fb', enabled: false });
+  M.setHeldFeedback(w, 'enabled', undefined);
+  M.setHeldFeedback(w, 'tag', '');
+  assert.equal('held_feedback' in w, false);
+  deq(M.heldFeedback({ held_feedback: false }), { enabled: false });
+  // the key is known: no "unknown key" for it (schema.js widgetKeys, src/check_schema.inc)
+  assert.ok(M.unknownKeys(held('fb'), false).every(t => !/held_feedback/.test(t)));
+});

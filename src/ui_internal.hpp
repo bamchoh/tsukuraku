@@ -293,6 +293,7 @@ struct ActionList {
     bool login_screen = false;        // a widget of the runtime's login screen (see login_keys_allowed)
     bool release = false;             // "on_release": the OFF of a command that is ON while the widget is pressed
     bool forced = false;              // ... it ran already for this press, when the widget was taken away (see Held)
+    std::string feedback;             // ... the tag of its "held_feedback" (held_feedback.hpp; "" = none)
 };
 
 // A widget with "on_release" that is pressed now. Its "on_release" runs when the finger is lifted - and also when the
@@ -410,6 +411,7 @@ struct Ui::Impl {
     void force_release(size_t i, const char* why);
     int  release_all(const char* why);
     void check_held();                    // (a timer: the held widgets that cannot be operated any more)
+    void held_changed(const ActionList& list);   // tells the alarms whether a widget with this feedback tag is held
     BindOpts      bind_opts;          // for the widget currently being built
     std::map<std::string, std::function<void(const std::string&)>> named_actions;
 

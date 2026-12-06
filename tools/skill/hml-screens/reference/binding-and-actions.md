@@ -207,6 +207,7 @@ On an event (`on_click` and so on), write one action or an array (run in order).
 - Write the `value` of `set` as a JSON value that matches the type of the tag (`true` / `false`, a number, a string). A number outside the tag's `min` / `max` is written as the nearest limit, a fraction for an `int` tag is rounded: `--check` and the designer's list of problems name such a constant (also in a popup's `set`, a schedule's `do`, the scanner's `on_scan`) - write the value that is meant.
 - ON only while pressed: `set` true in `on_press`, `set` false in `on_release`. `on_release` also runs when the button is disabled, hidden or
   removed while it is held; what it writes while the PLC is not connected is NOT kept or sent later (drivers-guide.md, "Commands only while pressed": add the heartbeat, a watchdog in the PLC).
+  `"held_feedback": "<tag>"` on such a button names the PLC's "jog active" bit: an alarm when it stays ON while nobody holds the button (drivers-guide.md, same section).
 - Events can be written on any widget (a `panel` or a `label` also becomes pressable when an event is written on it).
 - `fn` of `call` (actions registered in the runtime): `alarm.ack_all` (acknowledges all alarms), `alarm.shelve` (`arg`: an alarm name; opens the shelving dialog), `alarm.procedure` (`arg`: an alarm name, `""` = the newest unacknowledged one that has one; opens its procedure), `data_log.sample` (group name
   in `arg`. Records the current values), recipe operations such as `recipe.write` (usually done by `recipe_table`),
