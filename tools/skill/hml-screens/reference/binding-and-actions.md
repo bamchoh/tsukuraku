@@ -384,6 +384,8 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
 - `"@ID"` can also be written in the values of `map` (translated to match the language).
   Columns without a width share the rest equally, so writing `width` on all but the columns of long text lines them up.
 - In a project with `languages`, write the headings and the cell text with `"@ID"`.
+- At most 2000 rows and 32 columns are shown. The cells count in the time the screen takes to open (`--check` says when it is over about 2 s on a Raspberry Pi 4:
+  some 50 000 cells); a table that long is better a `log_view` or several screens.
 
 ### `datetime_input`
 
@@ -395,6 +397,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
 - It is an input that changes a setting, so if the existing screens put `level` on settings of the same kind, put the same `level` on it.
 - Only what the operator turned is written: a touch without a turn writes nothing, and what the widget has no roller for (the seconds without `seconds`, the time of day in `"mode": "date"`) stays as the tag has it. While the tag's PLC is not connected nothing is written.
 - In the picture of `--check --render`, the date of the tag's `init` appears on the rollers (the current time if `init` is empty).
+- A number tag that is 0 was never set: the rollers show the present date and time (do not use 0 for "1970-01-01").
 
 ### `meter`
 

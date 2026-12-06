@@ -114,6 +114,8 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   40001 → 0 of `holding`, 30001 → 0 of `input`, 10001 → 0 of `discrete`, 00001 → 0 of `coil`. `coil` / `discrete` are bool tags.
   32 bits uses two in a row (`addr` and `addr + 1`). If the word order is reversed, `"swap_words": true` - on the driver when the whole device is so
   (every row of its map then), in a row for that row alone (a row's own `swap_words` wins). SLMP and FINS take it the same way.
+  Rows whose addresses touch are read in one request (up to 125 registers / 2000 bits): put what belongs together next to each other. A gap is never
+  read through (the device may not have those addresses), so each gap costs one more request a round; when a round takes longer than `poll_ms` the log says so.
 - **SLMP (Mitsubishi MELSEC)**: as written in GX Works: `D100` `M0` `X1F` `Y20` `W1A` `ZR100` (X Y B W SB SW DX DY ZR are hexadecimal). `D10.3` is a bit of a word (read-only).
 - **FINS (Omron)**: `D100` `CIO10` `W0.00` `H5` `A0` `E0_100` `T1` `C1` (`.00` to `.15` are bits). BCD values are `bcd16` / `bcd32`.
 - **S7 (Siemens)**: as written in STEP 7 / TIA Portal, with the absolute address (not the symbolic name `"Data".speed`: if the table has only names, ask for the
