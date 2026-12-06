@@ -350,6 +350,57 @@
     }
   });
 
+  // A problem of a row far down a long table opened the page at its top: the row was not even in the document (review 5, Z12)
+  await test('the problem list goes to a row of a long table: a tag, a row of a driver map - in view, its field with the cursor', async () => {
+    const keep = { snap: M.snapshot(), undo: M.st.undo.slice(), redo: M.st.redo.slice(), dirty: M.st.dirty, view: Panels.view, drv: Panels.driverSel };
+    try {
+      for (let i = 0; i < 1500; i++) M.st.project.tags.push({ name: 'far' + String(i).padStart(4, '0'), type: 'int' });
+      const bad = M.st.project.tags.length - 3;
+      M.st.project.tags[bad].name = 'bad.name';
+      const map = [];
+      for (let i = 0; i < 600; i++) map.push({ tag: 'far' + String(i).padStart(4, '0'), area: 'holding', addr: i });
+      delete map[550].tag;
+      M.st.project.drivers = (M.st.project.drivers || []).concat([{ type: 'modbus_tcp', name: 'z12', host: '127.0.0.1', write_ranges: [], map }]);
+      const di = M.st.project.drivers.length - 1;
+      Panels.tagFilter = 'far00';                                  // (the filter hides the tag of the problem)
+      App.doRefresh();
+      const go = (pred, what) => {
+        const pr = App.problems.find(pred);
+        ok(pr, 'the problem ' + what);
+        App.gotoProblem(pr);
+        return pr;
+      };
+      // a tag
+      go(p => p.view === 'tags' && p.index === bad, 'of the tag');
+      await frame();
+      eq(Panels.view, 'tags');
+      const f = document.querySelector('[data-fk="tag.' + bad + '.name"]');
+      ok(f, 'the row of the tag is in the document');
+      eq(document.activeElement, f, 'its name has the cursor');
+      const page = document.getElementById('view-tags'), pr = page.getBoundingClientRect(), fr = f.getBoundingClientRect();
+      ok(fr.top >= pr.top && fr.bottom <= pr.bottom, 'in view: ' + fr.top + '..' + fr.bottom + ' in ' + pr.top + '..' + pr.bottom);
+      eq(Panels.tagFilter, '', 'the filter that hid it is cleared');
+      // a row of a driver's map
+      go(p => p.view === 'drivers' && p.index === di && p.row === 550, 'of map row 551');
+      await frame();
+      eq(Panels.view, 'drivers');
+      const r = document.querySelector('#view-drivers [data-fk*=".map.550."]');
+      ok(r, 'map row 551 is in the document');
+      ok(document.activeElement && document.activeElement.closest('tr') === r.closest('tr'), 'a field of that row has the cursor');
+      const dp = document.getElementById('view-drivers').getBoundingClientRect(), rr = r.getBoundingClientRect();
+      ok(rr.top >= dp.top && rr.bottom <= dp.bottom, 'in view: ' + rr.top + '..' + rr.bottom + ' in ' + dp.top + '..' + dp.bottom);
+      // the driver's page scrolls in a box of its own: scrolled by hand, the rows there are drawn too (they were not)
+      const main = document.querySelector('#view-drivers .drv-main');
+      main.scrollTop = main.scrollHeight; main.dispatchEvent(new Event('scroll')); await frame();
+      ok(document.querySelector('#view-drivers [data-fk*=".map.599."]'), 'the last row of the map is there when it is scrolled to');
+      main.scrollTop = 0; main.dispatchEvent(new Event('scroll')); await frame();
+      ok(document.querySelector('#view-drivers [data-fk*=".map.0."]'), 'and the first again');
+    } finally {
+      M.restore(keep.snap); M.st.undo = keep.undo; M.st.redo = keep.redo; M.st.dirty = keep.dirty; Panels.tagFilter = ''; Panels.driverSel = keep.drv;
+      Panels.showView(keep.view); App.doRefresh();
+    }
+  });
+
   await test('style copy / paste, lock and hide on the canvas', async () => {
     clickAt('1');
     const st = JSON.stringify(M.styleOf(M.get([1])));
@@ -544,7 +595,15 @@
     ok(box && box.type === 'checkbox' && !box.checked, 'the setting the designer writes now is default_swap_words, off');
     ok(M.problems().some(p => /"swap_words" among the settings of the driver is not used/.test(p.text)), 'named in the problems list');
     eq([d.swap_words, d.default_swap_words], [true, undefined], 'looking changes nothing');
-    q('swap_words.move').click();
+    // (review 5, Z8) "Remove" is what is offered first: it changes nothing. Swapping asks first, and says what changes on the PLC
+    ok(q('swap_words.remove').classList.contains('primary'), 'Remove is the button that stands out');
+    const modalBtn = label => [...document.querySelectorAll('#modal button')].find(b => b.textContent === I18N.t(label));
+    q('swap_words.move').click(); await frame();
+    ok(/wrong all along|ずっと間違って/.test(document.getElementById('modal').textContent) && /PLC/.test(document.getElementById('modal').textContent), 'a question that says what will change');
+    modalBtn('Cancel').click(); await frame(); App.doRefresh();
+    eq([d.swap_words, d.default_swap_words], [true, undefined], 'Cancel: nothing changes');
+    q('swap_words.move').click(); await frame();
+    modalBtn('Swap the word order').click(); await frame();
     App.doRefresh();
     eq([d.swap_words, d.default_swap_words], [undefined, true], 'moved over');
     ok(!q('swap_words.unused') && q('default_swap_words').checked, 'the old row is gone, the box is ticked');

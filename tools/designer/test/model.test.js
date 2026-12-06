@@ -3469,15 +3469,15 @@ test('problems: a driver\'s own "swap_words" is named as not used, in Japanese t
   const I18N = vm.runInContext('I18N', ctx);
   I18N.init();
   const p = (d) => { M.newProject(); M.st.project.drivers = [Object.assign({ type: 'modbus_tcp', name: 'plc', host: 'h', write_ranges: ['holding:0-9'], map: [] }, d)]; return Array.from(M.problems(), x => x.text).filter(t => /swap_words/.test(t)); };
-  assert.deepEqual(p({ swap_words: true }), ['plc: "swap_words" among the settings of the driver is not used, and never was: use "default_swap_words" (one click on the driver\'s page) or take it out']);
+  assert.deepEqual(p({ swap_words: true }), ['plc: "swap_words" among the settings of the driver is not used, and never was: the values the project reads are the ones it always read - remove it (that changes nothing)']);
   assert.deepEqual(p({ swap_words: false }), []);
   assert.deepEqual(p({ default_swap_words: true }), []);
   M.newProject();
   M.st.project.drivers = [{ type: 's7', name: 'cpu', swap_words: true, map: [] }];
   assert.deepEqual(Array.from(M.problems(), x => x.text).filter(t => /never was/.test(t)), []);     // (no such setting there: an unknown key)
   I18N.lang = 'ja';
-  assert.match(I18N.t('plc: "swap_words" among the settings of the driver is not used, and never was: use "default_swap_words" (one click on the driver\'s page) or take it out'), /使われていません/);
-  for (const t of ['not used (it never was): the runtime reads it in the rows of the map only', 'Takes the setting out: nothing changes on the device']) assert.match(I18N.t(t), /[぀-ヿ一-鿿]/, t);
+  assert.match(I18N.t('plc: "swap_words" among the settings of the driver is not used, and never was: the values the project reads are the ones it always read - remove it (that changes nothing)'), /使われていません/);
+  for (const t of ['not used (it never was): the values the project reads are the ones it always read. Remove it - that changes nothing', 'Swap the word order', 'Takes the setting out: nothing changes on the device']) assert.match(I18N.t(t), /[぀-ヿ一-鿿]/, t);
   assert.match(I18N.f('Use as {0}', 'default_swap_words'), /default_swap_words として使う/);
 });
 

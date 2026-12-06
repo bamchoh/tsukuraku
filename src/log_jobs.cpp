@@ -5,6 +5,7 @@
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #include "system_i18n.hpp"
 #include "tag.hpp"
@@ -45,6 +46,20 @@ struct LogJobs::Impl {
     bool quit = false, threaded = false;
     std::thread th;
     const Job* shown = nullptr;         // (UI thread) the running job the status tag names
+    // (UI thread) the kinds of job ("Upload a", "Data log fast": Job::what) whose last one failed, with what the status
+    // said, oldest first. sys.export.error stays 1 while one is here: a failed upload was hidden by another one that went
+    // well in the same run (review 5, Z2). A kind leaves when a job of it ends well.
+    std::vector<std::pair<std::string, std::string>> failed;
+
+    // UI thread: a job of this kind ended (ok) or failed / was not taken (text: what the status says of it)
+    void settle(const std::string& kind, bool ok, const std::string& text)
+    {
+        failed.erase(std::remove_if(failed.begin(), failed.end(), [&](const auto& f) { return f.first == kind; }), failed.end());
+        if(!ok) failed.emplace_back(kind, text);
+        // (what went well is not said over a failure that stands: the newest of those is what the status says)
+        set_text(kStatusTag, ok && !failed.empty() ? failed.back().second : text);
+        set_bool(kErrorTag, !failed.empty());
+    }
 
     void run()
     {
@@ -80,6 +95,7 @@ struct LogJobs::Impl {
             th.join();
         }
         ended.clear();
+        failed.clear();
         quit = false;
         stop_job = false;
         threaded = false;
@@ -89,8 +105,7 @@ struct LogJobs::Impl {
     // UI thread: the job has ended
     void finish(Job& job)
     {
-        set_text(kStatusTag, job.shown + ": " + (job.ok ? job.note : sys_text("failed") + " - " + job.note));
-        set_bool(kErrorTag, !job.ok);
+        settle(job.what, job.ok, job.shown + ": " + (job.ok ? job.note : sys_text("failed") + " - " + job.note));
         if(job.done) job.done(job.ok, job.note);
     }
 };
@@ -143,8 +158,7 @@ bool LogJobs::post(const std::string& key, const std::string& title, const std::
     }
     if(refused) {
         HML_ERROR("%s: not started: %s%s", what.c_str(), refused, refused[0] == 't' ? vformat(" (%zu; they run one after the other)", kMaxWaiting).c_str() : "");
-        set_text(kStatusTag, job->shown + ": " + sys_text("failed") + " - " + sys_text(refused));
-        set_bool(kErrorTag, true);
+        m.settle(job->what, false, job->shown + ": " + sys_text("failed") + " - " + sys_text(refused));
         return false;
     }
     m.cv.notify_all();

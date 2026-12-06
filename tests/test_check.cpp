@@ -631,6 +631,27 @@ TEST_CASE("check: driver settings the runtime took silently")
     }
 }
 
+TEST_CASE("check: an address written as a text or true is advice - the runtime reads it as 0.9.1 did; a text that is no number is a problem (review 5, Z9)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "x", "type": "int" }, { "name": "y", "type": "int" } ],
+      "drivers": [
+        { "type": "modbus_tcp", "host": "h", "port": "502", "unit_id": "1", "map": [ { "tag": "x", "addr": 1, "unit_id": true } ] },
+        { "type": "modbus_tcp", "host": "h2", "port": "five", "map": [ { "tag": "y", "addr": 2 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    std::vector<CheckProblem> advice;
+    std::vector<std::string> l;
+    for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice)) l.push_back(x.line());
+    std::vector<std::string> a;
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    CHECK(has(a, "drivers[0] (modbus_tcp): port \"502\" is a text: it is read as 502 - write it as a number"));
+    CHECK(has(a, "unit_id \"1\" is a text: it is read as 1"));
+    CHECK(has(a, "drivers[0] (modbus_tcp): map[0]: unit_id true is read as 1, as 0.9.1 did - write the number"));
+    CHECK_FALSE(has(l, "drivers[0] (modbus_tcp): port \"502\": "));
+    CHECK(has(l, "drivers[1] (modbus_tcp): port \"five\": 1 .. 65535 (a whole number) - the driver is not started"));
+}
+
 TEST_CASE("check: risky PLC settings - writable rows without write_ranges, allow_system_write (review 3 SAF-4)" * doctest::test_suite("safety"))
 {
     Proj p;

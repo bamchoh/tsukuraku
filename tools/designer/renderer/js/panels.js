@@ -3,12 +3,13 @@
 'use strict';
 
 const Panels = {
-  tab: 'widgets', view: 'screen', driverSel: 0, scriptSel: 0, tagFilter: '',
+  tab: 'widgets', view: 'screen', driverSel: 0, scriptSel: 0, tagFilter: '', tableWins: {}, tagsShown: [],
 
   init() {
     document.querySelectorAll('#left-tabs button').forEach(b => b.addEventListener('click', () => this.show(b.dataset.tab)));
     document.querySelectorAll('#center-tabs button').forEach(b => b.addEventListener('click', () => this.showView(b.dataset.view)));
-    for (const page of document.querySelectorAll('.page, .tab-body')) page.addEventListener('scroll', () => this.drawWindows(), { passive: true });
+    // (any scrolling box: a scroll event does not bubble, and the driver's page scrolls in .drv-main, not in its .page - review 5 Z12)
+    document.addEventListener('scroll', () => this.drawWindows(), { passive: true, capture: true });
     this.show('widgets');
   },
   // center area: 'screen' (canvas), 'tags', 'drivers', 'scripts' or 'logs'
@@ -54,8 +55,11 @@ const Panels = {
   // one page or tab, drawn where it was scrolled to (its place is emptied and filled: the browser would go to its top)
   drawn(id, fn) {
     const el = document.getElementById(id), y = el ? el.scrollTop : 0;
+    // (the driver's page scrolls in .drv-main, made anew each time: a change in row 500 of a map went back to the top - review 5, Z12)
+    const inner = () => el && el.querySelector('.drv-main'), yi = inner() ? inner().scrollTop : 0;
     this[fn]();
     if (el && y) el.scrollTop = y;
+    if (yi && inner()) inner().scrollTop = yi;
     this.drawWindows();
   },
   renderView() { const fn = this.VIEWS[this.view]; if (fn) this.drawn('view-' + this.view, fn); },
@@ -174,6 +178,7 @@ const Panels = {
     const uses = M.tagUses();
     const shown = [];                                             // the tags the filter lets through, by their place in the list
     tags.forEach((t, i) => { if (!q || (t.name || '').toLowerCase().includes(q)) shown.push(i); });
+    this.tagsShown = shown;
     this.tagsWindow = this.rowsWindow(tbl, shown.length, k => {
       const i = shown[k], t = tags[i];
       const fk = 'tag.' + i;
@@ -277,12 +282,18 @@ const Panels = {
       // is, with one click to move it to the key that does it - or to take it out
       for (const [old, now] of Object.entries(SCHEMA.driverKeys.unused)) {
         if (d[old] === undefined || !sch.fields.some(f => f.k === now)) continue;
+        // Remove is what to do: it changes nothing. "Use as" swaps every 32-bit value of a project that works - only for
+        // one whose values have been wrong all along, and only after a question that says so (review 5, Z8)
         const move = U.el('button', { class: 'mini', dataset: { fk: fk + '.' + old + '.move' }, title: I18N.f('Sets "{0}" and takes "{1}" out: every 32-bit row of the map without its own swap_words is read and written the other way round from then on', now, old),
-          onclick: () => M.mutate(() => { d[now] = true; delete d[old]; }) }, I18N.f('Use as {0}', now));
-        const drop = U.el('button', { class: 'mini', dataset: { fk: fk + '.' + old + '.remove' }, title: I18N.t('Takes the setting out: nothing changes on the device'),
+          onclick: async () => {
+            const yes = await App.ask(I18N.f('Only if the 32-bit values of this driver have been wrong all along. After the next deploy every 32-bit row of its map without its own swap_words is read and written with the other word order: a value that reads right now (for example 100000) is then shown, and written to the PLC, as another number. Swap the word order of "{0}"?', d.name || d.type),
+              I18N.t('Swap the word order'), I18N.t('Cancel'), true);
+            if (yes) M.mutate(() => { d[now] = true; delete d[old]; });
+          } }, I18N.f('Use as {0}', now));
+        const drop = U.el('button', { class: 'mini primary', dataset: { fk: fk + '.' + old + '.remove' }, title: I18N.t('Takes the setting out: nothing changes on the device'),
           onclick: () => M.mutate(() => { delete d[old]; }) }, I18N.t('Remove'));
         body.append(U.el('div', { class: 'drv-fields' }, U.el('div', { class: 'row', dataset: { fk: fk + '.' + old + '.unused' } }, U.el('label', null, old + ': ' + JSON.stringify(d[old])),
-          U.el('span', { class: 'dim grow' }, I18N.t('not used (it never was): the runtime reads it in the rows of the map only')), ...(d[old] === true ? [move] : []), drop)));
+          U.el('span', { class: 'dim grow' }, I18N.t('not used (it never was): the values the project reads are the ones it always read. Remove it - that changes nothing')), drop, ...(d[old] === true ? [move] : []))));
       }
       if (sch.fields.some(f => f.k === 'device')) {
         // a serial port has another name on every machine: the project holds the target's,
@@ -397,7 +408,7 @@ const Panels = {
     items.forEach((it, i) => { if (typeof it === 'string') items[i] = { tag: it }; });
     const tbl = U.el('table', { class: 'grid' });
     tbl.append(U.el('tr', null, ...tdef.columns.map(c => U.el('th', { title: I18N.named(c.k) ? c.k : '' }, I18N.label(c.k))), U.el('th')));
-    this.rowsWindow(tbl, items.length, i => {
+    this.tableWins[tdef.key] = { fk: fk + '.' + tdef.key, win: this.rowsWindow(tbl, items.length, i => {
       const it = items[i];
       // a cell this row does not use (a "period_ms" of a follow item, the value of an alarm that is
       // on when its tag is): dimmed while it is empty, marked when it holds a value that is ignored
@@ -423,7 +434,7 @@ const Panels = {
           onclick: () => this.alarmProcedureDialog(it) }, M.procedureSteps(it) ? I18N.f('{0} steps', M.procedureSteps(it)) : I18N.t('Procedure')) : null;
       return U.el('tr', null, ...cells, U.el('td', { class: 'act' }, more, U.el('button', { class: 'mini danger', title: I18N.t('Remove this row (Ctrl+Z brings it back)'),
         onclick: () => { M.mutate(() => { items.splice(i, 1); if (!items.length && tdef.emptyMeansAll) delete obj[tdef.key]; }); App.toast(I18N.t('Removed (Ctrl+Z brings it back)'), 2500); } }, '×')));
-    });
+    }) };
     const add = U.el('button', { class: 'mini', onclick: () => M.mutate(() => {
       const it = {};
       for (const c of tdef.columns) if (c.opt) continue; else if (c.t === 'tag') it[c.k] = M.tagNames()[0] || ''; else if (c.t === 'select' && c.o && c.o[0]) it[c.k] = c.o[0];
@@ -452,7 +463,9 @@ const Panels = {
     const top = gap(), bottom = gap();
     tbl.append(top, bottom);
     const win = { tbl, n, first: 0, last: 0, row: this.winRow };
-    const page = () => tbl.closest('.page, .tab-body');
+    // the box the table scrolls in: the nearest one that scrolls (the driver's page: .drv-main inside its .page - the rows of a
+    // long map past the first ones were never drawn there, review 5 Z12)
+    const page = () => { for (let e = tbl.parentElement; e; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'auto' || o === 'scroll') return e; } return null; };
     win.draw = force => {
       const pg = tbl.isConnected ? page() : null;
       let first = 0, count = 3 * this.WIN_MORE;
@@ -497,6 +510,26 @@ const Panels = {
   drawWindows() {
     this.wins = this.wins.filter(w => w.tbl.isConnected);
     for (const w of this.wins) w.draw();
+  },
+  // A row of a table on the page that is open, into view, its first field with the cursor: the tag i of the Tags page
+  // (table 'tags'), or row i of a table of the driver's page ('map'). In a long table the row is not in the document
+  // until it is in view - the window brings it (review 5, Z12: a problem of row 1800 opened the page at its top).
+  showRow(table, i) {
+    let win = null, sel = null;
+    if (table === 'tags') {
+      if (!this.tagsShown.includes(i)) { this.tagFilter = ''; App.doRefresh(); }        // (the filter hid it)
+      win = this.tagsWindow;
+      if (win) win.show(this.tagsShown.indexOf(i));
+      sel = '[data-fk^="tag.' + i + '."]';
+    } else {
+      const t = this.tableWins[table];
+      if (!t) return null;
+      if (t.win && t.win.tbl.isConnected) t.win.show(i);           // (a short table is whole: no window)
+      sel = '[data-fk^="' + t.fk + '.' + i + '."]';
+    }
+    const f = document.querySelector(sel);
+    if (f) { f.scrollIntoView({ block: 'center', inline: 'nearest' }); if (f.focus) f.focus(); }
+    return f;
   },
 
   // The procedure of an alarm: its steps (a text, a picture of the project) in order, and a contact. Every change goes

@@ -465,7 +465,8 @@ TEST_CASE("review 5 U5: a stale widget is plainly not live - and its text reads 
                 CAPTURE(live[i].contrast);
                 CHECK(r.contrast >= 4.5);                        // read (it was 3.0, 1.5 for the chosen row, 2.0 and 1.8 for the buttons, 2.75 for the checkbox)
                 CHECK((r.text != live[i].text || r.back != live[i].back));   // ... and plainly not as when it is live
-                CHECK(lv_obj_get_style_recolor_opa(o, LV_PART_MAIN) > LV_OPA_TRANSP);
+                // veiled - or a button: the one grey look of a stale button (review 5, Z3)
+                CHECK((lv_obj_get_style_recolor_opa(o, LV_PART_MAIN) > LV_OPA_TRANSP || lv_color_eq(lv_obj_get_style_bg_color(o, LV_PART_MAIN), lv_color_hex(0x4d4d4d))));
             }
         }
         // back: every colour as it was
@@ -485,6 +486,110 @@ TEST_CASE("review 5 U5: a stale widget is plainly not live - and its text reads 
         ui().unload_all();
         drivers().stop_all();
     }
+}
+
+TEST_CASE("review 5 Z3: a stale button whose TEXT is the value is plainly stale - its fill too - and reads 4.5 : 1, red, blue, theme blue, disabled, dark and light")
+{
+    // (the binding is the label in the button: the veil reached the text only, the fill stayed as live - 2.9 .. 3.6 : 1,
+    // and dark text on the bright theme blue looked live)
+    const char* cases[] = {
+        R"j({ "type": "button", "w": 150, "h": 50, "text": "x", "style": { "bg_color": "#c62828", "radius": 0, "shadow_width": 0 }, "bind": { "text": "v" } })j",
+        R"j({ "type": "button", "w": 150, "h": 50, "text": "x", "style": { "bg_color": "#1565c0", "radius": 0, "shadow_width": 0 }, "bind": { "text": "v" } })j",
+        R"j({ "type": "button", "w": 150, "h": 50, "text": "x", "style": { "radius": 0, "shadow_width": 0 }, "bind": { "text": "v" } })j",
+        R"j({ "type": "button", "w": 150, "h": 50, "text": "x", "style": { "radius": 0, "shadow_width": 0 }, "style_label": { "text_color": "#000000" }, "bind": { "text": "v", "enabled": "off" } })j",
+    };
+    for(const char* screen : { "#141a22", "#eef1f5" }) {
+        CAPTURE(screen);
+        Runtime rt;
+        rt.tag("v", TagType::Int, 40);
+        rt.tag("off", TagType::Bool, 0);
+        tags().find("v")->set_device_driver("plc");
+        LinkDriver* drv = add_link_driver("plc");
+        drv->link(true);
+        comm_watch_configure(nullptr);
+        json children = json::array();
+        for(const char* c : cases) children.push_back(json::parse(c));
+        json scr = { { "name", "s" }, { "scrollable", false }, { "flex", "row_wrap" },
+                     { "style", { { "bg_color", screen }, { "pad", 4 }, { "pad_row", 6 }, { "pad_column", 6 } } }, { "children", children } };
+        lv_obj_t* s = ui().build_screen(scr, "");
+        REQUIRE(s != nullptr);
+        REQUIRE(ui().show_screen("s", "none"));
+        const size_t n = sizeof(cases) / sizeof(cases[0]);
+        comm_watch_poll(1000);
+        rt.advance(400);
+        std::vector<Picture::Read> live;
+        { const Picture pic; for(size_t i = 0; i < n; i++) live.push_back(pic.read(box_of(lv_obj_get_child(s, static_cast<int32_t>(i))))); }
+        drv->link(false);
+        comm_watch_poll(2000);
+        rt.advance(400);
+        {
+            const Picture pic;
+            for(size_t i = 0; i < n; i++) {
+                CAPTURE(i);
+                lv_obj_t* b = lv_obj_get_child(s, static_cast<int32_t>(i));
+                CHECK(lv_obj_has_state(b, LV_STATE_USER_4));             // the button is stale, not only its label
+                const Picture::Read r = pic.read(box_of(b));
+                CAPTURE(live[i].contrast);
+                CAPTURE(r.back);
+                CHECK(r.contrast >= 4.5);
+                CHECK(r.back == 0x4d4d4du);                              // the fill: the one grey of a stale button
+                CHECK(r.back != live[i].back);
+            }
+        }
+        drv->link(true);
+        comm_watch_poll(3000);
+        rt.advance(400);
+        {
+            const Picture pic;
+            for(size_t i = 0; i < n; i++) { CAPTURE(i); const Picture::Read r = pic.read(box_of(lv_obj_get_child(s, static_cast<int32_t>(i)))); CHECK(r.back == live[i].back); CHECK(r.text == live[i].text); }
+        }
+        comm_watch_configure(nullptr);
+        ui().unload_all();
+        drivers().stop_all();
+    }
+}
+
+TEST_CASE("review 5 Z4: a colour that changes while a widget is stale - its texts are looked at again at once, a button and a panel")
+{
+    Runtime rt;
+    rt.tag("v", TagType::Int, 40);
+    Tag* loc = rt.tag("loc", TagType::Int, 1);
+    tags().find("v")->set_device_driver("plc");
+    LinkDriver* drv = add_link_driver("plc");
+    drv->link(true);
+    comm_watch_configure(nullptr);
+    json scr = json::parse(R"j({ "name": "s", "scrollable": false, "flex": "row_wrap", "style": { "bg_color": "#141a22", "pad": 4, "pad_column": 6 }, "children": [
+        { "type": "button", "w": 150, "h": 50, "text": "x", "style": { "radius": 0, "shadow_width": 0 },
+          "bind": { "text": "v", "bg_color": { "tag": "loc", "map": { "0": "#f9a825", "1": "#1565c0" } }, "text_color": { "tag": "loc", "map": { "0": "#000000", "1": "#ffffff" } } } },
+        { "type": "panel", "w": 150, "h": 50, "scrollable": false, "style": { "radius": 0, "border_width": 0, "pad": 0, "bg_opa": 100 }, "bind": { "bg_color": { "tag": "loc", "map": { "0": "#f9a825", "1": "#0d2a4a" } } },
+          "children": [ { "type": "label", "align": "center", "style": { "text_color": "#ffffff" }, "bind": { "text": "v" } } ] } ] })j");
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("s", "none"));
+    comm_watch_poll(1000);
+    rt.advance(400);
+    drv->link(false);
+    comm_watch_poll(2000);
+    rt.advance(400);
+    auto check = [&](const char* when) {
+        CAPTURE(when);
+        const Picture pic;
+        for(int32_t i = 0; i < 2; i++) {
+            CAPTURE(i);
+            const Picture::Read r = pic.read(box_of(lv_obj_get_child(s, i)));
+            CHECK(r.contrast >= 4.5);
+        }
+    };
+    check("stale, dark fills");
+    loc->set_number(0, nullptr);                                   // the fills go bright while the texts are stale
+    rt.advance(100);                                               // (before the next look of comm_watch: at once)
+    check("stale, the fills bright");
+    loc->set_number(1, nullptr);
+    rt.advance(100);
+    check("stale, dark again");
+    comm_watch_configure(nullptr);
+    ui().unload_all();
+    drivers().stop_all();
 }
 
 TEST_CASE("review 5 U5: what a stale widget builds while it is stale - a row that is chosen then - is made readable too; a lamp without a text keeps its colour")

@@ -367,7 +367,8 @@ int Uploads::run(const std::string& name, std::string* why)
                 [mp = &m, target = t.name, items, bad, failed_now](bool ok, const std::string& note) {
                     if(!ok) {
                         *failed_now += static_cast<int>(items->size());
-                        HML_ERROR("upload '%s': the log \"%s\" could not be written to a file (is it switched on?) - %s: none of the %zu file(s) of this run is sent",
+                        // (the log is there - it was looked for above: what failed is the writing of its file)
+                        HML_ERROR("upload '%s': the file of the log \"%s\" could not be written - %s: none of the %zu file(s) of this run is sent",
                                   target.c_str(), bad->c_str(), note.c_str(), items->size());
                         return;
                     }

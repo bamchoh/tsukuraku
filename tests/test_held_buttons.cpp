@@ -63,6 +63,7 @@ public:
         t->set_device_driver(name());
         t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this) take(tag, v); }, true);
     }
+    void map_write_only(Tag* t) { map(t); set_write_only({ t }); }  // (a row "access": "wo": DriverRegistry::load)
     void connect() { link_set(true); }
     void read_once() { link_polled(); }
     void down() { link_set(false); queue.clear(); }              // (as the drivers do: what waited is gone)
@@ -265,8 +266,10 @@ TEST_CASE("held button: the release made without a connection is kept, shown, an
     write_watch_poll(millis());
     CHECK(write_watch_text().find("Not sent: sp (no connection)") != std::string::npos);
 
-    // it is back: the OFF goes out before what is written next
+    // it is back (and read once - the PLC holds the ON): the OFF goes out before what is written next
+    plc->report(j.cmd, 1);
     plc->connect();
+    plc->read_once();
     sp->set_number(66, nullptr);
     j.rt.pump();
     REQUIRE(plc->queue.size() == 2);
@@ -296,6 +299,9 @@ TEST_CASE("held button: a release that was in the queue when the connection went
     plc->down();                                                 // ... and the connection goes: the queue is emptied
     CHECK(plc->kept_writes() == std::vector<std::string>{ "cmd" });
     plc->connect();
+    drivers().poll(millis());
+    CHECK(plc->queue.empty());                                   // (a round of reading first: review 5, Z6)
+    plc->read_once();
     drivers().poll(millis());                                    // (the main loop, with no other write)
     REQUIRE(plc->queue.size() == 1);
     CHECK(plc->queue[0].value == 0);
@@ -724,24 +730,169 @@ TEST_CASE("held button: a refused release of a driver that gets changes sent end
     r.check_over();
 }
 
-TEST_CASE("held button: a refused release whose tag the device never reports (a write-only row) is asked for as long as it is refused")
+TEST_CASE("held button: a refused release of a row that is never read (\"access\": \"wo\") is not kept - said once, as 0.9.1 did not send it again (review 5, Z5)")
 {
     Jog j;
+    HeldLog log;
     Plc plc;
-    plc->map(j.cmd);
+    plc->map_write_only(j.cmd);
     plc.up(j.rt);
     j.press();
     plc->answer();
     j.f.pressed = false;
     j.rt.advance(100);
+    REQUIRE(plc->queue.size() == 1);
     plc->answer(FakePlc::WriteResult::Refused);
-    for(int i = 0; i < 4; i++) {
-        plc->read_once();                                        // rounds go by; the tag is not in them
-        drivers().poll(millis() + 40000);
-        REQUIRE(plc->queue.size() == 1);
-        plc->answer(FakePlc::WriteResult::Refused);
-        CHECK(plc->kept_refused() == std::vector<std::string>{ "cmd" });
+    // (it was asked again for ever: the OFF landed on the ON another station had written meanwhile)
+    CHECK(plc->kept_writes().empty());
+    CHECK(plc->kept_refused().empty());
+    for(uint32_t ms : { 1100u, 3000u, 40000u, 400000u }) { plc->read_once(); drivers().poll(millis() + ms); CHECK(plc->queue.empty()); }
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("Not sent: cmd (refused by the device)") != std::string::npos);
+    CHECK(write_watch_text().find("Release waiting") == std::string::npos);
+    CHECK(log.count("the device refused 'cmd' = 0, the release of a held button. The row is never read") == 1);
+    CHECK(plc.wire() == "cmd=1 ");
+    write_watch_reset();
+}
+
+// ================================================================ review 5, Z6: a release kept while the PLC was away
+
+namespace {
+// the jog button was pressed (the PLC took the ON and was read at it), the connection went, the finger was lifted
+struct AwayRelease {
+    Jog j;
+    HeldLog log;
+    Plc plc;
+    explicit AwayRelease(bool write_only = false, bool rounds = true)
+    {
+        plc->rounds = rounds;
+        if(write_only) plc->map_write_only(j.cmd);
+        else plc->map(j.cmd);
+        plc.up(j.rt);
+        j.press();
+        plc->answer();
+        if(!write_only) { plc->report(j.cmd, 1); plc->read_once(); }
+        plc->down();
+        j.f.pressed = false;
+        j.rt.advance(100);
+        REQUIRE(plc->kept_writes() == std::vector<std::string>{ "cmd" });
     }
+};
+}
+
+TEST_CASE("held button: a release kept while the PLC was away is sent when it is back only after a read - not when the PLC holds the OFF already (review 5, Z6)")
+{
+    SUBCASE("the PLC was read at OFF (its program, another station): over, not sent") {
+        AwayRelease a;
+        a.plc->connect();
+        drivers().poll(millis());
+        CHECK(a.plc->queue.empty());                             // (not before the first round)
+        a.plc->report(a.j.cmd, 0);
+        a.plc->read_once();
+        drivers().poll(millis());
+        CHECK(a.plc->queue.empty());
+        CHECK(a.plc->kept_writes().empty());
+        for(uint32_t ms : { 1100u, 40000u }) { drivers().poll(millis() + ms); CHECK(a.plc->queue.empty()); }
+        CHECK(a.log.count("holds that value already") == 1);
+        // another station switches it on later: not undone
+        a.plc->report(a.j.cmd, 1);
+        a.plc->read_once();
+        drivers().poll(millis() + 60000);
+        CHECK(a.plc->queue.empty());
+        CHECK(a.plc.wire() == "cmd=1 ");
+    }
+    SUBCASE("the PLC was read at ON: the OFF is sent, before what is written next") {
+        AwayRelease a;
+        a.plc->connect();
+        a.plc->report(a.j.cmd, 1);
+        a.plc->read_once();
+        drivers().poll(millis());
+        REQUIRE(a.plc->queue.size() == 1);
+        CHECK(a.plc->queue[0].value == 0);
+        a.plc->answer();
+        CHECK(a.plc->kept_writes().empty());
+        CHECK(a.plc.wire() == "cmd=1 cmd=0 ");
+    }
+    SUBCASE("a round without a report of the tag (refused, not read): sent, as before") {
+        AwayRelease a;
+        a.plc->connect();
+        a.plc->read_once();
+        drivers().poll(millis());
+        REQUIRE(a.plc->queue.size() == 1);
+        CHECK(a.plc->queue[0].value == 0);
+    }
+    SUBCASE("the button is pressed again before the round: the new press is the wish, the old OFF is not sent after it") {
+        AwayRelease a;
+        a.plc->connect();
+        for(int i = 0; i < 3; i++) a.j.rt.pump();
+        REQUIRE(ui().show_screen("s", "none"));
+        a.j.rt.advance(50);
+        a.j.f.on(a.j.button);
+        a.j.rt.advance(100);
+        REQUIRE(a.plc->queue.size() == 1);
+        CHECK(a.plc->queue[0].value == 1);
+        a.plc->answer();
+        CHECK(a.plc->kept_writes().empty());
+        a.plc->read_once();
+        drivers().poll(millis() + 60000);
+        CHECK(a.plc->queue.empty());
+    }
+    SUBCASE("the connection goes again before the round: still waiting, and read first when it is back") {
+        AwayRelease a;
+        a.plc->connect();
+        a.plc->down();
+        a.plc->connect();
+        drivers().poll(millis());
+        CHECK(a.plc->queue.empty());
+        a.plc->report(a.j.cmd, 0);
+        a.plc->read_once();
+        drivers().poll(millis());
+        CHECK(a.plc->queue.empty());
+        CHECK(a.plc->kept_writes().empty());
+    }
+    SUBCASE("a row that is never read: sent at once, as 0.9.1 did") {
+        AwayRelease a(true);
+        a.plc->connect();
+        drivers().poll(millis());
+        REQUIRE(a.plc->queue.size() == 1);
+        CHECK(a.plc->queue[0].value == 0);
+    }
+    SUBCASE("a driver that gets changes sent (opcua_client): sent at once, as 0.9.1 did") {
+        AwayRelease a(false, false);
+        a.plc->connect();
+        drivers().poll(millis());
+        REQUIRE(a.plc->queue.size() == 1);
+        CHECK(a.plc->queue[0].value == 0);
+    }
+    write_watch_reset();
+}
+
+TEST_CASE("drivers: a row \"access\": \"wo\" of a PLC driver is a tag the driver does not read back; one read by another row of the map is")
+{
+    Runtime rt;
+    Tag* a = rt.tag("a", TagType::Bool, 0);
+    Tag* b = rt.tag("b", TagType::Bool, 0);
+    DriverRegistry reg;
+    FakePlc* made = nullptr;
+    reg.register_type("slmp", [&](const json&) { auto p = std::make_unique<FakePlc>(); made = p.get(); return p; });
+    json cfg = json::parse(R"([ { "type": "slmp", "name": "plc", "map": [ { "tag": "a", "access": "wo" }, { "tag": "b", "access": "WO" }, { "tag": "b", "access": "rw" } ] } ])");
+    REQUIRE(reg.load(&cfg) == 1);
+    made->map(a);
+    made->map(b);
+    // (seen from what becomes of a refused release: a write-only one is not kept)
+    made->connect();
+    made->read_once();
+    for(int i = 0; i < 3; i++) rt.pump();
+    a->set_number(1, nullptr); b->set_number(1, nullptr);
+    rt.pump();
+    made->answer();
+    { MustArrive release; a->set_number(0, nullptr); b->set_number(0, nullptr); }
+    rt.pump();
+    made->answer(FakePlc::WriteResult::Refused);
+    CHECK(made->kept_refused() == std::vector<std::string>{ "b" });
+    made->down();
+    reg.stop_all();
+    write_watch_reset();
 }
 
 TEST_CASE("held button: a refused release of a scaled number ends at the value as the tag holds it")

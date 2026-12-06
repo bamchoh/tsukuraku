@@ -71,8 +71,9 @@ Have the PLC side act on the rising edge (say so in the report).
 For a command that must be ON for as long as the button is held (jog, inching), the runtime writes the OFF of `on_release` also
 when the button is disabled, hidden, its screen left or its popup closed while it is held, when the screens are reloaded and
 when the runtime stops; when the connection is down at the release, or the PLC refuses the OFF (busy, an error code), the OFF
-is kept and sent first when it is back / asked again until the PLC takes it (the screen shows "Release waiting to be sent"); it
-also survives "Apply" on System > Driver. That does not cover a power cut of the HMI or a cable that stays out, so **add a heartbeat
+is kept and sent first when it is back (after one read: if the PLC holds the OFF by then, it is not sent) / asked again until
+the PLC takes it (the screen shows "Release waiting to be sent") - but a refused OFF of a `"wo"` row is not asked again (it
+cannot be read back; prefer `rw` for a jog command the PLC lets the HMI read); it also survives "Apply" on System > Driver. That does not cover a power cut of the HMI or a cable that stays out, so **add a heartbeat
 whenever you make a jog button** and say in the report what the PLC has to do with it:
 
 ```json
@@ -114,7 +115,8 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   40001 → 0 of `holding`, 30001 → 0 of `input`, 10001 → 0 of `discrete`, 00001 → 0 of `coil`. `coil` / `discrete` are bool tags.
   32 bits uses two in a row (`addr` and `addr + 1`). If the word order is reversed: `"swap_words": true` in the row; when the whole device is so,
   `"default_swap_words": true` among the settings of the driver (every row without its own `swap_words` then). SLMP and FINS take it the same way.
-  Never write `"swap_words"` among the settings of the driver: it is not used (and never was) - `--check` names it as advice.
+  Never write `"swap_words"` among the settings of the driver: it is not used (and never was) - `--check` names it as advice. In a
+  project that has it, take it out (that changes nothing); do not turn it into `default_swap_words` unless the user says the 32-bit values have been wrong.
   `unit_id`: 0 .. 255 for `modbus_tcp` (255: a device addressed by its IP alone), 0 .. 247 on a serial line. An address outside its range (a port, a unit,
   a rack / slot, a station / node number) is not made to fit: the driver is not started, and `--check` says so.
   Rows whose addresses touch are read in one request (up to 125 registers / 2000 bits): put what belongs together next to each other. A gap is never

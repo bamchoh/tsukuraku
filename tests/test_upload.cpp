@@ -17,7 +17,9 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <mutex>
 #include <thread>
+#include <vector>
 
 using namespace hml;
 using hmltest::Runtime;
@@ -584,4 +586,48 @@ TEST_CASE("upload: a run that is asked for while the same upload is still being 
     log_jobs().wait_idle();
     CHECK(uploads().waiting("nightly") == 3);                    // the first run is whole
     CHECK(tags().find("sys.export.error")->get_number() == 0);
+}
+
+namespace {
+std::mutex g_up_log_mu;
+std::vector<std::string> g_up_log;
+}
+
+TEST_CASE("upload: a failed upload is not hidden by another one that goes well - the error stands until the same upload goes well; the log names what failed (review 5, Z2)")
+{
+    Fixture f;
+    f.configure(R"([ { "name": "a", "url": "https://h/a/", "logs": ["alarms", "operation"] }, { "name": "b", "url": "https://h/b/", "logs": ["system"] } ])");
+    log_jobs().create_tags();
+    log_jobs().start();
+    { std::lock_guard<std::mutex> l(g_up_log_mu); g_up_log.clear(); }
+    set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(g_up_log_mu); g_up_log.push_back(m); });
+    struct Stop { ~Stop() { set_log_sink(nullptr); log_jobs().stop(); } } stop_jobs;
+    auto error = [] { return tags().find("sys.export.error")->get_number(); };
+    auto status = [] { return tags().find("sys.export.status")->get().str; };
+
+    f.missing = "operation";                                     // the file of a log of "a" cannot be written
+    uploads().run("");
+    log_jobs().wait_idle();
+    CHECK(f.files("b").size() == 1);                             // ("b" went well, after "a")
+    CHECK(error() == 1);                                         // (it was 0: the last job won)
+    CHECK(status() == "Upload a: failed - operation: could not be written");
+    {
+        std::lock_guard<std::mutex> l(g_up_log_mu);
+        const auto said = std::find_if(g_up_log.begin(), g_up_log.end(), [](const std::string& m) { return m.find("upload 'a': the file of the log \"operation\" could not be written") != std::string::npos; });
+        CHECK(said != g_up_log.end());
+        for(const std::string& m : g_up_log) CHECK(m.find("is it switched on") == std::string::npos);     // (the log is there)
+    }
+    // another run of "b" alone: still the error of "a"
+    f.now += 60000;
+    CHECK(uploads().run("b") == 1);
+    log_jobs().wait_idle();
+    CHECK(error() == 1);
+    CHECK(status() == "Upload a: failed - operation: could not be written");
+    // "a" goes well: over
+    f.missing.clear();
+    f.now += 60000;
+    CHECK(uploads().run("a") == 2);
+    log_jobs().wait_idle();
+    CHECK(error() == 0);
+    CHECK(status() == "Upload a: 2 files written");
 }

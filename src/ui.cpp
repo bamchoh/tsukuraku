@@ -162,7 +162,7 @@ void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
         for(Binding* b : scr->bindings) {
             if(!b->obj || !b->tag || !binding_shows_stale(*b)) continue;
             const bool stale = (!b->tag->device_driver().empty() && offline(*b->tag)) || (b->cmp_tag && !b->cmp_tag->device_driver().empty() && offline(*b->cmp_tag));
-            auto it = off.emplace(b->obj, stale).first;
+            auto it = off.emplace(stale_widget(b->obj), stale).first;          // (a button's text: the button)
             it->second = it->second || stale;
         }
         // the widgets that read their tags themselves (a trend, a table, a date / time input ...: ui_shows_tags) -

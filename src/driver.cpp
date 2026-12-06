@@ -1,7 +1,9 @@
 #include "driver.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include "system_i18n.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 
@@ -68,34 +70,66 @@ double driver_number(const json& cfg, const char* type, const char* key, double 
     return use;
 }
 
-std::string driver_address_problem(const json& cfg, const std::string& type)
+AddressForm driver_address_form(const json& v, double& n)
+{
+    n = 0;
+    if(v.is_number()) { n = v.get<double>(); return AddressForm::Number; }
+    if(v.is_boolean()) { n = v.get<bool>() ? 1 : 0; return AddressForm::Bool; }
+    if(!v.is_string()) return AddressForm::Default;
+    // (the whole text, spaces around it aside: "502" is 502, "12abc" is no number - 0.9.1 took 12 of it)
+    const std::string& s = v.get_ref<const std::string&>();
+    const char* p = s.c_str();
+    while(*p == ' ' || *p == '\t') p++;
+    char* end = nullptr;
+    const double d = std::strtod(p, &end);
+    if(end == p) return AddressForm::NoNumber;
+    while(*end == ' ' || *end == '\t') end++;
+    if(*end != '\0') return AddressForm::NoNumber;
+    n = d;
+    return AddressForm::Text;
+}
+
+std::string driver_address_problem(const json& cfg, const std::string& type, DriverAddressProblem* what)
 {
     if(!cfg.is_object()) return "";
-    auto wrong = [](const json& v, const DriverNumberRange& r, const std::string& key) {
-        if(v.is_number() && r.has(v.get<double>())) return std::string();
-        return key + " " + json_text(v) + " is not " + (r.whole ? "a whole number " : "") + r.text();
+    auto wrong = [&](const json& v, const DriverNumberRange& r, const std::string& key, const std::string& at) {
+        double n = 0;
+        const AddressForm f = driver_address_form(v, n);
+        if(f == AddressForm::Default || (f != AddressForm::NoNumber && r.has(n))) return std::string();      // (as 0.9.1 read it)
+        if(what) *what = { key, json_text(v), r.text() };
+        return at + key + " " + json_text(v) + " is not " + (r.whole ? "a whole number " : "") + r.text();
     };
     for(auto k = cfg.begin(); k != cfg.end(); ++k) {
         const DriverNumberRange* r = driver_number_range(type, k.key());
         if(!r || !r->address) continue;
-        if(const std::string w = wrong(k.value(), *r, k.key()); !w.empty()) return w;
+        if(const std::string w = wrong(k.value(), *r, k.key(), ""); !w.empty()) return w;
     }
     // Modbus: a row of the map may name its own unit
     if(const DriverNumberRange* r = driver_number_range(type, "unit_id"))
         if(const json* map = jget(cfg, "map"); map && map->is_array())
             for(size_t i = 0; i < map->size(); i++)
                 if(const json* u = (*map)[i].is_object() ? jget((*map)[i], "unit_id") : nullptr)
-                    if(const std::string w = wrong(*u, *r, "map[" + std::to_string(i) + "]: unit_id"); !w.empty()) return w;
+                    if(const std::string w = wrong(*u, *r, "unit_id", "map[" + std::to_string(i) + "]: "); !w.empty()) {
+                        if(what) what->key = "map[" + std::to_string(i) + "]: unit_id";
+                        return w;
+                    }
     return "";
+}
+
+std::string driver_parked_text(const DriverAddressProblem& p)
+{
+    if(p.key.empty()) return sys_text("Not started");
+    return sys_text("Not started") + ": " + vformat(sys_text("%s is out of range (%s)").c_str(), (p.key + " " + p.value).c_str(), p.range.c_str());
 }
 
 // ---- the word order of the 32-bit rows (driver.hpp)
 std::string driver_old_swap_words(const json& cfg)
 {
     if(!jbool(cfg, "swap_words", false)) return "";
+    // (review 5, Z8: the advice steered a project that works into swapping all its 32-bit values: taking it out is the advice)
     return "\"swap_words\" among the settings of the driver is not used, and never was (it counts in a row of the map only): the 32-bit rows are "
-           "read and written as before. If every 32-bit value of this device has the other word order, write \"default_swap_words\": true "
-           "instead (the designer: one click in the settings of the driver); if not, take \"swap_words\" out";
+           "read and written as they always were - take it out, that changes nothing. Only if the 32-bit values of this device have been wrong "
+           "all along: \"default_swap_words\": true reads and writes every 32-bit row without its own \"swap_words\" with the other word order";
 }
 
 bool driver_default_swap_words(const json& cfg, const char* type)
@@ -161,6 +195,23 @@ void DriverRegistry::register_builtins()
     register_type("opcua_client", make_opcua_client_driver);
 }
 
+// The tags of a driver's map that it writes and never reads: rows "access": "wo" of a PLC driver that does not read
+// such a row (the ones with "write_ranges"; opcua_client reads every row), and no other row of the same tag.
+static std::vector<const Tag*> write_only_tags(const json& cfg, const std::string& type)
+{
+    std::vector<const Tag*> wo, read;
+    const json* map = jget(cfg, "map");
+    if(!write_range_kind(type) || !map || !map->is_array()) return wo;
+    for(const json& row : *map) {
+        if(!row.is_object()) continue;
+        const Tag* t = tags().find(jstr(row, "tag", ""));
+        if(!t) continue;
+        (iequals(jstr(row, "access", ""), "wo") ? wo : read).push_back(t);
+    }
+    wo.erase(std::remove_if(wo.begin(), wo.end(), [&](const Tag* t) { return std::find(read.begin(), read.end(), t) != read.end(); }), wo.end());
+    return wo;
+}
+
 int DriverRegistry::load(const json* array)
 {
     if(!array || !array->is_array()) return 0;
@@ -183,14 +234,16 @@ int DriverRegistry::load(const json* array)
         // the number cut to its bits or moved to the nearest one is ANOTHER device's. The driver is not started; it is
         // there as one whose connection is lost - the "No connection" badge and alarm, its values greyed, its status
         // tag false - and the log says why.
-        if(const std::string why = driver_address_problem(cfg, *type); !why.empty()) {
+        DriverAddressProblem what;
+        if(const std::string why = driver_address_problem(cfg, *type, &what); !why.empty()) {
             HML_ERROR("driver '%s' (%s): %s - the driver is NOT started (a number made to fit would be another device's); shown as a lost connection",
                       d->name().c_str(), d->type(), why.c_str());
-            d->park();
+            d->park(what);
             if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) if(Tag* t = tags().find(*st)) t->set_number(0, nullptr);
             drivers_.push_back(std::move(d));
             continue;
         }
+        d->set_write_only(write_only_tags(cfg, *type));
         if(!d->start()) { HML_WARN("driver '%s' failed to start", d->name().c_str()); continue; }
         HML_INFO("driver '%s' (%s) started", d->name().c_str(), d->type());
         drivers_.push_back(std::move(d));
@@ -358,9 +411,14 @@ void Driver::link_set(bool on)
         if(!link_polls_cyclically()) arm();
     }
     if(!on) {
-        // what was in the queue is gone with the connection: the kept ones wait for it again
+        // what was in the queue is gone with the connection: the kept ones wait for it again - and for a read of the
+        // device after it is back (wait_for_read)
         std::lock_guard<std::mutex> lock(kept_lock_);
-        for(Kept& k : kept_) { k.queued = false; k.retry_at = 0; }
+        for(Kept& k : kept_) { k.queued = false; k.retry_at = 0; if(!k.refused) wait_for_read(k); }
+    }
+    else {
+        std::lock_guard<std::mutex> lock(kept_lock_);
+        for(Kept& k : kept_) if(k.recheck) k.polls0 = link_polls_.load();
     }
 }
 
@@ -395,8 +453,30 @@ void Driver::keep(Tag& tag, const Value& v, bool queued)
 {
     std::lock_guard<std::mutex> lock(kept_lock_);
     // (sent again by send_kept: the same wish, its refusals count on; written anew: a new wish)
-    for(Kept& k : kept_) if(k.tag == &tag) { k.value = v; k.queued = queued; k.retry_at = 0; if(!resending_) { k.refused = 0; k.armed = false; } return; }
+    for(Kept& k : kept_)
+        if(k.tag == &tag) {
+            k.value = v; k.queued = queued; k.retry_at = 0;
+            if(!resending_) { k.refused = 0; k.armed = false; }
+            if(queued) k.recheck = false;
+            else wait_for_read(k);
+            return;
+        }
     kept_.push_back({ &tag, v, queued, 0, 0 });
+    if(!queued) wait_for_read(kept_.back());
+}
+
+// A release kept while the connection is away is not sent blind when it is back: the device is read once first, and
+// if it holds the release's value by then (the PLC program reset the bit, another station did - while this HMI could
+// not see it), the release is over: sent, the stale OFF landed on what somebody did after it (review 5, Z6). Not for a
+// row that is never read ("access": "wo") nor for a driver that does not read in rounds (opcua_client gets changes
+// sent): those are sent at once, as in 0.9.1.
+void Driver::wait_for_read(Kept& k)
+{
+    k.recheck = link_polls_cyclically() && reads_back(*k.tag);
+    if(!k.recheck) return;
+    Value seen;
+    k.reports0 = k.tag->device_report(seen);
+    k.polls0 = link_polls_.load();
 }
 
 namespace {
@@ -460,15 +540,31 @@ void Driver::adopt_kept(Tag& tag, const Value& v)
     std::lock_guard<std::mutex> lock(kept_lock_);
     for(Kept& k : kept_) if(k.tag == &tag) return;              // (a newer one is there already)
     kept_.push_back({ &tag, v, false, 0, 0 });
+    wait_for_read(kept_.back());
 }
 
 void Driver::send_kept(uint32_t now)
 {
-    std::vector<Kept> todo;
+    std::vector<Kept> todo, over;
     {
         std::lock_guard<std::mutex> lock(kept_lock_);
-        for(Kept& k : kept_) if(!k.queued && (k.retry_at == 0 || static_cast<int32_t>(now - k.retry_at) >= 0)) todo.push_back(k);
+        const uint64_t polls = link_polls_.load();
+        for(auto k = kept_.begin(); k != kept_.end();) {
+            if(k->queued || (k->retry_at != 0 && static_cast<int32_t>(now - k->retry_at) < 0)) { ++k; continue; }
+            if(k->recheck) {
+                // (wait_for_read) a round of reading that ended after the connection came back
+                if(polls < k->polls0 + 1) { ++k; continue; }
+                k->recheck = false;
+                Value seen;
+                if(k->tag->device_report(seen) != k->reports0 && same_value(seen, k->value)) { over.push_back(*k); k = kept_.erase(k); continue; }
+            }
+            todo.push_back(*k);
+            ++k;
+        }
     }
+    for(const Kept& k : over)
+        HML_WARN("%s: '%s' = %s, the release of a held button kept while the connection was away, is not sent: the device was read when it was "
+                 "back and holds that value already - what changes it from here on is not undone", type(), k.tag->name().c_str(), k.value.format().c_str());
     for(Kept& k : todo) {
         // (not a line for every time a refused one is asked again)
         if(!k.refused) HML_INFO("%s: '%s' = %s, kept from when it could not be sent, is sent now, before anything else", type(), k.tag->name().c_str(), k.value.format().c_str());
@@ -542,7 +638,7 @@ bool Driver::accept_write(Tag& tag, const Value& v)
 
 void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
 {
-    bool kept = false, no_press = false;
+    bool kept = false, no_press = false, unread = false;
     uint32_t refused = 0;                                      // (of a kept one: how often in a row, this time included)
     {
         std::lock_guard<std::mutex> lock(kept_lock_);
@@ -554,6 +650,9 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
             if(r == WriteResult::Sent) { kept_.erase(k); break; }
             // refused, and so was the press before it (its answer came after the release was taken): nothing to take back
             if(r == WriteResult::Refused && untaken(tag)) { kept_.erase(k); kept = false; no_press = true; break; }
+            // refused, and the row is never read: whether the device holds it by now cannot be seen - asked again, it
+            // switched off what another station switched on meanwhile (review 5, Z5). Not kept, as 0.9.1 did not
+            if(r == WriteResult::Refused && !reads_back(tag)) { kept_.erase(k); kept = false; unread = true; break; }
             // no answer: again after a second. Refused: again, less and less often (driver.hpp)
             if(r == WriteResult::Refused) {
                 refused = ++k->refused;
@@ -571,8 +670,15 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
             break;
         }
         // the newest ordinary write of the tag: did the device get it? (no answer: it may have)
-        if(!kept && !no_press && r != WriteResult::NoAnswer) set_untaken(tag, r == WriteResult::Refused);
+        if(!kept && !no_press && !unread && r != WriteResult::NoAnswer) set_untaken(tag, r == WriteResult::Refused);
         else if(kept && r == WriteResult::Sent) set_untaken(tag, false);
+    }
+    if(unread) {
+        HML_WARN("%s: the device refused '%s' = %s, the release of a held button. The row is never read (\"access\": \"wo\"): whether the "
+                 "device holds that value by now cannot be seen, and asked again it could undo what another station did - it is not asked again",
+                 type(), tag.name().c_str(), v.format().c_str());
+        write_notice_post(name_, tag.name(), WriteProblem::Refused);
+        return;
     }
     if(no_press) {
         HML_WARN("%s: the device refused '%s' = %s, the release of a held button, and it had refused the press too: there is nothing to "

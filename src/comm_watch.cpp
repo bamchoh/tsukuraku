@@ -73,7 +73,7 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
 void comm_watch_poll(uint32_t now)
 {
     std::string names;
-    std::vector<std::string> down_names;
+    std::vector<std::string> down_names, parked;
     int down = 0;
     std::map<std::string, std::pair<bool, bool>> state;     // driver -> connected, settled
     // sys.comm.lost.<driver>: not connected now - without the grace time: the "No connection" alarm of the driver
@@ -91,6 +91,8 @@ void comm_watch_poll(uint32_t now)
         down++;
         names += (names.empty() ? "" : ", ") + d->name();
         down_names.push_back(d->name());
+        // (a driver that is not started - an address that names no device - looked like a cable fault: its line says why, review 5 Z10)
+        if(d->parked()) parked.push_back(d->name() + ": " + driver_parked_text(d->parked_why()));
     }
     set_tag("sys.comm.down", Value::number(down, TagType::Int));
     set_tag("sys.comm.drivers", Value::string(names));
@@ -130,12 +132,17 @@ void comm_watch_poll(uint32_t now)
     const std::string mark = LV_SYMBOL_WARNING " ";
     if(down) {
         std::vector<std::string> unsaid;
+        std::vector<std::string> cut;                         // (the ones that are not started have a line of their own)
         for(const std::string& n : down_names) {
             problems.push_back("comm:" + n);
+            const bool own = std::any_of(parked.begin(), parked.end(), [&](const std::string& p) { return p.compare(0, n.size() + 1, n + ":") == 0; });
+            if(own) continue;
+            cut.push_back(n);
             if(!alarm_banner_shows("comm." + n)) unsaid.push_back(n);
         }
         const std::string head = mark + sys_text("No connection") + ": ";
-        lines.push_back({ head + some(down_names), unsaid.empty() ? "" : head + some(unsaid) });
+        if(!cut.empty()) lines.push_back({ head + some(cut), unsaid.empty() ? "" : head + some(unsaid) });
+        for(const std::string& p : parked) lines.push_back({ mark + p, mark + p });
     }
     if(!s_no_value.empty()) {
         for(const Tag* t : s_no_value) problems.push_back("no value:" + t->name());

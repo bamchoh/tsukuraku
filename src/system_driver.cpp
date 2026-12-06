@@ -95,6 +95,7 @@ public:
         const json* cfg = proj_.driver_config(key_);
         if(!cfg) return "";
         if(!jbool(*cfg, "enabled", true)) return "Off";
+        for(Driver* d : drivers().all()) if(d->name() == title_ && d->parked()) return "Not started";
         const std::string host = jstr(*cfg, "host", jstr(*cfg, "device", ""));
         return host.empty() ? std::string("On") : host;
     }
@@ -106,6 +107,13 @@ public:
         SettingField en; en.key = "enabled"; en.label = "Enabled"; en.type = SettingField::Type::Bool;
         en.value = (cfg && !jbool(*cfg, "enabled", true)) ? "0" : "1";
         out.push_back(en);
+        // a driver that is not started (an address that names no device): why, at the top - it looked like a cable fault (review 5, Z10)
+        for(Driver* d : drivers().all())
+            if(d->name() == title_ && d->parked()) {
+                SettingField st; st.key = "driver_state"; st.label = "State"; st.type = SettingField::Type::Info;
+                st.value = driver_parked_text(d->parked_why());
+                out.push_back(st);
+            }
         if(!cfg) return out;
         for(auto it = cfg->begin(); it != cfg->end(); ++it) {
             const std::string& k = it.key();

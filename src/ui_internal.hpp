@@ -254,6 +254,10 @@ bool binding_shows_stale(const Binding& b);
 lv_style_t* stale_style();
 void add_stale_styles(lv_obj_t* obj);   // once per widget, when it is made
 bool set_stale(lv_obj_t* obj, bool stale);   // true: it changed
+// The widget a binding of obj greys: obj, or the button whose text obj is (its fill is greyed too - review 5, Z3).
+lv_obj_t* stale_widget(lv_obj_t* obj);
+// A colour of obj was changed by a binding: the texts of the stale widgets around it are looked at again (review 5, Z4).
+void stale_colours_changed(lv_obj_t* obj);
 // The texts of a stale widget read 4.5 : 1 against what is behind them, as they are drawn (ui_binding.cpp). afresh:
 // from the colours the widget has when it is not stale (after anything on the screen became stale or stopped being
 // so); else only what came into the widget since (the rows of a recipe, a list that was built again).
