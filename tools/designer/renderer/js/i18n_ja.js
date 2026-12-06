@@ -423,6 +423,11 @@ Object.assign(I18N.TEXT_JA, {
   'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)': 'ここに書いた範囲だけ書き込める。例: holding:100-199, coil:0-15（空欄 = 割り付けにあるコイルと保持レジスタのすべて）',
   "also write SM / SD (the CPU's own relays and registers)": 'SM / SD（CPU 自身の特殊リレー・特殊レジスタ）にも書き込む',
   // (review 5 FR10: the word order as a setting of the driver, and a column of the Modbus map)
+  'not used (it never was): the runtime reads it in the rows of the map only': '使われていません（これまでも使われていませんでした）。ランタイムは割り付けの行の swap_words だけを読みます',
+  'Use as {0}': '{0} として使う',
+  'Sets "{0}" and takes "{1}" out: every 32-bit row of the map without its own swap_words is read and written the other way round from then on':
+    '"{0}" を設定して "{1}" を削除します。以後、行ごとの swap_words を持たない 32 ビットの行はすべて逆のワード順で読み書きされます',
+  'Takes the setting out: nothing changes on the device': '設定を削除します。機器側の動作は変わりません',
   'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)':
     '機器が 32 ビットの値（int32 / uint32 / float）の下位ワードを先に送る場合にオン。割り付けのすべての行をその順で読み書きします（行ごとの swap_words は project.json に書けます）',
   'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)':
@@ -1388,3 +1393,6 @@ Object.assign(I18N.TEXT_JA, {
   'These files were changed by another program after the designer read them. Saving writes the project as it is here over them.':
     'デザイナーが読み込んだあとで、ほかのプログラムがこれらのファイルを変更しました。保存すると、ここにあるプロジェクトで上書きします。',
 });
+// review 5, Q2: a setting that was offered and never used
+I18N.PATTERNS_JA.push([/^(.*): "(.*)" among the settings of the driver is not used, and never was: use "(.*)" \(one click on the driver's page\) or take it out$/,
+  '$1: ドライバーの設定 "$2" は使われていません（これまでも使われていませんでした）: "$3" を使う（ドライバーのページでワンクリック）か、削除してください']);

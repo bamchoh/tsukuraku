@@ -130,6 +130,10 @@ public:
     bool start() override;
     void stop() override;
 
+protected:
+    // (driver.hpp: a change sampled before a refusal has been published by then - sampled and published every publish_ms)
+    uint32_t report_lag_ms() const override { return 2 * publish_ms_ + 1000; }
+
 private:
     UA_Client* make_client();
     bool own_certificate(Bytes& cert, Bytes& key);

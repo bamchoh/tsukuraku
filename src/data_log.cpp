@@ -469,7 +469,7 @@ LogExport DataLog::export_job(const std::string& group, std::string path)
             f->line(cells);
             rows++;
             return true;
-        }, &why);
+        }, &why, stop);
         if(stop && *stop) return fail("stopped");
         if(!read) return fail(why);
         if(seen == 0 && !known) return fail("unknown group '" + group + "'");

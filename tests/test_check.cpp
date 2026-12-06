@@ -623,7 +623,7 @@ TEST_CASE("check: driver settings the runtime took silently")
     const auto l = p.check();
     for(const auto& x : l) MESSAGE(x);
     for(const char* want : { "drivers[0] (modbus-tcp): unknown type \"modbus-tcp\"", "drivers[1] (modbus_tcp): port 70000", "poll_ms: more than 0 ms",
-                             "unit_id 300: 0 .. 247", "a password in project.json", "status_tag \"st\" is int", "map[0]: unknown key \"address\"",
+                             "unit_id 300: 0 .. 255", "a password in project.json", "status_tag \"st\" is int", "map[0]: unknown key \"address\"",
                              "map[0]: access \"readonly\" is not ro, rw or wo", "map[0]: no \"addr\"", "map[1]: area \"inputs\" is not holding",
                              "drivers[2] (modbus_tcp): map[0]: tag \"x\" is also written by drivers[1]" }) {
         CAPTURE(want);

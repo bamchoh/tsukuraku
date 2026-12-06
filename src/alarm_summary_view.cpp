@@ -309,8 +309,12 @@ void register_alarm_summary_actions()
         if(!alarms().enabled()) { HML_WARN("alarm summary: could not be exported"); return; }
         // (beside the UI, as the other exports: the statistics read the whole alarm log)
         const std::string path = alarms().db().export_path("alarm-summary");
-        start_export("Alarm summary", "", path, [days, active, path](const std::atomic<bool>*, std::string* err) -> int64_t {
-            const int64_t n = alarm_stats_export(alarm_stats_recent(days, active), path);
+        start_export("Alarm summary", "", path, [days, active, path](const std::atomic<bool>* stop, std::string* err) -> int64_t {
+            // (a stop of the runtime ends the reading of the alarm log at once: it waited for the whole of it)
+            LogDbStop prompt(stop);
+            const std::vector<AlarmStat> stats = alarm_stats_recent(days, active);
+            if(stop && *stop) { if(err) *err = "stopped"; return -1; }
+            const int64_t n = alarm_stats_export(stats, path);
             if(n < 0 && err) *err = "cannot write '" + path + "'";
             return n;
         });

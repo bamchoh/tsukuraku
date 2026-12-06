@@ -620,3 +620,43 @@ TEST_CASE("alarms: the alarms that change in one pass are counted once, not once
     CHECK(tags().find("sys.alarm.unacked")->get_number() == 1999);
     alarms().clear();
 }
+
+TEST_CASE("alarms: \"acknowledge all\" in a flood walks the alarms once and counts them once - 10 000 are done in milliseconds (review 5, Q5)" * doctest::test_suite("performance"))
+{
+    Runtime rt;
+    TempDir t;
+    Tag* trip = rt.tag("trip", TagType::Bool, 0);
+    json items = json::array();
+    const int n = 10000;
+    for(int i = 0; i < n; i++) items.push_back({ { "name", "a" + std::to_string(i) }, { "tag", "trip" } });
+    json cfg = { { "flood_count", 0 }, { "items", items } };
+    REQUIRE(alarms().load(&cfg, t.base()) == n);
+    rt.advance(1600);
+    trip->set_number(1, nullptr);
+    rt.pump();
+    REQUIRE(tags().find("sys.alarm.unacked")->get_number() == n);
+    const uint64_t counted = alarms().counted(), gen = alarms().generation();
+    const uint32_t t0 = millis();
+    CHECK(alarms().ack_all("alice") == n);
+    const uint32_t took = millis() - t0;
+    MESSAGE("ack_all of " << n << " alarms: " << took << " ms");
+    CHECK(took < 500);                                           // (2100 ms on the PC of the review; about 10 ms now)
+    // (every alarm walked all of them: the count ran 10 000 times)
+    CHECK(alarms().counted() == counted + 1);
+    CHECK(alarms().generation() > gen);                          // (the lists are drawn anew)
+    CHECK(tags().find("sys.alarm.unacked")->get_number() == 0);
+    CHECK(tags().find("sys.alarm.active")->get_number() == n);
+    CHECK(alarms().status("a9999")->acked);
+    CHECK(alarms().status("a9999")->acked_by == "alice");
+    // each acknowledgement is in the log, as before
+    alarms().db().flush();
+    int acked = 0;
+    for(const AlarmEvent& e : alarms().query(3 * n, true)) acked += e.event == "acked" && e.user == "alice" ? 1 : 0;
+    CHECK(acked == n);
+    // nothing left to acknowledge: nothing counted, nothing drawn
+    const uint64_t again = alarms().counted(), gen2 = alarms().generation();
+    CHECK(alarms().ack_all("alice") == 0);
+    CHECK(alarms().counted() == again);
+    CHECK(alarms().generation() == gen2);
+    alarms().clear();
+}

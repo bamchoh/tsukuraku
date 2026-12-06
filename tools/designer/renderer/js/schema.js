@@ -206,7 +206,12 @@ const SCHEMA = {
   // rows: the same for the rows of a table. alias: a second name of a type (src/driver.cpp register_builtins).
   driverKeys: {
     all: ['type', 'name', 'enabled', 'comm_alarm'],
-    more: { enip: ['slot'], mqtt: ['username', 'password'], opcua_server: ['password'], opcua_client: ['username', 'password'] },
+    more: { enip: ['slot'], mqtt: ['username', 'password'], opcua_server: ['password'], opcua_client: ['username', 'password'],
+            modbus_tcp: ['swap_words'], modbus_rtu: ['swap_words'], modbus_ascii: ['swap_words'], slmp: ['swap_words'], fins: ['swap_words'] },
+    // A setting that the designer offered once and that no runtime ever used: old key -> the one that does what it
+    // promised. It stays without effect (an update must not change what a project reads and writes); the driver's
+    // page shows it as "not used", with one click to move it over, and the problems list and `--check` name it.
+    unused: { swap_words: 'default_swap_words' },
     rows: { 'mqtt.publish': ['fields', 'const', 'ts'], 'mqtt.subscribe': ['fields'] },
     alias: { ethernet_ip: 'enip', opcua: 'opcua_server' },
   },
@@ -318,7 +323,7 @@ const SCHEMA = {
       fields: [{ k: 'host', t: 'text' }, { k: 'port', t: 'number' }, { k: 'unit_id', t: 'number' }, { k: 'poll_ms', t: 'number' },
                { k: 'timeout_ms', t: 'number' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
+               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
@@ -336,7 +341,7 @@ const SCHEMA = {
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 500)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
-               { k: 'swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' },
+               { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
@@ -355,7 +360,7 @@ const SCHEMA = {
                { k: 'timeout_ms', t: 'number', hint: 'how long to wait for an answer (default 500)' }, { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
-               { k: 'swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' },
+               { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'] }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
@@ -375,7 +380,7 @@ const SCHEMA = {
                { k: 'station', t: 'number', hint: 'route: request destination station number (default 0)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD)' },
                { k: 'allow_system_write', t: 'bool', hint: 'also write SM / SD (the CPU\'s own relays and registers)' },
-               { k: 'swap_words', t: 'bool', hint: 'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
+               { k: 'default_swap_words', t: 'bool', hint: 'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Device map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'addr', t: 'text', placeholder: 'D100 / M0 / X1F / D10.3' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'string'] },
@@ -394,7 +399,7 @@ const SCHEMA = {
                { k: 'node', t: 'number', hint: 'our own node address (default 0 = the PLC gives us one)' },
                { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. D0-D999, W0-W99 (empty = everything except the Auxiliary Area)' },
                { k: 'allow_system_write', t: 'bool', hint: 'also write the Auxiliary Area (A: the CPU\'s own flags and settings)' },
-               { k: 'swap_words', t: 'bool', hint: 'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
+               { k: 'default_swap_words', t: 'bool', hint: 'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Device map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'addr', t: 'text', placeholder: 'D100 / CIO10 / W0.00 / H5 / E0_100 / T1' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bcd16', 'bcd32', 'string'] },

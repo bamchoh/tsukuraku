@@ -57,6 +57,10 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
                         h.unwritten.erase(std::remove(h.unwritten.begin(), h.unwritten.end(), a.tag), h.unwritten.end());
                         if(std::find(h.written.begin(), h.written.end(), a.tag) == h.written.end()) h.written.push_back(a.tag);
                     }
+                // ... and the device is back: written, but as any other value - nothing is kept or asked again for a
+                // press that never went out (the stale OFF, sent later, switched off what somebody else had set)
+                std::optional<MustArrivePause> ordinary;
+                if(list.release && release_skip && std::find(release_skip->begin(), release_skip->end(), a.tag) != release_skip->end()) ordinary.emplace();
                 const Value before = a.tag->get();
                 if(a.kind == ActionKind::Set) a.tag->set(a.value, nullptr);
                 else if(a.kind == ActionKind::Toggle) a.tag->set_number(a.tag->get_number() != 0 ? 0 : 1, nullptr);
@@ -97,9 +101,10 @@ void Ui::Impl::on_action_event(lv_event_t* e)
     if(list.release) {
         // the release of a press that was taken: it runs whoever is logged in by now
         auto h = std::find_if(m.held.begin(), m.held.end(), [&](const Held& x) { return x.obj == obj && x.list == &list; });
-        if(h != m.held.end()) { unwritten = std::move(h->unwritten); m.held.erase(h); }
+        // what it writes must reach the device (tag.hpp) - when there was a press: one that the level refused wrote
+        // nothing, and its release (somebody logged in meanwhile) has nothing to take back
+        if(h != m.held.end()) { unwritten = std::move(h->unwritten); m.held.erase(h); must.emplace(); }
         else if(list.forced || m.denied(obj)) return;       // (it ran already when the widget was taken away)
-        must.emplace();                                      // what it writes must reach the device (tag.hpp)
     }
     else if(m.denied(obj)) return;
     const bool was = m.system_touch, was_person = m.person_touch, was_login = m.login_touch;

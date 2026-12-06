@@ -201,17 +201,18 @@ TEST_CASE("drivers: the numbers among their settings come from one table - what 
         CHECK(driver_number_range(type, "host") == nullptr);
         CHECK(driver_number_range(type, "scale") == nullptr);
     }
-    CHECK(driver_number_range("modbus_tcp", "timeout_ms")->has(10));
+    CHECK(driver_number_range("modbus_tcp", "timeout_ms")->has(1));
     CHECK_FALSE(driver_number_range("slmp", "timeout_ms")->has(10));
     CHECK(driver_number_range("slmp", "timeout_ms")->has(50));
     CHECK_FALSE(driver_number_range("modbus_rtu", "unit_id")->has(248));
+    CHECK(driver_number_range("modbus_tcp", "unit_id")->has(255));             // (review 5, Q3: the usual unit id of a device addressed by IP alone)
     CHECK(driver_number_range("slmp", "unit_id") == nullptr);
 
     // what a driver uses: the value, the nearest allowed one, or - a port - its default; said when it is not the value
     const json cfg = json::parse(R"({ "port": 99999, "poll_ms": -1, "timeout_ms": 250, "keepalive_s": 2.5, "text": "x" })");
     LogCapture log;
     CHECK(driver_number(cfg, "modbus_tcp", "port", 502) == 502);
-    CHECK(log.has("modbus_tcp: port 99999 is not a whole number 1 .. 65535: 502 is used"));
+    CHECK(driver_address_problem(cfg, "modbus_tcp") == "port 99999 is not a whole number 1 .. 65535");      // (an address: the driver is not started)
     CHECK(driver_number(cfg, "slmp", "poll_ms", 200) == 10);
     CHECK(log.has("slmp: poll_ms -1 is not"));
     CHECK(driver_number(cfg, "mqtt", "keepalive_s", 30) == 5);
@@ -226,11 +227,18 @@ TEST_CASE("drivers: the numbers among their settings come from one table - what 
     d.write("project.json", R"json({ "start_screen": "m", "tags": [ { "name": "a", "type": "int" } ], "screens": [ { "name": "m", "children": [] } ],
         "drivers": [ { "type": "slmp", "name": "plc", "host": "h", "port": 99999, "poll_ms": 5, "timeout_ms": 70000, "station": 300, "write_ranges": [ "D0-D9" ], "map": [ { "tag": "a", "addr": "D0" } ] },
                      { "type": "mqtt", "name": "broker", "host": "b", "tls": false, "port": 1883, "keepalive_s": 1, "reconnect_ms": 5 } ] })json");
-    const std::string c = d.check();
-    for(const char* want : { "drivers[0] (plc): port 99999: 1 .. 65535", "drivers[0] (plc): poll_ms 5: 10 .. 3600000", "drivers[0] (plc): timeout_ms 70000: 50 .. 60000",
-                             "drivers[0] (plc): station 300: 0 .. 255", "drivers[1] (broker): keepalive_s 1: 5 .. 3600", "drivers[1] (broker): reconnect_ms 5: 100 .. 30000" }) {
+    // (an address is a problem: the driver is not started. A time is brought to the nearest one, as ever: advice -
+    // review 5, Q3)
+    std::vector<CheckProblem> advice;
+    std::string c;
+    for(const CheckProblem& p : check_project((d.dir / "project.json").generic_string(), nullptr, nullptr, &advice)) c += p.line() + "\n";
+    for(const CheckProblem& p : advice) c += "advice: " + p.line() + "\n";
+    for(const char* want : { "\nproject.json: drivers[0] (plc): port 99999: 1 .. 65535", "advice: project.json: drivers[0] (plc): poll_ms 5: 10 .. 4294967295 (a whole number) - 10 is used",
+                             "advice: project.json: drivers[0] (plc): timeout_ms 70000: 50 .. 60000 (a whole number) - 60000 is used",
+                             "\nproject.json: drivers[0] (plc): station 300: 0 .. 255", "advice: project.json: drivers[1] (broker): keepalive_s 1: 5 .. 3600 (a whole number) - 5 is used",
+                             "advice: project.json: drivers[1] (broker): reconnect_ms 5: 100 .. 30000 (a whole number) - 100 is used" }) {
         CAPTURE(want);
-        CHECK_MESSAGE(in(c, want), c);
+        CHECK_MESSAGE(in("\n" + c, want), c);
     }
 }
 
@@ -512,9 +520,9 @@ TEST_CASE("System > Driver: a number outside what the driver takes is refused wi
 
     struct Wrong { const char* key; double value; const char* says; };
     for(const Wrong& w : { Wrong{ "port", 99999, "Port: 1 .. 65535 (a whole number)" }, Wrong{ "port", 0, "Port: 1 .. 65535 (a whole number)" },
-                           Wrong{ "port", 502.5, "Port: 1 .. 65535 (a whole number)" }, Wrong{ "poll_ms", -1, "Poll interval (ms): 10 .. 3600000 (a whole number)" },
-                           Wrong{ "poll_ms", 0, "Poll interval (ms): 10 .. 3600000 (a whole number)" }, Wrong{ "timeout_ms", 5, "Timeout (ms): 10 .. 60000 (a whole number)" },
-                           Wrong{ "unit_id", 300, "Unit ID: 0 .. 247 (a whole number)" } }) {
+                           Wrong{ "port", 502.5, "Port: 1 .. 65535 (a whole number)" }, Wrong{ "poll_ms", -1, "Poll interval (ms): 10 .. 4294967295 (a whole number)" },
+                           Wrong{ "poll_ms", 0, "Poll interval (ms): 10 .. 4294967295 (a whole number)" }, Wrong{ "timeout_ms", 0, "Timeout (ms): 1 .. 4294967295 (a whole number)" },
+                           Wrong{ "unit_id", 300, "Unit ID: 0 .. 255 (a whole number)" } }) {
         CAPTURE(w.key);
         CAPTURE(w.value);
         text("host", "192.168.0.9");                              // another entry, typed before the wrong one
@@ -544,7 +552,7 @@ TEST_CASE("System > Driver: a number outside what the driver takes is refused wi
         CHECK_MESSAGE(in(said, "1") , said);
         CHECK_MESSAGE(in(said, "65535"), said);                                          // ... with the range in it
         CHECK_MESSAGE(!in(said, "whole number"), said);
-        for(const char* english : { "Poll interval (ms): 10 .. 3600000 (a whole number)", "Host: an address is needed", "Port: a number is needed", "Scale: 0.5 .. 2" })
+        for(const char* english : { "Poll interval (ms): 10 .. 4294967295 (a whole number)", "Host: an address is needed", "Port: a number is needed", "Scale: 0.5 .. 2" })
             CHECK_MESSAGE(sys_text_known(english, lang), english);
         sys.refresh("driver_plc");
     }

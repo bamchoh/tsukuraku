@@ -256,6 +256,17 @@ const Panels = {
     const body = U.el('div', { class: 'drv-form' });
     if (sch) {
       body.append(U.el('div', { class: 'drv-fields' }, ...Props.fields(d, sch.fields, fk)));
+      // a setting of an earlier designer that no runtime ever used (schema.js driverKeys.unused): shown as what it
+      // is, with one click to move it to the key that does it - or to take it out
+      for (const [old, now] of Object.entries(SCHEMA.driverKeys.unused)) {
+        if (d[old] === undefined || !sch.fields.some(f => f.k === now)) continue;
+        const move = U.el('button', { class: 'mini', dataset: { fk: fk + '.' + old + '.move' }, title: I18N.f('Sets "{0}" and takes "{1}" out: every 32-bit row of the map without its own swap_words is read and written the other way round from then on', now, old),
+          onclick: () => M.mutate(() => { d[now] = true; delete d[old]; }) }, I18N.f('Use as {0}', now));
+        const drop = U.el('button', { class: 'mini', dataset: { fk: fk + '.' + old + '.remove' }, title: I18N.t('Takes the setting out: nothing changes on the device'),
+          onclick: () => M.mutate(() => { delete d[old]; }) }, I18N.t('Remove'));
+        body.append(U.el('div', { class: 'drv-fields' }, U.el('div', { class: 'row', dataset: { fk: fk + '.' + old + '.unused' } }, U.el('label', null, old + ': ' + JSON.stringify(d[old])),
+          U.el('span', { class: 'dim grow' }, I18N.t('not used (it never was): the runtime reads it in the rows of the map only')), ...(d[old] === true ? [move] : []), drop)));
+      }
       if (sch.fields.some(f => f.k === 'device')) {
         // a serial port has another name on every machine: the project holds the target's,
         // this PC keeps its own

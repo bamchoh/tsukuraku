@@ -64,9 +64,11 @@ public:
     bool configured() const;
     const std::vector<UploadTarget>& targets() const;
 
-    // Write the logs of a target ("" = of every target) to files and put them in line. The files are written beside
-    // the UI (log_jobs.hpp) and each is put in line when it is whole. Returns how many files are written (or being
-    // written), -1 and *why when there is no such target (or uploads are off).
+    // Write the logs of a target ("" = of every target) to files and put them in line. The files of a target are ONE
+    // job beside the UI (log_jobs.hpp), written one after the other and put in line together when all of them are
+    // there: a file that cannot be written fails the run of that target as a whole (sys.export.error, the log).
+    // Returns how many files are written (or being written), -1 and *why when there is no such target, uploads are
+    // off, or the job was not taken (the same upload is still being written).
     int  run(const std::string& name, std::string* why = nullptr);
     void poll();
     size_t waiting(const std::string& name = "") const;

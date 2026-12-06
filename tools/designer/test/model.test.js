@@ -3389,20 +3389,48 @@ test('problems: the widgets of a template count with every screen that uses it, 
   }
 });
 
-test('schema: "swap_words" is a setting of every driver with 16-bit words and a column of its map - what the runtime reads (review 5 FR10)', () => {
+test('schema: "default_swap_words" is a setting of every driver with 16-bit words, "swap_words" a column of its map - what the runtime reads (review 5 FR10, Q2)', () => {
   const { SCHEMA } = load();
+  const inc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'check_schema.inc'), 'utf8').match(/R"hmlschema\((.*)\)hmlschema"/s)[1]);
   for (const type of ['modbus_tcp', 'modbus_rtu', 'modbus_ascii', 'slmp', 'fins']) {
     const d = SCHEMA.drivers[type];
-    const f = d.fields.find(x => x.k === 'swap_words'), c = d.table.columns.find(x => x.k === 'swap_words');
+    const f = d.fields.find(x => x.k === 'default_swap_words'), c = d.table.columns.find(x => x.k === 'swap_words');
     assert.ok(f && f.t === 'bool' && f.hint, type + ': the setting of the driver, with a hint');
     assert.ok(c && c.t === 'bool' && c.opt, type + ': the column of the map');
-    // (the runtime: src/driver_*.cpp read cfg "swap_words" as the default of a row)
+    // the driver's own "swap_words" is not a field any more (the designer of 0.9.1 offered it and no runtime used it):
+    // read as the default, it turned the 32-bit rows of a project that had it ticked round at an update (Q2) ...
+    assert.ok(!d.fields.some(x => x.k === 'swap_words'), type);
+    // ... but `--check` still knows it (advice, not "unknown key": such a project is installed as before)
+    assert.ok(inc.drivers[type].keys.includes('swap_words') && inc.drivers[type].keys.includes('default_swap_words'), type);
+    // (the runtime: one function reads the default, src/driver.cpp; the rows say their own)
     const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'driver_' + (type.startsWith('modbus') ? 'modbus' : type) + '.cpp'), 'utf8');
-    assert.match(src, /jbool\(cfg, "swap_words", false\)/, type);
+    assert.match(src, /driver_default_swap_words\(cfg, /, type);
+    assert.doesNotMatch(src, /jbool\(cfg, "swap_words"/, type);
     assert.match(src, /jbool\(m, "swap_words", swap_words\)/, type);
   }
+  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'driver.cpp'), 'utf8'), /return jbool\(cfg, "default_swap_words", false\)/);
+  assert.equal(SCHEMA.driverKeys.unused.swap_words, 'default_swap_words');
   for (const type of ['s7', 'enip', 'mqtt', 'opcua_client', 'opcua_server', 'sim'])
-    assert.ok(!SCHEMA.drivers[type].fields.some(x => x.k === 'swap_words'), type);
+    assert.ok(!SCHEMA.drivers[type].fields.some(x => /swap_words/.test(x.k)) && !inc.drivers[type].keys.includes('swap_words'), type);
+});
+
+test('problems: a driver\'s own "swap_words" is named as not used, in Japanese too; false or the new key is not (review 5 Q2)', () => {
+  const { M } = load();
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  const p = (d) => { M.newProject(); M.st.project.drivers = [Object.assign({ type: 'modbus_tcp', name: 'plc', host: 'h', write_ranges: ['holding:0-9'], map: [] }, d)]; return Array.from(M.problems(), x => x.text).filter(t => /swap_words/.test(t)); };
+  assert.deepEqual(p({ swap_words: true }), ['plc: "swap_words" among the settings of the driver is not used, and never was: use "default_swap_words" (one click on the driver\'s page) or take it out']);
+  assert.deepEqual(p({ swap_words: false }), []);
+  assert.deepEqual(p({ default_swap_words: true }), []);
+  M.newProject();
+  M.st.project.drivers = [{ type: 's7', name: 'cpu', swap_words: true, map: [] }];
+  assert.deepEqual(Array.from(M.problems(), x => x.text).filter(t => /never was/.test(t)), []);     // (no such setting there: an unknown key)
+  I18N.lang = 'ja';
+  assert.match(I18N.t('plc: "swap_words" among the settings of the driver is not used, and never was: use "default_swap_words" (one click on the driver\'s page) or take it out'), /使われていません/);
+  for (const t of ['not used (it never was): the runtime reads it in the rows of the map only', 'Takes the setting out: nothing changes on the device']) assert.match(I18N.t(t), /[぀-ヿ一-鿿]/, t);
+  assert.match(I18N.f('Use as {0}', 'default_swap_words'), /default_swap_words として使う/);
 });
 
 test('schema: the keys of project.json that hml_runtime --check knows are one table, and src/check_schema.inc is made of it (review 5 FR11)', () => {

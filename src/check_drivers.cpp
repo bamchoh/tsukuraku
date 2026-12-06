@@ -4,6 +4,7 @@
 // (The parts of the check: see check_internal.hpp.)
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include "check_internal.hpp"
 #include "alarm.hpp"
 #include "driver.hpp"
@@ -92,6 +93,12 @@ void check_mqtt_messages(Checker& c, const json& root)
 }
 
 // ---- the settings of the drivers: what the runtime took silently (a bug hunt found each one)
+static bool known_has_default_swap_words(const std::string& type)
+{
+    const std::set<std::string>* known = driver_known_keys(type);
+    return known && known->count("default_swap_words");
+}
+
 void check_driver_settings(Checker& c, const json& root)
 {
     if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
@@ -114,15 +121,30 @@ void check_driver_settings(Checker& c, const json& root)
                 for(size_t r = 0; r < t.value().size(); r++)
                     c.unknown_keys(where + ": " + t.key() + "[" + std::to_string(r) + "]", t.value()[r], *cols);       // (a row may be just a tag's name)
             }
+            // the driver's own "swap_words": offered by the designer up to 0.9.1, used by no runtime - advice (the
+            // project reads and writes as it always did; a device must go on installing it)
+            if(const std::string old = driver_old_swap_words(d); !old.empty() && known_has_default_swap_words(type)) c.advise(where, old);
             // (an empty "host" is not a mistake: the address may be set on the device, System > Driver)
             // the numbers among the settings: what the drivers themselves take (driver_number_range, one table)
-            for(auto k = d.begin(); k != d.end(); ++k) {
-                const DriverNumberRange* r = driver_number_range(type, k.key());
-                if(!r) continue;
-                const json& v = k.value();
-                if((k.key() == "poll_ms" || k.key() == "timeout_ms") && (!v.is_number() || v.get<double>() <= 0)) c.add(where, k.key() + ": more than 0 ms");
-                else if(!v.is_number() || !r->has(v.get<double>())) c.add(where, k.key() + " " + json_text(v) + ": " + r->text() + (r->whole ? " (a whole number)" : ""));
-            }
+            //  - an address (port, unit, rack / slot, station ...): a problem - the driver is not started with it
+            //  - a time, a count: advice - the runtime uses the nearest allowed value, as every release did (a project
+            //    that ran with "poll_ms": 5 or "qos": 2 is still installed); 0 or less for poll_ms / timeout_ms was a
+            //    problem before and stays one
+            static const std::set<std::string> nearest_used{ "poll_ms", "timeout_ms", "reconnect_ms", "publish_ms", "keepalive_s" };
+            auto number_problem = [&](const std::string& at, const std::string& key, const json& v, const DriverNumberRange& r) {
+                if(v.is_number() && r.has(v.get<double>())) return;
+                const std::string range = key + " " + json_text(v) + ": " + r.text() + (r.whole ? " (a whole number)" : "");
+                if(r.address) c.add(at, range + " - the driver is not started (a number made to fit would be another device's)");
+                else if((key == "poll_ms" || key == "timeout_ms") && (!v.is_number() || v.get<double>() <= 0)) c.add(at, key + ": more than 0 ms");
+                else c.advise(at, range + (v.is_number() && std::isfinite(v.get<double>()) && nearest_used.count(key) ? " - " + number_text(r.nearest(v.get<double>())) + " is used" : ""));
+            };
+            for(auto k = d.begin(); k != d.end(); ++k)
+                if(const DriverNumberRange* r = driver_number_range(type, k.key())) number_problem(where, k.key(), k.value(), *r);
+            // (Modbus: a row may name its own unit)
+            if(const DriverNumberRange* r = driver_number_range(type, "unit_id"))
+                if(const json* map = jget(d, "map"); map && map->is_array())
+                    for(size_t m = 0; m < map->size(); m++)
+                        if(const json* u = (*map)[m].is_object() ? jget((*map)[m], "unit_id") : nullptr) number_problem(where + ": map[" + std::to_string(m) + "]", "unit_id", *u, *r);
             if(const json* pw = jget(d, "password"); pw && pw->is_string() && !pw->get<std::string>().empty())
                 c.add(where, "a password in project.json goes with every copy of the project: set it on the device (System > Driver), where it stays");
             if(const json* st = jget(d, "status_tag"); st && st->is_string())

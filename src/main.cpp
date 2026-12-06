@@ -170,6 +170,11 @@ void check_log_sink(hml::LogLevel level, const std::string& msg)
     // (a mistake in "write_ranges": said by check_project with the driver's place - check_drivers.cpp reads it with the
     // drivers' own function; a row it keeps from being written is said here)
     if(msg.find(": write_ranges") != std::string::npos && msg.find("is not written") == std::string::npos) return;
+    // (a setting of a driver outside its range: said by check_project with the driver's place - a problem for an
+    // address, advice for a time that is brought to the nearest allowed one as it always was)
+    if(msg.find(" is used (a setting outside its range)") != std::string::npos) return;
+    // (the driver's old "swap_words": advice of check_project, not a problem - the project runs as it always did)
+    if(msg.find("\"swap_words\" among the settings of the driver is not used") != std::string::npos) return;
     for(const std::string& m : s_check_log) if(m == msg) return;
     s_check_log.push_back(msg);
 }

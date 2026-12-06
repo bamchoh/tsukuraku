@@ -393,3 +393,7 @@
 { "failed", "失败" },
 { "stopped", "已中止" },
 { "%lld rows written", "已写入 %lld 行" },
+{ "%d files written", "已写入 %d 个文件" },
+{ "it is being written already", "已在写入中" },
+{ "too many jobs are waiting", "等待的任务过多" },
+{ "could not be written", "无法写入" },

@@ -394,3 +394,7 @@
 { "failed", "失敗" },
 { "stopped", "中止しました" },
 { "%lld rows written", "%lld 行を書き込みました" },
+{ "%d files written", "%d 個のファイルを書き込みました" },
+{ "it is being written already", "すでに書き込み中です" },
+{ "too many jobs are waiting", "待っている処理が多すぎます" },
+{ "could not be written", "書き込めませんでした" },
