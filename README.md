@@ -3140,7 +3140,7 @@ beside the screens: the HMI goes on drawing and operating while the file is writ
 Several are written one after the other; the same file is not started a second time while it waits or runs, and 32 can wait (an upload is one of them, however many files it has). One that is not taken is an error: `sys.export.error` 1 and the status `... failed - it is being written already` / `too many jobs are waiting`. The file is
 written as `<name>.part` and gets its name when it is whole: a stop of the runtime or a full disk leaves no half file (after a power cut, the `.part` of an export with the name the runtime gave it is removed at the next start). It holds the rows
 of the moment the export started. Tags: `sys.export.busy` (1 while one runs or waits), `sys.export.status` (`Data log process: writing ...`,
-then `... 86400 rows written` or `... failed - <why>`), `sys.export.error` (1 when the one that ended last failed) - show them next to the button.
+then `... 86400 rows written` or `... failed - <why>`), `sys.export.error` (1 while a kind of export or upload whose last run failed has not gone well since; the status then names it after the result of the newest job: `(not written before: Upload a)`) - show them next to the button.
 A log database damaged inside is looked for after every start (beside the HMI) and whenever a read fails: the file is set aside as
 `<name>.db.damaged-<time>` and a new one is started. An export that cannot read its database fails (`--export-*` ends with 5), it does not write "0 rows".
 A log with much to remove (`max_rows` was lowered, the device was off for long) is trimmed while the HMI runs, not before the first screen.

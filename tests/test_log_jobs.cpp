@@ -204,9 +204,10 @@ TEST_CASE("log jobs: more waiting jobs than the limit are refused as an error - 
     go = true;
     log_jobs().wait_idle();
     CHECK(ran == static_cast<int>(LogJobs::kMaxWaiting) + 1);
-    // (the jobs that were taken ended well - but none of the kind that was refused: that stands, review 5 Z2)
+    // (the jobs that were taken ended well - but none of the kind that was refused: that stands, review 5 Z2; the
+    // status says how the last one went and names the one that stands, review 5 Y8)
     CHECK(num("sys.export.error") == 1);
-    CHECK(text("sys.export.status") == "Alarm log: failed - too many jobs are waiting");
+    CHECK(text("sys.export.status").find("(not written before: Alarm log)") != std::string::npos);
     REQUIRE(log_jobs().post("alarms again", "Alarm log", "", [](const std::atomic<bool>&, std::string& note) { note = "3 rows written"; return true; }));
     log_jobs().wait_idle();
     CHECK(num("sys.export.error") == 0);
