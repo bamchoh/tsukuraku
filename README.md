@@ -2618,7 +2618,7 @@ go before the end does nothing.
 
 | Key | Description |
 | -------- | ------------------------------------------------------------------------------------------------ |
-| `hold`   | The corner: `"top_left"` (default), `"top_right"`, `"bottom_left"`, `"bottom_right"`, or `"none"` (holding opens nothing) |
+| `hold`   | The corner: `"top_left"` (default), `"top_right"`, `"bottom_left"`, `"bottom_right"`, or `"none"` (holding opens nothing). Any case of the letters; a value it does not know is `"none"` too, and `--check` says it (it was `"top_left"` up to 0.10.0) |
 | `hold_s` | How long to hold, 2 to 10 seconds (default 3) |
 
 - The corner is a square of 1/8 of the shorter side of the screen, at least 48 px (480x320: 48 px, 800x480: 60 px).

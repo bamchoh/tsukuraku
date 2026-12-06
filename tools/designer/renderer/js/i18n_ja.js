@@ -1441,4 +1441,5 @@ I18N.PATTERNS_JA.push(
 I18N.PATTERNS_JA.push(
   [/^(.*): access (.*) is not ro, rw or wo \(it is taken as ro: the value is not written\)$/, '$1: access $2 は ro・rw・wo のどれでもありません（ro として扱います: 値は書き込まれません）'],
   [/^(.*): access "(.*)": write it in small letters \("(.*)"\)$/, '$1: access「$2」: 小文字で書いてください（"$3"）'],
+  [/^system_access: hold "(.*)" is not top_left, top_right, bottom_left, bottom_right or none \(it is taken as none: no corner opens the system settings\)$/, 'system_access: hold「$1」は top_left・top_right・bottom_left・bottom_right・none のどれでもありません（none として扱います: どの角もシステム設定を開きません）'],
 );

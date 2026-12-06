@@ -3683,3 +3683,13 @@ test('M.problems: an access of a map row the runtime does not know is a problem 
   assert.ok(texts(M.problems()).some(t => /heartbeat_tag "beat": this driver does not write it/.test(t)));
   inJapanese(texts(M.findings()).filter(x => /access/.test(x)));
 });
+
+test('M.problems: a corner of system_access the runtime does not know is a problem - no corner opens the settings now (#452)', () => {
+  const { M, p, texts } = plcProject();
+  p.system_access = { hold: 'middle' };
+  assert.ok(texts(M.problems()).includes('system_access: hold "middle" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)'));
+  p.system_access = { hold: 'Top_Right' };
+  assert.ok(!texts(M.problems()).some(t => /system_access/.test(t)));
+  p.system_access = { hold: 'middle' };
+  inJapanese(texts(M.problems()).filter(x => /system_access/.test(x)));
+});

@@ -195,15 +195,25 @@ TEST_CASE("system access: the corner and the time are the project's; \"none\" tu
             d.release();
         }
     }
-    {   // what cannot be used falls back to something that works (a typo must not lock the device)
-        Device d(R"(, "system_access": { "hold": "middle", "hold_s": 0.1 })");
-        CHECK(system_access().corner() == SystemAccess::Corner::TopLeft);
+    {   // a time that cannot be used falls back to the nearest one that works
+        Device d(R"(, "system_access": { "hold": "Top_Left", "hold_s": 0.1 })");
+        CHECK(system_access().corner() == SystemAccess::Corner::TopLeft);       // (any case of the letters)
         CHECK(system_access().hold_ms() == 2000);
         d.hold(5, 5, 1500);
         CHECK(d.screen() == "s");                                 // not after a tenth of a second
         d.rt.advance(700);
         CHECK(d.screen() == SystemSettings::menu_screen());
         d.release();
+    }
+    {   // a corner it does not know is none (#452: it was the top left one - a way in the project did not ask for);
+        // --check says it as a problem
+        Device d(R"(, "system_access": { "hold": "middle" })");
+        CHECK(system_access().corner() == SystemAccess::Corner::None);
+        for(int corner = 0; corner < 4; corner++) {
+            d.hold(corner & 1 ? d.w - 3 : 3, corner & 2 ? d.h - 3 : 3, 4000);
+            CHECK(d.screen() == "s");
+            d.release();
+        }
     }
     // without a project nothing is watched
     CHECK(system_access().corner() == SystemAccess::Corner::None);

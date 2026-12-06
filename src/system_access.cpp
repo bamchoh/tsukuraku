@@ -23,7 +23,12 @@ void SystemAccess::configure(const json* section)
     else if(iequals(where, "bottom_left")) corner_ = Corner::BottomLeft;
     else if(iequals(where, "bottom_right")) corner_ = Corner::BottomRight;
     else if(iequals(where, "none")) corner_ = Corner::None;
-    else HML_WARN("system_access.hold must be top_left, top_right, bottom_left, bottom_right or none (got '%s'); using top_left", where.c_str());
+    else {
+        // (#452: a corner it does not know was the top left one - a way into the system settings that the project did
+        // not ask for. Now it is none: no corner opens them; a button with { "action": "system" } still does)
+        corner_ = Corner::None;
+        HML_WARN("system_access.hold must be top_left, top_right, bottom_left, bottom_right or none (got '%s'): no corner opens the system settings", where.c_str());
+    }
     const double s = jnum(*section, "hold_s", 3);
     if(s < 2 || s > 10) HML_WARN("system_access.hold_s must be 2..10 (got %g)", s);
     hold_ms_ = static_cast<uint32_t>(std::clamp(s, 2.0, 10.0) * 1000.0);

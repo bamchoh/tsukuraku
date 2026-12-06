@@ -897,3 +897,17 @@ TEST_CASE("check: an access of a map row it does not know is a problem - read on
     CHECK_FALSE(has(s.problems, "tags[1]"));
     CHECK(has(s.advice, "drivers[0] (slmp): map[1]: access \"RW\": write it in small letters (\"rw\")"));
 }
+
+TEST_CASE("check: a corner of system_access it does not know is a problem - no corner opens the settings now; a capital is advice (issue #452)" * doctest::test_suite("safety"))
+{
+    Proj p;
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "system_access": { "hold": "middle" } })json");
+    Said s = check_both(p);
+    CHECK(has(s.problems, "system_access: hold: \"middle\" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)"));
+    CHECK(has(s.problems, "the system settings cannot be opened on the device"));       // (as with "none")
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "system_access": { "hold": "Bottom_Left" } })json");
+    s = check_both(p);
+    CHECK_FALSE(has(s.problems, "system_access"));
+    CHECK(has(s.advice, "system_access: hold: \"Bottom_Left\": write it in small letters (\"bottom_left\")"));
+}

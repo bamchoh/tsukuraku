@@ -444,6 +444,10 @@ Object.assign(M, {
         + '): they are shown as empty boxes. Project tab > Font > "Add the font for European languages"', view: 'screen' });
     }
     for (const w of this.userProblems()) out.push({ text: w, view: 'users' });
+    // the corner that opens the system settings (#452; as --check): one the runtime does not know is none
+    const sa = p.system_access && typeof p.system_access === 'object' ? p.system_access : {}, corners = ['top_left', 'top_right', 'bottom_left', 'bottom_right', 'none'];
+    const hold = sa.hold === undefined ? 'top_left' : String(sa.hold).toLowerCase();
+    if (!corners.includes(hold)) out.push({ text: 'system_access: hold "' + sa.hold + '" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)', view: 'project' });
     for (const r of this.recipeProblems()) out.push(r);
     for (const t of this.textProblems()) out.push(t);
     return out;

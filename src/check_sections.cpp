@@ -202,8 +202,15 @@ void check_system_access(Checker& c, const json& root, const std::vector<Screen>
                 static const std::vector<std::string> keys = access_keys_of("system_access");
                 static const std::set<std::string> known(keys.begin(), keys.end()), corners{ "top_left", "top_right", "bottom_left", "bottom_right", "none" };
                 c.unknown_keys("system_access", *sa, known);
-                hold = jstr(*sa, "hold", "top_left");
-                if(!corners.count(hold)) c.add("system_access", "hold: \"" + hold + "\" is not top_left, top_right, bottom_left, bottom_right or none");
+                // (as the runtime reads it: any case of the letters; a corner it does not know is none - #452)
+                const std::string written = jstr(*sa, "hold", "top_left");
+                hold = written;
+                for(char& ch : hold) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                if(!corners.count(hold)) {
+                    c.add("system_access", "hold: \"" + written + "\" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)");
+                    hold = "none";
+                }
+                else if(hold != written) c.advise("system_access", "hold: \"" + written + "\": write it in small letters (\"" + hold + "\")");
                 if(const json* hs = jget(*sa, "hold_s"); hs && (!hs->is_number() || jnum(*sa, "hold_s", 3) < 2 || jnum(*sa, "hold_s", 3) > 10)) c.add("system_access", "hold_s is 2..10 (seconds)");
             }
         }
