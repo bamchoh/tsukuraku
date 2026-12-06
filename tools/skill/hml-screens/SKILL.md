@@ -223,7 +223,7 @@ $p | Add-Member -NotePropertyName drivers -NotePropertyValue @($p.drivers | Wher
 & $rt "$tmp\project.json" --screen overview --click 96,436,600 --shot-at 1100,"$tmp\after.png" --exit-after 1300
 ```
 
-- In the copy's `drivers`, keep only `"type": "sim"` (the simulator).
+- The copy connects to no equipment: of its `drivers` only a `"type": "sim"` of an older project stays; `simulation` stays as it is.
 - `--click <x>,<y>,<ms>`: presses that coordinate ms after start. `--shot-at <ms>,<file.png>`: saves at that time. Both can be written any number of times.
 - `--set <tag>=<value>` and `--lang <language>` can be used here too (values and language at start).
 - A window appears for a short time (with the environment variable `SDL_VIDEODRIVER=dummy`, it runs the same way without a window).

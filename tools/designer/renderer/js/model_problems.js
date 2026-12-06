@@ -346,6 +346,11 @@ Object.assign(M, {
       (p.drivers || []).forEach((d, i) => {
         if (!d || typeof d !== 'object') return;
         const n = d.name || d.type, at = { view: 'drivers', index: i };
+        // (as --check: another name of a type, and "sim" - the one way is "simulation"; the runtime reads both for ever)
+        if (typeof d.type === 'string' && Object.prototype.hasOwnProperty.call(SCHEMA.driverKeys.alias, d.type))
+          out.push(Object.assign({ advice: true, text: n + ': type "' + d.type + '": write "' + SCHEMA.driverKeys.alias[d.type] + '" (another name of it)'
+            + (d.name === undefined ? ', with "name": "' + d.type + '" (the name it has now)' : '') }, at));
+        if (d.type === 'sim') out.push(Object.assign({ advice: true, text: n + ': a driver of type "sim": write its items under "simulation" (the same items)' }, at));
         // its numbers (D5: an address outside its range - the driver is not started; a time, a count - the nearest is used)
         for (const v of SCHEMA.driverNumberProblems(d)) out.push(Object.assign({ text: n + ': ' + (v.at ? v.at + ': ' : '') + v.text, advice: v.advice }, at));
         // the other values of its settings (an OPC UA server's "security") and of its rows (access, a Modbus area ...)

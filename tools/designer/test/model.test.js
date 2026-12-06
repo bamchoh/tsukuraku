@@ -3872,3 +3872,109 @@ test('M.advice: a textarea on a tag of a PLC is advised to be a data display wit
   assert.ok(!texts(M.problems()).some(t => /textarea/.test(t)));
   inJapanese(texts(M.advice()).filter(x => /^textarea/.test(x)));
 });
+
+// ---------------------------------------------------------------- one name each (#452): "simulation", the official spellings
+const ALIASES = path.join(__dirname, '..', '..', '..', 'tests', 'assets', 'aliases');
+const aliasFiles = which => ({ project: fs.readFileSync(path.join(ALIASES, which, 'project.json'), 'utf8'), a: fs.readFileSync(path.join(ALIASES, which, 'screens', 'a.json'), 'utf8') });
+
+test('Save: a value written with another name is written in its official spelling, nothing else changes (#452)', () => {
+  const { M, U } = load();
+  const before = aliasFiles('before'), saved = aliasFiles('saved');
+  M.loadFromHost({ path: '/p/project.json', dir: '/p', project: before.project, screens: [{ file: 'screens/a.json', text: before.a }, { inline: true }] });
+  const files = Object.fromEntries(M.filesToWrite().map(f => [f.rel, f.text]));
+  // what the Save writes is tests/assets/aliases/saved (tests/test_check.cpp: --check gives no advice of another name for it)
+  assert.equal(files['project.json'], saved.project);
+  assert.equal(files['screens/a.json'], saved.a);
+  // every value that differs, and nothing else: the same keys in the same order, the same forms
+  const diffs = [];
+  const walk = (a, b, at) => {
+    if (a && b && typeof a === 'object' && typeof b === 'object') {
+      assert.equal(Array.isArray(a), Array.isArray(b), at);
+      const ka = Object.keys(a), kb = Object.keys(b);
+      // (a driver named by its type keeps that name: "opcua" -> type opcua_server, name opcua)
+      if (ka.join() !== kb.join()) { assert.deepEqual(kb.filter(k => !ka.includes(k)), ['name'], at); diffs.push(at + '.name=' + b.name); }
+      for (const k of ka) walk(a[k], b[k], at + '.' + k);
+    } else if (a !== b) diffs.push(at + ': ' + a + ' -> ' + b);
+  };
+  walk(U.parseLooseJson(before.project), JSON.parse(saved.project), 'project');
+  walk(U.parseLooseJson(before.a), JSON.parse(saved.a), 'a');
+  deq(diffs, [
+    'project.schedules.0.days: all -> daily', 'project.schedules.1.days: ALL, Mon,fri -> daily, mon,fri',
+    'project.schedules.2.days.0: all -> daily', 'project.schedules.2.days.1: Sat -> sat',
+    'project.simulation.items.0.mode: sawtooth -> ramp', 'project.simulation.items.1.mode: Toggle -> square', 'project.simulation.items.2.mode: Sine -> sine',
+    'project.drivers.0.map.0.area: hr -> holding', 'project.drivers.0.map.1.area: IR -> input', 'project.drivers.0.map.2.area: di -> discrete', 'project.drivers.0.map.3.area: Coil -> coil',
+    'project.drivers.1.type: ethernet_ip -> enip', 'project.drivers.2.name=opcua', 'project.drivers.2.type: opcua -> opcua_server',
+    'project.drivers.3.items.0.mode: SAWTOOTH -> ramp', 'project.screens.1.children.0.type: container -> panel',
+    'a.children.0.type: obj -> panel', 'a.children.0.children.0.type: container -> panel']);
+  // ("obj" as a label's text, a data log group named "sawtooth", a driver named "hr", "_note": what is no such value stays)
+  // the model is what was saved: the problems list has no advice of another name left
+  assert.ok(!M.advice().some(x => /another name of it|the same for the device/.test(x.text)), M.advice().map(x => x.text).join(' | '));
+  // a second Save writes the same
+  deq(M.filesToWrite().map(f => f.text), [saved.project, saved.a]);
+});
+
+test('Save: the official spellings reach every place of the table that has another name of a value', () => {
+  const { SCHEMA } = load();
+  // the places of the table whose keys have `alias` or `nocase`: M.officialSpellings walks the sections of project.json
+  // (projectKeys), the drivers ("drv:") and the widgets - a place elsewhere would be left out by a Save
+  const places = new Set();
+  const look = (place, fields) => { for (const f of fields) if (f.alias || f.nocase) places.add(place); };
+  for (const [p, keys] of Object.entries(SCHEMA.values)) look(p, Object.values(keys));
+  for (const [t, d] of Object.entries(SCHEMA.drivers)) { look('drv:' + t, d.fields); for (const tb of d.tables || (d.table ? [d.table] : [])) look('drv:' + t + '.' + tb.key, tb.columns); }
+  for (const [t, d] of Object.entries(SCHEMA.types)) look('widget:' + t, d.props || []);
+  look('widget', SCHEMA.common.concat(SCHEMA.flags, SCHEMA.flex, SCHEMA.access));
+  look('held_feedback', SCHEMA.heldFeedback || []);
+  for (const [a, f] of Object.entries(SCHEMA.actions)) look('action:' + a, f);
+  assert.ok(places.size >= 4, [...places].join());
+  for (const p of places) assert.ok(/^(drv:|widget|held_feedback$)/.test(p) || SCHEMA.projectKeys[p], p + ' is not walked by M.officialSpellings');
+});
+
+test('sim drivers: the designer offers to move their items into "simulation" when that changes nothing (#452)', () => {
+  const { M } = load();
+  const plan = p => { M.newProject('T', 800, 480); Object.assign(M.st.project, p); return M.simMove(); };
+  assert.equal(plan({ drivers: [{ type: 'modbus_tcp' }] }), null);
+  // no section: made, on as the first sim driver is; the items in their order
+  deq(plan({ drivers: [{ type: 'modbus_tcp' }, { type: 'sim', items: [{ tag: 'a' }] }, { type: 'sim', name: 'two', items: [{ tag: 'b' }, { tag: 'c' }] }] }),
+    { drivers: [1, 2], items: 3, make: true, off: false });
+  M.moveSimDrivers();
+  deq(M.st.project.simulation, { items: [{ tag: 'a' }, { tag: 'b' }, { tag: 'c' }] });
+  deq(M.st.project.drivers, [{ type: 'modbus_tcp' }]);
+  assert.equal(M.st.dirty, true);
+  M.undo();
+  assert.equal(M.st.project.simulation, undefined);
+  assert.equal(M.st.project.drivers.length, 3);
+  // a section: its items first; only the drivers that are on or off as it is go (an off driver into an on section would start)
+  deq(plan({ simulation: { items: [{ tag: 'x' }] }, drivers: [{ type: 'sim', enabled: false, items: [{ tag: 'a' }] }, { type: 'sim', items: [{ tag: 'b' }] }] }),
+    { drivers: [1], items: 1, make: false, off: false });
+  M.moveSimDrivers();
+  deq(M.st.project.simulation, { items: [{ tag: 'x' }, { tag: 'b' }] });
+  deq(M.st.project.drivers, [{ type: 'sim', enabled: false, items: [{ tag: 'a' }] }]);
+  assert.equal(M.simMove(), null, 'what is left cannot go');
+  // all off: an off section
+  deq(plan({ drivers: [{ type: 'sim', enabled: false, items: [{ tag: 'a' }] }] }), { drivers: [0], items: 1, make: true, off: true });
+  M.moveSimDrivers();
+  deq(M.st.project.simulation, { enabled: false, items: [{ tag: 'a' }] });
+  // a driver that is on without items makes sys.sim.active 1 by itself: it goes only when the section moves values
+  assert.equal(plan({ drivers: [{ type: 'sim', items: [] }] }), null);
+  assert.equal(plan({ simulation: { items: [] }, drivers: [{ type: 'sim' }] }), null);
+  deq(plan({ simulation: { items: [{ tag: 'x' }] }, drivers: [{ type: 'sim' }] }), { drivers: [0], items: 0, make: false, off: false });
+  // a section the runtime does not read as one: left alone
+  assert.equal(plan({ simulation: [], drivers: [{ type: 'sim', items: [{ tag: 'a' }] }] }), null);
+  assert.equal(plan({ simulation: { items: 'x' }, drivers: [{ type: 'sim', items: [{ tag: 'a' }] }] }), null);
+  // a Save moves nothing (that is asked when the project is opened): the driver stays, its values in their official spelling
+  plan({ drivers: [{ type: 'sim', items: [{ tag: 'a', mode: 'sawtooth' }] }] });
+  deq(JSON.parse(M.filesToWrite()[0].text).drivers, [{ type: 'sim', items: [{ tag: 'a', mode: 'ramp' }] }]);
+});
+
+test('M.advice: a sim driver and a driver type of another name are advice, as --check says them; in Japanese too (#452)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.drivers = [{ type: 'sim', items: [] }, { type: 'opcua' }, { type: 'ethernet_ip', name: 'line', host: 'h' }];
+  const said = M.advice().map(x => x.text);
+  for (const t of ['sim: a driver of type "sim": write its items under "simulation" (the same items)',
+                   'opcua: type "opcua": write "opcua_server" (another name of it), with "name": "opcua" (the name it has now)',
+                   'line: type "ethernet_ip": write "enip" (another name of it)'])
+    assert.ok(said.includes(t), t + ' | ' + said.join(' | '));
+  assert.ok(!M.problems().some(x => /a driver of type "sim"|another name/.test(x.text)));
+  inJapanese(said.filter(t => /"sim"|another name/.test(t)));
+});

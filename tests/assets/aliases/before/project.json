@@ -1,0 +1,219 @@
+{
+  "title": "Aliases",
+  "start_screen": "a",
+  "_note": "a comment of the author: kept",
+  "display": {
+    "width": 320,
+    "height": 240
+  },
+  "tags": [
+    {
+      "name": "h",
+      "type": "int"
+    },
+    {
+      "name": "i",
+      "type": "int"
+    },
+    {
+      "name": "d",
+      "type": "bool"
+    },
+    {
+      "name": "c",
+      "type": "bool"
+    },
+    {
+      "name": "x",
+      "type": "int"
+    },
+    {
+      "name": "sw",
+      "type": "float"
+    },
+    {
+      "name": "sq",
+      "type": "bool"
+    },
+    {
+      "name": "sn",
+      "type": "float"
+    },
+    {
+      "name": "z",
+      "type": "float"
+    },
+    {
+      "name": "sw2",
+      "type": "float"
+    },
+    {
+      "name": "e1",
+      "type": "int"
+    }
+  ],
+  "schedules": [
+    {
+      "name": "every",
+      "at": "08:00",
+      "days": "all",
+      "do": {
+        "action": "set",
+        "tag": "h",
+        "value": 1
+      }
+    },
+    {
+      "name": "text",
+      "at": "09:00",
+      "days": "ALL, Mon,fri",
+      "do": {
+        "action": "set",
+        "tag": "h",
+        "value": 2
+      }
+    },
+    {
+      "name": "list",
+      "at": "10:00",
+      "days": [
+        "all",
+        "Sat",
+        "sun"
+      ],
+      "do": {
+        "action": "set",
+        "tag": "h",
+        "value": 3
+      }
+    },
+    {
+      "name": "official",
+      "at": "11:00",
+      "days": "weekdays",
+      "do": {
+        "action": "set",
+        "tag": "h",
+        "value": 4
+      }
+    }
+  ],
+  "simulation": {
+    "items": [
+      {
+        "tag": "sw",
+        "mode": "sawtooth",
+        "min": 0,
+        "max": 10
+      },
+      {
+        "tag": "sq",
+        "mode": "Toggle",
+        "period_ms": 500
+      },
+      {
+        "tag": "sn",
+        "mode": "Sine"
+      },
+      {
+        "tag": "z",
+        "mode": "ramp"
+      }
+    ]
+  },
+  "data_log": {
+    "groups": [
+      {
+        "name": "sawtooth",
+        "tags": [
+          "sw"
+        ]
+      }
+    ]
+  },
+  "drivers": [
+    {
+      "type": "modbus_tcp",
+      "name": "hr",
+      "host": "127.0.0.1",
+      "write_ranges": [
+        "holding:0-99",
+        "coil:0-15"
+      ],
+      "map": [
+        {
+          "tag": "h",
+          "area": "hr",
+          "addr": 1
+        },
+        {
+          "tag": "i",
+          "area": "IR",
+          "addr": 2
+        },
+        {
+          "tag": "d",
+          "area": "di",
+          "addr": 3
+        },
+        {
+          "tag": "c",
+          "area": "Coil",
+          "addr": 4
+        },
+        {
+          "tag": "x",
+          "addr": 5,
+          "my_note": "kept"
+        }
+      ]
+    },
+    {
+      "type": "ethernet_ip",
+      "name": "line",
+      "host": "192.168.1.10",
+      "path": "1,0",
+      "write_ranges": [
+        "e1"
+      ],
+      "map": [
+        {
+          "tag": "e1",
+          "addr": "E1"
+        }
+      ]
+    },
+    {
+      "type": "opcua",
+      "port": 4841,
+      "tags": [
+        "h"
+      ]
+    },
+    {
+      "type": "sim",
+      "items": [
+        {
+          "tag": "sw2",
+          "mode": "SAWTOOTH"
+        }
+      ]
+    }
+  ],
+  "screens": [
+    "screens/a.json",
+    {
+      "name": "inline",
+      "children": [
+        {
+          "type": "container",
+          "x": 0,
+          "y": 0,
+          "w": 50,
+          "h": 50,
+          "children": []
+        }
+      ]
+    }
+  ]
+}

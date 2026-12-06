@@ -112,6 +112,13 @@ void check_driver_settings(Checker& c, const json& root)
             const std::string type = jstr(d, "type", "");
             const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
             if(!types.count(type)) { c.add(where, type.empty() ? "no \"type\"" : "unknown type \"" + type + "\" (the driver is not started)"); continue; }
+            // another name of a type ("ethernet_ip", "opcua") and the "sim" driver: taken for ever, the official way named (#452)
+            // (a driver without a name is named by its type - its alarm "No connection", its sys.comm tags, the settings the
+            // device keeps for it: written with the other type it keeps that name, as the designer's Save does)
+            if(const json* da = jget(schema(), "driver_alias"); da && da->contains(type))
+                c.advise(where, "type \"" + type + "\": write \"" + (*da)[type].get<std::string>() + "\" (another name of it)" +
+                                (d.contains("name") ? "" : ", with \"name\": \"" + type + "\" (the name it has now)"));
+            if(type == "sim") c.advise(where, "a driver of type \"sim\": write its items under \"simulation\" (the same items)");
             // every setting of the driver, and (below) every key of a row of its tables: the designer's fields and columns
             // of that type (check_schema.inc "drivers"). "acess": "ro" on a row of slmp / fins / s7 / enip - the row stayed
             // writable - was said for Modbus only; a driver's own settings were not looked at (review 5, FR11).

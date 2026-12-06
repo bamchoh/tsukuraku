@@ -32,6 +32,103 @@ Object.assign(M, {
     });
   },
   removeDriver(i) { this.mutate(() => this.st.project.drivers.splice(i, 1)); },
+
+  // ---- one way to simulate values: "simulation" (#452). A driver of type "sim" runs the same items and the runtime
+  // reads it for ever; the designer offers to move its items into "simulation" (App.offerSimMove).
+  // Today both run side by side: the section is one more sim driver (src/project.cpp), each item writes its tag.
+  // A driver goes only when that changes nothing the device does: it is on or off as the section is (a project
+  // without the section gets one, on or off as its first sim driver), and one that is on without items (it alone
+  // makes sys.sim.active 1) only when the section moves values afterwards.
+  // -> null (nothing to move), or { drivers: [indices], items: how many, make: the section is made, off: it is off }
+  simMove(project) {
+    const p = project || this.st.project;
+    if (!p || !Array.isArray(p.drivers)) return null;
+    const sec = p.simulation;
+    // (a section the runtime does not read as one is left alone: what it would become cannot be said)
+    if (sec !== undefined && (!sec || typeof sec !== 'object' || Array.isArray(sec) || (sec.items !== undefined && !Array.isArray(sec.items)))) return null;
+    const on = o => o.enabled !== false;
+    const sims = p.drivers.map((d, i) => [d, i]).filter(([d]) => d && typeof d === 'object' && !Array.isArray(d) && d.type === 'sim');
+    if (!sims.length) return null;
+    const target = sec ? on(sec) : on(sims[0][0]);
+    const same = sims.filter(([d]) => on(d) === target);
+    const count = d => (Array.isArray(d.items) ? d.items.length : 0);
+    const items = same.reduce((n, [d]) => n + count(d), sec && Array.isArray(sec.items) ? sec.items.length : 0);
+    const go = same.filter(([d]) => count(d) || !target || items);
+    if (!go.length) return null;
+    return { drivers: go.map(([, i]) => i), items: go.reduce((n, [d]) => n + count(d), 0), make: !sec, off: !target };
+  },
+  // Move them (one undo step; the files change at the next Save, as for any change)
+  moveSimDrivers() {
+    const plan = this.simMove();
+    if (!plan) return null;
+    this.mutate(() => {
+      const p = this.st.project;
+      if (!p.simulation) p.simulation = plan.off ? { enabled: false, items: [] } : { items: [] };
+      if (!Array.isArray(p.simulation.items)) p.simulation.items = [];
+      for (const i of plan.drivers) { const d = p.drivers[i]; if (Array.isArray(d.items)) p.simulation.items.push(...d.items); }
+      p.drivers = p.drivers.filter((d, i) => !plan.drivers.includes(i));
+    });
+    return plan;
+  },
+
+  // ---- the official spelling of a value written with another name (#452: the runtime takes both for ever, --check
+  // names the official one, a Save writes it). The names are the table's (schema.js: `alias` and `nocase` of a key,
+  // typeAlias, driverKeys.alias); a value written officially, and everything else, stays as it is (the form too: a
+  // list of days stays a text or an array). -> how many values were changed
+  officialSpellings(project, screens) {
+    let n = 0;
+    const isObj = o => o && typeof o === 'object' && !Array.isArray(o);
+    const fix = (place, o) => {
+      if (!isObj(o)) return;
+      const S = SCHEMA.specs(place);
+      for (const [k, s] of Object.entries(S)) {
+        if (!s.o || !(s.alias || s.nocase) || o[k] === undefined) continue;
+        const one = w => { const to = SCHEMA.official(s, w).to; if (to) n++; return to || w; };
+        const v = o[k];
+        if (s.list && typeof v === 'string') o[k] = v.replace(/[^ ,]+/g, one);
+        else if (s.list && Array.isArray(v)) v.forEach((w, i) => { v[i] = one(w); });
+        else o[k] = one(v);
+      }
+    };
+    // the places of project.json that hold such values: "a.b" is the key b of the section a, or of each of its entries
+    const at = (o, keys, fn) => {
+      if (Array.isArray(o)) { o.forEach(x => at(x, keys, fn)); return; }
+      if (!isObj(o)) return;
+      if (!keys.length) { fn(o); return; }
+      at(o[keys[0]], keys.slice(1), fn);
+    };
+    const p = project || this.st.project;
+    for (const place of Object.keys(SCHEMA.values)) if (!/^drv:/.test(place) && SCHEMA.projectKeys[place]) at(p, place.split('.'), o => fix(place, o));
+    if (Array.isArray(p.drivers)) for (const d of p.drivers) {
+      if (!isObj(d)) continue;
+      // (a driver without a name is named by its type: the alarm "No connection: <name>", its sys.comm tags, its page of
+      // System > Driver and the settings the device keeps for it go by that. It keeps it as its "name": nothing of that
+      // changes. One with a name that is no text is left as it is.)
+      if (typeof d.type === 'string' && Object.prototype.hasOwnProperty.call(SCHEMA.driverKeys.alias, d.type) && (d.name === undefined || typeof d.name === 'string')) {
+        const old = d.type, keep = Object.entries(d);
+        for (const k of Object.keys(d)) delete d[k];
+        for (const [k, v] of keep) {
+          d[k] = k === 'type' ? SCHEMA.driverKeys.alias[old] : v;
+          if (k === 'type' && keep.every(([o]) => o !== 'name')) d.name = old;
+        }
+        n++;
+      }
+      const sch = SCHEMA.drivers[d.type];
+      if (!sch) continue;
+      fix('drv:' + d.type, d);
+      for (const t of sch.tables || (sch.table ? [sch.table] : [])) if (Array.isArray(d[t.key])) d[t.key].forEach(r => fix('drv:' + d.type + '.' + t.key, r));
+    }
+    const widget = w => {
+      if (!isObj(w)) return;
+      if (typeof w.type === 'string' && Object.prototype.hasOwnProperty.call(SCHEMA.typeAlias, w.type)) { w.type = SCHEMA.typeAlias[w.type]; n++; }
+      if (typeof w.type === 'string') fix('widget:' + w.type, w);
+      fix('widget', w);
+      fix('held_feedback', w.held_feedback);
+      if (Array.isArray(w.children)) w.children.forEach(widget);
+    };
+    for (const s of screens || this.st.screens || []) if (s && isObj(s.data) && Array.isArray(s.data.children)) s.data.children.forEach(widget);
+    return n;
+  },
   // How project.local.json names a driver: its "name", else its "type"; "#2", "#3" for repeats
   // (the same rule as driver_keys() in the runtime).
   driverKey(i) {
