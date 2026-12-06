@@ -486,6 +486,8 @@ Object.assign(M, {
     }
     else if (typeof hf === 'string') { if (!hf) out.push('held_feedback: no tag'); }
     else out.push('held_feedback: a tag, or { "tag", "after_ms", "enabled" } (false: off)');
+    const tag = typeof hf === 'string' ? hf : hf && typeof hf === 'object' ? hf.tag : '';
+    if (typeof tag === 'string' && /\$\{/.test(tag)) out.push('held_feedback: not checked: held_feedback with a template parameter ("' + tag + '") - name the tag itself');
     if (w.on_press === undefined || w.on_release === undefined) out.push('held_feedback: the widget is not a held button (it needs on_press and on_release): nothing is checked');
     else if (!p.alarms || typeof p.alarms !== 'object') out.push('held_feedback: the project has no "alarms": the alarm "ON while nobody holds the button" cannot be raised');
     return out;

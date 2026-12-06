@@ -3,6 +3,7 @@
 #include <doctest.h>
 #include "alarm.hpp"
 #include "alarm_view.hpp"
+#include "driver.hpp"
 #include "held_feedback.hpp"
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
@@ -277,6 +278,100 @@ TEST_CASE("held feedback: the project's screens are read when the alarms are loa
     CHECK(alarms().status("held.fb"));
     CHECK_FALSE(alarms().status("held.fb2"));                    // switched off on its widget
     CHECK_FALSE(alarms().status("held.fb3"));                    // not a held button
+    project().stop_logs();
+    project().unload();
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+} // TEST_SUITE
+
+namespace {
+// A PLC driver without a PLC: its link and its rounds of reading are the test's.
+class FakeLink final : public Driver {
+public:
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    bool link_polls_cyclically() const override { return true; }
+    void up() { link_set(true); }
+    void down() { link_set(false); }
+    void read_once() { link_polled(); }
+};
+} // namespace
+
+TEST_SUITE("safety") {
+
+TEST_CASE("held feedback: the driver's link goes - no value at once (not after the grace time of comm_watch), and again after a reconnect until the device was read")
+{
+    Jog j;
+    auto p = std::make_unique<FakeLink>();
+    p->set_name("plc");
+    FakeLink* plc = p.get();
+    plc->up();
+    plc->read_once();
+    drivers().add(std::move(p));
+    j.fb->set_device_driver("plc");
+    j.f1.on(j.a);
+    j.rt.advance(100);
+    j.set_fb(true);                                              // jogging, as it should
+    j.rt.advance(500);
+    plc->down();                                                 // the connection goes ...
+    j.f1.pressed = false;                                        // ... as the button is let go: the OFF is not sent
+    j.rt.advance(5000);
+    CHECK_FALSE(j.raised());                                     // ON is the last value read, not the PLC's now
+    plc->up();                                                   // back, the device not read yet
+    j.rt.advance(3000);
+    CHECK_FALSE(j.raised());
+    plc->read_once();                                            // read: still ON - it is the PLC's now
+    j.rt.advance(1800);
+    CHECK_FALSE(j.raised());                                     // (the delay starts with the value)
+    j.rt.advance(500);
+    REQUIRE(j.raised());
+    plc->down();
+    j.set_fb(false);                                             // (whatever the tag holds while the link is down)
+    j.rt.advance(1000);
+    CHECK(j.raised());                                           // not cleared on it either
+    plc->up();
+    plc->read_once();
+    j.rt.advance(300);
+    CHECK_FALSE(j.raised());                                     // read: OFF
+    j.fb->set_device_driver("");
+}
+
+TEST_CASE("held feedback: the screens are built again (F5, reload) - a held button that got or lost its held_feedback is followed at once")
+{
+    Runtime rt;
+    static std::atomic<int> n{ 0 };
+    const fs::path dir = fs::temp_directory_path() / ("hml_held_feedback_reload_" + std::to_string(n++));
+    fs::remove_all(dir);
+    fs::create_directories(dir / "screens");
+    auto screen = [&](const std::string& hf) {
+        std::ofstream(dir / "screens" / "a.json", std::ios::binary) << R"json({ "name": "a", "children": [ { "type": "button", )json" + hf
+            + R"json( "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } } ] })json";
+    };
+    std::ofstream(dir / "project.json", std::ios::binary) << R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "cmd", "type": "bool" }, { "name": "fb", "type": "bool" }, { "name": "fb2", "type": "bool" } ],
+      "alarms": { "items": [] } })json";
+    screen(R"("held_feedback": "fb",)");
+    REQUIRE(project().load((dir / "project.json").generic_string()));
+    project().start_logs();
+    REQUIRE(project().build_screens() == 1);
+    CHECK(alarms().status("held.fb"));
+    screen(R"("held_feedback": "fb2",)");                         // another feedback tag
+    project().build_screens();
+    CHECK_FALSE(alarms().status("held.fb"));
+    CHECK(alarms().status("held.fb2"));
+    // the new one works: ON while nobody holds it
+    tags().find("fb2")->set_number(1, nullptr);
+    rt.advance(1600 + 2300);
+    CHECK(alarms().active("held.fb2"));
+    screen("");                                                   // the button lost it
+    project().build_screens();
+    CHECK_FALSE(alarms().status("held.fb2"));
+    screen(R"("held_feedback": "fb",)");
+    project().build_screens();
+    CHECK(alarms().status("held.fb"));
     project().stop_logs();
     project().unload();
     std::error_code ec;

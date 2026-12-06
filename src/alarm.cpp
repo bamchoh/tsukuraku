@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <tuple>
 #include "tag.hpp"
+#include "driver.hpp"
 #include "texts.hpp"
 #include "util.hpp"
 #include "lvgl.h"
@@ -69,6 +70,8 @@ struct Alarm {
     bool        held_watch = false;
     bool        pressed = false;            // ... a widget that names its tag is held now (Alarms::set_held)
     bool        no_value = false;           // ... its tag has no value of the machine now (Alarms::watch_unchecked)
+    bool        link_stale = false;         // ... its driver's link is down, or not read again since it came back
+    uint64_t    seen_epoch = 0, polls_at = 0;   // ... the connection last seen (Driver::link_epoch) and its reads then
 
     bool current() const { return active || !acked; }
 
@@ -280,6 +283,34 @@ struct Alarms::Impl {
     }
     bool away_said = false;                     // "not checked: no connection" is in the log (watch_unchecked)
 
+    // Held button: the feedback holds no value of the machine as soon as its driver's link is down - not only after the
+    // grace time of comm_watch (watch_unchecked): the last value read before the connection went is not the PLC's now,
+    // and an alarm on it is a false one. After a reconnect it waits for a complete read of the device (a driver that
+    // reads in rounds), since the tag holds the value from before until then.
+    static bool feedback_stale(Alarm& a)
+    {
+        const std::string& dn = a.tag->device_driver();
+        if(dn.empty()) return false;
+        Driver* d = nullptr;
+        for(Driver* x : drivers().all()) if(x->name() == dn) { d = x; break; }
+        if(!d || d->link_state() < 0) return false;
+        // (down: the reads so far are from before; the connection that comes next is epoch + 1 - a read after it counts)
+        if(d->link_state() == 0) { a.seen_epoch = d->link_epoch() + 1; a.polls_at = d->link_polls(); return true; }
+        if(d->link_epoch() != a.seen_epoch) { a.seen_epoch = d->link_epoch(); a.polls_at = d->link_polls(); }
+        return d->link_polls_cyclically() && d->link_polls() <= a.polls_at;
+    }
+    // (the delay timer: a link that went or came is looked at every 200 ms - no tag changes then)
+    void watch_links()
+    {
+        for(auto& a : items) {
+            if(!a->held_watch || a->held) continue;
+            const bool stale = feedback_stale(*a);
+            if(stale == a->link_stale) continue;
+            a->link_stale = stale;
+            update(*a);
+        }
+    }
+
     void update(Alarm& a)
     {
         if(waiting(a)) { a.held = true; return; }   // (a write of the HMI side, an initial value: not the machine's)
@@ -294,7 +325,7 @@ struct Alarms::Impl {
         a.nan_said = false;
         // (held button: the tag has no value of the machine - its device is away, it is refused: not checked, neither
         // raised nor cleared; the delay starts again when a value comes)
-        if(a.held_watch && (a.no_value || a.tag->device_refused())) { a.pending = false; return; }
+        if(a.held_watch && (a.no_value || a.tag->device_refused() || feedback_stale(a))) { a.pending = false; return; }
         bool now = a.evaluate();
         const bool blocked = a.blocked();
         // not raised while suppressed; that the condition held is recorded (after a clear it causes), once until it goes
@@ -683,10 +714,11 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
         for(auto& a : m.items) m.start(*a);
     }
     m.watch_shelving();
-    if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->delay_ms > 0 || a->clear_delay_ms > 0; }))
+    if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->delay_ms > 0 || a->clear_delay_ms > 0 || a->held_watch; }))
         m.delay_timer = lv_timer_create([](lv_timer_t* t) {
             Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
             Impl::Batch all_at_once(*mp);
+            mp->watch_links();
             for(auto& a : mp->items) if(a->pending && !a->held) mp->update(*a);
         }, 200, &m);
     if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->held; })) {

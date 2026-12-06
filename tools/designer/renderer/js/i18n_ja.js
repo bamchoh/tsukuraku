@@ -1422,3 +1422,4 @@ I18N.PATTERNS_JA.push(
   [/^held_feedback: the widget is not a held button \(it needs on_press and on_release\): nothing is checked$/, '押しボタンの返り: この部品は押しボタン（寸動）ではありません（on_press と on_release が要ります）: 何も確かめません'],
   [/^held_feedback: the project has no "alarms": the alarm "ON while nobody holds the button" cannot be raised$/, '押しボタンの返り: プロジェクトにアラームの設定がありません: 「誰も押していないのに ON」のアラームを出せません'],
 );
+I18N.PATTERNS_JA.push([/^held_feedback: not checked: held_feedback with a template parameter \("(.*)"\) - name the tag itself$/, '押しボタンの返り: 確かめません: テンプレートの引数（「$1」）は使えません - タグそのものを書いてください']);

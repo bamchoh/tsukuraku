@@ -843,3 +843,20 @@ TEST_CASE("check: held_feedback of a held button - an unknown tag, a widget that
     CHECK(problems.empty());
     CHECK(has(a, "held_feedback: the project has no \"alarms\": the alarm \"ON while nobody holds the button\" cannot be raised"));
 }
+
+TEST_CASE("check: held_feedback with a template parameter is advice - the runtime does not check it (issue #452)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/t.json", "screens/a.json" ],
+      "tags": [ { "name": "cmd", "type": "bool" }, { "name": "fb", "type": "bool" } ], "alarms": { "items": [] } })json");
+    p.write("screens/t.json", R"json({ "name": "t", "children": [
+      { "type": "button", "held_feedback": "${fb}", "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": { "action": "set", "tag": "cmd", "value": false } } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "template": "t", "template_args": { "fb": "fb" }, "children": [] })json");
+    std::vector<CheckProblem> advice;
+    const auto problems = check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
+    std::vector<std::string> a, l;
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    for(const CheckProblem& x : problems) l.push_back(x.line());
+    CHECK_FALSE(has(l, "held_feedback"));
+    CHECK(has(a, "held_feedback: not checked: held_feedback with a template parameter (\"${fb}\") - name the tag itself"));
+}

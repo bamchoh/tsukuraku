@@ -98,6 +98,12 @@ private:
     lv_timer_t* build_timer_ = nullptr; // builds the screens that are not shown yet, one at a time (build_screens)
     void        stop_build_timer();
     json        local_schedules_;      // "schedules" of project.local.json (times changed on the device)
+    // the alarms of the held buttons' "held_feedback" (held_feedback.hpp) as the alarms were loaded with them, and the
+    // folder they were loaded from: build_screens() loads the alarms again when the screens say otherwise now
+    json        held_items_;
+    std::string alarm_dir_;
+    bool        alarms_live_ = false;  // start_logs() loaded them (not read only)
+    void        reload_held_alarms();
 };
 
 Project& project();

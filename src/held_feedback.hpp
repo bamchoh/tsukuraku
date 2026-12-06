@@ -13,6 +13,10 @@
 // machine (its device away, nothing read yet, refused) it is neither raised nor cleared: "not checked", as any alarm.
 // "enabled": false (or "held_feedback": false) switches it off for that widget and keeps the tag - a site that jogs
 // from another panel too. Several widgets on one tag: one alarm; the shortest after_ms of those that are enabled.
+// A tag with a template parameter ("${...}") is not checked (--check advises to name the tag itself). The screens are
+// read again at every build of them (F5, "reload"): the alarms follow (Project::reload_held_alarms). As soon as the
+// driver of the tag loses its link the tag counts as without a value, until the device was read again after the
+// reconnect - the last value from before is not the PLC's now.
 // This is a sign for the operator. What stops the motion when the HMI goes away is the PLC's watchdog (heartbeat).
 #pragma once
 #include <cstdint>

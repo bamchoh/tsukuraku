@@ -273,6 +273,21 @@ static std::vector<HeldFeedback> held_feedback_uses(const json& root, const std:
     return out;
 }
 
+// The screens were read again (F5, "reload", a language switch): the held buttons they have now. When their alarms differ
+// from those loaded - a button got or lost its "held_feedback", another tag, another delay - the alarms are loaded again
+// (their state is read back from the history, as at a start: an active alarm stays active and is not recorded twice).
+// A list from before kept an alarm whose button is gone, or missed a new one, until a restart.
+void Project::reload_held_alarms()
+{
+    if(!alarms_live_) return;
+    const std::vector<HeldFeedback> held = jget(root_, "alarms") ? held_feedback_uses(root_, info_.dir) : std::vector<HeldFeedback>{};
+    json items = held_feedback_alarm_items(held);
+    if(items == held_items_) return;
+    HML_INFO("alarms: the held buttons of the screens changed - the alarms are loaded again");
+    alarms().load(jget(root_, "alarms"), alarm_dir_, false, jget(root_, "drivers"), &held);
+    held_items_ = std::move(items);
+}
+
 int Project::restart_drivers()
 {
     // A button that is held now (by another finger, a viewer of the remote display): its on_release runs first, and what
@@ -489,6 +504,9 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
     {
         const std::vector<HeldFeedback> held = read_only || !jget(root_, "alarms") ? std::vector<HeldFeedback>{} : held_feedback_uses(root_, info_.dir);
         alarms().load(jget(root_, "alarms"), dir, read_only, jget(root_, "drivers"), &held);
+        held_items_ = held_feedback_alarm_items(held);
+        alarm_dir_ = dir;
+        alarms_live_ = !read_only;
     }
     operation_log().load(jget(root_, "operation_log"), dir, read_only);
     if(read_only) return;
@@ -548,6 +566,8 @@ void Project::start_logs(bool read_only, const std::string& log_dir)
 
 void Project::stop_logs()
 {
+    alarms_live_ = false;
+    held_items_ = json();
     log_jobs().stop();                  // (an export that runs: it reads the logs that are closed below)
     data_log().clear();
     alarms().clear();
@@ -591,6 +611,7 @@ int Project::build_screens()
     // Scripts are reloaded with the screens (fresh Lua state). They come first so that
     // { "action": "script" } can be checked against them while the screens are built.
     scripts().load(jget(root_, "scripts"), info_.dir);
+    reload_held_alarms();
 
     int built = 0;
     std::string first;

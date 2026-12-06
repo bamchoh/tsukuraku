@@ -3586,4 +3586,7 @@ test('M held_feedback: problems as --check, the tag follows a rename, the shorte
   deq(M.heldFeedback({ held_feedback: false }), { enabled: false });
   // the key is known: no "unknown key" for it (schema.js widgetKeys, src/check_schema.inc)
   assert.ok(M.unknownKeys(held('fb'), false).every(t => !/held_feedback/.test(t)));
+  // a template parameter: not checked, said once (not as an unknown tag)
+  M.screen().children = [held('${fb}')];
+  deq(M.problems().map(p => p.text), ['held_feedback: not checked: held_feedback with a template parameter ("${fb}") - name the tag itself']);
 });
