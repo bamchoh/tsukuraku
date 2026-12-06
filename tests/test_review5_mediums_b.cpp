@@ -358,7 +358,6 @@ struct Picture {
         w = lv_display_get_horizontal_resolution(lv.disp);
         h = lv_display_get_vertical_resolution(lv.disp);
         row = (static_cast<size_t>(w) * 3 + 3) & ~static_cast<size_t>(3);
-        HML_INFO("u5: picture %d x %d, %d bytes", w, h, static_cast<int>(bmp.size()));
         REQUIRE(bmp.size() == 54 + row * static_cast<size_t>(h));
     }
     uint32_t at(int x, int y) const
@@ -453,12 +452,9 @@ TEST_CASE("review 5 U5: a stale widget is plainly not live - and its text reads 
             for(size_t i = 0; i < n; i++) live.push_back(pic.read(box_of(lv_obj_get_child(s, static_cast<int32_t>(i)))));
         }
 
-        HML_INFO("u5: live read");
         drv->link(false);
         comm_watch_poll(2000);
-        HML_INFO("u5: stale set");
         rt.advance(400);
-        HML_INFO("u5: stale drawn");
         {
             const Picture pic;
             for(size_t i = 0; i < n; i++) {

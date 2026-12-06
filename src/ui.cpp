@@ -174,9 +174,7 @@ void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
             it->second = it->second || stale;
         }
         bool changed = false;
-        HML_INFO("DIAG show_stale %d widgets", static_cast<int>(off.size()));
         for(const auto& [obj, stale] : off) changed = set_stale(obj, stale) || changed;
-        HML_INFO("DIAG states set, changed %d", changed ? 1 : 0);
         // their texts stay readable (ui_binding.cpp): looked at again when something changed - a stale widget may lie in
         // another - and now and then on the screen that is shown, for what a stale widget built since (rows, a list)
         const bool again = scr->obj == lv_screen_active() && ++scr->stale_looks % 2 == 0;

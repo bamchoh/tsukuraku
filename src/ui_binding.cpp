@@ -662,9 +662,33 @@ Fill fill_behind(lv_obj_t* o, lv_part_t part)
     return {};
 }
 
+// A colour of its own for the time the widget is stale: a local style for LV_STATE_USER_2, and that state.
+// The state first, the colour after: a state that changes a colour starts the transition of the widget's theme (a
+// button's), and the colour would come over 80 ms, from a start LVGL works out at that moment - on one machine the
+// fill of a button never arrived (the CI on Windows: the text had turned dark, the fill had stayed). A colour that is
+// set while the state is on is there at once. For the same reason it is taken away before the state is (forget_readable).
+const lv_part_t kReadableParts[] = { LV_PART_MAIN, LV_PART_ITEMS, LV_PART_SELECTED };
+
+void put_right(lv_obj_t* o, lv_part_t part, lv_style_prop_t prop, lv_color_t color)
+{
+    if(!lv_obj_has_state(o, LV_STATE_USER_2)) {
+        for(lv_part_t p : kReadableParts)                        // (nothing of an earlier time is left to come back with the state)
+            for(lv_style_prop_t old : { LV_STYLE_TEXT_COLOR, LV_STYLE_BG_COLOR })
+                lv_obj_remove_local_style_prop(o, old, static_cast<lv_style_selector_t>(p) | static_cast<lv_style_selector_t>(LV_STATE_USER_2));
+        lv_obj_add_state(o, LV_STATE_USER_2);
+    }
+    lv_style_value_t v;
+    v.num = 0;
+    v.color = color;
+    lv_obj_set_local_style_prop(o, prop, v, static_cast<lv_style_selector_t>(part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2));
+}
+
 void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
 {
-    if(lv_obj_has_state(o, LV_STATE_USER_2)) return;             // (put right already: a look at what came since)
+    // (put right already: a look at what came since. A fill that was changed for another text keeps the state too -
+    // then this text is looked at against the fill as it is now.)
+    if(lv_obj_has_state(o, LV_STATE_USER_2) && lv_obj_get_local_style_prop(o, LV_STYLE_TEXT_COLOR, nullptr,
+                                                   static_cast<lv_style_selector_t>(part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2)) == LV_STYLE_RES_FOUND) return;
     const Fill f = fill_behind(o, part);
     if(!f.obj) return;
     bool ours = false;                                           // the fill is the stale widget's
@@ -680,9 +704,7 @@ void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
     };
     const double want = kStaleContrast + 0.1;                    // (a little over: the colours are rounded on their way)
     const lv_color_t text = lv_obj_get_style_text_color(o, part), fill = lv_obj_get_style_bg_color(f.obj, f.part);
-    HML_INFO("DIAG text part %d of %p on %p: %.2f", static_cast<int>(part), static_cast<void*>(o), static_cast<void*>(f.obj), ratio(text, fill));
     if(ratio(text, fill) >= want) return;
-    const lv_style_selector_t sel_text = static_cast<lv_style_selector_t>(part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2);
     // the least step (of 16) towards `to` that reads well enough; 17: none does
     auto least = [&](auto&& at) { int k = 0; while(k <= 16 && at(k) < want) k++; return k; };
     auto step = [](lv_color_t from, lv_color_t to, int k) { return lv_color_mix(to, from, static_cast<lv_opa_t>(k * 255 / 16)); };
@@ -690,19 +712,15 @@ void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
     const lv_color_t end = ratio(white, fill) >= ratio(black, fill) ? white : black;
     const int k = least([&](int i) { return ratio(step(text, end, i), fill); });
     if(k <= 16 || !ours) {
-        lv_obj_set_style_text_color(o, step(text, end, std::min(k, 16)), sel_text);
-        lv_obj_add_state(o, LV_STATE_USER_2);
+        put_right(o, part, LV_STYLE_TEXT_COLOR, step(text, end, std::min(k, 16)));
         return;
     }
     // the fill as well: the text white and the fill darker, or the text black and the fill lighter - the smaller change
     const int darker = least([&](int i) { return ratio(white, step(fill, black, i)); });
     const int lighter = least([&](int i) { return ratio(black, step(fill, white, i)); });
     const bool to_dark = darker < lighter || (darker == lighter && end.red == white.red);
-    lv_obj_set_style_text_color(o, to_dark ? white : black, sel_text);
-    lv_obj_add_state(o, LV_STATE_USER_2);
-    lv_obj_set_style_bg_color(f.obj, step(fill, to_dark ? black : white, std::min(to_dark ? darker : lighter, 16)),
-                              static_cast<lv_style_selector_t>(f.part) | static_cast<lv_style_selector_t>(LV_STATE_USER_2));
-    lv_obj_add_state(f.obj, LV_STATE_USER_2);
+    put_right(o, part, LV_STYLE_TEXT_COLOR, to_dark ? white : black);
+    put_right(f.obj, f.part, LV_STYLE_BG_COLOR, step(fill, to_dark ? black : white, std::min(to_dark ? darker : lighter, 16)));
 }
 
 void walk_readable(lv_obj_t* root, lv_obj_t* o)
@@ -714,7 +732,12 @@ void walk_readable(lv_obj_t* root, lv_obj_t* o)
 
 void forget_readable(lv_obj_t* o)
 {
-    if(lv_obj_has_state(o, LV_STATE_USER_2)) lv_obj_remove_state(o, LV_STATE_USER_2);
+    if(lv_obj_has_state(o, LV_STATE_USER_2)) {
+        for(lv_part_t p : kReadableParts)                        // (the colours first, the state after: put_right)
+            for(lv_style_prop_t prop : { LV_STYLE_TEXT_COLOR, LV_STYLE_BG_COLOR })
+                lv_obj_remove_local_style_prop(o, prop, static_cast<lv_style_selector_t>(p) | static_cast<lv_style_selector_t>(LV_STATE_USER_2));
+        lv_obj_remove_state(o, LV_STATE_USER_2);
+    }
     const uint32_t n = lv_obj_get_child_count(o);
     for(uint32_t i = 0; i < n; i++) forget_readable(lv_obj_get_child(o, static_cast<int32_t>(i)));
 }
@@ -724,11 +747,8 @@ void forget_readable(lv_obj_t* o)
 void stale_readable(lv_obj_t* obj, bool afresh)
 {
     if(!lv_obj_has_state(obj, LV_STATE_USER_4)) return;
-    HML_INFO("DIAG readable %p afresh %d", static_cast<void*>(obj), afresh ? 1 : 0);
     if(afresh) forget_readable(obj);
-    HML_INFO("DIAG forgot");
     walk_readable(obj, obj);
-    HML_INFO("DIAG walked");
 }
 
 bool set_stale(lv_obj_t* obj, bool stale)
