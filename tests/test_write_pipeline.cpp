@@ -13,6 +13,8 @@
 #include "util.hpp"
 #include "write_tag.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <map>
