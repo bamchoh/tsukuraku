@@ -394,6 +394,7 @@
 { "Condition not met", "Bedingung nicht erfüllt" },
 { "Not a number", "Keine Zahl" },
 { "Out of range", "Außerhalb des Bereichs" },
+{ "Destination: not writable", "Ziel: nicht beschreibbar" },
 { " s", " s" },
 { "! It changes who may operate this device:", "! Es ändert, wer dieses Gerät bedienen darf:" },
 { "User management is switched off: everybody may operate everything and open the system settings", "Die Benutzerverwaltung wird ausgeschaltet: jeder darf alles bedienen und die Systemeinstellungen öffnen" },

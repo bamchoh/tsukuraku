@@ -34,7 +34,7 @@ class Tag;
 constexpr size_t kTransferMax = 500;
 constexpr uint32_t kTransferSettleMs = 2000;    // drivers that do not read in cycles: the wait after a reconnect
 
-enum class TransferState { Ok, Disabled, Ring, NoTag, SourceOffline, SourceWait, DestOffline, DestWait, ConditionFalse, BadValue, OutOfRange };
+enum class TransferState { Ok, Disabled, Ring, NoTag, SourceOffline, SourceWait, DestOffline, DestWait, ConditionFalse, BadValue, OutOfRange, NotWritable };
 const char* transfer_state_text(TransferState s);
 
 struct TransferCond {

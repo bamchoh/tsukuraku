@@ -16,6 +16,8 @@ const char* write_from_name(WriteFrom from)
         case WriteFrom::DateTime: return "date/time";
         case WriteFrom::Scanner: return "scanner";
         case WriteFrom::Monitor: return "tag monitor";
+        case WriteFrom::Recipe: return "recipe";
+        case WriteFrom::Transfer: return "transfer";
         default: return "schedule";
     }
 }
@@ -43,16 +45,13 @@ Driver* driver_named(const std::string& name)
 
 } // namespace
 
-WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
+namespace {
+
+// Steps 2 - 5: where a write of `in` stops (r.step), or the value to commit (`out`) and the driver it goes to (`d`)
+WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin, Value& out, Driver*& d)
 {
     WriteResult r;
-    OperationLog& oplog = operation_log();
-    const char* kind = origin.from == WriteFrom::Monitor ? "monitor" : "write";
-    const Value before = tag.get();
-    auto shown = [&](const Value& v) { return origin.secret ? std::string("***") : v.format(); };
-    // A refusal at steps 2 - 5: the tag stays as it is; said in the log, once in the operation log, and once on the
-    // screen - the "Not sent" sign, or the entry's red note at the field it was typed into
-    auto refuse = [&](WriteStep step, WriteProblem problem, const std::string& why, const char* short_why) {
+    auto refuse = [&](WriteStep step, WriteProblem problem, const std::string& why) {
         r.step = step;
         r.problem = problem;
         // (a secret value - a password, a scanned code that may be a badge's number - is not in the reason either: what
@@ -61,26 +60,23 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
         else if(r.fit == ValueFit::NotWhole) r.why = "the value given is not a whole number";
         else if(r.fit == ValueFit::OutOfRange) r.why = "the value given is outside the limits of the tag";
         else r.why = std::string("the value given is not a value for a tag of type ") + type_name(tag.type());
-        HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), r.why.c_str());
-        if(!(step == WriteStep::Value && origin.field_note)) write_notice_post(tag.device_driver(), tag.name(), problem);
-        if(oplog.enabled()) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");
         return r;
     };
 
     // 2 TAG: one rule for the system tags
     if(tag.guarded()) {
         if(tag.guard_refuses(origin.source))
-            return refuse(WriteStep::Tag, WriteProblem::NotWritable, "a field of the system settings: it is typed on its page only", "not writable");
+            return refuse(WriteStep::Tag, WriteProblem::NotWritable, "a field of the system settings: it is typed on its page only");
     }
     else if(hml_runtime_owned_tag(tag.name()))
-        return refuse(WriteStep::Tag, WriteProblem::NotWritable, "it is reported by the runtime", "not writable");
+        return refuse(WriteStep::Tag, WriteProblem::NotWritable, "it is reported by the runtime");
 
     // 3 VALUE: parsed and fitted - refused, or (a slider, an arc, inc / dec) the nearest limit
     Value v = in.value;
     if(in.fit == WriteInput::Fit::Clamp) {
         if(!std::isfinite(v.num)) {
             r.fit = ValueFit::NotAValue;
-            return refuse(WriteStep::Value, WriteProblem::BadValue, number_text(v.num) + " is not a number", fit_text(r.fit));
+            return refuse(WriteStep::Value, WriteProblem::BadValue, number_text(v.num) + " is not a number");
         }
         double lo = 0, hi = 0;
         if(tag.limits(lo, hi) && (tag.type() == TagType::Int || tag.type() == TagType::Float)) v.num = std::min(std::max(v.num, lo), hi);
@@ -92,28 +88,60 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
             if(parsed) v = *parsed;
         }
         else r.fit = tag.fit(v, &why);
-        if(r.fit != ValueFit::Ok) return refuse(WriteStep::Value, WriteProblem::BadValue, why, fit_text(r.fit));
+        if(r.fit != ValueFit::Ok) return refuse(WriteStep::Value, WriteProblem::BadValue, why);
     }
 
     // 4 ROUTE: the row of the driver that writes the tag
-    Driver* d = driver_named(tag.device_driver());
+    d = driver_named(tag.device_driver());
     if(d && !d->parked())
         if(const auto problem = d->write_route(tag))
-            return refuse(WriteStep::Route, *problem,
-                          vformat("'%s' does not write it (%s)", d->name().c_str(), write_problem_text(*problem)), write_problem_text(*problem));
+            return refuse(WriteStep::Route, *problem, vformat("'%s' does not write it (%s)", d->name().c_str(), write_problem_text(*problem)));
 
     // 5 LINK: the driver takes writes now - connected, and its device read once since (one meaning of "offline")
     if(d && d->link_state() != -1 && !d->takes_writes())
         return refuse(WriteStep::Link, WriteProblem::NotConnected,
-                      d->link_state() == 1 ? vformat("'%s' has not read its device yet", d->name().c_str()) : vformat("no connection to '%s'", d->name().c_str()),
-                      "no connection");
+                      d->link_state() == 1 ? vformat("'%s' has not read its device yet", d->name().c_str()) : vformat("no connection to '%s'", d->name().c_str()));
+    out = v;
+    return r;
+}
+
+} // namespace
+
+WriteResult write_check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin)
+{
+    Value v;
+    Driver* d = nullptr;
+    return check(tag, in, origin, v, d);
+}
+
+WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
+{
+    OperationLog& oplog = operation_log();
+    const char* kind = origin.from == WriteFrom::Monitor ? "monitor" : "write";
+    // (a recipe has a line of its own, one per recipe; a transfer is nobody's write: neither has a line per tag)
+    const bool logged = oplog.enabled() && origin.from != WriteFrom::Recipe && origin.from != WriteFrom::Transfer;
+    const Value before = tag.get();
+    auto shown = [&](const Value& v) { return origin.secret ? std::string("***") : v.format(); };
+    Value v;
+    Driver* d = nullptr;
+    WriteResult r = check(tag, in, origin, v, d);
+    // A refusal at steps 2 - 5: the tag stays as it is; said in the log, once in the operation log, and once on the
+    // screen - the "Not sent" sign, or the entry's red note at the field it was typed into
+    if(!r.ok()) {
+        HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), r.why.c_str());
+        if(!(r.step == WriteStep::Value && origin.field_note)) write_notice_post(tag.device_driver(), tag.name(), r.problem);
+        const char* short_why = r.step == WriteStep::Value ? fit_text(r.fit) : r.step == WriteStep::Link ? "no connection" : write_problem_text(r.problem);
+        if(logged) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");
+        return r;
+    }
 
     // 6 COMMIT: the only place the tag changes. A write to a device is in the operation log also when the tag held the
-    // value already: it was sent (a "set 1" the PLC got was not in it - #452 BUG-8).
-    tag.set(v, origin.source);
+    // value already: it was sent (a "set 1" the PLC got was not in it - #452 BUG-8). A transfer commits a change only.
+    if(origin.from == WriteFrom::Transfer) tag.set_if_changed(v, origin.source);
+    else tag.set(v, origin.source);
     const Value after = tag.get();
     r.changed = !same_value(before, after);
-    if(oplog.enabled() && (r.changed || d)) oplog.record(kind, tag.name(), shown(before), shown(after));
+    if(logged && (r.changed || d)) oplog.record(kind, tag.name(), shown(before), shown(after));
     // 7 RESULT: the driver's answer comes back on its own (Driver::write_done -> the "Not sent" sign)
     return r;
 }

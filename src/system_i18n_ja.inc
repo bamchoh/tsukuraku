@@ -395,6 +395,7 @@
 { "Condition not met", "条件が成り立っていません" },
 { "Not a number", "数値ではありません" },
 { "Out of range", "範囲外" },
+{ "Destination: not writable", "転送先: 書けません" },
 { " s", " 秒" },
 { "! It changes who may operate this device:", "! この装置を操作できる人が変わります:" },
 { "User management is switched off: everybody may operate everything and open the system settings", "ユーザー管理がオフになります: 誰でもすべてを操作でき、システム設定も開けます" },
