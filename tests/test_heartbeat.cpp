@@ -85,7 +85,7 @@ struct Beat {
         write_notices_clear();
     }
     bool setup_ok = false;
-    // the main loop's timer: the time goes on by ms, and the heartbeat is looked at (DriverRegistry::poll does it)
+    // the main loop's timer: the time goes on by ms, and the heartbeat is looked at (DriverRegistry::heartbeat_tick, from a timer of main.cpp)
     void tick(uint32_t ms) { now += ms; d->heartbeat_tick(now); rt.pump(); }
     void up() { d->connect(); d->read_once(); for(int i = 0; i < 3; i++) rt.pump(); }
     std::vector<double> sent() { d->answer(); return d->wire; }
@@ -193,6 +193,14 @@ TEST_CASE("heartbeat: written only while the link is up and after the first read
     b.up();
     b.tick(0);
     CHECK(b.sent() == std::vector<double>{ 0, 1, 2 });
+    // a beat set just before the connection goes, handed to the driver after: no "Not sent", nothing lasting, no log line
+    b.now += 1000;
+    b.d->heartbeat_tick(b.now);
+    b.d->down();
+    b.rt.pump();
+    CHECK(b.d->queue.empty());
+    CHECK(write_notices(millis(), 60000).empty());
+    CHECK(said("not connected: 'hmi_beat'") == 0);
 }
 
 TEST_CASE("heartbeat: a refusal of the device is said once (the log and the badge), and again after it was taken")

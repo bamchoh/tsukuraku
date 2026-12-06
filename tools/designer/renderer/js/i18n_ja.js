@@ -205,6 +205,7 @@ I18N.PATTERNS_JA = [
   [/^Project → (.*)$/, 'プロジェクト → $1'],
   [/^database file, relative to project\.json \(default (.*)\)$/, 'データベースファイル（project.json からの相対パス。既定 $1）'],
   [/^oldest rows are deleted above this \(default (\d+), 0 = unlimited\)$/, 'これを超えたら古い行から削除（既定 $1、0 = 無制限）'],
+  [/^seconds between writes to the file, 1 to 60 \(default (\d+)\): fewer writes to an SD card; a power cut loses what was not written yet$/, 'ファイルに書く間隔（秒、1〜60、既定 $1）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます'],
   [/^"(.*)" has no PIN \(4 to 8 digits\)$/, '「$1」に PIN がありません（4〜8 桁の数字）'], [/^"(.*)" is defined twice$/, '「$1」が 2 回定義されています'],
   [/^"(.*)": a name is 1 to 16 letters, digits, _ - \. or spaces$/, '「$1」: 名前は 1〜16 文字の英数字、_ - . 、空白です'],
   [/^"(.*)": the level must be 1 to (\d+)$/, '「$1」: レベルは 1〜$2 です'],
@@ -871,7 +872,7 @@ I18N.PATTERNS_JA.push(
   [/^alarm (\d+) has no name \(the runtime skips it\)$/, 'アラーム $1 に名前がありません（ランタイムは読み飛ばします）'],
   [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
 );
-Object.assign(I18N.TEXT_JA, { 'seconds between writes to the file, 1 to 60 (default 5): fewer writes to an SD card; a power cut loses what was not written yet': 'ファイルに書く間隔（秒、1〜60、既定 5）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます' });
+Object.assign(I18N.TEXT_JA, { 'seconds between writes to the file, 1 to 60: fewer writes to an SD card; a power cut loses what was not written yet': 'ファイルに書く間隔（秒、1〜60）。SD カードへの書き込みが減ります。電源断で、まだ書いていない分は失われます' });
 Object.assign(I18N.TEXT_JA, {
   'the device closed the connection': '装置が接続を切りました',
   'the device did not answer': '装置から応答がありません',

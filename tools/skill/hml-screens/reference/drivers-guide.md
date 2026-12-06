@@ -70,13 +70,13 @@ Have the PLC side act on the rising edge (say so in the report).
 
 For a command that must be ON for as long as the button is held (jog, inching), the runtime writes the OFF of `on_release` also
 when the button is disabled, hidden, its screen left or its popup closed while it is held, when the screens are reloaded and
-when the runtime stops; when the connection is down at the release, or the PLC refuses the OFF (busy, an error code), the OFF
-is kept and sent first when it is back (after one read: if the PLC holds the OFF by then, it is not sent - only for a tag
-read at the address it is written to and nowhere else; with a feedback row at another address it is sent at once) / asked
-again until the PLC takes it (the screen shows "Release waiting to be sent") - but a refused OFF of a `"wo"` row, or of a
-tag with a feedback row at another address, is not asked again (it
-cannot be read back; prefer `rw` for a jog command the PLC lets the HMI read); it also survives "Apply" on System > Driver. That does not cover a power cut, a crash or a frozen screen of the HMI or a cable that stays out, so **add a heartbeat
-whenever you make a jog button** (`--check` advises it) and say in the report what the PLC has to do with it. It is a setting of the PLC driver, not a script:
+when the runtime stops - while the PLC is connected. When the connection is down at the release (or lost by a timeout), the
+OFF is NOT kept: the screen shows "Not sent: <tag> (no connection)", and it is not sent when the connection is back - a
+reconnect is like a start, what is read from the PLC is the truth, and the HMI never sends anything by itself later. When the
+PLC refuses the OFF (busy, an error code) or does not answer, the screen shows "Not sent: <tag> (refused by the device)" until
+the tag is written again; it is not asked again - the operator decides and presses again. So the HMI alone cannot make sure a
+jog stops: the real protection is a communication watchdog in the PLC - **add a heartbeat whenever you make a jog button** and
+say in the report what the PLC has to do with it (`--check` advises it). It is a setting of the PLC driver, not a script:
 
 ```json
 { "type": "modbus_tcp", "host": "192.168.0.10", "heartbeat_tag": "hmi_beat", "heartbeat_ms": 1000, "write_ranges": ["holding:90-90", "coil:0-15"],

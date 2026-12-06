@@ -65,7 +65,7 @@ public:
     // A number the HMI counts up - 0, 1, 2 ... up to heartbeat_wrap(), then 0 again - every "heartbeat_ms" (default
     // 1000), written to the tag's address of THIS driver through its normal write path. The PLC watches it: when it
     // stops changing, the HMI is gone or frozen, and the PLC drops what only the HMI may hold ON (a jog).
-    //   - Counted by the main loop (DriverRegistry::poll, a timer of the UI thread), never by the driver's thread: a
+    //   - Counted by the main loop (DriverRegistry::heartbeat_tick, a timer of the UI thread: main.cpp), never by the driver's thread: a
     //     screen that freezes stops the heartbeat too.
     //   - Written only while the driver takes writes (takes_writes: connected, read once): nothing is written at the
     //     start nor kept for when the connection is back. Not an operation of a person (not in the operation log).
@@ -87,80 +87,35 @@ public:
     const Tag* heartbeat_tag() const { return beat_.tag; }
     uint32_t heartbeat_ms() const { return beat_.interval; }
     double   heartbeat_wrap() const { return beat_.wrap; }
-    // UI thread, at every pass of the timer of the main loop (DriverRegistry::poll): the next beat when it is time.
+    // UI thread, at every pass of the heartbeat's timer of the main loop (DriverRegistry::heartbeat_tick): the next beat when it is time.
     void heartbeat_tick(uint32_t now);
 
     // ---- writes (UI thread unless said otherwise)
-    // Called on every pass of the main loop (DriverRegistry::poll): what was kept for when the connection is back goes out.
-    void poll_writes(uint32_t now);
     // True while a write waits in the driver's queue or is on the wire (to let them go out before the driver stops).
     virtual bool writes_waiting() { return false; }
     enum class WriteResult { Sent, Refused, NoAnswer };          // (what became of a write: write_done)
-    // The tags whose "must arrive" write (MustArrive, tag.hpp) could not be sent yet.
-    std::vector<std::string> kept_writes();
-    // ... and of those, the ones that wait because the device refused them (asked again: see write_done).
-    std::vector<std::string> kept_refused();
-    // The "must arrive" writes that are not confirmed yet are taken out of this driver, which stops (tag name, value),
-    // and given to the one that takes its place (DriverRegistry::stop_all / adopt_kept): sent first when it can.
-    std::vector<std::pair<std::string, Value>> take_kept();
-    void adopt_kept(Tag& tag, const Value& v);
-    // The tags whose written address this driver does not read back: only rows "access": "wo", or a tag that is also
-    // read at another address than the one it is written to (a feedback row, review 5 Y10), of a driver that does not
-    // read a "wo" row (DriverRegistry::load). What the device holds for them cannot be looked at (write_done).
-    void set_write_only(std::vector<const Tag*> tags) { std::lock_guard<std::mutex> lock(kept_lock_); write_only_ = std::move(tags); }
-    // How long after the n-th refusal in a row a refused "must arrive" write is asked again: 1, 2, 4, 8, 16 s, then
-    // every 30 s (write_done).
-    static uint32_t refused_pace_ms(uint32_t n) { return n >= 6 ? 30000u : 1000u << (n ? n - 1 : 0); }
 
 protected:
     void link_set(bool on);                                      // any thread
-    // A mapped tag was written on the HMI side: true = put it in the queue.
-    //  - No connection, or the device has not been read completely once since the start: false. A write made then is not
-    //    kept for later: it went out when the link came back - a button press 13 s late, setpoints from minutes ago, in
-    //    order. The value comes back from the device at the next read. Said in the log once for each time the connection
-    //    is away, and on the screen (write_notice_post).
-    //  - But a write made under MustArrive - the OFF of a button that is ON only while it is pressed - is kept, the newest
-    //    value of each tag, and sent before anything else when the connection is back: without it the PLC kept the ON
-    //    the press had written (review 4, S1).
+    // A mapped tag was written on the HMI side: true = put it in the queue. What is taken goes out in the order it was
+    // written: the OFF of a held button before what was written after it.
+    // No connection, or the device has not been read completely once since the start: false, and nothing is kept for
+    // later - also not the OFF of a held button (HeldRelease, tag.hpp). When the connection is lost (a timeout that
+    // closes it included), what was in progress is dropped; a reconnect is a start: nothing is written before the
+    // device was read, what is read is the truth, and the HMI sends nothing by itself later (issue #452, rule A). A
+    // write kept for later went out minutes late - a button press, setpoints, an OFF onto what another station had
+    // switched on since. Said in the log once for each time the connection is away, and on the screen ("Not sent: <tag>
+    // (no connection)"). What keeps a machine safe when the HMI's connection goes is a watchdog in the PLC.
     bool accept_write(Tag& tag, const Value& v);
-    // The driver's thread: a write taken from the queue was sent, was refused by the device, or got no answer.
-    // A "must arrive" write (the OFF of a held button) that the device REFUSES - a Modbus exception such as 06 "busy", an
-    // SLMP / FINS end code, an S7 / CIP / OPC UA status - is not given up: the PLC kept the ON (review 5, SAF3). One rule
-    // for every driver: it stays kept, the screen goes on saying "Release waiting to be sent: <tag> (refused by the
-    // device)", and it is asked again after 1, 2, 4, 8, 16 s and then every 30 s - for as long as it is the newest wish
-    // for that tag (a newer write of the tag that is sent takes its place) and the driver runs. A device that refuses
-    // for good (an address it does not have, a protected area) is asked for ever at that pace: one small request in
-    // 30 s is nothing on the wire, the sign stays on the screen as long as the PLC may hold the ON, and the log gets
-    // three lines in all (the first refusal, "still refused" when the pace has reached 30 s, and when it is taken).
-    //
-    // It ENDS when the wish is fulfilled, by whoever: the tag is read from the device at the value the release wants
-    // (the PLC program reset the bit, another station did). From then on a change of that bit is somebody else's and
-    // not this HMI's to undo: asked again later, the stale OFF switched off what another station had just switched on
-    // (review 5, Q1). The read must have STARTED after the refusal - one that was on its way then may hold what was
-    // there before the press: with a driver that reads in rounds, a report that comes after the round that was running
-    // at the refusal is over; with one that gets changes sent (opcua_client), the newest report once report_lag_ms()
-    // have passed, if one came since the refusal. The value is compared as the tag holds it (after "scale" / "offset",
-    // the bit of a word as 0 / 1; numbers to 1 part in a million: a float32 in the PLC). A row that is written and
-    // never read ("access": "wo"), or a tag also read at another address, cannot be looked at: its refused release is NOT kept (as in 0.9.1) - said once in the
-    // log and on the screen ("Not sent: <tag> (refused by the device)"); asked again, it switched off what another
-    // station had switched on meanwhile (review 5, Z5).
-    //
-    // A release kept because the connection was away is sent when it is back only after a round of reading: if the
-    // device holds its value by then, it is over and not sent (wait_for_read, review 5 Z6). A row that is never read
-    // (or a tag also read at another address), and a driver that does not read in rounds (opcua_client), send it at once, as 0.9.1 did.
-    //
-    // And NO release is kept for a press that the device did not take - it refused it, the write was dropped (no
-    // connection, a full queue), it did not fit: there is no ON of this HMI in the PLC, and an OFF sent minutes later
-    // would undo somebody else's. Such a release is written once, as any other write (said on the screen when it does
-    // not arrive). A press that got no answer may have been taken: its release is kept.
+    // The driver's thread: a write taken from the queue was sent, was refused by the device (a Modbus exception such as
+    // 06 "busy", an SLMP / FINS end code, an S7 / CIP / OPC UA status), or got no answer. Said on the screen ("Not sent:
+    // <tag> (refused by the device)"); nothing is asked again. For the OFF of a held button the sign stays (the PLC may
+    // still hold the ON) until a write of that tag is sent: the person at the HMI decides - presses again.
     void write_done(const Tag& tag, const Value& v, WriteResult r);
     // Any thread: a write that was taken (accept_write said yes) is thrown away by the driver without having been sent -
     // it waited in the queue when the connection went, or the queue is full. It is said on the screen as every other
-    // write that does not reach the device ("Not sent: <tag>") - it was lost without a word. A kept one (MustArrive) is
-    // not lost: it waits for the connection again.
+    // write that does not reach the device ("Not sent: <tag>") - it was lost without a word.
     void write_dropped(const Tag& tag, const Value& v, bool queue_full = false);
-    // Put a write that was kept into the queue now (accept_write is asked again and says yes).
-    virtual void requeue_write(Tag& tag, const Value& v) { (void)tag; (void)v; }
     // A value for a PLC word that does not fit its type ("u8", "s8", "u16", "s16", "u32", "s32", "u64", "s64", "float",
     // "double"; anything else: no check): why, or "". A u16 written 70000 went out as 4464, an s16 40000 came back
     // -25536 - without a word. Every driver asks here before it writes a number (tests: "a value that does not fit").
@@ -193,9 +148,6 @@ public:
 protected:
     // why != "": the write is not sent - said in the log and on the screen (write_watch.hpp: "Not sent: <tag> (does not fit the address)"). True: do not write.
     bool refuse_write(const std::string& tag, const std::string& why) const;
-    // A driver that does not read in rounds: how long after a refusal the newest report of the device is one that was
-    // made after it (see write_done).
-    virtual uint32_t report_lag_ms() const { return 2000; }
     void link_polled();
     // The driver's thread: true for a write of the heartbeat that the device refused again - the driver does not say it
     // in the log once more (the first refusal was said: heartbeat_done).
@@ -225,32 +177,15 @@ private:
     uint64_t    device_id_ = 0;
     std::atomic<int>      link_{ -1 };
     uint64_t              offline_said_ = UINT64_MAX;    // (UI thread: accept_write)
-    bool                  startup_said_ = false, resending_ = false, parked_ = false;
+    bool                  startup_said_ = false, parked_ = false;
     DriverAddressProblem  parked_why_;
     std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
     // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read yet
     std::atomic<uint64_t> armed_from_{ 0 };
-    struct Kept {
-        Tag* tag; Value value; bool queued; uint32_t retry_at; uint32_t refused;      // refused: times in a row
-        // since the first refusal: what the device reports for the tag is looked at (end_fulfilled)
-        bool armed = false; uint64_t polls0 = 0, reports0 = 0; uint32_t refused_at = 0;
-        // kept while the connection was away: before it is sent, the device is read once (send_kept, review 5 Z6) -
-        // reports0 is then the count of the reports before the connection came back, polls0 the rounds when it came
-        bool recheck = false;
-    };
-    std::vector<const Tag*> write_only_;                 // (under kept_lock_) set_write_only
-    bool reads_back(const Tag& tag) const { return std::find(write_only_.begin(), write_only_.end(), &tag) == write_only_.end(); }   // (kept_lock_ held)
-    void wait_for_read(Kept& k);                         // (kept_lock_ held) k waits for a round of reading before it is sent
-    mutable std::mutex    kept_lock_;
-    std::vector<Kept>     kept_;                         // must-arrive writes that are not confirmed yet, one for each tag
-    // the tags whose newest ordinary write of this HMI the device did not get (refused, dropped, did not fit, no
-    // connection): their release is not kept (under kept_lock_)
-    mutable std::vector<const Tag*> untaken_;
-    bool untaken(const Tag& tag) const;                  // (kept_lock_ held)
-    void set_untaken(const Tag& tag, bool on) const;     // (kept_lock_ held)
-    void end_fulfilled(uint32_t now);
-    void keep(Tag& tag, const Value& v, bool queued);
-    void send_kept(uint32_t now);
+    // the OFF of held buttons taken and not sent yet (tag, value): one that does not arrive stays on the screen (write_done)
+    std::mutex releases_lock_;
+    std::vector<std::pair<const Tag*, Value>> releases_;
+    bool release_done(const Tag& tag, const Value* v);      // (releases_lock_ held) v: nullptr = any value
     void arm();
 };
 
@@ -267,20 +202,15 @@ public:
     // Only read the settings of every driver of the array (nothing is started, nothing connects):
     // what is wrong goes to the log, as at a real start (--check). "sim" is left out (check_drivers.cpp).
     void check(const json* array);
-    // Stops the drivers; before that, what waits in their queues gets up to a second to go out (flush_writes).
-    // hand_over: they are started again right away (System > Driver "Apply"): the "must arrive" writes that did not go
-    // out - the OFF of a held button whose PLC is away - are held here for the new drivers (adopt_kept). They went with
-    // the old ones, and the PLC kept the ON after it was back (review 5, SAF4). Without it (the runtime ends) each is
-    // said in the log.
-    void stop_all(bool hand_over = false);
-    // After load(): every write held by stop_all(true) goes to the driver that has its tag now (Tag::device_driver) - also
-    // when the Apply changed that driver's address or the tag's: the release is for the tag, wherever it lives now.
-    // A tag no driver has any more: said in the log and on the screen ("Not sent"). Returns how many were handed on.
-    size_t adopt_kept();
-    // UI thread, every pass of the main loop (a timer does it once load() started a driver): Driver::poll_writes
-    void poll(uint32_t now);
+    // Stops the drivers; before that, what waits in their queues gets up to a second to go out (flush_writes) - the OFF
+    // of a button held when the runtime stops or the drivers are started again (System > Driver "Apply"). What cannot
+    // go out (no connection) is not handed to the drivers started next: a reconnect is a start (Driver::accept_write).
+    void stop_all();
     // Waits until no connected driver has a write waiting, at most `ms`. True: all went out.
     bool flush_writes(uint32_t ms);
+    // UI thread: the heartbeats of the drivers that have one (Driver::heartbeat_tick) - from a timer of the main loop
+    // (main.cpp), so that a frozen screen stops them.
+    void heartbeat_tick(uint32_t now);
     // The drivers that run, in the order of the project.
     std::vector<Driver*> all() const;
     // One more, already started (tests).
@@ -289,16 +219,17 @@ public:
 private:
     std::vector<std::pair<std::string, DriverFactory>> factories_;
     std::vector<std::unique_ptr<Driver>> drivers_;
-    lv_timer_t* poll_timer_ = nullptr;
-    std::vector<std::pair<std::string, Value>> handed_;         // (stop_all(true) ... adopt_kept)
 };
 
 // ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.
 // (NotAllowed: outside the driver's "write_ranges"; DoesNotFit: the driver did not send it - Driver::refuse_write;
 // QueueFull: too many writes were waiting and this one gave its place - Driver::write_dropped)
 enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit, QueueFull };
-struct WriteNotice { std::string driver, tag; WriteProblem why; uint32_t at; };
-void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why);
+// lasting: the OFF of a held button that did not arrive while the connection was there - shown until a write of the tag
+// is sent (write_notice_settle), not only max_age_ms
+struct WriteNotice { std::string driver, tag; WriteProblem why; uint32_t at; bool lasting = false; };
+void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why, bool lasting = false);
+void write_notice_settle(const std::string& tag);
 std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     // the newest of each tag, oldest first
 void write_notices_clear();
 

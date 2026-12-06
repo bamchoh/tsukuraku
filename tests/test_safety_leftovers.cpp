@@ -43,7 +43,6 @@ public:
     void stop() override { journal().push_back("stop"); }
     bool link_polls_cyclically() const override { return true; }
     bool writes_waiting() override { return false; }
-    void requeue_write(Tag& t, const Value& v) override { take(t, v); }
     void take(Tag& t, const Value& v)
     {
         if(!accept_write(t, v)) return;
@@ -131,7 +130,7 @@ TEST_SUITE("safety") {
 
 // ================================================================ a write that was in the queue when the connection went
 
-TEST_CASE("a write that waited in a driver's queue when the connection went is said on the screen; a kept release is sent again instead")
+TEST_CASE("a write that waited in a driver's queue when the connection went is said on the screen - the OFF of a held button too, and it is not sent again (rule A)")
 {
     Runtime rt;
     write_notices_clear();
@@ -143,28 +142,25 @@ TEST_CASE("a write that waited in a driver's queue when the connection went is s
     plc->up(rt);
 
     sp->set_number(55, nullptr);                                  // a setpoint ...
-    { MustArrive release; jog->set_number(0, nullptr); }          // ... and the OFF of a held button
+    { HeldRelease release; jog->set_number(0, nullptr); }         // ... and the OFF of a held button
     rt.pump();
     REQUIRE(plc->queue.size() == 2);                              // both wait in the queue
     plc->down();                                                  // the cable is pulled before they went out
     CHECK(noticed("sp", WriteProblem::NotConnected));             // (it was lost without a word)
-    CHECK_FALSE(noticed("jog", WriteProblem::NotConnected));      // not lost: kept
-    CHECK(plc->kept_writes() == std::vector<std::string>{ "jog" });
+    CHECK(noticed("jog", WriteProblem::NotConnected));
     write_watch_poll(millis());
-    CHECK(write_watch_text().find("Not sent: sp (no connection)") != std::string::npos);
-    CHECK(write_watch_text().find("Release waiting to be sent: jog") != std::string::npos);
+    CHECK(write_watch_text().find("sp (no connection)") != std::string::npos);
+    CHECK(write_watch_text().find("jog (no connection)") != std::string::npos);
 
     plc->link(true);
-    plc->polled();                                                // (a round of reading first: review 5, Z6)
-    drivers().poll(millis());
-    REQUIRE(plc->queue.size() == 1);                              // the release again, not the setpoint
-    CHECK(plc->queue[0].tag == jog);
-    plc->queue.clear();
+    plc->polled();
+    for(int i = 0; i < 5; i++) rt.pump();
+    CHECK(plc->queue.empty());                                    // (a reconnect is a start: nothing goes out by itself)
     write_watch_reset();
     drivers().stop_all();
 }
 
-TEST_CASE("a write that gave its place in a full queue is said on the screen; a kept release that did is sent again")
+TEST_CASE("a write that gave its place in a full queue is said on the screen - the OFF of a held button too (rule A)")
 {
     Runtime rt;
     write_notices_clear();
@@ -184,16 +180,14 @@ TEST_CASE("a write that gave its place in a full queue is said on the screen; a 
     write_watch_poll(millis());
     CHECK(write_watch_text().find("Not sent: a (too many writes waiting)") != std::string::npos);
     plc->queue.clear();
-    { MustArrive release; jog->set_number(0, nullptr); }
+    { HeldRelease release; jog->set_number(0, nullptr); }
     rt.pump();
     a->set_number(3, nullptr);                                    // the release gives its place
     rt.pump();
-    CHECK_FALSE(noticed("jog", WriteProblem::QueueFull));
+    CHECK(noticed("jog", WriteProblem::QueueFull));
     plc->queue.clear();
-    drivers().poll(millis());
-    REQUIRE(plc->queue.size() == 1);                              // ... and comes again
-    CHECK(plc->queue[0].tag == jog);
-    plc->queue.clear();
+    for(int i = 0; i < 5; i++) rt.pump();
+    CHECK(plc->queue.empty());                                    // (not sent again by itself)
     write_watch_reset();
     drivers().stop_all();
 

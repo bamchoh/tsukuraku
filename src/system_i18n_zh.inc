@@ -329,7 +329,6 @@
 { "Shelved until", "搁置至" },
 { "No connection", "无法通信" },
 // a write that did not reach its device (write_watch.hpp)
-{ "Release waiting to be sent", "松开指令等待发送" },
 { "Not sent", "未发送" },
 { "no connection", "无法通信" },
 { "refused by the device", "设备拒绝" },

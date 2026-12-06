@@ -697,6 +697,9 @@ int main(int argc, char** argv)
     // ("system_log.export" and the other actions of the logs: Project::start_logs)
 
     hml::project().start_drivers();
+    // the heartbeats of the PLC drivers (driver.hpp): counted HERE, by the UI loop - a frozen screen stops them, and the
+    // PLC notices (also for the drivers started anew by System > Driver "Apply")
+    lv_timer_create([](lv_timer_t*) { hml::drivers().heartbeat_tick(hml::millis()); }, 20, nullptr);
     hml::project().start_logs();
     for(const auto& [name, value] : check_sets) {              // --set tag=value
         hml::Tag* t = hml::tags().find(name);
@@ -731,7 +734,6 @@ int main(int argc, char** argv)
         const clock::time_point t0 = clock::now();
         hml::platform::poll();
         hml::tags().dispatch(false);
-        hml::drivers().poll(hml::millis());          // (what was kept for when a connection is back goes out first)
         const clock::time_point t1 = clock::now();
         uint32_t wait = lv_timer_handler();
         hml::health_note_pass(us_since(t0));

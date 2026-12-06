@@ -57,26 +57,15 @@ enum class SubGroup { Driver, UI, Script, DataLog, Alarm, Texts, Screen, Sound, 
 
 class TagStore;
 
-// While one of these lives (in this thread), what is written to a tag "must arrive": the OFF of a button that is ON only
-// while it is pressed ("on_release"). A driver that cannot send it now keeps it (the newest value of each tag) and sends
-// it first when the connection is back - every other write made without a connection is dropped (driver.hpp).
-class MustArrive {
+// While one of these lives (in this thread), what is written to a tag is the OFF of a button that is ON only while it is
+// pressed ("on_release"). It is sent as any other write - not kept when there is no connection - but when the device
+// refuses it or does not answer, the screen says so until the tag is written anew (driver.hpp: write_done).
+class HeldRelease {
 public:
-    MustArrive();
-    ~MustArrive();
-    MustArrive(const MustArrive&) = delete;
-    MustArrive& operator=(const MustArrive&) = delete;
-};
-// While one of these lives (in this thread), what is written is an ordinary write again although a MustArrive is open:
-// the release of a press that the device never got has nothing to take back (ui_action.cpp).
-class MustArrivePause {
-public:
-    MustArrivePause();
-    ~MustArrivePause();
-    MustArrivePause(const MustArrivePause&) = delete;
-    MustArrivePause& operator=(const MustArrivePause&) = delete;
-private:
-    int was_;
+    HeldRelease();
+    ~HeldRelease();
+    HeldRelease(const HeldRelease&) = delete;
+    HeldRelease& operator=(const HeldRelease&) = delete;
 };
 // While one of these lives (in this thread), a widget is brought up to date with its tag: what it "writes" back while
 // that is done (a text field tells that its text changed) is not a command for the device.
@@ -159,10 +148,6 @@ public:
     // (set_from_device). The display greys such a tag as it does an offline one (comm_watch.hpp). Any thread.
     void set_device_refused(bool on) { device_refused_ = on; }
     bool device_refused() const { return device_refused_; }
-    // What a device reported for this tag the last time (set_from_device), as the tag would hold it - also when the tag
-    // did not take it (a write of the HMI side was waiting) - and how many reports there were (0: none yet). For who
-    // must know what the PLC holds and not what the HMI wishes: a release that the device refused (driver.hpp). Any thread.
-    uint64_t device_report(Value& v) const;
     // The name of the driver that reads / writes this tag ("" = none): to tell whether a write can reach the device now
     // (driver.hpp: tag_device_offline)
     void set_device_driver(const std::string& name) { device_driver_ = name; }
@@ -188,8 +173,6 @@ private:
     std::atomic<bool> range_reported_{ false };   // set_from_device: out-of-limits warning given
     std::atomic<bool> device_fed_{ false }, device_seen_{ false };   // see waiting_for_device()
     std::atomic<bool> device_refused_{ false };                      // see set_device_refused()
-    Value       device_value_;                                       // see device_report() (under the store's lock)
-    uint64_t    device_reports_ = 0;
     std::atomic<bool> nan_reported_{ false };                        // set(): "not a number" said once
     std::string       device_driver_;                                // (UI thread)
     std::atomic<bool> guarded_{ false };
@@ -197,7 +180,7 @@ private:
     const void* last_source_ = nullptr;
     bool        last_from_device_ = false;   // the pending change is what a device reported (not a write of the HMI side)
     bool        command_ = false;            // a write of the HMI side waits to be handed to the drivers (changed or not)
-    bool        must_arrive_ = false;        // ... and it was made under MustArrive
+    bool        release_ = false;            // ... and it was made under HeldRelease
     bool        command_subs_ = false;       // somebody subscribed with "commands"
     std::vector<Subscriber> subs_;
 };
@@ -218,8 +201,8 @@ public:
     // subscribers only (used right after screens are (re)built); pending driver
     // notifications are kept for the next normal dispatch.
     void dispatch(bool force_ui);
-    // UI thread, inside a subscriber called by dispatch(): the write that is delivered now was made under MustArrive
-    bool delivering_must_arrive() const { return delivering_must_arrive_; }
+    // UI thread, inside a subscriber called by dispatch(): the write that is delivered now was made under HeldRelease
+    bool delivering_release() const { return delivering_release_; }
     // how many times dispatch(false) ran since the tags were made (the passes of the main loop): any thread
     uint64_t passes() const { return passes_.load(); }
 
@@ -236,7 +219,7 @@ private:
     std::vector<std::unique_ptr<Tag>> tags_;
     std::unordered_map<std::string, Tag*> index_;      // by name: find() is used for every binding and every script access
     Guard guard_;
-    bool delivering_must_arrive_ = false;
+    bool delivering_release_ = false;
     std::vector<std::pair<SubGroup, std::function<void()>>> pass_end_;      // (UI thread)
     std::atomic<uint64_t> passes_{ 0 };
 };

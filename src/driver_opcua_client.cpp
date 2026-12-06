@@ -131,10 +131,6 @@ public:
     bool start() override;
     void stop() override;
 
-protected:
-    // (driver.hpp: a change sampled before a refusal has been published by then - sampled and published every publish_ms)
-    uint32_t report_lag_ms() const override { return 2 * publish_ms_ + 1000; }
-
 private:
     UA_Client* make_client();
     bool own_certificate(Bytes& cert, Bytes& key);
@@ -148,10 +144,6 @@ private:
         std::lock_guard<std::mutex> l(mu_);
         if(writes_.size() >= 1000) { write_dropped(tag, v, true); return; }
         writes_.push_back({ i, v });
-    }
-    void requeue_write(Tag& tag, const Value& v) override
-    {
-        for(size_t i = 0; i < items_.size(); i++) if(items_[i].tag == &tag && items_[i].writable) queue_write(i, tag, v);
     }
     void set_online(bool on);
     void thread_main();

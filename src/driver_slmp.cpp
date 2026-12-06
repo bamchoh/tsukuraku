@@ -118,7 +118,6 @@ private:
     }
     void   thread_main();
     void   on_tag_changed(Tag& tag, const Value& v, const void* source);
-    void requeue_write(Tag& tag, const Value& v) override { on_tag_changed(tag, v, nullptr); }
 
     std::unique_ptr<ModbusStream> stream_;
     bool        frame4e_ = false;
