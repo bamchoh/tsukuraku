@@ -8,6 +8,7 @@
 #include "operation_log.hpp"
 #include "recipe.hpp"
 #include "scanner.hpp"
+#include "script.hpp"
 #include "system_settings.hpp"
 #include "ui.hpp"
 #include "util.hpp"
@@ -459,4 +460,127 @@ TEST_CASE("write pipeline: a transfer in the start window of its destination's d
     CHECK(t->get_number() == 7);
     CHECK(plc->queue.size() == 1);
     CHECK(transfers().items()[0].state == TransferState::Ok);
+}
+
+// A script (tag.x = v) and --set write for the project, nobody touched: no level, and a script has no operation-log
+// line per tag (the action that ran it has its "script" line). What the script got wrong - a tag it may not write, a
+// value the tag does not take - is an error of the script; what the device decides (the row, the connection) is not:
+// the tag keeps its value and the run goes on. Said once per tag and reason (an interval script writes again and
+// again). Before the device was read since the start nothing goes to it: said in the log, without the sign.
+TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused: the tag as it was, the sign (not at the start), said once; a script errs only for the tag or the value" * doctest::test_suite("safety"))
+{
+    enum class Why { Allowed, Tag, Value, ReadOnly, WriteRanges, Offline, AtStart, ConnectedAtStart };
+    const char* names[] = { "allowed", "a tag the runtime reports", "a value the tag does not take", "a read only row", "outside write_ranges",
+                            "no connection (after the start)", "no connection, the start", "connected, not read yet since the start" };
+    const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_script_" + std::to_string(millis()));
+    fs::create_directories(dir);
+    static std::vector<std::string> warned;
+    for(const bool script : { true, false }) {
+        for(Why why : { Why::Allowed, Why::Tag, Why::Value, Why::ReadOnly, Why::WriteRanges, Why::Offline, Why::AtStart, Why::ConnectedAtStart }) {
+            const std::string what = std::string(script ? "script, " : "--set, ") + names[static_cast<int>(why)];
+            CAPTURE(what);
+            Runtime rt;
+            warned.clear();
+            set_log_sink([](LogLevel, const std::string& m) { if(m.find("is not written") != std::string::npos) warned.push_back(m); });
+            struct Done {
+                ~Done() { set_log_sink(nullptr); write_notices_clear(); operation_log().clear(); scripts().clear(); drivers().stop_all(); }
+            } done;
+            const std::string name = why == Why::Tag ? "sys.alarm.pipe" : "pipe";
+            const Value zero = Value::number(0, TagType::Int);
+            Tag* t = tags().create(name, TagType::Int, &zero, true, 0, 100);
+            REQUIRE(t);
+            auto p = std::make_unique<PipePlc>();
+            PipePlc* plc = p.get();
+            plc->set_name("plc");
+            plc->down();
+            drivers().add(std::move(p));
+            plc->map(t);
+            if(why == Why::ReadOnly) plc->route[t] = WriteProblem::NotWritable;
+            if(why == Why::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+            if(why == Why::ConnectedAtStart) plc->connected_not_read();
+            else if(why != Why::AtStart) plc->up(rt);
+            if(why == Why::Offline) plc->down();
+            json oplog_cfg = json::object();
+            REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
+            auto lines = [] { size_t n = 0; for(const Operation& op : operation_log().query()) n += op.kind == "write"; return n; };
+            const size_t lines_before = lines();
+            plc->queue.clear();
+            write_notices_clear();
+            const std::string value = why == Why::Value ? "500" : "7";
+
+            bool ran = true;
+            for(int i = 0; i < 3; i++) {                                    // (an interval script: again and again)
+                if(script) ran = scripts().exec("tag['" + name + "'] = " + value, "s") && ran;
+                else write_tag(*t, WriteInput::exact(Value::string(value)), { WriteFrom::CommandLine });
+                rt.pump();
+                if(!script) break;
+            }
+            const std::vector<WriteNotice> notices = write_notices(millis(), 60000);
+            // the operation log: no line for a script's write; --set has one, written or refused
+            CHECK(lines() == lines_before + (script ? 0 : 1));
+            if(why == Why::Allowed) {
+                CHECK(ran);
+                CHECK(t->get_number() == 7);
+                CHECK(plc->queue.size() == (script ? 3u : 1u));                // (a write to a device is sent also when the tag holds it)
+                CHECK(notices.empty());
+                CHECK(warned.empty());
+                continue;
+            }
+            CHECK(t->get_number() == 0);                                       // refused: the tag as it was
+            CHECK(plc->queue.empty());
+            CHECK(warned.size() == 1);                                         // said once, for every run
+            if(script) {
+                const bool errs = why == Why::Tag || why == Why::Value;        // what the script got wrong
+                CHECK(ran == !errs);
+                if(why == Why::Value) CHECK(scripts().last_error().find("tag 'pipe': 500 is outside 0 .. 100 - not written") != std::string::npos);
+                if(why == Why::Tag) CHECK(scripts().last_error().find("reported by the runtime") != std::string::npos);
+            }
+            if(why == Why::AtStart || why == Why::ConnectedAtStart) {
+                CHECK(notices.empty());                                        // the rule of the start: the log says it
+                if(!warned.empty()) CHECK(warned[0].find("'plc' has not read its device since the start") != std::string::npos);
+                continue;
+            }
+            REQUIRE(notices.size() == 1);
+            CHECK(notices[0].tag == name);
+            const WriteProblem want = why == Why::Tag || why == Why::ReadOnly ? WriteProblem::NotWritable
+                                    : why == Why::WriteRanges ? WriteProblem::NotAllowed
+                                    : why == Why::Value ? WriteProblem::BadValue : WriteProblem::NotConnected;
+            CHECK(notices[0].why == want);
+            if(script && why == Why::Offline) {                                // said again after a write went through
+                plc->up(rt);
+                CHECK(scripts().exec("tag.pipe = 8", "s"));
+                plc->down();
+                CHECK(scripts().exec("tag.pipe = 9", "s"));
+                CHECK(t->get_number() == 8);
+                CHECK(warned.size() == 2);
+            }
+        }
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+TEST_CASE("write pipeline: a script's value is checked as every writer's - a number outside or a fraction for an int as a text is, the words of a bool in any case" * doctest::test_suite("usability"))
+{
+    Runtime rt;
+    struct Done {
+        ~Done() { write_notices_clear(); scripts().clear(); }
+    } done;
+    Tag* n = rt.tag("n", TagType::Int, 5, 0, 100);
+    Tag* b = rt.tag("b", TagType::Bool, 0);
+    for(const char* bad : { "tag.n = 120", "tag.n = '120'", "tag.n = 12.5", "tag.n = '12.5'", "tag.n = -1", "tag.n = 'x'" }) {
+        CAPTURE(bad);
+        CHECK_FALSE(scripts().exec(bad, "s"));
+        CHECK(n->get_number() == 5);
+    }
+    CHECK(scripts().exec("tag.n = 100  tag.n = 50 / 2", "s"));              // (25.0: a whole number)
+    CHECK(n->get_number() == 25);
+    CHECK(scripts().exec("tag.b = 'TRUE'", "s"));                            // (was an error: only the lower case words)
+    CHECK(b->get_number() == 1);
+    CHECK(scripts().exec("tag.b = 'Off'", "s"));
+    CHECK(b->get_number() == 0);
+    CHECK_FALSE(scripts().exec("tag.b = 'yes'", "s"));
+    CHECK(scripts().exec("local ok = pcall(function() tag.n = 1000 end)  tag.b = not ok", "s"));   // (pcall catches a refused value)
+    CHECK(b->get_number() == 1);
+    CHECK(n->get_number() == 25);
 }

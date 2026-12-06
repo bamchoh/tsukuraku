@@ -1,0 +1,27 @@
+{
+ "description": "A script writes PLC tags: in range, outside min / max, a fraction for an int, a text, a read-only row (each in pcall); a startup script and --set write PLC tags before the first read; --set an HMI tag",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:0=1,holding:1=2,holding:2=3,holding:3=4,holding:4=5,holding:5=6,holding:6=7"
+ ],
+ "set": [
+  "p_set=70",
+  "h_set=5"
+ ],
+ "run_ms": 6000,
+ "clicks": [
+  "100,50,2500"
+ ],
+ "watch": [
+  "p_ok",
+  "p_hi",
+  "p_frac",
+  "p_text",
+  "p_ro",
+  "p_start",
+  "p_set",
+  "h_set",
+  "res"
+ ]
+}

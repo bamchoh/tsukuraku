@@ -551,7 +551,10 @@ TEST_CASE("every writer of a typed or a sent text refuses a fraction for an int 
         CHECK(writes == 0);
         CHECK(scripts().exec("tag.i = '12'", "t"));
         CHECK(i->get_number() == 12);
-        CHECK(scripts().exec("tag.i = 12.7", "t"));                         // arithmetic of the script: rounded, as before
+        CHECK_FALSE(scripts().exec("tag.i = 12.7", "t"));                   // a number is checked as a text is (it was rounded - #452 BUG-6)
+        CHECK(scripts().last_error().find("12.7 is not a whole number") != std::string::npos);
+        CHECK(i->get_number() == 12);
+        CHECK(scripts().exec("tag.i = 26 / 2", "t"));                        // (13.0: a whole number)
         CHECK(i->get_number() == 13);
     }
 }

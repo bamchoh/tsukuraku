@@ -550,11 +550,13 @@ bool Driver::heartbeat_done(const Tag& tag, bool taken, int why) const
     return true;
 }
 
-bool Driver::takes_writes() const
+bool Driver::read_since_start() const
 {
     const uint64_t from = armed_from_.load();
-    return link_.load() == 1 && from != 0 && tags().passes() >= from;
+    return from != 0 && tags().passes() >= from;
 }
+
+bool Driver::takes_writes() const { return link_.load() == 1 && read_since_start(); }
 
 // ---------------------------------------------------------------- writes that did not arrive, for the screen
 

@@ -45,6 +45,7 @@
 #include "recipe.hpp"
 #include "clock_tags.hpp"
 #include "comm_watch.hpp"
+#include "write_tag.hpp"
 #include "write_watch.hpp"
 #include "window_mode.hpp"
 #include "screen_saver.hpp"
@@ -85,8 +86,9 @@ volatile bool s_quit = false;
 volatile bool s_reload = false;
 volatile int  s_restart = -1;      // -1 none, otherwise a hml::RestartTarget
 
-// --set tag=value: the value as the tag takes it, or why it is not written ("abc" for a number; a number outside the
-// limits of the tag - that was written as the nearest limit, without a word)
+// --check --set tag=value: the value as the tag takes it, or why it is not written ("abc" for a number; a number outside
+// the limits of the tag - that was written as the nearest limit, without a word). --check draws a state and writes to
+// no device, so a tag the runtime reports may be set too (sys.alarm.*, sys.datetime); a normal start's --set: write_tag
 std::string set_value_problem(const hml::Tag& t, const std::string& value, hml::Value& out)
 {
     // (and a fraction for an int tag - 12.7 was written as 13: Tag::from_text, the checks of every writer)
@@ -701,12 +703,12 @@ int main(int argc, char** argv)
     // PLC notices (also for the drivers started anew by System > Driver "Apply")
     lv_timer_create([](lv_timer_t*) { hml::drivers().heartbeat_tick(hml::millis()); }, 20, nullptr);
     hml::project().start_logs();
-    for(const auto& [name, value] : check_sets) {              // --set tag=value
-        hml::Tag* t = hml::tags().find(name);
-        hml::Value v;
-        const std::string why = t ? set_value_problem(*t, value, v) : "unknown tag";
-        if(why.empty()) t->set(v, nullptr);
-        else HML_WARN("--set %s=%s: %s", name.c_str(), value.c_str(), why.c_str());
+    // --set tag=value: the one write pipeline (write_tag.hpp) - a tag the runtime reports, a value the tag does not take,
+    // a row its PLC does not write are refused; so is a tag of a PLC: its driver has not read the device yet (nothing
+    // is written to a device before that: driver.hpp), said in the log and by the "Not sent" sign
+    for(const auto& [name, value] : check_sets) {
+        if(hml::Tag* t = hml::tags().find(name)) hml::write_tag(*t, hml::WriteInput::exact(hml::Value::string(value)), { hml::WriteFrom::CommandLine });
+        else HML_WARN("--set %s=%s: unknown tag", name.c_str(), value.c_str());
     }
     if(!check_lang.empty()) hml::texts().set_language(check_lang);
     hml::project().build_screens();

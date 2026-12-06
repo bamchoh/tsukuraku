@@ -107,7 +107,8 @@ Other rules of writing that a screen design depends on:
   screen says "Not sent: <tag> (no connection)"). Do not build logic that expects the tag to change without the PLC.
 - A `set` is sent also when the tag holds that value already: a "START" button that sets 1 works every time, also when the PLC
   program clears the bit by itself.
-- Nothing is written before the device was read for the first time: a `startup` script cannot preset a PLC value.
+- Nothing is written before the device was read for the first time: a `startup` script (or `--set`) cannot preset a PLC value - the tag keeps
+  its value and the log says so. A script's write to a PLC tag while the PLC is away is not made either (the tag stays, "Not sent" on the screen).
 
 ## Strings
 
