@@ -245,10 +245,12 @@ void Scanner::scanned(const std::string& code)
     if(!tag_.empty()) {
         // What the tag takes as it is - write_tag (write_tag.hpp): a code that is no number for a number tag, a fraction
         // for an int tag or one outside the limits is refused (review 4 SAF17, review 5 SAF7), so is a write the PLC
-        // would not get (no connection, a read only row ...); each is said on the screen and in the operation log.
+        // would not get (no connection, a read only row ...); each is said on the screen and in the operation log -
+        // without the code.
         if(Tag* t = tags().find(tag_)) {
             WriteOrigin o;
             o.from = WriteFrom::Scanner;
+            o.secret = true;            // (a code may be the number of a badge or a card: in no log - review 4)
             write_tag(*t, WriteInput::exact(Value::string(code)), o);
         }
     }

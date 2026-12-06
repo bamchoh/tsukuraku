@@ -45,7 +45,8 @@ const char* write_from_name(WriteFrom from);
 struct WriteOrigin {
     WriteFrom   from = WriteFrom::Action;
     const void* source = nullptr;      // the write's source in the tag store (a binding ignores its own echo)
-    bool        secret = false;        // a password field: the operation log has "***" for the values
+    bool        secret = false;        // a password field, a scanned code: "***" for the values in the operation log, and
+                                       // a refused value is not in the reason the system log gives
     bool        field_note = false;    // a refused value is said by the entry, at its field (else: the "Not sent" sign)
 };
 

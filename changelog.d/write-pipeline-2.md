@@ -10,7 +10,8 @@
     showed the value until the first read.
   - A scanned code the tag does not take (no number, a fraction for an `int` tag, outside the limits) is said on the
     screen too ("Not sent: <tag> (invalid value)"), not only in the system log; the operation log has one line for each
-    scan written into `tag` or refused.
+    scan written into `tag` or refused, with `***` for the values. The code itself is in no log (it may be the number of
+    a badge or a card): the system log says what was wrong with it ("the value given is not a whole number" ...).
   - System > Tags: the tags the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.user.*` ...) are still not written,
     now with the badge and a line in the operation log, nor the fields of the other system pages (the tag store's guard
     lets only a person typing on that page write them); the other `sys.` tags are written as from a screen (`sys.lang`,

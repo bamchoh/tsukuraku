@@ -55,8 +55,13 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     auto refuse = [&](WriteStep step, WriteProblem problem, const std::string& why, const char* short_why) {
         r.step = step;
         r.problem = problem;
-        r.why = why;
-        HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), why.c_str());
+        // (a secret value - a password, a scanned code that may be a badge's number - is not in the reason either: what
+        // was wrong with it, without it - review 4)
+        if(!(origin.secret && step == WriteStep::Value)) r.why = why;
+        else if(r.fit == ValueFit::NotWhole) r.why = "the value given is not a whole number";
+        else if(r.fit == ValueFit::OutOfRange) r.why = "the value given is outside the limits of the tag";
+        else r.why = std::string("the value given is not a value for a tag of type ") + type_name(tag.type());
+        HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), r.why.c_str());
         if(!(step == WriteStep::Value && origin.field_note)) write_notice_post(tag.device_driver(), tag.name(), problem);
         if(oplog.enabled()) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");
         return r;
