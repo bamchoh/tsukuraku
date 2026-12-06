@@ -694,6 +694,7 @@ TEST_CASE("System > Tags: lists the tags, filters, pages, writes a value")
     rt.tag("limited", TagType::Int, 5, 0, 100);
     rt.tag("text", std::string("abc"));
     rt.tag("sys.test.value", TagType::Int, 3);            // (one of the runtime's own)
+    rt.tag("sys.health.cpu", TagType::Int, 5);            // (one the runtime reports)
     SystemSettings& sys = system_settings();
     sys.add_page(make_monitor_page());
     sys.create_tags();
@@ -792,15 +793,24 @@ TEST_CASE("System > Tags: lists the tags, filters, pages, writes a value")
     sys.command("monitor", "write");
     CHECK(tags().find("text")->get().str == "hello world");
 
-    // the runtime's own tags are shown but not written here
+    // the tags the runtime reports are shown but not written here; its other "sys." tags (settings such as sys.lang)
+    // are written as from a screen - one rule, write_tag.hpp (#452)
+    type("filter", "sys.health");
+    sys.command("monitor", "find");
+    sys.command("monitor", "select", "1");
+    CHECK(text("sel_value") == "5");
+    type("value", "9");
+    sys.command("monitor", "write");
+    CHECK(text("status").find("not written here") != std::string::npos);
+    CHECK(tags().find("sys.health.cpu")->get_number() == 5);
     type("filter", "sys.test");
     sys.command("monitor", "find");
     sys.command("monitor", "select", "1");
     CHECK(text("sel_value") == "3");
     type("value", "9");
     sys.command("monitor", "write");
-    CHECK(text("status").find("not written here") != std::string::npos);
-    CHECK(tags().find("sys.test.value")->get_number() == 3);
+    CHECK(text("status") == "sys.test.value = 9");
+    CHECK(tags().find("sys.test.value")->get_number() == 9);
     sys.command("monitor", "close");
     CHECK(tags().find("sys.monitor.selected")->get_number() == 0);
 

@@ -359,6 +359,8 @@
 { "Not written: whole numbers only", "書きませんでした: 整数だけです" },
 { "Not written: confirm with OK", "書きませんでした: OK で確定してください" },
 { "Not written: no connection to the device.", "書きませんでした: 機器と通信できません。" },
+{ "Not written: the address is not in write_ranges.", "書きませんでした: アドレスが write_ranges の範囲外です。" },
+{ "Not written: the driver does not write this tag.", "書きませんでした: ドライバーはこのタグを書きません。" },
 { "No value", "値がありません" },
 { "Not started", "開始していません" },
 { "%s is out of range (%s)", "%s は範囲外です (%s)" },

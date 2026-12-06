@@ -126,13 +126,6 @@ Ui& ui();
 void ui_shows_tags(lv_obj_t* widget, const std::vector<Tag*>& shown);
 void ui_shows_tags(lv_obj_t* widget, const std::vector<std::string>& tag_names);
 
-// Somebody is about to write `tag` at the device, and the tag's device is not connected: true - do not write (the tag
-// showed the new value as if the PLC had it). Said in the log, on the screen ("Not sent: <tag> (no connection)") and in
-// the operation log. Every place where a person writes a tag asks here: the bindings of a widget, datetime_input, the
-// tags a "popup" sets, System > Tags. (The actions set / toggle / inc / dec do the same with what a held button needs
-// on top: ui_action.cpp.)
-inline namespace ui_detail { bool write_refused_offline(Tag& tag); }
-
 // Helpers shared with the project loader
 lv_color_t       parse_color(const std::string& s, lv_color_t dflt);   // "#rgb", "#rrggbb", palette names
 const lv_font_t* font_from_json(const json* v);                        // 16 or "montserrat_16"

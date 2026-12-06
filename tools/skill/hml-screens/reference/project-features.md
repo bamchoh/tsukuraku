@@ -221,7 +221,7 @@ Memory is up to 32 MB for all scripts together (the script that exceeds it fails
 
 - A value that does not fit the tag is an error of the script (a word into a number tag, `nan` / `inf`, `"yes"` into a bool: `true` / `false` / `on` / `off` /
   `1` / `0` are taken). The `sys.` tags that the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.date` / `sys.time`, `sys.user.*`, `sys.mail.*`,
-  `sys.upload.*`, `sys.sim.active` ...) cannot be written; the ones that are settings (`sys.lang`, `sys.sound.*`, `sys.screen.off` ...) can.
+  `sys.upload.*`, `sys.health.*`, `sys.comm.*`, `sys.log.*`, `sys.sim.active` ...) cannot be written; the ones that are settings (`sys.lang`, `sys.sound.*`, `sys.screen.off` ...) can.
 - A written tag is sent to the equipment if it is a tag connected to equipment. **Do not write values that the equipment owns (the actual temperature and the like) from a script** ("Moving values without equipment" below is a different matter).
 - Scripts run in `--check --render` too (periodic ones run a few times before rendering).
 

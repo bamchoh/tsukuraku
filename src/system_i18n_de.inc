@@ -358,6 +358,8 @@
 { "Not written: whole numbers only", "Nicht geschrieben: nur ganze Zahlen" },
 { "Not written: confirm with OK", "Nicht geschrieben: mit OK bestätigen" },
 { "Not written: no connection to the device.", "Nicht geschrieben: keine Verbindung zum Gerät." },
+{ "Not written: the address is not in write_ranges.", "Nicht geschrieben: die Adresse ist nicht in write_ranges." },
+{ "Not written: the driver does not write this tag.", "Nicht geschrieben: der Treiber schreibt diese Variable nicht." },
 { "No value", "Kein Wert" },
 { "Not started", "Nicht gestartet" },
 { "%s is out of range (%s)", "%s liegt außerhalb des Bereichs (%s)" },

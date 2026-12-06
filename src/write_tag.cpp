@@ -14,6 +14,8 @@ const char* write_from_name(WriteFrom from)
         case WriteFrom::Release: return "release";
         case WriteFrom::PopupSet: return "popup";
         case WriteFrom::DateTime: return "date/time";
+        case WriteFrom::Scanner: return "scanner";
+        case WriteFrom::Monitor: return "tag monitor";
         default: return "schedule";
     }
 }
@@ -45,6 +47,7 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
 {
     WriteResult r;
     OperationLog& oplog = operation_log();
+    const char* kind = origin.from == WriteFrom::Monitor ? "monitor" : "write";
     const Value before = tag.get();
     auto shown = [&](const Value& v) { return origin.secret ? std::string("***") : v.format(); };
     // A refusal at steps 2 - 5: the tag stays as it is; said in the log, once in the operation log, and once on the
@@ -52,10 +55,15 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     auto refuse = [&](WriteStep step, WriteProblem problem, const std::string& why, const char* short_why) {
         r.step = step;
         r.problem = problem;
-        r.why = why;
-        HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), why.c_str());
+        // (a secret value - a password, a scanned code that may be a badge's number - is not in the reason either: what
+        // was wrong with it, without it - review 4)
+        if(!(origin.secret && step == WriteStep::Value)) r.why = why;
+        else if(r.fit == ValueFit::NotWhole) r.why = "the value given is not a whole number";
+        else if(r.fit == ValueFit::OutOfRange) r.why = "the value given is outside the limits of the tag";
+        else r.why = std::string("the value given is not a value for a tag of type ") + type_name(tag.type());
+        HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), r.why.c_str());
         if(!(step == WriteStep::Value && origin.field_note)) write_notice_post(tag.device_driver(), tag.name(), problem);
-        if(oplog.enabled()) oplog.record("write", tag.name(), shown(before), std::string("(not written: ") + short_why + ")");
+        if(oplog.enabled()) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");
         return r;
     };
 
@@ -105,7 +113,7 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     tag.set(v, origin.source);
     const Value after = tag.get();
     r.changed = !same_value(before, after);
-    if(oplog.enabled() && (r.changed || d)) oplog.record("write", tag.name(), shown(before), shown(after));
+    if(oplog.enabled() && (r.changed || d)) oplog.record(kind, tag.name(), shown(before), shown(after));
     // 7 RESULT: the driver's answer comes back on its own (Driver::write_done -> the "Not sent" sign)
     return r;
 }

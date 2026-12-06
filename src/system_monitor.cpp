@@ -2,18 +2,18 @@
 // to write a value (commissioning and maintenance: look at what the PLC says and set a value
 // that no screen shows). A SettingsPage like the others (system_settings.hpp).
 //
-// A write goes the way a write from a screen goes: what the tag takes as it is (Tag::from_text: its limits, a whole
-// number for an int tag), not while the tag's device is away (write_refused_offline), the driver sends it to the
-// device, and the operation log records it ("monitor"). The whole of the system settings is
-// behind "users.system_level" when the project has users.
+// A write goes the way a write from a screen goes (write_tag.hpp): what the tag takes as it is (its limits, a whole
+// number for an int tag), not a tag the runtime reports, not one the driver does not write, not while the tag's device
+// cannot take it; the driver sends it to the device, and the operation log records it ("monitor"). The whole of the
+// system settings is behind "users.system_level" when the project has users.
 // A value of a device that is away, or that the device does not give, is grey - as on the screens of the project.
 #include <algorithm>
 #include "driver.hpp"
-#include "operation_log.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "write_tag.hpp"
 
 namespace hml {
 namespace {
@@ -140,29 +140,34 @@ public:
             const std::string text = cmd == "set" ? arg : value_;
             Tag* t = selected_.empty() ? nullptr : tags().find(selected_);
             if(!t) msg = "Pick a tag first.";
-            else if(SystemSettings::is_system_tag(t->name())) msg = "The tags of the runtime (sys.) are not written here.";
             else {
-                // What the tag takes as it is, or nothing: outside its limits it was written as the nearest limit, and
-                // said afterwards (review 4, SAF17); 12.7 for an int tag was written as 13 (review 5, SAF7).
-                // Tag::from_text - the checks of every writer of what somebody typed.
-                ValueFit fit = ValueFit::Ok;
-                std::string why;
-                auto v = t->from_text(text, &fit, &why);
-                if(!v && fit == ValueFit::NotAValue) msg = "\"" + text + "\" is not a value for a tag of type " + tag_type_name(t->type()) + ".";
-                else if(!v) msg = "Not written: " + why + ".";
-                // No connection to the tag's device: the page said "written" in green, the tag showed the new value and
-                // the operation log recorded a write the PLC never got (review 5, SAF8). As a widget of a screen.
-                else if(write_refused_offline(*t)) msg = "Not written: no connection to the device.";
-                else {
-                    const std::string old = t->get().format();
-                    t->set(*v, nullptr);
+                // The way every person's write goes - write_tag (write_tag.hpp): what the tag takes as it is (its limits,
+                // a whole number for an int tag: review 4 SAF17, review 5 SAF7), not a tag the runtime reports, not one
+                // the driver's map does not write (a read only row, outside "write_ranges"), not while the device cannot
+                // take it (no connection, or not read since it connected: review 5 SAF8). The status line says it; a
+                // tag that is not written also gets the "Not sent" sign, and each write or refusal one line ("monitor")
+                // in the operation log. The page's own pass is put away for the write: a field of another system page
+                // is written only when the store's guard lets it (a person typing on that page - not a button here, not
+                // a script); should it ever, its values stay out of the logs (a password, a PIN).
+                const std::string old = t->get().format();
+                WriteOrigin o;
+                o.from = WriteFrom::Monitor;
+                o.field_note = true;                              // (a value that is refused: the status line says it)
+                o.secret = t->guarded();
+                WriteResult r;
+                { TagGuardSuspend not_the_page; r = write_tag(*t, WriteInput::exact(Value::string(text)), o); }
+                if(r.ok()) {
                     const std::string now = t->get().format();
-                    operation_log().record("monitor", t->name(), old, now);
-                    HML_INFO("system: tag monitor: '%s' %s -> %s", t->name().c_str(), old.c_str(), now.c_str());
+                    HML_INFO("system: tag monitor: '%s' %s -> %s", t->name().c_str(), o.secret ? "***" : old.c_str(), o.secret ? "***" : now.c_str());
                     msg = t->name() + " = " + now;
                     if(cmd == "set") value_ = now;
-                    if(now != v->format()) msg += "  (kept inside the limits of the tag)";
                 }
+                else if(r.step == WriteStep::Tag) msg = "The tags of the runtime (sys.) are not written here.";
+                else if(r.step == WriteStep::Value && r.fit == ValueFit::NotAValue) msg = "\"" + text + "\" is not a value for a tag of type " + tag_type_name(t->type()) + ".";
+                else if(r.step == WriteStep::Value) msg = "Not written: " + r.why + ".";
+                else if(r.step == WriteStep::Route && r.problem == WriteProblem::NotAllowed) msg = "Not written: the address is not in write_ranges.";
+                else if(r.step == WriteStep::Route) msg = "Not written: the driver does not write this tag.";
+                else msg = "Not written: no connection to the device.";
             }
         }
         else HML_WARN("system: monitor: unknown command '%s'", cmd.c_str());

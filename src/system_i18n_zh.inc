@@ -358,6 +358,8 @@
 { "Not written: whole numbers only", "未写入：只能是整数" },
 { "Not written: confirm with OK", "未写入：请按 OK 确认" },
 { "Not written: no connection to the device.", "未写入：与设备无连接。" },
+{ "Not written: the address is not in write_ranges.", "未写入：地址不在 write_ranges 内。" },
+{ "Not written: the driver does not write this tag.", "未写入：驱动程序不写入此变量。" },
 { "No value", "没有值" },
 { "Not started", "未启动" },
 { "%s is out of range (%s)", "%s 超出范围 (%s)" },

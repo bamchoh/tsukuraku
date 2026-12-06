@@ -660,6 +660,7 @@ TEST_CASE("scanner: a code for a tag of a PLC that is away is not written - said
         CHECK(said[0].why == WriteProblem::NotConnected);
     }
     raw->link(true);
+    REQUIRE(rt.wait_writable());                                 // (connected and read once: write_tag.hpp, step 5)
     scanner().scanned("LOT-2");                                  // connected: written
     CHECK(lot->get().str == "LOT-2");
     // a tag of no device: written whatever the drivers do
