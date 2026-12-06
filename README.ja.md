@@ -73,13 +73,13 @@ Modbus、SLMP（MELSEC）、FINS（オムロン）、S7（シーメンス）、E
 ランタイムは、JSON で書いた画面定義を LVGL (v9.6) で描画し、タグ（プロセス変数）とウィジェットを
 双方向にバインドします。PC 上では SDL2 ウィンドウで、Raspberry Pi などの
 Linux ボードでは framebuffer / DRM + evdev（タッチパネル）で動作します。
-データソースはドライバー方式で、シミュレーション、Modbus TCP クライアント、OPC UA サーバー
-（タグを OPC UA 変数として公開）を同梱しています。
+データソースはドライバー方式で、Modbus、SLMP、FINS、S7、EtherNet/IP、OPC UA（クライアントとサーバー）、MQTT を同梱しています。デモの値は
+`simulation` の設定でひとりでに動きます。
 ランタイム本体は C++17 で書かれています（LVGL 本体は C ライブラリのまま利用）。
 
 ```
 project.json ──┬── tags      : 名前付き変数（bool/int/float/string）
-               ├── drivers   : sim / modbus_tcp / modbus_rtu / modbus_ascii がタグを読み書き
+               ├── drivers   : modbus_tcp / slmp / s7 / enip / opcua_client ... がタグを読み書き（simulation: デモの値）
                ├── screens   : screens/*.json → LVGL ウィジェットに展開
                │                 bind でタグ⇔ウィジェットを接続、on_click 等でアクション
                └── scripts   : Lua スクリプト（起動時 / 周期 / タグ変化 / 画面の表示・非表示 / イベント）
@@ -1303,11 +1303,10 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
   範囲外の値を読んだときは、タグごとに 1 回、警告をログに出します。`string` のタグが持てるのは、誰が書いても 4096 バイト（UTF-8）までです。長い文字列は文字の境目で切ります（タグごとに 1 回、警告）。
 - `screens` はファイルパス（project.json からの相対）か、画面オブジェクトを直接書けます。
 
-### ドライバー: sim（シミュレーション）
+### シミュレーション（`simulation`）
 
 ```json
-{
-  "type": "sim",
+"simulation": {
   "items": [
     { "tag": "temp", "mode": "sine", "min": 18, "max": 32, "period_ms": 12000 },
     {
@@ -1351,14 +1350,9 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
 { "tag": "production_count", "mode": "counter", "min": 0, "max": 999999, "period_ms": 3000, "when": "line_running" }
 ```
 
-#### ドライバーと分けたシミュレーション（`simulation`）
-
-```json
-"simulation": { "items": [ { "tag": "oven_temperature", "mode": "sine", "min": 208, "max": 212, "period_ms": 30000 } ] }
-```
-
-- `sim` ドライバーと同じ項目を、project.json の別の場所に書きます。ドライバー（PLC との接続）に触らずにデモを作り・変えられます。
+- デモや、機器なしで画面を試すための、ひとりでに動く値を、project.json の別の場所に書きます。ドライバー（PLC との接続）に触らずにデモを作り・変えられます。
   `"enabled": false` で止まります。デザイナーでは Drivers タブの「Simulation」です。
+- 種類 `sim` のドライバーに同じ `items` を書いたもの（前からのプロジェクト）も、この設定と並んでそのまま動きます。`--check` は項目をここへ移すよう助言し、デザイナーはそのプロジェクトを開いたときに移すかを尋ねます。
 - タグ `sys.sim.active`: プロジェクトが値をシミュレーションしているとき（この設定か、有効な `sim` ドライバーがあるとき）1。本物の値と取り違えないよう、画面に出します:
   `{ "type": "label", "text": "SIMULATION", "bind": { "visible": "sys.sim.active" } }`。
 - タグ `sys.log.error`: ログ（データ・アラーム・操作・システム）が書き込めない間 1 になります（ディスクが一杯、SD カードが

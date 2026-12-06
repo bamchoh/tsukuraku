@@ -1083,6 +1083,54 @@ TEST_CASE("check: another name or another case of a value the runtime takes is a
     }
 }
 
+TEST_CASE("check: a driver of another type name and a sim driver are advice: the official type, \"simulation\" (#452)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "t", "type": "float" } ],
+      "simulation": { "items": [ { "tag": "t" } ] },
+      "drivers": [ { "type": "sim", "items": [ { "tag": "t", "mode": "sawtooth" } ] }, { "type": "sim", "name": "demo", "enabled": false, "items": [] },
+                   { "type": "opcua", "security": "none" }, { "type": "ethernet_ip", "name": "line", "host": "h", "path": "1,0" } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const Said s = check_both(p);
+    for(const char* want : { "drivers[0] (sim): a driver of type \"sim\": write its items under \"simulation\" (the same items)",
+                             "drivers[1] (demo): a driver of type \"sim\": write its items under \"simulation\" (the same items)",
+                             "drivers[0] (sim): items[0]: mode \"sawtooth\": write \"ramp\" (another name of it)",
+                             "drivers[2] (opcua): type \"opcua\": write \"opcua_server\" (another name of it), with \"name\": \"opcua\" (the name it has now)",
+                             "drivers[3] (line): type \"ethernet_ip\": write \"enip\" (another name of it)" }) {
+        CAPTURE(want);
+        CHECK(has(s.advice, want));
+    }
+    CHECK_FALSE(has(s.advice, "\"enip\" (another name of it), with"));        // (it has a name: it keeps it)
+    // (both run, as they always did: the section is one more sim driver - nothing about that is a problem)
+    CHECK_FALSE(has(s.problems, "sim"));
+}
+
+// The designer's Save writes a value written with another name in its official spelling (#452): tests/assets/aliases/
+// before is a project full of them, saved/ what the designer's Save writes of it (tools/designer/test/model.test.js
+// makes it and compares). The runtime reads both alike: the same problems; the advice of another name is gone.
+TEST_CASE("check: a project the designer saved has no advice of another name left, and the same problems as before (#452)")
+{
+    const fs::path dir = hmltest::source_dir() / "tests" / "assets" / "aliases";
+    auto said = [&](const char* which) {
+        Said s;
+        std::vector<CheckProblem> advice;
+        for(const CheckProblem& x : check_project((dir / which / "project.json").generic_string(), nullptr, nullptr, &advice)) s.problems.push_back(x.line());
+        for(const CheckProblem& x : advice) s.advice.push_back(x.line());
+        for(const auto& l : s.advice) MESSAGE(which << " advice: " << l);
+        return s;
+    };
+    const Said before = said("before"), saved = said("saved");
+    auto other_names = [](const Said& s) {
+        size_t n = 0;
+        for(const auto& l : s.advice) if(l.find("(another name of it)") != std::string::npos || l.find("(the same for the device)") != std::string::npos) n++;
+        return n;
+    };
+    CHECK(other_names(before) == 18);                                   // (every value the Save writes otherwise)
+    CHECK(other_names(saved) == 0);
+    CHECK(saved.problems == before.problems);
+    CHECK(has(saved.advice, "a driver of type \"sim\": write its items under \"simulation\""));     // (a Save moves no driver: that is asked)
+}
+
 TEST_CASE("check: the numbers of the drivers in the table (schema.js) are the ones the drivers take (driver_number_range; #452 D5)")
 {
     // every setting of every driver type, and the "unit_id" of a Modbus row: a range in the table if and only if the

@@ -5,23 +5,8 @@
 One object of `"drivers"` in project.json per connection: `{ "type": "<type>", "name": "<optional>", "enabled": true, ... }`.
 Only what is listed here exists. **How to add or change a driver safely: drivers-guide.md** (only when the user asks).
 
-## `sim` — Simulation
-
-`items` (Items): an array of rows. Columns:
-
-| column | value | |
-| --- | --- | --- |
-| `tag` | tag name |  |
-| `mode` | `sine` / `triangle` / `ramp` / `square` / `random` / `counter` / `cycle` / `follow` |  |
-| `min` | number |  |
-| `max` | number |  |
-| `period_ms` | number |  |
-| `values` | array of texts |  |
-| `when` | tag name | optional.  |
-| `target` | text | optional.  |
-| `rate` | number | optional.  |
-| `idle` | number | optional.  |
-| `noise` | number | optional.  |
+Values that move by themselves (a demo, screens without a device) are `simulation` (project-features.md), not a driver. A driver of
+`"type": "sim"` of an older project takes the same items and still works: do not add one.
 
 ## `modbus_tcp` — Modbus TCP client
 

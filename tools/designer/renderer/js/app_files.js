@@ -153,9 +153,27 @@ Object.assign(App, {
       await this.openNotices(r, this.second);
       await this.offerRecovery();
     } finally { this._recAsking = false; }
+    await this.offerSimMove(path);
     this.refresh();
     setTimeout(() => this.zoomFit(), 50);
     return true;
+  },
+  // A project with drivers of type "sim": the designer offers once (a project, while the designer runs) to move their
+  // items into "simulation" - the one way to simulate values (#452). The runtime reads a sim driver for ever: "Leave
+  // them" changes nothing. Moving is a change like any other: nothing is written until the project is saved.
+  _simAsked: null,
+  async offerSimMove(path) {
+    const plan = M.simMove();
+    this._simAsked = this._simAsked || new Set();
+    if (!plan || this._simAsked.has(path)) return;
+    this._simAsked.add(path);
+    const text = I18N.f('This project has {0} driver(s) of type "sim". Simulated values are now written under "Simulation" (the "simulation" section of project.json; on the Drivers tab), apart from the drivers.', plan.drivers.length)
+      + '\n\n' + I18N.f('Moving them puts their {0} item(s) into "Simulation", as they are, and takes the sim driver(s) out of the drivers. The values move as before.', plan.items)
+      + (plan.make ? ' ' + I18N.t(plan.off ? 'The project has no "simulation" yet: it is made, off as the drivers are.' : 'The project has no "simulation" yet: it is made.') : '')
+      + '\n\n' + I18N.t('Nothing is written until you save. The runtime goes on reading sim drivers: leaving them is fine as well.');
+    const a = await this.choose('Move the sim drivers to Simulation?', text,
+      [{ label: 'Leave them', value: 'leave' }, { label: 'Move the items', value: 'move', primary: true }], 'leave');
+    if (a === 'move') M.moveSimDrivers();
   },
   // What the user has to know about the project that was just opened, before working on it (each was silent:
   // review 5, FR3 / FR13 / FR22): a Save that was stopped in the middle, screen files that could not be read, another

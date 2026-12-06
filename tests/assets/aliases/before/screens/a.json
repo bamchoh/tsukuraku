@@ -1,0 +1,36 @@
+{
+  "name": "a",
+  "children": [
+    {
+      "type": "obj",
+      "x": 0,
+      "y": 0,
+      "w": 100,
+      "h": 100,
+      "children": [
+        {
+          "type": "container",
+          "x": 5,
+          "y": 5,
+          "w": 20,
+          "h": 20,
+          "children": []
+        }
+      ]
+    },
+    {
+      "type": "label",
+      "x": 0,
+      "y": 120,
+      "text": "obj",
+      "bind": "h"
+    },
+    {
+      "type": "panel",
+      "x": 120,
+      "y": 0,
+      "w": 50,
+      "h": 50
+    }
+  ]
+}

@@ -240,7 +240,7 @@ Moving values without a PLC for a demo or a check is **only when asked** (if not
 Values that appear to move are not real, so **always show "SIMULATION" on the screen** (a `label` shown only while `sys.sim.active` is 1. Below).
 
 **Write it in `simulation` (`project.json`)**. It is a different place from `drivers` (the connections to equipment), so it can be added while keeping the rule "do not touch `drivers`".
-Do not use `"type": "sim"` of `drivers` (if it is already there, leave it as it is).
+A driver of `"type": "sim"` (older projects) does the same and still works: do not add one; if it is there, leave it as it is (the designer offers to move it).
 
 ```json
 "simulation": { "items": [

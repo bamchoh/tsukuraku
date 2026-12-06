@@ -58,7 +58,7 @@ Object.assign(I18N.TEXT_JA, {
   'Modbus ASCII client (serial) (modbus_ascii)': 'Modbus ASCII クライアント（シリアル） (modbus_ascii)', 'OPC UA server (opcua_server)': 'OPC UA サーバー (opcua_server)',
   'Items': '項目', 'Register map': 'レジスタの割り付け', 'Published tags (empty = all tags, read/write)': '公開するタグ（空 = すべてのタグを読み書き可で公開）',
   'raw JSON': 'JSON を直接編集', 'Select a driver on the left.': '左の一覧からドライバーを選んでください。',
-  'No drivers. Add one on the left (simulator, Modbus TCP, OPC UA server ...).': 'ドライバーがありません。左で追加してください（シミュレーター、Modbus TCP、OPC UA サーバーなど）。',
+  'No drivers. Add one on the left (Modbus TCP, OPC UA server ...).': 'ドライバーがありません。左で追加してください（Modbus TCP、OPC UA サーバーなど）。',
   'Unknown driver type; edit the JSON below.': '未対応のドライバーです。下の JSON を直接編集してください。',
   'serial port: /dev/ttyUSB0 on the device, COM4 on Windows. Leave empty and fill in host / port to go through a serial gateway (TCP)':
     'シリアルポート。装置では /dev/ttyUSB0、Windows では COM4 など。空欄にしてホスト / ポートを入れると、シリアル–イーサネット変換器（TCP）経由になります',
@@ -772,8 +772,8 @@ Object.assign(I18N.TEXT_JA, {
     '白い絵記号（設備: モーター、ポンプ、ファン、オーブン、コンベア…、メニュー用: ホーム、トレンド、アラーム、設定…）。大きさは 24・32・48・64 px（assets/icons/48/motor.png）。スタイルの image_recolor で色を付けます（運転は緑、異常は赤）。一覧は assets/icons/icons.txt、全部の絵は assets/icons/preview.png。',
   'icons added: {0}': 'アイコンを入れました: {0}',
   'Simulation': 'シミュレーション',
-  'Values for a demo or for trying screens without a device, kept apart from the drivers: changing them never touches the connection to the PLC. Same items as the simulator driver; "when" (a tag) makes an item run only while it is true, mode "follow" moves towards "target" (a tag or a number) at "rate" a second and to "idle" while "when" is false, "noise" adds a little randomness. The tag sys.sim.active is 1 while values are simulated: show it on the screens ("SIMULATION").':
-    'デモや、機器なしで画面を試すための値です。ドライバーとは別なので、変えても PLC との接続には触れません。項目はシミュレーターのドライバーと同じです。「when」（タグ）はそれが真の間だけ動かし、mode「follow」は「target」（タグか数値）へ 1 秒に「rate」ずつ近づき、when が偽の間は「idle」へ戻ります。「noise」は少し揺らします。タグ sys.sim.active はシミュレーション中 1 です。画面に出してください（「SIMULATION」）。',
+  'Values for a demo or for trying screens without a device, kept apart from the drivers: changing them never touches the connection to the PLC. "when" (a tag) makes an item run only while it is true, mode "follow" moves towards "target" (a tag or a number) at "rate" a second and to "idle" while "when" is false, "noise" adds a little randomness. The tag sys.sim.active is 1 while values are simulated: show it on the screens ("SIMULATION").':
+    'デモや、機器なしで画面を試すための値です。ドライバーとは別なので、変えても PLC との接続には触れません。「when」（タグ）はそれが真の間だけ動かし、mode「follow」は「target」（タグか数値）へ 1 秒に「rate」ずつ近づき、when が偽の間は「idle」へ戻ります。「noise」は少し揺らします。タグ sys.sim.active はシミュレーション中 1 です。画面に出してください（「SIMULATION」）。',
 });
 I18N.PATTERNS_JA.push([/^Letters that the built-in font does not have are used \((.*)\): they are shown as empty boxes\. Project tab > Font > "Add the font for European languages"$/,
   '組み込みのフォントに無い文字が使われています（$1）。空の四角で表示されます。プロジェクト タブ > フォント >「欧州の言語のフォントを入れる」']);
@@ -1472,4 +1472,22 @@ I18N.PATTERNS_JA.push(
   [/^(.*) (-?[\d.e+]+): (-?[\d.e+]+) \.\. (-?[\d.e+]+)$/, '$1 $2: $3 〜 $4 です'],
   [/^(.*) (-?[\d.e+]+): (-?[\d.e+]+) or more$/, '$1 $2: $3 以上です'],
   [/^(.*) (-?[\d.e+]+): at most (-?[\d.e+]+)$/, '$1 $2: $3 以下です'],
+);
+
+// one way to simulate values: "simulation"; a sim driver of an older project is offered to move there (#452)
+Object.assign(I18N.TEXT_JA, {
+  'Move the sim drivers to Simulation?': 'sim ドライバーをシミュレーションへ移しますか？',
+  'This project has {0} driver(s) of type "sim". Simulated values are now written under "Simulation" (the "simulation" section of project.json; on the Drivers tab), apart from the drivers.':
+    'このプロジェクトには種類「sim」のドライバーが {0} 個あります。シミュレーションの値は、いまはドライバーとは別の「シミュレーション」（project.json の "simulation"。ドライバーのタブにあります）に書きます。',
+  'Moving them puts their {0} item(s) into "Simulation", as they are, and takes the sim driver(s) out of the drivers. The values move as before.':
+    '移すと、その {0} 個の項目をそのまま「シミュレーション」に入れ、sim ドライバーをドライバーの一覧から外します。値はこれまでと同じに動きます。',
+  'The project has no "simulation" yet: it is made.': 'このプロジェクトにはまだ "simulation" がないので、作ります。',
+  'The project has no "simulation" yet: it is made, off as the drivers are.': 'このプロジェクトにはまだ "simulation" がないので、ドライバーと同じくオフで作ります。',
+  'Nothing is written until you save. The runtime goes on reading sim drivers: leaving them is fine as well.':
+    '保存するまでファイルには何も書きません。ランタイムはこれからも sim ドライバーを読むので、このままでもかまいません。',
+  'Leave them': 'このままにする', 'Move the items': '項目を移す',
+});
+I18N.PATTERNS_JA.push(
+  [/^(.*): type "(.*)": write "(.*)" \(another name of it\), with "name": "(.*)" \(the name it has now\)$/, '$1: type「$2」: 「$3」と書き、"name": "$4" を付けてください（その別名です。名前はいまのままになります）'],
+  [/^(.*): a driver of type "sim": write its items under "simulation" \(the same items\)$/, '$1: 種類「sim」のドライバーです。項目は "simulation" に書いてください（項目は同じです）'],
 );

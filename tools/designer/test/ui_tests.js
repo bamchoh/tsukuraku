@@ -1579,6 +1579,53 @@
     Panels.showView('screen');
   });
 
+  await test('sim drivers: opening a project with one asks once to move its items into "simulation"; nothing is written before Save (#452)', async () => {
+    const file = M.st.path, dir = M.st.dir, ask = App.ask;
+    const orig = await host.readProject(file);
+    const p = U.parseLooseJson(orig.project);
+    const items = (p.simulation && p.simulation.items || []).length;
+    p.drivers = [{ type: 'sim', items: [{ tag: 'temp', mode: 'sawtooth', period_ms: 3600000 }] }].concat(p.drivers || []);
+    const box = () => { const m = document.getElementById('modal'); return m && !m.hidden ? m : null; };
+    const waitBox = async () => { for (let i = 0; i < 200 && !box(); i++) await frame(); return box(); };
+    try {
+      App.ask = () => false;                                    // (no copy of unsaved work is taken back)
+      M.st.dirty = false; await App.autosave(true);
+      ok((await host.writeFiles(dir, [{ rel: 'project.json', text: U.toJson(p) }])).ok, 'the project with a sim driver');
+      App._simAsked = null;
+      const opening = App.open(file);
+      const m = await waitBox();
+      ok(m && m.textContent.includes(I18N.f('This project has {0} driver(s) of type "sim". Simulated values are now written under "Simulation" (the "simulation" section of project.json; on the Drivers tab), apart from the drivers.', 1)), 'the question says what it is about' + openDialog());
+      ok(m.textContent.includes(I18N.f('Moving them puts their {0} item(s) into "Simulation", as they are, and takes the sim driver(s) out of the drivers. The values move as before.', 1)), 'what changes');
+      ok(m.textContent.includes(I18N.t('Nothing is written until you save. The runtime goes on reading sim drivers: leaving them is fine as well.')), 'nothing is written yet');
+      [...m.querySelectorAll('button')].find(b => b.textContent === I18N.t('Move the items')).click();
+      eq(await opening, true, 'opened');
+      eq(M.st.project.drivers.filter(d => d.type === 'sim').length, 0, 'the sim driver is gone');
+      eq(M.st.project.simulation.items.length, items + 1, 'its item is in "simulation"');
+      eq(M.st.project.simulation.items[items], { tag: 'temp', mode: 'sawtooth', period_ms: 3600000 }, 'as it was');
+      eq(M.st.dirty, true, 'a change to save');
+      const disk = U.parseLooseJson((await host.readProject(file)).project);
+      eq(disk.drivers[0].type, 'sim', 'nothing written before Save');
+      // once: the same project again is not asked about (the files still have the driver)
+      M.st.dirty = false; await App.autosave(true);
+      eq(await App.open(file), true, 'opened again');
+      ok(!box(), 'not asked again' + openDialog());
+      eq(M.st.project.drivers[0].type, 'sim', 'the driver stays when nobody moves it');
+      // the Drivers tab offers no sim driver to add
+      Panels.showView('drivers'); App.doRefresh();
+      ok(![...document.querySelectorAll('#view-drivers .drv-side select option')].some(o => o.value === 'sim'), 'no "sim" among the drivers to add');
+      ok([...document.querySelectorAll('#view-drivers .drv-side select option')].some(o => o.value === 'modbus_tcp'), 'the others are');
+    } finally {
+      closeModal();
+      App.ask = () => false;
+      await host.writeFiles(dir, [{ rel: 'project.json', text: orig.project }]);
+      M.st.dirty = false; await App.autosave(true);
+      await App.open(file);
+      App.ask = ask;
+      Panels.driverSel = 0;
+      Panels.showView('screen');
+    }
+  });
+
   await test('AI: the dialog gives the skill, the project folder and the runtime', async () => {
     document.getElementById('b-ai').click();
     const t = document.querySelector('[data-fk="ai.prompt"]');

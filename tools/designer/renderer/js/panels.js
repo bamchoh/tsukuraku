@@ -239,7 +239,8 @@ const Panels = {
     });
     side.append(list);
     const addSel = U.el('select', { style: { flex: '1' } });
-    for (const [k, v] of Object.entries(SCHEMA.drivers)) addSel.append(U.el('option', { value: k }, I18N.t(v.label) + ' (' + k + ')'));
+    // (not "sim": simulated values are written under "Simulation" below - #452; a sim driver of a project is still shown)
+    for (const [k, v] of Object.entries(SCHEMA.drivers)) if (k !== 'sim') addSel.append(U.el('option', { value: k }, I18N.t(v.label) + ' (' + k + ')'));
     side.append(U.el('div', { class: 'row' }, addSel, U.el('button', { onclick: () => {
       M.addDriver(addSel.value); this.driverSel = drivers.length - 1;
       // its first field (the address of the device) ready to be typed over, as a new tag's name
@@ -266,14 +267,14 @@ const Panels = {
       }
       el.append(U.el('h3', { style: { marginTop: '0' } }, 'Simulation'),
         U.el('div', { class: 'hint' }, 'Values for a demo or for trying screens without a device, kept apart from the drivers: changing them never touches the connection to the PLC. '
-          + 'Same items as the simulator driver; "when" (a tag) makes an item run only while it is true, mode "follow" moves towards "target" (a tag or a number) at "rate" a second and to "idle" while "when" is false, "noise" adds a little randomness. '
+          + '"when" (a tag) makes an item run only while it is true, mode "follow" moves towards "target" (a tag or a number) at "rate" a second and to "idle" while "when" is false, "noise" adds a little randomness. '
           + 'The tag sys.sim.active is 1 while values are simulated: show it on the screens ("SIMULATION").'),
         U.el('div', { class: 'drv-form' }, this.tableEditor(sim, SCHEMA.drivers.sim.table, 'drv.simulation')));
       return;
     }
 
     const d = drivers[this.driverSel];
-    if (!d) { el.append(U.el('div', { class: 'hint' }, drivers.length ? 'Select a driver on the left.' : 'No drivers. Add one on the left (simulator, Modbus TCP, OPC UA server ...).')); return; }
+    if (!d) { el.append(U.el('div', { class: 'hint' }, drivers.length ? 'Select a driver on the left.' : 'No drivers. Add one on the left (Modbus TCP, OPC UA server ...).')); return; }
     const sch = SCHEMA.drivers[d.type], fk = 'drv.' + this.driverSel;
     const body = U.el('div', { class: 'drv-form' });
     if (sch) {

@@ -73,13 +73,13 @@ The executables and the file format keep the short name `hml` (`hml_runtime`, `h
 The runtime draws screen definitions written in JSON with LVGL (v9.6) and binds tags
 (process variables) and widgets in both directions. On a PC it runs in an SDL2 window; on Linux boards
 such as the Raspberry Pi it runs on the framebuffer / DRM + evdev (touch panel).
-Data sources are drivers. Simulation, a Modbus TCP client and an OPC UA server
-(which publishes the tags as OPC UA variables) are included.
+Data sources are drivers: Modbus, SLMP, FINS, S7, EtherNet/IP, OPC UA (client and server), MQTT; values for a demo
+move by themselves in the `simulation` section.
 The runtime itself is written in C++17 (LVGL itself is used as the C library it is).
 
 ```
 project.json ──┬── tags      : named variables (bool/int/float/string)
-               ├── drivers   : sim / modbus_tcp / modbus_rtu / modbus_ascii read and write the tags
+               ├── drivers   : modbus_tcp / slmp / s7 / enip / opcua_client ... read and write the tags (simulation: values for a demo)
                ├── screens   : screens/*.json → expanded into LVGL widgets
                │                 bind connects tag ⇔ widget, on_click etc. run actions
                └── scripts   : Lua scripts (at startup / periodic / on a tag change / when a screen is shown or hidden / on an event)
@@ -1303,11 +1303,10 @@ How to use it:
   When a value outside the range is read, a warning goes to the log once per tag. A `string` tag holds 4096 bytes (UTF-8) at most, whoever writes it: a longer text is cut at a whole character (a warning once per tag).
 - `screens` takes file paths (relative to project.json), or screen objects written in place.
 
-### Driver: sim (simulation)
+### Simulation (`simulation`)
 
 ```json
-{
-  "type": "sim",
+"simulation": {
   "items": [
     { "tag": "temp", "mode": "sine", "min": 18, "max": 32, "period_ms": 12000 },
     {
@@ -1351,14 +1350,9 @@ How to use it:
 { "tag": "production_count", "mode": "counter", "min": 0, "max": 999999, "period_ms": 3000, "when": "line_running" }
 ```
 
-#### Simulation apart from the drivers (`simulation`)
-
-```json
-"simulation": { "items": [ { "tag": "oven_temperature", "mode": "sine", "min": 208, "max": 212, "period_ms": 30000 } ] }
-```
-
-- The same items as the `sim` driver, in their own section of project.json: a demo can be set up or changed without touching the drivers (the connection to the PLC).
+- Values that move by themselves, for a demo or for trying screens without a device, in their own section of project.json: a demo can be set up or changed without touching the drivers (the connection to the PLC).
   `"enabled": false` turns it off. The designer has it under the Drivers tab, "Simulation".
+- A driver of type `sim` with the same `items` (older projects) still works, beside this section; `--check` advises to move its items here, and the designer offers to when it opens the project.
 - Tag `sys.sim.active`: 1 when the project simulates values (this section, or a `sim` driver that is on). Show it on the screens, so that nobody takes the values for real ones:
   `{ "type": "label", "text": "SIMULATION", "bind": { "visible": "sys.sim.active" } }`.
 - Tag `sys.log.error`: 1 while a log (data, alarms, operations, system) cannot be written - a full disk, an SD card gone
