@@ -1,0 +1,88 @@
+{
+ "title": "mb_alarm",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "temp",
+   "type": "int"
+  },
+  {
+   "name": "running",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "temp",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "running",
+     "area": "holding",
+     "addr": 1
+    }
+   ],
+   "write_ranges": []
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_alarm"
+    },
+    {
+     "type": "button",
+     "name": "b_export",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "export",
+     "on_click": {
+      "action": "call",
+      "fn": "alarm_log.export",
+      "arg": "exports/alarms.csv"
+     }
+    }
+   ]
+  }
+ ],
+ "alarms": {
+  "items": [
+   {
+    "name": "temp_high",
+    "tag": "temp",
+    "condition": "gt",
+    "value": 50,
+    "message": "Temperature high",
+    "suppress_tag": "running",
+    "suppress_condition": "eq",
+    "suppress_value": 0
+   }
+  ]
+ }
+}

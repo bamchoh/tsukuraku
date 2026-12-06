@@ -1,0 +1,26 @@
+{
+ "description": "Ten registers in a row; the device gives no answer to a request for more than 4 registers",
+ "device": "modbus",
+ "device_args": [
+  "--maxq",
+  "4",
+  "--over",
+  "ignore",
+  "--set",
+  "holding:0=100,holding:1=101,holding:2=102,holding:3=103,holding:4=104,holding:5=105,holding:6=106,holding:7=107,holding:8=108,holding:9=109"
+ ],
+ "run_ms": 8000,
+ "watch": [
+  "h0",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "h7",
+  "h8",
+  "h9",
+  "plc_ok"
+ ]
+}

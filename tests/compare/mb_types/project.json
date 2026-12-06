@@ -1,0 +1,212 @@
+{
+ "title": "mb_types",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "u16",
+   "type": "int"
+  },
+  {
+   "name": "s16",
+   "type": "int"
+  },
+  {
+   "name": "f32",
+   "type": "float"
+  },
+  {
+   "name": "s32",
+   "type": "int"
+  },
+  {
+   "name": "u32",
+   "type": "int"
+  },
+  {
+   "name": "f32sw",
+   "type": "float"
+  },
+  {
+   "name": "scaled",
+   "type": "float"
+  },
+  {
+   "name": "bitw",
+   "type": "int"
+  },
+  {
+   "name": "s16sw",
+   "type": "int"
+  },
+  {
+   "name": "inp",
+   "type": "int"
+  },
+  {
+   "name": "c0",
+   "type": "bool"
+  },
+  {
+   "name": "c1",
+   "type": "bool"
+  },
+  {
+   "name": "c2",
+   "type": "bool"
+  },
+  {
+   "name": "d1",
+   "type": "bool"
+  },
+  {
+   "name": "dsw",
+   "type": "float"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  },
+  {
+   "name": "dsw_drv_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "u16",
+     "area": "holding",
+     "addr": 0,
+     "dtype": "u16"
+    },
+    {
+     "tag": "s16",
+     "area": "holding",
+     "addr": 1,
+     "dtype": "s16"
+    },
+    {
+     "tag": "f32",
+     "area": "holding",
+     "addr": 2,
+     "dtype": "float"
+    },
+    {
+     "tag": "s32",
+     "area": "holding",
+     "addr": 4,
+     "dtype": "s32"
+    },
+    {
+     "tag": "u32",
+     "area": "holding",
+     "addr": 6,
+     "dtype": "u32"
+    },
+    {
+     "tag": "f32sw",
+     "area": "holding",
+     "addr": 8,
+     "dtype": "float",
+     "swap_words": true
+    },
+    {
+     "tag": "scaled",
+     "area": "holding",
+     "addr": 10,
+     "dtype": "u16",
+     "scale": 0.1,
+     "offset": -5
+    },
+    {
+     "tag": "bitw",
+     "area": "holding",
+     "addr": 12,
+     "dtype": "u16",
+     "bit": 3
+    },
+    {
+     "tag": "s16sw",
+     "area": "holding",
+     "addr": 13,
+     "dtype": "s16",
+     "swap_words": true
+    },
+    {
+     "tag": "inp",
+     "area": "input",
+     "addr": 0,
+     "dtype": "s16"
+    },
+    {
+     "tag": "c0",
+     "area": "coil",
+     "addr": 0
+    },
+    {
+     "tag": "c1",
+     "area": "coil",
+     "addr": 1
+    },
+    {
+     "tag": "c2",
+     "area": "coil",
+     "addr": 2
+    },
+    {
+     "tag": "d1",
+     "area": "discrete",
+     "addr": 1
+    }
+   ],
+   "swap_words": true,
+   "write_ranges": []
+  },
+  {
+   "type": "modbus_tcp",
+   "name": "dsw_drv",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "dsw_drv_ok",
+   "map": [
+    {
+     "tag": "dsw",
+     "area": "holding",
+     "addr": 30,
+     "dtype": "float"
+    }
+   ],
+   "default_swap_words": true,
+   "write_ranges": []
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_types"
+    }
+   ]
+  }
+ ]
+}

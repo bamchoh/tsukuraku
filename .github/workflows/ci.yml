@@ -162,6 +162,89 @@ jobs:
           path: build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
 
+  # What a running project does, compared with the previous release (tools/compare/BASELINE): the scenario projects of
+  # tests/compare/ run on the runtime of that release (its linux-x64 asset, an fbdev build, on a framebuffer that is a
+  # file: tools/compare/fakefb.c) and on this build, each against a fake Modbus / SLMP device that writes down every
+  # request; the requests, the values the runtime shows and the CSV files it writes are compared. A difference fails the
+  # job unless tools/compare/expected/<scenario>.txt lists it with the changelog entry that says it (README,
+  # "Comparison with the previous release"). The report is in the log, in the summary of the run and an artifact.
+  compare:
+    name: Compare with the previous release (Linux)
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Ninja
+        run: command -v ninja || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build)
+      - name: Cached FetchContent sources (of the Linux job)
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            build/_deps/*-src
+            build/_deps/*-subbuild
+          key: deps-${{ runner.os }}-${{ github.event.repository.name }}-${{ hashFiles('CMakeLists.txt', 'tests/CMakeLists.txt', 'tools/designer/CMakeLists.txt') }}
+          restore-keys: |
+            deps-${{ runner.os }}-${{ github.event.repository.name }}-
+      # (the build of the Linux job, configured the same way: what it compiled is taken from its cache, not written here)
+      - name: Compiler cache (of the Linux job)
+        id: ccache
+        continue-on-error: true
+        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        with:
+          variant: ccache
+          key: ${{ runner.os }}
+          save: false
+      - name: Configure
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHML_BACKEND=fbdev \
+              -DCMAKE_C_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'ccache' || '' }} -DCMAKE_CXX_COMPILER_LAUNCHER=${{ steps.ccache.outcome == 'success' && 'ccache' || '' }} && exit 0
+            echo "::warning::configure attempt $attempt failed, retrying in 30 s"
+            sleep 30
+          done
+          exit 1
+      - name: Build the runtime
+        run: cmake --build build --target hml_runtime
+      - name: Which release
+        id: baseline
+        run: echo "tag=$(tr -d '[:space:]' < tools/compare/BASELINE)" >> "$GITHUB_OUTPUT"
+      - name: Cached runtime of the release
+        id: cache-baseline
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: baseline
+          key: compare-baseline-${{ steps.baseline.outputs.tag }}-linux-x64
+      # (the checksums of the release are checked; the program is not run before that)
+      - name: Download the runtime of the release
+        if: steps.cache-baseline.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.baseline.outputs.tag }}
+        run: |
+          mkdir -p baseline && cd baseline
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p '*-linux-x64.tar.gz' -p SHA256SUMS.txt
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+          tar xzf ./*-linux-x64.tar.gz
+      - name: Compare
+        shell: bash
+        run: |
+          old=$(ls baseline/*/hml_runtime | head -1)
+          set +e
+          python3 -I tools/compare/compare.py --new build/bin/hml_runtime --old "$old" --out compare-out
+          rc=$?
+          cat compare-out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: compare-with-release
+          path: compare-out
+          if-no-files-found: ignore
+
   # The small tests under AddressSanitizer and UndefinedBehaviorSanitizer (review 5 SEC2: a use of freed memory that a
   # release build survived three times out of three was found only by a sanitizer build made by hand - and that build
   # stopped at the first test that deleted an input device). A report of AddressSanitizer stops the test run, wherever

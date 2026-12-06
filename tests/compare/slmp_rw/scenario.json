@@ -1,0 +1,25 @@
+{
+ "description": "SLMP (3E): reads of a word, int32, float, bits, a bit of a word, scale; set, toggle, and a jog whose OFF the PLC refuses (end code 4031) for 2.5 s",
+ "device": "slmp",
+ "device_args": [
+  "--set",
+  "D100=5,D102=57920,D103=1,D110=52429,D111=16800,M0=1,D120=8,D130=41"
+ ],
+ "plan": "3.5:excw,6:normal",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,1000",
+  "300,50,1700",
+  "500,50,2500,2000"
+ ],
+ "watch": [
+  "d100",
+  "d102",
+  "d110",
+  "m0",
+  "m5",
+  "d120b3",
+  "d130",
+  "plc_ok"
+ ]
+}

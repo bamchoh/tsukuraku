@@ -1,0 +1,12 @@
+{
+ "description": "A jog button held across a disconnect: pressed, the device goes away, released while it is away, the device comes back holding the ON",
+ "device": "modbus",
+ "plan": "2.5:down,6:up",
+ "run_ms": 10000,
+ "clicks": [
+  "100,50,1500,3000"
+ ],
+ "watch": [
+  "plc_ok"
+ ]
+}
