@@ -9,6 +9,13 @@
 
 namespace hml {
 
+// (a heartbeat whose tag the driver does not write: DriverRegistry::check, Driver::heartbeat_setup)
+static const char* const kHeartbeatNotWritten = "this driver does not write it: map it in this driver's \"map\" to a word of the PLC that is written "
+                                                "(access rw or wo) and inside its \"write_ranges\"";
+// (... or writes it to a bit)
+static const char* const kHeartbeatBit = "the heartbeat must be a word: a bit never changes (it is 1 from the second beat on) - map it to a "
+                                         "register / word (a holding register, D, DM, DBW / MW, an INT or DINT tag)";
+
 // ---- the numbers among a driver's settings (driver.hpp)
 std::string DriverNumberRange::text() const { return number_text(min) + " .. " + number_text(max); }
 
@@ -26,6 +33,7 @@ const DriverNumberRange* driver_number_range(const std::string& type, const std:
         { "", "reconnect_ms", { 100, 30000, true } },
         { "", "publish_ms", { 50, 60000, true } },
         { "", "keepalive_s", { 5, 3600, true } },
+        { "", "heartbeat_ms", { 100, 60000, true } },       // (the heartbeat: driver.hpp)
         { "", "qos", { 0, 1, true } },
         { "modbus", "baud", { 50, 4000000, true } },
         { "modbus", "data_bits", { 7, 8, true } },
@@ -226,6 +234,7 @@ int DriverRegistry::load(const json* array)
             drivers_.push_back(std::move(d));
             continue;
         }
+        d->heartbeat_setup(cfg);
         if(!d->start()) { HML_WARN("driver '%s' failed to start", d->name().c_str()); continue; }
         HML_INFO("driver '%s' (%s) started", d->name().c_str(), d->type());
         drivers_.push_back(std::move(d));
@@ -242,11 +251,22 @@ void DriverRegistry::check(const json* array)
         if(!type || iequals(*type, "sim") || !jbool(cfg, "enabled", true)) continue;
         for(const auto& f : factories_) {
             if(!iequals(f.first, *type)) continue;
-            if(!f.second(cfg)) HML_WARN("driver '%s' cannot be used with these settings", jstr(cfg, "name", *type).c_str());
+            std::unique_ptr<Driver> d = f.second(cfg);
+            if(!d) HML_WARN("driver '%s' cannot be used with these settings", jstr(cfg, "name", *type).c_str());
+            // the heartbeat's tag must be one this driver writes (the rest of it check_drivers.cpp says, with the place)
+            else if(const std::string hb = jstr(cfg, "heartbeat_tag", ""); !hb.empty() && Driver::heartbeat_type(*type))
+                if(const Tag* t = tags().find(hb); t && Driver::heartbeat_tag_problem(*t).empty() && (!d->writes_tag(*t) || d->writes_tag_as_bit(*t)))
+                    HML_WARN("driver '%s' (%s): heartbeat_tag \"%s\": %s - the driver runs WITHOUT a heartbeat", jstr(cfg, "name", *type).c_str(), type->c_str(), hb.c_str(),
+                             d->writes_tag(*t) ? kHeartbeatBit : kHeartbeatNotWritten);
             break;
         }
     }
     tags().unsubscribe_group(SubGroup::Driver);           // (what the drivers subscribed to is gone with them)
+}
+
+void DriverRegistry::heartbeat_tick(uint32_t now)
+{
+    for(auto& d : drivers_) d->heartbeat_tick(now);
 }
 
 bool DriverRegistry::flush_writes(uint32_t ms)
@@ -337,6 +357,7 @@ void Driver::device_fail_all(const std::string& why)
 bool Driver::refuse_write(const std::string& tag, const std::string& why) const
 {
     if(why.empty()) return false;
+    if(beat_.tag && beat_.tag->name() == tag) { heartbeat_done(*beat_.tag, false, static_cast<int>(WriteProblem::DoesNotFit)); return true; }
     HML_WARN("%s: writing '%s': %s - not written", type(), tag.c_str(), why.c_str());
     write_notice_post(name_, tag, WriteProblem::DoesNotFit);
     return true;
@@ -391,6 +412,8 @@ bool Driver::accept_write(Tag& tag, const Value& v)
         return true;
     }
     // Not sent, and not kept for later - also not the OFF of a held button: a reconnect is a start (driver.hpp)
+    // (a beat set just before the connection went: nothing to say - heartbeat_tick says once that the beats stopped)
+    if(&tag == beat_.tag) return false;
     if(link_.load() == 1) {                                    // connected, but the device was not read yet: the start
         if(!startup_said_) {
             startup_said_ = true;
@@ -407,6 +430,8 @@ bool Driver::accept_write(Tag& tag, const Value& v)
 
 void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
 {
+    // (the heartbeat: said once, nothing to settle - heartbeat_done)
+    if(heartbeat_done(tag, r == WriteResult::Sent, static_cast<int>(r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer))) return;
     bool release;
     { std::lock_guard<std::mutex> lock(releases_lock_); release = release_done(tag, &v); }
     if(r == WriteResult::Sent) { write_notice_settle(tag.name()); return; }
@@ -419,10 +444,103 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
 
 void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full)
 {
+    if(&tag == beat_.tag) return;                              // (a lost beat: the next one goes when it can - heartbeat_tick)
     { std::lock_guard<std::mutex> lock(releases_lock_); release_done(tag, &v); }
     HML_WARN("%s: '%s' = %s was waiting to be sent when %s - not sent", type(), tag.name().c_str(), v.format().c_str(),
              queue_full ? "too many writes were waiting" : "the connection went");
     write_notice_post(name_, tag.name(), queue_full ? WriteProblem::QueueFull : WriteProblem::NotConnected);
+}
+
+// ---------------------------------------------------------------- the heartbeat (driver.hpp)
+
+bool Driver::heartbeat_type(const std::string& type)
+{
+    static const char* const types[] = { "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip", "opcua_client" };
+    for(const char* t : types) if(iequals(type, t)) return true;
+    return false;
+}
+
+std::string Driver::heartbeat_tag_problem(const Tag& tag, double* wrap)
+{
+    if(tag.type() == TagType::Bool) return "a bool tag cannot be a heartbeat (it counts 0, 1, 2 ...): make it an int tag";
+    if(tag.type() == TagType::String) return "a string tag cannot be a heartbeat (it counts 0, 1, 2 ...): make it an int tag";
+    double w = 32767, mn = 0, mx = 0;                     // (an int16 word of the PLC holds it)
+    if(tag.limits(mn, mx)) {
+        if(mn > 0 || mx < 1) return "its limits (" + number_text(mn) + " .. " + number_text(mx) + ") do not take 0 and 1: the heartbeat counts 0, 1, 2 ...";
+        w = std::min(w, std::floor(mx));
+    }
+    if(wrap) *wrap = w;
+    return "";
+}
+
+bool Driver::heartbeat_setup(const json& cfg)
+{
+    beat_.tag = nullptr;
+    beat_.running = false;
+    beat_.value = -1;
+    beat_.refusals = 0;
+    beat_.bit = false;
+    const std::string name = jstr(cfg, "heartbeat_tag", "");
+    if(name.empty() || !heartbeat_type(type())) return false;
+    Tag* t = tags().find(name);
+    double wrap = 32767;
+    std::string why = !t ? std::string("there is no such tag") : heartbeat_tag_problem(*t, &wrap);
+    if(why.empty() && !writes_tag(*t)) why = kHeartbeatNotWritten;
+    if(why.empty() && writes_tag_as_bit(*t)) why = kHeartbeatBit;
+    if(!why.empty()) {
+        HML_ERROR("driver '%s' (%s): heartbeat_tag \"%s\": %s - the driver runs WITHOUT a heartbeat", name_.c_str(), type(), name.c_str(), why.c_str());
+        return false;
+    }
+    beat_.tag = t;
+    beat_.wrap = wrap;
+    beat_.interval = static_cast<uint32_t>(driver_number(cfg, type(), "heartbeat_ms", 1000));
+    HML_INFO("driver '%s' (%s): heartbeat '%s' every %u ms, 0 .. %s", name_.c_str(), type(), name.c_str(), static_cast<unsigned>(beat_.interval), number_text(wrap).c_str());
+    return true;
+}
+
+void Driver::heartbeat_on_bit()
+{
+    if(!beat_.tag || beat_.bit.exchange(true)) return;
+    HML_ERROR("%s: heartbeat_tag \"%s\": the PLC holds a BOOL there - %s; no beat is written any more", name_.c_str(), beat_.tag->name().c_str(), kHeartbeatBit);
+    write_notice_post(name_, beat_.tag->name(), WriteProblem::DoesNotFit);
+}
+
+void Driver::heartbeat_tick(uint32_t now)
+{
+    if(!beat_.tag || beat_.bit.load()) return;
+    if(!takes_writes()) {
+        // (the connection went: the "No connection" badge and the driver's own lines say it - this is said once)
+        if(beat_.running) {
+            beat_.running = false;
+            HML_WARN("%s: the heartbeat '%s' stops (not connected): the PLC sees it stand still until the connection is back", name_.c_str(), beat_.tag->name().c_str());
+        }
+        return;
+    }
+    if(!beat_.running) {
+        beat_.running = true;
+        beat_.next_at = now;                             // (the first beat at once)
+    }
+    if(static_cast<int32_t>(now - beat_.next_at) < 0) return;
+    // A main loop that was held up does not catch up: one beat now, the next a whole interval later.
+    beat_.next_at = now + beat_.interval;
+    beat_.value = beat_.value < 0 || beat_.value >= beat_.wrap ? 0 : beat_.value + 1;
+    beat_.tag->set_number(beat_.value, &beat_);
+}
+
+bool Driver::heartbeat_done(const Tag& tag, bool taken, int why) const
+{
+    if(&tag != beat_.tag) return false;
+    if(taken) {
+        if(beat_.refusals.exchange(0)) HML_INFO("%s: the device takes the heartbeat '%s' again", name_.c_str(), tag.name().c_str());
+        return true;
+    }
+    if(beat_.refusals++ == 0) {
+        const WriteProblem w = static_cast<WriteProblem>(why);
+        HML_WARN("%s: the heartbeat '%s' %s: the PLC sees it stand still. It is written on at every beat and not said again until the device takes it",
+                 name_.c_str(), tag.name().c_str(), w == WriteProblem::Refused ? "is refused by the device" : w == WriteProblem::NoAnswer ? "gets no answer" : "does not fit the address");
+        write_notice_post(name_, tag.name(), w);
+    }
+    return true;
 }
 
 bool Driver::takes_writes() const

@@ -21,6 +21,7 @@ void check_driver_tags(Checker& c, const json& root)
             if(!d.is_object()) continue;
             const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", jstr(d, "type", "?")) + ")";
             if(const json* st = jget(d, "status_tag"); st && st->is_string() && !st->get<std::string>().empty()) c.need_tag(where, "status_tag", *st);
+            if(const json* hb = jget(d, "heartbeat_tag"); hb && hb->is_string() && !hb->get<std::string>().empty()) c.need_tag(where, "heartbeat_tag", *hb, true);
             for(auto it = d.begin(); it != d.end(); ++it) {
                 if(!it.value().is_array()) continue;
                 for(const json& row : it.value()) {
@@ -130,7 +131,7 @@ void check_driver_settings(Checker& c, const json& root)
             //  - a time, a count: advice - the runtime uses the nearest allowed value, as every release did (a project
             //    that ran with "poll_ms": 5 or "qos": 2 is still installed); 0 or less for poll_ms / timeout_ms was a
             //    problem before and stays one
-            static const std::set<std::string> nearest_used{ "poll_ms", "timeout_ms", "reconnect_ms", "publish_ms", "keepalive_s" };
+            static const std::set<std::string> nearest_used{ "poll_ms", "timeout_ms", "reconnect_ms", "publish_ms", "keepalive_s", "heartbeat_ms" };
             auto number_problem = [&](const std::string& at, const std::string& key, const json& v, const DriverNumberRange& r) {
                 if(v.is_number() && r.has(v.get<double>())) return;
                 // an address written otherwise is read as 0.9.1 read it - the driver starts (driver_address_problem): advice
@@ -159,6 +160,20 @@ void check_driver_settings(Checker& c, const json& root)
             if(const json* st = jget(d, "status_tag"); st && st->is_string())
                 if(auto t = c.tag_types.find(st->get<std::string>()); t != c.tag_types.end() && t->second != "bool")
                     c.add(where, "status_tag \"" + t->first + "\" is " + t->second + " (it is set to 1 / 0: a bool tag)");
+            // the heartbeat (driver.hpp): a number tag that counts 0, 1, 2 ... - that this driver writes it (its map, its
+            // "write_ranges") the driver's own reading says (DriverRegistry::check)
+            if(Driver::heartbeat_type(type)) {
+                const json* hb = jget(d, "heartbeat_tag");
+                if(hb && !hb->is_string()) c.add(where, "heartbeat_tag: the name of an int tag");
+                else if(hb && !hb->get<std::string>().empty()) {
+                    const std::string n = hb->get<std::string>();
+                    if(auto t = c.tag_types.find(n); t != c.tag_types.end() && (t->second == "bool" || t->second == "string"))
+                        c.add(where, "heartbeat_tag \"" + n + "\" is a " + t->second + " tag: the heartbeat counts 0, 1, 2 ... (an int tag)");
+                    else if(auto r = c.tag_range.find(n); r != c.tag_range.end() && (r->second.first > 0 || r->second.second < 1))
+                        c.add(where, "heartbeat_tag \"" + n + "\": its limits (min / max) do not take 0 and 1 - the heartbeat counts 0, 1, 2 ...");
+                }
+                else if(jget(d, "heartbeat_ms")) c.advise(where, "heartbeat_ms without heartbeat_tag: there is no heartbeat (name the tag it is written to)");
+            }
             // the "No connection" alarm of the driver (alarm.hpp)
             if(const json* ca = jget(d, "comm_alarm")) {
                 if(!driver_type_has_link(type)) c.add(where, "comm_alarm: this driver has no connection to lose (ignored by the runtime)");

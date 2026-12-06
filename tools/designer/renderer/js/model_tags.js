@@ -115,6 +115,7 @@ Object.assign(M, {
         }
       }
       prop(d, 'status_tag', loc);
+      prop(d, 'heartbeat_tag', loc, 'heartbeat_tag', true);
     });
     (p.scripts || []).forEach((sc, i) => {
       const loc = { view: 'scripts', index: i };

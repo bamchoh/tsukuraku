@@ -76,14 +76,19 @@ reconnect is like a start, what is read from the PLC is the truth, and the HMI n
 PLC refuses the OFF (busy, an error code) or does not answer, the screen shows "Not sent: <tag> (refused by the device)" until
 the tag is written again; it is not asked again - the operator decides and presses again. So the HMI alone cannot make sure a
 jog stops: the real protection is a communication watchdog in the PLC - **add a heartbeat whenever you make a jog button** and
-say in the report what the PLC has to do with it:
+say in the report what the PLC has to do with it (`--check` advises it). It is a setting of the PLC driver, not a script:
 
 ```json
-"scripts": [ { "name": "heartbeat", "trigger": "interval", "interval_ms": 500, "code": "tag.hmi_beat = (tag.hmi_beat + 1) % 1000" } ]
+{ "type": "modbus_tcp", "host": "192.168.0.10", "heartbeat_tag": "hmi_beat", "heartbeat_ms": 1000, "write_ranges": ["holding:90-90", "coil:0-15"],
+  "map": [ { "tag": "hmi_beat", "area": "holding", "addr": 90, "access": "wo" }, { "tag": "jog_fwd", "area": "coil", "addr": 3 } ] }
 ```
 
-`hmi_beat` is an int tag mapped to a register (`rw` or `wo`). The PLC program resets the jog bits when the register has not
-changed for 1.5 s.
+`hmi_beat` is an `int` tag (not bool, not string) mapped in THAT driver's `map` to a word that is written (`rw` or `wo`, inside
+`write_ranges` - a word, not a bit). The HMI's main loop counts it 0, 1, 2 ... 32767 (or the tag's `max`), then 0, every
+`heartbeat_ms` (default 1000, 100 .. 60000), only while the PLC is connected and was read once; a frozen screen stops it. Every
+PLC driver has it (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP, OPC UA client); MQTT and the OPC UA server do not.
+Tell the PLC side: when the word has not changed for N x `heartbeat_ms` (N = 3 or more), reset every jog / momentary bit of
+the HMI and stop the axis (README "Heartbeat" has the ladder).
 
 When the PLC has a bit that says its jog is active (a running output, a "jog active" flag - ask, or name it in the report),
 put it on the jog button as `"held_feedback": "jog_active"` (a tag of its own, read from the PLC: not the tag the button

@@ -126,6 +126,7 @@ public:
     ~OpcUaClientDriver() override { stop(); }
     bool writes_waiting() override { std::lock_guard<std::mutex> l(mu_); return !writes_.empty() || writing_; }
     bool ok() const { return ok_; }
+    bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     const char* type() const override { return "opcua_client"; }
     bool start() override;
     void stop() override;
@@ -389,6 +390,8 @@ bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
         if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc)); return false; }
         it.type = UA_findDataType(&dt);
         UA_NodeId_clear(&dt);
+        // (the heartbeat on a Boolean node: it would never change - driver.hpp heartbeat_on_bit)
+        if(it.tag == heartbeat_tag() && it.type == &UA_TYPES[UA_TYPES_BOOLEAN]) heartbeat_on_bit();
     }
     return true;
 }
@@ -497,9 +500,10 @@ void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
         }
     }
     UA_String_clear(&s);
+    const bool quiet = heartbeat_quiet(*it.tag);              // (a heartbeat refused again: said once)
     write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : lost ? WriteResult::NoAnswer : WriteResult::Refused);
     if(!why.empty()) {
-        HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
+        if(!quiet) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
         // the tag shows what the server holds again (the subscription sends changes only: the refused value
         // stayed on the screen until a reconnect)
         UA_DataValue dv;

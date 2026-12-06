@@ -3,6 +3,7 @@
 // and what every part uses - a tag that exists, an "@id" of the texts, a format, a value a tag can hold, an image.
 // (The parts of the check: see check_internal.hpp.)
 #include "check_internal.hpp"
+#include "driver.hpp"
 #include "sys_tags.hpp"
 #include "users.hpp"
 #include "logdb.hpp"
@@ -536,6 +537,22 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
         if(!s.def.is_object()) continue;
         c.file = s.file;
         c.walk(s.def, s.file == pj ? "screen \"" + jstr(s.def, "name", "") + "\"" : "", true);
+    }
+    // buttons held down (a jog: ON while pressed) and no heartbeat: if the HMI freezes, or its connection goes, while one
+    // is held, the HMI cannot take the ON back - only the PLC can, and it needs a heartbeat to see it (README "Heartbeat")
+    c.file = pj;
+    if(c.held_buttons) {
+        bool plc = false, beat = false;
+        if(const json* dl = jget(root, "drivers"); dl && dl->is_array())
+            for(const json& d : *dl) {
+                if(!d.is_object() || !jbool(d, "enabled", true) || !Driver::heartbeat_type(jstr(d, "type", ""))) continue;
+                plc = true;
+                if(!jstr(d, "heartbeat_tag", "").empty()) beat = true;
+            }
+        if(plc && !beat)
+            c.advise("drivers", "the screens have buttons that are held down (on_press / on_release) and no PLC driver has a heartbeat: if the HMI freezes "
+                                "or its connection goes while one is held, only the PLC can drop the output - give the driver a \"heartbeat_tag\" and let the "
+                                "PLC watch it (README: Heartbeat)");
     }
     if(sys_uses) *sys_uses = std::move(c.sys_uses);
     return c.out;
