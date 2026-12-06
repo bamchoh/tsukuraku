@@ -208,7 +208,7 @@ void render()
         const int32_t more = h < 40 ? (40 - h + 1) / 2 : 0;
         lv_obj_set_ext_click_area(l, more);
         if(i == 0) around = more;
-        s_reach = std::max(i ? s_reach : 0, more);
+        if(i == 0 || more > s_reach) s_reach = more;
     }
     lv_obj_refresh_ext_draw_size(s_lines);                       // (on_reach: a touch that far around the lines is looked at by them)
     if(slot) {

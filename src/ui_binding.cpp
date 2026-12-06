@@ -732,7 +732,7 @@ void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
     const lv_color_t end = light ? white : black;
     const int k = least_text(d, text, end, fill, want);
     if(k <= 16 || !ours) {
-        put_right(o, part, LV_STYLE_TEXT_COLOR, towards(text, end, std::min(k, 16)));
+        put_right(o, part, LV_STYLE_TEXT_COLOR, towards(text, end, k > 16 ? 16 : k));
         return;
     }
     // the fill as well: the text white and the fill darker, or the text black and the fill lighter - the smaller change
@@ -740,7 +740,13 @@ void readable(lv_obj_t* root, lv_obj_t* o, lv_part_t part)
     const int lighter = least_fill(d, black, fill, white, want);
     const bool to_dark = darker < lighter || (darker == lighter && light);
     put_right(o, part, LV_STYLE_TEXT_COLOR, to_dark ? white : black);
-    put_right(f.obj, f.part, LV_STYLE_BG_COLOR, towards(fill, to_dark ? black : white, std::min(to_dark ? darker : lighter, 16)));
+    // (the steps as a value of their own, not `std::min(to_dark ? darker : lighter, 16)`: MSVC 19.52 - the compiler of the
+    // CI's Windows machines - made of that a read through the bytes of `fill` as if they were the address of the
+    // chosen variable, and the runtime ended with an access violation at the moment a button became stale. Found in
+    // the machine code; 19.51 and gcc compile the same line correctly.)
+    int steps = to_dark ? darker : lighter;
+    if(steps > 16) steps = 16;
+    put_right(f.obj, f.part, LV_STYLE_BG_COLOR, towards(fill, to_dark ? black : white, steps));
 }
 
 void walk_readable(lv_obj_t* root, lv_obj_t* o)
