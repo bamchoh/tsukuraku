@@ -1,3 +1,2 @@
 # mb_long_ignore: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ R holding 0 x10 1 none | BEING REVERTED - block reads, changelog.d/review5-mediums-b.md (Changed: Modbus reads items whose addresses touch in one request) - remove this line when the revert is merged

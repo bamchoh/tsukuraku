@@ -52,6 +52,8 @@ struct Slaves {
     std::atomic<int>  corrupt{ 0 };                       // damage the next N answers (wrong checksum)
     std::atomic<bool> mute{ false };                      // nobody answers
     std::atomic<int>  most{ 0 };                          // > 0: a read of more registers than this is not answered
+    std::atomic<bool> unit2_off{ false };                 // unit 2 is switched off
+    std::atomic<int>  longest{ 0 };                       // the most registers or bits asked for in one read
     int requests_to[256] = {};
 
     // adu = unit + PDU; returns the answer adu, empty = no answer
@@ -63,8 +65,10 @@ struct Slaves {
         uint8_t unit = adu[0], fc = adu[1];
         requests_to[unit]++;
         if(mute || (unit != 1 && unit != 2)) return {};
+        if(unit == 2 && unit2_off) return {};
         uint16_t addr = static_cast<uint16_t>((adu[2] << 8) | adu[3]), n = static_cast<uint16_t>((adu[4] << 8) | adu[5]);
         std::vector<uint8_t> out{ unit, fc };
+        if(fc >= 1 && fc <= 4 && n > longest) longest = n;
         if(most > 0 && (fc == 0x03 || fc == 0x04) && n > most) return {};
         if(addr >= 60) return { unit, static_cast<uint8_t>(fc | 0x80), 2 };                 // illegal data address
         switch(fc) {
@@ -377,29 +381,38 @@ TEST_CASE("modbus_rtu: a silent unit is asked once per cycle, not once per item"
     CHECK(tagv("online") == 1);                          // unit 1 answers: the line is online
 }
 
-TEST_CASE("modbus_rtu / modbus_ascii: a unit that does not answer a request longer than it takes is read one by one at once; it stays online (review 5, Z1)" * doctest::test_suite("safety"))
+TEST_CASE("modbus_rtu / modbus_ascii: every item is read with a request of its own - a unit that does not answer a longer one, or is off when the line starts, is read as in 0.9.1 (review 5, Z1, Y5)" * doctest::test_suite("safety"))
 {
     for(const char* type : { "modbus_rtu", "modbus_ascii" }) {
         CAPTURE(type);
         Runtime rt;
         FakeLine line(std::string(type) == "modbus_ascii");
-        line.s.most = 2;
+        line.s.most = 1;
+        line.s.unit2_off = true;
         rt.tag("online", TagType::Bool);
         json map = json::array();
         {
             std::lock_guard<std::mutex> lock(line.s.mu);
-            for(int i = 0; i < 6; i++) line.s.holding[1][static_cast<size_t>(i)] = static_cast<uint16_t>(60 + i);
+            for(int i = 0; i < 6; i++) { line.s.holding[1][static_cast<size_t>(i)] = static_cast<uint16_t>(60 + i); line.s.holding[2][static_cast<size_t>(i)] = static_cast<uint16_t>(80 + i); }
         }
         for(int i = 0; i < 6; i++) { rt.tag("r" + std::to_string(i), TagType::Int, -1); map.push_back({ { "tag", "r" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }
+        for(int i = 0; i < 6; i++) { rt.tag("u" + std::to_string(i), TagType::Int, -1); map.push_back({ { "tag", "u" + std::to_string(i) }, { "area", "holding" }, { "addr", i }, { "unit_id", 2 } }); }
         REQUIRE(start(rt, line_cfg(type, line.port(), map)) == 1);
         REQUIRE(wait_for([] { for(int i = 0; i < 6; i++) if(tagv(("r" + std::to_string(i)).c_str()) != 60 + i) return false; return tagv("online") == 1; }));
         int before;
         { std::lock_guard<std::mutex> lock(line.s.mu); before = line.s.requests_to[1]; line.s.holding[1][4] = 444; }
         REQUIRE(wait_for([] { return tagv("r4") == 444; }));
-        sleep_ms(200);
-        std::lock_guard<std::mutex> lock(line.s.mu);
-        CHECK(line.s.requests_to[1] - before >= 12);              // (rounds of 6 single requests: no timeout of 150 ms in them)
+        sleep_ms(300);
+        {
+            std::lock_guard<std::mutex> lock(line.s.mu);
+            CHECK(line.s.requests_to[1] - before >= 12);          // (rounds of 6 single requests and one timeout for unit 2)
+        }
         CHECK(tagv("online") == 1);
+        CHECK(tagv("u0") == -1);
+        // unit 2 is switched on: it is asked once a round meanwhile, and read as soon as it answers
+        line.s.unit2_off = false;
+        CHECK(wait_for([] { for(int i = 0; i < 6; i++) if(tagv(("u" + std::to_string(i)).c_str()) != 80 + i) return false; return true; }, 3000));
+        CHECK(line.s.longest == 1);                               // never more than one register in a request
     }
 }
 
