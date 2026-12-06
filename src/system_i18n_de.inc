@@ -393,3 +393,7 @@
 { "failed", "fehlgeschlagen" },
 { "stopped", "abgebrochen" },
 { "%lld rows written", "%lld Zeilen geschrieben" },
+{ "%d files written", "%d Dateien geschrieben" },
+{ "it is being written already", "wird bereits geschrieben" },
+{ "too many jobs are waiting", "zu viele Aufträge warten" },
+{ "could not be written", "konnte nicht geschrieben werden" },

@@ -2,6 +2,7 @@
 // one from a snapshot and writes a file that has its name only when it is whole (P1); a large log is trimmed after
 // open(), not in it (P7); a database damaged inside is an error and is set aside (FR8).
 #include <doctest.h>
+#include "system_i18n.hpp"
 #include <sqlite3.h>
 
 #include <algorithm>
@@ -150,6 +151,9 @@ TEST_CASE("log jobs: a job runs beside the UI; sys.export.* say how far it is; a
     CHECK(text("sys.export.status") == "Data log g: writing ...");
     // the same file again: not a second time. Another one: it waits for its turn
     CHECK_FALSE(log_jobs().post("a.csv", "Data log", "g", slow));
+    // ... and a job that is not taken is an error, where a failed one is said (review 5, Q4: it was a line of the log)
+    CHECK(num("sys.export.error") == 1);
+    CHECK(text("sys.export.status") == "Data log g: failed - it is being written already");
     CHECK(log_jobs().post("b.csv", "Alarm log", "", [](const std::atomic<bool>&, std::string& note) { note = "the disk is full"; return false; },
                           [&](bool ok, const std::string& note) { ended.push_back(std::string(ok ? "b ok " : "b failed ") + note); }));
     log_jobs().poll();
@@ -178,6 +182,32 @@ TEST_CASE("log jobs: a job runs beside the UI; sys.export.* say how far it is; a
     CHECK(second == 0);
     CHECK_FALSE(log_jobs().busy());
     CHECK(num("sys.export.busy") == 0);
+    CHECK(num("sys.export.error") == 1);                         // (jobs that were dropped are not a success)
+    CHECK(text("sys.export.status") == "stopped");
+}
+
+TEST_CASE("log jobs: more waiting jobs than the limit are refused as an error - sys.export.error, the status, the log (review 5, Q4)")
+{
+    Runtime rt;
+    log_jobs().create_tags();
+    log_jobs().start();
+    std::atomic<bool> go{ false }, started{ false };
+    std::atomic<int> ran{ 0 };
+    auto slow = [&](const std::atomic<bool>& stop, std::string&) { started = true; while(!go && !stop) sleep_ms(1); ran++; return true; };
+    REQUIRE(log_jobs().post("first", "Data log", "g", slow));
+    REQUIRE(wait_for([&] { return started.load(); }));
+    for(size_t i = 0; i < LogJobs::kMaxWaiting; i++) REQUIRE(log_jobs().post("w" + std::to_string(i), "Data log", "g", slow));
+    CHECK(num("sys.export.error") == 0);
+    CHECK_FALSE(log_jobs().post("one too many", "Alarm log", "", slow));
+    CHECK(num("sys.export.error") == 1);
+    CHECK(text("sys.export.status") == "Alarm log: failed - too many jobs are waiting");
+    go = true;
+    log_jobs().wait_idle();
+    CHECK(ran == static_cast<int>(LogJobs::kMaxWaiting) + 1);
+    CHECK(num("sys.export.error") == 0);                         // (the jobs that were taken ended well)
+    log_jobs().stop();
+    for(const char* lang : { "ja", "de", "zh" })
+        for(const char* en : { "it is being written already", "too many jobs are waiting", "%d files written", "could not be written" }) { CAPTURE(en); CHECK(sys_text_known(en, lang)); }
 }
 
 TEST_CASE("log export: rows one by one from a snapshot, into a file that has its name only when it is whole; a stop leaves nothing")

@@ -108,8 +108,11 @@ void LogJobs::start()
 
 void LogJobs::stop()
 {
+    const bool dropped = busy();
     impl_->halt();
     set_bool(kBusyTag, false);
+    // (jobs that were running or waiting are gone: not a success)
+    if(dropped) { set_text(kStatusTag, sys_text("stopped")); set_bool(kErrorTag, true); }
 }
 
 bool LogJobs::post(const std::string& key, const std::string& title, const std::string& detail, Work work, Done done)
@@ -128,18 +131,21 @@ bool LogJobs::post(const std::string& key, const std::string& title, const std::
         m.finish(*job);
         return true;
     }
+    // A job that is not taken is an error, said where a failed one is: sys.export.error, the status, the log. (It was a
+    // warning in the log alone: the files an upload did not get were missing without a sign - review 5, Q4.)
+    const char* refused = nullptr;
     {
         std::lock_guard<std::mutex> l(m.mu);
         auto same = [&key](const std::shared_ptr<Impl::Job>& j) { return j && j->key == key; };
-        if(same(m.running) || std::any_of(m.waiting.begin(), m.waiting.end(), same)) {
-            HML_WARN("%s: it is being written already: not started a second time", what.c_str());
-            return false;
-        }
-        if(m.waiting.size() >= kMaxWaiting) {
-            HML_WARN("%s: not started: %zu exports are waiting already", what.c_str(), m.waiting.size());
-            return false;
-        }
-        m.waiting.push_back(job);
+        if(same(m.running) || std::any_of(m.waiting.begin(), m.waiting.end(), same)) refused = "it is being written already";
+        else if(m.waiting.size() >= kMaxWaiting) refused = "too many jobs are waiting";
+        else m.waiting.push_back(job);
+    }
+    if(refused) {
+        HML_ERROR("%s: not started: %s%s", what.c_str(), refused, refused[0] == 't' ? vformat(" (%zu; they run one after the other)", kMaxWaiting).c_str() : "");
+        set_text(kStatusTag, job->shown + ": " + sys_text("failed") + " - " + sys_text(refused));
+        set_bool(kErrorTag, true);
+        return false;
     }
     m.cv.notify_all();
     set_bool(kBusyTag, true);

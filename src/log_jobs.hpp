@@ -9,7 +9,9 @@
 //   sys.export.error   1 when the job that ended last failed (0 again when one ends well)
 //
 // A second job started meanwhile waits for its turn. The same job twice (the same file) is not taken a second time
-// while the first waits or runs, nor are more than kMaxWaiting: the log says so. A stop of the runtime (or of the
+// while the first waits or runs, nor are more than kMaxWaiting (32) waiting ones: a job that is not taken is an error -
+// sys.export.error 1, the status "<what>: failed - it is being written already / too many jobs are waiting", the log.
+// What belongs together is ONE job (the files of an upload: upload.cpp), so that the limit never takes a part of it. A stop of the runtime (or of the
 // project) ends the running job at its next row; what it was writing is removed - every file is written under another
 // name ("<file>.part") and gets its own when all of it is there.
 //
