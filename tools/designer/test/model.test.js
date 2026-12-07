@@ -1997,7 +1997,7 @@ test('M trend widgets: group and tags are checked, tag renames follow', () => {
   deq(M.st.project.data_log.groups[0].tags, ['temperature', 'pressure']);
 });
 
-test('M problems: a tag set twice in one action list is no pulse (as --check; #452 P8)', () => {
+test('M advice: a tag set twice in one action list is no pulse (as --check; #452 P8)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
   M.st.project.tags = [{ name: 'go', type: 'bool' }, { name: 'sp', type: 'int' }];
@@ -2006,7 +2006,8 @@ test('M problems: a tag set twice in one action list is no pulse (as --check; #4
     { type: 'button', on_click: [{ action: 'set', tag: 'sp', value: 42 }, { action: 'set', tag: 'go', value: true }] },
     { type: 'button', on_click: [{ action: 'inc', tag: 'sp', by: 1 }, { action: 'inc', tag: 'sp', by: 1 }] },
     { type: 'button', on_press: { action: 'set', tag: 'go', value: true }, on_release: { action: 'set', tag: 'go', value: false } }];
-  const twice = M.problems().filter(p => /set twice/.test(p.text));
+  assert.ok(!M.problems().some(p => /set twice/.test(p.text)), 'advice, not a problem: the project runs');
+  const twice = M.advice().filter(p => /set twice/.test(p.text));
   deq(twice.map(p => [p.text.slice(0, 50), p.path]), [['"go" is set twice in one action list (on_click): o', [0]]]);
   const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
   for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });

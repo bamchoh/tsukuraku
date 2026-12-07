@@ -212,7 +212,7 @@ On an event (`on_click` and so on), write one action or an array (run in order).
   script's writes and a recipe's `items`. It holds within one driver only: keep the setpoint and the start bit on the same PLC (between two drivers, or a PLC
   and MQTT, there is no order).
 - **No pulse in one action list**: a tag set twice (`set start true`, `set start false`) goes out once, with the last value - the PLC never sees the ON
-  (`--check` reports it). For a start pulse: `set` it true and let the PLC program reset it (say so in the report), or true in `on_press` and false in `on_release`.
+  (`--check` advises it). For a start pulse: `set` it true and let the PLC program reset it (say so in the report), or true in `on_press` and false in `on_release`.
 - ON only while pressed: `set` true in `on_press`, `set` false in `on_release`. `on_release` also runs when the button is disabled, hidden or
   removed while it is held; what it writes while the PLC is not connected is NOT kept or sent later (drivers-guide.md, "Commands only while pressed": add the heartbeat, a watchdog in the PLC).
   `"held_feedback": "<tag>"` on such a button names the PLC's "jog active" bit: an alarm when it stays ON while nobody holds the button (drivers-guide.md, same section).

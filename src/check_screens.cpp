@@ -87,7 +87,7 @@ void Checker::check_actions(const std::string& where, const std::string& ev, con
         for(char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         const std::string tag = jstr(a, "tag", "");
         if((name == "set" || name == "toggle") && !tag.empty() && ++sets[tag] == 2)
-            add(where, ev + ": \"" + tag + "\" is set twice in one action list: only the last value is written to the device, at the place of "
+            advise(where, ev + ": \"" + tag + "\" is set twice in one action list: only the last value is written to the device, at the place of "
                        "that last write (\"set 1\" then \"set 0\" is no pulse) - for a pulse let the PLC program clear the bit, or write 1 in "
                        "on_press and 0 in on_release");
     }
