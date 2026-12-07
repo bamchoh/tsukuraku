@@ -252,7 +252,12 @@ void OperationLog::record(const std::string& kind, const std::string& target, co
     if(!enabled()) return;
     const int64_t now = LogDb::now_ms();
     const bool write = kind == "write";
-    if(write && m.has_pending && m.pending.target == target && now - m.pending_last < kMergeMs) {
+    // Merged: a burst of writes of one tag (a slider dragged, + held) - the first old value and the last new one. Only
+    // rows of the same outcome: written with written, a refusal with the same refusal. A value that reached the PLC is
+    // never hidden in a "(not written: ...)" row, nor a refusal in a written one (#452 reg5 P6).
+    auto refusal = [](const std::string& v) { return v.rfind("(not written: ", 0) == 0; };
+    const bool same_outcome = refusal(new_value) ? m.pending.new_value == new_value : !refusal(m.pending.new_value);
+    if(write && m.has_pending && m.pending.kind == kind && m.pending.target == target && now - m.pending_last < kMergeMs && same_outcome) {
         m.pending.new_value = new_value;
         m.pending_last = now;
         return;

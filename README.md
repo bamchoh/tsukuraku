@@ -3522,6 +3522,8 @@ It records what the operator does on the screens.
   Every row also has the name of the screen where the operation was done.
 - When writes to the same tag follow each other within 1 second (dragging a slider, tapping a + button repeatedly), they become one row
   that records the value before the first change and the value after the last change.
+  A write that was not written (`(not written: ...)`) is merged only with the same refusal, never with a write that went out:
+  a value that reached the PLC and a refusal are each a row of their own.
 - What is entered in a password input field is not recorded (it becomes `***`).
 - Writes that did not change the value, tag writes inside scripts, changes from the driver (PLC), and writes from the network (an MQTT command, an OPC UA client) are not recorded.
 

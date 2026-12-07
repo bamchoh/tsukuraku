@@ -77,6 +77,11 @@ struct ProjectAccess {
     std::vector<std::string> lines() const;
 };
 
+// system_access.hold as it is written: "top_left" when the key is missing; the text as it is when it is a text; and
+// "" when it is something else (false, 0, null, a list) - not a corner: none. (A non-text fell back to "top_left" without
+// a word: "hold": false opened the corner it was meant to close - #452 P10.)
+std::string hold_written(const json& system_access);
+
 struct AccessChange {
     std::string text;              // "adds the user pwn (level 3)", "System settings: from level 3 -> 1"
     bool        wider = false;     // somebody can do more than before: asked about at the device

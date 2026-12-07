@@ -258,7 +258,7 @@ private:
 struct WriteNotice { std::string driver, tag; WriteProblem why; uint32_t at; bool lasting = false; };
 void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why, bool lasting = false);
 void write_notice_settle(const std::string& tag);
-std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     // the newest of each tag, oldest first
+std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     // the newest of each tag (and its lasting one), oldest first
 void write_notices_clear();
 
 DriverRegistry& drivers();

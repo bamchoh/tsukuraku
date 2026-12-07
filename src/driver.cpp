@@ -579,8 +579,17 @@ std::vector<WriteNotice> s_notices;
 void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why, bool lasting)
 {
     std::lock_guard<std::mutex> lock(s_notice_lock);
-    s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return n.tag == tag; }), s_notices.end());
-    if(s_notices.size() >= 16) s_notices.erase(s_notices.begin());
+    // The newest notice of a tag takes the place of the one before - but a lasting one (an OFF that did not arrive: the
+    // PLC may still hold the ON) stays until a write of the tag is sent (write_notice_settle): a later notice of the same
+    // tag (the button pressed again while the PLC is away) is shown beside it. A newer lasting one takes its place.
+    s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return n.tag == tag && (lasting || !n.lasting); }),
+                    s_notices.end());
+    // At most 16: the oldest that is not lasting goes. Lasting ones are never pushed out - there is at most one per tag a
+    // held button writes, so when all are lasting they are all kept.
+    if(s_notices.size() >= 16) {
+        auto oldest = std::find_if(s_notices.begin(), s_notices.end(), [](const WriteNotice& n) { return !n.lasting; });
+        if(oldest != s_notices.end()) s_notices.erase(oldest);
+    }
     s_notices.push_back({ driver, tag, why, millis(), lasting });
 }
 
