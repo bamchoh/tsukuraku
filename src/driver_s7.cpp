@@ -219,6 +219,7 @@ S7Driver::S7Driver(const json& cfg)
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("s7: unknown status_tag '%s'", st->c_str());
+        link_status_tag(status_tag_);
     }
     allow_system_ = jbool(cfg, "allow_system_write", false);
     // "write_ranges": read by the one function of all drivers (driver.hpp). Here a "write_ranges" that is not a list
@@ -779,7 +780,8 @@ void S7Driver::set_online(bool on)
     }
     online_ = on ? 1 : 0;
     HML_INFO("s7 %s %s", stream_->describe().c_str(), on ? vformat("connected (rack %d, slot %d, PDU length %d)", rack_, slot_, pdu_).c_str() : "disconnected");
-    if(status_tag_) status_tag_->set_number(on ? 1 : 0, this);
+    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
+    if(status_tag_ && !on) status_tag_->set_number(0, this);
 }
 
 void S7Driver::thread_main()

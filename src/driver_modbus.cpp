@@ -233,6 +233,7 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         // (as the other drivers: a name that is no tag is said - " gv" from the System > Driver page left the PLC lamp dark silently)
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("%s: unknown status_tag '%s'", type(), st->c_str());
+        link_status_tag(status_tag_);
     }
 
     // "write_ranges" limits what may be written, as for the other PLC drivers (it was taken without a word and
@@ -690,7 +691,8 @@ void ModbusDriver::set_online(bool on)
     online_ = on ? 1 : 0;
     if(framing_ == Framing::Tcp) HML_INFO("modbus %s %s", stream_->describe().c_str(), on ? "connected" : "disconnected");
     else HML_INFO("%s %s: %s", type(), stream_->describe().c_str(), on ? "online" : "offline");
-    if(status_tag_) status_tag_->set_number(on ? 1 : 0, this);
+    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
+    if(status_tag_ && !on) status_tag_->set_number(0, this);
 }
 
 // serial framings: say once when a unit stops or starts answering

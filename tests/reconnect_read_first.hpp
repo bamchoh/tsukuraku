@@ -37,6 +37,9 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
     REQUIRE(drivers().load(&arr) == 1);
     t->set_device_driver("plc");
     Driver* d = drivers().all().at(0);
+    // the driver's status_tag (a project's "PLC OK" lamp): 1 only once the map was read on the connection
+    Tag* status = cfg.contains("status_tag") ? tags().find(cfg["status_tag"].get<std::string>()) : nullptr;
+    REQUIRE(status != nullptr);
     auto pump_until = [&](const std::function<bool()>& pred, uint32_t ms) {          // (as the main loop)
         const auto t0 = std::chrono::steady_clock::now();
         for(;;) {
@@ -49,6 +52,7 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
     REQUIRE(rt.wait_writable(10000));
     REQUIRE(pump_until([&] { return t->get_number() == before; }, 5000));
     CHECK_FALSE(tag_device_offline(*t));
+    REQUIRE(pump_until([&] { return status->get_number() == 1; }, 5000));
 
     // the device goes away; another station changes the value meanwhile
     const uint64_t e0 = d->link_epoch();
@@ -56,6 +60,7 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
     REQUIRE(pump_until([&] { return d->link_state() == 0; }, 10000));
     CHECK(tag_device_offline(*t));
     CHECK_FALSE(d->link_read());
+    REQUIRE(pump_until([&] { return status->get_number() == 0; }, 5000));
     set_device(50);
     proxy.slow(slow_ms);
     proxy.away(false);
@@ -69,6 +74,9 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
     CHECK_FALSE(d->takes_writes());                              // (it was true: the read of the first connection counted)
     if(window) {
         CHECK_FALSE(d->link_read());                             // the first round of this connection is still on its way
+        rt.pump();                                               // (what the driver's thread set is seen)
+        CHECK(status->get_number() == 0);                        // ... the status tag says no connection yet (it was 1 at the connect)
+        CHECK_FALSE(d->link_read());
         CHECK(tag_device_offline(*t));                           // ... so the value is greyed: not shown as the device's (the OPC UA
                                                                  // client may have its subscription's first data already)
     }
@@ -86,6 +94,7 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
     REQUIRE(pump_until([&] { return t->get_number() == 50; }, 5000));
     CHECK(d->link_read());
     CHECK_FALSE(tag_device_offline(*t));
+    REQUIRE(pump_until([&] { return status->get_number() == 1; }, 5000));
     proxy.slow(0);
     CHECK(write_tag(*t, WriteInput::exact(Value::number(t->get_number() + 1)), { WriteFrom::Widget }).ok());
     REQUIRE(pump_until([&] { overwritten = overwritten || device() == before + 1; return device() == 51; }, 5000));

@@ -1399,7 +1399,7 @@ How to use it:
 | `dtype` | `uint16` (default), `int16`, `uint32`, `int32`, `float` (the short names `u16` `s16` `u32` `s32` work too). The 32-bit types take 2 registers, the high word first; `"swap_words": true` in a row reverses the word order of that row. For a device whose every 32-bit value is the other way round, write `"default_swap_words": true` among the settings of the driver: it is what a row is that does not say `swap_words` itself (a row's own `swap_words`, `true` or `false`, wins). The driver's own `"swap_words"` is not used and never was (the designer of 0.9.1 offered it): the runtime's log and `--check` name it: take it out, that changes nothing (the designer: "Remove"; "Use as default_swap_words" asks first, for a device whose values have been wrong all along). A 16-bit row has no word order |
 | `scale` / `offset` | Tag value = raw value × scale + offset. A write does the inverse conversion |
 | `access` | `rw` (default for coil/holding), `ro`, `wo`; in any case of the letters (`RW` is `rw`). Any other value (`r0`, `read`) is `ro`, and `--check` says it |
-| `status_tag` | A bool tag that receives the connection state (optional) |
+| `status_tag` | A bool tag that receives the connection state (optional): 1 once the PLC was read completely on the connection, not at the connect - with every PLC driver, also after a reconnect (a "PLC OK" lamp never lights for the values from before); 0 when the connection goes |
 | `heartbeat_tag` / `heartbeat_ms` | A number the HMI counts up and writes, for the PLC to watch: [Heartbeat](#heartbeat) (every PLC driver) |
 | `write_ranges` | The registers and coils where writes are allowed: `["holding:100-199", "coil:0-15"]`. When omitted, every coil and holding register of the map can be written (`--check` and the designer say so). A list without a valid range allows nothing. It applies to the Addresses page too |
 | `timeout_ms` | How long to wait for an answer (default 1000). Also the longest wait to connect - at least 1 s (2.5 s on Windows); the same for FINS, SLMP, S7 and EtherNet/IP |
@@ -1818,7 +1818,7 @@ verifies the certificate of the server.** The implementation is open62541 (MPL-2
 | `username` / `password` | Entered in the system settings of the device (System > Driver), they go into `project.local.json` and do not stay in project.json |
 | `publish_ms` | The interval at which the server sends changes (the subscription. Default 500) |
 | `timeout_ms` / `reconnect_ms`| Default 5000 ms (connect) / 1000 ms (the first wait before a reconnect. It doubles up to 30 seconds) |
-| `status_tag` | 1 while connected |
+| `status_tag` | 1 once connected and the values of all nodes were read on that connection (not at the connect) |
 | `map[]` | `tag`, `node` (`ns=2;s=Temp`, `ns=3;i=1001`, or `nsu=urn:...;s=...` written with the namespace URI), `access`: `ro` (default) / `rw` (another value: `ro`, as for Modbus) |
 
 - Values are received through a subscription (Boolean, integers, Float, Double, String, LocalizedText. Arrays are not supported).

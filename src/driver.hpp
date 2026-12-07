@@ -136,6 +136,10 @@ protected:
     // of every complete one), the OPC UA client's read of all its nodes after it connected. ONE call for every driver:
     // the first one on a connection lets writes through (takes_writes) and ends the greyed look (link_read).
     void link_polled();
+    // The driver's "status_tag" (before start()): 1 once the map was read on the connection (link_read), with the
+    // writes; the driver sets it to 0 when the connection goes. A project's "PLC OK" lamp lit at the TCP connect, before
+    // the values were read again (SLMP, FINS, S7, the OPC UA client).
+    void link_status_tag(Tag* t) { status_out_ = t; }
     // A mapped tag was written on the HMI side: true = put it in the queue. What is taken goes out in the order it was
     // written: the OFF of a held button before what was written after it.
     // No connection, or the device has not been read completely once since the start: false, and nothing is kept for
@@ -227,6 +231,7 @@ private:
     std::atomic<uint64_t> armed_from_{ 0 };
     // ... the first such pass since the start (read_since_start: never reset)
     std::atomic<uint64_t> started_from_{ 0 };
+    Tag* status_out_ = nullptr;                          // (link_status_tag)
     // the OFF of held buttons taken and not sent yet (tag, value): one that does not arrive stays on the screen (write_done)
     std::mutex releases_lock_;
     std::vector<std::pair<const Tag*, Value>> releases_;

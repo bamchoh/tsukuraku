@@ -405,6 +405,7 @@ void Driver::arm()
     armed_from_ = from;
     uint64_t none = 0;
     started_from_.compare_exchange_strong(none, from);
+    if(status_out_) status_out_->set_number(1, this);      // (the status tag says "read", not "connected": link_status_tag)
 }
 
 namespace {

@@ -1399,7 +1399,7 @@ PC のファイルを読み書きできる AI（Claude Code、Claude のデス�
 | `dtype`            | `uint16` (既定), `int16`, `uint32`, `int32`, `float`（短い名前 `u16` `s16` `u32` `s32` も可）。32bit 型は 2 レジスタで、上位ワードが先。行に `"swap_words": true` と書くと、その行のワード順を反転します。32 ビットの値がすべて逆順の機器では、ドライバーの設定に `"default_swap_words": true` と書きます。`swap_words` を書いていない行の既定になります（行に書いた `swap_words` は `true` でも `false` でも、そちらが優先）。ドライバーの設定の `"swap_words"` は使われません（これまでも使われていませんでした。0.9.1 のデザイナーが出していた項目です）。ランタイムのログと `--check` が知らせます。削除してください。何も変わりません（デザイナーでは「外す」。「default_swap_words として使う」は、値がずっと間違っていた機器のためのもので、先に確認します）。16 ビットの行にワード順はありません |
 | `scale` / `offset` | タグ値 = 生値 × scale + offset。書き込み時は逆変換                                             |
 | `access`           | `rw` (coil/holding の既定), `ro`, `wo`。大文字でもよい（`RW` は `rw`）。ほかの値（`r0`、`read`）は `ro` になり、`--check` が知らせる                                                         |
-| `status_tag`       | 接続状態を書き込む bool タグ（任意）                                                           |
+| `status_tag`       | 接続状態を書き込む bool タグ（任意）: 接続した時ではなく、その接続で PLC を読み終えてから 1 - どの PLC ドライバーでも、再接続のあとも同じです（「PLC OK」のランプが前の値のまま点くことはありません）。通信が切れると 0 |
 | `heartbeat_tag` / `heartbeat_ms` | HMI が数え上げて書き、PLC が見張る数: [ハートビート](#ハートビート)（PLC のドライバーすべて） |
 | `write_ranges` | 書き込みを許すレジスタとコイル: `["holding:100-199", "coil:0-15"]`。省略すると、割り付けにあるコイルと保持レジスタのすべてに書けます（`--check` とデザイナーがそう知らせます）。正しい範囲が 1 つもないリストでは何も書けません。Addresses ページにも効きます |
 | `timeout_ms` | 応答を待つ時間（既定 1000）。接続を待つ時間の上限にもなります（最低 1 秒、Windows では 2.5 秒）。FINS・SLMP・S7・EtherNet/IP も同じ |
@@ -1818,7 +1818,7 @@ MQTT 3.1.1 でブローカーに接続し、タグの値を送り（publish）�
 | `username` / `password`      | 装置のシステム設定（システム設定の「ドライバー」）で入れると `project.local.json` に入り、project.json には残りません |
 | `publish_ms`                 | サーバーが変化を送る間隔（サブスクリプション。既定 500）                                         |
 | `timeout_ms` / `reconnect_ms`| 既定 5000 ms（接続）/ 1000 ms（再接続の最初の待ち。30 秒まで倍に延びる）                         |
-| `status_tag`                 | 接続中は 1                                                                                    |
+| `status_tag`                 | 接続して、その接続ですべてのノードの値を読み終えたら 1（接続した時ではありません）                   |
 | `map[]`                      | `tag`、`node`（`ns=2;s=Temp`、`ns=3;i=1001`、名前空間 URI で書く `nsu=urn:...;s=...`）、`access`: `ro`（既定）/ `rw`（ほかの値は Modbus と同じく `ro`） |
 
 - 値はサブスクリプションで受け取ります（Boolean、整数、Float、Double、String、LocalizedText。配列は未対応）。

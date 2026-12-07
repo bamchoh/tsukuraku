@@ -11,3 +11,6 @@
   OPC UA client reads the values of all its nodes once its subscription is made, and that read is its round. Modbus TCP /
   RTU / ASCII and EtherNet/IP say "connected" only after a round that answered and were not affected (EtherNet/IP only
   when that round was not complete) - `tools/compare` scenarios `slmp_reconnect`, `mb_reconnect`.
+- The `status_tag` of a PLC driver (a project's "PLC OK" lamp) goes to 1 only once the PLC was read completely on the
+  connection, with every PLC driver and after every reconnect. SLMP, FINS, S7 and the OPC UA client set it at the
+  connect, while the values on the screen were still the ones from before.
