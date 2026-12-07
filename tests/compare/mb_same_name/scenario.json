@@ -1,0 +1,17 @@
+{
+ "description": "Two modbus_tcp drivers without a name and two drivers both named \"plc\", each with its own tag: a write of each tag goes to its own driver - from #453 on the second driver of a name had its writes refused by the first (\"'modbus_tcp' does not write it\"); the second of a name is \"<name>#2\" now",
+ "device": "modbus",
+ "clicks": [
+  "100,50,3000",
+  "300,50,3500",
+  "500,50,4000",
+  "700,50,4500"
+ ],
+ "run_ms": 7000,
+ "watch": [
+  "a",
+  "b",
+  "c",
+  "d"
+ ]
+}

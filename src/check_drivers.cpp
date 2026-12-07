@@ -106,12 +106,23 @@ void check_driver_settings(Checker& c, const json& root)
         static const std::set<std::string> types{ "sim", "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip",
                                                   "mqtt", "opcua_server", "opcua", "opcua_client" };
         std::map<std::string, std::string> written_by;                 // tag -> the driver that writes it to its device
+        const std::vector<std::string> names = driver_names(dl);
         for(size_t i = 0; i < dl->size(); i++) {
             const json& d = (*dl)[i];
             if(!d.is_object()) continue;
             const std::string type = jstr(d, "type", "");
             const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
             if(!types.count(type)) { c.add(where, type.empty() ? "no \"type\"" : "unknown type \"" + type + "\" (the driver is not started)"); continue; }
+            // a name a driver before it has (two of a type without "name", a name written twice): the runtime calls this one
+            // "<name>#2" (driver_names) - which device a tag, an alarm, a setting on the device belongs to is that name
+            // (review 6, Q2-1). It runs so - advice: a project that ran with it is still installed.
+            if(const std::string base = jstr(d, "name", type); names[i] != base) {
+                size_t first = 0;
+                while(first < i && !((*dl)[first].is_object() && jstr((*dl)[first], "name", jstr((*dl)[first], "type", "driver")) == base)) first++;
+                c.advise(where, std::string(jstr_opt(d, "name") ? "\"name\": \"" + base + "\" is also the name of " : "no \"name\", and its type is also the name of ") +
+                                "drivers[" + std::to_string(first) + "]: this one is called \"" + names[i] + "\" (its \"No connection\" alarm, sys.comm.lost." +
+                                names[i] + ", its settings on the device) - give each driver its own \"name\"");
+            }
             // another name of a type ("ethernet_ip", "opcua") and the "sim" driver: taken for ever, the official way named (#452)
             // (a driver without a name is named by its type - its alarm "No connection", its sys.comm tags, the settings the
             // device keeps for it: written with the other type it keeps that name, as the designer's Save does)

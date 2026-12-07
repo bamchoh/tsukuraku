@@ -32,6 +32,22 @@ Object.assign(M, {
     const a = typeof r.access === 'string' ? r.access.toLowerCase() : '';
     return ['ro', 'rw', 'wo'].includes(a) ? a : 'ro';
   },
+  // The name the runtime gives each driver (src/driver.cpp driver_names): its "name", else its type; a name a driver
+  // before it has already gets "#2", "#3" ... (two "modbus_tcp" without "name": "modbus_tcp", "modbus_tcp#2")
+  driverNames(drivers) {
+    const list = Array.isArray(drivers) ? drivers : [];
+    const base = d => (d && typeof d === 'object' && typeof d.name === 'string') ? d.name : (d && typeof d === 'object' && typeof d.type === 'string') ? d.type : 'driver';
+    const seen = new Map(), taken = new Set(list.map(base));    // ("x#2" written by hand is not made twice)
+    return list.map(d => {
+      const b = base(d);
+      seen.set(b, (seen.get(b) || 0) + 1);
+      if (seen.get(b) === 1) return b;
+      let n;
+      do { n = b + '#' + seen.get(b); if (taken.has(n)) seen.set(b, seen.get(b) + 1); else break; } while (true);
+      taken.add(n);
+      return n;
+    });
+  },
   // The tags of a PLC: in the map of an enabled PLC-type driver (as the runtime gives a tag its device: transfer_tag_drivers)
   plcTags() {
     const out = new Set(), p = this.st.project || {};
@@ -348,9 +364,17 @@ Object.assign(M, {
       list(p.uploads, 'uploads', 'project', 'upload');
       list(p.schedules, 'schedules', 'project', 'schedule');
       if (p.simulation && typeof p.simulation === 'object') list(p.simulation.items, 'simulation.items', 'project', 'simulation item');
+      // the names the runtime gives the drivers (src/driver.cpp driver_names): a name a driver before it has is "<name>#2"
+      const names = M.driverNames(p.drivers), base = d => typeof d.name === 'string' ? d.name : typeof d.type === 'string' ? d.type : 'driver';
       (p.drivers || []).forEach((d, i) => {
         if (!d || typeof d !== 'object') return;
         const n = d.name || d.type, at = { view: 'drivers', index: i };
+        // (as --check: two drivers of one name - two of a type without "name", a name written twice - advice: it runs so)
+        if (typeof d.type === 'string' && names[i] !== base(d)) {
+          const first = p.drivers.findIndex(o => o && typeof o === 'object' && base(o) === base(d));
+          out.push(Object.assign({ advice: true, text: n + ': ' + (typeof d.name === 'string' ? '"name": "' + base(d) + '" is also the name of ' : 'no "name", and its type is also the name of ')
+            + 'drivers[' + first + ']: this one is called "' + names[i] + '" (its "No connection" alarm, sys.comm.lost.' + names[i] + ', its settings on the device) - give each driver its own "name"' }, at));
+        }
         // (as --check: another name of a type, and "sim" - the one way is "simulation"; the runtime reads both for ever)
         if (typeof d.type === 'string' && Object.prototype.hasOwnProperty.call(SCHEMA.driverKeys.alias, d.type))
           out.push(Object.assign({ advice: true, text: n + ': type "' + d.type + '": write "' + SCHEMA.driverKeys.alias[d.type] + '" (another name of it)'

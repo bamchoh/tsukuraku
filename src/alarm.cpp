@@ -585,11 +585,13 @@ json comm_alarm_items(const json* drivers)
     json out = json::array();
     if(!drivers || !drivers->is_array()) return out;
     std::set<std::string> seen;
-    for(const json& d : *drivers) {
+    const std::vector<std::string> names = driver_names(drivers);       // (the drivers' names as the runtime has them: x, x#2)
+    for(size_t i = 0; i < drivers->size(); i++) {
+        const json& d = (*drivers)[i];
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;
         const std::string type = jstr(d, "type", "");
         if(!driver_type_has_link(type)) continue;
-        const std::string name = jstr(d, "name", type);
+        const std::string& name = names[i];
         const json* ca = jget(d, "comm_alarm");
         if(ca && ca->is_boolean() && !ca->get<bool>()) continue;
         if(!seen.insert(name).second) continue;                  // (two drivers of one name: one alarm)

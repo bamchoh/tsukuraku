@@ -364,6 +364,8 @@
 { "No value", "没有值" },
 { "Not started", "未启动" },
 { "%s is out of range (%s)", "%s 超出范围 (%s)" },
+{ "its settings cannot be used", "设置无法使用" },
+{ "it could not be started", "无法启动" },
 { "Alarms not checked", "未监视的报警" },
 { "connection lost", "通信中断" },
 { "no answer from the device", "设备没有响应" },

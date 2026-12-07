@@ -184,13 +184,15 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
     std::vector<Owner> found;                               // (one per tag, in the order of the project)
     std::map<std::string, size_t> index;                    // tag -> its place in found
     if(!drivers || !drivers->is_array()) return {};
-    for(const json& d : *drivers) {
+    const std::vector<std::string> names = driver_names(drivers);       // (the names the runtime gives them: two of one name are x, x#2)
+    for(size_t di = 0; di < drivers->size(); di++) {
+        const json& d = (*drivers)[di];
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;
         const std::string type = jstr(d, "type", "");
         if(!plc_driver_type(type)) continue;
         const json* map = jget(d, "map");
         if(!map || !map->is_array()) continue;
-        const std::string name = jstr(d, "name", type);
+        const std::string& name = names[di];
         for(const json& row : *map) {
             if(!row.is_object() || !row.contains("tag") || !row["tag"].is_string()) continue;
             // (the default "access" as the drivers take it: an OPC UA node, a Modbus input register / discrete input are read only)
@@ -205,9 +207,10 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
     }
     // (a transfer also waits for the broker of a tag that has no device: an MQTT driver's value comes over that connection)
     if(mqtt_too)
-        for(const json& d : *drivers) {
+        for(size_t di = 0; di < drivers->size(); di++) {
+            const json& d = (*drivers)[di];
             if(!d.is_object() || !jbool(d, "enabled", true) || jstr(d, "type", "") != "mqtt") continue;
-            const std::string name = jstr(d, "name", "mqtt");
+            const std::string& name = names[di];
             for(const char* key : { "subscribe", "publish" }) {
                 const json* rows = jget(d, key);
                 if(!rows || !rows->is_array()) continue;
@@ -237,11 +240,13 @@ std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(c
         std::vector<std::string>& d = out[at->second].second;
         if(std::find(d.begin(), d.end(), driver) == d.end()) d.push_back(driver);
     };
-    for(const json& d : *drivers) {
+    const std::vector<std::string> names = driver_names(drivers);
+    for(size_t di = 0; di < drivers->size(); di++) {
+        const json& d = (*drivers)[di];
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;
         const std::string type = jstr(d, "type", "");
         if(plc_driver_type(type)) {
-            const std::string name = jstr(d, "name", type);
+            const std::string& name = names[di];
             const json* map = jget(d, "map");
             if(!map || !map->is_array()) continue;
             for(const json& row : *map) {
@@ -250,7 +255,7 @@ std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(c
             }
         }
         else if(iequals(type, "mqtt")) {
-            const std::string name = jstr(d, "name", "mqtt");
+            const std::string& name = names[di];
             const json* rows = jget(d, "subscribe");
             if(!rows || !rows->is_array()) continue;
             for(const json& row : *rows) {
@@ -315,6 +320,9 @@ struct End {
 
 struct Running {
     End  src, dst;
+    // the other drivers that feed the source tag (a tag read by two devices): the source is up when ALL of them are -
+    // as the display greys the tag when any of them is away (tag_feed_offline; review 6, Q2-9: only the first counted)
+    std::vector<End> src_more;
     Tag* when_tag = nullptr;
     Tag* when_other = nullptr;
     bool ring = false;
@@ -451,11 +459,12 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
     // the drivers the tags belong to
     std::map<std::string, Driver*> by_name;
     for(Driver* d : registry.all()) by_name[d->name()] = d;
-    // the destination: the driver a write of it goes to; the source: the driver its value comes from (the first that feeds
-    // it - a tag fed by two is unusual), else as the destination (a tag only published: its broker)
-    std::map<std::string, std::string> owner, feeder;
+    // the destination: the driver a write of it goes to; the source: the drivers its value comes from (every one that
+    // feeds it, as the display - a tag fed by two is unusual), else as the destination (a tag only published: its broker)
+    std::map<std::string, std::string> owner;
+    std::map<std::string, std::vector<std::string>> feeder;
     for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg, true)) owner.emplace(tag, drv);
-    for(const auto& [tag, drvs] : tag_feed_drivers(drivers_cfg)) feeder.emplace(tag, drvs.front());
+    for(const auto& [tag, drvs] : tag_feed_drivers(drivers_cfg)) feeder.emplace(tag, drvs);
     const std::vector<std::string> rings = transfer_rings(m.items);
     m.run.resize(m.items.size());
     for(size_t i = 0; i < m.items.size(); i++) {
@@ -467,7 +476,7 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
         if(!r.dst.tag) HML_WARN("transfer '%s': unknown tag '%s'", t.name.c_str(), t.to.c_str());
         auto drv = [&](const std::string& tag, std::string& name_out, bool source) -> Driver* {
             const std::string* name = nullptr;
-            if(auto f = feeder.find(tag); source && f != feeder.end()) name = &f->second;
+            if(auto f = feeder.find(tag); source && f != feeder.end() && !f->second.empty()) name = &f->second.front();
             else if(auto o = owner.find(tag); o != owner.end()) name = &o->second;
             if(!name) return nullptr;
             name_out = *name;
@@ -475,6 +484,12 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
             return d == by_name.end() ? nullptr : d->second;
         };
         r.src.driver = drv(t.from, t.from_driver, true);
+        if(auto f = feeder.find(t.from); f != feeder.end())
+            for(size_t k = 1; k < f->second.size(); k++) {
+                End e;
+                if(auto d = by_name.find(f->second[k]); d != by_name.end()) e.driver = d->second;
+                r.src_more.push_back(e);
+            }
         r.dst.driver = drv(t.to, t.to_driver, false);
         r.ring = std::find(rings.begin(), rings.end(), t.name) != rings.end();
         if(r.ring) HML_WARN("transfer '%s' (%s -> %s) is part of a ring of transfers: it is not run", t.name.c_str(), t.from.c_str(), t.to.c_str());
@@ -492,6 +507,7 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
             rr.pending = true;
             rr.problem = TransferState::Ok;
             if(source == rr.src.driver) rr.src.updated = true;
+            for(End& e : rr.src_more) if(source == e.driver) e.updated = true;
         });
         if(r.dst.tag) r.dst.tag->subscribe(SubGroup::Transfer, [this, i](Tag&, const Value&, const void* source) {
             if(i >= impl_->run.size()) return;
@@ -526,7 +542,17 @@ int Transfers::poll(uint32_t now)
         if(r.ring) { blocked(TransferState::Ring); continue; }
         if(!r.src.tag || !r.dst.tag) { blocked(TransferState::NoTag); continue; }
         // both ends are looked at every time: each keeps track of its own connection
-        const End::Now s = r.src.look(now), d = r.dst.look(now);
+        End::Now s = r.src.look(now);
+        const End::Now d = r.dst.look(now);
+        // (a source fed by more drivers: away when any is, as the display greys it; the one that is away is named)
+        const End* blocking = s == End::Up ? nullptr : &r.src;
+        for(End& e : r.src_more) {
+            const End::Now n = e.look(now);
+            if(n == End::Up || (s == End::Offline) || (s == End::Wait && n == End::Wait)) continue;
+            s = n;
+            blocking = &e;
+        }
+        if(blocking && blocking->driver) t.from_driver = blocking->driver->name();
         if(s == End::Offline) { blocked(TransferState::SourceOffline); continue; }
         if(s == End::Wait) { blocked(TransferState::SourceWait); continue; }
         if(d == End::Offline) { blocked(TransferState::DestOffline); continue; }
