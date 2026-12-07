@@ -57,6 +57,7 @@
 #include "render_stats.hpp"
 #include "frame_pacer.hpp"
 #include "scanner.hpp"
+#include "script_pointer.hpp"
 #include <nlohmann/json.hpp>
 #include "check.hpp"
 #include "screenshot.hpp"
@@ -100,29 +101,10 @@ std::string set_value_problem(const hml::Tag& t, const std::string& value, hml::
     return "";
 }
 
-// ---- scripted pointer clicks (--click) ----
-struct Click { int32_t x, y; uint32_t at_ms; uint32_t hold_ms = 80; int reads = 0; };   // reads: how often LVGL saw it pressed
+// ---- scripted pointer clicks (--click, script_pointer.hpp) and screenshots (--shot-at) ----
 struct Shot { uint32_t at_ms; std::string path; bool done = false; };
-std::vector<Click> s_clicks;
+hml::ScriptPointer s_clicks;
 std::vector<Shot>  s_shots;
-uint32_t s_t_start = 0;
-
-void script_pointer_read(lv_indev_t*, lv_indev_data_t* data)
-{
-    uint32_t now = hml::millis() - s_t_start;
-    data->state = LV_INDEV_STATE_RELEASED;
-    // A click is pressed from its time on until LVGL has read it pressed at least twice and for
-    // 80 ms: a busy main loop (screenshots of a large animated screen) must not lose it.
-    for(Click& c : s_clicks) {
-        // (--click x,y,ms,hold_ms: held that long, e.g. the corner that opens the system settings)
-        if(now < c.at_ms || (c.reads >= 2 && now >= c.at_ms + c.hold_ms)) continue;
-        data->point.x = c.x;
-        data->point.y = c.y;
-        data->state = LV_INDEV_STATE_PRESSED;
-        c.reads++;
-        return;
-    }
-}
 
 bool file_exists(const std::string& p)
 {
@@ -474,9 +456,9 @@ int main(int argc, char** argv)
         else if(a == "--data-dir") { const char* v = next(); if(!v) return usage(argv[0]); data_dir = v; }
         else if(a == "--click") {
             const char* v = next();
-            Click c{};
+            hml::ScriptClick c{};
             if(!v || std::sscanf(v, "%d,%d,%u,%u", &c.x, &c.y, &c.at_ms, &c.hold_ms) < 3) { std::fprintf(stderr, "bad --click (want x,y,ms or x,y,ms,hold_ms): %s\n", v ? v : ""); return 1; }
-            s_clicks.push_back(c);
+            s_clicks.add(c);
         }
         else if(a == "--shot-at") {
             const char* v = next();
@@ -650,11 +632,7 @@ int main(int argc, char** argv)
         hml::system_settings().create_tags();
         for(const auto& s : hml::system_settings().screens(info.width, info.height)) hml::ui().replace_source(s);
     }
-    if(!s_clicks.empty()) {
-        lv_indev_t* script = lv_indev_create();
-        lv_indev_set_type(script, LV_INDEV_TYPE_POINTER);
-        lv_indev_set_read_cb(script, script_pointer_read);
-    }
+    if(!s_clicks.empty()) s_clicks.create();
 
     hml::project().apply_theme(disp);
     hml::ui().init(kb, hml::AppCallbacks{ [] { s_reload = true; }, [] { s_quit = true; },
@@ -720,7 +698,7 @@ int main(int argc, char** argv)
     hml::frame_pacer().attach(disp);
 
     const uint32_t t_start = hml::millis();
-    s_t_start = t_start;
+    s_clicks.set_start(t_start);
     bool shot_done = false;
     // --stats <seconds>: how busy the main loop is, logged every <seconds>. One pass of the loop
     // = tag notifications + LVGL (timers, input, drawing); while a pass runs nothing else is
