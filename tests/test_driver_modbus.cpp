@@ -21,6 +21,7 @@ static void close_sock(sock_t s) { close(s); }
 #include <doctest.h>
 #include "comm_watch.hpp"
 #include "lvgl_fixture.hpp"
+#include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "util.hpp"
 #include "modbus_link.hpp"
@@ -1043,6 +1044,23 @@ TEST_CASE("modbus: rule A: the OFF of a held button that the PLC refuses with an
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { auto g = srv.lock(); return srv.coils[0]; },
                                                   [&](bool on) { srv.exception_fc = on ? 0x05 : 0; });
+}
+
+TEST_CASE("modbus: a reconnect is a start: nothing is written until the device was read on the new connection (review 5 re-check, P3)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    { auto g = srv.lock(); srv.holding[10] = 5; }
+    hmltest::LinkProxy proxy(srv.port());
+    rt.tag("online", TagType::Bool);
+    Tag* count = rt.tag("count", TagType::Int);
+    rt.tag("run", TagType::Bool);
+    json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "count", "area": "holding", "addr": 10 }, { "tag": "run", "area": "coil", "addr": 1 } ])"));
+    cfg["port"] = proxy.port();
+    cfg["timeout_ms"] = 3000;
+    // (Modbus TCP says it is connected after a round that answered: no moment before the read to look at)
+    hmltest::check_reconnect_reads_first(rt, proxy, cfg, count, [&] { auto g = srv.lock(); return static_cast<double>(srv.holding[10]); },
+                                         [&](double v) { auto g = srv.lock(); srv.holding[10] = static_cast<uint16_t>(v); }, 5, false);
 }
 
 // ================================================================ "swap_words" of the driver (review 5, FR10)

@@ -193,6 +193,7 @@ FinsDriver::FinsDriver(const json& cfg)
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("fins: unknown status_tag '%s'", st->c_str());
+        link_status_tag(status_tag_);
     }
     allow_system_ = jbool(cfg, "allow_system_write", false);
     // "write_ranges" limits what may be written. A list that is there but names no valid range
@@ -618,7 +619,8 @@ void FinsDriver::set_online(bool on)
     }
     online_ = on ? 1 : 0;
     HML_INFO("fins %s %s", stream_->describe().c_str(), on ? "connected" : "disconnected");
-    if(status_tag_) status_tag_->set_number(on ? 1 : 0, this);
+    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
+    if(status_tag_ && !on) status_tag_->set_number(0, this);
 }
 
 void FinsDriver::thread_main()

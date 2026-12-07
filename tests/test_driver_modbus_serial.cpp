@@ -25,6 +25,7 @@ static void close_sock(tsock_t s) { close(s); }
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
 #include "modbus_link.hpp"
+#include "reconnect_read_first.hpp"
 #include "util.hpp"
 
 #include <array>
@@ -355,6 +356,26 @@ TEST_CASE("modbus_rtu: polls, writes, several units, damaged frames, offline and
 TEST_CASE("modbus_ascii: polls, writes, several units, damaged frames, offline and back")
 {
     exercise("modbus_ascii", true);
+}
+
+TEST_CASE("modbus_rtu / modbus_ascii: a reconnect is a start: nothing is written until the line was read on the new connection (review 5 re-check, P3)" * doctest::test_suite("safety"))
+{
+    for(const bool ascii : { false, true }) {
+        CAPTURE(ascii);
+        Runtime rt;
+        FakeLine line(ascii);
+        { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][10] = 5; }
+        hmltest::LinkProxy proxy(static_cast<uint16_t>(line.port()));
+        rt.tag("online", TagType::Bool);
+        Tag* count = rt.tag("count", TagType::Int);
+        rt.tag("run", TagType::Bool);
+        json cfg = line_cfg(ascii ? "modbus_ascii" : "modbus_rtu", proxy.port(),
+                            json::parse(R"([ { "tag": "count", "area": "holding", "addr": 10 }, { "tag": "run", "area": "coil", "addr": 1 } ])"));
+        cfg["timeout_ms"] = 3000;
+        // (a line is "online" once a unit answered a round: no moment before the read to look at)
+        hmltest::check_reconnect_reads_first(rt, proxy, cfg, count, [&] { std::lock_guard<std::mutex> lock(line.s.mu); return static_cast<double>(line.s.holding[1][10]); },
+                                             [&](double v) { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][10] = static_cast<uint16_t>(v); }, 5, false, 200);
+    }
 }
 
 TEST_CASE("modbus_rtu: a silent unit is asked once per cycle, not once per item")

@@ -22,6 +22,7 @@ static void close_sock(sock_t s) { close(s); }
 #include <doctest.h>
 #include "enip.hpp"
 #include "lvgl_fixture.hpp"
+#include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "util.hpp"
 #include "write_watch.hpp"
@@ -1968,6 +1969,26 @@ TEST_CASE("enip: rule A: the OFF of a held button that the PLC refuses is shown 
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("Jog") == Bytes{ 1 }; },
                                                   [&](bool on) { std::lock_guard<std::mutex> g(srv.mutex); srv.tag("Jog").refuse = on ? 0x0F : 0; });
+}
+
+TEST_CASE("enip: a reconnect is a start: nothing is written until the PLC was read on the new connection (review 5 re-check, P3)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeEnipPlc srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.add("Count", kCipDint); srv.set("Count", le(5, 4)); srv.add("Run", kCipBool); }
+    hmltest::LinkProxy proxy(srv.port());
+    rt.tag("online", TagType::Bool);
+    Tag* count = rt.tag("count", TagType::Int);
+    rt.tag("run", TagType::Bool);
+    json cfg = enip_cfg(srv, json::parse(R"([ { "tag": "count", "addr": "Count", "dtype": "dint" }, { "tag": "run", "addr": "Run" } ])"));
+    cfg["port"] = proxy.port();
+    cfg["timeout_ms"] = 3000;
+    // (EnipDriver says it is connected after a round that reached the controller: no moment before the read to look at)
+    hmltest::check_reconnect_reads_first(rt, proxy, cfg, count, [&] {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        const Bytes b = srv.get("Count");
+        return static_cast<double>(static_cast<int32_t>(b[0] | b[1] << 8 | b[2] << 16 | static_cast<uint32_t>(b[3]) << 24));
+    }, [&](double v) { std::lock_guard<std::mutex> g(srv.mutex); srv.set("Count", le(static_cast<uint64_t>(v), 4)); }, 5, false);
 }
 
 // #452 BUG-3: a value the PLC's tag does not hold is not sent - it was reported as a refusal of the device, and the OFF of

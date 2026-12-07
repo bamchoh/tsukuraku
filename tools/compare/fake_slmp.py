@@ -9,7 +9,8 @@ Log lines (JSON, in the order the requests came, no times):
     ["W", "D", 100, [values], "word"|"bit", answer]   batch write (1401)
     ["plan", "<command>"]
 Plan (t = seconds after the first connection): excw / normal (writes get end code 0x4031 / are taken again),
-down / up, set+D/100/value (another station changes a value).
+down / up, set+D/100/value (another station changes a value), slowr+ms (every read is answered that much later;
+slowr+0: back to normal).
 """
 import json
 import socket
@@ -48,6 +49,7 @@ class Device:
             self.mem[split_dev(k)] = int(v)
         self.plan = [(float(p.split(':', 1)[0]), p.split(':', 1)[1]) for p in filter(None, o['plan'].split(','))]
         self.excw = False
+        self.slowr = 0.0
         self.down = False
         self.conns = []
         self.lock = threading.Lock()
@@ -85,6 +87,8 @@ class Device:
                         except OSError:
                             pass
                     self.conns = []
+                elif cmd == 'slowr':
+                    self.slowr = float(arg) / 1000
                 elif cmd == 'up':
                     self.down = False
                 else:
@@ -113,6 +117,8 @@ class Device:
                 end, out = 0, b''
                 kind = 'bit' if sub & 1 else 'word'
                 if cmd == 0x0401:
+                    if self.slowr:
+                        time.sleep(self.slowr)
                     with self.lock:
                         for i in range(pts):
                             if sub & 1:      # in bits: two points a byte, high nibble first

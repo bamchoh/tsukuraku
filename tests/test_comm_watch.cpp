@@ -92,4 +92,62 @@ TEST_CASE("comm: a PLC that does not answer - a badge on every screen after the 
     ui().unload_all();
     drivers().stop_all();
 }
+
+// A driver that says when it has read (Driver::link_reports_reads: every PLC driver): connected but not read on this
+// connection yet, its values are the old ones - greyed, "No connection" after the grace time, sys.comm.lost.<driver> = 1
+// - until the round of reading is done; then all is back. At the start and after every reconnect alike.
+TEST_CASE("comm: connected but not read on this connection yet - the values stay greyed and the connection counts as lost until the read (review 5 re-check, P3)")
+{
+    struct Reader final : Driver {
+        const char* type() const override { return "fake"; }
+        bool start() override { return true; }
+        void stop() override {}
+        bool link_polls_cyclically() const override { return true; }
+        void link(bool on) { link_set(on); }
+        void read() { link_polled(); }
+    };
+    Runtime rt;
+    Tag* fed = rt.tag("pressure", TagType::Float, 1.5);
+    fed->set_device_driver("plc1");
+    auto d = std::make_unique<Reader>();
+    d->set_name("plc1");
+    Reader* drv = d.get();
+    drv->link(false);
+    drivers().add(std::move(d));
+    comm_watch_configure(nullptr);
+    json scr = { { "name", "c" }, { "children", json::parse(R"json([ { "type": "label", "bind": { "text": { "tag": "pressure", "format": "%.2f" } } } ])json") } };
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("c", "none"));
+    lv_obj_t* value = lv_obj_get_child(s, 0);
+    auto lost = [] { const Tag* t = tags().find("sys.comm.lost.plc1"); return t && t->get_number() == 1; };
+
+    for(int round = 0; round < 2; round++) {                    // the start, then a reconnect
+        CAPTURE(round);
+        const uint32_t t0 = 1000 + static_cast<uint32_t>(round) * 20000;
+        drv->link(true);                                         // connected - the first round of reading on its way
+        CHECK_FALSE(drv->link_read());
+        comm_watch_poll(t0);
+        CHECK(tag_feed_offline(*fed));
+        CHECK(lv_obj_has_state(value, LV_STATE_USER_4));
+        CHECK(lost());
+        comm_watch_poll(t0 + kCommGraceMs);                      // (a read that takes long: said, as a connection that is not there)
+        CHECK(badge() != nullptr);
+        CHECK(tags().find("sys.comm.down")->get_number() == 1);
+        drv->read();                                             // read: what the tag holds is the device's
+        CHECK(drv->link_read());
+        comm_watch_poll(t0 + kCommGraceMs + 500);
+        CHECK_FALSE(tag_feed_offline(*fed));
+        CHECK_FALSE(lv_obj_has_state(value, LV_STATE_USER_4));
+        CHECK_FALSE(lost());
+        CHECK(badge() == nullptr);
+        CHECK(tags().find("sys.comm.down")->get_number() == 0);
+        drv->link(false);                                        // the connection goes
+        CHECK_FALSE(drv->link_read());
+        comm_watch_poll(t0 + 10000);
+        CHECK(lv_obj_has_state(value, LV_STATE_USER_4));
+    }
+    ui().unload_all();
+    drivers().stop_all();
+}
 }

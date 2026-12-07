@@ -1,6 +1,7 @@
 // When a PLC or another device does not answer: said on every screen, without the project doing anything.
 //
-// A driver whose connection is down (Driver::link_state() == 0) for kCommGraceMs or more:
+// A driver whose connection is down (Driver::link_state() == 0) - or is there but its device was not read completely on
+// it yet (Driver::link_read: the start, a reconnect - the values are the old ones) - for kCommGraceMs or more:
 //   - a badge in the top right corner of the display: "No connection: <driver>, ..." (the system screens' language),
 //     over every screen and popup. "comm_warning": false in project.json leaves it out (a project that shows its own
 //     lamp, from status_tag). A tap folds it to a small symbol - it is never gone while the problem lasts, opens again

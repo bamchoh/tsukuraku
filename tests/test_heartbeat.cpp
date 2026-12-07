@@ -189,8 +189,16 @@ TEST_CASE("heartbeat: written only while the link is up and after the first read
     CHECK(b.d->queue.empty());
     CHECK(said("the heartbeat 'hmi_beat' stops (not connected)") == 1);
     CHECK(write_notices(millis(), 60000).empty());
-    // back (and read again): it goes on from where it was
-    b.up();
+    // back, but not read on this connection yet: still no beat - a reconnect is a start (review 5 re-check, P3: the read
+    // of the first connection counted, and the beats went out at once)
+    b.d->connect();
+    for(int i = 0; i < 3; i++) b.tick(1000);
+    CHECK_FALSE(b.d->takes_writes());
+    CHECK(b.d->queue.empty());
+    CHECK(b.sent() == std::vector<double>{ 0, 1 });
+    // read again: it goes on from where it was
+    b.d->read_once();
+    for(int i = 0; i < 3; i++) b.rt.pump();
     b.tick(0);
     CHECK(b.sent() == std::vector<double>{ 0, 1, 2 });
     // a beat set just before the connection goes, handed to the driver after: no "Not sent", nothing lasting, no log line

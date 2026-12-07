@@ -48,7 +48,7 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
    **When using an existing tag**: match the type to the address (if it is an int tag on a real address, change it to float and report it. `--check` tells you).
    If the range in the table and the tag's `min` / `max` differ, take the narrower one and ask which is right.
 3. **Add one driver** (`type` and keys from `drivers.md`). `map` has 1 row per tag. Make a bool tag (such as `plc_online`:
-   true while connected) and put it in `status_tag`.
+   true while connected and read on that connection) and put it in `status_tag`.
 4. **Tell when communication is lost**: in `alarms`, `{ "name": "plc_comm", "tag": "plc_online", "condition": "false", "severity": "critical", "message": "PLC communication lost" }`.
    **If there is already a communication-fault tag and alarm, use them** (do not add a new alarm. If the tag is the other way round, use a script: `tag.plc_comm_error = not tag.plc_online`).
    Show the communication status in the header (the template). Having been asked for the connection is a reason that allows adding this indication to the template (write it in the report).
@@ -75,7 +75,8 @@ For a command that must be ON for as long as the button is held (jog, inching), 
 when the button is disabled, hidden, its screen left or its popup closed while it is held, when the screens are reloaded and
 when the runtime stops - while the PLC is connected. When the connection is down at the release (or lost by a timeout), the
 OFF is NOT kept: the screen shows "Not sent: <tag> (no connection)", and it is not sent when the connection is back - a
-reconnect is like a start, what is read from the PLC is the truth, and the HMI never sends anything by itself later. When the
+reconnect is like a start (nothing is written, and the values are greyed, until the driver has read its whole map again on the
+new connection), what is read from the PLC is the truth, and the HMI never sends anything by itself later. When the
 PLC refuses the OFF (busy, an error code) or does not answer, the screen shows "Not sent: <tag> (refused by the device)" until
 the tag is written again; it is not asked again - the operator decides and presses again. So the HMI alone cannot make sure a
 jog stops: the real protection is a communication watchdog in the PLC - **add a heartbeat whenever you make a jog button** and

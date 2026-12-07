@@ -85,13 +85,15 @@ void comm_watch_poll(uint32_t now)
     // sys.comm.lost.<driver>: not connected now - without the grace time: the "No connection" alarm of the driver
     // (alarm.hpp) watches it and has its own delays. A driver that is gone (System > Drivers) has lost nothing.
     std::set<std::string> lost;
-    for(Driver* d : drivers().all()) if(d->link_state() == 0) lost.insert(d->name());
+    // (connected but not read on that connection yet - the start, a reconnect: the values are the old ones, so it is
+    // not back yet: Driver::link_read)
+    for(Driver* d : drivers().all()) if(d->link_state() >= 0 && !d->link_read()) lost.insert(d->name());
     for(const std::string& n : lost) if(!s_lost.count(n) || !tags().find(kCommLostTagPrefix + n)) set_tag((kCommLostTagPrefix + n).c_str(), Value::number(1, TagType::Bool));
     for(const std::string& n : s_lost) if(!lost.count(n)) set_tag((kCommLostTagPrefix + n).c_str(), Value::number(0, TagType::Bool));
     s_lost = std::move(lost);
     for(Driver* d : drivers().all()) {
-        state[d->name()] = { d->link_state() == 1, settled(*d, now) };
-        if(d->link_state() != 0) { s_down_since.erase(d->name()); continue; }
+        state[d->name()] = { d->link_read(), settled(*d, now) };
+        if(d->link_state() < 0 || d->link_read()) { s_down_since.erase(d->name()); continue; }
         auto it = s_down_since.emplace(d->name(), now).first;
         if(now - it->second < kCommGraceMs) continue;          // (connecting at the start, a short drop)
         down++;

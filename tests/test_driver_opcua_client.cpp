@@ -3,6 +3,7 @@
 // characteristic.
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "project.hpp"
 #include "tag.hpp"
@@ -591,6 +592,21 @@ TEST_CASE("opcua_client: rule A: the OFF of a held button that the server refuse
     REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1 && t.temp->get_number() == 21.5; }));
     hmltest::check_refused_release_is_shown_and_not_asked_again(rt, t.run, [&]() -> bool { return server.number("Run") == 1; },
                                                   [&](bool on) { server.writable("Run", !on); });
+}
+
+// The client says it is connected once its subscription is made, and reads the values of all its nodes then (read_all):
+// until that read is done nothing is written and the values are greyed - also after a reconnect.
+TEST_CASE("opcua_client: a reconnect is a start: nothing is written and the value is greyed until the nodes were read on the new connection (review 5 re-check, P3)" * doctest::test_suite("safety"))
+{
+    TestServer server({ nullptr, false, false });
+    hmltest::LinkProxy proxy(server.port);
+    Runtime rt;
+    Tags t(rt);
+    json cfg = base_cfg(server);
+    cfg["security"] = "none";
+    cfg["endpoint"] = "opc.tcp://127.0.0.1:" + std::to_string(proxy.port());
+    hmltest::check_reconnect_reads_first(rt, proxy, cfg, t.count, [&] { return server.number("Count"); },
+                                         [&](double v) { server.set("Count", static_cast<UA_Int16>(v), UA_TYPES_INT16); }, 5, true, 150);
 }
 
 #endif

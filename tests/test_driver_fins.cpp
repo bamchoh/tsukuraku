@@ -20,6 +20,7 @@ static void close_sock(sock_t s) { close(s); }
 #include <doctest.h>
 #include "fins.hpp"
 #include "lvgl_fixture.hpp"
+#include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "util.hpp"
 
@@ -898,6 +899,22 @@ TEST_CASE("fins: rule A: the OFF of a held button that the PLC refuses with an e
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return (srv.word(kCIO, 10) >> 1) & 1; },
                                                   [&](bool on) { srv.end_code = on ? 0x2101 : 0; });
+}
+
+TEST_CASE("fins: a reconnect is a start: nothing is written and the value is greyed until the PLC was read on the new connection (review 5 re-check, P3)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeFinsServer srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 100) = 5; }
+    hmltest::LinkProxy proxy(srv.port());
+    rt.tag("online", TagType::Bool);
+    Tag* dm = rt.tag("dm", TagType::Int);
+    rt.tag("run", TagType::Bool);
+    json cfg = fins_cfg(srv, json::parse(R"([ { "tag": "dm", "addr": "D100" }, { "tag": "run", "addr": "CIO10.01" } ])"));
+    cfg["port"] = proxy.port();
+    cfg["timeout_ms"] = 3000;
+    hmltest::check_reconnect_reads_first(rt, proxy, cfg, dm, [&] { std::lock_guard<std::mutex> g(srv.mutex); return static_cast<double>(srv.word(kD, 100)); },
+                                         [&](double v) { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 100) = static_cast<uint16_t>(v); }, 5, true);
 }
 
 TEST_CASE("fins: \"default_swap_words\" of the driver is the word order of every 32-bit row; a row may say its own (review 5, FR10)")

@@ -372,6 +372,7 @@ EnipDriver::EnipDriver(const json& cfg)
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("enip: unknown status_tag '%s'", st->c_str());
+        link_status_tag(status_tag_);
     }
     // "write_ranges": tag names (a tag, and what is in it: "Recipe" lets "Recipe.Speed" and
     // "Recipe[2]" be written) and beginnings of names ("HMI_*"). There but naming nothing valid: nothing is written.
@@ -986,7 +987,8 @@ void EnipDriver::set_online(bool on)
     }
     online_ = on ? 1 : 0;
     HML_INFO("enip %s %s", stream_->describe().c_str(), on ? vformat("connected (session 0x%08X, route \"%s\")", session_, route_text_.c_str()).c_str() : "disconnected");
-    if(status_tag_) status_tag_->set_number(on ? 1 : 0, this);
+    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
+    if(status_tag_ && !on) status_tag_->set_number(0, this);
 }
 
 void EnipDriver::thread_main()

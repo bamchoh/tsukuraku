@@ -42,6 +42,9 @@ public:
     bool start() override { return true; }
     void stop() override { journal().push_back("stop"); }
     bool link_polls_cyclically() const override { return true; }
+    // (the connection counts as the read here; a connection before its first round of reading: test_comm_watch.cpp,
+    // tests/reconnect_read_first.hpp)
+    bool link_reports_reads() const override { return false; }
     bool writes_waiting() override { return false; }
     void take(Tag& t, const Value& v)
     {
