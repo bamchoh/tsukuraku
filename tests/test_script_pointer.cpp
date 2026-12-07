@@ -33,7 +33,7 @@ TEST_CASE("--click: two clicks are two clicks also when the main loop stalls bet
     ScriptPointer clicks;
     clicks.add(ScriptClick{ 80, 50, 100 });
     clicks.add(ScriptClick{ 260, 50, 400 });
-    lv_indev_t* indev = clicks.create();
+    lv_indev_t* indev = clicks.create(&lv_tick_get);   // (the test's clock)
     clicks.set_start(Lvgl::get().tick);
 
     rt.advance(110);          // A pressed, read once

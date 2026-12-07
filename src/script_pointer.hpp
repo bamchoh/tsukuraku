@@ -23,10 +23,11 @@ class ScriptPointer {
 public:
     void add(const ScriptClick& c) { clicks_.push_back(Entry{ c }); }
     bool empty() const { return clicks_.empty(); }
-    // The pointer device, read on LVGL's clock (lv_tick_get); the times of the clicks count from set_start
-    lv_indev_t* create();
+    // The pointer device, read on the clock <now> (hml::millis; a test passes LVGL's); the times of the clicks count
+    // from set_start on that clock. (Not lv_tick_get in the runtime: a platform's LVGL tick is not hml::millis.)
+    lv_indev_t* create(uint32_t (*now)() = nullptr);
     void set_start(uint32_t start_ms) { start_ = start_ms; }
-    // What the device reports at <now> (LVGL's clock)
+    // What the device reports at <now>
     void read(uint32_t now, lv_indev_data_t* data);
 
 private:
@@ -38,6 +39,7 @@ private:
     std::vector<Entry> clicks_;
     Entry*   active_ = nullptr;  // pressed now (no other click begins before it is released)
     uint32_t start_ = 0;
+    uint32_t (*now_)() = nullptr;
 };
 
 } // namespace hml
