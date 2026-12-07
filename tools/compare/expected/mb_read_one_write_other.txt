@@ -1,0 +1,10 @@
+# mb_read_one_write_other: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+# (0.9.1 counted in sys.alarm.unchecked only the tags a connected device gives no value for; 0.10.0 also the alarms of a
+# driver that is away - for this tag the PLC that reads it, not the one that writes it. 0.9.1 took the last driver that
+# named the tag as its device - A, the one that reads it, away: the button's write was refused.)
++ W holding 5 [3] 1 ok | a write of a tag goes to the PLC whose row writes it, not the last driver that names it: changelog.d/device-driver-is-the-plc.md
+- t: 7 | the same - the write was refused as if the tag were A's: changelog.d/device-driver-is-the-plc.md
++ t: 7 -> 3 | the same: changelog.d/device-driver-is-the-plc.md
+- sys.alarm.unchecked: 0 | an alarm on a tag is not checked while the PLC that reads it is away: CHANGELOG.md 0.10.0 ("sys.alarm.unchecked also counts the alarms of a driver whose connection is away"), changelog.d/tag-fed-and-written.md
++ sys.alarm.unchecked: 0 -> 1 | an alarm on a tag is not checked while the PLC that reads it is away: CHANGELOG.md 0.10.0 ("sys.alarm.unchecked also counts the alarms of a driver whose connection is away"), changelog.d/tag-fed-and-written.md

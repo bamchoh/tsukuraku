@@ -19,6 +19,16 @@
 namespace hml {
 namespace {
 
+// The drivers a recipe's value of the tag goes out on and is read back by: the one a write goes to and those that feed
+// it (Tag::write_driver, Tag::feed_drivers), each once
+std::vector<std::string> verify_drivers(const Tag& t)
+{
+    const auto d = t.drivers();
+    std::vector<std::string> out = d->feed;
+    if(!d->write.empty() && std::find(out.begin(), out.end(), d->write) == out.end()) out.push_back(d->write);
+    return out;
+}
+
 Driver* driver_named(const std::string& name)
 {
     if(name.empty()) return nullptr;
@@ -329,9 +339,12 @@ std::string Recipes::write(const std::string& bk, const std::string& name0)
         Tag* t = tags().find(item);
         write_tag(*t, WriteInput::exact(it->second), { WriteFrom::Recipe });
         verify_.expected[item] = t->get();
-        // the connection this value goes out on, as it is now: the check only believes what was read after this
-        if(Driver* d = driver_named(t->device_driver()); d && d->link_state() >= 0 && !verify_.links.count(d->name()))
-            verify_.links[d->name()] = { d->link_epoch(), d->link_polls(), false };
+        // the connections this value goes out on and comes back by, as they are now: the check only believes what was
+        // read after this (the driver a write goes to, and every one that feeds the tag - a PLC that writes a value
+        // another one reads back)
+        for(const std::string& dn : verify_drivers(*t))
+            if(Driver* d = driver_named(dn); d && d->link_state() >= 0 && !verify_.links.count(d->name()))
+                verify_.links[d->name()] = { d->link_epoch(), d->link_polls(), false };
     }
     b->selected = name;
     // "written" (in use) only when it is known to be so: at once when nothing goes to a device or nothing is checked,
@@ -365,18 +378,21 @@ void Recipes::poll()
     for(const auto& [item, v] : verify_.expected) {
         Tag* t = tags().find(item);
         if(!t) continue;
-        if(auto l = verify_.links.find(t->device_driver()); l != verify_.links.end()) {
+        bool read_all = true;
+        for(const std::string& dn : verify_drivers(*t)) {
+            auto l = verify_.links.find(dn);
+            if(l == verify_.links.end()) continue;
             Driver* d = driver_named(l->first);
             const bool up = d && d->link_state() == 1;
             // (a driver that does not read in rounds - OPC UA, MQTT - is believed while its connection never dropped)
             const bool read = up && !t->device_refused() && (d->link_polls_cyclically() ? d->link_polls() >= l->second.polls + 2 : !l->second.lost);
             if(!read) {
-                unread.push_back(item);
+                read_all = false;
                 away = away || !up || !d->link_polls_cyclically();
                 lost = lost || !up || l->second.lost;
-                continue;
             }
         }
+        if(!read_all) { unread.push_back(item); continue; }
         if(!same(t->get(), v)) wrong.push_back(item + " = " + t->get().format() + " (not " + v.format() + ")");
     }
     if(verify_.late) {
