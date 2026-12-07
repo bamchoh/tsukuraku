@@ -881,11 +881,11 @@ public:
     bool start() override { return true; }
     void stop() override
     {
-        if(tag) queued = network_writes().post(this, *tag, Value::number(7, TagType::Int), { WriteFrom::Mqtt, this }, {}, lost) != nullptr;
+        if(tag) *queued = network_writes().post(this, *tag, Value::number(7, TagType::Int), { WriteFrom::Mqtt, this }, {}, lost) != nullptr;
     }
     Tag* tag = nullptr;
     NetworkWrites::Lost* lost = nullptr;
-    bool queued = true;
+    bool* queued = nullptr;                                     // (outlives it: stop_all destroys it)
 };
 } // namespace
 
@@ -971,9 +971,11 @@ TEST_CASE("network writes: what waits when the drivers stop is dropped - never w
     writer->set_name("net");
     writer->tag = t;
     writer->lost = &lost;
+    bool queued = true;
+    writer->queued = &queued;
     drivers().add(std::move(w));
     drivers().stop_all();
-    CHECK_FALSE(writer->queued);
+    CHECK_FALSE(queued);
     CHECK(lost == NetworkWrites::Lost::Stopping);
     CHECK(network_writes().waiting() == 0);
     start();                                                      // (the drivers started next)
