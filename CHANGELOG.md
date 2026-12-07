@@ -13,6 +13,453 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.11.0 - 2026-12-07
+
+A review of the specification (issue #452) and three re-checks of its fixes: one rule for every write, from a screen,
+an action, a script, a recipe, a transfer, MQTT or an OPC UA client - who may write, whether the value fits the tag and
+the PLC's address, whether the PLC is connected and read - and one rule for a lost connection: what was in progress is
+dropped, a reconnect is a start (nothing is written before the PLC is read), and a held button's OFF that could not be
+sent gets a sign that stays. A Modbus unit that stops answering, an OPC UA server that hangs, two drivers of one name
+and the start and stop of the drivers are handled. **Read "Changed" before you update**: writes are refused in more
+cases (and said), the OFF of a held button is no longer sent later, and two drivers of one name are told apart.
+
+**Known issues** (to be fixed in 0.12)
+
+- OPC UA client: a server that answers reads but stops sending its subscription's notifications is not noticed; the
+  values stay as they were, shown as good (as in 0.10.0).
+- OPC UA client: a lost connection is noticed after `timeout_ms` plus up to one second, longer while a write waits; the
+  pause between tries grows to 30 s while the server is away, and nothing on the screen says when the next try is.
+- Some signs and log lines name a reason less exactly than they could: an OFF dropped behind a write with no answer says
+  "(no connection)", and the operation log says "no connection" for a write refused because the PLC was not read yet.
+
+**Changed**
+
+- Two drivers of one name - two of a type without `name`, or the same `name` written twice - are told apart: the second
+  is `<name>#2`, the third `<name>#3` (in the order of `drivers`, switched-off ones counted too). That name is the one of
+  its tags, its "No connection" alarm (`comm.<name>`), `sys.comm.lost.<name>`, the badge and its System > Driver page -
+  the settings the device keeps for it in project.local.json were already kept so. The first of a name keeps it: a driver
+  alone with its name keeps its alarm and its settings. Look at a project with two drivers of one name: an alarm list, a
+  lamp or a script that names `sys.comm.lost.<name>` meant the first; give each driver its own `name`.
+- A driver of the project that does not run - its settings cannot be used (a `modbus_rtu` without `device` or `host`, a
+  System > Driver Apply with such settings) or it did not start - is shown as a lost connection with its reason ("line:
+  Not started: its settings cannot be used"): its tags greyed, the alarms on them not checked (`sys.alarm.unchecked`), its
+  "No connection" alarm, `sys.comm.down`, its `status_tag` 0. Before, it was left out: its tags looked good.
+- The OFF of a held button (`on_release`, jog / inching) is no longer kept for a reconnect (issue #452, rule A). When the
+  connection is lost - also by a timeout that closes it - what was in progress is dropped: an OFF that could not be sent
+  is shown ("Not sent: jog (no connection)") and is not sent when the connection is back. A reconnect is like a start:
+  nothing is written before the PLC was read, what is read is the truth, and the HMI never sends anything by itself later.
+  An OFF the PLC refuses (busy, an exception, an end code) or does not answer while connected is shown at once and stays
+  ("Not sent: jog (refused by the device)") until a write of that tag is sent; it is not asked again - the operator
+  decides and presses again. 0.9.1 and 0.10.0 sent the kept OFF first at the reconnect (0.10.0 also asked a refused one
+  again after 1, 2, 4 ... 30 s, and handed a waiting one to the drivers started by System > Driver "Apply"); the
+  "Release waiting to be sent" badge is gone. Unchanged: while connected the OFF is sent at once when the button is let
+  go, disabled, hidden, deleted, its screen left, the screens reloaded or the runtime stopped, before what is written
+  after it. **A project that relied on the OFF being sent after a reconnect must have the PLC drop held outputs itself:
+  a communication watchdog in the PLC program - a heartbeat that the HMI changes all the time, and the PLC resets the
+  jog bits when it stops changing** (README, "Commands that are ON only while a button is pressed").
+- One way to simulate values: the `simulation` section. A driver of type `sim` (the same `items`) still works and always
+  will, beside the section as before; `--check` advises to write its items under `simulation`, the designer no longer
+  offers it among the drivers to add, and when it opens a project with one it asks once (while it runs) whether to move the
+  items there - nothing is written until the project is saved. The shipped `demo` and `lcd35` projects use `simulation` now.
+- The designer's Save writes a value given with another name in its official spelling (the table's names: a widget
+  `obj` / `container` is written `panel`, schedule days `all` `daily`, a Modbus `area` `hr` / `ir` / `di` `holding` /
+  `input` / `discrete`, a simulation `mode` `sawtooth` / `toggle` `ramp` / `square`, a driver `ethernet_ip` / `opcua`
+  `enip` / `opcua_server`, and a value in another case in its own case). The runtime reads both alike; nothing else in the
+  files changes. A driver without a `name` whose type is renamed gets the old type as its `name`, so its alarm "No
+  connection", its `sys.comm` tags and the settings the device keeps for it stay as they are.
+- Held buttons (rule A): the OFF of a held button that is not sent gets the lasting "Not sent: jog (...)" sign for every
+  reason now - no connection, connected but the PLC not read yet, refused, no answer, does not fit the address, not
+  writable, dropped from the queue when the connection went. A release made in the window after a (re)connect, before the
+  PLC was read again, was refused with a sign that went after 10 s while the PLC kept the output ON (0.10.0 sent that OFF;
+  rule A sends nothing later, so the person must see it). "Does not fit" and "no connection" of a release were short signs
+  before. Nothing to change in projects.
+- The lasting sign also ends when the tag is read from its PLC, on the connection that is up now and after the OFF, at the
+  value of the OFF (the PLC holds it - switched off by its program or another panel; only the sign goes, nothing is sent),
+  and when no held button's `on_release` writes the tag any more after F5, or no driver writes it any more after "Apply"
+  on System > Driver. It stayed for good before.
+- A row of a driver's map (and of the OPC UA server's `tags`) with an `access` that is not `ro`, `rw` or `wo` - `"r0"`,
+  `"read"`, `"writeonly"`, a number - is read only now (issue #452). It was taken as `rw`, and the HMI wrote the value to
+  the device. The log says it once, when the driver reads its map ("unknown access "r0": read only"), and `--check` and
+  the designer's list of problems name the row. Any case of the letters is still taken (`"RW"` is `rw`; advice to write it
+  in small letters). **A project that relied on such a row being written: write `"rw"` (or `"wo"`).**
+- `system_access.hold` with a corner the runtime does not know (`"middle"`, `"top-left"`) means no corner now: holding a
+  corner does not open the system settings (issue #452). It was the top left corner - a way in that the project did not
+  ask for. The log says it at the start, and `--check` and the designer say it as a problem. A button with
+  `{ "action": "system" }` still opens them; write the corner (`"top_left"` ...) to keep one.
+- Two drivers of one name where the first is switched off (`"enabled": false`): the one that runs is `<name>#2` (switched-off
+  entries count, so that switching one off moves no other name, and the settings the device keeps for each one in
+  project.local.json stay with it - they were kept under `<name>#2` already). Up to 0.10.0 the running one was `<name>`:
+  `sys.comm.lost.<name>` and its "No connection" alarm `comm.<name>` are now `sys.comm.lost.<name>#2` / `comm.<name>#2`. An
+  alarm, a binding or a script on the old tag must name the new one (or give each driver its own `name`); `--check` says so
+  for such a project, naming both tags.
+- `hml_runtime --check` says more, from one table of the keys of a project (the designer's `schema.js`): what each key
+  takes - its default, its range and whether it is a whole number, its unit, its values and the other names the runtime
+  takes for them. A device does not install a project with problems, so what is new is advice wherever the device takes
+  the value; run `--check` once and look at the advice:
+  - A number of which the runtime takes the nearest is advice that names it ("mail: queue 1000: 1 .. 500 (a whole
+    number) - the device uses 500"): `commit_s` of the logs (1 .. 60), the `mail` and `uploads` numbers (`timeout_ms`,
+    `retry_s`, `retries`, `queue`, `keep`, `alarms.min_interval_s`), `recipes.verify_ms` (0 .. 60000) and `level`,
+    `scanner.gap_ms` (5 .. 1000) and `min_length`, `ack_level` / `shelve_level` / `flood_count` / `flood_minutes` of
+    the alarms, an alarm delay above an hour, the `interval_ms` of a data log group (100 at least with trigger
+    "interval") and of a published MQTT row (100 .. 86 400 000) and its `qos`, a trend's `range_s` above 366 days, an
+    alarm summary's `days` above 3650, `sound.alarm_every_s` above 3600. The runtime still decides its own limits:
+    nothing it does has changed.
+  - Another name or another case of a value that the runtime takes too is advice that names the official one: a Modbus
+    row's `"area": "hr"` / `"ir"` / `"di"` and any case (`"hr"` was a problem: "not holding, input ..."), a widget
+    `"type": "obj"` or `"container"` (a panel; `"obj"` was an unknown type, a problem), a simulated `"mode": "sawtooth"` /
+    `"toggle"` and any case, a schedule's `"days": "all"` and any case. They stay accepted. (A row's `"access"` keeps
+    its own check, the drivers' rules.)
+  - A word where the table has values (`locale.date`, `scanner.end`, `sound.output`, a widget's `mode` ...) that is no
+    text at all (`"date": 5`) is advice: the runtime takes the default, as for a key that is not there (for
+    `scanner.end` this was a problem).
+  - Problems are what they were (the words are the table's now: "bars 100: 1 .. 48"). New is only a value that is no
+    text and no number where `--check` already refused a number outside the range and read only a number:
+    `screen_saver.after_s`, an alarm's `delay_ms` / `clear_delay_ms` / `deadband`, `remote.port`, `sound.volume` /
+    `gpio` / `alarm_every_s`, `held_feedback.after_ms`, a driver's `comm_alarm.delay_ms` (`"after_s": "60"` was refused
+    before as well; `null` or a list is now refused too - the runtime takes its default there without a word).
+- The designer's problems list says the same, in the same words: the numbers of the drivers (ports, units, racks and
+  slots, routes, times: the designer checked none of them), the ranges and the values of the sections, the widgets and
+  the rows of the drivers. The hint of a field shows its default and range from the table ("default 50 · 1 .. 500"),
+  the empty field shows the default, and a number field's arrows stay inside the range. The system log page no longer
+  offers `commit_s` and `max_size_mb` (the system log reads neither; `--check` still takes them).
+- The skill has `reference/settings.md`: the default and the range of every key of project.json outside the screens and
+  the drivers (with `key_management.enabled`: on a device true, on a PC false); `widgets.md` and `drivers.md` give them
+  for the widgets and the drivers.
+- What a screen writes to a tag - a widget (a field, a slider, an arc, a list, a switch, a checkbox), a button's `set` /
+  `toggle` / `inc` / `dec` (also in `on_release`), a popup's `set`, the date / time widget and the actions of a schedule or
+  of the scanner's `on_scan` - goes one way now (issue #452): the tag changes only after every check that could keep the
+  value from the device, and never shows a value that was not sent for one of them. What is different:
+  - The `value` of a `set` (a button, a popup, a schedule) that the tag does not take is not written: outside the tag's
+    `min` / `max` (it was written as the nearest limit), a fraction for an `int` tag (it was rounded), a text that is no
+    number for a number tag (`"1x"` was 0). The badge says "Not sent: <tag> (invalid value)"; `--check` and the designer
+    named such a constant before and now say "it is not written". The choice of a dropdown or a roller outside the tag's
+    limits is refused the same way (a red note). Only a slider, an arc and `inc` / `dec` stop at the limits.
+  - A row that does not write the tag - `"access": "ro"`, a Modbus input, an SLMP bit of a word - and a row outside
+    `write_ranges` are refused before the tag changes, for every PLC driver: "Not sent: <tag> (not writable)" /
+    "(not in write_ranges)". SLMP, FINS, S7 and EtherNet/IP said nothing and the screen showed the new value (Modbus said
+    "not in write_ranges" but showed it too).
+  - While the driver has not read its PLC yet since the connection came, a write is refused as while it is away ("Not
+    sent: <tag> (no connection)"); the tag showed it until the first read, and nothing was said.
+  - A tag the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.user.*`, `sys.mail.*` ...) is not written by a widget or
+    a popup's `set` either - only a button's `set` refused it ("Not sent: <tag> (not writable)").
+  - The operation log has one line for each such write, written or not ("(not written: invalid value)", "(not written: no
+    connection)" ...): a popup's `set` is in it now, and a write to a device also when the tag held that value already
+    (it was sent). A value typed into a field that the tag does not take is in it too.
+- A code scanned into the scanner's `tag` and a value written in System > Tags go the way a screen's write goes now
+  (issue #452): the tag changes only after every check that could keep the value from the device. What is different:
+  - A row that does not write the tag (`"access": "ro"`, a Modbus input, an SLMP bit of a word) and a row outside
+    `write_ranges` are refused before the tag changes ("Not sent: <tag> (not writable)" / "(not in write_ranges)"; System
+    > Tags also says "Not written: the driver does not write this tag." / "... not in write_ranges."). The tag showed the
+    value, and SLMP, FINS, S7 and EtherNet/IP said nothing.
+  - While the driver has not read its PLC yet since the connection came, nothing is written ("(no connection)"); the tag
+    showed the value until the first read.
+  - A scanned code the tag does not take (no number, a fraction for an `int` tag, outside the limits) is said on the
+    screen too ("Not sent: <tag> (invalid value)"), not only in the system log; the operation log has one line for each
+    scan written into `tag` or refused, with `***` for the values. The code itself is in no log (it may be the number of
+    a badge or a card): the system log says what was wrong with it ("the value given is not a whole number" ...).
+  - System > Tags: the tags the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.user.*` ...) are still not written,
+    now with the badge and a line in the operation log, nor the fields of the other system pages (the tag store's guard
+    lets only a person typing on that page write them); the other `sys.` tags are written as from a screen (`sys.lang`,
+    `sys.sound.*` ...). Every refusal is a `monitor` line in the operation log ("(not written:
+    ...)"); a write to a tag of the HMI that already held the value is not logged any more.
+  - `sys.health.*`, `sys.comm.*` and `sys.log.*` count as tags the runtime reports: not written by a screen, a script or
+    System > Tags ("(not writable)"). They are what the device and the drivers report; System > Tags never wrote them,
+    and the one rule would have let it.
+- Writing a recipe and a data transfer go the way a screen's write goes now (issue #452): every check that could keep a
+  value from the device is made before a tag changes. What is different:
+  - A recipe with one item that would not be written now writes no item. Before, only the values (type, `min` / `max`)
+    and the connection were checked first: an item on a row its PLC does not write (`"access": "ro"`, a Modbus input, an
+    SLMP bit of a word) or outside `write_ranges` was put into the tag and dropped by the driver, the other items reached
+    the PLC, and the check after the write reported the difference ("the PLC holds other values") - the PLC held a mix.
+    Now `sys.recipe.status` says "recipe 'A' not written: 'temp_sp': 'plc' does not write it (not in write_ranges)" and
+    nothing is written. The same for a tag the runtime reports (`sys.screen`, `sys.alarm.*` ...) or a field of a system
+    page in `items` ("... it is reported by the runtime"), which were written (or dropped by the tag store's guard while
+    the recipe said "written").
+  - A recipe is not written either while a PLC of its items is connected but not read yet since ("the PLC is not
+    connected (...)", as without a connection); its values went into the tags and the driver dropped them.
+  - The operation log keeps one `recipe` line per recipe written and none for a recipe that is not written, as before.
+  - A transfer to a destination that its driver does not write (a read-only mapping, outside `write_ranges`) is not
+    written: the state is `destination: not writable` (System > Transfers: "Destination: not writable", de / ja / zh),
+    the log says why and the "Not sent" badge names the tag - once, and again when the source changes, not at every
+    period of a `cyclic` one. Before, the destination tag showed the value although nothing was sent (Modbus showed the
+    badge at each write, SLMP, FINS, S7 and EtherNet/IP said nothing), and the transfer counted it as written.
+  - While the destination's driver is connected but has not read its device yet, a transfer waits ("destination:
+    reading"), as after a reconnection; the tag took the value and the driver dropped it.
+- `tests/compare` has two new scenarios, pinned against v0.9.1: `mb_recipe` (a recipe with an item outside
+  `write_ranges`: the difference above, `tools/compare/expected/mb_recipe.txt`) and `mb_transfer` (a transfer within a
+  PLC and one to a PLC that is away: the same as v0.9.1).
+- A script's `tag.x = v` and `--set tag=value` of a normal start write the way a screen's write goes now (issue #452):
+  every check that could keep a value from the device is made before the tag changes. What is different:
+  - Scripts: a number is checked as a text was. Outside the tag's `min` / `max` it is an error of the script and is not
+    written (`tag.speed = 250` was written as 100 without a word, `tag.speed = "250"` was an error); so is a fraction
+    for an `int` tag (`tag.count = 12.7` was written as 13; `26 / 2` is 13.0, a whole number, and is written), and
+    `nan` for a bool tag is an error too. Fit the value in the script (`math.min`, `math.floor`), or catch the error with `pcall`.
+    The words of a bool are taken in any case, as everywhere else (`"TRUE"`, `"On"` were errors in a script).
+  - Scripts: a write the device cannot take now - no connection, its row is `"access": "ro"` (or a Modbus input, an
+    SLMP bit of a word) or outside `write_ranges` - is not written and is no error: the tag keeps its value, the script
+    goes on, the log says it once per tag and reason (again after a write of the tag went through) and the "Not sent"
+    badge names the tag. Before, the tag showed the value although nothing was sent (Modbus said so for
+    `write_ranges`; SLMP, FINS, S7 and EtherNet/IP said nothing). A script that writes a PLC tag to play the machine
+    while the PLC is away (the demo's `pump`) no longer moves that tag.
+  - A `startup` script and `--set` that write a PLC tag before its driver read the device since the start: as before,
+    nothing is sent; now the tag keeps its value too (it showed the value until the first read), the log says
+    "'plc' has not read its device since the start", and no badge is shown (it is the start, not a write that failed).
+  - `--set` of a normal start refuses a tag the runtime reports (`sys.screen`, `sys.datetime`, `sys.alarm.*` ...:
+    they were set and overwritten by the runtime) and a row its PLC does not write, says why in the log
+    (`--set: 'x' is not written: ...`) and has a `write` line in the operation log. `--check --set` is unchanged: it
+    draws a state, writes to no device, and may set any tag.
+  - The operation log has no line for a script's write, written or refused, as before (the action that ran the script
+    has its `script` line).
+- `tests/compare` has a new scenario pinned against v0.9.1, `mb_script_writes` (a script writes a PLC tag in range,
+  outside `min` / `max`, a fraction for an int, a text, a read-only row; a startup script and `--set` write PLC tags
+  before the first read): the two refused numbers above are the difference, `tools/compare/expected/mb_script_writes.txt`.
+- A command from MQTT (a message on a subscribed topic) and a write of an OPC UA client to the server go the way a
+  screen's write goes now (issue #452): every check that could keep the value from the device is made before the tag
+  changes. They are outside access: nobody at the panel did it, so a refusal gets no "Not sent" badge and no line in the
+  operation log (as before, neither has one) - the peer is answered instead. What is different:
+  - OPC UA server: a write that is not written is answered with a Bad status that says why, and the tag keeps its value.
+    It was `Good` (and the tag showed the value) when the tag's PLC was away or not read yet, when its row is
+    `"access": "ro"` (a Modbus input, an SLMP bit of a word) or outside `write_ranges`, and when the tag is one the
+    runtime reports (`sys.screen`, `sys.alarm.*` ...) or a field of a system page - although nothing reached the PLC:
+    `BadNotWritable` for the tag and the row, `BadNoCommunication` for a PLC that is away, `BadWaitingForInitialData` for
+    a PLC that is connected and not read yet. Unchanged: `BadNotWritable` for an `ro` node and for every node with
+    `"security": "none"` without `allow_insecure_write`, `BadTypeMismatch` for another type, `BadOutOfRange` for a value
+    outside `min` / `max`, NaN and a text over 256 bytes.
+  - MQTT: such a command is refused the same way (the tag keeps its value; it showed the command until the PLC was read
+    again, and the log said `mqtt: x = 7` as if it was taken). The log says it once per topic and reason
+    (`mqtt: 'cmd/sp' -> sp refused: no connection to 'plc'`), again after a command of that topic went through. Such a
+    command (or a client's write) could also bring up a "Not sent" badge from the PLC's driver ("no connection"; Modbus:
+    "not in write_ranges"); that badge is gone. Unchanged: a value that is no number, outside `min` / `max`, over 256 bytes or not UTF-8 is
+    refused and logged at every message, retained messages are ignored unless `accept_retained`, exact topics only.
+- `tests/compare` has a new scenario pinned against v0.9.1, `mqtt_in_writes` (a fake broker sends commands to PLC
+  tags: in range, out of range, to an `ro` row, to a PLC that is away, while the PLC is down): what the PLC gets is the
+  same; the tags that showed refused commands are the difference, `tools/compare/expected/mqtt_in_writes.txt`. The fake
+  broker (`tools/compare/fake_mqtt.py`) sends messages of a scenario's `broker_send`.
+- A value that the PLC's address does not hold is refused before the tag changes, for every writer that goes the one
+  write pipeline (issue #452): a screen's widget or button, the OFF of a held button, a popup's `set`, a schedule, the
+  scanner, System > Tags, a recipe, a transfer, a script, `--set`, MQTT and a write of an OPC UA client. "Does not
+  hold" is what the driver itself would refuse when it sends: a number outside the row's type (70000 or -5 for a
+  `u16`, 40000 for an `s16`, 300 for an S7 BYTE; after `scale` / `offset`), a text longer than the row's `length` /
+  an S7 STRING / a Logix STRING (82), a number outside BCD (FINS `bcd16` / `bcd32`), a value that is no value of the
+  EtherNet/IP tag's type. Each driver asks ONE function of its own for it - the one it makes the bytes it sends with -
+  so the question before and the send cannot disagree. Before, the tag took the value (the screen showed it until the
+  next read, a `wo` row for good) and the driver refused it afterwards.
+  - The screen: "Not sent: x (does not fit the address)" as before, and the operation log has
+    `(not written: does not fit the address)` instead of the value (it said the value was written).
+  - System > Tags: "Not written: the value does not fit the address in the device." (de / ja / zh).
+  - A recipe with such an item writes no item (`recipe 'A' not written: 'sp': 'plc' cannot write it: 70000 does not
+    fit u16 (0 .. 65535)`); a transfer's state is `out of range`, said once (badge, log) and again when the source
+    changes; a script gets no error (the tag keeps its value, the log says it once per tag); MQTT says it in the log
+    once per topic; the OPC UA server answers `BadOutOfRange` (it was `Good`).
+- `Tag::set` no longer puts a number at the tag's `min` / `max`: every writer for a person or the project is fitted by
+  the pipeline first (refused; the nearest limit for a slider, an arc, `inc` / `dec`). What is left writing tags
+  directly is the runtime itself - the drivers' reads, their status tags, the heartbeat, the simulation and the `sys.*`
+  tags; the simulation keeps its values inside the tag's limits as before. A driver's `status_tag` that has limits
+  without 0 / 1 in them now shows 0 / 1 (it showed the nearest limit).
+- Modbus: a tag that changes although no one wrote it through the pipeline (read by another driver) no longer brings
+  up "Not sent: x (not in write_ranges)" for a row outside `write_ranges` - the pipeline says it for writes.
+- `tests/compare` has a new scenario pinned against v0.9.1, `mb_misfit` (writes that do not fit Modbus rows: an
+  int32 into a `u16`, a negative into a `u16`, 40000 into an `s16`, a value the scale turns outside the word, a held
+  button whose OFF does not fit): what the PLC gets is the same - neither release sends them -, the tags that showed
+  the values are the difference, `tools/compare/expected/mb_misfit.txt`.
+
+**Added**
+
+- A heartbeat for the PLC drivers (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP, the OPC UA client):
+  `"heartbeat_tag": "hmi_beat"` among the settings of the driver (and `"heartbeat_ms"`, default 1000, 100 .. 60000) writes a
+  number that counts 0, 1, 2 ... up to 32767 (or the tag's `max`) and then from 0 again, to the tag's address in that
+  driver's map. The main loop of the HMI counts it, so a frozen screen stops it too; it is written only while the PLC is
+  connected and was read once, is not in the operation log, and a refusal is said once (the log and the badge). The PLC
+  drops the jog / held outputs when it stops changing - README "Heartbeat" has the ladder. The tag must be an int tag the
+  driver writes (`rw` / `wo`, inside `write_ranges`) to a word, not a bit (a coil, a bit device, a BOOL never changes):
+  `--check` and the designer's problem list say so otherwise, and
+  `--check` advises a heartbeat for a project with held buttons (`on_press` / `on_release`) that has none. The designer
+  offers both fields on the driver's page. It replaces the Lua script the README suggested before.
+- A held button (jog / inching: `on_press` and `on_release`) can name the PLC's "jog active" tag, apart from the tag it
+  writes: `"held_feedback": "jog_active"`, or `{ "tag": "jog_active", "after_ms": 2000, "enabled": true }` (issue #452).
+  When nobody holds the button - none of the buttons that name that tag - and the tag stays ON for `after_ms` (default
+  2000), the project's alarm `held.jog_active` "jog_active is ON while nobody holds the button" (critical) is raised. It
+  is checked all the time, not only after a reconnect; it clears when the tag goes OFF (holding the button again does
+  not clear it); while the tag has no value it is neither raised nor cleared - from the moment its driver's connection
+  goes until the device was read again after the reconnect, and while it gives none ("not checked"). The screens are read
+  again at every reload (F5) and the alarms follow; a tag with a template parameter (`${...}`) is not checked (advice). `"enabled": false` switches it off for that button and keeps the tag. It needs an `alarms`
+  section. `--check` and the designer's problems name an unknown tag, a widget that is no held button and a project
+  without `alarms`; the designer edits it under the button's events. It tells the operator - the PLC's watchdog (a
+  heartbeat) is still what stops the machine.
+- `--check` and the designer's problems list advise on a driver of another type name (`ethernet_ip`, `opcua`) and on a
+  driver of type `sim`; the `mode` of a `sim` driver's items has the same other names as `simulation` (`sawtooth`,
+  `toggle`, any case).
+- `--check` and the designer's list of problems give advice (issue #452) - the check still passes:
+  - a project with a PLC driver (Modbus, SLMP, FINS, S7, EtherNet/IP, OPC UA client) and no `users`: without users
+    anybody who holds the corner for 3 s opens the system settings;
+  - `call` with `lang.set`, `user.login` or `user.logout`: use the action `language`, `login` or `logout` (the runtime
+    still takes them; the designer no longer offers them in the list of functions);
+  - a `textarea` bound to a tag of a PLC: use a data display with `"input": true` - a textarea writes the tag at every key.
+- `--check` and the designer say a problem for `call` with an internal function - `user.key`, `user.select`,
+  `user.cancel`, `system.refresh`, `system.leave`: a project cannot use them. The designer no longer offers them. The
+  designer's status bar shows "no problems, N advice" when there is only advice, and its list shows the advice after the
+  problems.
+- For contributors: a test of the keys of a project (`node tools/spec_drift.js`; CTest `spec_drift` and the CI). Every key
+  the runtime reads in a section, a list, a widget or a driver must be in the table of keys (the designer's `schema.js`) and
+  every key of the table must be read there; a default that a hint of the designer or the README states must be the
+  runtime's. The differences known today are listed with their reasons in `tools/spec_drift_allow.txt`; a new one fails
+  and says what to do.
+
+**Fixed**
+
+- A PLC tag that is also published to MQTT took the broker as its device (the last driver that named the tag): a button
+  wrote it while the PLC was away (shown ON, not refused, "Not sent" not said), was refused while the broker was away
+  although the PLC was there, was greyed and recipe-checked by the broker, and a held button's release kept over System >
+  Driver Apply was handed to the MQTT driver, which dropped it (the PLC kept the ON). A tag only published - a tag of the
+  HMI - could not be written while the broker was away. A tag's device is now the PLC driver whose `map` reads or writes it
+  (Modbus, SLMP, FINS, S7, EtherNet/IP, the OPC UA client); an MQTT `publish` / `subscribe` and the OPC UA server never make
+  it one. A tag in the maps of two PLC drivers belongs to the one that writes it, else to the first; the transfers take the
+  same device (they took the first driver that named the tag) and still wait for the broker of a tag that is only on MQTT.
+- The second of two drivers of one name could not write its tags: "'modbus_tcp' does not write it (not writable)" - the
+  write was asked of the first driver of that name (since #453; 0.10.0 and 0.9.1 sent it). One of the two going away also
+  greyed the tags of both. `--check` and the designer's problem list now advise to give each driver its own `name`.
+- A transfer whose source tag is read by two drivers waited only for the first of them: while the other was away the
+  transfer wrote a value the display showed greyed. It waits for all of them now, and names the one that is away.
+- `"system_access": { "hold": false }` (or `0`, `null`) opened the top left corner: a value that is not a text fell back
+  to the default without a word. It means "no corner" now, and `--check` names it as a problem, like an unknown corner.
+- The lasting "Not sent: jog (refused by the device)" sign of a held button's OFF that did not arrive went away when the
+  same tag was refused again (jog pressed again while the PLC was away): the new sign took its place and expired after
+  10 s while the PLC still held the ON. It also went when 16 other "Not sent" notices came. A lasting sign now stays until
+  a write of the tag is sent: a later notice of the same tag is shown beside it, the limit of 16 drops the oldest notice
+  that is not lasting, and the lasting ones are said first in the sign (never cut off by "...").
+- The operation log merged a write that went out and a refusal of the same tag within a second into one row: "set 50"
+  sent then "set 200" refused left only `sp 0 -> (not written: out of range)` - the 50 that reached the PLC was not in the
+  audit; the other way round the refusal was hidden. Only rows of the same outcome are merged now (written with written,
+  as a slider dragged; a refusal only with the same refusal).
+- The console log (`hml.log` on a device): "(the line above came N more time(s))" is printed at the level of the line
+  it counts. It took the level of the line that came next, so a repeated INFO line (a script that logs every second)
+  followed by a warning read `[hml WARN ] (the line above came 1 more time(s))` - and the warning above it looked as if
+  it had come twice (a startup script's "not written" seemed to run twice; it runs once).
+- Modbus RTU / ASCII with several units on one line: when one unit stopped answering while the others did, its tags kept
+  their last values shown as good ones, alarms on them stayed active and counted as checked, and a write to one of them
+  ("inc b") changed the tag on the screen although it never reached the unit - the only sign was "Not sent: b (no answer)"
+  for 10 s. Until the unit answers a read again, its tags have no value now (greyed, "No value", alarms on them not
+  checked, `sys.comm.no_value`), a write to one of them is refused before the tag changes ("Not sent: b (no answer)"), and
+  the badge names the unit ("line unit 2: no answer"). The same for Modbus TCP through a gateway to several units, for a
+  unit the gateway says does not answer (exception 0x0A / 0x0B; it was taken for a refused address).
+- Every PLC driver: a write that got no answer left the tag showing the value that was not sent. A tag the driver reads has
+  no value now (greyed, "No value") until it is read again; a tag only written (`"access": "wo"`) keeps it.
+- A command from MQTT or a write of an OPC UA client that came while the drivers were stopped (a reload, System > Driver
+  Apply) could look at a driver already deleted, and was then taken as written without reaching the PLC (seen in the
+  tests as a race). The driver it asks is held until the check is done.
+- `tools/compare`: `fake_modbus.py --framing rtu` (a Modbus RTU line through TCP) and the plan steps `silent+<unit>` /
+  `answer+<unit>`; scenario `rtu_silent_unit`. Its differences from 0.9.1 are the fix above: `b` no longer shows 10 (never
+  sent) after "inc b" to the silent unit, and `sys.alarm.unchecked` / `sys.comm.no_value` are 1 while the unit is silent.
+- Modbus: a unit that answered writes but not reads (a read block it does not have, a gateway answering 0x0B to reads) and
+  was written all the time - the heartbeat, a script - was said "answers again" and "does not answer" every poll cycle: two
+  lines of the system log a cycle (about 6 a second, alternating so the repeat folding could not fold them: the system log
+  was overwritten in hours), the badge never named the unit ("line unit 2: no answer"), and writes to it passed although
+  they are refused until it answers a read. A unit with rows its driver reads is marked and cleared by reads only now: said
+  once, as in 0.10.0; a unit only written (`"access": "wo"` rows) is still cleared by an answered write.
+- OPC UA client: a server that stopped answering while its TCP connection stayed open (a server that hangs, a link that
+  swallows the answers) was not noticed - the values were shown as good, `status_tag` stayed 1 and `sys.comm.down` 0 for
+  13 s and more. The client now asks the server's state every `timeout_ms` / 4 (0.1 to 1 s); a question, read or write
+  without an answer within `timeout_ms` is a lost connection: the values go grey, `status_tag` goes to 0, the badge comes
+  after the grace time, and the session is made again after `reconnect_ms` - the nodes are read before anything is written.
+- OPC UA client: a write that got no answer (BadTimeout, BadSecureChannelClosed, a closed session ...) was taken as a
+  refusal of the server: the tag kept showing the value that was not sent, and a write the server had received was said to
+  be "refused by the device". It is now "no answer" - the tag has no value until it is read again - and the connection is
+  made again. Only a Bad status of the server about the value or the node (BadNotWritable, BadTypeMismatch,
+  BadOutOfRange, BadUserAccessDenied ...) is a refusal.
+- OPC UA client: a server that took the TCP connection and closed it at once was connected to about 230 times a second,
+  whatever `reconnect_ms` said. Each try now ends there, and the next one comes after `reconnect_ms` (doubling up to 30 s).
+- OPC UA client: a gateway server's status for one node (BadNoCommunication, BadCommunicationError, BadTimeout ... - the
+  device behind that node is away; Tsukuraku's own `opcua_server` answers so) was taken as a lost connection: the client
+  dropped and made its session again at every write to that node - with a heartbeat at every beat -, greyed every tag and
+  left a session on the server each time. It is the server's answer about that node again, as in 0.10.0: the write is
+  "refused by the device", the node's value is greyed, the connection and the other nodes stay. Only a request the server
+  does not answer at all is a lost connection.
+- OPC UA client: each lost connection left its session on the server for 20 minutes (the session timeout the client asked
+  for); Tsukuraku's `opcua_server` takes 20 sessions, so after 20 losses no client could connect until the old ones timed
+  out. The client now asks for 4 x `timeout_ms`, at least 10 s: a lost session goes soon, a live one is kept by the
+  client's question every `timeout_ms` / 4.
+- An EtherNet/IP driver written with its other type name `"ethernet_ip"`: alarms on its tags did not wait for the
+  controller's first value (they did with `"enip"`), so a tag's initial value could raise or clear an alarm at start.
+  The kinds of driver that talk to a device are one list now, used everywhere.
+- A reconnect is a start now for every PLC driver, as it was said to be: after every (re)connect nothing is written before
+  the driver has read its whole map again on that connection. SLMP, FINS, S7 and the OPC UA client took writes as soon as
+  the connection was back, because the read of the first connection counted for every later one: a value
+  another station had set while the PLC was away (D100 = 50) was never shown, and an `inc` pressed right after the
+  reconnect wrote the old value plus one over it (6, 7 ... instead of 51). Same in 0.10.0 and 0.9.1. Until the read the
+  write is refused as at the start ("Not sent: <tag> (no connection)", the log says "not read yet"), the heartbeat waits,
+  and the values are greyed and count as without a connection (the badge "No connection" after 3 s,
+  `sys.comm.lost.<driver>` = 1) - they were shown as good although they were the ones from before the connection. The
+  OPC UA client reads the values of all its nodes once its subscription is made, and that read is its round. Modbus TCP /
+  RTU / ASCII and EtherNet/IP say "connected" only after a round that answered and were not affected (EtherNet/IP only
+  when that round was not complete) - `tools/compare` scenarios `slmp_reconnect`, `mb_reconnect`.
+- The `status_tag` of a PLC driver (a project's "PLC OK" lamp) goes to 1 only once the PLC was read completely on the
+  connection, with every PLC driver and after every reconnect. SLMP, FINS, S7 and the OPC UA client set it at the
+  connect, while the values on the screen were still the ones from before.
+- `"system_access": "none"` (or `false`, `null`, `[]` - anything that is not an object) opened the top left corner without
+  a word. It means "no corner" now, the log warns, and `--check` names it as a problem. The device, the deploy's question
+  about access and `--check` read the section with one reader.
+- Modbus: a unit with only write-only rows (`"access": "wo"`) that did not answer one write - a timeout on an RTU / ASCII
+  line, a gateway answering 0x0A / 0x0B - refused every later write ("unit 2 does not answer") until a restart or Driver
+  Apply, also after it answered again: nothing reads such a unit, so nothing brought it back (the OFF of a held jog whose ON
+  got a late answer was refused too). Only a read marks a unit as not answering now, and any answer - to a write too - ends
+  it; a write without an answer is said for itself ("Not sent: cmd (no answer)") as in 0.10.0.
+- A write-only tag whose write got no answer stayed "No value" for good, its alarms not checked, also after later writes
+  were answered. Only a tag that its driver reads has no value after a write without an answer; a tag it only writes keeps
+  the value written (its sign is "Not sent: <tag> (no answer)"), and a tag another driver reads is not touched.
+- A write refused - also the OFF of a held button, whose sign stays - because the PLC was connected but not read yet on that
+  connection said "(no connection)" while the PLC's lamp was on. It says "(not read yet)" now (Japanese, German, Chinese
+  too).
+- `tools/compare`: scenario `rtu_wo_unit` - a unit only written goes silent at 2.5 s and answers again at 4 s; every press
+  after that reaches it.
+- Designer: the hint of `commit_s` said "default 5" in every log section. The runtime writes the alarms and the
+  operation log every second: the hint now says 1 there, 5 for the data log, and no default for the system log (which
+  does not read `commit_s`). The README's sentence about `commit_s` says the same.
+- Hints of the designer that told a default or a range the runtime does not have, or none at all: every widget's
+  `refresh_ms` (trend 2000 from 250, bar chart 10 000 from 1000, XY chart 250 from 50, log view 2000 from 500 or 0,
+  alarm summary 5000 from 1000 or 0 - one name, five defaults), the three `interval_ms` (a script 10 at least, a data
+  log group 100 at least, an MQTT row 100 .. 86 400 000), the numbers of the drivers, and the numbers the runtime
+  takes the nearest of (`commit_s`, the mail and upload numbers, `verify_ms`, `gap_ms`).
+- A table cell `{ "tag": ..., "text": ... }` (the text is shown while the tag is not there) was "unknown key text".
+- MQTT / OPC UA server: a write to a PLC tag is refused unless its PLC driver runs, is connected and has read the device.
+  A PLC driver that did not say yet whether it is connected - one being made while the drivers start again (a reload,
+  System > Driver Apply) - counted as a driver without a connection to lose, like a simulation, and let a value written
+  from the network through with the PLC away: the tag showed it as if the PLC had it, although nothing was sent.
+- MQTT / OPC UA server: a value written from the network just before the drivers stop (the runtime stops, a reload,
+  System > Driver Apply) could stay on the tag without having been sent to the PLC. It is now sent before the drivers stop.
+  A value that comes while they stop is refused.
+- A value that comes by an MQTT `subscribe` was no longer greyed while the broker was away, and its alarms stayed
+  "checked" (since the tag's device became the PLC only); a tag one PLC reads (`"access": "ro"`) and another writes
+  (`"wo"`) was greyed and its alarms "not checked" only when the one that WRITES it went away. A tag now has two: the
+  driver a write goes to (the PLC, as before - an MQTT broker or the OPC UA server never) and the drivers that feed its
+  value (a `map` row that reads it, an MQTT `subscribe`; not a `publish`). The stale look, "Alarms not checked", the
+  recipe check and the source of a transfer follow the drivers that feed it - any one of them away is enough. A tag only
+  published stays the HMI's: never greyed.
+- Held button feedback (`held_feedback`): the alarm never came when the PLC had been read before the alarms were loaded -
+  the HMI started again while the PLC held the jog, or F5 added `held_feedback` to a screen. Its first look waited for a
+  read and nothing looked again; now the value is looked at after the next complete read, and the delay counts from then.
+- Drivers' maps: a type written in another case ("OPCUA_CLIENT", "Modbus_TCP") took a node / an input register as
+  written by it when two drivers map one tag.
+- EtherNet/IP and the OPC UA client no longer call a value that does not fit "refused by the device" (#452 BUG-3).
+  Nothing was sent; the OFF of a held button kept a lasting "Not sent: jog (refused by the device)" sign for it. When
+  the type is known before (EtherNet/IP: the row's `dtype`, or the tag was read; the OPC UA client: once connected,
+  the node's data type) it is refused before the tag changes as above. When it is known only at the send (an
+  EtherNet/IP `wo` row without `dtype`, at its first write) it is "(does not fit the address)", for 10 s like the other
+  drivers' - also for the OFF of a held button. The log line of EtherNet/IP reads
+  `enip: writing 'x': Row: 70000 does not fit UINT (0 .. 65535) - not written`.
+- S7 and FINS: a write whose value did not fit, found when it was sent, counted as sent (#452 BUG-10; S7's check could
+  not be reached, FINS's for BCD could). It is "(does not fit the address)" now - and with the check moved before the
+  queue it is not reached by a write of the pipeline at all.
+- README: a write of an OPC UA client is not clamped to `min` / `max` (it is refused; the line still said clamped).
+- Writes: the writes of one action list went out in the order of the project's `tags`, not in the order they were written:
+  `[ set sp 42, set go true ]` sent the start first when `go` was listed before `sp`, and a "write the setpoint, then start"
+  handshake started on the old setpoint (0.9.1 and 0.10.0 too). Now every write reaches its driver in the order it was made,
+  across tags - an action list, a script, a recipe's items (in the order of its `items`), the transfers - and each driver's
+  queue keeps that order (Modbus, SLMP, FINS, S7, EtherNet/IP, the OPC UA client, MQTT `publish`: MQTT sent in the order of
+  `publish`; a full queue moved a tag's newest value to the place of its older one). Between two drivers no order can be
+  promised (README, "Actions"). A tag written twice before the drivers are told goes out once, with its last value, at the
+  place of that last write: `set 1` then `set 0` in one action list is no pulse (it never was); `--check` and the designer advise it
+  (advice, not a problem: such a project runs and installs) when an action list sets a tag twice. The comparison with 0.9.1 has a new scenario for it (`mb_write_order`).
+
 ## 0.10.0 - 2026-12-06
 
 The fifth quality review, run by trying rather than reading: what a running project shows, writes and keeps is right in
