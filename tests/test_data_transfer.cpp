@@ -433,6 +433,31 @@ TEST_CASE("transfer: while the destination is away nothing is written; back, it 
     CHECK(f.b->writes.size() == 2);
 }
 
+TEST_CASE("transfer: a source read by two devices waits for both - as the display greys it when either is away (review 6, Q2-9)")
+{
+    Fixture f;
+    f.drivers_cfg[1]["map"].push_back({ { "tag", "a3" } });      // a3: in the maps of plc_a and plc_b
+    REQUIRE(f.load(R"([ { "name": "c", "from": "a3", "to": "h1" } ])") == 1);
+    Tag* a3 = tags().find("a3");
+    f.a->up(true);
+    f.run();
+    f.a->read(a3, 7);
+    f.a->polled();
+    f.run(3000);
+    // plc_b, which feeds it too, is away: what a3 shows may be old - it was written (only plc_a counted)
+    CHECK(f.h1->get_number() == 0);
+    CHECK(f.state() == TransferState::SourceOffline);
+    CHECK(transfers().items()[0].from_driver == "plc_b");
+    f.b->up(true);
+    f.run(1000);
+    CHECK(f.state() == TransferState::SourceWait);
+    CHECK(f.h1->get_number() == 0);
+    f.b->polled();
+    f.run();
+    CHECK(f.state() == TransferState::Ok);
+    CHECK(f.h1->get_number() == 7);
+}
+
 TEST_CASE("transfer: a driver that does not read in cycles - a value from the device, or two seconds, end the wait")
 {
     Fixture f;

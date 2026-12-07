@@ -23,7 +23,9 @@ namespace hml {
 
 // An address among a driver's settings that names no device (driver_address_problem): the setting, its value as
 // written, and the range it must be in - "unit_id", "300", "0 .. 255".
-struct DriverAddressProblem { std::string key, value, range; };
+// reason (key empty): a driver of the project that does not run for another reason - its settings cannot be used, it
+// did not start - in English, for sys_text ("its settings cannot be used").
+struct DriverAddressProblem { std::string key, value, range, reason; };
 
 // What became of a write that did not reach a device (write_watch.cpp, write_tag.hpp)
 // (NotAllowed: outside the driver's "write_ranges"; DoesNotFit: the driver did not send it - Driver::refuse_write;
@@ -283,6 +285,13 @@ std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     /
 void write_notices_clear();
 
 DriverRegistry& drivers();
+// The name of each driver of the project's "drivers" array, in its order: its "name", else its type ("driver" without
+// one). A name that an entry before it has already is followed by "#2", "#3" ...: two drivers without "name" of one
+// type are "modbus_tcp" and "modbus_tcp#2". ONE rule for the runtime (the driver's name: its tags, its "No connection"
+// alarm comm.<name>, sys.comm.lost.<name>, the badge) and for the settings the device keeps for it (project.local.json,
+// System > Driver: driver_keys). Disabled entries count too, so switching one off moves no other name; the first of a
+// name - a driver alone with its name - keeps it as it was.
+std::vector<std::string> driver_names(const json* drivers);
 // A driver type that talks to a device holding the values (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP under
 // both its names, the OPC UA client) - not MQTT, the OPC UA server or a simulation. Any letter case.
 bool plc_driver_type(const std::string& type);

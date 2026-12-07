@@ -259,26 +259,11 @@ private:
 void add_driver_pages(SystemSettings& s, Project& proj)
 {
     const json* drivers = proj.drivers_config();
+    // (the page's title is the driver's name as the runtime has it: two of one name are "x" and "x#2" - driver_names)
     std::vector<std::string> keys = driver_keys(drivers);
-    for(size_t i = 0; i < keys.size(); i++) {
-        const json& cfg = (*drivers)[i];
-        std::string title = jstr(cfg, "name", jstr(cfg, "type", "driver"));
-        s.add_page(std::make_unique<DriverPage>(proj, keys[i], title));
-    }
+    for(const std::string& k : keys) s.add_page(std::make_unique<DriverPage>(proj, k, k));
 }
 
-std::vector<std::string> driver_keys(const json* drivers)
-{
-    std::vector<std::string> keys;
-    if(!drivers || !drivers->is_array()) return keys;
-    std::map<std::string, int> seen;
-    for(const json& cfg : *drivers) {
-        std::string key = jstr(cfg, "name", jstr(cfg, "type", "driver"));
-        int n = ++seen[key];
-        if(n > 1) key += "#" + std::to_string(n);
-        keys.push_back(key);
-    }
-    return keys;
-}
+std::vector<std::string> driver_keys(const json* drivers) { return driver_names(drivers); }
 
 } // namespace hml

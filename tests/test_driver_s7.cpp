@@ -1442,6 +1442,10 @@ TEST_CASE("s7: configuration: what is wrong is said with the tag and the address
     CHECK(rt.drivers.load(&none) == 0);
     json nomap = json::array({ json{ { "type", "s7" }, { "host", "127.0.0.1" } } });
     CHECK(rt.drivers.load(&nomap) == 0);
+    // (each is there as a driver that does not run: a lost connection with its reason - review 6, Q2-3)
+    REQUIRE(rt.drivers.all().size() == 2);
+    for(Driver* d : rt.drivers.all()) CHECK((d->parked() && driver_parked_text(d->parked_why()) == "Not started: its settings cannot be used"));
+    rt.drivers.stop_all();
 
     // --check reads the settings without connecting: every wrong row is named
     json map = json::parse(R"([
