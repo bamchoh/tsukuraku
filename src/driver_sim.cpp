@@ -135,6 +135,15 @@ private:
     static void tick(lv_timer_t* t) { static_cast<SimDriver*>(lv_timer_get_user_data(t))->on_tick(); }
     void on_tick();
     void write(Item& it, double v, bool clamp = false);
+    // A simulated number into the tag, inside the tag's limits (a "min" / "max" or noise beyond them stops there).
+    // (Tag::set clamped every write until the one write pipeline fitted what is written for a person or the project
+    // before it changes the tag - write_tag.hpp; the simulation is the runtime's own writer and keeps the limits so.)
+    void put(Item& it, double v, bool clamp_to_tag = true)
+    {
+        double lo = 0, hi = 0;
+        if(clamp_to_tag && it.tag->limits(lo, hi) && (it.tag->type() == TagType::Int || it.tag->type() == TagType::Float)) v = std::clamp(v, lo, hi);
+        it.tag->set_number(v, this);
+    }
 
     std::vector<Item> items_;
     uint32_t          t0_ = 0, last_tick_ = 0;
@@ -206,7 +215,7 @@ void SimDriver::write(Item& it, double v, bool clamp)
         v += dist(rng_);
         if(clamp) v = std::clamp(v, std::min(it.min, it.max), std::max(it.min, it.max));
     }
-    it.tag->set_number(v, this);
+    put(it, v);
 }
 
 void SimDriver::on_tick()
@@ -223,7 +232,7 @@ void SimDriver::on_tick()
             if(it.state < goal) it.state = std::min(goal, it.state + step);
             else if(it.state > goal) it.state = std::max(goal, it.state - step);
             if(on) write(it, it.state, true);
-            else it.tag->set_number(it.state, this);            // (at rest: no noise, a stopped machine reads 0)
+            else put(it, it.state);            // (at rest: no noise, a stopped machine reads 0)
             continue;
         }
         if(!on) { it.last_step = now; continue; }           // (a counter starts a whole period after "when" comes)
@@ -241,7 +250,7 @@ void SimDriver::on_tick()
                 write(it, it.min + span * phase);
                 break;
             case Mode::Square:
-                it.tag->set_number(phase < 0.5 ? it.max : it.min, this);
+                put(it, phase < 0.5 ? it.max : it.min);
                 break;
             case Mode::Random:
             case Mode::Counter:
@@ -251,14 +260,14 @@ void SimDriver::on_tick()
                     it.step++;
                     if(it.mode == Mode::Random) {
                         std::uniform_real_distribution<double> dist(0.0, 1.0);
-                        it.tag->set_number(it.min + span * dist(rng_), this);
+                        put(it, it.min + span * dist(rng_));
                     }
                     else if(it.mode == Mode::Counter) {
                         // one up from what the tag holds now: a reset to 0 from a button or a script
                         // counts on from 0 (the counter kept its own count and wrote it back over the reset)
                         const double lo = std::floor(it.min), hi = std::floor(it.max);
                         const double v = std::floor(it.tag->get_number());
-                        it.tag->set_number((v >= lo && v < hi) ? v + 1 : lo, this);
+                        put(it, (v >= lo && v < hi) ? v + 1 : lo);
                     }
                     else if(!it.values.empty()) {
                         it.tag->set_string(it.values[static_cast<size_t>(it.step) % it.values.size()], this);

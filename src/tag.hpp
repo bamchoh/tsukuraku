@@ -107,9 +107,11 @@ public:
     Value  get() const;
     double get_number() const;
 
-    // Set and mark dirty. The value is coerced to the tag's type and clamped to its limits.
-    // Returns true if the stored value changed. This is the write path of everything on the
-    // HMI side: widgets, actions, scripts, clients of the OPC UA server.
+    // Set and mark dirty. The value is coerced to the tag's type (an int rounded), NOT clamped to its limits: whoever
+    // writes for a person or the project goes through write_tag (write_tag.hpp), which refuses what the tag does not
+    // take - or takes the nearest limit for a slider / an arc / inc / dec - before the tag changes; who calls set()
+    // directly is the runtime itself (its sys.* tags, a driver's status tag, the heartbeat, the simulation) and writes
+    // what it means. Returns true if the stored value changed. A guarded tag refuses (TagGuardPass).
     // What is not a number (NaN, an infinity: 0/0 in a script) is not written to a bool or an int tag: it became
     // "true", and an integer nobody chose - nor is a number beyond 64 bits to an int tag. The tag keeps its value;
     // said in the log (once per tag).

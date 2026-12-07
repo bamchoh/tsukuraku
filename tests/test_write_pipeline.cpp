@@ -37,7 +37,13 @@ public:
     bool start() override { return true; }
     void stop() override {}
     bool link_polls_cyclically() const override { return true; }
-    std::optional<WriteProblem> write_route(const Tag& t) const override { auto it = route.find(&t); return it == route.end() ? std::nullopt : it->second; }
+    std::optional<WriteProblem> write_route(const Tag& t, const Value& v, std::string* why) const override
+    {
+        auto it = route.find(&t);
+        if(it == route.end()) return std::nullopt;
+        if(it->second == WriteProblem::DoesNotFit && why) *why = v.format() + " does not fit u2 (0 .. 3)";      // (as an encode says it)
+        return it->second;
+    }
     void map(Tag* t)
     {
         t->set_device_driver(name());
@@ -163,7 +169,7 @@ std::vector<Entry> entries()
     };
 }
 
-enum class Reason { Allowed, Tag, Value, ReadOnly, WriteRanges, Offline, NotReadYet };
+enum class Reason { Allowed, Tag, Value, ReadOnly, WriteRanges, DoesNotFit, Offline, NotReadYet };
 const char* reason_name(Reason r)
 {
     switch(r) {
@@ -172,6 +178,7 @@ const char* reason_name(Reason r)
         case Reason::Value: return "a value the tag does not take";
         case Reason::ReadOnly: return "a read only row";
         case Reason::WriteRanges: return "outside write_ranges";
+        case Reason::DoesNotFit: return "a value the address does not hold";
         case Reason::Offline: return "no connection";
         default: return "connected, the device not read yet";
     }
@@ -190,7 +197,7 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
     const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_" + std::to_string(millis()));
     fs::create_directories(dir);
     for(const Entry& e : entries()) {
-        for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::Offline, Reason::NotReadYet }) {
+        for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::DoesNotFit, Reason::Offline, Reason::NotReadYet }) {
             if(reason == Reason::Value && !e.can_be_bad) continue;
             if(e.after.empty() && reason != Reason::Value) continue;     // (an entry that is here for its bad value only)
             CAPTURE(e.name);
@@ -210,6 +217,7 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
             plc->map(t);
             if(reason == Reason::ReadOnly) plc->route[t] = WriteProblem::NotWritable;
             if(reason == Reason::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+            if(reason == Reason::DoesNotFit) plc->route[t] = WriteProblem::DoesNotFit;
             if(reason == Reason::NotReadYet) plc->connected_not_read();
             else if(reason != Reason::Offline) plc->up(rt);
             json oplog_cfg = json::object();
@@ -243,6 +251,7 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
             CHECK(t->get().format() == before);                       // refused: the tag as it was
             CHECK(plc->queue.empty());
             if(ops.size() == lines_before + 1) CHECK(ops.back().new_value.rfind("(not written: ", 0) == 0);
+            if(ops.size() == lines_before + 1 && reason == Reason::DoesNotFit) CHECK(ops.back().new_value == "(not written: does not fit the address)");
             const bool at_field = reason == Reason::Value && e.field;
             if(at_field) {
                 CHECK(notices.empty());
@@ -253,6 +262,7 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
                 CHECK(notices[0].tag == name);
                 const WriteProblem want = reason == Reason::Tag || reason == Reason::ReadOnly ? WriteProblem::NotWritable
                                         : reason == Reason::WriteRanges ? WriteProblem::NotAllowed
+                                        : reason == Reason::DoesNotFit ? WriteProblem::DoesNotFit
                                         : reason == Reason::Value ? WriteProblem::BadValue : WriteProblem::NotConnected;
                 CHECK(notices[0].why == want);
             }
@@ -317,7 +327,7 @@ TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a 
     const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_rt_" + std::to_string(millis()));
     fs::create_directories(dir);
     static std::vector<std::string> warned;
-    for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::Offline, Reason::NotReadYet }) {
+    for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::DoesNotFit, Reason::Offline, Reason::NotReadYet }) {
         for(const bool recipe : { true, false }) {
             if(!recipe && (reason == Reason::Tag || reason == Reason::Value)) continue;    // (a transfer's own: "sys." is not taken, a value outside is "out of range")
             const std::string what = std::string(recipe ? "recipe" : "transfer") + ", " + reason_name(reason);
@@ -342,6 +352,7 @@ TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a 
             plc->map(t);
             if(reason == Reason::ReadOnly) plc->route[t] = WriteProblem::NotWritable;
             if(reason == Reason::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+            if(reason == Reason::DoesNotFit) plc->route[t] = WriteProblem::DoesNotFit;
             if(reason == Reason::NotReadYet) plc->connected_not_read();
             else if(reason != Reason::Offline) plc->up(rt);
             json oplog_cfg = json::object();
@@ -374,6 +385,7 @@ TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a 
                 CHECK(err.find(name) != std::string::npos);                   // (the item, and why)
                 if(reason == Reason::Offline || reason == Reason::NotReadYet) CHECK(err.find("the PLC is not connected (pipe)") != std::string::npos);
                 if(reason == Reason::WriteRanges) CHECK(err.find("not in write_ranges") != std::string::npos);
+                if(reason == Reason::DoesNotFit) CHECK(err.find("'pipe': 'plc' cannot write it: 7 does not fit u2 (0 .. 3)") != std::string::npos);
                 if(reason == Reason::ReadOnly) CHECK(err.find("not writable") != std::string::npos);
                 if(reason == Reason::Tag) CHECK(err.find("reported by the runtime") != std::string::npos);
                 CHECK(t->get_number() == 0);                                  // all or nothing
@@ -410,10 +422,10 @@ TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a 
                 CHECK(warned.empty());
                 continue;
             }
-            CHECK(st == TransferState::NotWritable);
+            CHECK(st == (reason == Reason::DoesNotFit ? TransferState::OutOfRange : TransferState::NotWritable));    // (the address does not hold it: "out of range")
             const std::vector<WriteNotice> notices = write_notices(millis(), 60000);
             REQUIRE(notices.size() == 1);
-            CHECK(notices[0].why == (reason == Reason::ReadOnly ? WriteProblem::NotWritable : WriteProblem::NotAllowed));
+            CHECK(notices[0].why == (reason == Reason::ReadOnly ? WriteProblem::NotWritable : reason == Reason::DoesNotFit ? WriteProblem::DoesNotFit : WriteProblem::NotAllowed));
             CHECK(warned.size() == 1);                                         // once in five periods ...
             other->set_number(8, nullptr);
             run(3);
@@ -469,14 +481,14 @@ TEST_CASE("write pipeline: a transfer in the start window of its destination's d
 // again). Before the device was read since the start nothing goes to it: said in the log, without the sign.
 TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused: the tag as it was, the sign (not at the start), said once; a script errs only for the tag or the value" * doctest::test_suite("safety"))
 {
-    enum class Why { Allowed, Tag, Value, ReadOnly, WriteRanges, Offline, AtStart, ConnectedAtStart };
+    enum class Why { Allowed, Tag, Value, ReadOnly, WriteRanges, DoesNotFit, Offline, AtStart, ConnectedAtStart };
     const char* names[] = { "allowed", "a tag the runtime reports", "a value the tag does not take", "a read only row", "outside write_ranges",
-                            "no connection (after the start)", "no connection, the start", "connected, not read yet since the start" };
+                            "a value the address does not hold", "no connection (after the start)", "no connection, the start", "connected, not read yet since the start" };
     const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_script_" + std::to_string(millis()));
     fs::create_directories(dir);
     static std::vector<std::string> warned;
     for(const bool script : { true, false }) {
-        for(Why why : { Why::Allowed, Why::Tag, Why::Value, Why::ReadOnly, Why::WriteRanges, Why::Offline, Why::AtStart, Why::ConnectedAtStart }) {
+        for(Why why : { Why::Allowed, Why::Tag, Why::Value, Why::ReadOnly, Why::WriteRanges, Why::DoesNotFit, Why::Offline, Why::AtStart, Why::ConnectedAtStart }) {
             const std::string what = std::string(script ? "script, " : "--set, ") + names[static_cast<int>(why)];
             CAPTURE(what);
             Runtime rt;
@@ -497,6 +509,7 @@ TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused
             plc->map(t);
             if(why == Why::ReadOnly) plc->route[t] = WriteProblem::NotWritable;
             if(why == Why::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+            if(why == Why::DoesNotFit) plc->route[t] = WriteProblem::DoesNotFit;
             if(why == Why::ConnectedAtStart) plc->connected_not_read();
             else if(why != Why::AtStart) plc->up(rt);
             if(why == Why::Offline) plc->down();
@@ -535,6 +548,7 @@ TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused
                 if(why == Why::Value) CHECK(scripts().last_error().find("tag 'pipe': 500 is outside 0 .. 100 - not written") != std::string::npos);
                 if(why == Why::Tag) CHECK(scripts().last_error().find("reported by the runtime") != std::string::npos);
             }
+            if(why == Why::DoesNotFit && !warned.empty()) CHECK(warned[0].find("'pipe' is not written: 'plc' cannot write it: 7 does not fit u2 (0 .. 3)") != std::string::npos);
             if(why == Why::AtStart || why == Why::ConnectedAtStart) {
                 CHECK(notices.empty());                                        // the rule of the start: the log says it
                 if(!warned.empty()) CHECK(warned[0].find("'plc' has not read its device since the start") != std::string::npos);
@@ -544,6 +558,7 @@ TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused
             CHECK(notices[0].tag == name);
             const WriteProblem want = why == Why::Tag || why == Why::ReadOnly ? WriteProblem::NotWritable
                                     : why == Why::WriteRanges ? WriteProblem::NotAllowed
+                                    : why == Why::DoesNotFit ? WriteProblem::DoesNotFit
                                     : why == Why::Value ? WriteProblem::BadValue : WriteProblem::NotConnected;
             CHECK(notices[0].why == want);
             if(script && why == Why::Offline) {                                // said again after a write went through
@@ -594,7 +609,7 @@ TEST_CASE("write pipeline: MQTT in and the OPC UA server x every reason to refus
     const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_net_" + std::to_string(millis()));
     fs::create_directories(dir);
     for(const WriteFrom from : { WriteFrom::Mqtt, WriteFrom::OpcUa }) {
-        for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::Offline, Reason::NotReadYet }) {
+        for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::DoesNotFit, Reason::Offline, Reason::NotReadYet }) {
             const std::string what = std::string(write_from_name(from)) + ", " + reason_name(reason);
             CAPTURE(what);
             Runtime rt;
@@ -613,6 +628,7 @@ TEST_CASE("write pipeline: MQTT in and the OPC UA server x every reason to refus
             plc->map(t);
             if(reason == Reason::ReadOnly) plc->route[t] = WriteProblem::NotWritable;
             if(reason == Reason::WriteRanges) plc->route[t] = WriteProblem::NotAllowed;
+            if(reason == Reason::DoesNotFit) plc->route[t] = WriteProblem::DoesNotFit;
             if(reason == Reason::NotReadYet) plc->connected_not_read();
             else if(reason != Reason::Offline) plc->up(rt);
             json oplog_cfg = json::object();
@@ -635,13 +651,100 @@ TEST_CASE("write pipeline: MQTT in and the OPC UA server x every reason to refus
             CHECK(t->get_number() == 0);
             CHECK(plc->queue.empty());
             const WriteStep step = reason == Reason::Tag ? WriteStep::Tag : reason == Reason::Value ? WriteStep::Value
-                                 : reason == Reason::ReadOnly || reason == Reason::WriteRanges ? WriteStep::Route : WriteStep::Link;
+                                 : reason == Reason::ReadOnly || reason == Reason::WriteRanges || reason == Reason::DoesNotFit ? WriteStep::Route : WriteStep::Link;
             CHECK(r.step == step);
-            if(step == WriteStep::Route) CHECK(r.problem == (reason == Reason::ReadOnly ? WriteProblem::NotWritable : WriteProblem::NotAllowed));
+            if(step == WriteStep::Route) CHECK(r.problem == (reason == Reason::ReadOnly ? WriteProblem::NotWritable : reason == Reason::DoesNotFit ? WriteProblem::DoesNotFit : WriteProblem::NotAllowed));
             if(step == WriteStep::Link) CHECK(r.not_read == (reason == Reason::NotReadYet));   // (OPC UA: BadWaitingForInitialData / BadNoCommunication)
             CHECK_FALSE(r.why.empty());                                        // (the driver says it in the log)
         }
     }
     std::error_code ec;
     fs::remove_all(dir, ec);
+}
+
+// Step 4, the address (#452 BUG-3, BUG-10): every PLC driver the unit tests drive against a fake device answers "does
+// it fit" from the function it encodes the value with - the row's type, its scale, a text's length, BCD. Asked before the
+// tag changes, for every origin: the tag as it was, nothing queued, "Not sent: x (does not fit the address)" where a sign
+// is shown (not for the network; a recipe / a transfer say it on their own). A value that fits goes on to the next step.
+// (The drivers are made from their settings and not started: the route is asked before the link. The OPC UA client
+// knows a node's type from its server only: test_driver_opcua_client.cpp; the send's own answer for a type learned
+// then: test_driver_enip.cpp.)
+TEST_CASE("write pipeline: a value the address does not hold - every PLC driver x every origin is refused before the tag changes, by the driver's own encode" * doctest::test_suite("safety"))
+{
+    struct Case { const char* tag; Value value; const char* why; };     // why: "" = it fits
+    struct Plc { const char* type; json map; std::vector<Case> cases; };
+    auto n = [](double v) { return Value::number(v); };
+    const std::vector<Plc> plcs = {
+        { "modbus_tcp", json::parse(R"([ { "tag": "w16", "area": "holding", "addr": 0 }, { "tag": "s16", "area": "holding", "addr": 1, "dtype": "s16" },
+                                         { "tag": "sc", "area": "holding", "addr": 2, "scale": 0.1 }, { "tag": "c", "area": "coil", "addr": 0 } ])"),
+          { { "w16", n(70000), "70000 does not fit u16 (0 .. 65535)" }, { "w16", n(-1), "-1 does not fit u16 (0 .. 65535)" }, { "w16", n(65535), "" },
+            { "s16", n(40000), "40000 does not fit s16 (-32768 .. 32767)" }, { "s16", n(-32768), "" },
+            { "sc", n(7000), "70000 does not fit u16 (0 .. 65535)" }, { "sc", n(6553), "" }, { "c", n(1), "" } } },
+        { "modbus_rtu", json::parse(R"([ { "tag": "w16", "area": "holding", "addr": 0 }, { "tag": "s32", "area": "holding", "addr": 1, "dtype": "s32" } ])"),
+          { { "w16", n(-5), "-5 does not fit u16 (0 .. 65535)" }, { "s32", n(3e9), "3000000000 does not fit s32" }, { "s32", n(-2147483648.0), "" } } },
+        { "slmp", json::parse(R"([ { "tag": "w16", "addr": "D0", "dtype": "u16" }, { "tag": "sc", "addr": "D1", "dtype": "s16", "scale": 0.1 },
+                                   { "tag": "txt", "addr": "D10", "dtype": "string", "length": 4 } ])"),
+          { { "w16", n(70000), "70000 does not fit u16" }, { "w16", n(-1), "-1 does not fit u16" }, { "sc", n(4000), "40000 does not fit s16" }, { "sc", n(-3276), "" },
+            { "txt", Value::string("ABCDE"), "the text has 5 characters, the address holds 4" }, { "txt", Value::string("ABCD"), "" } } },
+        { "fins", json::parse(R"([ { "tag": "w16", "addr": "D0", "dtype": "u16" }, { "tag": "bcd", "addr": "D1", "dtype": "bcd16" },
+                                   { "tag": "txt", "addr": "D10", "dtype": "string", "length": 4 } ])"),
+          { { "w16", n(70000), "70000 does not fit u16" }, { "bcd", n(10000), "10000 does not fit into BCD (0..9999)" }, { "bcd", n(-1), "-1 does not fit into BCD" },
+            { "bcd", n(9999), "" }, { "txt", Value::string("ABCDE"), "the text has 5 characters, the address holds 4" } } },
+        { "s7", json::parse(R"([ { "tag": "w16", "addr": "DB1.DBW0", "dtype": "uint16" }, { "tag": "s16", "addr": "DB1.DBW2" }, { "tag": "b", "addr": "DB1.DBB4" },
+                                 { "tag": "sc", "addr": "DB1.DBW6", "scale": 0.1 }, { "tag": "txt", "addr": "DB1.DBB10", "dtype": "string", "length": 4 } ])"),
+          { { "w16", n(-1), "-1 does not fit u16" }, { "s16", n(40000), "40000 does not fit s16" }, { "b", n(300), "300 does not fit u8 (0 .. 255)" },
+            { "sc", n(4000), "40000 does not fit s16" }, { "sc", n(3276), "" }, { "txt", Value::string("ABCDE"), "the text has 5 characters, the address holds 4" } } },
+        { "enip", json::parse(R"([ { "tag": "w16", "addr": "W16", "dtype": "uint" }, { "tag": "s16", "addr": "S16", "dtype": "int" },
+                                   { "tag": "sc", "addr": "Sc", "dtype": "int", "scale": 0.1 } ])"),
+          { { "w16", n(70000), "70000 does not fit UINT (0 .. 65535)" }, { "w16", n(-1), "-1 does not fit UINT" }, { "s16", n(40000), "40000 does not fit INT" },
+            { "sc", n(4000), "40000 does not fit INT" }, { "sc", n(-3276), "" } } },
+    };
+    const WriteFrom origins[] = { WriteFrom::Widget, WriteFrom::Action, WriteFrom::Release, WriteFrom::PopupSet, WriteFrom::DateTime, WriteFrom::Program,
+                                  WriteFrom::Scanner, WriteFrom::Monitor, WriteFrom::Recipe, WriteFrom::Transfer, WriteFrom::Script, WriteFrom::CommandLine,
+                                  WriteFrom::Mqtt, WriteFrom::OpcUa };
+    for(const Plc& plc : plcs) {
+        CAPTURE(plc.type);
+        Runtime rt;
+        struct Done {
+            ~Done() { write_notices_clear(); drivers().stop_all(); }
+        } done;
+        for(const char* t : { "w16", "s16", "s32", "sc", "bcd", "b", "c" }) rt.tag(t, TagType::Int);
+        rt.tag("txt", std::string(""));
+        json cfg{ { "type", plc.type }, { "name", "plc" }, { "host", "127.0.0.1" }, { "port", 1 }, { "map", plc.map } };
+        std::unique_ptr<Driver> d = plc.type == std::string("modbus_tcp") ? make_modbus_tcp_driver(cfg) : plc.type == std::string("modbus_rtu") ? make_modbus_rtu_driver(cfg)
+                                  : plc.type == std::string("slmp") ? make_slmp_driver(cfg) : plc.type == std::string("fins") ? make_fins_driver(cfg)
+                                  : plc.type == std::string("s7") ? make_s7_driver(cfg) : make_enip_driver(cfg);
+        REQUIRE(d);
+        d->set_name("plc");
+        for(const auto& row : plc.map) tags().find(row["tag"].get<std::string>())->set_device_driver("plc");
+        drivers().add(std::move(d));
+        for(const Case& c : plc.cases) {
+            Tag* t = tags().find(c.tag);
+            CAPTURE(c.tag);
+            CAPTURE(c.value.format());
+            for(const WriteFrom from : origins) {
+                CAPTURE(write_from_name(from));
+                const WriteResult r = write_check(*t, WriteInput::exact(c.value), { from });
+                if(!*c.why) {                                            // it fits: on to the link (the driver is not connected)
+                    CHECK(r.step == WriteStep::Link);
+                    continue;
+                }
+                CHECK(r.step == WriteStep::Route);
+                CHECK(r.problem == WriteProblem::DoesNotFit);
+                CHECK(r.why.find("'plc' cannot write it: ") == 0);
+                CHECK(r.why.find(c.why) != std::string::npos);
+                if(from == WriteFrom::Recipe || from == WriteFrom::Transfer) continue;     // (write_check first, then write_tag: above)
+                const Value before = t->get();
+                write_notices_clear();
+                const WriteResult w = write_tag(*t, WriteInput::exact(c.value), { from });
+                CHECK(w.step == WriteStep::Route);
+                CHECK(t->get().format() == before.format());              // the tag as it was
+                const std::vector<WriteNotice> notices = write_notices(millis(), 60000);
+                if(write_from_network(from)) { CHECK(notices.empty()); continue; }      // (the peer is answered)
+                REQUIRE(notices.size() == 1);
+                CHECK(notices[0].why == WriteProblem::DoesNotFit);
+                CHECK_FALSE(notices[0].lasting);                          // (also a held button's OFF: nothing was sent - BUG-3)
+            }
+        }
+    }
 }

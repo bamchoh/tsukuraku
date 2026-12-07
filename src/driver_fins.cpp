@@ -86,15 +86,21 @@ public:
     ~FinsDriver() override { stop(); }
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
-    // (write_tag, step 4: driver.hpp)
-    std::optional<WriteProblem> write_route(const Tag& t) const override
+    // (write_tag, step 4: driver.hpp) - the fit is encode's, as the send's
+    std::optional<WriteProblem> write_route(const Tag& t, const Value& v, std::string* why) const override
     {
-        bool blocked = false;
+        bool blocked = false, written = false;
         for(const auto& it : items_) {
             if(it.tag != &t) continue;
-            if(it.writable) return std::nullopt;
             blocked = blocked || it.blocked;
+            if(!it.writable) continue;
+            written = true;
+            if(std::string misfit = encode(it, v, nullptr); !misfit.empty()) {
+                if(why) *why = std::move(misfit);
+                return WriteProblem::DoesNotFit;
+            }
         }
+        if(written) return std::nullopt;
         return blocked ? WriteProblem::NotAllowed : WriteProblem::NotWritable;
     }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.dtype == DType::Bool || it.addr.bit >= 0)) return true; return false; }
@@ -106,7 +112,7 @@ public:
 
 private:
     struct Write { size_t item; Value value; };
-    enum Result { kOk = 1, kEndCode = 0, kFatal = -1 };
+    enum Result { kOk = 1, kEndCode = 0, kFatal = -1, kMisfit = -2 };     // kMisfit: not sent, encode says it does not fit
 
     Result device_do(const DeviceRequest& rq, DeviceResult& rs);
     bool   handshake();
@@ -114,6 +120,11 @@ private:
     int    read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline);
     Result read_block(size_t b);
     Result write_item(const Item& it, const Value& v);
+    // The words of the tag's value `v` for the row (scale / offset applied here), or why the address does not hold it: a
+    // number outside the PLC word wrapped around, a text longer than "length" was cut, a BCD row holds 0 .. 9999 (0 .. 99999999). ONE function for the question
+    // before the tag changes (write_route), the queue (on_tag_changed) and the send (write_item): they cannot disagree.
+    // w: nullptr - only the question. (A bit: nothing to say, no words.)
+    static std::string encode(const Item& it, const Value& v, std::vector<uint16_t>* w);
     void   apply(Item& it, const uint16_t* w);
     void   plan_blocks();
     bool   write_allowed(const FinsAddress& a, int words, std::string& why) const;
@@ -468,42 +479,53 @@ FinsDriver::Result FinsDriver::write_item(const Item& it, const Value& v)
         data.push_back(v.as_number() != 0 ? 0x01 : 0x00);
     }
     else {
-        std::vector<uint16_t> w(static_cast<size_t>(it.words()), 0);
-        if(it.dtype == DType::String) {
-            std::string s = v.is_string() ? v.str : v.format();
-            for(int i = 0; i < it.length && i < static_cast<int>(s.size()); i++)
-                w[static_cast<size_t>(i / 2)] |= static_cast<uint16_t>(static_cast<uint8_t>(s[static_cast<size_t>(i)]) << (i % 2 ? 0 : 8));
-        }
-        else {
-            const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
-            uint32_t u32 = 0;
-            switch(it.dtype) {
-                case DType::U16: u32 = static_cast<uint16_t>(static_cast<uint32_t>(std::llround(raw))); break;
-                case DType::S16: u32 = static_cast<uint16_t>(static_cast<int16_t>(std::llround(raw))); break;
-                case DType::U32: u32 = static_cast<uint32_t>(std::llround(raw)); break;
-                case DType::S32: u32 = static_cast<uint32_t>(static_cast<int32_t>(std::llround(raw))); break;
-                case DType::Float: { float f = static_cast<float>(raw); std::memcpy(&u32, &f, 4); break; }
-                case DType::Bcd16: case DType::Bcd32: {
-                    const double top = it.dtype == DType::Bcd16 ? 9999.0 : 99999999.0;
-                    if(raw < 0 || raw > top) {
-                        refuse_write(it.tag->name(), number_text(raw) + vformat(" does not fit into BCD (0..%.0f)", top));
-                        return kOk;
-                    }
-                    u32 = fins_to_bcd(static_cast<uint32_t>(std::llround(raw)));
-                    break;
-                }
-                default: break;
-            }
-            w[0] = static_cast<uint16_t>(u32 & 0xFFFF);
-            if(w.size() > 1) w[1] = static_cast<uint16_t>(u32 >> 16);
-            if(w.size() > 1 && it.swap_words) std::swap(w[0], w[1]);
-        }
+        std::vector<uint16_t> w;
+        if(!encode(it, v, &w).empty()) return kMisfit;      // (a BCD value outside returned "ok" here: Sent - #452 BUG-10)
         data = fins_area_data(it.addr.word_code, it.addr.number, 0, static_cast<uint16_t>(w.size()));
         for(uint16_t x : w) { data.push_back(static_cast<uint8_t>(x >> 8)); data.push_back(static_cast<uint8_t>(x)); }
     }
     Result r = transact(0x01, 0x02, data, out, &code);
     if(r == kEndCode && !heartbeat_quiet(*it.tag)) HML_WARN("fins: writing '%s' (%s): %s", it.tag->name().c_str(), fins_format_address(it.addr).c_str(), fins_end_code_text(code).c_str());
     return r;
+}
+
+std::string FinsDriver::encode(const Item& it, const Value& v, std::vector<uint16_t>* w)
+{
+    if(it.dtype == DType::Bool) return "";
+    if(it.dtype == DType::String) {
+        const std::string s = v.is_string() ? v.str : v.format();
+        if(std::string why = text_length_problem(s, it.length); !why.empty()) return why;
+        if(!w) return "";
+        w->assign(static_cast<size_t>(it.words()), 0);
+        for(int i = 0; i < it.length && i < static_cast<int>(s.size()); i++)
+            (*w)[static_cast<size_t>(i / 2)] |= static_cast<uint16_t>(static_cast<uint8_t>(s[static_cast<size_t>(i)]) << (i % 2 ? 0 : 8));
+        return "";
+    }
+    const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
+    if(it.dtype == DType::Bcd16 || it.dtype == DType::Bcd32) {
+        const double top = it.dtype == DType::Bcd16 ? 9999.0 : 99999999.0;
+        if(!std::isfinite(raw) || raw < 0 || raw > top) return number_text(raw) + vformat(" does not fit into BCD (0..%.0f)", top);
+    }
+    else {
+        const char* t = it.dtype == DType::U16 ? "u16" : it.dtype == DType::S16 ? "s16" : it.dtype == DType::U32 ? "u32" : it.dtype == DType::S32 ? "s32" : "float";
+        if(std::string why = raw_range_problem(t, raw); !why.empty()) return why;
+    }
+    if(!w) return "";
+    uint32_t u32 = 0;
+    switch(it.dtype) {
+        case DType::U16: u32 = static_cast<uint16_t>(static_cast<uint32_t>(std::llround(raw))); break;
+        case DType::S16: u32 = static_cast<uint16_t>(static_cast<int16_t>(std::llround(raw))); break;
+        case DType::U32: u32 = static_cast<uint32_t>(std::llround(raw)); break;
+        case DType::S32: u32 = static_cast<uint32_t>(static_cast<int32_t>(std::llround(raw))); break;
+        case DType::Float: { float f = static_cast<float>(raw); std::memcpy(&u32, &f, 4); break; }
+        case DType::Bcd16: case DType::Bcd32: u32 = fins_to_bcd(static_cast<uint32_t>(std::llround(raw))); break;
+        default: break;
+    }
+    w->assign(static_cast<size_t>(it.words()), 0);
+    (*w)[0] = static_cast<uint16_t>(u32 & 0xFFFF);
+    if(w->size() > 1) (*w)[1] = static_cast<uint16_t>(u32 >> 16);
+    if(w->size() > 1 && it.swap_words) std::swap((*w)[0], (*w)[1]);
+    return "";
 }
 
 // An address no tag is mapped to: one read or one write, answered with text.
@@ -628,7 +650,8 @@ void FinsDriver::thread_main()
                 queue_.pop_front();
             }
             const Result wr = write_item(items_[w.item], w.value);
-            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : WriteResult::Refused);
+            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : wr == kMisfit ? WriteResult::DoesNotFit : WriteResult::Refused,
+                       wr == kMisfit ? encode(items_[w.item], w.value, nullptr) : std::string());
             if(wr == kFatal) link_ok = false;
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
@@ -666,15 +689,10 @@ void FinsDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
+        // (a value that does not fit: write_tag asked write_route before the tag changed - asked here again for who writes
+        // without it, the heartbeat: the same encode, the same answer)
+        if(refuse_write(tag.name(), encode(it, v, nullptr))) continue;      // (the log, and a note on the screen)
         if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
-        {
-            // a value that does not fit the PLC word is not written (it wrapped around)
-            auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };
-            const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
-            if(!v.is_string() && refuse_write(tag.name(), raw_range_problem(tname(it.dtype), raw))) continue;      // (the log, and a note on the screen)
-            // a text longer than the address holds is not written either (it was cut without a word)
-            if(it.dtype == DType::String && refuse_write(tag.name(), text_length_problem(v.is_string() ? v.str : v.format(), it.length))) continue;
-        }
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         // Many are waiting: nothing has been sent for a while (no connection), or many tags were

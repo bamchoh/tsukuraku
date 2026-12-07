@@ -488,10 +488,16 @@ int Transfers::poll(uint32_t now)
         // dropped it). A row that does not write the tag ("ro", outside "write_ranges"): not written - said in the log
         // and the sign once, and again when the source changes, not at every period.
         const WriteOrigin from{ WriteFrom::Transfer, this };
+        // A value the destination's address does not hold (its driver's encode): "out of range" as a value outside the
+        // tag's limits, and said once as the row that does not write it.
         const WriteResult c = write_check(*r.dst.tag, WriteInput::exact(v), from);
         if(c.step == WriteStep::Link) { blocked(TransferState::DestWait); continue; }
-        const WriteResult w = c.ok() || was != TransferState::NotWritable ? write_tag(*r.dst.tag, WriteInput::exact(v), from) : c;
-        if(!w.ok()) { r.problem = t.state = w.step == WriteStep::Value ? TransferState::OutOfRange : TransferState::NotWritable; continue; }
+        auto state_of = [](const WriteResult& x) {
+            return x.step == WriteStep::Value || (x.step == WriteStep::Route && x.problem == WriteProblem::DoesNotFit) ? TransferState::OutOfRange : TransferState::NotWritable;
+        };
+        const bool said = c.step == WriteStep::Route && was == state_of(c);
+        const WriteResult w = !said ? write_tag(*r.dst.tag, WriteInput::exact(v), from) : c;
+        if(!w.ok()) { r.problem = t.state = state_of(w); continue; }
         if(w.changed) { t.written++; written++; }
     }
     // the log: one line when the picture changes, not one per transfer and second

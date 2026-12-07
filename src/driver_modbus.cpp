@@ -64,6 +64,7 @@ enum class Framing { Tcp, Rtu, Ascii };
 constexpr int kFatal = -1;       // the link is broken: close it and open it again
 constexpr int kException = -2;   // the unit answered with an exception
 constexpr int kNoAnswer = -3;    // timeout or a damaged frame (serial framings)
+constexpr int kMisfit = -4;      // not sent: the value does not fit the row (encode)
 
 class ModbusDriver final : public Driver {
 public:
@@ -73,15 +74,21 @@ public:
     ~ModbusDriver() override { stop(); }
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
-    // (write_tag, step 4: driver.hpp)
-    std::optional<WriteProblem> write_route(const Tag& t) const override
+    // (write_tag, step 4: driver.hpp) - the fit is encode's, as the send's
+    std::optional<WriteProblem> write_route(const Tag& t, const Value& v, std::string* why) const override
     {
-        bool blocked = false;
+        bool blocked = false, written = false;
         for(const auto& it : items_) {
             if(it.tag != &t) continue;
-            if(it.writable) return std::nullopt;
             blocked = blocked || it.blocked;
+            if(!it.writable) continue;
+            written = true;
+            if(std::string misfit = encode(it, v.as_number(), nullptr); !misfit.empty()) {
+                if(why) *why = std::move(misfit);
+                return WriteProblem::DoesNotFit;
+            }
         }
+        if(written) return std::nullopt;
         return blocked ? WriteProblem::NotAllowed : WriteProblem::NotWritable;
     }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.area == Area::Coil || it.dtype == DType::Bool)) return true; return false; }
@@ -139,7 +146,11 @@ private:
     int  write_item(const Item& it, double value);
     int  device_do(const DeviceRequest& rq, DeviceResult& rs);
     static double decode(const Item& it, const uint8_t* b);
-    static void   encode(const Item& it, double raw, uint8_t* b);
+    // The bytes of the tag's value `value` for the row (scale / offset applied here), or why the address does not
+    // hold it ("70000 does not fit u16 (0 .. 65535)": it wrapped around - went out as 4464). ONE function for the
+    // question before the tag changes (write_route), the queue (on_tag_changed) and the send (write_item): they
+    // cannot disagree. b: nullptr - only the question.
+    static std::string encode(const Item& it, double value, uint8_t* b);
     void set_online(bool on);
     bool write_allowed(Area area, uint32_t addr, int count, std::string& why) const;
     bool link_polls_cyclically() const override { return true; }
@@ -451,8 +462,20 @@ double ModbusDriver::decode(const Item& it, const uint8_t* b)
     }
 }
 
-void ModbusDriver::encode(const Item& it, double raw, uint8_t* b)
+std::string ModbusDriver::encode(const Item& it, double value, uint8_t* b)
 {
+    const double raw = it.scale != 0 ? (value - it.offset) / it.scale : value;
+    const char* t = "";
+    switch(it.dtype) {
+        case DType::U16: t = "u16"; break;
+        case DType::S16: t = "s16"; break;
+        case DType::U32: t = "u32"; break;
+        case DType::S32: t = "s32"; break;
+        case DType::Float: t = "float"; break;
+        default: break;                                   // (a bit: 0 / not 0)
+    }
+    if(std::string why = raw_range_problem(t, raw); !why.empty()) return why;
+    if(!b) return "";
     uint32_t u32 = 0;
     switch(it.dtype) {
         case DType::U16: u32 = static_cast<uint16_t>(static_cast<uint32_t>(std::llround(raw))); break;
@@ -470,6 +493,7 @@ void ModbusDriver::encode(const Item& it, double raw, uint8_t* b)
     else { w0 = static_cast<uint16_t>(u32 & 0xFFFF); w1 = 0; }
     b[0] = static_cast<uint8_t>(w0 >> 8); b[1] = static_cast<uint8_t>(w0 & 0xFF);
     b[2] = static_cast<uint8_t>(w1 >> 8); b[3] = static_cast<uint8_t>(w1 & 0xFF);
+    return "";
 }
 
 // ---------------------------------------------------------------- read / write
@@ -517,9 +541,8 @@ int ModbusDriver::write_item(const Item& it, double value)
     }
     else if(it.area != Area::Holding) return 1;
     else {
-        double raw = it.scale != 0 ? (value - it.offset) / it.scale : value;
         uint8_t b[4];
-        encode(it, raw, b);
+        if(!encode(it, value, b).empty()) return kMisfit;
         if(it.regs() == 1) {
             pdu[0] = 0x06;
             pdu[3] = b[0]; pdu[4] = b[1];
@@ -721,6 +744,12 @@ void ModbusDriver::thread_main()
             }
             Item& it = items_[w.item];
             int r = write_item(it, w.value);
+            if(r == kMisfit) {                                   // (encode let it into the queue: it does not come)
+                write_done(*it.tag, Value::number(w.value), WriteResult::DoesNotFit, encode(it, w.value, nullptr));
+                std::lock_guard<std::mutex> lock(qlock_);
+                items_[w.item].pending_writes--;
+                continue;
+            }
             refused(it, true, r);
             write_done(*it.tag, Value::number(w.value), r == kFatal || r == kNoAnswer ? WriteResult::NoAnswer : r == kException ? WriteResult::Refused : WriteResult::Sent);
             if(r == kFatal) link_ok = false;
@@ -811,16 +840,11 @@ void ModbusDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     if(source == this) return;
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
-        // (outside "write_ranges": not sent, and the screen says so - the log said it once, when the project was loaded)
-        if(it.tag == &tag && it.blocked) write_notice_post(name(), tag.name(), WriteProblem::NotAllowed);
+        // (a row outside "write_ranges", a value that does not fit: write_tag asked write_route before the tag changed -
+        // the fit is asked here again for who writes without it, the heartbeat: the same encode, the same answer)
         if(it.tag != &tag || !it.writable) continue;
+        if(refuse_write(tag.name(), encode(it, v.as_number(), nullptr))) continue;      // (the log, and a note on the screen)
         if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
-        {
-            // a value that does not fit the PLC word is not written (it wrapped around)
-            auto tname = [](DType d) -> const char* { switch(d) { case DType::U16: return "u16"; case DType::S16: return "s16"; case DType::U32: return "u32"; case DType::S32: return "s32"; case DType::Float: return "float"; default: return ""; } };
-            const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
-            if(!v.is_string() && refuse_write(tag.name(), raw_range_problem(tname(it.dtype), raw))) continue;      // (the log, and a note on the screen)
-        }
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) {
             queue_.push_back({ i, v.as_number() });

@@ -35,6 +35,21 @@ void     sleep_ms(uint32_t ms);
 
 enum class LogLevel { Info, Warn, Error };
 void log(LogLevel level, const std::string& msg);
+// The console lines of log(): the same line again and again (a script that fails every second) is counted, not printed,
+// and said once - "(the line above came N more time(s))", at the level of THAT line - when another line comes or after
+// 10 minutes (review 3 PCP1: hml.log grew 65 MB a day on a Pi). The count was printed at the level of the line that
+// came next: an INFO line repeated before a warning read "[hml WARN ] (the line above came 1 more time(s))" - as if the
+// warning above that INFO line had come twice (#452, "startup scripts run twice").
+class LogRepeats {
+public:
+    // The lines to print for this one, "[hml WARN ] ..." (none: it repeats the last one, counted)
+    std::vector<std::string> feed(LogLevel level, const std::string& msg, uint32_t now);
+private:
+    std::string last_;
+    LogLevel    last_level_ = LogLevel::Info;
+    unsigned    repeats_ = 0;
+    uint32_t    since_ = 0;
+};
 // Everything passed to log() also goes to the sink (the system log, see system_log.hpp).
 // log() may be called from any thread, so the sink must be thread-safe. nullptr = none.
 using LogSink = void (*)(LogLevel level, const std::string& msg);

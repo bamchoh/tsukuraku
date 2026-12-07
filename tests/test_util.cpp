@@ -71,6 +71,25 @@ TEST_CASE("log macros format their arguments without crashing")
     CHECK(true);
 }
 
+// #452: "startup scripts seem to run twice" - a startup script's warning was followed by
+// "[hml WARN ] (the line above came 1 more time(s))": the count of an INFO line (a script that logs every second) that
+// had repeated, printed at the level of the warning that came next. The count has the level of the line it counts.
+TEST_CASE("log: a repeated line is counted, and the count is said at the level of that line, not of the line that comes next")
+{
+    LogRepeats r;
+    using V = std::vector<std::string>;
+    CHECK(r.feed(LogLevel::Warn, "script: 'p_start' is not written", 0) == V{ "[hml WARN ] script: 'p_start' is not written" });
+    CHECK(r.feed(LogLevel::Info, "[script] V 1", 1000) == V{ "[hml INFO ] [script] V 1" });
+    CHECK(r.feed(LogLevel::Info, "[script] V 1", 2000).empty());                  // (counted)
+    CHECK(r.feed(LogLevel::Warn, "script: 'p_hi' is not written", 2500)
+          == V{ "[hml INFO ] (the line above came 1 more time(s))", "[hml WARN ] script: 'p_hi' is not written" });
+    CHECK(r.feed(LogLevel::Error, "x", 3000) == V{ "[hml ERROR] x" });            // (no count: nothing repeated)
+    CHECK(r.feed(LogLevel::Warn, "x", 3001) == V{ "[hml WARN ] x" });             // (another level: another line)
+    CHECK(r.feed(LogLevel::Warn, "x", 3002).empty());
+    CHECK(r.feed(LogLevel::Warn, "x", 3002 + 600000)                            // after 10 minutes: said, and the line again
+          == V{ "[hml WARN ] (the line above came 1 more time(s))", "[hml WARN ] x" });
+}
+
 #if defined(__linux__)
 #include <fcntl.h>
 #include <unistd.h>

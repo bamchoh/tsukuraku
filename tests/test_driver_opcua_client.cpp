@@ -7,6 +7,7 @@
 #include "project.hpp"
 #include "tag.hpp"
 #include "util.hpp"
+#include "write_watch.hpp"
 
 #if defined(HML_WITH_OPCUA)
 
@@ -427,6 +428,29 @@ TEST_CASE("opcua_client: values that do not fit the node's type are not written"
     tags().find("temp_text")->set_string("hot", nullptr);
     CHECK(wait_for(rt, [&] { return log.has("text for a Double"); }));
     CHECK(server.number("Temp") == 21.5);
+
+    // #452 BUG-3: not the server's refusal - nothing was sent; it was said as one, and the OFF of a held button kept a
+    // lasting "refused by the device" sign. Asked before the tag changes (write_route: the node's type is known once
+    // connected), by the same encode the send uses ...
+    Driver* d = rt.drivers.all().at(0);
+    std::string why;
+    CHECK(d->write_route(*t.count, Value::number(40000), &why) == WriteProblem::DoesNotFit);
+    CHECK(why == "40000 does not fit Int16");
+    CHECK(d->write_route(*t.count, Value::number(2.5), &why) == WriteProblem::DoesNotFit);
+    CHECK_FALSE(d->write_route(*t.count, Value::number(-32768)));
+    CHECK(d->write_route(*tags().find("temp_text"), Value::string("hot"), &why) == WriteProblem::DoesNotFit);
+    CHECK(why == "text for a Double");
+    // ... and a writer that does not ask first (the heartbeat; here the OFF of a held button): "does not fit", not lasting
+    write_notices_clear();
+    { HeldRelease release; t.count->set_number(-40000, nullptr); }
+    auto shown = [&](WriteProblem p) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "count" && n.why == p) return true; return false; };
+    CHECK(wait_for(rt, [&] { return shown(WriteProblem::DoesNotFit); }));
+    CHECK_FALSE(shown(WriteProblem::Refused));
+    for(const WriteNotice& n : write_notices(millis(), 60000)) CHECK_FALSE(n.lasting);
+    CHECK(log.has("opcua_client: writing 'count': '" + server.node("Count") + "': -40000 does not fit Int16 - not written"));
+    CHECK(server.number("Count") == 5);
+    CHECK(wait_for(rt, [&] { return t.count->get_number() == 5; }));     // (the tag shows what the server holds again)
+    write_notices_clear();
 }
 
 // ================================================================ reliability

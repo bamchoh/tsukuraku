@@ -434,8 +434,15 @@ bool Driver::accept_write(Tag& tag, const Value& v)
     return false;
 }
 
-void Driver::write_done(const Tag& tag, const Value& v, WriteResult r)
+void Driver::write_done(const Tag& tag, const Value& v, WriteResult r, const std::string& why)
 {
+    if(r == WriteResult::DoesNotFit) {
+        // not sent - the driver's encode said no: what refuse_write says (the heartbeat's too), never "refused by the
+        // device", and the OFF of a held button keeps no lasting sign for it (#452 BUG-3: it did, for nothing that went out)
+        { std::lock_guard<std::mutex> lock(releases_lock_); release_done(tag, &v); }
+        refuse_write(tag.name(), why.empty() ? std::string("the value does not fit the address") : why);
+        return;
+    }
     // (the heartbeat: said once, nothing to settle - heartbeat_done)
     if(heartbeat_done(tag, r == WriteResult::Sent, static_cast<int>(r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer))) return;
     bool release;
