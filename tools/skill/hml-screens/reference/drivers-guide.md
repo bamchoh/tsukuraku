@@ -79,8 +79,10 @@ when the runtime stops - while the PLC is connected. When the connection is down
 OFF is NOT kept: the screen shows "Not sent: <tag> (no connection)", and it is not sent when the connection is back - a
 reconnect is like a start (nothing is written, and the values are greyed, until the driver has read its whole map again on the
 new connection), what is read from the PLC is the truth, and the HMI never sends anything by itself later. When the
-PLC refuses the OFF (busy, an error code) or does not answer, the screen shows "Not sent: <tag> (refused by the device)" until
-the tag is written again; it is not asked again - the operator decides and presses again. So the HMI alone cannot make sure a
+PLC refuses the OFF (busy, an error code) or does not answer, the screen shows "Not sent: <tag> (refused by the device)"; it is
+not asked again - the operator decides and presses again. Whatever kept an OFF from the PLC (also "connected, not read yet"),
+its "Not sent" sign stays until the tag is sent, or read from the PLC at the OFF value (a read never sends anything), or no
+button / map row writes the tag any more after F5 / Driver Apply. So the HMI alone cannot make sure a
 jog stops: the real protection is a communication watchdog in the PLC - **add a heartbeat whenever you make a jog button** and
 say in the report what the PLC has to do with it (`--check` advises it). It is a setting of the PLC driver, not a script:
 

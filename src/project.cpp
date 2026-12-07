@@ -1,4 +1,5 @@
 #include <map>
+#include <set>
 #include "locale_fmt.hpp"
 #include "logdb.hpp"
 #include "log_jobs.hpp"
@@ -263,17 +264,16 @@ static int load_drivers_and_transfers(const json& root)
 // The "held_feedback" of every held button (on_press and on_release) of the screens - held_feedback.hpp: the alarms make
 // one alarm for each tag. All screens, not only those built yet (they are built later, one at a time): it is checked
 // always. (A template's "${...}" is the screen's: left out.)
-static std::vector<HeldFeedback> held_feedback_uses(const json& root, const std::string& dir)
+// Every widget of every screen of the project (inline or a file), the children too
+static void each_widget(const json& root, const std::string& dir, const std::function<void(const json&)>& fn)
 {
-    std::vector<HeldFeedback> out;
     std::function<void(const json&, int)> walk = [&](const json& w, int depth) {
         if(!w.is_object() || depth > 64) return;
-        if(const json* hf = jget(w, "held_feedback"); hf && jget(w, "on_press") && jget(w, "on_release"))
-            if(auto f = parse_held_feedback(*hf); f && f->tag.find("${") == std::string::npos) out.push_back(*f);
+        fn(w);
         if(const json* ch = jget(w, "children"); ch && ch->is_array()) for(const json& c : *ch) walk(c, depth + 1);
     };
     const json* screens = jget(root, "screens");
-    if(!screens || !screens->is_array()) return out;
+    if(!screens || !screens->is_array()) return;
     for(const json& s : *screens) {
         if(!s.is_string()) { walk(s, 0); continue; }
         const std::string file = project_file_path(s.get<std::string>(), dir, "screens");
@@ -281,7 +281,35 @@ static std::vector<HeldFeedback> held_feedback_uses(const json& root, const std:
         const json def = parse_json_file(file);
         walk(def, 0);
     }
+}
+
+static std::vector<HeldFeedback> held_feedback_uses(const json& root, const std::string& dir)
+{
+    std::vector<HeldFeedback> out;
+    each_widget(root, dir, [&](const json& w) {
+        if(const json* hf = jget(w, "held_feedback"); hf && jget(w, "on_press") && jget(w, "on_release"))
+            if(auto f = parse_held_feedback(*hf); f && f->tag.find("${") == std::string::npos) out.push_back(*f);
+    });
     return out;
+}
+
+// The screens or the drivers were loaded again (F5, Driver Apply): the lasting "Not sent" sign of a held button's OFF
+// (driver.hpp WriteNotice) goes when no held button's on_release writes its tag any more, or no driver writes the tag -
+// nothing on the screens could switch it off, and the sign stayed for good. (An on_release that runs a script, or a
+// template's "${...}" tag: which tags it writes is not known - the signs stay.)
+static void prune_release_signs(const json& root, const std::string& dir)
+{
+    std::vector<std::string> written;
+    bool unknown = false;
+    each_widget(root, dir, [&](const json& w) {
+        if(const json* rel = jget(w, "on_release")) unknown = !action_writes(*rel, written) || unknown;
+    });
+    const std::set<std::string> held(written.begin(), written.end());
+    write_notices_prune([&](const std::string& name) {
+        const Tag* t = tags().find(name);
+        if(!t || t->write_driver().empty()) return false;
+        return unknown || held.count(name) > 0;
+    });
 }
 
 // The screens were read again (F5, "reload", a language switch): the held buttons they have now. When their alarms differ
@@ -314,7 +342,9 @@ int Project::restart_drivers()
     if(!fresh.is_null()) root_ = std::move(fresh);
     apply_local_overlay();
     // (the system pages are not refreshed here: unsaved edits on other pages must survive an Apply)
-    return load_drivers_and_transfers(root_);
+    const int n = load_drivers_and_transfers(root_);
+    prune_release_signs(root_, info_.dir);
+    return n;
 }
 
 // A file the project names: inside its folder, or "" (and an error in the log) - project_files.hpp
@@ -623,6 +653,7 @@ int Project::build_screens()
     // { "action": "script" } can be checked against them while the screens are built.
     scripts().load(jget(root_, "scripts"), info_.dir);
     reload_held_alarms();
+    prune_release_signs(root_, info_.dir);
 
     int built = 0;
     std::string first;

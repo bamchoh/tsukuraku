@@ -2038,7 +2038,8 @@ TEST_CASE("enip: a value that does not fit the PLC's tag - asked before the tag 
     auto shown = [&](WriteProblem p) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "wonly" && n.why == p) return true; return false; };
     REQUIRE(wait_for([&] { return shown(WriteProblem::DoesNotFit); }));
     CHECK_FALSE(shown(WriteProblem::Refused));
-    for(const WriteNotice& n : write_notices(millis(), 60000)) CHECK_FALSE(n.lasting);   // (nothing went out: no lasting sign)
+    // (nothing went out: never "refused" - but an OFF of a held button that was not sent keeps its sign: #452 Q2-5)
+    for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "wonly") CHECK(n.lasting);
     CHECK(srv.writes == writes);
     CHECK(log.has("enip: writing 'wonly': WOnly: 70000 does not fit UINT (0 .. 65535) - not written"));
     CHECK_FALSE(log.has("the PLC refused"));

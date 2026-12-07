@@ -82,6 +82,24 @@ struct ProjectAccess {
 // a word: "hold": false opened the corner it was meant to close - #452 P10.)
 std::string hold_written(const json& system_access);
 
+// The corner that opens the system settings, as the device reads "system_access" - ONE reader for the device
+// (SystemAccess::configure), ProjectAccess (the deploy's question, --check's advice) and --check's problems:
+//   no "system_access"                 the top left corner, 3 s
+//   present, not an object             ("none", false, null, [] ...) no corner - it opened the top left one without a word
+//   an object                          "hold" (hold_written; any case of the letters; one it does not know: none),
+//                                      "hold_s" 2 .. 10 (the nearest)
+struct SystemAccessHold {
+    enum class Problem { None, NotAnObject, UnknownCorner };
+    std::string corner = "top_left";          // top_left, top_right, bottom_left, bottom_right or none
+    double      hold_s = 3;
+    Problem     problem = Problem::None;
+    std::string written;                      // (UnknownCorner) the hold as written; (NotAnObject) the section as JSON
+    bool        hold_s_bad = false;           // hold_s was written and is not 2 .. 10 (or not a number)
+    // The problem in English, for the log and --check ("" when none)
+    std::string problem_text() const;
+};
+SystemAccessHold system_access_hold(const json* section);
+
 struct AccessChange {
     std::string text;              // "adds the user pwn (level 3)", "System settings: from level 3 -> 1"
     bool        wider = false;     // somebody can do more than before: asked about at the device

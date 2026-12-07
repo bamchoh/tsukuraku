@@ -171,7 +171,19 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     // screen - the "Not sent" sign, or the entry's red note at the field it was typed into
     if(!r.ok()) {
         HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), r.why.c_str());
-        if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d.get())))
+        if(in_held_release() && !tag.write_driver().empty()) {
+            // The OFF of a held button to a device, not sent - for any reason (rule A: nothing is sent later; the person
+            // decides, so the sign stays until the tag is sent or read at that value - driver.hpp WriteNotice). The
+            // window after a (re)connect before the device was read is one such reason: the PLC may hold the ON.
+            std::optional<Value> want;
+            if(!in.value.is_string() || tag.type() == TagType::String) want = in.value;
+            else want = tag.from_text(in.value.str);
+            if(want) write_notice_release(tag.write_driver(), tag.name(), r.problem, *want, (d ? d : driver_named(tag.write_driver())).get());
+            else write_notice_post(tag.write_driver(), tag.name(), r.problem, true);
+            HML_WARN("%s: '%s' is the release of a held button: it is not sent later - the screen says so until the tag is written "
+                     "or read at that value (the device may still hold the ON)", write_from_name(origin.from), tag.name().c_str());
+        }
+        else if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d.get())))
             write_notice_post(tag.write_driver(), tag.name(), r.problem);
         const char* short_why = r.step == WriteStep::Value ? fit_text(r.fit) : r.step == WriteStep::Link ? "no connection" : write_problem_text(r.problem);
         if(logged) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");

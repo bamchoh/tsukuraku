@@ -414,7 +414,7 @@ The system settings of the device (System) open when **the top left corner of th
 
 | Key | Content |
 | --- | --- |
-| `hold` | `"top_left"` (default) / `"top_right"` / `"bottom_left"` / `"bottom_right"` / `"none"` |
+| `hold` | `"top_left"` (default) / `"top_right"` / `"bottom_left"` / `"bottom_right"` / `"none"`. To turn the corner off write `{ "hold": "none" }` - `"system_access": "none"` (not an object) also means no corner, but `--check` reports it as a problem |
 | `hold_s` | Seconds to keep pressing (2 to 10, default 3) |
 
 - The corner is a square of 1/8 of the short side (minimum 48 px). **Do not place a button that works by `repeat` or by a long press in that corner** (if you place one, choose another corner with `hold`).

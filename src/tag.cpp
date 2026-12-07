@@ -262,7 +262,10 @@ bool Tag::not_a_number(const Value& in)
 
 namespace {
 thread_local int t_guard_pass = 0, t_release = 0, t_echo = 0;
+std::atomic<uint64_t> s_stamp{ 0 };
 }
+bool in_held_release() { return t_release > 0; }
+uint64_t next_stamp() { return ++s_stamp; }
 HeldRelease::HeldRelease() { t_release++; }
 HeldRelease::~HeldRelease() { t_release--; }
 TagEcho::TagEcho() { t_echo++; }
@@ -317,6 +320,11 @@ bool Tag::store(Value nv, const void* source, bool from_device, bool command)
     // back and the write would never reach the device (the driver sees "its own" value at the
     // next dispatch and has nothing to send).
     if(from_device && (dirty_ || command_) && last_source_ != source && !last_from_device_) return false;
+    if(from_device) {
+        device_value_ = nv;
+        device_source_ = source;
+        device_stamp_ = next_stamp();
+    }
     bool changed = (type_ == TagType::String) ? value_.str != nv.str : value_.num != nv.num;
     if(changed) {
         value_ = std::move(nv);
@@ -339,6 +347,14 @@ bool Tag::store(Value nv, const void* source, bool from_device, bool command)
     }
     if(changed || commanded) store_.queue_change(this);
     return changed;
+}
+
+bool Tag::device_read(const Value& v, const void* source, uint64_t after) const
+{
+    const Value want = coerce(v, false);
+    std::lock_guard<std::mutex> lock(store_.mutex_);
+    if(!source || device_source_ != source || device_stamp_ <= after) return false;
+    return want.is_string() == device_value_.is_string() && (want.is_string() ? want.str == device_value_.str : want.num == device_value_.num);
 }
 
 void Tag::subscribe(SubGroup group, Callback cb, bool commands)

@@ -59,8 +59,8 @@ enum class SubGroup { Driver, UI, Script, DataLog, Alarm, Texts, Screen, Sound, 
 class TagStore;
 
 // While one of these lives (in this thread), what is written to a tag is the OFF of a button that is ON only while it is
-// pressed ("on_release"). It is sent as any other write - not kept when there is no connection - but when the device
-// refuses it or does not answer, the screen says so until the tag is written anew (driver.hpp: write_done).
+// pressed ("on_release"). It is sent as any other write - not kept when there is no connection - but when it is not
+// sent for any reason, the screen says so until the tag is sent or read at that value (driver.hpp: WriteNotice).
 class HeldRelease {
 public:
     HeldRelease();
@@ -68,6 +68,12 @@ public:
     HeldRelease(const HeldRelease&) = delete;
     HeldRelease& operator=(const HeldRelease&) = delete;
 };
+// A HeldRelease lives now on this thread: what is written is the OFF of a held button (write_tag: one that is not sent
+// for any reason gets the lasting "Not sent" sign - driver.hpp write_notice_post)
+bool in_held_release();
+// A number that only grows (any thread): what happened after what - a read of a device after a "Not sent" sign, after a
+// connection came (Tag::device_read, write_notices)
+uint64_t next_stamp();
 // While one of these lives (in this thread), a widget is brought up to date with its tag: what it "writes" back while
 // that is done (a text field tells that its text changed) is not a command for the device.
 class TagEcho {
@@ -128,6 +134,9 @@ public:
     // reports is dropped: it was read before that write and would undo it.
     bool set_from_device(const Value& v, const void* source);
     bool set_number_from_device(double n, const void* source) { return set_from_device(Value::number(n), source); }
+    // The last value a device reported for this tag (set_from_device, taken: not one dropped for a write waiting) is `v`,
+    // it came from `source` (the driver) and later than `after` (next_stamp). Any thread.
+    bool device_read(const Value& v, const void* source, uint64_t after) const;
     bool set_number(double n, const void* source) { return set(Value::number(n), source); }
     bool set_string(const std::string& s, const void* source) { return set(Value::string(s), source); }
 
@@ -222,6 +231,9 @@ private:
     bool        command_subs_ = false;       // somebody subscribed with "commands"
     uint64_t    seq_ = 0;                    // the place of its newest pending write in the store's order (TagStore::order_)
     uint64_t    visited_ = 0;                // the dispatch that delivered it last (each tag once in a dispatch)
+    Value       device_value_;               // the last value a device reported and the tag took (device_read) ...
+    const void* device_source_ = nullptr;    // ... who reported it ...
+    uint64_t    device_stamp_ = 0;           // ... and when (next_stamp; 0: never)
     std::vector<Subscriber> subs_;
 };
 
