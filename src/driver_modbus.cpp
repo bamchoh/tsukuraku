@@ -855,14 +855,15 @@ void ModbusDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
         }
         // Many are waiting: nothing has been sent for a while (no connection), or many tags were
         // written at once. The newest value of a tag is the one that counts: it replaces the one
-        // waiting. A tag that is not waiting yet gets a place while there is room; with none left
-        // the oldest write gives its place.
+        // waiting and goes to the end - the writes still go out in the order they were made. A tag
+        // that is not waiting yet gets a place while there is room; with none left the oldest write
+        // gives its place.
         if(!queue_full_said_ && link_state() != 1) {
             queue_full_said_ = true;
             HML_WARN("%s: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", type(), queue_.size());
         }
         auto old = std::find_if(queue_.rbegin(), queue_.rend(), [i](const Write& w) { return w.item == i; });
-        if(old != queue_.rend()) { old->value = v.as_number(); continue; }
+        if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ i, v.as_number() }); continue; }
         if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v.as_number() }); it.pending_writes++; continue; }
         items_[queue_.front().item].pending_writes--;
         write_dropped(*items_[queue_.front().item].tag, Value::number(queue_.front().value), true);

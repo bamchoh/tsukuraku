@@ -45,6 +45,7 @@
 #include "tag.hpp"
 #include "util.hpp"
 #include "write_tag.hpp"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -124,7 +125,15 @@ private:
     int online_ = -1;
 
     std::mutex mu_;
-    std::map<size_t, Value> pending_;                // pub index -> newest value not sent yet
+    // pub index -> newest value not sent yet, in the order they were written (a topic written again goes to the end with
+    // its newest value): "set sp, set go" is published sp first, not in the order of "publish" (issue #452 P8)
+    using Pending = std::vector<std::pair<size_t, Value>>;
+    Pending pending_;
+    static void put(Pending& q, size_t i, Value v)
+    {
+        q.erase(std::remove_if(q.begin(), q.end(), [i](const std::pair<size_t, Value>& p) { return p.first == i; }), q.end());
+        q.emplace_back(i, std::move(v));
+    }
     std::map<uint16_t, MqttBytes> inflight_;         // QoS 1 not acknowledged (worker thread only)
     std::map<std::string, std::string> refused_said_; // topic -> tag: why the pipeline refused it, as said (worker thread only)
     uint16_t next_id_ = 1;
@@ -270,19 +279,19 @@ bool MqttDriver::start()
                 f.tag->subscribe(SubGroup::Driver, [this, i](Tag&, const Value&, const void* src) {
                     if(src == this) return;
                     std::lock_guard<std::mutex> l(mu_);
-                    pending_[i] = Value();
+                    put(pending_, i, Value());
                 });
             std::lock_guard<std::mutex> l(mu_);
-            pending_[i] = Value();
+            put(pending_, i, Value());
             continue;
         }
         pubs_[i].tag->subscribe(SubGroup::Driver, [this, i](Tag&, const Value& v, const void* src) {
             if(src == this) return;                      // (a command we wrote: not sent back)
             std::lock_guard<std::mutex> l(mu_);
-            pending_[i] = v;                             // only the newest value per topic
+            put(pending_, i, v);                         // only the newest value per topic
         });
         std::lock_guard<std::mutex> l(mu_);
-        pending_[i] = pubs_[i].tag->get();               // the value at start
+        put(pending_, i, pubs_[i].tag->get());           // the value at start
     }
     running_ = true;
     link_.set_keep_going([this] { return running_.load(); });
@@ -450,11 +459,11 @@ bool MqttDriver::session()
     bool ping_out = false;
     while(running_) {
         // values to send: changes (the newest of each), then intervals that are due
-        std::map<size_t, Value> todo;
+        Pending todo;
         { std::lock_guard<std::mutex> l(mu_); todo.swap(pending_); }
         const uint32_t now_ms = millis();
         for(size_t i = 0; i < pubs_.size(); i++)
-            if(pubs_[i].interval && now_ms - pubs_[i].last_ms >= pubs_[i].interval_ms) { pubs_[i].last_ms = now_ms; todo[i] = pubs_[i].message ? Value() : pubs_[i].tag->get(); }
+            if(pubs_[i].interval && now_ms - pubs_[i].last_ms >= pubs_[i].interval_ms) { pubs_[i].last_ms = now_ms; put(todo, i, pubs_[i].message ? Value() : pubs_[i].tag->get()); }
         for(auto& [i, v] : todo) {
             const Pub& pb = pubs_[i];
             uint16_t id = 0;
@@ -467,7 +476,11 @@ bool MqttDriver::session()
             if(!send(b)) {
                 // not sent: keep the newest value for the next connection
                 std::lock_guard<std::mutex> l(mu_);
-                for(auto& [k, val] : todo) if(!pending_.count(k)) pending_[k] = val;
+                Pending keep;
+                for(auto& kv : todo)
+                    if(std::none_of(pending_.begin(), pending_.end(), [&kv](const std::pair<size_t, Value>& p) { return p.first == kv.first; })) keep.push_back(kv);
+                keep.insert(keep.end(), pending_.begin(), pending_.end());      // (written since: after them)
+                pending_.swap(keep);
                 return false;
             }
             last_send = std::chrono::steady_clock::now();

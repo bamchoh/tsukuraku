@@ -79,6 +79,7 @@ public:
     uint16_t& word(uint8_t code, uint16_t n) { return mem[{ code, n }]; }
 
     std::atomic<int> reads{ 0 }, writes{ 0 }, connections{ 0 };
+    std::vector<std::pair<uint16_t, uint16_t>> wrote;     // word writes in the order they came: (address, first word) (guarded by mutex)
     std::atomic<uint16_t> end_code{ 0 };            // answer every command with this end code (main << 8 | sub)
     std::atomic<uint32_t> refuse{ 0 };              // answer the node address request with this error
     std::atomic<uint8_t> flags_main{ 0 }, flags_sub{ 0 };   // or-ed into the end code bytes (relay / CPU error flags)
@@ -180,6 +181,7 @@ private:
             }
             else {
                 writes++;
+                if(!bits && count > 0 && f.size() >= 20) wrote.push_back({ num, static_cast<uint16_t>((f[18] << 8) | f[19]) });
                 if(f.size() != 18u + (bits ? count : count * 2u)) end = 0x1003;
                 else for(uint16_t i = 0; i < count; i++) {
                     if(bits) {
@@ -831,6 +833,36 @@ TEST_CASE("fins: System > Addresses and the tags at the same time, hundreds of t
     REQUIRE(wait_for([] { return tagv("pv") == 300 && tagv("sp") == 300; }));
     CHECK(tagv("online") == 1);
     CHECK(srv.connections == 1);                                           // never a reconnect
+}
+
+TEST_CASE("fins: writes go out in the order they were made, not in the order of the tags (#452 P8)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeFinsServer srv;
+    rt.tag("online", TagType::Bool);
+    // listed go first: the setpoint written before the start went out after it, and the PLC started on the old one
+    Tag* go = rt.tag("go", TagType::Int);
+    Tag* sp = rt.tag("sp", TagType::Int);
+    json map = json::parse(R"([ { "tag": "go", "addr": "D20" }, { "tag": "sp", "addr": "D10" } ])");
+    REQUIRE(start(rt, fins_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(rt.wait_writable());
+    auto wrote = [&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.wrote; };
+    using W = decltype(srv.wrote);
+
+    sp->set_number(42, nullptr);
+    go->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
+    CHECK(wrote() == W{ { 10, 42 }, { 20, 1 } });
+    // written again before the drivers are told: once, with the newest value, at the place of the newest write
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.wrote.clear(); }
+    go->set_number(2, nullptr);
+    sp->set_number(43, nullptr);
+    go->set_number(3, nullptr);
+    REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
+    wait_for([] { return false; }, 100);
+    CHECK(wrote() == W{ { 10, 43 }, { 20, 3 } });
+    rt.drivers.stop_all();
 }
 
 TEST_CASE("fins: write_ranges that names no valid range allows nothing (it does not turn into everything)")

@@ -1089,7 +1089,7 @@ void EnipDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
             HML_WARN("enip: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", queue_.size());
         }
         auto old = std::find_if(queue_.rbegin(), queue_.rend(), [i](const Write& w) { return w.item == i; });
-        if(old != queue_.rend()) { old->value = v; continue; }
+        if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ i, v }); continue; }   // (to the end: the order of the writes holds)
         if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         items_[queue_.front().item].pending_writes--;
         write_dropped(*items_[queue_.front().item].tag, queue_.front().value, true);
