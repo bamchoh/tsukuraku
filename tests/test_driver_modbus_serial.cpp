@@ -59,6 +59,7 @@ struct Slaves {
     std::atomic<int>  most{ 0 };                          // > 0: a read of more registers than this is not answered
     std::atomic<bool> unit2_off{ false };                 // unit 2 is switched off
     std::atomic<bool> unit2_off_at_write{ false };        // unit 2 is switched off by the next write to it (not answered)
+    std::atomic<bool> unit2_reads_off{ false };           // unit 2 answers writes but not reads
     std::atomic<int>  longest{ 0 };                       // the most registers or bits asked for in one read
     int requests_to[256] = {};
 
@@ -73,6 +74,7 @@ struct Slaves {
         if(mute || (unit != 1 && unit != 2)) return {};
         if(unit == 2 && unit2_off_at_write && (fc == 0x05 || fc == 0x06 || fc == 0x10)) { unit2_off_at_write = false; unit2_off = true; }
         if(unit == 2 && unit2_off) return {};
+        if(unit == 2 && unit2_reads_off && fc >= 0x01 && fc <= 0x04) return {};
         uint16_t addr = static_cast<uint16_t>((adu[2] << 8) | adu[3]), n = static_cast<uint16_t>((adu[4] << 8) | adu[5]);
         std::vector<uint8_t> out{ unit, fc };
         if(fc >= 1 && fc <= 4 && n > longest) longest = n;
@@ -444,14 +446,17 @@ TEST_CASE("modbus_rtu / modbus_ascii: every item is read with a request of its o
 }
 
 // A line whose driver is in the registry write_tag and comm_watch ask (drivers()), with "a" on unit 1 and "b" on unit 2
-// (b_only: "b" is a "wo" row - unit 2 is only written, never read; the tags get their drivers as Project::load gives them)
+// (b_only: "b" is a "wo" row - unit 2 is only written, never read; the tags get their drivers as Project::load gives them;
+// with_hb: "hb" is a "wo" row on unit 2 too, written as the heartbeat writes - straight to the driver, no write_route)
 struct TwoUnits {
     Runtime& rt;
     FakeLine line;
     Tag* a;
     Tag* b;
+    Tag* hb = nullptr;
     bool b_only;
-    TwoUnits(Runtime& r, bool ascii, bool b_write_only = false) : rt(r), line(ascii), b_only(b_write_only)
+    bool marked;
+    TwoUnits(Runtime& r, bool ascii, bool b_write_only = false, bool with_hb = false) : rt(r), line(ascii), b_only(b_write_only), marked(b_write_only || with_hb)
     {
         {
             std::lock_guard<std::mutex> lock(line.s.mu);
@@ -463,13 +468,15 @@ struct TwoUnits {
         b = rt.tag("b", TagType::Int);
         a->set_device_driver("line");
         b->set_device_driver("line");
+        if(with_hb) hb = rt.tag("hb", TagType::Int);
         json cfg = line_cfg(ascii ? "modbus_ascii" : "modbus_rtu", line.port(),
                             json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 0, "unit_id": 2 } ])"));
         cfg["name"] = "line";
         cfg["timeout_ms"] = 500;                             // (a loaded machine: an answer late by 150 ms is no silent unit)
         if(b_only) cfg["map"][1]["access"] = "wo";
+        if(with_hb) cfg["map"].push_back(json::parse(R"({ "tag": "hb", "area": "holding", "addr": 1, "unit_id": 2, "access": "wo" })"));
         json arr = json::array({ cfg });
-        if(b_only) mark_device_drivers(&arr);
+        if(marked) mark_device_drivers(&arr);
         static const bool builtins = (drivers().register_builtins(), true);
         (void)builtins;
         REQUIRE(drivers().load(&arr) == 1);
@@ -477,8 +484,8 @@ struct TwoUnits {
         REQUIRE(wait_for([&] { return tagv("a") == 3 && (b_only || tagv("b") == 9); }, 8000));
         REQUIRE(rt.wait_writable());
     }
-    ~TwoUnits() { drivers().stop_all(); if(b_only) mark_device_drivers(nullptr); write_notices_clear(); }
-    uint16_t held(int unit) { std::lock_guard<std::mutex> lock(line.s.mu); return line.s.holding[static_cast<size_t>(unit)][0]; }
+    ~TwoUnits() { drivers().stop_all(); if(marked) mark_device_drivers(nullptr); write_notices_clear(); }
+    uint16_t held(int unit, int addr = 0) { std::lock_guard<std::mutex> lock(line.s.mu); return line.s.holding[static_cast<size_t>(unit)][static_cast<size_t>(addr)]; }
     hml::WriteResult write(Tag* t, double v) { return write_tag(*t, WriteInput::exact(Value::number(v)), { WriteFrom::Action }); }
     std::string badge() { comm_watch_poll(millis()); return comm_watch_text(); }
 };
@@ -584,6 +591,62 @@ TEST_CASE("modbus_rtu / modbus_ascii: a unit that is only written - a write it d
         CHECK(t.write(t.b, 13).ok());
         CHECK(wait_for([&] { return t.held(2) == 13; }, 4000));
         CHECK_FALSE(t.b->device_refused());
+    }
+}
+
+// A unit that answers writes but not reads (a read block it does not have, a gateway answering 0x0B to reads) and is
+// written all the time - the heartbeat, a script: an answered write said "answers again" and the next read "does not
+// answer", every cycle - two lines of the system log a cycle that the repeat folding could not fold, the badge never named
+// the unit and writes to it passed again (review of #478, Q4-1). A unit with rows to read is marked and cleared by its
+// reads only: said once, stays marked, writes refused; the heartbeat goes on.
+namespace {
+std::mutex g_unit_said_mu;
+int g_unit_silent_said = 0, g_unit_again_said = 0;
+}
+
+TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers writes but not reads stays \"not answering\" - said once, writes refused, the badge names it (review of #478, Q4-1)" * doctest::test_suite("safety"))
+{
+    for(const bool ascii : { false, true }) {
+        CAPTURE(ascii);
+        Runtime rt;
+        TwoUnits t(rt, ascii, false, true);
+        { std::lock_guard<std::mutex> l(g_unit_said_mu); g_unit_silent_said = g_unit_again_said = 0; }
+        set_log_sink([](LogLevel, const std::string& m) {
+            std::lock_guard<std::mutex> l(g_unit_said_mu);
+            if(m.find(": unit 2 does not answer - ") != std::string::npos) g_unit_silent_said++;     // (the driver's line)
+            if(m.find(": unit 2 answers again") != std::string::npos) g_unit_again_said++;
+        });
+        struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+        auto said = [](const int& n) { std::lock_guard<std::mutex> l(g_unit_said_mu); return n; };
+
+        // the heartbeat: a new number every 50 ms, straight to the driver as the driver heartbeat writes it
+        int beat = 0;
+        uint32_t last_beat = 0;
+        auto beat_on = [&] { if(millis() - last_beat >= 50) { last_beat = millis(); t.hb->set_number(++beat, nullptr); } };
+        t.line.s.unit2_reads_off = true;
+        REQUIRE(wait_for([&] { beat_on(); return t.b->device_refused(); }));
+        // several cycles (a read of unit 2 waits 500 ms) with the heartbeat answered all the time
+        const uint32_t t0 = millis();
+        wait_for([&] { beat_on(); return millis() - t0 > 2500; }, 4000);
+        CHECK(t.held(2, 1) > 0);                              // (the heartbeat arrived: writes are answered)
+        CHECK(said(g_unit_silent_said) == 1);                 // (said once - it said it every cycle)
+        CHECK(said(g_unit_again_said) == 0);
+        CHECK(t.b->device_refused());
+        CHECK(t.badge().find("line unit 2: no answer") != std::string::npos);
+        CHECK(tag_no_value(*t.b));
+        const hml::WriteResult r = t.write(t.b, 10);          // README: refused until it answers a read again
+        CHECK_FALSE(r.ok());
+        CHECK(r.problem == WriteProblem::NoAnswer);
+        CHECK(t.held(2) == 9);
+
+        // it answers reads again: said once, its value is read, it is written again
+        t.line.s.unit2_reads_off = false;
+        REQUIRE(wait_for([&] { beat_on(); return !t.b->device_refused(); }));
+        CHECK(said(g_unit_again_said) == 1);
+        CHECK(said(g_unit_silent_said) == 1);
+        CHECK(tagv("b") == 9);
+        CHECK(t.write(t.b, 10).ok());
+        CHECK(wait_for([&] { return t.held(2) == 10; }));
     }
 }
 
