@@ -1,0 +1,22 @@
+{
+ "description": "Modbus RTU through a gateway, units 1, 2, 3 on one line: all three stop answering at 3 s (the line is quiet), another station sets b to 1 at 5 s, 'inc b' is pressed at 6 s, all answer again at 8 s; 'inc b' again at 10.5 s",
+ "device": "modbus",
+ "device_args": [
+  "--framing",
+  "rtu",
+  "--set",
+  "holding:1=3,holding:2=9,holding:3=4"
+ ],
+ "plan": "3:silent+1,3:silent+2,3:silent+3,5:set+holding/2/1,8:answer+1,8:answer+2,8:answer+3",
+ "run_ms": 13000,
+ "clicks": [
+  "100,50,6000",
+  "100,50,10500"
+ ],
+ "watch": [
+  "a",
+  "b",
+  "c",
+  "ok"
+ ]
+}

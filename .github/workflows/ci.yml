@@ -164,7 +164,7 @@ jobs:
 
   # What a running project does, compared with the previous release (tools/compare/BASELINE): the scenario projects of
   # tests/compare/ run on the runtime of that release (its linux-x64 asset, an fbdev build, on a framebuffer that is a
-  # file: tools/compare/fakefb.c) and on this build, each against a fake Modbus / SLMP device that writes down every
+  # file: tools/compare/fakefb.c) and on this build, each against a fake Modbus / SLMP / FINS / S7 device that writes down every
   # request; the requests, the values the runtime shows and the CSV files it writes are compared. A difference fails the
   # job unless tools/compare/expected/<scenario>.txt lists it with the changelog entry that says it (README,
   # "Comparison with the previous release"). The report is in the log, in the summary of the run and an artifact.

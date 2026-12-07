@@ -1,0 +1,19 @@
+{
+ "description": "SLMP (3E): from 3 s to 6 s the PLC answers every read one word short (an answer that cannot be taken); another station sets D100 from 5 to 50 at 4.5 s; inc is pressed at 2 s and at 8.5 s",
+ "device": "slmp",
+ "device_args": [
+  "--set",
+  "D100=5,M0=1"
+ ],
+ "plan": "3:broken,4.5:set+D/100/50,6:fixed",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,2000",
+  "100,50,8500"
+ ],
+ "watch": [
+  "d100",
+  "m0",
+  "plc_ok"
+ ]
+}

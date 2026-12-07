@@ -1,0 +1,90 @@
+{
+ "title": "mb_write_between_rounds",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "p",
+   "type": "int"
+  },
+  {
+   "name": "q",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "holding:0-99"
+   ],
+   "poll_ms": 2000,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "p",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "q",
+     "area": "holding",
+     "addr": 1
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_write_between_rounds"
+    },
+    {
+     "type": "button",
+     "name": "b_p",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "p=7",
+     "on_click": {
+      "action": "set",
+      "tag": "p",
+      "value": 7
+     }
+    },
+    {
+     "type": "button",
+     "name": "b_q",
+     "x": 220,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "q=9",
+     "on_click": {
+      "action": "set",
+      "tag": "q",
+      "value": 9
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,93 @@
+{
+ "title": "fins_reconnect",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "d100",
+   "type": "int"
+  },
+  {
+   "name": "w1b0",
+   "type": "bool"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "fins",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 9600,
+   "poll_ms": 200,
+   "timeout_ms": 5000,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "D0-D999",
+    "W0-W99"
+   ],
+   "map": [
+    {
+     "tag": "d100",
+     "addr": "D100"
+    },
+    {
+     "tag": "w1b0",
+     "addr": "W1.00"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "fins_reconnect"
+    },
+    {
+     "type": "button",
+     "name": "b_inc",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc",
+     "on_click": {
+      "action": "inc",
+      "tag": "d100",
+      "by": 1
+     }
+    },
+    {
+     "type": "button",
+     "name": "b_jog",
+     "x": 220,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "jog",
+     "on_press": {
+      "action": "set",
+      "tag": "w1b0",
+      "value": true
+     },
+     "on_release": {
+      "action": "set",
+      "tag": "w1b0",
+      "value": false
+     }
+    }
+   ]
+  }
+ ]
+}

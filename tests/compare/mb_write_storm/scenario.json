@@ -1,0 +1,18 @@
+{
+ "description": "Modbus TCP, 80 write-only rows: while the device takes 3 s for an answer, a script writes 80 tags (more than the 64 the queue keeps in order) and 1.4 s later the first 40 again with another value; the writes that reach the device, in their order, and the values left",
+ "device": "modbus",
+ "plan": "1.5:slow+3000,4:slow+0",
+ "run_ms": 10000,
+ "clicks": [
+  "100,50,2200",
+  "100,50,3600"
+ ],
+ "watch": [
+  "s41",
+  "s64",
+  "s65",
+  "s80",
+  "n",
+  "plc_ok"
+ ]
+}

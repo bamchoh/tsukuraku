@@ -1,0 +1,871 @@
+{
+ "title": "mb_write_storm",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "s1",
+   "type": "int"
+  },
+  {
+   "name": "s2",
+   "type": "int"
+  },
+  {
+   "name": "s3",
+   "type": "int"
+  },
+  {
+   "name": "s4",
+   "type": "int"
+  },
+  {
+   "name": "s5",
+   "type": "int"
+  },
+  {
+   "name": "s6",
+   "type": "int"
+  },
+  {
+   "name": "s7",
+   "type": "int"
+  },
+  {
+   "name": "s8",
+   "type": "int"
+  },
+  {
+   "name": "s9",
+   "type": "int"
+  },
+  {
+   "name": "s10",
+   "type": "int"
+  },
+  {
+   "name": "s11",
+   "type": "int"
+  },
+  {
+   "name": "s12",
+   "type": "int"
+  },
+  {
+   "name": "s13",
+   "type": "int"
+  },
+  {
+   "name": "s14",
+   "type": "int"
+  },
+  {
+   "name": "s15",
+   "type": "int"
+  },
+  {
+   "name": "s16",
+   "type": "int"
+  },
+  {
+   "name": "s17",
+   "type": "int"
+  },
+  {
+   "name": "s18",
+   "type": "int"
+  },
+  {
+   "name": "s19",
+   "type": "int"
+  },
+  {
+   "name": "s20",
+   "type": "int"
+  },
+  {
+   "name": "s21",
+   "type": "int"
+  },
+  {
+   "name": "s22",
+   "type": "int"
+  },
+  {
+   "name": "s23",
+   "type": "int"
+  },
+  {
+   "name": "s24",
+   "type": "int"
+  },
+  {
+   "name": "s25",
+   "type": "int"
+  },
+  {
+   "name": "s26",
+   "type": "int"
+  },
+  {
+   "name": "s27",
+   "type": "int"
+  },
+  {
+   "name": "s28",
+   "type": "int"
+  },
+  {
+   "name": "s29",
+   "type": "int"
+  },
+  {
+   "name": "s30",
+   "type": "int"
+  },
+  {
+   "name": "s31",
+   "type": "int"
+  },
+  {
+   "name": "s32",
+   "type": "int"
+  },
+  {
+   "name": "s33",
+   "type": "int"
+  },
+  {
+   "name": "s34",
+   "type": "int"
+  },
+  {
+   "name": "s35",
+   "type": "int"
+  },
+  {
+   "name": "s36",
+   "type": "int"
+  },
+  {
+   "name": "s37",
+   "type": "int"
+  },
+  {
+   "name": "s38",
+   "type": "int"
+  },
+  {
+   "name": "s39",
+   "type": "int"
+  },
+  {
+   "name": "s40",
+   "type": "int"
+  },
+  {
+   "name": "s41",
+   "type": "int"
+  },
+  {
+   "name": "s42",
+   "type": "int"
+  },
+  {
+   "name": "s43",
+   "type": "int"
+  },
+  {
+   "name": "s44",
+   "type": "int"
+  },
+  {
+   "name": "s45",
+   "type": "int"
+  },
+  {
+   "name": "s46",
+   "type": "int"
+  },
+  {
+   "name": "s47",
+   "type": "int"
+  },
+  {
+   "name": "s48",
+   "type": "int"
+  },
+  {
+   "name": "s49",
+   "type": "int"
+  },
+  {
+   "name": "s50",
+   "type": "int"
+  },
+  {
+   "name": "s51",
+   "type": "int"
+  },
+  {
+   "name": "s52",
+   "type": "int"
+  },
+  {
+   "name": "s53",
+   "type": "int"
+  },
+  {
+   "name": "s54",
+   "type": "int"
+  },
+  {
+   "name": "s55",
+   "type": "int"
+  },
+  {
+   "name": "s56",
+   "type": "int"
+  },
+  {
+   "name": "s57",
+   "type": "int"
+  },
+  {
+   "name": "s58",
+   "type": "int"
+  },
+  {
+   "name": "s59",
+   "type": "int"
+  },
+  {
+   "name": "s60",
+   "type": "int"
+  },
+  {
+   "name": "s61",
+   "type": "int"
+  },
+  {
+   "name": "s62",
+   "type": "int"
+  },
+  {
+   "name": "s63",
+   "type": "int"
+  },
+  {
+   "name": "s64",
+   "type": "int"
+  },
+  {
+   "name": "s65",
+   "type": "int"
+  },
+  {
+   "name": "s66",
+   "type": "int"
+  },
+  {
+   "name": "s67",
+   "type": "int"
+  },
+  {
+   "name": "s68",
+   "type": "int"
+  },
+  {
+   "name": "s69",
+   "type": "int"
+  },
+  {
+   "name": "s70",
+   "type": "int"
+  },
+  {
+   "name": "s71",
+   "type": "int"
+  },
+  {
+   "name": "s72",
+   "type": "int"
+  },
+  {
+   "name": "s73",
+   "type": "int"
+  },
+  {
+   "name": "s74",
+   "type": "int"
+  },
+  {
+   "name": "s75",
+   "type": "int"
+  },
+  {
+   "name": "s76",
+   "type": "int"
+  },
+  {
+   "name": "s77",
+   "type": "int"
+  },
+  {
+   "name": "s78",
+   "type": "int"
+  },
+  {
+   "name": "s79",
+   "type": "int"
+  },
+  {
+   "name": "s80",
+   "type": "int"
+  },
+  {
+   "name": "n",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "holding:0-99"
+   ],
+   "poll_ms": 200,
+   "timeout_ms": 5000,
+   "map": [
+    {
+     "tag": "s1",
+     "area": "holding",
+     "addr": 0,
+     "access": "wo"
+    },
+    {
+     "tag": "s2",
+     "area": "holding",
+     "addr": 1,
+     "access": "wo"
+    },
+    {
+     "tag": "s3",
+     "area": "holding",
+     "addr": 2,
+     "access": "wo"
+    },
+    {
+     "tag": "s4",
+     "area": "holding",
+     "addr": 3,
+     "access": "wo"
+    },
+    {
+     "tag": "s5",
+     "area": "holding",
+     "addr": 4,
+     "access": "wo"
+    },
+    {
+     "tag": "s6",
+     "area": "holding",
+     "addr": 5,
+     "access": "wo"
+    },
+    {
+     "tag": "s7",
+     "area": "holding",
+     "addr": 6,
+     "access": "wo"
+    },
+    {
+     "tag": "s8",
+     "area": "holding",
+     "addr": 7,
+     "access": "wo"
+    },
+    {
+     "tag": "s9",
+     "area": "holding",
+     "addr": 8,
+     "access": "wo"
+    },
+    {
+     "tag": "s10",
+     "area": "holding",
+     "addr": 9,
+     "access": "wo"
+    },
+    {
+     "tag": "s11",
+     "area": "holding",
+     "addr": 10,
+     "access": "wo"
+    },
+    {
+     "tag": "s12",
+     "area": "holding",
+     "addr": 11,
+     "access": "wo"
+    },
+    {
+     "tag": "s13",
+     "area": "holding",
+     "addr": 12,
+     "access": "wo"
+    },
+    {
+     "tag": "s14",
+     "area": "holding",
+     "addr": 13,
+     "access": "wo"
+    },
+    {
+     "tag": "s15",
+     "area": "holding",
+     "addr": 14,
+     "access": "wo"
+    },
+    {
+     "tag": "s16",
+     "area": "holding",
+     "addr": 15,
+     "access": "wo"
+    },
+    {
+     "tag": "s17",
+     "area": "holding",
+     "addr": 16,
+     "access": "wo"
+    },
+    {
+     "tag": "s18",
+     "area": "holding",
+     "addr": 17,
+     "access": "wo"
+    },
+    {
+     "tag": "s19",
+     "area": "holding",
+     "addr": 18,
+     "access": "wo"
+    },
+    {
+     "tag": "s20",
+     "area": "holding",
+     "addr": 19,
+     "access": "wo"
+    },
+    {
+     "tag": "s21",
+     "area": "holding",
+     "addr": 20,
+     "access": "wo"
+    },
+    {
+     "tag": "s22",
+     "area": "holding",
+     "addr": 21,
+     "access": "wo"
+    },
+    {
+     "tag": "s23",
+     "area": "holding",
+     "addr": 22,
+     "access": "wo"
+    },
+    {
+     "tag": "s24",
+     "area": "holding",
+     "addr": 23,
+     "access": "wo"
+    },
+    {
+     "tag": "s25",
+     "area": "holding",
+     "addr": 24,
+     "access": "wo"
+    },
+    {
+     "tag": "s26",
+     "area": "holding",
+     "addr": 25,
+     "access": "wo"
+    },
+    {
+     "tag": "s27",
+     "area": "holding",
+     "addr": 26,
+     "access": "wo"
+    },
+    {
+     "tag": "s28",
+     "area": "holding",
+     "addr": 27,
+     "access": "wo"
+    },
+    {
+     "tag": "s29",
+     "area": "holding",
+     "addr": 28,
+     "access": "wo"
+    },
+    {
+     "tag": "s30",
+     "area": "holding",
+     "addr": 29,
+     "access": "wo"
+    },
+    {
+     "tag": "s31",
+     "area": "holding",
+     "addr": 30,
+     "access": "wo"
+    },
+    {
+     "tag": "s32",
+     "area": "holding",
+     "addr": 31,
+     "access": "wo"
+    },
+    {
+     "tag": "s33",
+     "area": "holding",
+     "addr": 32,
+     "access": "wo"
+    },
+    {
+     "tag": "s34",
+     "area": "holding",
+     "addr": 33,
+     "access": "wo"
+    },
+    {
+     "tag": "s35",
+     "area": "holding",
+     "addr": 34,
+     "access": "wo"
+    },
+    {
+     "tag": "s36",
+     "area": "holding",
+     "addr": 35,
+     "access": "wo"
+    },
+    {
+     "tag": "s37",
+     "area": "holding",
+     "addr": 36,
+     "access": "wo"
+    },
+    {
+     "tag": "s38",
+     "area": "holding",
+     "addr": 37,
+     "access": "wo"
+    },
+    {
+     "tag": "s39",
+     "area": "holding",
+     "addr": 38,
+     "access": "wo"
+    },
+    {
+     "tag": "s40",
+     "area": "holding",
+     "addr": 39,
+     "access": "wo"
+    },
+    {
+     "tag": "s41",
+     "area": "holding",
+     "addr": 40,
+     "access": "wo"
+    },
+    {
+     "tag": "s42",
+     "area": "holding",
+     "addr": 41,
+     "access": "wo"
+    },
+    {
+     "tag": "s43",
+     "area": "holding",
+     "addr": 42,
+     "access": "wo"
+    },
+    {
+     "tag": "s44",
+     "area": "holding",
+     "addr": 43,
+     "access": "wo"
+    },
+    {
+     "tag": "s45",
+     "area": "holding",
+     "addr": 44,
+     "access": "wo"
+    },
+    {
+     "tag": "s46",
+     "area": "holding",
+     "addr": 45,
+     "access": "wo"
+    },
+    {
+     "tag": "s47",
+     "area": "holding",
+     "addr": 46,
+     "access": "wo"
+    },
+    {
+     "tag": "s48",
+     "area": "holding",
+     "addr": 47,
+     "access": "wo"
+    },
+    {
+     "tag": "s49",
+     "area": "holding",
+     "addr": 48,
+     "access": "wo"
+    },
+    {
+     "tag": "s50",
+     "area": "holding",
+     "addr": 49,
+     "access": "wo"
+    },
+    {
+     "tag": "s51",
+     "area": "holding",
+     "addr": 50,
+     "access": "wo"
+    },
+    {
+     "tag": "s52",
+     "area": "holding",
+     "addr": 51,
+     "access": "wo"
+    },
+    {
+     "tag": "s53",
+     "area": "holding",
+     "addr": 52,
+     "access": "wo"
+    },
+    {
+     "tag": "s54",
+     "area": "holding",
+     "addr": 53,
+     "access": "wo"
+    },
+    {
+     "tag": "s55",
+     "area": "holding",
+     "addr": 54,
+     "access": "wo"
+    },
+    {
+     "tag": "s56",
+     "area": "holding",
+     "addr": 55,
+     "access": "wo"
+    },
+    {
+     "tag": "s57",
+     "area": "holding",
+     "addr": 56,
+     "access": "wo"
+    },
+    {
+     "tag": "s58",
+     "area": "holding",
+     "addr": 57,
+     "access": "wo"
+    },
+    {
+     "tag": "s59",
+     "area": "holding",
+     "addr": 58,
+     "access": "wo"
+    },
+    {
+     "tag": "s60",
+     "area": "holding",
+     "addr": 59,
+     "access": "wo"
+    },
+    {
+     "tag": "s61",
+     "area": "holding",
+     "addr": 60,
+     "access": "wo"
+    },
+    {
+     "tag": "s62",
+     "area": "holding",
+     "addr": 61,
+     "access": "wo"
+    },
+    {
+     "tag": "s63",
+     "area": "holding",
+     "addr": 62,
+     "access": "wo"
+    },
+    {
+     "tag": "s64",
+     "area": "holding",
+     "addr": 63,
+     "access": "wo"
+    },
+    {
+     "tag": "s65",
+     "area": "holding",
+     "addr": 64,
+     "access": "wo"
+    },
+    {
+     "tag": "s66",
+     "area": "holding",
+     "addr": 65,
+     "access": "wo"
+    },
+    {
+     "tag": "s67",
+     "area": "holding",
+     "addr": 66,
+     "access": "wo"
+    },
+    {
+     "tag": "s68",
+     "area": "holding",
+     "addr": 67,
+     "access": "wo"
+    },
+    {
+     "tag": "s69",
+     "area": "holding",
+     "addr": 68,
+     "access": "wo"
+    },
+    {
+     "tag": "s70",
+     "area": "holding",
+     "addr": 69,
+     "access": "wo"
+    },
+    {
+     "tag": "s71",
+     "area": "holding",
+     "addr": 70,
+     "access": "wo"
+    },
+    {
+     "tag": "s72",
+     "area": "holding",
+     "addr": 71,
+     "access": "wo"
+    },
+    {
+     "tag": "s73",
+     "area": "holding",
+     "addr": 72,
+     "access": "wo"
+    },
+    {
+     "tag": "s74",
+     "area": "holding",
+     "addr": 73,
+     "access": "wo"
+    },
+    {
+     "tag": "s75",
+     "area": "holding",
+     "addr": 74,
+     "access": "wo"
+    },
+    {
+     "tag": "s76",
+     "area": "holding",
+     "addr": 75,
+     "access": "wo"
+    },
+    {
+     "tag": "s77",
+     "area": "holding",
+     "addr": 76,
+     "access": "wo"
+    },
+    {
+     "tag": "s78",
+     "area": "holding",
+     "addr": 77,
+     "access": "wo"
+    },
+    {
+     "tag": "s79",
+     "area": "holding",
+     "addr": 78,
+     "access": "wo"
+    },
+    {
+     "tag": "s80",
+     "area": "holding",
+     "addr": 79,
+     "access": "wo"
+    }
+   ]
+  }
+ ],
+ "scripts": [
+  {
+   "name": "storm",
+   "code": [
+    "local v = tag.n + 1",
+    "tag.n = v",
+    "for i = 1, (v == 1 and 80 or 40) do tag['s' .. i] = v end"
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_write_storm"
+    },
+    {
+     "type": "button",
+     "name": "b_run",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "storm",
+     "on_click": {
+      "action": "script",
+      "name": "storm"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "description": "Modbus TCP gateway with units 1 and 2 behind it: from 3 s to 7 s it answers every request for unit 2 with exception 0x0B (the target device did not respond); another station sets b to 1 at 4 s; 'inc b' is pressed at 5 s and at 9 s",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:1=3,holding:2=9"
+ ],
+ "plan": "3:gw0b+2,4:set+holding/2/1,7:gwok+2",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,5000",
+  "100,50,9000"
+ ],
+ "watch": [
+  "a",
+  "b",
+  "plc_ok",
+  "sys.comm.no_value"
+ ]
+}
