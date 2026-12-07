@@ -77,6 +77,20 @@ void Checker::check_actions(const std::string& where, const std::string& ev, con
 {
     static const std::set<std::string> anims = str_set(schema()["anims"]);
     const json& known = schema()["actions"];
+    // A tag set twice in one list reaches the device once, with the last value: the writes of a list go out in the order
+    // they are made, a tag written again with its newest value at the place of that write (tag.hpp: dispatch) - "set 1,
+    // set 0" is no pulse, and the PLC would not see an ON of a few milliseconds anyway (issue #452 P8).
+    std::map<std::string, int> sets;
+    for(const json& a : acts.is_array() ? acts : json::array({ acts })) {
+        if(!a.is_object()) continue;
+        std::string name = jstr(a, "action", "");
+        for(char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const std::string tag = jstr(a, "tag", "");
+        if((name == "set" || name == "toggle") && !tag.empty() && ++sets[tag] == 2)
+            add(where, ev + ": \"" + tag + "\" is set twice in one action list: only the last value is written to the device, at the place of "
+                       "that last write (\"set 1\" then \"set 0\" is no pulse) - for a pulse let the PLC program clear the bit, or write 1 in "
+                       "on_press and 0 in on_release");
+    }
     for(const json& a : acts.is_array() ? acts : json::array({ acts })) {
         if(!a.is_object()) { add(where, ev + ": an action is an object { \"action\": ... }"); continue; }
         // (in small letters, as the runtime compares it: "Script" runs a script - ui_action.cpp)

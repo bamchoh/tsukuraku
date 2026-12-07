@@ -3012,6 +3012,8 @@ An animation makes a widget blink, turn, move, change color, or show pictures fr
 Events: `on_click`, `on_press`, `on_release`, `on_long_press`, `on_long_press_repeat`, `on_change`, `on_ready`.
 The value is a single object or an array (run in order).
 
+**The order of writes.** The writes of one action list reach a device in the order they are written - `[ set sp 42, set go true ]` sends the setpoint, then the start - and so do those of a script, the items of a recipe (in the order of its `items`) and the transfers: in the order they were made, not in the order of `tags` (0.10.0 and before sent them in the order of `tags`, and "set the setpoint, then start" started on the old setpoint when the start bit was listed first). That holds for each driver - its queue keeps the order. Between two drivers - the setpoint to one PLC, the start to another, or to MQTT - no order can be promised: each driver sends on its own connection, at its own pace; a handshake belongs on one driver. A tag written twice before the drivers are told (twice in one action list, in one run of a script, a slider dragged) goes out once, with its last value, at the place of that last write: `set go 1`, `set go 0` is no pulse - and an ON of a few milliseconds would pass the scan of a PLC unseen anyway. For a pulse, set the bit and let the PLC program clear it, or write 1 in `on_press` and 0 in `on_release`. `--check` says it when an action list sets a tag twice.
+
 ```json
 "on_click": [
   { "action": "set",    "tag": "run", "value": false },

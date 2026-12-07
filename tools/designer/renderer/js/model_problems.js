@@ -296,6 +296,11 @@ Object.assign(M, {
         const at = { screen: si, path };
         for (const [k, v] of Object.entries(w)) {
           if (!/^on_/.test(k) || !v) continue;
+          // a tag set twice in one list goes out once, with the last value: no pulse (as --check; #452 P8)
+          const sets = {};
+          for (const a of Array.isArray(v) ? v : [v])
+            if (a && typeof a === 'object' && (a.action === 'set' || a.action === 'toggle') && typeof a.tag === 'string' && a.tag && (sets[a.tag] = (sets[a.tag] || 0) + 1) === 2)
+              out.push(Object.assign({ text: '"' + a.tag + '" is set twice in one action list (' + k + '): only the last value is written to the device - for a pulse let the PLC program clear the bit, or write 1 in on_press and 0 in on_release' }, at));
           for (const a of Array.isArray(v) ? v : [v]) {
             if (!a || typeof a !== 'object') continue;
             if (a.action === 'goto' && a.screen && !screens.has(a.screen) && !/^__/.test(a.screen)) out.push(Object.assign({ text: 'unknown screen "' + a.screen + '" (goto)' }, at));

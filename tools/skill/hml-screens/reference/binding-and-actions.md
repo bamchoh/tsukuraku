@@ -207,6 +207,12 @@ On an event (`on_click` and so on), write one action or an array (run in order).
 ```
 
 - Write the `value` of `set` as a JSON value that matches the type of the tag (`true` / `false`, a number, a string). A number outside the tag's `min` / `max`, a fraction for an `int` tag and a text that is no number for a number tag are not written (the screen says "Not sent: <tag> (invalid value)"): `--check` and the designer's list of problems name such a constant (also in a popup's `set`, a schedule's `do`, the scanner's `on_scan`) - write the value that is meant.
+- The writes of an action list reach the PLC **in the order you write them** (not in the order of `tags`): for "write the setpoint, then start"
+  write `[ { "action": "set", "tag": "sp", "value": 42 }, { "action": "set", "tag": "start", "value": true } ]` - the setpoint goes out first. The same for a
+  script's writes and a recipe's `items`. It holds within one driver only: keep the setpoint and the start bit on the same PLC (between two drivers, or a PLC
+  and MQTT, there is no order).
+- **No pulse in one action list**: a tag set twice (`set start true`, `set start false`) goes out once, with the last value - the PLC never sees the ON
+  (`--check` reports it). For a start pulse: `set` it true and let the PLC program reset it (say so in the report), or true in `on_press` and false in `on_release`.
 - ON only while pressed: `set` true in `on_press`, `set` false in `on_release`. `on_release` also runs when the button is disabled, hidden or
   removed while it is held; what it writes while the PLC is not connected is NOT kept or sent later (drivers-guide.md, "Commands only while pressed": add the heartbeat, a watchdog in the PLC).
   `"held_feedback": "<tag>"` on such a button names the PLC's "jog active" bit: an alarm when it stays ON while nobody holds the button (drivers-guide.md, same section).

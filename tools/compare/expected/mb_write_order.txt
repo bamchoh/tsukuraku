@@ -1,0 +1,10 @@
+# mb_write_order: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
++ W holding 0 [42] 1 ok | the setpoint written before the start bit goes out before it (it went out in the order of "tags"): changelog.d/writes-in-order.md
+- W holding 0 [42] 1 ok | the setpoint written before the start bit goes out before it (it went out in the order of "tags"): changelog.d/writes-in-order.md
++ W holding 3 [1] 1 ok | a script's writes go out in the order it made them (they went out in the order of "tags"): changelog.d/writes-in-order.md
++ W holding 2 [2] 1 ok | a script's writes go out in the order it made them (they went out in the order of "tags"): changelog.d/writes-in-order.md
+- W holding 2 [2] 1 ok | a script's writes go out in the order it made them (they went out in the order of "tags"): changelog.d/writes-in-order.md
+- W holding 3 [1] 1 ok | a script's writes go out in the order it made them (they went out in the order of "tags"): changelog.d/writes-in-order.md
++ W holding 5 [11] 1 ok | a recipe's items go out in the order of its "items" (they went out in the order of "tags"): changelog.d/writes-in-order.md
+- W holding 5 [11] 1 ok | a recipe's items go out in the order of its "items" (they went out in the order of "tags"): changelog.d/writes-in-order.md

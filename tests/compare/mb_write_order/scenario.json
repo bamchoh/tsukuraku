@@ -1,0 +1,19 @@
+{
+ "description": "Writes reach the PLC in the order they were made, not in the order of \"tags\": an action list sets the setpoint, then the start bit (listed before it); a script writes a, b, c (listed c, b, a); a recipe's items in their order (listed the other way)",
+ "device": "modbus",
+ "run_ms": 6000,
+ "clicks": [
+  "100,50,1500",
+  "300,50,2500",
+  "500,50,3500"
+ ],
+ "watch": [
+  "go",
+  "sp",
+  "a",
+  "b",
+  "c",
+  "r1",
+  "r2"
+ ]
+}

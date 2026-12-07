@@ -287,6 +287,21 @@ TEST_CASE("check: a checkable button bound to a tag that also toggles it does no
     CHECK(has(lines, "children[0] (button): on_click: toggles \"f\""));
 }
 
+TEST_CASE("check: an action list that sets a tag twice is no pulse - only the last value goes out (#452 P8)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "tags": [ { "name": "go", "type": "bool" }, { "name": "sp", "type": "int" } ],
+        "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "button", "on_click": [ { "action": "set", "tag": "go", "value": true }, { "action": "set", "tag": "go", "value": false } ] },
+        { "type": "button", "on_click": [ { "action": "set", "tag": "sp", "value": 42 }, { "action": "set", "tag": "go", "value": true } ] },
+        { "type": "button", "on_click": [ { "action": "inc", "tag": "sp", "by": 1 }, { "action": "inc", "tag": "sp", "by": 1 } ] },
+        { "type": "button", "on_press": { "action": "set", "tag": "go", "value": true }, "on_release": { "action": "set", "tag": "go", "value": false } } ] })json");
+    const auto lines = p.check();
+    REQUIRE(lines.size() == 1);
+    CHECK(has(lines, "children[0] (button): on_click: \"go\" is set twice in one action list: only the last value is written"));
+}
+
 TEST_CASE("check: driver maps: a tag twice, an address twice, a text on a number, a bit for a number, a Modbus address out of range")
 {
     Proj p;

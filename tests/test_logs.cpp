@@ -363,13 +363,13 @@ TEST_CASE("alarms: raise and clear are recorded")
     CHECK(ev[2].name == "temp_high");
     CHECK(ev[2].event == "cleared");
     CHECK(ev[2].value == "35");
-    CHECK(ev[3].name == "temp_low");        // (tags are delivered in creation order)
-    CHECK(ev[4].name == "estop");
-    CHECK(ev[4].event == "cleared");
-    CHECK(ev[5].name == "fault");
-    CHECK(ev[5].message == "fault");        // default message = the name
-    CHECK(ev[5].severity == "warning");
-    CHECK(ev[5].value == "Fault");
+    CHECK(ev[3].name == "estop");           // (the changes are delivered in the order they were made)
+    CHECK(ev[3].event == "cleared");
+    CHECK(ev[4].name == "fault");
+    CHECK(ev[4].message == "fault");        // default message = the name
+    CHECK(ev[4].severity == "warning");
+    CHECK(ev[4].value == "Fault");
+    CHECK(ev[5].name == "temp_low");
     CHECK(alarms().active_names() == std::vector<std::string>{ "fault", "temp_low" });
     CHECK_FALSE(alarms().active("door_open"));
     CHECK_FALSE(alarms().active("unknown"));

@@ -92,6 +92,7 @@ public:
     // what the requests asked for (one request per mapped item)
     struct Asked { uint8_t fc; uint16_t addr, qty; bool operator==(const Asked& o) const { return fc == o.fc && addr == o.addr && qty == o.qty; } };
     std::vector<Asked> asked;                   // every read request (guarded by mutex)
+    std::vector<Asked> written;                 // every write request, in the order they came (qty: the value of 05 / 06) (guarded by mutex)
     std::set<uint16_t> no_holding;              // holding registers the unit does not have: a read that touches one is refused (guarded by mutex)
     std::atomic<int>   most{ 0 };               // > 0: more registers or bits than this in one read are refused (exception 3)
     std::atomic<int>   over{ 0 };               // ... or (1) not answered, (2) the connection is closed, (3) only `most` are answered
@@ -185,6 +186,7 @@ private:
                 for(int i = 0; i < qty; i++)
                     if(no_holding.count(static_cast<uint16_t>(addr + i))) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 2; return 2; }
         }
+        if(fc == 0x05 || fc == 0x06 || fc == 0x0F || fc == 0x10) written.push_back({ fc, addr, fc == 0x05 || fc == 0x06 ? static_cast<uint16_t>((pdu[3] << 8) | pdu[4]) : qty });
         switch(fc) {
             case 0x01: case 0x02: {
                 const auto& bits = fc == 0x01 ? coils : discrete;
@@ -462,6 +464,48 @@ TEST_CASE("modbus: writes from the UI are sent with the right function code and 
     CHECK(srv.count(0x06) == 3);                           // three 16-bit registers
     CHECK(srv.count(0x10) == 3);                           // three 32-bit values
     CHECK(srv.count(0x05) == 1);
+}
+
+TEST_CASE("modbus: writes go out in the order they were made, not in the order of the tags (#452 P8)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    rt.tag("online", TagType::Bool);
+    // listed go first: the setpoint written before the start bit went out after it, and the PLC started on the old one
+    Tag* go = rt.tag("go", TagType::Bool);
+    Tag* sp = rt.tag("sp", TagType::Int);
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    json map = json::parse(R"([
+        { "tag": "go", "area": "coil",    "addr": 1 },
+        { "tag": "sp", "area": "holding", "addr": 10 },
+        { "tag": "a",  "area": "holding", "addr": 11 },
+        { "tag": "b",  "area": "holding", "addr": 12 }
+    ])");
+    REQUIRE(start_modbus(rt, modbus_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(rt.wait_writable());
+    using W = FakeModbusServer::Asked;
+    auto written = [&] { auto g = srv.lock(); return srv.written; };
+
+    sp->set_number(42, nullptr);
+    go->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { return written().size() >= 2; }));
+    CHECK(written() == std::vector<W>{ { 0x06, 10, 42 }, { 0x05, 1, 0xFF00 } });
+
+    // a tag written again before the drivers are told: once, with its newest value, at the place of its newest write -
+    // "set 1, set 0" is no pulse
+    { auto g = srv.lock(); srv.written.clear(); }
+    a->set_number(1, nullptr);
+    b->set_number(2, nullptr);
+    a->set_number(3, nullptr);
+    go->set_number(0, nullptr);
+    go->set_number(1, nullptr);
+    go->set_number(0, nullptr);
+    REQUIRE(wait_for([&] { return written().size() >= 3; }));
+    sleep_ms(100);
+    CHECK(written() == std::vector<W>{ { 0x06, 12, 2 }, { 0x06, 11, 3 }, { 0x05, 1, 0x0000 } });
+    rt.drivers.stop_all();
 }
 
 TEST_CASE("modbus: a value outside the tag's limits is shown as the device holds it, a slider's write takes the nearest limit" * doctest::test_suite("safety"))
