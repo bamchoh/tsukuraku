@@ -6,6 +6,7 @@
 #include "driver.hpp"
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
+#include "project.hpp"
 #include "recipe.hpp"
 #include "scanner.hpp"
 #include "script.hpp"
@@ -15,6 +16,8 @@
 #include "write_tag.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <cstddef>
 #include <filesystem>
 #include <functional>
@@ -747,4 +750,49 @@ TEST_CASE("write pipeline: a value the address does not hold - every PLC driver 
             }
         }
     }
+}
+
+// The driver a write goes to is read by the MQTT and OPC UA server threads (write_tag) while the UI thread sets it again
+// (a load, Driver Apply: mark_device_drivers). A tag's drivers are one value replaced as a whole - never a string read
+// while it is written, and never "no driver" between the old and the new (a PLC tag would take the write unchecked).
+TEST_CASE("write pipeline: the network threads write while the drivers of the tags are set again - no half state, never no driver" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    struct Done {
+        ~Done() { write_notices_clear(); drivers().stop_all(); }
+    } done;
+    const Value zero = Value::number(0, TagType::Int);
+    Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 100);
+    REQUIRE(t);
+    auto p = std::make_unique<PipePlc>();
+    PipePlc* plc = p.get();
+    plc->set_name("plc");
+    plc->down();                                                  // (a write that reaches "plc" is refused: no connection)
+    drivers().add(std::move(p));
+    // two projects that both give the tag to "plc" (Driver Apply moved the row) - and an MQTT subscribe that feeds it
+    const json a = json::parse(R"([ { "type": "modbus_tcp", "name": "plc", "map": [ { "tag": "pipe", "addr": 1 } ] },
+                                    { "type": "mqtt", "name": "mq", "subscribe": [ "pipe" ] } ])");
+    const json b = json::parse(R"([ { "type": "modbus_tcp", "name": "plc", "map": [ { "tag": "pipe", "addr": 7 } ] } ])");
+    mark_device_drivers(&a);
+    REQUIRE(t->write_driver() == "plc");
+    std::atomic<bool> stop{ false };
+    std::atomic<int> writes{ 0 }, taken{ 0 };
+    auto peer = [&](WriteFrom from) {
+        for(int i = 0; !stop; i++) {
+            const WriteResult r = write_tag(*t, WriteInput::exact(Value::number(i % 100, TagType::Int)), { from, &stop });
+            if(r.ok()) taken++;                                   // (only with no driver: "plc" is down)
+            (void)t->feed_drivers();
+            writes++;
+        }
+    };
+    std::thread mqtt(peer, WriteFrom::Mqtt), opcua(peer, WriteFrom::OpcUa);
+    for(int i = 0; i < 3000 || writes < 2000; i++) mark_device_drivers(i % 2 ? &a : &b);
+    stop = true;
+    mqtt.join();
+    opcua.join();
+    CHECK(writes > 0);
+    CHECK(taken == 0);
+    CHECK(t->write_driver() == "plc");
+    mark_device_drivers(nullptr);
+    CHECK(t->write_driver().empty());
 }

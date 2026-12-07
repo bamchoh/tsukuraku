@@ -367,8 +367,10 @@ WriteRanges read_write_ranges(const json& cfg, const WriteRangeKind& kind, const
                               const char* log_as = nullptr);
 extern const WriteRangeKind kModbusWriteRange, kSlmpWriteRange, kFinsWriteRange, kS7WriteRange, kEnipWriteRange;
 
-// The tag belongs to a driver whose connection is down now: what is written to it is not sent (UI thread).
-bool tag_device_offline(const Tag& t);
+// A driver that feeds the tag's value (Tag::feed_drivers) has no connection now: what the tag holds is old - any one of
+// them, since it is not known which of them gave the value shown (UI thread). Not about writes: write_tag asks the
+// driver a write goes to (Tag::write_driver).
+bool tag_feed_offline(const Tag& t);
 
 // ---- "access" of a row of a driver's map (and of the OPC UA server's "tags"): ONE reading for the drivers and for what
 // reads the project besides them (--check, --capabilities, the tags' devices). "ro", "rw" or "wo" in any case of the

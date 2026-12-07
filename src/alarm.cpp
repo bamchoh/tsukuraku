@@ -70,8 +70,10 @@ struct Alarm {
     bool        held_watch = false;
     bool        pressed = false;            // ... a widget that names its tag is held now (Alarms::set_held)
     bool        no_value = false;           // ... its tag has no value of the machine now (Alarms::watch_unchecked)
-    bool        link_stale = false;         // ... its driver's link is down, or not read again since it came back
-    uint64_t    seen_epoch = 0, polls_at = 0;   // ... the connection last seen (Driver::link_epoch) and its reads then
+    bool        link_stale = false;         // ... a driver that feeds it is down, or has not read again since it came / since
+                                            //     the alarm was loaded (feedback_stale: as said at the last look)
+    struct LinkSeen { uint64_t epoch = 0, polls = 0; bool known = false; };
+    std::vector<LinkSeen> seen;             // ... per driver that feeds the tag: the connection last seen and its reads then
 
     bool current() const { return active || !acked; }
 
@@ -287,26 +289,35 @@ struct Alarms::Impl {
     // grace time of comm_watch (watch_unchecked): the last value read before the connection went is not the PLC's now,
     // and an alarm on it is a false one. After a reconnect it waits for a complete read of the device (a driver that
     // reads in rounds), since the tag holds the value from before until then.
+    // The first look (the alarm was just loaded - the HMI started, F5) does not know what was read before: it waits for
+    // a complete read from then (as after a reconnect), and the look of the delay timer evaluates the tag when it came -
+    // the PLC that holds the jog while the HMI starts again is the case the alarm is for. Any driver that feeds the tag
+    // (Tag::feed_drivers) counts: it is not known which of them gave the value. Sets a.link_stale.
     static bool feedback_stale(Alarm& a)
     {
-        const std::string& dn = a.tag->device_driver();
-        if(dn.empty()) return false;
-        Driver* d = nullptr;
-        for(Driver* x : drivers().all()) if(x->name() == dn) { d = x; break; }
-        if(!d || d->link_state() < 0) return false;
-        // (down: the reads so far are from before; the connection that comes next is epoch + 1 - a read after it counts)
-        if(d->link_state() == 0) { a.seen_epoch = d->link_epoch() + 1; a.polls_at = d->link_polls(); return true; }
-        if(d->link_epoch() != a.seen_epoch) { a.seen_epoch = d->link_epoch(); a.polls_at = d->link_polls(); }
-        return d->link_polls_cyclically() && d->link_polls() <= a.polls_at;
+        const std::vector<std::string> feeds = a.tag->feed_drivers();
+        if(a.seen.size() != feeds.size()) a.seen.assign(feeds.size(), {});
+        bool stale = false;
+        for(size_t i = 0; i < feeds.size(); i++) {
+            Driver* d = nullptr;
+            for(Driver* x : drivers().all()) if(x->name() == feeds[i]) { d = x; break; }
+            if(!d || d->link_state() < 0) continue;
+            Alarm::LinkSeen& s = a.seen[i];
+            // (down: the reads so far are from before; the connection that comes next is epoch + 1 - a read after it counts)
+            if(d->link_state() == 0) { s = { d->link_epoch() + 1, d->link_polls(), true }; stale = true; continue; }
+            if(!s.known || d->link_epoch() != s.epoch) s = { d->link_epoch(), d->link_polls(), true };
+            stale = stale || (d->link_polls_cyclically() && d->link_polls() <= s.polls);
+        }
+        a.link_stale = stale;
+        return stale;
     }
     // (the delay timer: a link that went or came is looked at every 200 ms - no tag changes then)
     void watch_links()
     {
         for(auto& a : items) {
             if(!a->held_watch || a->held) continue;
-            const bool stale = feedback_stale(*a);
-            if(stale == a->link_stale) continue;
-            a->link_stale = stale;
+            const bool was = a->link_stale;
+            if(feedback_stale(*a) == was) continue;
             update(*a);
         }
     }
@@ -908,6 +919,15 @@ int Alarms::severity_rank(const std::string& s)
 
 void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::move(now_ms); }
 
+// The driver that feeds the tag and is away (the first such; the first that feeds it when none is down now)
+static std::string away_name(const Tag& t)
+{
+    const std::vector<std::string> feeds = t.feed_drivers();
+    for(const std::string& f : feeds)
+        for(Driver* d : drivers().all()) if(d->name() == f && d->link_state() == 0) return f;
+    return feeds.empty() ? std::string() : feeds.front();
+}
+
 size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away)
 {
     Impl& m = *impl_;
@@ -931,7 +951,7 @@ size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, 
         a->unchecked_said = none != nullptr;
         if(gone) {
             n++;
-            if(n_away++ == 0) away_of = gone->device_driver();
+            if(n_away++ == 0) away_of = away_name(*gone);
         }
         // held button: neither raised nor cleared while its tag has no value; looked at again when one comes
         if(a->held_watch && (none != nullptr || gone != nullptr) != a->no_value) {

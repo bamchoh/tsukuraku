@@ -1,6 +1,6 @@
 // A reconnect is a start (issue #452, rule A): after every (re)connect a driver takes writes only once it has read its
 // whole map on THAT connection (Driver::link_polled); until then a write is refused ("not read yet"), the tag keeps its
-// value, and the value is shown as without a connection (greyed: tag_device_offline). The rule is the shared driver
+// value, and the value is shown as without a connection (greyed: tag_feed_offline). The rule is the shared driver
 // layer's (driver.hpp); every PLC driver's test runs this against its own fake device, through a LinkProxy.
 //
 // The case of review 5 (re-check, P3): D100 = 5; the PLC goes away; another station sets 50; the PLC is back and its
@@ -51,14 +51,14 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
     };
     REQUIRE(rt.wait_writable(10000));
     REQUIRE(pump_until([&] { return t->get_number() == before; }, 5000));
-    CHECK_FALSE(tag_device_offline(*t));
+    CHECK_FALSE(tag_feed_offline(*t));
     REQUIRE(pump_until([&] { return status->get_number() == 1; }, 5000));
 
     // the device goes away; another station changes the value meanwhile
     const uint64_t e0 = d->link_epoch();
     proxy.away(true);
     REQUIRE(pump_until([&] { return d->link_state() == 0; }, 10000));
-    CHECK(tag_device_offline(*t));
+    CHECK(tag_feed_offline(*t));
     CHECK_FALSE(d->link_read());
     REQUIRE(pump_until([&] { return status->get_number() == 0; }, 5000));
     set_device(50);
@@ -77,7 +77,7 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
         rt.pump();                                               // (what the driver's thread set is seen)
         CHECK(status->get_number() == 0);                        // ... the status tag says no connection yet (it was 1 at the connect)
         CHECK_FALSE(d->link_read());
-        CHECK(tag_device_offline(*t));                           // ... so the value is greyed: not shown as the device's (the OPC UA
+        CHECK(tag_feed_offline(*t));                           // ... so the value is greyed: not shown as the device's (the OPC UA
                                                                  // client may have its subscription's first data already)
     }
     // a person presses "inc" now: refused, the tag keeps its value, nothing goes to the device
@@ -93,7 +93,7 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
     REQUIRE(pump_until([&] { overwritten = overwritten || device() == before + 1; return d->takes_writes(); }, 20000));
     REQUIRE(pump_until([&] { return t->get_number() == 50; }, 5000));
     CHECK(d->link_read());
-    CHECK_FALSE(tag_device_offline(*t));
+    CHECK_FALSE(tag_feed_offline(*t));
     REQUIRE(pump_until([&] { return status->get_number() == 1; }, 5000));
     proxy.slow(0);
     CHECK(write_tag(*t, WriteInput::exact(Value::number(t->get_number() + 1)), { WriteFrom::Widget }).ok());

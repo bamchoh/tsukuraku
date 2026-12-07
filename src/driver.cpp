@@ -657,12 +657,12 @@ const char* write_problem_text(WriteProblem why)
     }
 }
 
-bool tag_device_offline(const Tag& t)
+bool tag_feed_offline(const Tag& t)
 {
-    const std::string& name = t.device_driver();
-    if(name.empty()) return false;
-    // (connected, but not read since: the values are the ones from before the connection - as greyed as without one)
-    for(Driver* d : drivers().all()) if(d->name() == name) return d->link_state() == 0 || (d->link_state() == 1 && !d->link_read());
+    // (a feed connected but not read on that connection yet: its values are the ones from before - as greyed as without one)
+    for(const std::string& name : t.feed_drivers())
+        for(Driver* d : drivers().all())
+            if(d->name() == name && (d->link_state() == 0 || (d->link_state() == 1 && !d->link_read()))) return true;
     return false;
 }
 

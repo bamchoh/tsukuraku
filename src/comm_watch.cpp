@@ -70,6 +70,12 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
     s_text.clear();
 }
 
+std::string comm_feed_down(const Tag& t, const std::vector<std::string>& down)
+{
+    for(const std::string& f : t.feed_drivers()) if(std::find(down.begin(), down.end(), f) != down.end()) return f;
+    return {};
+}
+
 void comm_watch_poll(uint32_t now)
 {
     std::string names;
@@ -103,28 +109,32 @@ void comm_watch_poll(uint32_t now)
     std::set<const Tag*> none;
     std::string none_names;
     for(const Tag* t : tags().all()) {
-        if(t->device_driver().empty()) continue;
-        const auto st = state.find(t->device_driver());
-        if(st == state.end() || !st->second.first) continue;                       // (not connected: said as such)
-        if(!t->device_refused() && !(t->waiting_for_device() && st->second.second)) continue;
+        // (a driver that feeds the tag, connected - one that is not is said as such - and refusing it or done reading)
+        std::string by;
+        for(const std::string& f : t->feed_drivers()) {
+            const auto st = state.find(f);
+            if(st == state.end() || !st->second.first) continue;
+            if(t->device_refused() || (t->waiting_for_device() && st->second.second)) { by = f; break; }
+        }
+        if(by.empty()) continue;
         none.insert(t);
         if(none.size() <= 3) none_names += (none_names.empty() ? "" : ", ") + t->name();
         if(s_no_value_said.insert(t).second)
             HML_WARN("tag '%s' (driver '%s'): the device gives no value for it (the address is refused, or nothing was read) - "
-                     "it is shown greyed, and alarms on it are not checked", t->name().c_str(), t->device_driver().c_str());
+                     "it is shown greyed, and alarms on it are not checked", t->name().c_str(), by.c_str());
     }
     for(auto it = s_no_value_said.begin(); it != s_no_value_said.end();) {
         if(none.count(*it)) { ++it; continue; }
-        if(!tag_device_offline(**it)) HML_INFO("tag '%s': the device gives its value again", (*it)->name().c_str());
+        if(!tag_feed_offline(**it)) HML_INFO("tag '%s': the device gives its value again", (*it)->name().c_str());
         it = s_no_value_said.erase(it);
     }
     if(none.size() > 3) none_names += vformat(" (+%d)", static_cast<int>(none.size() - 3));
     s_no_value = std::move(none);
     set_tag("sys.comm.no_value", Value::number(static_cast<double>(s_no_value.size()), TagType::Int));
     set_tag("sys.comm.no_value_tags", Value::string(none_names));
-    // (the device of the tag is away - for longer than the grace time: a short drop does not un-suppress an alarm)
+    // (a driver that feeds the tag is away - for longer than the grace time: a short drop does not un-suppress an alarm)
     const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return s_no_value.count(&t) > 0; }, [&](const Tag& t) {
-        return !t.device_driver().empty() && std::find(down_names.begin(), down_names.end(), t.device_driver()) != down_names.end();
+        return !comm_feed_down(t, down_names).empty();
     });
 
     // The sign in the corner (badge.hpp): a line for each kind. A driver whose "No connection" alarm is what an alarm
@@ -159,7 +169,7 @@ void comm_watch_poll(uint32_t now)
     for(const BadgeLine& l : lines) s_text += (s_text.empty() ? "" : "\n") + l.text;
     if(!s_badge_on) { lines.clear(); problems.clear(); }
     badge_set(BadgeSource::Comm, std::move(lines), problems, now);
-    ui().show_stale([](const Tag& t) { return tag_device_offline(t) || s_no_value.count(&t) > 0; });
+    ui().show_stale([](const Tag& t) { return tag_feed_offline(t) || s_no_value.count(&t) > 0; });
 }
 
 bool tag_no_value(const Tag& t) { return s_no_value.count(&t) > 0; }

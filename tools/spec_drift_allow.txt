@@ -27,6 +27,8 @@ not-in-table | alarms | comm_alarm | a driver's key, read by alarm.cpp | the sam
 not-in-table | transfers | type | a driver's key, read by data_transfer.cpp | a transfer finds the driver of a tag | on purpose
 not-in-table | transfers | map | a driver's key, read by data_transfer.cpp | a transfer finds the driver row of a tag | on purpose
 not-in-table | transfers | area | a driver row's key, read by data_transfer.cpp | whether the row can be written (a Modbus input register cannot) | on purpose
+not-in-table | transfers | subscribe | an MQTT driver's key, read by data_transfer.cpp | the tags whose value the broker feeds (tag_feed_drivers: the stale look, a transfer's source) | on purpose
+not-in-table | transfers | fields | an MQTT subscribe entry's key, read by data_transfer.cpp | the same, for the tags of a JSON message | on purpose
 not-in-table | widget:datetime_input | value | a binding's kind, read by datetime_view.cpp | "bind": { "value": "tag" } (schema.js bindKinds has it) | on purpose
 
 # ---- in the table, not read
