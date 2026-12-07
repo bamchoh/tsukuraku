@@ -72,7 +72,7 @@ public:
     virtual bool link_reports_reads() const { return link_polls_cyclically(); }
     // Connected, and the map was read completely on THIS connection (link_polled since the connection came): what the
     // tags hold is the device's now. Until then - at the start and after every reconnect - the values are greyed and
-    // the driver counts as without a connection on the screen (tag_device_offline, comm_watch). Any thread.
+    // the driver counts as without a connection on the screen (tag_feed_offline, comm_watch). Any thread.
     bool     link_read() const;
     // A tag written now is sent: connected, the device read completely on this connection, and the main loop has
     // passed since (accept_write). A reconnect is a start (issue #452, rule A): nothing is written before the device
