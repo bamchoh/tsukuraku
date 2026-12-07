@@ -21,7 +21,8 @@
 //             is one line too, and one notice: the "Not sent" sign (write_notice_post) - or, for a value typed into a
 //             field, the field's own red note (the entry shows it: it knows the field's units).
 //   7 RESULT  what the device answers comes back through the driver (Driver::write_done -> the "Not sent" sign; the
-//             OFF of a held button keeps its sign until the tag is written anew - rule A, driver.hpp).
+//             OFF of a held button that is not sent - here or there, for any reason - keeps its sign until the tag is
+//             sent or read at that value: rule A, driver.hpp WriteNotice).
 //
 // From the network (an MQTT message on a subscribed topic, a write of an OPC UA client): outside access - who is the
 // peer (the broker's / the server's own checks before: a topic subscribed by name, the access of the node, security),

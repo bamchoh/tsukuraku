@@ -120,6 +120,11 @@ private:
 
 Ui& ui();
 
+// The tags that the actions of an event ("on_release": one action or a list) write - set / toggle / inc / dec and the
+// "set" of a popup - added to `tags`. False: they may write others that cannot be told from them (a script, a
+// template's "${...}"). (Project: the lasting "Not sent" sign of a tag no held button writes any more goes - driver.hpp)
+bool action_writes(const json& actions, std::vector<std::string>& tags);
+
 // A widget that reads its tags by itself (a chart, a trend, a table, a date / time input ...; not through "bind") tells
 // here which ones it shows, while it is built: it is greyed as the widgets with a binding are while the device of one
 // of them is away or gives no value for it (Ui::show_stale). Tags no driver reads are left out. nullptr entries are fine.

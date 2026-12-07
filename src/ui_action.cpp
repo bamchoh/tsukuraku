@@ -10,6 +10,28 @@ namespace hml {
 
 // ---------------------------------------------------------------- actions
 
+bool action_writes(const json& actions, std::vector<std::string>& tags)
+{
+    bool known = true;
+    auto one = [&](const json& a) {
+        if(!a.is_object()) return;
+        if(iequals(jstr(a, "action", ""), "script")) known = false;
+        if(const json* t = jget(a, "tag"); t && t->is_string()) {
+            const std::string name = t->get<std::string>();
+            if(name.find("${") != std::string::npos) known = false;
+            else tags.push_back(name);
+        }
+        if(const json* sets = jget(a, "set"); sets && sets->is_object())
+            for(auto it = sets->begin(); it != sets->end(); ++it) {
+                if(it.key().find("${") != std::string::npos) known = false;
+                else tags.push_back(it.key());
+            }
+    };
+    if(actions.is_array()) for(const json& a : actions) one(a);
+    else one(actions);
+    return known;
+}
+
 void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
 {
     // (actions are never the runtime's own writes - also when a page's command started them: a schedule run from its page)
