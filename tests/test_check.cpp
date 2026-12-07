@@ -445,7 +445,7 @@ TEST_CASE("check: OPC UA server: security, certificate files, no password in the
     Proj p;
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [],
       "drivers": [ { "type": "opcua_server", "security": "maybe", "cert_file": "certs/s.der", "client_certs": ["certs/scada.der"], "password": "x" },
-                   { "type": "opcua_server", "security": "none" } ] })json");
+                   { "type": "opcua_server", "name": "open", "security": "none" } ] })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
     const auto lines = p.check();
     CHECK(has(lines, "drivers[0] (opcua_server): security \"maybe\" is not one of sign_encrypt, sign, none"));
@@ -464,8 +464,8 @@ TEST_CASE("check: OPC UA server: allow_insecure_write with security none is said
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [],
       "drivers": [ { "type": "opcua_server", "security": "none", "allow_insecure_write": true },
                    { "type": "opcua", "security": "none", "allow_insecure_write": true },
-                   { "type": "opcua_server", "security": "none", "allow_insecure_write": false },
-                   { "type": "opcua_server", "allow_insecure_write": true, "client_certs": [] } ] })json");
+                   { "type": "opcua_server", "name": "c", "security": "none", "allow_insecure_write": false },
+                   { "type": "opcua_server", "name": "d", "allow_insecure_write": true, "client_certs": [] } ] })json");
     const auto lines = p.check();
     CHECK(has(lines, "drivers[0] (opcua_server): allow_insecure_write with \"security\": \"none\": anybody on the network can change the values"));
     CHECK(has(lines, "drivers[1] (opcua): allow_insecure_write"));
@@ -1257,42 +1257,47 @@ TEST_CASE("check: a text where the table wants a number - a problem where --chec
     CHECK(has(t.advice, "scanner: end true is not one of enter, timeout - the device uses \"enter\""));
 }
 
-TEST_CASE("check: two drivers of one name - two of a type without \"name\", a name written twice - advice: the second is called \"x#2\" (review 6, Q2-1)")
+// #483: a driver's name is its ID - its "name", else its type. Two of one name (after that) are a problem: nothing is
+// numbered any more. A switched-off one counts (System > Driver switches it on).
+TEST_CASE("check: a driver's name is its ID - two of one name (two of a type without \"name\", a name written twice, one switched off) are a problem; one driver of a type needs no name (#483)")
 {
     Proj p;
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
-      "tags": [ { "name": "x", "type": "int" }, { "name": "y", "type": "int" }, { "name": "z", "type": "int" } ],
+      "tags": [ { "name": "x", "type": "int" }, { "name": "y", "type": "int" }, { "name": "z", "type": "int" }, { "name": "w", "type": "int" }, { "name": "v", "type": "int" } ],
       "drivers": [
-        { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "x", "addr": 1 } ] },
-        { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "y", "addr": 2 } ] },
+        { "type": "modbus_tcp", "host": "h", "write_ranges": [ "holding:0-9" ], "map": [ { "tag": "x", "addr": 1 } ] },
+        { "type": "modbus_tcp", "host": "h", "write_ranges": [ "holding:0-9" ], "map": [ { "tag": "y", "addr": 2 } ] },
         { "type": "slmp", "name": "plc", "host": "h", "write_ranges": [ "D0-D9" ], "map": [ { "tag": "z", "addr": "D1" } ] },
-        { "type": "slmp", "name": "plc", "host": "h2", "write_ranges": [ "D0-D9" ], "map": [ { "tag": "z", "addr": "D1", "access": "ro" } ] } ] })json");
+        { "type": "slmp", "name": "plc", "enabled": false, "host": "h2", "write_ranges": [ "D0-D9" ], "map": [ { "tag": "w", "addr": "D1" } ] },
+        { "type": "fins", "host": "h", "write_ranges": [ "DM0-DM9" ], "map": [ { "tag": "v", "addr": "DM1" } ] } ] })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
     const Said s = check_both(p);
-    CHECK(has(s.advice, "drivers[1] (modbus_tcp): no \"name\", and its type is also the name of drivers[0]: this one is called \"modbus_tcp#2\""));
-    CHECK(has(s.advice, "drivers[3] (plc): \"name\": \"plc\" is also the name of drivers[2]: this one is called \"plc#2\" (its \"No connection\" alarm, "
-                        "sys.comm.lost.plc#2, its settings on the device) - give each driver its own \"name\""));
-    CHECK_FALSE(has(s.advice, "drivers[0] (modbus_tcp): no \"name\""));
-    CHECK_FALSE(has(s.problems, "is also the name of"));          // (it runs so: advice, not a problem)
+    for(const auto& x : s.problems) MESSAGE("problem: " << x);
+    CHECK(has(s.problems, "drivers[1] (modbus_tcp): no \"name\", and its type is also the name of drivers[0] - a driver's name is its ID (its tags, its "
+                          "\"No connection\" alarm, sys.comm.lost.modbus_tcp, its settings on the device): give each driver its own \"name\""));
+    CHECK(has(s.problems, "drivers[3] (plc): \"name\": \"plc\" is also the name of drivers[2] - a driver's name is its ID"));
+    CHECK_FALSE(has(s.problems, "drivers[0] (modbus_tcp): no \"name\""));
+    CHECK_FALSE(has(s.problems, "drivers[4]"));                    // (one fins without a name: its type is its name - an old project keeps working)
+    CHECK_FALSE(has(s.advice, "is also the name of"));
 }
 
-// The first of two drivers without a name switched off: the one that runs is "modbus_tcp#2" (switched-off entries count, so
-// the settings the device keeps under that key stay with it). Up to 0.10.0 it was "modbus_tcp": the advice names the tags
-// and the alarm that changed (review of #476, Q3-3)
-TEST_CASE("check: two drivers of one name, the first switched off - the advice says the running one was \"x\" up to 0.10.0 and names the tags that change (review of #476, Q3-3)")
+// An old project that relied on "<name>#2" (0.11.0 numbered the second driver of one name): sys.comm.lost.<name>#2 finds no
+// tag now - advice: name the drivers
+TEST_CASE("check: sys.comm.lost.<name>#2 of 0.11.0 is advice - name the drivers (#483)")
 {
     Proj p;
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
-      "tags": [ { "name": "x", "type": "int" } ],
+      "tags": [ { "name": "x", "type": "int" }, { "name": "y", "type": "int" } ],
+      "alarms": { "items": [ { "name": "lost2", "tag": "sys.comm.lost.modbus_tcp#2", "condition": "true", "message": "second PLC lost" } ] },
       "drivers": [
-        { "type": "modbus_tcp", "enabled": false, "host": "h", "map": [ { "tag": "x", "addr": 1 } ] },
-        { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "x", "addr": 1 } ] },
-        { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "x", "addr": 2, "access": "ro" } ] } ] })json");
-    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+        { "type": "modbus_tcp", "host": "h", "write_ranges": [ "holding:0-9" ], "map": [ { "tag": "x", "addr": 1 } ] },
+        { "type": "modbus_tcp", "name": "press", "host": "h", "write_ranges": [ "holding:0-9" ], "map": [ { "tag": "y", "addr": 2 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [ { "type": "led", "bind": { "visible": "sys.comm.lost.modbus_tcp#3" } },
+                                                              { "type": "led", "bind": { "visible": "sys.comm.lost.modbus_tcp" } } ] })json");
     const Said s = check_both(p);
-    CHECK(has(s.advice, "drivers[1] (modbus_tcp): no \"name\", and its type is also the name of drivers[0]: this one is called \"modbus_tcp#2\""));
-    CHECK(has(s.advice, "drivers[0] is switched off: up to 0.10.0 this one was \"modbus_tcp\" - an alarm, a binding or a script on "
-                        "sys.comm.lost.modbus_tcp or comm.modbus_tcp now has to name sys.comm.lost.modbus_tcp#2 / comm.modbus_tcp#2"));
-    CHECK_FALSE(has(s.advice, "this one is called \"modbus_tcp#3\" (its \"No connection\" alarm, sys.comm.lost.modbus_tcp#3, its settings on the device) - "
-                              "give each driver its own \"name\"; drivers[0] is switched off"));     // (the third: it was never the plain name)
+    for(const auto& x : s.advice) MESSAGE("advice: " << x);
+    CHECK(has(s.advice, "alarms.items[0] (lost2): tag: \"sys.comm.lost.modbus_tcp#2\": up to 0.11.0 the second driver of one name was called \"<name>#2\" - drivers are not numbered "
+                        "any more: give each driver its own \"name\" and name its tag sys.comm.lost.<that name>"));
+    CHECK(has(s.advice, "children[0] (led): bind.visible: \"sys.comm.lost.modbus_tcp#3\": up to 0.11.0"));
+    CHECK_FALSE(has(s.advice, "\"sys.comm.lost.modbus_tcp\":"));
 }

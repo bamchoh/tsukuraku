@@ -320,12 +320,12 @@ void write_notices_prune(const std::function<bool(const std::string& tag)>& keep
 void write_notices_clear();
 
 DriverRegistry& drivers();
-// The name of each driver of the project's "drivers" array, in its order: its "name", else its type ("driver" without
-// one). A name that an entry before it has already is followed by "#2", "#3" ...: two drivers without "name" of one
-// type are "modbus_tcp" and "modbus_tcp#2". ONE rule for the runtime (the driver's name: its tags, its "No connection"
-// alarm comm.<name>, sys.comm.lost.<name>, the badge) and for the settings the device keeps for it (project.local.json,
-// System > Driver: driver_keys). Disabled entries count too, so switching one off moves no other name; the first of a
-// name - a driver alone with its name - keeps it as it was.
+// A driver's name is its ID (#483): its "name", else its type ("driver" without one) - an old project with one driver of
+// a type and no "name" keeps working. ONE rule for the runtime (the driver's name: its tags, its "No connection" alarm
+// comm.<name>, sys.comm.lost.<name>, the badge, its System > Driver page) and for the settings the device keeps for it
+// (project.local.json, keyed by the name). Two of one name are a --check problem; nothing is numbered.
+std::string driver_name(const json& cfg);
+// driver_name of each entry of the project's "drivers" array, in its order
 std::vector<std::string> driver_names(const json* drivers);
 // A driver type that talks to a device holding the values (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP under
 // both its names, the OPC UA client) - not MQTT, the OPC UA server or a simulation. Any letter case.

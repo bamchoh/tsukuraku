@@ -25,11 +25,34 @@ Object.assign(M, {
   setProcedureContact(alarm, v) { this.procedureEdit(alarm, p => { p.contact = String(v || '').trim(); }); },
   procedureSteps(alarm) { const p = alarm && alarm.procedure; return p && Array.isArray(p.steps) ? p.steps.length : 0; },
 
+  // A new driver gets its name at once (a driver's name is its ID, #483): its type, a second one of the type <type>2 ...
   addDriver(type) {
     this.mutate(() => {
       const d = this.st.project.drivers = this.st.project.drivers || [];
-      d.push(U.clone(SCHEMA.driverDefaults[type]) || { type });
+      d.push(this.newDriver(d, type));
     });
+  },
+  newDriver(drivers, type) { return Object.assign({ type, name: M.newDriverName(drivers, type) }, U.clone(SCHEMA.driverDefaults[type]) || {}); },
+  // At a Save, every driver without "name" gets one, in the style of a new driver (newDriverName): the first of a type
+  // its type, a later one <type>2, <type>3 ... - skipping a name another driver has. An old project (0.11.0 and before,
+  // no names) with two drivers of one type so comes out valid; the first keeps the name the runtime gave it. -> how many
+  // were named
+  nameDrivers(project) {
+    const p = project || this.st.project;
+    if (!p || !Array.isArray(p.drivers)) return 0;
+    const unnamed = d => d && typeof d === 'object' && !Array.isArray(d) && d.name === undefined && typeof d.type === 'string';
+    const named = p.drivers.filter(d => !unnamed(d));         // (their names are taken: the unnamed ones go around them)
+    let n = 0;
+    p.drivers.forEach(d => {
+      if (!unnamed(d)) return;
+      const name = M.newDriverName(named, d.type);
+      const keep = Object.entries(d);
+      for (const k of Object.keys(d)) delete d[k];
+      for (const [k, v] of keep) { d[k] = v; if (k === 'type') d.name = name; }
+      named.push(d);
+      n++;
+    });
+    return n;
   },
   removeDriver(i) { this.mutate(() => this.st.project.drivers.splice(i, 1)); },
 
@@ -129,17 +152,10 @@ Object.assign(M, {
     for (const s of screens || this.st.screens || []) if (s && isObj(s.data) && Array.isArray(s.data.children)) s.data.children.forEach(widget);
     return n;
   },
-  // How project.local.json names a driver: its "name", else its "type"; "#2", "#3" for repeats
-  // (the same rule as driver_keys() in the runtime).
+  // How project.local.json names a driver: its name (M.driverName - as the runtime's driver_name)
   driverKey(i) {
-    const d = (this.st.project && this.st.project.drivers) || [], seen = {};
-    let key = '';
-    for (let k = 0; k <= i && k < d.length; k++) {
-      const base = (d[k] && (typeof d[k].name === 'string' ? d[k].name : typeof d[k].type === 'string' ? d[k].type : '')) || 'driver';
-      seen[base] = (seen[base] || 0) + 1;
-      key = seen[base] > 1 ? base + '#' + seen[base] : base;
-    }
-    return key;
+    const d = (this.st.project && this.st.project.drivers) || [];
+    return i >= 0 && i < d.length ? M.driverName(d[i]) : '';
   },
   // A copy of local settings (project.local.json) with one driver setting set, or removed when
   // value is empty; objects that become empty are dropped.

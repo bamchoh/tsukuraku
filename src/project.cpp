@@ -120,7 +120,7 @@ void Project::apply_local_overlay()
     const json* od = jget(overlay, "drivers");
     json* drivers = root_.is_object() && root_.contains("drivers") && root_["drivers"].is_array() ? &root_["drivers"] : nullptr;
     if(!od || !od->is_object() || !drivers) return;
-    std::vector<std::string> keys = driver_keys(drivers);
+    std::vector<std::string> keys = driver_names(drivers);
     int applied = 0;
     for(size_t i = 0; i < keys.size(); i++) {
         const json* o = jget(*od, keys[i].c_str());
@@ -138,14 +138,14 @@ void Project::apply_local_overlay()
 const json* Project::driver_config(const std::string& key) const
 {
     const json* drivers = jget(root_, "drivers");
-    std::vector<std::string> keys = driver_keys(drivers);
+    std::vector<std::string> keys = driver_names(drivers);
     for(size_t i = 0; i < keys.size(); i++) if(keys[i] == key) return &(*drivers)[i];
     return nullptr;
 }
 
 const json* Project::driver_base_config(const std::string& key) const
 {
-    std::vector<std::string> keys = driver_keys(&base_drivers_);
+    std::vector<std::string> keys = driver_names(&base_drivers_);
     for(size_t i = 0; i < keys.size(); i++) if(keys[i] == key) return &base_drivers_[i];
     return nullptr;
 }

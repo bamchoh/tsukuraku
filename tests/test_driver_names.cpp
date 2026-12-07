@@ -1,6 +1,6 @@
-// The names of the drivers (driver_names: two of one name are "x" and "x#2") and a driver of the project that does not
-// run (its settings cannot be used, it did not start): what the screen, the writes and the alarms make of them.
-// Review 6, Q2-1 and Q2-3.
+// The names of the drivers (driver_names: a driver's name is its ID - its "name", else its type; #483) and a driver of the
+// project that does not run (its settings cannot be used, it did not start): what the screen, the writes and the alarms
+// make of them. Review 6, Q2-3.
 #include <doctest.h>
 #include <atomic>
 #include <cstdint>
@@ -55,31 +55,28 @@ struct Cleanup {
 };
 } // namespace
 
-TEST_CASE("driver names: two of one name are \"x\" and \"x#2\" - one rule for the runtime, the alarms, the tags and the settings on the device (review 6, Q2-1)" * doctest::test_suite("safety"))
+TEST_CASE("driver names: a driver's name is its ID - its \"name\", else its type; nothing is numbered (#483)" * doctest::test_suite("safety"))
 {
     const json arr = json::parse(R"([
         { "type": "modbus_tcp", "map": [ { "tag": "a" } ] },
-        { "type": "modbus_tcp", "map": [ { "tag": "b" } ] },
+        { "type": "modbus_tcp", "name": "press", "map": [ { "tag": "b" } ] },
         { "type": "slmp", "name": "plc" },
-        { "type": "fins", "name": "plc", "enabled": false },
-        { "type": "s7", "name": "plc" },
+        { "type": "fins", "name": "plc2", "enabled": false },
         { "type": "modbus_rtu" },
         { "name": 5 } ])");
-    // the first of a name keeps it (a driver alone with its name: its alarm, its settings on the device stay where they were);
-    // a disabled one counts too - switching it off moves no other name
-    CHECK(driver_names(&arr) == std::vector<std::string>{ "modbus_tcp", "modbus_tcp#2", "plc", "plc#2", "plc#3", "modbus_rtu", "driver" });
-    CHECK(driver_keys(&arr) == driver_names(&arr));               // (project.local.json, System > Driver)
+    // (an old project with one driver of a type and no "name" keeps its name; "#2" is never made - two of one name are a
+    // --check problem)
+    CHECK(driver_names(&arr) == std::vector<std::string>{ "modbus_tcp", "press", "plc", "plc2", "modbus_rtu", "driver" });
     CHECK(driver_names(nullptr).empty());
-    // a name written "x#2" by hand is not made a second time
-    const json hand = json::parse(R"([ { "type": "s7" }, { "type": "s7", "name": "s7#2" }, { "type": "s7" } ])");
-    CHECK(driver_names(&hand) == std::vector<std::string>{ "s7", "s7#2", "s7#3" });
+    const json two = json::parse(R"([ { "type": "s7" }, { "type": "s7", "name": "s7#2" }, { "type": "s7" } ])");
+    CHECK(driver_names(&two) == std::vector<std::string>{ "s7", "s7#2", "s7" });
     // the tags' devices and the "No connection" alarms go by these names
     bool b_found = false;
-    for(const TagDevice& d : tag_devices(&arr)) if(d.tag == "b") { CHECK(d.driver == "modbus_tcp#2"); b_found = true; }
+    for(const TagDevice& d : tag_devices(&arr)) if(d.tag == "b") { CHECK(d.driver == "press"); b_found = true; }
     CHECK(b_found);
     std::vector<std::string> alarm_names;
     for(const json& a : comm_alarm_items(&arr)) alarm_names.push_back(a["name"].get<std::string>());
-    CHECK(alarm_names == std::vector<std::string>{ "comm.modbus_tcp", "comm.modbus_tcp#2", "comm.plc", "comm.plc#3", "comm.modbus_rtu" });
+    CHECK(alarm_names == std::vector<std::string>{ "comm.modbus_tcp", "comm.press", "comm.plc", "comm.modbus_rtu" });
 }
 
 // (two modbus_tcp drivers without a name, written to: test_driver_modbus.cpp - a device on this machine)

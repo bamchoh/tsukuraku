@@ -1,5 +1,5 @@
 {
- "description": "Two modbus_tcp drivers without a name and two drivers both named \"plc\", each with its own tag: a write of each tag goes to its own driver - from #453 on the second driver of a name had its writes refused by the first (\"'modbus_tcp' does not write it\"); the second of a name is \"<name>#2\" now",
+ "description": "Two modbus_tcp drivers without a name and two drivers both named \"plc\", each with its own tag: a write of each tag goes to its own driver - from #453 on the second driver of a name had its writes refused by the first (\"'modbus_tcp' does not write it\"); the second of a name was \"<name>#2\" in 0.11.0. Since #483 a --check problem (a driver's name is its ID): both run under one name, the writes of the second one's tags are refused",
  "device": "modbus",
  "clicks": [
   "100,50,3000",

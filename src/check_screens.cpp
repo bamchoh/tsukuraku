@@ -4,6 +4,7 @@
 // (The parts of the check: see check_internal.hpp.)
 #include <cctype>
 #include "check_internal.hpp"
+#include "driver.hpp"
 #include "system_settings.hpp"
 
 namespace hml {
@@ -493,7 +494,7 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
     }
     // the screens of the system settings can be gone to as well: "__system" (the menu), "__system_<page>"
     // (the pages the runtime has; a driver's page only for a driver of this project)
-    for(const std::string& k : driver_keys(jget(root, "drivers"))) {
+    for(const std::string& k : driver_names(jget(root, "drivers"))) {
         std::string id = "__system_driver_";
         for(char ch : k) id += std::isalnum(static_cast<unsigned char>(ch)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(ch))) : '_';
         c.driver_pages.insert(id);

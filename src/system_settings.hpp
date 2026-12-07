@@ -200,8 +200,6 @@ void system_light_palette(json& screen);
 std::string driver_field_label(const std::string& key);
 std::vector<std::string> driver_field_labels();               // every name of the list (for the test of the translations)
 
-// Overlay keys of the drivers array: "name" or "type", "#n" appended for duplicates.
-std::vector<std::string> driver_keys(const json* drivers);
 
 // Helpers shared by the pages
 std::string run_command(const std::string& cmd, int* exit_code = nullptr);   // stdout+stderr

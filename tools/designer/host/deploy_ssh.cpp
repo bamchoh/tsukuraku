@@ -108,21 +108,16 @@ std::string posix_cksum(const fs::path& p, bool* ok)
     return std::to_string(~crc) + " " + std::to_string(size);
 }
 
-// How project.local.json names a driver: its "name", else its "type"; "#2", "#3" for repeats
-// (the same rule as driver_keys() in the runtime).
+// How project.local.json names a driver: its "name", else its "type" (the runtime's driver_name: a driver's name is its
+// ID, nothing is numbered - #483)
 std::vector<std::string> driver_keys(const json& drivers)
 {
     std::vector<std::string> keys;
     if(!drivers.is_array()) return keys;
-    std::vector<std::pair<std::string, int>> seen;
     for(const json& cfg : drivers) {
         std::string key = "driver";
         if(cfg.is_object() && cfg.contains("name") && cfg["name"].is_string()) key = cfg["name"].get<std::string>();
         else if(cfg.is_object() && cfg.contains("type") && cfg["type"].is_string()) key = cfg["type"].get<std::string>();
-        int n = 0;
-        for(auto& s : seen) if(s.first == key) n = ++s.second;
-        if(n == 0) { seen.emplace_back(key, 1); n = 1; }
-        if(n > 1) key += "#" + std::to_string(n);
         keys.push_back(key);
     }
     return keys;

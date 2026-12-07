@@ -283,7 +283,9 @@ test('a Save writes back every form the README documents: all of its JSON exampl
     M.problems(); M.tagUses(); M.tagChoices(); M.navLinks();
     const out = M.filesToWrite();
     deq(out.map(f => f.rel), made.files.map(f => f.rel), name + ': the same files');
-    for (const f of made.files) assert.equal(out.find(o => o.rel === f.rel).text, f.text, name + ': ' + f.rel + ' is written back as it was read, key for key');
+    // (every driver without "name" gets one - its type, a later one of the type <type>2 ... - #483)
+    const want = f => { if (f.rel !== 'project.json') return f.text; const j = JSON.parse(f.text); M.nameDrivers(j); return JSON.stringify(j, null, 2) + '\n'; };
+    for (const f of made.files) assert.equal(out.find(o => o.rel === f.rel).text, want(f), name + ': ' + f.rel + ' is written back as it was read, key for key');
   }
 });
 
@@ -565,11 +567,20 @@ test('M tags and drivers', () => {
   M.addDriver('modbus_tcp');
   M.addDriver('unknown');
   assert.equal(M.st.project.drivers.length, 2);
-  deq(M.st.project.drivers[0], SCHEMA.driverDefaults.modbus_tcp);
-  assert.notEqual(M.st.project.drivers[0], SCHEMA.driverDefaults.modbus_tcp);   // a copy
-  deq(M.st.project.drivers[1], { type: 'unknown' });
+  // a new driver has its name at once (a driver's name is its ID, #483): its type
+  deq(M.st.project.drivers[0], Object.assign({ type: 'modbus_tcp', name: 'modbus_tcp' }, SCHEMA.driverDefaults.modbus_tcp));
+  assert.deepEqual(Object.keys(M.st.project.drivers[0]).slice(0, 2), ['type', 'name']);
+  assert.equal(SCHEMA.driverDefaults.modbus_tcp.name, undefined);                 // (a copy: the table is not changed)
+  deq(M.st.project.drivers[1], { type: 'unknown', name: 'unknown' });
+  // a second one of a type: <type>2, then the first free number (a name written by hand counts)
+  M.addDriver('modbus_tcp');
+  assert.equal(M.st.project.drivers[2].name, 'modbus_tcp2');
+  M.st.project.drivers.push({ type: 'slmp', name: 'modbus_tcp3' });
+  M.addDriver('modbus_tcp');
+  assert.equal(M.st.project.drivers[4].name, 'modbus_tcp4');
+  M.st.project.drivers.splice(2);
   M.removeDriver(0);
-  deq(M.st.project.drivers, [{ type: 'unknown' }]);
+  deq(M.st.project.drivers, [{ type: 'unknown', name: 'unknown' }]);
 });
 
 test('M scripts: add, rename (script actions follow), trigger keys, remove', () => {
@@ -764,7 +775,7 @@ test('M.driverKey names drivers like the runtime does; local driver settings are
   const { M } = load();
   M.newProject('t', 480, 320);
   M.mutate(() => { M.st.project.drivers = [{ type: 'sim' }, { type: 'modbus_rtu', name: 'PLC' }, { type: 'sim' }, { type: 'modbus_rtu' }, {}]; });
-  deq([0, 1, 2, 3, 4].map(i => M.driverKey(i)), ['sim', 'PLC', 'sim#2', 'modbus_rtu', 'driver']);
+  deq([0, 1, 2, 3, 4].map(i => M.driverKey(i)), ['sim', 'PLC', 'sim', 'modbus_rtu', 'driver']);     // (not numbered: #483)
 
   let local = M.withLocalDriverSetting({}, 'PLC', 'device', 'COM4');
   deq(local, { drivers: { PLC: { device: 'COM4' } } });
@@ -3910,7 +3921,8 @@ test('Save: a value written with another name is written in its official spellin
     if (a && b && typeof a === 'object' && typeof b === 'object') {
       assert.equal(Array.isArray(a), Array.isArray(b), at);
       const ka = Object.keys(a), kb = Object.keys(b);
-      // (a driver named by its type keeps that name: "opcua" -> type opcua_server, name opcua)
+      // (a driver named by its type keeps that name: "opcua" -> type opcua_server, name opcua; one without a name gets its
+      // type as its name - #483)
       if (ka.join() !== kb.join()) { assert.deepEqual(kb.filter(k => !ka.includes(k)), ['name'], at); diffs.push(at + '.name=' + b.name); }
       for (const k of ka) walk(a[k], b[k], at + '.' + k);
     } else if (a !== b) diffs.push(at + ': ' + a + ' -> ' + b);
@@ -3923,7 +3935,7 @@ test('Save: a value written with another name is written in its official spellin
     'project.simulation.items.0.mode: sawtooth -> ramp', 'project.simulation.items.1.mode: Toggle -> square', 'project.simulation.items.2.mode: Sine -> sine',
     'project.drivers.0.map.0.area: hr -> holding', 'project.drivers.0.map.1.area: IR -> input', 'project.drivers.0.map.2.area: di -> discrete', 'project.drivers.0.map.3.area: Coil -> coil',
     'project.drivers.1.type: ethernet_ip -> enip', 'project.drivers.2.name=opcua', 'project.drivers.2.type: opcua -> opcua_server',
-    'project.drivers.3.items.0.mode: SAWTOOTH -> ramp', 'project.screens.1.children.0.type: container -> panel',
+    'project.drivers.3.name=sim', 'project.drivers.3.items.0.mode: SAWTOOTH -> ramp', 'project.screens.1.children.0.type: container -> panel',
     'a.children.0.type: obj -> panel', 'a.children.0.children.0.type: container -> panel']);
   // ("obj" as a label's text, a data log group named "sawtooth", a driver named "hr", "_note": what is no such value stays)
   // the model is what was saved: the problems list has no advice of another name left
@@ -3982,7 +3994,7 @@ test('sim drivers: the designer offers to move their items into "simulation" whe
   assert.equal(plan({ simulation: { items: 'x' }, drivers: [{ type: 'sim', items: [{ tag: 'a' }] }] }), null);
   // a Save moves nothing (that is asked when the project is opened): the driver stays, its values in their official spelling
   plan({ drivers: [{ type: 'sim', items: [{ tag: 'a', mode: 'sawtooth' }] }] });
-  deq(JSON.parse(M.filesToWrite()[0].text).drivers, [{ type: 'sim', items: [{ tag: 'a', mode: 'ramp' }] }]);
+  deq(JSON.parse(M.filesToWrite()[0].text).drivers, [{ type: 'sim', name: 'sim', items: [{ tag: 'a', mode: 'ramp' }] }]);
 });
 
 test('M.advice: a sim driver and a driver type of another name are advice, as --check says them; in Japanese too (#452)', () => {
@@ -4025,18 +4037,30 @@ test('M.problems: one tag, one device - two drivers, a reader and a writer, an M
   inJapanese(said.map(x => x.text));
 });
 
-test('M.advice: two drivers of one name - two of a type without "name", a name written twice - the second is "x#2", as --check says; in Japanese too (review 6, Q2-1)', () => {
+test('M.problems: a driver\'s name is its ID - two of one name (two of a type without "name", a name written twice, one switched off) are a problem, as --check says; in Japanese too (#483)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
   M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', host: 'h' }, { type: 'slmp', name: 'plc', host: 'h' },
-                          { type: 'fins', name: 'plc', host: 'h', enabled: false }, { type: 's7', name: 'plc', host: 'h' }];
-  deq(M.driverNames(M.st.project.drivers), ['modbus_tcp', 'modbus_tcp#2', 'plc', 'plc#2', 'plc#3']);
-  deq(M.driverNames([{ type: 's7' }, { type: 's7', name: 's7#2' }, { type: 's7' }]), ['s7', 's7#2', 's7#3']);     // (as src/driver.cpp)
-  const said = M.advice().map(x => x.text);
-  for (const t of ['modbus_tcp: no "name", and its type is also the name of drivers[0]: this one is called "modbus_tcp#2" (its "No connection" alarm, sys.comm.lost.modbus_tcp#2, its settings on the device) - give each driver its own "name"',
-                   'plc: "name": "plc" is also the name of drivers[2]: this one is called "plc#3" (its "No connection" alarm, sys.comm.lost.plc#3, its settings on the device) - give each driver its own "name"'])
-    assert.ok(said.includes(t), t + ' | ' + said.join(' | '));
-  assert.equal(said.filter(t => /is also the name of/.test(t)).length, 3);
-  assert.ok(!M.problems().some(x => /is also the name of/.test(x.text)));
-  inJapanese(said.filter(t => /is also the name of/.test(t)));
+                          { type: 'fins', name: 'plc', host: 'h', enabled: false }, { type: 's7', host: 'h' }];
+  deq(M.driverNames(M.st.project.drivers), ['modbus_tcp', 'modbus_tcp', 'plc', 'plc', 's7']);     // (as src/driver.cpp: nothing is numbered)
+  const said = M.problems().map(x => x.text).filter(t => /is also the name of/.test(t));
+  deq(said, ['modbus_tcp: no "name", and its type is also the name of drivers[0] - a driver\'s name is its ID (its tags, its "No connection" alarm, sys.comm.lost.modbus_tcp, its settings on the device): give each driver its own "name"',
+             'plc: "name": "plc" is also the name of drivers[2] - a driver\'s name is its ID (its tags, its "No connection" alarm, sys.comm.lost.plc, its settings on the device): give each driver its own "name"']);
+  assert.ok(!M.advice().some(x => /is also the name of/.test(x.text)));
+  inJapanese(said);
+});
+
+test('Save: every driver without "name" gets one - its type, a later one of the type <type>2, <type>3 (skipping a name taken) - so an old project with two of a type comes out valid (#483)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', host: 'h2' }, { type: 's7', host: 'h' }, { type: 'slmp', name: 'line' },
+                          { host: 'x' }, { type: 'modbus_tcp', name: 'modbus_tcp3' }, { type: 'modbus_tcp', host: 'h3' }, { type: 'slmp', name: 'fins' }, { type: 'fins' }];
+  assert.equal(M.problems().filter(x => /is also the name of/.test(x.text)).length, 3);     // (before: drivers[1], [6] are modbus_tcp, [8] is fins)
+  const saved = JSON.parse(M.filesToWrite()[0].text).drivers;
+  deq(saved, [{ type: 'modbus_tcp', name: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', name: 'modbus_tcp2', host: 'h2' }, { type: 's7', name: 's7', host: 'h' },
+              { type: 'slmp', name: 'line' }, { host: 'x' }, { type: 'modbus_tcp', name: 'modbus_tcp3' }, { type: 'modbus_tcp', name: 'modbus_tcp4', host: 'h3' },
+              { type: 'slmp', name: 'fins' }, { type: 'fins', name: 'fins2' }]);
+  assert.deepEqual(Object.keys(saved[1]), ['type', 'name', 'host']);
+  assert.ok(!M.problems().some(x => /is also the name of/.test(x.text)));                    // (after: valid)
+  deq(M.driverNames(M.st.project.drivers), ['modbus_tcp', 'modbus_tcp2', 's7', 'line', 'driver', 'modbus_tcp3', 'modbus_tcp4', 'fins', 'fins2']);
 });

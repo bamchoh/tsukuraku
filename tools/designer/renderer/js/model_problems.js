@@ -32,21 +32,20 @@ Object.assign(M, {
     const a = typeof r.access === 'string' ? r.access.toLowerCase() : '';
     return ['ro', 'rw', 'wo'].includes(a) ? a : 'ro';
   },
-  // The name the runtime gives each driver (src/driver.cpp driver_names): its "name", else its type; a name a driver
-  // before it has already gets "#2", "#3" ... (two "modbus_tcp" without "name": "modbus_tcp", "modbus_tcp#2")
-  driverNames(drivers) {
-    const list = Array.isArray(drivers) ? drivers : [];
-    const base = d => (d && typeof d === 'object' && typeof d.name === 'string') ? d.name : (d && typeof d === 'object' && typeof d.type === 'string') ? d.type : 'driver';
-    const seen = new Map(), taken = new Set(list.map(base));    // ("x#2" written by hand is not made twice)
-    return list.map(d => {
-      const b = base(d);
-      seen.set(b, (seen.get(b) || 0) + 1);
-      if (seen.get(b) === 1) return b;
-      let n;
-      do { n = b + '#' + seen.get(b); if (taken.has(n)) seen.set(b, seen.get(b) + 1); else break; } while (true);
-      taken.add(n);
-      return n;
-    });
+  // A driver's name is its ID (src/driver.cpp driver_name; #483): its "name", else its type ("driver" without one).
+  // Nothing is numbered: two of one name are a problem (findings).
+  driverName(d) {
+    return (d && typeof d === 'object' && typeof d.name === 'string') ? d.name : (d && typeof d === 'object' && typeof d.type === 'string') ? d.type : 'driver';
+  },
+  driverNames(drivers) { return (Array.isArray(drivers) ? drivers : []).map(d => M.driverName(d)); },
+  // The name a new driver of this type gets (written into the file at once): its type, else <type>2, <type>3 ... - the
+  // first that no driver has
+  newDriverName(drivers, type) {
+    const taken = new Set(M.driverNames(drivers));
+    if (!taken.has(type)) return type;
+    let n = 2;
+    while (taken.has(type + n)) n++;
+    return type + n;
   },
   // Every place a driver's table names a tag that makes it a device's (src/data_transfer.cpp tag_table_entries): a row of a
   // PLC-type driver's map, an MQTT subscribe entry (a tag, a field of a message) - every driver, a switched off one too
@@ -381,17 +380,16 @@ Object.assign(M, {
       list(p.uploads, 'uploads', 'project', 'upload');
       list(p.schedules, 'schedules', 'project', 'schedule');
       if (p.simulation && typeof p.simulation === 'object') list(p.simulation.items, 'simulation.items', 'project', 'simulation item');
-      // the names the runtime gives the drivers (src/driver.cpp driver_names): a name a driver before it has is "<name>#2"
-      const names = M.driverNames(p.drivers), base = d => typeof d.name === 'string' ? d.name : typeof d.type === 'string' ? d.type : 'driver';
+      // a driver's name is its ID (src/driver.cpp driver_name; #483)
+      const names = M.driverNames(p.drivers);
       (p.drivers || []).forEach((d, i) => {
         if (!d || typeof d !== 'object') return;
         const n = d.name || d.type, at = { view: 'drivers', index: i };
-        // (as --check: two drivers of one name - two of a type without "name", a name written twice - advice: it runs so)
-        if (typeof d.type === 'string' && names[i] !== base(d)) {
-          const first = p.drivers.findIndex(o => o && typeof o === 'object' && base(o) === base(d));
-          out.push(Object.assign({ advice: true, text: n + ': ' + (typeof d.name === 'string' ? '"name": "' + base(d) + '" is also the name of ' : 'no "name", and its type is also the name of ')
-            + 'drivers[' + first + ']: this one is called "' + names[i] + '" (its "No connection" alarm, sys.comm.lost.' + names[i] + ', its settings on the device) - give each driver its own "name"' }, at));
-        }
+        // (as --check: two drivers of one name - two of a type without "name", a name written twice, a switched-off one too)
+        const first = names.indexOf(names[i]);
+        if (typeof d.type === 'string' && first < i)
+          out.push(Object.assign({ text: n + ': ' + (typeof d.name === 'string' ? '"name": "' + names[i] + '" is also the name of ' : 'no "name", and its type is also the name of ')
+            + 'drivers[' + first + '] - a driver\'s name is its ID (its tags, its "No connection" alarm, sys.comm.lost.' + names[i] + ', its settings on the device): give each driver its own "name"' }, at));
         // (as --check: another name of a type, and "sim" - the one way is "simulation"; the runtime reads both for ever)
         if (typeof d.type === 'string' && Object.prototype.hasOwnProperty.call(SCHEMA.driverKeys.alias, d.type))
           out.push(Object.assign({ advice: true, text: n + ': type "' + d.type + '": write "' + SCHEMA.driverKeys.alias[d.type] + '" (another name of it)'

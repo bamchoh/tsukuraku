@@ -422,7 +422,9 @@ Object.assign(M, {
     this.mutate(() => {
       const p = this.st.project, tags = p.tags = p.tags || [], drivers = p.drivers = p.drivers || [];
       if (!(drv >= 0 && drivers[drv] && drivers[drv].type === type)) {
-        drivers.push(U.clone(SCHEMA.driverDefaults[type]) || { type, map: [] });
+        const nd = this.newDriver(drivers, type);
+        if (!nd.map) nd.map = [];
+        drivers.push(nd);
         drv = drivers.length - 1;
       }
       const d = drivers[drv], map = d.map = d.map || [];
