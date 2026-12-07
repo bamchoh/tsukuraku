@@ -1221,3 +1221,22 @@ TEST_CASE("check: a text where the table wants a number - a problem where --chec
     CHECK(has(t.advice, "locale: date 5 is not one of ymd, dmy, mdy - the device uses \"ymd\""));
     CHECK(has(t.advice, "scanner: end true is not one of enter, timeout - the device uses \"enter\""));
 }
+
+TEST_CASE("check: two drivers of one name - two of a type without \"name\", a name written twice - advice: the second is called \"x#2\" (review 6, Q2-1)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "x", "type": "int" }, { "name": "y", "type": "int" }, { "name": "z", "type": "int" } ],
+      "drivers": [
+        { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "x", "addr": 1 } ] },
+        { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "y", "addr": 2 } ] },
+        { "type": "slmp", "name": "plc", "host": "h", "write_ranges": [ "D0-D9" ], "map": [ { "tag": "z", "addr": "D1" } ] },
+        { "type": "slmp", "name": "plc", "host": "h2", "write_ranges": [ "D0-D9" ], "map": [ { "tag": "z", "addr": "D1", "access": "ro" } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const Said s = check_both(p);
+    CHECK(has(s.advice, "drivers[1] (modbus_tcp): no \"name\", and its type is also the name of drivers[0]: this one is called \"modbus_tcp#2\""));
+    CHECK(has(s.advice, "drivers[3] (plc): \"name\": \"plc\" is also the name of drivers[2]: this one is called \"plc#2\" (its \"No connection\" alarm, "
+                        "sys.comm.lost.plc#2, its settings on the device) - give each driver its own \"name\""));
+    CHECK_FALSE(has(s.advice, "drivers[0] (modbus_tcp): no \"name\""));
+    CHECK_FALSE(has(s.problems, "is also the name of"));          // (it runs so: advice, not a problem)
+}

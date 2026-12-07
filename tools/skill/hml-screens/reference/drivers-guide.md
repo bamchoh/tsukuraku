@@ -49,6 +49,8 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
    If the range in the table and the tag's `min` / `max` differ, take the narrower one and ask which is right.
 3. **Add one driver** (`type` and keys from `drivers.md`). `map` has 1 row per tag. Make a bool tag (such as `plc_online`:
    true while connected and read on that connection) and put it in `status_tag`.
+   **Give every driver its own `"name"`** (`"line1"`, `"press"`) when the project has two of one type: without it the second is called `<type>#2` (its
+   "No connection" alarm, `sys.comm.lost.<name>`, its settings on the device); `--check` advises it.
 4. **Tell when communication is lost**: in `alarms`, `{ "name": "plc_comm", "tag": "plc_online", "condition": "false", "severity": "critical", "message": "PLC communication lost" }`.
    **If there is already a communication-fault tag and alarm, use them** (do not add a new alarm. If the tag is the other way round, use a script: `tag.plc_comm_error = not tag.plc_online`).
    Show the communication status in the header (the template). Having been asked for the connection is a reason that allows adding this indication to the template (write it in the report).

@@ -1,0 +1,141 @@
+{
+ "title": "not_started",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "t",
+   "type": "int",
+   "init": 42
+  },
+  {
+   "name": "sp",
+   "type": "int",
+   "init": 7
+  },
+  {
+   "name": "x",
+   "type": "int"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_rtu",
+   "name": "line",
+   "unit_id": 1,
+   "map": [
+    {
+     "tag": "t",
+     "area": "holding",
+     "addr": 1
+    },
+    {
+     "tag": "sp",
+     "area": "holding",
+     "addr": 2
+    }
+   ]
+  },
+  {
+   "type": "modbus_tcp",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "x",
+     "area": "holding",
+     "addr": 3
+    }
+   ],
+   "name": "plc"
+  }
+ ],
+ "alarms": {
+  "items": [
+   {
+    "name": "hi",
+    "tag": "t",
+    "condition": "gt",
+    "value": 40,
+    "message": "t high"
+   }
+  ]
+ },
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "button",
+     "name": "b",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc",
+     "on_click": {
+      "action": "inc",
+      "tag": "sp",
+      "by": 1
+     }
+    },
+    {
+     "type": "button",
+     "name": "bx",
+     "x": 220,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "x",
+     "on_click": {
+      "action": "set",
+      "tag": "x",
+      "value": 5
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 150,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "t",
+       "format": "t = %d"
+      }
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 200,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "sp",
+       "format": "sp = %d"
+      }
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 250,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "x",
+       "format": "x = %d"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

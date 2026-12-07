@@ -1,0 +1,201 @@
+{
+ "title": "same_name",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "a",
+   "type": "int"
+  },
+  {
+   "name": "b",
+   "type": "int"
+  },
+  {
+   "name": "c",
+   "type": "int"
+  },
+  {
+   "name": "d",
+   "type": "int"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "a",
+     "area": "holding",
+     "addr": 1
+    }
+   ]
+  },
+  {
+   "type": "modbus_tcp",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "b",
+     "area": "holding",
+     "addr": 2
+    }
+   ]
+  },
+  {
+   "type": "modbus_tcp",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "c",
+     "area": "holding",
+     "addr": 3
+    }
+   ],
+   "name": "plc"
+  },
+  {
+   "type": "modbus_tcp",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "d",
+     "area": "holding",
+     "addr": 4
+    }
+   ],
+   "name": "plc"
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "button",
+     "name": "ba",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "a",
+     "on_click": {
+      "action": "set",
+      "tag": "a",
+      "value": 11
+     }
+    },
+    {
+     "type": "button",
+     "name": "bb",
+     "x": 220,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "b",
+     "on_click": {
+      "action": "set",
+      "tag": "b",
+      "value": 22
+     }
+    },
+    {
+     "type": "button",
+     "name": "bc",
+     "x": 420,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "c",
+     "on_click": {
+      "action": "set",
+      "tag": "c",
+      "value": 33
+     }
+    },
+    {
+     "type": "button",
+     "name": "bd",
+     "x": 620,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "d",
+     "on_click": {
+      "action": "set",
+      "tag": "d",
+      "value": 44
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 150,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "a",
+       "format": "a = %d"
+      }
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 200,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "b",
+       "format": "b = %d"
+      }
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 250,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "c",
+       "format": "c = %d"
+      }
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 300,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "d",
+       "format": "d = %d"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

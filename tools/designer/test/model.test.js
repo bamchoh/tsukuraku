@@ -3997,3 +3997,19 @@ test('M.advice: a sim driver and a driver type of another name are advice, as --
   assert.ok(!M.problems().some(x => /a driver of type "sim"|another name/.test(x.text)));
   inJapanese(said.filter(t => /"sim"|another name/.test(t)));
 });
+
+test('M.advice: two drivers of one name - two of a type without "name", a name written twice - the second is "x#2", as --check says; in Japanese too (review 6, Q2-1)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', host: 'h' }, { type: 'slmp', name: 'plc', host: 'h' },
+                          { type: 'fins', name: 'plc', host: 'h', enabled: false }, { type: 's7', name: 'plc', host: 'h' }];
+  deq(M.driverNames(M.st.project.drivers), ['modbus_tcp', 'modbus_tcp#2', 'plc', 'plc#2', 'plc#3']);
+  deq(M.driverNames([{ type: 's7' }, { type: 's7', name: 's7#2' }, { type: 's7' }]), ['s7', 's7#2', 's7#3']);     // (as src/driver.cpp)
+  const said = M.advice().map(x => x.text);
+  for (const t of ['modbus_tcp: no "name", and its type is also the name of drivers[0]: this one is called "modbus_tcp#2" (its "No connection" alarm, sys.comm.lost.modbus_tcp#2, its settings on the device) - give each driver its own "name"',
+                   'plc: "name": "plc" is also the name of drivers[2]: this one is called "plc#3" (its "No connection" alarm, sys.comm.lost.plc#3, its settings on the device) - give each driver its own "name"'])
+    assert.ok(said.includes(t), t + ' | ' + said.join(' | '));
+  assert.equal(said.filter(t => /is also the name of/.test(t)).length, 3);
+  assert.ok(!M.problems().some(x => /is also the name of/.test(x.text)));
+  inJapanese(said.filter(t => /is also the name of/.test(t)));
+});
