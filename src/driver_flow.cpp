@@ -197,6 +197,10 @@ FlowDriver::Step FlowDriver::round()
     size_t answered = 0, asked = 0;
     bool all_answered = true;
     std::set<int> skip;                       // a serial line: the units that did not answer in this round
+    if(n == 0) {                              // nothing to read: what waits goes out all the same (System > Addresses)
+        const Step s = serve_writes_and_devices(true);
+        if(s != Step::Go) return s;
+    }
     for(size_t i = 0; i < n; i++) {
         Step s = serve_writes_and_devices(true);        // a write before the next read
         if(s != Step::Go) return s;

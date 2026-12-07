@@ -511,7 +511,11 @@ TEST_CASE("slmp: end codes, silence, garbage and a dropped connection")
         std::lock_guard<std::mutex> g(srv.mutex);
         srv.word(kD, 0) = 5;
     }
-    REQUIRE(start(rt, slmp_cfg(srv, json::parse(R"([ { "tag": "d", "addr": "D0" } ])"))) == 1);
+    // (the back-off is reset only once a round was read - #483 - and garbage answers every read: from 100 ms it doubles
+    // 100, 200, 400 ... while the three kinds below follow each other; from the default 500 ms it reached 5 s)
+    json cfg = slmp_cfg(srv, json::parse(R"([ { "tag": "d", "addr": "D0" } ])"));
+    cfg["reconnect_ms"] = 100;
+    REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for([&] { return d->get_number() == 5; }));
 
     // an end code: the connection stays, the value is kept, it reads again when it is fine
@@ -543,17 +547,104 @@ TEST_CASE("slmp: end codes, silence, garbage and a dropped connection")
     for(const Bytes& b : bad) {
         const int c0 = srv.connections;
         { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = [b](const Bytes&) { return b; }; }
-        REQUIRE(wait_for([&] { return srv.connections > c0 + 1; }, 6000));
+        REQUIRE(wait_for([&] { return srv.connections > c0 + 1; }, 10000));
         { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = nullptr; }
     }
     { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 0) = 8; }
-    REQUIRE(wait_for([&] { return d->get_number() == 8 && tagv("online") == 1; }, 6000));
+    REQUIRE(wait_for([&] { return d->get_number() == 8 && tagv("online") == 1; }, 10000));
 
     // the server drops the connection
     { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = [](const Bytes&) { return Bytes{ 0xEE }; }; }
     REQUIRE(wait_for([] { return tagv("online") == 0; }, 4000));
     { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = nullptr; srv.word(kD, 0) = 9; }
-    REQUIRE(wait_for([&] { return d->get_number() == 9; }, 6000));
+    REQUIRE(wait_for([&] { return d->get_number() == 9; }, 10000));
+    rt.drivers.stop_all();
+}
+
+// What each answer is for the common flow (driver_flow.hpp, #483), through the real codec: an end code is a refusal (the
+// connection stays, the block's tags greyed); an answer that is not SLMP, is the answer to another 4E request or has
+// another length is broken, and nothing within timeout_ms is no answer - both give the connection up (the log line
+// names which).
+TEST_CASE("slmp: the flow's classification - end code refused, wrong serial / short answer / not SLMP broken, silence no answer")
+{
+    static std::mutex said_mu;
+    static std::vector<std::string> said;
+    { std::lock_guard<std::mutex> l(said_mu); said.clear(); }
+    set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(said_mu); said.push_back(m); });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    auto lines_with = [](const std::string& part) {
+        std::lock_guard<std::mutex> l(said_mu);
+        int n = 0;
+        for(const std::string& m : said) n += m.find(part) != std::string::npos;
+        return n;
+    };
+
+    Runtime rt;
+    FakeSlmpServer srv;
+    rt.tag("online", TagType::Bool);
+    Tag* d = rt.tag("d", TagType::Float, 0);
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 0) = 5; }
+    json cfg = slmp_cfg(srv, json::parse(R"([ { "tag": "d", "addr": "D0" } ])"), "4e");
+    cfg["reconnect_ms"] = 100;
+    cfg["timeout_ms"] = 300;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([&] { return d->get_number() == 5 && tagv("online") == 1; }));
+    auto answer_with = [&](std::function<Bytes(const Bytes&)> f) { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = std::move(f); };
+    // a 4E answer to the request `req`: its serial (+ `serial_off`), end code `end`, `data`
+    auto answer4e = [](const Bytes& req, uint16_t end, const Bytes& data, int serial_off = 0) {
+        Bytes r = { 0xD4, 0x00, static_cast<uint8_t>(req[2] + serial_off), req[3], 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x03, 0x00 };
+        const size_t len = 2 + data.size();
+        r.push_back(static_cast<uint8_t>(len)); r.push_back(static_cast<uint8_t>(len >> 8));
+        r.push_back(static_cast<uint8_t>(end)); r.push_back(static_cast<uint8_t>(end >> 8));
+        r.insert(r.end(), data.begin(), data.end());
+        return r;
+    };
+    // the connection is given up for `why` (one log line naming it), and a new one reads again
+    auto lost_for = [&](const char* why, std::function<Bytes(const Bytes&)> f) {
+        CAPTURE(why);
+        const int c0 = srv.connections;
+        const int l0 = lines_with(std::string("communication error (reading: ") + why + ")");
+        answer_with(std::move(f));
+        REQUIRE(wait_for([&] { return lines_with(std::string("communication error (reading: ") + why + ")") > l0; }, 5000));
+        answer_with(nullptr);
+        REQUIRE(wait_for([&] { return srv.connections > c0 && tagv("online") == 1 && !d->device_refused(); }, 5000));
+    };
+
+    SUBCASE("an end code: Refused - greyed, the connection stays, no communication error") {
+        const int c0 = srv.connections;
+        answer_with([&](const Bytes& req) { return answer4e(req, 0xC056, {}); });
+        REQUIRE(wait_for([&] { return d->device_refused(); }));
+        CHECK(lines_with("C056") == 1);                     // said once, not at every read
+        wait_for([] { return false; }, 200);
+        CHECK(lines_with("C056") == 1);
+        CHECK(lines_with("communication error") == 0);
+        CHECK(srv.connections == c0);
+        CHECK(tagv("online") == 1);
+        answer_with(nullptr);
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 0) = 6; }
+        REQUIRE(wait_for([&] { return d->get_number() == 6 && !d->device_refused(); }));
+        CHECK(srv.connections == c0);
+    }
+    SUBCASE("the answer to another 4E request: Broken") {
+        const uint32_t t0 = millis();
+        lost_for("answer to another request", [&](const Bytes& req) { return answer4e(req, 0, { 0x05, 0x00 }, 1); });
+        CHECK(millis() - t0 < 2000);
+        CHECK(d->get_number() == 5);                        // (the data of that answer was not taken)
+    }
+    SUBCASE("an answer one word short: Broken") {
+        lost_for("reading D0: 0 bytes instead of 2", [&](const Bytes& req) { return answer4e(req, 0, {}); });
+    }
+    SUBCASE("not an SLMP answer: Broken") {
+        lost_for("not an SLMP response", [](const Bytes&) { return Bytes{ 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D }; });
+    }
+    SUBCASE("no answer within timeout_ms: NoAnswer") {
+        const uint32_t t0 = millis();
+        lost_for("timeout", [](const Bytes&) { return Bytes{ 0xAA }; });
+        CHECK(millis() - t0 >= 250);                        // (waited for timeout_ms: 300)
+    }
+    SUBCASE("the connection closed by the PLC: Broken") {
+        lost_for("connection closed", [](const Bytes&) { return Bytes{ 0xEE }; });
+    }
     rt.drivers.stop_all();
 }
 

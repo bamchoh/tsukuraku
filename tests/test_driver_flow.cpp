@@ -574,6 +574,13 @@ TEST_CASE("flow: zero requests - read done at once (liveness None); a subscripti
     Fake* d = add(rt, std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{}));
     REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
     CHECK(d->link_read());
+    // ... and with nothing to read, System > Addresses is still served (an SLMP driver with an empty map: #483 SLMP)
+    DeviceRequest rq;
+    rq.address = "D100";
+    const uint64_t id = d->device_post(rq);
+    DeviceResult rs;
+    REQUIRE(until(rt, [&] { return d->device_take(id, rs); }));
+    CHECK(rs.ok);
     d->stop();
 
     auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{});

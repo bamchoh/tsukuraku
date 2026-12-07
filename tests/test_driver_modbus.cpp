@@ -1027,8 +1027,11 @@ TEST_CASE("drivers: every PLC driver takes its writes through Driver::accept_wri
 {
     for(const char* name : { "driver_modbus.cpp", "driver_fins.cpp", "driver_slmp.cpp", "driver_s7.cpp", "driver_enip.cpp", "driver_opcua_client.cpp" }) {
         CAPTURE(name);
-        const std::string src = read_file((hmltest::source_dir() / "src" / name).u8string(), 4u << 20).value_or("");
+        std::string src = read_file((hmltest::source_dir() / "src" / name).u8string(), 4u << 20).value_or("");
         REQUIRE_FALSE(src.empty());
+        // (a driver on the common flow takes and reports its writes through FlowDriver - #483)
+        if(src.find(": public FlowDriver") != std::string::npos)
+            src = read_file((hmltest::source_dir() / "src" / "driver_flow.cpp").u8string(), 4u << 20).value_or("");
         CHECK(src.find("accept_write(") != std::string::npos);
         CHECK(src.find("write_done(") != std::string::npos);
         CHECK(src.find("writes_waiting()") != std::string::npos);
