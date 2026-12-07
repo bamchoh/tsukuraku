@@ -337,6 +337,7 @@
 { "too many writes waiting", "zu viele Schreibvorgänge warten" },
 { "not writable", "nicht beschreibbar" },
 { "invalid value", "ungültiger Wert" },
+{ "not read yet", "noch nicht gelesen" },
 { "no answer", "keine Antwort" },
 { "Bring back now", "Jetzt zurückholen" },
 { "Show as (F11 switches)", "Anzeige (F11 schaltet um)" },

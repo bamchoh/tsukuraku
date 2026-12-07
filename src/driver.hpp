@@ -32,7 +32,8 @@ struct DriverAddressProblem { std::string key, value, range, reason; };
 // (NotAllowed: outside the driver's "write_ranges"; DoesNotFit: the driver did not send it - Driver::refuse_write;
 // QueueFull: too many writes were waiting and this one gave its place - Driver::write_dropped; NotWritable: the tag is
 // not written - a read only row, a tag the runtime reports (write_tag.hpp); BadValue: the value does not fit the tag)
-enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit, QueueFull, NotWritable, BadValue };
+// (NotReadYet: connected, but the device was not read on this connection yet - its lamp is on: not "no connection")
+enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit, QueueFull, NotWritable, BadValue, NotReadYet };
 // The words of the "Not sent" sign for it, in English ("no connection", "refused by the device" ...): sys_text translates
 const char* write_problem_text(WriteProblem why);
 
@@ -165,7 +166,7 @@ protected:
     // <tag> (refused by the device)"); nothing is asked again. For the OFF of a held button the sign stays (the PLC may
     // still hold the ON) until a write of that tag is sent: the person at the HMI decides - presses again.
     // NoAnswer: nobody knows what the device holds now - the tag showed the value that was not sent (review of #473,
-    // Q2-2). A tag this driver reads (Tag::feed_drivers) has no value until its next read (Tag::set_device_refused:
+    // Q2-2). A tag this driver reads (Tag::read_by) has no value until its next read (Tag::set_device_refused:
     // greyed, "No value", alarms on it not checked); a tag it only writes keeps what was written (nothing reads it back).
     // DoesNotFit (why: what the encode said): said as refuse_write says it - the log, "Not sent: <tag> (does not fit the
     // address)" - and never as a refusal of the device (#452 BUG-3, BUG-10); for the OFF of a held button that sign

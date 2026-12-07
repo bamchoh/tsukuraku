@@ -133,13 +133,16 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     // "-1: no connection to lose" (Driver::link_state) is a simulation's or a server's. A driver of a PLC type always has
     // one: if its link says -1, it is not what it says (a driver not made completely, or memory that is no driver any
     // more - the race fixed by DriverRegistry::named), and nothing it is given reaches the PLC: refused as not connected.
+    // (connected, the device not read yet: its lamp is on - the sign says "not read yet", not "no connection"; review of
+    // #474, Q3-6)
     const bool linked = d && (d->link_state() != -1 || plc_driver_type(d->type()));
+    const WriteProblem away = linked && d->link_state() == 1 ? WriteProblem::NotReadYet : WriteProblem::NotConnected;
     if(linked && !d->takes_writes() && at_start(origin, d.get()))
-        return refuse(WriteStep::Link, WriteProblem::NotConnected,
+        return refuse(WriteStep::Link, away,
                       vformat("'%s' has not read its device since the start: what is written before does not go to it", d->name().c_str()));
     if(linked && !d->takes_writes()) {
         r.not_read = d->link_state() == 1;
-        return refuse(WriteStep::Link, WriteProblem::NotConnected,
+        return refuse(WriteStep::Link, away,
                       d->link_state() == 1 ? vformat("'%s' has not read its device yet", d->name().c_str()) : vformat("no connection to '%s'", d->name().c_str()));
     }
     out = v;

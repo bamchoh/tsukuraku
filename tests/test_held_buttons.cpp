@@ -742,7 +742,7 @@ bool lasting_of(const std::string& tag, WriteProblem why)
 }
 }
 
-TEST_CASE("held button, rule A: a release made while connected but not read yet (after a reconnect) is not sent and its sign stays (#452 Q2-5)")
+TEST_CASE("held button, rule A: a release made while connected but not read yet (after a reconnect) is not sent and its sign stays - it says \"not read yet\", not \"no connection\" (#452 Q2-5, review of #474 Q3-6)")
 {
     Jog j;
     HeldLog log;
@@ -759,16 +759,17 @@ TEST_CASE("held button, rule A: a release made while connected but not read yet 
     CHECK(plc->queue.empty());                                   // (rule A: not sent, not kept)
     CHECK(log.count("'cmd' is not written: 'plc' has not read its device yet") == 1);
     CHECK(log.count("'cmd' is the release of a held button: it is not sent later") == 1);
-    CHECK(lasting_of("cmd", WriteProblem::NotConnected));
+    CHECK(lasting_of("cmd", WriteProblem::NotReadYet));          // (connected: the PLC's lamp is on)
+    CHECK_FALSE(lasting_of("cmd", WriteProblem::NotConnected));
     // the PLC keeps the ON: the sign must not go by itself (it went after 10 s)
     write_watch_poll(millis() + 10 * kWriteNoticeMs);
-    CHECK(write_watch_text().find("Not sent: cmd (no connection)") != std::string::npos);
+    CHECK(write_watch_text().find("Not sent: cmd (not read yet)") != std::string::npos);
     // read: the PLC holds the ON - still said, and nothing goes out
     plc->read_once();
     plc->report(j.cmd, 1);
     for(int i = 0; i < 5; i++) j.rt.pump();
     write_watch_poll(millis() + 10 * kWriteNoticeMs);
-    CHECK(write_watch_text().find("Not sent: cmd (no connection)") != std::string::npos);
+    CHECK(write_watch_text().find("Not sent: cmd (not read yet)") != std::string::npos);
     CHECK(plc->queue.empty());
     CHECK(plc.wire() == "cmd=1 ");
     write_watch_reset();

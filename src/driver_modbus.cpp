@@ -47,6 +47,10 @@
 //   - its tags have NO VALUE (Tag::set_device_refused, as a refused address: greyed, "No value", alarms not checked)
 //   - a write to one of its tags is refused before the tag changes (write_route: "unit 2 does not answer")
 //   - the badge says which unit: "<driver> unit 2: no answer" (Driver::not_answering, comm_watch.hpp)
+// Only a READ marks a unit as not answering; any answer (to a read or a write, an exception too) marks it as answering.
+// A write that gets no answer is said for itself ("Not sent: <tag> (no answer)", Driver::write_done) and does not mark
+// the unit: a unit with only "wo" rows is never read, so nothing would have brought it back - every later write to it
+// was refused until a restart (the OFF of a held jog among them; review of #475, Q3-1).
 #include "driver.hpp"
 #include "modbus_link.hpp"
 #include "tag.hpp"
@@ -788,11 +792,10 @@ void ModbusDriver::thread_main()
             if(r == kFatal) link_ok = false;
             else if(r == kNoAnswer) {
                 HML_WARN("%s: unit %d did not answer a write to '%s'", type(), it.unit, it.tag->name().c_str());
-                unit_silent[it.unit] = true;
+                unit_silent[it.unit] = true;                     // (this cycle: no read waits for it again)
                 silent++;
-                note_unit(it.unit, false);
             }
-            else answered++;
+            else { answered++; note_unit(it.unit, true); }
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }

@@ -226,7 +226,7 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
     return out;
 }
 
-std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(const json* drivers)
+std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(const json* drivers, std::set<std::string>* written_only)
 {
     // Where a tag's VALUE comes from - not where a write goes (transfer_tag_drivers): every driver that reads it into the
     // tag. A PLC-type driver by a "map" row that reads (ro / rw), an MQTT driver by a "subscribe" entry (a tag or a field
@@ -271,7 +271,10 @@ std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(c
     // a tag a PLC only writes ("wo"): what it shows is what the HMI asked of that PLC - while the PLC is away it is not
     // known to hold it (greyed, as before #453). A tag only published has no writer: it stays the HMI's, never stale.
     for(const auto& [tag, writer] : transfer_tag_drivers(drivers))
-        if(index.emplace(tag, out.size()).second) out.push_back({ tag, { writer } });
+        if(index.emplace(tag, out.size()).second) {
+            out.push_back({ tag, { writer } });
+            if(written_only) written_only->insert(tag);
+        }
     return out;
 }
 
