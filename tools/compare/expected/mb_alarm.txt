@@ -1,12 +1,2 @@
 # mb_alarm: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ row: T,temp_high,cleared,warning,Temperature high,80, | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-+ row: T,temp_high,raised,warning,Temperature high,80, | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-+ rows: 3 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-+ sys.alarm.active: 1 -> 0 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-+ sys.alarm.unacked: 1 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-+ sys.alarm.unchecked: 1 -> 0 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-- rows: 1 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-- sys.alarm.active: 0 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-- sys.alarm.unacked: 0 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)
-- sys.alarm.unchecked: 0 | changelog.d/review5-held-off-alarms.md (Changed: a suppress_tag that holds no value of the machine does not suppress - the alarm is raised and counts as not checked)

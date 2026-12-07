@@ -1,10 +1,2 @@
 # mb_types: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ dsw: 20.100000000000001 | changelog.d/review5-mediums-a.md (Added: default_swap_words among the settings of the driver)
-- dsw: -107613440 | changelog.d/review5-mediums-a.md (Added: default_swap_words among the settings of the driver)
-+ f32: 20.100000000000001 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)
-+ f32sw: 20.100000000000001 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)
-- f32: 20.100000381469727 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)
-- f32sw: 20.100000381469727 | changelog.d/review5-numbers.md (Changed: a 32 bit float read from a PLC is taken as the number it stands for)
-+ s16sw: -5 | changelog.d/review5-regressions.md (Fixed: swap_words true in a row of a 16-bit type read 0)
-- s16sw: 0 | changelog.d/review5-regressions.md (Fixed: swap_words true in a row of a 16-bit type read 0)

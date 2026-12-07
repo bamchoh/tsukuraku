@@ -1,8 +1,2 @@
 # mb_script_writes: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- W holding 1 [100] 1 ok | a script's number outside min / max is refused (it was written as the nearest limit): changelog.d/write-pipeline-4.md
-- W holding 2 [3] 1 ok | a script's fraction for an int tag is refused (2.5 was written as 3): changelog.d/write-pipeline-4.md
-- p_hi: 2 -> 100 | the tag keeps the PLC's value: changelog.d/write-pipeline-4.md
-+ p_hi: 2 | the tag keeps the PLC's value: changelog.d/write-pipeline-4.md
-- res: 0 -> p_ok:ok p_hi:ok p_frac:ok p_text:error p_ro:ok | the script gets an error for a number outside / a fraction, as for a text: changelog.d/write-pipeline-4.md
-+ res: 0 -> p_ok:ok p_hi:error p_frac:error p_text:error p_ro:ok | the script gets an error for a number outside / a fraction, as for a text: changelog.d/write-pipeline-4.md

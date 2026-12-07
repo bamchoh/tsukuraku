@@ -1,7 +1,2 @@
 # mb_heartbeat: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-# (0.9.1 has no heartbeat: it ignores "heartbeat_tag". The new build writes the beats; the reads of the jog's coil are
-# then split into more sets - between the beats - so the same read is in more places of the record.)
-+ W holding 10 [*] 1 ok | changelog.d/driver-heartbeat.md (Added: a PLC driver writes a heartbeat to "heartbeat_tag" every "heartbeat_ms")
-+ R coil 1 x1 1 ok | changelog.d/driver-heartbeat.md (Added: the heartbeat's writes come between the reads)
-- R coil 1 x1 1 ok | changelog.d/driver-heartbeat.md (Added: the heartbeat's writes come between the reads)
