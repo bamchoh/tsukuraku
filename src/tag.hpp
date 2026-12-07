@@ -5,6 +5,7 @@
 //  - Every write carries a "source" pointer so a writer can ignore its own echo.
 #pragma once
 #include <atomic>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -219,6 +220,8 @@ private:
     bool        command_ = false;            // a write of the HMI side waits to be handed to the drivers (changed or not)
     bool        release_ = false;            // ... and it was made under HeldRelease
     bool        command_subs_ = false;       // somebody subscribed with "commands"
+    uint64_t    seq_ = 0;                    // the place of its newest pending write in the store's order (TagStore::order_)
+    uint64_t    visited_ = 0;                // the dispatch that delivered it last (each tag once in a dispatch)
     std::vector<Subscriber> subs_;
 };
 
@@ -237,6 +240,12 @@ public:
     // UI thread: deliver pending changes. With force_ui every tag is delivered to UI
     // subscribers only (used right after screens are (re)built); pending driver
     // notifications are kept for the next normal dispatch.
+    // The changes are delivered in the order they were made, across tags (not in the order of the tags): "set sp, then
+    // set go" reaches a driver as sp, then go - a handshake "write the setpoint, then start" starts on the new setpoint.
+    // A tag written twice before a dispatch is delivered once, with its newest value, at the place of its newest write
+    // (set 1 then set 0 in one action list: only the 0 is delivered - a pulse within one dispatch is not one). Every
+    // subscriber of a tag is called once for it in a dispatch; what a subscriber writes meanwhile comes in the same
+    // dispatch after it, a tag delivered already in the next one.
     void dispatch(bool force_ui);
     // UI thread, inside a subscriber called by dispatch(): the write that is delivered now was made under HeldRelease
     bool delivering_release() const { return delivering_release_; }
@@ -258,6 +267,13 @@ private:
     Guard guard_;
     bool delivering_release_ = false;
     std::vector<std::pair<SubGroup, std::function<void()>>> pass_end_;      // (UI thread)
+    // The pending changes in the order they were made (mutex_): a tag has an entry for each write since its last
+    // delivery, the one whose seq is the tag's seq_ counts (the others were superseded and are skipped). Consecutive
+    // writes of one tag (a slider dragged, a loop) share one entry; the superseded ones are thrown out when they pile up.
+    struct Pending { Tag* tag; uint64_t seq; };
+    std::deque<Pending> order_;
+    uint64_t seq_ = 0, dispatches_ = 0;
+    void queue_change(Tag* t);                         // (mutex_ held) t's newest write goes to the end of order_
     std::atomic<uint64_t> passes_{ 0 };
 };
 

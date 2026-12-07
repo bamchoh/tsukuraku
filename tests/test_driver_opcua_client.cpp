@@ -159,10 +159,27 @@ public:
         REQUIRE(UA_Server_writeAccessLevel(server_, id(name), static_cast<UA_Byte>(UA_ACCESSLEVELMASK_READ | (on ? UA_ACCESSLEVELMASK_WRITE : 0))) == UA_STATUSCODE_GOOD);
     }
 
+    // the nodes the clients write, in the order the writes come (written())
+    void record_writes(const char* name)
+    {
+        UA_ValueCallback cb{};
+        cb.onWrite = [](UA_Server*, const UA_NodeId*, void*, const UA_NodeId* node, void* ctx, const UA_NumericRange*, const UA_DataValue*) {
+            auto* self = static_cast<TestServer*>(ctx);
+            std::lock_guard<std::mutex> l(self->written_mu_);
+            self->written_.emplace_back(reinterpret_cast<const char*>(node->identifier.string.data), node->identifier.string.length);
+        };
+        REQUIRE(UA_Server_setNodeContext(server_, id(name), this) == UA_STATUSCODE_GOOD);
+        REQUIRE(UA_Server_setVariableNode_valueCallback(server_, id(name), cb) == UA_STATUSCODE_GOOD);
+    }
+    std::vector<std::string> written() { std::lock_guard<std::mutex> l(written_mu_); return written_; }
+    void written_clear() { std::lock_guard<std::mutex> l(written_mu_); written_.clear(); }
+
     uint16_t port = 0;
     UA_UInt16 ns = 0;
 
 private:
+    std::mutex written_mu_;
+    std::vector<std::string> written_;
     bool start()
     {
         UA_ServerConfig cfg;
@@ -318,6 +335,34 @@ TEST_CASE("opcua_client: nodes are read into tags, rw rows are written back, ro 
     rt.pump();
     sleep_ms(300);
     CHECK(server.number("Big") == 1);
+}
+
+TEST_CASE("opcua_client: writes go out in the order they were made, not in the order of the tags (#452 P8)" * doctest::test_suite("safety"))
+{
+    TestServer server({ nullptr, false, false });
+    server.record_writes("Count");
+    server.record_writes("Run");
+    Runtime rt;
+    Tags t(rt);                                                // count is listed before run
+    json cfg = base_cfg(server);
+    cfg["security"] = "none";
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1; }));
+    REQUIRE(rt.wait_writable());
+    t.run->set_number(1, nullptr);
+    t.count->set_number(-3, nullptr);
+    REQUIRE(wait_for(rt, [&] { return server.written().size() >= 2; }));
+    CHECK(server.written() == std::vector<std::string>{ "Run", "Count" });
+    // written again before the driver is told: the newest value, at the place of the newest write
+    server.written_clear();
+    t.count->set_number(4, nullptr);
+    t.run->set_number(0, nullptr);
+    t.count->set_number(5, nullptr);
+    REQUIRE(wait_for(rt, [&] { return server.written().size() >= 2; }));
+    wait_for(rt, [] { return false; }, 200);
+    CHECK(server.written() == std::vector<std::string>{ "Run", "Count" });
+    CHECK(server.number("Count") == 5);
+    CHECK(server.number("Run") == 0);
 }
 
 // ================================================================ security

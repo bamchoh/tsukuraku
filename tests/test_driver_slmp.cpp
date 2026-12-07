@@ -80,6 +80,7 @@ public:
     bool bit(uint8_t code, uint32_t point) { return (word(code, point / 16) >> (point % 16)) & 1; }
 
     std::atomic<int> reads{ 0 }, writes{ 0 }, connections{ 0 };
+    std::vector<std::pair<uint32_t, uint16_t>> wrote;     // word writes in the order they came: (address, first word) (guarded by mutex)
     std::atomic<uint16_t> end_code{ 0 };            // answer every request with this end code
     // replace the whole answer (to send something broken); return empty = normal answer
     std::function<Bytes(const Bytes& request)> override_answer;
@@ -158,6 +159,7 @@ private:
         }
         else if(end == 0 && cmd == 0x1401 && sub == 0x0000) {
             writes++;
+            if(pts > 0) wrote.push_back({ num, static_cast<uint16_t>(d[6] | (d[7] << 8)) });
             for(uint32_t i = 0; i < pts; i++) word(code, num + i) = static_cast<uint16_t>(d[6 + i * 2] | (d[7 + i * 2] << 8));
         }
         else if(end == 0 && cmd == 0x1401 && sub == 0x0001) {
@@ -692,6 +694,36 @@ TEST_CASE("slmp: nonsense in the address and the value of System > Addresses sen
     CHECK(srv.writes == writes);
     CHECK(srv.reads == reads + 2);                                        // (the two good questions above)
     CHECK(tagv("online") == 1);
+}
+
+TEST_CASE("slmp: writes go out in the order they were made, not in the order of the tags (#452 P8)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeSlmpServer srv;
+    rt.tag("online", TagType::Bool);
+    // listed go first: the setpoint written before the start went out after it, and the PLC started on the old one
+    Tag* go = rt.tag("go", TagType::Int);
+    Tag* sp = rt.tag("sp", TagType::Int);
+    json map = json::parse(R"([ { "tag": "go", "addr": "D20" }, { "tag": "sp", "addr": "D10" } ])");
+    REQUIRE(start(rt, slmp_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(rt.wait_writable());
+    auto wrote = [&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.wrote; };
+    using W = decltype(srv.wrote);
+
+    sp->set_number(42, nullptr);
+    go->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
+    CHECK(wrote() == W{ { 10, 42 }, { 20, 1 } });
+    // written again before the drivers are told: once, with the newest value, at the place of the newest write
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.wrote.clear(); }
+    go->set_number(2, nullptr);
+    sp->set_number(43, nullptr);
+    go->set_number(3, nullptr);
+    REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
+    wait_for([] { return false; }, 100);
+    CHECK(wrote() == W{ { 10, 43 }, { 20, 3 } });
+    rt.drivers.stop_all();
 }
 
 TEST_CASE("slmp: write_ranges that names no valid range allows nothing (it does not turn into everything)")

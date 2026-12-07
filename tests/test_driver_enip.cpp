@@ -140,6 +140,7 @@ public:
     std::function<Bytes(const Bytes& request, const Bytes& cip)> override_answer;
 
     std::atomic<int> connections{ 0 }, sessions{ 0 }, messages{ 0 }, reads{ 0 }, writes{ 0 }, rmws{ 0 }, multiples{ 0 }, routed{ 0 };
+    std::vector<std::string> wrote;                 // the tags of the Write Tags in the order they came (guarded by mutex)
     std::atomic<int> too_long{ 0 };                 // CIP messages or replies above 504 bytes
     std::atomic<int64_t> cycle_start_us{ 0 };       // when the first read came in since this was 0
     std::vector<Bytes> frames;                      // every CIP message seen (unwrapped), guarded by mutex
@@ -360,6 +361,7 @@ private:
         }
         if(service == 0x4D) {
             writes++;
+            wrote.push_back(key);
             if(dl < 4) return reply(service, 0x13);
             const uint16_t type = get16(d);
             size_t at = 2;
@@ -1310,6 +1312,37 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
     CHECK(srv.writes == w0);
     std::lock_guard<std::mutex> g(srv.mutex);
     CHECK(srv.get("Flags") == le(0x00000021u, 4));
+}
+
+TEST_CASE("enip: writes go out in the order they were made, not in the order of the tags (#452 P8)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeEnipPlc srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.add("GO", kCipDint); srv.add("SP", kCipDint); }
+    rt.tag("online", TagType::Bool);
+    // listed go first: the setpoint written before the start went out after it, and the PLC started on the old one
+    Tag* go = rt.tag("go", TagType::Int);
+    Tag* sp = rt.tag("sp", TagType::Int);
+    json map = json::parse(R"([ { "tag": "go", "addr": "GO" }, { "tag": "sp", "addr": "SP" } ])");
+    REQUIRE(start(rt, enip_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(rt.wait_writable());
+    auto wrote = [&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.wrote; };
+    using W = decltype(srv.wrote);
+
+    sp->set_number(42, nullptr);
+    go->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
+    CHECK(wrote() == W{ "sp", "go" });      // (the fake keeps the names in small letters)
+    // written again before the drivers are told: once, with the newest value, at the place of the newest write
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.wrote.clear(); }
+    go->set_number(2, nullptr);
+    sp->set_number(43, nullptr);
+    go->set_number(3, nullptr);
+    REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
+    wait_for([] { return false; }, 100);
+    CHECK(wrote() == W{ "sp", "go" });      // (the fake keeps the names in small letters)
+    rt.drivers.stop_all();
 }
 
 TEST_CASE("enip: write_ranges without a valid name lets nothing through")

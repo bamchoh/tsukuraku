@@ -489,6 +489,39 @@ TEST_CASE("mqtt: values go out, online status and last will, commands come in")
     for(const Got& g : broker.got("plant/p1/speed_sp")) CHECK(g.payload != "55");
 }
 
+TEST_CASE("mqtt: values go out in the order they were written, not in the order of \"publish\" (#452 P8)" * doctest::test_suite("safety"))
+{
+    FakeBroker broker(false);
+    Runtime rt;
+    Tag* go = rt.tag("go", TagType::Int, 0);
+    Tag* sp = rt.tag("sp", TagType::Int, 0);
+    rt.tag("online", TagType::Bool, 0);
+    json cfg = plain_cfg(broker.port);
+    cfg["publish"] = json::array({ "go", "sp" });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return !broker.got("plant/p1/go").empty() && !broker.got("plant/p1/sp").empty(); }));
+    auto values = [&](size_t from) {
+        std::vector<std::string> r;
+        const auto all = broker.got();
+        for(size_t i = from; i < all.size(); i++)
+            if(all[i].topic == "plant/p1/go" || all[i].topic == "plant/p1/sp") r.push_back(all[i].topic.substr(9) + "=" + all[i].payload);
+        return r;
+    };
+    size_t from = broker.got().size();
+    sp->set_number(42, nullptr);
+    go->set_number(1, nullptr);
+    REQUIRE(wait_for(rt, [&] { return values(from).size() >= 2; }));
+    CHECK(values(from) == std::vector<std::string>{ "sp=42", "go=1" });
+    // written again before the driver is told: the newest value, at the place of the newest write
+    from = broker.got().size();
+    go->set_number(2, nullptr);
+    sp->set_number(43, nullptr);
+    go->set_number(3, nullptr);
+    REQUIRE(wait_for(rt, [&] { return values(from).size() >= 2; }));
+    sleep_ms(100); rt.pump(); sleep_ms(50);
+    CHECK(values(from) == std::vector<std::string>{ "sp=43", "go=3" });
+}
+
 TEST_CASE("mqtt: JSON payload and publishing at an interval")
 {
     FakeBroker broker(false);

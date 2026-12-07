@@ -91,6 +91,7 @@ public:
     Bytes& area(uint8_t a) { return mem[{ a, 0 }]; }
 
     std::atomic<int> requests{ 0 }, read_items{ 0 }, writes{ 0 }, connections{ 0 }, setups{ 0 };
+    std::vector<std::pair<uint32_t, uint16_t>> wrote;     // word writes in the order they came: (byte address, the word) (guarded by mutex)
     std::atomic<int> too_long{ 0 };                 // requests or answers above the PDU length agreed
     std::atomic<int> pdu{ 480 };                    // the PDU length the PLC answers
     std::atomic<int> tsap{ -1 };                    // the last byte of the destination TSAP asked for
@@ -258,6 +259,7 @@ private:
             const uint8_t* d = s7.data() + 10 + param;         // 00 | transport size | length | data
             const bool bit = d[1] == 0x03;
             const size_t bytes = bit ? 1 : get16(d + 2) / 8;
+            if(!bit && bytes == 2 && s7.size() >= 10 + param + 6) wrote.push_back({ v.byte, static_cast<uint16_t>((d[4] << 8) | d[5]) });
             uint8_t* at = nullptr;
             uint8_t code = s7.size() == 10 + param + 4 + bytes ? find(v, bytes, at) : static_cast<uint8_t>(0x07);
             if(item_code) code = item_code;
@@ -1040,6 +1042,37 @@ TEST_CASE("s7: a value that does not fit the address is not written - it wrapped
     int writes = 0;
     for(const Bytes& f : srv.frames) if(f.size() > 10 && f[10] == 0x05) writes++;
     CHECK(writes == 5);                                                 // the five that fit; none for the sixteen that did not
+}
+
+TEST_CASE("s7: writes go out in the order they were made, not in the order of the tags (#452 P8)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeS7Plc srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.db(2, 100); }
+    rt.tag("online", TagType::Bool);
+    // listed go first: the setpoint written before the start went out after it, and the PLC started on the old one
+    Tag* go = rt.tag("go", TagType::Int);
+    Tag* sp = rt.tag("sp", TagType::Int);
+    json map = json::parse(R"([ { "tag": "go", "addr": "DB2.DBW20" }, { "tag": "sp", "addr": "DB2.DBW10" } ])");
+    REQUIRE(start(rt, s7_cfg(srv, map)) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(rt.wait_writable());
+    auto wrote = [&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.wrote; };
+    using W = decltype(srv.wrote);
+
+    sp->set_number(42, nullptr);
+    go->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
+    CHECK(wrote() == W{ { 10, 42 }, { 20, 1 } });
+    // written again before the drivers are told: once, with the newest value, at the place of the newest write
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.wrote.clear(); }
+    go->set_number(2, nullptr);
+    sp->set_number(43, nullptr);
+    go->set_number(3, nullptr);
+    REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
+    wait_for([] { return false; }, 100);
+    CHECK(wrote() == W{ { 10, 43 }, { 20, 3 } });
+    rt.drivers.stop_all();
 }
 
 TEST_CASE("s7: the inputs are written with allow_system_write; write_ranges without a valid range lets nothing through")
