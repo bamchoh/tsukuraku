@@ -1,6 +1,7 @@
 #include "system_access.hpp"
 #include <algorithm>
 #include <string>
+#include "access.hpp"
 #include "operation_log.hpp"
 #include "screen_saver.hpp"
 #include "system_settings.hpp"
@@ -17,7 +18,7 @@ void SystemAccess::configure(const json* section)
     ignore_ = false;
     hint(0);
     if(!section || !section->is_object()) return;
-    const std::string where = jstr(*section, "hold", "top_left");
+    const std::string where = hold_written(*section);
     if(iequals(where, "top_left")) corner_ = Corner::TopLeft;
     else if(iequals(where, "top_right")) corner_ = Corner::TopRight;
     else if(iequals(where, "bottom_left")) corner_ = Corner::BottomLeft;

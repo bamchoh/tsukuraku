@@ -212,11 +212,11 @@ void check_system_access(Checker& c, const json& root, const std::vector<Screen>
                 static const std::set<std::string> known(keys.begin(), keys.end()), corners{ "top_left", "top_right", "bottom_left", "bottom_right", "none" };
                 c.unknown_keys("system_access", *sa, known);
                 // (as the runtime reads it: any case of the letters; a corner it does not know is none - #452)
-                const std::string written = jstr(*sa, "hold", "top_left");
+                const std::string written = hold_written(*sa);
                 hold = written;
                 for(char& ch : hold) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
                 if(!corners.count(hold)) {
-                    c.add("system_access", "hold: \"" + written + "\" is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)");
+                    c.add("system_access", "hold: " + (written.empty() ? jget(*sa, "hold")->dump() : "\"" + written + "\"") + " is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)");
                     hold = "none";
                 }
                 else if(hold != written) c.advise("system_access", "hold: \"" + written + "\": write it in small letters (\"" + hold + "\")");

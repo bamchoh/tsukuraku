@@ -84,6 +84,13 @@ UsersConfig users_config(const json* section, const json* local, std::vector<std
     return c;
 }
 
+std::string hold_written(const json& sa)
+{
+    const json* h = jget(sa, "hold");
+    if(!h) return "top_left";
+    return h->is_string() ? h->get<std::string>() : std::string();
+}
+
 ProjectAccess ProjectAccess::of(const json& root, const json* local_users)
 {
     ProjectAccess a;
@@ -91,7 +98,7 @@ ProjectAccess ProjectAccess::of(const json& root, const json* local_users)
     a.users = users_config(jget(root, "users"), local_users);
     // (as SystemAccess::configure reads it: a corner it does not know is none - #452)
     if(const json* sa = jget(root, "system_access"); sa && sa->is_object()) {
-        const std::string where = jstr(*sa, "hold", "top_left");
+        const std::string where = hold_written(*sa);
         a.hold = "none";
         for(const char* k : { "top_left", "top_right", "bottom_left", "bottom_right", "none" }) if(iequals(where, k)) a.hold = k;
         a.hold_s = std::clamp(jnum(*sa, "hold_s", 3), 2.0, 10.0);
