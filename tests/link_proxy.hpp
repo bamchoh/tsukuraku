@@ -83,6 +83,9 @@ public:
     // What the device sends reaches the driver `ms` later (0: at once).
     void slow(int ms) { slow_ms_ = ms; }
     int connections() const { return connections_.load(); }
+    // true: a connection is taken and closed at once (a server that refuses it after the TCP handshake)
+    void close_at_accept(bool on) { close_at_accept_ = on; }
+    int accepted() const { return accepted_.load(); }                // (the TCP connections taken, closed at once or not)
 
 private:
     static sockaddr_in loopback(uint16_t port)
@@ -131,7 +134,8 @@ private:
             if(!readable(listen_, 20)) continue;
             Sock c = accept(listen_, nullptr, nullptr);
             if(c == kNone) continue;
-            if(away_) { close_it(c); continue; }
+            accepted_++;
+            if(away_ || close_at_accept_) { close_it(c); continue; }
             Sock d = socket(AF_INET, SOCK_STREAM, 0);
             sockaddr_in a = loopback(target_);
             if(d == kNone || connect(d, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0) {
@@ -170,8 +174,8 @@ private:
 
     uint16_t target_, port_ = 0;
     Sock listen_ = kNone;
-    std::atomic<bool> running_{ false }, away_{ false };
-    std::atomic<int> slow_ms_{ 0 }, connections_{ 0 };
+    std::atomic<bool> running_{ false }, away_{ false }, close_at_accept_{ false };
+    std::atomic<int> slow_ms_{ 0 }, connections_{ 0 }, accepted_{ 0 };
     std::mutex mu_;
     std::vector<Sock> open_;               // (closed at the end: a pump only cuts them, so no handle is reused under it)
     std::vector<std::thread> pumps_;

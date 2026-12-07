@@ -9,6 +9,7 @@
 #include "tag.hpp"
 #include "util.hpp"
 #include "write_watch.hpp"
+#include "link_proxy.hpp"
 
 #if defined(HML_WITH_OPCUA)
 
@@ -106,7 +107,13 @@ public:
         }
         REQUIRE(server_);
         running_ = true;
-        thread_ = std::thread([this] { while(running_) UA_Server_run_iterate(server_, true); });
+        thread_ = std::thread([this] {
+            while(running_) {
+                if(paused_) { idle_ = true; sleep_ms(5); continue; }
+                idle_ = false;
+                UA_Server_run_iterate(server_, true);
+            }
+        });
     }
     ~TestServer() { shutdown(); }
     void shutdown()
@@ -173,6 +180,15 @@ public:
         REQUIRE(UA_Server_setVariableNode_valueCallback(server_, id(name), cb) == UA_STATUSCODE_GOOD);
     }
     std::vector<std::string> written() { std::lock_guard<std::mutex> l(written_mu_); return written_; }
+    // true: the server stops answering - it hangs; the TCP connections stay open, what comes waits in them. false: it
+    // goes on (and does what waited).
+    // (it waits until the server's thread is out of the iterate it was in: what came meanwhile was still done)
+    void pause(bool on)
+    {
+        paused_ = on;
+        for(int i = 0; on && !idle_ && i < 400; i++) sleep_ms(5);
+        REQUIRE((!on || idle_));
+    }
     void written_clear() { std::lock_guard<std::mutex> l(written_mu_); written_.clear(); }
 
     uint16_t port = 0;
@@ -243,7 +259,7 @@ private:
     ServerOptions opt_;
     UA_Server* server_ = nullptr;
     std::thread thread_;
-    std::atomic<bool> running_{ false };
+    std::atomic<bool> running_{ false }, paused_{ false }, idle_{ false };
 };
 
 int start(Runtime& rt, const json& cfg) { json arr = json::array({ cfg }); return rt.drivers.load(&arr); }
@@ -608,6 +624,135 @@ TEST_CASE("opcua_client: a reconnect is a start: nothing is written and the valu
     cfg["endpoint"] = "opc.tcp://127.0.0.1:" + std::to_string(proxy.port());
     hmltest::check_reconnect_reads_first(rt, proxy, cfg, t.count, [&] { return server.number("Count"); },
                                          [&](double v) { server.set("Count", static_cast<UA_Int16>(v), UA_TYPES_INT16); }, 5, true, 150);
+}
+
+// ================================================================ a server that stops answering (review 5, Q3-4 / Q3-10)
+
+namespace {
+// the driver "plc" in drivers() (write_tag and the greyed look ask there), timeout_ms 1000; count and temp are its tags
+Driver* start_plc(Runtime& rt, Tags& t, json cfg)
+{
+    cfg["security"] = "none";
+    cfg["name"] = "plc";
+    cfg["timeout_ms"] = 1000;
+    t.count->set_device_driver("plc");
+    t.temp->set_device_driver("plc");
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1 && t.temp->get_number() == 21.5 && t.count->get_number() == 5; }));
+    REQUIRE(rt.wait_writable());
+    return drivers().all().at(0);
+}
+struct StopDrivers { ~StopDrivers() { drivers().stop_all(); write_notices_clear(); } };
+bool notice(const char* tag, WriteProblem p)
+{
+    for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == tag && n.why == p) return true;
+    return false;
+}
+} // namespace
+
+TEST_CASE("opcua_client: a server that stops answering while TCP stays is a lost connection within timeout_ms; back, the nodes are read first" * doctest::test_suite("safety"))
+{
+    TestServer server({ nullptr, false, false });
+    Runtime rt;
+    Tags t(rt);
+    StopDrivers stop;
+    Driver* d = start_plc(rt, t, base_cfg(server));
+    const uint64_t e0 = d->link_epoch();
+
+    // the server hangs: no answer, the TCP connection stays open. Before: values shown as good, the status tag 1, for
+    // 13 s and more - nothing told the client (the subscription waits, open62541 waits)
+    server.pause(true);
+    const uint32_t t0 = millis();
+    REQUIRE(wait_for(rt, [&] { return d->link_state() == 0 && t.online->get_number() == 0; }, 6000));
+    const uint32_t took = millis() - t0;
+    MESSAGE("lost after " << took << " ms (timeout_ms 1000, asked every 250 ms)");
+    CHECK(took < 2500);
+    CHECK(tag_feed_offline(*t.temp));                               // greyed: not shown as the server's
+    CHECK(tag_feed_offline(*t.count));
+    CHECK_FALSE(d->takes_writes());
+
+    // meanwhile another station changes a value; the server answers again: connected anew, and the value read before
+    // anything is written (#473) - the status tag 1 only then
+    server.set("Count", static_cast<UA_Int16>(50), UA_TYPES_INT16);
+    server.pause(false);
+    REQUIRE(wait_for(rt, [&] { return d->link_epoch() > e0 && d->link_read() && t.online->get_number() == 1; }, 15000));
+    CHECK(wait_for(rt, [&] { return t.count->get_number() == 50; }));
+    CHECK_FALSE(tag_feed_offline(*t.count));
+    REQUIRE(rt.wait_writable());
+    t.count->set_number(51, nullptr);
+    CHECK(wait_for(rt, [&] { return server.number("Count") == 51; }));
+}
+
+TEST_CASE("opcua_client: a write the server does not answer is no answer, not a refusal - the value is not shown as the server's" * doctest::test_suite("safety"))
+{
+    LogCapture log;
+    TestServer server({ nullptr, false, false });
+    Runtime rt;
+    Tags t(rt);
+    StopDrivers stop;
+    Driver* d = start_plc(rt, t, base_cfg(server));
+    write_notices_clear();
+
+    server.pause(true);
+    t.count->set_number(7, nullptr);                                // (sent before the client knows: it waits timeout_ms)
+    REQUIRE(wait_for(rt, [&] { return notice("count", WriteProblem::NoAnswer); }, 6000));
+    CHECK_FALSE(notice("count", WriteProblem::Refused));           // (before: "refused by the device" - BadTimeout taken as an answer)
+    CHECK(log.has("no answer (BadTimeout)"));
+    CHECK_FALSE(log.has("not written: the server answered BadTimeout"));
+    // the 7 the tag showed is not the server's: no value / greyed (the connection is lost too), never shown as good
+    REQUIRE(wait_for(rt, [&] { return d->link_state() == 0; }, 4000));
+    CHECK((t.count->device_refused() || tag_feed_offline(*t.count)));
+    CHECK(t.online->get_number() == 0);
+
+    // the server goes on: it may have done the write that waited - after the reconnect the tag shows what it holds
+    server.pause(false);
+    REQUIRE(wait_for(rt, [&] { return d->link_read() && t.online->get_number() == 1; }, 15000));
+    CHECK(wait_for(rt, [&] { return t.count->get_number() == server.number("Count"); }));
+    MESSAGE("the server holds " << server.number("Count") << " after it went on");
+    CHECK_FALSE(tag_feed_offline(*t.count));
+}
+
+TEST_CASE("opcua_client: a refusal of the server is a refusal (BadNotWritable): the connection stays, the tag shows the server's value")
+{
+    TestServer server({ nullptr, false, false });
+    Runtime rt;
+    Tags t(rt);
+    StopDrivers stop;
+    Driver* d = start_plc(rt, t, base_cfg(server));
+    const uint64_t e0 = d->link_epoch();
+    write_notices_clear();
+    server.writable("Count", false);
+    t.count->set_number(9, nullptr);
+    REQUIRE(wait_for(rt, [&] { return notice("count", WriteProblem::Refused); }));
+    CHECK_FALSE(notice("count", WriteProblem::NoAnswer));
+    CHECK(wait_for(rt, [&] { return t.count->get_number() == 5; }));
+    CHECK(d->link_state() == 1);
+    CHECK(d->link_epoch() == e0);                                  // (not made again)
+}
+
+TEST_CASE("opcua_client: a server that takes the connection and closes it - tried again after reconnect_ms, not hundreds of times a second (review 5, Q3-10)")
+{
+    TestServer server({ nullptr, false, false });
+    hmltest::LinkProxy proxy(server.port);
+    proxy.close_at_accept(true);
+    Runtime rt;
+    Tags t(rt);
+    json cfg = base_cfg(server);
+    cfg["security"] = "none";
+    cfg["endpoint"] = "opc.tcp://127.0.0.1:" + std::to_string(proxy.port());
+    cfg["reconnect_ms"] = 300;
+    REQUIRE(start(rt, cfg) == 1);
+    wait_for(rt, [] { return false; }, 2500);
+    const int tries = proxy.accepted();
+    MESSAGE(tries << " connections in 2.5 s (reconnect_ms 300, doubling)");
+    CHECK(tries >= 2);
+    CHECK(tries <= 10);                                            // (2 a try - open62541 opens the next one before it gives up; before: about 230 a second)
+    CHECK(t.online->get_number() == 0);
+    // it connects when the server is there again
+    proxy.close_at_accept(false);
+    CHECK(wait_for(rt, [&] { return t.online->get_number() == 1 && t.temp->get_number() == 21.5; }, 15000));
 }
 
 #endif
