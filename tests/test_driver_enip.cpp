@@ -1333,7 +1333,7 @@ TEST_CASE("enip: writes go out in the order they were made, not in the order of 
     sp->set_number(42, nullptr);
     go->set_number(1, nullptr);
     REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
-    CHECK(wrote() == W{ "SP", "GO" });
+    CHECK(wrote() == W{ "sp", "go" });      // (the fake keeps the names in small letters)
     // written again before the drivers are told: once, with the newest value, at the place of the newest write
     { std::lock_guard<std::mutex> g(srv.mutex); srv.wrote.clear(); }
     go->set_number(2, nullptr);
@@ -1341,7 +1341,7 @@ TEST_CASE("enip: writes go out in the order they were made, not in the order of 
     go->set_number(3, nullptr);
     REQUIRE(wait_for([&] { return wrote().size() >= 2; }));
     wait_for([] { return false; }, 100);
-    CHECK(wrote() == W{ "SP", "GO" });
+    CHECK(wrote() == W{ "sp", "go" });      // (the fake keeps the names in small letters)
     rt.drivers.stop_all();
 }
 
