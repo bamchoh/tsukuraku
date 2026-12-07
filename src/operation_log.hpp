@@ -10,7 +10,8 @@
 //   kind "screen" : target = screen shown ("(back)" for the back action)
 //   kind "script" / "call" / "system" : target = script name / action name / reload, exit, restart
 // Writes to the same tag within a second (dragging a slider, holding +) become one row with the
-// first old value and the last new value. See README.md ("ロギング").
+// first old value and the last new value; a refusal ("(not written: ...)") is merged only with the same
+// refusal, never with a write that went out. See README.md ("ロギング").
 #pragma once
 #include <cstdint>
 #include <memory>
