@@ -1,3 +1,4 @@
+#include <map>
 #include "locale_fmt.hpp"
 #include "logdb.hpp"
 #include "log_jobs.hpp"
@@ -171,11 +172,17 @@ static void mark_device_fed_tags(const json* drivers)
 // Every tag knows the driver a write of it goes to (write_tag: the PLC whose map has it, not an MQTT broker it is also
 // published to) and the drivers that feed its value (the stale look, "Alarms not checked": a PLC map row that reads it,
 // an MQTT subscribe) - data_transfer.hpp. Set again at every load: a row taken out at Driver Apply is gone too.
-static void mark_device_drivers(const json* drivers_cfg)
+// Each tag's pair is built first and then replaces the old one at once: a write from the MQTT / OPC UA server thread
+// meanwhile sees the old drivers or the new ones, never none for a PLC tag (Tag::set_drivers).
+void mark_device_drivers(const json* drivers_cfg)
 {
-    for(Tag* t : tags().all()) { t->set_write_driver(""); t->set_feed_drivers({}); }
-    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) if(Tag* t = tags().find(tag)) t->set_write_driver(drv);
-    for(auto& [tag, drvs] : tag_feed_drivers(drivers_cfg)) if(Tag* t = tags().find(tag)) t->set_feed_drivers(std::move(drvs));
+    std::map<std::string, Tag::Drivers> next;
+    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) next[tag].write = drv;
+    for(auto& [tag, drvs] : tag_feed_drivers(drivers_cfg)) next[tag].feed = std::move(drvs);
+    for(Tag* t : tags().all()) {
+        auto it = next.find(t->name());
+        t->set_drivers(it != next.end() ? std::move(it->second) : Tag::Drivers{});
+    }
 }
 
 static bool simulation_on(const json& root)

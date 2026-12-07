@@ -23,8 +23,9 @@ namespace {
 // it (Tag::write_driver, Tag::feed_drivers), each once
 std::vector<std::string> verify_drivers(const Tag& t)
 {
-    std::vector<std::string> out = t.feed_drivers();
-    if(!t.write_driver().empty() && std::find(out.begin(), out.end(), t.write_driver()) == out.end()) out.push_back(t.write_driver());
+    const auto d = t.drivers();
+    std::vector<std::string> out = d->feed;
+    if(!d->write.empty() && std::find(out.begin(), out.end(), d->write) == out.end()) out.push_back(d->write);
     return out;
 }
 

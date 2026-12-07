@@ -295,7 +295,7 @@ struct Alarms::Impl {
     // (Tag::feed_drivers) counts: it is not known which of them gave the value. Sets a.link_stale.
     static bool feedback_stale(Alarm& a)
     {
-        const auto& feeds = a.tag->feed_drivers();
+        const std::vector<std::string> feeds = a.tag->feed_drivers();
         if(a.seen.size() != feeds.size()) a.seen.assign(feeds.size(), {});
         bool stale = false;
         for(size_t i = 0; i < feeds.size(); i++) {
@@ -922,9 +922,10 @@ void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::mo
 // The driver that feeds the tag and is away (the first such; the first that feeds it when none is down now)
 static std::string away_name(const Tag& t)
 {
-    for(const std::string& f : t.feed_drivers())
+    const std::vector<std::string> feeds = t.feed_drivers();
+    for(const std::string& f : feeds)
         for(Driver* d : drivers().all()) if(d->name() == f && d->link_state() == 0) return f;
-    return t.feed_drivers().empty() ? std::string() : t.feed_drivers().front();
+    return feeds.empty() ? std::string() : feeds.front();
 }
 
 size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away)

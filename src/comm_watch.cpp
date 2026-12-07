@@ -70,10 +70,10 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
     s_text.clear();
 }
 
-const std::string* comm_feed_down(const Tag& t, const std::vector<std::string>& down)
+std::string comm_feed_down(const Tag& t, const std::vector<std::string>& down)
 {
-    for(const std::string& f : t.feed_drivers()) if(std::find(down.begin(), down.end(), f) != down.end()) return &f;
-    return nullptr;
+    for(const std::string& f : t.feed_drivers()) if(std::find(down.begin(), down.end(), f) != down.end()) return f;
+    return {};
 }
 
 void comm_watch_poll(uint32_t now)
@@ -108,18 +108,18 @@ void comm_watch_poll(uint32_t now)
     std::string none_names;
     for(const Tag* t : tags().all()) {
         // (a driver that feeds the tag, connected - one that is not is said as such - and refusing it or done reading)
-        const std::string* by = nullptr;
+        std::string by;
         for(const std::string& f : t->feed_drivers()) {
             const auto st = state.find(f);
             if(st == state.end() || !st->second.first) continue;
-            if(t->device_refused() || (t->waiting_for_device() && st->second.second)) { by = &f; break; }
+            if(t->device_refused() || (t->waiting_for_device() && st->second.second)) { by = f; break; }
         }
-        if(!by) continue;
+        if(by.empty()) continue;
         none.insert(t);
         if(none.size() <= 3) none_names += (none_names.empty() ? "" : ", ") + t->name();
         if(s_no_value_said.insert(t).second)
             HML_WARN("tag '%s' (driver '%s'): the device gives no value for it (the address is refused, or nothing was read) - "
-                     "it is shown greyed, and alarms on it are not checked", t->name().c_str(), by->c_str());
+                     "it is shown greyed, and alarms on it are not checked", t->name().c_str(), by.c_str());
     }
     for(auto it = s_no_value_said.begin(); it != s_no_value_said.end();) {
         if(none.count(*it)) { ++it; continue; }
@@ -132,7 +132,7 @@ void comm_watch_poll(uint32_t now)
     set_tag("sys.comm.no_value_tags", Value::string(none_names));
     // (a driver that feeds the tag is away - for longer than the grace time: a short drop does not un-suppress an alarm)
     const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return s_no_value.count(&t) > 0; }, [&](const Tag& t) {
-        return comm_feed_down(t, down_names) != nullptr;
+        return !comm_feed_down(t, down_names).empty();
     });
 
     // The sign in the corner (badge.hpp): a line for each kind. A driver whose "No connection" alarm is what an alarm

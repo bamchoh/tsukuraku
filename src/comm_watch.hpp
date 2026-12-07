@@ -34,8 +34,8 @@ constexpr uint32_t kNoValueMs = 10000;
 class Tag;
 // The device is connected and gives no value for this tag (as of the last comm_watch_poll). UI thread.
 bool tag_no_value(const Tag& t);
-// The first driver of down that feeds the tag (Tag::feed_drivers), or nullptr
-const std::string* comm_feed_down(const Tag& t, const std::vector<std::string>& down);
+// The first driver of down that feeds the tag (Tag::feed_drivers), or ""
+std::string comm_feed_down(const Tag& t, const std::vector<std::string>& down);
 
 // The tags, and whether the badge is shown ("comm_warning" of project.json; null = yes).
 // reopen_min: "comm_warning_reopen_min" - after how many minutes the sign opens again when it was folded (badge.hpp).
