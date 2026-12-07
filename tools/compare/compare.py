@@ -129,9 +129,14 @@ def run_one(exe, name, sc, work, port, out):
     if broker and sc.get('broker_down') is not None:
         threading.Timer(float(sc['broker_down']), broker.kill).start()
     away = away_ports(sc)
-    pj, disp = prepare(name, sc, work, port, broker_port, away)
     if not free_port(port):
-        raise RuntimeError('port %d is in use' % port)
+        # (something else has it - on a CI runner often the local end of another program's connection: one the system
+        # gives instead, so that a busy port is not a difference)
+        s = socket.socket()
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+        s.close()
+    pj, disp = prepare(name, sc, work, port, broker_port, away)
     req = os.path.join(work, 'requests.jsonl')
     dev_args = [sys.executable, '-I', os.path.join(HERE, DEVICES[sc.get('device', 'modbus')]),
                 '--port', str(port), '--log', req] + [str(a) for a in sc.get('device_args', [])]
