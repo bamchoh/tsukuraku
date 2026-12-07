@@ -380,8 +380,9 @@ TEST_CASE("flow: the write queue - in order up to 64, then the newest value of a
     for(int i = 64; i < 2048; i++) d->write_tag(*rows[static_cast<size_t>(i)], 1);   // 2048 waiting now
     d->write_tag(*rows[2048], 1);                                  // full: the oldest (t2 = 1) gives its place
     d->write_tag(*rows[2049], 1);                                  // ... and t3
-    CHECK(notice(write_notices(millis(), 60000), "t2") != nullptr);
-    CHECK(notice(write_notices(millis(), 60000), "t2")->why == WriteProblem::QueueFull);
+    const auto ns = write_notices(millis(), 60000);
+    REQUIRE(notice(ns, "t2") != nullptr);
+    CHECK(notice(ns, "t2")->why == WriteProblem::QueueFull);
     CHECK_FALSE(d->write_pending(*rows[2]));
     CHECK(d->write_pending(*rows[0]));
     d->read_gate.open();
@@ -411,7 +412,8 @@ TEST_CASE("flow: a value that does not fit is not queued; NotSent from the drive
     CHECK_FALSE(d->writes_waiting());
     d->write_tag(*a, 7);
     REQUIRE(until(rt, [&] { return d->count("write a=7") == 1 && !d->writes_waiting(); }));
-    const auto* n = notice(write_notices(millis(), 60000), "a");
+    const auto ns = write_notices(millis(), 60000);
+    const auto* n = notice(ns, "a");
     REQUIRE(n);
     CHECK(n->why == WriteProblem::DoesNotFit);
     CHECK(d->state() == FlowDriver::State::Running);
