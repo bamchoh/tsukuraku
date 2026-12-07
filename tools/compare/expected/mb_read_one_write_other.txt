@@ -1,13 +1,7 @@
 # mb_read_one_write_other: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-# (0.9.1 counted in sys.alarm.unchecked only the tags a connected device gives no value for; 0.10.0 also the alarms of a
-# driver that is away - for this tag the PLC that reads it, not the one that writes it. 0.9.1 took the last driver that
-# named the tag as its device - A, the one that reads it, away: the button's write was refused.)
 # (Since #483 a tag has one device - this project, a tag in two drivers' maps, is a --check problem: the first PLC row in the
-# order of "drivers" is the device, here B, connected - A's connection no longer counts. 0.9.1 had the same; 0.10.0 / 0.11.0
-# counted A.)
-+ W holding 5 [3] 1 ok | a write of a tag goes to the PLC whose row writes it, not the last driver that names it: changelog.d/device-driver-is-the-plc.md
-- t: 7 | the same - the write was refused as if the tag were A's: changelog.d/device-driver-is-the-plc.md
-+ t: 7 -> 3 | the same: changelog.d/device-driver-is-the-plc.md
-- sys.alarm.unchecked: 0 -> 1 | (0.10.0 / 0.11.0) a tag has one device, the first in "drivers" (B, connected) - the PLC that also reads it no longer counts: changelog.d/one-device-per-tag.md
+# order of "drivers" is the device, here B, connected - A's connection no longer counts. 0.11.0 counted A, away the whole
+# run: the alarm on the tag was not checked.)
+- sys.alarm.unchecked: 0 -> 1 | a tag has one device, the first in "drivers" (B, connected) - the PLC that also reads it no longer counts: changelog.d/one-device-per-tag.md
 + sys.alarm.unchecked: 0 | the same: changelog.d/one-device-per-tag.md

@@ -1,6 +1,2 @@
 # mqtt_sub_stale: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-# (0.9.1 counted in sys.alarm.unchecked only the tags a connected device gives no value for; 0.10.0 also the alarms of a
-# driver that is away. A value that came by an MQTT subscribe was one of them in 0.10.0, not after #453, again now.)
-- sys.alarm.unchecked: 0 | an alarm on a value fed by an MQTT subscribe is not checked while the broker is away: CHANGELOG.md 0.10.0 ("sys.alarm.unchecked also counts the alarms of a driver whose connection is away"), changelog.d/tag-fed-and-written.md
-+ sys.alarm.unchecked: 0 -> 1 | an alarm on a value fed by an MQTT subscribe is not checked while the broker is away: CHANGELOG.md 0.10.0 ("sys.alarm.unchecked also counts the alarms of a driver whose connection is away"), changelog.d/tag-fed-and-written.md

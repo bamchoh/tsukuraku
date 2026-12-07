@@ -1,12 +1,2 @@
 # mb_not_started: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-# (0.9.1 and 0.10.0 left a driver that could not be made out: its tags looked good, its alarms were not counted as not
-# checked, and the button's "inc" changed the tag although nothing could reach the PLC.)
-- sp: 7 -> 8 | a write of a tag of a driver that does not run is refused (no connection): changelog.d/driver-names-and-not-running.md
-+ sp: 7 | the same: changelog.d/driver-names-and-not-running.md
-- sys.alarm.active: 0 | the driver that does not run is a lost connection - its "No connection: line" alarm is raised: changelog.d/driver-names-and-not-running.md
-+ sys.alarm.active: 0 -> 1 | the same: changelog.d/driver-names-and-not-running.md
-- sys.alarm.unchecked: 0 | the alarm on its tag is not checked (its device is away): changelog.d/driver-names-and-not-running.md
-+ sys.alarm.unchecked: 0 -> 1 | the same: changelog.d/driver-names-and-not-running.md
-- sys.comm.down: 0 | it counts as a driver without a connection: changelog.d/driver-names-and-not-running.md
-+ sys.comm.down: 0 -> 1 | the same: changelog.d/driver-names-and-not-running.md
