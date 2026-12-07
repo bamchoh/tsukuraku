@@ -1,0 +1,102 @@
+{
+ "title": "rtu_silent_unit",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "a",
+   "type": "int"
+  },
+  {
+   "name": "b",
+   "type": "int"
+  },
+  {
+   "name": "c",
+   "type": "int"
+  },
+  {
+   "name": "ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_rtu",
+   "name": "line",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 300,
+   "status_tag": "ok",
+   "map": [
+    {
+     "tag": "a",
+     "area": "holding",
+     "addr": 1,
+     "unit_id": 1
+    },
+    {
+     "tag": "b",
+     "area": "holding",
+     "addr": 2,
+     "unit_id": 2
+    },
+    {
+     "tag": "c",
+     "area": "holding",
+     "addr": 3,
+     "unit_id": 3
+    }
+   ]
+  }
+ ],
+ "alarms": {
+  "items": [
+   {
+    "name": "bhi",
+    "tag": "b",
+    "condition": "gt",
+    "value": 5,
+    "message": "b high"
+   }
+  ]
+ },
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "button",
+     "name": "ib",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc b",
+     "on_click": {
+      "action": "inc",
+      "tag": "b",
+      "by": 1
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 150,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "b",
+       "format": "b (unit 2) = %d"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

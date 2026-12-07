@@ -156,6 +156,16 @@ void comm_watch_poll(uint32_t now)
         if(!cut.empty()) lines.push_back({ head + some(cut), unsaid.empty() ? "" : head + some(unsaid) });
         for(const std::string& p : parked) lines.push_back({ mark + p, mark + p });
     }
+    // a part of a connected device that does not answer (a Modbus unit on a shared line): which one - its tags are in
+    // the "No value" line (Driver::not_answering)
+    for(Driver* d : drivers().all()) {
+        if(!d->link_read()) continue;
+        for(const std::string& part : d->not_answering()) {
+            problems.push_back("no answer:" + d->name() + ":" + part);
+            const std::string line = mark + d->name() + " " + part + ": " + sys_text("no answer");
+            lines.push_back({ line, line });
+        }
+    }
     if(!s_no_value.empty()) {
         for(const Tag* t : s_no_value) problems.push_back("no value:" + t->name());
         const std::string line = mark + sys_text("No value") + ": " + none_names;

@@ -86,6 +86,11 @@ public:
     // - a start script, --set, a schedule that catches up (write_tag.cpp) - and that is said in the log only. Once true
     // it stays: a reconnect keeps writes back as well (takes_writes), with the "Not sent" sign. UI thread.
     bool     read_since_start() const;
+    // The parts of the device behind this driver that do not answer now while the rest does - a Modbus unit on a shared
+    // line or behind a gateway: "unit 2". Their tags have no value (Tag::set_device_refused) and writes to them are
+    // refused before the tag changes (write_route: NoAnswer) until they answer again; comm_watch puts a line on the
+    // badge for each ("plc unit 2: no answer"). Any thread.
+    virtual std::vector<std::string> not_answering() const { return {}; }
 
     // ---- the heartbeat (a PLC driver whose settings name "heartbeat_tag"; README "Heartbeat")
     // A number the HMI counts up - 0, 1, 2 ... up to heartbeat_wrap(), then 0 again - every "heartbeat_ms" (default
@@ -158,6 +163,9 @@ protected:
     // 06 "busy", an SLMP / FINS end code, an S7 / CIP / OPC UA status), or got no answer. Said on the screen ("Not sent:
     // <tag> (refused by the device)"); nothing is asked again. For the OFF of a held button the sign stays (the PLC may
     // still hold the ON) until a write of that tag is sent: the person at the HMI decides - presses again.
+    // NoAnswer: nobody knows what the device holds now - the tag showed the value that was not sent (review of #473,
+    // Q2-2). A tag this driver reads (Tag::feed_drivers) has no value until its next read (Tag::set_device_refused:
+    // greyed, "No value", alarms on it not checked); a tag it only writes keeps what was written (nothing reads it back).
     // DoesNotFit (why: what the encode said): said as refuse_write says it - the log, "Not sent: <tag> (does not fit the
     // address)" - and never as a refusal of the device (#452 BUG-3, BUG-10); for the OFF of a held button that sign
     // stays too: whatever the reason, an OFF that was not sent is on the screen until the tag is sent or read at it.
@@ -272,12 +280,17 @@ public:
     // The drivers that run, in the order of the project. Any thread: an MQTT driver or the OPC UA server writes a tag
     // from its own thread (write_tag asks which driver writes it) while the drivers are loaded one after the other.
     std::vector<Driver*> all() const;
+    // Any thread: the driver of that name, held - one that the UI thread stops meanwhile (stop_all: a reload, Driver
+    // Apply) is not destroyed under the caller. write_tag runs on the MQTT and OPC UA server threads: it read a driver
+    // that stop_all had just deleted, took its freed memory for "no connection to lose" and wrote the tag (the medium
+    // test "a write from the network while the drivers start, stop and start again"). nullptr: none.
+    std::shared_ptr<Driver> named(const std::string& name) const;
     // One more, already started (tests).
     void add(std::unique_ptr<Driver> d) { std::lock_guard<std::mutex> l(list_lock_); drivers_.push_back(std::move(d)); }
 
 private:
     std::vector<std::pair<std::string, DriverFactory>> factories_;
-    std::vector<std::unique_ptr<Driver>> drivers_;   // (changed on the UI thread only, under list_lock_: all() reads it from any)
+    std::vector<std::shared_ptr<Driver>> drivers_;   // (changed on the UI thread only, under list_lock_: all() / named() read it from any)
     mutable std::mutex list_lock_;
 };
 

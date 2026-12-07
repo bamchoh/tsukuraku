@@ -42,11 +42,11 @@ const char* fit_text(ValueFit f)
     }
 }
 
-Driver* driver_named(const std::string& name)
+// (held: the network threads write too, while the UI thread may stop the drivers - DriverRegistry::named)
+std::shared_ptr<Driver> driver_named(const std::string& name)
 {
     if(name.empty()) return nullptr;
-    for(Driver* d : drivers().all()) if(d->name() == name) return d;
-    return nullptr;
+    return drivers().named(name);
 }
 
 // A start script, --set: what they write to a device before its driver read it since the start does not go to it
@@ -62,7 +62,7 @@ bool at_start(const WriteOrigin& origin, const Driver* d)
 namespace {
 
 // Steps 2 - 5: where a write of `in` stops (r.step), or the value to commit (`out`) and the driver it goes to (`d`)
-WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin, Value& out, Driver*& d)
+WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin, Value& out, std::shared_ptr<Driver>& d)
 {
     WriteResult r;
     auto refuse = [&](WriteStep step, WriteProblem problem, const std::string& why) {
@@ -117,14 +117,15 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     if(d && !d->parked()) {
         std::string misfit;
         if(const auto problem = d->write_route(tag, v, &misfit)) {
-            if(*problem == WriteProblem::DoesNotFit)
+            // (a reason the driver gives: what does not fit, a unit that does not answer - "unit 2 does not answer")
+            if(*problem == WriteProblem::DoesNotFit || !misfit.empty())
                 return refuse(WriteStep::Route, *problem, vformat("'%s' cannot write it: %s", d->name().c_str(), misfit.empty() ? write_problem_text(*problem) : misfit.c_str()));
             return refuse(WriteStep::Route, *problem, vformat("'%s' does not write it (%s)", d->name().c_str(), write_problem_text(*problem)));
         }
     }
 
     // 5 LINK: the driver takes writes now - connected, and its device read once since (one meaning of "offline")
-    if(d && d->link_state() != -1 && !d->takes_writes() && at_start(origin, d))
+    if(d && d->link_state() != -1 && !d->takes_writes() && at_start(origin, d.get()))
         return refuse(WriteStep::Link, WriteProblem::NotConnected,
                       vformat("'%s' has not read its device since the start: what is written before does not go to it", d->name().c_str()));
     if(d && d->link_state() != -1 && !d->takes_writes()) {
@@ -141,14 +142,14 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
 WriteResult write_check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin)
 {
     Value v;
-    Driver* d = nullptr;
+    std::shared_ptr<Driver> d;
     return check(tag, in, origin, v, d);
 }
 
 WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
 {
     Value v;
-    Driver* d = nullptr;
+    std::shared_ptr<Driver> d;
     if(write_from_network(origin.from)) {
         // the network's: steps 2 - 6 without a word - the caller answers the peer (any thread)
         WriteResult r = check(tag, in, origin, v, d);
@@ -177,12 +178,12 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
             std::optional<Value> want;
             if(!in.value.is_string() || tag.type() == TagType::String) want = in.value;
             else want = tag.from_text(in.value.str);
-            if(want) write_notice_release(tag.write_driver(), tag.name(), r.problem, *want, d ? d : driver_named(tag.write_driver()));
+            if(want) write_notice_release(tag.write_driver(), tag.name(), r.problem, *want, (d ? d : driver_named(tag.write_driver())).get());
             else write_notice_post(tag.write_driver(), tag.name(), r.problem, true);
             HML_WARN("%s: '%s' is the release of a held button: it is not sent later - the screen says so until the tag is written "
                      "or read at that value (the device may still hold the ON)", write_from_name(origin.from), tag.name().c_str());
         }
-        else if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d)))
+        else if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d.get())))
             write_notice_post(tag.write_driver(), tag.name(), r.problem);
         const char* short_why = r.step == WriteStep::Value ? fit_text(r.fit) : r.step == WriteStep::Link ? "no connection" : write_problem_text(r.problem);
         if(logged) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");

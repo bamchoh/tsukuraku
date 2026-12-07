@@ -104,6 +104,7 @@ public:
     std::atomic<bool>  mute{ false };           // nothing is answered
     std::atomic<int>   delay_ms{ 0 };           // the unit takes this long for an answer
     std::atomic<int>   requests{ 0 };
+    std::atomic<int>   gateway_silent_unit{ -1 };  // a gateway: a request for this unit gets exception 0x0B (the unit behind it did not answer)
     std::vector<Asked> asked_since(size_t from) { auto g = lock(); return std::vector<Asked>(asked.begin() + static_cast<std::ptrdiff_t>(std::min(from, asked.size())), asked.end()); }
     size_t asked_count() { auto g = lock(); return asked.size(); }
 
@@ -155,7 +156,9 @@ private:
             if(hdr[6] != unit_expected) bad_unit++;
 
             uint8_t resp[260];
-            int rlen = handle(pdu, len, resp);
+            int rlen = 0;
+            if(hdr[6] == gateway_silent_unit) { resp[0] = static_cast<uint8_t>(pdu[0] | 0x80); resp[1] = 0x0B; rlen = 2; }
+            else rlen = handle(pdu, len, resp);
             if(rlen == 0) continue;                                      // (no answer)
             if(rlen < 0) return;                                         // (the connection is closed)
             uint8_t frame[7 + 260];
@@ -1561,6 +1564,52 @@ TEST_CASE("a driver that is not started says why on the badge and on its System 
     CHECK(badge.find("No connection") == std::string::npos);
     drivers().stop_all();
     comm_watch_poll(10000);
+}
+
+// Modbus TCP through a gateway to several units: a unit behind it that does not answer - the gateway says so with
+// exception 0x0B - is a silent unit as on a serial line: its tags have no value, a write to it is refused before the tag
+// changes, the badge names it; the connection and the other units go on (review of #473, Q2-2).
+TEST_CASE("modbus_tcp: a unit behind a gateway that does not answer (exception 0x0B) - its tags have no value, writes to it are refused, the badge names it" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    { auto g = srv.lock(); srv.holding[0] = 7; }
+    rt.tag("online", TagType::Bool);
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    a->set_device_driver("gw");
+    b->set_device_driver("gw");
+    json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1, "unit_id": 2 } ])"));
+    cfg["name"] = "gw";
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    comm_watch_configure(nullptr);
+    REQUIRE(wait_for([] { return tagv("a") == 7; }));
+    REQUIRE(rt.wait_writable());
+    CHECK_FALSE(b->device_refused());
+
+    srv.gateway_silent_unit = 2;
+    REQUIRE(wait_for([&] { return b->device_refused(); }));
+    CHECK_FALSE(a->device_refused());
+    comm_watch_poll(millis());
+    CHECK(comm_watch_text().find("gw unit 2: no answer") != std::string::npos);
+    CHECK(tag_no_value(*b));
+    const int conns = srv.connections;
+    const auto r = write_tag(*b, WriteInput::exact(Value::number(5)), { WriteFrom::Action });
+    CHECK_FALSE(r.ok());
+    CHECK(r.problem == WriteProblem::NoAnswer);
+    CHECK(b->get_number() == 0);
+    CHECK(write_tag(*a, WriteInput::exact(Value::number(8)), { WriteFrom::Action }).ok());
+    REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 8; }));
+    CHECK(srv.connections == conns);                             // (the connection stays: it is the unit that is away)
+
+    srv.gateway_silent_unit = -1;
+    REQUIRE(wait_for([&] { return !b->device_refused(); }));
+    comm_watch_poll(millis());
+    CHECK(comm_watch_text().find("unit 2") == std::string::npos);
+    CHECK(write_tag(*b, WriteInput::exact(Value::number(5)), { WriteFrom::Action }).ok());
+    drivers().stop_all();
 }
 
 TEST_CASE("modbus: two drivers of one type without a name - each one's tags are written to its own device; the second is \"modbus_tcp#2\" (review 6, Q2-1)" * doctest::test_suite("safety"))

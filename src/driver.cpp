@@ -366,6 +366,13 @@ void DriverRegistry::stop_all()
     drivers_.clear();
 }
 
+std::shared_ptr<Driver> DriverRegistry::named(const std::string& name) const
+{
+    std::lock_guard<std::mutex> l(list_lock_);
+    for(const auto& d : drivers_) if(d->name() == name) return d;
+    return nullptr;
+}
+
 std::vector<Driver*> DriverRegistry::all() const
 {
     std::lock_guard<std::mutex> l(list_lock_);
@@ -560,6 +567,12 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r, const std
     bool release;
     { std::lock_guard<std::mutex> lock(releases_lock_); release = release_done(tag, &v); }
     if(r == WriteResult::Sent) { write_notice_settle(tag.name()); return; }
+    // no answer: the device may hold the value or not - the tag must not show it as the device's (driver.hpp). The next
+    // value read takes the mark back (Tag::set_from_device). (const_cast: the store's tags are never const objects.)
+    if(r == WriteResult::NoAnswer) {
+        const auto feed = tag.feed_drivers();
+        if(std::find(feed.begin(), feed.end(), name_) != feed.end()) const_cast<Tag&>(tag).set_device_refused(true);
+    }
     if(release)
         HML_WARN("%s: '%s' = %s, the release of a held button, %s - it is not sent again; the screen says so until the tag is "
                  "written anew or read at that value (the device may still hold the ON)", type(), tag.name().c_str(), v.format().c_str(),
