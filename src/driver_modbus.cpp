@@ -47,10 +47,13 @@
 //   - its tags have NO VALUE (Tag::set_device_refused, as a refused address: greyed, "No value", alarms not checked)
 //   - a write to one of its tags is refused before the tag changes (write_route: "unit 2 does not answer")
 //   - the badge says which unit: "<driver> unit 2: no answer" (Driver::not_answering, comm_watch.hpp)
-// Only a READ marks a unit as not answering; any answer (to a read or a write, an exception too) marks it as answering.
+// Only a READ marks a unit as not answering, and an answer to a read (an exception too) marks it as answering again.
 // A write that gets no answer is said for itself ("Not sent: <tag> (no answer)", Driver::write_done) and does not mark
 // the unit: a unit with only "wo" rows is never read, so nothing would have brought it back - every later write to it
-// was refused until a restart (the OFF of a held jog among them; review of #475, Q3-1).
+// was refused until a restart (the OFF of a held jog among them; review of #475, Q3-1). For such a unit (no row this
+// driver reads) an answered write is what ends the mark. A unit with rows to read is marked and cleared by reads only:
+// with a heartbeat to a unit that answers writes but not reads, an answered write cleared the mark every cycle and the
+// next read set it again - two log lines a cycle, the badge never named the unit, writes passed (review of #478, Q4-1).
 #include "driver.hpp"
 #include "modbus_link.hpp"
 #include "tag.hpp"
@@ -212,6 +215,7 @@ private:
     uint16_t          tid_ = 0;
     int               online_ = -1;       // -1 unknown, 0 offline, 1 online
     std::atomic<int8_t> unit_state_[256];   // -1 unknown, 0 silent, 1 answers (note_unit; write_route asks it from any thread)
+    bool              unit_read_[256] = {}; // the unit has a row this driver reads (set by the map, before the thread starts)
     bool              open_failed_logged_ = false;
     bool              ok_ = false;
     bool              quiet_exception_ = false;    // System > Addresses asks: the exception goes to the page, not to the log
@@ -333,6 +337,7 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
             it.blocked = true;
         }
         if(!it.readable && !it.writable && !it.blocked) continue;
+        if(it.readable) unit_read_[it.unit] = true;
         items_.push_back(it);
     }
     ok_ = true;
@@ -795,7 +800,10 @@ void ModbusDriver::thread_main()
                 unit_silent[it.unit] = true;                     // (this cycle: no read waits for it again)
                 silent++;
             }
-            else { answered++; note_unit(it.unit, true); }
+            else {
+                answered++;
+                if(!unit_read_[it.unit]) note_unit(it.unit, true);   // (a unit with rows to read: its reads say it - Q4-1)
+            }
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
         }
