@@ -184,7 +184,7 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
     std::vector<Owner> found;                               // (one per tag, in the order of the project)
     std::map<std::string, size_t> index;                    // tag -> its place in found
     if(!drivers || !drivers->is_array()) return {};
-    const std::vector<std::string> names = driver_names(drivers);       // (the names the runtime gives them: two of one name are x, x#2)
+    const std::vector<std::string> names = driver_names(drivers);
     for(size_t di = 0; di < drivers->size(); di++) {
         const json& d = (*drivers)[di];
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;

@@ -282,14 +282,14 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
         "drivers": [
             { "type": "sim", "items": [ { "tag": "x", "mode": "square", "min": 0, "max": 1, "period_ms": 3600000 } ] },
             { "type": "modbus_tcp", "name": "PLC", "host": "10.0.0.5", "port": 502, "poll_ms": 200, "enabled": false, "map": [] },
-            { "type": "sim", "items": [] }
+            { "type": "sim", "name": "sim2", "items": [] }
         ]
     })json")));
     SystemSettings& sys = system_settings();
-    CHECK(sys.page_ids() == std::vector<std::string>{ "about", "network", "display", "driver_sim", "driver_plc", "driver_sim_2", "monitor", "device", "deploy", "storage" });
+    CHECK(sys.page_ids() == std::vector<std::string>{ "about", "network", "display", "driver_sim", "driver_plc", "driver_sim2", "monitor", "device", "deploy", "storage" });
     json arr = json::parse(R"([{"type":"sim"},{"type":"modbus_tcp","name":"PLC"},{"type":"sim"}])");
-    CHECK(driver_keys(&arr) == std::vector<std::string>{ "sim", "PLC", "sim#2" });
-    CHECK(driver_keys(nullptr).empty());
+    CHECK(driver_names(&arr) == std::vector<std::string>{ "sim", "PLC", "sim" });       // (not numbered: --check says two of one name)
+    CHECK(driver_names(nullptr).empty());
 
     // about page values
     CHECK(tags().find("sys.about.project")->get().str == "Tsukuraku");
@@ -326,7 +326,7 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
         CHECK(overlay["drivers"]["PLC"]["port"] == 5020.0);
         CHECK(overlay["drivers"]["PLC"].size() == 2);          // only what differs from project.json is kept
         CHECK(overlay["drivers"]["sim"]["enabled"] == false);
-        CHECK(overlay["drivers"].contains("sim#2") == false);
+        CHECK(overlay["drivers"].contains("sim2") == false);
 
         // the merged configuration is what the pages and the drivers now see
         CHECK(jstr(*p.driver_config("PLC"), "host", "") == "192.168.0.9");

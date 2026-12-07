@@ -1612,7 +1612,7 @@ TEST_CASE("modbus_tcp: a unit behind a gateway that does not answer (exception 0
     drivers().stop_all();
 }
 
-TEST_CASE("modbus: two drivers of one type without a name - each one's tags are written to its own device; the second is \"modbus_tcp#2\" (review 6, Q2-1)" * doctest::test_suite("safety"))
+TEST_CASE("modbus: two drivers of one type, the second named as the designer names it (\"modbus_tcp2\") - each one's tags are written to its own device (review 6, Q2-1; #483)" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeModbusServer srv1, srv2;                                  // (two devices: the fake takes one connection at a time)
@@ -1623,15 +1623,16 @@ TEST_CASE("modbus: two drivers of one type without a name - each one's tags are 
     json c1 = modbus_cfg(srv1, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 1 } ])"));
     json c2 = modbus_cfg(srv2, json::parse(R"([ { "tag": "b", "area": "holding", "addr": 2 } ])"));
     c2.erase("status_tag");
+    c2["name"] = "modbus_tcp2";                                  // (a driver's name is its ID: nothing is numbered - #483)
     json arr = json::array({ c1, c2 });
     drivers().register_builtins();
     mark_device_drivers(&arr);                                    // (the tags' devices, as Project::load gives them)
     CHECK(a->write_driver() == "modbus_tcp");
-    CHECK(b->write_driver() == "modbus_tcp#2");
+    CHECK(b->write_driver() == "modbus_tcp2");
     REQUIRE(drivers().load(&arr) == 2);
     REQUIRE(drivers().all().size() == 2);
     CHECK(drivers().all()[0]->name() == "modbus_tcp");
-    CHECK(drivers().all()[1]->name() == "modbus_tcp#2");
+    CHECK(drivers().all()[1]->name() == "modbus_tcp2");
     REQUIRE(rt.wait_writable());
     // b went to the first driver, which does not have it: "'modbus_tcp' does not write it (not writable)" - not sent
     const WriteResult wa = write_tag(*a, WriteInput::exact(Value::number(11, TagType::Int)), { WriteFrom::Action });

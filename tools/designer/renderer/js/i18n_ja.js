@@ -1493,10 +1493,10 @@ I18N.PATTERNS_JA.push(
   [/^(.*): type "(.*)": write "(.*)" \(another name of it\), with "name": "(.*)" \(the name it has now\)$/, '$1: type「$2」: 「$3」と書き、"name": "$4" を付けてください（その別名です。名前はいまのままになります）'],
   [/^(.*): a driver of type "sim": write its items under "simulation" \(the same items\)$/, '$1: 種類「sim」のドライバーです。項目は "simulation" に書いてください（項目は同じです）'],
 );
-// two drivers of one name (src/driver.cpp driver_names): the second is "<name>#2"
+// two drivers of one name (src/check_drivers.cpp; #483: a driver's name is its ID)
 I18N.PATTERNS_JA.push(
-  [/^(.*): "name": "(.*)" is also the name of drivers\[(\d+)\]: this one is called "(.*)" \(its "No connection" alarm, (\S+), its settings on the device\) - give each driver its own "name"$/,
-   '$1: "name"「$2」は drivers[$3] の名前でもあります。このドライバーは「$4」と呼ばれます（「通信なし」のアラーム、$5、機器に残す設定もこの名前です）。ドライバーごとに別の "name" を付けてください'],
-  [/^(.*): no "name", and its type is also the name of drivers\[(\d+)\]: this one is called "(.*)" \(its "No connection" alarm, (\S+), its settings on the device\) - give each driver its own "name"$/,
-   '$1: "name" がなく、種類名が drivers[$2] の名前と同じです。このドライバーは「$3」と呼ばれます（「通信なし」のアラーム、$4、機器に残す設定もこの名前です）。ドライバーごとに別の "name" を付けてください'],
+  [/^(.*): "name": "(.*)" is also the name of drivers\[(\d+)\] - a driver's name is its ID \(its tags, its "No connection" alarm, (\S+), its settings on the device\): give each driver its own "name"$/,
+   '$1: "name"「$2」は drivers[$3] の名前でもあります。ドライバーの名前は ID です（タグ、「通信なし」のアラーム、$4、機器に残す設定もこの名前で決まります）。ドライバーごとに別の "name" を付けてください'],
+  [/^(.*): no "name", and its type is also the name of drivers\[(\d+)\] - a driver's name is its ID \(its tags, its "No connection" alarm, (\S+), its settings on the device\): give each driver its own "name"$/,
+   '$1: "name" がなく、種類名が drivers[$2] の名前と同じです。ドライバーの名前は ID です（タグ、「通信なし」のアラーム、$3、機器に残す設定もこの名前で決まります）。ドライバーごとに別の "name" を付けてください'],
 );

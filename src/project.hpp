@@ -60,7 +60,7 @@ public:
     void start_logs(bool read_only = false, const std::string& log_dir = "");
     void stop_logs();
 
-    // Driver configuration (overlay applied) by its overlay key, see driver_keys(). nullptr if unknown.
+    // Driver configuration (overlay applied) by its overlay key, see driver_names(). nullptr if unknown.
     const json* driver_config(const std::string& key) const;
     // The same driver as project.json has it (before project.local.json is applied).
     const json* driver_base_config(const std::string& key) const;

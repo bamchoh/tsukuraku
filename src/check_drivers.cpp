@@ -113,25 +113,13 @@ void check_driver_settings(Checker& c, const json& root)
             const std::string type = jstr(d, "type", "");
             const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
             if(!types.count(type)) { c.add(where, type.empty() ? "no \"type\"" : "unknown type \"" + type + "\" (the driver is not started)"); continue; }
-            // a name a driver before it has (two of a type without "name", a name written twice): the runtime calls this one
-            // "<name>#2" (driver_names) - which device a tag, an alarm, a setting on the device belongs to is that name
-            // (review 6, Q2-1). It runs so - advice: a project that ran with it is still installed.
-            if(const std::string base = jstr(d, "name", type); names[i] != base) {
-                size_t first = 0;
-                while(first < i && !((*dl)[first].is_object() && jstr((*dl)[first], "name", jstr((*dl)[first], "type", "driver")) == base)) first++;
-                // the first of that name switched off, this one the first that runs: up to 0.10.0 it was "<name>" - the tags
-                // and the alarm of that name were this one's; now they are gone (review of #476, Q3-3: kept so - the
-                // settings the device keeps for it were already under "<name>#2", they must not move to the other)
-                bool first_running = jbool(d, "enabled", true);
-                for(size_t k = 0; first_running && k < i; k++)
-                    if((*dl)[k].is_object() && jstr((*dl)[k], "name", jstr((*dl)[k], "type", "driver")) == base && jbool((*dl)[k], "enabled", true)) first_running = false;
-                c.advise(where, std::string(jstr_opt(d, "name") ? "\"name\": \"" + base + "\" is also the name of " : "no \"name\", and its type is also the name of ") +
-                                "drivers[" + std::to_string(first) + "]: this one is called \"" + names[i] + "\" (its \"No connection\" alarm, sys.comm.lost." +
-                                names[i] + ", its settings on the device) - give each driver its own \"name\"" +
-                                (first_running ? "; drivers[" + std::to_string(first) + "] is switched off: up to 0.10.0 this one was \"" + base + "\" - an alarm, a binding " +
-                                                 "or a script on sys.comm.lost." + base + " or comm." + base + " now has to name sys.comm.lost." + names[i] + " / comm." + names[i]
-                                               : std::string()));
-            }
+            // a driver's name is its ID (#483): a name a driver before it has (two of a type without "name", a name written
+            // twice; a switched-off one counts - System > Driver switches it on) is a problem: its tags, its "No connection"
+            // alarm, its settings on the device would be the other one's
+            if(const auto first = std::find(names.begin(), names.begin() + static_cast<std::ptrdiff_t>(i), names[i]); first != names.begin() + static_cast<std::ptrdiff_t>(i))
+                c.add(where, std::string(jstr_opt(d, "name") ? "\"name\": \"" + names[i] + "\" is also the name of " : "no \"name\", and its type is also the name of ") +
+                             "drivers[" + std::to_string(first - names.begin()) + "] - a driver's name is its ID (its tags, its \"No connection\" alarm, sys.comm.lost." +
+                             names[i] + ", its settings on the device): give each driver its own \"name\"");
             // another name of a type ("ethernet_ip", "opcua") and the "sim" driver: taken for ever, the official way named (#452)
             // (a driver without a name is named by its type - its alarm "No connection", its sys.comm tags, the settings the
             // device keeps for it: written with the other type it keeps that name, as the designer's Save does)

@@ -585,7 +585,7 @@ json comm_alarm_items(const json* drivers)
     json out = json::array();
     if(!drivers || !drivers->is_array()) return out;
     std::set<std::string> seen;
-    const std::vector<std::string> names = driver_names(drivers);       // (the drivers' names as the runtime has them: x, x#2)
+    const std::vector<std::string> names = driver_names(drivers);
     for(size_t i = 0; i < drivers->size(); i++) {
         const json& d = (*drivers)[i];
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;

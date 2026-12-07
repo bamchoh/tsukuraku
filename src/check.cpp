@@ -4,6 +4,7 @@
 // (The parts of the check: see check_internal.hpp.)
 #include "check_internal.hpp"
 #include "data_transfer.hpp"
+#include "alarm.hpp"
 #include "driver.hpp"
 #include "sys_tags.hpp"
 #include "users.hpp"
@@ -710,6 +711,27 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                                                  : "holds the " + pa.hold + " corner for " + vformat("%g", pa.hold_s) + " s") +
                               " opens the system settings (the driver's settings, Deploy, Storage ...) - add \"users\" where that matters (README: Users)");
         }
+    // a numbered driver name of 0.11.0 ("<name>#2", the second driver of one name): drivers are not numbered any more
+    // (#483) - an alarm, a binding or a lamp on sys.comm.lost.<name>#2 finds no tag. Advice: name the drivers.
+    {
+        auto numbered = [](const std::string& t) {
+            const std::string pre = kCommLostTagPrefix;
+            const size_t hash = t.rfind('#');
+            return t.rfind(pre, 0) == 0 && hash != std::string::npos && hash > pre.size() && hash + 1 < t.size() &&
+                   std::all_of(t.begin() + static_cast<std::ptrdiff_t>(hash) + 1, t.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) != 0; });
+        };
+        auto say = [&](const std::string& file, const std::string& where, const std::string& what, const std::string& t) {
+            c.file = file;
+            c.advise(where, what + ": \"" + t + "\": up to 0.11.0 the second driver of one name was called \"<name>#2\" - drivers are not numbered "
+                            "any more: give each driver its own \"name\" and name its tag sys.comm.lost.<that name>");
+        };
+        for(const SysTagUse& u : c.sys_uses) if(numbered(u.tag)) say(u.file, u.where, u.what, u.tag);
+        // (the tag of an alarm: the runtime checks it, not this part - "unknown tag" is said there)
+        if(const json* al = jget(root, "alarms")) if(const json* items = jget(*al, "items"); items && items->is_array())
+            for(size_t i = 0; i < items->size(); i++)
+                if(const std::string t = jstr((*items)[i], "tag", ""); numbered(t))
+                    say(pj, "alarms.items[" + std::to_string(i) + "] (" + jstr((*items)[i], "name", "?") + ")", "tag", t);
+    }
     if(sys_uses) *sys_uses = std::move(c.sys_uses);
     return c.out;
 }

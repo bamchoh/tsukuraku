@@ -208,22 +208,13 @@ void DriverRegistry::register_builtins()
     register_type("opcua_client", make_opcua_client_driver);
 }
 
+std::string driver_name(const json& cfg) { return jstr(cfg, "name", jstr(cfg, "type", "driver")); }
+
 std::vector<std::string> driver_names(const json* array)
 {
     std::vector<std::string> names;
     if(!array || !array->is_array()) return names;
-    std::map<std::string, int> seen;
-    std::set<std::string> taken;                              // (every name as written: "x#2" written by hand is not made twice)
-    for(const json& cfg : *array) taken.insert(jstr(cfg, "name", jstr(cfg, "type", "driver")));
-    for(const json& cfg : *array) {
-        const std::string base = jstr(cfg, "name", jstr(cfg, "type", "driver"));
-        std::string name = base;
-        if(++seen[base] > 1) {
-            do name = base + "#" + std::to_string(seen[base]); while(taken.count(name) && ++seen[base]);
-            taken.insert(name);
-        }
-        names.push_back(std::move(name));
-    }
+    for(const json& cfg : *array) names.push_back(driver_name(cfg));
     return names;
 }
 
@@ -274,11 +265,12 @@ int DriverRegistry::load(const json* array)
         }
         if(!factory) { HML_WARN("unknown driver type '%s'", type->c_str()); continue; }
 
-        // Two drivers of one name (two of a type without "name", a name written twice): the second is "<name>#2" - the tags
-        // of each go to their own driver (review 6, Q2-1: the second one's tags were written to the first, or refused)
-        if(name != jstr(cfg, "name", *type))
-            HML_WARN("driver %zu (%s): a driver before it is called '%s' too: this one is called '%s' (give each driver its own \"name\")",
-                     i + 1, type->c_str(), jstr(cfg, "name", *type).c_str(), name.c_str());
+        // A driver's name is its ID (#483): two of one name - two of a type without "name", a name written twice - are a
+        // --check problem; both run under that name, and what goes by the name (the tags' device, its alarm, its settings
+        // on the device) is the first one's
+        if(std::find(names.begin(), names.begin() + static_cast<std::ptrdiff_t>(i), name) != names.begin() + static_cast<std::ptrdiff_t>(i))
+            HML_WARN("driver %zu (%s): a driver before it is called '%s' too - give each driver its own \"name\" (a driver's name is its ID)",
+                     i + 1, type->c_str(), name.c_str());
         std::unique_ptr<Driver> d = (*factory)(cfg);
         if(!d) {
             not_started(*type, name, cfg, "its settings cannot be used");

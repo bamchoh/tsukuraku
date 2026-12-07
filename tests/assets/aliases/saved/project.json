@@ -193,6 +193,7 @@
     },
     {
       "type": "sim",
+      "name": "sim",
       "items": [
         {
           "tag": "sw2",
