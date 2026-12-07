@@ -248,8 +248,10 @@ void start_log_watch()
 
 static int load_drivers_and_transfers(const json& root)
 {
-    int n = drivers().load(jget(root, "drivers"));
+    // (the tags know their drivers before any driver runs: an MQTT message or an OPC UA write to a PLC tag that comes
+    // as soon as its driver started is checked against the PLC - which is not running yet: refused, write_tag.cpp)
     mark_device_drivers(jget(root, "drivers"));
+    int n = drivers().load(jget(root, "drivers"));
     if(simulation_on(root)) {
         json one = json::array({ json{ { "type", "sim" }, { "name", "simulation" }, { "items", (*jget(root, "simulation"))["items"] } } });
         n += drivers().load(&one);

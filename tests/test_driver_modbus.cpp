@@ -24,6 +24,7 @@ static void close_sock(sock_t s) { close(s); }
 #include "refused_release.hpp"
 #include "util.hpp"
 #include "modbus_link.hpp"
+#include "project.hpp"
 #include "write_tag.hpp"
 
 #include <algorithm>
@@ -31,6 +32,8 @@ static void close_sock(sock_t s) { close(s); }
 #include <chrono>
 #include <atomic>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <set>
 #include <string>
@@ -38,6 +41,7 @@ static void close_sock(sock_t s) { close(s); }
 #include <vector>
 
 using namespace hml;
+namespace fs = std::filesystem;
 using hmltest::Runtime;
 
 namespace {
@@ -1495,4 +1499,48 @@ TEST_CASE("a driver that is not started says why on the badge and on its System 
     CHECK(badge.find("No connection") == std::string::npos);
     drivers().stop_all();
     comm_watch_poll(10000);
+}
+
+// An MQTT message or an OPC UA write to a PLC tag that comes while the drivers are (re)started - the network driver
+// runs before the PLC driver does, or the tags were not given their drivers yet - was taken with no driver: the tag
+// showed a value never sent to its PLC. The tags know their drivers before any driver runs, and a PLC driver that is
+// not running refuses (write_tag).
+TEST_CASE("modbus: a write from the network while the drivers start, stop and start again is refused while the PLC is away" * doctest::test_suite("safety"))
+{
+    static bool builtins_registered = (drivers().register_builtins(), true);
+    (void)builtins_registered;
+    Runtime rt;
+    const fs::path dir = fs::temp_directory_path() / ("hml_net_write_restart_" + std::to_string(millis()));
+    fs::create_directories(dir);
+    const std::string pj = (dir / "project.json").generic_string();
+    Project p;
+    // (port 46590: nobody listens - the PLC is away)
+    std::ofstream(pj, std::ios::binary) << R"({ "tags": [ { "name": "sp", "type": "int" } ],
+      "drivers": [ { "type": "modbus_tcp", "name": "plc", "host": "127.0.0.1", "port": 46590, "timeout_ms": 200, "map": [ { "tag": "sp", "addr": 1 } ] } ] })";
+    REQUIRE(p.load(pj));
+    Tag* sp = tags().find("sp");
+    REQUIRE(sp);
+    std::atomic<bool> stop{ false };
+    std::atomic<int> writes{ 0 }, taken{ 0 };
+    std::thread peer([&] {
+        for(int i = 1; !stop; i++) {
+            if(write_tag(*sp, WriteInput::exact(Value::number(i % 100 + 1, TagType::Int)), { WriteFrom::Mqtt, &stop }).ok()) taken++;
+            writes++;
+        }
+    });
+    for(int round = 0; round < 5; round++) {
+        p.start_drivers();                                       // (the start, a reload, Driver Apply: load_drivers_and_transfers)
+        drivers().stop_all();
+    }
+    p.start_drivers();
+    const int before = writes;
+    while(writes < before + 200) std::this_thread::yield();
+    stop = true;
+    peer.join();
+    CHECK(taken == 0);
+    CHECK(sp->get_number() == 0);                                // (never shown as if the PLC had it)
+    drivers().stop_all();
+    p.unload();
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }

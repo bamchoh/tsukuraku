@@ -107,7 +107,13 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     }
 
     // 4 ROUTE: the row of the driver that writes the tag - and does its address hold the value (the driver's own encode)
-    d = driver_named(tag.write_driver());
+    const std::string writer = tag.write_driver();
+    d = driver_named(writer);
+    // (the project gives the tag to a PLC driver that is not running: not started yet - a load, a reload, Driver Apply,
+    // while an MQTT or OPC UA server driver started before it takes messages - or it failed to start. Nothing can
+    // reach the PLC: the tag must not show the value as if it had)
+    if(!d && !writer.empty())
+        return refuse(WriteStep::Link, WriteProblem::NotConnected, vformat("no connection to '%s' (not running)", writer.c_str()));
     if(d && !d->parked()) {
         std::string misfit;
         if(const auto problem = d->write_route(tag, v, &misfit)) {

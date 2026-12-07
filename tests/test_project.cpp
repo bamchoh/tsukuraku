@@ -618,3 +618,4 @@ TEST_CASE("nothing of a project goes on after it: the timer that builds its scre
     ui().unload_all();
     CHECK(Runtime::left_behind().empty());
 }
+
