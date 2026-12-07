@@ -28,7 +28,8 @@
 //
 // A value that arrives for a subscribed tag is checked (a number for numeric tags, true / false /
 // 1 / 0 for bools, at most 256 bytes of text, the tag's min / max) and written; anything else is
-// refused and logged. Then the one write pipeline (write_tag.hpp, from the network): a tag the runtime reports or a
+// refused and logged. Then the one write pipeline (write_tag.hpp, from the network; queued on this driver's thread and
+// written by the UI thread in the order the messages came - network_writes.hpp): a tag the runtime reports or a
 // field of a system page, a row its PLC does not write ("ro", outside "write_ranges"), a PLC that is away or not read
 // yet - refused, the tag keeps its value; there is nobody to answer, so it is said in the log, once per topic and
 // reason (again after a write of it went through). A RETAINED message on a subscribed topic is ignored (logged once per topic): the broker
@@ -40,6 +41,7 @@
 #include "driver.hpp"
 #include "logdb.hpp"
 #include "mqtt.hpp"
+#include "network_writes.hpp"
 #include "project.hpp"
 #include "project_files.hpp"
 #include "tag.hpp"
@@ -135,7 +137,7 @@ private:
         q.emplace_back(i, std::move(v));
     }
     std::map<uint16_t, MqttBytes> inflight_;         // QoS 1 not acknowledged (worker thread only)
-    std::map<std::string, std::string> refused_said_; // topic -> tag: why the pipeline refused it, as said (worker thread only)
+    std::map<std::string, std::string> refused_said_; // topic -> tag: why the pipeline refused it, as said (UI thread only: NetworkWrites::run)
     uint16_t next_id_ = 1;
     bool ok_ = false;
 };
@@ -304,6 +306,7 @@ void MqttDriver::stop()
     if(!running_) return;
     running_ = false;
     if(thread_.joinable()) thread_.join();
+    network_writes().forget(this);                   // (what it queued and was not written yet: never written now)
 }
 
 std::string MqttDriver::payload_of(const Value& v) const
@@ -377,20 +380,25 @@ bool MqttDriver::apply_text(Tag* t, const std::string& from, const std::string& 
         else if(fit == ValueFit::NotAValue) why = t->type() == TagType::Bool ? "not a bool" : "not a number";   // (without the text a peer sent)
     }
     if(!why.empty()) { HML_WARN("mqtt: '%s' -> %s refused: %s", from.c_str(), t->name().c_str(), why.c_str()); return false; }
-    // the one write pipeline: the tag, its PLC's row, its PLC's connection (write_tag.hpp). Nobody to answer: the log
-    // says a refusal once per topic and reason - a peer that sends every second while the PLC is away is one line.
-    const hml::WriteResult r = write_tag(*t, WriteInput::exact(v), { WriteFrom::Mqtt, this });
+    // the one write pipeline: the tag, its PLC's row, its PLC's connection (write_tag.hpp) - on the UI thread: queued here
+    // (network_writes.hpp), written there in the order the messages came. Nobody to answer: the log says a refusal once
+    // per topic and reason - a peer that sends every second while the PLC is away is one line.
     const std::string key = from + " -> " + t->name();
-    if(!r.ok()) {
-        auto said = refused_said_.find(key);
-        if(said == refused_said_.end() || said->second != r.why)
-            HML_WARN("mqtt: '%s' -> %s refused: %s", from.c_str(), t->name().c_str(), r.why.c_str());
-        refused_said_[key] = r.why;
-        return false;
-    }
-    refused_said_.erase(key);
-    HML_INFO("mqtt: %s = %s (from '%s')", t->name().c_str(), t->get().format().c_str(), from.c_str());
-    return true;
+    NetworkWrites::Lost lost = NetworkWrites::Lost::None;
+    const bool queued = network_writes().post(this, *t, v, { WriteFrom::Mqtt, this }, [this, t, key, from](const hml::WriteResult& r) {
+        if(!r.ok()) {
+            auto said = refused_said_.find(key);
+            if(said == refused_said_.end() || said->second != r.why)
+                HML_WARN("mqtt: '%s' -> %s refused: %s", from.c_str(), t->name().c_str(), r.why.c_str());
+            refused_said_[key] = r.why;
+            return;
+        }
+        refused_said_.erase(key);
+        HML_INFO("mqtt: %s = %s (from '%s')", t->name().c_str(), t->get().format().c_str(), from.c_str());
+    }, &lost) != nullptr;
+    // (full: counted, said by the system log - NetworkWrites::run; stopping: the drivers go, nothing is written now)
+    if(!queued && lost == NetworkWrites::Lost::Stopping) HML_WARN("mqtt: '%s' -> %s not written: the drivers are stopping", from.c_str(), t->name().c_str());
+    return queued;
 }
 
 void MqttDriver::set_online(bool on)
