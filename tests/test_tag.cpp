@@ -515,6 +515,133 @@ TEST_CASE("a subscriber may write other tags from inside dispatch")
     CHECK(dst_rec.got.size() == 1);  // nothing left pending
 }
 
+// ---------------------------------------------------------------- the order of the writes (#452 P8)
+
+namespace {
+// what the drivers are told, in order: "name=value"
+struct Sent {
+    std::vector<std::string> got;
+    Tag::Callback cb()
+    {
+        return [this](Tag& t, const Value& v, const void*) { got.push_back(t.name() + "=" + v.format()); };
+    }
+};
+} // namespace
+
+TEST_CASE("dispatch: the changes reach a driver in the order they were made, not in the order of the tags" * doctest::test_suite("safety"))
+{
+    TagStore store;
+    // listed go first: "set sp, set go" went out go first, and the PLC started on the old setpoint
+    Tag* go = store.create("go", TagType::Int, nullptr, false, 0, 0);
+    Tag* sp = store.create("sp", TagType::Int, nullptr, false, 0, 0);
+    Tag* a = store.create("a", TagType::Int, nullptr, false, 0, 0);
+    Sent drv, other;
+    Recorder ui;
+    for(Tag* t : { go, sp, a }) {
+        t->subscribe(SubGroup::Driver, drv.cb(), true);
+        t->subscribe(SubGroup::Driver, other.cb(), true);
+        t->subscribe(SubGroup::UI, ui.cb());
+    }
+
+    SUBCASE("across tags, for every driver") {
+        sp->set_number(42, nullptr);
+        go->set_number(1, nullptr);
+        store.dispatch(false);
+        CHECK(drv.got == std::vector<std::string>{ "sp=42", "go=1" });
+        CHECK(other.got == drv.got);
+    }
+    SUBCASE("a tag written again: once, with its newest value, at the place of its newest write - set 1, set 0 is no pulse") {
+        go->set_number(1, nullptr);
+        sp->set_number(42, nullptr);
+        go->set_number(0, nullptr);
+        a->set_number(1, nullptr);
+        sp->set_number(43, nullptr);
+        store.dispatch(false);
+        CHECK(drv.got == std::vector<std::string>{ "go=0", "a=1", "sp=43" });
+        REQUIRE(ui.got.size() == 3);                                         // the others once for each tag
+        CHECK(ui.got[0].tag == "go");
+        CHECK(ui.got[0].value.num == 0);
+        store.dispatch(false);
+        CHECK(drv.got.size() == 3);
+    }
+    SUBCASE("a command (the value the tag holds already) has its place too") {
+        go->set_number(1, nullptr);
+        store.dispatch(false);
+        drv.got.clear();
+        ui.got.clear();
+        sp->set_number(5, nullptr);
+        go->set_number(1, nullptr);                                          // unchanged: still sent, after sp
+        store.dispatch(false);
+        CHECK(drv.got == std::vector<std::string>{ "sp=5", "go=1" });
+        REQUIRE(ui.got.size() == 1);                                         // the UI only for the change
+        CHECK(ui.got[0].tag == "sp");
+    }
+    SUBCASE("set 1, set 0 of a tag that held 0: one command of 0 - the driver is told once") {
+        go->set_number(1, nullptr);
+        go->set_number(0, nullptr);
+        store.dispatch(false);
+        CHECK(drv.got == std::vector<std::string>{ "go=0" });
+    }
+    SUBCASE("what a subscriber writes comes after it in the same dispatch; a tag delivered already in the next one") {
+        bool once = false;
+        sp->subscribe(SubGroup::Script, [&](Tag&, const Value&, const void*) {
+            if(once) return;
+            once = true;
+            a->set_number(7, nullptr);
+            go->set_number(9, nullptr);
+        });
+        go->set_number(1, nullptr);
+        sp->set_number(2, nullptr);
+        store.dispatch(false);
+        CHECK(drv.got == std::vector<std::string>{ "go=1", "sp=2", "a=7" });
+        store.dispatch(false);
+        CHECK(drv.got == std::vector<std::string>{ "go=1", "sp=2", "a=7", "go=9" });
+        store.dispatch(false);
+        CHECK(drv.got.size() == 4);
+    }
+    SUBCASE("a value read from a device does not take the place of a write that waits") {
+        int device = 0;
+        sp->set_number(42, nullptr);
+        go->set_number(1, nullptr);
+        CHECK_FALSE(sp->set_from_device(Value::number(3), &device));         // (dropped: older than the write)
+        store.dispatch(false);
+        CHECK(drv.got == std::vector<std::string>{ "sp=42", "go=1" });
+    }
+}
+
+TEST_CASE("dispatch: writes that alternate between tags do not pile up; 10 000 tags and a dragged slider stay quick")
+{
+    TagStore store;
+    std::vector<Tag*> all;
+    for(int i = 0; i < 10000; i++) all.push_back(store.create("t" + std::to_string(i), TagType::Int, nullptr, false, 0, 0));
+    size_t delivered = 0;
+    for(Tag* t : all) t->subscribe(SubGroup::Driver, [&](Tag&, const Value&, const void*) { delivered++; }, true);
+
+    // two tags written in turn a million times before one dispatch (a script's loop): two deliveries, the newest values
+    Tag* x = all[5];
+    Tag* y = all[3];
+    std::vector<std::string> order;
+    x->subscribe(SubGroup::UI, [&](Tag& t, const Value& v, const void*) { order.push_back(t.name() + "=" + v.format()); });
+    y->subscribe(SubGroup::UI, [&](Tag& t, const Value& v, const void*) { order.push_back(t.name() + "=" + v.format()); });
+    uint32_t t0 = millis();
+    for(int i = 1; i <= 1000000; i++) { x->set_number(i, nullptr); y->set_number(-i, nullptr); }
+    store.dispatch(false);
+    CHECK(delivered == 2);
+    CHECK(order == std::vector<std::string>{ "t5=1000000", "t3=-1000000" });
+
+    // every tag changed (a device read them all), then a slider dragged over one of them: 200 values between two frames
+    delivered = 0;
+    for(size_t i = 0; i < all.size(); i++) all[i]->set_number(static_cast<double>(i + 1), nullptr);
+    for(int i = 0; i < 200; i++) all[7]->set_number(500 + i, nullptr);
+    store.dispatch(false);
+    CHECK(delivered == all.size());
+    CHECK(all[7]->get_number() == 699);
+    // nothing pending: a dispatch costs nothing whatever the number of tags
+    for(int i = 0; i < 1000; i++) store.dispatch(false);
+    CHECK(delivered == all.size());
+    CHECK(millis() - t0 < 5000);
+}
+
 TEST_CASE("the global tags() store is a singleton")
 {
     CHECK(&tags() == &tags());

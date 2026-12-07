@@ -327,15 +327,17 @@ bool Tag::store(Value nv, const void* source, bool from_device, bool command)
     // A write of the HMI side is a command for the device also when the tag held that value already (the PLC may hold
     // another one by now: a register its program clears, a value another panel changed since the last read). Not what
     // a widget "writes" while it is brought up to date with the tag, and nothing when no driver asked for it.
+    bool commanded = false;
     if(!from_device) {
         if(command && command_subs_ && t_echo == 0) {
-            command_ = true;
+            command_ = commanded = true;
             last_source_ = source;
             last_from_device_ = false;
             release_ = t_release > 0;
         }
         else if(changed) release_ = t_release > 0;
     }
+    if(changed || commanded) store_.queue_change(this);
     return changed;
 }
 
@@ -404,16 +406,53 @@ void TagStore::unsubscribe_group(SubGroup group)
     }
 }
 
+void TagStore::queue_change(Tag* t)
+{
+    t->seq_ = ++seq_;
+    if(!order_.empty() && order_.back().tag == t) { order_.back().seq = t->seq_; return; }      // (written again: a slider dragged)
+    order_.push_back({ t, t->seq_ });
+    // Writes that alternate between tags (a script's loop, a transfer that repeats) leave superseded entries behind:
+    // thrown out when they are more than the tags (each tag has one entry that counts) - the order stays bounded.
+    if(order_.size() > 2 * tags_.size() + 64) {
+        order_.erase(std::remove_if(order_.begin(), order_.end(), [](const Pending& p) { return p.seq != p.tag->seq_; }), order_.end());
+    }
+}
+
 void TagStore::dispatch(bool force_ui)
 {
     // Snapshot under the lock, deliver outside of it (callbacks may write tags).
-    size_t n;
+    if(force_ui) {
+        // Every tag to the UI only, in the order of the tags (nothing is sent): what waits for the drivers is kept.
+        size_t n;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            n = tags_.size();
+        }
+        for(size_t i = 0; i < n; i++) {
+            Tag* t = nullptr;
+            Value v;
+            std::vector<Tag::Subscriber> subs;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if(i >= tags_.size()) break;
+                t = tags_[i].get();
+                v = t->value_;
+                subs = t->subs_;
+            }
+            for(const auto& s : subs) if(s.group == SubGroup::UI) s.cb(*t, v, nullptr);
+        }
+        return;
+    }
+    passes_++;
+    // The changes in the order they were made (order_), not in the order of the tags (issue #452 P8: "set sp, set go"
+    // went out go first when go was listed before sp, and the PLC started on the old setpoint).
+    uint64_t pass;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        n = tags_.size();
+        pass = ++dispatches_;
     }
-    if(!force_ui) passes_++;
-    for(size_t i = 0; i < n; i++) {
+    std::vector<Pending> later;          // written again after it was delivered in this dispatch: the next one
+    for(;;) {
         Tag* t = nullptr;
         Value v;
         const void* src;
@@ -421,34 +460,39 @@ void TagStore::dispatch(bool force_ui)
         bool changed = false, release = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if(i >= tags_.size()) break;
-            t = tags_[i].get();
-            if(!t->dirty_ && !t->command_ && !force_ui) continue;
-            changed = t->dirty_;
-            if(!force_ui) {                      // a forced refresh keeps pending driver notifications
-                release = t->release_;
-                t->dirty_ = t->command_ = t->release_ = false;
+            if(order_.empty()) {
+                order_.assign(later.begin(), later.end());
+                break;
             }
+            const Pending p = order_.front();
+            order_.pop_front();
+            t = p.tag;
+            if(p.seq != t->seq_) continue;                       // superseded: the tag was written again after it
+            if(!t->dirty_ && !t->command_) continue;             // (a command nobody takes any more: unsubscribe_group)
+            if(t->visited_ == pass) { later.push_back(p); continue; }
+            t->visited_ = pass;
+            changed = t->dirty_;
+            release = t->release_;
+            t->dirty_ = t->command_ = t->release_ = false;
             v = t->value_;
-            src = force_ui ? nullptr : t->last_source_;
+            src = t->last_source_;
             subs = t->subs_;
         }
         for(const auto& s : subs) {
-            // a forced refresh is for the UI only: drivers must not re-write unchanged values
-            if(force_ui && s.group != SubGroup::UI) continue;
             // a write that changed nothing is for those who send commands to a device only
-            if(!force_ui && !changed && !s.commands) continue;
+            if(!changed && !s.commands) continue;
             delivering_release_ = release;
             s.cb(*t, v, src);
             delivering_release_ = false;
         }
     }
-    if(!force_ui) for(size_t i = 0; i < pass_end_.size(); i++) pass_end_[i].second();
+    for(size_t i = 0; i < pass_end_.size(); i++) pass_end_[i].second();
 }
 
 void TagStore::clear()
 {
     std::lock_guard<std::mutex> lock(mutex_);
+    order_.clear();
     tags_.clear();
     index_.clear();
     pass_end_.clear();
