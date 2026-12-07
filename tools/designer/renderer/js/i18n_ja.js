@@ -1500,3 +1500,10 @@ I18N.PATTERNS_JA.push(
   [/^(.*): no "name", and its type is also the name of drivers\[(\d+)\]: this one is called "(.*)" \(its "No connection" alarm, (\S+), its settings on the device\) - give each driver its own "name"$/,
    '$1: "name" がなく、種類名が drivers[$2] の名前と同じです。このドライバーは「$3」と呼ばれます（「通信なし」のアラーム、$4、機器に残す設定もこの名前です）。ドライバーごとに別の "name" を付けてください'],
 );
+// one tag, one device (#483; src/check_drivers.cpp check_tag_devices)
+I18N.PATTERNS_JA.push(
+  [/^(.*): (\w+)\[(\d+)\]: tag "(.*)" is already in (\w+)\[(\d+)\] \(one tag, one row: give the other row its own tag\)$/,
+   '$1: $2[$3]: タグ「$4」はもう $5[$6] にあります（1 つのタグは 1 行だけ。もう一方の行には別のタグを付けてください）'],
+  [/^(.*): (\w+)\[(\d+)\]: tag "(.*)" is also in (drivers\[\d+\] \(.*\)): (\w+)\[(\d+)\] - one tag, one device: give each its own tag \(a transfer or a script copies a value from one to the other\)$/,
+   '$1: $2[$3]: タグ「$4」は $5: $6[$7] にもあります。1 つのタグは 1 つの機器だけにつなぎます。それぞれに別のタグを付けてください（値を一方から他方へ写すには転送かスクリプトを使います）'],
+);

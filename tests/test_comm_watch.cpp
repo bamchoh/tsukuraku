@@ -128,7 +128,7 @@ TEST_CASE("comm: connected but not read on this connection yet - the values stay
         drv->link(true);                                         // connected - the first round of reading on its way
         CHECK_FALSE(drv->link_read());
         comm_watch_poll(t0);
-        CHECK(tag_feed_offline(*fed));
+        CHECK(tag_device_offline(*fed));
         CHECK(lv_obj_has_state(value, LV_STATE_USER_4));
         CHECK(lost());
         comm_watch_poll(t0 + kCommGraceMs);                      // (a read that takes long: said, as a connection that is not there)
@@ -137,7 +137,7 @@ TEST_CASE("comm: connected but not read on this connection yet - the values stay
         drv->read();                                             // read: what the tag holds is the device's
         CHECK(drv->link_read());
         comm_watch_poll(t0 + kCommGraceMs + 500);
-        CHECK_FALSE(tag_feed_offline(*fed));
+        CHECK_FALSE(tag_device_offline(*fed));
         CHECK_FALSE(lv_obj_has_state(value, LV_STATE_USER_4));
         CHECK_FALSE(lost());
         CHECK(badge() == nullptr);

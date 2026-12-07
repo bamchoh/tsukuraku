@@ -75,9 +75,8 @@ TEST_CASE("driver names: two of one name are \"x\" and \"x#2\" - one rule for th
     CHECK(driver_names(&hand) == std::vector<std::string>{ "s7", "s7#2", "s7#3" });
     // the tags' devices and the "No connection" alarms go by these names
     bool b_found = false;
-    for(const auto& [tag, drv] : transfer_tag_drivers(&arr)) if(tag == "b") { CHECK(drv == "modbus_tcp#2"); b_found = true; }
+    for(const TagDevice& d : tag_devices(&arr)) if(d.tag == "b") { CHECK(d.driver == "modbus_tcp#2"); b_found = true; }
     CHECK(b_found);
-    for(const auto& [tag, drvs] : tag_feed_drivers(&arr)) if(tag == "b") CHECK(drvs == std::vector<std::string>{ "modbus_tcp#2" });
     std::vector<std::string> alarm_names;
     for(const json& a : comm_alarm_items(&arr)) alarm_names.push_back(a["name"].get<std::string>());
     CHECK(alarm_names == std::vector<std::string>{ "comm.modbus_tcp", "comm.modbus_tcp#2", "comm.plc", "comm.plc#3", "comm.modbus_rtu" });
@@ -109,7 +108,7 @@ TEST_CASE("a driver of the project that does not run - its settings cannot be us
     CHECK(d->link_state() == 0);
     CHECK(driver_parked_text(d->parked_why()) == "Not started: its settings cannot be used");
     CHECK(tagnum("ok") == 0);                                     // its status tag: not read
-    CHECK(tag_feed_offline(*t));                                  // greyed
+    CHECK(tag_device_offline(*t));                                  // greyed
     comm_watch_configure(nullptr);
     comm_watch_poll(1000);
     comm_watch_poll(9000);                                        // (after the grace time)

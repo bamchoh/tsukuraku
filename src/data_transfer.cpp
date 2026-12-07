@@ -173,107 +173,52 @@ const char* row_default_access(const std::string& type, const json& row)
 }
 } // namespace
 
-std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json* drivers, bool mqtt_too)
+std::vector<TagTableEntry> tag_table_entries(const json* drivers)
 {
-    // Only the drivers that talk to a device holding the value, by their "map" rows. An MQTT driver's "publish" /
-    // "subscribe" and the OPC UA server are left out on purpose: they pass a tag on to others (telemetry, outside
-    // access) and do not hold its value - a PLC tag that is also published belongs to the PLC, and a tag of the HMI
-    // that is only published stays a tag of the HMI (written freely, never greyed while the broker is away). A sim has
-    // no connection to lose.
-    struct Owner { std::string tag, driver; bool writes; };
-    std::vector<Owner> found;                               // (one per tag, in the order of the project)
-    std::map<std::string, size_t> index;                    // tag -> its place in found
-    if(!drivers || !drivers->is_array()) return {};
-    const std::vector<std::string> names = driver_names(drivers);       // (the names the runtime gives them: two of one name are x, x#2)
-    for(size_t di = 0; di < drivers->size(); di++) {
-        const json& d = (*drivers)[di];
-        if(!d.is_object() || !jbool(d, "enabled", true)) continue;
-        const std::string type = jstr(d, "type", "");
-        if(!plc_driver_type(type)) continue;
-        const json* map = jget(d, "map");
-        if(!map || !map->is_array()) continue;
-        const std::string& name = names[di];
-        for(const json& row : *map) {
-            if(!row.is_object() || !row.contains("tag") || !row["tag"].is_string()) continue;
-            // (the default "access" as the drivers take it: an OPC UA node, a Modbus input register / discrete input are read only)
-            const bool writes = map_access(row, row_default_access(type, row)) != "ro";
-            const std::string tag = row["tag"].get<std::string>();
-            // a tag in the maps of two devices: its device is the one that writes it (where a button's value goes), else
-            // the first one (two that write it: --check says "also written by")
-            auto [at, fresh] = index.emplace(tag, found.size());
-            if(fresh) found.push_back({ tag, name, writes });
-            else if(writes && !found[at->second].writes) found[at->second] = { tag, name, writes };
-        }
-    }
-    // (a transfer also waits for the broker of a tag that has no device: an MQTT driver's value comes over that connection)
-    if(mqtt_too)
-        for(size_t di = 0; di < drivers->size(); di++) {
-            const json& d = (*drivers)[di];
-            if(!d.is_object() || !jbool(d, "enabled", true) || jstr(d, "type", "") != "mqtt") continue;
-            const std::string& name = names[di];
-            for(const char* key : { "subscribe", "publish" }) {
-                const json* rows = jget(d, key);
-                if(!rows || !rows->is_array()) continue;
-                for(const json& row : *rows) {
-                    const json* tag = row.is_string() ? &row : row.is_object() ? jget(row, "tag") : nullptr;
-                    if(tag && tag->is_string() && index.emplace(tag->get<std::string>(), found.size()).second) found.push_back({ tag->get<std::string>(), name, false });
-                }
-            }
-        }
-    std::vector<std::pair<std::string, std::string>> out;
-    out.reserve(found.size());
-    for(Owner& o : found) out.emplace_back(std::move(o.tag), std::move(o.driver));
-    return out;
-}
-
-std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(const json* drivers, std::set<std::string>* written_only)
-{
-    // Where a tag's VALUE comes from - not where a write goes (transfer_tag_drivers): every driver that reads it into the
-    // tag. A PLC-type driver by a "map" row that reads (ro / rw), an MQTT driver by a "subscribe" entry (a tag or a field
-    // of a message). Not an MQTT "publish" and not the OPC UA server: they pass the tag on, the value is not theirs.
-    std::vector<std::pair<std::string, std::vector<std::string>>> out;
-    std::map<std::string, size_t> index;                    // tag -> its place in out
+    std::vector<TagTableEntry> out;
     if(!drivers || !drivers->is_array()) return out;
-    auto feeds = [&](const std::string& tag, const std::string& driver) {
-        auto [at, fresh] = index.emplace(tag, out.size());
-        if(fresh) out.push_back({ tag, {} });
-        std::vector<std::string>& d = out[at->second].second;
-        if(std::find(d.begin(), d.end(), driver) == d.end()) d.push_back(driver);
-    };
-    const std::vector<std::string> names = driver_names(drivers);
     for(size_t di = 0; di < drivers->size(); di++) {
         const json& d = (*drivers)[di];
-        if(!d.is_object() || !jbool(d, "enabled", true)) continue;
+        if(!d.is_object()) continue;
         const std::string type = jstr(d, "type", "");
         if(plc_driver_type(type)) {
-            const std::string& name = names[di];
             const json* map = jget(d, "map");
             if(!map || !map->is_array()) continue;
-            for(const json& row : *map) {
-                if(!row.is_object() || !row.contains("tag") || !row["tag"].is_string()) continue;
-                if(map_access(row, row_default_access(type, row)) != "wo") feeds(row["tag"].get<std::string>(), name);
+            for(size_t r = 0; r < map->size(); r++) {
+                const json& row = (*map)[r];
+                if(!row.is_object() || !row.contains("tag") || !row["tag"].is_string() || row["tag"].get<std::string>().empty()) continue;
+                // (the default "access" as the drivers take it: an OPC UA node, a Modbus input register / discrete input are read only)
+                out.push_back({ row["tag"].get<std::string>(), di, "map", r, map_access(row, row_default_access(type, row)) });
             }
         }
         else if(iequals(type, "mqtt")) {
-            const std::string& name = names[di];
             const json* rows = jget(d, "subscribe");
             if(!rows || !rows->is_array()) continue;
-            for(const json& row : *rows) {
-                if(row.is_string()) { feeds(row.get<std::string>(), name); continue; }
+            for(size_t r = 0; r < rows->size(); r++) {
+                const json& row = (*rows)[r];
+                auto add = [&](const json& t) { if(t.is_string() && !t.get<std::string>().empty()) out.push_back({ t.get<std::string>(), di, "subscribe", r, "" }); };
+                if(row.is_string()) { add(row); continue; }
                 if(!row.is_object()) continue;
-                if(const json* f = jget(row, "fields"); f && f->is_object()) {
-                    for(auto it = f->begin(); it != f->end(); ++it) if(it.value().is_string()) feeds(it.value().get<std::string>(), name);
-                }
-                else if(const json* t = jget(row, "tag"); t && t->is_string()) feeds(t->get<std::string>(), name);
+                if(const json* f = jget(row, "fields"); f && f->is_object()) { for(auto it = f->begin(); it != f->end(); ++it) add(it.value()); }
+                else if(const json* t = jget(row, "tag")) add(*t);
             }
         }
     }
-    // a tag a PLC only writes ("wo"): what it shows is what the HMI asked of that PLC - while the PLC is away it is not
-    // known to hold it (greyed, as before #453). A tag only published has no writer: it stays the HMI's, never stale.
-    for(const auto& [tag, writer] : transfer_tag_drivers(drivers))
-        if(index.emplace(tag, out.size()).second) {
-            out.push_back({ tag, { writer } });
-            if(written_only) written_only->insert(tag);
+    return out;
+}
+
+std::vector<TagDevice> tag_devices(const json* drivers)
+{
+    std::vector<TagDevice> out;
+    std::map<std::string, size_t> index;                    // tag -> its place in out
+    if(!drivers || !drivers->is_array()) return out;
+    const std::vector<std::string> names = driver_names(drivers);
+    const std::vector<TagTableEntry> entries = tag_table_entries(drivers);
+    // (a PLC row first, then a subscribe: in a project with both - a --check problem - a write still goes to the PLC)
+    for(const bool plc : { true, false })
+        for(const TagTableEntry& e : entries) {
+            if((e.table == "map") != plc || !jbool((*drivers)[e.driver], "enabled", true)) continue;
+            if(index.emplace(e.tag, out.size()).second) out.push_back({ e.tag, names[e.driver], plc, !plc || e.access != "wo" });
         }
     return out;
 }
@@ -323,9 +268,6 @@ struct End {
 
 struct Running {
     End  src, dst;
-    // the other drivers that feed the source tag (a tag read by two devices): the source is up when ALL of them are -
-    // as the display greys the tag when any of them is away (tag_feed_offline; review 6, Q2-9: only the first counted)
-    std::vector<End> src_more;
     Tag* when_tag = nullptr;
     Tag* when_other = nullptr;
     bool ring = false;
@@ -462,12 +404,22 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
     // the drivers the tags belong to
     std::map<std::string, Driver*> by_name;
     for(Driver* d : registry.all()) by_name[d->name()] = d;
-    // the destination: the driver a write of it goes to; the source: the drivers its value comes from (every one that
-    // feeds it, as the display - a tag fed by two is unusual), else as the destination (a tag only published: its broker)
+    // each end waits for the connection of its tag's device (the one driver its value comes from and a write of it goes
+    // to); a tag of the HMI that an MQTT driver publishes waits for that broker (its value travels over that connection)
     std::map<std::string, std::string> owner;
-    std::map<std::string, std::vector<std::string>> feeder;
-    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg, true)) owner.emplace(tag, drv);
-    for(const auto& [tag, drvs] : tag_feed_drivers(drivers_cfg)) feeder.emplace(tag, drvs);
+    for(const TagDevice& d : tag_devices(drivers_cfg)) owner.emplace(d.tag, d.driver);
+    if(drivers_cfg && drivers_cfg->is_array()) {
+        const std::vector<std::string> names = driver_names(drivers_cfg);
+        for(size_t di = 0; di < drivers_cfg->size(); di++) {
+            const json& d = (*drivers_cfg)[di];
+            const json* rows = d.is_object() && jbool(d, "enabled", true) && jstr(d, "type", "") == "mqtt" ? jget(d, "publish") : nullptr;
+            if(!rows || !rows->is_array()) continue;
+            for(const json& row : *rows) {
+                const json* tag = row.is_string() ? &row : row.is_object() ? jget(row, "tag") : nullptr;
+                if(tag && tag->is_string()) owner.emplace(tag->get<std::string>(), names[di]);
+            }
+        }
+    }
     const std::vector<std::string> rings = transfer_rings(m.items);
     m.run.resize(m.items.size());
     for(size_t i = 0; i < m.items.size(); i++) {
@@ -477,23 +429,15 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
         r.dst.tag = tags().find(t.to);
         if(!r.src.tag) HML_WARN("transfer '%s': unknown tag '%s'", t.name.c_str(), t.from.c_str());
         if(!r.dst.tag) HML_WARN("transfer '%s': unknown tag '%s'", t.name.c_str(), t.to.c_str());
-        auto drv = [&](const std::string& tag, std::string& name_out, bool source) -> Driver* {
-            const std::string* name = nullptr;
-            if(auto f = feeder.find(tag); source && f != feeder.end() && !f->second.empty()) name = &f->second.front();
-            else if(auto o = owner.find(tag); o != owner.end()) name = &o->second;
-            if(!name) return nullptr;
-            name_out = *name;
-            auto d = by_name.find(*name);
+        auto drv = [&](const std::string& tag, std::string& name_out) -> Driver* {
+            auto o = owner.find(tag);
+            if(o == owner.end()) return nullptr;
+            name_out = o->second;
+            auto d = by_name.find(o->second);
             return d == by_name.end() ? nullptr : d->second;
         };
-        r.src.driver = drv(t.from, t.from_driver, true);
-        if(auto f = feeder.find(t.from); f != feeder.end())
-            for(size_t k = 1; k < f->second.size(); k++) {
-                End e;
-                if(auto d = by_name.find(f->second[k]); d != by_name.end()) e.driver = d->second;
-                r.src_more.push_back(e);
-            }
-        r.dst.driver = drv(t.to, t.to_driver, false);
+        r.src.driver = drv(t.from, t.from_driver);
+        r.dst.driver = drv(t.to, t.to_driver);
         r.ring = std::find(rings.begin(), rings.end(), t.name) != rings.end();
         if(r.ring) HML_WARN("transfer '%s' (%s -> %s) is part of a ring of transfers: it is not run", t.name.c_str(), t.from.c_str(), t.to.c_str());
         if(t.when.op != TransferCond::Op::None) {
@@ -510,7 +454,6 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
             rr.pending = true;
             rr.problem = TransferState::Ok;
             if(source == rr.src.driver) rr.src.updated = true;
-            for(End& e : rr.src_more) if(source == e.driver) e.updated = true;
         });
         if(r.dst.tag) r.dst.tag->subscribe(SubGroup::Transfer, [this, i](Tag&, const Value&, const void* source) {
             if(i >= impl_->run.size()) return;
@@ -545,17 +488,8 @@ int Transfers::poll(uint32_t now)
         if(r.ring) { blocked(TransferState::Ring); continue; }
         if(!r.src.tag || !r.dst.tag) { blocked(TransferState::NoTag); continue; }
         // both ends are looked at every time: each keeps track of its own connection
-        End::Now s = r.src.look(now);
+        const End::Now s = r.src.look(now);
         const End::Now d = r.dst.look(now);
-        // (a source fed by more drivers: away when any is, as the display greys it; the one that is away is named)
-        const End* blocking = s == End::Up ? nullptr : &r.src;
-        for(End& e : r.src_more) {
-            const End::Now n = e.look(now);
-            if(n == End::Up || (s == End::Offline) || (s == End::Wait && n == End::Wait)) continue;
-            s = n;
-            blocking = &e;
-        }
-        if(blocking && blocking->driver) t.from_driver = blocking->driver->name();
         if(s == End::Offline) { blocked(TransferState::SourceOffline); continue; }
         if(s == End::Wait) { blocked(TransferState::SourceWait); continue; }
         if(d == End::Offline) { blocked(TransferState::DestOffline); continue; }

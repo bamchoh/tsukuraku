@@ -7,10 +7,10 @@
 //     lamp, from status_tag). A tap folds it to a small symbol - it is never gone while the problem lasts, opens again
 //     when something new goes wrong and after "comm_warning_reopen_min" minutes, has a place of its own on the system
 //     screens and does not repeat what an alarm banner on the screen says: badge.hpp.
-//   - the tags it feeds (Tag::feed_drivers: it reads them - a PLC map row ro / rw, an MQTT subscribe; not a tag it only
-//     writes to or publishes) are drawn greyed at once (Ui::show_stale): an old value is not taken for the present one.
+//   - the tags it is the device of (Tag::device_driver: a PLC map row, an MQTT subscribe; not a tag it only publishes)
+//     are drawn greyed at once (Ui::show_stale): an old value is not taken for the present one.
 //   - tags sys.comm.down (how many drivers are down) and sys.comm.drivers (their names, ", ").
-//   - the alarms that read a tag it feeds (tag, value_tag, suppress_tag) are "not checked" (Alarms::watch_unchecked: counted
+//   - the alarms that read a tag of it (tag, value_tag, suppress_tag) are "not checked" (Alarms::watch_unchecked: counted
 //     in sys.alarm.unchecked, "Alarms not checked: n" on the badge and in an alarm banner / list with nothing else to
 //     show), and a suppress tag of it does not suppress.
 //
@@ -35,8 +35,8 @@ constexpr uint32_t kNoValueMs = 10000;
 class Tag;
 // The device is connected and gives no value for this tag (as of the last comm_watch_poll). UI thread.
 bool tag_no_value(const Tag& t);
-// The first driver of down that feeds the tag (Tag::feed_drivers), or ""
-std::string comm_feed_down(const Tag& t, const std::vector<std::string>& down);
+// The tag's device (Tag::device_driver) when it is one of down, or ""
+std::string comm_device_down(const Tag& t, const std::vector<std::string>& down);
 
 // The tags, and whether the badge is shown ("comm_warning" of project.json; null = yes).
 // reopen_min: "comm_warning_reopen_min" - after how many minutes the sign opens again when it was folded (badge.hpp).

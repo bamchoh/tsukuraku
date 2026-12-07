@@ -70,10 +70,10 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
     s_text.clear();
 }
 
-std::string comm_feed_down(const Tag& t, const std::vector<std::string>& down)
+std::string comm_device_down(const Tag& t, const std::vector<std::string>& down)
 {
-    for(const std::string& f : t.feed_drivers()) if(std::find(down.begin(), down.end(), f) != down.end()) return f;
-    return {};
+    const std::string d = t.device_driver();
+    return !d.empty() && std::find(down.begin(), down.end(), d) != down.end() ? d : std::string();
 }
 
 void comm_watch_poll(uint32_t now)
@@ -109,14 +109,12 @@ void comm_watch_poll(uint32_t now)
     std::set<const Tag*> none;
     std::string none_names;
     for(const Tag* t : tags().all()) {
-        // (a driver that feeds the tag, connected - one that is not is said as such - and refusing it or done reading)
-        std::string by;
-        for(const std::string& f : t->feed_drivers()) {
-            const auto st = state.find(f);
-            if(st == state.end() || !st->second.first) continue;
-            if(t->device_refused() || (t->waiting_for_device() && st->second.second)) { by = f; break; }
-        }
-        if(by.empty()) continue;
+        // (the tag's device, connected - one that is not is said as such - and refusing it or done reading; one that only
+        // writes it ("wo") gives it no value to wait for)
+        const std::string by = t->device_driver();
+        const auto st = by.empty() || !t->read_by(by) ? state.end() : state.find(by);
+        if(st == state.end() || !st->second.first) continue;
+        if(!(t->device_refused() || (t->waiting_for_device() && st->second.second))) continue;
         none.insert(t);
         if(none.size() <= 3) none_names += (none_names.empty() ? "" : ", ") + t->name();
         if(s_no_value_said.insert(t).second)
@@ -125,16 +123,16 @@ void comm_watch_poll(uint32_t now)
     }
     for(auto it = s_no_value_said.begin(); it != s_no_value_said.end();) {
         if(none.count(*it)) { ++it; continue; }
-        if(!tag_feed_offline(**it)) HML_INFO("tag '%s': the device gives its value again", (*it)->name().c_str());
+        if(!tag_device_offline(**it)) HML_INFO("tag '%s': the device gives its value again", (*it)->name().c_str());
         it = s_no_value_said.erase(it);
     }
     if(none.size() > 3) none_names += vformat(" (+%d)", static_cast<int>(none.size() - 3));
     s_no_value = std::move(none);
     set_tag("sys.comm.no_value", Value::number(static_cast<double>(s_no_value.size()), TagType::Int));
     set_tag("sys.comm.no_value_tags", Value::string(none_names));
-    // (a driver that feeds the tag is away - for longer than the grace time: a short drop does not un-suppress an alarm)
+    // (the tag's device is away - for longer than the grace time: a short drop does not un-suppress an alarm)
     const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return s_no_value.count(&t) > 0; }, [&](const Tag& t) {
-        return !comm_feed_down(t, down_names).empty();
+        return !comm_device_down(t, down_names).empty();
     });
 
     // The sign in the corner (badge.hpp): a line for each kind. A driver whose "No connection" alarm is what an alarm
@@ -179,7 +177,7 @@ void comm_watch_poll(uint32_t now)
     for(const BadgeLine& l : lines) s_text += (s_text.empty() ? "" : "\n") + l.text;
     if(!s_badge_on) { lines.clear(); problems.clear(); }
     badge_set(BadgeSource::Comm, std::move(lines), problems, now);
-    ui().show_stale([](const Tag& t) { return tag_feed_offline(t) || s_no_value.count(&t) > 0; });
+    ui().show_stale([](const Tag& t) { return tag_device_offline(t) || s_no_value.count(&t) > 0; });
 }
 
 bool tag_no_value(const Tag& t) { return s_no_value.count(&t) > 0; }

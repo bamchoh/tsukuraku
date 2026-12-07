@@ -782,7 +782,7 @@ TEST_CASE("write pipeline: the network threads write while the drivers of the ta
         for(int i = 0; !stop; i++) {
             const WriteResult r = write_tag(*t, WriteInput::exact(Value::number(i % 100, TagType::Int)), { from, &stop });
             if(r.ok()) taken++;                                   // (only with no driver: "plc" is down)
-            (void)t->feed_drivers();
+            (void)t->device_driver();
             writes++;
         }
     };
