@@ -22,6 +22,7 @@ Plan (t = seconds after the first connection), the steps of fake_slmp.py and fak
     slowr+ms                     every read is answered that much later (slowr+0: back to normal)
     silent / answer              nothing is answered (the connection stays) / answered again
     broken / fixed               every answer carries another SID (an answer to another request) / the right one
+    endall+0205 / endall+0       every command is answered with that end code (a gateway's routing error: 0101 .. 0501) / not
 """
 import json
 import socket
@@ -68,6 +69,7 @@ class Device:
         self.slowr = 0.0
         self.silent = False
         self.broken = False
+        self.endall = 0
         self.down = False
         self.conns = []
         self.lock = threading.Lock()
@@ -120,6 +122,8 @@ class Device:
                     self.broken = True
                 elif cmd == 'fixed':
                     self.broken = False
+                elif cmd == 'endall':
+                    self.endall = int(arg, 16)
                 else:
                     raise SystemExit('fake_fins: unknown plan step ' + c)
             self.log('plan', c)
@@ -199,7 +203,9 @@ class Device:
                 f = body
                 silent = self.silent
                 if f[10] == 0x01 and f[11] in (0x01, 0x02) and len(f) >= 18:
-                    end, data, ev = self.area_cmd(f, not silent)
+                    end, data, ev = self.area_cmd(f, not silent and not self.endall)
+                    if self.endall and not silent:
+                        end, data, ev = self.endall, b'', ev[:-1] + ('end%04X' % self.endall,)
                 else:
                     end, data, ev = 0x0401, b'', ('X', f[10], f[11], 'end0401')
                 if silent:

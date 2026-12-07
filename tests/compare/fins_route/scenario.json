@@ -1,0 +1,19 @@
+{
+ "description": "FINS/TCP behind a gateway: from 3 s to 6 s every command is answered with the routing error 0205 (response timeout: the PLC behind the gateway does not answer); another station sets D100 from 5 to 50 at 4.5 s; inc is pressed at 2 s, at 4 s (while refused) and at 8.5 s",
+ "device": "fins",
+ "device_args": [
+  "--set",
+  "D100=5"
+ ],
+ "plan": "3:endall+0205,4.5:set+D/100/50,6:endall+0",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,2000",
+  "100,50,4000",
+  "100,50,8500"
+ ],
+ "watch": [
+  "d100",
+  "plc_ok"
+ ]
+}

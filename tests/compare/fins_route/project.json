@@ -1,0 +1,66 @@
+{
+ "title": "fins_route",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "d100",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "fins",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 9600,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "D0-D999",
+    "W0-W99"
+   ],
+   "map": [
+    {
+     "tag": "d100",
+     "addr": "D100"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "fins_route"
+    },
+    {
+     "type": "button",
+     "name": "b_inc",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc",
+     "on_click": {
+      "action": "inc",
+      "tag": "d100",
+      "by": 1
+     }
+    }
+   ]
+  }
+ ]
+}
