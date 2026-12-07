@@ -1,0 +1,24 @@
+{
+ "description": "Modbus RTU through a gateway, units 1, 2, 3 on one line: unit 2 stops answering at 3 s (b > 5 is an alarm), another station sets its register to 1 at 5 s, 'inc b' is pressed at 7 s, unit 2 answers again at 9 s",
+ "device": "modbus",
+ "device_args": [
+  "--framing",
+  "rtu",
+  "--set",
+  "holding:1=3,holding:2=9,holding:3=4"
+ ],
+ "plan": "3:silent+2,5:set+holding/2/1,9:answer+2",
+ "run_ms": 12000,
+ "clicks": [
+  "100,50,7000"
+ ],
+ "watch": [
+  "a",
+  "b",
+  "c",
+  "ok",
+  "sys.alarm.active",
+  "sys.alarm.unchecked",
+  "sys.comm.no_value"
+ ]
+}

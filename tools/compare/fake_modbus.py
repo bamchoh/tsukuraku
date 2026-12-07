@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A fake Modbus TCP device that writes down every request it gets (Python standard library only).
+"""A fake Modbus TCP device that writes down every request it gets (Python standard library only) - or, with
+--framing rtu, a Modbus RTU line of several units reached through TCP (a serial-to-Ethernet gateway).
 
     python fake_modbus.py --port 38001 --log requests.jsonl [options]
 
@@ -13,6 +14,8 @@ Every request is one JSON line in --log, in the order the device got them (no ti
 Options
   --set area:addr=value,...    initial values (area: holding, input, coil, discrete)
   --units 1,255                the units that answer (default: all); a request for another one gets no answer
+  --framing tcp|rtu            Modbus TCP (default), or RTU frames (unit, PDU, CRC) through the TCP connection: a
+                               "modbus_rtu" driver with "host" / "port". The units share the memory.
   --maxq N --over MODE         at most N registers / bits in one request; with more: exc (exception 3), ignore (no
                                answer), close (closes the connection), short (answers N)
   --refuse area:addr,...       a read or write that touches the address gets exception 2 (an address it does not have)
@@ -22,6 +25,7 @@ Options
        down / up                                  connections are closed and refused / accepted again
        set+area/addr/value                        another station (or the PLC program) changes a value
        slow+ms                                    every answer comes that much later (slow+0: back to normal)
+       silent+unit / answer+unit                  the unit stops answering (switched off) / answers again
 """
 import json
 import socket
@@ -35,7 +39,7 @@ RD = {1: 'coil', 2: 'discrete', 3: 'holding', 4: 'input'}
 
 
 def parse_args(argv):
-    o = {'port': 502, 'log': None, 'set': '', 'units': '', 'maxq': 100000, 'over': 'exc', 'refuse': '', 'plan': ''}
+    o = {'port': 502, 'log': None, 'set': '', 'units': '', 'maxq': 100000, 'over': 'exc', 'refuse': '', 'plan': '', 'framing': 'tcp'}
     i = 0
     while i < len(argv):
         k = argv[i].lstrip('-')
@@ -64,6 +68,8 @@ class Device:
         for p in filter(None, o['plan'].split(',')):
             t, c = p.split(':', 1)
             self.plan.append((float(t), c))
+        self.rtu = o['framing'] == 'rtu'
+        self.silent = set()
         self.busyw = False
         self.down = False
         self.slow = 0.0
@@ -113,6 +119,10 @@ class Device:
                     self.conns = []
                 elif cmd == 'up':
                     self.down = False
+                elif cmd == 'silent':
+                    self.silent.add(int(arg))
+                elif cmd == 'answer':
+                    self.silent.discard(int(arg))
                 else:
                     raise SystemExit('fake_modbus: unknown plan step ' + c)
             self.log('plan', c)
@@ -174,7 +184,53 @@ class Device:
         self.log('X', fc, unit, 'exc1')
         return bytes([fc | 0x80, 1])
 
+    def answers(self, unit):
+        if (self.units and unit not in self.units) or unit in self.silent:
+            self.log('unit-silent', unit)
+            return False
+        return True
+
+    def serve_rtu(self, c):
+        """RTU frames: unit, PDU, CRC-16 (little end first). The requests of a client: FC 1 - 6 are 8 bytes, FC 15 / 16
+        9 + their byte count."""
+        buf = b''
+        try:
+            while True:
+                d = c.recv(512)
+                if not d:
+                    break
+                buf += d
+                while len(buf) >= 8:
+                    n = 9 + buf[6] if buf[1] in (15, 16) else 8
+                    if len(buf) < n:
+                        break
+                    fr, buf = buf[:n], buf[n:]
+                    if crc16(fr[:-2]) != fr[-2:]:
+                        self.log('X', 'crc', fr[0], 'none')
+                        continue
+                    unit = fr[0]
+                    if not self.answers(unit):
+                        continue
+                    if self.slow:
+                        time.sleep(self.slow)
+                    r = self.pdu(fr[1:-2], unit)
+                    if r is None:
+                        continue
+                    if r == 'close':
+                        raise OSError
+                    body = bytes([unit]) + r
+                    c.sendall(body + crc16(body))
+        except OSError:
+            pass
+        try:
+            c.close()
+        except OSError:
+            pass
+
     def serve(self, c):
+        if self.rtu:
+            return self.serve_rtu(c)
+
         def rx(n):
             b = b''
             while len(b) < n:
@@ -192,8 +248,7 @@ class Device:
                 p = rx(ln - 1)
                 if p is None:
                     break
-                if self.units and unit not in self.units:
-                    self.log('unit-silent', unit)
+                if not self.answers(unit):
                     continue
                 if self.slow:
                     time.sleep(self.slow)
@@ -209,6 +264,15 @@ class Device:
             c.close()
         except OSError:
             pass
+
+
+def crc16(b):
+    c = 0xFFFF
+    for x in b:
+        c ^= x
+        for _ in range(8):
+            c = (c >> 1) ^ 0xA001 if c & 1 else c >> 1
+    return struct.pack('<H', c)
 
 
 def main():

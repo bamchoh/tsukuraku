@@ -23,10 +23,12 @@ static void close_sock(tsock_t s) { close(s); }
 #endif
 
 #include <doctest.h>
+#include "comm_watch.hpp"
 #include "lvgl_fixture.hpp"
 #include "modbus_link.hpp"
 #include "reconnect_read_first.hpp"
 #include "util.hpp"
+#include "write_tag.hpp"
 
 #include <array>
 #include <atomic>
@@ -54,6 +56,7 @@ struct Slaves {
     std::atomic<bool> mute{ false };                      // nobody answers
     std::atomic<int>  most{ 0 };                          // > 0: a read of more registers than this is not answered
     std::atomic<bool> unit2_off{ false };                 // unit 2 is switched off
+    std::atomic<bool> unit2_off_at_write{ false };        // unit 2 is switched off by the next write to it (not answered)
     std::atomic<int>  longest{ 0 };                       // the most registers or bits asked for in one read
     int requests_to[256] = {};
 
@@ -66,6 +69,7 @@ struct Slaves {
         uint8_t unit = adu[0], fc = adu[1];
         requests_to[unit]++;
         if(mute || (unit != 1 && unit != 2)) return {};
+        if(unit == 2 && unit2_off_at_write && (fc == 0x05 || fc == 0x06 || fc == 0x10)) { unit2_off_at_write = false; unit2_off = true; }
         if(unit == 2 && unit2_off) return {};
         uint16_t addr = static_cast<uint16_t>((adu[2] << 8) | adu[3]), n = static_cast<uint16_t>((adu[4] << 8) | adu[5]);
         std::vector<uint8_t> out{ unit, fc };
@@ -435,6 +439,140 @@ TEST_CASE("modbus_rtu / modbus_ascii: every item is read with a request of its o
         CHECK(wait_for([] { for(int i = 0; i < 6; i++) if(tagv(("u" + std::to_string(i)).c_str()) != 80 + i) return false; return true; }, 3000));
         CHECK(line.s.longest == 1);                               // never more than one register in a request
     }
+}
+
+// A line whose driver is in the registry write_tag and comm_watch ask (drivers()), with "a" on unit 1 and "b" on unit 2
+struct TwoUnits {
+    Runtime& rt;
+    FakeLine line;
+    Tag* a;
+    Tag* b;
+    TwoUnits(Runtime& r, bool ascii) : rt(r), line(ascii)
+    {
+        {
+            std::lock_guard<std::mutex> lock(line.s.mu);
+            line.s.holding[1][0] = 3;
+            line.s.holding[2][0] = 9;
+        }
+        rt.tag("online", TagType::Bool);
+        a = rt.tag("a", TagType::Int);
+        b = rt.tag("b", TagType::Int);
+        a->set_device_driver("line");
+        b->set_device_driver("line");
+        json cfg = line_cfg(ascii ? "modbus_ascii" : "modbus_rtu", line.port(),
+                            json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 0, "unit_id": 2 } ])"));
+        cfg["name"] = "line";
+        cfg["timeout_ms"] = 500;                             // (a loaded machine: an answer late by 150 ms is no silent unit)
+        json arr = json::array({ cfg });
+        static const bool builtins = (drivers().register_builtins(), true);
+        (void)builtins;
+        REQUIRE(drivers().load(&arr) == 1);
+        comm_watch_configure(nullptr);
+        REQUIRE(wait_for([] { return tagv("a") == 3 && tagv("b") == 9; }, 8000));
+        REQUIRE(rt.wait_writable());
+    }
+    ~TwoUnits() { drivers().stop_all(); }
+    uint16_t held(int unit) { std::lock_guard<std::mutex> lock(line.s.mu); return line.s.holding[static_cast<size_t>(unit)][0]; }
+    hml::WriteResult write(Tag* t, double v) { return write_tag(*t, WriteInput::exact(Value::number(v)), { WriteFrom::Action }); }
+    std::string badge() { comm_watch_poll(millis()); return comm_watch_text(); }
+};
+
+TEST_CASE("modbus_rtu / modbus_ascii: a unit that does not answer while the others do - its tags have no value, a write to it is refused before the tag changes, the badge names the unit (review of #473, Q2-2)" * doctest::test_suite("safety"))
+{
+    for(const bool ascii : { false, true }) {
+        CAPTURE(ascii);
+        Runtime rt;
+        TwoUnits t(rt, ascii);
+        CHECK(t.write(t.b, 5).ok());
+        REQUIRE(wait_for([&] { return t.held(2) == 5; }));
+
+        // unit 2 is switched off: its tag has no value - greyed, "No value", alarms on it not checked - the other's has
+        t.line.s.unit2_off = true;
+        REQUIRE(wait_for([&] { return t.b->device_refused(); }));
+        CHECK_FALSE(t.a->device_refused());
+        const std::string text = t.badge();
+        CHECK(tag_no_value(*t.b));
+        CHECK_FALSE(tag_no_value(*t.a));
+        CHECK(text.find("line unit 2: no answer") != std::string::npos);
+        CHECK(text.find("No value: b") != std::string::npos);
+        CHECK(tagv("online") == 1);                          // (the line is there: unit 1 answers)
+
+        // a write to it is refused before the tag changes (it showed 10, the unit held 5); the other unit is written
+        const hml::WriteResult r = t.write(t.b, 10);
+        CHECK_FALSE(r.ok());
+        CHECK(r.step == WriteStep::Route);
+        CHECK(r.problem == WriteProblem::NoAnswer);
+        CHECK(r.why.find("unit 2 does not answer") != std::string::npos);
+        CHECK(tagv("b") == 5);
+        CHECK(t.write(t.a, 4).ok());
+        REQUIRE(wait_for([&] { return t.held(1) == 4; }));
+        CHECK(t.held(2) == 5);
+
+        // it answers again (another station changed it meanwhile): its value is read, and it is written again
+        { std::lock_guard<std::mutex> lock(t.line.s.mu); t.line.s.holding[2][0] = 1; }
+        t.line.s.unit2_off = false;
+        REQUIRE(wait_for([&] { return !t.b->device_refused() && tagv("b") == 1; }));
+        const std::string after = t.badge();
+        CHECK_FALSE(tag_no_value(*t.b));
+        CHECK(after.find("unit 2") == std::string::npos);
+        CHECK(after.find("No value") == std::string::npos);
+        CHECK(t.write(t.b, 10).ok());
+        CHECK(wait_for([&] { return t.held(2) == 10; }));
+    }
+}
+
+TEST_CASE("modbus_rtu: a write that got no answer does not leave the tag showing the value - no value until the unit answers a read (review of #473, Q2-2)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    TwoUnits t(rt, false);
+    t.line.s.unit2_off_at_write = true;                     // the unit goes off as the write comes: it never answers it
+    CHECK(t.write(t.b, 10).ok());                           // (it answered until now: the write goes out)
+    REQUIRE(wait_for([&] { return t.b->device_refused(); }));
+    CHECK(t.held(2) == 9);
+    CHECK(t.badge().find("line unit 2: no answer") != std::string::npos);
+    CHECK(tag_no_value(*t.b));                              // (10 is not shown as the unit's value)
+    t.line.s.unit2_off = false;
+    REQUIRE(wait_for([&] { return !t.b->device_refused() && tagv("b") == 9; }));    // what the unit holds
+    t.badge();
+    CHECK_FALSE(tag_no_value(*t.b));
+}
+
+namespace {
+// A PLC driver that only reports what became of a write (Driver::write_done), as every driver's thread does
+class AnswerPlc final : public Driver {
+public:
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    void done(Tag& t, double v, WriteResult r) { write_done(t, Value::number(v), r); }
+};
+} // namespace
+
+TEST_CASE("drivers: a write without an answer leaves the tag a driver reads with no value until the next read; a tag it only writes keeps the value (review of #473, Q2-2)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    AnswerPlc plc;
+    plc.set_name("plc");
+    Tag* fed = rt.tag("fed", TagType::Int);
+    Tag* only = rt.tag("only", TagType::Int);
+    fed->set_device_driver("plc");
+    only->set_write_driver("plc");                          // (a "wo" row: nothing reads it back)
+    fed->set_number(10, nullptr);
+    only->set_number(10, nullptr);
+    tags().dispatch(false);                                 // (handed to the drivers: a value read now is taken)
+    plc.done(*fed, 10, Driver::WriteResult::Sent);
+    CHECK_FALSE(fed->device_refused());
+    plc.done(*fed, 10, Driver::WriteResult::Refused);       // (the device answered: its next read shows what it holds)
+    CHECK_FALSE(fed->device_refused());
+    plc.done(*fed, 10, Driver::WriteResult::NoAnswer);
+    plc.done(*only, 10, Driver::WriteResult::NoAnswer);
+    CHECK(fed->device_refused());
+    CHECK_FALSE(only->device_refused());
+    CHECK(only->get_number() == 10);
+    fed->set_number_from_device(7, &plc);                   // read again
+    CHECK_FALSE(fed->device_refused());
+    CHECK(fed->get_number() == 7);
+    write_notices_clear();
 }
 
 TEST_CASE("modbus_rtu / modbus_ascii: configuration")

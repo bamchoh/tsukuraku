@@ -117,7 +117,8 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     if(d && !d->parked()) {
         std::string misfit;
         if(const auto problem = d->write_route(tag, v, &misfit)) {
-            if(*problem == WriteProblem::DoesNotFit)
+            // (a reason the driver gives: what does not fit, a unit that does not answer - "unit 2 does not answer")
+            if(*problem == WriteProblem::DoesNotFit || !misfit.empty())
                 return refuse(WriteStep::Route, *problem, vformat("'%s' cannot write it: %s", d->name().c_str(), misfit.empty() ? write_problem_text(*problem) : misfit.c_str()));
             return refuse(WriteStep::Route, *problem, vformat("'%s' does not write it (%s)", d->name().c_str(), write_problem_text(*problem)));
         }

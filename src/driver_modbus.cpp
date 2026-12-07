@@ -39,6 +39,14 @@
 // closes it and it is opened again). A serial line has no connection: it is online while at
 // least one unit answers. A unit that does not answer costs one timeout per poll cycle, the
 // other units on the line keep being polled.
+//
+// A unit that does not answer while others do (a serial line; Modbus TCP: a gateway that says so with exception 0x0A
+// "gateway path unavailable" / 0x0B "target device failed to respond") - review of #473, Q2-2: its tags kept their last
+// values as good ones, alarms on them counted as checked, and a write to it changed the tag although it never arrived.
+// Until it answers a read again:
+//   - its tags have NO VALUE (Tag::set_device_refused, as a refused address: greyed, "No value", alarms not checked)
+//   - a write to one of its tags is refused before the tag changes (write_route: "unit 2 does not answer")
+//   - the badge says which unit: "<driver> unit 2: no answer" (Driver::not_answering, comm_watch.hpp)
 #include "driver.hpp"
 #include "modbus_link.hpp"
 #include "tag.hpp"
@@ -83,6 +91,11 @@ public:
             blocked = blocked || it.blocked;
             if(!it.writable) continue;
             written = true;
+            // (a unit that does not answer: the write would not arrive - and the tag would show it as if it had)
+            if(unit_state_[it.unit].load() == 0) {
+                if(why) *why = vformat("unit %d does not answer", static_cast<int>(it.unit));
+                return WriteProblem::NoAnswer;
+            }
             if(std::string misfit = encode(it, v.as_number(), nullptr); !misfit.empty()) {
                 if(why) *why = std::move(misfit);
                 return WriteProblem::DoesNotFit;
@@ -94,6 +107,12 @@ public:
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.area == Area::Coil || it.dtype == DType::Bool)) return true; return false; }
 
     const char* type() const override { return framing_ == Framing::Tcp ? "modbus_tcp" : framing_ == Framing::Rtu ? "modbus_rtu" : "modbus_ascii"; }
+    std::vector<std::string> not_answering() const override
+    {
+        std::vector<std::string> out;
+        for(int u = 0; u < 256; u++) if(unit_state_[u].load() == 0) out.push_back(vformat("unit %d", u));
+        return out;
+    }
     bool start() override;
     void stop() override;
 
@@ -161,6 +180,9 @@ private:
         return false;
     }
     void note_unit(uint8_t unit, bool answers);
+    // A gateway's answer for the unit behind it: 0x0A "gateway path unavailable", 0x0B "target device failed to respond"
+    // - the unit does not answer (not a refusal of an address)
+    bool gateway_silent(int n) const { return n == kException && (last_exception_ == 0x0A || last_exception_ == 0x0B); }
     void thread_main();
     void on_tag_changed(Tag& tag, const Value& v, const void* source);
 
@@ -185,7 +207,7 @@ private:
     std::atomic<bool> running_{ false };
     uint16_t          tid_ = 0;
     int               online_ = -1;       // -1 unknown, 0 offline, 1 online
-    int8_t            unit_state_[256];   // -1 unknown, 0 silent, 1 answers (serial framings: for the log)
+    std::atomic<int8_t> unit_state_[256];   // -1 unknown, 0 silent, 1 answers (note_unit; write_route asks it from any thread)
     bool              open_failed_logged_ = false;
     bool              ok_ = false;
     bool              quiet_exception_ = false;    // System > Addresses asks: the exception goes to the page, not to the log
@@ -221,7 +243,7 @@ static bool modbus_write_range(const std::string& text, ModbusWriteRange& out)
 ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
 {
     link_set(false);
-    std::memset(unit_state_, -1, sizeof(unit_state_));
+    for(auto& u : unit_state_) u.store(-1);
     const json* map = jget(cfg, "map");
     if(!map || !map->is_array()) { HML_WARN("%s: \"map\" array missing", type()); return; }
 
@@ -512,6 +534,7 @@ int ModbusDriver::read_item(Item& it)
         pdu[4] = 1;
         int n = transact(it.unit, pdu, 5, resp, sizeof(resp));
         if(n == kFatal || n == kNoAnswer) return n;
+        if(gateway_silent(n)) return kNoAnswer;
         if(n < 3) it.tag->set_device_refused(true);      // an exception: the tag does not hold the machine's value (greyed, comm_watch.hpp)
         else if(!write_pending()) it.tag->set_number_from_device((resp[2] & 1) ? 1 : 0, this);
         return n == kException ? kException : 1;       // (the unit answered; refused() says an exception once)
@@ -521,6 +544,7 @@ int ModbusDriver::read_item(Item& it)
     pdu[4] = static_cast<uint8_t>(nregs);
     int n = transact(it.unit, pdu, 5, resp, sizeof(resp));
     if(n == kFatal || n == kNoAnswer) return n;
+    if(gateway_silent(n)) return kNoAnswer;
     if(n < 2 + nregs * 2) it.tag->set_device_refused(true);      // (as above)
     else if(!write_pending()) {
         uint8_t b[4] = { 0, 0, 0, 0 };
@@ -556,6 +580,7 @@ int ModbusDriver::write_item(const Item& it, double value)
             n = transact(it.unit, pdu, 10, resp, sizeof(resp));
         }
     }
+    if(gateway_silent(n)) return kNoAnswer;
     return (n == kFatal || n == kNoAnswer || n == kException) ? n : 1;
 }
 
@@ -695,14 +720,20 @@ void ModbusDriver::set_online(bool on)
     if(status_tag_ && !on) status_tag_->set_number(0, this);
 }
 
-// serial framings: say once when a unit stops or starts answering
+// The driver's thread: a unit answered a request (also with an exception), or did not. Said once when it stops or starts
+// answering. While it does not, its tags have no value and nothing is written to it (the head of this file); its next
+// answer to a read gives each tag its value again (Tag::set_from_device).
 void ModbusDriver::note_unit(uint8_t unit, bool answers)
 {
-    int8_t s = answers ? 1 : 0;
-    if(unit_state_[unit] == s) return;
-    if(!answers) HML_WARN("%s: unit %d does not answer", type(), unit);
-    else if(unit_state_[unit] == 0) HML_INFO("%s: unit %d answers again", type(), unit);
-    unit_state_[unit] = s;
+    const int8_t s = answers ? 1 : 0;
+    const int8_t was = unit_state_[unit].exchange(s);      // (before the tags: a write asked now is refused already)
+    if(was == s) return;
+    if(answers) {
+        if(was == 0) HML_INFO("%s: unit %d answers again", type(), unit);
+        return;
+    }
+    HML_WARN("%s: unit %d does not answer - its tags have no value and are not written until it answers again", type(), unit);
+    for(const Item& it : items_) if(it.unit == unit && it.readable) it.tag->set_device_refused(true);
 }
 
 void ModbusDriver::thread_main()
@@ -759,6 +790,7 @@ void ModbusDriver::thread_main()
                 HML_WARN("%s: unit %d did not answer a write to '%s'", type(), it.unit, it.tag->name().c_str());
                 unit_silent[it.unit] = true;
                 silent++;
+                note_unit(it.unit, false);
             }
             else answered++;
             std::lock_guard<std::mutex> lock(qlock_);
