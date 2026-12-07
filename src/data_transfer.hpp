@@ -64,20 +64,30 @@ struct TransferItem {
 bool transfer_parse(const json& j, TransferItem& out, std::string* err = nullptr);
 // The names of the transfers that are part of a ring.
 std::vector<std::string> transfer_rings(const std::vector<TransferItem>& items);
-// tag -> the driver a WRITE of it goes to: the PLC-type driver (Modbus, SLMP, FINS, S7, EtherNet/IP, OPC UA client) whose
-// "map" reads or writes it, one per tag - mapped by two, the one that writes it, else the first (whose row then refuses
-// the write: "not writable"). MQTT and the OPC UA server never make a tag a device's. The one source of
-// Tag::write_driver (project.cpp), of --check's "tags of a PLC" and of a transfer's destination driver; mqtt_too (the
-// transfers): a tag with no device gets the MQTT driver that publishes / subscribes it (its value travels over that
-// connection - a transfer waits for it).
-std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json* drivers, bool mqtt_too = false);
-// tag -> the drivers that FEED its value (not the one a write goes to): every PLC-type driver whose "map" reads it (ro /
-// rw rows) and every MQTT driver that subscribes it (a tag, a field of a message). An MQTT "publish" and the OPC UA
-// server never feed a tag. A tag a PLC only writes ("wo") is fed by that PLC (what it shows is what the HMI asked of it).
-// The one source of Tag::feed_drivers (project.cpp): the stale look, "Alarms not checked", recipe verification, the
-// source of a transfer. written_only (if given) gets those tags whose feed is only the PLC that writes them (nothing
-// reads them: Tag::read_by).
-std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(const json* drivers, std::set<std::string>* written_only = nullptr);
+// The ONE device of each tag (#483: one tag, one device): the PLC-type driver (Modbus, SLMP, FINS, S7, EtherNet/IP, OPC
+// UA client) whose "map" has it - writes: a write of it goes there (a read-only row refuses it: "not writable"); reads:
+// the row is not "wo" - else the MQTT driver that subscribes it (a tag, a field of a message: reads, never writes).
+// Enabled drivers, in the order of the project. MQTT "publish" and the OPC UA server never make a tag a device's: they
+// pass it on to others (telemetry, outside access) - a PLC tag that is also published stays the PLC's, a tag of the HMI
+// that is only published stays the HMI's. A tag in two tables (two drivers, two rows of one map, a subscribe and a row)
+// is a --check problem (check_drivers.cpp, tag_table_entries); the runtime then takes the first PLC row, else the first
+// subscribe. The one source of Tag::device (project.cpp), of --check's "tags of a PLC" and of a transfer's drivers.
+struct TagDevice {
+    std::string tag, driver;
+    bool writes = false, reads = false;
+};
+std::vector<TagDevice> tag_devices(const json* drivers);
+// Every place a driver's table names a tag that makes it a device's (a PLC map row, an MQTT subscribe entry), every
+// driver - switched off ones too: System > Driver switches them on, on the device - in the order of the project. For
+// --check (one tag, one device) and the designer's problems (model_problems.js tagTableEntries, the same).
+struct TagTableEntry {
+    std::string tag;
+    size_t driver = 0;                      // its index in "drivers"
+    std::string table;                      // "map" or "subscribe"
+    size_t row = 0;
+    std::string access;                     // a map row: ro / rw / wo, as the driver takes it; a subscribe: ""
+};
+std::vector<TagTableEntry> tag_table_entries(const json* drivers);
 
 class Transfers {
 public:

@@ -704,8 +704,8 @@ TEST_CASE("opcua_client: a server that stops answering while TCP stays is a lost
     const uint32_t took = millis() - t0;
     MESSAGE("lost after " << took << " ms (timeout_ms 1000, asked every 250 ms)");
     CHECK(took < 2500);
-    CHECK(tag_feed_offline(*t.temp));                               // greyed: not shown as the server's
-    CHECK(tag_feed_offline(*t.count));
+    CHECK(tag_device_offline(*t.temp));                               // greyed: not shown as the server's
+    CHECK(tag_device_offline(*t.count));
     CHECK_FALSE(d->takes_writes());
 
     // meanwhile another station changes a value; the server answers again: connected anew, and the value read before
@@ -714,7 +714,7 @@ TEST_CASE("opcua_client: a server that stops answering while TCP stays is a lost
     server.pause(false);
     REQUIRE(wait_for(rt, [&] { return d->link_epoch() > e0 && d->link_read() && t.online->get_number() == 1; }, 15000));
     CHECK(wait_for(rt, [&] { return t.count->get_number() == 50; }));
-    CHECK_FALSE(tag_feed_offline(*t.count));
+    CHECK_FALSE(tag_device_offline(*t.count));
     REQUIRE(rt.wait_writable());
     t.count->set_number(51, nullptr);
     CHECK(wait_for(rt, [&] { return server.number("Count") == 51; }));
@@ -738,7 +738,7 @@ TEST_CASE("opcua_client: a write the server does not answer is no answer, not a 
     CHECK_FALSE(log.has("not written: the server answered BadTimeout"));
     // the 7 the tag showed is not the server's: no value / greyed (the connection is lost too), never shown as good
     REQUIRE(wait_for(rt, [&] { return d->link_state() == 0; }, 4000));
-    CHECK((t.count->device_refused() || tag_feed_offline(*t.count)));
+    CHECK((t.count->device_refused() || tag_device_offline(*t.count)));
     CHECK(t.online->get_number() == 0);
 
     // the server goes on: it may have done the write that waited - after the reconnect the tag shows what it holds
@@ -746,7 +746,7 @@ TEST_CASE("opcua_client: a write the server does not answer is no answer, not a 
     REQUIRE(wait_for(rt, [&] { return d->link_read() && t.online->get_number() == 1; }, 15000));
     CHECK(wait_for(rt, [&] { return t.count->get_number() == server.number("Count"); }));
     MESSAGE("the server holds " << server.number("Count") << " after it went on");
-    CHECK_FALSE(tag_feed_offline(*t.count));
+    CHECK_FALSE(tag_device_offline(*t.count));
 }
 
 TEST_CASE("opcua_client: a refusal of the server is a refusal (BadNotWritable): the connection stays, the tag shows the server's value")
@@ -825,7 +825,7 @@ TEST_CASE("opcua_client: a gateway's BadNoCommunication for one node is that nod
     CHECK(d->link_epoch() == e0);                                   // (not made again - before: a new session at every write)
     CHECK(d->link_state() == 1);
     CHECK(t.online->get_number() == 1);
-    CHECK_FALSE(tag_feed_offline(*t.temp));
+    CHECK_FALSE(tag_device_offline(*t.temp));
     CHECK_FALSE(t.temp->device_refused());
     CHECK(server.sessions() == sessions0);
     // the other nodes are written as before

@@ -433,31 +433,6 @@ TEST_CASE("transfer: while the destination is away nothing is written; back, it 
     CHECK(f.b->writes.size() == 2);
 }
 
-TEST_CASE("transfer: a source read by two devices waits for both - as the display greys it when either is away (review 6, Q2-9)")
-{
-    Fixture f;
-    f.drivers_cfg[1]["map"].push_back({ { "tag", "a3" } });      // a3: in the maps of plc_a and plc_b
-    REQUIRE(f.load(R"([ { "name": "c", "from": "a3", "to": "h1" } ])") == 1);
-    Tag* a3 = tags().find("a3");
-    f.a->up(true);
-    f.run();
-    f.a->read(a3, 7);
-    f.a->polled();
-    f.run(3000);
-    // plc_b, which feeds it too, is away: what a3 shows may be old - it was written (only plc_a counted)
-    CHECK(f.h1->get_number() == 0);
-    CHECK(f.state() == TransferState::SourceOffline);
-    CHECK(transfers().items()[0].from_driver == "plc_b");
-    f.b->up(true);
-    f.run(1000);
-    CHECK(f.state() == TransferState::SourceWait);
-    CHECK(f.h1->get_number() == 0);
-    f.b->polled();
-    f.run();
-    CHECK(f.state() == TransferState::Ok);
-    CHECK(f.h1->get_number() == 7);
-}
-
 TEST_CASE("transfer: a driver that does not read in cycles - a value from the device, or two seconds, end the wait")
 {
     Fixture f;
@@ -557,98 +532,96 @@ TEST_CASE("transfer: entries that are none, unknown tags, switched off, two with
     CHECK(transfers().poll(f.now + 100) == 0);
     CHECK(f.b1->get_number() == 8);
     // the tags a driver has, by the "drivers" of the project
-    const auto owners = transfer_tag_drivers(&f.drivers_cfg, true);
-    auto owner = [&](const char* tag) { for(const auto& [t, d] : owners) if(t == tag) return d; return std::string("-"); };
+    const auto owners = tag_devices(&f.drivers_cfg);
+    auto owner = [&](const char* tag) { for(const TagDevice& d : owners) if(d.tag == tag) return d.driver; return std::string("-"); };
     CHECK(owner("a1") == "plc_a");
-    CHECK(owner("m1") == "mq");                                  // (a transfer waits for the broker of an MQTT tag ...)
-    CHECK(owner("m2") == "mq");
+    CHECK(owner("m1") == "mq");                                  // (an MQTT subscribe: the broker gives its value)
+    CHECK(owner("m2") == "-");                                   // (only published: a tag of the HMI)
     CHECK(owner("s1") == "-");                                   // a simulation has no connection to lose
     CHECK(owner("h1") == "-");
-    for(const auto& [t, d] : transfer_tag_drivers(&f.drivers_cfg)) CHECK(d != "mq");   // (... it is not their device)
     const json odd = json::parse(R"([ 5, { "type": "modbus_tcp", "enabled": false, "map": [ { "tag": "x" } ] }, { "map": [ { "tag": "y" } ] }, { "type": "slmp", "map": [ 5, { "tag": 7 }, { "tag": "z" } ] } ])");
-    const auto o2 = transfer_tag_drivers(&odd);
+    const auto o2 = tag_devices(&odd);
     REQUIRE(o2.size() == 1);
-    CHECK(o2[0].first == "z");
-    CHECK(o2[0].second == "slmp");
-    CHECK(transfer_tag_drivers(nullptr).empty());
+    CHECK(o2[0].tag == "z");
+    CHECK(o2[0].driver == "slmp");
+    CHECK(tag_devices(nullptr).empty());
 }
 
-TEST_CASE("a tag's device is the PLC whose map has it - never the MQTT broker it is published to; mapped by two, the one that writes it")
+// #483: one tag, one device - the PLC whose map has it (writes; reads unless the row is "wo"), else the MQTT driver that
+// subscribes it (reads, never writes). Never the broker it is published to, never the OPC UA server.
+TEST_CASE("a tag's one device: its PLC row, else its MQTT subscribe - never a publish or the OPC UA server")
 {
-    auto owner = [](const char* cfg, const char* tag, bool mqtt_too = false) {
+    struct Got { std::string driver = "-"; bool writes = false, reads = false; };
+    auto dev = [](const std::string& cfg, const char* tag) {
         const json j = json::parse(cfg);
-        std::string out = "-";
+        Got out;
         int n = 0;
-        for(const auto& [t, d] : transfer_tag_drivers(&j, mqtt_too)) if(t == tag) { out = d; n++; }
+        for(const TagDevice& d : tag_devices(&j)) if(d.tag == tag) { out = { d.driver, d.writes, d.reads }; n++; }
         CHECK(n <= 1);                                           // (one device per tag)
         return out;
     };
-    const char* mqtt = R"({ "name": "mq", "type": "mqtt", "publish": [ "run", { "tag": "speed" } ], "subscribe": [ { "tag": "cmd" } ] })";
-    const char* plc = R"({ "name": "plc", "type": "modbus_tcp", "map": [ { "tag": "run", "area": "coil", "addr": 0 }, { "tag": "speed", "addr": 1 } ] })";
-    // a PLC tag also published to MQTT: the PLC is its device (the last row named it before), in either order
-    const std::string plc_mqtt = std::string("[") + plc + "," + mqtt + "]", mqtt_plc = std::string("[") + mqtt + "," + plc + "]";
-    for(const std::string& cfg : { plc_mqtt, mqtt_plc }) {
+    const char* mqtt = R"({ "name": "mq", "type": "mqtt", "publish": [ "run", { "tag": "speed" } ], "subscribe": [ { "tag": "cmd" }, "temp", { "topic": "m", "fields": { "/a": "fa", "/b": 5 } } ] })";
+    const char* plc = R"({ "name": "plc", "type": "modbus_tcp", "map": [ { "tag": "run", "area": "coil", "addr": 0 }, { "tag": "speed", "addr": 1 }, { "tag": "w", "addr": 2, "access": "wo" }, { "tag": "i", "area": "input", "addr": 3 } ] })";
+    // a PLC tag also published to MQTT: the PLC is its device, in either order
+    for(const std::string& cfg : { std::string("[") + plc + "," + mqtt + "]", std::string("[") + mqtt + "," + plc + "]" }) {
         CAPTURE(cfg);
-        CHECK(owner(cfg.c_str(), "run") == "plc");
-        CHECK(owner(cfg.c_str(), "speed") == "plc");
-        CHECK(owner(cfg.c_str(), "run", true) == "plc");         // the transfers: the same device
-        CHECK(owner(cfg.c_str(), "cmd") == "-");
+        const Got run = dev(cfg, "run");
+        CHECK(run.driver == "plc");
+        CHECK(run.writes);
+        CHECK(run.reads);
+        CHECK(dev(cfg, "speed").driver == "plc");
+        const Got w = dev(cfg, "w");                             // only written: that PLC, which does not read it
+        CHECK(w.driver == "plc");
+        CHECK(w.writes);
+        CHECK_FALSE(w.reads);
+        const Got in = dev(cfg, "i");                            // an input register: read; a write goes there and is refused
+        CHECK(in.writes);
+        CHECK(in.reads);
     }
-    // only on MQTT (a tag of the HMI that is published, one that comes from a subscription): no device - written freely,
-    // never greyed while the broker is away; a transfer still waits for the broker
+    // only on MQTT: a subscribe is the broker's (read, never written to it); a publish of a tag of the HMI changes nothing
     const std::string only = std::string("[") + mqtt + "]";
-    CHECK(owner(only.c_str(), "run") == "-");
-    CHECK(owner(only.c_str(), "cmd") == "-");
-    CHECK(owner(only.c_str(), "run", true) == "mq");
-    CHECK(owner(only.c_str(), "cmd", true) == "mq");
-    // the OPC UA server gives outside access, it is no device; an OPC UA client's node is
-    CHECK(owner(R"([ { "type": "opcua_server", "tags": [ "x", { "tag": "y" } ] }, { "type": "opcua", "tags": [ "x" ] } ])", "x", true) == "-");
-    CHECK(owner(R"([ { "type": "opcua_client", "name": "ua", "map": [ { "tag": "x", "node": "ns=1;s=X" } ] } ])", "x") == "ua");
-    // two PLC drivers: the one that writes it (where the value of a button goes) - a read-only row, a Modbus input
-    // register, an OPC UA node without "access": "rw" does not write - else the first
-    CHECK(owner(R"([ { "name": "a", "type": "slmp", "map": [ { "tag": "x", "access": "ro" } ] }, { "name": "b", "type": "fins", "map": [ { "tag": "x" } ] } ])", "x") == "b");
-    CHECK(owner(R"([ { "name": "a", "type": "modbus_tcp", "map": [ { "tag": "x", "area": "input" } ] }, { "name": "b", "type": "s7", "map": [ { "tag": "x", "access": "wo" } ] } ])", "x") == "b");
-    CHECK(owner(R"([ { "name": "a", "type": "opcua_client", "map": [ { "tag": "x" } ] }, { "name": "b", "type": "enip", "map": [ { "tag": "x" } ] } ])", "x") == "b");
-    CHECK(owner(R"([ { "name": "a", "type": "modbus_rtu", "map": [ { "tag": "x" } ] }, { "name": "b", "type": "slmp", "map": [ { "tag": "x", "access": "ro" } ] } ])", "x") == "a");
-    CHECK(owner(R"([ { "name": "a", "type": "modbus_tcp", "map": [ { "tag": "x" } ] }, { "name": "b", "type": "slmp", "map": [ { "tag": "x" } ] } ])", "x") == "a");
-    CHECK(owner(R"([ { "name": "a", "type": "modbus_tcp", "map": [ { "tag": "x", "access": "ro" } ] }, { "name": "b", "type": "ethernet_ip", "map": [ { "tag": "x", "access": "RO" } ] } ])", "x") == "a");
-    // the type in any case, as the drivers take it: an "OPCUA_CLIENT" node, a "Modbus_TCP" input register are read only
-    CHECK(owner(R"([ { "name": "a", "type": "OPCUA_CLIENT", "map": [ { "tag": "x" } ] }, { "name": "b", "type": "slmp", "map": [ { "tag": "x" } ] } ])", "x") == "b");
-    CHECK(owner(R"([ { "name": "a", "type": "Modbus_TCP", "map": [ { "tag": "x", "area": "input" } ] }, { "name": "b", "type": "slmp", "map": [ { "tag": "x" } ] } ])", "x") == "b");
+    for(const char* t : { "cmd", "temp", "fa" }) {
+        CAPTURE(t);
+        const Got g = dev(only, t);
+        CHECK(g.driver == "mq");
+        CHECK_FALSE(g.writes);
+        CHECK(g.reads);
+    }
+    CHECK(dev(only, "run").driver == "-");
+    CHECK(dev(only, "speed").driver == "-");
+    // the OPC UA server gives outside access, it is no device; an OPC UA client's node is; a sim, a driver switched off: none
+    CHECK(dev(R"([ { "type": "opcua_server", "tags": [ "x", { "tag": "y" } ] }, { "type": "opcua", "tags": [ "x" ] } ])", "x").driver == "-");
+    CHECK(dev(R"([ { "type": "opcua_client", "name": "ua", "map": [ { "tag": "x", "node": "ns=1;s=X" } ] } ])", "x").driver == "ua");
+    CHECK(dev(R"([ { "type": "sim", "items": [ { "tag": "x" } ] } ])", "x").driver == "-");
+    CHECK(dev(R"([ { "name": "p", "type": "slmp", "enabled": false, "map": [ { "tag": "x" } ] } ])", "x").driver == "-");
+    // a project with two (a --check problem): the first PLC row, else the first subscribe - a write still goes to a PLC
+    CHECK(dev(R"([ { "name": "a", "type": "slmp", "map": [ { "tag": "x", "access": "ro" } ] }, { "name": "b", "type": "fins", "map": [ { "tag": "x" } ] } ])", "x").driver == "a");
+    CHECK(dev(std::string("[") + mqtt + R"(, { "name": "p", "type": "s7", "map": [ { "tag": "cmd" } ] } ])", "cmd").driver == "p");
 }
 
-TEST_CASE("the drivers that feed a tag: every map row that reads it, an MQTT subscribe; not a publish, not the OPC UA server; a tag a PLC only writes, that PLC")
+// The places that make a tag a device's, for --check's "one tag, one device": every driver (one switched off too), every row
+TEST_CASE("tag table entries: every PLC map row and MQTT subscribe entry, switched off drivers too; not a publish, not the OPC UA server")
 {
-    using names = std::vector<std::string>;
-    auto fed = [](const char* cfg, const char* tag) {
-        const json j = json::parse(cfg);
-        names out{ "-" };
-        int n = 0;
-        for(const auto& [t, d] : tag_feed_drivers(&j)) if(t == tag) { out = d; n++; }
-        CHECK(n <= 1);
-        return out;
-    };
-    const char* mqtt = R"({ "name": "mq", "type": "mqtt", "publish": [ "run", { "tag": "speed" } ], "subscribe": [ { "tag": "cmd" }, "temp", { "topic": "m", "fields": { "/a": "fa", "/b": 5 } } ] })";
-    const std::string only = std::string("[") + mqtt + "]";
-    CHECK(fed(only.c_str(), "cmd") == names{ "mq" });                // (#453 made these nobody's: no stale look, no "not checked")
-    CHECK(fed(only.c_str(), "temp") == names{ "mq" });
-    CHECK(fed(only.c_str(), "fa") == names{ "mq" });
-    CHECK(fed(only.c_str(), "run") == names{ "-" });                 // published: the HMI's
-    CHECK(fed(only.c_str(), "speed") == names{ "-" });
-    // read by one PLC, written by another: the reader (#453 gave it to the writer only)
-    const char* two = R"([ { "name": "B", "type": "modbus_tcp", "map": [ { "tag": "t", "addr": 5, "access": "wo" } ] },
-                           { "name": "A", "type": "modbus_tcp", "map": [ { "tag": "t", "addr": 1, "access": "ro" } ] } ])";
-    CHECK(fed(two, "t") == names{ "A" });
-    // read by two: both (it is not known which gave the value shown); a PLC tag also subscribed: both
-    CHECK(fed(R"([ { "name": "a", "type": "slmp", "map": [ { "tag": "x" } ] }, { "name": "b", "type": "FINS", "map": [ { "tag": "x", "access": "ro" } ] } ])", "x") == names{ "a", "b" });
-    CHECK(fed((std::string(R"([ { "name": "p", "type": "s7", "map": [ { "tag": "cmd" } ] }, )") + mqtt + "]").c_str(), "cmd") == names{ "p", "mq" });
-    // only written ("wo"): that PLC; the OPC UA server, a sim, a driver switched off: nobody
-    CHECK(fed(R"([ { "name": "p", "type": "enip", "map": [ { "tag": "x", "access": "wo" } ] } ])", "x") == names{ "p" });
-    CHECK(fed(R"([ { "type": "opcua_server", "tags": [ "x", { "tag": "y" } ] } ])", "x") == names{ "-" });
-    CHECK(fed(R"([ { "type": "sim", "items": [ { "tag": "x" } ] } ])", "x") == names{ "-" });
-    CHECK(fed(R"([ { "name": "p", "type": "slmp", "enabled": false, "map": [ { "tag": "x" } ] } ])", "x") == names{ "-" });
-    CHECK(fed(R"([ { "name": "ua", "type": "opcua_client", "map": [ { "tag": "x", "node": "ns=1;s=X" } ] } ])", "x") == names{ "ua" });
-    CHECK(tag_feed_drivers(nullptr).empty());
+    const json j = json::parse(R"([ { "name": "p", "type": "modbus_tcp", "enabled": false, "map": [ { "tag": "a" }, 5, { "tag": "" }, { "tag": "b", "area": "input" } ] },
+                                    { "name": "mq", "type": "mqtt", "publish": [ "a" ], "subscribe": [ "c", { "tag": "d" }, { "topic": "t", "fields": { "/x": "e", "/y": 3 } } ] },
+                                    { "type": "opcua_server", "tags": [ "a" ] }, { "type": "sim", "items": [ { "tag": "a" } ] } ])");
+    const auto e = tag_table_entries(&j);
+    REQUIRE(e.size() == 5);
+    CHECK(e[0].tag == "a");
+    CHECK(e[0].driver == 0);
+    CHECK(e[0].table == "map");
+    CHECK(e[0].row == 0);
+    CHECK(e[0].access == "rw");
+    CHECK(e[1].tag == "b");
+    CHECK(e[1].row == 3);
+    CHECK(e[1].access == "ro");
+    CHECK(e[2].tag == "c");
+    CHECK(e[2].table == "subscribe");
+    CHECK(e[2].row == 0);
+    CHECK(e[3].tag == "d");
+    CHECK(e[4].tag == "e");
+    CHECK(e[4].row == 2);
+    CHECK(tag_table_entries(nullptr).empty());
 }
 
 // ================================================================ performance efficiency

@@ -286,14 +286,14 @@ TEST_CASE("Project: a PLC tag that is also published to MQTT belongs to the PLC;
         p.start_drivers();
         // (the device: a write to "run" is refused while the PLC is away, its value greyed; "note" is the HMI's)
         CHECK(tags().find("run")->write_driver() == "plc");
-        CHECK(tags().find("run")->feed_drivers() == std::vector<std::string>{ "plc" });
+        CHECK(tags().find("run")->device_driver() == "plc");
         CHECK(tags().find("note")->write_driver().empty());
         CHECK_FALSE(tags().find("note")->fed());
         drivers().stop_all();
     }
 }
 
-TEST_CASE("Project: a tag knows the driver a write goes to and the drivers that feed its value - an MQTT subscribe feeds, a PLC that only writes it does not")
+TEST_CASE("Project: a tag knows its one device - an MQTT subscribe (read, never written to), a PLC row (written; read unless \"wo\")")
 {
     TempProject tp;
     static bool builtins_registered = (drivers().register_builtins(), true);
@@ -303,22 +303,23 @@ TEST_CASE("Project: a tag knows the driver a write goes to and the drivers that 
     REQUIRE(p.load(tp.project(R"({ "tags": [ { "name": "temp" }, { "name": "level" }, { "name": "sp" }, { "name": "note" }, { "name": "a" }, { "name": "b" } ],
       "drivers": [
         { "type": "mqtt", "name": "mq", "host": "0.0.0.0", "port": 1, "subscribe": [ { "tag": "temp" }, { "topic": "m", "fields": { "/a": "a" } } ], "publish": [ "note", "level" ] },
-        { "type": "modbus_tcp", "name": "B", "host": "0.0.0.0", "port": 1, "map": [ { "tag": "level", "addr": 5, "access": "wo" }, { "tag": "sp", "addr": 6, "access": "wo" } ] },
+        { "type": "modbus_tcp", "name": "B", "host": "0.0.0.0", "port": 1, "map": [ { "tag": "sp", "addr": 6, "access": "wo" } ] },
         { "type": "modbus_tcp", "name": "A", "host": "0.0.0.0", "port": 1, "map": [ { "tag": "level", "addr": 1, "access": "ro" }, { "tag": "b", "area": "input", "addr": 2 } ] } ] })")));
     p.start_drivers();
-    using names = std::vector<std::string>;
     auto at = [](const char* n) { return tags().find(n); };
-    // subscribed: fed by the broker (its value is old while it is away), written by nobody (#453: written freely)
+    // subscribed: the broker's (its value is old while it is away), a write goes nowhere (#453: written freely)
     CHECK(at("temp")->write_driver().empty());
-    CHECK(at("temp")->feed_drivers() == names{ "mq" });
-    CHECK(at("a")->feed_drivers() == names{ "mq" });                 // (a field of a message)
-    // read by A, written by B (and published): A feeds it, a write goes to B
-    CHECK(at("level")->write_driver() == "B");
-    CHECK(at("level")->feed_drivers() == names{ "A" });
-    // only written to B: what it shows is what the HMI asked of B - B
+    CHECK(at("temp")->device_driver() == "mq");
+    CHECK(at("temp")->read_by("mq"));
+    CHECK(at("a")->device_driver() == "mq");                         // (a field of a message)
+    // read by A (and published): A's - a write goes there too (and is refused: read only)
+    CHECK(at("level")->write_driver() == "A");
+    CHECK(at("level")->device_driver() == "A");
+    // only written to B: what it shows is what the HMI asked of B - B's, which does not read it
     CHECK(at("sp")->write_driver() == "B");
-    CHECK(at("sp")->feed_drivers() == names{ "B" });
-    CHECK(at("b")->feed_drivers() == names{ "A" });                  // (an input register: read only by default)
+    CHECK(at("sp")->device_driver() == "B");
+    CHECK_FALSE(at("sp")->read_by("B"));
+    CHECK(at("b")->device_driver() == "A");                          // (an input register: read only by default)
     // only published: nobody's
     CHECK(at("note")->write_driver().empty());
     CHECK_FALSE(at("note")->fed());

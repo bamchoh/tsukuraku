@@ -1,5 +1,5 @@
 {
- "description": "A tag read by one PLC (\"ro\", away the whole run) and written by another (\"wo\", the fake device, there): its alarm is not checked while the one that reads it is away - #453 gave the tag to the PLC that writes it, and the alarm counted as checked; a write of the tag goes to the one that writes it",
+ "description": "A tag read by one PLC (\"ro\", away the whole run) and written by another (\"wo\", the fake device, there): its alarm is not checked while the one that reads it is away - #453 gave the tag to the PLC that writes it, and the alarm counted as checked; a write of the tag goes to the one that writes it. Since #483 a --check problem (one tag, one device): the first PLC row in drivers, B, is the device - the connection of A does not count",
  "device": "modbus",
  "away": [
   "A"

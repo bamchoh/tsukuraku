@@ -48,6 +48,23 @@ Object.assign(M, {
       return n;
     });
   },
+  // Every place a driver's table names a tag that makes it a device's (src/data_transfer.cpp tag_table_entries): a row of a
+  // PLC-type driver's map, an MQTT subscribe entry (a tag, a field of a message) - every driver, a switched off one too
+  // (System > Driver switches it on, on the device). Not an MQTT "publish", not the OPC UA server: they pass a tag on.
+  tagTableEntries(drivers) {
+    const out = [];
+    (Array.isArray(drivers) ? drivers : []).forEach((d, i) => {
+      if (!d || typeof d !== 'object') return;
+      const type = String(d.type || '').toLowerCase(), add = (tag, table, row) => { if (typeof tag === 'string' && tag) out.push({ tag, driver: i, table, row }); };
+      if (M.HEARTBEAT_TYPES.includes(type)) (Array.isArray(d.map) ? d.map : []).forEach((r, ri) => { if (r && typeof r === 'object' && !Array.isArray(r)) add(r.tag, 'map', ri); });
+      else if (type === 'mqtt') (Array.isArray(d.subscribe) ? d.subscribe : []).forEach((r, ri) => {
+        if (typeof r === 'string') add(r, 'subscribe', ri);
+        else if (r && typeof r === 'object' && r.fields && typeof r.fields === 'object' && !Array.isArray(r.fields)) Object.values(r.fields).forEach(t => add(t, 'subscribe', ri));
+        else if (r && typeof r === 'object') add(r.tag, 'subscribe', ri);
+      });
+    });
+    return out;
+  },
   // The tags of a PLC: in the map of an enabled PLC-type driver (as the runtime gives a tag its device: transfer_tag_drivers)
   plcTags() {
     const out = new Set(), p = this.st.project || {};
@@ -400,6 +417,21 @@ Object.assign(M, {
         });
         if (d.comm_alarm && typeof d.comm_alarm === 'object') for (const v of SCHEMA.valueProblems('comm_alarm', d.comm_alarm)) out.push(Object.assign({ text: n + ': comm_alarm: ' + v.text, advice: v.advice }, at));
       });
+    }
+    // one tag, one device (#483; --check says the same): a tag in the tables of two drivers - read by two, read by one and
+    // written by another, an MQTT subscribe and a PLC row - or in two rows of one table. An MQTT publish is fine.
+    {
+      const drv = i => { const d = p.drivers[i]; return 'drivers[' + i + '] (' + (typeof d.name === 'string' ? d.name : typeof d.type === 'string' ? d.type : '?') + ')'; };
+      const first = new Map();
+      for (const e of M.tagTableEntries(p.drivers)) {
+        const f = first.get(e.tag);
+        if (!f) { first.set(e.tag, e); continue; }
+        const d = p.drivers[e.driver], at = { view: 'drivers', index: e.driver };
+        if (e.table === 'map') at.row = e.row;
+        out.push(Object.assign({ text: (d.name || d.type) + ': ' + e.table + '[' + e.row + ']: tag "' + e.tag + '" '
+          + (f.driver === e.driver ? 'is already in ' + f.table + '[' + f.row + '] (one tag, one row: give the other row its own tag)'
+            : 'is also in ' + drv(f.driver) + ': ' + f.table + '[' + f.row + '] - one tag, one device: give each its own tag (a transfer or a script copies a value from one to the other)') }, at));
+      }
     }
     // "access" of a row (#452; as --check): one the runtime does not know is read only - it was taken as rw, written
     const accessSaid = (n, r, at) => {

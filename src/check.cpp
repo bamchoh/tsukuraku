@@ -450,7 +450,7 @@ void check_definitions(Checker& c, const json& root)
     if(const json* al = jget(root, "alarms")) c.has_alarms = al->is_object();
     if(const json* us = jget(root, "users")) c.has_users = us->is_object() && jbool(*us, "enabled", true);
     // (the tags a write of goes to a PLC, as the runtime gives Tag::write_driver - #453: a field on one is advised)
-    for(const auto& [tag, driver] : transfer_tag_drivers(jget(root, "drivers"))) c.device_tags.insert(tag);
+    for(const TagDevice& d : tag_devices(jget(root, "drivers"))) if(d.writes) c.device_tags.insert(d.tag);
     for(const char* n : { "system", "operation" })
         if(const json* sec = jget(root, (std::string(n) + "_log").c_str()); sec && sec->is_object() && jbool(*sec, "enabled", true)) c.log_sections.insert(n);
     if(const json* f = jget(root, "font")) {
@@ -583,6 +583,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
     check_driver_settings(c, root);
     std::map<std::string, FromDevice> from_device;               // tag -> the row of a device driver that reads it
     check_driver_maps(c, root, from_device);
+    check_tag_devices(c, root);
     check_simulation(c, root, from_device);
     check_script_writes(c, root, from_device);
 

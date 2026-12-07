@@ -75,7 +75,7 @@ public:
     virtual bool link_reports_reads() const { return link_polls_cyclically(); }
     // Connected, and the map was read completely on THIS connection (link_polled since the connection came): what the
     // tags hold is the device's now. Until then - at the start and after every reconnect - the values are greyed and
-    // the driver counts as without a connection on the screen (tag_feed_offline, comm_watch). Any thread.
+    // the driver counts as without a connection on the screen (tag_device_offline, comm_watch). Any thread.
     bool     link_read() const;
     // When the connection came last (next_stamp): a read after it is a read of THIS connection (write_notices)
     uint64_t link_stamp() const { return link_stamp_.load(); }
@@ -411,10 +411,9 @@ WriteRanges read_write_ranges(const json& cfg, const WriteRangeKind& kind, const
                               const char* log_as = nullptr);
 extern const WriteRangeKind kModbusWriteRange, kSlmpWriteRange, kFinsWriteRange, kS7WriteRange, kEnipWriteRange;
 
-// A driver that feeds the tag's value (Tag::feed_drivers) has no connection now: what the tag holds is old - any one of
-// them, since it is not known which of them gave the value shown (UI thread). Not about writes: write_tag asks the
-// driver a write goes to (Tag::write_driver).
-bool tag_feed_offline(const Tag& t);
+// The tag's device (Tag::device_driver) has no connection now, or has not read on it yet: what the tag holds is old
+// (UI thread).
+bool tag_device_offline(const Tag& t);
 
 // ---- "access" of a row of a driver's map (and of the OPC UA server's "tags"): ONE reading for the drivers and for what
 // reads the project besides them (--check, --capabilities, the tags' devices). "ro", "rw" or "wo" in any case of the

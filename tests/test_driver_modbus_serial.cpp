@@ -669,7 +669,7 @@ TEST_CASE("drivers: a write without an answer leaves the tag a driver reads with
     Tag* fed = rt.tag("fed", TagType::Int);
     Tag* only = rt.tag("only", TagType::Int);
     fed->set_device_driver("plc");
-    only->set_write_driver("plc");                          // (a "wo" row: nothing reads it back)
+    only->set_device({ "plc", true, false });               // (a "wo" row: nothing reads it back)
     fed->set_number(10, nullptr);
     only->set_number(10, nullptr);
     tags().dispatch(false);                                 // (handed to the drivers: a value read now is taken)
@@ -688,9 +688,9 @@ TEST_CASE("drivers: a write without an answer leaves the tag a driver reads with
     write_notices_clear();
 }
 
-// The tags' drivers as Project::load gives them: a "wo" tag's feed is the PLC that writes it (it is greyed while that PLC
+// The tags' devices as Project::load gives them: a "wo" tag's device is the PLC that writes it (it is greyed while that PLC
 // is away) - yet that PLC does not READ it: a write it got no answer to left it "No value" for good (review of #475, Q3-2)
-TEST_CASE("drivers: a write without an answer marks only a tag the driver reads - not one it only writes (\"wo\"), not one another driver reads (review of #475, Q3-2)" * doctest::test_suite("safety"))
+TEST_CASE("drivers: a write without an answer marks only a tag the driver reads - not one it only writes (\"wo\"), not one of another driver (review of #475, Q3-2)" * doctest::test_suite("safety"))
 {
     Runtime rt;
     AnswerPlc plc;
@@ -699,15 +699,13 @@ TEST_CASE("drivers: a write without an answer marks only a tag the driver reads 
     Tag* only = rt.tag("only", TagType::Int);
     Tag* theirs = rt.tag("theirs", TagType::Int);
     const json arr = json::parse(R"([
-        { "type": "modbus_tcp", "name": "plc", "map": [ { "tag": "fed", "addr": 1 }, { "tag": "only", "addr": 2, "access": "wo" },
-                                                        { "tag": "theirs", "addr": 3, "access": "wo" } ] },
+        { "type": "modbus_tcp", "name": "plc", "map": [ { "tag": "fed", "addr": 1 }, { "tag": "only", "addr": 2, "access": "wo" } ] },
         { "type": "modbus_tcp", "name": "other", "map": [ { "tag": "theirs", "addr": 3, "access": "ro" } ] } ])");
     struct Clean { ~Clean() { mark_device_drivers(nullptr); write_notices_clear(); } } clean;
     mark_device_drivers(&arr);
-    CHECK(only->feed_drivers() == std::vector<std::string>{ "plc" });     // (greyed while plc is away - as before)
+    CHECK(only->device_driver() == "plc");                  // (greyed while plc is away - as before)
     CHECK(only->write_driver() == "plc");
-    CHECK(theirs->write_driver() == "plc");
-    CHECK(theirs->feed_drivers() == std::vector<std::string>{ "other" });
+    CHECK(theirs->device_driver() == "other");
     CHECK(fed->read_by("plc"));
     CHECK_FALSE(only->read_by("plc"));
     CHECK_FALSE(theirs->read_by("plc"));

@@ -62,7 +62,7 @@ struct Checker {
     bool has_texts = false, has_alarms = false, has_users = false;
     bool level_said = false;                                   // "level without users" is said once, where it is first seen
     bool held_buttons = false;                                 // a widget with "on_press" and "on_release" (held down: a jog)
-    std::set<std::string> device_tags;                         // tags of a PLC: those with a device (transfer_tag_drivers)
+    std::set<std::string> device_tags;                         // tags of a PLC: those with a device (tag_devices: a PLC row)
     std::set<std::string> log_sections;                       // "system" / "operation": the project records that log
     std::string file;                                          // the file being read
 
@@ -130,6 +130,7 @@ void check_opcua_server(Checker& c, const json& root);
 void check_mqtt_messages(Checker& c, const json& root);
 void check_driver_settings(Checker& c, const json& root);
 void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromDevice>& from_device);
+void check_tag_devices(Checker& c, const json& root);
 void check_simulation(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
 void check_script_writes(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
 // check_screens.cpp

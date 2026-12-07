@@ -47,7 +47,10 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
    Give the tags of values that are written `min` / `max` (writes from the screen are clamped to the range).
    **When using an existing tag**: match the type to the address (if it is an int tag on a real address, change it to float and report it. `--check` tells you).
    If the range in the table and the tag's `min` / `max` differ, take the narrower one and ask which is right.
-3. **Add one driver** (`type` and keys from `drivers.md`). `map` has 1 row per tag. Make a bool tag (such as `plc_online`:
+3. **Add one driver** (`type` and keys from `drivers.md`). `map` has 1 row per tag. **One tag, one device**: a tag is in one row of one driver's
+   table only - not read from two PLCs, not read from one PLC and written to another, not both an MQTT `subscribe` and a PLC row, not in two rows
+   (`--check` problems; switched-off drivers count too). An MQTT `publish` of a PLC tag is fine. To pass a value from one device to another, make a
+   tag for each and copy it with `transfers` (project-features.md) or a script. Make a bool tag (such as `plc_online`:
    true while connected and read on that connection) and put it in `status_tag`.
    **Give every driver its own `"name"`** (`"line1"`, `"press"`) when the project has two of one type: without it the second is called `<type>#2` (its
    "No connection" alarm, `sys.comm.lost.<name>`, its settings on the device); `--check` advises it.
@@ -61,7 +64,7 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
    - If a script puts values into tags that are only read from the PLC, delete those lines (calculation of totals, made-up status). Calculate status (line status and the like)
      from the PLC's bits if there are any.
    - Places on a screen that show "planned addresses" and the like (an I/O monitor): fix them to match the address table (write the rows you deleted in the report).
-6. **`--check`**: it finds how addresses are written (the driver itself reads them: `runtime: slmp: tag 'x': "Q5": unknown device ...`), 2 rows with the same tag or the same address,
+6. **`--check`**: it finds how addresses are written (the driver itself reads them: `runtime: slmp: tag 'x': "Q5": unknown device ...`), 2 rows with the same tag or the same address, a tag in the tables of two drivers,
    a mismatch between the tag's type and the address (string and number, real and int, bit and number), the range of Modbus numbers, and simulation or
    scripts that move values read from the PLC. Fix until `no problems`.
 7. **Report**: the list of tags and rows added (tag, address, `dtype`, `ro` / `rw`), the rows where writing was allowed and `write_ranges`, what you want to ask,
@@ -168,7 +171,9 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   tags that must not be written are `"access": "ro"`.
 - **OPC UA client**: `node` on each row of `map` (a node ID like `ns=2;s=Line1.Temp`). Put the server's certificate in `server_cert`.
 - **MQTT**: `publish` (tag → broker) and `subscribe` (broker → tag. Only the tags written here are written from outside). The topic is `topic_prefix` + `topic`.
-  - A command is checked as a write of a screen: refused (the log says it once per topic) when the tag's PLC is away, not read yet, the row is `ro` or outside `write_ranges`, or its address does not hold the value.
+  - A subscribed tag is the broker's: it must not be in a PLC's `map` too (one tag, one device - a `--check` problem). For a command from MQTT to a PLC, subscribe a
+    tag of its own and copy it to the PLC's tag with `transfers`: the transfer writes it as a screen does (not while the PLC is away or not read yet, not to an `ro`
+    row or outside `write_ranges`). Publishing a PLC tag is fine.
   - A **retained** message on a subscribed topic is ignored (the broker would hand it out at every connect, and an old command would be written again). For a
     topic that holds a state to restore (a set point), not a command: `"accept_retained": true` on that `subscribe` entry (or on the driver). Tell the user to
     publish commands without the retain flag.

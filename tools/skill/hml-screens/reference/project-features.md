@@ -319,7 +319,8 @@ How to use it from a screen (mute, volume, stop the buzzer, play a sound) is in 
 
 ## Data transfer between equipment (`transfers`)
 
-Copies the value of a tag to another tag (PLC → another PLC and the like). Does not write while disconnected.
+Copies the value of a tag to another tag (PLC → another PLC, an MQTT command → a PLC and the like). Does not write while disconnected. One tag has one device
+(drivers-guide.md): a value that goes from one device to another needs a tag for each and a transfer between them.
 
 ```json
 "transfers": [
