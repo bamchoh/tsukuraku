@@ -280,15 +280,17 @@ bool Tag::refused(const void* source) const
     return !store_.guard_ || !store_.guard_(*this, source);
 }
 
+// (not clamped to the limits any more: what is written for a person or the project was fitted by write_tag before -
+// refused, or the nearest limit for a slider / inc / dec; the runtime's own writers write what they mean)
 bool Tag::set(const Value& v, const void* source)
 {
     if(refused(source) || not_a_number(v)) return false;
-    return store(coerce(v, true), source);
+    return store(coerce(v, false), source);
 }
 bool Tag::set_if_changed(const Value& v, const void* source)
 {
     if(refused(source) || not_a_number(v)) return false;
-    return store(coerce(v, true), source, false, false);
+    return store(coerce(v, false), source, false, false);
 }
 
 bool Tag::set_from_device(const Value& v, const void* source)

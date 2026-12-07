@@ -24,6 +24,7 @@ static void close_sock(sock_t s) { close(s); }
 #include "lvgl_fixture.hpp"
 #include "refused_release.hpp"
 #include "util.hpp"
+#include "write_watch.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1190,10 +1191,12 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
     tags().find("ro")->set_number(5, nullptr);                          // "ro"
     tags().find("text")->set_string("XX", nullptr);                     // a CIP STRING: not written (said)
     REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("HMI_Start") == Bytes{ 1 }; }));
-    REQUIRE(wait_for([&] { return log.has("writing 'clamp' (Clamp): not written: 1000 does not fit SINT (-128 .. 127)")
-                               && log.has("writing 'clampu' (ClampU): not written: -5 does not fit UINT (0 .. 65535)"); }));
+    // (a writer that does not ask write_route first - write_tag does: test_write_pipeline.cpp - gets the same answer from
+    // the same encode, where the write is queued)
+    REQUIRE(wait_for([&] { return log.has("writing 'clamp': 1000 does not fit SINT (-128 .. 127) - not written")
+                               && log.has("writing 'clampu': -5 does not fit UINT (0 .. 65535) - not written"); }));
     REQUIRE(wait_for([] { return tagv("clamp") == 0 && tagv("clampu") == 0; }));            // the tags show what the PLC holds again
-    REQUIRE(wait_for([&] { return log.has("writing 'text' (OmronText): not written: writing a STRING (CIP) is not supported (only the STRING of Logix)"); }));
+    REQUIRE(wait_for([&] { return log.has("writing 'text': writing a STRING (CIP) is not supported (only the STRING of Logix) - not written"); }));
     {
         std::lock_guard<std::mutex> g(srv.mutex);
         CHECK(srv.get("WB") == Bytes{ 0x01 });
@@ -1253,7 +1256,7 @@ TEST_CASE("enip: writes every data type byte for byte, a bit alone with Read Mod
             CHECK(log.has(b.says));
         }
         tags().find("name")->set_string(std::string(83, 'x'), nullptr);     // a STRING of Logix holds 82: it was cut
-        REQUIRE(wait_for([&] { return log.has("writing 'name' (WName): not written: the text has 83 characters, the address holds 82"); }));
+        REQUIRE(wait_for([&] { return log.has("writing 'name': the text has 83 characters, the address holds 82 - not written"); }));
         REQUIRE(wait_for([&] { return not_sent("name"); }));                 // (the badge on the screen)
         CHECK(not_sent("ws8"));
         CHECK(not_sent("scaled"));
@@ -1932,4 +1935,57 @@ TEST_CASE("enip: rule A: the OFF of a held button that the PLC refuses is shown 
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.get("Jog") == Bytes{ 1 }; },
                                                   [&](bool on) { std::lock_guard<std::mutex> g(srv.mutex); srv.tag("Jog").refuse = on ? 0x0F : 0; });
+}
+
+// #452 BUG-3: a value the PLC's tag does not hold is not sent - it was reported as a refusal of the device, and the OFF of
+// a held button kept a lasting "refused by the device" sign although nothing went out. It is asked before the tag
+// changes (write_route) when the type is known - the "dtype", or read; a "wo" row without "dtype" learns its type at its
+// first write, where the same encode answers: "does not fit the address", never "refused", not lasting.
+TEST_CASE("enip: a value that does not fit the PLC's tag - asked before the tag changes when its type is known, else at the send; never a refusal of the device (#452 BUG-3)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    LogCapture log;
+    FakeEnipPlc srv;
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        srv.add("Speed", kCipInt);
+        srv.add("WOnly", kCipUint);
+        srv.add("Name", kCipStruct, {}, kLogixStringHandle); srv.set("Name", logix_string("A"));
+    }
+    rt.tag("online", TagType::Bool);
+    Tag* speed = rt.tag("speed", TagType::Int);
+    Tag* wonly = rt.tag("wonly", TagType::Int);
+    Tag* setp = rt.tag("setp", TagType::Float);
+    Tag* name = rt.tag("name", std::string(""));
+    REQUIRE(start(rt, enip_cfg(srv, json::parse(R"([{ "tag": "speed", "addr": "Speed" }, { "tag": "wonly", "addr": "WOnly", "access": "wo" },
+                                                  { "tag": "setp", "addr": "Speed", "dtype": "int", "scale": 0.1, "access": "wo" },
+                                                  { "tag": "name", "addr": "Name" }])"))) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1; }));
+    REQUIRE(rt.wait_writable());
+    Driver* d = rt.drivers.all().at(0);
+    std::string why;
+    // read: its type (INT) is known - asked before the tag changes; the "dtype" of a row, with its scale
+    CHECK(d->write_route(*speed, Value::number(40000), &why) == WriteProblem::DoesNotFit);
+    CHECK(why == "40000 does not fit INT (-32768 .. 32767)");
+    CHECK_FALSE(d->write_route(*speed, Value::number(-32768)));
+    CHECK(d->write_route(*setp, Value::number(4000), &why) == WriteProblem::DoesNotFit);       // 4000 / 0.1
+    CHECK(why == "40000 does not fit INT (-32768 .. 32767)");
+    CHECK(d->write_route(*name, Value::string(std::string(83, 'x')), &why) == WriteProblem::DoesNotFit);
+    CHECK(why == "the text has 83 characters, the address holds 82");
+    // "wo" without "dtype": not known before its first write
+    CHECK_FALSE(d->write_route(*wonly, Value::number(70000)));
+    write_notices_clear();
+    const int writes = srv.writes;
+    { HeldRelease release; wonly->set_number(70000, nullptr); }    // (a writer that does not ask first: the OFF of a held button)
+    auto shown = [&](WriteProblem p) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "wonly" && n.why == p) return true; return false; };
+    REQUIRE(wait_for([&] { return shown(WriteProblem::DoesNotFit); }));
+    CHECK_FALSE(shown(WriteProblem::Refused));
+    for(const WriteNotice& n : write_notices(millis(), 60000)) CHECK_FALSE(n.lasting);   // (nothing went out: no lasting sign)
+    CHECK(srv.writes == writes);
+    CHECK(log.has("enip: writing 'wonly': WOnly: 70000 does not fit UINT (0 .. 65535) - not written"));
+    CHECK_FALSE(log.has("the PLC refused"));
+    // ... and now that the type is known, the question is answered before the tag changes
+    CHECK(d->write_route(*wonly, Value::number(70000), &why) == WriteProblem::DoesNotFit);
+    CHECK_FALSE(d->write_route(*wonly, Value::number(65535)));
+    write_notices_clear();
 }

@@ -321,18 +321,21 @@ TEST_CASE("Tag::set coerces to the tag type")
     }
 }
 
-TEST_CASE("Tag::set clamps numeric tags to their limits")
+// The limits of a tag are kept by the one write pipeline (write_tag.hpp, test_write_pipeline.cpp): it refuses a value
+// outside them, or takes the nearest limit for a slider / inc / dec, before the tag changes. Tag::set is the runtime's
+// own write (its sys.* tags, a status tag, the heartbeat, the simulation): it writes what it is given (#452).
+TEST_CASE("Tag::set writes what it is given - the limits are the write pipeline's")
 {
     TagStore store;
     Tag* t = store.create("t", TagType::Float, nullptr, true, -10, 10);
     t->set_number(50, nullptr);
-    CHECK(t->get_number() == doctest::Approx(10));
+    CHECK(t->get_number() == doctest::Approx(50));
     t->set_number(-50, nullptr);
-    CHECK(t->get_number() == doctest::Approx(-10));
+    CHECK(t->get_number() == doctest::Approx(-50));
     t->set_number(3.5, nullptr);
     CHECK(t->get_number() == doctest::Approx(3.5));
 
-    SUBCASE("limits are applied before int rounding") {
+    SUBCASE("an int tag is still rounded") {
         Tag* i = store.create("i", TagType::Int, nullptr, true, 0, 10);
         i->set_number(10.4, nullptr);
         CHECK(i->get_number() == doctest::Approx(10));
@@ -353,8 +356,8 @@ TEST_CASE("Tag::set_from_device keeps values outside the limits (the limits rest
     CHECK_FALSE(t->set_number_from_device(1234.2, nullptr));   // still coerced to the tag's type
     t->set_number_from_device(-5, nullptr);
     CHECK(t->get_number() == doctest::Approx(-5));
-    t->set_number(1234, nullptr);                              // a write from the HMI is clamped as before
-    CHECK(t->get_number() == doctest::Approx(100));
+    t->set_number(1234, nullptr);                              // (the runtime's own write: the limits are write_tag's)
+    CHECK(t->get_number() == doctest::Approx(1234));
     t->set_number_from_device(42, nullptr);
     CHECK(t->get_number() == doctest::Approx(42));
 }
@@ -370,7 +373,7 @@ TEST_CASE("Tag::set reports whether the stored value changed")
 
     Tag* c = store.create("c", TagType::Int, nullptr, true, 0, 10);
     CHECK(c->set_number(50, nullptr));
-    CHECK_FALSE(c->set_number(99, nullptr));        // both clamp to 10
+    CHECK(c->set_number(99, nullptr));              // (not clamped: write_tag keeps the limits)
 
     Tag* s = store.create("s", TagType::String, nullptr, false, 0, 0);
     CHECK(s->set_string("a", nullptr));

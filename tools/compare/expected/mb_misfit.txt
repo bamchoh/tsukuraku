@@ -1,0 +1,13 @@
+# mb_misfit: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+# (the requests are the same: neither release sends a value its address does not hold - the tag showed it in 0.9.1)
+- w_i32: 0 -> 70000 | a value the address does not hold is refused before the tag changes (an int32 for a u16 row): changelog.d/write-pipeline-6.md
++ w_i32: 0 | a value the address does not hold is refused before the tag changes (an int32 for a u16 row): changelog.d/write-pipeline-6.md
+- w_neg: 0 -> -5 | a value the address does not hold is refused before the tag changes (a negative for a u16 row): changelog.d/write-pipeline-6.md
++ w_neg: 0 | a value the address does not hold is refused before the tag changes (a negative for a u16 row): changelog.d/write-pipeline-6.md
+- w_s16: 0 -> 40000 | a value the address does not hold is refused before the tag changes (40000 for an s16 row): changelog.d/write-pipeline-6.md
++ w_s16: 0 | a value the address does not hold is refused before the tag changes (40000 for an s16 row): changelog.d/write-pipeline-6.md
+- w_sc: 0 -> 7000 | a value the address does not hold is refused before the tag changes (7000 / scale 0.1 = 70000 for a u16 row): changelog.d/write-pipeline-6.md
++ w_sc: 0 | a value the address does not hold is refused before the tag changes (7000 / scale 0.1 = 70000 for a u16 row): changelog.d/write-pipeline-6.md
+- jog_sp: 0 -> 1 -> 70000 | the OFF of a held button that does not fit its address is refused before the tag changes: changelog.d/write-pipeline-6.md
++ jog_sp: 0 -> 1 | the OFF of a held button that does not fit its address is refused before the tag changes: changelog.d/write-pipeline-6.md

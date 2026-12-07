@@ -24,6 +24,7 @@ static void close_sock(sock_t s) { close(s); }
 #include "refused_release.hpp"
 #include "util.hpp"
 #include "modbus_link.hpp"
+#include "write_tag.hpp"
 
 #include <algorithm>
 #include <array>
@@ -463,7 +464,7 @@ TEST_CASE("modbus: writes from the UI are sent with the right function code and 
     CHECK(srv.count(0x05) == 1);
 }
 
-TEST_CASE("modbus: a value outside the tag's limits is shown as the device holds it, writes are clamped" * doctest::test_suite("safety"))
+TEST_CASE("modbus: a value outside the tag's limits is shown as the device holds it, a slider's write takes the nearest limit" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeModbusServer srv;
@@ -476,7 +477,7 @@ TEST_CASE("modbus: a value outside the tag's limits is shown as the device holds
     { auto g = srv.lock(); CHECK(srv.holding[0] == 1234); CHECK(srv.count(0x06) == 0); }   // and nothing is written back
 
     REQUIRE(rt.wait_writable());
-    sp->set_number(500, nullptr);                              // the operator's write is limited to 100
+    write_tag(*sp, WriteInput::clamped(500), { WriteFrom::Widget });      // the operator's slider is limited to 100 (write_tag.hpp)
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 100; }));
     CHECK(sp->get_number() == doctest::Approx(100));
 }
@@ -805,15 +806,14 @@ TEST_CASE("modbus: write_ranges - only the registers and coils it lists are writ
     CHECK(srv.count(0x06) == 1);
     CHECK(srv.count(0x10) == 0);
     CHECK(srv.count(0x05) == 1);
-    {   // ... and the screen can say which writes did not go out, and why
-        int blocked = 0;
-        for(const WriteNotice& n : write_notices(millis(), 10000)) if(n.why == WriteProblem::NotAllowed) blocked++;
-        CHECK(blocked == 3);                                    // out, wide, c_out
-    }
+    // ... and the driver says which do not go out, and why, when it is asked before the tag changes (write_tag, step 4:
+    // the "Not sent" sign - test_write_pipeline.cpp)
+    Driver* d = rt.drivers.all().at(0);
+    for(const char* n : { "out", "wide", "c_out" }) { CAPTURE(n); CHECK(d->write_route(*tags().find(n), Value::number(1)) == WriteProblem::NotAllowed); }
+    for(const char* n : { "in", "c_in" }) { CAPTURE(n); CHECK_FALSE(d->write_route(*tags().find(n), Value::number(1))); }
     write_notices_clear();
 
     // an address typed on the device: the same rule, and the page says why
-    Driver* d = rt.drivers.all().at(0);
     CHECK(put(d, "holding:15", "7").ok);
     CHECK(put(d, "holding:30", "8").ok);
     CHECK(put(d, "coil:7", "1").ok);

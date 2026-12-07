@@ -98,15 +98,21 @@ public:
     ~S7Driver() override { stop(); }
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
-    // (write_tag, step 4: driver.hpp)
-    std::optional<WriteProblem> write_route(const Tag& t) const override
+    // (write_tag, step 4: driver.hpp) - the fit is encode's, as the send's
+    std::optional<WriteProblem> write_route(const Tag& t, const Value& v, std::string* why) const override
     {
-        bool blocked = false;
+        bool blocked = false, written = false;
         for(const auto& it : items_) {
             if(it.tag != &t) continue;
-            if(it.writable) return std::nullopt;
             blocked = blocked || it.blocked;
+            if(!it.writable) continue;
+            written = true;
+            if(std::string misfit = encode(it, v, nullptr); !misfit.empty()) {
+                if(why) *why = std::move(misfit);
+                return WriteProblem::DoesNotFit;
+            }
         }
+        if(written) return std::nullopt;
         return blocked ? WriteProblem::NotAllowed : WriteProblem::NotWritable;
     }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.dtype == DType::Bool || it.addr.bit >= 0)) return true; return false; }
@@ -119,7 +125,7 @@ public:
 private:
     struct Write { size_t item; Value value; };
     // kRefused: the PLC answered and said no (the connection is fine); kFatal: start over with a new connection
-    enum Result { kOk = 1, kRefused = 0, kFatal = -1 };
+    enum Result { kOk = 1, kRefused = 0, kFatal = -1, kMisfit = -2 };     // kMisfit: not sent, encode says it does not fit
 
     Result device_do(const DeviceRequest& rq, DeviceResult& rs);
     bool   handshake();
@@ -130,7 +136,12 @@ private:
     Result read_bytes(const S7Address& a, int bytes, std::vector<uint8_t>& out, std::string& why);
     Result write_bytes(const S7Address& a, const uint8_t* data, int bytes, std::string& why);
     Result write_item(const Item& it, const Value& v);
-    static std::string write_problem(const Item& it, const Value& v);
+    // The bytes of the tag's value `v` for the row (scale / offset applied here; a STRING: its present length and the
+    // characters, from the byte after the declared length), or why the address does not hold it: 40000 went into an INT
+    // as -25536, 300 into a BYTE as 44, a text longer than the STRING was cut. ONE function for the question before the
+    // tag changes (write_route), the queue (on_tag_changed) and the send (write_item): they cannot disagree - the send
+    // asked its own copy and said "Sent" for what it did not send (#452 BUG-10). data: nullptr - only the question.
+    static std::string encode(const Item& it, const Value& v, std::vector<uint8_t>* data);
     void   apply(Item& it, const uint8_t* p);
     void   plan(int pdu);
     bool   write_allowed(const S7Address& a, int bytes, std::string& why) const;
@@ -600,12 +611,22 @@ S7Driver::Result S7Driver::write_bytes(const S7Address& a, const uint8_t* data, 
     return kOk;
 }
 
-// Why this value cannot go to the address of the item ("" = it can): a number outside what the address holds, a text
-// longer than the string.
-std::string S7Driver::write_problem(const Item& it, const Value& v)
+std::string S7Driver::encode(const Item& it, const Value& v, std::vector<uint8_t>* data)
 {
-    if(it.dtype == DType::Bool) return "";
-    if(it.dtype == DType::String) return text_length_problem(v.is_string() ? v.str : v.format(), it.length);
+    if(it.dtype == DType::Bool) {
+        if(data) data->assign(1, v.as_number() != 0 ? 1 : 0);
+        return "";
+    }
+    if(it.dtype == DType::String) {
+        // the present length and the characters; the declared length (the first byte) is the PLC's
+        const std::string s = v.is_string() ? v.str : v.format();
+        if(std::string why = text_length_problem(s, it.length); !why.empty()) return why;
+        if(!data) return "";
+        data->assign(static_cast<size_t>(1 + it.length), 0);
+        (*data)[0] = static_cast<uint8_t>(s.size());
+        std::memcpy(data->data() + 1, s.data(), s.size());
+        return "";
+    }
     const char* t = "";
     switch(it.dtype) {
         case DType::U8: t = "u8"; break;
@@ -617,40 +638,31 @@ std::string S7Driver::write_problem(const Item& it, const Value& v)
         case DType::Float: t = "float"; break;
         default: break;
     }
-    return raw_range_problem(t, it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number());
+    const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
+    if(std::string why = raw_range_problem(t, raw); !why.empty()) return why;
+    if(!data) return "";
+    uint32_t u32 = 0;
+    switch(it.dtype) {
+        case DType::U8: u32 = static_cast<uint8_t>(static_cast<uint32_t>(std::llround(raw))); break;
+        case DType::S8: u32 = static_cast<uint8_t>(static_cast<int8_t>(std::llround(raw))); break;
+        case DType::U16: u32 = static_cast<uint16_t>(static_cast<uint32_t>(std::llround(raw))); break;
+        case DType::S16: u32 = static_cast<uint16_t>(static_cast<int16_t>(std::llround(raw))); break;
+        case DType::U32: u32 = static_cast<uint32_t>(std::llround(raw)); break;
+        case DType::S32: u32 = static_cast<uint32_t>(static_cast<int32_t>(std::llround(raw))); break;
+        case DType::Float: { float f = static_cast<float>(raw); std::memcpy(&u32, &f, 4); break; }
+        default: break;
+    }
+    data->clear();
+    for(int k = it.addr.size - 1; k >= 0; k--) data->push_back(static_cast<uint8_t>(u32 >> (k * 8)));
+    return "";
 }
 
 S7Driver::Result S7Driver::write_item(const Item& it, const Value& v)
 {
-    // (asked again here: nothing reaches the wire that does not fit, whoever queued it)
-    if(refuse_write(it.tag->name(), write_problem(it, v))) return kOk;
     std::vector<uint8_t> data;
+    if(!encode(it, v, &data).empty()) return kMisfit;           // (nothing reaches the wire that does not fit, whoever queued it)
     S7Address a = it.addr;
-    if(it.dtype == DType::Bool) data.push_back(v.as_number() != 0 ? 1 : 0);
-    else if(it.dtype == DType::String) {
-        // the present length and the characters; the declared length (the first byte) is the PLC's
-        std::string s = v.is_string() ? v.str : v.format();
-        if(static_cast<int>(s.size()) > it.length) s.resize(static_cast<size_t>(it.length));
-        data.assign(static_cast<size_t>(1 + it.length), 0);
-        data[0] = static_cast<uint8_t>(s.size());
-        std::memcpy(data.data() + 1, s.data(), s.size());
-        a.byte += 1;
-    }
-    else {
-        const double raw = it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number();
-        uint32_t u32 = 0;
-        switch(it.dtype) {
-            case DType::U8: u32 = static_cast<uint8_t>(static_cast<uint32_t>(std::llround(raw))); break;
-            case DType::S8: u32 = static_cast<uint8_t>(static_cast<int8_t>(std::llround(raw))); break;
-            case DType::U16: u32 = static_cast<uint16_t>(static_cast<uint32_t>(std::llround(raw))); break;
-            case DType::S16: u32 = static_cast<uint16_t>(static_cast<int16_t>(std::llround(raw))); break;
-            case DType::U32: u32 = static_cast<uint32_t>(std::llround(raw)); break;
-            case DType::S32: u32 = static_cast<uint32_t>(static_cast<int32_t>(std::llround(raw))); break;
-            case DType::Float: { float f = static_cast<float>(raw); std::memcpy(&u32, &f, 4); break; }
-            default: break;
-        }
-        for(int k = it.addr.size - 1; k >= 0; k--) data.push_back(static_cast<uint8_t>(u32 >> (k * 8)));
-    }
+    if(it.dtype == DType::String) a.byte += 1;
     std::string why;
     const Result r = write_bytes(a, data.data(), static_cast<int>(data.size()), why);
     if(r == kRefused && !heartbeat_quiet(*it.tag)) HML_WARN("s7: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), s7_format_address(it.addr).c_str(), why.c_str());
@@ -799,7 +811,8 @@ void S7Driver::thread_main()
                 queue_.pop_front();
             }
             const Result wr = write_item(items_[w.item], w.value);
-            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : WriteResult::Refused);
+            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : wr == kMisfit ? WriteResult::DoesNotFit : WriteResult::Refused,
+                       wr == kMisfit ? encode(items_[w.item], w.value, nullptr) : std::string());
             if(wr == kFatal) link_ok = false;
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
@@ -838,10 +851,10 @@ void S7Driver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
+        // (a value that does not fit: write_tag asked write_route before the tag changed - asked here again for who writes
+        // without it, the heartbeat: the same encode, the same answer)
+        if(refuse_write(tag.name(), encode(it, v, nullptr))) continue;
         if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
-        // a value that does not fit the address is not written (40000 went into an INT as -25536, 300 into a BYTE as 44;
-        // a text longer than the STRING was cut)
-        if(refuse_write(tag.name(), write_problem(it, v))) continue;
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
         // Many are waiting: nothing has been sent for a while (no connection), or many tags were

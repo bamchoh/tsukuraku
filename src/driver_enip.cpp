@@ -130,6 +130,36 @@ void bytes_of(const EnipType& t, double v, std::vector<uint8_t>& out)
     }
 }
 
+// The bytes of a value for a tag of the PLC of this type (bit >= 0: that bit of it - no bytes, the PLC changes the bit),
+// or why the address does not hold it: a number outside the type (it was limited to the range without a word), a text
+// longer than a STRING, a bit of what is no integer, a structure. ONE function for the question before the tag changes
+// (EnipDriver::write_route, when the type is known: "dtype", or read) and the send (write_value): they cannot disagree.
+// string_room: the bytes of the PLC's STRING when a read told them (0: not known). data: nullptr - only the question.
+std::string enip_encode(const EnipType& type, int bit, const Value& v, size_t string_room, const std::string& name, std::vector<uint8_t>* data)
+{
+    if(bit >= 0) {
+        const int size = enip_type_size(type);
+        if(!enip_type_integer(type)) return "a bit is a bit of an integer (" + name + ": " + enip_type_name(type) + ")";
+        if(bit >= size * 8) return vformat("%s has bits 0..%d", enip_type_name(type).c_str(), size * 8 - 1);
+        return "";
+    }
+    std::vector<uint8_t> bytes;
+    if(enip_type_string(type)) {
+        std::string err;
+        const std::string text = v.is_string() ? v.str : v.format();
+        // (a longer text was cut without a word)
+        if(std::string why = Driver::text_length_problem(text, kLogixStringChars); !why.empty()) return why;
+        if(!enip_string_bytes(type, text, string_room, bytes, &err)) return err;
+    }
+    else if(enip_type_size(type) > 0 && type.code != kCipStruct) {
+        if(std::string why = range_problem_of(type, v.as_number()); !why.empty()) return why;      // not limited to the range: not written
+        if(data) bytes_of(type, v.as_number(), bytes);
+    }
+    else return name + " is " + enip_type_name(type) + ": write one of its members";
+    if(data) *data = std::move(bytes);
+    return "";
+}
+
 std::string text_of(const EnipType& t, const uint8_t* p, bool hex)
 {
     if(t.code == kCipReal || t.code == kCipLreal) return number_text(number_of(t, p));
@@ -186,16 +216,38 @@ public:
     ~EnipDriver() override { stop(); }
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
-    // (write_tag, step 4: driver.hpp)
-    std::optional<WriteProblem> write_route(const Tag& t) const override
+    // (write_tag, step 4: driver.hpp) - the fit is enip_encode's, as the send's, in the type the send would write: the
+    // "dtype" of the row, or the type a read told. A row whose type nobody told yet (no "dtype", not read: "wo") is
+    // answered by the send (WriteResult::DoesNotFit).
+    std::optional<WriteProblem> write_route(const Tag& t, const Value& v, std::string* why) const override
     {
-        bool blocked = false;
+        bool blocked = false, written = false;
         for(const auto& it : items_) {
             if(it.tag != &t) continue;
-            if(it.writable) return std::nullopt;
             blocked = blocked || it.blocked;
+            if(!it.writable) continue;
+            written = true;
+            if(std::string m = misfit(it, v); !m.empty()) {
+                if(why) *why = std::move(m);
+                return WriteProblem::DoesNotFit;
+            }
         }
+        if(written) return std::nullopt;
         return blocked ? WriteProblem::NotAllowed : WriteProblem::NotWritable;
+    }
+    // Why the row does not hold the tag's value `v` in the type the send would write ("" = it does, or the type is not
+    // known yet). Any thread.
+    std::string misfit(const Item& it, const Value& v) const
+    {
+        std::optional<EnipType> type;
+        size_t room = 0;
+        {
+            std::lock_guard<std::mutex> lock(types_lock_);     // (the driver's thread learns them)
+            const Read& r = reads_[it.read];
+            if(!r.known && it.declared && it.addr.bit < 0 && !r.declared_wrong) type = *it.declared;      // (as write_value)
+            else if(r.known) { type = r.type; room = static_cast<size_t>(r.reply - 8); }
+        }
+        return type ? enip_encode(*type, it.addr.bit, raw_of(it, v), room, it.addr.bit >= 0 ? reads_[it.read].name : it.name, nullptr) : std::string();
     }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.addr.bit >= 0 || (it.declared && it.declared->code == kCipBool))) return true; return false; }
     const char* type() const override { return "enip"; }
@@ -206,8 +258,14 @@ public:
 
 private:
     struct Write { size_t item; Value value; };
+    // The value of the tag as the PLC holds it: scale / offset applied (a number, not a bit)
+    static Value raw_of(const Item& it, const Value& v)
+    {
+        if(v.is_string() || it.addr.bit >= 0) return v;
+        return Value::number(it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number());
+    }
     // kRefused: the PLC answered and said no (the connection is fine); kFatal: start over with a new connection
-    // kInvalid: not sent, the value or the type does not allow it
+    // kInvalid: not sent, the value or the type does not allow it (enip_encode)
     enum Result { kOk = 1, kRefused = 0, kFatal = -1, kInvalid = 2 };
 
     bool   handshake();
@@ -223,7 +281,7 @@ private:
     void   apply(Read& r, const uint8_t* p, size_t len);
     void   item_error(Item& it, const std::string& why);
     Result write_value(Read& r, int bit, const Value& v, const std::optional<EnipType>& declared, const std::string& name, std::string& why);
-    Result write_item(Item& it, const Value& v);
+    Result write_item(Item& it, const Value& v, std::string& why);
     Result device_do(const DeviceRequest& rq, DeviceResult& rs);
     void   plan();
     bool   write_allowed(const EnipAddress& a, std::string& why) const;
@@ -259,6 +317,7 @@ private:
     bool        plan_dirty_ = false;
     bool        incomplete_ = false;                 // this round did not read everything
 
+    mutable std::mutex types_lock_;               // Read::known / type / reply / declared_wrong: written by the driver's thread, asked by write_route
     std::mutex        qlock_;
     std::deque<Write> queue_;
     bool              queue_full_said_ = false;
@@ -605,6 +664,7 @@ EnipDriver::Result EnipDriver::learn(Read& r, std::string& why)
     const Result res = read_tag(r.path, 1, type, values, why);
     if(res != kOk) return res;
     if(!r.known || r.type != type) plan_dirty_ = r.polled;
+    std::lock_guard<std::mutex> lock(types_lock_);
     r.known = true;
     r.type = type;
     r.reply = 4 + 4 + static_cast<int>(values.size());
@@ -697,11 +757,14 @@ EnipDriver::Result EnipDriver::take_block(size_t b, const CipReply& reply)
     for(size_t i : bl.reads) {
         Read& r = reads_[i];
         if(!r.known || r.type != type) plan_dirty_ = true;       // (now it can be merged, or its size is known)
-        r.known = true;
-        r.type = type;
         const int alone = 4 + 4 + (size > 0 ? size : static_cast<int>(values.size()));
         if(alone > r.reply || (size > 0 && alone != r.reply)) plan_dirty_ = true;
-        r.reply = size > 0 ? alone : std::max(alone + 16, r.reply);
+        {
+            std::lock_guard<std::mutex> lock(types_lock_);
+            r.known = true;
+            r.type = type;
+            r.reply = size > 0 ? alone : std::max(alone + 16, r.reply);
+        }
         const size_t at = static_cast<size_t>(r.element) * static_cast<size_t>(size > 0 ? size : 0);
         if(size > 0 && at + static_cast<size_t>(size) > values.size()) return kFatal;      // (parse_read_data saw to it already)
         apply(r, values.data() + at, size > 0 ? static_cast<size_t>(size) : values.size());
@@ -762,57 +825,39 @@ EnipDriver::Result EnipDriver::read_request(size_t q)
 // A value into the tag of the PLC (a bit of it, bit >= 0). why: the PLC's refusal, or what is wrong with the value.
 EnipDriver::Result EnipDriver::write_value(Read& r, int bit, const Value& v, const std::optional<EnipType>& declared, const std::string& name, std::string& why)
 {
-    if(!r.known && declared && bit < 0 && !r.declared_wrong) { r.type = *declared; }
+    if(!r.known && declared && bit < 0 && !r.declared_wrong) { std::lock_guard<std::mutex> lock(types_lock_); r.type = *declared; }
     else if(!r.known) {
         const Result res = learn(r, why);
         if(res != kOk) return res;
     }
     const EnipType type = r.type;
+    std::vector<uint8_t> data;
+    // (a bit: what the type allows; the name in the words is the PLC's tag (r.name) for a bit, the row's for a structure)
+    if(why = enip_encode(type, bit, v, r.known ? static_cast<size_t>(r.reply - 8) : 0, bit >= 0 ? r.name : name, &data); !why.empty()) return kInvalid;
     CipReply reply;
     if(bit >= 0) {
-        const int size = enip_type_size(type);
-        if(!enip_type_integer(type)) { why = "a bit is a bit of an integer (" + r.name + ": " + enip_type_name(type) + ")"; return kInvalid; }
-        if(bit >= size * 8) { why = vformat("%s has bits 0..%d", enip_type_name(type).c_str(), size * 8 - 1); return kInvalid; }
-        const Result res = transact(enip_write_bit(r.path, size, bit, v.as_number() != 0), kCipReadModifyWrite, reply, why);
+        const Result res = transact(enip_write_bit(r.path, enip_type_size(type), bit, v.as_number() != 0), kCipReadModifyWrite, reply, why);
         if(res != kOk) return res;
     }
     else {
-        std::vector<uint8_t> data;
-        if(enip_type_string(type)) {
-            std::string err;
-            const std::string s = v.is_string() ? v.str : v.format();
-            // (a longer text was cut without a word)
-            if(why = Driver::text_length_problem(s, kLogixStringChars); !why.empty()) return kInvalid;
-            if(!enip_string_bytes(type, s, r.known ? static_cast<size_t>(r.reply - 8) : 0, data, &err)) { why = err; return kInvalid; }
-        }
-        else if(enip_type_size(type) > 0 && type.code != kCipStruct) {
-            if(why = range_problem_of(type, v.as_number()); !why.empty()) return kInvalid;      // not limited to the range: not written
-            bytes_of(type, v.as_number(), data);
-        }
-        else { why = name + " is " + enip_type_name(type) + ": write one of its members"; return kInvalid; }
         const Result res = transact(enip_write_tag(r.path, type, 1, data.data(), data.size()), kCipWriteTag, reply, why);
         if(res != kOk) return res;
     }
     if(reply.status) {
         why = enip_status_text(reply.status, reply.ext);
-        if(!r.known) r.declared_wrong = true;            // (the dtype was wrong, maybe: learn the type next time)
+        if(!r.known) { std::lock_guard<std::mutex> lock(types_lock_); r.declared_wrong = true; }   // (the dtype was wrong, maybe: learn the type next time)
         return kRefused;
     }
     return kOk;
 }
 
-EnipDriver::Result EnipDriver::write_item(Item& it, const Value& v)
+EnipDriver::Result EnipDriver::write_item(Item& it, const Value& v, std::string& why)
 {
     // (the heartbeat on a tag the PLC says is a BOOL: it would never change - driver.hpp heartbeat_on_bit)
     if(it.tag == heartbeat_tag() && it.read < reads_.size() && reads_[it.read].known && reads_[it.read].type.code == kCipBool) heartbeat_on_bit();
-    Value raw = v;
-    if(!v.is_string() && it.addr.bit < 0) raw = Value::number(it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number());
-    std::string why;
-    const Result r = write_value(reads_[it.read], it.addr.bit, raw, it.declared, it.name, why);
+    const Result r = write_value(reads_[it.read], it.addr.bit, raw_of(it, v), it.declared, it.name, why);
     if(r == kRefused && !heartbeat_quiet(*it.tag)) HML_WARN("enip: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
-    if(r == kInvalid) {
-        HML_WARN("enip: writing '%s' (%s): not written: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
-    }
+    if(r == kInvalid) why = it.name + ": " + why;          // (write_done says it: "enip: writing '<tag>': <row>: <why> - not written")
     return r;
 }
 
@@ -972,9 +1017,11 @@ void EnipDriver::thread_main()
                 w = queue_.front();
                 queue_.pop_front();
             }
-            const Result wr = write_item(items_[w.item], w.value);
-            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : WriteResult::Refused);
-            if(wr == kInvalid) write_notice_post(name(), items_[w.item].tag->name(), WriteProblem::DoesNotFit);      // (not the device's refusal: it was not sent)
+            std::string why;
+            const Result wr = write_item(items_[w.item], w.value, why);
+            // (kInvalid: not the device's refusal - nothing was sent; it was said as one, and the OFF of a held button kept
+            // a lasting "refused by the device" sign: #452 BUG-3)
+            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : wr == kInvalid ? WriteResult::DoesNotFit : WriteResult::Refused, why);
             if(wr == kFatal) link_ok = false;
             std::lock_guard<std::mutex> lock(qlock_);
             items_[w.item].pending_writes--;
@@ -1025,6 +1072,9 @@ void EnipDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     for(size_t i = 0; i < items_.size(); i++) {
         Item& it = items_[i];
         if(it.tag != &tag || !it.writable) continue;
+        // (a value that does not fit a type that is known: write_tag asked write_route before the tag changed - asked
+        // here again for who writes without it, the heartbeat: the same answer)
+        if(refuse_write(tag.name(), misfit(it, v))) continue;
         if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
         std::lock_guard<std::mutex> lock(qlock_);
         if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }

@@ -166,6 +166,7 @@ public:
                 else if(r.step == WriteStep::Value && r.fit == ValueFit::NotAValue) msg = "\"" + text + "\" is not a value for a tag of type " + tag_type_name(t->type()) + ".";
                 else if(r.step == WriteStep::Value) msg = "Not written: " + r.why + ".";
                 else if(r.step == WriteStep::Route && r.problem == WriteProblem::NotAllowed) msg = "Not written: the address is not in write_ranges.";
+                else if(r.step == WriteStep::Route && r.problem == WriteProblem::DoesNotFit) msg = "Not written: the value does not fit the address in the device.";
                 else if(r.step == WriteStep::Route) msg = "Not written: the driver does not write this tag.";
                 else msg = "Not written: no connection to the device.";
             }

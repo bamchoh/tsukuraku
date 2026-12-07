@@ -127,8 +127,24 @@ public:
     bool writes_waiting() override { std::lock_guard<std::mutex> l(mu_); return !writes_.empty() || writing_; }
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
-    // (write_tag, step 4: driver.hpp)
-    std::optional<WriteProblem> write_route(const Tag& t) const override { return writes_tag(t) ? std::nullopt : std::optional<WriteProblem>(WriteProblem::NotWritable); }
+    // (write_tag, step 4: driver.hpp) - the fit is encode's, as the send's, in the data type of the node (known once
+    // the node was found on the server; before, the send answers: WriteResult::DoesNotFit)
+    std::optional<WriteProblem> write_route(const Tag& t, const Value& v, std::string* why) const override
+    {
+        bool written = false;
+        for(const auto& it : items_) {
+            if(it.tag != &t || !it.writable) continue;
+            written = true;
+            const UA_DataType* type;
+            { std::lock_guard<std::mutex> l(mu_); type = it.type; }      // (the driver's thread finds it at each connection)
+            if(!type) continue;
+            if(std::string misfit = encode(type, v, nullptr); !misfit.empty()) {
+                if(why) *why = std::move(misfit);
+                return WriteProblem::DoesNotFit;
+            }
+        }
+        return written ? std::nullopt : std::optional<WriteProblem>(WriteProblem::NotWritable);
+    }
     const char* type() const override { return "opcua_client"; }
     bool start() override;
     void stop() override;
@@ -140,8 +156,23 @@ private:
     bool resolve(UA_Client* c, Item& it);
     void on_value(size_t i, const UA_DataValue* v);
     void do_write(UA_Client* c, const Write& w);
+    // A value in the data type of a node (the Variant to write: *out), or why the node does not hold it ("70000 does not
+    // fit UInt16", a text for a number ...). ONE function for the question before the tag changes (write_route) and the
+    // send (do_write): they cannot disagree. out: nullptr - only the question.
+    struct Encoded {
+        UA_Variant var;
+        union { UA_Boolean b; UA_SByte i8; UA_Byte u8; UA_Int16 i16; UA_UInt16 u16; UA_Int32 i32; UA_UInt32 u32; UA_Int64 i64; UA_UInt64 u64; UA_Float f; UA_Double d; } u{};
+        UA_String s = UA_STRING_NULL;
+        Encoded() { UA_Variant_init(&var); }
+        ~Encoded() { UA_String_clear(&s); }
+        Encoded(const Encoded&) = delete;
+        Encoded& operator=(const Encoded&) = delete;
+    };
+    static std::string encode(const UA_DataType* t, const Value& v, Encoded* out);
     void queue_write(size_t i, Tag& tag, const Value& v)       // UI thread
     {
+        // (a value the node's type does not hold: write_tag asked write_route before the tag changed; who writes without
+        // it - the heartbeat - gets the same encode's answer at the send, and the tag shows the server's value again)
         if(!accept_write(tag, v)) return;                      // (no connection: driver.hpp)
         std::lock_guard<std::mutex> l(mu_);
         if(writes_.size() >= 1000) { write_dropped(tag, v, true); return; }
@@ -164,7 +195,7 @@ private:
     std::thread thread_;
     std::atomic<bool> running_{ false };
     int online_ = -1;
-    std::mutex mu_;
+    mutable std::mutex mu_;                                // (also Item::type: write_route asks it from the UI thread)
     std::deque<Write> writes_;
     bool writing_ = false;                                 // (mu_) writes taken from the queue are on their way
     bool ok_ = false;
@@ -369,7 +400,7 @@ UA_Client* OpcUaClientDriver::make_client()
 bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
 {
     UA_NodeId_clear(&it.node);
-    it.type = nullptr;
+    { std::lock_guard<std::mutex> l(mu_); it.type = nullptr; }
     UA_StatusCode rc;
     if(it.node_text.rfind("nsu=", 0) == 0) {
         UA_ExpandedNodeId en;
@@ -390,7 +421,8 @@ bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
         UA_NodeId dt;
         rc = UA_Client_readDataTypeAttribute(c, it.node, &dt);
         if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc)); return false; }
-        it.type = UA_findDataType(&dt);
+        const UA_DataType* type = UA_findDataType(&dt);
+        { std::lock_guard<std::mutex> l(mu_); it.type = type; }
         UA_NodeId_clear(&dt);
         // (the heartbeat on a Boolean node: it would never change - driver.hpp heartbeat_on_bit)
         if(it.tag == heartbeat_tag() && it.type == &UA_TYPES[UA_TYPES_BOOLEAN]) heartbeat_on_bit();
@@ -448,51 +480,57 @@ void OpcUaClientDriver::on_value(size_t i, const UA_DataValue* dv)
     else report("'" + text + "' is not a number");
 }
 
-void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
+std::string OpcUaClientDriver::encode(const UA_DataType* t, const Value& v, Encoded* out)
 {
-    Item& it = items_[w.item];
-    const UA_DataType* t = it.type;
-    std::string why;
-    UA_Variant var;
-    UA_Variant_init(&var);
-    const Value& v = w.value;
     const double n = v.num;
+    std::string why;
     auto in_range = [&](double lo, double hi) {
         if(v.is_string() || !std::isfinite(n) || n < lo || n > hi || n != std::floor(n)) { why = (v.is_string() ? "'" + v.str + "'" : v.format()) + " does not fit " + t->typeName; return false; }
         return true;
     };
-    union { UA_Boolean b; UA_SByte i8; UA_Byte u8; UA_Int16 i16; UA_UInt16 u16; UA_Int32 i32; UA_UInt32 u32; UA_Int64 i64; UA_UInt64 u64; UA_Float f; UA_Double d; } u{};
-    UA_String s = UA_STRING_NULL;
-    if(!t) why = "unknown data type";
-    else switch(t->typeKind) {
-        case UA_DATATYPEKIND_BOOLEAN: if(v.is_string()) why = "text for a Boolean"; else { u.b = n != 0; UA_Variant_setScalar(&var, &u.b, t); } break;
-        case UA_DATATYPEKIND_SBYTE:  if(in_range(-128, 127)) { u.i8 = static_cast<UA_SByte>(n); UA_Variant_setScalar(&var, &u.i8, t); } break;
-        case UA_DATATYPEKIND_BYTE:   if(in_range(0, 255)) { u.u8 = static_cast<UA_Byte>(n); UA_Variant_setScalar(&var, &u.u8, t); } break;
-        case UA_DATATYPEKIND_INT16:  if(in_range(-32768, 32767)) { u.i16 = static_cast<UA_Int16>(n); UA_Variant_setScalar(&var, &u.i16, t); } break;
-        case UA_DATATYPEKIND_UINT16: if(in_range(0, 65535)) { u.u16 = static_cast<UA_UInt16>(n); UA_Variant_setScalar(&var, &u.u16, t); } break;
-        case UA_DATATYPEKIND_INT32:  if(in_range(-2147483648.0, 2147483647.0)) { u.i32 = static_cast<UA_Int32>(n); UA_Variant_setScalar(&var, &u.i32, t); } break;
-        case UA_DATATYPEKIND_UINT32: if(in_range(0, 4294967295.0)) { u.u32 = static_cast<UA_UInt32>(n); UA_Variant_setScalar(&var, &u.u32, t); } break;
-        case UA_DATATYPEKIND_INT64:  if(in_range(-9.2e18, 9.2e18)) { u.i64 = static_cast<UA_Int64>(n); UA_Variant_setScalar(&var, &u.i64, t); } break;
-        case UA_DATATYPEKIND_UINT64: if(in_range(0, 1.8e19)) { u.u64 = static_cast<UA_UInt64>(n); UA_Variant_setScalar(&var, &u.u64, t); } break;
+    Encoded scratch;
+    Encoded& e = out ? *out : scratch;
+    auto put = [&](void* p) { if(out) UA_Variant_setScalar(&e.var, p, t); };
+    if(!t) return "unknown data type";
+    switch(t->typeKind) {
+        case UA_DATATYPEKIND_BOOLEAN: if(v.is_string()) why = "text for a Boolean"; else { e.u.b = n != 0; put(&e.u.b); } break;
+        case UA_DATATYPEKIND_SBYTE:  if(in_range(-128, 127)) { e.u.i8 = static_cast<UA_SByte>(n); put(&e.u.i8); } break;
+        case UA_DATATYPEKIND_BYTE:   if(in_range(0, 255)) { e.u.u8 = static_cast<UA_Byte>(n); put(&e.u.u8); } break;
+        case UA_DATATYPEKIND_INT16:  if(in_range(-32768, 32767)) { e.u.i16 = static_cast<UA_Int16>(n); put(&e.u.i16); } break;
+        case UA_DATATYPEKIND_UINT16: if(in_range(0, 65535)) { e.u.u16 = static_cast<UA_UInt16>(n); put(&e.u.u16); } break;
+        case UA_DATATYPEKIND_INT32:  if(in_range(-2147483648.0, 2147483647.0)) { e.u.i32 = static_cast<UA_Int32>(n); put(&e.u.i32); } break;
+        case UA_DATATYPEKIND_UINT32: if(in_range(0, 4294967295.0)) { e.u.u32 = static_cast<UA_UInt32>(n); put(&e.u.u32); } break;
+        case UA_DATATYPEKIND_INT64:  if(in_range(-9.2e18, 9.2e18)) { e.u.i64 = static_cast<UA_Int64>(n); put(&e.u.i64); } break;
+        case UA_DATATYPEKIND_UINT64: if(in_range(0, 1.8e19)) { e.u.u64 = static_cast<UA_UInt64>(n); put(&e.u.u64); } break;
         case UA_DATATYPEKIND_FLOAT:
             if(v.is_string() || !std::isfinite(n) || std::fabs(n) > std::numeric_limits<float>::max()) why = v.format() + " does not fit Float";
-            else { u.f = static_cast<UA_Float>(n); UA_Variant_setScalar(&var, &u.f, t); }
+            else { e.u.f = static_cast<UA_Float>(n); put(&e.u.f); }
             break;
-        case UA_DATATYPEKIND_DOUBLE: if(v.is_string()) why = "text for a Double"; else { u.d = n; UA_Variant_setScalar(&var, &u.d, t); } break;
-        case UA_DATATYPEKIND_STRING: {
-            const std::string text = v.is_string() ? v.str : v.format();
-            s = UA_STRING(const_cast<char*>(text.c_str()));
-            UA_String copy;
-            UA_String_copy(&s, &copy);
-            s = copy;
-            UA_Variant_setScalar(&var, &s, t);
+        case UA_DATATYPEKIND_DOUBLE: if(v.is_string()) why = "text for a Double"; else { e.u.d = n; put(&e.u.d); } break;
+        case UA_DATATYPEKIND_STRING:
+            if(out) {
+                const std::string text = v.is_string() ? v.str : v.format();
+                const UA_String view = UA_STRING(const_cast<char*>(text.c_str()));
+                UA_String_copy(&view, &e.s);
+                put(&e.s);
+            }
             break;
-        }
         default: why = std::string("data type ") + t->typeName + " cannot be written";
     }
+    return why;
+}
+
+void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
+{
+    Item& it = items_[w.item];
+    const UA_DataType* t;
+    { std::lock_guard<std::mutex> l(mu_); t = it.type; }
+    Encoded e;
+    std::string why = encode(t, w.value, &e);
+    const bool misfit = !why.empty();
     bool lost = false;
     if(why.empty()) {
-        const UA_StatusCode rc = UA_Client_writeValueAttribute(c, it.node, &var);
+        const UA_StatusCode rc = UA_Client_writeValueAttribute(c, it.node, &e.var);
         if(rc != UA_STATUSCODE_GOOD) {
             why = std::string("the server answered ") + UA_StatusCode_name(rc);
             UA_SecureChannelState ch;
@@ -501,11 +539,13 @@ void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
             lost = ss != UA_SESSIONSTATE_ACTIVATED;        // (not an answer: the connection went)
         }
     }
-    UA_String_clear(&s);
     const bool quiet = heartbeat_quiet(*it.tag);              // (a heartbeat refused again: said once)
-    write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : lost ? WriteResult::NoAnswer : WriteResult::Refused);
+    // (a value the node's type does not hold: not sent - not the server's refusal; it was said as one, and the OFF of a
+    // held button kept a lasting "refused by the device" sign: #452 BUG-3)
+    write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : misfit ? WriteResult::DoesNotFit : lost ? WriteResult::NoAnswer : WriteResult::Refused,
+               misfit ? "'" + it.node_text + "': " + why : std::string());
     if(!why.empty()) {
-        if(!quiet) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
+        if(!quiet && !misfit) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
         // the tag shows what the server holds again (the subscription sends changes only: the refused value
         // stayed on the screen until a reconnect)
         UA_DataValue dv;

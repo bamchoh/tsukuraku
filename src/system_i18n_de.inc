@@ -360,6 +360,7 @@
 { "Not written: no connection to the device.", "Nicht geschrieben: keine Verbindung zum Gerät." },
 { "Not written: the address is not in write_ranges.", "Nicht geschrieben: die Adresse ist nicht in write_ranges." },
 { "Not written: the driver does not write this tag.", "Nicht geschrieben: der Treiber schreibt diese Variable nicht." },
+{ "Not written: the value does not fit the address in the device.", "Nicht geschrieben: der Wert passt nicht in die Adresse im Gerät." },
 { "No value", "Kein Wert" },
 { "Not started", "Nicht gestartet" },
 { "%s is out of range (%s)", "%s liegt außerhalb des Bereichs (%s)" },

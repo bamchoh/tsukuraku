@@ -70,7 +70,8 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
         r.problem = problem;
         // (a secret value - a password, a scanned code that may be a badge's number - is not in the reason either: what
         // was wrong with it, without it - review 4)
-        if(!(origin.secret && step == WriteStep::Value)) r.why = why;
+        if(!(origin.secret && (step == WriteStep::Value || problem == WriteProblem::DoesNotFit))) r.why = why;
+        else if(problem == WriteProblem::DoesNotFit) r.why = "the value given does not fit the address of the device";
         else if(r.fit == ValueFit::NotWhole) r.why = "the value given is not a whole number";
         else if(r.fit == ValueFit::OutOfRange) r.why = "the value given is outside the limits of the tag";
         else r.why = std::string("the value given is not a value for a tag of type ") + type_name(tag.type());
@@ -105,11 +106,16 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
         if(r.fit != ValueFit::Ok) return refuse(WriteStep::Value, WriteProblem::BadValue, why);
     }
 
-    // 4 ROUTE: the row of the driver that writes the tag
+    // 4 ROUTE: the row of the driver that writes the tag - and does its address hold the value (the driver's own encode)
     d = driver_named(tag.device_driver());
-    if(d && !d->parked())
-        if(const auto problem = d->write_route(tag))
+    if(d && !d->parked()) {
+        std::string misfit;
+        if(const auto problem = d->write_route(tag, v, &misfit)) {
+            if(*problem == WriteProblem::DoesNotFit)
+                return refuse(WriteStep::Route, *problem, vformat("'%s' cannot write it: %s", d->name().c_str(), misfit.empty() ? write_problem_text(*problem) : misfit.c_str()));
             return refuse(WriteStep::Route, *problem, vformat("'%s' does not write it (%s)", d->name().c_str(), write_problem_text(*problem)));
+        }
+    }
 
     // 5 LINK: the driver takes writes now - connected, and its device read once since (one meaning of "offline")
     if(d && d->link_state() != -1 && !d->takes_writes() && at_start(origin, d))

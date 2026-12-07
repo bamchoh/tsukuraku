@@ -601,7 +601,7 @@ public:
     bool start() override { return true; }
     void stop() override {}
     bool link_polls_cyclically() const override { return true; }
-    std::optional<WriteProblem> write_route(const Tag& t) const override { auto it = route.find(&t); return it == route.end() ? std::nullopt : it->second; }
+    std::optional<WriteProblem> write_route(const Tag& t, const Value&, std::string*) const override { auto it = route.find(&t); return it == route.end() ? std::nullopt : it->second; }
     void map(Tag* t)
     {
         t->set_device_driver(name());

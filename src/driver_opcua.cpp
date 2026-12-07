@@ -183,6 +183,7 @@ UA_StatusCode opcua_write_status(const WriteResult& r)
         case WriteStep::None: return UA_STATUSCODE_GOOD;
         case WriteStep::Value: return r.fit == ValueFit::NotAValue ? UA_STATUSCODE_BADTYPEMISMATCH : UA_STATUSCODE_BADOUTOFRANGE;
         case WriteStep::Link: return r.not_read ? UA_STATUSCODE_BADWAITINGFORINITIALDATA : UA_STATUSCODE_BADNOCOMMUNICATION;
+        case WriteStep::Route: return r.problem == WriteProblem::DoesNotFit ? UA_STATUSCODE_BADOUTOFRANGE : UA_STATUSCODE_BADNOTWRITABLE;      // (the PLC's address does not hold it)
         default: return UA_STATUSCODE_BADNOTWRITABLE;                      // (Tag, Route: it is not written from here)
     }
 }

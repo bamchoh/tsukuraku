@@ -1,0 +1,25 @@
+{
+ "description": "Writes that do not fit the address of a Modbus row: an int32 into a u16 row, a negative into a u16, 40000 into an s16, a value the scale turns outside the word; a held button whose OFF value does not fit (its press does); a value that fits, for comparison. The rows are write-only (not read back): what the tag shows stays",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:0=1,holding:1=2,holding:2=3,holding:3=4,holding:4=5,holding:5=0"
+ ],
+ "run_ms": 6000,
+ "clicks": [
+  "100,45,2000",
+  "100,105,2300",
+  "100,165,2600",
+  "100,225,2900",
+  "100,285,3200",
+  "100,345,3600,600"
+ ],
+ "watch": [
+  "w_ok",
+  "w_i32",
+  "w_neg",
+  "w_s16",
+  "w_sc",
+  "jog_sp"
+ ]
+}

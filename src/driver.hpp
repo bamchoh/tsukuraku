@@ -104,14 +104,21 @@ public:
     void heartbeat_tick(uint32_t now);
 
     // ---- writes (UI thread unless said otherwise)
-    // Step 4 of write_tag (write_tag.hpp): does this driver send a write of `tag` to its device? nullopt: yes - also
-    // what a driver without a map of rows answers. A PLC driver answers from its map: NotAllowed for a row outside
-    // "write_ranges", NotWritable for a row that is not written ("ro", a Modbus input, an SLMP bit of a word) or that the
-    // driver did not take. Asked before the tag changes: the screen never shows a value that was not sent for that.
-    virtual std::optional<WriteProblem> write_route(const Tag& tag) const { (void)tag; return std::nullopt; }
+    // Step 4 of write_tag (write_tag.hpp): does this driver send `v` (the tag's value, fitted to the tag) to its device?
+    // nullopt: yes - also what a driver without a map of rows answers. A PLC driver answers from its map: NotAllowed for
+    // a row outside "write_ranges", NotWritable for a row that is not written ("ro", a Modbus input, an SLMP bit of a
+    // word) or that the driver did not take, DoesNotFit for a value the address does not hold (*why: "70000 does not fit
+    // u16 (0 .. 65535)" - the row's type, its scale, a text longer than the field, BCD, the type the PLC said). The fit
+    // is asked of the SAME function of the driver that makes the bytes it sends (each driver's encode): the question
+    // and the send cannot disagree. Asked before the tag changes: the screen never shows a value that was not sent for
+    // that. Any thread (the network writes from its own): what it reads is the map, or guarded.
+    virtual std::optional<WriteProblem> write_route(const Tag& tag, const Value& v, std::string* why = nullptr) const { (void)tag; (void)v; (void)why; return std::nullopt; }
     // True while a write waits in the driver's queue or is on the wire (to let them go out before the driver stops).
     virtual bool writes_waiting() { return false; }
-    enum class WriteResult { Sent, Refused, NoAnswer };          // (what became of a write: write_done)
+    // (what became of a write: write_done. DoesNotFit: not sent - the driver's encode said no when it was to be sent: a
+    // writer that does not ask write_route first (the heartbeat), or a type the PLC said only then (an EtherNet/IP row
+    // without "dtype" that is not read, an OPC UA node). Not the device's refusal: nothing went out.)
+    enum class WriteResult { Sent, Refused, NoAnswer, DoesNotFit };
 
 protected:
     void link_set(bool on);                                      // any thread
@@ -129,7 +136,9 @@ protected:
     // 06 "busy", an SLMP / FINS end code, an S7 / CIP / OPC UA status), or got no answer. Said on the screen ("Not sent:
     // <tag> (refused by the device)"); nothing is asked again. For the OFF of a held button the sign stays (the PLC may
     // still hold the ON) until a write of that tag is sent: the person at the HMI decides - presses again.
-    void write_done(const Tag& tag, const Value& v, WriteResult r);
+    // DoesNotFit (why: what the encode said): said as refuse_write says it - the log, "Not sent: <tag> (does not fit the
+    // address)" - and never as a refusal of the device, also for the OFF of a held button (#452 BUG-3, BUG-10).
+    void write_done(const Tag& tag, const Value& v, WriteResult r, const std::string& why = "");
     // Any thread: a write that was taken (accept_write said yes) is thrown away by the driver without having been sent -
     // it waited in the queue when the connection went, or the queue is full. It is said on the screen as every other
     // write that does not reach the device ("Not sent: <tag>") - it was lost without a word.
@@ -164,7 +173,9 @@ public:
         return static_cast<int>(text.size()) > length ? vformat("the text has %d characters, the address holds %d", static_cast<int>(text.size()), length) : std::string();
     }
 protected:
-    // why != "": the write is not sent - said in the log and on the screen (write_watch.hpp: "Not sent: <tag> (does not fit the address)"). True: do not write.
+    // why != "": the write is not sent - said in the log and on the screen (write_watch.hpp: "Not sent: <tag> (does not
+    // fit the address)"). True: do not write. (A driver asks it with its encode where a write is queued: the writers
+    // that do not go through write_tag - the heartbeat - get the same answer as write_route gives the others.)
     bool refuse_write(const std::string& tag, const std::string& why) const;
     void link_polled();
     // The driver's thread: true for a write of the heartbeat that the device refused again - the driver does not say it

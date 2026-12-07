@@ -13,7 +13,8 @@
 //   3 VALUE   parsed (a text for a number / bool tag: Tag::from_text) and fitted (Tag::fit: whole, limits, a number):
 //             what does not fit is refused. Only a slider / an arc and inc / dec take the nearest limit (Fit::Clamp).
 //   4 ROUTE   the driver that writes the tag (Tag::device_driver) is asked: does a row of its map write it
-//             (Driver::write_route: "ro", a bit of a word, outside "write_ranges")?
+//             (Driver::write_route: "ro", a bit of a word, outside "write_ranges"), and does its address hold the value
+//             (the row's type, scale, length, BCD, the type the PLC said - the driver's encode, the one it sends with)?
 //   5 LINK    does that driver take writes now (Driver::takes_writes: connected, and its device read once since)?
 //             (a start script, --set before the device was read since the start: said in the log, without the sign)
 //   6 COMMIT  the tag is set (Tag::set: a command for the drivers); one line in the operation log; a refusal at 2 - 5
