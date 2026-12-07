@@ -203,8 +203,14 @@ TEST_CASE("drivers: every PLC driver tells what it throws out of its queue - whe
 {
     for(const char* name : { "driver_modbus.cpp", "driver_fins.cpp", "driver_slmp.cpp", "driver_s7.cpp", "driver_enip.cpp", "driver_opcua_client.cpp" }) {
         CAPTURE(name);
-        const std::string src = read_file((hmltest::source_dir() / "src" / name).u8string(), 4u << 20).value_or("");
+        std::string src = read_file((hmltest::source_dir() / "src" / name).u8string(), 4u << 20).value_or("");
         REQUIRE_FALSE(src.empty());
+        // (a driver on the common flow has no queue of its own: FlowDriver's is the one - #483)
+        if(src.find(": public FlowDriver") != std::string::npos) {
+            CHECK(src.find("queue_") == std::string::npos);
+            src = read_file((hmltest::source_dir() / "src" / "driver_flow.cpp").u8string(), 4u << 20).value_or("");
+            REQUIRE_FALSE(src.empty());
+        }
         size_t n = 0;
         for(size_t at = src.find("write_dropped("); at != std::string::npos; at = src.find("write_dropped(", at + 1)) n++;
         CHECK(n >= 2);

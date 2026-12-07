@@ -6,6 +6,7 @@
 //   "frame": "3e",                               // "3e" (default) | "4e"
 //   "network": 0, "pc": 255, "io": 1023, "station": 0,    // route (defaults: the station itself)
 //   "poll_ms": 200, "timeout_ms": 1000, "status_tag": "plc_online",
+//   "reconnect_ms": 500,                         // the first wait before connecting again (doubles up to 5 s)
 //   "allow_system_write": false,                 // SM / SD are never written unless true
 //   "write_ranges": ["D0-D999", "M0-M99"],       // optional: only these may be written
 //   "map": [
@@ -26,26 +27,23 @@
 // Writes: words with batch write in word units, bit devices with batch write in bit units.
 // A bit of a word ("D120.3") is read only: writing it would mean read-modify-write of a word
 // the PLC may change at the same moment.
-#include "driver.hpp"
+#include "driver_flow.hpp"
 #include "modbus_link.hpp"
 #include "slmp.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
-#include <deque>
 #include <map>
-#include <mutex>
-#include <thread>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace hml {
 namespace {
 
-constexpr size_t kWriteQueueLen = 64;        // more than these waiting: from there on a tag has one place in the queue (its newest value)
-constexpr size_t kWriteQueueMax = 2048;      // ... and this is all there is room for (many tags written at once: data_transfer.hpp)
 constexpr int    kGapWords = 32;
 constexpr uint16_t kCmdRead = 0x0401, kCmdWrite = 0x1401;
 
@@ -59,7 +57,6 @@ struct Item {
     double      scale = 1, offset = 0;
     bool        readable = true, writable = false, swap_words = false;
     bool        blocked = false;       // it would be written, but "write_ranges" does not let it (write_route)
-    int         pending_writes = 0;    // guarded by qlock_
     // where the value is in the blocks read
     int         block = -1, word = 0;  // first word inside the block
 
@@ -81,12 +78,18 @@ struct Block {                         // one batch read
 
 struct Range { const SlmpDevice* dev; uint32_t from, to; };
 
-class SlmpDriver final : public Driver {
+// The connection, the rounds, the write queue and the back-off are FlowDriver's (driver_flow.hpp, #483); this is the
+// SLMP part: the TCP stream, the batch reads, the frames and what each answer was.
+//   an end code != 0                                  Refused: the block's tags greyed, the connection stays
+//   not SLMP / the answer to another 4E request /
+//   another length than asked / the socket failed     Broken: a new connection (a late answer is not taken for the next)
+//   no full answer within timeout_ms                  NoAnswer: a new connection
+class SlmpDriver final : public FlowDriver {
 public:
     explicit SlmpDriver(const json& cfg);
     bool device_access() const override { return true; }
     std::string device_help() const override { return "D100  W1F  R0  ZR100  M10  X1F  Y20  B0  SM400  SD0  (X Y B W: hexadecimal)"; }
-    ~SlmpDriver() override { stop(); }
+    ~SlmpDriver() override { stop(); }      // (the thread calls this class's functions: ended while they are still its own)
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     // (write_tag, step 4: driver.hpp) - the fit is encode's, as the send's
@@ -108,60 +111,50 @@ public:
     }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.dtype == DType::Bool || it.addr.bit >= 0 || (it.addr.dev && it.addr.dev->bit))) return true; return false; }
     const char* type() const override { return "slmp"; }
-    bool start() override;
-    void stop() override;
 
     // (for the tests)
     const std::vector<Block>& blocks() const { return blocks_; }
 
 private:
-    struct Write { size_t item; Value value; };
-    enum Result { kOk = 1, kEndCode = 0, kFatal = -1, kMisfit = -2 };     // kMisfit: not sent, encode says it does not fit
+    // ---- FlowDriver
+    std::string describe() const override { return stream_->describe(); }
+    Answer open() override { return stream_->open() ? Answer::ok() : Answer::broken(stream_->last_error()); }
+    void   close() override { stream_->close(); }
+    size_t read_requests() const override { return blocks_.size(); }
+    Answer read(size_t b) override;
+    size_t write_rows() const override { return written_.size(); }
+    Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
+    std::string misfit(size_t row, const Value& v) const override { return encode(items_[written_[row]], v, nullptr); }
+    Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v); }
+    Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
 
-    Result transact(uint16_t cmd, uint16_t sub, const std::vector<uint8_t>& data, std::vector<uint8_t>& out);
-    Result device_do(const DeviceRequest& rq, DeviceResult& rs);
+    // One request and its answer. Ok: `out` is the data; Refused: an end code (`code`); else the connection is lost.
+    Answer transact(uint16_t cmd, uint16_t sub, const std::vector<uint8_t>& data, std::vector<uint8_t>& out, uint16_t* code = nullptr);
+    // 1: all there, 0: not in time (or stopped), -1: the stream failed
     int    read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline);
-    Result read_block(size_t b);
-    Result write_item(const Item& it, const Value& v);
+    Answer write_item(const Item& it, const Value& v);
     // The words of the tag's value `v` for the row (scale / offset applied here), or why the address does not hold it: a
     // number outside the PLC word wrapped around, a text longer than "length" was cut. ONE function for the question
-    // before the tag changes (write_route), the queue (on_tag_changed) and the send (write_item): they cannot disagree.
+    // before the tag changes (write_route), the queue (misfit) and the send (write_item): they cannot disagree.
     // w: nullptr - only the question. (A bit: nothing to say, no words.)
     static std::string encode(const Item& it, const Value& v, std::vector<uint16_t>* w);
     void   apply(Item& it, const uint16_t* w);
     void   plan_blocks();
     bool   write_allowed(const SlmpAddress& a, int words, std::string& why) const;
-    void   set_online(bool on);
-    bool   link_polls_cyclically() const override { return true; }
-    bool writes_waiting() override
-    {
-        std::lock_guard<std::mutex> lock(qlock_);
-        for(const Item& it : items_) if(it.pending_writes > 0) return true;
-        return false;
-    }
-    void   thread_main();
-    void   on_tag_changed(Tag& tag, const Value& v, const void* source);
 
     std::unique_ptr<ModbusStream> stream_;
     bool        frame4e_ = false;
     SlmpRoute   route_;
-    uint32_t    poll_ms_ = 200, timeout_ms_ = 1000;
-    Tag*        status_tag_ = nullptr;
+    uint32_t    timeout_ms_ = 1000;
     bool        allow_system_ = false;
     std::vector<Range> write_ranges_;
     bool               write_limited_ = false;   // "write_ranges" is there: only what it lists is written (nothing, if it lists nothing valid)
     std::vector<Item>  items_;
+    std::vector<size_t> written_;             // the rows of FlowDriver's write queue: the items that are written
     std::vector<Block> blocks_;
     std::vector<std::vector<size_t>> block_items_;
     std::vector<uint16_t> last_end_;          // per block: the end code last logged (0 = fine)
-
-    std::mutex        qlock_;
-    std::deque<Write> queue_;
-    bool              queue_full_said_ = false;
-    std::thread       thread_;
-    std::atomic<bool> running_{ false };
     uint16_t          serial_ = 0;
-    int               online_ = -1;
     bool              ok_ = false;
 };
 
@@ -180,7 +173,6 @@ static bool slmp_write_range(const std::string& s, SlmpWriteRange& out, std::str
 
 SlmpDriver::SlmpDriver(const json& cfg)
 {
-    link_set(false);
     const json* map = jget(cfg, "map");
     if(!map || !map->is_array()) { HML_WARN("slmp: \"map\" array missing"); return; }
     if(!jhas(cfg, "host")) { HML_ERROR("slmp: \"host\" is needed"); return; }
@@ -189,12 +181,16 @@ SlmpDriver::SlmpDriver(const json& cfg)
     route_.pc = static_cast<uint8_t>(jnum(cfg, "pc", 255));
     route_.io = static_cast<uint16_t>(jnum(cfg, "io", 0x3FF));
     route_.station = static_cast<uint8_t>(jnum(cfg, "station", 0));
-    poll_ms_ = static_cast<uint32_t>(driver_number(cfg, "slmp", "poll_ms", 200));
-    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "slmp", "timeout_ms", 1000));
+    FlowConfig fc;
+    fc.poll_ms = static_cast<uint32_t>(driver_number(cfg, "slmp", "poll_ms", 200));
+    fc.timeout_ms = timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "slmp", "timeout_ms", 1000));
+    fc.reconnect_ms = static_cast<uint32_t>(driver_number(cfg, "slmp", "reconnect_ms", 500));       // (doubled up to 5 s)
+    fc.reconnect_max_ms = 5000;
+    flow_config(fc);
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
-        status_tag_ = tags().find(*st);
-        if(!status_tag_) HML_WARN("slmp: unknown status_tag '%s'", st->c_str());
-        link_status_tag(status_tag_);
+        Tag* status = tags().find(*st);
+        if(!status) HML_WARN("slmp: unknown status_tag '%s'", st->c_str());
+        flow_status_tag(status);
     }
     allow_system_ = jbool(cfg, "allow_system_write", false);
     // "write_ranges" limits what may be written. A list that is there but names no valid range
@@ -258,6 +254,7 @@ SlmpDriver::SlmpDriver(const json& cfg)
             it.blocked = true;
         }
         if(!it.readable && !it.writable) continue;
+        if(it.writable) written_.push_back(items_.size());
         items_.push_back(it);
     }
     plan_blocks();
@@ -309,23 +306,6 @@ void SlmpDriver::plan_blocks()
     last_end_.assign(blocks_.size(), 0);
 }
 
-bool SlmpDriver::start()
-{
-    for(auto& it : items_) {
-        if(it.writable) it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
-    }
-    running_ = true;
-    thread_ = std::thread([this] { thread_main(); });
-    return true;
-}
-
-void SlmpDriver::stop()
-{
-    if(!running_) return;
-    running_ = false;
-    if(thread_.joinable()) thread_.join();
-}
-
 // ---------------------------------------------------------------- frames
 
 int SlmpDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline)
@@ -333,7 +313,7 @@ int SlmpDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_
     int have = 0;
     while(have < n) {
         auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
-        if(left <= 0 || !running_) return 0;
+        if(left <= 0 || !running()) return 0;
         int r = stream_->read(buf + have, n - have, static_cast<uint32_t>(left > 50 ? 50 : left));
         if(r < 0) return -1;
         have += r;
@@ -341,29 +321,38 @@ int SlmpDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_
     return 1;
 }
 
-SlmpDriver::Result SlmpDriver::transact(uint16_t cmd, uint16_t sub, const std::vector<uint8_t>& data, std::vector<uint8_t>& out)
+Answer SlmpDriver::transact(uint16_t cmd, uint16_t sub, const std::vector<uint8_t>& data, std::vector<uint8_t>& out, uint16_t* code)
 {
     const uint16_t serial = ++serial_;
     // the monitoring timer (units of 250 ms) a little below our own timeout
     const uint16_t timer = static_cast<uint16_t>(std::max<uint32_t>(1, timeout_ms_ / 250));
     std::vector<uint8_t> req = slmp_request(frame4e_, serial, route_, timer, cmd, sub, data);
-    if(!stream_->write(req.data(), static_cast<int>(req.size()))) return kFatal;
+    auto failed = [this] { return Answer::broken(stream_->last_error().empty() ? "connection closed" : stream_->last_error()); };
+    if(!stream_->write(req.data(), static_cast<int>(req.size()))) return failed();
 
     // every failure on the connection (also a timeout or a frame we do not understand) means:
     // start over with a new connection, so that a late answer cannot be taken for the next one
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
     const int hl = slmp_response_header_len(frame4e_);
     uint8_t buf[13 + 2 + kSlmpMaxWords * 2];
-    if(read_exact(buf, hl, deadline) != 1) return kFatal;
+    auto receive = [&](uint8_t* at, int n) -> std::optional<Answer> {
+        const int r = read_exact(at, n, deadline);
+        if(r == 1) return std::nullopt;
+        if(r == 0) return Answer::no_answer("timeout");
+        return failed();
+    };
+    if(auto a = receive(buf, hl)) return *a;
     const int body = slmp_response_body_len(buf, frame4e_, static_cast<int>(sizeof(buf)) - hl);
-    if(body < 0) { HML_WARN("slmp %s: not an SLMP response", stream_->describe().c_str()); return kFatal; }
-    if(read_exact(buf + hl, body, deadline) != 1) return kFatal;
+    if(body < 0) return Answer::broken("not an SLMP response");
+    if(auto a = receive(buf + hl, body)) return *a;
     SlmpResponse r;
-    if(!slmp_parse_response(buf, hl + body, frame4e_, r)) return kFatal;
-    if(frame4e_ && r.serial != serial) { HML_WARN("slmp %s: answer to another request", stream_->describe().c_str()); return kFatal; }
+    std::string err;
+    if(!slmp_parse_response(buf, hl + body, frame4e_, r, &err)) return Answer::broken(err.empty() ? "not an SLMP response" : err);
+    if(frame4e_ && r.serial != serial) return Answer::broken("answer to another request");
     out = std::move(r.data);
-    if(r.end_code != 0) { out.assign({ static_cast<uint8_t>(r.end_code), static_cast<uint8_t>(r.end_code >> 8) }); return kEndCode; }
-    return kOk;
+    if(code) *code = r.end_code;
+    if(r.end_code != 0) return Answer::refused(slmp_end_code_text(r.end_code));
+    return Answer::ok();
 }
 
 // ---------------------------------------------------------------- read / write
@@ -396,58 +385,59 @@ void SlmpDriver::apply(Item& it, const uint16_t* w)
     it.tag->set_number_from_device(v * it.scale + it.offset, this);
 }
 
-SlmpDriver::Result SlmpDriver::read_block(size_t b)
+Answer SlmpDriver::read(size_t b)
 {
     const Block& bl = blocks_[b];
     std::vector<uint8_t> out;
-    Result r = transact(kCmdRead, 0x0000, slmp_batch_data(*bl.dev, bl.start, static_cast<uint16_t>(bl.words)), out);
-    if(r == kFatal) return r;
-    if(r == kEndCode) {
-        const uint16_t code = static_cast<uint16_t>(out[0] | (out[1] << 8));
+    uint16_t code = 0;
+    const Answer a = transact(kCmdRead, 0x0000, slmp_batch_data(*bl.dev, bl.start, static_cast<uint16_t>(bl.words)), out, &code);
+    if(a.lost()) return a;
+    if(a.kind == Outcome::Refused) {
         if(last_end_[b] != code) {
-            HML_WARN("slmp: reading %s (%d words): %s", slmp_format_address({ bl.dev, bl.start, -1 }).c_str(), bl.words, slmp_end_code_text(code).c_str());
+            HML_WARN("slmp: reading %s (%d words): %s", slmp_format_address({ bl.dev, bl.start, -1 }).c_str(), bl.words, a.why.c_str());
             last_end_[b] = code;
         }
         // the tags of this read do not hold the machine's values any more: shown greyed, their alarms "not checked"
         // (they kept the last value, shown as good - review 4, SAF11; taken back by the next value)
         for(size_t i : block_items_[b]) items_[i].tag->set_device_refused(true);
-        return r;
+        return a;
     }
-    if(static_cast<int>(out.size()) != bl.words * 2) { HML_WARN("slmp: reading %s: %d bytes instead of %d", slmp_format_address({ bl.dev, bl.start, -1 }).c_str(), static_cast<int>(out.size()), bl.words * 2); return kFatal; }
+    if(static_cast<int>(out.size()) != bl.words * 2)
+        return Answer::broken("reading " + slmp_format_address({ bl.dev, bl.start, -1 }) + ": " + std::to_string(out.size()) + " bytes instead of " + std::to_string(bl.words * 2));
     if(last_end_[b]) { HML_INFO("slmp: %s can be read again", slmp_format_address({ bl.dev, bl.start, -1 }).c_str()); last_end_[b] = 0; }
     std::vector<uint16_t> words(static_cast<size_t>(bl.words));
     for(int i = 0; i < bl.words; i++) words[static_cast<size_t>(i)] = static_cast<uint16_t>(out[static_cast<size_t>(i) * 2] | (out[static_cast<size_t>(i) * 2 + 1] << 8));
     for(size_t i : block_items_[b]) {
         Item& it = items_[i];
         // (asked after the answer is in: a write queued while the read was on the wire is newer)
-        { std::lock_guard<std::mutex> lock(qlock_); if(it.pending_writes > 0) continue; }
+        if(write_pending(*it.tag)) continue;
         uint16_t w[kSlmpMaxWords] = {};
         const int n = std::min(it.dtype == DType::Bool ? 1 : it.words(), bl.words - it.word);
         for(int k = 0; k < n; k++) w[k] = words[static_cast<size_t>(it.word + k)];
         apply(it, w);
     }
-    return kOk;
+    return a;
 }
 
-SlmpDriver::Result SlmpDriver::write_item(const Item& it, const Value& v)
+Answer SlmpDriver::write_item(const Item& it, const Value& v)
 {
     std::vector<uint8_t> data, out;
-    Result r;
+    Answer a;
     if(it.dtype == DType::Bool) {
         data = slmp_batch_data(*it.addr.dev, it.addr.number, 1);
         data.push_back(v.as_number() != 0 ? 0x10 : 0x00);
-        r = transact(kCmdWrite, 0x0001, data, out);
+        a = transact(kCmdWrite, 0x0001, data, out);
     }
     else {
         std::vector<uint16_t> w;
-        if(!encode(it, v, &w).empty()) return kMisfit;
+        if(std::string why = encode(it, v, &w); !why.empty()) return Answer::not_sent(why);
         data = slmp_batch_data(*it.addr.dev, it.addr.number, static_cast<uint16_t>(w.size()));
         for(uint16_t x : w) { data.push_back(static_cast<uint8_t>(x)); data.push_back(static_cast<uint8_t>(x >> 8)); }
-        r = transact(kCmdWrite, 0x0000, data, out);
+        a = transact(kCmdWrite, 0x0000, data, out);
     }
-    if(r == kEndCode && !heartbeat_quiet(*it.tag)) HML_WARN("slmp: writing '%s' (%s): %s", it.tag->name().c_str(), slmp_format_address(it.addr).c_str(),
-                               slmp_end_code_text(static_cast<uint16_t>(out[0] | (out[1] << 8))).c_str());
-    return r;
+    if(a.kind == Outcome::Refused && !heartbeat_quiet(*it.tag))
+        HML_WARN("slmp: writing '%s' (%s): %s", it.tag->name().c_str(), slmp_format_address(it.addr).c_str(), a.why.c_str());
+    return a;
 }
 
 std::string SlmpDriver::encode(const Item& it, const Value& v, std::vector<uint16_t>* w)
@@ -483,58 +473,58 @@ std::string SlmpDriver::encode(const Item& it, const Value& v, std::vector<uint1
 }
 
 // An address no tag is mapped to: one read or one write, answered with text.
-SlmpDriver::Result SlmpDriver::device_do(const DeviceRequest& rq, DeviceResult& rs)
+Answer SlmpDriver::device(const DeviceRequest& rq, DeviceResult& rs)
 {
     std::string err, why;
     const auto a = slmp_parse_address(rq.address, &err);
-    if(!a) { rs.error = err; return kOk; }
+    if(!a) { rs.error = err; return Answer::ok(); }
     std::vector<uint8_t> out;
-    Result r = kOk;
+    Answer r;
     const int count = std::clamp(rq.count, 1, kDeviceMaxCount);
     if(a->dev->bit) {                                       // M, X, Y ...: in bit units
-        if(static_cast<uint64_t>(a->number) + static_cast<uint64_t>(rq.write ? 1 : count) - 1 > kSlmpMaxNumber) { rs.error = "this goes past the last device number"; return kOk; }
+        if(static_cast<uint64_t>(a->number) + static_cast<uint64_t>(rq.write ? 1 : count) - 1 > kSlmpMaxNumber) { rs.error = "this goes past the last device number"; return Answer::ok(); }
         if(rq.write) {
             bool on = false;
-            if(!device_parse_bit(rq.value, on)) { rs.error = "a bit is written with 0 or 1"; return kOk; }
-            if(!write_allowed(*a, 1, why)) { rs.error = "not written: " + why; return kOk; }
+            if(!device_parse_bit(rq.value, on)) { rs.error = "a bit is written with 0 or 1"; return Answer::ok(); }
+            if(!write_allowed(*a, 1, why)) { rs.error = "not written: " + why; return Answer::ok(); }
             std::vector<uint8_t> data = slmp_batch_data(*a->dev, a->number, 1);
             data.push_back(on ? 0x10 : 0x00);
             r = transact(kCmdWrite, 0x0001, data, out);
         }
         else {
             r = transact(kCmdRead, 0x0001, slmp_batch_data(*a->dev, a->number, static_cast<uint16_t>(count)), out);
-            if(r == kOk) {
-                if(static_cast<int>(out.size()) != (count + 1) / 2) { rs.error = "the answer has another length"; return kFatal; }
+            if(r.kind == Outcome::Ok) {
+                if(static_cast<int>(out.size()) != (count + 1) / 2) { rs.error = "the answer has another length"; return Answer::broken(rs.error); }
                 for(bool b : slmp_unpack_bits(out.data(), out.size(), static_cast<size_t>(count))) rs.values.push_back(b ? "1" : "0");
             }
         }
     }
     else if(a->bit >= 0) {                                  // D100.3: a bit of a word
-        if(rq.write) { rs.error = "a bit of a word is not written here: write the word"; return kOk; }
+        if(rq.write) { rs.error = "a bit of a word is not written here: write the word"; return Answer::ok(); }
         r = transact(kCmdRead, 0x0000, slmp_batch_data(*a->dev, a->number, 1), out);
-        if(r == kOk) {
-            if(out.size() != 2) { rs.error = "the answer has another length"; return kFatal; }
+        if(r.kind == Outcome::Ok) {
+            if(out.size() != 2) { rs.error = "the answer has another length"; return Answer::broken(rs.error); }
             rs.values.push_back(((out[0] | (out[1] << 8)) >> a->bit) & 1 ? "1" : "0");
         }
     }
     else {
         const std::string type = rq.type.empty() ? "int16" : rq.type;
         const int words = device_type_words(type);
-        if(words == 0) { rs.error = "unknown type '" + type + "'"; return kOk; }
+        if(words == 0) { rs.error = "unknown type '" + type + "'"; return Answer::ok(); }
         const int total = rq.write ? words : words * count;
-        if(static_cast<uint64_t>(a->number) + static_cast<uint64_t>(total) - 1 > kSlmpMaxNumber) { rs.error = "this goes past the last device number"; return kOk; }
+        if(static_cast<uint64_t>(a->number) + static_cast<uint64_t>(total) - 1 > kSlmpMaxNumber) { rs.error = "this goes past the last device number"; return Answer::ok(); }
         if(rq.write) {
             uint16_t w[2] = {};
-            if(!device_parse(type, rq.value, w, &err)) { rs.error = err; return kOk; }
-            if(!write_allowed(*a, words, why)) { rs.error = "not written: " + why; return kOk; }
+            if(!device_parse(type, rq.value, w, &err)) { rs.error = err; return Answer::ok(); }
+            if(!write_allowed(*a, words, why)) { rs.error = "not written: " + why; return Answer::ok(); }
             std::vector<uint8_t> data = slmp_batch_data(*a->dev, a->number, static_cast<uint16_t>(words));
             for(int k = 0; k < words; k++) { data.push_back(static_cast<uint8_t>(w[k])); data.push_back(static_cast<uint8_t>(w[k] >> 8)); }
             r = transact(kCmdWrite, 0x0000, data, out);
         }
         else {
             r = transact(kCmdRead, 0x0000, slmp_batch_data(*a->dev, a->number, static_cast<uint16_t>(total)), out);
-            if(r == kOk) {
-                if(static_cast<int>(out.size()) != total * 2) { rs.error = "the answer has another length"; return kFatal; }
+            if(r.kind == Outcome::Ok) {
+                if(static_cast<int>(out.size()) != total * 2) { rs.error = "the answer has another length"; return Answer::broken(rs.error); }
                 for(int i = 0; i < count; i++) {
                     uint16_t w[2] = {};
                     for(int k = 0; k < words; k++) {
@@ -546,129 +536,10 @@ SlmpDriver::Result SlmpDriver::device_do(const DeviceRequest& rq, DeviceResult& 
             }
         }
     }
-    if(r == kEndCode) rs.error = out.size() >= 2 ? slmp_end_code_text(static_cast<uint16_t>(out[0] | (out[1] << 8))) : "the device refused";
-    else if(r == kFatal) rs.error = "no answer";
-    else rs.ok = true;
+    if(r.kind == Outcome::Refused) rs.error = r.why;          // (the end code, in words)
+    else if(r.kind == Outcome::Ok) rs.ok = true;
     if(rs.ok && rq.write) HML_INFO("slmp: %s written with %s (System > Addresses)", slmp_format_address(*a).c_str(), rq.value.c_str());
     return r;
-}
-
-void SlmpDriver::set_online(bool on)
-{
-    link_set(on);
-    if(!on) {
-        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
-        std::deque<Write> lost;
-        {
-            std::lock_guard<std::mutex> lock(qlock_);
-            for(const Write& w : queue_) items_[w.item].pending_writes--;
-            lost.swap(queue_);
-        }
-        for(const Write& w : lost) write_dropped(*items_[w.item].tag, w.value);
-    }
-    if(online_ == (on ? 1 : 0)) return;
-    // never reached since the start (a wrong address, a PLC that is off): why, as a warning - the log said only
-    // "disconnected", as information, for a connection that never was
-    if(!on && online_ < 0) {
-        HML_WARN("%s %s: cannot connect (%s)", type(), stream_->describe().c_str(), stream_->last_error().empty() ? "no answer" : stream_->last_error().c_str());
-        online_ = 0;
-        if(status_tag_) status_tag_->set_number(0, this);
-        return;
-    }
-    online_ = on ? 1 : 0;
-    HML_INFO("slmp %s %s", stream_->describe().c_str(), on ? "connected" : "disconnected");
-    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
-    if(status_tag_ && !on) status_tag_->set_number(0, this);
-}
-
-void SlmpDriver::thread_main()
-{
-    uint32_t backoff = 500;
-    auto wait = [this](uint32_t ms) { for(uint32_t t = 0; t < ms && running_; t += 50) sleep_ms(50); };
-    while(running_) {
-        if(!stream_->is_open()) {
-            if(!stream_->open()) {
-                set_online(false);
-                device_fail_all("not connected");
-                wait(backoff);
-                if(backoff < 5000) backoff *= 2;
-                continue;
-            }
-            backoff = 500;
-            set_online(true);
-        }
-        const uint32_t cycle_start = millis();
-        bool link_ok = true;
-        for(;;) {                                   // writes first: operator actions feel immediate
-            Write w;
-            {
-                std::lock_guard<std::mutex> lock(qlock_);
-                if(queue_.empty()) queue_full_said_ = false;
-                if(queue_.empty() || !link_ok) break;
-                w = queue_.front();
-                queue_.pop_front();
-            }
-            const Result wr = write_item(items_[w.item], w.value);
-            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : wr == kMisfit ? WriteResult::DoesNotFit : WriteResult::Refused,
-                       wr == kMisfit ? encode(items_[w.item], w.value, nullptr) : std::string());
-            if(wr == kFatal) link_ok = false;
-            std::lock_guard<std::mutex> lock(qlock_);
-            items_[w.item].pending_writes--;
-        }
-        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Addresses)
-            DeviceRequest rq;
-            if(!device_next(id, rq)) break;
-            DeviceResult rs;
-            if(device_do(rq, rs) == kFatal) link_ok = false;
-            device_done(id, std::move(rs));
-        }
-        for(size_t b = 0; link_ok && b < blocks_.size() && running_; b++) if(read_block(b) == kFatal) link_ok = false;
-        if(!link_ok) {
-            device_fail_all("not connected");
-            HML_WARN("slmp %s: communication error (%s), reconnecting", stream_->describe().c_str(), stream_->last_error().empty() ? "timeout" : stream_->last_error().c_str());
-            stream_->close();
-            set_online(false);
-            wait(backoff);
-            if(backoff < 5000) backoff *= 2;
-            continue;
-        }
-        link_polled();
-        const uint32_t elapsed = millis() - cycle_start;
-        const uint32_t rest = elapsed < poll_ms_ ? poll_ms_ - elapsed : 0;
-        for(uint32_t t = 0; t < rest && running_; t += 10) sleep_ms(rest - t < 10 ? rest - t : 10);
-    }
-    stream_->close();
-    set_online(false);
-}
-
-void SlmpDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
-{
-    if(source == this) return;
-    for(size_t i = 0; i < items_.size(); i++) {
-        Item& it = items_[i];
-        if(it.tag != &tag || !it.writable) continue;
-        // (a value that does not fit: write_tag asked write_route before the tag changed - asked here again for who writes
-        // without it, the heartbeat: the same encode, the same answer)
-        if(refuse_write(tag.name(), encode(it, v, nullptr))) continue;      // (the log, and a note on the screen)
-        if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
-        std::lock_guard<std::mutex> lock(qlock_);
-        if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
-        // Many are waiting (no connection, or many tags written at once): the newest value of a tag
-        // replaces the one waiting; a tag that is not waiting yet gets a place while there is room;
-        // with none left the oldest write gives its place (as the other drivers: the newest was dropped)
-        if(!queue_full_said_ && link_state() != 1) {
-            queue_full_said_ = true;
-            HML_WARN("slmp: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", queue_.size());
-        }
-        auto old = std::find_if(queue_.rbegin(), queue_.rend(), [i](const Write& w) { return w.item == i; });
-        if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ i, v }); continue; }   // (to the end: the order of the writes holds)
-        if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
-        items_[queue_.front().item].pending_writes--;
-        write_dropped(*items_[queue_.front().item].tag, queue_.front().value, true);
-        queue_.pop_front();
-        queue_.push_back({ i, v });
-        it.pending_writes++;
-    }
 }
 
 } // namespace

@@ -1504,6 +1504,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
 | `host` / `port` | The address of the CPU (or the Ethernet module) and the SLMP port: the port opened in "External Device Configuration" of GX Works |
 | `frame` | `3e` (default) / `4e` (every request carries a serial number, which prevents mixing up responses) |
+| `reconnect_ms` | The first wait before connecting again (default 500, 100 .. 30000). It doubles at each failure up to 5 seconds and starts again from this value once the PLC was read on a connection (not when the TCP connection alone came) |
 | `network` `pc` `io` `station` | The route (default 0 / 255 / 0x3FF / 0 = the CPU of the connected station) |
 | `write_ranges` | The ranges where writes are allowed (as in `"D0-D999"`). When omitted, everything except SM / SD can be written |
 | `allow_system_write` | Writes to SM / SD only when `true` (default `false`) |
@@ -1518,8 +1519,8 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 - Writes are batch writes: in words for word devices, in bits for bit devices. A bit of a word (`D10.3`) is
   not written (it would be a read-modify-write that is lost when the PLC writes the same word at the same time).
 - For a response, the driver checks the header, the length (at most 960 words' worth) and the serial number of 4E; a response that does not match, is cut off midway or does not
-  arrive in time is discarded and the driver reconnects. When an end code (such as `C056`) comes back, it keeps the connection, leaves the value unchanged and gives a warning
-  once.
+  arrive in time is discarded and the driver reconnects. When an end code (such as `C056`) comes back, it keeps the connection, leaves the value unchanged (greyed) and gives a warning
+  once. A write waiting is sent at once, also between two rounds of reading.
 - SLMP is a plain-text protocol with neither encryption nor authentication. Use it with the PLC on a closed network, and narrow the writable
   ranges with `write_ranges`. UDP and the serial MC protocol (4C frame) are not supported yet.
 
