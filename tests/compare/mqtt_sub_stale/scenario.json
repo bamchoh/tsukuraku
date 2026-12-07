@@ -1,0 +1,20 @@
+{
+ "description": "A value that comes by an MQTT subscribe (a fake broker sends it), an alarm on it raised; the broker goes away: the alarm is not checked (sys.alarm.unchecked) - #453 had made the broker no device of the tag, and the value stayed checked",
+ "device": "modbus",
+ "broker": true,
+ "broker_send": [
+  [
+   0.5,
+   "s/temp",
+   "60"
+  ]
+ ],
+ "broker_down": 3.5,
+ "run_ms": 10000,
+ "watch": [
+  "temp",
+  "mok",
+  "sys.alarm.active",
+  "sys.alarm.unchecked"
+ ]
+}

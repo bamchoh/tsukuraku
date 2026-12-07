@@ -1,0 +1,99 @@
+{
+ "title": "read_one_write_other",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "t",
+   "type": "int",
+   "init": 7
+  },
+  {
+   "name": "bok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "B",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "bok",
+   "map": [
+    {
+     "tag": "t",
+     "area": "holding",
+     "addr": 5,
+     "access": "wo"
+    }
+   ]
+  },
+  {
+   "type": "modbus_tcp",
+   "name": "A",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "t",
+     "area": "holding",
+     "addr": 1,
+     "access": "ro"
+    }
+   ]
+  }
+ ],
+ "alarms": {
+  "items": [
+   {
+    "name": "high",
+    "tag": "t",
+    "condition": "gt",
+    "value": 5,
+    "message": "t high"
+   }
+  ]
+ },
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 20,
+     "y": 100,
+     "w": 300,
+     "bind": {
+      "text": {
+       "tag": "t",
+       "format": "t = %d"
+      }
+     }
+    },
+    {
+     "type": "button",
+     "x": 20,
+     "y": 10,
+     "w": 160,
+     "h": 60,
+     "text": "set 3",
+     "on_click": {
+      "action": "set",
+      "tag": "t",
+      "value": 3
+     }
+    }
+   ]
+  }
+ ]
+}

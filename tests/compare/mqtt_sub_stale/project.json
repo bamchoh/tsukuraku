@@ -1,0 +1,65 @@
+{
+ "title": "mqtt_sub_stale",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "temp",
+   "type": "int"
+  },
+  {
+   "name": "mok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "mqtt",
+   "name": "mq",
+   "host": "127.0.0.1",
+   "port": 1883,
+   "tls": false,
+   "client_id": "compare",
+   "status_tag": "mok",
+   "subscribe": [
+    {
+     "tag": "temp",
+     "topic": "s/temp"
+    }
+   ]
+  }
+ ],
+ "alarms": {
+  "items": [
+   {
+    "name": "hot",
+    "tag": "temp",
+    "condition": "gt",
+    "value": 50,
+    "message": "temp high"
+   }
+  ]
+ },
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 20,
+     "y": 20,
+     "w": 300,
+     "bind": {
+      "text": {
+       "tag": "temp",
+       "format": "temp = %d"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
