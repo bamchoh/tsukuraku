@@ -73,7 +73,7 @@ TEST_CASE("DriverRegistry::load starts the drivers it can and skips the rest")
 
     REQUIRE(log.events.size() == 4);
     CHECK(log.events[0] == "start a as fake");           // name defaults to the type
-    CHECK(log.events[1] == "start bad-start as fake");
+    CHECK(log.events[1] == "start bad-start as fake#4");      // the fourth "fake" (driver_names: the disabled one counts too)
     CHECK(log.events[2] == "destroy bad-start");         // a driver that fails to start is dropped
     CHECK(log.events[3] == "start b as second");         // explicit name, type matched case-insensitively
 

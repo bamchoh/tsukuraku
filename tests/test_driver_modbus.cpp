@@ -1612,6 +1612,37 @@ TEST_CASE("modbus_tcp: a unit behind a gateway that does not answer (exception 0
     drivers().stop_all();
 }
 
+TEST_CASE("modbus: two drivers of one type without a name - each one's tags are written to its own device; the second is \"modbus_tcp#2\" (review 6, Q2-1)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv1, srv2;                                  // (two devices: the fake takes one connection at a time)
+    struct Stop { ~Stop() { drivers().stop_all(); mark_device_drivers(nullptr); } } stop;
+    rt.tag("online", TagType::Bool);
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    json c1 = modbus_cfg(srv1, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 1 } ])"));
+    json c2 = modbus_cfg(srv2, json::parse(R"([ { "tag": "b", "area": "holding", "addr": 2 } ])"));
+    c2.erase("status_tag");
+    json arr = json::array({ c1, c2 });
+    drivers().register_builtins();
+    mark_device_drivers(&arr);                                    // (the tags' devices, as Project::load gives them)
+    CHECK(a->write_driver() == "modbus_tcp");
+    CHECK(b->write_driver() == "modbus_tcp#2");
+    REQUIRE(drivers().load(&arr) == 2);
+    REQUIRE(drivers().all().size() == 2);
+    CHECK(drivers().all()[0]->name() == "modbus_tcp");
+    CHECK(drivers().all()[1]->name() == "modbus_tcp#2");
+    REQUIRE(rt.wait_writable());
+    // b went to the first driver, which does not have it: "'modbus_tcp' does not write it (not writable)" - not sent
+    const WriteResult wa = write_tag(*a, WriteInput::exact(Value::number(11, TagType::Int)), { WriteFrom::Action });
+    const WriteResult wb = write_tag(*b, WriteInput::exact(Value::number(22, TagType::Int)), { WriteFrom::Action });
+    MESSAGE(wb.why);
+    CHECK(wa.ok());
+    CHECK(wb.ok());
+    CHECK(wait_for([&] { auto g = srv1.lock(); return srv1.holding[1] == 11; }));
+    CHECK(wait_for([&] { auto g = srv2.lock(); return srv2.holding[2] == 22; }));
+}
+
 // An MQTT message or an OPC UA write to a PLC tag that comes while the drivers are (re)started - the network driver
 // runs before the PLC driver does, or the tags were not given their drivers yet - was taken with no driver: the tag
 // showed a value never sent to its PLC. The tags know their drivers before any driver runs, and a PLC driver that is

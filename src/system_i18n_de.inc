@@ -364,6 +364,8 @@
 { "No value", "Kein Wert" },
 { "Not started", "Nicht gestartet" },
 { "%s is out of range (%s)", "%s liegt außerhalb des Bereichs (%s)" },
+{ "its settings cannot be used", "die Einstellungen sind nicht verwendbar" },
+{ "it could not be started", "konnte nicht gestartet werden" },
 { "Alarms not checked", "Nicht überwachte Alarme" },
 { "connection lost", "Verbindung unterbrochen" },
 { "no answer from the device", "keine Antwort vom Gerät" },

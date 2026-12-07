@@ -365,6 +365,8 @@
 { "No value", "値がありません" },
 { "Not started", "開始していません" },
 { "%s is out of range (%s)", "%s は範囲外です (%s)" },
+{ "its settings cannot be used", "設定が使えません" },
+{ "it could not be started", "起動できませんでした" },
 { "Alarms not checked", "監視できないアラーム" },
 { "connection lost", "通信が切れました" },
 { "no answer from the device", "機器から応答がありません" },

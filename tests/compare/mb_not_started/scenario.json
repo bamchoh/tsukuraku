@@ -1,0 +1,17 @@
+{
+ "description": "A Modbus RTU driver without a serial port (\"device\") cannot be made: it is a lost connection with its reason - its tags greyed, the alarm on them not checked, its \"No connection\" alarm, a write of its tag refused; before, it was left out and its tags looked good (and took writes that went nowhere). A second driver beside it works as before",
+ "device": "modbus",
+ "clicks": [
+  "100,50,3000",
+  "300,50,3500"
+ ],
+ "run_ms": 8000,
+ "watch": [
+  "t",
+  "sp",
+  "x",
+  "sys.alarm.active",
+  "sys.alarm.unchecked",
+  "sys.comm.down"
+ ]
+}
