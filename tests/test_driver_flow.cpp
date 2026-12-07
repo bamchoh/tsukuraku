@@ -1,0 +1,629 @@
+// The common connection flow (driver_flow.hpp, #483) against a scripted fake transport: every transition, the write
+// queue, the order of writes and reads, the back-off, the serial line.
+#include "doctest.h"
+#include "driver_flow.hpp"
+#include "lvgl_fixture.hpp"
+#include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <thread>
+
+using namespace hml;
+
+namespace {
+
+// A gate the fake's thread can be held at (inside a read or a write) until the test opens it.
+struct Gate {
+    std::mutex m;
+    std::condition_variable cv;
+    bool closed = false, waiting = false;
+    void close() { std::lock_guard<std::mutex> l(m); closed = true; }
+    void open() { { std::lock_guard<std::mutex> l(m); closed = false; } cv.notify_all(); }
+    void pass(const std::function<bool()>& give_up)
+    {
+        std::unique_lock<std::mutex> l(m);
+        waiting = closed;
+        while(closed && !give_up()) cv.wait_for(l, std::chrono::milliseconds(2));
+        waiting = false;
+    }
+    bool held() { std::lock_guard<std::mutex> l(m); return waiting; }
+};
+
+class Fake : public FlowDriver {
+public:
+    explicit Fake(std::vector<Tag*> rows, std::vector<int> units = { -1, -1 }, FlowConfig c = quick())
+        : rows_(std::move(rows)), units_(std::move(units)) { flow_config(c); set_name("fake"); }
+    ~Fake() override { stop(); }
+    static FlowConfig quick() { FlowConfig c; c.poll_ms = 10; c.timeout_ms = 50; c.reconnect_ms = 5; c.reconnect_max_ms = 40; return c; }
+
+    const char* type() const override { return "fake"; }
+    std::string describe() const override { return "here"; }
+
+    // the script: what each call answers (default Ok)
+    std::function<Answer()> on_open;
+    std::function<Answer(size_t)> on_read;
+    std::function<Answer(size_t, const Value&)> on_write;
+    std::function<Answer()> on_device;
+    std::function<Answer()> on_pump;
+    std::atomic<bool> first_values{ true };
+    std::atomic<bool> subscription{ false };
+    std::atomic<bool> keepalive{ false };
+    std::atomic<uint32_t> deadline{ 0 };
+    Gate read_gate, write_gate;
+
+    std::vector<std::string> events()
+    {
+        std::lock_guard<std::mutex> l(m_);
+        return ev_;
+    }
+    void clear() { std::lock_guard<std::mutex> l(m_); ev_.clear(); }
+    size_t count(const std::string& e)
+    {
+        std::lock_guard<std::mutex> l(m_);
+        return static_cast<size_t>(std::count(ev_.begin(), ev_.end(), e));
+    }
+    std::vector<uint32_t> backoffs()
+    {
+        std::lock_guard<std::mutex> l(m_);
+        return backoffs_;
+    }
+    void write_tag(Tag& t, double v) { on_tag_changed(t, Value::number(v, TagType::Int), nullptr); }
+    using FlowDriver::write_pending;
+    using FlowDriver::flow_status_tag;
+    bool alive() const { return running(); }
+
+protected:
+    Answer open() override
+    {
+        add("open");
+        { std::lock_guard<std::mutex> l(m_); backoffs_.push_back(backoff_ms()); }
+        return on_open ? on_open() : Answer::ok();
+    }
+    void close() override { add("close"); }
+    size_t read_requests() const override { return units_.size(); }
+    int read_unit(size_t i) const override { return units_[i]; }
+    Answer read(size_t i) override
+    {
+        add("read " + std::to_string(i));
+        read_gate.pass([this] { return !running(); });
+        if(!running()) return Answer::no_answer("stopped");
+        for(Tag* t : rows_) if(write_pending(*t)) add("pending " + t->name());
+        return on_read ? on_read(i) : Answer::ok();
+    }
+    Source source() const override { return subscription ? Source::Subscription : Source::Polling; }
+    Answer pump(uint32_t ms) override
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms < 2 ? ms : 2));
+        return on_pump ? on_pump() : Answer::ok();
+    }
+    bool all_first_values() const override { return first_values; }
+    Liveness liveness() const override { return keepalive ? Liveness::KeepAlive : FlowDriver::liveness(); }
+    uint32_t keepalive_deadline_ms() const override { return deadline; }
+    void unit_answering(int unit, bool answering) override { add("unit " + std::to_string(unit) + (answering ? " answers" : " silent")); }
+    size_t write_rows() const override { return rows_.size(); }
+    Tag& write_row_tag(size_t row) const override { return *rows_[row]; }
+    std::string misfit(size_t row, const Value& v) const override { (void)row; return v.as_number() > 1000 ? "too big" : ""; }
+    Answer write(size_t row, const Value& v) override
+    {
+        add("write " + rows_[row]->name() + "=" + v.format());
+        write_gate.pass([this] { return !running(); });
+        if(!running()) return Answer::no_answer("stopped");
+        return on_write ? on_write(row, v) : Answer::ok();
+    }
+    Answer device(const DeviceRequest& rq, DeviceResult& rs) override
+    {
+        add("device " + rq.address);
+        rs.ok = true;
+        return on_device ? on_device() : Answer::ok();
+    }
+
+private:
+    void add(const std::string& e) { std::lock_guard<std::mutex> l(m_); ev_.push_back(e); }
+    std::vector<Tag*> rows_;
+    std::vector<int> units_;
+    std::mutex m_;
+    std::vector<std::string> ev_;
+    std::vector<uint32_t> backoffs_;
+};
+
+// Pumps the tag store (the main loop) until pred, at most ms.
+bool until(hmltest::Runtime& rt, const std::function<bool()>& pred, uint32_t ms = 2000)
+{
+    const auto t0 = std::chrono::steady_clock::now();
+    while(!pred()) {
+        if(std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(ms)) return false;
+        rt.pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return true;
+}
+
+Fake* add(hmltest::Runtime& rt, std::unique_ptr<Fake> f)
+{
+    Fake* p = f.get();
+    rt.drivers.add(std::move(f));
+    REQUIRE(p->start());
+    return p;
+}
+
+std::vector<std::string> rows_named(const std::vector<std::string>& ev, const std::string& prefix)
+{
+    std::vector<std::string> out;
+    for(const auto& e : ev) if(e.rfind(prefix, 0) == 0) out.push_back(e);
+    return out;
+}
+
+size_t index_of(const std::vector<std::string>& ev, const std::string& e, size_t from = 0)
+{
+    for(size_t i = from; i < ev.size(); i++) if(ev[i] == e) return i;
+    return SIZE_MAX;
+}
+
+std::mutex s_log_lock;
+std::vector<std::string> s_log;
+void log_sink(LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(s_log_lock); s_log.push_back(m); }
+size_t logged(const std::string& part)
+{
+    std::lock_guard<std::mutex> l(s_log_lock);
+    size_t n = 0;
+    for(const auto& m : s_log) if(m.find(part) != std::string::npos) n++;
+    return n;
+}
+struct LogCapture {
+    LogCapture() { { std::lock_guard<std::mutex> l(s_log_lock); s_log.clear(); } set_log_sink(log_sink); }
+    ~LogCapture() { set_log_sink(nullptr); }
+};
+
+const WriteNotice* notice(const std::vector<WriteNotice>& ns, const std::string& tag)
+{
+    for(const auto& n : ns) if(n.tag == tag) return &n;
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("flow: T1 / T2 / T4 - connected, a whole round read, writes taken, status 1")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* ok = rt.tag("ok", TagType::Bool);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    f->flow_status_tag(ok);
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    CHECK(d->link_state() == 1);
+    CHECK(d->link_read());
+    CHECK(d->link_polls() >= 1);
+    CHECK(ok->get().as_number() == 1);
+    const auto ev = d->events();
+    REQUIRE(ev.size() >= 3);
+    CHECK(ev[0] == "open");
+    CHECK(ev[1] == "read 0");
+    CHECK(ev[2] == "read 1");
+    CHECK(rt.wait_writable(2000));
+    d->stop();
+    CHECK(d->state() == FlowDriver::State::Stopped);
+    CHECK(d->link_state() == 0);
+    CHECK(ok->get().as_number() == 0);
+}
+
+TEST_CASE("flow: T3 - cannot connect: said once, status 0, back-off doubles up to the cap")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* ok = rt.tag("ok", TagType::Bool, 1);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    f->on_open = [] { return Answer::no_answer("refused"); };
+    f->flow_status_tag(ok);
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->backoffs().size() >= 6; }));
+    d->stop();
+    const auto b = d->backoffs();
+    CHECK(b[0] == 5);
+    CHECK(b[1] == 10);
+    CHECK(b[2] == 20);
+    CHECK(b[3] == 40);
+    CHECK(b[4] == 40);          // (the cap)
+    CHECK(d->count("read 0") == 0);
+    CHECK(d->count("close") >= 5);
+    CHECK(ok->get().as_number() == 0);
+    CHECK(logged("cannot connect (refused)") == 1);
+    CHECK(d->link_state() == 0);
+}
+
+TEST_CASE("flow: the back-off starts again only once a round was read - not at the connect")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    std::atomic<bool> fail{ true };
+    f->on_read = [&](size_t) { return fail ? Answer::no_answer("timeout") : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->backoffs().size() >= 4; }));
+    auto b = d->backoffs();
+    CHECK(b[0] == 5);
+    CHECK(b[1] == 10);          // (connected each time, never read: no reset)
+    CHECK(b[2] == 20);
+    CHECK(b[3] == 40);
+    fail = false;
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    CHECK(d->backoff_ms() == 5);  // T4: from reconnect_ms again
+    const size_t opens = d->backoffs().size();
+    fail = true;
+    REQUIRE(until(rt, [&] { return d->backoffs().size() > opens; }));
+    CHECK(d->backoffs()[opens] == 10);       // (one wait of 5 ms, then doubled)
+    d->stop();
+}
+
+TEST_CASE("flow: T5 - a read without an answer: closed, link down, status 0, connected again")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* ok = rt.tag("ok", TagType::Bool);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    std::atomic<int> reads{ 0 };
+    f->on_read = [&](size_t) { return ++reads == 5 ? Answer::no_answer("timeout") : Answer::ok(); };
+    f->flow_status_tag(ok);
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2 && d->state() == FlowDriver::State::Running; }));
+    const auto ev = d->events();
+    const size_t close_at = index_of(ev, "close");
+    REQUIRE(close_at != SIZE_MAX);
+    CHECK(ev[close_at - 1] == "read 0");              // (the fifth read: the third round's first)
+    CHECK(ev[close_at + 1] == "open");
+    CHECK(logged("communication error (reading: timeout), reconnecting") == 1);
+    CHECK(d->link_epoch() == 2);
+    d->stop();
+}
+
+TEST_CASE("flow: a broken answer is T5 too; a refused read is not (T6)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    std::atomic<int> reads{ 0 };
+    f->on_read = [&](size_t i) {
+        const int n = ++reads;
+        if(i == 1) return Answer::refused("end code 4031");         // (always: still read done)
+        return n == 7 ? Answer::broken("answer to another request") : Answer::ok();
+    };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    CHECK(d->link_read());                                         // (a refused read counts as read)
+    REQUIRE(until(rt, [&] { return d->count("close") == 1; }));
+    CHECK(reads.load() >= 7);
+    d->stop();
+}
+
+TEST_CASE("flow: writes are refused before the device was read on the connection")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    f->read_gate.close();
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
+    CHECK(d->state() == FlowDriver::State::Initialising);
+    CHECK(d->link_state() == 1);
+    d->write_tag(*a, 5);
+    CHECK_FALSE(d->writes_waiting());
+    CHECK_FALSE(d->write_pending(*a));
+    d->read_gate.open();
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    REQUIRE(rt.wait_writable());
+    CHECK(d->count("write a=5") == 0);                              // (not kept for later: rule A)
+    d->write_tag(*a, 6);
+    REQUIRE(until(rt, [&] { return d->count("write a=6") == 1; }));
+    d->stop();
+}
+
+TEST_CASE("flow: a write goes before the next read; the read of a tag being written is told (read-skip guard)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    Fake* d = add(rt, std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1, -1, -1 }));
+    REQUIRE(rt.wait_writable());
+    d->read_gate.close();
+    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
+    const std::string at = d->events().back();                      // the read the thread is held in
+    d->write_tag(*a, 9);
+    CHECK(d->write_pending(*a));
+    CHECK(d->writes_waiting());
+    d->read_gate.open();
+    REQUIRE(until(rt, [&] { return d->count("write a=9") == 1; }));
+    const auto ev = d->events();
+    const size_t p = index_of(ev, "pending a");                     // (the read held: a write of a waits - not applied)
+    REQUIRE(p != SIZE_MAX);
+    REQUIRE(p > 0);
+    CHECK(ev[p - 1] == at);
+    CHECK(ev[p + 1] == "write a=9");                                // (straight after that read, before the next one)
+    CHECK(d->count("pending a") == 1);
+    CHECK_FALSE(d->write_pending(*a));
+    d->stop();
+}
+
+TEST_CASE("flow: a write between two rounds wakes the wait and goes out at once")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.poll_ms = 60000;
+    Fake* d = add(rt, std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 }, c));
+    REQUIRE(rt.wait_writable());
+    REQUIRE(until(rt, [&] { return d->count("read 0") == 1 && !d->read_gate.held(); }));
+    const auto t0 = std::chrono::steady_clock::now();
+    d->write_tag(*a, 3);
+    REQUIRE(until(rt, [&] { return d->count("write a=3") == 1; }, 1000));
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500));
+    CHECK(d->count("read 0") == 1);                                  // (the round's time is kept: no read yet)
+    d->stop();
+}
+
+TEST_CASE("flow: the write queue - in order up to 64, then the newest value of a row at the end, at most 2048")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    std::vector<Tag*> rows;
+    for(int i = 0; i < 2050; i++) rows.push_back(rt.tag("t" + std::to_string(i), TagType::Int));
+    Fake* d = add(rt, std::make_unique<Fake>(rows, std::vector<int>{ -1 }));
+    REQUIRE(rt.wait_writable());
+    d->read_gate.close();
+    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
+    write_notices_clear();
+    d->clear();
+    for(int i = 0; i < 64; i++) d->write_tag(*rows[static_cast<size_t>(i)], 1);   // 64 in order
+    d->write_tag(*rows[0], 2);                                     // the 65th: t0 has a place - its newest value goes to the end
+    d->write_tag(*rows[1], 2);
+    for(int i = 64; i < 2048; i++) d->write_tag(*rows[static_cast<size_t>(i)], 1);   // 2048 waiting now
+    d->write_tag(*rows[2048], 1);                                  // full: the oldest (t2 = 1) gives its place
+    d->write_tag(*rows[2049], 1);                                  // ... and t3
+    CHECK(notice(write_notices(millis(), 60000), "t2") != nullptr);
+    CHECK(notice(write_notices(millis(), 60000), "t2")->why == WriteProblem::QueueFull);
+    CHECK_FALSE(d->write_pending(*rows[2]));
+    CHECK(d->write_pending(*rows[0]));
+    d->read_gate.open();
+    REQUIRE(until(rt, [&] { return d->count("write t2049=1") == 1; }, 5000));
+    const auto w = rows_named(d->events(), "write ");
+    REQUIRE(w.size() == 2048);
+    CHECK(w[0] == "write t4=1");                                   // (t0, t1 moved to the end; t2, t3 dropped)
+    CHECK(w[59] == "write t63=1");
+    CHECK(w[60] == "write t0=2");
+    CHECK(w[61] == "write t1=2");
+    CHECK(w[62] == "write t64=1");
+    CHECK(w[2047] == "write t2049=1");
+    CHECK(logged("t2' = 1 was waiting to be sent when too many writes were waiting") == 1);
+    d->stop();
+}
+
+TEST_CASE("flow: a value that does not fit is not queued; NotSent from the driver is DoesNotFit")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    f->on_write = [](size_t, const Value&) { return Answer::not_sent("only the PLC knows"); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(rt.wait_writable());
+    write_notices_clear();
+    d->write_tag(*a, 5000);
+    CHECK_FALSE(d->writes_waiting());
+    d->write_tag(*a, 7);
+    REQUIRE(until(rt, [&] { return d->count("write a=7") == 1 && !d->writes_waiting(); }));
+    const auto* n = notice(write_notices(millis(), 60000), "a");
+    REQUIRE(n);
+    CHECK(n->why == WriteProblem::DoesNotFit);
+    CHECK(d->state() == FlowDriver::State::Running);
+    d->stop();
+}
+
+TEST_CASE("flow: T5 with writes - the one on the wire NoAnswer, those waiting dropped, nothing sent after the reconnect")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    Tag* c = rt.tag("c", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a, b, c });
+    f->on_write = [](size_t row, const Value&) { return row == 0 ? Answer::no_answer("timeout") : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(rt.wait_writable());
+    write_notices_clear();
+    d->write_gate.close();
+    d->write_tag(*a, 1);
+    REQUIRE(until(rt, [&] { return d->write_gate.held(); }));
+    d->write_tag(*b, 2);
+    d->write_tag(*c, 3);
+    d->write_gate.open();
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2 && d->state() == FlowDriver::State::Running; }));
+    const auto ns = write_notices(millis(), 60000);
+    REQUIRE(notice(ns, "a"));
+    CHECK(notice(ns, "a")->why == WriteProblem::NoAnswer);
+    REQUIRE(notice(ns, "b"));
+    CHECK(notice(ns, "b")->why == WriteProblem::NotConnected);
+    REQUIRE(notice(ns, "c"));
+    CHECK(notice(ns, "c")->why == WriteProblem::NotConnected);
+    CHECK(d->count("write b=2") == 0);
+    CHECK(d->count("write c=3") == 0);
+    CHECK_FALSE(d->write_pending(*b));
+    CHECK_FALSE(d->writes_waiting());
+    d->stop();
+}
+
+TEST_CASE("flow: System > Addresses - after the writes, before the next read; failed when the connection goes")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    std::atomic<bool> lose{ false };
+    f->on_device = [&] { return lose ? Answer::no_answer("timeout") : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(rt.wait_writable());
+    d->read_gate.close();
+    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
+    DeviceRequest rq;
+    rq.address = "D100";
+    const uint64_t id = d->device_post(rq);
+    d->write_tag(*a, 4);
+    d->clear();
+    d->read_gate.open();
+    DeviceResult rs;
+    REQUIRE(until(rt, [&] { return d->device_take(id, rs); }));
+    CHECK(rs.ok);
+    const auto ev = d->events();
+    REQUIRE(ev.size() >= 3);
+    const size_t w = index_of(ev, "write a=4"), dv = index_of(ev, "device D100");
+    REQUIRE(w != SIZE_MAX);
+    CHECK(dv == w + 1);
+    CHECK(ev[dv + 1].rfind("read ", 0) == 0);
+    lose = true;
+    const uint64_t id2 = d->device_post(rq);
+    DeviceResult rs2;
+    REQUIRE(until(rt, [&] { return d->device_take(id2, rs2); }));
+    CHECK_FALSE(rs2.error.empty());
+    REQUIRE(until(rt, [&] { return d->count("close") >= 1; }));
+    d->stop();
+}
+
+TEST_CASE("flow: serial line T10 - a unit that does not answer is greyed and skipped in the round, the line goes on")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.shared_line = true;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 2, 3 }, c);
+    std::atomic<bool> silent{ true };
+    f->on_read = [&](size_t i) { return (i == 1 || i == 2) && silent ? Answer::no_answer("timeout", 2) : Answer::ok(); };
+    f->on_write = [](size_t, const Value&) { return Answer::no_answer("timeout", 2); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));     // (units 1 and 3 answered: read done)
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 2" });
+    CHECK(d->count("unit 2 silent") == 1);
+    REQUIRE(until(rt, [&] { return d->count("read 3") >= 3; }));
+    CHECK(d->count("read 2") == 0);                                 // (the second request of unit 2: skipped)
+    CHECK(d->count("close") == 0);
+    CHECK(logged("unit 2 does not answer") == 1);
+    REQUIRE(rt.wait_writable());
+    d->write_tag(*a, 8);                                           // (sent - and its no answer said, no re-init)
+    REQUIRE(until(rt, [&] { return d->count("write a=8") == 1 && !d->writes_waiting(); }));
+    CHECK(d->count("close") == 0);
+    silent = false;
+    REQUIRE(until(rt, [&] { return d->count("unit 2 answers") == 1; }));
+    CHECK(d->not_answering().empty());
+    CHECK(d->state() == FlowDriver::State::Running);
+    d->stop();
+}
+
+TEST_CASE("flow: serial line T11 - a round in which no unit answers is a timeout of the line")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.shared_line = true;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2 }, c);
+    f->on_read = [](size_t i) { return Answer::no_answer("timeout", static_cast<int>(i) + 1); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2; }));
+    CHECK(d->count("close") >= 1);
+    CHECK(d->link_polls() == 0);
+    CHECK_FALSE(d->link_read());
+    d->stop();
+}
+
+TEST_CASE("flow: serial line T12 - a broken stream is T5")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.shared_line = true;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2 }, c);
+    f->on_read = [](size_t i) { return i == 1 ? Answer::broken("port gone") : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2; }));
+    CHECK(d->count("close") >= 1);
+    d->stop();
+}
+
+TEST_CASE("flow: T9 - stop while a request waits for its answer")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* ok = rt.tag("ok", TagType::Bool);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    f->flow_status_tag(ok);
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(rt.wait_writable());
+    d->read_gate.close();
+    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
+    const auto t0 = std::chrono::steady_clock::now();
+    d->stop();
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500));
+    CHECK(d->state() == FlowDriver::State::Stopped);
+    CHECK(d->events().back() == "close");
+    CHECK(d->link_state() == 0);
+    CHECK(ok->get().as_number() == 0);
+}
+
+TEST_CASE("flow: zero requests - read done at once (liveness None); a subscription - read done at the first values")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    Fake* d = add(rt, std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{}));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    CHECK(d->link_read());
+    d->stop();
+
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{});
+    f->subscription = true;
+    f->first_values = false;
+    Fake* s = add(rt, std::move(f));
+    CHECK_FALSE(s->link_polls_cyclically());
+    CHECK(s->link_reports_reads());
+    REQUIRE(until(rt, [&] { return s->state() == FlowDriver::State::Initialising; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CHECK_FALSE(s->link_read());
+    s->first_values = true;
+    REQUIRE(until(rt, [&] { return s->state() == FlowDriver::State::Running; }));
+    CHECK(s->link_read());
+    REQUIRE(until(rt, [&] { return s->takes_writes(); }));        // (d is stopped: wait_writable would wait for it)
+    s->write_tag(*a, 2);
+    REQUIRE(until(rt, [&] { return s->count("write a=2") == 1; }));
+    s->stop();
+}
+
+TEST_CASE("flow: a subscription that is lost, a keep-alive that is missed: T5")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{});
+    f->subscription = true;
+    std::atomic<int> pumps{ 0 };
+    f->on_pump = [&] { return ++pumps == 10 ? Answer::broken("session closed") : Answer::ok(); };
+    Fake* s = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return s->count("close") == 1; }));
+    s->stop();
+
+    auto g = std::make_unique<Fake>(std::vector<Tag*>{ a });
+    g->keepalive = true;
+    Fake* k = add(rt, std::move(g));
+    REQUIRE(until(rt, [&] { return k->state() == FlowDriver::State::Running; }));
+    k->deadline = millis() + 30;
+    REQUIRE(until(rt, [&] { return k->count("close") == 1; }));
+    k->deadline = 0;
+    k->stop();
+}
+
+TEST_CASE("flow: a round later than poll_ms three times in a row is said once")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 });
+    f->on_read = [](size_t) { std::this_thread::sleep_for(std::chrono::milliseconds(15)); return Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("read 0") >= 6; }));
+    d->stop();
+    CHECK(logged("a round of reading takes") == 1);
+    CHECK(d->last_round_ms() >= 10);
+}

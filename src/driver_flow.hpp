@@ -1,0 +1,166 @@
+// One connection flow for the PLC drivers (issue #483): the thread, the states of the connection, the write queue,
+// the back-off and what is said at each step - once, here, instead of in every driver. A driver that uses it says only
+// how to open its connection, what its requests are and what each answer was (Answer); FlowDriver decides what follows.
+//
+// States (the numbers are the transitions of the design, docs of #483):
+//   Stopped --start--> Connecting                                                        T1
+//   Connecting --open Ok--> Initialising: link_set(true), "connected"                    T2
+//   Connecting --open not Ok--> Backoff: close, requests of System > Addresses failed,
+//              status tag 0, "cannot connect" once until a connection came               T3
+//   Initialising --a complete round, every request answered (Ok or Refused; a serial line: one unit answered; a
+//              subscription: all_first_values)--> Running: link_polled (writes are taken from now on), status tag 1,
+//              the back-off starts again from reconnect_ms                                T4
+//   Initialising / Running --NoAnswer or Broken on a read, a write, an address request, the keep-alive or the pump-->
+//              Backoff: close, link_set(false), the write on the wire write_done(NoAnswer), the writes waiting
+//              write_dropped, address requests failed, status tag 0, one line in the log  T5
+//   Running --a read Refused--> Running (the driver greys its rows)                      T6
+//   Running --a write's result--> Running: write_done                                    T6w
+//   a complete round --> link_polled, the late-round count, wait until the next round (a write wakes it)   T7
+//   Backoff --the wait is over--> Connecting                                              T8
+//   any --stop--> Stopped (DriverRegistry::stop_all flushed the queue first)              T9
+//   serial line (FlowConfig::shared_line): a read NoAnswer for unit u --> u's rows greyed (unit_answering), "unit u"
+//              in not_answering, the rest of u's reads skipped in this round, asked again in the next   T10
+//   serial line: a round with requests and not one answered --> T5 (the line is re-opened)   T11
+//   serial line: Broken (the stream failed) --> T5                                        T12
+//   a parked driver is never started (Driver::park)                                       T13
+//
+// Scheduling: before every request a write if one waits; else a request of System > Addresses; else the next read.
+// Writes go out in the order they were made; with more than 64 waiting a row keeps one place (its newest value, moved
+// to the end), at most 2048 wait (the oldest gives its place). Between rounds the thread waits poll_ms minus the time
+// the round took; a write ends that wait. Nothing is written before the device was read on this connection
+// (Driver::accept_write).
+#pragma once
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+#include "driver.hpp"
+
+namespace hml {
+
+// What became of one request. NotSent: a write the driver did not send (its encode said no: why says what).
+enum class Outcome { Ok, Refused, NoAnswer, Broken, NotSent };
+struct Answer {
+    Outcome kind = Outcome::Ok;
+    std::string why;            // for the log: "end code C059", "timeout", "connection closed" ...
+    int unit = -1;              // a serial line: the unit that did not answer (-1: the line)
+    static Answer ok() { return {}; }
+    static Answer refused(std::string w = "") { return { Outcome::Refused, std::move(w), -1 }; }
+    static Answer no_answer(std::string w = "", int u = -1) { return { Outcome::NoAnswer, std::move(w), u }; }
+    static Answer broken(std::string w = "") { return { Outcome::Broken, std::move(w), -1 }; }
+    static Answer not_sent(std::string w) { return { Outcome::NotSent, std::move(w), -1 }; }
+    bool lost() const { return kind == Outcome::NoAnswer || kind == Outcome::Broken; }
+};
+// How the driver knows the device is there: the answers to its reads, a keep-alive of its protocol, or nothing but
+// the connection (a driver with no row to read).
+enum class Liveness { Reads, KeepAlive, None };
+// Values come by reading in rounds, or by a subscription (the device sends them: pump).
+enum class Source { Polling, Subscription };
+
+class FlowDriver : public Driver {
+public:
+    enum class State { Stopped, Connecting, Initialising, Running, Backoff };
+    struct FlowConfig {
+        uint32_t poll_ms = 200, timeout_ms = 1000;
+        uint32_t reconnect_ms = 500, reconnect_max_ms = 5000;     // the back-off: from reconnect_ms, doubled up to the cap
+        bool     shared_line = false;                              // serial units on one line (T10 / T11)
+    };
+
+    ~FlowDriver() override;
+    bool start() override;           // UI thread: subscribes the written tags, starts the thread
+    void stop() override;            // UI thread: ends the thread (a request on the wire is given up: running() false)
+    bool writes_waiting() override;
+    bool link_polls_cyclically() const override { return source() == Source::Polling; }
+    bool link_reports_reads() const override { return true; }
+    std::vector<std::string> not_answering() const override;
+
+    State    state() const { return state_.load(); }
+    // How long the last complete round of reading took (0: none yet) - for the later "old" rule (5 x poll_ms).
+    uint32_t last_round_ms() const { return last_round_ms_.load(); }
+    // The wait of the next back-off (reconnect_ms .. reconnect_max_ms).
+    uint32_t backoff_ms() const { return backoff_.load(); }
+
+protected:
+    FlowDriver() { link_set(false); }       // (a driver with a connection to lose: not connected until it is)
+    // Before start(): the timing, and the status tag (1 once read on a connection, 0 when it goes).
+    void flow_config(const FlowConfig& c) { cfg_ = c; backoff_ = c.reconnect_ms; }
+    const FlowConfig& flow() const { return cfg_; }
+    void flow_status_tag(Tag* t) { status_ = t; link_status_tag(t); }
+    // False once stop() was called: a request waiting for its answer gives up (and may say NoAnswer).
+    bool running() const { return running_.load(); }
+
+    // ---- the transport (the driver's thread)
+    virtual std::string describe() const = 0;                     // "127.0.0.1:502", "COM3" - for the log
+    virtual Answer open() = 0;                                    // connect, and the protocol's handshake
+    virtual void   close() = 0;
+    // ---- reading
+    virtual void   begin_round() {}
+    virtual size_t read_requests() const = 0;                     // the requests of one round, in plan order
+    virtual int    read_unit(size_t i) const { (void)i; return -1; }     // a serial line: the unit request i asks
+    virtual Answer read(size_t i) = 0;                            // send, receive, classify, apply the values
+    virtual bool   round_complete() const { return true; }        // false: the round is to be done again (a re-plan)
+    virtual Source source() const { return Source::Polling; }
+    virtual Answer pump(uint32_t wait_ms) { (void)wait_ms; return {}; }   // a subscription: wait for what comes
+    virtual bool   all_first_values() const { return true; }      // a subscription: every item had its first value
+    virtual Liveness liveness() const { return read_requests() > 0 ? Liveness::Reads : Liveness::None; }
+    virtual uint32_t keepalive_deadline_ms() const { return 0; }  // KeepAlive: millis() by which an answer is due (0: none)
+    // A serial line: unit u stopped answering (false) / answers again (true) - grey / un-grey its rows.
+    virtual void   unit_answering(int unit, bool answering) { (void)unit; (void)answering; }
+    // ---- writing
+    virtual size_t write_rows() const = 0;                        // rows of the map that are written
+    virtual Tag&   write_row_tag(size_t row) const = 0;
+    virtual std::string misfit(size_t row, const Value& v) const = 0;     // why v does not fit the row ("" = it does)
+    virtual Answer write(size_t row, const Value& v) = 0;
+    virtual Answer device(const DeviceRequest& rq, DeviceResult& rs) = 0; // System > Addresses
+    // Read-skip guard: a write of the tag waits or is on the wire - a read of it is older than that write: not applied.
+    bool write_pending(const Tag& t) const;
+
+    // (tests) a write of a mapped tag, as a TagStore subscriber would hand it
+    void on_tag_changed(Tag& tag, const Value& v, const void* source);
+
+private:
+    struct Write { size_t row; Value v; };
+    enum class Step { Go, Lost, Stopped };
+
+    void thread_main();
+    bool connect();                                    // T1 / T2 / T3
+    Step round();                                      // one round of reading (or of pumping), writes between
+    Step serve_writes_and_devices(bool device_too);    // what waits before the next request
+    Step do_write();
+    Step keepalive_due();
+    void lost(const Answer& a, const char* what);      // T5
+    void backoff_wait();                               // T8
+    void idle_wait(uint32_t ms);                       // T7: until the next round or a write
+    void drop_queue();
+    void unit_state(int unit, bool answering);
+    void late_round(uint32_t elapsed, size_t requests);
+
+    FlowConfig cfg_;
+    Tag* status_ = nullptr;
+    std::thread thread_;
+    std::atomic<bool> running_{ false };
+    std::atomic<State> state_{ State::Stopped };
+    std::atomic<uint32_t> backoff_{ 500 }, last_round_ms_{ 0 };
+
+    mutable std::mutex qlock_;
+    std::condition_variable wake_;
+    std::deque<Write> queue_;
+    std::map<const Tag*, int> pending_;                // writes of the tag waiting or on the wire
+    bool in_flight_ = false;
+    bool queue_full_said_ = false;
+
+    mutable std::mutex unit_lock_;
+    std::set<int> silent_units_;
+
+    bool cannot_connect_said_ = false;
+    int  late_rounds_ = 0, timely_rounds_ = 0;
+    bool late_said_ = false;
+};
+
+} // namespace hml

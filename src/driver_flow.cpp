@@ -1,0 +1,389 @@
+#include "driver_flow.hpp"
+#include <algorithm>
+#include <chrono>
+#include "util.hpp"
+
+namespace hml {
+namespace {
+
+constexpr size_t kWriteQueueLen = 64;        // more than these waiting: from there on a row has one place (its newest value)
+constexpr size_t kWriteQueueMax = 2048;      // ... and this is all there is room for
+constexpr uint32_t kPumpMs = 20;             // a subscription: the longest a pump waits (writes go out between)
+
+Driver::WriteResult write_result(Outcome k)
+{
+    switch(k) {
+        case Outcome::Ok: return Driver::WriteResult::Sent;
+        case Outcome::Refused: return Driver::WriteResult::Refused;
+        case Outcome::NotSent: return Driver::WriteResult::DoesNotFit;
+        default: return Driver::WriteResult::NoAnswer;
+    }
+}
+
+} // namespace
+
+FlowDriver::~FlowDriver()
+{
+    // (a driver is stopped before it is destroyed; this is for one that was not - the thread must not outlive it.
+    // The thread calls the driver's virtual functions: a class derived from FlowDriver calls stop() in its own
+    // destructor, while those are still its own.)
+    running_ = false;
+    wake_.notify_all();
+    if(thread_.joinable()) thread_.join();
+}
+
+bool FlowDriver::start()
+{
+    std::set<Tag*> seen;
+    for(size_t r = 0; r < write_rows(); r++) {
+        Tag* t = &write_row_tag(r);
+        if(!seen.insert(t).second) continue;
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { on_tag_changed(tag, v, src); }, true);
+    }
+    running_ = true;
+    state_ = State::Connecting;
+    thread_ = std::thread([this] { thread_main(); });
+    return true;
+}
+
+void FlowDriver::stop()
+{
+    if(!running_.exchange(false) && !thread_.joinable()) return;
+    wake_.notify_all();
+    if(thread_.joinable()) thread_.join();
+}
+
+bool FlowDriver::writes_waiting()
+{
+    std::lock_guard<std::mutex> lock(qlock_);
+    return !queue_.empty() || in_flight_;
+}
+
+bool FlowDriver::write_pending(const Tag& t) const
+{
+    std::lock_guard<std::mutex> lock(qlock_);
+    auto it = pending_.find(&t);
+    return it != pending_.end() && it->second > 0;
+}
+
+std::vector<std::string> FlowDriver::not_answering() const
+{
+    std::lock_guard<std::mutex> lock(unit_lock_);
+    std::vector<std::string> out;
+    for(int u : silent_units_) out.push_back("unit " + std::to_string(u));
+    return out;
+}
+
+// UI thread: a mapped tag was written. Each row of it that is written gets the value, unless it does not fit (said:
+// refuse_write) or the driver does not take writes now (accept_write: not connected, not read on this connection).
+void FlowDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
+{
+    if(source == this) return;
+    bool queued = false;
+    std::vector<Write> dropped;                  // (said outside the lock)
+    for(size_t r = 0; r < write_rows(); r++) {
+        if(&write_row_tag(r) != &tag) continue;
+        if(refuse_write(tag.name(), misfit(r, v))) continue;
+        if(!accept_write(tag, v)) continue;
+        std::lock_guard<std::mutex> lock(qlock_);
+        queued = true;
+        if(queue_.size() < kWriteQueueLen) { queue_.push_back({ r, v }); pending_[&tag]++; continue; }
+        // Many are waiting: the newest value of a row is the one that counts - it takes the place of the one waiting
+        // and goes to the end (the writes still go out in the order they were made). A row that is not waiting gets a
+        // place while there is room; with none left the oldest write gives its place.
+        if(!queue_full_said_ && link_state() != 1) {
+            queue_full_said_ = true;
+            HML_WARN("%s: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", type(), queue_.size());
+        }
+        auto old = std::find_if(queue_.rbegin(), queue_.rend(), [r](const Write& w) { return w.row == r; });
+        if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ r, v }); continue; }
+        if(queue_.size() < kWriteQueueMax) { queue_.push_back({ r, v }); pending_[&tag]++; continue; }
+        const Write gone = queue_.front();
+        queue_.pop_front();
+        pending_[&write_row_tag(gone.row)]--;
+        queue_.push_back({ r, v });
+        pending_[&tag]++;
+        dropped.push_back(gone);
+    }
+    for(const Write& w : dropped) write_dropped(write_row_tag(w.row), w.v, true);
+    if(queued) wake_.notify_all();          // (between two rounds: the write goes out now)
+}
+
+// ---------------------------------------------------------------- the thread
+
+void FlowDriver::thread_main()
+{
+    while(running_) {
+        if(!connect()) { backoff_wait(); continue; }
+        bool stopped = false;
+        for(;;) {
+            const uint32_t t0 = millis();
+            const Step s = round();
+            if(s == Step::Stopped || !running_) { stopped = true; break; }
+            if(s == Step::Lost) { backoff_wait(); break; }
+            if(source() == Source::Polling) {
+                const uint32_t elapsed = millis() - t0;
+                if(elapsed < cfg_.poll_ms) idle_wait(cfg_.poll_ms - elapsed);
+                if(state_ == State::Backoff) { backoff_wait(); break; }       // (a write between rounds lost the device)
+                if(!running_) { stopped = true; break; }
+            }
+        }
+        if(stopped) break;
+    }
+    // T9: stopped (DriverRegistry::stop_all let the queue go out first)
+    const bool was = link_state() == 1;
+    close();
+    drop_queue();
+    device_fail_all("not connected");
+    link_set(false);
+    if(status_) status_->set_number(0, this);
+    if(was) HML_INFO("%s %s disconnected", type(), describe().c_str());
+    state_ = State::Stopped;
+}
+
+// T1 / T2 / T3
+bool FlowDriver::connect()
+{
+    state_ = State::Connecting;
+    const Answer a = open();
+    if(!running_) { close(); return false; }
+    if(a.kind != Outcome::Ok) {
+        close();
+        device_fail_all("not connected");
+        if(status_) status_->set_number(0, this);
+        if(!cannot_connect_said_) {          // (said once until a connection came: it is tried again and again)
+            cannot_connect_said_ = true;
+            HML_WARN("%s %s: cannot connect (%s)", type(), describe().c_str(), a.why.empty() ? "no answer" : a.why.c_str());
+        }
+        state_ = State::Backoff;
+        return false;
+    }
+    cannot_connect_said_ = false;
+    state_ = State::Initialising;
+    link_set(true);
+    HML_INFO("%s %s connected", type(), describe().c_str());
+    return true;
+}
+
+FlowDriver::Step FlowDriver::keepalive_due()
+{
+    if(liveness() != Liveness::KeepAlive) return Step::Go;
+    const uint32_t due = keepalive_deadline_ms();
+    if(due == 0 || static_cast<int32_t>(millis() - due) < 0) return Step::Go;
+    lost(Answer::no_answer("no keep-alive"), "keep-alive");
+    return Step::Lost;
+}
+
+FlowDriver::Step FlowDriver::round()
+{
+    if(source() == Source::Subscription) {
+        Step s = serve_writes_and_devices(true);
+        if(s != Step::Go) return s;
+        if((s = keepalive_due()) != Step::Go) return s;
+        const Answer a = pump(kPumpMs);
+        if(!running_) return Step::Stopped;
+        if(a.lost()) { lost(a, "waiting for data"); return Step::Lost; }
+        if(state_ == State::Initialising && all_first_values()) {          // T4
+            state_ = State::Running;
+            backoff_ = cfg_.reconnect_ms;
+            link_polled();
+        }
+        return Step::Go;
+    }
+
+    const uint32_t t0 = millis();
+    begin_round();
+    const size_t n = read_requests();
+    size_t answered = 0, asked = 0;
+    bool all_answered = true;
+    std::set<int> skip;                       // a serial line: the units that did not answer in this round
+    for(size_t i = 0; i < n; i++) {
+        Step s = serve_writes_and_devices(true);        // a write before the next read
+        if(s != Step::Go) return s;
+        if((s = keepalive_due()) != Step::Go) return s;
+        const int unit = read_unit(i);
+        if(cfg_.shared_line && skip.count(unit)) { all_answered = false; continue; }
+        const Answer a = read(i);
+        asked++;
+        if(!running_) return Step::Stopped;
+        if(a.kind == Outcome::Ok || a.kind == Outcome::Refused || a.kind == Outcome::NotSent) {
+            answered++;
+            if(cfg_.shared_line) unit_state(unit, true);
+            continue;
+        }
+        if(cfg_.shared_line && a.kind == Outcome::NoAnswer) {           // T10
+            const int u = a.unit >= 0 ? a.unit : unit;
+            skip.insert(u);
+            all_answered = false;
+            unit_state(u, false);
+            continue;
+        }
+        lost(a, "reading");                                             // T5 / T12
+        return Step::Lost;
+    }
+    if(cfg_.shared_line && n > 0 && answered == 0) {                    // T11: the whole line is quiet
+        lost(Answer::no_answer("no unit answers"), "reading");
+        return Step::Lost;
+    }
+    if(!round_complete()) return Step::Go;                              // (the round is done again: a re-plan)
+    const uint32_t elapsed = millis() - t0;
+    last_round_ms_ = elapsed;
+    link_polled();                                                      // T7 (the first on a connection: T4)
+    if(state_ == State::Initialising) {
+        state_ = State::Running;
+        backoff_ = cfg_.reconnect_ms;                                   // (only here: never at the TCP connect)
+    }
+    else if(all_answered) late_round(elapsed, asked);
+    return Step::Go;
+}
+
+FlowDriver::Step FlowDriver::serve_writes_and_devices(bool device_too)
+{
+    for(;;) {
+        if(!running_) return Step::Stopped;
+        bool write = false;
+        {
+            std::lock_guard<std::mutex> lock(qlock_);
+            write = !queue_.empty();
+            if(queue_.empty()) queue_full_said_ = false;
+        }
+        Step s = Step::Go;
+        if(write) s = do_write();
+        else if(device_too) {
+            uint64_t id = 0;
+            DeviceRequest rq;
+            if(!device_next(id, rq)) return Step::Go;
+            DeviceResult rs;
+            const Answer a = device(rq, rs);
+            if(a.lost() && rs.error.empty()) rs.error = "no answer";
+            device_done(id, std::move(rs));
+            if(!running_) return Step::Stopped;
+            if(a.lost() && !(cfg_.shared_line && a.kind == Outcome::NoAnswer)) { lost(a, "System > Addresses"); return Step::Lost; }
+            continue;
+        }
+        else return Step::Go;
+        if(s != Step::Go) return s;
+    }
+}
+
+FlowDriver::Step FlowDriver::do_write()
+{
+    Write w;
+    {
+        std::lock_guard<std::mutex> lock(qlock_);
+        if(queue_.empty()) return Step::Go;
+        w = queue_.front();
+        queue_.pop_front();
+        in_flight_ = true;
+    }
+    Tag& tag = write_row_tag(w.row);
+    const Answer a = write(w.row, w.v);
+    write_done(tag, w.v, write_result(a.kind), a.kind == Outcome::NotSent ? a.why : std::string());      // (T6w; T5: NoAnswer)
+    {
+        std::lock_guard<std::mutex> lock(qlock_);
+        pending_[&tag]--;
+        in_flight_ = false;
+    }
+    if(!running_) return Step::Stopped;
+    if(!a.lost() || (cfg_.shared_line && a.kind == Outcome::NoAnswer)) return Step::Go;   // (a serial unit: said, no re-init)
+    lost(a, "writing");
+    return Step::Lost;
+}
+
+// T5: the connection is given up - what waited is said, nothing is kept for the next one (a reconnect is a start).
+void FlowDriver::lost(const Answer& a, const char* what)
+{
+    close();
+    link_set(false);
+    drop_queue();
+    device_fail_all("not connected");
+    if(status_) status_->set_number(0, this);
+    const std::string why = !a.why.empty() ? a.why : a.kind == Outcome::NoAnswer ? "no answer" : "connection lost";
+    if(running_) HML_WARN("%s %s: communication error (%s: %s), reconnecting", type(), describe().c_str(), what, why.c_str());
+    state_ = State::Backoff;
+}
+
+void FlowDriver::drop_queue()
+{
+    std::deque<Write> gone;
+    {
+        std::lock_guard<std::mutex> lock(qlock_);
+        gone.swap(queue_);
+        for(const Write& w : gone) pending_[&write_row_tag(w.row)]--;
+        queue_full_said_ = false;
+    }
+    for(const Write& w : gone) write_dropped(write_row_tag(w.row), w.v);
+}
+
+// T8: wait, then the next wait is twice as long (up to the cap) - until a round was read (T4).
+void FlowDriver::backoff_wait()
+{
+    state_ = State::Backoff;
+    const uint32_t ms = backoff_.load();
+    {
+        std::unique_lock<std::mutex> lock(qlock_);
+        wake_.wait_for(lock, std::chrono::milliseconds(ms), [this] { return !running_.load(); });
+    }
+    backoff_ = std::min<uint32_t>(ms * 2 > ms ? ms * 2 : ms, std::max(cfg_.reconnect_max_ms, cfg_.reconnect_ms));
+}
+
+// T7: until the next round - a write (or a stop) ends the wait; the write goes out and the wait goes on.
+void FlowDriver::idle_wait(uint32_t ms)
+{
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while(running_) {
+        auto deadline = until;
+        if(liveness() == Liveness::KeepAlive && keepalive_deadline_ms() != 0) {
+            const int32_t left = static_cast<int32_t>(keepalive_deadline_ms() - millis());
+            deadline = std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(left > 0 ? left : 0));
+        }
+        {
+            std::unique_lock<std::mutex> lock(qlock_);
+            wake_.wait_until(lock, deadline, [this] { return !running_.load() || !queue_.empty(); });
+        }
+        if(!running_) return;
+        if(keepalive_due() != Step::Go) return;
+        bool write = false;
+        { std::lock_guard<std::mutex> lock(qlock_); write = !queue_.empty(); }
+        if(write && serve_writes_and_devices(false) != Step::Go) return;
+        if(std::chrono::steady_clock::now() >= until) return;
+    }
+}
+
+void FlowDriver::unit_state(int unit, bool answering)
+{
+    {
+        std::lock_guard<std::mutex> lock(unit_lock_);
+        const bool silent = silent_units_.count(unit) != 0;
+        if(silent != answering) return;                     // (no change)
+        if(answering) silent_units_.erase(unit);
+        else silent_units_.insert(unit);
+    }
+    if(answering) HML_INFO("%s %s: unit %d answers again", type(), describe().c_str(), unit);
+    else HML_WARN("%s %s: unit %d does not answer", type(), describe().c_str(), unit);
+    unit_answering(unit, answering);
+}
+
+// A round that takes longer than "poll_ms": said once when three in a row were late (every request answered), again
+// only after the rounds were in time for a while (review 5 PCP3; was Modbus only).
+void FlowDriver::late_round(uint32_t elapsed, size_t requests)
+{
+    if(elapsed > cfg_.poll_ms) {
+        timely_rounds_ = 0;
+        if(++late_rounds_ >= 3 && !late_said_) {
+            late_said_ = true;
+            HML_WARN("%s: a round of reading takes %u ms, longer than \"poll_ms\" (%u ms): %zu request(s), about %u ms each. The values are that much "
+                     "older than asked for - a longer \"poll_ms\" or fewer items help",
+                     type(), static_cast<unsigned>(elapsed), static_cast<unsigned>(cfg_.poll_ms), requests,
+                     static_cast<unsigned>(requests > 0 ? elapsed / static_cast<uint32_t>(requests) : 0));
+        }
+        return;
+    }
+    late_rounds_ = 0;
+    if(late_said_ && ++timely_rounds_ >= 50) {
+        late_said_ = false;
+        HML_INFO("%s: the rounds of reading are within \"poll_ms\" (%u ms) again", type(), static_cast<unsigned>(cfg_.poll_ms));
+    }
+}
+
+} // namespace hml
