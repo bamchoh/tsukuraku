@@ -114,6 +114,7 @@ add_executable(hml_tests
   test_review5_mediums_b.cpp
   test_review5_regressions.cpp
   test_driver_names.cpp
+  test_driver_flow.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
 # (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)
