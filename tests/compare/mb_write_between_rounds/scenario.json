@@ -1,0 +1,19 @@
+{
+ "description": "Modbus TCP, poll_ms 2000: p is set at 3.0 s and q at 5.0 s, both between two rounds; another station sets p to 3 at 6.5 s",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:0=1,holding:1=2"
+ ],
+ "plan": "6.5:set+holding/0/3",
+ "run_ms": 10000,
+ "clicks": [
+  "100,50,3000",
+  "300,50,5000"
+ ],
+ "watch": [
+  "p",
+  "q",
+  "plc_ok"
+ ]
+}

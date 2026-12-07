@@ -1,0 +1,75 @@
+{
+ "title": "slmp_broken",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "d100",
+   "type": "int"
+  },
+  {
+   "name": "m0",
+   "type": "bool"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "slmp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 5007,
+   "frame": "3e",
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "D0-D999",
+    "M0-M99"
+   ],
+   "map": [
+    {
+     "tag": "d100",
+     "addr": "D100"
+    },
+    {
+     "tag": "m0",
+     "addr": "M0"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "slmp_broken"
+    },
+    {
+     "type": "button",
+     "name": "b_inc",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc",
+     "on_click": {
+      "action": "inc",
+      "tag": "d100",
+      "by": 1
+     }
+    }
+   ]
+  }
+ ]
+}

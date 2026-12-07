@@ -1,0 +1,171 @@
+{
+ "title": "fins_rw",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "d100",
+   "type": "int"
+  },
+  {
+   "name": "d102",
+   "type": "int"
+  },
+  {
+   "name": "d110",
+   "type": "float"
+  },
+  {
+   "name": "d120",
+   "type": "int"
+  },
+  {
+   "name": "w0b0",
+   "type": "bool"
+  },
+  {
+   "name": "w0b5",
+   "type": "bool"
+  },
+  {
+   "name": "w1b0",
+   "type": "bool"
+  },
+  {
+   "name": "d200",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "fins",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 9600,
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "D0-D999",
+    "W0-W99"
+   ],
+   "map": [
+    {
+     "tag": "d100",
+     "addr": "D100"
+    },
+    {
+     "tag": "d102",
+     "addr": "D102",
+     "dtype": "s32"
+    },
+    {
+     "tag": "d110",
+     "addr": "D110",
+     "dtype": "float"
+    },
+    {
+     "tag": "d120",
+     "addr": "D120",
+     "dtype": "bcd16"
+    },
+    {
+     "tag": "w0b0",
+     "addr": "W0.00"
+    },
+    {
+     "tag": "w0b5",
+     "addr": "W0.05"
+    },
+    {
+     "tag": "w1b0",
+     "addr": "W1.00"
+    },
+    {
+     "tag": "d200",
+     "addr": "D200"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "fins_rw"
+    },
+    {
+     "type": "button",
+     "name": "b_set",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "set",
+     "on_click": {
+      "action": "set",
+      "tag": "d100",
+      "value": 77
+     }
+    },
+    {
+     "type": "button",
+     "name": "b_toggle",
+     "x": 220,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "toggle",
+     "on_click": {
+      "action": "toggle",
+      "tag": "w0b5"
+     }
+    },
+    {
+     "type": "button",
+     "name": "b_jog",
+     "x": 420,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "jog",
+     "on_press": {
+      "action": "set",
+      "tag": "w1b0",
+      "value": true
+     },
+     "on_release": {
+      "action": "set",
+      "tag": "w1b0",
+      "value": false
+     }
+    },
+    {
+     "type": "button",
+     "name": "b_d200",
+     "x": 620,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "d200",
+     "on_click": {
+      "action": "set",
+      "tag": "d200",
+      "value": 12
+     }
+    }
+   ]
+  }
+ ]
+}

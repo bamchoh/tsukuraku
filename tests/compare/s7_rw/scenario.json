@@ -1,0 +1,27 @@
+{
+ "description": "S7: reads of a word, a double word, a REAL, bits, a scaled word; set, toggle, a jog whose OFF the CPU refuses (item code 03) for 2.5 s; DB2.DBW0 is refused (item code 05) from 3 s to 7 s and written at 5 s while it is",
+ "device": "s7",
+ "device_args": [
+  "--set",
+  "DB1:4:2=5,DB1:6:4=123456,DB1:10:4=1078530011,DB1:0:1=1,M:20:2=41,DB2:0:2=8"
+ ],
+ "plan": "3:refuse+DB2/0,3.5:excw,6:normal,7:unrefuse+DB2/0",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,1000",
+  "300,50,1700",
+  "500,50,2500,2000",
+  "700,50,5000"
+ ],
+ "watch": [
+  "w4",
+  "d6",
+  "d10",
+  "x0",
+  "m10",
+  "x1",
+  "mw20",
+  "db2",
+  "plc_ok"
+ ]
+}

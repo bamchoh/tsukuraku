@@ -10,7 +10,8 @@ Log lines (JSON, in the order the requests came, no times):
     ["plan", "<command>"]
 Plan (t = seconds after the first connection): excw / normal (writes get end code 0x4031 / are taken again),
 down / up, set+D/100/value (another station changes a value), slowr+ms (every read is answered that much later;
-slowr+0: back to normal).
+slowr+0: back to normal), silent / answer (nothing is answered, the connection stays: logged with answer "none" / answered
+again), broken / fixed (a read is answered one word short - an answer of another length, logged "broken" / right again).
 """
 import json
 import socket
@@ -51,6 +52,8 @@ class Device:
         self.excw = False
         self.slowr = 0.0
         self.down = False
+        self.silent = False
+        self.broken = False
         self.conns = []
         self.lock = threading.Lock()
         self.logf = open(o['log'], 'w', encoding='utf-8') if o['log'] else None
@@ -91,6 +94,14 @@ class Device:
                     self.slowr = float(arg) / 1000
                 elif cmd == 'up':
                     self.down = False
+                elif cmd == 'silent':
+                    self.silent = True
+                elif cmd == 'answer':
+                    self.silent = False
+                elif cmd == 'broken':
+                    self.broken = True
+                elif cmd == 'fixed':
+                    self.broken = False
                 else:
                     raise SystemExit('fake_slmp: unknown plan step ' + c)
             self.log('plan', c)
@@ -116,6 +127,14 @@ class Device:
                 pts = struct.unpack('<H', d[4:6])[0]
                 end, out = 0, b''
                 kind = 'bit' if sub & 1 else 'word'
+                if self.silent:          # (nothing is done and nothing is answered)
+                    if cmd == 0x1401:
+                        vals = ([(d[6 + i // 2] >> (4 if i % 2 == 0 else 0)) & 1 for i in range(pts)] if sub & 1 else
+                                [struct.unpack('<H', d[6 + 2 * i:8 + 2 * i])[0] for i in range(pts)])
+                        self.log('W', dev, num, vals, kind, 'none')
+                    else:
+                        self.log('R', dev, num, pts, kind, 'none')
+                    continue
                 if cmd == 0x0401:
                     if self.slowr:
                         time.sleep(self.slowr)
@@ -136,7 +155,11 @@ class Device:
                                 if self.mem.get((dev, num + i), 0):
                                     bs[i // 2] |= 0x10 if i % 2 == 0 else 0x01
                             out = bytes(bs)
-                    self.log('R', dev, num, pts, kind, 'ok')
+                    if self.broken and len(out) >= 2:
+                        out = out[:-2]
+                        self.log('R', dev, num, pts, kind, 'broken')
+                    else:
+                        self.log('R', dev, num, pts, kind, 'ok')
                 elif cmd == 0x1401:
                     if sub & 1:
                         vals = [(d[6 + i // 2] >> (4 if i % 2 == 0 else 0)) & 1 for i in range(pts)]

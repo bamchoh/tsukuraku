@@ -26,6 +26,8 @@ Options
        set+area/addr/value                        another station (or the PLC program) changes a value
        slow+ms                                    every answer comes that much later (slow+0: back to normal)
        silent+unit / answer+unit                  the unit stops answering (switched off) / answers again
+       gw0a+unit / gw0b+unit / gwok+unit          a gateway answers for the unit with exception 0x0A (no path) /
+                                                  0x0B (the target did not respond) / passes it on again
 """
 import json
 import socket
@@ -70,6 +72,7 @@ class Device:
             self.plan.append((float(t), c))
         self.rtu = o['framing'] == 'rtu'
         self.silent = set()
+        self.gwfail = {}
         self.busyw = False
         self.down = False
         self.slow = 0.0
@@ -123,6 +126,10 @@ class Device:
                     self.silent.add(int(arg))
                 elif cmd == 'answer':
                     self.silent.discard(int(arg))
+                elif cmd in ('gw0a', 'gw0b'):
+                    self.gwfail[int(arg)] = 0x0A if cmd == 'gw0a' else 0x0B
+                elif cmd == 'gwok':
+                    self.gwfail.pop(int(arg), None)
                 else:
                     raise SystemExit('fake_modbus: unknown plan step ' + c)
             self.log('plan', c)
@@ -132,6 +139,10 @@ class Device:
 
     def pdu(self, p, unit):
         fc = p[0]
+        if unit in self.gwfail:
+            x = self.gwfail[unit]
+            self.log('gw', fc, unit, 'exc%X' % x)
+            return bytes([fc | 0x80, x])
         if fc in RD:
             a, q = struct.unpack('>HH', p[1:5])
             area = RD[fc]

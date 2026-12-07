@@ -1,0 +1,78 @@
+{
+ "title": "mb_gateway_0B",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "a",
+   "type": "int"
+  },
+  {
+   "name": "b",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "holding:0-99"
+   ],
+   "poll_ms": 200,
+   "timeout_ms": 500,
+   "map": [
+    {
+     "tag": "a",
+     "area": "holding",
+     "addr": 1,
+     "unit_id": 1
+    },
+    {
+     "tag": "b",
+     "area": "holding",
+     "addr": 2,
+     "unit_id": 2
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_gateway_0B"
+    },
+    {
+     "type": "button",
+     "name": "ib",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc b",
+     "on_click": {
+      "action": "inc",
+      "tag": "b",
+      "by": 1
+     }
+    }
+   ]
+  }
+ ]
+}

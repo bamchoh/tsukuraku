@@ -1,0 +1,21 @@
+{
+ "description": "S7: the CPU goes away for 1.2 s while a jog is held (released while it is away); meanwhile another station sets DB1.DBW4 from 5 to 50. Back, its reads are slow (1.5 s each) for a while; inc is pressed once right after the reconnect, before the CPU was read again, and twice after",
+ "device": "s7",
+ "device_args": [
+  "--set",
+  "DB1:4:2=5"
+ ],
+ "plan": "1.8:down,1.9:set+DB1/4/2/50,2.0:slowr+1500,3.0:up,7.0:slowr+0",
+ "run_ms": 11000,
+ "clicks": [
+  "300,50,1000,1700",
+  "100,50,4500",
+  "100,50,8000",
+  "100,50,9500"
+ ],
+ "watch": [
+  "w4",
+  "x1",
+  "plc_ok"
+ ]
+}

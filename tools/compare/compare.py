@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run the scenario projects of tests/compare/ on two runtimes - the previous release and the new build - against a fake
-device that writes down every request, and compare what each did. Python standard library only.
+device (Modbus TCP / RTU, SLMP, FINS, S7) that writes down every request, and compare what each did. Python standard library only.
 
     python tools/compare/compare.py --new build/bin/hml_runtime --old baseline/hml_runtime [--out compare-out]
                                     [--only mb_writes,mb_types] [--jobs 4] [--port-base 38000]
@@ -40,7 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SCEN = os.path.join(ROOT, 'tests', 'compare')
 EXPECTED = os.path.join(HERE, 'expected')
-DEVICES = {'modbus': 'fake_modbus.py', 'slmp': 'fake_slmp.py'}
+DEVICES = {'modbus': 'fake_modbus.py', 'slmp': 'fake_slmp.py', 'fins': 'fake_fins.py', 's7': 'fake_s7.py'}
 
 
 # ---------------------------------------------------------------- running one scenario on one runtime
@@ -78,7 +78,7 @@ def prepare(name, sc, work, port, broker_port=None, away=None):
     for d in p.get('drivers', []):
         if away and d.get('name') in away:
             d.update(host='127.0.0.1', port=away[d['name']].getsockname()[1])
-        elif 'port' in d and d.get('type') in ('modbus_tcp', 'modbus_rtu', 'slmp'):      # (modbus_rtu: "host" / "port", fake_modbus.py --framing rtu)
+        elif 'port' in d and d.get('type') in ('modbus_tcp', 'modbus_rtu', 'slmp', 'fins', 's7'):      # (modbus_rtu: "host" / "port", fake_modbus.py --framing rtu)
             d['port'] = port
         if d.get('type') == 'mqtt' and broker_port:
             d.update(host='127.0.0.1', port=broker_port, tls=False)
@@ -129,9 +129,14 @@ def run_one(exe, name, sc, work, port, out):
     if broker and sc.get('broker_down') is not None:
         threading.Timer(float(sc['broker_down']), broker.kill).start()
     away = away_ports(sc)
-    pj, disp = prepare(name, sc, work, port, broker_port, away)
     if not free_port(port):
-        raise RuntimeError('port %d is in use' % port)
+        # (something else has it - on a CI runner often the local end of another program's connection: one the system
+        # gives instead, so that a busy port is not a difference)
+        s = socket.socket()
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+        s.close()
+    pj, disp = prepare(name, sc, work, port, broker_port, away)
     req = os.path.join(work, 'requests.jsonl')
     dev_args = [sys.executable, '-I', os.path.join(HERE, DEVICES[sc.get('device', 'modbus')]),
                 '--port', str(port), '--log', req] + [str(a) for a in sc.get('device_args', [])]

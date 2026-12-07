@@ -1,0 +1,27 @@
+{
+ "description": "FINS/TCP: reads of a word, s32 (D102 = 57920 + 1 * 65536), float, BCD, bits of a word; set, toggle, a jog whose OFF the PLC refuses (end code 2101) for 2.5 s; D200 is refused (end code 1103) from 3 s to 7 s and written at 5 s while it is",
+ "device": "fins",
+ "device_args": [
+  "--set",
+  "D100=5,D102=57920,D103=1,D110=52429,D111=16800,D120=4660,W0=1,D200=8"
+ ],
+ "plan": "3:refuse+D/200,3.5:excw,6:normal,7:unrefuse+D/200",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,1000",
+  "300,50,1700",
+  "500,50,2500,2000",
+  "700,50,5000"
+ ],
+ "watch": [
+  "d100",
+  "d102",
+  "d110",
+  "d120",
+  "w0b0",
+  "w0b5",
+  "w1b0",
+  "d200",
+  "plc_ok"
+ ]
+}
