@@ -190,6 +190,13 @@ public:
         REQUIRE((!on || idle_));
     }
     void written_clear() { std::lock_guard<std::mutex> l(written_mu_); written_.clear(); }
+    // The node "Gate" as a gateway server has it (Tsukuraku's opcua_server, a Modbus or S7 gateway): its value is a
+    // device's behind the server. Away: the server answers BadNoCommunication for that node - reads and writes - and
+    // goes on answering everything else.
+    void gate_away(bool on) { gate_away_ = on; }
+    int gate_value() const { return gate_value_; }
+    // the sessions the server holds now (also those of clients that are gone and did not close theirs)
+    size_t sessions() { return UA_Server_getStatistics(server_).ss.currentSessionCount; }
 
     uint16_t port = 0;
     UA_UInt16 ns = 0;
@@ -243,7 +250,34 @@ private:
         add("Big", static_cast<UA_Int32>(1), UA_TYPES_INT32);
         UA_String name = UA_STRING_STATIC("a");
         add("Name", name, UA_TYPES_STRING);
+        add_gate();
         return UA_Server_run_startup(server_) == UA_STATUSCODE_GOOD;
+    }
+    void add_gate()
+    {
+        UA_VariableAttributes a = UA_VariableAttributes_default;
+        a.dataType = UA_TYPES[UA_TYPES_INT16].typeId;
+        a.valueRank = UA_VALUERANK_SCALAR;
+        a.accessLevel = UA_ACCESSLEVELMASK_READ | UA_ACCESSLEVELMASK_WRITE;
+        a.displayName = UA_LOCALIZEDTEXT(const_cast<char*>("en-US"), const_cast<char*>("Gate"));
+        UA_DataSource ds{};
+        ds.read = [](UA_Server*, const UA_NodeId*, void*, const UA_NodeId*, void* ctx, UA_Boolean, const UA_NumericRange*, UA_DataValue* dv) -> UA_StatusCode {
+            auto* self = static_cast<TestServer*>(ctx);
+            if(self->gate_away_) return UA_STATUSCODE_BADNOCOMMUNICATION;
+            UA_Int16 v = static_cast<UA_Int16>(self->gate_value_.load());
+            UA_Variant_setScalarCopy(&dv->value, &v, &UA_TYPES[UA_TYPES_INT16]);
+            dv->hasValue = true;
+            return UA_STATUSCODE_GOOD;
+        };
+        ds.write = [](UA_Server*, const UA_NodeId*, void*, const UA_NodeId*, void* ctx, const UA_NumericRange*, const UA_DataValue* dv) -> UA_StatusCode {
+            auto* self = static_cast<TestServer*>(ctx);
+            if(self->gate_away_) return UA_STATUSCODE_BADNOCOMMUNICATION;
+            if(!dv->hasValue || !UA_Variant_hasScalarType(&dv->value, &UA_TYPES[UA_TYPES_INT16])) return UA_STATUSCODE_BADTYPEMISMATCH;
+            self->gate_value_ = *static_cast<UA_Int16*>(dv->value.data);
+            return UA_STATUSCODE_GOOD;
+        };
+        UA_Server_addDataSourceVariableNode(server_, id("Gate"), UA_NODEID_NUMERIC(0, UA_NS0ID_OBJECTSFOLDER), UA_NODEID_NUMERIC(0, UA_NS0ID_ORGANIZES),
+                                            UA_QUALIFIEDNAME(ns, const_cast<char*>("Gate")), UA_NODEID_NUMERIC(0, UA_NS0ID_BASEDATAVARIABLETYPE), a, ds, this, nullptr);
     }
     template <class T> void add(const char* name, T value, int type)
     {
@@ -259,7 +293,8 @@ private:
     ServerOptions opt_;
     UA_Server* server_ = nullptr;
     std::thread thread_;
-    std::atomic<bool> running_{ false }, paused_{ false }, idle_{ false };
+    std::atomic<bool> running_{ false }, paused_{ false }, idle_{ false }, gate_away_{ false };
+    std::atomic<int> gate_value_{ 3 };
 };
 
 int start(Runtime& rt, const json& cfg) { json arr = json::array({ cfg }); return rt.drivers.load(&arr); }
@@ -753,6 +788,95 @@ TEST_CASE("opcua_client: a server that takes the connection and closes it - trie
     // it connects when the server is there again
     proxy.close_at_accept(false);
     CHECK(wait_for(rt, [&] { return t.online->get_number() == 1 && t.temp->get_number() == 21.5; }, 15000));
+}
+
+// A gateway server (Tsukuraku's opcua_server, a Modbus / S7 gateway) answers BadNoCommunication for a node whose device
+// behind it is away. That is the server's answer about that node, not a lost connection: before, the client took it as
+// one (UA_Client_writeValueAttribute folds the request's status and the node's into one code) and dropped and made its
+// session again at every write - a heartbeat every beat: every tag greyed, a session left on the server each time (review 5,
+// Q4-3). 0.10.0 refused the write and kept the connection; so again.
+TEST_CASE("opcua_client: a gateway's BadNoCommunication for one node is that node's refusal - the connection and the other tags stay (review 5, Q4-3)" * doctest::test_suite("safety"))
+{
+    TestServer server({ nullptr, false, false });
+    Runtime rt;
+    Tags t(rt);
+    Tag* gate = rt.tag("gate", TagType::Int, 0);
+    gate->set_device_driver("plc");
+    StopDrivers stop;
+    json cfg = base_cfg(server);
+    cfg["map"].push_back(json{ { "tag", "gate" }, { "node", server.node("Gate") }, { "access", "rw" } });
+    Driver* d = start_plc(rt, t, cfg);
+    REQUIRE(wait_for(rt, [&] { return gate->get_number() == 3; }));
+    const uint64_t e0 = d->link_epoch();
+    const size_t sessions0 = server.sessions();
+    write_notices_clear();
+
+    // the device behind the gateway goes: the node's value is not known (greyed), the others are the server's as before
+    server.gate_away(true);
+    CHECK(wait_for(rt, [&] { return gate->device_refused(); }));
+    for(int i = 0; i < 3; i++) {                                    // (as a heartbeat: again and again)
+        REQUIRE(rt.wait_writable());
+        gate->set_number(10 + i, nullptr);
+        REQUIRE(wait_for(rt, [&] { return notice("gate", WriteProblem::Refused); }));
+        write_notices_clear();
+    }
+    wait_for(rt, [] { return false; }, 500);
+    CHECK_FALSE(notice("gate", WriteProblem::NoAnswer));
+    CHECK(d->link_epoch() == e0);                                   // (not made again - before: a new session at every write)
+    CHECK(d->link_state() == 1);
+    CHECK(t.online->get_number() == 1);
+    CHECK_FALSE(tag_feed_offline(*t.temp));
+    CHECK_FALSE(t.temp->device_refused());
+    CHECK(server.sessions() == sessions0);
+    // the other nodes are written as before
+    t.count->set_number(6, nullptr);
+    CHECK(wait_for(rt, [&] { return server.number("Count") == 6; }));
+
+    // back: the node's value again, and it takes writes
+    server.gate_away(false);
+    CHECK(wait_for(rt, [&] { return !gate->device_refused() && gate->get_number() == 3; }));
+    REQUIRE(rt.wait_writable());
+    gate->set_number(42, nullptr);
+    CHECK(wait_for(rt, [&] { return server.gate_value() == 42; }));
+    CHECK(d->link_epoch() == e0);
+}
+
+// Every lost connection leaves its session on the server: the channel is gone, the server cannot know that the client is,
+// and keeps it for the session timeout the client asked for - open62541's default 20 min. Tsukuraku's opcua_server takes
+// 20 sessions: after 20 losses nobody could connect (review 5, Q4-2). The client asks for 4 x timeout_ms, at least 10 s: a
+// lost session goes soon; a live one is kept (the client asks the server's state every timeout_ms / 4).
+TEST_CASE("opcua_client: a lost connection's session goes from the server soon (the client asks for a short session timeout); a live one stays (review 5, Q4-2)" * doctest::test_suite("safety"))
+{
+    TestServer server({ nullptr, false, false });
+    hmltest::LinkProxy proxy(server.port);
+    Runtime rt;
+    Tags t(rt);
+    StopDrivers stop;
+    json cfg = base_cfg(server);
+    cfg["endpoint"] = "opc.tcp://127.0.0.1:" + std::to_string(proxy.port());
+    Driver* d = start_plc(rt, t, cfg);                              // (timeout_ms 1000: session timeout 10 s)
+    REQUIRE(server.sessions() == 1);
+    for(int i = 0; i < 3; i++) {                                    // the link goes 3 times: 3 sessions left on the server
+        const uint64_t e = d->link_epoch();
+        proxy.away(true);
+        REQUIRE(wait_for(rt, [&] { return d->link_state() == 0; }, 5000));
+        proxy.away(false);
+        REQUIRE(wait_for(rt, [&] { return d->link_epoch() > e && d->link_state() == 1 && t.online->get_number() == 1; }, 15000));
+    }
+    const uint32_t t0 = millis();
+    MESSAGE(server.sessions() << " sessions on the server after 3 losses");
+    REQUIRE(server.sessions() >= 2);                               // (4 here: open62541 does not take a session over to a new channel)
+    // they go within the session timeout (10 s, and the server's look every second or so); before: 20 min
+    const uint64_t e1 = d->link_epoch();
+    CHECK(wait_for(rt, [&] { return server.sessions() == 1; }, 16000));
+    MESSAGE("down to 1 after " << (millis() - t0) << " ms");
+    // the live one stays - more than its session timeout, without a write or a change of a value
+    wait_for(rt, [&] { return millis() - t0 > 13000; }, 16000);
+    CHECK(server.sessions() == 1);
+    CHECK(d->link_epoch() == e1);
+    CHECK(d->link_state() == 1);
+    t.count->set_number(8, nullptr);
+    CHECK(wait_for(rt, [&] { return server.number("Count") == 8; }));
 }
 
 #endif

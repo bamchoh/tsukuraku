@@ -28,7 +28,9 @@
 // reconnect_ms and the nodes are read before anything is written. A write that got no answer is
 // NoAnswer (the server may hold it or not), never a refusal: only a Bad status the server gives
 // about the value or the node (BadNotWritable, BadTypeMismatch, BadOutOfRange,
-// BadUserAccessDenied ...) is one (no_answer()).
+// BadUserAccessDenied, and a gateway's BadNoCommunication / BadTimeout for a device behind it that is
+// away ...) is one (no_answer()); the connection stays. A lost session stays on the server for the
+// session timeout this client asks for: 4 x timeout_ms, at least 10 s (make_client).
 #include "driver.hpp"
 #include "project.hpp"
 #include "project_files.hpp"
@@ -100,6 +102,11 @@ UA_Logger g_logger{ ua_log, nullptr, nullptr };
 // A status that says the request or its answer did not get through - the channel, the session, a timeout - not what the
 // server says about the value or the node: the server may have done it or not, and the connection is lost (the session
 // is made again). Every other Bad status is the server's answer: a refusal.
+// Asked ONLY about the status of a whole request (responseHeader.serviceResult: open62541 puts its own BadTimeout,
+// BadConnectionClosed ... there too), never about the status of one node in the answer: a gateway server answers
+// BadNoCommunication, BadCommunicationError, BadTimeout ... for a node whose device behind it is away (Tsukuraku's own
+// opcua_server does) - the server answered, about that node: a refusal, and the session stays (review 5, Q4-3: the
+// client dropped and made its session again at every write to such a node, greyed every tag and left a session each time).
 bool no_answer(UA_StatusCode rc)
 {
     switch(rc) {
@@ -127,6 +134,29 @@ bool no_answer(UA_StatusCode rc)
             return false;
     }
 }
+
+// One attribute of one node (UA_Client_read*Attribute folds the status of the request and the node's into one code: a
+// node's BadNoCommunication looked like a lost connection). Returns the status of the request (no_answer() is asked about
+// it); the node's value and status are in *out.
+UA_StatusCode read_attribute(UA_Client* c, const UA_NodeId& node, UA_AttributeId attr, UA_DataValue* out)
+{
+    UA_ReadValueId id;
+    UA_ReadValueId_init(&id);
+    id.nodeId = node;                                      // (a shallow copy: not cleared here)
+    id.attributeId = attr;
+    UA_ReadRequest req;
+    UA_ReadRequest_init(&req);
+    req.nodesToRead = &id;
+    req.nodesToReadSize = 1;
+    UA_ReadResponse resp = UA_Client_Service_read(c, req);
+    UA_StatusCode rc = resp.responseHeader.serviceResult;
+    if(rc == UA_STATUSCODE_GOOD && resp.resultsSize != 1) rc = UA_STATUSCODE_BADUNEXPECTEDERROR;      // (an answer, a wrong one)
+    if(rc == UA_STATUSCODE_GOOD) { *out = resp.results[0]; UA_DataValue_init(&resp.results[0]); }
+    UA_ReadResponse_clear(&resp);
+    return rc;
+}
+// the status a node answered (no status: Good)
+UA_StatusCode node_status(const UA_DataValue& dv) { return dv.hasStatus ? dv.status : UA_STATUSCODE_GOOD; }
 
 // an encrypted private key would make open62541 ask for its password on stdin
 UA_StatusCode no_key_password(UA_ClientConfig*, UA_ByteString*) { return UA_STATUSCODE_BADSECURITYCHECKSFAILED; }
@@ -454,6 +484,13 @@ UA_Client* OpcUaClientDriver::make_client()
     cc->clientDescription.applicationName = UA_LOCALIZEDTEXT_ALLOC("en-US", "Tsukuraku Runtime");
     if(!user_.empty()) UA_ClientConfig_setAuthenticationUsername(cc, user_.c_str(), pass_.c_str());
     cc->timeout = timeout_ms_;
+    // How long the server keeps this session when the client is gone (open62541's default asks 20 min). Each lost
+    // connection leaves its session there until then - the channel is gone, the server cannot know - and a new one is
+    // made: Tsukuraku's opcua_server takes 20, so 20 losses within 20 min shut out every client (review 5, Q4-2). A
+    // session that is alive never gets near it: the client asks the server's state every timeout_ms / 4 (1 s at most,
+    // probe) and gives the session up after timeout_ms without an answer - 4 x timeout_ms, at least 10 s, is well above
+    // the longest quiet time of a live session. (The server may revise it; open62541 grants anything up to its maximum.)
+    cc->requestedSessionTimeout = static_cast<UA_UInt32>(std::min<uint64_t>(std::max<uint64_t>(10000, 4ull * timeout_ms_), 0xFFFFFFFFull));
     cc->clientContext = this;
     cc->stateCallback = on_state;
     // (noReconnect stays off: open62541 also uses its reconnect to move from the None channel it
@@ -485,13 +522,16 @@ bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
         if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s' is not a node id", it.node_text.c_str()); return false; }
     }
     if(it.writable) {
-        UA_NodeId dt;
-        rc = UA_Client_readDataTypeAttribute(c, it.node, &dt);
-        if(rc != UA_STATUSCODE_GOOD && lost(rc, "reading the data type of a node")) return false;
-        if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc)); return false; }
-        const UA_DataType* type = UA_findDataType(&dt);
+        UA_DataValue dv;
+        UA_DataValue_init(&dv);
+        rc = read_attribute(c, it.node, UA_ATTRIBUTEID_DATATYPE, &dv);
+        if(rc != UA_STATUSCODE_GOOD && lost(rc, "reading the data type of a node")) { UA_DataValue_clear(&dv); return false; }
+        if(rc == UA_STATUSCODE_GOOD) rc = node_status(dv);                  // (the node's answer: no type, the connection stays)
+        if(rc == UA_STATUSCODE_GOOD && !UA_Variant_hasScalarType(&dv.value, &UA_TYPES[UA_TYPES_NODEID])) rc = UA_STATUSCODE_BADUNEXPECTEDERROR;
+        if(UA_StatusCode_isBad(rc)) { HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc)); UA_DataValue_clear(&dv); return false; }
+        const UA_DataType* type = UA_findDataType(static_cast<const UA_NodeId*>(dv.value.data));
         { std::lock_guard<std::mutex> l(mu_); it.type = type; }
-        UA_NodeId_clear(&dt);
+        UA_DataValue_clear(&dv);
         // (the heartbeat on a Boolean node: it would never change - driver.hpp heartbeat_on_bit)
         if(it.tag == heartbeat_tag() && it.type == &UA_TYPES[UA_TYPES_BOOLEAN]) heartbeat_on_bit();
     }
@@ -598,15 +638,30 @@ bool OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
     const bool misfit = !why.empty();
     bool unanswered = false;
     if(why.empty()) {
-        const UA_StatusCode rc = UA_Client_writeValueAttribute(c, it.node, &e.var);
+        UA_WriteValue wv;
+        UA_WriteValue_init(&wv);
+        wv.nodeId = it.node;                                 // (shallow copies: not cleared here)
+        wv.attributeId = UA_ATTRIBUTEID_VALUE;
+        wv.value.value = e.var;
+        wv.value.hasValue = true;
+        UA_WriteRequest req;
+        UA_WriteRequest_init(&req);
+        req.nodesToWrite = &wv;
+        req.nodesToWriteSize = 1;
+        UA_WriteResponse resp = UA_Client_Service_write(c, req);
+        const UA_StatusCode service = resp.responseHeader.serviceResult;
+        const UA_StatusCode rc = service != UA_STATUSCODE_GOOD ? service : resp.resultsSize == 1 ? resp.results[0] : UA_STATUSCODE_BADUNEXPECTEDERROR;
+        UA_WriteResponse_clear(&resp);
         if(rc != UA_STATUSCODE_GOOD) {
             UA_SecureChannelState ch;
             UA_SessionState ss;
             UA_Client_getState(c, &ch, &ss, nullptr);
             // no answer within timeout_ms, the channel or the session went (BadTimeout, BadSecureChannelClosed ...): the
             // server may have taken the value or not - not a refusal (review 5, Q3-4: a server that answered late had
-            // it, and the HMI said "not written" and showed the value that was not sent as the server's)
-            unanswered = no_answer(rc) || ss != UA_SESSIONSTATE_ACTIVATED;
+            // it, and the HMI said "not written" and showed the value that was not sent as the server's). Only the
+            // request's status says so: the node's (results[0]) is the server's answer about the node - a gateway's
+            // BadNoCommunication for a device that is away is a refusal of this write (Q4-3; as 0.10.0)
+            unanswered = no_answer(service) || ss != UA_SESSIONSTATE_ACTIVATED;
             why = unanswered ? std::string("no answer (") + UA_StatusCode_name(rc) + ")" : std::string("the server answered ") + UA_StatusCode_name(rc);
             if(unanswered) lost_ = true;
         }
@@ -627,8 +682,9 @@ bool OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
     // stayed on the screen until a reconnect)
     UA_DataValue dv;
     UA_DataValue_init(&dv);
-    const UA_StatusCode rc = UA_Client_readValueAttribute(c, it.node, &dv.value);
-    if(rc == UA_STATUSCODE_GOOD) { dv.hasValue = true; on_value(w.item, &dv); }
+    const UA_StatusCode rc = read_attribute(c, it.node, UA_ATTRIBUTEID_VALUE, &dv);
+    // (a node that answers no good value - a gateway's BadNoCommunication - is left as the subscription shows it, as 0.10.0)
+    if(rc == UA_STATUSCODE_GOOD && UA_StatusCode_isEqualTop(node_status(dv), UA_STATUSCODE_GOOD) && dv.hasValue) on_value(w.item, &dv);
     UA_DataValue_clear(&dv);
     return !(rc != UA_STATUSCODE_GOOD && lost(rc, "reading a value back"));
 }
@@ -749,10 +805,23 @@ bool OpcUaClientDriver::session(UA_Client* c)
         if(UA_NodeId_isNull(&items_[i].node)) { items_[i].tag->set_device_refused(true); continue; }
         UA_MonitoredItemCreateRequest mr = UA_MonitoredItemCreateRequest_default(items_[i].node);
         mr.requestedParameters.samplingInterval = publish_ms_;
-        UA_MonitoredItemCreateResult r = UA_Client_MonitoredItems_createDataChange(c, sub, UA_TIMESTAMPSTORETURN_SOURCE, mr, &ctx_[i], data_change, nullptr);
-        if(r.statusCode != UA_STATUSCODE_GOOD && lost(r.statusCode, "watching a node")) return false;
-        if(r.statusCode != UA_STATUSCODE_GOOD) {
-            HML_WARN("opcua_client: '%s': %s", items_[i].node_text.c_str(), UA_StatusCode_name(r.statusCode));
+        // (the request's status and the node's apart, as in do_write: UA_Client_MonitoredItems_createDataChange folds them)
+        UA_CreateMonitoredItemsRequest mreq;
+        UA_CreateMonitoredItemsRequest_init(&mreq);
+        mreq.subscriptionId = sub;
+        mreq.timestampsToReturn = UA_TIMESTAMPSTORETURN_SOURCE;
+        mreq.itemsToCreate = &mr;
+        mreq.itemsToCreateSize = 1;
+        void* context = &ctx_[i];
+        UA_Client_DataChangeNotificationCallback callback = data_change;
+        UA_Client_DeleteMonitoredItemCallback no_delete = nullptr;
+        UA_CreateMonitoredItemsResponse mresp = UA_Client_MonitoredItems_createDataChanges(c, mreq, &context, &callback, &no_delete);
+        const UA_StatusCode service = mresp.responseHeader.serviceResult;
+        const UA_StatusCode rc_node = service != UA_STATUSCODE_GOOD ? service : mresp.resultsSize == 1 ? mresp.results[0].statusCode : UA_STATUSCODE_BADUNEXPECTEDERROR;
+        UA_CreateMonitoredItemsResponse_clear(&mresp);
+        if(service != UA_STATUSCODE_GOOD && lost(service, "watching a node")) return false;
+        if(rc_node != UA_STATUSCODE_GOOD) {
+            HML_WARN("opcua_client: '%s': %s", items_[i].node_text.c_str(), UA_StatusCode_name(rc_node));
             items_[i].tag->set_device_refused(true);
         }
     }
