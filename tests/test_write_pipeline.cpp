@@ -841,3 +841,102 @@ TEST_CASE("write pipeline: a tag of a PLC driver whose link says -1 is refused -
     CHECK(write_tag(*t, WriteInput::exact(Value::number(6, TagType::Int)), { WriteFrom::Mqtt, &rt }).ok());
     CHECK(t->get_number() == 6);
 }
+
+namespace {
+// A PLC that is connected and read; what it is handed goes to `sent`, which outlives it (stop_all destroys it)
+class SinkPlc final : public Driver {
+public:
+    explicit SinkPlc(std::vector<Value>* sent) : sent_(sent) {}
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    bool link_polls_cyclically() const override { return true; }
+    void map(Tag* t)
+    {
+        t->set_device_driver(name());
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this && accept_write(tag, v)) sent_->push_back(v); }, true);
+    }
+    void up(Runtime& rt) { link_set(true); link_polled(); for(int i = 0; i < 3; i++) rt.pump(); }
+private:
+    std::vector<Value>* sent_;
+};
+
+// A driver that writes the tag from the network while the drivers are stopped (stop_all stops the last one first)
+class WritesWhileStopping final : public Driver {
+public:
+    const char* type() const override { return "sim"; }
+    bool start() override { return true; }
+    void stop() override
+    {
+        if(tag) result = write_tag(*tag, WriteInput::exact(Value::number(7, TagType::Int)), { WriteFrom::Mqtt, this });
+    }
+    Tag* tag = nullptr;
+    std::optional<hml::WriteResult> result;
+};
+
+std::atomic<bool> s_checked{ false };
+} // namespace
+
+TEST_CASE("write pipeline: a write from the network checked just before the drivers stop reaches them - the tag never shows a value no driver got" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    struct Done {
+        ~Done() { write_tag_network_pause = nullptr; write_notices_clear(); drivers().stop_all(); }
+    } done;
+    const Value zero = Value::number(0, TagType::Int);
+    Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 100);
+    REQUIRE(t);
+    std::vector<Value> sent;
+    auto p = std::make_unique<SinkPlc>(&sent);
+    SinkPlc* plc = p.get();
+    plc->set_name("plc");
+    drivers().add(std::move(p));
+    plc->map(t);
+    plc->up(rt);
+    // the peer is held between its check and its commit while the UI thread stops the drivers (a reload, Driver Apply)
+    s_checked = false;
+    write_tag_network_pause = +[] { s_checked = true; sleep_ms(100); };
+    std::optional<hml::WriteResult> r;
+    std::thread peer([&] { r = write_tag(*t, WriteInput::exact(Value::number(42, TagType::Int)), { WriteFrom::Mqtt, &rt }); });
+    while(!s_checked) std::this_thread::yield();
+    drivers().stop_all();
+    peer.join();
+    write_tag_network_pause = nullptr;
+    REQUIRE(r);
+    REQUIRE(r->ok());                                            // (checked while the PLC was there: taken ...)
+    CHECK(t->get_number() == 42);
+    REQUIRE(sent.size() == 1);                                   // (... and handed to the driver before it stopped)
+    CHECK(sent[0].num == 42);
+}
+
+TEST_CASE("write pipeline: a write from the network while the drivers are being stopped is refused - the driver would not send it" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    struct Done {
+        ~Done() { write_notices_clear(); drivers().stop_all(); }
+    } done;
+    const Value zero = Value::number(0, TagType::Int);
+    Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 100);
+    REQUIRE(t);
+    std::vector<Value> sent;
+    auto p = std::make_unique<SinkPlc>(&sent);
+    SinkPlc* plc = p.get();
+    plc->set_name("plc");
+    drivers().add(std::move(p));
+    plc->map(t);
+    plc->up(rt);
+    auto w = std::make_unique<WritesWhileStopping>();
+    WritesWhileStopping* writer = w.get();
+    writer->set_name("net");
+    drivers().add(std::move(w));
+    REQUIRE(write_tag(*t, WriteInput::exact(Value::number(3, TagType::Int)), { WriteFrom::Mqtt, &rt }).ok());
+    writer->tag = t;
+    drivers().stop_all();
+    REQUIRE(writer->result);
+    CHECK_FALSE(writer->result->ok());
+    CHECK(writer->result->step == WriteStep::Link);
+    CHECK(writer->result->problem == WriteProblem::NotConnected);
+    CHECK(t->get_number() == 3);                                 // (not shown as sent)
+    CHECK(sent.size() == 1);                                     // (the 3, handed over before the drivers stopped)
+    CHECK_FALSE(drivers().closed());                             // (open again for the drivers started next)
+}

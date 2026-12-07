@@ -28,6 +28,8 @@ const char* write_from_name(WriteFrom from)
 
 bool write_from_network(WriteFrom from) { return from == WriteFrom::Mqtt || from == WriteFrom::OpcUa; }
 
+void (*write_tag_network_pause)() = nullptr;
+
 namespace {
 
 bool same_value(const Value& a, const Value& b) { return a.is_string() == b.is_string() && (a.is_string() ? a.str == b.str : a.num == b.num); }
@@ -114,6 +116,9 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     // reach the PLC: the tag must not show the value as if it had)
     if(!d && !writer.empty())
         return refuse(WriteStep::Link, WriteProblem::NotConnected, vformat("no connection to '%s' (not running)", writer.c_str()));
+    // (... or the drivers are being stopped - the runtime stops, a reload, Driver Apply: given now, it is not sent)
+    if(d && drivers().closed())
+        return refuse(WriteStep::Link, WriteProblem::NotConnected, vformat("no connection to '%s' (the drivers are stopping)", writer.c_str()));
     if(d && !d->parked()) {
         std::string misfit;
         if(const auto problem = d->write_route(tag, v, &misfit)) {
@@ -155,9 +160,12 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     Value v;
     std::shared_ptr<Driver> d;
     if(write_from_network(origin.from)) {
-        // the network's: steps 2 - 6 without a word - the caller answers the peer (any thread)
+        // the network's: steps 2 - 6 without a word - the caller answers the peer (any thread). From the check to the
+        // commit the drivers are not stopped (DriverRegistry::hold_writes): what is committed reaches them.
+        auto held = drivers().hold_writes();
         WriteResult r = check(tag, in, origin, v, d);
         if(!r.ok()) return r;
+        if(write_tag_network_pause) write_tag_network_pause();
         const Value before = tag.get();
         tag.set(v, origin.source);
         r.changed = !same_value(before, tag.get());

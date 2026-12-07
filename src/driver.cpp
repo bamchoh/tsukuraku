@@ -357,13 +357,25 @@ bool DriverRegistry::flush_writes(uint32_t ms)
 
 void DriverRegistry::stop_all()
 {
+    // Closed to writes first: a write from another thread that was checked is committed now (it holds writes_lock_ from
+    // its check to its commit), and one that comes later is refused (write_tag). What was committed and not handed to the
+    // drivers yet - the tag store hands changes to them at its dispatch, on this thread - is handed to them now: they
+    // still run and are subscribed, and the flush below lets it go out (a tag that showed a value no driver got before).
+    {
+        std::unique_lock<std::shared_mutex> l(writes_lock_);
+        closed_ = true;
+    }
+    if(!drivers_.empty()) tags().dispatch(false);
     // What was just written - the OFF of a button that was held when the runtime is told to stop - goes out first: the
     // queues went with the drivers, and the PLC kept the ON (review 4, S3).
     if(!drivers_.empty() && !flush_writes(1000)) HML_WARN("drivers: writes were still waiting after 1 s; they are not sent");
     for(auto it = drivers_.rbegin(); it != drivers_.rend(); ++it) if(!(*it)->parked()) (*it)->stop();
     tags().unsubscribe_group(SubGroup::Driver);
-    std::lock_guard<std::mutex> l(list_lock_);       // (every driver's thread has ended: none writes a tag now)
-    drivers_.clear();
+    {
+        std::lock_guard<std::mutex> l(list_lock_);   // (every driver's thread has ended: none writes a tag now)
+        drivers_.clear();
+    }
+    closed_ = false;
 }
 
 std::shared_ptr<Driver> DriverRegistry::named(const std::string& name) const
