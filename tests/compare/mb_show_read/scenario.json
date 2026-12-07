@@ -1,0 +1,17 @@
+{
+ "description": "A PLC tag shows only what was read (#483): reads every 2.5 s; the device refuses writes (exception 6 busy) from 1 s to 5.5 s - 'sp 50' is pressed at 2 s (refused), 'sp 60' at 7 s (taken). sp is read back (rw), cmd is write-only (wo); an alarm on sp > 40; the alarm log is exported at 10 s",
+ "device": "modbus",
+ "plan": "1:busyw,5.5:normal",
+ "run_ms": 12000,
+ "clicks": [
+  "100,50,2000",
+  "300,50,7000",
+  "500,50,10000"
+ ],
+ "watch": [
+  "sp",
+  "cmd",
+  "plc_ok",
+  "sys.alarm.active"
+ ]
+}

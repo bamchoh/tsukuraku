@@ -1,0 +1,6 @@
+# mb_show_read: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- rows: 3 | changelog.d/show-read-values.md (Changed: a PLC tag shows only what was read - the refused 50 never reached sp, so the alarm on sp > 40 is not raised and cleared on it)
+- row: T,sp_high,raised,warning,sp high,50, | changelog.d/show-read-values.md (Changed: alarms see read values only - 0.11.0 raised the alarm on the value written, which the PLC refused)
+- row: T,sp_high,cleared,warning,sp high,0, | changelog.d/show-read-values.md (Changed: alarms see read values only - ... and cleared it at the next read)
++ rows: 1 | changelog.d/show-read-values.md (Changed: a PLC tag shows only what was read - only the alarm on the 60 the PLC took and was read at)

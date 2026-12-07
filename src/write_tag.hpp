@@ -1,7 +1,8 @@
 // The one way a tag is written on behalf of somebody (issue #452, "one write pipeline").
 //
 // Every entry that writes a tag for a person or for the project calls write_tag(); the tag changes there and nowhere
-// else, after every check that could keep the value from the device. Before, the tag changed first (the screen showed
+// else, after every check that could keep the value from the device. A PLC tag shows only what was read from the PLC
+// (#483): a write of a tag its device reads goes to the device, and the tag changes at the next read. Before, the tag changed first (the screen showed
 // it) and the driver decided afterwards whether it could send it - so each entry kept its own copy of "would the driver
 // refuse?", and some had none: the screen showed values that never reached the PLC.
 //
@@ -17,7 +18,13 @@
 //             (the row's type, scale, length, BCD, the type the PLC said - the driver's encode, the one it sends with)?
 //   5 LINK    does that driver take writes now (Driver::takes_writes: connected, and its device read once since)?
 //             (a start script, --set before the device was read since the start: said in the log, without the sign)
-//   6 COMMIT  the tag is set (Tag::set: a command for the drivers); one line in the operation log; a refusal at 2 - 5
+//   6 COMMIT  a tag its device READS (a "ro" / "rw" row, a node of the OPC UA client): the value is handed to that
+//             device only (Tag::command: in the order of the writes, the OFF of a held button marked) - the tag keeps
+//             the value read last and changes at the next read; the screens, alarms, the data log and the scripts see
+//             read values only, and a widget the person moved shows the tag again once the read after it (or the
+//             refusal, no answer, the drop) is known (Tag::show_again). Any other tag - "wo" (nothing reads it back),
+//             a tag of the HMI, an MQTT subscribe - is set (Tag::set: a command for the drivers that write it).
+//             One line in the operation log (the value written); a refusal at 2 - 5
 //             is one line too, and one notice: the "Not sent" sign (write_notice_post) - or, for a value typed into a
 //             field, the field's own red note (the entry shows it: it knows the field's units).
 //   7 RESULT  what the device answers comes back through the driver (Driver::write_done -> the "Not sent" sign; the
@@ -86,6 +93,9 @@ struct WriteResult {
     std::string  why;                                   // in English, for the log
     bool         not_read = false;                      // (Link) connected, but the device not read yet since
     bool         changed = false;                       // (committed) the tag holds another value now
+    bool         written = false;                       // (committed) set, or handed to the device (a transfer: a change only)
+    Value        value;                                 // (committed) the value written - for a tag its device reads, not
+                                                        // what the tag shows until the next read (#483)
     bool ok() const { return step == WriteStep::None; }
 };
 

@@ -6,6 +6,7 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -128,11 +129,27 @@ public:
     bool set(const Value& v, const void* source);
     // The same, but only a change is passed on (the transfers between devices: they repeat every period).
     bool set_if_changed(const Value& v, const void* source);
+    // A PLC tag shows only what was read from the PLC (#483): a write of a tag its device READS is a command for that
+    // device and nothing else - the value goes to the drivers (subscribe(..., true)) in the store's order of writes, the
+    // tag keeps the value read last and changes at the next read. The alarms, the data log, the scripts and the screens
+    // see read values only. Coerced as set() does; *sent: the value handed on. only_change: nothing when the tag holds
+    // that value already (a transfer). False: nothing was handed on (nobody takes commands, or only_change).
+    // A widget the person moved is shown the tag's value again once the result is known (show_again).
+    bool command(const Value& v, const void* source, bool only_change = false, Value* sent = nullptr);
+    // The UI subscribers (SubGroup::UI) get the tag's value again at the next dispatch, changed or not, with no source:
+    // a widget the person moved shows what the tag holds. Any thread (a driver: the write was refused, got no answer,
+    // was dropped). Also what a command (above) waits for: the first value its device reports after the command was
+    // handed to the drivers calls it when that value is the one the tag held.
+    void show_again();
+    // v as the tag would hold it (its type; not clamped): what set() / command() store or hand on
+    Value coerced(const Value& v) const { return coerce(v, false); }
+    // A command of this tag waits to be handed on, or for the read after it (show_again is still to come)
+    bool resync_pending() const;
     // A value read from a device (PLC): coerced to the tag's type but NOT clamped, so that the
     // HMI shows what the device really holds. The limits only restrict what the HMI writes.
     // The first value outside the limits is reported once per tag (warning in the log).
-    // While a value written on the HMI side waits to be handed to the drivers, what a device
-    // reports is dropped: it was read before that write and would undo it.
+    // While a value written on the HMI side (set: a tag no device reads back) waits to be handed to the drivers, what a
+    // device reports is dropped: it was read before that write and would undo it.
     bool set_from_device(const Value& v, const void* source);
     bool set_number_from_device(double n, const void* source) { return set_from_device(Value::number(n), source); }
     // The last value a device reported for this tag (set_from_device, taken: not one dropped for a write waiting) is `v`,
@@ -236,6 +253,12 @@ private:
     bool        last_from_device_ = false;   // the pending change is what a device reported (not a write of the HMI side)
     bool        command_ = false;            // a write of the HMI side waits to be handed to the drivers (changed or not)
     bool        release_ = false;            // ... and it was made under HeldRelease
+    Value       cmd_value_;                  // ... the value it hands on (the tag's own, or a command's: command())
+    const void* cmd_source_ = nullptr;       // ... and who wrote it
+    bool        cmd_detached_ = false;       // ... it is a command() that did not change the tag
+    enum class Resync : uint8_t { None, Waiting, Handed };
+    Resync      resync_ = Resync::None;      // command(): waits for dispatch, then for the next device value
+    bool        again_ = false;              // show_again: the UI gets the value at the next dispatch
     bool        command_subs_ = false;       // somebody subscribed with "commands"
     uint64_t    seq_ = 0;                    // the place of its newest pending write in the store's order (TagStore::order_)
     uint64_t    visited_ = 0;                // the dispatch that delivered it last (each tag once in a dispatch)

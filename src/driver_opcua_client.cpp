@@ -185,6 +185,7 @@ struct Item {
     Tag* tag = nullptr;
     std::string node_text;
     bool writable = false;
+    bool readable = true;                // not "wo": its tag shows what is read (#483)
     UA_NodeId node = UA_NODEID_NULL;     // resolved at each connection
     const UA_DataType* type = nullptr;   // the node's data type (for writes)
     bool reported = false;               // a problem with the value was logged
@@ -360,6 +361,7 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
             if(it.node_text.empty()) { HML_WARN("opcua_client: '%s' has no \"node\"", tn.c_str()); continue; }
             const std::string acc = map_access(row, "ro", "opcua_client", tn);
             it.writable = acc == "rw" || acc == "wo";
+            it.readable = acc != "wo";
             items_.push_back(std::move(it));
         }
     }
@@ -671,15 +673,16 @@ bool OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
     // held button kept a lasting "refused by the device" sign: #452 BUG-3)
     write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : misfit ? WriteResult::DoesNotFit : unanswered ? WriteResult::NoAnswer : WriteResult::Refused,
                misfit ? "'" + it.node_text + "': " + why : std::string());
-    if(why.empty() || misfit) return true;
+    if(misfit || (why.empty() && (!it.readable || it.tag == heartbeat_tag()))) return true;      // (a beat: nothing to show again)
     if(unanswered) {
         HML_WARN("opcua_client %s: %s -> '%s': %s - the server may hold it or not; the connection is made again", endpoint_.c_str(),
                  it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
         return false;
     }
-    if(!quiet) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
-    // the tag shows what the server holds again (the subscription sends changes only: the refused value
-    // stayed on the screen until a reconnect)
+    if(!why.empty() && !quiet) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
+    // The value is read back - written or refused: the tag shows only what is read (#483), and the subscription sends
+    // changes only - a write the server took without a change (it kept or limited the value) would leave a widget the
+    // person moved at what was written (the read is "the read after the write": Tag::command)
     UA_DataValue dv;
     UA_DataValue_init(&dv);
     const UA_StatusCode rc = read_attribute(c, it.node, UA_ATTRIBUTEID_VALUE, &dv);

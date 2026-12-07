@@ -99,7 +99,7 @@ inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json
     CHECK(write_tag(*t, WriteInput::exact(Value::number(t->get_number() + 1)), { WriteFrom::Widget }).ok());
     REQUIRE(pump_until([&] { overwritten = overwritten || device() == before + 1; return device() == 51; }, 5000));
     CHECK_FALSE(overwritten);                                    // the stale value plus one never reached the device (5 + 1)
-    CHECK(t->get_number() == 51);
+    CHECK(pump_until([&] { return t->get_number() == 51; }, 5000));      // (at the read after the write: #483)
     drivers().stop_all();
 }
 

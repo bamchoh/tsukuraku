@@ -81,6 +81,7 @@ add_executable(hml_tests
   test_badge.cpp
   test_values_display.cpp
   test_write_pipeline.cpp
+  test_show_read_values.cpp
   test_held_buttons.cpp
   test_held_feedback_alarm.cpp
   test_heartbeat.cpp

@@ -990,8 +990,8 @@ TEST_CASE("mqtt: a command for a tag its PLC does not write now is refused - sai
         broker.send(mqtt::publish("plant/p1/sys.alarm.pipe", "7", 0, false, 0));
     }
     broker.send(mqtt::publish("plant/p1/ok", "7", 0, false, 0));       // and one that goes through, last
-    REQUIRE(wait_for(rt, [&] { return ok->get_number() == 7; }));
-    CHECK(plc->queue.size() == 1);
+    REQUIRE(wait_for(rt, [&] { return plc->queue.size() == 1; }));     // (it goes to the PLC: ok shows what is read - #483)
+    CHECK(ok->get_number() == 1);
     CHECK(ro->get_number() == 1);
     CHECK(away->get_number() == 1);
     CHECK(sys->get_number() == 0);
@@ -1006,11 +1006,12 @@ TEST_CASE("mqtt: a command for a tag its PLC does not write now is refused - sai
     // the PLC back: written; away again: said again
     plc2->up(rt);
     broker.send(mqtt::publish("plant/p1/far", "8", 0, false, 0));
-    REQUIRE(wait_for(rt, [&] { return away->get_number() == 8; }));
-    CHECK(plc2->queue.size() == 1);
+    REQUIRE(wait_for(rt, [&] { return plc2->queue.size() == 1; }));    // (to the PLC: far shows what is read - #483)
+    CHECK(plc2->queue[0].num == 8);
+    CHECK(away->get_number() == 1);
     plc2->down();
     broker.send(mqtt::publish("plant/p1/far", "9", 0, false, 0));
     CHECK(wait_for(rt, [&] { return log_count("'plant/p1/far' -> far refused: no connection to 'plc2'") == 2; }));
-    CHECK(away->get_number() == 8);
+    CHECK(away->get_number() == 1);
     CHECK(broker.online());
 }

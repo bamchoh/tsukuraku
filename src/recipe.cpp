@@ -328,8 +328,9 @@ std::string Recipes::write(const std::string& bk, const std::string& name0)
         auto it = r->values.find(item);
         if(it == r->values.end()) continue;
         Tag* t = tags().find(item);
-        write_tag(*t, WriteInput::exact(it->second), { WriteFrom::Recipe });
-        verify_.expected[item] = t->get();
+        const WriteResult w = write_tag(*t, WriteInput::exact(it->second), { WriteFrom::Recipe });
+        // (the value written - a tag its device reads shows it only once it is read: #483)
+        verify_.expected[item] = w.ok() ? w.value : t->get();
         // the connections this value goes out on and comes back by, as they are now: the check only believes what was
         // read after this (the tag's device: a write goes to it and it reads the value back)
         if(Driver* d = driver_named(t->device_driver()); d && d->link_state() >= 0 && !verify_.links.count(d->name()))
