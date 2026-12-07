@@ -1817,7 +1817,7 @@ verifies the certificate of the server.** The implementation is open62541 (MPL-2
 | `application_uri` | The URI of the client (default `urn:hml:opcua_client`). When `cert_file` is used, make it the same as the URI of the certificate |
 | `username` / `password` | Entered in the system settings of the device (System > Driver), they go into `project.local.json` and do not stay in project.json |
 | `publish_ms` | The interval at which the server sends changes (the subscription. Default 500) |
-| `timeout_ms` / `reconnect_ms`| Default 5000 ms (connect) / 1000 ms (the first wait before a reconnect. It doubles up to 30 seconds) |
+| `timeout_ms` / `reconnect_ms`| Default 5000 ms (how long the server may take to answer: connect, read, write) / 1000 ms (the first wait before a reconnect. It doubles up to 30 seconds) |
 | `status_tag` | 1 once connected and the values of all nodes were read on that connection (not at the connect) |
 | `map[]` | `tag`, `node` (`ns=2;s=Temp`, `ns=3;i=1001`, or `nsu=urn:...;s=...` written with the namespace URI), `access`: `ro` (default) / `rw` (another value: `ro`, as for Modbus) |
 
@@ -1825,7 +1825,13 @@ verifies the certificate of the server.** The implementation is open62541 (MPL-2
 - **Only the rows with `"access": "rw"` write to the server.** The value is converted to the data type of the node; a value that does not fit
   (40000 for an Int16 node, a string for a numeric node and so on) is not written and is recorded in the log. Changes made while not connected are
   not sent together afterwards.
-- When the connection is lost, the driver creates the session and the subscription again.
+- When the connection is lost, the driver creates the session and the subscription again, after `reconnect_ms`.
+- **A server that does not answer within `timeout_ms` is a lost connection**, also when the TCP connection stays open (a server that hangs): the driver
+  asks the server's state every `timeout_ms` / 4 (0.1 to 1 s), so the values go grey, `status_tag` goes to 0 and the badge comes after the grace time.
+  The nodes are read again on the new connection before anything is written.
+- A write the server did not answer (BadTimeout, BadSecureChannelClosed, a closed session ...) is shown as "Not sent: ... (no answer)" - the server
+  may hold the value or not - and the tag has no value until it is read again. Only a Bad status of the server about the value or the node
+  (BadNotWritable, BadTypeMismatch, BadOutOfRange, BadUserAccessDenied ...) is "refused by the device".
 - `pki/` belongs to the device: like `logs/` and `project.local.json`, a deploy does not delete it and it does not go into the project file
   (nor can a project file plant a certificate to trust).
 - To find out why a connection fails, the environment variable `HML_OPCUA_LOG=info` (or `debug`) makes open62541 log more.
