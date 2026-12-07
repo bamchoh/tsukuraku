@@ -6,6 +6,7 @@
 #include "alarm.hpp"
 #include "alarm_view.hpp"
 #include "comm_watch.hpp"
+#include "data_transfer.hpp"
 #include "driver.hpp"
 #include "locale_fmt.hpp"
 #include "lvgl_fixture.hpp"
@@ -1014,6 +1015,96 @@ TEST_CASE("alarms of a device that is away are not checked: counted, said once i
     rt.advance(700);
     CHECK(tagnum("sys.alarm.unchecked") == 1);
     CHECK(texts_under(lv_obj_get_child(s, 0)).find("Alarms not checked: 1") != std::string::npos);
+
+    alarms().clear();
+    project().stop_logs();
+    comm_watch_configure(nullptr);
+    ui().unload_all();
+    drivers().stop_all();
+}
+
+TEST_CASE("a value is old when a driver that FEEDS it is away - an MQTT subscribe, the PLC that reads a tag another one writes - not when the one it is only written to or published by is")
+{
+    Runtime rt;
+    TempDir t;
+    LogCapture log;
+    Tag* temp = rt.tag("temp", TagType::Float, 0);           // from the broker (subscribe)
+    Tag* level = rt.tag("level", TagType::Int, 0);           // read by A ("ro"), written by B ("wo")
+    Tag* note = rt.tag("note", TagType::Int, 0);             // the HMI's, published
+    Tag* sp = rt.tag("sp", TagType::Int, 0);                 // only written to B ("wo")
+    const json cfg = json::parse(R"~([
+        { "name": "mq", "type": "mqtt", "subscribe": [ { "tag": "temp" } ], "publish": [ "note", "temp" ] },
+        { "name": "B", "type": "modbus_tcp", "map": [ { "tag": "level", "addr": 5, "access": "wo" }, { "tag": "sp", "addr": 6, "access": "wo" } ] },
+        { "name": "A", "type": "modbus_tcp", "map": [ { "tag": "level", "addr": 1, "access": "ro" } ] } ])~");
+    // (as Project does: mark_device_drivers - test_project.cpp checks that it does)
+    for(const auto& [tag, drv] : transfer_tag_drivers(&cfg)) tags().find(tag)->set_write_driver(drv);
+    for(auto& [tag, drvs] : tag_feed_drivers(&cfg)) tags().find(tag)->set_feed_drivers(std::move(drvs));
+    CHECK(temp->write_driver().empty());                     // (#453: written freely, never the broker's)
+    CHECK(level->write_driver() == "B");
+    LinkDriver* mq = add_driver("mq", false);
+    LinkDriver* a = add_driver("A");
+    LinkDriver* b = add_driver("B");
+    comm_watch_configure(nullptr);
+    json acfg = json::parse(R"~({ "items": [ { "name": "hot", "tag": "temp", "condition": "gt", "value": 50, "message": "Too hot" },
+                                             { "name": "high", "tag": "level", "condition": "gt", "value": 5, "message": "Too high" },
+                                             { "name": "many", "tag": "note", "condition": "gt", "value": 5, "message": "Many" },
+                                             { "name": "big", "tag": "sp", "condition": "gt", "value": 5, "message": "Big" } ] })~");
+    REQUIRE(alarms().load(&acfg, t.base()) == 4);
+    json scr = { { "name", "fed" }, { "children", json::parse(R"json([ { "type": "label", "bind": { "text": "temp" } },
+        { "type": "label", "y": 30, "bind": { "text": "level" } }, { "type": "label", "y": 60, "bind": { "text": "note" } },
+        { "type": "label", "y": 90, "bind": { "text": "sp" } } ])json") } };
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("fed", "none"));
+    auto stale = [&](int i) { return lv_obj_has_state(lv_obj_get_child(s, i), LV_STATE_USER_4); };
+    for(LinkDriver* d : { mq, a, b }) d->link(true);
+    temp->set_number_from_device(60, mq);
+    level->set_number_from_device(9, a);
+    note->set_number(9, nullptr);
+    sp->set_number(9, nullptr);
+    comm_watch_poll(1000);
+    rt.advance(700);
+    CHECK(alarms().active("hot"));
+    CHECK(alarms().active("high"));
+    CHECK(tagnum("sys.alarm.unchecked") == 0);
+    for(int i = 0; i < 4; i++) CHECK_FALSE(stale(i));
+
+    // the broker goes: the value that came from it is old - greyed, its alarm not checked (#453 had it white and checked)
+    mq->link(false);
+    comm_watch_poll(2000);
+    CHECK(stale(0));
+    CHECK_FALSE(stale(2));                                   // (published only: the HMI's, never greyed)
+    comm_watch_poll(2000 + kCommGraceMs);
+    rt.advance(700);
+    CHECK(tagnum("sys.alarm.unchecked") == 1);
+    CHECK(log.count("1 alarm(s) are NOT CHECKED: no connection to the device of their tags ('mq')") == 1);
+    mq->link(true);
+    comm_watch_poll(9000);
+    rt.advance(700);
+    CHECK_FALSE(stale(0));
+    CHECK(tagnum("sys.alarm.unchecked") == 0);
+
+    // the PLC that writes "level" goes: its value is still A's - white, checked; "sp" (written only to B) is greyed
+    b->link(false);
+    comm_watch_poll(10000);
+    comm_watch_poll(10000 + kCommGraceMs);
+    rt.advance(700);
+    CHECK_FALSE(stale(1));
+    CHECK(stale(3));                                         // (what the HMI asked of B: not known to be held - as before #453)
+    CHECK(tagnum("sys.alarm.unchecked") == 1);               // ("big")
+    b->link(true);
+    comm_watch_poll(20000);
+    rt.advance(700);
+    CHECK(tagnum("sys.alarm.unchecked") == 0);
+    // the PLC that reads it goes: old - greyed, not checked (#453 gave the tag to the writer B: white and checked)
+    a->link(false);
+    comm_watch_poll(21000);
+    comm_watch_poll(21000 + kCommGraceMs);
+    rt.advance(700);
+    CHECK(stale(1));
+    CHECK_FALSE(stale(3));
+    CHECK(tagnum("sys.alarm.unchecked") == 1);
+    CHECK(log.count("1 alarm(s) are NOT CHECKED: no connection to the device of their tags ('A')") == 1);
 
     alarms().clear();
     project().stop_logs();

@@ -107,7 +107,7 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     }
 
     // 4 ROUTE: the row of the driver that writes the tag - and does its address hold the value (the driver's own encode)
-    d = driver_named(tag.device_driver());
+    d = driver_named(tag.write_driver());
     if(d && !d->parked()) {
         std::string misfit;
         if(const auto problem = d->write_route(tag, v, &misfit)) {
@@ -165,7 +165,7 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     if(!r.ok()) {
         HML_WARN("%s: '%s' is not written: %s", write_from_name(origin.from), tag.name().c_str(), r.why.c_str());
         if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d)))
-            write_notice_post(tag.device_driver(), tag.name(), r.problem);
+            write_notice_post(tag.write_driver(), tag.name(), r.problem);
         const char* short_why = r.step == WriteStep::Value ? fit_text(r.fit) : r.step == WriteStep::Link ? "no connection" : write_problem_text(r.problem);
         if(logged) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");
         return r;

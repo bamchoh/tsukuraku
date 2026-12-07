@@ -617,11 +617,11 @@ const char* write_problem_text(WriteProblem why)
     }
 }
 
-bool tag_device_offline(const Tag& t)
+bool tag_feed_offline(const Tag& t)
 {
-    const std::string& name = t.device_driver();
-    if(name.empty()) return false;
-    for(Driver* d : drivers().all()) if(d->name() == name) return d->link_state() == 0;
+    for(const std::string& name : t.feed_drivers())
+        for(Driver* d : drivers().all())
+            if(d->name() == name && d->link_state() == 0) return true;
     return false;
 }
 

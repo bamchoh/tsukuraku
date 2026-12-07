@@ -152,10 +152,24 @@ public:
     // (set_from_device). The display greys such a tag as it does an offline one (comm_watch.hpp). Any thread.
     void set_device_refused(bool on) { device_refused_ = on; }
     bool device_refused() const { return device_refused_; }
-    // The name of the driver that reads / writes this tag ("" = none): to tell whether a write can reach the device now
-    // (driver.hpp: tag_device_offline)
-    void set_device_driver(const std::string& name) { device_driver_ = name; }
-    const std::string& device_driver() const { return device_driver_; }
+    // Two notions, set from the project's drivers (project.cpp; data_transfer.hpp):
+    // - the driver a WRITE of this tag goes to ("" = none: a tag of the HMI): the PLC-type driver whose map has it - who
+    //   must be up for a write to reach the device (write_tag.hpp, steps 4 and 5). MQTT / the OPC UA server never.
+    // - the drivers that FEED its value: every driver that reads it into the tag (a PLC-type ro / rw row, an MQTT
+    //   subscribe). While ANY of them is away the value is old: greyed, alarms on it not checked (driver.hpp:
+    //   tag_feed_offline). None: the value is the HMI's, never stale.
+    void set_write_driver(const std::string& name) { write_driver_ = name; }
+    const std::string& write_driver() const { return write_driver_; }
+    void set_feed_drivers(std::vector<std::string> names) { feed_drivers_ = std::move(names); }
+    const std::vector<std::string>& feed_drivers() const { return feed_drivers_; }
+    bool fed() const { return !feed_drivers_.empty(); }
+    // A tag one PLC driver reads and writes (the common case; "" = neither)
+    void set_device_driver(const std::string& name)
+    {
+        write_driver_ = name;
+        feed_drivers_.clear();
+        if(!name.empty()) feed_drivers_.push_back(name);
+    }
 
 private:
     friend class TagStore;
@@ -178,7 +192,8 @@ private:
     std::atomic<bool> device_fed_{ false }, device_seen_{ false };   // see waiting_for_device()
     std::atomic<bool> device_refused_{ false };                      // see set_device_refused()
     std::atomic<bool> nan_reported_{ false };                        // set(): "not a number" said once
-    std::string       device_driver_;                                // (UI thread)
+    std::string       write_driver_;                                 // (UI thread)
+    std::vector<std::string> feed_drivers_;                          // (UI thread)
     std::atomic<bool> guarded_{ false };
     bool        dirty_ = false;          // initial values are pulled by the UI, never pushed to drivers
     const void* last_source_ = nullptr;

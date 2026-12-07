@@ -58,7 +58,7 @@ public:
     }
 
     // what the tag holds is not what its device has now (no connection, or the device refuses the read)
-    static bool stale(const Tag& t) { return tag_device_offline(t) || t.device_refused(); }
+    static bool stale(const Tag& t) { return tag_feed_offline(t) || t.device_refused(); }
 
     std::vector<SettingField> fields() override
     {

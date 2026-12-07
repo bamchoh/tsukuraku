@@ -168,11 +168,14 @@ static void mark_device_fed_tags(const json* drivers)
     }
 }
 
-// Every tag a device driver reads or writes knows that driver (tag_device_offline) - the device, not an MQTT broker it is
-// also published to (transfer_tag_drivers)
+// Every tag knows the driver a write of it goes to (write_tag: the PLC whose map has it, not an MQTT broker it is also
+// published to) and the drivers that feed its value (the stale look, "Alarms not checked": a PLC map row that reads it,
+// an MQTT subscribe) - data_transfer.hpp. Set again at every load: a row taken out at Driver Apply is gone too.
 static void mark_device_drivers(const json* drivers_cfg)
 {
-    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) if(Tag* t = tags().find(tag)) t->set_device_driver(drv);
+    for(Tag* t : tags().all()) { t->set_write_driver(""); t->set_feed_drivers({}); }
+    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) if(Tag* t = tags().find(tag)) t->set_write_driver(drv);
+    for(auto& [tag, drvs] : tag_feed_drivers(drivers_cfg)) if(Tag* t = tags().find(tag)) t->set_feed_drivers(std::move(drvs));
 }
 
 static bool simulation_on(const json& root)

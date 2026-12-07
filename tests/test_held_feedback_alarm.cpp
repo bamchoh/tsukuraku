@@ -378,4 +378,53 @@ TEST_CASE("held feedback: the screens are built again (F5, reload) - a held butt
     fs::remove_all(dir, ec);
 }
 
+TEST_CASE("held feedback: the PLC was read before the alarms were loaded (the HMI started again, F5 added it) - its ON is looked at; the delay counts from the load")
+{
+    Runtime rt;
+    static std::atomic<int> n{ 0 };
+    const fs::path dir = fs::temp_directory_path() / ("hml_held_feedback_early_" + std::to_string(n++));
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    rt.tag("cmd", TagType::Bool, 0);
+    Tag* fb = rt.tag("fb", TagType::Bool, 0);
+    auto p = std::make_unique<FakeLink>();
+    p->set_name("plc");
+    FakeLink* plc = p.get();
+    plc->up();
+    drivers().add(std::move(p));
+    fb->set_device_driver("plc");
+    fb->set_device_fed(true);
+    REQUIRE(ui().build_screen(json::parse(kScreen), "") != nullptr);
+    REQUIRE(ui().show_screen("s", "none"));
+    // the PLC holds the jog and was read before anything of the alarms is there
+    plc->read_once();
+    fb->set_number_from_device(1, plc);
+    rt.pump();
+    plc->read_once();
+    const json section = json::parse(R"({ "items": [] })");
+    auto read_for = [&](uint32_t ms) { for(uint32_t t = 0; t < ms; t += 100) { plc->read_once(); rt.advance(100); } };
+    for(const std::string how : { "start", "F5" }) {
+        CAPTURE(how);
+        fs::create_directories(dir / how);
+        if(how == "F5") {
+            // the screens had no held_feedback; F5 brings it (the alarms are loaded again)
+            alarms().load(&section, (dir / how).generic_string(), false, nullptr, nullptr);
+            read_for(500);
+            CHECK_FALSE(alarms().status("held.fb"));
+        }
+        const std::vector<HeldFeedback> held = { { "fb", 2000, true } };
+        alarms().load(&section, (dir / how).generic_string(), false, nullptr, &held);
+        read_for(1500);
+        CHECK_FALSE(alarms().active("held.fb"));                // (the delay: from the load)
+        read_for(1500);
+        CHECK(alarms().active("held.fb"));                      // never, before: the first look waited for a read and nothing looked again
+        alarms().clear();
+    }
+    fb->set_device_driver("");
+    ui().unload_all();
+    drivers().stop_all();
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
 } // TEST_SUITE
