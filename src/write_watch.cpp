@@ -24,7 +24,11 @@ void write_watch_poll(uint32_t now)
 {
     std::vector<std::string> lost;
     const std::vector<WriteNotice> notices = write_notices(now, kWriteNoticeMs);
-    for(auto n = notices.rbegin(); n != notices.rend(); ++n) lost.push_back(n->tag + " (" + sys_text(write_problem_text(n->why)) + ")");     // (the newest first)
+    // (an OFF that did not arrive first - it stays until the tag is written, and is not the one cut off by " ..." -
+    // then the newest first)
+    for(const bool lasting : { true, false })
+        for(auto n = notices.rbegin(); n != notices.rend(); ++n)
+            if(n->lasting == lasting) lost.push_back(n->tag + " (" + sys_text(write_problem_text(n->why)) + ")");
     // the sign in the corner (badge.hpp): a line for each kind; a write that is lost again is a new problem
     std::vector<BadgeLine> lines;
     std::vector<std::string> problems;

@@ -11,6 +11,7 @@
 #include "util.hpp"
 #include "write_watch.hpp"
 
+#include <algorithm>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -349,6 +350,75 @@ TEST_CASE("held button, rule A: a release the device refuses while connected is 
     REQUIRE(plc->queue.size() == 1);
     plc->answer();
     CHECK(plc.wire() == "cmd=1 cmd=1 cmd=0 ");
+    write_watch_reset();
+}
+
+TEST_CASE("held button, rule A: the lasting sign of a refused release stays when the tag is refused again - pressed again while the PLC is away (#452 reg5 P1)")
+{
+    Jog j;
+    Plc plc;
+    plc->map(j.cmd);
+    plc.up(j.rt);
+    j.press();
+    plc->answer();
+    j.f.pressed = false;
+    j.rt.advance(100);
+    plc->answer(FakePlc::WriteResult::Refused);                  // the OFF did not arrive: the PLC holds the ON
+    write_watch_poll(millis());
+    REQUIRE(write_watch_text().find("cmd (refused by the device)") != std::string::npos);
+
+    // the PLC goes away; the person presses jog again: refused (no connection) - said, and the OFF that did not arrive too
+    plc->down();
+    REQUIRE(ui().show_screen("s", "none"));
+    j.rt.advance(50);
+    j.f.on(j.button);
+    j.rt.advance(100);
+    j.f.pressed = false;
+    j.rt.advance(100);
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("cmd (no connection)") != std::string::npos);
+    CHECK(write_watch_text().find("cmd (refused by the device)") != std::string::npos);
+    // long after: the refusal of the press is gone, the OFF that did not arrive is still said
+    write_watch_poll(millis() + 10 * kWriteNoticeMs);
+    CHECK(write_watch_text().find("cmd (no connection)") == std::string::npos);
+    CHECK(write_watch_text().find("Not sent: cmd (refused by the device)") != std::string::npos);
+
+    // the PLC is back and a write of the tag is sent: the sign goes
+    plc.up(j.rt);
+    REQUIRE(ui().show_screen("s", "none"));
+    j.rt.advance(50);
+    j.press();
+    plc->answer();
+    write_watch_poll(millis());
+    CHECK(write_watch_text().empty());
+    j.f.pressed = false;
+    j.rt.advance(100);
+    plc->answer();
+    write_watch_reset();
+}
+
+TEST_CASE("held button, rule A: the lasting sign is never pushed out by other notices - and it is the first one said (#452 reg5 P2)")
+{
+    Runtime rt;
+    write_watch_reset();
+    write_notice_post("plc", "jog", WriteProblem::Refused, true);
+    for(int i = 0; i < 20; i++) write_notice_post("plc", "ro" + std::to_string(i), WriteProblem::NotWritable);
+    const std::vector<WriteNotice> all = write_notices(millis(), kWriteNoticeMs);
+    CHECK(all.size() == 16);                                     // (the limit holds: the oldest that are not lasting went)
+    CHECK(std::count_if(all.begin(), all.end(), [](const WriteNotice& n) { return n.tag == "jog" && n.lasting; }) == 1);
+    CHECK(std::count_if(all.begin(), all.end(), [](const WriteNotice& n) { return n.tag == "ro19"; }) == 1);
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("Not sent: jog (refused by the device), ro19") != std::string::npos);
+    write_watch_poll(millis() + 10 * kWriteNoticeMs);
+    CHECK(write_watch_text().find("Not sent: jog (refused by the device)") != std::string::npos);
+    CHECK(write_watch_text().find("ro19") == std::string::npos);
+
+    // all lasting (as many as the tags of held buttons): all are kept, past the limit
+    for(int i = 0; i < 20; i++) write_notice_post("plc", "hold" + std::to_string(i), WriteProblem::NoAnswer, true);
+    write_notice_post("plc", "sp", WriteProblem::Refused);
+    CHECK(write_notices(millis(), kWriteNoticeMs).size() == 22);
+    write_notice_settle("jog");
+    CHECK(write_notices(millis(), kWriteNoticeMs).size() == 21);
     write_watch_reset();
 }
 
