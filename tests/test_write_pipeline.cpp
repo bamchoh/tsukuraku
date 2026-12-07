@@ -861,17 +861,19 @@ private:
     std::vector<Value>* sent_;
 };
 
-// A driver that writes the tag from the network while the drivers are stopped (stop_all stops the last one first)
+// A driver that writes the tag from the network while the drivers are stopped (stop_all stops the last one first); the
+// answer goes to `result`, which outlives it (stop_all destroys it)
 class WritesWhileStopping final : public Driver {
 public:
+    explicit WritesWhileStopping(std::optional<hml::WriteResult>* out) : result(out) {}
     const char* type() const override { return "sim"; }
     bool start() override { return true; }
     void stop() override
     {
-        if(tag) result = write_tag(*tag, WriteInput::exact(Value::number(7, TagType::Int)), { WriteFrom::Mqtt, this });
+        if(tag) *result = write_tag(*tag, WriteInput::exact(Value::number(7, TagType::Int)), { WriteFrom::Mqtt, this });
     }
     Tag* tag = nullptr;
-    std::optional<hml::WriteResult> result;
+    std::optional<hml::WriteResult>* result;
 };
 
 std::atomic<bool> s_checked{ false };
@@ -925,17 +927,18 @@ TEST_CASE("write pipeline: a write from the network while the drivers are being 
     drivers().add(std::move(p));
     plc->map(t);
     plc->up(rt);
-    auto w = std::make_unique<WritesWhileStopping>();
+    std::optional<hml::WriteResult> result;
+    auto w = std::make_unique<WritesWhileStopping>(&result);
     WritesWhileStopping* writer = w.get();
     writer->set_name("net");
     drivers().add(std::move(w));
     REQUIRE(write_tag(*t, WriteInput::exact(Value::number(3, TagType::Int)), { WriteFrom::Mqtt, &rt }).ok());
     writer->tag = t;
     drivers().stop_all();
-    REQUIRE(writer->result);
-    CHECK_FALSE(writer->result->ok());
-    CHECK(writer->result->step == WriteStep::Link);
-    CHECK(writer->result->problem == WriteProblem::NotConnected);
+    REQUIRE(result);
+    CHECK_FALSE(result->ok());
+    CHECK(result->step == WriteStep::Link);
+    CHECK(result->problem == WriteProblem::NotConnected);
     CHECK(t->get_number() == 3);                                 // (not shown as sent)
     CHECK(sent.size() == 1);                                     // (the 3, handed over before the drivers stopped)
     CHECK_FALSE(drivers().closed());                             // (open again for the drivers started next)
