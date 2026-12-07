@@ -536,13 +536,14 @@ bool Driver::accept_write(Tag& tag, const Value& v)
     const uint64_t e = link_epoch_.load();
     // (the OFF of a held button: whatever the reason, the sign stays - write_notice_release)
     const bool release = tags().delivering_release();
-    auto say = [&] {
-        if(release) write_notice_release(name_, tag.name(), WriteProblem::NotConnected, v, this);
-        else write_notice_post(name_, tag.name(), WriteProblem::NotConnected);
+    auto say = [&](WriteProblem why) {
+        if(release) write_notice_release(name_, tag.name(), why, v, this);
+        else write_notice_post(name_, tag.name(), why);
     };
+    // (connected, not read yet: the PLC's lamp is on - the sign says "not read yet", not "no connection"; review of #474, Q3-6)
     if(link_.load() == 1) {                                    // connected, but the device was not read on this connection yet
         if(!read_since_start()) {                              // (the start: said once, without the sign - write_tag.cpp at_start)
-            if(release) say();                                 // (... but not for the OFF of a held button)
+            if(release) say(WriteProblem::NotReadYet);         // (... but not for the OFF of a held button)
             if(!startup_said_) {
                 startup_said_ = true;
                 HML_WARN("%s: '%s' (and what else is written before the device was read for the first time) is not sent: "
@@ -556,11 +557,11 @@ bool Driver::accept_write(Tag& tag, const Value& v)
             HML_WARN("%s: '%s' (and what else is written before the device is read again) is not sent: the connection is back and "
                      "the device was not read on it yet", type(), tag.name().c_str());
         }
-        say();
+        say(WriteProblem::NotReadYet);
         return false;
     }
     if(offline_said_ != e) { offline_said_ = e; HML_WARN("%s: not connected: '%s' (and what else is written until it is back) is not sent", type(), tag.name().c_str()); }
-    say();
+    say(WriteProblem::NotConnected);
     return false;
 }
 
@@ -581,10 +582,9 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r, const std
     if(r == WriteResult::Sent) { write_notice_settle(tag.name()); return; }
     // no answer: the device may hold the value or not - the tag must not show it as the device's (driver.hpp). The next
     // value read takes the mark back (Tag::set_from_device). (const_cast: the store's tags are never const objects.)
-    if(r == WriteResult::NoAnswer) {
-        const auto feed = tag.feed_drivers();
-        if(std::find(feed.begin(), feed.end(), name_) != feed.end()) const_cast<Tag&>(tag).set_device_refused(true);
-    }
+    // Only a tag this driver reads: one it only writes ("wo") is never read, the mark stayed for good - "No value", its
+    // alarms not checked although later writes were answered (review of #475, Q3-2); its sign is the "Not sent" below.
+    if(r == WriteResult::NoAnswer && tag.read_by(name_)) const_cast<Tag&>(tag).set_device_refused(true);
     if(release)
         HML_WARN("%s: '%s' = %s, the release of a held button, %s - it is not sent again; the screen says so until the tag is "
                  "written anew or read at that value (the device may still hold the ON)", type(), tag.name().c_str(), v.format().c_str(),
@@ -825,6 +825,7 @@ const char* write_problem_text(WriteProblem why)
         case WriteProblem::QueueFull: return "too many writes waiting";
         case WriteProblem::NotWritable: return "not writable";
         case WriteProblem::BadValue: return "invalid value";
+        case WriteProblem::NotReadYet: return "not read yet";
         default: return "no connection";
     }
 }

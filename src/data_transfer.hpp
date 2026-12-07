@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 #include "jsonutil.hpp"
@@ -74,8 +75,9 @@ std::vector<std::pair<std::string, std::string>> transfer_tag_drivers(const json
 // rw rows) and every MQTT driver that subscribes it (a tag, a field of a message). An MQTT "publish" and the OPC UA
 // server never feed a tag. A tag a PLC only writes ("wo") is fed by that PLC (what it shows is what the HMI asked of it).
 // The one source of Tag::feed_drivers (project.cpp): the stale look, "Alarms not checked", recipe verification, the
-// source of a transfer.
-std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(const json* drivers);
+// source of a transfer. written_only (if given) gets those tags whose feed is only the PLC that writes them (nothing
+// reads them: Tag::read_by).
+std::vector<std::pair<std::string, std::vector<std::string>>> tag_feed_drivers(const json* drivers, std::set<std::string>* written_only = nullptr);
 
 class Transfers {
 public:

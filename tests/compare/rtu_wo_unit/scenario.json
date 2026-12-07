@@ -1,0 +1,26 @@
+{
+ "description": "Modbus RTU, unit 2 is only written (\"access\": \"wo\"): it stops answering at 2.5 s, 'inc cmd' is pressed at 3 s (no answer), unit 2 answers again at 4 s, 'inc cmd' is pressed at 6 s, 8 s and 10 s - each of them reaches it (cmd > 2 is an alarm)",
+ "device": "modbus",
+ "device_args": [
+  "--framing",
+  "rtu",
+  "--set",
+  "holding:1=3"
+ ],
+ "plan": "2.5:silent+2,4:answer+2",
+ "run_ms": 12000,
+ "clicks": [
+  "100,50,3000",
+  "100,50,6000",
+  "100,50,8000",
+  "100,50,10000"
+ ],
+ "watch": [
+  "a",
+  "cmd",
+  "ok",
+  "sys.alarm.active",
+  "sys.alarm.unchecked",
+  "sys.comm.no_value"
+ ]
+}

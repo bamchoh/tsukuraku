@@ -1240,3 +1240,24 @@ TEST_CASE("check: two drivers of one name - two of a type without \"name\", a na
     CHECK_FALSE(has(s.advice, "drivers[0] (modbus_tcp): no \"name\""));
     CHECK_FALSE(has(s.problems, "is also the name of"));          // (it runs so: advice, not a problem)
 }
+
+// The first of two drivers without a name switched off: the one that runs is "modbus_tcp#2" (switched-off entries count, so
+// the settings the device keeps under that key stay with it). Up to 0.10.0 it was "modbus_tcp": the advice names the tags
+// and the alarm that changed (review of #476, Q3-3)
+TEST_CASE("check: two drivers of one name, the first switched off - the advice says the running one was \"x\" up to 0.10.0 and names the tags that change (review of #476, Q3-3)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "x", "type": "int" } ],
+      "drivers": [
+        { "type": "modbus_tcp", "enabled": false, "host": "h", "map": [ { "tag": "x", "addr": 1 } ] },
+        { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "x", "addr": 1 } ] },
+        { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "x", "addr": 2, "access": "ro" } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const Said s = check_both(p);
+    CHECK(has(s.advice, "drivers[1] (modbus_tcp): no \"name\", and its type is also the name of drivers[0]: this one is called \"modbus_tcp#2\""));
+    CHECK(has(s.advice, "drivers[0] is switched off: up to 0.10.0 this one was \"modbus_tcp\" - an alarm, a binding or a script on "
+                        "sys.comm.lost.modbus_tcp or comm.modbus_tcp now has to name sys.comm.lost.modbus_tcp#2 / comm.modbus_tcp#2"));
+    CHECK_FALSE(has(s.advice, "this one is called \"modbus_tcp#3\" (its \"No connection\" alarm, sys.comm.lost.modbus_tcp#3, its settings on the device) - "
+                              "give each driver its own \"name\"; drivers[0] is switched off"));     // (the third: it was never the plain name)
+}

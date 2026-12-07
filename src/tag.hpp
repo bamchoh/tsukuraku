@@ -4,6 +4,7 @@
 //  - Subscribers run on the UI thread, from TagStore::dispatch().
 //  - Every write carries a "source" pointer so a writer can ignore its own echo.
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <deque>
 #include <functional>
@@ -173,6 +174,7 @@ public:
     struct Drivers {
         std::string write;
         std::vector<std::string> feed;
+        bool written_only = false;      // no driver reads it: feed is the PLC that only writes it (a "wo" row)
     };
     std::shared_ptr<const Drivers> drivers() const
     {
@@ -188,6 +190,12 @@ public:
     std::string write_driver() const { return drivers()->write; }
     std::vector<std::string> feed_drivers() const { return drivers()->feed; }
     bool fed() const { return !drivers()->feed.empty(); }
+    // The driver READS this tag (a ro / rw row of its map, an MQTT subscribe) - not a PLC that only writes it
+    bool read_by(const std::string& driver) const
+    {
+        const auto d = drivers();
+        return !d->written_only && std::find(d->feed.begin(), d->feed.end(), driver) != d->feed.end();
+    }
     void set_write_driver(const std::string& name) { Drivers d = *drivers(); d.write = name; set_drivers(std::move(d)); }
     void set_feed_drivers(std::vector<std::string> names) { Drivers d = *drivers(); d.feed = std::move(names); set_drivers(std::move(d)); }
     // A tag one PLC driver reads and writes (the common case; "" = neither)

@@ -266,7 +266,8 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
                 const WriteProblem want = reason == Reason::Tag || reason == Reason::ReadOnly ? WriteProblem::NotWritable
                                         : reason == Reason::WriteRanges ? WriteProblem::NotAllowed
                                         : reason == Reason::DoesNotFit ? WriteProblem::DoesNotFit
-                                        : reason == Reason::Value ? WriteProblem::BadValue : WriteProblem::NotConnected;
+                                        : reason == Reason::Value ? WriteProblem::BadValue
+                                        : reason == Reason::NotReadYet ? WriteProblem::NotReadYet : WriteProblem::NotConnected;   // (Q3-6: the lamp is on)
                 CHECK(notices[0].why == want);
             }
         }

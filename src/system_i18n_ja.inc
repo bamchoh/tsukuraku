@@ -337,6 +337,7 @@
 { "too many writes waiting", "送信待ちが多すぎます" },
 { "not writable", "書き込めないタグ" },
 { "invalid value", "値が不正です" },
+{ "not read yet", "まだ読み込んでいません" },
 { "no answer", "応答なし" },
 { "It only draws screens.", "画面を描くだけです。" },
 { "Bring back now", "今すぐ戻す" },

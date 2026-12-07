@@ -1,0 +1,93 @@
+{
+ "title": "rtu_wo_unit",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "a",
+   "type": "int"
+  },
+  {
+   "name": "cmd",
+   "type": "int"
+  },
+  {
+   "name": "ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_rtu",
+   "name": "line",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 300,
+   "status_tag": "ok",
+   "map": [
+    {
+     "tag": "a",
+     "area": "holding",
+     "addr": 1,
+     "unit_id": 1
+    },
+    {
+     "tag": "cmd",
+     "area": "holding",
+     "addr": 5,
+     "unit_id": 2,
+     "access": "wo"
+    }
+   ]
+  }
+ ],
+ "alarms": {
+  "items": [
+   {
+    "name": "cmdhi",
+    "tag": "cmd",
+    "condition": "gt",
+    "value": 2,
+    "message": "cmd high"
+   }
+  ]
+ },
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "button",
+     "name": "ic",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc cmd",
+     "on_click": {
+      "action": "inc",
+      "tag": "cmd",
+      "by": 1
+     }
+    },
+    {
+     "type": "label",
+     "x": 20,
+     "y": 150,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "cmd",
+       "format": "cmd (unit 2, write only) = %d"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -179,7 +179,9 @@ void mark_device_drivers(const json* drivers_cfg)
 {
     std::map<std::string, Tag::Drivers> next;
     for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) next[tag].write = drv;
-    for(auto& [tag, drvs] : tag_feed_drivers(drivers_cfg)) next[tag].feed = std::move(drvs);
+    std::set<std::string> written_only;
+    for(auto& [tag, drvs] : tag_feed_drivers(drivers_cfg, &written_only)) next[tag].feed = std::move(drvs);
+    for(const std::string& tag : written_only) next[tag].written_only = true;
     for(Tag* t : tags().all()) {
         auto it = next.find(t->name());
         t->set_drivers(it != next.end() ? std::move(it->second) : Tag::Drivers{});
