@@ -562,7 +562,7 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r, const std
     if(r == WriteResult::Sent) { write_notice_settle(tag.name()); return; }
     if(release)
         HML_WARN("%s: '%s' = %s, the release of a held button, %s - it is not sent again; the screen says so until the tag is "
-                 "written anew (the device may still hold the ON)", type(), tag.name().c_str(), v.format().c_str(),
+                 "written anew or read at that value (the device may still hold the ON)", type(), tag.name().c_str(), v.format().c_str(),
                  r == WriteResult::Refused ? "was refused by the device" : "got no answer");
     if(release) write_notice_release(name_, tag.name(), r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer, v, this);
     else write_notice_post(name_, tag.name(), r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer);
