@@ -215,6 +215,19 @@ TEST_CASE("system access: the corner and the time are the project's; \"none\" tu
             d.release();
         }
     }
+    for(const char* not_a_text : { "false", "0", "null", "[]", "{}" }) {
+        // not a text: none as well (it fell back to the top left corner without a word: "hold": false opened it - #452 P10)
+        CAPTURE(not_a_text);
+        Device d(std::string(R"(, "system_access": { "hold": )") + not_a_text + " }");
+        CHECK(system_access().corner() == SystemAccess::Corner::None);
+        d.hold(3, 3, 4000);
+        CHECK(d.screen() == "s");
+        d.release();
+    }
+    {   // no "hold" at all: the top left corner, as documented
+        Device d(R"(, "system_access": { "hold_s": 3 })");
+        CHECK(system_access().corner() == SystemAccess::Corner::TopLeft);
+    }
     // without a project nothing is watched
     CHECK(system_access().corner() == SystemAccess::Corner::None);
 }

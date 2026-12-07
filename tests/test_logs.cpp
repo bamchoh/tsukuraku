@@ -482,6 +482,33 @@ TEST_CASE("operation log: actions and widget writes")
     CHECK(operation_log().query().size() == 8);
 }
 
+TEST_CASE("operation log: a burst of writes of a tag is one row - a refusal is never merged with a write that went out, nor with another refusal (#452 reg5 P6)")
+{
+    Runtime rt;
+    TempDir t;
+    json cfg = J(R"~({ })~");
+    REQUIRE(operation_log().load(&cfg, t.base()));
+    OperationLog& log = operation_log();
+    // (all within a second)
+    log.record("write", "a", "0", "1");                          // a slider dragged: one row
+    log.record("write", "a", "1", "2");
+    log.record("write", "a", "2", "3");
+    log.record("write", "sp", "0", "50");                        // set 50 went out, set 200 is refused: two rows
+    log.record("write", "sp", "50", "(not written: out of range)");
+    log.record("write", "u", "0", "(not written: out of range)");    // the reverse: a refusal, then a write
+    log.record("write", "u", "0", "2");
+    log.record("write", "v", "0", "(not written: no connection)");  // the same refusal again: one row
+    log.record("write", "v", "0", "(not written: no connection)");
+    log.record("write", "v", "0", "(not written: out of range)");    // another reason: a row of its own
+    log.record("write", "v", "0", "7");
+    std::vector<std::string> rows;
+    for(const Operation& op : log.query()) rows.push_back(op.target + " " + op.old_value + " -> " + op.new_value);
+    const std::vector<std::string> want = { "a 0 -> 3", "sp 0 -> 50", "sp 50 -> (not written: out of range)", "u 0 -> (not written: out of range)",
+                                            "u 0 -> 2", "v 0 -> (not written: no connection)", "v 0 -> (not written: out of range)", "v 0 -> 7" };
+    CHECK(rows == want);
+    log.clear();
+}
+
 TEST_CASE("operation log: off unless configured")
 {
     Runtime rt;

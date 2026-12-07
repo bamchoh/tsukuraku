@@ -929,6 +929,10 @@ TEST_CASE("check: a corner of system_access it does not know is a problem - no c
     s = check_both(p);
     CHECK_FALSE(has(s.problems, "system_access"));
     CHECK(has(s.advice, "system_access: hold: \"Bottom_Left\": write it in small letters (\"bottom_left\")"));
+    // not a text (false, 0): none too, and said (it fell back to the top left corner without a word - #452 P10)
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "system_access": { "hold": false } })json");
+    s = check_both(p);
+    CHECK(has(s.problems, "system_access: hold: false is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)"));
 }
 
 TEST_CASE("check: a project with a PLC and without users is advised to add them (issue #452)" * doctest::test_suite("security"))
