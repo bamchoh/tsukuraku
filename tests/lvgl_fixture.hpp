@@ -11,6 +11,7 @@
 #include <vector>
 #include "lvgl.h"
 #include "driver.hpp"
+#include "network_writes.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
 
@@ -49,7 +50,8 @@ struct Runtime {
     hml::Tag* tag(const std::string& name, const std::string& init);
 
     void advance(uint32_t ms, uint32_t step = 10) { Lvgl::get().advance(ms, step); }
-    void pump() { hml::tags().dispatch(false); }
+    // (as a pass of the main loop: the writes from the network first - network_writes.hpp - then the tag store)
+    void pump() { hml::network_writes().run(); hml::tags().dispatch(false); }
     // Waits until every driver with a connection takes writes (Driver::takes_writes): connected, the device read
     // completely once, the main loop passed since. "online" comes before that, and a tag written in the gap is not
     // sent (driver.hpp) - a test that writes right after "online" failed now and then on a loaded machine (#423).

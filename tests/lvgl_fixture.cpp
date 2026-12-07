@@ -57,6 +57,7 @@ void Lvgl::advance(uint32_t ms, uint32_t step)
     for(uint32_t t = 0; t < ms; t += step) {
         tick += (ms - t < step) ? ms - t : step;
         lv_timer_handler();
+        hml::network_writes().run();
         hml::tags().dispatch(false);
     }
 }
@@ -204,6 +205,7 @@ bool Runtime::wait_writable(uint32_t timeout_ms)
 {
     const auto t0 = std::chrono::steady_clock::now();
     for(;;) {
+        hml::network_writes().run();
         hml::tags().dispatch(false);
         bool all = true;
         for(hml::DriverRegistry* reg : { &drivers, &hml::drivers() })

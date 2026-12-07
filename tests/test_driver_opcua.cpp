@@ -18,10 +18,13 @@
 #  pragma GCC diagnostic pop
 #endif
 
+#include <atomic>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
+#include <thread>
 #include <memory>
 #include <optional>
 #include "driver.hpp"
@@ -100,7 +103,19 @@ struct Client {
         UA_Variant v;
         UA_Variant_init(&v);
         UA_Variant_setScalar(&v, &value, type);
-        return UA_Client_writeValueAttribute(c, node(name), &v);
+        return served([&] { return UA_Client_writeValueAttribute(c, node(name), &v); });
+    }
+
+    // A write: the server's callback waits for the UI thread - this one - to write it (network_writes.hpp): the client
+    // asks from another thread while this one runs the queue, as the main loop does
+    static UA_StatusCode served(const std::function<UA_StatusCode()>& call)
+    {
+        std::atomic<bool> done{ false };
+        UA_StatusCode rc = UA_STATUSCODE_BADINTERNALERROR;
+        std::thread asker([&] { rc = call(); done = true; });
+        while(!done) { network_writes().run(); sleep_ms(1); }
+        asker.join();
+        return rc;
     }
 
     UA_StatusCode write_string(const char* name, const char* text)
@@ -601,7 +616,14 @@ public:
     bool start() override { return true; }
     void stop() override {}
     bool link_polls_cyclically() const override { return true; }
-    std::optional<WriteProblem> write_route(const Tag& t, const Value&, std::string*) const override { auto it = route.find(&t); return it == route.end() ? std::nullopt : it->second; }
+    std::optional<WriteProblem> write_route(const Tag& t, const Value&, std::string*) const override
+    {
+        { std::lock_guard<std::mutex> l(asked_lock); asked_on.push_back(std::this_thread::get_id()); }    // (write_tag asks: on the thread that writes)
+        auto it = route.find(&t);
+        return it == route.end() ? std::nullopt : it->second;
+    }
+    mutable std::mutex asked_lock;
+    mutable std::vector<std::thread::id> asked_on;
     void map(Tag* t)
     {
         t->set_device_driver(name());
@@ -690,6 +712,111 @@ TEST_CASE("opcua server: every reason a client's write is not written -> its sta
     }
     std::error_code ec;
     fs::remove_all(dir, ec);
+}
+
+// A client's write is queued by the server's thread and written by the UI thread (network_writes.hpp, issue #483): the
+// server answers with what the pipeline said there - here, the test's thread is the UI thread.
+namespace {
+struct UaCase {
+    Runtime& rt;
+    Tag* t = nullptr;
+    UaPlc* plc = nullptr;
+    uint16_t port = 0;
+    explicit UaCase(Runtime& r) : rt(r)
+    {
+        const Value init = Value::number(10, TagType::Int);
+        t = tags().create("pipe", TagType::Int, &init, true, 0, 100);
+        REQUIRE(t);
+        auto p = std::make_unique<UaPlc>();
+        plc = p.get();
+        plc->set_name("plc");
+        drivers().add(std::move(p));
+        plc->map(t);
+        plc->up(rt);
+        port = start_opcua(rt, json{ { "tags", json::array({ "pipe" }) } });
+        REQUIRE(port != 0);
+    }
+    ~UaCase() { write_notices_clear(); rt.drivers.stop_all(); drivers().stop_all(); }
+};
+// a client's write from its own thread, without running the queue meanwhile (the UI thread held up)
+struct LateWrite {
+    std::atomic<bool> done{ false };
+    UA_StatusCode rc = UA_STATUSCODE_GOOD;
+    std::thread asker;
+    LateWrite(Client& cl, const char* name, UA_Int64 value)
+    {
+        asker = std::thread([this, &cl, name, value] {
+            UA_Variant v;
+            UA_Variant_init(&v);
+            UA_Int64 x = value;
+            UA_Variant_setScalar(&v, &x, &UA_TYPES[UA_TYPES_INT64]);
+            rc = UA_Client_writeValueAttribute(cl.c, cl.node(name), &v);
+            done = true;
+        });
+    }
+    ~LateWrite() { if(asker.joinable()) asker.join(); }
+};
+} // namespace
+
+TEST_CASE("opcua server: a client's write is written by the UI thread and answered with the pipeline's result" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    UaCase c(rt);
+    Client cl(c.port);
+    c.plc->asked_on.clear();
+    CHECK(cl.write<UA_Int64>("pipe", 7, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_GOOD);
+    rt.pump();
+    CHECK(c.t->get_number() == 7);
+    CHECK(c.plc->queue.size() == 1);
+    c.plc->down();                                                   // (the pipeline refuses: its PLC is away)
+    CHECK(cl.write<UA_Int64>("pipe", 8, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_BADNOCOMMUNICATION);
+    CHECK(c.t->get_number() == 7);
+    std::lock_guard<std::mutex> l(c.plc->asked_lock);
+    REQUIRE(c.plc->asked_on.size() == 2);
+    for(const std::thread::id id : c.plc->asked_on) CHECK(id == std::this_thread::get_id());   // (not the server's thread)
+}
+
+TEST_CASE("opcua server: the UI thread held up over 1 s - the client gets BadTimeout and the write is never done" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    UaCase c(rt);
+    Client cl(c.port);
+    const uint32_t t0 = millis();
+    {
+        LateWrite w(cl, "pipe", 42);
+        sleep_ms(1300);                                              // (this thread - the UI thread - does not run the queue)
+        while(!w.done) sleep_ms(5);
+        CHECK(millis() - t0 < 3000);
+        CHECK_MESSAGE(w.rc == UA_STATUSCODE_BADTIMEOUT, UA_StatusCode_name(w.rc));
+    }
+    for(int i = 0; i < 5; i++) rt.pump();                            // (the UI thread runs again: nothing left to write)
+    CHECK(network_writes().waiting() == 0);
+    CHECK(c.t->get_number() == 10);
+    CHECK(c.plc->queue.empty());
+    // ... and the next write, taken in time, is written
+    CHECK(cl.write<UA_Int64>("pipe", 43, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_GOOD);
+    CHECK(c.t->get_number() == 43);
+}
+
+TEST_CASE("opcua server: a write that waits while the drivers stop - answered at once, never done, no deadlock" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    UaCase c(rt);
+    {
+        Client cl(c.port);
+        LateWrite w(cl, "pipe", 42);
+        for(int i = 0; i < 2000 && !w.done && network_writes().waiting() == 0; i++) sleep_ms(1);   // (the server's callback waits for this thread)
+        CHECK(network_writes().waiting() == 1);
+        const uint32_t t0 = millis();
+        rt.drivers.stop_all();                                       // (a reload, Driver Apply, the exit: stops the server too)
+        CHECK(millis() - t0 < 900);                                  // (the waiting callback gave up: the server's thread was joined)
+        while(!w.done) sleep_ms(5);
+        CHECK_MESSAGE(w.rc == UA_STATUSCODE_BADTIMEOUT, UA_StatusCode_name(w.rc));   // (answered before its server stopped)
+    }
+    for(int i = 0; i < 5; i++) rt.pump();
+    CHECK(network_writes().waiting() == 0);
+    CHECK(c.t->get_number() == 10);
+    CHECK(c.plc->queue.empty());
 }
 
 #else
