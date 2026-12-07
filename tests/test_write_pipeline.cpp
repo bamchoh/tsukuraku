@@ -301,7 +301,7 @@ TEST_CASE("write pipeline: a scanned code is in no log - refused or written, the
     }
     CHECK(said_not_written);
     const std::vector<Operation> ops = operation_log().query();
-    CHECK(ops.size() == 2);                                            // (a burst on one tag is one row: lot_no, lot)
+    CHECK(ops.size() == 5);                                            // (lot_no 4 times - refusals of different reasons are not merged - and lot)
     for(const Operation& op : ops) {
         CAPTURE(op.new_value);
         CHECK(op.old_value.find("4821") == std::string::npos);
