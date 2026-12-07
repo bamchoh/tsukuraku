@@ -20,6 +20,15 @@
 // node's data type and refused (logged) when it does not fit (an Int16 node and 40000, text for
 // a number). The client runs on its own thread; after a lost connection everything is built
 // again (session, subscription) after reconnect_ms, doubling up to 30 s.
+//
+// A server that does not answer within timeout_ms is a lost connection, also when TCP stays open
+// (a server that hangs, a link that swallows the answers): the client asks the server's state
+// every timeout_ms / 4 (100 ms .. 1 s), and a question - or a write, a read - without an answer
+// after timeout_ms drops the session (link down: greyed, status tag 0); it is made again after
+// reconnect_ms and the nodes are read before anything is written. A write that got no answer is
+// NoAnswer (the server may hold it or not), never a refusal: only a Bad status the server gives
+// about the value or the node (BadNotWritable, BadTypeMismatch, BadOutOfRange,
+// BadUserAccessDenied ...) is one (no_answer()).
 #include "driver.hpp"
 #include "project.hpp"
 #include "project_files.hpp"
@@ -35,12 +44,14 @@
 #include <open62541/client.h>
 #include <open62541/client_config_default.h>
 #include <open62541/client_highlevel.h>
+#include <open62541/client_highlevel_async.h>
 #include <open62541/client_subscriptions.h>
 #include <open62541/plugin/create_certificate.h>
 #include <open62541/plugin/pki_default.h>
 #if defined(__GNUC__)
 #  pragma GCC diagnostic pop
 #endif
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdarg>
@@ -85,6 +96,37 @@ void ua_log(void*, UA_LogLevel level, UA_LogCategory, const char* msg, va_list a
     else HML_INFO("opcua client: %s", buf);
 }
 UA_Logger g_logger{ ua_log, nullptr, nullptr };
+
+// A status that says the request or its answer did not get through - the channel, the session, a timeout - not what the
+// server says about the value or the node: the server may have done it or not, and the connection is lost (the session
+// is made again). Every other Bad status is the server's answer: a refusal.
+bool no_answer(UA_StatusCode rc)
+{
+    switch(rc) {
+        case UA_STATUSCODE_BADTIMEOUT:                     // (the client waited timeout_ms)
+        case UA_STATUSCODE_BADREQUESTTIMEOUT:
+        case UA_STATUSCODE_BADREQUESTINTERRUPTED:
+        case UA_STATUSCODE_BADSECURECHANNELCLOSED:
+        case UA_STATUSCODE_BADSECURECHANNELIDINVALID:
+        case UA_STATUSCODE_BADSECURECHANNELTOKENUNKNOWN:
+        case UA_STATUSCODE_BADCONNECTIONCLOSED:
+        case UA_STATUSCODE_BADCONNECTIONREJECTED:
+        case UA_STATUSCODE_BADNOTCONNECTED:
+        case UA_STATUSCODE_BADSERVERNOTCONNECTED:
+        case UA_STATUSCODE_BADDISCONNECT:
+        case UA_STATUSCODE_BADCOMMUNICATIONERROR:
+        case UA_STATUSCODE_BADNOCOMMUNICATION:
+        case UA_STATUSCODE_BADTCPINTERNALERROR:
+        case UA_STATUSCODE_BADSESSIONCLOSED:
+        case UA_STATUSCODE_BADSESSIONIDINVALID:
+        case UA_STATUSCODE_BADSESSIONNOTACTIVATED:
+        case UA_STATUSCODE_BADSHUTDOWN:
+        case UA_STATUSCODE_BADSERVERHALTED:
+            return true;
+        default:
+            return false;
+    }
+}
 
 // an encrypted private key would make open62541 ask for its password on stdin
 UA_StatusCode no_key_password(UA_ClientConfig*, UA_ByteString*) { return UA_STATUSCODE_BADSECURITYCHECKSFAILED; }
@@ -159,7 +201,15 @@ private:
     bool session(UA_Client* c);
     bool resolve(UA_Client* c, Item& it);
     void on_value(size_t i, const UA_DataValue* v);
-    void do_write(UA_Client* c, const Write& w);
+    // false: the write got no answer - the connection is lost (lost_)
+    bool do_write(UA_Client* c, const Write& w);
+    // the connection is lost on a status that is not the server's answer (no_answer): said, and true
+    bool lost(UA_StatusCode rc, const char* what);
+    // the question every probe_ms_ that says the server still answers (the subscription's publishes and the TCP
+    // connection do not: a server that hangs keeps both open). False: no answer within timeout_ms.
+    bool probe(UA_Client* c);
+    static void probe_answer(UA_Client*, void* self, UA_UInt32, UA_StatusCode st, UA_DataValue*);
+    static void on_state(UA_Client* c, UA_SecureChannelState ch, UA_SessionState ss, UA_StatusCode st);
     // A value in the data type of a node (the Variant to write: *out), or why the node does not hold it ("70000 does not
     // fit UInt16", a text for a number ...). ONE function for the question before the tag changes (write_route) and the
     // send (do_write): they cannot disagree. out: nullptr - only the question.
@@ -203,6 +253,13 @@ private:
     std::deque<Write> writes_;
     bool writing_ = false;                                 // (mu_) writes taken from the queue are on their way
     bool ok_ = false;
+    // (the driver's thread, for one session)
+    bool lost_ = false;                                    // a request got no answer: the session is dropped, not closed
+    bool probe_out_ = false, probe_failed_ = false;
+    uint32_t probe_sent_ = 0, probe_done_ = 0, probe_ms_ = 1000;
+    UA_SecureChannelState ch_prev_ = UA_SECURECHANNELSTATE_CLOSED;
+    bool ch_opened_ = false;                               // the channel was open since it came last
+    int early_drops_ = 0;                                  // the channel went before it was open (on_state)
 };
 
 // a certificate or key file of the project: inside its folder, or "" and an error (project_files.hpp)
@@ -235,6 +292,7 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
     publish_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "publish_ms", 500));
     timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "timeout_ms", 5000));
     reconnect_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "reconnect_ms", 1000));
+    probe_ms_ = std::clamp<uint32_t>(timeout_ms_ / 4, 100, 1000);
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
         status_tag_ = tags().find(*st);
         if(!status_tag_) HML_WARN("opcua_client: unknown status_tag '%s'", st->c_str());
@@ -396,6 +454,8 @@ UA_Client* OpcUaClientDriver::make_client()
     cc->clientDescription.applicationName = UA_LOCALIZEDTEXT_ALLOC("en-US", "Tsukuraku Runtime");
     if(!user_.empty()) UA_ClientConfig_setAuthenticationUsername(cc, user_.c_str(), pass_.c_str());
     cc->timeout = timeout_ms_;
+    cc->clientContext = this;
+    cc->stateCallback = on_state;
     // (noReconnect stays off: open62541 also uses its reconnect to move from the None channel it
     // finds the endpoints with to the secure one. A lost session is handled in session().)
     UA_Client* c = UA_Client_newWithConfig(cc);
@@ -414,6 +474,7 @@ bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
         if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s' is not a node id", it.node_text.c_str()); return false; }
         UA_UInt16 ns = 0;
         rc = UA_Client_NamespaceGetIndex(c, &en.namespaceUri, &ns);
+        if(rc != UA_STATUSCODE_GOOD && lost(rc, "finding the namespaces")) { UA_ExpandedNodeId_clear(&en); return false; }
         if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: the server has no namespace for '%s'", it.node_text.c_str()); UA_ExpandedNodeId_clear(&en); return false; }
         UA_NodeId_copy(&en.nodeId, &it.node);
         it.node.namespaceIndex = ns;
@@ -426,6 +487,7 @@ bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
     if(it.writable) {
         UA_NodeId dt;
         rc = UA_Client_readDataTypeAttribute(c, it.node, &dt);
+        if(rc != UA_STATUSCODE_GOOD && lost(rc, "reading the data type of a node")) return false;
         if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc)); return false; }
         const UA_DataType* type = UA_findDataType(&dt);
         { std::lock_guard<std::mutex> l(mu_); it.type = type; }
@@ -526,7 +588,7 @@ std::string OpcUaClientDriver::encode(const UA_DataType* t, const Value& v, Enco
     return why;
 }
 
-void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
+bool OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
 {
     Item& it = items_[w.item];
     const UA_DataType* t;
@@ -534,31 +596,88 @@ void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
     Encoded e;
     std::string why = encode(t, w.value, &e);
     const bool misfit = !why.empty();
-    bool lost = false;
+    bool unanswered = false;
     if(why.empty()) {
         const UA_StatusCode rc = UA_Client_writeValueAttribute(c, it.node, &e.var);
         if(rc != UA_STATUSCODE_GOOD) {
-            why = std::string("the server answered ") + UA_StatusCode_name(rc);
             UA_SecureChannelState ch;
             UA_SessionState ss;
             UA_Client_getState(c, &ch, &ss, nullptr);
-            lost = ss != UA_SESSIONSTATE_ACTIVATED;        // (not an answer: the connection went)
+            // no answer within timeout_ms, the channel or the session went (BadTimeout, BadSecureChannelClosed ...): the
+            // server may have taken the value or not - not a refusal (review 5, Q3-4: a server that answered late had
+            // it, and the HMI said "not written" and showed the value that was not sent as the server's)
+            unanswered = no_answer(rc) || ss != UA_SESSIONSTATE_ACTIVATED;
+            why = unanswered ? std::string("no answer (") + UA_StatusCode_name(rc) + ")" : std::string("the server answered ") + UA_StatusCode_name(rc);
+            if(unanswered) lost_ = true;
         }
     }
     const bool quiet = heartbeat_quiet(*it.tag);              // (a heartbeat refused again: said once)
     // (a value the node's type does not hold: not sent - not the server's refusal; it was said as one, and the OFF of a
     // held button kept a lasting "refused by the device" sign: #452 BUG-3)
-    write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : misfit ? WriteResult::DoesNotFit : lost ? WriteResult::NoAnswer : WriteResult::Refused,
+    write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : misfit ? WriteResult::DoesNotFit : unanswered ? WriteResult::NoAnswer : WriteResult::Refused,
                misfit ? "'" + it.node_text + "': " + why : std::string());
-    if(!why.empty()) {
-        if(!quiet && !misfit) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
-        // the tag shows what the server holds again (the subscription sends changes only: the refused value
-        // stayed on the screen until a reconnect)
-        UA_DataValue dv;
-        UA_DataValue_init(&dv);
-        if(UA_Client_readValueAttribute(c, it.node, &dv.value) == UA_STATUSCODE_GOOD) { dv.hasValue = true; on_value(w.item, &dv); }
-        UA_DataValue_clear(&dv);
+    if(why.empty() || misfit) return true;
+    if(unanswered) {
+        HML_WARN("opcua_client %s: %s -> '%s': %s - the server may hold it or not; the connection is made again", endpoint_.c_str(),
+                 it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
+        return false;
     }
+    if(!quiet) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
+    // the tag shows what the server holds again (the subscription sends changes only: the refused value
+    // stayed on the screen until a reconnect)
+    UA_DataValue dv;
+    UA_DataValue_init(&dv);
+    const UA_StatusCode rc = UA_Client_readValueAttribute(c, it.node, &dv.value);
+    if(rc == UA_STATUSCODE_GOOD) { dv.hasValue = true; on_value(w.item, &dv); }
+    UA_DataValue_clear(&dv);
+    return !(rc != UA_STATUSCODE_GOOD && lost(rc, "reading a value back"));
+}
+
+bool OpcUaClientDriver::lost(UA_StatusCode rc, const char* what)
+{
+    if(!no_answer(rc)) return false;
+    if(!lost_) HML_WARN("opcua_client %s: %s: no answer (%s) - the connection is made again", endpoint_.c_str(), what, UA_StatusCode_name(rc));
+    lost_ = true;
+    return true;
+}
+
+void OpcUaClientDriver::probe_answer(UA_Client*, void* self, UA_UInt32, UA_StatusCode st, UA_DataValue*)
+{
+    auto* d = static_cast<OpcUaClientDriver*>(self);
+    d->probe_out_ = false;
+    d->probe_done_ = millis();
+    if(no_answer(st)) d->probe_failed_ = true;               // (an answer about the node itself is an answer too)
+}
+
+bool OpcUaClientDriver::probe(UA_Client* c)
+{
+    const uint32_t now = millis();
+    if(probe_failed_) return false;
+    if(probe_out_) return now - probe_sent_ <= timeout_ms_;
+    if(now - probe_done_ < probe_ms_) return true;
+    UA_UInt32 id = 0;
+    probe_sent_ = now;
+    probe_out_ = UA_Client_readValueAttribute_async(c, UA_NODEID_NUMERIC(0, UA_NS0ID_SERVER_SERVERSTATUS_STATE), probe_answer, this, &id) == UA_STATUSCODE_GOOD;
+    if(!probe_out_) probe_done_ = now;
+    return true;
+}
+
+// The channel goes down before it was ever open (CONNECTED, HEL_SENT ... back to CONNECTING / CLOSED): a server - or
+// something in between - that takes the TCP connection and closes it. open62541 connects again at once by itself, and
+// that went on about 230 times a second within one try (review 5, Q3-10): session() counts it as a failed try. (A
+// channel that was open and is closed on purpose - from the None channel that finds the endpoints to the secure one -
+// is not one.)
+void OpcUaClientDriver::on_state(UA_Client* c, UA_SecureChannelState ch, UA_SessionState, UA_StatusCode)
+{
+    auto* d = static_cast<OpcUaClientDriver*>(UA_Client_getContext(c));
+    if(!d) return;
+    auto down = [](UA_SecureChannelState s) { return s == UA_SECURECHANNELSTATE_CLOSED || s == UA_SECURECHANNELSTATE_CLOSING || s == UA_SECURECHANNELSTATE_CONNECTING; };
+    if(ch == UA_SECURECHANNELSTATE_OPEN) d->ch_opened_ = true;
+    if(down(ch) && !down(d->ch_prev_)) {
+        if(!d->ch_opened_) d->early_drops_++;
+        d->ch_opened_ = false;
+    }
+    d->ch_prev_ = ch;
 }
 
 // The Value of every node that was found, in one Read (open62541 sends it as one request): each goes to its tag as a
@@ -586,7 +705,7 @@ bool OpcUaClientDriver::read_all(UA_Client* c)
     const UA_StatusCode rc = resp.responseHeader.serviceResult;
     const bool answered = rc == UA_STATUSCODE_GOOD && resp.resultsSize == ids.size();
     if(answered) for(size_t k = 0; k < which.size(); k++) on_value(which[k], &resp.results[k]);
-    else HML_WARN("opcua_client %s: reading the values after the connection came: %s", endpoint_.c_str(),
+    else if(!lost(rc, "reading the values after the connection came")) HML_WARN("opcua_client %s: reading the values after the connection came: %s", endpoint_.c_str(),
                   UA_StatusCode_name(rc != UA_STATUSCODE_GOOD ? rc : UA_STATUSCODE_BADUNEXPECTEDERROR));
     UA_ReadResponse_clear(&resp);
     return answered;
@@ -594,6 +713,9 @@ bool OpcUaClientDriver::read_all(UA_Client* c)
 
 bool OpcUaClientDriver::session(UA_Client* c)
 {
+    lost_ = probe_out_ = probe_failed_ = ch_opened_ = false;
+    early_drops_ = 0;
+    ch_prev_ = UA_SECURECHANNELSTATE_CLOSED;
     UA_StatusCode rc = UA_Client_connectAsync(c, endpoint_.c_str());
     const uint32_t t0 = millis();
     UA_SecureChannelState ch;
@@ -604,17 +726,22 @@ bool OpcUaClientDriver::session(UA_Client* c)
         UA_Client_getState(c, &ch, &ss, &status);
         if(ss == UA_SESSIONSTATE_ACTIVATED) break;
         if(status != UA_STATUSCODE_GOOD) { rc = status; break; }
-        if(millis() - t0 > timeout_ms_) { rc = UA_STATUSCODE_BADTIMEOUT; break; }
+        if(early_drops_ > 0) { rc = UA_STATUSCODE_BADCONNECTIONCLOSED; break; }        // (taken and closed: on_state)
+        if(millis() - t0 > timeout_ms_) { rc = UA_STATUSCODE_BADTIMEOUT; lost_ = true; break; }
     }
     if(!running_) return true;
     if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client %s: cannot connect: %s", endpoint_.c_str(), UA_StatusCode_name(rc)); return false; }
 
-    for(Item& it : items_) if(!resolve(c, it)) it.tag->set_device_refused(true);      // (no such node: no value)
+    for(Item& it : items_) {
+        if(!resolve(c, it) && !lost_) it.tag->set_device_refused(true);                // (no such node: no value)
+        if(lost_ || !running_) return !running_;
+    }
     UA_CreateSubscriptionRequest req = UA_CreateSubscriptionRequest_default();
     req.requestedPublishingInterval = publish_ms_;
     UA_CreateSubscriptionResponse resp = UA_Client_Subscriptions_create(c, req, nullptr, nullptr, nullptr);
     if(resp.responseHeader.serviceResult != UA_STATUSCODE_GOOD) {
-        HML_WARN("opcua_client %s: no subscription: %s", endpoint_.c_str(), UA_StatusCode_name(resp.responseHeader.serviceResult));
+        if(!lost(resp.responseHeader.serviceResult, "making the subscription"))
+            HML_WARN("opcua_client %s: no subscription: %s", endpoint_.c_str(), UA_StatusCode_name(resp.responseHeader.serviceResult));
         return false;
     }
     const UA_UInt32 sub = resp.subscriptionId;
@@ -623,6 +750,7 @@ bool OpcUaClientDriver::session(UA_Client* c)
         UA_MonitoredItemCreateRequest mr = UA_MonitoredItemCreateRequest_default(items_[i].node);
         mr.requestedParameters.samplingInterval = publish_ms_;
         UA_MonitoredItemCreateResult r = UA_Client_MonitoredItems_createDataChange(c, sub, UA_TIMESTAMPSTORETURN_SOURCE, mr, &ctx_[i], data_change, nullptr);
+        if(r.statusCode != UA_STATUSCODE_GOOD && lost(r.statusCode, "watching a node")) return false;
         if(r.statusCode != UA_STATUSCODE_GOOD) {
             HML_WARN("opcua_client: '%s': %s", items_[i].node_text.c_str(), UA_StatusCode_name(r.statusCode));
             items_[i].tag->set_device_refused(true);
@@ -635,6 +763,7 @@ bool OpcUaClientDriver::session(UA_Client* c)
     if(!read_all(c)) return false;
     if(!running_) return true;
     link_polled();
+    probe_done_ = millis();
     while(running_) {
         rc = UA_Client_run_iterate(c, 20);
         UA_Client_getState(c, &ch, &ss, &status);
@@ -642,9 +771,22 @@ bool OpcUaClientDriver::session(UA_Client* c)
             HML_WARN("opcua_client %s: connection lost: %s", endpoint_.c_str(), UA_StatusCode_name(rc != UA_STATUSCODE_GOOD ? rc : status));
             return false;
         }
+        // a server that stopped answering while the TCP connection stays: lost (review 5, Q3-4 - the values were shown
+        // as good, the status tag 1, for 13 s and more)
+        if(!probe(c)) {
+            HML_WARN("opcua_client %s: connection lost: the server did not answer within %u ms", endpoint_.c_str(), static_cast<unsigned>(timeout_ms_));
+            lost_ = true;
+            return false;
+        }
         std::deque<Write> todo;
         { std::lock_guard<std::mutex> l(mu_); todo.swap(writes_); writing_ = !todo.empty(); }
-        for(const Write& w : todo) do_write(c, w);
+        for(size_t k = 0; k < todo.size(); k++) {
+            if(do_write(c, todo[k])) continue;
+            // no answer: the connection is lost - what was still to be written is not sent (as the queue: set_online)
+            for(size_t j = k + 1; j < todo.size(); j++) write_dropped(*items_[todo[j].item].tag, todo[j].value);
+            { std::lock_guard<std::mutex> l(mu_); writing_ = false; }
+            return false;
+        }
         if(!todo.empty()) { std::lock_guard<std::mutex> l(mu_); writing_ = false; }
     }
     return true;
@@ -655,15 +797,19 @@ void OpcUaClientDriver::thread_main()
     uint32_t backoff = reconnect_ms_;
     while(running_) {
         UA_Client* c = make_client();
-        bool clean = false;
+        bool clean = false, was_online = false;
         if(c) {
             clean = session(c);
+            was_online = online_ == 1;
+            if(!clean && running_) set_online(false);       // (at once: greyed, status tag 0 - the disconnect below takes a moment)
             t_closing = clean || !running_;                  // (not when the connection was lost: that is news)
+            // a server that does not answer is not asked to close the session (that waited timeout_ms once more): the
+            // channel is closed, the server drops the session when it times out
+            if(lost_) UA_Client_disconnectSecureChannel(c);
             UA_Client_disconnect(c);
             UA_Client_delete(c);
             t_closing = false;
         }
-        const bool was_online = online_ == 1;
         set_online(false);
         if(!running_ || clean) break;
         if(was_online) backoff = reconnect_ms_;
