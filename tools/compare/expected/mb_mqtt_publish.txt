@@ -1,8 +1,2 @@
 # mb_mqtt_publish: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-# (the OFF pressed while the PLC is away: 0.9.1 took the broker for the tag's device and wrote the tag - shown OFF and
-# published, the PLC's ON read again when it came back; now it is refused: the PLC is the tag's device)
-- run: false -> true -> false -> true | changelog.d/device-driver-is-the-plc.md (Fixed: a PLC tag also published to MQTT belongs to the PLC - a write while the PLC is away is refused)
-+ run: false -> true | changelog.d/device-driver-is-the-plc.md (Fixed: a PLC tag also published to MQTT belongs to the PLC - a write while the PLC is away is refused)
-- P cmp/run false 0 | changelog.d/device-driver-is-the-plc.md (Fixed: a PLC tag also published to MQTT belongs to the PLC - a write while the PLC is away is refused)
-- P cmp/run true 0 | changelog.d/device-driver-is-the-plc.md (Fixed: a PLC tag also published to MQTT belongs to the PLC - a write while the PLC is away is refused)

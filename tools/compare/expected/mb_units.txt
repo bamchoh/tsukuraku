@@ -1,3 +1,2 @@
 # mb_units: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- unit-silent 44 | changelog.d/review5-regressions.md (Changed: an address outside its range - unit_id 300 - is never made to fit; the driver is not started)

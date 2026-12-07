@@ -1,4 +1,2 @@
 # mb_held_down_reset: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- R coil 1 x1 1 ok | changelog.d/held-release-rule-a.md (Changed: the OFF of a held button released while the PLC was away is not kept - 0.9.1 sent it first at the reconnect, now nothing is sent)
-- W coil 1 [0] 1 ok | changelog.d/held-release-rule-a.md (Changed: the OFF of a held button released while the PLC was away is not kept - 0.9.1 sent it first at the reconnect, now nothing is sent)

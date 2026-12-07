@@ -1,8 +1,2 @@
 # rtu_silent_unit: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- b: 9 -> 10 -> 1 | changelog.d/modbus-silent-unit.md (Fixed: "inc b" to a unit that does not answer is refused before the tag changes - 0.9.1 showed 10, which never reached the unit)
-+ b: 9 -> 1 | changelog.d/modbus-silent-unit.md (Fixed: the write is refused, b keeps its last value - greyed, no value - until unit 2 answers and is read: 1)
-- sys.alarm.unchecked: 0 | changelog.d/modbus-silent-unit.md (Fixed: the alarm on a tag of a unit that does not answer was counted as checked)
-+ sys.alarm.unchecked: 0 -> 1 -> 0 | changelog.d/modbus-silent-unit.md (Fixed: while unit 2 does not answer, the alarm on b is not checked)
-- sys.comm.no_value: 0 | changelog.d/modbus-silent-unit.md (Fixed: the tags of a unit that does not answer kept their last values as good ones)
-+ sys.comm.no_value: 0 -> 1 -> 0 | changelog.d/modbus-silent-unit.md (Fixed: the tags of a unit that does not answer have no value until it answers again)
