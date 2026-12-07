@@ -197,34 +197,38 @@ void set_log_sink(LogSink sink)
     s_log_sink = sink;
 }
 
+namespace {
+const char* level_name(LogLevel level) { return level == LogLevel::Info ? "INFO" : level == LogLevel::Warn ? "WARN" : "ERROR"; }
+}
+
+std::vector<std::string> LogRepeats::feed(LogLevel level, const std::string& msg, uint32_t now)
+{
+    std::vector<std::string> out;
+    if(msg == last_ && level == last_level_ && now - since_ < 600000) { repeats_++; return out; }
+    if(repeats_) out.push_back(vformat("[hml %-5s] (the line above came %u more time(s))", level_name(last_level_), repeats_));
+    last_ = msg;
+    last_level_ = level;
+    since_ = now;
+    repeats_ = 0;
+    out.push_back(vformat("[hml %-5s] ", level_name(level)) + msg);
+    return out;
+}
+
 void log(LogLevel level, const std::string& msg)
 {
-    const char* name = level == LogLevel::Info ? "INFO" : level == LogLevel::Warn ? "WARN" : "ERROR";
     if(level == LogLevel::Error) {
         std::lock_guard<std::mutex> l(s_errors_mu);
         s_errors.push_back(msg);
         if(s_errors.size() > 6) s_errors.erase(s_errors.begin());
     }
     if(!s_log_quiet) {
-        // The same line again and again (a script that fails every second) filled hml.log on a Pi with 65 MB a day
-        // (review 3 PCP1): a repeat is counted, not printed, and said once when another line comes or after 10 minutes.
-        // (The system log folds repeats into one row in its own way.)
+        // (a repeat is counted, not printed: LogRepeats. The system log folds repeats into one row in its own way.)
         static std::mutex mu;
-        static std::string last;
-        static LogLevel last_level = LogLevel::Info;
-        static unsigned repeats = 0;
-        static uint32_t since = 0;
+        static LogRepeats repeats;
         std::lock_guard<std::mutex> l(mu);
-        const uint32_t now = millis();
-        const bool same = msg == last && level == last_level;
-        if(same && now - since < 600000) repeats++;
-        else {
-            if(repeats) std::printf("[hml %-5s] (the line above came %u more time(s))\n", name, repeats);
-            last = msg;
-            last_level = level;
-            since = now;
-            repeats = 0;
-            std::printf("[hml %-5s] %s\n", name, msg.c_str());
+        const std::vector<std::string> lines = repeats.feed(level, msg, millis());
+        if(!lines.empty()) {
+            for(const std::string& line : lines) std::printf("%s\n", line.c_str());
             std::fflush(stdout);
             // the log file of a device has an upper bound (cap_log_file): looked at every 64 KB written
             static size_t written = 0;
