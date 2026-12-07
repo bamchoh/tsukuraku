@@ -796,3 +796,48 @@ TEST_CASE("write pipeline: the network threads write while the drivers of the ta
     mark_device_drivers(nullptr);
     CHECK(t->write_driver().empty());
 }
+
+namespace {
+// A driver of a PLC type whose link still says -1, "no connection to lose": what one is only while it is being made
+// (Driver's own value, before the constructor says 0) - or what memory that is no driver any more read as (#475). The
+// medium test "a write from the network while the drivers start ..." took a write through it on CI.
+class HalfMadePlc final : public Driver {
+public:
+    const char* type() const override { return "modbus_tcp"; }
+    bool start() override { return true; }
+    void stop() override {}
+};
+} // namespace
+
+TEST_CASE("write pipeline: a tag of a PLC driver whose link says -1 is refused - -1 means no link for a simulation or a server only" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    struct Done {
+        ~Done() { write_notices_clear(); drivers().stop_all(); }
+    } done;
+    const Value zero = Value::number(0, TagType::Int);
+    Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 100);
+    REQUIRE(t);
+    auto p = std::make_unique<HalfMadePlc>();
+    p->set_name("plc");
+    REQUIRE(p->link_state() == -1);
+    drivers().add(std::move(p));
+    t->set_device_driver("plc");
+    for(const WriteFrom from : { WriteFrom::Mqtt, WriteFrom::OpcUa, WriteFrom::Widget, WriteFrom::Script }) {
+        CAPTURE(write_from_name(from));
+        const WriteResult r = write_tag(*t, WriteInput::exact(Value::number(5, TagType::Int)), { from, &rt });
+        CHECK_FALSE(r.ok());
+        CHECK(r.step == WriteStep::Link);
+        CHECK(r.problem == WriteProblem::NotConnected);
+        CHECK(t->get_number() == 0);
+        CHECK_FALSE(write_check(*t, WriteInput::exact(Value::number(5, TagType::Int)), { from, &rt }).ok());
+    }
+    // (a driver of a type without a link - here PipePlc, "fake" - with -1 still takes the write: nothing to lose)
+    auto q = std::make_unique<PipePlc>();
+    q->set_name("nolink");
+    REQUIRE(q->link_state() == -1);
+    drivers().add(std::move(q));
+    t->set_device_driver("nolink");
+    CHECK(write_tag(*t, WriteInput::exact(Value::number(6, TagType::Int)), { WriteFrom::Mqtt, &rt }).ok());
+    CHECK(t->get_number() == 6);
+}
