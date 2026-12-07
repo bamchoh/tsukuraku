@@ -1,0 +1,10 @@
+# slmp_reconnect: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+# (0.9.1 took writes as soon as the connection was back: the three presses before the PLC was read again wrote 6, 7, 8
+# over the 50 another station had set, and the later ones went on from there. The new build refuses them until the PLC
+# was read on the new connection; the 50 is shown, and the later presses write 51, 52.)
+- W D 100 [*] word ok | changelog.d/reconnect-read-first.md (Fixed: after a reconnect nothing is written before the PLC was read again)
++ W D 100 [51] word ok | changelog.d/reconnect-read-first.md (Fixed: the presses after the read go on from what the PLC holds)
++ W D 100 [52] word ok | changelog.d/reconnect-read-first.md (Fixed: the presses after the read go on from what the PLC holds)
+- d100: 5 -> 6 -> * | changelog.d/reconnect-read-first.md (Fixed: the old value plus one was written over what another station set)
++ d100: 5 -> 50 -> * | changelog.d/reconnect-read-first.md (Fixed: what another station set while the PLC was away is shown)

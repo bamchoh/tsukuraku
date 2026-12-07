@@ -373,25 +373,38 @@ bool Driver::refuse_write(const std::string& tag, const std::string& why) const
 
 void Driver::link_set(bool on)
 {
-    if(link_.exchange(on ? 1 : 0) != 1 && on) {
-        link_epoch_++;
-        if(!link_polls_cyclically()) arm();
+    if(!on) {
+        // (the read of a connection that went is no read of the next one: link_read)
+        link_.store(0);
+        armed_from_ = 0;
+        return;
     }
+    if(link_.load() == 1) return;
+    armed_from_ = 0;                                 // (before link_ is 1: the UI thread never sees an old read of a new connection)
+    link_.store(1);
+    link_epoch_++;
+    if(!link_reports_reads()) arm();                 // (a driver that does not say when it has read: the connection is the read)
 }
 
+// The one way a driver says "my map was read completely on this connection" (a round of reading; the OPC UA client: the
+// values of all its nodes). Before the first one after a (re)connect nothing is written and the values are greyed.
 void Driver::link_polled()
 {
-    if(link_polls_++ == 0) arm();
+    link_polls_++;
+    if(link_.load() == 1 && armed_from_.load() == 0) arm();
 }
 
-// The driver's thread: the device was read completely for the first time. Writes are taken from the next pass of the
-// main loop - and never in its first two passes: what a start script, --set or a schedule that catches up wrote before
-// the device was read is not sent, whether the PLC answered quickly or not (it was sent sometimes; review 4, S10).
+// The driver's thread: the device was read completely for the first time on this connection. Writes are taken from the
+// next pass of the main loop - and never in its first two passes: what a start script, --set or a schedule that catches
+// up wrote before the device was read is not sent, whether the PLC answered quickly or not (it was sent sometimes;
+// review 4, S10).
 void Driver::arm()
 {
-    if(armed_from_.load() != 0) return;
     const uint64_t p = tags().passes();
-    armed_from_ = p + 1 < 3 ? 3 : p + 1;
+    const uint64_t from = p + 1 < 3 ? 3 : p + 1;
+    armed_from_ = from;
+    uint64_t none = 0;
+    started_from_.compare_exchange_strong(none, from);
 }
 
 namespace {
@@ -420,15 +433,25 @@ bool Driver::accept_write(Tag& tag, const Value& v)
     // Not sent, and not kept for later - also not the OFF of a held button: a reconnect is a start (driver.hpp)
     // (a beat set just before the connection went: nothing to say - heartbeat_tick says once that the beats stopped)
     if(&tag == beat_.tag) return false;
-    if(link_.load() == 1) {                                    // connected, but the device was not read yet: the start
-        if(!startup_said_) {
-            startup_said_ = true;
-            HML_WARN("%s: '%s' (and what else is written before the device was read for the first time) is not sent: "
-                     "values written at the start do not go to the device", type(), tag.name().c_str());
+    const uint64_t e = link_epoch_.load();
+    if(link_.load() == 1) {                                    // connected, but the device was not read on this connection yet
+        if(!read_since_start()) {                              // (the start: said once, without the sign - write_tag.cpp at_start)
+            if(!startup_said_) {
+                startup_said_ = true;
+                HML_WARN("%s: '%s' (and what else is written before the device was read for the first time) is not sent: "
+                         "values written at the start do not go to the device", type(), tag.name().c_str());
+            }
+            return false;
         }
+        // a reconnect is a start: what the device holds now is read first (another station may have changed it)
+        if(unread_said_ != e) {
+            unread_said_ = e;
+            HML_WARN("%s: '%s' (and what else is written before the device is read again) is not sent: the connection is back and "
+                     "the device was not read on it yet", type(), tag.name().c_str());
+        }
+        write_notice_post(name_, tag.name(), WriteProblem::NotConnected);
         return false;
     }
-    const uint64_t e = link_epoch_.load();
     if(offline_said_ != e) { offline_said_ = e; HML_WARN("%s: not connected: '%s' (and what else is written until it is back) is not sent", type(), tag.name().c_str()); }
     write_notice_post(name_, tag.name(), WriteProblem::NotConnected);
     return false;
@@ -530,7 +553,8 @@ void Driver::heartbeat_tick(uint32_t now)
         // (the connection went: the "No connection" badge and the driver's own lines say it - this is said once)
         if(beat_.running) {
             beat_.running = false;
-            HML_WARN("%s: the heartbeat '%s' stops (not connected): the PLC sees it stand still until the connection is back", name_.c_str(), beat_.tag->name().c_str());
+            HML_WARN("%s: the heartbeat '%s' stops (not connected): the PLC sees it stand still until the connection is back and the "
+                     "device was read on it", name_.c_str(), beat_.tag->name().c_str());
         }
         return;
     }
@@ -563,11 +587,17 @@ bool Driver::heartbeat_done(const Tag& tag, bool taken, int why) const
 
 bool Driver::read_since_start() const
 {
-    const uint64_t from = armed_from_.load();
+    const uint64_t from = started_from_.load();
     return from != 0 && tags().passes() >= from;
 }
 
-bool Driver::takes_writes() const { return link_.load() == 1 && read_since_start(); }
+bool Driver::link_read() const { return link_.load() == 1 && armed_from_.load() != 0; }
+
+bool Driver::takes_writes() const
+{
+    const uint64_t from = armed_from_.load();
+    return link_.load() == 1 && from != 0 && tags().passes() >= from;
+}
 
 // ---------------------------------------------------------------- writes that did not arrive, for the screen
 
@@ -621,7 +651,8 @@ bool tag_device_offline(const Tag& t)
 {
     const std::string& name = t.device_driver();
     if(name.empty()) return false;
-    for(Driver* d : drivers().all()) if(d->name() == name) return d->link_state() == 0;
+    // (connected, but not read since: the values are the ones from before the connection - as greyed as without one)
+    for(Driver* d : drivers().all()) if(d->name() == name) return d->link_state() == 0 || (d->link_state() == 1 && !d->link_read());
     return false;
 }
 

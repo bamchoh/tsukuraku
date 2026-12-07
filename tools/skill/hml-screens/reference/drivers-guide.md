@@ -75,7 +75,8 @@ For a command that must be ON for as long as the button is held (jog, inching), 
 when the button is disabled, hidden, its screen left or its popup closed while it is held, when the screens are reloaded and
 when the runtime stops - while the PLC is connected. When the connection is down at the release (or lost by a timeout), the
 OFF is NOT kept: the screen shows "Not sent: <tag> (no connection)", and it is not sent when the connection is back - a
-reconnect is like a start, what is read from the PLC is the truth, and the HMI never sends anything by itself later. When the
+reconnect is like a start (nothing is written, and the values are greyed, until the driver has read its whole map again on the
+new connection), what is read from the PLC is the truth, and the HMI never sends anything by itself later. When the
 PLC refuses the OFF (busy, an error code) or does not answer, the screen shows "Not sent: <tag> (refused by the device)" until
 the tag is written again; it is not asked again - the operator decides and presses again. So the HMI alone cannot make sure a
 jog stops: the real protection is a communication watchdog in the PLC - **add a heartbeat whenever you make a jog button** and

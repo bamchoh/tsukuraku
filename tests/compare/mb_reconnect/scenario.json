@@ -1,0 +1,21 @@
+{
+ "description": "Modbus TCP: the device goes away for half a second; meanwhile another station sets the counter from 5 to 50. Back, it answers slowly (1.5 s) for a while; inc is pressed three times right after the reconnect, before the device was read again, and twice after",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:10=5"
+ ],
+ "plan": "2.0:down,2.1:set+holding/10/50,2.2:slow+1500,2.3:up,7.0:slow+0",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,3500",
+  "100,50,4000",
+  "100,50,4500",
+  "100,50,9000",
+  "100,50,9500"
+ ],
+ "watch": [
+  "count",
+  "plc_ok"
+ ]
+}

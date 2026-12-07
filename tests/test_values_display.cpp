@@ -39,6 +39,9 @@ public:
     bool start() override { return true; }
     void stop() override {}
     bool link_polls_cyclically() const override { return cyclic_; }
+    // (the connection counts as the read here: these tests are about what is shown and checked once it is there; a
+    // connection before its first round of reading: test_comm_watch.cpp, tests/reconnect_read_first.hpp)
+    bool link_reports_reads() const override { return false; }
     void link(bool on) { link_set(on); }
     void rounds(int n) { for(int i = 0; i < n; i++) link_polled(); }
     using Driver::refuse_write;

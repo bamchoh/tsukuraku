@@ -66,12 +66,21 @@ public:
     // counts the complete rounds of reading all values (drivers that read in cycles)
     uint64_t link_polls() const { return link_polls_.load(); }
     virtual bool link_polls_cyclically() const { return false; }
-    // A tag written now is sent: connected, the device read completely once since the start, and the main loop has
-    // passed since (accept_write). UI thread.
+    // Does the driver say when it has read its whole map on a connection (link_polled)? A driver that reads in rounds
+    // does at the end of every complete round; the OPC UA client once the values of all its nodes were read. One that
+    // does not (MQTT, the tests' fakes) counts the connection as the read.
+    virtual bool link_reports_reads() const { return link_polls_cyclically(); }
+    // Connected, and the map was read completely on THIS connection (link_polled since the connection came): what the
+    // tags hold is the device's now. Until then - at the start and after every reconnect - the values are greyed and
+    // the driver counts as without a connection on the screen (tag_device_offline, comm_watch). Any thread.
+    bool     link_read() const;
+    // A tag written now is sent: connected, the device read completely on this connection, and the main loop has
+    // passed since (accept_write). A reconnect is a start (issue #452, rule A): nothing is written before the device
+    // was read again - another station may have changed it meanwhile. UI thread.
     bool     takes_writes() const;
     // The device was read once since the start (and the main loop has passed since): before, nothing is written to it
-    // - a start script, --set, a schedule that catches up (write_tag.cpp). Once true it stays: later, only the
-    // connection keeps a write back. UI thread.
+    // - a start script, --set, a schedule that catches up (write_tag.cpp) - and that is said in the log only. Once true
+    // it stays: a reconnect keeps writes back as well (takes_writes), with the "Not sent" sign. UI thread.
     bool     read_since_start() const;
 
     // ---- the heartbeat (a PLC driver whose settings name "heartbeat_tag"; README "Heartbeat")
@@ -80,8 +89,9 @@ public:
     // stops changing, the HMI is gone or frozen, and the PLC drops what only the HMI may hold ON (a jog).
     //   - Counted by the main loop (DriverRegistry::heartbeat_tick, a timer of the UI thread: main.cpp), never by the driver's thread: a
     //     screen that freezes stops the heartbeat too.
-    //   - Written only while the driver takes writes (takes_writes: connected, read once): nothing is written at the
-    //     start nor kept for when the connection is back. Not an operation of a person (not in the operation log).
+    //   - Written only while the driver takes writes (takes_writes: connected, read on this connection): nothing is
+    //     written at the start nor kept for when the connection is back, and after a reconnect the beats start again
+    //     once the device was read. Not an operation of a person (not in the operation log).
     //   - A refusal of the device, or the connection lost, is said once (the log, and the badge), not at every beat.
     // Does this driver write the tag to its device (a row of its map that is written, inside its "write_ranges")?
     virtual bool writes_tag(const Tag& tag) const { (void)tag; return false; }
@@ -122,6 +132,10 @@ public:
 
 protected:
     void link_set(bool on);                                      // any thread
+    // The driver's thread: the map was read completely - a round of reading (a driver that reads in rounds: at the end
+    // of every complete one), the OPC UA client's read of all its nodes after it connected. ONE call for every driver:
+    // the first one on a connection lets writes through (takes_writes) and ends the greyed look (link_read).
+    void link_polled();
     // A mapped tag was written on the HMI side: true = put it in the queue. What is taken goes out in the order it was
     // written: the OFF of a held button before what was written after it.
     // No connection, or the device has not been read completely once since the start: false, and nothing is kept for
@@ -177,7 +191,6 @@ protected:
     // fit the address)"). True: do not write. (A driver asks it with its encode where a write is queued: the writers
     // that do not go through write_tag - the heartbeat - get the same answer as write_route gives the others.)
     bool refuse_write(const std::string& tag, const std::string& why) const;
-    void link_polled();
     // The driver's thread: true for a write of the heartbeat that the device refused again - the driver does not say it
     // in the log once more (the first refusal was said: heartbeat_done).
     bool heartbeat_quiet(const Tag& tag) const { return &tag == beat_.tag && beat_.refusals.load() > 0; }
@@ -205,12 +218,15 @@ private:
     std::deque<std::pair<uint64_t, DeviceResult>>  device_out_;
     uint64_t    device_id_ = 0;
     std::atomic<int>      link_{ -1 };
-    uint64_t              offline_said_ = UINT64_MAX;    // (UI thread: accept_write)
+    uint64_t              offline_said_ = UINT64_MAX, unread_said_ = UINT64_MAX;    // (UI thread: accept_write)
     bool                  startup_said_ = false, parked_ = false;
     DriverAddressProblem  parked_why_;
     std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
-    // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read yet
+    // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read on this
+    // connection yet (reset whenever the connection goes or comes)
     std::atomic<uint64_t> armed_from_{ 0 };
+    // ... the first such pass since the start (read_since_start: never reset)
+    std::atomic<uint64_t> started_from_{ 0 };
     // the OFF of held buttons taken and not sent yet (tag, value): one that does not arrive stays on the screen (write_done)
     std::mutex releases_lock_;
     std::vector<std::pair<const Tag*, Value>> releases_;

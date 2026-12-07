@@ -148,9 +148,13 @@ public:
     const char* type() const override { return "opcua_client"; }
     bool start() override;
     void stop() override;
+    // (not in rounds - the subscription sends changes - but it says when the values of all its nodes were read on a
+    // connection: read_all, then link_polled. Before, nothing is written and the values are greyed: driver.hpp)
+    bool link_reports_reads() const override { return true; }
 
 private:
     UA_Client* make_client();
+    bool read_all(UA_Client* c);
     bool own_certificate(Bytes& cert, Bytes& key);
     bool session(UA_Client* c);
     bool resolve(UA_Client* c, Item& it);
@@ -555,6 +559,37 @@ void OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
     }
 }
 
+// The Value of every node that was found, in one Read (open62541 sends it as one request): each goes to its tag as a
+// value of the subscription does (on_value: a bad status greys the tag). False: no answer - the connection is lost.
+bool OpcUaClientDriver::read_all(UA_Client* c)
+{
+    std::vector<UA_ReadValueId> ids;
+    std::vector<size_t> which;
+    for(size_t i = 0; i < items_.size(); i++) {
+        if(UA_NodeId_isNull(&items_[i].node)) continue;
+        UA_ReadValueId id;
+        UA_ReadValueId_init(&id);
+        id.nodeId = items_[i].node;                          // (a shallow copy: not cleared here)
+        id.attributeId = UA_ATTRIBUTEID_VALUE;
+        ids.push_back(id);
+        which.push_back(i);
+    }
+    if(ids.empty()) return true;
+    UA_ReadRequest req;
+    UA_ReadRequest_init(&req);
+    req.nodesToRead = ids.data();
+    req.nodesToReadSize = ids.size();
+    req.timestampsToReturn = UA_TIMESTAMPSTORETURN_SOURCE;
+    UA_ReadResponse resp = UA_Client_Service_read(c, req);
+    const UA_StatusCode rc = resp.responseHeader.serviceResult;
+    const bool answered = rc == UA_STATUSCODE_GOOD && resp.resultsSize == ids.size();
+    if(answered) for(size_t k = 0; k < which.size(); k++) on_value(which[k], &resp.results[k]);
+    else HML_WARN("opcua_client %s: reading the values after the connection came: %s", endpoint_.c_str(),
+                  UA_StatusCode_name(rc != UA_STATUSCODE_GOOD ? rc : UA_STATUSCODE_BADUNEXPECTEDERROR));
+    UA_ReadResponse_clear(&resp);
+    return answered;
+}
+
 bool OpcUaClientDriver::session(UA_Client* c)
 {
     UA_StatusCode rc = UA_Client_connectAsync(c, endpoint_.c_str());
@@ -592,6 +627,12 @@ bool OpcUaClientDriver::session(UA_Client* c)
         }
     }
     set_online(true);
+    // A reconnect is a start (driver.hpp): the values of all nodes are read once on this connection before anything is
+    // written - the subscription's first data comes when the server publishes, node by node, and a node whose value
+    // did not change since may come late. What the read gives is the server's now; the subscription goes on from it.
+    if(!read_all(c)) return false;
+    if(!running_) return true;
+    link_polled();
     while(running_) {
         rc = UA_Client_run_iterate(c, 20);
         UA_Client_getState(c, &ch, &ss, &status);

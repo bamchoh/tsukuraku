@@ -21,6 +21,7 @@ static void close_sock(sock_t s) { close(s); }
 
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "s7.hpp"
 #include "util.hpp"
@@ -1662,4 +1663,24 @@ TEST_CASE("s7: rule A: the OFF of a held button that the PLC refuses is shown an
     REQUIRE(wait_for([] { return tagv("online") == 1; }));
     hmltest::check_refused_release_is_shown_and_not_asked_again(rt, jog, [&]() -> bool { std::lock_guard<std::mutex> g(srv.mutex); return srv.db(1)[0] & 1; },
                                                   [&](bool on) { srv.refuse = on ? 0x8104 : 0; });
+}
+
+TEST_CASE("s7: a reconnect is a start: nothing is written and the value is greyed until the PLC was read on the new connection (review 5 re-check, P3)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeS7Plc srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.db(1, 10)[3] = 5; }           // DBW2 = 5 (big-endian)
+    hmltest::LinkProxy proxy(srv.port());
+    rt.tag("online", TagType::Bool);
+    Tag* w = rt.tag("w", TagType::Int);
+    rt.tag("run", TagType::Bool);
+    json cfg = s7_cfg(srv, json::parse(R"([ { "tag": "w", "addr": "DB1.DBW2" }, { "tag": "run", "addr": "M0.0" } ])"));
+    cfg["port"] = proxy.port();
+    cfg["timeout_ms"] = 3000;
+    auto word = [&] { std::lock_guard<std::mutex> g(srv.mutex); const Bytes& b = srv.db(1); return static_cast<double>(b[2] << 8 | b[3]); };
+    hmltest::check_reconnect_reads_first(rt, proxy, cfg, w, word, [&](double v) {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        srv.db(1)[2] = static_cast<uint8_t>(static_cast<int>(v) >> 8);
+        srv.db(1)[3] = static_cast<uint8_t>(static_cast<int>(v) & 0xFF);
+    }, 5, true);
 }

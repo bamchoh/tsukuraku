@@ -431,13 +431,15 @@ TEST_CASE("held button, rule A: a press refused because the device is away - its
     for(int i = 0; i < 5; i++) j.rt.pump();
     CHECK(plc->queue.empty());
 
-    // the device comes back while the finger is down: the release is written
+    // the device comes back (and is read on the new connection) while the finger is down: the release is written
     plc->down();
     REQUIRE(ui().show_screen("s", "none"));
     j.rt.advance(50);
     j.f.on(j.button);
     j.rt.advance(100);
     plc->connect();
+    plc->read_once();
+    j.rt.advance(50);
     j.f.pressed = false;
     j.rt.advance(100);
     REQUIRE(plc->queue.size() == 1);
