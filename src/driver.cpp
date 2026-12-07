@@ -430,9 +430,21 @@ void Driver::device_fail_all(const std::string& why)
 bool Driver::refuse_write(const std::string& tag, const std::string& why) const
 {
     if(why.empty()) return false;
+    // (the drivers ask it where a write is handed to them - TagStore::dispatch, the UI thread: the value delivered is
+    // the tag's)
+    std::optional<Value> release;
+    if(tags().delivering_release())
+        if(const Tag* t = tags().find(tag)) release = t->get();
+    return refuse_write_as(tag, why, release ? &*release : nullptr);
+}
+
+bool Driver::refuse_write_as(const std::string& tag, const std::string& why, const Value* release) const
+{
+    if(why.empty()) return false;
     if(beat_.tag && beat_.tag->name() == tag) { heartbeat_done(*beat_.tag, false, static_cast<int>(WriteProblem::DoesNotFit)); return true; }
     HML_WARN("%s: writing '%s': %s - not written", type(), tag.c_str(), why.c_str());
-    write_notice_post(name_, tag, WriteProblem::DoesNotFit);
+    if(release) write_notice_release(name_, tag, WriteProblem::DoesNotFit, *release, this);
+    else write_notice_post(name_, tag, WriteProblem::DoesNotFit);
     return true;
 }
 
@@ -448,6 +460,7 @@ void Driver::link_set(bool on)
     }
     if(link_.load() == 1) return;
     armed_from_ = 0;                                 // (before link_ is 1: the UI thread never sees an old read of a new connection)
+    link_stamp_ = next_stamp();                      // (what is read from now on is of this connection: write_notices)
     link_.store(1);
     link_epoch_++;
     if(!link_reports_reads()) arm();                 // (a driver that does not say when it has read: the connection is the read)
@@ -502,8 +515,15 @@ bool Driver::accept_write(Tag& tag, const Value& v)
     // (a beat set just before the connection went: nothing to say - heartbeat_tick says once that the beats stopped)
     if(&tag == beat_.tag) return false;
     const uint64_t e = link_epoch_.load();
+    // (the OFF of a held button: whatever the reason, the sign stays - write_notice_release)
+    const bool release = tags().delivering_release();
+    auto say = [&] {
+        if(release) write_notice_release(name_, tag.name(), WriteProblem::NotConnected, v, this);
+        else write_notice_post(name_, tag.name(), WriteProblem::NotConnected);
+    };
     if(link_.load() == 1) {                                    // connected, but the device was not read on this connection yet
         if(!read_since_start()) {                              // (the start: said once, without the sign - write_tag.cpp at_start)
+            if(release) say();                                 // (... but not for the OFF of a held button)
             if(!startup_said_) {
                 startup_said_ = true;
                 HML_WARN("%s: '%s' (and what else is written before the device was read for the first time) is not sent: "
@@ -517,11 +537,11 @@ bool Driver::accept_write(Tag& tag, const Value& v)
             HML_WARN("%s: '%s' (and what else is written before the device is read again) is not sent: the connection is back and "
                      "the device was not read on it yet", type(), tag.name().c_str());
         }
-        write_notice_post(name_, tag.name(), WriteProblem::NotConnected);
+        say();
         return false;
     }
     if(offline_said_ != e) { offline_said_ = e; HML_WARN("%s: not connected: '%s' (and what else is written until it is back) is not sent", type(), tag.name().c_str()); }
-    write_notice_post(name_, tag.name(), WriteProblem::NotConnected);
+    say();
     return false;
 }
 
@@ -529,9 +549,10 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r, const std
 {
     if(r == WriteResult::DoesNotFit) {
         // not sent - the driver's encode said no: what refuse_write says (the heartbeat's too), never "refused by the
-        // device", and the OFF of a held button keeps no lasting sign for it (#452 BUG-3: it did, for nothing that went out)
-        { std::lock_guard<std::mutex> lock(releases_lock_); release_done(tag, &v); }
-        refuse_write(tag.name(), why.empty() ? std::string("the value does not fit the address") : why);
+        // device" (#452 BUG-3); the OFF of a held button keeps that sign ("does not fit") as every OFF not sent does
+        bool release;
+        { std::lock_guard<std::mutex> lock(releases_lock_); release = release_done(tag, &v); }
+        refuse_write_as(tag.name(), why.empty() ? std::string("the value does not fit the address") : why, release ? &v : nullptr);
         return;
     }
     // (the heartbeat: said once, nothing to settle - heartbeat_done)
@@ -541,18 +562,22 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r, const std
     if(r == WriteResult::Sent) { write_notice_settle(tag.name()); return; }
     if(release)
         HML_WARN("%s: '%s' = %s, the release of a held button, %s - it is not sent again; the screen says so until the tag is "
-                 "written anew (the device may still hold the ON)", type(), tag.name().c_str(), v.format().c_str(),
+                 "written anew or read at that value (the device may still hold the ON)", type(), tag.name().c_str(), v.format().c_str(),
                  r == WriteResult::Refused ? "was refused by the device" : "got no answer");
-    write_notice_post(name_, tag.name(), r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer, release);
+    if(release) write_notice_release(name_, tag.name(), r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer, v, this);
+    else write_notice_post(name_, tag.name(), r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer);
 }
 
 void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full)
 {
     if(&tag == beat_.tag) return;                              // (a lost beat: the next one goes when it can - heartbeat_tick)
-    { std::lock_guard<std::mutex> lock(releases_lock_); release_done(tag, &v); }
-    HML_WARN("%s: '%s' = %s was waiting to be sent when %s - not sent", type(), tag.name().c_str(), v.format().c_str(),
-             queue_full ? "too many writes were waiting" : "the connection went");
-    write_notice_post(name_, tag.name(), queue_full ? WriteProblem::QueueFull : WriteProblem::NotConnected);
+    bool release;
+    { std::lock_guard<std::mutex> lock(releases_lock_); release = release_done(tag, &v); }
+    HML_WARN("%s: '%s' = %s%s was waiting to be sent when %s - not sent", type(), tag.name().c_str(), v.format().c_str(),
+             release ? ", the release of a held button," : "", queue_full ? "too many writes were waiting" : "the connection went");
+    const WriteProblem why = queue_full ? WriteProblem::QueueFull : WriteProblem::NotConnected;
+    if(release) write_notice_release(name_, tag.name(), why, v, this);
+    else write_notice_post(name_, tag.name(), why);
 }
 
 // ---------------------------------------------------------------- the heartbeat (driver.hpp)
@@ -674,9 +699,12 @@ std::mutex s_notice_lock;
 std::vector<WriteNotice> s_notices;
 }
 
-void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why, bool lasting)
+namespace {
+void notice_post(WriteNotice in)
 {
     std::lock_guard<std::mutex> lock(s_notice_lock);
+    const std::string tag = in.tag;
+    const bool lasting = in.lasting;
     // The newest notice of a tag takes the place of the one before - but a lasting one (an OFF that did not arrive: the
     // PLC may still hold the ON) stays until a write of the tag is sent (write_notice_settle): a later notice of the same
     // tag (the button pressed again while the PLC is away) is shown beside it. A newer lasting one takes its place.
@@ -688,7 +716,24 @@ void write_notice_post(const std::string& driver, const std::string& tag, WriteP
         auto oldest = std::find_if(s_notices.begin(), s_notices.end(), [](const WriteNotice& n) { return !n.lasting; });
         if(oldest != s_notices.end()) s_notices.erase(oldest);
     }
-    s_notices.push_back({ driver, tag, why, millis(), lasting });
+    in.at = millis();
+    in.stamp = next_stamp();
+    s_notices.push_back(std::move(in));
+}
+} // namespace
+
+void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why, bool lasting)
+{
+    WriteNotice n{ driver, tag, why, 0, lasting };
+    notice_post(std::move(n));
+}
+
+void write_notice_release(const std::string& driver, const std::string& tag, WriteProblem why, const Value& want, const Driver* by)
+{
+    WriteNotice n{ driver, tag, why, 0, true };
+    n.want = want;
+    n.by = by;
+    notice_post(std::move(n));
 }
 
 void write_notice_settle(const std::string& tag)
@@ -699,9 +744,44 @@ void write_notice_settle(const std::string& tag)
 
 std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms)
 {
+    std::vector<WriteNotice> all;
+    {
+        std::lock_guard<std::mutex> lock(s_notice_lock);
+        s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return !n.lasting && now - n.at > max_age_ms; }), s_notices.end());
+        all = s_notices;
+    }
+    // The lasting sign of an OFF ends when its device was read at that value (WriteNotice) - asked without the lock (the
+    // tags and the drivers have their own)
+    std::vector<uint64_t> held;
+    for(const WriteNotice& n : all) {
+        if(!n.lasting || !n.want || !n.by) continue;
+        const Driver* d = nullptr;
+        for(const Driver* x : drivers().all()) if(x == n.by) d = x;      // (only while it runs: never a driver that is gone)
+        const Tag* t = d ? tags().find(n.tag) : nullptr;
+        if(!t || !d->link_read() || !t->device_read(*n.want, d, std::max(n.stamp, d->link_stamp()))) continue;
+        held.push_back(n.stamp);
+        HML_INFO("'%s': the device holds %s, the value of the release that was not sent - its \"Not sent\" sign goes", n.tag.c_str(), n.want->format().c_str());
+    }
+    if(held.empty()) return all;
     std::lock_guard<std::mutex> lock(s_notice_lock);
-    s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return !n.lasting && now - n.at > max_age_ms; }), s_notices.end());
+    s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return n.lasting && std::find(held.begin(), held.end(), n.stamp) != held.end(); }), s_notices.end());
     return s_notices;
+}
+
+void write_notices_prune(const std::function<bool(const std::string& tag)>& keep)
+{
+    std::vector<std::string> lasting;
+    {
+        std::lock_guard<std::mutex> lock(s_notice_lock);
+        for(const WriteNotice& n : s_notices) if(n.lasting) lasting.push_back(n.tag);
+    }
+    std::vector<std::string> gone;
+    for(const std::string& t : lasting) if(!keep(t)) gone.push_back(t);
+    if(gone.empty()) return;
+    for(const std::string& t : gone)
+        HML_INFO("'%s': no held button or driver writes it any more - its lasting \"Not sent\" sign goes", t.c_str());
+    std::lock_guard<std::mutex> lock(s_notice_lock);
+    s_notices.erase(std::remove_if(s_notices.begin(), s_notices.end(), [&](const WriteNotice& n) { return n.lasting && std::find(gone.begin(), gone.end(), n.tag) != gone.end(); }), s_notices.end());
 }
 
 void write_notices_clear()

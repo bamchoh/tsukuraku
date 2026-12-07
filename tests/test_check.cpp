@@ -938,6 +938,16 @@ TEST_CASE("check: a corner of system_access it does not know is a problem - no c
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "system_access": { "hold": false } })json");
     s = check_both(p);
     CHECK(has(s.problems, "system_access: hold: false is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)"));
+    // "system_access" itself not an object ("none", false, null, []): no corner - and --check says so (#452 Q2-4: the
+    // device opened the top left corner without a word)
+    for(const char* not_an_object : { "\"none\"", "false", "null", "[]" }) {
+        CAPTURE(not_an_object);
+        p.write("project.json", std::string(R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [], "system_access": )json") + not_an_object + " }");
+        s = check_both(p);
+        CHECK(has(s.problems, std::string("system_access: \"system_access\" is ") + json::parse(not_an_object).dump() +
+                              ", not an object such as { \"hold\": \"top_left\", \"hold_s\": 3 }: it is taken as \"hold\": \"none\" (no corner opens the system settings)"));
+        CHECK(has(s.problems, "the system settings cannot be opened on the device"));   // (as with "hold": "none")
+    }
 }
 
 TEST_CASE("check: a project with a PLC and without users is advised to add them (issue #452)" * doctest::test_suite("security"))

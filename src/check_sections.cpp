@@ -204,24 +204,21 @@ void check_system_language(Checker& c, const json& root)
 void check_system_access(Checker& c, const json& root, const std::vector<Screen>& screens)
 {
     {
-        std::string hold = "top_left";
-        if(const json* sa = jget(root, "system_access")) {
-            if(!sa->is_object()) c.add("system_access", "\"system_access\" is { \"hold\": \"top_left\", \"hold_s\": 3 }");
-            else {
-                static const std::vector<std::string> keys = access_keys_of("system_access");
-                static const std::set<std::string> known(keys.begin(), keys.end()), corners{ "top_left", "top_right", "bottom_left", "bottom_right", "none" };
-                c.unknown_keys("system_access", *sa, known);
-                // (as the runtime reads it: any case of the letters; a corner it does not know is none - #452)
-                const std::string written = hold_written(*sa);
-                hold = written;
-                for(char& ch : hold) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                if(!corners.count(hold)) {
-                    c.add("system_access", "hold: " + (written.empty() ? jget(*sa, "hold")->dump() : "\"" + written + "\"") + " is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)");
-                    hold = "none";
-                }
-                else if(hold != written) c.advise("system_access", "hold: \"" + written + "\": write it in small letters (\"" + hold + "\")");
-                if(const json* hs = jget(*sa, "hold_s"); hs && (!hs->is_number() || jnum(*sa, "hold_s", 3) < 2 || jnum(*sa, "hold_s", 3) > 10)) c.add("system_access", "hold_s is 2..10 (seconds)");
-            }
+        // (as the device reads it - the same reader: access.hpp system_access_hold)
+        const json* sa = jget(root, "system_access");
+        const SystemAccessHold h = system_access_hold(sa);
+        const std::string hold = h.corner;
+        if(h.problem == SystemAccessHold::Problem::NotAnObject)
+            c.add("system_access", "\"system_access\" is " + h.written + ", not an object such as { \"hold\": \"top_left\", \"hold_s\": 3 }: it is taken as \"hold\": \"none\" (no corner opens the system settings)");
+        else if(sa) {
+            static const std::vector<std::string> keys = access_keys_of("system_access");
+            static const std::set<std::string> known(keys.begin(), keys.end());
+            c.unknown_keys("system_access", *sa, known);
+            const std::string written = hold_written(*sa);
+            if(h.problem == SystemAccessHold::Problem::UnknownCorner)
+                c.add("system_access", "hold: " + (written.empty() ? jget(*sa, "hold")->dump() : "\"" + written + "\"") + " is not top_left, top_right, bottom_left, bottom_right or none (it is taken as none: no corner opens the system settings)");
+            else if(hold != written) c.advise("system_access", "hold: \"" + written + "\": write it in small letters (\"" + hold + "\")");
+            if(h.hold_s_bad) c.add("system_access", "hold_s is 2..10 (seconds)");
         }
         if(hold == "none") {
             // (looked for as text: an action of any widget or event, or a script that goes there)

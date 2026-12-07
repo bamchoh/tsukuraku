@@ -486,13 +486,14 @@ TEST_CASE("opcua_client: values that do not fit the node's type are not written"
     CHECK_FALSE(d->write_route(*t.count, Value::number(-32768)));
     CHECK(d->write_route(*tags().find("temp_text"), Value::string("hot"), &why) == WriteProblem::DoesNotFit);
     CHECK(why == "text for a Double");
-    // ... and a writer that does not ask first (the heartbeat; here the OFF of a held button): "does not fit", not lasting
+    // ... and a writer that does not ask first (the heartbeat; here the OFF of a held button): "does not fit" - lasting, as
+    // every OFF of a held button that was not sent (#452 Q2-5)
     write_notices_clear();
     { HeldRelease release; t.count->set_number(-40000, nullptr); }
     auto shown = [&](WriteProblem p) { for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "count" && n.why == p) return true; return false; };
     CHECK(wait_for(rt, [&] { return shown(WriteProblem::DoesNotFit); }));
     CHECK_FALSE(shown(WriteProblem::Refused));
-    for(const WriteNotice& n : write_notices(millis(), 60000)) CHECK_FALSE(n.lasting);
+    for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "count") CHECK(n.lasting);
     CHECK(log.has("opcua_client: writing 'count': '" + server.node("Count") + "': -40000 does not fit Int16 - not written"));
     CHECK(server.number("Count") == 5);
     CHECK(wait_for(rt, [&] { return t.count->get_number() == 5; }));     // (the tag shows what the server holds again)

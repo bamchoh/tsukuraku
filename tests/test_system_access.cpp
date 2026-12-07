@@ -4,15 +4,19 @@
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
 #include "screen_saver.hpp"
+#include "access.hpp"
 #include "system_access.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "users.hpp"
 #include "util.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <vector>
 
 using namespace hml;
 using hmltest::Runtime;
@@ -228,6 +232,31 @@ TEST_CASE("system access: the corner and the time are the project's; \"none\" tu
         Device d(R"(, "system_access": { "hold_s": 3 })");
         CHECK(system_access().corner() == SystemAccess::Corner::TopLeft);
     }
+    for(const char* not_an_object : { "\"none\"", "\"top_left\"", "false", "true", "0", "null", "[]" }) {
+        // "system_access" itself is not an object: no corner, and said in the log (it opened the top left corner without a
+        // word - #452 Q2-4). ProjectAccess (the deploy's question) reads it the same way.
+        CAPTURE(not_an_object);
+        static std::vector<std::string> said;
+        said.clear();
+        set_log_sink([](LogLevel, const std::string& m) { said.push_back(m); });
+        {
+            Device d(std::string(R"(, "system_access": )") + not_an_object);
+            set_log_sink(nullptr);
+            CHECK(system_access().corner() == SystemAccess::Corner::None);
+            d.hold(3, 3, 4000);
+            CHECK(d.screen() == "s");
+            CHECK_FALSE(d.hint());
+            d.release();
+        }
+        set_log_sink(nullptr);
+        CHECK(std::any_of(said.begin(), said.end(), [&](const std::string& m) {
+            return m.find(std::string("\"system_access\" is ") + json::parse(not_an_object).dump() + ", not {") != std::string::npos
+                && m.find("no corner opens the system settings") != std::string::npos;
+        }));
+        const json root = json::parse(std::string(R"({ "system_access": )") + not_an_object + " }");
+        CHECK(ProjectAccess::of(root).hold == "none");
+    }
+    CHECK(ProjectAccess::of(json::parse("{}")).hold == "top_left");           // (absent: the top left corner, as documented)
     // without a project nothing is watched
     CHECK(system_access().corner() == SystemAccess::Corner::None);
 }

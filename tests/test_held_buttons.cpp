@@ -9,9 +9,14 @@
 #include "system_i18n.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "project.hpp"
+#include "write_tag.hpp"
 #include "write_watch.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -286,8 +291,10 @@ TEST_CASE("held button, rule A: a release made while the link is down is not kep
     plc->answer();
     CHECK(plc.wire() == "cmd=1 sp=66 ");
     CHECK(j.cmd->get_number() == 1);
-    write_watch_poll(millis() + kWriteNoticeMs + 1000);          // (an ordinary "Not sent": it goes by itself)
-    CHECK(write_watch_text().empty());
+    // the OFF that was not sent stays on the screen - the PLC holds the ON (#452 Q2-5: it went after a while)
+    write_watch_poll(millis() + kWriteNoticeMs + 1000);
+    CHECK(write_watch_text().find("Not sent: cmd (no connection)") != std::string::npos);
+    write_watch_reset();
 }
 
 TEST_CASE("held button, rule A: a release that waited in the queue when the link went is dropped and shown - not sent after the reconnect")
@@ -377,11 +384,10 @@ TEST_CASE("held button, rule A: the lasting sign of a refused release stays when
     j.rt.advance(100);
     write_watch_poll(millis());
     CHECK(write_watch_text().find("cmd (no connection)") != std::string::npos);
-    CHECK(write_watch_text().find("cmd (refused by the device)") != std::string::npos);
-    // long after: the refusal of the press is gone, the OFF that did not arrive is still said
+    // long after: the OFF that did not arrive is still said - the newest one, not sent either (no connection: #452 Q2-5,
+    // every OFF not sent is lasting; a newer lasting sign of a tag takes the place of the older)
     write_watch_poll(millis() + 10 * kWriteNoticeMs);
-    CHECK(write_watch_text().find("cmd (no connection)") == std::string::npos);
-    CHECK(write_watch_text().find("Not sent: cmd (refused by the device)") != std::string::npos);
+    CHECK(write_watch_text().find("Not sent: cmd (no connection)") != std::string::npos);
 
     // the PLC is back and a write of the tag is sent: the sign goes
     plc.up(j.rt);
@@ -724,6 +730,201 @@ TEST_CASE("a button for a device that is not connected: the press is refused on 
     plc->answer(FakePlc::WriteResult::Refused);
     write_watch_poll(millis());
     CHECK(write_watch_text().find("Not sent: run (refused by the device)") != std::string::npos);
+}
+
+// ---------------------------------------------------------------- #452 Q2-5 / Q2-6: the lasting sign, one rule
+
+namespace {
+bool lasting_of(const std::string& tag, WriteProblem why)
+{
+    for(const WriteNotice& n : write_notices(millis(), kWriteNoticeMs)) if(n.tag == tag && n.lasting && n.why == why) return true;
+    return false;
+}
+}
+
+TEST_CASE("held button, rule A: a release made while connected but not read yet (after a reconnect) is not sent and its sign stays (#452 Q2-5)")
+{
+    Jog j;
+    HeldLog log;
+    Plc plc;
+    plc->map(j.cmd);
+    plc.up(j.rt);
+    j.press();
+    plc->answer();
+    // the connection goes and comes back while the finger is down; the device is not read on it yet when it is let go
+    plc->down();
+    plc->connect();
+    j.f.pressed = false;
+    j.rt.advance(100);
+    CHECK(plc->queue.empty());                                   // (rule A: not sent, not kept)
+    CHECK(log.count("'cmd' is not written: 'plc' has not read its device yet") == 1);
+    CHECK(log.count("'cmd' is the release of a held button: it is not sent later") == 1);
+    CHECK(lasting_of("cmd", WriteProblem::NotConnected));
+    // the PLC keeps the ON: the sign must not go by itself (it went after 10 s)
+    write_watch_poll(millis() + 10 * kWriteNoticeMs);
+    CHECK(write_watch_text().find("Not sent: cmd (no connection)") != std::string::npos);
+    // read: the PLC holds the ON - still said, and nothing goes out
+    plc->read_once();
+    plc->report(j.cmd, 1);
+    for(int i = 0; i < 5; i++) j.rt.pump();
+    write_watch_poll(millis() + 10 * kWriteNoticeMs);
+    CHECK(write_watch_text().find("Not sent: cmd (no connection)") != std::string::npos);
+    CHECK(plc->queue.empty());
+    CHECK(plc.wire() == "cmd=1 ");
+    write_watch_reset();
+}
+
+TEST_CASE("held button, rule A: the lasting sign ends when the device is READ at the value of the release - nothing is sent (#452 Q2-6)")
+{
+    Jog j;
+    HeldLog log;
+    Plc plc;
+    plc->map(j.cmd);
+    plc.up(j.rt);
+    j.press();
+    plc->answer();
+    j.f.pressed = false;
+    j.rt.advance(100);
+    REQUIRE(plc->queue.size() == 1);
+    plc->answer(FakePlc::WriteResult::Refused);                  // the OFF did not arrive
+    REQUIRE(lasting_of("cmd", WriteProblem::Refused));
+    plc->report(j.cmd, 1);                                       // read: the PLC holds the ON
+    j.rt.pump();
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("Not sent: cmd (refused by the device)") != std::string::npos);
+
+    // the connection goes; a value from before, and one read on the old connection, are no read of the new one
+    plc->report(j.cmd, 0);
+    plc->down();
+    plc->connect();
+    plc->read_once();
+    write_watch_poll(millis());
+    CHECK(write_watch_text().find("Not sent: cmd (refused by the device)") != std::string::npos);
+
+    // the PLC switched the output off itself (its own logic, another panel): read at 0 on this connection - the sign goes
+    plc->report(j.cmd, 1);
+    plc->report(j.cmd, 0);
+    write_watch_poll(millis());
+    CHECK(write_watch_text().empty());
+    CHECK(log.count("'cmd': the device holds 0, the value of the release that was not sent") == 1);
+    for(int i = 0; i < 5; i++) j.rt.pump();
+    CHECK(plc->queue.empty());                                   // (a read never sends anything)
+    CHECK(plc.wire() == "cmd=1 ");
+    write_watch_reset();
+}
+
+TEST_CASE("held button, rule A: every way a release is not sent gives the lasting sign - not writable, a bad value, no driver, does not fit, dropped, no connection in the driver (#452 Q2-5)")
+{
+    Runtime rt;
+    Tag* cmd = rt.tag("cmd", TagType::Bool, 1);
+    Tag* lim = rt.tag("lim", TagType::Int, 0, 0, 10);
+    Tag* orphan = rt.tag("orphan", TagType::Bool, 1);
+    Tag* hmi = rt.tag("hmi", TagType::Int, 0, 0, 10);
+    Plc plc;
+    plc->map(cmd);
+    plc->map(lim);
+    plc.up(rt);
+    orphan->set_device_driver("gone");                           // (a driver of the project that is not running)
+    write_watch_reset();
+    WriteOrigin by;
+    by.from = WriteFrom::Release;
+    {
+        HeldRelease release;
+        CHECK_FALSE(write_tag(*lim, WriteInput::exact(Value::number(20)), by).ok());          // 3 VALUE
+        CHECK_FALSE(write_tag(*orphan, WriteInput::exact(Value::number(0)), by).ok());        // 4 no driver running
+        CHECK_FALSE(write_tag(*hmi, WriteInput::exact(Value::number(20)), by).ok());          // (a tag of the HMI: no device holds an ON)
+    }
+    CHECK(lasting_of("lim", WriteProblem::BadValue));
+    CHECK(lasting_of("orphan", WriteProblem::NotConnected));
+    for(const WriteNotice& n : write_notices(millis(), kWriteNoticeMs)) if(n.tag == "hmi") CHECK_FALSE(n.lasting);
+
+    // the driver's own answers: does not fit (an encode that knew only then), dropped when the connection went
+    { HeldRelease release; cmd->set_number(0, nullptr); }
+    rt.pump();
+    REQUIRE(plc->queue.size() == 1);
+    plc->answer(FakePlc::WriteResult::DoesNotFit);
+    CHECK(lasting_of("cmd", WriteProblem::DoesNotFit));
+    CHECK_FALSE(lasting_of("cmd", WriteProblem::Refused));                 // (never "refused by the device": nothing went out)
+    cmd->set_number(1, nullptr);
+    rt.pump();
+    plc->answer();                                                         // a write of the tag was sent: the sign goes
+    CHECK_FALSE(lasting_of("cmd", WriteProblem::DoesNotFit));
+    { HeldRelease release; cmd->set_number(0, nullptr); }
+    rt.pump();
+    plc->drop();
+    CHECK(lasting_of("cmd", WriteProblem::NotConnected));
+    write_notice_settle("cmd");
+    // handed to the driver while it is away (written before write_tag's question reached it): the driver says it
+    plc->down();
+    { HeldRelease release; cmd->set_number(0, nullptr); }
+    rt.pump();
+    CHECK(lasting_of("cmd", WriteProblem::NotConnected));
+    write_watch_poll(millis() + 10 * kWriteNoticeMs);
+    CHECK(write_watch_text().find("cmd (no connection)") != std::string::npos);
+    CHECK(write_watch_text().find("lim (invalid value)") != std::string::npos);
+    CHECK(write_watch_text().find("orphan (no connection)") != std::string::npos);
+    write_watch_reset();
+}
+
+TEST_CASE("held button, rule A: F5 without the button, Driver Apply without the map row - the lasting sign of its tag goes (#452 Q2-6)")
+{
+    namespace fs = std::filesystem;
+    static const bool registered = [] { drivers().register_builtins(); return true; }();   // (main() does this for the runtime)
+    (void)registered;
+    Runtime rt;
+    HeldLog log;
+    static std::atomic<int> n{ 0 };
+    const fs::path dir = fs::temp_directory_path() / ("hml_release_sign_" + std::to_string(n++));
+    fs::remove_all(dir);
+    fs::create_directories(dir / "screens");
+    auto write = [&](const fs::path& f, const std::string& text) { std::ofstream o(dir / f, std::ios::binary); o << text; };
+    const std::string jog = R"({ "type": "button", "x": 10, "y": 10, "w": 80, "h": 40, "text": "jog",
+        "on_press": { "action": "set", "tag": "cmd", "value": true }, "on_release": [ { "action": "set", "tag": "cmd", "value": false } ] })";
+    auto screen = [&](bool with_jog) { write("screens/s.json", std::string(R"({ "name": "s", "children": [ )") + (with_jog ? jog : R"({ "type": "label", "text": "x" })") + " ] }"); };
+    auto project = [&](bool with_row) {
+        write("project.json", std::string(R"({ "title": "T", "start_screen": "s", "screens": [ "screens/s.json" ],
+            "tags": [ { "name": "cmd", "type": "bool" }, { "name": "other", "type": "bool" } ],
+            "drivers": [ { "type": "modbus_tcp", "name": "plc", "host": "127.0.0.1", "port": 0, "write_ranges": [ "coil:0-15" ],
+                           "map": [ { "tag": "other", "area": "coil", "addr": 2 })") + (with_row ? R"(, { "tag": "cmd", "area": "coil", "addr": 1 })" : "") + " ] } ] }");
+    };
+    screen(true);
+    project(true);
+    {
+        Project p;
+        REQUIRE(p.load((dir / "project.json").generic_u8string()));
+        p.start_drivers();                                       // (port 0: not started - parked; the tags know their driver)
+        REQUIRE(p.build_screens() == 1);
+        REQUIRE(tags().find("cmd")->write_driver() == "plc");
+        write_notices_clear();
+        write_notice_release("plc", "cmd", WriteProblem::Refused, Value::number(0), nullptr);
+
+        // F5 with the button still there: the sign stays; Driver Apply with the row still there: it stays
+        REQUIRE(p.build_screens() == 1);
+        CHECK(lasting_of("cmd", WriteProblem::Refused));
+        p.restart_drivers();
+        CHECK(lasting_of("cmd", WriteProblem::Refused));
+        // Driver Apply without the row: no driver writes the tag - the sign goes
+        project(false);
+        p.restart_drivers();
+        CHECK_FALSE(lasting_of("cmd", WriteProblem::Refused));
+        CHECK(log.count("'cmd': no held button or driver writes it any more") == 1);
+
+        // F5 without the button (the row is back): the sign goes too
+        project(true);
+        p.restart_drivers();
+        write_notice_release("plc", "cmd", WriteProblem::Refused, Value::number(0), nullptr);
+        screen(false);
+        REQUIRE(p.build_screens() == 1);
+        CHECK_FALSE(lasting_of("cmd", WriteProblem::Refused));
+
+        drivers().stop_all();
+        ui().unload_all();
+        p.stop_logs();
+        p.unload();
+    }
+    write_watch_reset();
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("the texts of the badge for a write that was not sent are translated")

@@ -76,6 +76,8 @@ public:
     // tags hold is the device's now. Until then - at the start and after every reconnect - the values are greyed and
     // the driver counts as without a connection on the screen (tag_feed_offline, comm_watch). Any thread.
     bool     link_read() const;
+    // When the connection came last (next_stamp): a read after it is a read of THIS connection (write_notices)
+    uint64_t link_stamp() const { return link_stamp_.load(); }
     // A tag written now is sent: connected, the device read completely on this connection, and the main loop has
     // passed since (accept_write). A reconnect is a start (issue #452, rule A): nothing is written before the device
     // was read again - another station may have changed it meanwhile. UI thread.
@@ -157,7 +159,8 @@ protected:
     // <tag> (refused by the device)"); nothing is asked again. For the OFF of a held button the sign stays (the PLC may
     // still hold the ON) until a write of that tag is sent: the person at the HMI decides - presses again.
     // DoesNotFit (why: what the encode said): said as refuse_write says it - the log, "Not sent: <tag> (does not fit the
-    // address)" - and never as a refusal of the device, also for the OFF of a held button (#452 BUG-3, BUG-10).
+    // address)" - and never as a refusal of the device (#452 BUG-3, BUG-10); for the OFF of a held button that sign
+    // stays too: whatever the reason, an OFF that was not sent is on the screen until the tag is sent or read at it.
     void write_done(const Tag& tag, const Value& v, WriteResult r, const std::string& why = "");
     // Any thread: a write that was taken (accept_write said yes) is thrown away by the driver without having been sent -
     // it waited in the queue when the connection went, or the queue is full. It is said on the screen as every other
@@ -196,6 +199,7 @@ protected:
     // why != "": the write is not sent - said in the log and on the screen (write_watch.hpp: "Not sent: <tag> (does not
     // fit the address)"). True: do not write. (A driver asks it with its encode where a write is queued: the writers
     // that do not go through write_tag - the heartbeat - get the same answer as write_route gives the others.)
+    // The OFF of a held button that is refused so (delivered now: TagStore::delivering_release) gets the lasting sign.
     bool refuse_write(const std::string& tag, const std::string& why) const;
     // The driver's thread: true for a write of the heartbeat that the device refused again - the driver does not say it
     // in the log once more (the first refusal was said: heartbeat_done).
@@ -227,7 +231,7 @@ private:
     uint64_t              offline_said_ = UINT64_MAX, unread_said_ = UINT64_MAX;    // (UI thread: accept_write)
     bool                  startup_said_ = false, parked_ = false;
     DriverAddressProblem  parked_why_;
-    std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 };
+    std::atomic<uint64_t> link_epoch_{ 0 }, link_polls_{ 0 }, link_stamp_{ 0 };
     // the pass of the main loop (TagStore::passes) from which writes are taken: 0 = the device was not read on this
     // connection yet (reset whenever the connection goes or comes)
     std::atomic<uint64_t> armed_from_{ 0 };
@@ -238,6 +242,8 @@ private:
     std::mutex releases_lock_;
     std::vector<std::pair<const Tag*, Value>> releases_;
     bool release_done(const Tag& tag, const Value* v);      // (releases_lock_ held) v: nullptr = any value
+    // refuse_write; release: the value of the held button's OFF that is refused (the lasting sign), or nullptr
+    bool refuse_write_as(const std::string& tag, const std::string& why, const Value* release) const;
     void arm();
 };
 
@@ -276,12 +282,31 @@ private:
 };
 
 // ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.
-// lasting: the OFF of a held button that did not arrive while the connection was there - shown until a write of the tag
-// is sent (write_notice_settle), not only max_age_ms
-struct WriteNotice { std::string driver, tag; WriteProblem why; uint32_t at; bool lasting = false; };
+// lasting: the OFF of a held button that was not sent - for ANY reason: no connection, the device not read yet on the
+// connection, refused by the device, no answer, does not fit, not writable, dropped from the queue when the connection
+// went (issue #452, rule A: it is not sent later, the person decides - so the person must see it). The PLC may still
+// hold the ON. Shown, not only max_age_ms, until
+//   - a write of the tag is sent (write_notice_settle), or
+//   - the tag is READ from its device (`by`, connected and read on the connection that is up now, the read later than
+//     the notice) at the value the OFF wanted (`want`): the device holds it - whoever switched it off. Only the sign
+//     ends: a read never makes the HMI send anything (rule A), or
+//   - no held button's on_release writes the tag any more, or no driver writes it (write_notices_prune: F5, Driver Apply)
+struct WriteNotice {
+    std::string driver, tag;
+    WriteProblem why;
+    uint32_t at;
+    bool lasting = false;
+    std::optional<Value> want;          // (lasting) the value of the OFF
+    const Driver* by = nullptr;         // (lasting) the driver that writes the tag - compared, used only while it runs
+    uint64_t stamp = 0;                 // next_stamp when it was posted
+};
 void write_notice_post(const std::string& driver, const std::string& tag, WriteProblem why, bool lasting = false);
+// The OFF of a held button (value `want`) to the tag, through driver `by` (nullptr: not running), was not sent: lasting
+void write_notice_release(const std::string& driver, const std::string& tag, WriteProblem why, const Value& want, const Driver* by);
 void write_notice_settle(const std::string& tag);
 std::vector<WriteNotice> write_notices(uint32_t now, uint32_t max_age_ms);     // the newest of each tag (and its lasting one), oldest first
+// The lasting notices whose tag `keep` refuses go (the screens or the drivers were loaded again)
+void write_notices_prune(const std::function<bool(const std::string& tag)>& keep);
 void write_notices_clear();
 
 DriverRegistry& drivers();

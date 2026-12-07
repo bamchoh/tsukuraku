@@ -91,18 +91,53 @@ std::string hold_written(const json& sa)
     return h->is_string() ? h->get<std::string>() : std::string();
 }
 
+SystemAccessHold system_access_hold(const json* section)
+{
+    SystemAccessHold h;
+    if(!section) return h;
+    if(!section->is_object()) {
+        // (#452 Q2-4: "system_access": "none" / false / null / [] opened the top left corner without a word)
+        h.corner = "none";
+        h.problem = SystemAccessHold::Problem::NotAnObject;
+        h.written = json_text(*section);
+        return h;
+    }
+    const std::string where = hold_written(*section);
+    h.corner = "none";
+    bool known = false;
+    for(const char* k : { "top_left", "top_right", "bottom_left", "bottom_right", "none" })
+        if(iequals(where, k)) { h.corner = k; known = true; }
+    if(!known) {
+        h.problem = SystemAccessHold::Problem::UnknownCorner;
+        h.written = where.empty() ? json_text(*jget(*section, "hold")) : where;
+    }
+    const json* hs = jget(*section, "hold_s");
+    const double s = jnum(*section, "hold_s", 3);
+    h.hold_s_bad = hs && (!hs->is_number() || s < 2 || s > 10);
+    h.hold_s = std::clamp(s, 2.0, 10.0);
+    return h;
+}
+
+std::string SystemAccessHold::problem_text() const
+{
+    switch(problem) {
+        case Problem::NotAnObject:
+            return "\"system_access\" is " + written + ", not { \"hold\": \"top_left\", \"hold_s\": 3 }: it is taken as \"hold\": \"none\" - no corner opens the system settings";
+        case Problem::UnknownCorner:
+            return "system_access.hold must be top_left, top_right, bottom_left, bottom_right or none (got '" + written + "'): no corner opens the system settings";
+        default: return "";
+    }
+}
+
 ProjectAccess ProjectAccess::of(const json& root, const json* local_users)
 {
     ProjectAccess a;
     if(!root.is_object()) return a;
     a.users = users_config(jget(root, "users"), local_users);
-    // (as SystemAccess::configure reads it: a corner it does not know is none - #452)
-    if(const json* sa = jget(root, "system_access"); sa && sa->is_object()) {
-        const std::string where = hold_written(*sa);
-        a.hold = "none";
-        for(const char* k : { "top_left", "top_right", "bottom_left", "bottom_right", "none" }) if(iequals(where, k)) a.hold = k;
-        a.hold_s = std::clamp(jnum(*sa, "hold_s", 3), 2.0, 10.0);
-    }
+    // (as SystemAccess::configure reads it - the same reader)
+    const SystemAccessHold h = system_access_hold(jget(root, "system_access"));
+    a.hold = h.corner;
+    a.hold_s = h.hold_s;
     return a;
 }
 
