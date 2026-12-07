@@ -1670,23 +1670,30 @@ TEST_CASE("modbus: a write from the network while the drivers start, stop and st
     // from the network then: the MQTT driver and the OPC UA server are drivers, started after the mark. (The peer that
     // began at once wrote it there on Linux CI: the failure of PR #477's first run.)
     REQUIRE(sp->write_driver().empty());
+    // The peer queues (network_writes.hpp, as the MQTT driver does); the UI thread - this one - writes what it queued in
+    // its loop (rt.pump), between the starts and stops.
     std::thread peer([&] {
         while(!stop && sp->write_driver().empty()) std::this_thread::yield();
         for(int i = 1; !stop; i++) {
-            if(write_tag(*sp, WriteInput::exact(Value::number(i % 100 + 1, TagType::Int)), { WriteFrom::Mqtt, &stop }).ok()) taken++;
-            writes++;
+            while(!stop && network_writes().waiting() > NetworkWrites::kLimit / 2) std::this_thread::yield();   // (not a flood)
+            if(!network_writes().post(nullptr, *sp, Value::number(i % 100 + 1, TagType::Int), { WriteFrom::Mqtt, &stop },
+                                      [&](const WriteResult& r) { if(r.ok()) taken++; writes++; }))
+                std::this_thread::yield();                      // (full, or the drivers are stopping: not queued)
         }
     });
     sleep_ms(20);                                                // (the peer waits for the mark meanwhile: nothing is taken)
     for(int round = 0; round < 5; round++) {
         p.start_drivers();                                       // (the start, a reload, Driver Apply: load_drivers_and_transfers)
+        for(int i = 0; i < 3; i++) { rt.pump(); std::this_thread::yield(); }
         drivers().stop_all();
+        rt.pump();
     }
     p.start_drivers();
     const int before = writes;
-    while(writes < before + 200) std::this_thread::yield();
+    while(writes < before + 200) { rt.pump(); std::this_thread::yield(); }
     stop = true;
     peer.join();
+    rt.pump();
     CHECK(taken == 0);
     CHECK(sp->get_number() == 0);                                // (never shown as if the PLC had it)
     drivers().stop_all();

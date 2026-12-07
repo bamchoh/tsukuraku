@@ -45,6 +45,7 @@
 #include "recipe.hpp"
 #include "clock_tags.hpp"
 #include "comm_watch.hpp"
+#include "network_writes.hpp"
 #include "write_tag.hpp"
 #include "write_watch.hpp"
 #include "window_mode.hpp"
@@ -735,6 +736,7 @@ int main(int argc, char** argv)
     while(!s_quit) {
         const clock::time_point t0 = clock::now();
         hml::platform::poll();
+        hml::network_writes().run();                 // (an MQTT command, an OPC UA client's write: written here, in order)
         hml::tags().dispatch(false);
         const clock::time_point t1 = clock::now();
         uint32_t wait = lv_timer_handler();

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include "network_writes.hpp"
 #include "system_i18n.hpp"
 #include "tag.hpp"
 #include "util.hpp"
@@ -349,14 +350,13 @@ bool DriverRegistry::flush_writes(uint32_t ms)
 
 void DriverRegistry::stop_all()
 {
-    // Closed to writes first: a write from another thread that was checked is committed now (it holds writes_lock_ from
-    // its check to its commit), and one that comes later is refused (write_tag). What was committed and not handed to the
-    // drivers yet - the tag store hands changes to them at its dispatch, on this thread - is handed to them now: they
-    // still run and are subscribed, and the flush below lets it go out (a tag that showed a value no driver got before).
-    {
-        std::unique_lock<std::shared_mutex> l(writes_lock_);
-        closed_ = true;
-    }
+    // A write from the network that still waits for this thread (network_writes.hpp) is dropped, and none is taken until
+    // the drivers are gone: it was not checked against these drivers and must not go to the next ones. A waiting OPC UA
+    // client is answered BadTimeout now - its server is stopped below, its thread joined.
+    network_writes().close();
+    // What this thread committed and did not hand to the drivers yet - the tag store hands changes to them at its
+    // dispatch - is handed to them now, the drivers it was checked against: a write of an action, a script or a transfer
+    // earlier in the same pass of the loop as the reload or Driver Apply (it would go to the next drivers).
     if(!drivers_.empty()) tags().dispatch(false);
     // What was just written - the OFF of a button that was held when the runtime is told to stop - goes out first: the
     // queues went with the drivers, and the PLC kept the ON (review 4, S3).
@@ -367,14 +367,7 @@ void DriverRegistry::stop_all()
         std::lock_guard<std::mutex> l(list_lock_);   // (every driver's thread has ended: none writes a tag now)
         drivers_.clear();
     }
-    closed_ = false;
-}
-
-std::shared_ptr<Driver> DriverRegistry::named(const std::string& name) const
-{
-    std::lock_guard<std::mutex> l(list_lock_);
-    for(const auto& d : drivers_) if(d->name() == name) return d;
-    return nullptr;
+    network_writes().open();
 }
 
 std::vector<Driver*> DriverRegistry::all() const
