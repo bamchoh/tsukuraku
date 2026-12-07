@@ -33,18 +33,23 @@ Object.assign(M, {
     });
   },
   newDriver(drivers, type) { return Object.assign({ type, name: M.newDriverName(drivers, type) }, U.clone(SCHEMA.driverDefaults[type]) || {}); },
-  // At a Save, a driver without "name" gets its type as its name (what the runtime calls it anyway) - only when no other
-  // driver has that name: two of one name are a problem the person decides (findings). -> how many were named
+  // At a Save, every driver without "name" gets one, in the style of a new driver (newDriverName): the first of a type
+  // its type, a later one <type>2, <type>3 ... - skipping a name another driver has. An old project (0.11.0 and before,
+  // no names) with two drivers of one type so comes out valid; the first keeps the name the runtime gave it. -> how many
+  // were named
   nameDrivers(project) {
     const p = project || this.st.project;
     if (!p || !Array.isArray(p.drivers)) return 0;
+    const unnamed = d => d && typeof d === 'object' && !Array.isArray(d) && d.name === undefined && typeof d.type === 'string';
+    const named = p.drivers.filter(d => !unnamed(d));         // (their names are taken: the unnamed ones go around them)
     let n = 0;
-    p.drivers.forEach((d, i) => {
-      if (!d || typeof d !== 'object' || Array.isArray(d) || d.name !== undefined || typeof d.type !== 'string') return;
-      if (M.driverNames(p.drivers).some((o, k) => k !== i && o === d.type)) return;
+    p.drivers.forEach(d => {
+      if (!unnamed(d)) return;
+      const name = M.newDriverName(named, d.type);
       const keep = Object.entries(d);
       for (const k of Object.keys(d)) delete d[k];
-      for (const [k, v] of keep) { d[k] = v; if (k === 'type') d.name = v; }
+      for (const [k, v] of keep) { d[k] = v; if (k === 'type') d.name = name; }
+      named.push(d);
       n++;
     });
     return n;

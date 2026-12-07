@@ -153,38 +153,27 @@ const json* Project::driver_base_config(const std::string& key) const
 // The transfers hold on to the drivers: gone before them, back after them.
 // "simulation": the items of a sim driver, kept apart from the device drivers (a demo may be
 // changed without touching the connection to the PLC). Off with "enabled": false.
-// The tags a PLC driver reads (a row of its map that is not write-only): they hold their initial values until the PLC
-// answers, and the alarms on them wait for that (Tag::waiting_for_device)
+// The tags a PLC driver reads (their device is a PLC, by a row that is not write-only - tag_devices): they hold their
+// initial values until the PLC answers, and the alarms on them wait for that (Tag::waiting_for_device)
 static void mark_device_fed_tags(const json* drivers)
 {
-    if(!drivers || !drivers->is_array()) return;
-    for(const json& d : *drivers) {
-        if(!d.is_object() || !jbool(d, "enabled", true)) continue;
-        const std::string type = jstr(d, "type", "");
-        if(!plc_driver_type(type)) continue;
-        if(const json* map = jget(d, "map"); map && map->is_array())
-            for(const json& row : *map) {
-                if(!row.is_object() || map_access(row, "rw") == "wo") continue;
-                if(Tag* t = tags().find(jstr(row, "tag", ""))) t->set_device_fed(true);
-            }
-    }
+    for(const TagDevice& d : tag_devices(drivers))
+        if(d.writes && d.reads)
+            if(Tag* t = tags().find(d.tag)) t->set_device_fed(true);
 }
 
-// Every tag knows the driver a write of it goes to (write_tag: the PLC whose map has it, not an MQTT broker it is also
-// published to) and the drivers that feed its value (the stale look, "Alarms not checked": a PLC map row that reads it,
-// an MQTT subscribe) - data_transfer.hpp. Set again at every load: a row taken out at Driver Apply is gone too.
-// Each tag's pair is built first and then replaces the old one at once: a write from the MQTT / OPC UA server thread
-// meanwhile sees the old drivers or the new ones, never none for a PLC tag (Tag::set_drivers).
+// Every tag knows its one device (data_transfer.hpp tag_devices): the driver a write of it goes to (write_tag: the PLC
+// whose map has it, not an MQTT broker it is also published to) and whose connection its value depends on (the stale
+// look, "Alarms not checked"). Set again at every load: a row taken out at Driver Apply is gone too. Each tag's device
+// replaces the old one at once: a write from the MQTT / OPC UA server thread meanwhile sees the old driver or the new
+// one, never none for a PLC tag (Tag::set_device).
 void mark_device_drivers(const json* drivers_cfg)
 {
-    std::map<std::string, Tag::Drivers> next;
-    for(const auto& [tag, drv] : transfer_tag_drivers(drivers_cfg)) next[tag].write = drv;
-    std::set<std::string> written_only;
-    for(auto& [tag, drvs] : tag_feed_drivers(drivers_cfg, &written_only)) next[tag].feed = std::move(drvs);
-    for(const std::string& tag : written_only) next[tag].written_only = true;
+    std::map<std::string, Tag::Device> next;
+    for(const TagDevice& d : tag_devices(drivers_cfg)) next.emplace(d.tag, Tag::Device{ d.driver, d.writes, d.reads });
     for(Tag* t : tags().all()) {
         auto it = next.find(t->name());
-        t->set_drivers(it != next.end() ? std::move(it->second) : Tag::Drivers{});
+        t->set_device(it != next.end() ? std::move(it->second) : Tag::Device{});
     }
 }
 

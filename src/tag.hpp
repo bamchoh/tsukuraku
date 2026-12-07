@@ -163,49 +163,49 @@ public:
     // (set_from_device). The display greys such a tag as it does an offline one (comm_watch.hpp). Any thread.
     void set_device_refused(bool on) { device_refused_ = on; }
     bool device_refused() const { return device_refused_; }
-    // Two notions, set from the project's drivers (project.cpp; data_transfer.hpp):
-    // - the driver a WRITE of this tag goes to ("" = none: a tag of the HMI): the PLC-type driver whose map has it - who
-    //   must be up for a write to reach the device (write_tag.hpp, steps 4 and 5). MQTT / the OPC UA server never.
-    // - the drivers that FEED its value: every driver that reads it into the tag (a PLC-type ro / rw row, an MQTT
-    //   subscribe). While ANY of them is away the value is old: greyed, alarms on it not checked (driver.hpp:
-    //   tag_feed_offline). None: the value is the HMI's, never stale.
-    // Any thread: both are one immutable value, replaced as a whole (set on the UI thread at a load / Driver Apply while
-    // the MQTT and OPC UA server threads read the write driver in write_tag) - a reader gets a copy, the old or the new.
-    struct Drivers {
-        std::string write;
-        std::vector<std::string> feed;
-        bool written_only = false;      // no driver reads it: feed is the PLC that only writes it (a "wo" row)
+    // The ONE device of the tag (#483: one tag, one device - a tag in the tables of two is a --check problem), set from the
+    // project's drivers (project.cpp; data_transfer.hpp tag_devices): the driver whose table has it - a PLC-type map row,
+    // else an MQTT subscribe. "" = none: a tag of the HMI (written freely, never stale; an MQTT publish of it changes nothing).
+    // - writes: a write of the tag goes to it (a PLC row; one that is read only refuses it: "not writable") - write_tag.hpp,
+    //   steps 4 and 5. An MQTT subscribe never: the broker gives the value, a write of the HMI side stays in the HMI.
+    // - reads: it reads the value into the tag (a ro / rw row, a subscribe) - not a "wo" row: what such a tag shows is what
+    //   the HMI wrote to the PLC. While the device is away the value is old either way: greyed, alarms on it not checked
+    //   (driver.hpp: tag_device_offline).
+    // Any thread: one immutable value, replaced as a whole (set on the UI thread at a load / Driver Apply while the MQTT
+    // and OPC UA server threads read the write driver in write_tag) - a reader gets a copy, the old or the new.
+    struct Device {
+        std::string name;
+        bool writes = false;
+        bool reads = false;
     };
-    std::shared_ptr<const Drivers> drivers() const
+    std::shared_ptr<const Device> device() const
     {
-        std::lock_guard<std::mutex> lock(drivers_lock_);
-        return drivers_;
+        std::lock_guard<std::mutex> lock(device_lock_);
+        return device_;
     }
-    void set_drivers(Drivers d)
+    void set_device(Device d)
     {
-        auto next = std::make_shared<const Drivers>(std::move(d));
-        std::lock_guard<std::mutex> lock(drivers_lock_);
-        drivers_ = std::move(next);
+        auto next = std::make_shared<const Device>(std::move(d));
+        std::lock_guard<std::mutex> lock(device_lock_);
+        device_ = std::move(next);
     }
-    std::string write_driver() const { return drivers()->write; }
-    std::vector<std::string> feed_drivers() const { return drivers()->feed; }
-    bool fed() const { return !drivers()->feed.empty(); }
+    // the driver of the tag ("" = none)
+    std::string device_driver() const { return device()->name; }
+    // the driver a WRITE of it goes to ("" = none: written freely)
+    std::string write_driver() const
+    {
+        const auto d = device();
+        return d->writes ? d->name : std::string();
+    }
+    bool fed() const { return !device()->name.empty(); }
     // The driver READS this tag (a ro / rw row of its map, an MQTT subscribe) - not a PLC that only writes it
     bool read_by(const std::string& driver) const
     {
-        const auto d = drivers();
-        return !d->written_only && std::find(d->feed.begin(), d->feed.end(), driver) != d->feed.end();
+        const auto d = device();
+        return d->reads && d->name == driver;
     }
-    void set_write_driver(const std::string& name) { Drivers d = *drivers(); d.write = name; set_drivers(std::move(d)); }
-    void set_feed_drivers(std::vector<std::string> names) { Drivers d = *drivers(); d.feed = std::move(names); set_drivers(std::move(d)); }
     // A tag one PLC driver reads and writes (the common case; "" = neither)
-    void set_device_driver(const std::string& name)
-    {
-        Drivers d;
-        d.write = name;
-        if(!name.empty()) d.feed.push_back(name);
-        set_drivers(std::move(d));
-    }
+    void set_device_driver(const std::string& name) { set_device({ name, !name.empty(), !name.empty() }); }
 
 private:
     friend class TagStore;
@@ -228,8 +228,8 @@ private:
     std::atomic<bool> device_fed_{ false }, device_seen_{ false };   // see waiting_for_device()
     std::atomic<bool> device_refused_{ false };                      // see set_device_refused()
     std::atomic<bool> nan_reported_{ false };                        // set(): "not a number" said once
-    mutable std::mutex drivers_lock_;                                // (guards the pointer only: what it points at never changes)
-    std::shared_ptr<const Drivers> drivers_ = std::make_shared<const Drivers>();
+    mutable std::mutex device_lock_;                                 // (guards the pointer only: what it points at never changes)
+    std::shared_ptr<const Device> device_ = std::make_shared<const Device>();
     std::atomic<bool> guarded_{ false };
     bool        dirty_ = false;          // initial values are pulled by the UI, never pushed to drivers
     const void* last_source_ = nullptr;

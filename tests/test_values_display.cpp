@@ -1026,24 +1026,22 @@ TEST_CASE("alarms of a device that is away are not checked: counted, said once i
     drivers().stop_all();
 }
 
-TEST_CASE("a value is old when a driver that FEEDS it is away - an MQTT subscribe, the PLC that reads a tag another one writes - not when the one it is only written to or published by is")
+TEST_CASE("a value is old when its device is away - an MQTT subscribe, the PLC that reads it, the PLC it is only written to - not when the broker it is published by is")
 {
     Runtime rt;
     TempDir t;
     LogCapture log;
     Tag* temp = rt.tag("temp", TagType::Float, 0);           // from the broker (subscribe)
-    Tag* level = rt.tag("level", TagType::Int, 0);           // read by A ("ro"), written by B ("wo")
+    Tag* level = rt.tag("level", TagType::Int, 0);           // read by A ("ro")
     Tag* note = rt.tag("note", TagType::Int, 0);             // the HMI's, published
     Tag* sp = rt.tag("sp", TagType::Int, 0);                 // only written to B ("wo")
     const json cfg = json::parse(R"~([
         { "name": "mq", "type": "mqtt", "subscribe": [ { "tag": "temp" } ], "publish": [ "note", "temp" ] },
-        { "name": "B", "type": "modbus_tcp", "map": [ { "tag": "level", "addr": 5, "access": "wo" }, { "tag": "sp", "addr": 6, "access": "wo" } ] },
+        { "name": "B", "type": "modbus_tcp", "map": [ { "tag": "sp", "addr": 6, "access": "wo" } ] },
         { "name": "A", "type": "modbus_tcp", "map": [ { "tag": "level", "addr": 1, "access": "ro" } ] } ])~");
-    // (as Project does: mark_device_drivers - test_project.cpp checks that it does)
-    for(const auto& [tag, drv] : transfer_tag_drivers(&cfg)) tags().find(tag)->set_write_driver(drv);
-    for(auto& [tag, drvs] : tag_feed_drivers(&cfg)) tags().find(tag)->set_feed_drivers(std::move(drvs));
+    mark_device_drivers(&cfg);                                // (as Project does - test_project.cpp checks that it does)
     CHECK(temp->write_driver().empty());                     // (#453: written freely, never the broker's)
-    CHECK(level->write_driver() == "B");
+    CHECK(level->write_driver() == "A");                     // (a read-only row: the write is refused there)
     LinkDriver* mq = add_driver("mq", false);
     LinkDriver* a = add_driver("A");
     LinkDriver* b = add_driver("B");
@@ -1087,7 +1085,7 @@ TEST_CASE("a value is old when a driver that FEEDS it is away - an MQTT subscrib
     CHECK_FALSE(stale(0));
     CHECK(tagnum("sys.alarm.unchecked") == 0);
 
-    // the PLC that writes "level" goes: its value is still A's - white, checked; "sp" (written only to B) is greyed
+    // B goes: "level" is A's - white, checked; "sp" (written only to B) is greyed
     b->link(false);
     comm_watch_poll(10000);
     comm_watch_poll(10000 + kCommGraceMs);
@@ -1099,7 +1097,7 @@ TEST_CASE("a value is old when a driver that FEEDS it is away - an MQTT subscrib
     comm_watch_poll(20000);
     rt.advance(700);
     CHECK(tagnum("sys.alarm.unchecked") == 0);
-    // the PLC that reads it goes: old - greyed, not checked (#453 gave the tag to the writer B: white and checked)
+    // the PLC that reads it goes: old - greyed, not checked
     a->link(false);
     comm_watch_poll(21000);
     comm_watch_poll(21000 + kCommGraceMs);
@@ -1114,6 +1112,7 @@ TEST_CASE("a value is old when a driver that FEEDS it is away - an MQTT subscrib
     comm_watch_configure(nullptr);
     ui().unload_all();
     drivers().stop_all();
+    mark_device_drivers(nullptr);
 }
 
 }

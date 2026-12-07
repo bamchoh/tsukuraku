@@ -1,12 +1,13 @@
 // `hml_runtime --check`, the "drivers" of a project: the tags their tables name, the OPC UA server, MQTT messages,
-// the settings the runtime took silently and the risky ones, the maps of device drivers (a tag twice, an address
-// twice, a type that cannot fit), simulated values, and scripts that write what a device gives.
+// the settings the runtime took silently and the risky ones, the maps of device drivers (an address
+// twice, a type that cannot fit), one tag one device, simulated values, and scripts that write what a device gives.
 // (The parts of the check: see check_internal.hpp.)
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include "check_internal.hpp"
 #include "alarm.hpp"
+#include "data_transfer.hpp"
 #include "driver.hpp"
 
 namespace hml {
@@ -105,7 +106,6 @@ void check_driver_settings(Checker& c, const json& root)
     if(const json* dl = jget(root, "drivers"); dl && dl->is_array()) {
         static const std::set<std::string> types{ "sim", "modbus_tcp", "modbus_rtu", "modbus_ascii", "slmp", "fins", "s7", "enip", "ethernet_ip",
                                                   "mqtt", "opcua_server", "opcua", "opcua_client" };
-        std::map<std::string, std::string> written_by;                 // tag -> the driver that writes it to its device
         const std::vector<std::string> names = driver_names(dl);
         for(size_t i = 0; i < dl->size(); i++) {
             const json& d = (*dl)[i];
@@ -263,19 +263,12 @@ void check_driver_settings(Checker& c, const json& root)
                         c.add(w, "a" + std::string(area == "input" ? "n input register" : " discrete input") + " cannot be written (access " + access + ")");
                     if(!row.contains("addr")) c.add(w, "no \"addr\"");
                 }
-                const std::string tag = jstr(row, "tag", "");
-                const bool writes = access.empty() || access == "rw" || access == "wo";
-                if(!tag.empty() && writes && type != "sim" && type != "opcua_server" && type != "opcua") {
-                    auto [it, fresh] = written_by.emplace(tag, where);
-                    if(!fresh && it->second != where)
-                        c.add(w, "tag \"" + tag + "\" is also written by " + it->second + ": what one device reads is written to the other");
-                }
             }
         }
     }
 }
 
-// ---- the maps of device drivers: a tag twice, an address twice, a type that cannot fit
+// ---- the maps of device drivers: an address twice, a type that cannot fit
 // (the form of each address is checked by the driver itself, when the project is loaded: run_check)
 void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromDevice>& from_device)
 {
@@ -286,14 +279,12 @@ void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromD
             if(!d.is_object() || !map || !map->is_array()) continue;
             const std::string type = jstr(d, "type", "");
             const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
-            std::map<std::string, size_t> by_tag, by_addr;
+            std::map<std::string, size_t> by_addr;
             for(size_t r = 0; r < map->size(); r++) {
                 const json& row = (*map)[r];
                 if(!row.is_object()) continue;
                 const std::string w = where + ": map[" + std::to_string(r) + "]";
                 const std::string tag = jstr(row, "tag", "");
-                if(!tag.empty() && !by_tag.emplace(tag, r).second)
-                    c.add(w, "tag \"" + tag + "\" is already in map[" + std::to_string(by_tag[tag]) + "] (one tag, one address)");
                 std::string addr = row.contains("addr") ? (row["addr"].is_string() ? row["addr"].get<std::string>() : row["addr"].dump()) : "";
                 for(char& ch : addr) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                 if(!addr.empty()) {
@@ -331,6 +322,30 @@ void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromD
                 }
             }
         }
+    }
+}
+
+// ---- one tag, one device (#483): a tag in the tables of two drivers - read by two, read by one and written by another, an
+// MQTT subscribe and a PLC row - or in two rows of one table. (An MQTT "publish" and the OPC UA server pass a tag on:
+// not here.) Every driver counts, a switched off one too: System > Driver switches it on, on the device. The designer
+// says the same in the same words (model_problems.js tagTableEntries).
+void check_tag_devices(Checker& c, const json& root)
+{
+    const json* dl = jget(root, "drivers");
+    if(!dl || !dl->is_array()) return;
+    auto drv = [&](size_t i) { const json& d = (*dl)[i]; return "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", jstr(d, "type", "?")) + ")"; };
+    std::map<std::string, const TagTableEntry*> first;
+    const std::vector<TagTableEntry> entries = tag_table_entries(dl);
+    for(const TagTableEntry& e : entries) {
+        auto [it, fresh] = first.emplace(e.tag, &e);
+        if(fresh) continue;
+        const TagTableEntry& f = *it->second;
+        const std::string w = drv(e.driver) + ": " + e.table + "[" + std::to_string(e.row) + "]";
+        if(f.driver == e.driver)
+            c.add(w, "tag \"" + e.tag + "\" is already in " + f.table + "[" + std::to_string(f.row) + "] (one tag, one row: give the other row its own tag)");
+        else
+            c.add(w, "tag \"" + e.tag + "\" is also in " + drv(f.driver) + ": " + f.table + "[" + std::to_string(f.row) + "] - one tag, one device: give each "
+                     "its own tag (a transfer or a script copies a value from one to the other)");
     }
 }
 

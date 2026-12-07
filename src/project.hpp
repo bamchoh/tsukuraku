@@ -111,8 +111,8 @@ Project& project();
 // The timer that keeps sys.log.error current. Project::load starts it when LVGL runs already; main() after lv_init().
 void start_log_watch();
 
-// Every tag gets the driver a write of it goes to and the drivers that feed its value, from the project's "drivers"
-// (Tag::drivers; data_transfer.hpp). Each tag's pair is replaced at once. UI thread (load, Driver Apply).
+// Every tag gets its one device from the project's "drivers" (Tag::device; data_transfer.hpp tag_devices). Each tag's
+// device is replaced at once. UI thread (load, Driver Apply).
 void mark_device_drivers(const json* drivers_cfg);
 
 } // namespace hml

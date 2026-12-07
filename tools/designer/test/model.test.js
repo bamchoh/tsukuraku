@@ -283,7 +283,7 @@ test('a Save writes back every form the README documents: all of its JSON exampl
     M.problems(); M.tagUses(); M.tagChoices(); M.navLinks();
     const out = M.filesToWrite();
     deq(out.map(f => f.rel), made.files.map(f => f.rel), name + ': the same files');
-    // (a driver without "name" gets its type as its name when no other driver has it - #483: what the runtime calls it anyway)
+    // (every driver without "name" gets one - its type, a later one of the type <type>2 ... - #483)
     const want = f => { if (f.rel !== 'project.json') return f.text; const j = JSON.parse(f.text); M.nameDrivers(j); return JSON.stringify(j, null, 2) + '\n'; };
     for (const f of made.files) assert.equal(out.find(o => o.rel === f.rel).text, want(f), name + ': ' + f.rel + ' is written back as it was read, key for key');
   }
@@ -1922,8 +1922,8 @@ test('U.slmpAddress agrees with the runtime parser; M.problems names wrong SLMP 
   deq(U.slmpAddress('d10.3'), { dev: 'D', number: 10, bit: 3 });
   deq(U.slmpAddress('X1F'), { dev: 'X', number: 31, bit: -1 });
   M.newProject('T', 800, 480);
-  M.st.project.tags = [{ name: 'a', type: 'int' }];
-  M.st.project.drivers = [{ type: 'slmp', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'D100' }, { tag: 'a', addr: 'D1A' }, { tag: 'b', addr: 'M0' }] }];
+  M.st.project.tags = [{ name: 'a', type: 'int' }, { name: 'c', type: 'int' }];
+  M.st.project.drivers = [{ type: 'slmp', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'D100' }, { tag: 'c', addr: 'D1A' }, { tag: 'b', addr: 'M0' }] }];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), ['plc: "D1A" is not a device address', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
 });
@@ -1937,8 +1937,8 @@ test('U.finsAddress agrees with the runtime parser; M.problems names wrong FINS 
   deq(U.finsAddress('10.15'), { area: 'CIO', number: 10, bit: 15 });
   deq(U.finsAddress('e1_050'), { area: 'E1', number: 50, bit: -1 });
   M.newProject('T', 800, 480);
-  M.st.project.tags = [{ name: 'a', type: 'int' }];
-  M.st.project.drivers = [{ type: 'fins', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'D100' }, { tag: 'a', addr: 'Q5' }, { tag: 'b', addr: 'W0.00' }] }];
+  M.st.project.tags = [{ name: 'a', type: 'int' }, { name: 'c', type: 'int' }];
+  M.st.project.drivers = [{ type: 'fins', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'D100' }, { tag: 'c', addr: 'Q5' }, { tag: 'b', addr: 'W0.00' }] }];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), ['plc: "Q5" is not a device address', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
 });
@@ -1956,8 +1956,8 @@ test('U.s7Address agrees with the runtime parser; M.problems names wrong S7 addr
   deq(U.s7Address('e0.7'), { area: 'I', db: 0, number: 0, bit: 7, size: 1 });
   deq(U.s7Address('AW6'), { area: 'Q', db: 0, number: 6, bit: -1, size: 2 });
   M.newProject('T', 800, 480);
-  M.st.project.tags = [{ name: 'a', type: 'int' }];
-  M.st.project.drivers = [{ type: 's7', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'DB1.DBW4' }, { tag: 'a', addr: 'D100' }, { tag: 'b', addr: 'M0.0' }] }];
+  M.st.project.tags = [{ name: 'a', type: 'int' }, { name: 'c', type: 'int' }];
+  M.st.project.drivers = [{ type: 's7', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'DB1.DBW4' }, { tag: 'c', addr: 'D100' }, { tag: 'b', addr: 'M0.0' }] }];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), ['plc: "D100" is not a device address', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
   // the form of the driver: its own keys, the same names as the other PLC drivers, and a default to start from
@@ -1980,8 +1980,8 @@ test('U.enipAddress agrees with the runtime parser; M.problems names wrong tag n
   deq(U.enipAddress('Program:Main.Count'), { segments: [{ name: 'Program:Main', index: [] }, { name: 'Count', index: [] }], bit: -1 });
   deq(U.enipAddress('Grid[1,2].X.7'), { segments: [{ name: 'Grid', index: [1, 2] }, { name: 'X', index: [] }], bit: 7 });
   M.newProject('T', 800, 480);
-  M.st.project.tags = [{ name: 'a', type: 'int' }];
-  M.st.project.drivers = [{ type: 'enip', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'Tank_Level' }, { tag: 'a', addr: 'Values[3' }, { tag: 'b', addr: 'Line.Speed' }] }];
+  M.st.project.tags = [{ name: 'a', type: 'int' }, { name: 'c', type: 'int' }];
+  M.st.project.drivers = [{ type: 'enip', write_ranges: [], name: 'plc', map: [{ tag: 'a', addr: 'Tank_Level' }, { tag: 'c', addr: 'Values[3' }, { tag: 'b', addr: 'Line.Speed' }] }];
   const texts = M.problems().map(p => p.text);
   deq(texts.sort(), ['plc: "Values[3" is not a tag name', 'plc: no host is set', 'unknown tag "b" (map)'].sort());
   // the form of the driver: its own keys, the same names as the other PLC drivers, and a default to start from
@@ -4010,6 +4010,33 @@ test('M.advice: a sim driver and a driver type of another name are advice, as --
   inJapanese(said.filter(t => /"sim"|another name/.test(t)));
 });
 
+test('M.problems: one tag, one device - two drivers, a reader and a writer, an MQTT subscribe and a PLC row, two rows of one map; a publish is fine; as --check says, in Japanese too (#483)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.drivers = [
+    { type: 'modbus_tcp', name: 'A', host: 'h', map: [{ tag: 'two', addr: 1 }, { tag: 'rw', addr: 2, access: 'ro' }, { tag: 'dup', addr: 3 }, { tag: 'dup', addr: 4 }, { tag: 'pub', addr: 5 }] },
+    { type: 'slmp', name: 'B', host: 'h', map: [{ tag: 'two', addr: 'D1', access: 'ro' }, { tag: 'rw', addr: 'D2', access: 'wo' }, { tag: 'cmd', addr: 'D3' }] },
+    { type: 'mqtt', name: 'mq', host: 'b', subscribe: [{ tag: 'cmd', topic: 'c' }, { topic: 'm', fields: { '/a': 'sub2' } }], publish: [{ tag: 'pub', topic: 'p' }] },
+    { type: 'mqtt', name: 'mq2', host: 'b', subscribe: ['sub2'] },
+    { type: 'fins', name: 'C', enabled: false, host: 'h', map: [{ tag: 'off', addr: 'DM1' }] },
+    { type: 's7', name: 'D', host: 'h', map: [{ tag: 'off', addr: 'DB1.DBW0' }] }];
+  const said = M.problems().filter(x => /one tag, one/.test(x.text));
+  const tail = ' - one tag, one device: give each its own tag (a transfer or a script copies a value from one to the other)';
+  deq(said.map(x => x.text).sort(), [
+    'A: map[3]: tag "dup" is already in map[2] (one tag, one row: give the other row its own tag)',
+    'B: map[0]: tag "two" is also in drivers[0] (A): map[0]' + tail,
+    'B: map[1]: tag "rw" is also in drivers[0] (A): map[1]' + tail,
+    'D: map[0]: tag "off" is also in drivers[4] (C): map[0]' + tail,            // (C is switched off: System > Driver switches it on)
+    'mq2: subscribe[0]: tag "sub2" is also in drivers[2] (mq): subscribe[1]' + tail,
+    'mq: subscribe[0]: tag "cmd" is also in drivers[1] (B): map[2]' + tail].sort());
+  const two = said.find(x => /"two"/.test(x.text));
+  assert.equal(two.view, 'drivers');
+  assert.equal(two.index, 1);
+  assert.equal(two.row, 0);
+  assert.ok(!said.some(x => /"pub"/.test(x.text)));                          // a PLC tag published to MQTT: fine
+  inJapanese(said.map(x => x.text));
+});
+
 test('M.problems: a driver\'s name is its ID - two of one name (two of a type without "name", a name written twice, one switched off) are a problem, as --check says; in Japanese too (#483)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -4023,11 +4050,17 @@ test('M.problems: a driver\'s name is its ID - two of one name (two of a type wi
   inJapanese(said);
 });
 
-test('Save: a driver without "name" gets its type as its name - only when no other driver has it (#483)', () => {
+test('Save: every driver without "name" gets one - its type, a later one of the type <type>2, <type>3 (skipping a name taken) - so an old project with two of a type comes out valid (#483)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
-  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', host: 'h2' }, { type: 's7', host: 'h' }, { type: 'slmp', name: 'line' }, { host: 'x' }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', host: 'h2' }, { type: 's7', host: 'h' }, { type: 'slmp', name: 'line' },
+                          { host: 'x' }, { type: 'modbus_tcp', name: 'modbus_tcp3' }, { type: 'modbus_tcp', host: 'h3' }, { type: 'slmp', name: 'fins' }, { type: 'fins' }];
+  assert.equal(M.problems().filter(x => /is also the name of/.test(x.text)).length, 3);     // (before: drivers[1], [6] are modbus_tcp, [8] is fins)
   const saved = JSON.parse(M.filesToWrite()[0].text).drivers;
-  deq(saved, [{ type: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', host: 'h2' }, { type: 's7', name: 's7', host: 'h' }, { type: 'slmp', name: 'line' }, { host: 'x' }]);
-  assert.deepEqual(Object.keys(saved[2]), ['type', 'name', 'host']);
+  deq(saved, [{ type: 'modbus_tcp', name: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', name: 'modbus_tcp2', host: 'h2' }, { type: 's7', name: 's7', host: 'h' },
+              { type: 'slmp', name: 'line' }, { host: 'x' }, { type: 'modbus_tcp', name: 'modbus_tcp3' }, { type: 'modbus_tcp', name: 'modbus_tcp4', host: 'h3' },
+              { type: 'slmp', name: 'fins' }, { type: 'fins', name: 'fins2' }]);
+  assert.deepEqual(Object.keys(saved[1]), ['type', 'name', 'host']);
+  assert.ok(!M.problems().some(x => /is also the name of/.test(x.text)));                    // (after: valid)
+  deq(M.driverNames(M.st.project.drivers), ['modbus_tcp', 'modbus_tcp2', 's7', 'line', 'driver', 'modbus_tcp3', 'modbus_tcp4', 'fins', 'fins2']);
 });

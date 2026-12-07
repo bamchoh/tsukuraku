@@ -127,7 +127,7 @@ const M = {
     for (const k of st.absent || []) { const v = st.project[k]; if (v && typeof v === 'object' && !Object.keys(v).length) delete st.project[k]; }
     // (a value written with another name - "hr", "obj", "sawtooth", "ethernet_ip" - in its official spelling: #452)
     if (typeof this.officialSpellings === 'function') this.officialSpellings(st.project, st.screens);
-    // (a driver without "name" gets its type, when no other has it: #483)
+    // (every driver without "name" gets one: its type, a later one of the type <type>2 ...: #483)
     if (typeof this.nameDrivers === 'function') this.nameDrivers(st.project);
     const files = [{ rel: 'project.json', text: U.toJson(st.project) }];
     for (const s of st.screens) if (!s.inline && !(skip && skip.has(s.file))) files.push({ rel: s.file, text: U.toJson(s.data) });

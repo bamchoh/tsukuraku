@@ -1958,7 +1958,7 @@
       for (const f of made.files) {
         const now = f.rel === 'project.json' ? r.project : (r.screens.find(s => s.file === f.rel) || {}).text;
         ok(typeof now === 'string', f.rel + ' is there');
-        // (a driver without "name" gets its type as its name when no other driver has it - #483)
+        // (every driver without "name" gets one - its type, a later one of the type <type>2 ... - #483)
         const want = JSON.parse(f.text);
         if (f.rel === 'project.json') M.nameDrivers(want);
         eq(firstDiff(want, JSON.parse(now), f.rel), '', 'the file as it was written by hand and as the designer saved it');

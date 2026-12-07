@@ -11,5 +11,6 @@
   kept for a second driver under `<name>#2` are not used: give that driver the name `<name>#2`, or set them again on the
   device (System > Driver).
 - The designer names a driver when it makes it: its type, a second one of the type `<type>2`, `<type>3` ... (written
-  into the file at once, also for a driver made by a PLC import). A Save gives a driver without `name` its type as its
-  name, when no other driver has it.
+  into the file at once, also for a driver made by a PLC import). A Save names every driver without `name` the same way:
+  the first of a type its type, a later one `<type>2`, `<type>3` (skipping a name taken) - an old project with two
+  drivers of one type comes out valid when saved in the designer.

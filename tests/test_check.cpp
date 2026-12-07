@@ -349,9 +349,10 @@ TEST_CASE("check: EtherNet/IP maps: the PLC says the type, so a text needs no dt
     CHECK(has(lines, "drivers[1] (ethernet_ip): map[2]: address COUNT is already in map[1]"));       // (Logix does not care about case)
     for(const std::string& l : lines) {
         CAPTURE(l);
+        if(l.find("one tag, one device") != std::string::npos) continue;     // (name, cnt, lvl in both drivers: said, rightly)
         CHECK(l.find("(enip): map[0]") == std::string::npos);                // a STRING without dtype is fine
         CHECK(l.find("\"run\"") == std::string::npos);
-        if(l.find("also written by") == std::string::npos) CHECK(l.find("\"lvl\"") == std::string::npos);   // (lvl in both drivers: said, rightly)
+        CHECK(l.find("\"lvl\"") == std::string::npos);
     }
 }
 
@@ -649,7 +650,7 @@ TEST_CASE("check: driver settings the runtime took silently")
                              "unit_id 300: 0 .. 255", "a password in project.json", "status_tag \"st\" is int", "map[0]: unknown key \"address\"",
                              "map[0]: access \"readonly\" is not ro, rw or wo (it is taken as ro: the value is not written)", "map[0]: no \"addr\"",
                              "map[1]: area \"inputs\" is not one of holding, input, coil, discrete (it is taken as holding)",
-                             "drivers[2] (modbus_tcp): map[0]: tag \"x\" is also written by drivers[1]" }) {
+                             "drivers[2] (modbus_tcp): map[0]: tag \"x\" is also in drivers[1] (modbus_tcp): map[0] - one tag, one device" }) {
         CAPTURE(want);
         CHECK(has(l, want));
     }
@@ -901,6 +902,42 @@ Said check_both(const Proj& p)
 const char* kUsers = R"("users": { "list": [ { "name": "admin", "level": 3, "pin": "9999" } ] })";
 } // namespace
 
+// #483: one tag, one device. A tag read by two drivers, read by one and written by another, subscribed by MQTT and in a PLC's
+// map, in two rows of one table: a problem (the project is not installed). An MQTT publish of a PLC tag is fine.
+TEST_CASE("check: one tag, one device - two drivers, a reader and a writer, an MQTT subscribe and a PLC row, two rows of one map are problems; a publish is not")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "two", "type": "int" }, { "name": "rw", "type": "int" }, { "name": "cmd", "type": "int" }, { "name": "dup", "type": "int" },
+                { "name": "pub", "type": "int" }, { "name": "own", "type": "int" }, { "name": "sub2", "type": "int" }, { "name": "off", "type": "int" } ],
+      "drivers": [
+        { "type": "modbus_tcp", "name": "A", "host": "h", "write_ranges": ["holding:0-99"], "map": [ { "tag": "two", "addr": 1 }, { "tag": "rw", "addr": 2, "access": "ro" },
+            { "tag": "dup", "addr": 3 }, { "tag": "dup", "addr": 4 }, { "tag": "pub", "addr": 5 }, { "tag": "own", "addr": 6 } ] },
+        { "type": "slmp", "name": "B", "host": "h", "write_ranges": ["D0-D99"], "map": [ { "tag": "two", "addr": "D1", "access": "ro" }, { "tag": "rw", "addr": "D2", "access": "wo" },
+            { "tag": "cmd", "addr": "D3" } ] },
+        { "type": "mqtt", "name": "mq", "host": "b", "tls": false, "subscribe": [ { "tag": "cmd", "topic": "c" }, { "topic": "m", "fields": { "/a": "sub2" } } ],
+          "publish": [ { "tag": "pub", "topic": "p" }, "own" ] },
+        { "type": "mqtt", "name": "mq2", "host": "b", "tls": false, "subscribe": [ "sub2" ] },
+        { "type": "fins", "name": "C", "enabled": false, "host": "h", "write_ranges": ["DM0-DM99"], "map": [ { "tag": "off", "addr": "DM1" } ] },
+        { "type": "s7", "name": "D", "host": "h", "write_ranges": ["DB1.DBW0-DB1.DBW99"], "map": [ { "tag": "off", "addr": "DB1.DBW0" } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    const Said s = check_both(p);
+    for(const auto& x : s.problems) MESSAGE("problem: " << x);
+    for(const char* want : {
+            "drivers[1] (B): map[0]: tag \"two\" is also in drivers[0] (A): map[0] - one tag, one device: give each its own tag (a transfer or a script copies a value from one to the other)",
+            "drivers[1] (B): map[1]: tag \"rw\" is also in drivers[0] (A): map[1] - one tag, one device",
+            "drivers[2] (mq): subscribe[0]: tag \"cmd\" is also in drivers[1] (B): map[2] - one tag, one device",
+            "drivers[0] (A): map[3]: tag \"dup\" is already in map[2] (one tag, one row: give the other row its own tag)",
+            "drivers[3] (mq2): subscribe[0]: tag \"sub2\" is also in drivers[2] (mq): subscribe[1] - one tag, one device",
+            "drivers[5] (D): map[0]: tag \"off\" is also in drivers[4] (C): map[0] - one tag, one device" }) {   // (C is switched off: System > Driver switches it on)
+        CAPTURE(want);
+        CHECK(has(s.problems, want));
+    }
+    CHECK_FALSE(has(s.problems, "\"pub\""));                     // a PLC tag published to MQTT: fine
+    CHECK_FALSE(has(s.problems, "\"own\""));
+    CHECK(std::count_if(s.problems.begin(), s.problems.end(), [](const std::string& l) { return l.find("one tag, one") != std::string::npos; }) == 6);
+}
+
 TEST_CASE("check: an access of a map row it does not know is a problem - read only now; \"RW\" is advice (issue #452)" * doctest::test_suite("safety"))
 {
     Proj p;
@@ -1085,7 +1122,6 @@ TEST_CASE("check: another name or another case of a value the runtime takes is a
         { "type": "modbus_tcp", "host": "h", "write_ranges": ["holding:0-99"], "map": [
             { "tag": "h", "area": "hr", "addr": 1 }, { "tag": "i", "area": "Input", "addr": 2 }, { "tag": "d", "area": "di", "addr": 3 },
             { "tag": "r", "addr": 4, "access": "RO" } ] },
-        { "type": "modbus_tcp", "name": "second", "host": "h2", "write_ranges": ["holding:0-99"], "map": [ { "tag": "r", "addr": 5 } ] },
         { "type": "opcua_client", "endpoint": "opc.tcp://h:4840", "map": [ { "tag": "o", "node": "ns=2;s=x", "access": "wo" } ] } ] })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [ { "type": "obj", "w": 10, "h": 10 }, { "type": "container", "children": [] } ] })json");
     const Said s = check_both(p);
@@ -1100,8 +1136,7 @@ TEST_CASE("check: another name or another case of a value the runtime takes is a
         CAPTURE(want);
         CHECK(has(s.advice, want));
     }
-    // ("hr" was "not holding ..." and "obj" an unknown type: the runtime reads both - D7, D8. A row "RO" is read only: no
-    // second writer of "r" - D10)
+    // ("hr" was "not holding ..." and "obj" an unknown type: the runtime reads both - D7, D8)
     CHECK(s.problems.empty());
     // an unknown value is still a problem
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "h", "type": "int" } ],
