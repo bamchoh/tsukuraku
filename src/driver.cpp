@@ -366,6 +366,13 @@ void DriverRegistry::stop_all()
     drivers_.clear();
 }
 
+std::shared_ptr<Driver> DriverRegistry::named(const std::string& name) const
+{
+    std::lock_guard<std::mutex> l(list_lock_);
+    for(const auto& d : drivers_) if(d->name() == name) return d;
+    return nullptr;
+}
+
 std::vector<Driver*> DriverRegistry::all() const
 {
     std::lock_guard<std::mutex> l(list_lock_);

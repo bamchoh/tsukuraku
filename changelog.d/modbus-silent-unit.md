@@ -9,6 +9,9 @@
   unit the gateway says does not answer (exception 0x0A / 0x0B; it was taken for a refused address).
 - Every PLC driver: a write that got no answer left the tag showing the value that was not sent. A tag the driver reads has
   no value now (greyed, "No value") until it is read again; a tag only written (`"access": "wo"`) keeps it.
+- A command from MQTT or a write of an OPC UA client that came while the drivers were stopped (a reload, System > Driver
+  Apply) could look at a driver already deleted, and was then taken as written without reaching the PLC (seen in the
+  tests as a race). The driver it asks is held until the check is done.
 - `tools/compare`: `fake_modbus.py --framing rtu` (a Modbus RTU line through TCP) and the plan steps `silent+<unit>` /
   `answer+<unit>`; scenario `rtu_silent_unit`. Its differences from 0.9.1 are the fix above: `b` no longer shows 10 (never
   sent) after "inc b" to the silent unit, and `sys.alarm.unchecked` / `sys.comm.no_value` are 1 while the unit is silent.

@@ -274,12 +274,17 @@ public:
     // The drivers that run, in the order of the project. Any thread: an MQTT driver or the OPC UA server writes a tag
     // from its own thread (write_tag asks which driver writes it) while the drivers are loaded one after the other.
     std::vector<Driver*> all() const;
+    // Any thread: the driver of that name, held - one that the UI thread stops meanwhile (stop_all: a reload, Driver
+    // Apply) is not destroyed under the caller. write_tag runs on the MQTT and OPC UA server threads: it read a driver
+    // that stop_all had just deleted, took its freed memory for "no connection to lose" and wrote the tag (the medium
+    // test "a write from the network while the drivers start, stop and start again"). nullptr: none.
+    std::shared_ptr<Driver> named(const std::string& name) const;
     // One more, already started (tests).
     void add(std::unique_ptr<Driver> d) { std::lock_guard<std::mutex> l(list_lock_); drivers_.push_back(std::move(d)); }
 
 private:
     std::vector<std::pair<std::string, DriverFactory>> factories_;
-    std::vector<std::unique_ptr<Driver>> drivers_;   // (changed on the UI thread only, under list_lock_: all() reads it from any)
+    std::vector<std::shared_ptr<Driver>> drivers_;   // (changed on the UI thread only, under list_lock_: all() / named() read it from any)
     mutable std::mutex list_lock_;
 };
 
