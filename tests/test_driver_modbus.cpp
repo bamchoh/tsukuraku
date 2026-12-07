@@ -1664,12 +1664,19 @@ TEST_CASE("modbus: a write from the network while the drivers start, stop and st
     REQUIRE(sp);
     std::atomic<bool> stop{ false };
     std::atomic<int> writes{ 0 }, taken{ 0 };
+    // The peer writes from the moment the tag knows its PLC: the first start_drivers marks it (mark_device_drivers), before
+    // any driver runs. Before that "sp" is a tag of the HMI, and writing it is right - but in the runtime nothing writes
+    // from the network then: the MQTT driver and the OPC UA server are drivers, started after the mark. (The peer that
+    // began at once wrote it there on Linux CI: the failure of PR #477's first run.)
+    REQUIRE(sp->write_driver().empty());
     std::thread peer([&] {
+        while(!stop && sp->write_driver().empty()) std::this_thread::yield();
         for(int i = 1; !stop; i++) {
             if(write_tag(*sp, WriteInput::exact(Value::number(i % 100 + 1, TagType::Int)), { WriteFrom::Mqtt, &stop }).ok()) taken++;
             writes++;
         }
     });
+    sleep_ms(20);                                                // (the peer waits for the mark meanwhile: nothing is taken)
     for(int round = 0; round < 5; round++) {
         p.start_drivers();                                       // (the start, a reload, Driver Apply: load_drivers_and_transfers)
         drivers().stop_all();

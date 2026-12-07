@@ -28,6 +28,8 @@ const char* write_from_name(WriteFrom from)
 
 bool write_from_network(WriteFrom from) { return from == WriteFrom::Mqtt || from == WriteFrom::OpcUa; }
 
+void (*write_tag_network_pause)() = nullptr;
+
 namespace {
 
 bool same_value(const Value& a, const Value& b) { return a.is_string() == b.is_string() && (a.is_string() ? a.str == b.str : a.num == b.num); }
@@ -114,6 +116,9 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     // reach the PLC: the tag must not show the value as if it had)
     if(!d && !writer.empty())
         return refuse(WriteStep::Link, WriteProblem::NotConnected, vformat("no connection to '%s' (not running)", writer.c_str()));
+    // (... or the drivers are being stopped - the runtime stops, a reload, Driver Apply: given now, it is not sent)
+    if(d && drivers().closed())
+        return refuse(WriteStep::Link, WriteProblem::NotConnected, vformat("no connection to '%s' (the drivers are stopping)", writer.c_str()));
     if(d && !d->parked()) {
         std::string misfit;
         if(const auto problem = d->write_route(tag, v, &misfit)) {
@@ -124,11 +129,15 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
         }
     }
 
-    // 5 LINK: the driver takes writes now - connected, and its device read once since (one meaning of "offline")
-    if(d && d->link_state() != -1 && !d->takes_writes() && at_start(origin, d.get()))
+    // 5 LINK: the driver takes writes now - connected, and its device read once since (one meaning of "offline").
+    // "-1: no connection to lose" (Driver::link_state) is a simulation's or a server's. A driver of a PLC type always has
+    // one: if its link says -1, it is not what it says (a driver not made completely, or memory that is no driver any
+    // more - the race fixed by DriverRegistry::named), and nothing it is given reaches the PLC: refused as not connected.
+    const bool linked = d && (d->link_state() != -1 || plc_driver_type(d->type()));
+    if(linked && !d->takes_writes() && at_start(origin, d.get()))
         return refuse(WriteStep::Link, WriteProblem::NotConnected,
                       vformat("'%s' has not read its device since the start: what is written before does not go to it", d->name().c_str()));
-    if(d && d->link_state() != -1 && !d->takes_writes()) {
+    if(linked && !d->takes_writes()) {
         r.not_read = d->link_state() == 1;
         return refuse(WriteStep::Link, WriteProblem::NotConnected,
                       d->link_state() == 1 ? vformat("'%s' has not read its device yet", d->name().c_str()) : vformat("no connection to '%s'", d->name().c_str()));
@@ -151,9 +160,12 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     Value v;
     std::shared_ptr<Driver> d;
     if(write_from_network(origin.from)) {
-        // the network's: steps 2 - 6 without a word - the caller answers the peer (any thread)
+        // the network's: steps 2 - 6 without a word - the caller answers the peer (any thread). From the check to the
+        // commit the drivers are not stopped (DriverRegistry::hold_writes): what is committed reaches them.
+        auto held = drivers().hold_writes();
         WriteResult r = check(tag, in, origin, v, d);
         if(!r.ok()) return r;
+        if(write_tag_network_pause) write_tag_network_pause();
         const Value before = tag.get();
         tag.set(v, origin.source);
         r.changed = !same_value(before, tag.get());

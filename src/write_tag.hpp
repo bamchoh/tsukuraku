@@ -58,6 +58,9 @@ enum class WriteFrom {
 };
 // From the network (Mqtt, OpcUa): not a person, nothing on the screen or in the operation log - the peer is answered
 bool write_from_network(WriteFrom from);
+// Tests only: called on a write from the network between its check and its commit (nullptr: nothing) - to stop the
+// drivers in that moment (DriverRegistry::hold_writes)
+extern void (*write_tag_network_pause)();
 const char* write_from_name(WriteFrom from);
 
 struct WriteOrigin {

@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <vector>
 #include "device_access.hpp"
@@ -285,6 +286,15 @@ public:
     // that stop_all had just deleted, took its freed memory for "no connection to lose" and wrote the tag (the medium
     // test "a write from the network while the drivers start, stop and start again"). nullptr: none.
     std::shared_ptr<Driver> named(const std::string& name) const;
+    // A write from another thread (MQTT, the OPC UA server: write_tag) holds this from the moment it asks for its driver
+    // to the commit of the tag. stop_all takes it alone for a moment, to close the drivers to writes (closed): a write
+    // checked before is committed before, and stop_all hands it to the drivers before they stop; one that comes later is
+    // refused. Without it a write checked just before stop_all was committed after it: the tag showed a value no driver
+    // got. Held briefly and never while waiting for anything: nothing a holder calls takes it again, and stop_all does
+    // not hold it while it waits for the drivers' threads.
+    std::shared_lock<std::shared_mutex> hold_writes() const { return std::shared_lock<std::shared_mutex>(writes_lock_); }
+    // True while stop_all runs: what is written to a driver's tag now is not sent (write_tag refuses it)
+    bool closed() const { return closed_.load(); }
     // One more, already started (tests).
     void add(std::unique_ptr<Driver> d) { std::lock_guard<std::mutex> l(list_lock_); drivers_.push_back(std::move(d)); }
 
@@ -292,6 +302,8 @@ private:
     std::vector<std::pair<std::string, DriverFactory>> factories_;
     std::vector<std::shared_ptr<Driver>> drivers_;   // (changed on the UI thread only, under list_lock_: all() / named() read it from any)
     mutable std::mutex list_lock_;
+    mutable std::shared_mutex writes_lock_;
+    std::atomic<bool> closed_{ false };
 };
 
 // ---- writes that did not reach a device, for the screen (write_watch.cpp). Any thread.
