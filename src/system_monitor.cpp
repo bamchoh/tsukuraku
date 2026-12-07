@@ -157,7 +157,8 @@ public:
                 WriteResult r;
                 { TagGuardSuspend not_the_page; r = write_tag(*t, WriteInput::exact(Value::string(text)), o); }
                 if(r.ok()) {
-                    const std::string now = t->get().format();
+                    // (the value written: a tag its device reads shows it at the next read - #483)
+                    const std::string now = r.value.format();
                     HML_INFO("system: tag monitor: '%s' %s -> %s", t->name().c_str(), o.secret ? "***" : old.c_str(), o.secret ? "***" : now.c_str());
                     msg = t->name() + " = " + now;
                     if(cmd == "set") value_ = now;

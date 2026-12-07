@@ -128,6 +128,11 @@ public:
     bool start() override { return true; }
     void stop() override {}
     void link(bool on) { link_set(on); }
+    // a PLC that takes what it is written and is read at it at once (a tag it reads shows what is read: #483)
+    void holds(Tag* t)
+    {
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this && accept_write(tag, v)) tag.set_from_device(v, this); }, true);
+    }
 };
 
 } // namespace
@@ -618,8 +623,8 @@ TEST_CASE("System > Tags while the PLC is away: nothing is written, the page say
     CHECK_FALSE(on("s1"));
     CHECK_FALSE(on("sel_stale"));
     sys.command("monitor", "set", "false");
-    CHECK(c->get_number() == 0);
-    CHECK(text("status") == "c_tog = false");
+    CHECK(c->get_number() == 1);                                            // (sent: the PLC's value until it is read - #483)
+    CHECK(text("status") == "c_tog = false");                               // (what was written)
     for(const char* lang : { "ja", "de", "zh" }) CHECK(sys_text_known("Not written: no connection to the device.", lang));
     // the buttons that write are red, all three
     for(const PageAction& a : sys.page("monitor")->actions()) { CAPTURE(a.text); CHECK(a.kind == PageAction::Kind::Danger); }
@@ -636,6 +641,7 @@ TEST_CASE("popup: the tags it sets are not written while their device is away" *
     FakePlc* plc = p.get();
     drivers().add(std::move(p));
     unit->set_device_driver("plc");
+    plc->holds(unit);
     write_notices_clear();
     REQUIRE(ui().build_screen(J(R"~({ "name": "detail", "popup": true, "w": 200, "h": 100, "children": [ { "type": "label", "text": "d" } ] })~"), ""));
     lv_obj_t* s = screen_of("main", R"json([ { "type": "button", "on_click": { "action": "popup", "screen": "detail", "set": { "unit": 2, "local": 2 } } } ])json");
@@ -651,6 +657,7 @@ TEST_CASE("popup: the tags it sets are not written while their device is away" *
     ui().run_actions(J(R"({ "action": "close" })"));
     lv_obj_send_event(lv_obj_get_child(s, 0), LV_EVENT_CLICKED, nullptr);
     rt.advance(20);
+    rt.pump();                                                              // (written, and read at it: #483)
     CHECK(unit->get_number() == 2);
     write_notices_clear();
     ui().unload_all();

@@ -236,7 +236,7 @@ void Binding::on_widget_changed(lv_obj_t* target)
 // not written now (no connection, a read only row ...). Refused: the widget shows the tag again - a field that writes
 // at every key keeps what is being typed when the value is what is wrong ("-" is on its way to "-5") - and a red note
 // says what is wrong with the value.
-bool Binding::write(lv_obj_t* target, const WriteInput& in)
+bool Binding::write(lv_obj_t* target, const WriteInput& in, Value* written)
 {
     WriteOrigin o;
     o.from = WriteFrom::Widget;
@@ -244,7 +244,7 @@ bool Binding::write(lv_obj_t* target, const WriteInput& in)
     o.secret = wk == Widget::Textarea && lv_textarea_get_password_mode(target);      // (never what was typed into a password field)
     o.field_note = true;
     const WriteResult r = write_tag(*tag, in, o);
-    if(r.ok()) return true;
+    if(r.ok()) { if(written) *written = r.value; return true; }
     if(r.step == WriteStep::Value)
         show_note(target, r.fit == ValueFit::NotWhole ? sys_text("Not written: whole numbers only")
                         : r.fit == ValueFit::OutOfRange ? sys_text("Not written: out of range") + "  " + range_text()
@@ -319,6 +319,7 @@ void Binding::write_from_widget(lv_obj_t* target)
         if(wk == Widget::Textarea) {
             // (a number is typed with the decimal sign of the locale, and read with a point)
             const bool number = tag->type() == TagType::Float || tag->type() == TagType::Int;
+            Value written;
             if(number) {
                 const auto n = typed_number(target);
                 if(!n) return;                                   // (not a number: nothing is written, said)
@@ -331,10 +332,10 @@ void Binding::write_from_widget(lv_obj_t* target)
                     show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
                     return;
                 }
-                if(!write(target, WriteInput::exact(Value::number(typed_for_tag(*tag, *n))))) return;
+                if(!write(target, WriteInput::exact(Value::number(typed_for_tag(*tag, *n))), &written)) return;
             }
-            else if(!write(target, WriteInput::exact(Value::string(lv_textarea_get_text(target))))) return;
-            if(commit_on_ready) on_tag_changed(tag->get(), nullptr);   // normalised echo: the tag, as the field shows it
+            else if(!write(target, WriteInput::exact(Value::string(lv_textarea_get_text(target))), &written)) return;
+            if(commit_on_ready) on_tag_changed(written, nullptr);      // normalised echo: what was written, as the field shows it
         }
         return;
     }
@@ -376,11 +377,13 @@ void Binding::write_from_widget(lv_obj_t* target)
             if(vmax && tv > *vmax) tv = *vmax;
         }
         else tv = typed_for_tag(*tag, tv);
-        if(!write(target, clamps ? WriteInput::clamped(tv) : WriteInput::exact(Value::number(tv)))) return;
-        // show what was actually stored (clamped by min/max and the tag limits, formatted) - also a slider, an arc or a
+        Value written;
+        if(!write(target, clamps ? WriteInput::clamped(tv) : WriteInput::exact(Value::number(tv)), &written)) return;
+        // show what was actually written (clamped by min/max and the tag limits, formatted) - also a slider, an arc or a
         // list whose own range is wider than the tag's limits: it stayed on 80 while the tag held 50 (review 4, SAF17)
-        // (and a list that showed "? (..)": it shows the choice now)
-        if(commit_on_ready || unknown || (wk != Widget::Textarea && tag->get_number() != tv)) apply_value(tag->get_number());
+        // (and a list that showed "? (..)": it shows the choice now). Not the tag: a tag its device reads shows the value
+        // after the next read (#483) - the widget shows the tag then (Tag::show_again)
+        if(commit_on_ready || unknown || (wk != Widget::Textarea && written.as_number() != tv)) apply_value(written.as_number());
     }
 }
 
@@ -398,7 +401,17 @@ bool s_some_screen_shown = false;
 void Binding::tag_event(const Value& v, const void* source)
 {
     if(screen && !screen->shown && s_some_screen_shown) { if(source != this) stale = true; return; }
+    if(two_way && !commit_on_ready && source != this && lv_obj_has_state(obj, LV_STATE_PRESSED)) { held_back = true; return; }
     on_tag_changed(v, source);
+}
+
+void Binding::release()
+{
+    if(!held_back) return;
+    held_back = false;
+    // (a write while it was held: the read after it shows the tag - Tag::show_again; shown now it would jump back to the
+    // value read before and then on)
+    if(!tag->resync_pending()) on_tag_changed(tag->get(), nullptr);
 }
 
 } // namespace ui_detail
@@ -920,6 +933,11 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
         lv_obj_add_event_cb(obj, &Impl::on_widget_cancel, LV_EVENT_CANCEL, raw);
     }
     else if(two_way) lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_VALUE_CHANGED, raw);
+    if(two_way && !raw->commit_on_ready) {
+        auto let_go = [](lv_event_t* e) { static_cast<Binding*>(lv_event_get_user_data(e))->release(); };
+        lv_obj_add_event_cb(obj, let_go, LV_EVENT_RELEASED, raw);
+        lv_obj_add_event_cb(obj, let_go, LV_EVENT_PRESS_LOST, raw);
+    }
     if(two_way && wk == Widget::Textarea && kind == BindKind::Value && !raw->range_text().empty()) {
         s_number_fields[obj] = raw;
         lv_obj_add_event_cb(obj, [](lv_event_t* e) { s_number_fields.erase(lv_event_get_target_obj(e)); if(s_note) hide_note(); }, LV_EVENT_DELETE, nullptr);

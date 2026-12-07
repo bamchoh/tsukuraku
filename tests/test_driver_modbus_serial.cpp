@@ -661,7 +661,7 @@ public:
 };
 } // namespace
 
-TEST_CASE("drivers: a write without an answer leaves the tag a driver reads with no value until the next read; a tag it only writes keeps the value (review of #473, Q2-2)" * doctest::test_suite("safety"))
+TEST_CASE("drivers: a write without an answer marks no tag \"No value\" - a tag the driver reads never showed the value written (#483; it did up to 0.11.0, review of #473 Q2-2)" * doctest::test_suite("safety"))
 {
     Runtime rt;
     AnswerPlc plc;
@@ -679,7 +679,7 @@ TEST_CASE("drivers: a write without an answer leaves the tag a driver reads with
     CHECK_FALSE(fed->device_refused());
     plc.done(*fed, 10, Driver::WriteResult::NoAnswer);
     plc.done(*only, 10, Driver::WriteResult::NoAnswer);
-    CHECK(fed->device_refused());
+    CHECK_FALSE(fed->device_refused());                     // (#483: the tag shows what was read - nothing to take back)
     CHECK_FALSE(only->device_refused());
     CHECK(only->get_number() == 10);
     fed->set_number_from_device(7, &plc);                   // read again
@@ -690,7 +690,7 @@ TEST_CASE("drivers: a write without an answer leaves the tag a driver reads with
 
 // The tags' devices as Project::load gives them: a "wo" tag's device is the PLC that writes it (it is greyed while that PLC
 // is away) - yet that PLC does not READ it: a write it got no answer to left it "No value" for good (review of #475, Q3-2)
-TEST_CASE("drivers: a write without an answer marks only a tag the driver reads - not one it only writes (\"wo\"), not one of another driver (review of #475, Q3-2)" * doctest::test_suite("safety"))
+TEST_CASE("drivers: a write without an answer marks no tag - not one the driver reads, not one it only writes (\"wo\"), not one of another driver (#483; review of #475, Q3-2)" * doctest::test_suite("safety"))
 {
     Runtime rt;
     AnswerPlc plc;
@@ -713,7 +713,7 @@ TEST_CASE("drivers: a write without an answer marks only a tag the driver reads 
     for(Tag* t : { fed, only, theirs }) t->set_number(10, nullptr);
     tags().dispatch(false);
     for(Tag* t : { fed, only, theirs }) plc.done(*t, 10, Driver::WriteResult::NoAnswer);
-    CHECK(fed->device_refused());
+    CHECK_FALSE(fed->device_refused());                     // (#483: no "No value" mark after a write)
     CHECK_FALSE(only->device_refused());
     CHECK_FALSE(theirs->device_refused());
     CHECK(only->get_number() == 10);

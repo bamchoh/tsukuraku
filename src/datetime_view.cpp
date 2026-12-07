@@ -142,6 +142,7 @@ struct Ctx {
     DateTime    shown;                  // what the rollers say
     std::string seen;                   // the tag as it was when the rollers were last set from it
     bool        have_seen = false;
+    bool        awaiting = false;       // written to a device that reads the tag: the rollers show the tag after the read (#483)
     bool        setting = false;        // we move the rollers ourselves: not an entry of the operator
 
     static std::string options(int from, int to, int width)
@@ -242,6 +243,12 @@ struct Ctx {
     void follow()
     {
         if(!tag) return;
+        // (a write to a device that reads the tag: the tag changes at the next read - the rollers show it then, also when
+        // it did not change: the device refused or kept the value)
+        if(awaiting) {
+            if(tag->resync_pending()) return;
+            awaiting = have_seen = false;
+        }
         const std::string now = tag->get().format();
         if(have_seen && now == seen) return;
         seen = now;
@@ -307,6 +314,7 @@ struct Ctx {
         put(t);
         seen = tag->get().format();
         have_seen = true;
+        awaiting = tag->resync_pending();
     }
 
     void tick()

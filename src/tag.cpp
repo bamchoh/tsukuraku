@@ -318,8 +318,9 @@ bool Tag::store(Value nv, const void* source, bool from_device, bool command)
     // A write of the HMI side (a button, a script, a transfer) that the drivers have not been told
     // yet: the value a device reports now is older than it. Taking it would put the old value
     // back and the write would never reach the device (the driver sees "its own" value at the
-    // next dispatch and has nothing to send).
-    if(from_device && (dirty_ || command_) && last_source_ != source && !last_from_device_) return false;
+    // next dispatch and has nothing to send). Not a command(): it changed nothing - what the device reports is the value.
+    const bool hmi_pending = (dirty_ && !last_from_device_) || (command_ && !cmd_detached_);
+    if(from_device && hmi_pending && last_source_ != source) return false;
     if(from_device) {
         device_value_ = nv;
         device_source_ = source;
@@ -335,18 +336,62 @@ bool Tag::store(Value nv, const void* source, bool from_device, bool command)
     // A write of the HMI side is a command for the device also when the tag held that value already (the PLC may hold
     // another one by now: a register its program clears, a value another panel changed since the last read). Not what
     // a widget "writes" while it is brought up to date with the tag, and nothing when no driver asked for it.
-    bool commanded = false;
+    bool commanded = false, again = false;
     if(!from_device) {
         if(command && command_subs_ && t_echo == 0) {
             command_ = commanded = true;
+            cmd_detached_ = false;
+            resync_ = Resync::None;                  // (a command() it supersedes waits for nothing any more)
             last_source_ = source;
             last_from_device_ = false;
             release_ = t_release > 0;
         }
         else if(changed) release_ = t_release > 0;
     }
-    if(changed || commanded) store_.queue_change(this);
+    else if(resync_ == Resync::Handed) {
+        // the first value the device reports after a command() was handed on: a widget the person moved shows it - when
+        // it changed the tag, as every change; when it did not (the PLC refused, kept or limited it), here
+        resync_ = Resync::None;
+        if(!changed) again_ = again = true;
+    }
+    if(changed || commanded || again) store_.queue_change(this);
     return changed;
+}
+
+bool Tag::command(const Value& v, const void* source, bool only_change, Value* sent)
+{
+    if(refused(source) || not_a_number(v)) return false;
+    Value nv = coerce(v, false);
+    std::lock_guard<std::mutex> lock(store_.mutex_);
+    // (a widget brought up to date with the tag "writes" what it shows: no command - as store())
+    if(!command_subs_ || t_echo > 0) return false;
+    // (only a change: of what the tag holds - or, while a command waits for the read after it, of that command: a transfer
+    // that repeats sends a value once, not at every period until it is read)
+    const Value& now = resync_ != Resync::None ? cmd_value_ : value_;
+    if(only_change && (type_ == TagType::String ? now.str == nv.str : now.num == nv.num)) return false;
+    if(sent) *sent = nv;
+    cmd_value_ = std::move(nv);
+    cmd_source_ = source;
+    cmd_detached_ = true;
+    command_ = true;
+    release_ = t_release > 0;
+    resync_ = Resync::Waiting;
+    store_.queue_change(this);
+    return true;
+}
+
+void Tag::show_again()
+{
+    std::lock_guard<std::mutex> lock(store_.mutex_);
+    resync_ = Resync::None;
+    again_ = true;
+    store_.queue_change(this);
+}
+
+bool Tag::resync_pending() const
+{
+    std::lock_guard<std::mutex> lock(store_.mutex_);
+    return resync_ != Resync::None;
 }
 
 bool Tag::device_read(const Value& v, const void* source, uint64_t after) const
@@ -418,7 +463,10 @@ void TagStore::unsubscribe_group(SubGroup group)
                                   [group](const Tag::Subscriber& s) { return s.group == group; }),
                    subs.end());
         t->command_subs_ = std::any_of(subs.begin(), subs.end(), [](const Tag::Subscriber& s) { return s.commands; });
-        if(!t->command_subs_) t->command_ = false;
+        if(!t->command_subs_) {
+            t->command_ = t->cmd_detached_ = false;
+            t->resync_ = Tag::Resync::None;
+        }
     }
 }
 
@@ -472,8 +520,10 @@ void TagStore::dispatch(bool force_ui)
         Tag* t = nullptr;
         Value v;
         const void* src;
+        Value cv;                                // what the command subscribers get (the command's value: command())
+        const void* csrc = nullptr;
         std::vector<Tag::Subscriber> subs;
-        bool changed = false, release = false;
+        bool changed = false, release = false, cmd = false, again = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if(order_.empty()) {
@@ -484,21 +534,31 @@ void TagStore::dispatch(bool force_ui)
             order_.pop_front();
             t = p.tag;
             if(p.seq != t->seq_) continue;                       // superseded: the tag was written again after it
-            if(!t->dirty_ && !t->command_) continue;             // (a command nobody takes any more: unsubscribe_group)
+            if(!t->dirty_ && !t->command_ && !t->again_) continue;      // (a command nobody takes any more: unsubscribe_group)
             if(t->visited_ == pass) { later.push_back(p); continue; }
             t->visited_ = pass;
             changed = t->dirty_;
+            cmd = t->command_;
+            again = t->again_;
             release = t->release_;
-            t->dirty_ = t->command_ = t->release_ = false;
             v = t->value_;
             src = t->last_source_;
+            if(cmd) {
+                cv = t->cmd_detached_ ? t->cmd_value_ : t->value_;
+                csrc = t->cmd_detached_ ? t->cmd_source_ : t->last_source_;
+                // (handed on now: the next value its device reports is the read after it - Tag::store)
+                if(t->cmd_detached_ && t->resync_ == Tag::Resync::Waiting) t->resync_ = Tag::Resync::Handed;
+            }
+            t->dirty_ = t->command_ = t->release_ = t->again_ = t->cmd_detached_ = false;
             subs = t->subs_;
         }
         for(const auto& s : subs) {
-            // a write that changed nothing is for those who send commands to a device only
-            if(!changed && !s.commands) continue;
             delivering_release_ = release;
-            s.cb(*t, v, src);
+            // a command (a write that changed nothing, or a command() that changes nothing) is for those who send
+            // commands to a device only; show_again is for the screens only
+            if(s.commands && cmd) s.cb(*t, cv, csrc);
+            else if(changed) s.cb(*t, v, src);
+            else if(again && s.group == SubGroup::UI) s.cb(*t, v, nullptr);
             delivering_release_ = false;
         }
     }

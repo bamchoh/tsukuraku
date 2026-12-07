@@ -97,6 +97,11 @@ public:
     bool start() override { return true; }
     void stop() override {}
     void link(bool on) { link_set(on); }
+    // a PLC that takes what it is written and is read at it at once (a tag it reads shows what is read: #483)
+    void holds(Tag* t)
+    {
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this && accept_write(tag, v)) tag.set_from_device(v, this); }, true);
+    }
 };
 
 } // namespace
@@ -644,6 +649,7 @@ TEST_CASE("scanner: a code for a tag of a PLC that is away is not written - said
     FakePlc* raw = plc.get();
     drivers().add(std::move(plc));
     lot->set_device_driver("plc");
+    raw->holds(lot);
     write_notices_clear();
 
     json cfg = { { "tag", "lot" } };
@@ -662,6 +668,8 @@ TEST_CASE("scanner: a code for a tag of a PLC that is away is not written - said
     raw->link(true);
     REQUIRE(rt.wait_writable());                                 // (connected and read once: write_tag.hpp, step 5)
     scanner().scanned("LOT-2");                                  // connected: written
+    rt.pump();                                                   // (and read at it: #483)
+    rt.pump();
     CHECK(lot->get().str == "LOT-2");
     // a tag of no device: written whatever the drivers do
     raw->link(false);

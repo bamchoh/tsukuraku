@@ -446,6 +446,7 @@ bool Driver::refuse_write_as(const std::string& tag, const std::string& why, con
 {
     if(why.empty()) return false;
     if(beat_.tag && beat_.tag->name() == tag) { heartbeat_done(*beat_.tag, false, static_cast<int>(WriteProblem::DoesNotFit)); return true; }
+    if(Tag* t = tags().find(tag)) t->show_again();             // (a widget the person moved shows the tag again: not sent)
     HML_WARN("%s: writing '%s': %s - not written", type(), tag.c_str(), why.c_str());
     if(release) write_notice_release(name_, tag, WriteProblem::DoesNotFit, *release, this);
     else write_notice_post(name_, tag, WriteProblem::DoesNotFit);
@@ -518,6 +519,7 @@ bool Driver::accept_write(Tag& tag, const Value& v)
     // Not sent, and not kept for later - also not the OFF of a held button: a reconnect is a start (driver.hpp)
     // (a beat set just before the connection went: nothing to say - heartbeat_tick says once that the beats stopped)
     if(&tag == beat_.tag) return false;
+    tag.show_again();                                          // (a widget the person moved shows the tag again)
     const uint64_t e = link_epoch_.load();
     // (the OFF of a held button: whatever the reason, the sign stays - write_notice_release)
     const bool release = tags().delivering_release();
@@ -565,11 +567,10 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r, const std
     bool release;
     { std::lock_guard<std::mutex> lock(releases_lock_); release = release_done(tag, &v); }
     if(r == WriteResult::Sent) { write_notice_settle(tag.name()); return; }
-    // no answer: the device may hold the value or not - the tag must not show it as the device's (driver.hpp). The next
-    // value read takes the mark back (Tag::set_from_device). (const_cast: the store's tags are never const objects.)
-    // Only a tag this driver reads: one it only writes ("wo") is never read, the mark stayed for good - "No value", its
-    // alarms not checked although later writes were answered (review of #475, Q3-2); its sign is the "Not sent" below.
-    if(r == WriteResult::NoAnswer && tag.read_by(name_)) const_cast<Tag&>(tag).set_device_refused(true);
+    // Refused, no answer: a tag the device reads never showed the value (Tag::command - #483); a widget the person moved
+    // shows the tag again now, not at the next read (no answer: the connection is made again first). (const_cast: the
+    // store's tags are never const objects.)
+    const_cast<Tag&>(tag).show_again();
     if(release)
         HML_WARN("%s: '%s' = %s, the release of a held button, %s - it is not sent again; the screen says so until the tag is "
                  "written anew or read at that value (the device may still hold the ON)", type(), tag.name().c_str(), v.format().c_str(),
@@ -583,6 +584,7 @@ void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full)
     if(&tag == beat_.tag) return;                              // (a lost beat: the next one goes when it can - heartbeat_tick)
     bool release;
     { std::lock_guard<std::mutex> lock(releases_lock_); release = release_done(tag, &v); }
+    const_cast<Tag&>(tag).show_again();                        // (a widget the person moved shows the tag again)
     HML_WARN("%s: '%s' = %s%s was waiting to be sent when %s - not sent", type(), tag.name().c_str(), v.format().c_str(),
              release ? ", the release of a held button," : "", queue_full ? "too many writes were waiting" : "the connection went");
     const WriteProblem why = queue_full ? WriteProblem::QueueFull : WriteProblem::NotConnected;

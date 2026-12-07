@@ -45,6 +45,11 @@ public:
     bool link_reports_reads() const override { return false; }
     void link(bool on) { link_set(on); }
     void rounds(int n) { for(int i = 0; i < n; i++) link_polled(); }
+    // a PLC that takes what it is written and is read at it at once (a tag it reads shows what is read: #483)
+    void holds(Tag* t)
+    {
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this && accept_write(tag, v)) tag.set_from_device(v, this); }, true);
+    }
     using Driver::refuse_write;
 private:
     bool cyclic_;
@@ -384,6 +389,7 @@ TEST_CASE("recipes: \"written and checked\" only for values read from the device
     for(Tag* x : { a, b, c }) x->set_device_driver("plc");
     drivers().stop_all();
     LinkDriver* drv = add_driver("plc");
+    for(Tag* x : { a, b, c }) drv->holds(x);
     drv->link(true);
     drv->rounds(1);
     REQUIRE(rt.wait_writable());                             // (read once: before that a recipe is not written either - #452 BUG-9)
@@ -456,6 +462,7 @@ TEST_CASE("recipes: \"written and checked\" only for values read from the device
     }
     SUBCASE("a value whose read the PLC refuses is not checked") {
         REQUIRE(recipes().write("p", "B") == "");
+        rt.pump();                                           // (sent, and a and b read at it: #483)
         c->set_device_refused(true);
         drv->rounds(2);
         clock += 1100 + Recipes::kVerifyWaitMs; recipes().poll();
@@ -556,6 +563,8 @@ TEST_CASE("a widget does not write a tag whose device is away: the tag keeps its
     run->set_device_driver("plc");
     sp->set_device_driver("plc");
     LinkDriver* drv = add_driver("plc");
+    drv->holds(run);
+    drv->holds(sp);
     write_watch_reset();
     json scr = { { "name", "off" }, { "children", json::parse(R"json([
         { "type": "switch", "bind": "run" }, { "type": "slider", "min": 0, "max": 100, "bind": "sp" },
@@ -590,9 +599,13 @@ TEST_CASE("a widget does not write a tag whose device is away: the tag keeps its
     drv->rounds(1);
     REQUIRE(rt.wait_writable());                                // (and read once: before that it is not written either - #452 BUG-9)
     turn(sw);
+    rt.pump();                                               // (written, and read at it: #483)
+    rt.pump();
     CHECK(run->get_number() == 1);
     lv_textarea_set_text(field, "77");
     lv_obj_send_event(field, LV_EVENT_READY, nullptr);
+    rt.pump();
+    rt.pump();
     CHECK(sp->get_number() == 77);
 
     write_watch_reset();

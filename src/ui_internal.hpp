@@ -207,6 +207,11 @@ struct Binding {
     AnimSpec*   anim = nullptr;       // BindKind::Anim: the animation whose "when" this is
     lv_style_selector_t part = LV_PART_MAIN;
     bool        two_way = false;
+    // A two-way widget the person holds (a slider dragged, an arc turned): what the tag says meanwhile is not shown - the
+    // values read lag behind the finger (a PLC tag shows what is read: #483). Let go: the read after the last write shows
+    // the tag (Tag::show_again), or at once when nothing was written (release()).
+    bool        held_back = false;
+    void        release();
     std::optional<double> vmin, vmax;     // numeric_display "min"/"max": clamp what the operator typed
     bool        commit_on_ready = false;  // data displays: write on READY (OK / Enter) only; CANCEL and DEFOCUSED show the tag again
     // A dropdown / a roller whose tag holds a value that is none of its options: it shows "? (7)", not an option
@@ -231,7 +236,9 @@ struct Binding {
     void tag_event(const Value& v, const void* source);
     void on_widget_changed(lv_obj_t* target);
     void write_from_widget(lv_obj_t* target);
-    bool write(lv_obj_t* target, const WriteInput& in);       // through write_tag; refused: the widget shows the tag again (said)
+    // through write_tag; refused: the widget shows the tag again (said). written: the value written (a tag its device
+    // reads shows it only after the next read - #483: the widget shows what was written until then)
+    bool write(lv_obj_t* target, const WriteInput& in, Value* written = nullptr);
     std::optional<double> typed_number(lv_obj_t* target);     // what a number field holds: the whole text is a number, else nothing (said)
     // What may be typed into a number field: "min"/"max" of the widget and the limits of the tag, in the widget's units
     // ("lo – hi", "≥ lo", "≤ hi"; "" = anything).

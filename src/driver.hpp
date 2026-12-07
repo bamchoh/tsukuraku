@@ -164,9 +164,10 @@ protected:
     // 06 "busy", an SLMP / FINS end code, an S7 / CIP / OPC UA status), or got no answer. Said on the screen ("Not sent:
     // <tag> (refused by the device)"); nothing is asked again. For the OFF of a held button the sign stays (the PLC may
     // still hold the ON) until a write of that tag is sent: the person at the HMI decides - presses again.
-    // NoAnswer: nobody knows what the device holds now - the tag showed the value that was not sent (review of #473,
-    // Q2-2). A tag this driver reads (Tag::read_by) has no value until its next read (Tag::set_device_refused:
-    // greyed, "No value", alarms on it not checked); a tag it only writes keeps what was written (nothing reads it back).
+    // Not sent (refused, no answer, does not fit): a tag the device reads never showed the value (Tag::command, #483:
+    // it shows what is read) and keeps it; a widget the person moved shows the tag again at once (Tag::show_again).
+    // (Up to 0.11 a tag it reads had "no value" after a write without an answer until its next read - the tag had shown
+    // the value that was not sent. Nothing to take back now.)
     // DoesNotFit (why: what the encode said): said as refuse_write says it - the log, "Not sent: <tag> (does not fit the
     // address)" - and never as a refusal of the device (#452 BUG-3, BUG-10); for the OFF of a held button that sign
     // stays too: whatever the reason, an OFF that was not sent is on the screen until the tag is sent or read at it.

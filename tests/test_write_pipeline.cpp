@@ -58,6 +58,7 @@ public:
     void connected_not_read() { link_set(true); }
     void link_polled_for_test() { link_polled(); }
     void down() { link_set(false); }
+    void read(Tag* t, const Value& v) { t->set_from_device(v, this); }      // the device was read: it holds v
     std::map<const Tag*, std::optional<WriteProblem>> route;
     std::vector<Value> queue;
 };
@@ -247,8 +248,13 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
             const std::vector<WriteNotice> notices = write_notices(millis(), 60000);
             CHECK(ops.size() == lines_before + 1);                    // one line, refused or written
             if(reason == Reason::Allowed) {
+                // a PLC tag shows only what is read (#483): the value goes to the PLC, the tag changes at the next read
+                CHECK(t->get().format() == before);
+                REQUIRE(plc->queue.size() == 1);
+                CHECK(plc->queue[0].format() == e.after);
+                plc->read(t, plc->queue[0]);
+                rt.pump();
                 CHECK(t->get().format() == e.after);
-                CHECK(plc->queue.size() == 1);
                 CHECK(notices.empty());
                 if(ops.size() == lines_before + 1) { CHECK(ops.back().target == name); CHECK(ops.back().new_value == (e.from == WriteFrom::Scanner ? "***" : e.after)); }   // (a code: in no log)
                 continue;
@@ -379,9 +385,10 @@ TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a 
                 CHECK(write_notices(millis(), 60000).empty());                 // (the recipe's status says it)
                 if(reason == Reason::Allowed) {
                     CHECK(err.empty());
-                    CHECK(t->get_number() == 7);
+                    CHECK(t->get_number() == 0);                              // (the PLC's: at the next read - #483)
                     CHECK(other->get_number() == 5);
-                    CHECK(plc->queue.size() == 1);
+                    REQUIRE(plc->queue.size() == 1);
+                    CHECK(plc->queue[0].num == 7);
                     REQUIRE(ops.size() == 1);                                  // one line for the recipe, none per item
                     CHECK(ops[0].kind == "recipe");
                     CHECK(ops[0].new_value == "write A");
@@ -414,8 +421,9 @@ TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a 
             const TransferState st = transfers().items()[0].state;
             CHECK(operation_log().query().size() == lines_before);            // (nobody's write: no line)
             if(reason == Reason::Allowed) {
-                CHECK(t->get_number() == 7);
-                CHECK(plc->queue.size() == 1);
+                CHECK(t->get_number() == 0);                                  // (the PLC's: at the next read - #483)
+                REQUIRE(plc->queue.size() == 1);                              // (once, not at every period until it is read)
+                CHECK(plc->queue[0].num == 7);
                 CHECK(st == TransferState::Ok);
                 CHECK(write_notices(millis(), 60000).empty());
                 continue;
@@ -475,8 +483,9 @@ TEST_CASE("write pipeline: a transfer in the start window of its destination's d
     REQUIRE(plc->takes_writes());
     transfers().poll(now += 100);
     rt.pump();
-    CHECK(t->get_number() == 7);
-    CHECK(plc->queue.size() == 1);
+    CHECK(t->get_number() == 0);                                       // (the PLC's: at the next read - #483)
+    REQUIRE(plc->queue.size() == 1);
+    CHECK(plc->queue[0].num == 7);
     CHECK(transfers().items()[0].state == TransferState::Ok);
 }
 
@@ -539,8 +548,9 @@ TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused
             CHECK(lines() == lines_before + (script ? 0 : 1));
             if(why == Why::Allowed) {
                 CHECK(ran);
-                CHECK(t->get_number() == 7);
+                CHECK(t->get_number() == 0);                                   // (the PLC's: at the next read - #483)
                 CHECK(plc->queue.size() == (script ? 3u : 1u));                // (a write to a device is sent also when the tag holds it)
+                for(const Value& v : plc->queue) CHECK(v.num == 7);
                 CHECK(notices.empty());
                 CHECK(warned.empty());
                 continue;
@@ -569,10 +579,14 @@ TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused
             CHECK(notices[0].why == want);
             if(script && why == Why::Offline) {                                // said again after a write went through
                 plc->up(rt);
+                plc->queue.clear();
                 CHECK(scripts().exec("tag.pipe = 8", "s"));
+                rt.pump();
                 plc->down();
                 CHECK(scripts().exec("tag.pipe = 9", "s"));
-                CHECK(t->get_number() == 8);
+                CHECK(t->get_number() == 0);                                   // (8 went to the PLC: the tag at the next read - #483)
+                REQUIRE(plc->queue.size() == 1);
+                CHECK(plc->queue[0].num == 8);
                 CHECK(warned.size() == 2);
             }
         }
@@ -650,8 +664,9 @@ TEST_CASE("write pipeline: MQTT in and the OPC UA server x every reason to refus
             CHECK(write_notices(millis(), 60000).empty());                    // the person at the panel did nothing
             if(reason == Reason::Allowed) {
                 CHECK(r.ok());
-                CHECK(t->get_number() == 7);
-                CHECK(plc->queue.size() == 1);
+                CHECK(t->get_number() == 0);                                  // (the PLC's: at the next read - #483)
+                REQUIRE(plc->queue.size() == 1);
+                CHECK(plc->queue[0].num == 7);
                 continue;
             }
             CHECK(t->get_number() == 0);
@@ -840,10 +855,13 @@ TEST_CASE("write pipeline: a tag of a PLC driver whose link says -1 is refused -
     auto q = std::make_unique<PipePlc>();
     q->set_name("nolink");
     REQUIRE(q->link_state() == -1);
+    PipePlc* nolink = q.get();
     drivers().add(std::move(q));
-    t->set_device_driver("nolink");
+    nolink->map(t);
     CHECK(write_tag(*t, WriteInput::exact(Value::number(6, TagType::Int)), { WriteFrom::Mqtt, &rt }).ok());
-    CHECK(t->get_number() == 6);
+    rt.pump();
+    CHECK(t->get_number() == 0);                                  // (the tag shows what is read - #483: it showed 6, never sent)
+    CHECK(nolink->queue.empty());                                 // (Driver::accept_write: no connection)
 }
 
 // ---- writes from the network: queued on the network thread, written by the UI thread (network_writes.hpp, #483)
@@ -986,7 +1004,7 @@ TEST_CASE("network writes: what waits when the drivers stop is dropped - never w
     // open again: a write that comes now is written
     REQUIRE(network_writes().post(nullptr, *t, Value::number(9, TagType::Int), { WriteFrom::Mqtt, &rt }));
     rt.pump();
-    CHECK(t->get_number() == 9);
+    CHECK(t->get_number() == 0);                                  // (the PLC's: at the next read - #483)
     REQUIRE(sent.size() == 1);
     CHECK(sent[0].num == 9);
 }

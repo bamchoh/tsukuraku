@@ -523,7 +523,7 @@ int Transfers::poll(uint32_t now)
         const bool said = c.step == WriteStep::Route && was == state_of(c);
         const WriteResult w = !said ? write_tag(*r.dst.tag, WriteInput::exact(v), from) : c;
         if(!w.ok()) { r.problem = t.state = state_of(w); continue; }
-        if(w.changed) { t.written++; written++; }
+        if(w.written) { t.written++; written++; }      // (set, or handed to a device that reads the tag back: #483)
     }
     // the log: one line when the picture changes, not one per transfer and second
     if(!m.items.empty() && (m.summary_at == 0 || now - m.summary_at >= 1000)) {

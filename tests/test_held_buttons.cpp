@@ -125,7 +125,8 @@ struct Jog {
     {
         f.on(button);
         rt.advance(100);
-        REQUIRE(cmd->get_number() == 1);
+        // the ON: set - or, for a PLC that reads cmd, handed to it (the tag shows what is read: #483)
+        REQUIRE((cmd->get_number() == 1 || cmd->resync_pending()));
     }
     // the release ran once, and the finger that comes up later does not run it again
     void check_released_once()
@@ -268,6 +269,8 @@ TEST_CASE("held button, rule A: a release made while the link is down is not kep
     j.press();
     plc->answer();
     CHECK(plc.wire() == "cmd=1 ");
+    plc->report(j.cmd, 1);                                       // (read at it: the tag shows what is read - #483)
+    j.rt.pump();
 
     plc->down();                                                 // the cable is pulled while the finger is down
     j.f.pressed = false;
@@ -717,12 +720,13 @@ TEST_CASE("a button for a device that is not connected: the press is refused on 
     write_watch_poll(millis() + kWriteNoticeMs + 1000);          // it goes by itself
     CHECK(write_watch_text().empty());
 
-    // connected: written, nothing is said
+    // connected: written, nothing is said - the tag shows what the PLC is read at (#483), not the value sent
     plc.up(rt);
     f.pressed = true; rt.advance(60);
     f.pressed = false; rt.advance(60);
-    CHECK(run->get_number() == 1);
+    CHECK(run->get_number() == 0);
     REQUIRE(plc->queue.size() == 1);
+    CHECK(plc->queue[0].value == 1);
     write_watch_poll(millis());
     CHECK(write_watch_text().empty());
 

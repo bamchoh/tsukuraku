@@ -58,6 +58,27 @@ bool at_start(const WriteOrigin& origin, const Driver* d)
     return d && (origin.from == WriteFrom::Script || origin.from == WriteFrom::CommandLine) && !d->read_since_start();
 }
 
+// Step 6: the tag's device reads it (a "ro" / "rw" row, the OPC UA client's node - not "wo"): the value is a command for
+// the device only, the tag shows what is read (#483: a PLC tag shows only what was read from the PLC). Else - a tag the
+// device does not read back ("wo"), a tag of the HMI, an MQTT subscribe (the broker's value; a write stays in the HMI) -
+// the tag is set. *after: the value written (for the operation log). False: nothing was written or handed on (a
+// transfer's value the tag holds already).
+bool commit(Tag& tag, const Value& v, const WriteOrigin& origin, const Driver* d, Value& after, bool& changed)
+{
+    const bool only_change = origin.from == WriteFrom::Transfer;
+    changed = false;
+    if(d && tag.device()->reads) {
+        after = tag.coerced(v);
+        return tag.command(v, origin.source, only_change);
+    }
+    const Value before = tag.get();
+    if(only_change) tag.set_if_changed(v, origin.source);
+    else tag.set(v, origin.source);
+    after = tag.get();
+    changed = !same_value(before, after);
+    return changed || !only_change;
+}
+
 } // namespace
 
 namespace {
@@ -166,9 +187,7 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
         // queue here, on the UI thread)
         WriteResult r = check(tag, in, origin, v, d);
         if(!r.ok()) return r;
-        const Value before = tag.get();
-        tag.set(v, origin.source);
-        r.changed = !same_value(before, tag.get());
+        r.written = commit(tag, v, origin, d, r.value, r.changed);
         return r;
     }
     OperationLog& oplog = operation_log();
@@ -202,13 +221,12 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
         return r;
     }
 
-    // 6 COMMIT: the only place the tag changes. A write to a device is in the operation log also when the tag held the
-    // value already: it was sent (a "set 1" the PLC got was not in it - #452 BUG-8). A transfer commits a change only.
-    if(origin.from == WriteFrom::Transfer) tag.set_if_changed(v, origin.source);
-    else tag.set(v, origin.source);
-    const Value after = tag.get();
-    r.changed = !same_value(before, after);
-    if(logged && (r.changed || d)) oplog.record(kind, tag.name(), shown(before), shown(after));
+    // 6 COMMIT: the only place a write changes a tag - or, for a tag its device reads, the value is handed to the device
+    // and the tag changes at the next read (commit). A write to a device is in the operation log also when the tag held
+    // the value already: it was sent (a "set 1" the PLC got was not in it - #452 BUG-8) - "before" is what the tag
+    // showed, "after" what was written. A transfer commits a change only.
+    r.written = commit(tag, v, origin, d, r.value, r.changed);
+    if(logged && (r.changed || d)) oplog.record(kind, tag.name(), shown(before), shown(r.value));
     // 7 RESULT: the driver's answer comes back on its own (Driver::write_done -> the "Not sent" sign)
     return r;
 }

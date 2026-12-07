@@ -1,0 +1,127 @@
+{
+ "title": "show_read",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "sp",
+   "type": "int"
+  },
+  {
+   "name": "cmd",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "alarms": {
+  "items": [
+   {
+    "name": "sp_high",
+    "tag": "sp",
+    "condition": "gt",
+    "value": 40,
+    "message": "sp high"
+   }
+  ]
+ },
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 2500,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "sp",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "cmd",
+     "area": "holding",
+     "addr": 1,
+     "access": "wo"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "show_read"
+    },
+    {
+     "type": "button",
+     "name": "b_50",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "sp 50",
+     "on_click": [
+      {
+       "action": "set",
+       "tag": "sp",
+       "value": 50
+      },
+      {
+       "action": "set",
+       "tag": "cmd",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "name": "b_60",
+     "x": 220,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "sp 60",
+     "on_click": [
+      {
+       "action": "set",
+       "tag": "sp",
+       "value": 60
+      },
+      {
+       "action": "set",
+       "tag": "cmd",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "name": "b_export",
+     "x": 420,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "export",
+     "on_click": {
+      "action": "call",
+      "fn": "alarm_log.export",
+      "arg": "exports/alarms.csv"
+     }
+    }
+   ]
+  }
+ ]
+}

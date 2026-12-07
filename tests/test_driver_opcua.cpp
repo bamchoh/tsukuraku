@@ -703,7 +703,7 @@ TEST_CASE("opcua server: every reason a client's write is not written -> its sta
         CHECK(operation_log().query().size() == lines_before);           // (outside access: not a person's operation)
         CHECK(write_notices(millis(), 60000).empty());                    // (the person at the panel did nothing)
         if(c.why == Why::Allowed) {
-            CHECK(t->get_number() == 7);
+            CHECK(t->get().format() == before);                       // (it goes to the PLC: the tag at the next read - #483)
             CHECK(plc->queue.size() == 1);
             continue;
         }
@@ -766,11 +766,12 @@ TEST_CASE("opcua server: a client's write is written by the UI thread and answer
     c.plc->asked_on.clear();
     CHECK(cl.write<UA_Int64>("pipe", 7, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_GOOD);
     rt.pump();
-    CHECK(c.t->get_number() == 7);
+    CHECK(c.t->get_number() == 10);                                  // (it went to the PLC: the tag at the next read - #483)
     CHECK(c.plc->queue.size() == 1);
     c.plc->down();                                                   // (the pipeline refuses: its PLC is away)
     CHECK(cl.write<UA_Int64>("pipe", 8, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_BADNOCOMMUNICATION);
-    CHECK(c.t->get_number() == 7);
+    CHECK(c.t->get_number() == 10);
+    CHECK(c.plc->queue.size() == 1);
     std::lock_guard<std::mutex> l(c.plc->asked_lock);
     REQUIRE(c.plc->asked_on.size() == 2);
     for(const std::thread::id id : c.plc->asked_on) CHECK(id == std::this_thread::get_id());   // (not the server's thread)
@@ -795,7 +796,8 @@ TEST_CASE("opcua server: the UI thread held up over 1 s - the client gets BadTim
     CHECK(c.plc->queue.empty());
     // ... and the next write, taken in time, is written
     CHECK(cl.write<UA_Int64>("pipe", 43, &UA_TYPES[UA_TYPES_INT64]) == UA_STATUSCODE_GOOD);
-    CHECK(c.t->get_number() == 43);
+    rt.pump();
+    REQUIRE(c.plc->queue.size() == 1);                               // (to the PLC: the tag at the next read - #483)
 }
 
 TEST_CASE("opcua server: a write that waits while the drivers stop - answered at once, never done, no deadlock" * doctest::test_suite("safety"))

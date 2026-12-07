@@ -237,8 +237,7 @@ TEST_CASE("System > Drivers Apply (the drivers are started again): the on_releas
     Finger f;
     f.on(lv_obj_get_child(s, 0));
     rt.advance(100);
-    REQUIRE(cmd->get_number() == 1);
-    REQUIRE(journal() == std::vector<std::string>{ "cmd=true" });
+    REQUIRE(journal() == std::vector<std::string>{ "cmd=true" });   // (handed on: cmd shows the PLC's value - #483)
 
     project().restart_drivers();                                  // (what "Apply" of a driver page does)
     CHECK(cmd->get_number() == 0);

@@ -402,6 +402,11 @@ public:
     bool start() override { return true; }
     void stop() override {}
     void link(bool on) { link_set(on); }
+    // a PLC that takes what it is written and is read at it at once (a tag it reads shows what is read: #483)
+    void holds(Tag* t)
+    {
+        t->subscribe(SubGroup::Driver, [this](Tag& tag, const Value& v, const void* src) { if(src != this && accept_write(tag, v)) tag.set_from_device(v, this); }, true);
+    }
 };
 // a finger that touches a roller and lets go without turning it: LVGL says "changed" all the same
 void tap(lv_obj_t* w, const char* part)
@@ -508,9 +513,12 @@ TEST_CASE("datetime_input: nothing is written while the tag's device is away - t
     bool said = false;
     for(const WriteNotice& n : write_notices(millis(), 60000)) said = said || (n.tag == "at" && n.why == WriteProblem::NotConnected);
     CHECK(said);
+    plc->holds(at);
     plc->link(true);                                             // connected: written
     REQUIRE(rt.wait_writable());                                // (and read once: before that it is not written either - #452 BUG-9)
     turn(w, "minute", 30);
+    rt.pump();                                                   // (and read at it: #483)
+    rt.pump();
     CHECK(str("at") == "2024-01-31 13:30");
     write_notices_clear();
     ui().unload_all();
