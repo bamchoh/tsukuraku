@@ -29,8 +29,12 @@
 // BadNotWritable; its PLC away: BadNoCommunication; connected but not read yet: BadWaitingForInitialData (it was Good,
 // and nothing reached the PLC). No operation-log line, no "Not sent" sign: the client has the answer; the log says a
 // refusal once per node and reason.
-// The server runs on its own thread; the tag store is thread-safe, so no queueing is needed.
+// The server runs on its own thread. Reads are served from the tag store (thread-safe); a write is queued and written by
+// the UI thread (network_writes.hpp): the answer waits for its result at most 1 s - not taken by then (the screen's loop
+// held up), or the drivers stop meanwhile: BadTimeout, and the write is never done after it; too many waiting (1024):
+// BadTooManyOperations.
 #include "driver.hpp"
+#include "network_writes.hpp"
 #include "project.hpp"
 #include "project_files.hpp"
 #include "tag.hpp"
@@ -95,6 +99,7 @@ private:
     struct Node {
         Tag* tag;
         bool writable;
+        const OpcUaServerDriver* owner;  // (the server: a write waits only while it runs - stop)
         std::string refused_said = {};   // why the pipeline refused the last write, as said in the log (server thread)
     };
 
@@ -158,13 +163,13 @@ OpcUaServerDriver::OpcUaServerDriver(const json& cfg)
             Tag* tag = tags().find(name);
             if(!tag) { HML_WARN("opcua: unknown tag '%s'", name.c_str()); continue; }
             bool writable = !e.is_object() || map_access(e, "rw", "opcua", name) != "ro";     // (one it does not know: read only)
-            nodes_.push_back(std::make_unique<Node>(Node{ tag, writable }));
+            nodes_.push_back(std::make_unique<Node>(Node{ tag, writable, this }));
         }
     }
     else {
         for(Tag* tag : tags().all()) {
             if(tag->name().rfind("sys.", 0) == 0) continue;      // system settings: not for clients
-            nodes_.push_back(std::make_unique<Node>(Node{ tag, true }));
+            nodes_.push_back(std::make_unique<Node>(Node{ tag, true, this }));
         }
     }
     // without security nobody is known: reading stays, a write (it ends in the PLC) needs the project's word
@@ -246,9 +251,25 @@ UA_StatusCode OpcUaServerDriver::on_write(UA_Server*, const UA_NodeId*, void*, c
     // clamped, and answered Good), a fraction for an int tag, a text for a number: Tag::fit, the checks of every writer.
     if(node->tag->fit(v) != ValueFit::Ok) return v.is_string() ? UA_STATUSCODE_BADTYPEMISMATCH : UA_STATUSCODE_BADOUTOFRANGE;
     // The one write pipeline: the tag, its PLC's row, its PLC's connection - the tag changes only when it goes through.
+    // On the UI thread (network_writes.hpp): queued here, and its result waited for at most 1 s. Not taken by then (the
+    // screen's loop is held up), or the drivers stop meanwhile: BadTimeout, and it is never written after this answer.
     // (`this` is not available in a static callback; the node pointer identifies the driver well enough as a write
     // source: the driver never subscribes to tags, so echo suppression is not needed.)
-    const hml::WriteResult r = write_tag(*node->tag, WriteInput::exact(v), { WriteFrom::OpcUa, node });
+    NetworkWrites::Lost lost = NetworkWrites::Lost::None;
+    std::optional<hml::WriteResult> answer;
+    // (the server is being stopped - by the UI thread, which joins this one: nothing waits for it)
+    if(!node->owner->running_) lost = NetworkWrites::Lost::Stopping;
+    else if(auto e = network_writes().post(node->owner, *node->tag, v, { WriteFrom::OpcUa, node }, {}, &lost))
+        answer = network_writes().wait(e, NetworkWrites::kAnswerMs, &lost, &node->owner->running_);
+    if(!answer) {
+        const std::string why = lost == NetworkWrites::Lost::Full ? "too many writes wait (a client sends faster than the screen takes them)"
+                              : lost == NetworkWrites::Lost::Stopping ? "the drivers are stopping"
+                              : "the screen did not take it within 1 s";
+        if(node->refused_said != why) HML_WARN("opcua: a client's write of '%s' is not written: %s", node->tag->name().c_str(), why.c_str());
+        node->refused_said = why;
+        return lost == NetworkWrites::Lost::Full ? UA_STATUSCODE_BADTOOMANYOPERATIONS : UA_STATUSCODE_BADTIMEOUT;
+    }
+    const hml::WriteResult& r = *answer;
     if(r.ok()) { node->refused_said.clear(); return UA_STATUSCODE_GOOD; }
     if(node->refused_said != r.why) HML_WARN("opcua: a client's write of '%s' is refused: %s", node->tag->name().c_str(), r.why.c_str());
     node->refused_said = r.why;
@@ -487,6 +508,9 @@ void OpcUaServerDriver::stop()
 {
     if(!running_) return;
     running_ = false;
+    // (a write callback that waits for the UI thread - this one - gives up: BadTimeout, never written. stop_all has
+    // dropped what waited already - NetworkWrites::close; running_ false ends one that came since - NetworkWrites::wait)
+    network_writes().forget(this);
     if(thread_.joinable()) thread_.join();
     UA_Server_run_shutdown(server_);
     UA_Server_delete(server_);

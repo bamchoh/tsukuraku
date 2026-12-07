@@ -13,6 +13,7 @@
 #include "system_settings.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "network_writes.hpp"
 #include "write_tag.hpp"
 
 #include <algorithm>
@@ -22,6 +23,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -753,8 +755,9 @@ TEST_CASE("write pipeline: a value the address does not hold - every PLC driver 
     }
 }
 
-// The driver a write goes to is read by the MQTT and OPC UA server threads (write_tag) while the UI thread sets it again
-// (a load, Driver Apply: mark_device_drivers). A tag's drivers are one value replaced as a whole - never a string read
+// The driver a write goes to is read by other threads (the drivers' own; until #483 also the MQTT and OPC UA server
+// threads through write_tag - they queue now, network_writes.hpp) while the UI thread sets it again (a load, Driver
+// Apply: mark_device_drivers). A tag's drivers are one value replaced as a whole - never a string read
 // while it is written, and never "no driver" between the old and the new (a PLC tag would take the write unchecked).
 TEST_CASE("write pipeline: the network threads write while the drivers of the tags are set again - no half state, never no driver" * doctest::test_suite("safety"))
 {
@@ -843,15 +846,23 @@ TEST_CASE("write pipeline: a tag of a PLC driver whose link says -1 is refused -
     CHECK(t->get_number() == 6);
 }
 
+// ---- writes from the network: queued on the network thread, written by the UI thread (network_writes.hpp, #483)
+
 namespace {
-// A PLC that is connected and read; what it is handed goes to `sent`, which outlives it (stop_all destroys it)
+// A PLC that is connected and read; what it is handed goes to `sent` (with the thread that handed it), which outlives
+// it (stop_all destroys it)
 class SinkPlc final : public Driver {
 public:
-    explicit SinkPlc(std::vector<Value>* sent) : sent_(sent) {}
+    explicit SinkPlc(std::vector<Value>* sent, std::vector<std::thread::id>* on = nullptr) : sent_(sent), on_(on) {}
     const char* type() const override { return "fake"; }
     bool start() override { return true; }
     void stop() override {}
     bool link_polls_cyclically() const override { return true; }
+    std::optional<WriteProblem> write_route(const Tag&, const Value&, std::string*) const override
+    {
+        if(on_) on_->push_back(std::this_thread::get_id());       // (asked by write_tag: on the thread that writes)
+        return std::nullopt;
+    }
     void map(Tag* t)
     {
         t->set_device_driver(name());
@@ -860,59 +871,125 @@ public:
     void up(Runtime& rt) { link_set(true); link_polled(); for(int i = 0; i < 3; i++) rt.pump(); }
 private:
     std::vector<Value>* sent_;
+    std::vector<std::thread::id>* on_;
 };
 
-// A driver that writes the tag from the network while the drivers are stopped (stop_all stops the last one first); the
-// answer goes to `result`, which outlives it (stop_all destroys it)
-class WritesWhileStopping final : public Driver {
+// A network driver that posts a write while the drivers are stopped (stop_all stops the last one first)
+class PostsWhileStopping final : public Driver {
 public:
-    explicit WritesWhileStopping(std::optional<hml::WriteResult>* out) : result(out) {}
     const char* type() const override { return "sim"; }
     bool start() override { return true; }
     void stop() override
     {
-        if(tag) *result = write_tag(*tag, WriteInput::exact(Value::number(7, TagType::Int)), { WriteFrom::Mqtt, this });
+        if(tag) queued = network_writes().post(this, *tag, Value::number(7, TagType::Int), { WriteFrom::Mqtt, this }, {}, lost) != nullptr;
     }
     Tag* tag = nullptr;
-    std::optional<hml::WriteResult>* result;
+    NetworkWrites::Lost* lost = nullptr;
+    bool queued = true;
 };
-
-std::atomic<bool> s_checked{ false };
 } // namespace
 
-TEST_CASE("write pipeline: a write from the network checked just before the drivers stop reaches them - the tag never shows a value no driver got" * doctest::test_suite("safety"))
+TEST_CASE("network writes: written by the UI thread, in the order they came - not on the network thread" * doctest::test_suite("safety"))
 {
     Runtime rt;
     struct Done {
-        ~Done() { write_tag_network_pause = nullptr; write_notices_clear(); drivers().stop_all(); }
+        ~Done() { write_notices_clear(); drivers().stop_all(); }
     } done;
     const Value zero = Value::number(0, TagType::Int);
-    Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 100);
+    Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 1000);
     REQUIRE(t);
     std::vector<Value> sent;
-    auto p = std::make_unique<SinkPlc>(&sent);
+    std::vector<std::thread::id> on;
+    auto p = std::make_unique<SinkPlc>(&sent, &on);
     SinkPlc* plc = p.get();
     plc->set_name("plc");
     drivers().add(std::move(p));
     plc->map(t);
     plc->up(rt);
-    // the peer is held between its check and its commit while the UI thread stops the drivers (a reload, Driver Apply)
-    s_checked = false;
-    write_tag_network_pause = +[] { s_checked = true; sleep_ms(100); };
-    std::optional<hml::WriteResult> r;
-    std::thread peer([&] { r = write_tag(*t, WriteInput::exact(Value::number(42, TagType::Int)), { WriteFrom::Mqtt, &rt }); });
-    while(!s_checked) std::this_thread::yield();
-    drivers().stop_all();
-    peer.join();
-    write_tag_network_pause = nullptr;
-    REQUIRE(r);
-    REQUIRE(r->ok());                                            // (checked while the PLC was there: taken ...)
-    CHECK(t->get_number() == 42);
-    REQUIRE(sent.size() == 1);                                   // (... and handed to the driver before it stopped)
-    CHECK(sent[0].num == 42);
+    on.clear();
+    // two peers (an MQTT driver, the OPC UA server) post 1 .. 300 each, while the UI thread runs the queue
+    std::atomic<int> posted{ 0 };
+    std::vector<int> results_a, results_b;
+    auto peer = [&](int base, std::vector<int>* results) {
+        for(int i = 1; i <= 300; i++) {
+            while(network_writes().waiting() > NetworkWrites::kLimit / 2) std::this_thread::yield();   // (not a flood: nothing dropped)
+            while(!network_writes().post(nullptr, *t, Value::number(base + i, TagType::Int), { WriteFrom::Mqtt, results },
+                                         [results, i](const WriteResult& r) { if(r.ok()) results->push_back(i); })) std::this_thread::yield();
+            posted++;
+        }
+    };
+    std::thread a(peer, 0, &results_a), b(peer, 500, &results_b);
+    while(posted < 600 || network_writes().waiting() > 0) rt.pump();
+    a.join();
+    b.join();
+    rt.pump();
+    // every write ran on this thread (the UI thread), each peer's in its order
+    REQUIRE(on.size() >= 600);
+    for(const std::thread::id id : on) CHECK(id == std::this_thread::get_id());
+    REQUIRE(results_a.size() == 300);
+    REQUIRE(results_b.size() == 300);
+    for(int i = 0; i < 300; i++) { CHECK(results_a[i] == i + 1); CHECK(results_b[i] == i + 1); }
+    // ... and the PLC got each peer's values in that order (a value written twice in one pass: the newest - dispatch)
+    int last_a = 0, last_b = 0;
+    for(const Value& v : sent) {
+        const int n = static_cast<int>(v.num);
+        if(n > 500) { CHECK(n - 500 > last_b); last_b = n - 500; }
+        else { CHECK(n > last_a); last_a = n; }
+    }
+    CHECK(network_writes().waiting() == 0);
 }
 
-TEST_CASE("write pipeline: a write from the network while the drivers are being stopped is refused - the driver would not send it" * doctest::test_suite("safety"))
+TEST_CASE("network writes: what waits when the drivers stop is dropped - never written, never to the drivers started next" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    struct Done {
+        ~Done() { write_notices_clear(); drivers().stop_all(); }
+    } done;
+    const Value zero = Value::number(0, TagType::Int);
+    Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 100);
+    REQUIRE(t);
+    std::vector<Value> sent;
+    auto start = [&] {
+        auto p = std::make_unique<SinkPlc>(&sent);
+        SinkPlc* plc = p.get();
+        plc->set_name("plc");
+        drivers().add(std::move(p));
+        plc->map(t);
+        plc->up(rt);
+        return plc;
+    };
+    start();
+    // waiting (the UI thread has not taken them yet) when a reload / Driver Apply / the exit stops the drivers
+    int done_calls = 0;
+    for(int i = 1; i <= 5; i++)
+        REQUIRE(network_writes().post(nullptr, *t, Value::number(i, TagType::Int), { WriteFrom::Mqtt, &rt }, [&](const WriteResult&) { done_calls++; }));
+    REQUIRE(network_writes().waiting() == 5);
+    // one that comes while they are stopped (a network driver stopped last posts in its stop) is not queued
+    NetworkWrites::Lost lost = NetworkWrites::Lost::None;
+    auto w = std::make_unique<PostsWhileStopping>();
+    PostsWhileStopping* writer = w.get();
+    writer->set_name("net");
+    writer->tag = t;
+    writer->lost = &lost;
+    drivers().add(std::move(w));
+    drivers().stop_all();
+    CHECK_FALSE(writer->queued);
+    CHECK(lost == NetworkWrites::Lost::Stopping);
+    CHECK(network_writes().waiting() == 0);
+    start();                                                      // (the drivers started next)
+    for(int i = 0; i < 3; i++) rt.pump();
+    CHECK(done_calls == 0);                                       // never written
+    CHECK(t->get_number() == 0);
+    CHECK(sent.empty());
+    // open again: a write that comes now is written
+    REQUIRE(network_writes().post(nullptr, *t, Value::number(9, TagType::Int), { WriteFrom::Mqtt, &rt }));
+    rt.pump();
+    CHECK(t->get_number() == 9);
+    REQUIRE(sent.size() == 1);
+    CHECK(sent[0].num == 9);
+}
+
+TEST_CASE("network writes: a waiter not taken in time is cancelled - never written after its answer" * doctest::test_suite("safety"))
 {
     Runtime rt;
     struct Done {
@@ -928,19 +1005,77 @@ TEST_CASE("write pipeline: a write from the network while the drivers are being 
     drivers().add(std::move(p));
     plc->map(t);
     plc->up(rt);
-    std::optional<hml::WriteResult> result;
-    auto w = std::make_unique<WritesWhileStopping>(&result);
-    WritesWhileStopping* writer = w.get();
-    writer->set_name("net");
-    drivers().add(std::move(w));
-    REQUIRE(write_tag(*t, WriteInput::exact(Value::number(3, TagType::Int)), { WriteFrom::Mqtt, &rt }).ok());
-    writer->tag = t;
-    drivers().stop_all();
-    REQUIRE(result);
-    CHECK_FALSE(result->ok());
-    CHECK(result->step == WriteStep::Link);
-    CHECK(result->problem == WriteProblem::NotConnected);
-    CHECK(t->get_number() == 3);                                 // (not shown as sent)
-    CHECK(sent.size() == 1);                                     // (the 3, handed over before the drivers stopped)
-    CHECK_FALSE(drivers().closed());                             // (open again for the drivers started next)
+    // the UI thread does not run the queue (held up): the waiter gives up, and what it gave up is not written later
+    std::optional<WriteResult> answer = WriteResult{};
+    NetworkWrites::Lost lost = NetworkWrites::Lost::None;
+    std::thread peer([&] {
+        auto e = network_writes().post(nullptr, *t, Value::number(5, TagType::Int), { WriteFrom::OpcUa, &rt });
+        answer = network_writes().wait(e, 200, &lost);
+    });
+    peer.join();
+    CHECK_FALSE(answer);
+    CHECK(lost == NetworkWrites::Lost::TimedOut);
+    CHECK(network_writes().waiting() == 0);
+    rt.pump();
+    CHECK(t->get_number() == 0);
+    CHECK(sent.empty());
+    // the poster stops while it waits (its "running" false): given up at once, not written
+    std::atomic<bool> running{ true };
+    std::thread stopping([&] {
+        auto e = network_writes().post(nullptr, *t, Value::number(6, TagType::Int), { WriteFrom::OpcUa, &rt });
+        answer = network_writes().wait(e, 60000, &lost, &running);
+    });
+    while(network_writes().waiting() == 0) std::this_thread::yield();
+    const uint32_t t0 = millis();
+    running = false;
+    stopping.join();
+    CHECK(millis() - t0 < 1000);
+    CHECK_FALSE(answer);
+    CHECK(lost == NetworkWrites::Lost::Stopping);
+    rt.pump();
+    CHECK(t->get_number() == 0);
+    // taken in time: the pipeline's result
+    std::thread taken([&] {
+        auto e = network_writes().post(nullptr, *t, Value::number(500, TagType::Int), { WriteFrom::OpcUa, &rt });
+        answer = network_writes().wait(e, 60000, &lost);
+    });
+    while(network_writes().waiting() == 0) std::this_thread::yield();
+    rt.pump();
+    taken.join();
+    REQUIRE(answer);
+    CHECK(answer->step == WriteStep::Value);                     // (outside the limits: refused by the pipeline)
 }
+
+TEST_CASE("network writes: a flood - at most 1024 wait, the rest dropped, counted and said in the system log" * doctest::test_suite("safety"))
+{
+    static std::mutex mu;
+    static std::vector<std::string> lines;
+    lines.clear();
+    set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(mu); lines.push_back(m); });
+    auto said = [](const std::string& part) {
+        std::lock_guard<std::mutex> l(mu);
+        return std::any_of(lines.begin(), lines.end(), [&](const std::string& m) { return m.find(part) != std::string::npos; });
+    };
+    Runtime rt;
+    struct Done {
+        ~Done() { set_log_sink(nullptr); write_notices_clear(); drivers().stop_all(); }
+    } done;
+    const Value zero = Value::number(0, TagType::Int);
+    Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 100000);
+    REQUIRE(t);
+    const uint64_t dropped_before = network_writes().dropped();
+    int queued = 0, full = 0;
+    for(int i = 1; i <= 1500; i++) {
+        NetworkWrites::Lost lost = NetworkWrites::Lost::None;
+        if(network_writes().post(nullptr, *t, Value::number(i, TagType::Int), { WriteFrom::Mqtt, &rt }, {}, &lost)) queued++;
+        else if(lost == NetworkWrites::Lost::Full) full++;
+    }
+    CHECK(queued == static_cast<int>(NetworkWrites::kLimit));
+    CHECK(full == 1500 - static_cast<int>(NetworkWrites::kLimit));
+    CHECK(network_writes().dropped() - dropped_before == static_cast<uint64_t>(full));
+    rt.pump();
+    CHECK(t->get_number() == NetworkWrites::kLimit);              // (the first 1024, in order: the last one is 1024)
+    CHECK(said("network writes: 476 dropped"));
+    CHECK(network_writes().waiting() == 0);
+}
+
