@@ -30,6 +30,7 @@ add_executable(hml_tests
   test_driver_enip.cpp
   test_karakuri.cpp
   test_log_view.cpp
+  test_log_large.cpp
   test_meter.cpp
   test_datetime.cpp
   test_table.cpp
@@ -135,7 +136,7 @@ set(HML_MEDIUM_TEST_FILES
   test_driver_enip.cpp test_driver_s7.cpp test_driver_fins.cpp test_driver_slmp.cpp test_driver_modbus.cpp
   test_driver_modbus_serial.cpp test_driver_mqtt.cpp test_driver_opcua.cpp test_driver_opcua_client.cpp
   test_deploy.cpp test_vnc.cpp test_key_service.cpp test_net_upload.cpp test_smtp.cpp test_smtp_socket.cpp
-  test_logs.cpp test_trend.cpp test_demo_projects.cpp test_screen_build.cpp)
+  test_logs.cpp test_log_large.cpp test_trend.cpp test_demo_projects.cpp test_screen_build.cpp)
 list(TRANSFORM HML_MEDIUM_TEST_FILES PREPEND "*")
 list(JOIN HML_MEDIUM_TEST_FILES "," HML_MEDIUM_FILTER)
 add_test(NAME hml_tests_small COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_tests> -DMEDIUM=${HML_MEDIUM_FILTER} -DLIMIT=2
