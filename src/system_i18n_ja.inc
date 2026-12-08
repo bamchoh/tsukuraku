@@ -328,6 +328,7 @@
 { "Not raised for the time chosen, then it comes back by itself.", "選んだ時間だけ出さず、時間が来たら自動で戻ります。" },
 { "Shelved until", "シェルビング中。戻る時刻:" },
 { "No connection", "通信できません" },
+{ "Connected, reading", "接続済み、読み込み中" },
 // a write that did not reach its device (write_watch.hpp)
 { "Not sent", "書き込めませんでした" },
 { "no connection", "通信できません" },
@@ -360,6 +361,7 @@
 { "Not written: whole numbers only", "書きませんでした: 整数だけです" },
 { "Not written: confirm with OK", "書きませんでした: OK で確定してください" },
 { "Not written: no connection to the device.", "書きませんでした: 機器と通信できません。" },
+{ "Not written: the device has not been read yet.", "書きませんでした: 機器をまだ読み込んでいません。" },
 { "Not written: the address is not in write_ranges.", "書きませんでした: アドレスが write_ranges の範囲外です。" },
 { "Not written: the driver does not write this tag.", "書きませんでした: ドライバーはこのタグを書きません。" },
 { "Not written: the value does not fit the address in the device.", "書きませんでした: 値が機器のアドレスに収まりません。" },

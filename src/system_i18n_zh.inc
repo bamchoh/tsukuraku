@@ -328,6 +328,7 @@
 { "Not raised for the time chosen, then it comes back by itself.", "在所选时间内不报警，之后自动恢复。" },
 { "Shelved until", "搁置至" },
 { "No connection", "无法通信" },
+{ "Connected, reading", "已连接，正在读取" },
 // a write that did not reach its device (write_watch.hpp)
 { "Not sent", "未发送" },
 { "no connection", "无法通信" },
@@ -359,6 +360,7 @@
 { "Not written: whole numbers only", "未写入：只能是整数" },
 { "Not written: confirm with OK", "未写入：请按 OK 确认" },
 { "Not written: no connection to the device.", "未写入：与设备无连接。" },
+{ "Not written: the device has not been read yet.", "未写入：尚未读取设备。" },
 { "Not written: the address is not in write_ranges.", "未写入：地址不在 write_ranges 内。" },
 { "Not written: the driver does not write this tag.", "未写入：驱动程序不写入此变量。" },
 { "Not written: the value does not fit the address in the device.", "未写入：该值超出设备地址的范围。" },

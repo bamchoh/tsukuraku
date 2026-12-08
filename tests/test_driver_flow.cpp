@@ -421,14 +421,20 @@ TEST_CASE("flow: a value that does not fit is not queued; NotSent from the drive
     d->stop();
 }
 
+// Those waiting behind it are said with the reason the connection was given up for: "no answer" when the device did not
+// answer (the connection did not go first - a held button's OFF said "no connection" there: #483, Q4-7), "no connection"
+// when it broke.
 TEST_CASE("flow: T5 with writes - the one on the wire NoAnswer, those waiting dropped, nothing sent after the reconnect")
 {
+    bool broken = false;
+    SUBCASE("the device does not answer") { broken = false; }
+    SUBCASE("the connection breaks") { broken = true; }
     hmltest::Runtime rt;
     Tag* a = rt.tag("a", TagType::Int);
     Tag* b = rt.tag("b", TagType::Int);
     Tag* c = rt.tag("c", TagType::Int);
     auto f = std::make_unique<Fake>(std::vector<Tag*>{ a, b, c });
-    f->on_write = [](size_t row, const Value&) { return row == 0 ? Answer::no_answer("timeout") : Answer::ok(); };
+    f->on_write = [broken](size_t row, const Value&) { return row != 0 ? Answer::ok() : broken ? Answer::broken("reset") : Answer::no_answer("timeout"); };
     Fake* d = add(rt, std::move(f));
     REQUIRE(rt.wait_writable());
     write_notices_clear();
@@ -442,10 +448,11 @@ TEST_CASE("flow: T5 with writes - the one on the wire NoAnswer, those waiting dr
     const auto ns = write_notices(millis(), 60000);
     REQUIRE(notice(ns, "a"));
     CHECK(notice(ns, "a")->why == WriteProblem::NoAnswer);
+    const WriteProblem behind = broken ? WriteProblem::NotConnected : WriteProblem::NoAnswer;
     REQUIRE(notice(ns, "b"));
-    CHECK(notice(ns, "b")->why == WriteProblem::NotConnected);
+    CHECK(notice(ns, "b")->why == behind);
     REQUIRE(notice(ns, "c"));
-    CHECK(notice(ns, "c")->why == WriteProblem::NotConnected);
+    CHECK(notice(ns, "c")->why == behind);
     CHECK(d->count("write b=2") == 0);
     CHECK(d->count("write c=3") == 0);
     CHECK_FALSE(d->write_pending(*b));

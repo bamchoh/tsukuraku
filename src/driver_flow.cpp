@@ -326,7 +326,8 @@ void FlowDriver::lost(const Answer& a, const char* what)
 {
     close();
     link_set(false);
-    drop_queue();
+    // (what waited behind a write or read that got no answer: "no answer" - the connection did not go first; #483, Q4-7)
+    drop_queue(a.kind == Outcome::NoAnswer);
     device_fail_all("not connected");
     if(status_) status_->set_number(0, this);
     const std::string why = !a.why.empty() ? a.why : a.kind == Outcome::NoAnswer ? "no answer" : "connection lost";
@@ -370,7 +371,7 @@ void FlowDriver::try_failed(bool connecting, const std::string& why)
              static_cast<unsigned>(tries_), static_cast<unsigned>((now - episode_ms_) / 60000), first, why.c_str());
 }
 
-void FlowDriver::drop_queue()
+void FlowDriver::drop_queue(bool no_answer)
 {
     std::deque<Write> gone;
     {
@@ -379,7 +380,7 @@ void FlowDriver::drop_queue()
         for(const Write& w : gone) pending_[&write_row_tag(w.row)]--;
         queue_full_said_ = false;
     }
-    for(const Write& w : gone) write_dropped(write_row_tag(w.row), w.v);
+    for(const Write& w : gone) write_dropped(write_row_tag(w.row), w.v, false, no_answer);
 }
 
 // T8: wait, then the next wait is twice as long (up to the cap) - until a round was read (T4).

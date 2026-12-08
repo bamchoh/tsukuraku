@@ -23,7 +23,8 @@ lv_obj_t* badge()
     // (the lines of the sign in the corner, badge.hpp)
     lv_obj_t* lines = badge_lines();
     for(uint32_t i = 0; lines && i < lv_obj_get_child_count(lines); i++)
-        if(std::string(lv_label_get_text(lv_obj_get_child(lines, static_cast<int32_t>(i)))).find("No connection") != std::string::npos) return lines;
+        if(const std::string l = lv_label_get_text(lv_obj_get_child(lines, static_cast<int32_t>(i)));
+           l.find("No connection") != std::string::npos || l.find("Connected, reading") != std::string::npos) return lines;
     return nullptr;
 }
 } // namespace
@@ -148,6 +149,73 @@ TEST_CASE("comm: connected but not read on this connection yet - the values stay
         CHECK(lv_obj_has_state(value, LV_STATE_USER_4));
     }
     ui().unload_all();
+    drivers().stop_all();
+}
+
+// Connected, the device not read on that connection yet (a large project's first read): the badge says so - its lamp
+// is on - not "No connection" (#483, Q2-8). A connection that went again without a read in the same episode (a device
+// that takes the connection and never answers) is "No connection" to the end of the episode: the line does not change
+// at every try. sys.comm.* are as before.
+TEST_CASE("comm: the badge says \"Connected, reading\" while a driver reads its device for the first time on a connection, \"No connection\" once a connection went without a read (#483)")
+{
+    struct Reader final : Driver {
+        const char* type() const override { return "fake"; }
+        bool start() override { return true; }
+        void stop() override {}
+        bool link_polls_cyclically() const override { return true; }
+        void link(bool on) { link_set(on); }
+        void read() { link_polled(); }
+    };
+    Runtime rt;
+    auto d = std::make_unique<Reader>();
+    d->set_name("plc1");
+    Reader* drv = d.get();
+    drv->link(false);
+    drivers().add(std::move(d));
+    comm_watch_configure(nullptr);
+    auto line = [] {
+        lv_obj_t* lines = badge_lines();
+        return lines && lv_obj_get_child_count(lines) ? std::string(lv_label_get_text(lv_obj_get_child(lines, 0))) : std::string();
+    };
+
+    drv->link(true);                                             // connected at the start - a long first read
+    comm_watch_poll(1000);
+    comm_watch_poll(1000 + kCommGraceMs);
+    CHECK(line() == LV_SYMBOL_WARNING " Connected, reading: plc1");
+    CHECK(comm_watch_text() == LV_SYMBOL_WARNING " Connected, reading: plc1");
+    CHECK(tags().find("sys.comm.down")->get_number() == 1);      // (as before: the values are the old ones)
+    CHECK(tags().find("sys.comm.drivers")->get().format() == "plc1");
+    CHECK(tags().find("sys.comm.lost.plc1")->get_number() == 1);
+    drv->read();                                                 // read: nothing to say
+    comm_watch_poll(5000);
+    CHECK(line().empty());
+
+    drv->link(false);                                            // lost; connected again, not read yet
+    comm_watch_poll(6000);
+    drv->link(true);
+    comm_watch_poll(6000 + kCommGraceMs);
+    CHECK(line() == LV_SYMBOL_WARNING " Connected, reading: plc1");
+    drv->link(false);                                            // ... that connection went without a read
+    comm_watch_poll(10000);
+    CHECK(line() == LV_SYMBOL_WARNING " No connection: plc1");
+    drv->link(true);                                             // the next try: still "No connection" in this episode
+    comm_watch_poll(10500);
+    CHECK(line() == LV_SYMBOL_WARNING " No connection: plc1");
+    drv->read();                                                 // read: the episode ends
+    comm_watch_poll(11000);
+    CHECK(line().empty());
+    drv->link(false);                                            // a new episode starts clean
+    comm_watch_poll(12000);
+    drv->link(true);
+    comm_watch_poll(12000 + kCommGraceMs);
+    CHECK(line() == LV_SYMBOL_WARNING " Connected, reading: plc1");
+
+    // the words of the system screens' language
+    REQUIRE(sys_text_in("ja", "Connected, reading") != "Connected, reading");
+    REQUIRE(sys_text_in("de", "Connected, reading") != "Connected, reading");
+    REQUIRE(sys_text_in("zh", "Connected, reading") != "Connected, reading");
+    REQUIRE(sys_text_in("ja", "Not written: the device has not been read yet.") != "Not written: the device has not been read yet.");
+    comm_watch_configure(nullptr);
     drivers().stop_all();
 }
 }

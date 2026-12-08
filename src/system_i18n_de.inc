@@ -328,6 +328,7 @@
 { "Not raised for the time chosen, then it comes back by itself.", "Für die gewählte Zeit nicht gemeldet, danach kommt er von selbst zurück." },
 { "Shelved until", "Zurückgestellt bis" },
 { "No connection", "Keine Verbindung" },
+{ "Connected, reading", "Verbunden, wird gelesen" },
 // a write that did not reach its device (write_watch.hpp)
 { "Not sent", "Nicht gesendet" },
 { "no connection", "keine Verbindung" },
@@ -359,6 +360,7 @@
 { "Not written: whole numbers only", "Nicht geschrieben: nur ganze Zahlen" },
 { "Not written: confirm with OK", "Nicht geschrieben: mit OK bestätigen" },
 { "Not written: no connection to the device.", "Nicht geschrieben: keine Verbindung zum Gerät." },
+{ "Not written: the device has not been read yet.", "Nicht geschrieben: das Gerät wurde noch nicht gelesen." },
 { "Not written: the address is not in write_ranges.", "Nicht geschrieben: die Adresse ist nicht in write_ranges." },
 { "Not written: the driver does not write this tag.", "Nicht geschrieben: der Treiber schreibt diese Variable nicht." },
 { "Not written: the value does not fit the address in the device.", "Nicht geschrieben: der Wert passt nicht in die Adresse im Gerät." },

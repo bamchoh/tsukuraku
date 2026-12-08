@@ -169,6 +169,7 @@ public:
                 else if(r.step == WriteStep::Route && r.problem == WriteProblem::NotAllowed) msg = "Not written: the address is not in write_ranges.";
                 else if(r.step == WriteStep::Route && r.problem == WriteProblem::DoesNotFit) msg = "Not written: the value does not fit the address in the device.";
                 else if(r.step == WriteStep::Route) msg = "Not written: the driver does not write this tag.";
+                else if(r.problem == WriteProblem::NotReadYet) msg = "Not written: the device has not been read yet.";
                 else msg = "Not written: no connection to the device.";
             }
         }
