@@ -13,6 +13,354 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.12.0 - 2026-12-09
+
+Communication made simpler (issue #483). After the quality reviews of 0.10 and 0.11 kept finding problems where rules
+met other rules, the rules were cut down: a PLC tag shows only what was read from the PLC; one tag is in the table of
+one device; a driver's `name` is its ID; every PLC driver, the OPC UA client and MQTT run one common connection flow
+(connect, read everything once, then writes first and reads in rounds; no answer or a broken answer starts over from the
+beginning; an error answer is said and the connection goes on); writes from the network are taken by the screen's thread.
+**Read "Changed" before you update**: switches and fields now show a written value once it is read back, two drivers of
+one name must get names, and the drivers log, retry and time out the same way.
+
+**Before you update a device** whose project has two drivers of one type without `name` (or two drivers with the same
+`name`): open the project in this designer and save it - the drivers get the names 0.11 used for them
+(`modbus_tcp`, `modbus_tcp#2`), so the device's own settings and the alarms stay with the same PLC - and deploy it.
+Until then the second driver of a name is not started (its tags are greyed and the badge says so).
+
+**Known issues** (issue #526)
+
+- MQTT / OPC UA server: when more than 1024 writes from the network wait (the screen's thread held up during a flood),
+  a tag with a single waiting command can lose it; the system log says how many were merged or dropped.
+- Actions: in a list such as `[set d = 5, script "tag.d = tag.d + 10", inc d]` the script sees the value read from the
+  PLC, not the 5 set before it.
+- A project of 0.11 with two drivers of one type without `name`, the first switched off: after the update the enabled
+  one is not started until the project is saved in the designer (see above).
+
+**Changed**
+
+- For contributors: the job "Compare with the previous release" compares with 0.11.0 (`tools/compare/BASELINE`), not
+  0.9.1. The lists of `tools/compare/expected/` name only what changed since 0.11.0: two drivers of one name
+  (`mb_same_name`, driver-name-id) and a tag in two drivers' maps (`mb_read_one_write_other`, one-device-per-tag).
+- A driver's `name` is its ID (issue #483): its tags, its "No connection" alarm (`comm.<name>`, `sys.comm.lost.<name>`),
+  the badge, its System > Driver page and the settings the device keeps for it in project.local.json go by it. A driver
+  without `name` takes its type as its name - an old project with one driver of a type keeps working. Two drivers of one
+  name - two of a type without `name`, or a name written twice, a switched-off one counted too - are a `--check` problem
+  and one of the designer's problem list (0.11.0 advised it and called the second `<name>#2`); such a project is not
+  installed on a device. Give each driver its own `name`; a project that names `sys.comm.lost.<name>#2` (an alarm, a
+  lamp) while no driver has that name gets `--check` advice to name the drivers.
+- Such a project of 0.11.0 that still runs on an updated device: the second driver of a name is not started - its tags
+  are greyed, their alarms not checked and their writes refused, and the badge says `Not started: modbus_tcp - two
+  drivers named 'modbus_tcp': open the project in the designer and save it` (it keeps the name 0.11.0 gave it,
+  `modbus_tcp#2`, so its tags never take the first driver as their device). A key of project.local.json is applied to
+  one driver, the first of the name; a key that matches no driver (`modbus_tcp#2`) is said in the log, kept, not used.
+- The designer names a driver when it makes it: its type, a second one of the type `<type>2`, `<type>3` ... (written
+  into the file at once, also for a driver made by a PLC import). A Save gives every driver without `name`, and every
+  driver of a name an earlier one has, the name 0.11.0 ran it under: its type, then `<name>#2`, `<name>#3` in the order
+  of the file (a switched-off one counted, a name taken skipped). An old project comes out valid, and the settings the
+  device kept (`modbus_tcp#2`), `sys.comm.lost.modbus_tcp#2` and the "No connection" alarm stay with the same driver.
+- `--check` looks at the `heartbeat_tag` of a switched-off driver too (whether the driver writes it), as the designer
+  does and as every other check of a driver's settings does: System > Driver switches it on.
+- EtherNet/IP: the driver uses the common connection flow of the PLC drivers (#483), as SLMP, FINS and S7 do. What
+  changes:
+  - a route that fails (the module on the way answers the Unconnected Send: no controller in that slot, a wrong
+    `path`) is a refusal: the tags of that read are greyed and the connection stays, as for the routing errors of a
+    FINS or Modbus gateway (decided in #483). 0.11.0 gave the connection up and connected again and again, and its status
+    tag was 0 meanwhile; now it stays 1 (the device that the connection is with answers) and the tags say that they
+    have no value. A write meanwhile is sent and told as refused (0.11.0: not sent, "no connection");
+  - the connection counts as there once the TCP connection and the session (RegisterSession)
+    are there - before the first round reached the controller. As for the other drivers, nothing is written and the
+    status tag stays 0 until the PLC was read on that connection;
+  - a write is sent at once, also between two rounds of reading (it waited for the next round);
+  - the wait before connecting again doubles from `reconnect_ms` (new key, default 500 ms, 100 .. 30000) up to 5 s and
+    starts again only once the PLC was read on a connection - not when the TCP connection and the session alone came;
+  - the log says "enip <host:port>: communication error (reading: timeout), reconnecting" with what happened (timeout,
+    connection closed, invalid session handle, answer to another request / command / service, answer in another
+    session, a reply that cannot be parsed) in one line, and "cannot connect (...)" once until a connection came, with
+    the reason (no answer to RegisterSession, the device refused the session). The session and the route are an
+    information line of their own before "connected".
+  Nothing to change in projects; set `reconnect_ms` to try again sooner or later.
+- FINS: the driver uses the common connection flow of the PLC drivers (#483), as SLMP does. What changes:
+  - a write is sent at once, also between two rounds of reading (it waited for the next round);
+  - the wait before connecting again doubles from `reconnect_ms` (new key, default 500 ms, 100 .. 30000) up to 5 s and
+    starts again only once the PLC was read on a connection - not when the TCP connection and the node address
+    handshake alone came. A PLC that takes the connection and does not answer is tried less often (0.11.0: every 0.5 s);
+  - the log says "fins <host:port>: communication error (reading: timeout), reconnecting" with what happened (timeout,
+    connection closed, not a FINS/TCP answer, FINS/TCP error, answer to another request, a length that is not the one
+    asked for) in one line, and "cannot connect (the PLC refused the connection: 21: ...)" once until a connection came
+    (0.11.0 said the handshake's refusal at every try).
+  The routing errors of a gateway (end codes 0101 .. 0501) stay what they were: an end code - the tags of that read
+  greyed, the connection kept. Nothing to change in projects; set `reconnect_ms` to try again sooner or later.
+- For contributors: the fake FINS device of `tools/compare` has the plan step `endall+XXXX` (every command answered
+  with that end code), and the scenario `fins_route` uses it for a gateway's routing error.
+- Modbus TCP, RTU and ASCII: the driver uses the common connection flow of the PLC drivers (#483), as SLMP, FINS, S7
+  and EtherNet/IP do. Each mapped item is still read with a request of its own. What changes:
+  - a write to a unit that does not answer (a serial line, or a unit behind a gateway that answers 0x0A / 0x0B) is sent
+    all the same, and "Not sent: <tag> (no answer)" is said when it gets no answer (decided in #483). 0.11.0 refused it
+    before it went out ("unit 2 does not answer"). The unit is still marked "not answering" by its reads only, and only
+    an answer to a read ends that - also for a unit that is only written (`"access": "wo"`): an answered write no
+    longer ends the mark (nothing marks such a unit now, as nothing reads it);
+  - a serial line on which not one unit answers in a whole round counts as timed out, as the connection of the other
+    drivers (decided in #483): the status tag goes to 0, the port (or the converter's TCP connection) is closed and
+    opened again after `reconnect_ms`, at growing intervals up to 5 s. 0.11.0 kept the port open and asked again;
+  - a unit behind a Modbus TCP gateway that answers 0x0A / 0x0B is a refusal for that unit (decided in #483): its tags
+    greyed, the badge names it, the connection stays - and the status tag stays 1 also when every unit is such a one;
+  - an answer to another function, and a read answered with fewer bytes than asked for, end the TCP connection (a new
+    one is made) - 0.11.0 took the second for a refusal of the address. On a serial line both are a unit that did not
+    answer, as a damaged frame always was;
+  - a write is sent at once, also between two rounds of reading and before the next read (it waited for the next round
+    or for up to 8 reads);
+  - the connection counts as there once the TCP connection (or the serial port) is open -
+    before the first round was read; nothing is written and the status tag stays 0 until it was, as for the other
+    drivers;
+  - the wait before connecting again doubles from `reconnect_ms` (new key, default 500 ms, 100 .. 30000; for the serial
+    drivers too) up to 5 s and starts again only once the PLC was read on a connection. After the serial port failed the
+    driver waited 0.5 s every time;
+  - the log says "modbus_tcp <host:port>: communication error (reading: timeout), reconnecting" with what happened
+    (timeout, connection closed, an answer to another request / function, a frame of a wrong length, a read answered
+    short; on a serial line "no unit answers" when the whole line is quiet), "cannot connect (...)" once until a
+    connection came, "<type> <port>: unit 2 does not answer" / "answers again", and the line about a round of reading
+    longer than `poll_ms` counts the requests and the time each ("6 request(s), about 20 ms each").
+  Nothing to change in projects; set `reconnect_ms` to try again sooner or later.
+- MQTT: the driver uses the common connection flow of the PLC drivers (#483), as Modbus, SLMP, FINS, S7, EtherNet/IP and
+  the OPC UA client do. Publishing, the commands that come in, retained messages, QoS 1 and the last will work as before.
+  What changes:
+  - a subscription the broker refuses (SUBACK 0x80) gives its tags no value: they are greyed, counted in
+    `sys.comm.no_value`, and alarms on them are not checked, while the other topics go on (0.11.0 only said it in the log
+    and showed the tag's old value as good). Only the tags whose device is the broker: a PLC tag that is also commanded
+    over MQTT shows what its PLC reads. When a later connection is granted the topic, the tags are back;
+  - on a new connection the broker counts as read once it answered the SUBSCRIBE (SUBACK) - without subscriptions, once
+    it answered the CONNECT. The status tag says 1 from then (0.11.0: at the CONNACK). A broker that does not answer the
+    SUBSCRIBE within `timeout_ms` (default 5000 ms) is connected again (0.11.0 waited without the subscriptions for ever);
+  - the keep-alive: a PINGREQ when nothing was sent for half of `keepalive_s`, and the broker has `keepalive_s` from it
+    to answer, as before. 0.11.0 counted from the last packet the broker had sent: a client that only published (QoS 0)
+    for longer than `keepalive_s` gave up at its first PINGREQ;
+  - the wait before connecting again doubles from `reconnect_ms` (default 1000 ms) up to 30 s as before, but starts
+    again from `reconnect_ms` at every SUBACK (0.11.0: only after a connection had lasted 30 s);
+  - a value to publish that waits while the broker is away is still kept (the newest of each topic) and sent when the
+    connection is back: publishing is not a write to a device, so it does not take part in the flow's rule that drops
+    what waited when a PLC's connection goes;
+  - the log says "mqtt <host>:<port>: communication error (waiting for data: closed by the broker), reconnecting" (or
+    "keep-alive: no keep-alive", "broken packet from the broker (...)" ...); "connected" is said at the SUBACK, and tries
+    that do not get there are said once per episode ("cannot connect (connection refused: not authorized)", "cannot
+    connect (no SUBACK within 5000 ms)" ...) with a summary at most every 10 min, as for the other drivers (0.11.0: a line
+    at every try).
+  Nothing to change in projects.
+- MQTT and the OPC UA server: a write from the network (a command on a subscribed topic, a write of an OPC UA client) is
+  written by the screen's thread - the one that starts, stops and reloads the drivers - in the order the writes came; the
+  network thread only queues it (#483). The OPC UA server answers with that result and waits for it at most 1 s: not taken
+  by then (the screen held up), the answer is `BadTimeout` and the write is not done later. A write still waiting when the
+  drivers stop (a reload, Driver Apply, the runtime stops) is not done (OPC UA: `BadTimeout` at once). At most 1024 wait:
+  one more is dropped and counted, and the log says how many (`network writes: N dropped ...`, at most once a second);
+  the OPC UA server answers it `BadTooManyOperations`.
+- A network write to a field of a system settings page is refused before the page's guard is asked (it was refused by
+  the guard): the guard takes the screen's thread for the person at the panel.
+- The words say what happened while a driver is connected but has not read its device yet (#483): the badge says
+  "Connected, reading: <driver>" instead of "No connection: <driver>" (a connection that went again before it was read
+  stays "No connection"), the operation log says "(not written: not read yet)" instead of "(not written: no connection)",
+  System > Tags says "Not written: the device has not been read yet.", and a recipe "the PLC is connected but not read
+  yet (...)". A held button's OFF (or any write) that waited behind a write or read the device did not answer says
+  "Not sent: <tag> (no answer)" instead of "(no connection)". Only words change: `sys.comm.down`, `sys.comm.drivers`,
+  `sys.comm.lost.<driver>` and the "No connection" alarm of the driver are as before. A project or a script that
+  matches these texts (the operation log, `sys.recipe.status`) needs the new words.
+- One tag, one device (issue #483): a tag is in the table of one driver, once - one row of one PLC driver's `map`
+  (Modbus, SLMP, FINS, S7, EtherNet/IP, the OPC UA client) or one MQTT `subscribe`. A tag read by two drivers, read by
+  one and written by another, both an MQTT `subscribe` and a PLC row, or in two rows of one table is a `--check` problem
+  and one of the designer's problem list ("tag "x" is also in drivers[0] (A): map[2] - one tag, one device"; "is
+  already in map[0] (one tag, one row)"); switched-off drivers count too, since System > Driver switches them on. A
+  project with such a problem is not installed on a device. An MQTT `publish` of a PLC tag and the OPC UA server stay
+  fine: they pass the tag on. Before, "also written by" was said for two drivers that write a tag only, and two rows of
+  one map only by `--check`.
+  To rewrite such a project, give each device its own tag and copy the value between them:
+  - read from PLC A, written to PLC B (`"access": "ro"` in A, `"wo"` in B): a tag `a_level` in A's map, a tag
+    `b_level` in B's map, and `"transfers": [ { "name": "level", "from": "a_level", "to": "b_level" } ]` - the transfer
+    writes B only while both are connected and read, as a screen does;
+  - a command from MQTT to a PLC (`subscribe` of a tag that is in a PLC's map): subscribe a tag of its own (`cmd_sp`)
+    and `{ "name": "sp", "from": "cmd_sp", "to": "sp" }` - a value the PLC cannot take now is not written (System >
+    Transfers says why);
+  - read from two PLCs: two tags, and a script that chooses (`tag.level = tag.plc1_ok and tag.level1 or tag.level2`);
+  - two rows of one map: a tag for each address.
+  The runtime follows the same rule: a tag has one driver (`Tag::Device`) instead of a driver a write goes to and a list
+  of drivers that feed its value. In a project that has two anyway (run on a PC, without installing), the first PLC row
+  in the order of `drivers` is the device, else the first `subscribe`: its value is greyed and its alarms are not
+  checked while that driver is away - the other driver's connection no longer counts (0.11.0 greyed a tag read by one
+  PLC and written by another while the one that read it was away; now while the first in `drivers` is). A transfer
+  from a tag waits for that one driver (0.11.0 waited for every driver that read it), and a recipe is checked against
+  it.
+- OPC UA client: the driver uses the common connection flow of the PLC drivers (#483), as Modbus, SLMP, FINS, S7 and
+  EtherNet/IP do. Values still come by subscription. What changes:
+  - the server counts as there while its subscription answers: the client asks for a keep-alive at least every
+    `timeout_ms` (maxKeepAliveCount = `timeout_ms` / `publish_ms`, rounded up) and watches it with its own timer. A server
+    that hangs is seen after about `timeout_ms` as before (by default 5 s, one publishing interval and up to 0.5 s more), and now also a server that
+    stops publishing but still answers reads (review 5, Q4-4) - 0.11.0 asked the server's state every `timeout_ms` / 4,
+    which such a server answered, and kept showing the old values as good. A longer `publish_ms` does not make it slower
+    (a `publish_ms` longer than `timeout_ms`: every `publish_ms`);
+  - on a new connection the nodes count as read when every node delivered its first value with the subscription (0.11.0
+    read them all with a Read of its own); a server that sends a keep-alive before that gets the rest read once. Nothing
+    is written, and the status tag stays 0, until then - as before;
+  - a write is sent at once, before the next delivery of the subscription, and the node is still read back after it. A
+    value that does not fit the node's type is not sent and the node is read back too, so the tag shows the server's
+    value again;
+  - the subscription's own errors end the connection (a new one is made): a Publish answered BadSubscriptionIdInvalid /
+    BadNoSubscription, or a status change of the subscription (BadTimeout: its lifetime ran out);
+  - the wait before connecting again doubles from `reconnect_ms` (default 1000 ms) up to 30 s as before, but starts
+    again from `reconnect_ms` only once the nodes were read on a connection (0.11.0: once it had connected);
+  - the log says "opcua_client <endpoint>: communication error (keep-alive: no keep-alive), reconnecting" (or what else
+    happened: "writing: sp -> 'ns=2;s=SP': no answer (BadTimeout) - the server may hold it or not", "the subscription:
+    BadSecureChannelClosed" ...); "connected" is said once the nodes were read, and tries that do not get there are said
+    once per episode ("cannot connect (...)", "connected, but cannot get an answer (...)") with a summary at most every
+    10 min, as for the other drivers; open62541's "Received Publish Response for a non-existant subscription" lines after
+    a lost connection are gone.
+  Nothing to change in projects.
+- S7: the driver uses the common connection flow of the PLC drivers (#483), as SLMP and FINS do. What changes:
+  - the header errors 0x8500 (wrong PDU length) and 0x8404 (the function was aborted: a serious error in the CPU) give
+    the connection up: the driver connects again and sets the PDU length up anew ("setup communication"), as the
+    protocol needs after them. 0.11.0 took them as a refusal and went on on the same connection. Every other header
+    error (0x8104 PUT/GET not permitted, 0xD241 protection level ...) and every item return code stay a refusal: the
+    tags of that read greyed, the connection kept;
+  - a write is sent at once, also between two rounds of reading (it waited for the next round);
+  - the wait before connecting again doubles from `reconnect_ms` (new key, default 500 ms, 100 .. 30000) up to 5 s and
+    starts again only once the PLC was read on a connection - not when the TCP connection, the ISO connection and the
+    setup alone came. A CPU that takes the connection and does not answer is tried less often (0.11.0: every 0.5 s);
+  - the log says "s7 <host:port>: communication error (reading: timeout), reconnecting" with what happened (timeout,
+    connection closed, not a data packet, answer to another request, answer to another function, wrong PDU length, a
+    length that is not the one asked for) in one line, and "cannot connect (...)" once until a connection came, with
+    the reason (no answer to the connection request, the PLC refused the connection, setup refused). The rack, slot and
+    PDU length are an information line of their own before "connected".
+  Nothing to change in projects; set `reconnect_ms` to try again sooner or later.
+- For contributors: the scenario `s7_hdrerr` of `tools/compare` uses the fake S7 device's `hdrerr+XXXX` plan step for a
+  header error that is a refusal (8104) and one that now reconnects (8500).
+- A PLC tag shows only what was read from the PLC (issue #483). A write of a tag its device reads - a `ro` / `rw` row of
+  Modbus, SLMP, FINS, S7, EtherNet/IP or a node of the OPC UA client - goes to that device and does not change the tag;
+  the tag changes at the next read. Before, the tag took the written value at once and the screen showed it as the
+  PLC's, also when the PLC then refused it, did not answer or kept another value. A tag the device does not read back
+  (`"access": "wo"`) and a tag of the HMI (no device, an MQTT `subscribe`) show what was written, as before. What this
+  changes, for every writer alike:
+  - **Widgets** (switch, checkbox, checkable button, slider, arc, dropdown, roller, a text / number field, the date / time
+    widget): what the person set stays until the result is known, then the widget shows the tag - at the next read, or
+    at once when the write is refused, gets no answer, is dropped or does not fit. A refused or kept value does not stay
+    on the screen. A slider or an arc held by the finger is not moved by the reads meanwhile; let go, it follows the
+    read after the last write. System > Tags says "<tag> = <value written>" and shows the tag's value as read.
+  - **`inc` / `dec` / `toggle`** count from the value read: two presses before the next read write the same value (+1,
+    not +2; a toggle pressed twice toggles once). Kept so on purpose: counting from a value that was sent and not read
+    would build on a value the PLC may have refused. A counter that must count every press belongs in the PLC.
+  - **Scripts**: `tag.x = 5` and then `tag.x` in the same run gives the old value for such a tag. Keep what you wrote in
+    a local variable (`local sp = 5; tag.sp = sp`). No shipped example relies on reading a PLC tag back in the same run.
+  - **Recipes, transfers, MQTT commands, writes of OPC UA clients, `--set`, System > Tags**: the same rule. A recipe is
+    checked against the values it wrote (it was the tags' values right after the write). A transfer to such a tag sends a
+    new value once and not again while it waits for the read after it.
+  - **Alarms and the data log** see read values only (an alarm no longer comes and goes on a value the PLC never took).
+    The operation log still records every write, with the value written.
+  - **The OPC UA client** reads a node back after a write it sent (as it did after a refused one): the server sends
+    changes only, so a value it took without a change would otherwise not come.
+  - **Removed**: the "No value" mark after a write without an answer (0.11.0, #475 / #478: `write_done(NoAnswer)` greyed a
+    tag its driver reads until the next read, and kept it off for `wo` tags). The tag never showed the unsent value, so
+    it keeps the value read last. With it went the special case for "wo" tags in that path (`Tag::read_by` stays for the
+    badge). The held button's lasting "Not sent" sign (it ends when the tag is sent or read at the OFF), `held_feedback`,
+    the heartbeat and the order of writes (the writes of one action list in the order written, a held button's OFF
+    before what follows) are as before.
+- SLMP: the driver uses the common connection flow of the PLC drivers (#483). What changes:
+  - a write is sent at once, also between two rounds of reading (it waited for the next round);
+  - the wait before connecting again doubles from `reconnect_ms` (new key, default 500 ms, 100 .. 30000) up to 5 s and
+    starts again only once the PLC was read on a connection - not when the TCP connection alone came. A PLC that takes
+    the connection and does not answer is tried less often (0.11.0: every 0.5 s);
+  - the log says "slmp <host:port>: communication error (reading: timeout), reconnecting" with what happened (timeout,
+    connection closed, not an SLMP response, answer to another request, a length that is not the one asked for) and
+    "cannot connect" once until a connection came.
+  Nothing to change in projects; set `reconnect_ms` to try again sooner or later.
+- The values of a PLC driver that reads in rounds (Modbus, SLMP, FINS, S7, EtherNet/IP) are shown as old when it has
+  not completed a round of reading for more than 5 x `poll_ms` (at least 2 s), or its last round took longer (#483) -
+  writes that keep coming and leave no time for the reads (writes go first), or a device that answers slowly. Its tags
+  are greyed like those of a driver without a connection, the alarms on them are not checked ("Alarms not checked: n",
+  one line in the log), the badge says "<driver>: values old (last read N s ago)", and the new tag `sys.comm.old` counts
+  the drivers. Writes still go out. It ends with the first round that is read in time again. 0.11.0 showed such values
+  as good. MQTT and the OPC UA client (subscriptions with a keep-alive) are not concerned; neither is a driver that is
+  connecting or waiting to connect again (its tags are greyed already).
+  When the rounds themselves are slow (not the writes), the log says once how long a round takes and what to do: raise
+  `poll_ms` (the limit is 5 x `poll_ms`) or read fewer rows. `--check` advises it beforehand for Modbus RTU / ASCII on
+  a serial port, from the baud rate and the rows (the line's time alone).
+- The comparison with the previous release (tools/compare) records a watched tag the baseline does not have as
+  "(none)" instead of losing the whole line of values; `sys.comm.old` is watched in mb_write_storm, fins_reconnect,
+  s7_reconnect and slmp_reconnect.
+
+**Added**
+
+- For contributors: the comparison with the previous release (`tools/compare`) has a fake EtherNet/IP controller
+  (`fake_enip.py`: RegisterSession, Read Tag / Write Tag / Read Modify Write, the Multiple Service Packet, the
+  Unconnected Send through a route; the plan steps of the other fakes and `route+fail`, `encap+XXXX` (an encapsulation
+  status such as 0064, invalid session), `nomsp` (no Multiple Service Packet)) and scenarios for it: `enip_rw`,
+  `enip_reconnect`, `enip_route`. They are the same as 0.11.0 except what "a PLC tag shows only what was read" changed.
+- For contributors: the comparison with the previous release (`tools/compare`) has fake FINS and S7 devices
+  (`fake_fins.py`, `fake_s7.py`, with the plan steps of the SLMP one) and scenarios for them (`fins_rw`, `fins_reconnect`,
+  `s7_rw`, `s7_reconnect`), and scenarios for what the common connection flow (#483) will touch: a write between two
+  rounds (`mb_write_between_rounds`), more writes at once than the queue keeps in order (`mb_write_storm`), a serial line
+  whose units are all quiet (`rtu_all_silent`), a gateway that answers exception 0x0B (`mb_gateway_0B`), an SLMP PLC that
+  stops answering (`slmp_noanswer`) or answers what cannot be taken (`slmp_broken`). The fakes have new plan steps:
+  SLMP `silent` / `answer`, `broken` / `fixed`; Modbus `gw0a` / `gw0b` / `gwok`. All are the same as 0.11.0.
+
+**Fixed**
+
+- Actions: a list of actions that writes the same PLC tag twice in one press, such as `[set d = 5, inc d]`, wrote the
+  value read + 1 instead of 6 - the `set` was lost (since a PLC tag shows only what was read). Within one run of a list,
+  `inc`, `dec` and `toggle` count from what an earlier action of the same list wrote; the next press counts from the
+  value read again, as before. As in 0.11.0.
+- For contributors: the comparison with the previous release (`tools/compare`) no longer fails now and then on a read
+  that landed on the other side of a step of the fake device's plan (`fins_reconnect`, `slmp_broken`,
+  `slmp_noanswer` ...). The fakes take the steps on the runtime's clock of `--click` (they wait for its "running" line
+  in the log; it was the first connection, a little earlier) and only between two rounds of reads, never in the middle
+  of one or while a request is being answered (`tools/compare/plan_clock.py`). The runs of a comparison take their
+  ports from `--port-base` .. `--port-base` + `--jobs` - 1. Steps that came at the same moment as a round of a
+  runtime, by the scenario's timing, moved between two: `enip_route` (the failing route lasts to 4 s),
+  `mb_reconnect` and `slmp_reconnect` (the slow answers end at 6.3 s, not 7 s, when one of them ended),
+  `mb_write_between_rounds` (another station sets p at 7.5 s, not 6.5 s, when 0.11.0 sent q with its round).
+- System > Addresses: a read or a write of an address was served only in a round of reading, never in the wait between
+  two rounds. With a long poll_ms (10 s or more) the page gave up ("Not written: the driver did not answer.") and the
+  write reached the device later all the same. A request now ends the wait between rounds and is served at once - after
+  the writes that wait, before the next read, as in a round (review Q5A-7, #483; replaces #520).
+- PLC drivers (SLMP, FINS, S7, EtherNet/IP, Modbus): a device that takes the TCP connection but never answers no longer
+  writes "connected" and "communication error ..., reconnecting" to the system log at every try (up to ~35 000 rows a
+  day, which pushed everything else out of the 100 000-row log in about 3 days). "connected" is said once the device
+  was read on a connection; until then the log says "connected, but cannot get an answer (reading: timeout), trying
+  again" and "cannot connect (...)" once each, then a line "still no answer - N tries in M min" at most every 10
+  minutes. A connection that is lost after the device was read is still said at once ("communication error ...,
+  reconnecting"), and "connected (after N failed tries)" when it answers again (#483).
+- PLC drivers: a write taken in the very instant the connection was lost could stay in the queue through every failed
+  try to connect again and go out first on the next connection - before the device was read on it (a reconnect is a start:
+  #452 rule A). Seen only by reading the code (a window of about 100 ns). The queue is closed now from the loss until the
+  device was read again: such a write is not sent, and the screen says so as for any write that waited when the
+  connection went (review Q5A-6, #483).
+- The runtime never closed a font file it had read (`font.file`, #483): the fonts of a file read before stayed in memory
+  with their file open. On Windows such a file could not be deleted or replaced, and on a device the font file of the
+  project before a deploy stayed open in the restarted runtime (a restart executes the program again and the file was
+  never closed). Now the fonts of a file read before are freed, and the file closed, as soon as nothing uses them any
+  more - when the screens that used them are deleted and the theme has the new font - and every font file is closed
+  when the runtime ends.
+- MQTT: a broker that stops reading (hung, a full TCP window) held the driver's thread in a send for ever: no warning,
+  the status tag stayed 1, and the exit or Driver Apply waited for it for ever. Now a packet that cannot be sent within
+  `timeout_ms` is a lost connection (made again), and a stop ends a waiting send at once.
+- MQTT: a broker that hangs while the runtime publishes at least every `keepalive_s` / 2 was never found - the values
+  and the status tag stayed good. Now a PINGREQ also goes out when nothing came from the broker for `keepalive_s` / 2,
+  and no answer within `keepalive_s` is a lost connection, whatever is published.
+- MQTT, OPC UA server: a burst of more than 1024 messages dropped the newest - a tag that was sent 0 .. 4999 in one go
+  ended at 4956, not 4999. Past 1024 waiting writes only the newest value of each tag is kept now, as in the drivers'
+  write queue (a new value takes the place of the one of its tag that waits; the writes still go in the order they
+  came): the last command always wins. The system log says how many were merged or dropped.
+- OPC UA server: one Write request with many values took one pass of the screen's loop per value - 300 values 1.25 s,
+  600 values 2.4 s and the client's session was dropped - and the other clients waited behind it. A pass that answered
+  a client's write now goes on with the next value of the request as it comes (at most 10 ms per pass): 600 values are
+  written in about 0.01 s, as in 0.11.0. A write that waits more than 1 s is still answered BadTimeout and never done
+  later; the screen's loop still never waits for a client.
+- For contributors: `hml_runtime --click` lost a click when the main loop stalled between two clicks (a compare run of
+  `mb_same_name` missed the write of one button now and then): the first click went on straight into the second without
+  a release, so LVGL kept the first button pressed and the second click never came. Every scripted click is now read
+  pressed and then read released before the next one begins, however late the main loop runs (`src/script_pointer.cpp`).
+  A real touch screen or mouse is not changed.
+- For contributors: a test that wrote an operation log ("a scanned code is in no log") failed now and then with rows
+  from an earlier run (7 instead of 5): its folder in %TEMP% was named after the time since the program started, which
+  is the same in different runs, and it was not removed. Every test now takes its scratch folder from one helper
+  (`tests/temp_dir.hpp`: process id, a counter and a random part in the name; removed with everything in it at the end
+  of the test), also the tests that used fixed names, `rand()` or the address of an object (#483).
+
 ## 0.11.0 - 2026-12-07
 
 A review of the specification (issue #452) and three re-checks of its fixes: one rule for every write, from a screen,
