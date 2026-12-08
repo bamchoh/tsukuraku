@@ -1,0 +1,32 @@
+{
+ "description": "EtherNet/IP: reads of an INT, a DINT, a REAL, a BOOL, a bit of a DINT, three elements of a DINT array (one Read Tag), a STRING, a scaled INT, many in one Multiple Service Packet through the route 1,0; set, toggle (Write Tag of a BOOL), a jog on a bit (Read Modify Write) whose OFF the CPU refuses (0F) for 2.5 s; Blk is refused (04) from 3 s to 7 s and written at 5 s while it is; the array is refused (05) from 8 s to 9.5 s (the elements are read one by one from then on)",
+ "device": "enip",
+ "device_args": [
+  "--tags",
+  "W4:INT=5,D6:DINT=123456,R10:REAL=3.14159,X0:BOOL=1,Flags:DINT=0,Arr:DINT*10=0,Name:STRING=abc,MW20:INT=41,Blk:INT=8",
+  "--set",
+  "Arr[2]=7,Arr[3]=8,Arr[5]=9"
+ ],
+ "plan": "3:refuse+Blk/04,3.5:excw,6:normal,7:unrefuse+Blk,8:refuse+Arr/05,9.5:unrefuse+Arr",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,1000",
+  "300,50,1700",
+  "500,50,2500,2000",
+  "100,230,5000"
+ ],
+ "watch": [
+  "w4",
+  "d6",
+  "r10",
+  "x0",
+  "f1",
+  "a2",
+  "a3",
+  "a5",
+  "name",
+  "mw20",
+  "blk",
+  "plc_ok"
+ ]
+}

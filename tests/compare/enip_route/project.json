@@ -1,0 +1,74 @@
+{
+ "title": "enip_route",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "w4",
+   "type": "int"
+  },
+  {
+   "name": "d6",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "enip",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 44818,
+   "path": "1,0",
+   "poll_ms": 200,
+   "timeout_ms": 1000,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "W4"
+   ],
+   "map": [
+    {
+     "tag": "w4",
+     "addr": "W4"
+    },
+    {
+     "tag": "d6",
+     "addr": "D6"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "enip_route"
+    },
+    {
+     "type": "button",
+     "name": "b_inc",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc",
+     "on_click": {
+      "action": "inc",
+      "tag": "w4",
+      "by": 1
+     }
+    }
+   ]
+  }
+ ]
+}
