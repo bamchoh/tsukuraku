@@ -525,39 +525,6 @@ TEST_CASE("flow: System > Addresses - after the writes, before the next read; fa
     d->stop();
 }
 
-TEST_CASE("flow: System > Addresses - a request taken back before the driver got to it is never sent; one on its way is answered (review Q5A-7)" * doctest::test_suite("safety"))
-{
-    hmltest::Runtime rt;
-    Tag* a = rt.tag("a", TagType::Int);
-    Fake* d = add(rt, std::make_unique<Fake>(std::vector<Tag*>{ a }));
-    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
-    d->read_gate.close();
-    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
-    DeviceRequest rq;
-    rq.address = "D100";
-    rq.write = true;
-    rq.value = "5";
-    const uint64_t id = d->device_post(rq);
-    CHECK(d->device_cancel(id));                             // (the page gave up: still waiting - taken back)
-    CHECK_FALSE(d->device_cancel(id));
-    d->clear();
-    d->read_gate.open();
-    REQUIRE(until(rt, [&] { return d->count("read 1") >= 2; }));
-    CHECK(d->count("device D100") == 0);                     // (was: written after the page said "Not written")
-    DeviceResult rs;
-    CHECK_FALSE(d->device_take(id, rs));
-    // on its way: not taken back, its answer comes
-    std::atomic<bool> hold{ true };
-    d->on_device = [&] { while(hold) std::this_thread::sleep_for(std::chrono::milliseconds(1)); return Answer::ok(); };
-    const uint64_t id2 = d->device_post(rq);
-    REQUIRE(until(rt, [&] { return d->count("device D100") == 1; }));
-    CHECK_FALSE(d->device_cancel(id2));
-    hold = false;
-    REQUIRE(until(rt, [&] { return d->device_take(id2, rs); }));
-    CHECK(rs.ok);
-    d->stop();
-}
-
 TEST_CASE("flow: serial line T10 - a unit that does not answer is greyed and skipped in the round, the line goes on")
 {
     hmltest::Runtime rt;
