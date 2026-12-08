@@ -121,8 +121,12 @@ void Project::apply_local_overlay()
     json* drivers = root_.is_object() && root_.contains("drivers") && root_["drivers"].is_array() ? &root_["drivers"] : nullptr;
     if(!od || !od->is_object() || !drivers) return;
     std::vector<std::string> keys = driver_names(drivers);
+    // a key is the settings of ONE driver: the first of the name (a second one of the name is not started - driver.cpp
+    // load; its settings were the first one's, and it talked to the first one's PLC - review of #486, Q5B-2)
+    std::set<std::string> used;
     int applied = 0;
     for(size_t i = 0; i < keys.size(); i++) {
+        if(!used.insert(keys[i]).second) continue;
         const json* o = jget(*od, keys[i].c_str());
         if(!o || !o->is_object()) continue;
         json& cfg = (*drivers)[i];
@@ -133,6 +137,10 @@ void Project::apply_local_overlay()
         }
     }
     if(applied) HML_INFO("project.local.json: %d driver setting(s) applied", applied);
+    // (the settings of "modbus_tcp#2" that 0.11.0 wrote, of a driver renamed or taken out: said, never given to another)
+    for(auto it = od->begin(); it != od->end(); ++it)
+        if(!used.count(it.key()) && overlay_unmatched_said_.insert(it.key()).second)
+            HML_WARN("project.local.json: settings for '%s' match no driver - kept, not used", it.key().c_str());
 }
 
 const json* Project::driver_config(const std::string& key) const
@@ -348,6 +356,7 @@ bool Project::load(const std::string& path)
 {
     info_ = ProjectInfo{};
     info_.path = path;
+    overlay_unmatched_said_.clear();
     size_t slash = path.find_last_of("/\\");
     info_.dir = slash == std::string::npos ? "." : path.substr(0, slash);
 

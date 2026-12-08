@@ -713,12 +713,15 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
                               " opens the system settings (the driver's settings, Deploy, Storage ...) - add \"users\" where that matters (README: Users)");
         }
     // a numbered driver name of 0.11.0 ("<name>#2", the second driver of one name): drivers are not numbered any more
-    // (#483) - an alarm, a binding or a lamp on sys.comm.lost.<name>#2 finds no tag. Advice: name the drivers.
+    // (#483) - an alarm, a binding or a lamp on sys.comm.lost.<name>#2 finds no tag. Advice: name the drivers. (Not when a
+    // driver is called "<name>#2": the designer's Save gives an old project's drivers the names 0.11.0 ran them under.)
     {
-        auto numbered = [](const std::string& t) {
+        const std::vector<std::string> named = driver_names(jget(root, "drivers"));
+        auto numbered = [&named](const std::string& t) {
             const std::string pre = kCommLostTagPrefix;
             const size_t hash = t.rfind('#');
-            return t.rfind(pre, 0) == 0 && hash != std::string::npos && hash > pre.size() && hash + 1 < t.size() &&
+            return t.rfind(pre, 0) == 0 && std::find(named.begin(), named.end(), t.substr(pre.size())) == named.end() &&
+                   hash != std::string::npos && hash > pre.size() && hash + 1 < t.size() &&
                    std::all_of(t.begin() + static_cast<std::ptrdiff_t>(hash) + 1, t.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) != 0; });
         };
         auto say = [&](const std::string& file, const std::string& where, const std::string& what, const std::string& t) {

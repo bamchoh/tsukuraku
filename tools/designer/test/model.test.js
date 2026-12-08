@@ -4050,17 +4050,40 @@ test('M.problems: a driver\'s name is its ID - two of one name (two of a type wi
   inJapanese(said);
 });
 
-test('Save: every driver without "name" gets one - its type, a later one of the type <type>2, <type>3 (skipping a name taken) - so an old project with two of a type comes out valid (#483)', () => {
+test('Save: a driver without "name", or of a name an earlier one has, gets the name 0.11.0 ran it under - its type, <name>#2, <name>#3 (every entry counted, a name taken skipped) - so an old project comes out valid and its device settings, sys.comm.lost.<name>#2 stay with the same driver (#483, Q5B-2)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
   M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', host: 'h2' }, { type: 's7', host: 'h' }, { type: 'slmp', name: 'line' },
-                          { host: 'x' }, { type: 'modbus_tcp', name: 'modbus_tcp3' }, { type: 'modbus_tcp', host: 'h3' }, { type: 'slmp', name: 'fins' }, { type: 'fins' }];
+                          { host: 'x' }, { type: 'modbus_tcp', name: 'modbus_tcp#3' }, { type: 'modbus_tcp', host: 'h3' }, { type: 'slmp', name: 'fins' }, { type: 'fins' }];
   assert.equal(M.problems().filter(x => /is also the name of/.test(x.text)).length, 3);     // (before: drivers[1], [6] are modbus_tcp, [8] is fins)
+  deq(M.runDriverNames(M.st.project.drivers), ['modbus_tcp', 'modbus_tcp#2', 's7', 'line', 'driver', 'modbus_tcp#3', 'modbus_tcp#4', 'fins', 'fins#2']);
   const saved = JSON.parse(M.filesToWrite()[0].text).drivers;
-  deq(saved, [{ type: 'modbus_tcp', name: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', name: 'modbus_tcp2', host: 'h2' }, { type: 's7', name: 's7', host: 'h' },
-              { type: 'slmp', name: 'line' }, { host: 'x' }, { type: 'modbus_tcp', name: 'modbus_tcp3' }, { type: 'modbus_tcp', name: 'modbus_tcp4', host: 'h3' },
-              { type: 'slmp', name: 'fins' }, { type: 'fins', name: 'fins2' }]);
+  deq(saved, [{ type: 'modbus_tcp', name: 'modbus_tcp', host: 'h' }, { type: 'modbus_tcp', name: 'modbus_tcp#2', host: 'h2' }, { type: 's7', name: 's7', host: 'h' },
+              { type: 'slmp', name: 'line' }, { host: 'x' }, { type: 'modbus_tcp', name: 'modbus_tcp#3' }, { type: 'modbus_tcp', name: 'modbus_tcp#4', host: 'h3' },
+              { type: 'slmp', name: 'fins' }, { type: 'fins', name: 'fins#2' }]);
   assert.deepEqual(Object.keys(saved[1]), ['type', 'name', 'host']);
   assert.ok(!M.problems().some(x => /is also the name of/.test(x.text)));                    // (after: valid)
-  deq(M.driverNames(M.st.project.drivers), ['modbus_tcp', 'modbus_tcp2', 's7', 'line', 'driver', 'modbus_tcp3', 'modbus_tcp4', 'fins', 'fins2']);
+  deq(M.driverNames(M.st.project.drivers), M.runDriverNames(M.st.project.drivers));        // (the names it ran under: nothing moves)
+  // a second Save changes nothing
+  const again = M.filesToWrite()[0].text;
+  assert.equal(M.filesToWrite()[0].text, again);
+  // a new driver: <type>2, as before (#486)
+  M.addDriver('modbus_tcp');
+  assert.equal(M.st.project.drivers[9].name, 'modbus_tcp2');
+});
+
+test('Save: review of #486 cases - two modbus_tcp without "name" (twoname), and one without "name" before one named "modbus_tcp" (nm2): the names 0.11.0 ran them under (Q5B-2)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  // twoname: project.local.json of 0.11.0 has "modbus_tcp" and "modbus_tcp#2"
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'a', map: [{ tag: 'a_val', addr: 10 }] }, { type: 'modbus_tcp', host: 'b', map: [{ tag: 'b_val', addr: 20 }] }];
+  deq(JSON.parse(M.filesToWrite()[0].text).drivers.map(d => d.name), ['modbus_tcp', 'modbus_tcp#2']);
+  // nm2: the second was named "modbus_tcp" by hand - 0.11.0 ran it as "modbus_tcp#2" (#486's Save named the FIRST
+  // "modbus_tcp2" and left the second "modbus_tcp": PLC A's settings went to PLC B's map, a write reached PLC A)
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'a' }, { type: 'modbus_tcp', name: 'modbus_tcp', host: 'b' }];
+  deq(JSON.parse(M.filesToWrite()[0].text).drivers, [{ type: 'modbus_tcp', name: 'modbus_tcp', host: 'a' }, { type: 'modbus_tcp', name: 'modbus_tcp#2', host: 'b' }]);
+  // a switched-off driver counts, as in 0.11.0
+  M.st.project.drivers = [{ type: 's7', enabled: false }, { type: 's7' }, { type: 's7', name: 's7#2' }];
+  deq(JSON.parse(M.filesToWrite()[0].text).drivers.map(d => d.name), ['s7', 's7#3', 's7#2']);
+  assert.ok(!M.problems().some(x => /is also the name of/.test(x.text)));
 });
