@@ -259,7 +259,7 @@ UA_StatusCode OpcUaServerDriver::on_write(UA_Server*, const UA_NodeId*, void*, c
     std::optional<hml::WriteResult> answer;
     // (the server is being stopped - by the UI thread, which joins this one: nothing waits for it)
     if(!node->owner->running_) lost = NetworkWrites::Lost::Stopping;
-    else if(auto e = network_writes().post(node->owner, *node->tag, v, { WriteFrom::OpcUa, node }, {}, &lost))
+    else if(auto e = network_writes().post(node->owner, *node->tag, v, { WriteFrom::OpcUa, node }, {}, &lost, true))
         answer = network_writes().wait(e, NetworkWrites::kAnswerMs, &lost, &node->owner->running_);
     if(!answer) {
         const std::string why = lost == NetworkWrites::Lost::Full ? "too many writes wait (a client sends faster than the screen takes them)"

@@ -1,6 +1,7 @@
 #include "network_writes.hpp"
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include "util.hpp"
 
 namespace hml {
@@ -12,6 +13,7 @@ struct NetworkWrites::Entry {
     Value         value;
     WriteOrigin   origin;
     Done          done;
+    bool          answer = false;           // the poster waits for the result (post)
     State         state = State::Waiting;   // (lock_)
     Lost          lost = Lost::None;        // (Dropped)
     WriteResult   result;                   // (Done)
@@ -29,15 +31,17 @@ void NetworkWrites::drop_locked(Entry& e, Lost why)
     e.lost = why;
 }
 
-std::shared_ptr<NetworkWrites::Entry> NetworkWrites::post(const Driver* owner, Tag& tag, Value v, const WriteOrigin& origin, Done done, Lost* lost)
+std::shared_ptr<NetworkWrites::Entry> NetworkWrites::post(const Driver* owner, Tag& tag, Value v, const WriteOrigin& origin, Done done, Lost* lost,
+                                                          bool answer)
 {
     std::lock_guard<std::mutex> l(lock_);
     const Lost why = closed_ ? Lost::Stopping : queue_.size() >= kLimit ? Lost::Full : Lost::None;
     if(lost) *lost = why;
     if(why == Lost::Full) dropped_++;
     if(why != Lost::None) return nullptr;
-    auto e = std::make_shared<Entry>(Entry{ owner, &tag, std::move(v), origin, std::move(done) });
+    auto e = std::make_shared<Entry>(Entry{ owner, &tag, std::move(v), origin, std::move(done), answer });
     queue_.push_back(e);
+    posted_++;
     return e;
 }
 
@@ -75,7 +79,21 @@ int NetworkWrites::run()
             said_at_ = millis();
         }
     }
-    for(size_t left = waiting(); left > 0; left--) {
+    // What waits now; then, after a write whose poster waits for it (an OPC UA client's request of many values: the
+    // server's thread posts the next one when it has the answer), what comes next within kGapUs - for kBatchMs at most.
+    // (spun, not a timed wait: a timed wait of the system can take a whole timer tick, 15 ms on Windows)
+    using clock = std::chrono::steady_clock;
+    const clock::time_point until = clock::now() + std::chrono::milliseconds(kBatchMs);
+    bool more = false;
+    for(size_t left = waiting();;) {
+        if(left == 0) {
+            if(!more) break;
+            const clock::time_point gap = std::min(until, clock::now() + std::chrono::microseconds(kGapUs));
+            const uint64_t seen = posted_.load();          // (not the lock: the poster needs it to take its answer)
+            if(waiting() == 0) while(posted_.load() == seen && clock::now() < gap) std::this_thread::yield();
+            if(waiting() == 0) break;
+        }
+        else left--;
         std::shared_ptr<Entry> e;
         {
             std::lock_guard<std::mutex> l(lock_);
@@ -94,6 +112,7 @@ int NetworkWrites::run()
         }
         answered_.notify_all();
         n++;
+        more = e->answer && clock::now() < until;
     }
     return n;
 }
