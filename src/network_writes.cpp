@@ -34,14 +34,26 @@ void NetworkWrites::drop_locked(Entry& e, Lost why)
 std::shared_ptr<NetworkWrites::Entry> NetworkWrites::post(const Driver* owner, Tag& tag, Value v, const WriteOrigin& origin, Done done, Lost* lost,
                                                           bool answer)
 {
-    std::lock_guard<std::mutex> l(lock_);
-    const Lost why = closed_ ? Lost::Stopping : queue_.size() >= kLimit ? Lost::Full : Lost::None;
-    if(lost) *lost = why;
-    if(why == Lost::Full) dropped_++;
-    if(why != Lost::None) return nullptr;
+    std::unique_lock<std::mutex> l(lock_);
+    if(lost) *lost = closed_ ? Lost::Stopping : Lost::None;
+    if(closed_) return nullptr;
+    bool gave = false;
+    if(queue_.size() >= kLimit) {
+        // A flood: the newest value of a tag is the one that counts (as the drivers' write queue) - it takes the place of
+        // the one of that tag that waits, and goes to the end (the writes still go in the order they were made). A tag
+        // that does not wait: the oldest write gives its place. The last command always wins, at most kLimit wait.
+        auto old = std::find_if(queue_.rbegin(), queue_.rend(), [&](const std::shared_ptr<Entry>& x) { return x->tag == &tag; });
+        auto gone = old != queue_.rend() ? std::next(old).base() : queue_.begin();
+        drop_locked(**gone, Lost::Full);                         // (an OPC UA client that waits for it: answered now)
+        queue_.erase(gone);
+        dropped_++;
+        gave = true;
+    }
     auto e = std::make_shared<Entry>(Entry{ owner, &tag, std::move(v), origin, std::move(done), answer });
     queue_.push_back(e);
     posted_++;
+    l.unlock();
+    if(gave) answered_.notify_all();
     return e;
 }
 
@@ -73,7 +85,7 @@ int NetworkWrites::run()
         std::lock_guard<std::mutex> l(lock_);
         const uint64_t dropped = dropped_.load();
         if(dropped != dropped_said_ && (dropped_said_ == 0 || millis() - said_at_ >= 1000)) {
-            HML_WARN("network writes: %llu dropped (%llu since the start) - %u wait at most: a peer sends faster than the screen takes them",
+            HML_WARN("network writes: %llu merged or dropped (%llu since the start) - over %u waiting only the newest value of each tag is kept: a peer sends faster than the screen takes them",
                      static_cast<unsigned long long>(dropped - dropped_said_), static_cast<unsigned long long>(dropped), static_cast<unsigned>(kLimit));
             dropped_said_ = dropped;
             said_at_ = millis();
