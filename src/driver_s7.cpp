@@ -464,7 +464,7 @@ Answer S7Driver::open()
     // what the CPU says, within what we asked for and what every CPU can do
     const int agreed = std::clamp(static_cast<int>(length), kS7PduMin, kS7PduAsk);
     if(agreed != pdu_) plan(agreed);
-    HML_INFO("s7 %s: rack %d, slot %d, PDU length %d", stream_->describe().c_str(), rack_, slot_, pdu_);
+    if(!flapping()) HML_INFO("s7 %s: rack %d, slot %d, PDU length %d", stream_->describe().c_str(), rack_, slot_, pdu_);
     return Answer::ok();
 }
 
