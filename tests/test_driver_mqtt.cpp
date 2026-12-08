@@ -823,6 +823,9 @@ TEST_CASE("mqtt: while the broker is away only the newest value is kept; QoS 1 i
     cfg["publish"] = json::array({ "v", json{ { "tag", "q" }, { "qos", 1 } } });
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for(rt, [&] { return !broker.got("plant/p1/v").empty() && !broker.got("plant/p1/q").empty(); }));
+    // (the status tag says 1 after the first round, a little after these publishes: until then its 0 is the value at
+    // start, not "away" - waiting for 0 below returned at once, and v = 1 still went out on this connection)
+    REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
 
     // away
     broker.accepting = false;
