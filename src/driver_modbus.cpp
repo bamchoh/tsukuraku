@@ -47,7 +47,8 @@
 //   Modbus RTU / ASCII (FlowConfig::shared_line - a serial port, or the frames through a TCP gateway):
 //   - no answer within timeout_ms, a damaged frame (CRC / LRC), an answer from another unit or to another function, a
 //     read answered short -> NoAnswer for the unit: its rows greyed, not asked again in this round, asked again in the next; a write to it is
-//     sent all the same (decided in #483) and told "Not sent (no answer)" when it gets none;
+//     sent all the same (decided in #483) and told "Not sent (no answer)" when it gets none; an answer that comes after
+//     timeout_ms is thrown away, never taken for the next request (drain_late_answer: the frames have no transaction id);
 //   - a round in which not one unit answered -> the line is quiet: it is closed and opened again, as a timeout of the
 //     other drivers (decided in #483);
 //   - exceptions as for TCP; the stream failed (the port, the gateway's connection) -> Broken.
@@ -61,6 +62,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <optional>
 #include <utility>
 
 namespace hml {
@@ -117,7 +119,7 @@ private:
 
     // ---- FlowDriver
     std::string describe() const override { return stream_->describe(); }
-    Answer open() override { return stream_->open() ? Answer::ok() : failed(); }
+    Answer open() override { late_since_.reset(); return stream_->open() ? Answer::ok() : failed(); }
     void   close() override { stream_->close(); }
     size_t read_requests() const override { return reads_.size(); }
     int    read_unit(size_t q) const override { return items_[reads_[q]].unit; }
@@ -142,6 +144,7 @@ private:
     Answer transact_rtu(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n);
     Answer transact_ascii(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n);
     int    read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline);   // 1 ok, 0 timeout, -1 error
+    void   drain_late_answer();
     // An answer that is not what a request of this kind gets (a read answered short): Broken on a connection of its own,
     // NoAnswer for the unit on a shared line (a damaged frame).
     Answer misshapen(uint8_t unit, const char* what) const
@@ -195,6 +198,8 @@ private:
     std::vector<Range> write_ranges_;
     bool        write_limited_ = false;   // "write_ranges" is there: only what it lists is written (nothing, if it lists nothing valid)
     uint16_t    tid_ = 0;
+    // A shared line: when the last request got no answer (or a damaged one) - its answer may still be on the way (drain_late_answer)
+    std::optional<std::chrono::steady_clock::time_point> late_since_;
     bool        ok_ = false;
 };
 
@@ -341,9 +346,11 @@ int ModbusDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::tim
 Answer ModbusDriver::transact(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n)
 {
     n = 0;
+    if(framing_ != Framing::Tcp && late_since_) drain_late_answer();
     const Answer a = framing_ == Framing::Tcp ? transact_tcp(unit, pdu, pdu_len, resp, resp_max, n)
                    : framing_ == Framing::Rtu ? transact_rtu(unit, pdu, pdu_len, resp, resp_max, n)
                                               : transact_ascii(unit, pdu, pdu_len, resp, resp_max, n);
+    if(framing_ != Framing::Tcp && a.kind == Outcome::NoAnswer) late_since_ = std::chrono::steady_clock::now();
     // a serial line is shared: leave the silent time between frames before the next request
     if(serial_ && framing_ == Framing::Rtu) {
         uint32_t us = serial_cfg_.char_time_us(3.5);
@@ -352,6 +359,35 @@ Answer ModbusDriver::transact(uint8_t unit, const uint8_t* pdu, int pdu_len, uin
     // (an exception is not said here: a unit that refuses an address does so at every poll - 145 MB of log a day, and
     // the system log pushed out in 83 minutes: review 5 FR7. The reads and the writes say it once per item: refused())
     return a;
+}
+
+// RTU and ASCII frames carry no transaction id: an answer is known only by its unit, its function and its length, and
+// the answer to a read says no address. A unit that answers after timeout_ms would have its answer taken for the next
+// request of that kind - another address's value shown as good, or in another unit's place (review Q5A-1; 0.11.0 too).
+// So after a request without an answer the line is listened to before the next one goes out, up to timeout_ms after
+// that request was given up: what comes (the late answer) is thrown away once the line has been quiet for a while. A
+// wait between rounds counts: only a request that follows at once waits (a unit that does not answer costs up to two
+// timeout_ms in its round, once - its other rows are not asked in that round).
+void ModbusDriver::drain_late_answer()
+{
+    using namespace std::chrono;
+    const auto until = *late_since_ + milliseconds(timeout_ms_);
+    late_since_.reset();
+    // the line is quiet: 3.5 characters, but at least 20 ms (a USB adapter or a gateway hands bytes on in lumps)
+    const uint32_t quiet_ms = std::max<uint32_t>(20, serial_ ? (serial_cfg_.char_time_us(3.5) + 999) / 1000 : 0);
+    bool heard = false;
+    auto last = steady_clock::now();
+    uint8_t junk[256];
+    while(running()) {
+        const auto now = steady_clock::now();
+        if(now >= until) break;
+        if(heard && now - last >= milliseconds(quiet_ms)) break;           // the late answer came, and nothing after it
+        const auto end = heard ? std::min(until, last + milliseconds(quiet_ms)) : until;
+        const auto left = duration_cast<milliseconds>(end - now).count();
+        const int r = stream_->read(junk, sizeof(junk), static_cast<uint32_t>(std::clamp<long long>(left, 1, 50)));
+        if(r < 0) break;                                                   // (the stream failed: the request says so)
+        if(r > 0) { heard = true; last = steady_clock::now(); }
+    }
 }
 
 Answer ModbusDriver::transact_tcp(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n)

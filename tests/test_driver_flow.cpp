@@ -72,6 +72,7 @@ public:
     void write_tag(Tag& t, double v) { on_tag_changed(t, Value::number(v, TagType::Int), nullptr); }
     using FlowDriver::write_pending;
     using FlowDriver::flow_status_tag;
+    using FlowDriver::queue_write;
     bool alive() const { return running(); }
 
 protected:
@@ -460,6 +461,35 @@ TEST_CASE("flow: T5 with writes - the one on the wire NoAnswer, those waiting dr
     d->stop();
 }
 
+TEST_CASE("flow: a write accepted in the instant the connection goes is not kept - it does not wait through the failed tries to go out before the next connection is read (review Q5A-6)" * doctest::test_suite("safety"))
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    std::atomic<bool> silent{ false }, refuse{ false };
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 });
+    f->on_read = [&](size_t) { return silent ? Answer::no_answer("timeout") : Answer::ok(); };
+    f->on_open = [&] { return refuse ? Answer::broken("refused") : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(rt.wait_writable());
+    write_notices_clear();
+    refuse = true;
+    silent = true;
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2 && d->link_state() == 0; }));     // lost (T5), and a try that failed (T3)
+    // the UI thread had passed accept_write just before the loss (a window of ~100 ns): its write comes to the queue now
+    CHECK_FALSE(d->queue_write(0, Value::number(7, TagType::Int)));
+    CHECK_FALSE(d->writes_waiting());
+    CHECK_FALSE(d->write_pending(*a));
+    const auto ns = write_notices(millis(), 60000);
+    REQUIRE(notice(ns, "a"));
+    CHECK(notice(ns, "a")->why == WriteProblem::NotConnected);
+    d->clear();
+    refuse = false;
+    silent = false;
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running && d->count("read 0") >= 3; }));
+    CHECK(d->count("write a=7") == 0);                        // (was: written first on the new connection, before its first read)
+    d->stop();
+}
+
 TEST_CASE("flow: System > Addresses - after the writes, before the next read; failed when the connection goes")
 {
     hmltest::Runtime rt;
@@ -492,6 +522,39 @@ TEST_CASE("flow: System > Addresses - after the writes, before the next read; fa
     REQUIRE(until(rt, [&] { return d->device_take(id2, rs2); }));
     CHECK_FALSE(rs2.error.empty());
     REQUIRE(until(rt, [&] { return d->count("close") >= 1; }));
+    d->stop();
+}
+
+TEST_CASE("flow: System > Addresses - a request taken back before the driver got to it is never sent; one on its way is answered (review Q5A-7)" * doctest::test_suite("safety"))
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    Fake* d = add(rt, std::make_unique<Fake>(std::vector<Tag*>{ a }));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    d->read_gate.close();
+    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
+    DeviceRequest rq;
+    rq.address = "D100";
+    rq.write = true;
+    rq.value = "5";
+    const uint64_t id = d->device_post(rq);
+    CHECK(d->device_cancel(id));                             // (the page gave up: still waiting - taken back)
+    CHECK_FALSE(d->device_cancel(id));
+    d->clear();
+    d->read_gate.open();
+    REQUIRE(until(rt, [&] { return d->count("read 1") >= 2; }));
+    CHECK(d->count("device D100") == 0);                     // (was: written after the page said "Not written")
+    DeviceResult rs;
+    CHECK_FALSE(d->device_take(id, rs));
+    // on its way: not taken back, its answer comes
+    std::atomic<bool> hold{ true };
+    d->on_device = [&] { while(hold) std::this_thread::sleep_for(std::chrono::milliseconds(1)); return Answer::ok(); };
+    const uint64_t id2 = d->device_post(rq);
+    REQUIRE(until(rt, [&] { return d->count("device D100") == 1; }));
+    CHECK_FALSE(d->device_cancel(id2));
+    hold = false;
+    REQUIRE(until(rt, [&] { return d->device_take(id2, rs); }));
+    CHECK(rs.ok);
     d->stop();
 }
 
@@ -687,6 +750,60 @@ TEST_CASE("flow: a device that takes the connection and never answers - a bounde
     CHECK(logged("fake here") == 5);
     d->stop();
     CHECK(logged("disconnected") == 0);               // (not connected when stopped: nothing to say)
+}
+
+TEST_CASE("flow: a device that answers one round and then stops, again and again - folded into a summary after 5 losses, a bounded number of lines (review Q5A-4)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.flap_window_ms = 300;                               // (10 min in a project)
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1, -1 }, c);
+    std::atomic<int> reads{ 0 };
+    std::atomic<bool> steady{ false };
+    f->on_open = [&] { reads = 0; return Answer::ok(); };
+    f->on_read = [&](size_t) { return steady || ++reads <= 2 ? Answer::ok() : Answer::no_answer("timeout"); };     // one round, then silent
+    Fake* d = add(rt, std::move(f));
+    const auto t0 = std::chrono::steady_clock::now();
+    REQUIRE(until(rt, [&] { return d->count("close") >= 20 && logged("the connection was lost") >= 2; }, 1800));
+    const double windows = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / 0.3;
+    CHECK(logged("communication error (reading: timeout), reconnecting") == 5);           // (was: one at every loss - 20 and more)
+    CHECK(logged("lost 5 times within 0.3 s: from now on said as a summary at most every 0.3 s") == 1);
+    CHECK(logged("fake here connected") == 5);            // (the first, and after the first four losses)
+    CHECK(logged("fake here: the connection was lost") <= windows + 1);
+    CHECK(logged("fake here") <= 10 + windows + 1);
+    // settled: said once, and the next loss is said at once again
+    steady = true;
+    REQUIRE(until(rt, [&] { return logged("the connection was not lost in the last 0.3 s - it answers; each change is said again") == 1; }, 1500));
+    const size_t errors = logged("communication error");
+    steady = false;
+    d->clear();
+    REQUIRE(until(rt, [&] { return d->count("close") >= 1; }));
+    REQUIRE(until(rt, [&] { return logged("communication error") == errors + 1; }));
+    d->stop();
+}
+
+TEST_CASE("flow: serial line - a unit that answers every other time is folded into a summary after 5 times, a bounded number of lines (review Q5A-4)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.shared_line = true;
+    c.flap_window_ms = 300;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2 }, c);
+    std::atomic<int> asked2{ 0 };
+    f->on_read = [&](size_t i) { return i == 0 || ++asked2 % 2 == 0 ? Answer::ok() : Answer::no_answer("timeout", 2); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return asked2 >= 40 && logged("unit 2 stopped answering") >= 2; }, 1800));
+    CHECK(logged("unit 2 does not answer") == 5);
+    CHECK(logged("unit 2 does not answer - 5 times within 0.3 s") == 1);
+    CHECK(logged("unit 2 answers again") == 4);           // (was: 20 and more of each)
+    CHECK(logged("unit 2 stopped answering") <= 8);
+    CHECK(d->state() == FlowDriver::State::Running);
+    CHECK(logged("communication error") == 0);
+    d->stop();
 }
 
 // ---------------------------------------------------------------- T14: the values are old (#483)
