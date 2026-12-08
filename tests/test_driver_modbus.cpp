@@ -1665,6 +1665,44 @@ TEST_CASE("modbus: two drivers of one type, the second named as the designer nam
     CHECK(wait_for([&] { auto g = srv2.lock(); return srv2.holding[2] == 22; }));
 }
 
+// Review of #486, Q5B-1 / Q5B-2: two drivers WITHOUT a name (a project of 0.11.0 on an updated device). The second ran as
+// "modbus_tcp" too: its tag b took the first one as its device - read good from PLC A, or written into PLC A after a
+// Save. Now the second is not started (parked as "modbus_tcp#2"): b is greyed and its write refused; nothing reaches PLC A
+// at b's address, and the first driver runs as before.
+TEST_CASE("modbus: two drivers of one name (0.11.0's project) - the second is not started: its tag greyed, its write refused, nothing written into the first one's PLC (Q5B-1)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv1, srv2;
+    struct Stop { ~Stop() { drivers().stop_all(); mark_device_drivers(nullptr); } } stop;
+    rt.tag("online", TagType::Bool);
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    { auto g = srv1.lock(); srv1.holding[2] = 250; }               // (PLC A at b's address: b must not show it)
+    json c1 = modbus_cfg(srv1, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 1 } ])"));
+    json c2 = modbus_cfg(srv2, json::parse(R"([ { "tag": "b", "area": "holding", "addr": 2 } ])"));
+    c2.erase("status_tag");
+    json arr = json::array({ c1, c2 });
+    drivers().register_builtins();
+    mark_device_drivers(&arr);
+    CHECK(b->write_driver() == "modbus_tcp#2");
+    REQUIRE(drivers().load(&arr) == 1);
+    REQUIRE(drivers().all().size() == 2);
+    CHECK(drivers().all()[1]->name() == "modbus_tcp#2");
+    CHECK(drivers().all()[1]->parked());
+    REQUIRE(wait_for([] { return drivers().all()[0]->takes_writes(); }));     // (the first: the second never takes writes)
+    CHECK(tag_device_offline(*b));
+    CHECK(b->get_number() != 250);
+    const WriteResult wa = write_tag(*a, WriteInput::exact(Value::number(11, TagType::Int)), { WriteFrom::Action });
+    const WriteResult wb = write_tag(*b, WriteInput::exact(Value::number(7, TagType::Int)), { WriteFrom::Action });
+    MESSAGE(wb.why);
+    CHECK(wa.ok());
+    CHECK_FALSE(wb.ok());
+    CHECK(wait_for([&] { auto g = srv1.lock(); return srv1.holding[1] == 11; }));
+    { auto g = srv1.lock(); CHECK(srv1.holding[2] == 250); }       // (PLC A untouched at b's address)
+    { auto g = srv2.lock(); CHECK(srv2.holding[2] == 0); }
+    CHECK(srv2.connections == 0);                                  // (the second is not started at all)
+}
+
 // An MQTT message or an OPC UA write to a PLC tag that comes while the drivers are (re)started - the network driver
 // runs before the PLC driver does, or the tags were not given their drivers yet - was taken with no driver: the tag
 // showed a value never sent to its PLC. The tags know their drivers before any driver runs, and a PLC driver that is

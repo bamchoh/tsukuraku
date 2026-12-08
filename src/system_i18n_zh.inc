@@ -370,6 +370,7 @@
 { "%s is out of range (%s)", "%s 超出范围 (%s)" },
 { "its settings cannot be used", "设置无法使用" },
 { "it could not be started", "无法启动" },
+{ "%s - two drivers named '%s': open the project in the designer and save it", "%s - 两个驱动名为 '%s': 请在设计器中打开项目并保存" },
 { "Alarms not checked", "未监视的报警" },
 { "connection lost", "通信中断" },
 { "no answer from the device", "设备没有响应" },

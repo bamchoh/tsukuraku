@@ -1,5 +1,6 @@
 // Project file: tags, drivers, display settings and the list of screens.
 #pragma once
+#include <set>
 #include <string>
 #include "touch_filter.hpp"
 #include "lvgl.h"
@@ -88,6 +89,7 @@ private:
     ProjectInfo info_;
     json        root_;
     json        base_drivers_;         // "drivers" of project.json before the overlay
+    std::set<std::string> overlay_unmatched_said_;   // keys of project.local.json that match no driver: said once a load
     json        local_users_;          // "users" of project.local.json (users edited on the device)
     json        local_screen_saver_;   // "screen_saver" of project.local.json (time changed on the device)
     json        local_sound_;          // "sound" of project.local.json (mute and volume set on the device)
