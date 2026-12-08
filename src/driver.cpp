@@ -433,17 +433,6 @@ bool Driver::device_take(uint64_t id, DeviceResult& out)
     return false;
 }
 
-bool Driver::device_cancel(uint64_t id)
-{
-    std::lock_guard<std::mutex> lock(device_lock_);
-    for(auto it = device_in_.begin(); it != device_in_.end(); ++it) {
-        if(it->first != id) continue;
-        device_in_.erase(it);
-        return true;
-    }
-    return false;
-}
-
 bool Driver::device_next(uint64_t& id, DeviceRequest& r)
 {
     std::lock_guard<std::mutex> lock(device_lock_);
