@@ -5,6 +5,7 @@
 #include "system_settings.hpp"
 #include "texts.hpp"
 #include "ui.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -19,18 +20,12 @@ namespace {
 
 // A scratch project directory under the system temp dir, removed on destruction.
 struct TempProject {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_test" };
+    fs::path dir = tmp.path();
 
     TempProject()
     {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
         fs::create_directories(dir / "screens");
-    }
-    ~TempProject()
-    {
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
 
     std::string write(const std::string& rel, const std::string& text)

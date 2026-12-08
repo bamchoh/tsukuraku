@@ -9,6 +9,7 @@
 #include "check.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <ctime>
@@ -41,15 +42,9 @@ const char* kDo = R"("do": { "action": "set", "tag": "run", "value": true })";
 std::string J(const std::string& fields) { return "{ " + fields + ", " + kDo + " }"; }
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_schedule_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
-    ~TempDir() { scheduler().clear(); std::error_code ec; fs::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_schedule_test" };
+    fs::path dir = tmp.path();
+    ~TempDir() { scheduler().clear(); }
     std::string store() const { return (dir / "project.local.json").generic_string(); }
     json local() const
     {

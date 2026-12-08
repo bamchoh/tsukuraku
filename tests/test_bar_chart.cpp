@@ -6,6 +6,7 @@
 #include "data_log.hpp"
 #include "lvgl_fixture.hpp"
 #include "ui.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -20,20 +21,12 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_bar_test_" + std::to_string(counter++));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
+    hmltest::TempDir tmp{ "hml_bar_test" };
+    fs::path dir = tmp.path();
     ~TempDir()
     {
         bar_chart_set_now_for_tests(0);
         data_log().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
 };
 

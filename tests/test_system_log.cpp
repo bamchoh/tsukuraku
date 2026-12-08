@@ -3,6 +3,7 @@
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
 #include "script.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -15,22 +16,16 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// A scratch directory for one database; the store is closed and the directory removed at the end.
+// A scratch directory for one database, not made yet (the store makes it); the store is closed and the directory removed
+// at the end.
 struct TempLog {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_log_test" };
+    fs::path dir = tmp / "log";
     SystemLog store;
 
-    TempLog()
-    {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_log_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-    }
     ~TempLog()
     {
         store.close();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     SystemLogConfig config() const
     {

@@ -5,6 +5,7 @@
 #include "meter_view.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -193,9 +194,8 @@ TEST_CASE("meter: twelve meters that change with every frame are drawn quickly")
 
 TEST_CASE("meter: --check takes its keys and finds a wrong one and an unknown tag")
 {
-    static std::atomic<int> counter{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_meter_test_" + std::to_string(counter++));
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_meter_test");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     auto problems = [&](const std::string& widgets) {
         { std::ofstream f(dir / "project.json", std::ios::binary);
@@ -211,6 +211,4 @@ TEST_CASE("meter: --check takes its keys and finds a wrong one and an unknown ta
     CHECK(out.find("children[0] (meter): bind: unknown tag \"nope\"") != std::string::npos);
     CHECK(out.find("children[0] (meter): unknown key \"maximum\"") != std::string::npos);
     CHECK(out.find("children[1] (meter)") != std::string::npos);
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }

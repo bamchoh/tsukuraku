@@ -8,6 +8,7 @@
 #include "project.hpp"
 #include "ui.hpp"
 #include "users.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -21,14 +22,11 @@ namespace {
 
 struct Fixture {
     Runtime rt;
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_alarm_shelve_test" };
+    fs::path dir = tmp.path();
     int64_t now = 1'800'000'000'000;                     // the clock shelving runs on
     Fixture()
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_alarm_shelve_test_" + std::to_string(n++));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
         alarms().set_clock([this] { return now; });
     }
     ~Fixture()
@@ -37,8 +35,6 @@ struct Fixture {
         alarms().clear();
         project().stop_logs();
         users().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     int load(const char* cfg)
     {

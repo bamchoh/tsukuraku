@@ -5,6 +5,7 @@
 #include "lvgl_fixture.hpp"
 #include "check.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -168,8 +169,8 @@ TEST_CASE("template: 50 screens on one template of 40 widgets are built in a mom
 
 TEST_CASE("template: --check finds a template that is not there, a ring, a popup, and a text nobody fills")
 {
-    const fs::path dir = fs::temp_directory_path() / "hml_template_check_test";
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_template_check_test");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     auto problems = [&](const std::vector<std::string>& screens) {
         std::string list;
@@ -204,6 +205,4 @@ TEST_CASE("template: --check finds a template that is not there, a ring, a popup
     CHECK(out.find("screens/s8.json: template_args: an object { \"name\": value }") != std::string::npos);
     CHECK(out.find("screens/s9.json: template_args without \"template\"") != std::string::npos);
     CHECK(out.find("unknown key \"template\"") == std::string::npos);
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }

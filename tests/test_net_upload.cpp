@@ -13,6 +13,7 @@
 #include "net_upload.hpp"
 #include "smtp.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
@@ -60,18 +61,14 @@ public:
 };
 
 struct TempFile {
-    fs::path dir, path;
+    hmltest::TempDir tmp{ "hml_net_upload_test" };
+    fs::path dir = tmp.path(), path;
     explicit TempFile(const std::string& content, const char* name = "log.csv")
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_net_upload_test_" + std::to_string(n++));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
         path = dir / name;
         std::ofstream f(path, std::ios::binary);
         f.write(content.data(), static_cast<std::streamsize>(content.size()));
     }
-    ~TempFile() { std::error_code ec; fs::remove_all(dir, ec); }
     std::string str() const { return path.generic_string(); }
 };
 

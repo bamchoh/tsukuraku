@@ -12,6 +12,7 @@
 #include "project.hpp"
 #include "write_tag.hpp"
 #include "write_watch.hpp"
+#include "temp_dir.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -878,9 +879,8 @@ TEST_CASE("held button, rule A: F5 without the button, Driver Apply without the 
     (void)registered;
     Runtime rt;
     HeldLog log;
-    static std::atomic<int> n{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_release_sign_" + std::to_string(n++));
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_release_sign");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     auto write = [&](const fs::path& f, const std::string& text) { std::ofstream o(dir / f, std::ios::binary); o << text; };
     const std::string jog = R"({ "type": "button", "x": 10, "y": 10, "w": 80, "h": 40, "text": "jog",
@@ -928,8 +928,6 @@ TEST_CASE("held button, rule A: F5 without the button, Driver Apply without the 
         p.unload();
     }
     write_watch_reset();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("the texts of the badge for a write that was not sent are translated")

@@ -18,6 +18,7 @@
 #include "operation_log.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 using namespace hml;
 using hmltest::Runtime;
@@ -26,20 +27,12 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_log_large_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
+    hmltest::TempDir tmp{ "hml_log_large_test" };
+    fs::path dir = tmp.path();
     ~TempDir()
     {
         log_view_wait_idle();
         operation_log().clear();            // close the databases before deleting them
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string file(const std::string& rel) const { return (dir / rel).generic_string(); }
 };

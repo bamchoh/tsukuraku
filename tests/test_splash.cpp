@@ -2,6 +2,7 @@
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
 #include "splash.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -16,17 +17,11 @@ namespace fs = std::filesystem;
 namespace {
 
 struct SplashProject {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_splash" };
+    fs::path dir = tmp.path();
     SplashProject()
     {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_splash_" + std::to_string(counter++));
         fs::create_directories(dir / "assets");
-    }
-    ~SplashProject()
-    {
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string project(const std::string& display)
     {

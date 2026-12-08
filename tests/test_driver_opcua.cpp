@@ -30,6 +30,7 @@
 #include "driver.hpp"
 #include "operation_log.hpp"
 #include "project.hpp"
+#include "temp_dir.hpp"
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -577,8 +578,8 @@ TEST_CASE("opcua server: without cert_file the device makes its certificate once
 {
     Runtime rt;
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / ("hml_opcua_server_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_opcua_server");
+    const fs::path dir = tmp.path();
     const uint16_t port = s_next_port++;
     json pj = { { "tags", json::array({ json{ { "name", "x" }, { "type", "int" }, { "init", 7 } } }) },
                 { "key_management", json{ { "enabled", false } } },
@@ -603,8 +604,6 @@ TEST_CASE("opcua server: without cert_file the device makes its certificate once
         drivers().stop_all();
         p.unload();
     }
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 }
 
@@ -658,8 +657,8 @@ TEST_CASE("opcua server: every reason a client's write is not written -> its sta
         { Why::NotRead, "its PLC connected, not read yet", UA_STATUSCODE_BADWAITINGFORINITIALDATA },
     };
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / ("hml_opcua_pipeline_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_opcua_pipeline");
+    const fs::path dir = tmp.path();
     for(const Case& c : cases) {
         const std::string what = c.name;
         CAPTURE(what);
@@ -710,8 +709,6 @@ TEST_CASE("opcua server: every reason a client's write is not written -> its sta
         CHECK(t->get().format() == before);
         CHECK(plc->queue.empty());
     }
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 // A client's write is queued by the server's thread and written by the UI thread (network_writes.hpp, issue #483): the

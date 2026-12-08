@@ -27,6 +27,7 @@ static void close_sock(sock_t s) { close(s); }
 #include "modbus_link.hpp"
 #include "project.hpp"
 #include "write_tag.hpp"
+#include "temp_dir.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1673,8 +1674,8 @@ TEST_CASE("modbus: a write from the network while the drivers start, stop and st
     static bool builtins_registered = (drivers().register_builtins(), true);
     (void)builtins_registered;
     Runtime rt;
-    const fs::path dir = fs::temp_directory_path() / ("hml_net_write_restart_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_net_write_restart");
+    const fs::path dir = tmp.path();
     const std::string pj = (dir / "project.json").generic_string();
     Project p;
     // (port 46590: nobody listens - the PLC is away)
@@ -1718,8 +1719,6 @@ TEST_CASE("modbus: a write from the network while the drivers start, stop and st
     CHECK(sp->get_number() == 0);                                // (never shown as if the PLC had it)
     drivers().stop_all();
     p.unload();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 // #483: what each answer of Modbus TCP is to the common connection flow (FlowDriver), through the real codec against the

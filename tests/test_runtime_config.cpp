@@ -10,6 +10,7 @@
 #include "start_message.hpp"
 #include "system_i18n.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 using namespace hml;
 namespace fs = std::filesystem;
@@ -82,8 +83,8 @@ TEST_CASE("runtime config: a file that is wrong is reported and used as far as i
 
 TEST_CASE("runtime config: found next to the executable; HML_CONFIG names another file")
 {
-    const fs::path dir = fs::temp_directory_path() / "hml_test_runtime_config";
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_test_runtime_config");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "other");
     { std::FILE* f = std::fopen((dir / "hml_runtime.json").string().c_str(), "wb"); std::fputs(R"({ "project": "p/project.json" })", f); std::fclose(f); }
     { std::FILE* f = std::fopen((dir / "other" / "x.json").string().c_str(), "wb"); std::fputs(R"({ "args": [ "--stats", "5" ] })", f); std::fclose(f); }
@@ -106,15 +107,14 @@ TEST_CASE("runtime config: found next to the executable; HML_CONFIG names anothe
     c = load_runtime_config(dir.u8string());
     CHECK(c.problems.size() == 1);                              // (named, and not there: said)
     unset("HML_CONFIG");
-    fs::remove_all(dir);
 }
 }
 
 TEST_SUITE("functional suitability") {
 TEST_CASE("runtime config: without a project named - what was deployed, else the only project in projects/")
 {
-    const fs::path home = fs::temp_directory_path() / "hml_test_default_project";
-    fs::remove_all(home);
+    const hmltest::TempDir tmp_home("hml_test_default_project");
+    const fs::path home = tmp_home.path();
     auto project = [&](const char* name) {
         fs::create_directories(home / "projects" / name);
         std::FILE* f = std::fopen((home / "projects" / name / "project.json").string().c_str(), "wb");
@@ -135,14 +135,13 @@ TEST_CASE("runtime config: without a project named - what was deployed, else the
     { std::FILE* f = std::fopen((home / "active_project").string().c_str(), "wb"); std::fputs("projects/factory/project.json\n", f); std::fclose(f); }
     CHECK(fs::u8path(find_default_project(home.u8string(), &from, nullptr)) == home / "projects" / "factory" / "project.json");
     CHECK(from == "active_project");
-    fs::remove_all(home);
 }
 
 #ifndef _WIN32
 TEST_CASE("runtime config: the environment a service lacks - the session folder, and DISPLAY when an X server runs")
 {
-    const fs::path root = fs::temp_directory_path() / "hml_test_default_env";
-    fs::remove_all(root);
+    const hmltest::TempDir tmp_root("hml_test_default_env");
+    const fs::path root = tmp_root.path();
     fs::create_directories(root / "run" / std::to_string(getuid()));
     fs::create_directories(root / "x11");
     const char* keep[] = { "XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY" };
@@ -160,7 +159,6 @@ TEST_CASE("runtime config: the environment a service lacks - the session folder,
     d = default_env((root / "run").string(), (root / "x11").string());
     CHECK(d.empty());
     for(int i = 0; i < 3; i++) { if(saved[i].empty()) unset(keep[i]); else setenv(keep[i], saved[i].c_str(), 1); }
-    fs::remove_all(root);
 }
 #endif
 }

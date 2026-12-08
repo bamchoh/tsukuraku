@@ -10,6 +10,7 @@
 #include "system_settings.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -27,7 +28,8 @@ namespace {
 
 struct Fixture {
     Runtime rt;
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_mail_test" };
+    fs::path dir = tmp.path();
     int64_t now = 1795000000000;                    // ms
     std::vector<SmtpMessage> got;                   // what the "server" was handed
     std::vector<SmtpAccount> accounts;
@@ -37,10 +39,6 @@ struct Fixture {
 
     Fixture()
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_mail_test_" + std::to_string(n++));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
         hot = rt.tag("hot", TagType::Bool, 0);
         level = rt.tag("level", TagType::Float, 42.5);
         mail().set_clock([this] { return now; });
@@ -63,8 +61,6 @@ struct Fixture {
         mail().start(false);
         alarms().clear();
         operation_log().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string store() const { return (dir / "project.local.json").generic_string(); }
     std::string queue_file() const { return (dir / "logs" / "mail_queue.json").generic_string(); }

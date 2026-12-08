@@ -9,6 +9,7 @@
 #include "project.hpp"
 #include "system_i18n.hpp"
 #include "ui.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -56,16 +57,13 @@ const char* kScreen = R"json({ "name": "s", "children": [
 
 struct Jog {
     Runtime rt;
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_held_feedback_test" };
+    fs::path dir = tmp.path();
     Tag *cmd, *fb;
     lv_obj_t *a = nullptr, *b = nullptr;
     Finger f1, f2;
     explicit Jog(std::vector<HeldFeedback> held = { { "fb", 2000, true }, { "fb", 3000, true } }, const char* section = R"({ "items": [] })")
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_held_feedback_test_" + std::to_string(n++));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
         cmd = rt.tag("cmd", TagType::Bool, 0);
         fb = rt.tag("fb", TagType::Bool, 0);
         lv_obj_t* s = ui().build_screen(json::parse(kScreen), "");
@@ -82,8 +80,6 @@ struct Jog {
         f1.pressed = f2.pressed = false;
         rt.advance(50);
         alarms().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     void set_fb(bool on) { fb->set_number(on ? 1 : 0, nullptr); rt.pump(); }
     bool raised() const { return alarms().active("held.fb"); }
@@ -261,9 +257,8 @@ TEST_CASE("held feedback: the text of the alarm follows the language of the syst
 TEST_CASE("held feedback: the project's screens are read when the alarms are loaded - every held button, also on a screen not shown yet")
 {
     Runtime rt;
-    static std::atomic<int> n{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_held_feedback_project_" + std::to_string(n++));
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_held_feedback_project");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     std::ofstream(dir / "project.json", std::ios::binary) << R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/b.json" ],
       "tags": [ { "name": "cmd", "type": "bool" }, { "name": "fb", "type": "bool" }, { "name": "fb2", "type": "bool" }, { "name": "fb3", "type": "bool" } ],
@@ -280,8 +275,6 @@ TEST_CASE("held feedback: the project's screens are read when the alarms are loa
     CHECK_FALSE(alarms().status("held.fb3"));                    // not a held button
     project().stop_logs();
     project().unload();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 } // TEST_SUITE
@@ -342,9 +335,8 @@ TEST_CASE("held feedback: the driver's link goes - no value at once (not after t
 TEST_CASE("held feedback: the screens are built again (F5, reload) - a held button that got or lost its held_feedback is followed at once")
 {
     Runtime rt;
-    static std::atomic<int> n{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_held_feedback_reload_" + std::to_string(n++));
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_held_feedback_reload");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     auto screen = [&](const std::string& hf) {
         std::ofstream(dir / "screens" / "a.json", std::ios::binary) << R"json({ "name": "a", "children": [ { "type": "button", )json" + hf
@@ -374,17 +366,13 @@ TEST_CASE("held feedback: the screens are built again (F5, reload) - a held butt
     CHECK(alarms().status("held.fb"));
     project().stop_logs();
     project().unload();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("held feedback: the PLC was read before the alarms were loaded (the HMI started again, F5 added it) - its ON is looked at; the delay counts from the load")
 {
     Runtime rt;
-    static std::atomic<int> n{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_held_feedback_early_" + std::to_string(n++));
-    fs::remove_all(dir);
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_held_feedback_early");
+    const fs::path dir = tmp.path();
     rt.tag("cmd", TagType::Bool, 0);
     Tag* fb = rt.tag("fb", TagType::Bool, 0);
     auto p = std::make_unique<FakeLink>();
@@ -423,8 +411,6 @@ TEST_CASE("held feedback: the PLC was read before the alarms were loaded (the HM
     fb->set_device_driver("");
     ui().unload_all();
     drivers().stop_all();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 } // TEST_SUITE
