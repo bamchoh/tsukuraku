@@ -985,6 +985,22 @@ TEST_CASE("mqtt: a broker that stops answering while values are published every 
     CHECK(wait_for(rt, [&] { return log.has("communication error (keep-alive: no keep-alive)"); }));
 }
 
+namespace {
+// 20 text tags, and 20 JSON messages that each hold all of them: a change of the 20 is 20 messages of about 4 KiB - the
+// send buffers of the system fill in a second (with one small message per tag Linux took 11 s)
+json big_messages(Runtime& rt, std::vector<Tag*>& ss)
+{
+    json fields = json::object();
+    for(int i = 0; i < 20; i++) {
+        ss.push_back(rt.tag("s" + std::to_string(i), ""));
+        fields["/s" + std::to_string(i)] = "s" + std::to_string(i);
+    }
+    json pubs = json::array();
+    for(int i = 0; i < 20; i++) pubs.push_back(json{ { "topic", "m" + std::to_string(i) }, { "fields", fields } });
+    return pubs;
+}
+} // namespace
+
 // A broker that stops reading (hung, a full TCP window): the send blocked for ever - no warning, the status tag 1, and
 // a stop (exit, Driver Apply) waited for the thread for ever (Q5A-2). Now a packet that cannot be sent within timeout_ms
 // is a lost connection, and a stop ends a send that waits at once.
@@ -996,8 +1012,7 @@ TEST_CASE("mqtt: a broker that stops reading - the send gives up after timeout_m
     Runtime rt;
     Tag* online = rt.tag("online", TagType::Bool, 0);
     std::vector<Tag*> ss;
-    json pubs = json::array();
-    for(int i = 0; i < 20; i++) { ss.push_back(rt.tag("s" + std::to_string(i), "")); pubs.push_back("s" + std::to_string(i)); }
+    const json pubs = big_messages(rt, ss);
     json cfg = plain_cfg(broker.port);
     cfg["keepalive_s"] = 3600;                                     // (only the send can find it)
     cfg["timeout_ms"] = 1000;
@@ -1016,9 +1031,11 @@ TEST_CASE("mqtt: a broker that stops reading - the send gives up after timeout_m
     MESSAGE("lost after " << millis() - t0 << " ms");
     REQUIRE(lost);
     CHECK(wait_for(rt, [&] { return log.has("nothing could be sent for 1000 ms"); }));
-    // the broker reads again: connected again
+    // the broker is itself again: connected again (the hung connection is dropped, not read to its end - through a
+    // 4 KiB window, megabytes take Linux longer than the test waits)
+    broker.drop();
     broker.reading = true;
-    CHECK(wait_for(rt, [&] { return broker.connects >= 2 && online->get_number() == 1; }, 10000));
+    CHECK(wait_for(rt, [&] { return broker.connects >= 2 && online->get_number() == 1; }, 15000));
 }
 
 TEST_CASE("mqtt: a stop while a send waits for a broker that does not read returns at once")
@@ -1029,8 +1046,7 @@ TEST_CASE("mqtt: a stop while a send waits for a broker that does not read retur
     Runtime rt;
     Tag* online = rt.tag("online", TagType::Bool, 0);
     std::vector<Tag*> ss;
-    json pubs = json::array();
-    for(int i = 0; i < 20; i++) { ss.push_back(rt.tag("s" + std::to_string(i), "")); pubs.push_back("s" + std::to_string(i)); }
+    const json pubs = big_messages(rt, ss);
     json cfg = plain_cfg(broker.port);
     cfg["keepalive_s"] = 3600;
     cfg["timeout_ms"] = 60000;                                     // (the send would wait a minute)
@@ -1038,7 +1054,7 @@ TEST_CASE("mqtt: a stop while a send waits for a broker that does not read retur
     REQUIRE(start(rt, cfg) == 1);
     REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
     broker.reading = false;
-    for(int n = 1; n <= 300; n++) {                                // (3 s of 20 values every 10 ms: far more than the buffers take)
+    for(int n = 1; n <= 300; n++) {                                // (3 s of 80 KiB every 10 ms: far more than the buffers take)
         for(Tag* t : ss) t->set_string(std::string(200, 'x') + std::to_string(n), nullptr);
         rt.pump();
         sleep_ms(10);
