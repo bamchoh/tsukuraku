@@ -129,7 +129,9 @@ copy the whole folder to `assets\icons\` (the same as the Project > Icons button
 - As a background: `bg_image` in `style` (screen, `panel`, `button` and so on. In the centre at the original size. `"bg_image_tiled": true` tiles it,
   `bg_image_opa` makes it fainter). Written in `style_pressed` and the like, it shows only in that state. Check in the picture that the text of the widgets placed on top can be read.
 - Stacking pictures: within the same parent, a widget written later is rendered on top. Giving 2 `image`s the same `align` (`center` and so on) and the same offset
-  makes their centres coincide (blades on top of a pump picture, and so on). `rotation` and `zoom` use the centre of the picture as the axis. `zoom` and the rotation of `animate` can be used together.
+  makes their centres coincide (blades on top of a pump picture, and so on). `rotation` and `zoom` use the centre of the picture as the axis,
+  or `pivot_x` / `pivot_y` (px from the picture's left / top, or `"50%"`): a needle that turns around its end, a valve handle, a door on its hinge -
+  `{ "type": "image", "src": "assets/needle.png", "pivot_x": "50%", "pivot_y": 92, "rotation": 45 }`. `zoom` and the rotation of `animate` can be used together.
 - Enlarging makes the edges jagged (neither `fit` nor `zoom` interpolates). For a picture to be shown large, have a file of the size to be shown provided.
   Shrinking comes out clean.
 - How to find the size (PowerShell): `Add-Type -AssemblyName System.Drawing; $i = [System.Drawing.Image]::FromFile("<file>"); "$($i.Width)x$($i.Height)"; $i.Dispose()`.
@@ -179,6 +181,7 @@ Where to use it, and rules:
 - It must be readable while moving: do not blink a value or an operated button itself. Animate a frame, a band or an icon.
 - `rotation` and `zoom` are light when used on an `image` (PNG). On other widgets rendering becomes heavy, so use them on small widgets only.
   A JPEG / BMP `image` cannot be rotated or enlarged.
+- They turn and grow around the widget's centre, or around its `pivot_x` / `pivot_y` (any widget). A pivot on a widget that neither turns nor grows does nothing (`--check` says so).
 - A widget whose `x` `y` are animated gets no `align`; write the coordinates in `from` / `to`. Do not animate a widget inside a flex layout.
 - Make the pictures of `frames` the same size.
 - How to check: adding `--at <milliseconds>` to `--render` gives the picture at about that time after the screen appeared.

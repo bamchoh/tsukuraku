@@ -106,6 +106,7 @@ struct Checker {
     void check_bind(const std::string& where, const json& b, const json& widget);
     void check_actions(const std::string& where, const std::string& ev, const json& acts);
     void check_animate(const std::string& where, const std::string& type, const json& list);
+    void check_pivot(const std::string& where, const std::string& type, const json& w);
     bool system_screen(const std::string& s) const;
     void check_widget(const json& w, const std::string& path, bool screen);
     void walk(const json& w, const std::string& path, bool screen, int depth = 0);

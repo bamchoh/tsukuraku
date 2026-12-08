@@ -42,6 +42,8 @@ inline namespace ui_detail {
 // ================================================================ helpers (ui_style.cpp)
 
 int32_t parse_size(const json* v, int32_t dflt);
+// "pivot_x" / "pivot_y" of a widget (px, or "50%"); the centre - lv_pct(50) - when it is not there
+int32_t parse_pivot(const json* v, const char* key);
 lv_align_t parse_align(const std::string& s);
 lv_flex_align_t parse_flex_align(const std::optional<std::string>& s, lv_flex_align_t dflt);
 lv_screen_load_anim_t parse_anim(const std::string& s);

@@ -1508,3 +1508,18 @@ I18N.PATTERNS_JA.push(
   [/^(.*): (\w+)\[(\d+)\]: tag "(.*)" is also in (drivers\[\d+\] \(.*\)): (\w+)\[(\d+)\] - one tag, one device: give each its own tag \(a transfer or a script copies a value from one to the other\)$/,
    '$1: $2[$3]: タグ「$4」は $5: $6[$7] にもあります。1 つのタグは 1 つの機器だけにつなぎます。それぞれに別のタグを付けてください（値を一方から他方へ写すには転送かスクリプトを使います）'],
 );
+// the point a widget turns around (pivot_x / pivot_y; #487)
+Object.assign(I18N.KEYS_JA, { pivot_x: '回転軸 X', pivot_y: '回転軸 Y' });
+Object.assign(I18N.TEXT_JA, {
+  'the point it turns and grows around (rotation, zoom, animation): px from the left, or 50%. Empty: the centre. An image: on the picture':
+    '回転・拡大の軸（回転、拡大率、アニメーション）: 左端からの px、または 50%。空欄は中心。画像では画像の上で測ります',
+  'the point it turns and grows around (rotation, zoom, animation): px from the top, or 50%. Empty: the centre. An image: on the picture':
+    '回転・拡大の軸（回転、拡大率、アニメーション）: 上端からの px、または 50%。空欄は中心。画像では画像の上で測ります',
+  'A pivot is pixels or a percent (50%): left as it was': '回転軸は px の数字か 50% のような割合です。元のままにしました',
+  'pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of "animate"): the pivot does nothing':
+    'pivot_x / pivot_y: この部品は回転も拡大もしません（画像の回転・拡大率も、アニメーションの回転・拡大もありません）。回転軸は効きません',
+});
+I18N.PATTERNS_JA.push(
+  [/^(pivot_[xy]): a number \(px\) or a percent \("50%"\) - the centre is used$/, '$1: px の数字か、"50%" のような割合を書きます（今は中心が使われます）'],
+  [/^(pivot_[xy]) (.*) is outside (.*) - the device uses (.*)$/, '$1 $2 は範囲 $3 の外です。装置では $4 が使われます'],
+);
