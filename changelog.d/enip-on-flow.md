@@ -7,7 +7,7 @@
     FINS or Modbus gateway (decided in #483). 0.11.0 gave the connection up and connected again and again, and its status
     tag was 0 meanwhile; now it stays 1 (the device that the connection is with answers) and the tags say that they
     have no value. A write meanwhile is sent and told as refused (0.11.0: not sent, "no connection");
-  - "connected" is said, and the connection counts as there, once the TCP connection and the session (RegisterSession)
+  - the connection counts as there once the TCP connection and the session (RegisterSession)
     are there - before the first round reached the controller. As for the other drivers, nothing is written and the
     status tag stays 0 until the PLC was read on that connection;
   - a write is sent at once, also between two rounds of reading (it waited for the next round);

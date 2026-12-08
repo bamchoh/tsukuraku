@@ -9,6 +9,7 @@ namespace {
 constexpr size_t kWriteQueueLen = 64;        // more than these waiting: from there on a row has one place (its newest value)
 constexpr size_t kWriteQueueMax = 2048;      // ... and this is all there is room for
 constexpr uint32_t kPumpMs = 20;             // a subscription: the longest a pump waits (writes go out between)
+constexpr uint32_t kSummaryMs = 10 * 60 * 1000;     // a device that does not get to read done: a summary line at most this often
 
 Driver::WriteResult write_result(Outcome k)
 {
@@ -131,7 +132,9 @@ void FlowDriver::thread_main()
         if(stopped) break;
     }
     // T9: stopped (DriverRegistry::stop_all let the queue go out first)
-    const bool was = link_state() == 1;
+    const bool was = connected_said_;
+    connected_said_ = cannot_connect_said_ = no_answer_said_ = false;
+    tries_ = 0;
     close();
     drop_queue();
     device_fail_all("not connected");
@@ -151,17 +154,12 @@ bool FlowDriver::connect()
         close();
         device_fail_all("not connected");
         if(status_) status_->set_number(0, this);
-        if(!cannot_connect_said_) {          // (said once until a connection came: it is tried again and again)
-            cannot_connect_said_ = true;
-            HML_WARN("%s %s: cannot connect (%s)", type(), describe().c_str(), a.why.empty() ? "no answer" : a.why.c_str());
-        }
+        try_failed(true, a.why.empty() ? "no answer" : a.why);
         state_ = State::Backoff;
         return false;
     }
-    cannot_connect_said_ = false;
     state_ = State::Initialising;
-    link_set(true);
-    HML_INFO("%s %s connected", type(), describe().c_str());
+    link_set(true);                           // ("connected" is said at read done: read_done_said)
     return true;
 }
 
@@ -187,6 +185,7 @@ FlowDriver::Step FlowDriver::round()
             state_ = State::Running;
             backoff_ = cfg_.reconnect_ms;
             link_polled();
+            read_done_said();
         }
         return Step::Go;
     }
@@ -243,6 +242,7 @@ FlowDriver::Step FlowDriver::round()
     if(state_ == State::Initialising) {
         state_ = State::Running;
         backoff_ = cfg_.reconnect_ms;                                   // (only here: never at the TCP connect)
+        read_done_said();
     }
     else if(all_answered) late_round(elapsed, asked);
     return Step::Go;
@@ -310,8 +310,44 @@ void FlowDriver::lost(const Answer& a, const char* what)
     device_fail_all("not connected");
     if(status_) status_->set_number(0, this);
     const std::string why = !a.why.empty() ? a.why : a.kind == Outcome::NoAnswer ? "no answer" : "connection lost";
-    if(running_) HML_WARN("%s %s: communication error (%s: %s), reconnecting", type(), describe().c_str(), what, why.c_str());
+    if(running_ && connected_said_) {          // a loss after read done: one line, and a new episode
+        connected_said_ = false;
+        HML_WARN("%s %s: communication error (%s: %s), reconnecting", type(), describe().c_str(), what, why.c_str());
+    }
+    else if(running_) try_failed(false, std::string(what) + ": " + why);
     state_ = State::Backoff;
+}
+
+// T4: read done - the end of an episode; "connected" is said here, not at the TCP connect (a device that takes the
+// connection and never answers would say "connected" and "communication error" at every back-off: #483).
+void FlowDriver::read_done_said()
+{
+    if(connected_said_) return;
+    connected_said_ = true;
+    if(tries_ > 0) HML_INFO("%s %s connected (after %u failed tries)", type(), describe().c_str(), static_cast<unsigned>(tries_));
+    else HML_INFO("%s %s connected", type(), describe().c_str());
+    cannot_connect_said_ = no_answer_said_ = false;
+    tries_ = 0;
+}
+
+// A try that did not get to read done: the first of each kind in an episode is said, then (while it goes on) a summary
+// at most every kSummaryMs - not a line at every back-off.
+void FlowDriver::try_failed(bool connecting, const std::string& why)
+{
+    const char* first = connecting ? "cannot connect" : "connected, but cannot get an answer";
+    const uint32_t now = millis();
+    if(tries_++ == 0) episode_ms_ = summary_ms_ = now;
+    bool& said = connecting ? cannot_connect_said_ : no_answer_said_;
+    if(!said) {
+        said = true;
+        summary_ms_ = now;
+        HML_WARN("%s %s: %s (%s), trying again", type(), describe().c_str(), first, why.c_str());
+        return;
+    }
+    if(now - summary_ms_ < kSummaryMs) return;
+    summary_ms_ = now;
+    HML_WARN("%s %s: still no answer - %u tries in %u min (the last: %s: %s), trying again", type(), describe().c_str(),
+             static_cast<unsigned>(tries_), static_cast<unsigned>((now - episode_ms_) / 60000), first, why.c_str());
 }
 
 void FlowDriver::drop_queue()
