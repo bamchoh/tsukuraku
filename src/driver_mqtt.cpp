@@ -39,7 +39,9 @@
 // topic is kept and sent when the connection is back (older ones are dropped). QoS 1 messages
 // that were not acknowledged are sent again after a reconnect.
 // The connection follows the common flow (driver_flow.hpp): read done at the SUBACK (a topic refused there - 0x80 - gives
-// its tags no value), a PINGREQ without a PINGRESP within keepalive_s is a lost connection, and the wait before connecting
+// its tags no value), a PINGREQ when nothing was sent or nothing came from the broker for half of keepalive_s, and no
+// packet from the broker within keepalive_s of it is a lost connection (also while values are published all the time),
+// a packet that cannot be sent within timeout_ms too (a broker that does not read), and the wait before connecting
 // again doubles from reconnect_ms up to 30 s, back to reconnect_ms at every SUBACK.
 #include "driver_flow.hpp"
 #include "logdb.hpp"
@@ -117,7 +119,8 @@ protected:
     Source source() const override { return Source::Subscription; }
     Liveness liveness() const override { return Liveness::KeepAlive; }
     Answer pump(uint32_t wait_ms) override;
-    // a PINGREQ is out: an answer within keepalive_s of it (or of a packet the broker sent since), or the broker is gone
+    // a PINGREQ is out: an answer within keepalive_s of it (or of a packet the broker sent since: a PUBACK, a PUBLISH), or
+    // the broker is gone
     uint32_t keepalive_deadline_ms() const override
     {
         if(!ping_out_) return 0;
@@ -518,6 +521,7 @@ Answer MqttDriver::open()
     in_.clear();
     session_ = ping_out_ = suback_ = false;
     if(!link_.open(host_, port_, tls_, timeout_ms_)) return Answer::broken(link_.error());
+    last_in_ = millis();                                  // (the keep-alive counts from the connection)
     if(!send(mqtt::connect(connect_))) return Answer::broken(link_.error());
     std::optional<mqtt::Packet> p;
     std::string why;
@@ -597,7 +601,12 @@ Answer MqttDriver::publish_due()
 }
 
 // The driver's thread, again and again while connected (FlowDriver: at most wait_ms each): what is to be published, what
-// the broker sends, a PINGREQ when nothing was sent for half the keep-alive.
+// the broker sends, a PINGREQ when nothing was sent - or nothing came from the broker - for half the keep-alive.
+// Publishing does not show the broker is there (a QoS 0 PUBLISH has no answer, and the socket takes it while the broker
+// hangs): only what the broker sends does. So a runtime that publishes every 100 ms still asks for a PINGRESP every
+// keepalive_s / 2 while the broker is silent, and no packet within keepalive_s of it is a lost connection
+// (keepalive_deadline_ms). The broker's side of the keep-alive (a packet from the client within 1.5 x keepalive_s) holds
+// too: a PINGREQ when nothing was sent for half of it.
 Answer MqttDriver::pump(uint32_t wait_ms)
 {
     Answer a = publish_due();
@@ -612,7 +621,8 @@ Answer MqttDriver::pump(uint32_t wait_ms)
         if(r == 0) break;
         if((a = handle(*p)).kind != Outcome::Ok) return a;
     }
-    if(!ping_out_ && millis() - last_send_ >= keep_ms() / 2) {
+    const uint32_t now = millis();
+    if(!ping_out_ && (now - last_send_ >= keep_ms() / 2 || now - last_in_ >= keep_ms() / 2)) {
         if(!send(mqtt::pingreq())) return Answer::broken(link_.error());
         ping_out_ = true;
         ping_at_ = millis();
