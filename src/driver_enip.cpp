@@ -7,6 +7,7 @@
 //   "path": "1,0",                                  // the route to the CPU: port 1 (backplane), slot 0 (the default; also "slot": 0)
 //                                                   //   "" or "none": no route: CompactLogix 5380, Micro800, Omron NJ / NX
 //   "poll_ms": 200, "timeout_ms": 1000, "status_tag": "plc_online",
+//   "reconnect_ms": 500,                            // the first wait before connecting again (doubles up to 5 s)
 //   "write_ranges": ["Setpoint", "Recipe", "HMI_*"],   // optional: only these tags (and what is in them) may be written
 //   "map": [
 //     { "tag": "level", "addr": "Tank_Level" },                         // the type is the PLC's: BOOL, SINT .. LINT, USINT .. ULINT, REAL, LREAL, STRING
@@ -29,29 +30,34 @@
 // A PLC that does not know the Multiple Service Packet gets one request per tag.
 // Writes: Write Tag, one value per request; a bit (Flags.5) with Read Modify Write, so the PLC
 // changes that bit alone.
-#include "driver.hpp"
+// The connection, the writes and the back-off are FlowDriver's (driver_flow.hpp, #483): open() is the TCP connection and
+// RegisterSession; a round is the plan's requests. What an answer was:
+//   - an encapsulation status (the device did not take the message) -> Refused, except 0x0064 (invalid session) -> Broken;
+//   - a CIP general status -> Refused (the tags of that Read Tag greyed, said once); the Unconnected Send's own failure
+//     (the module on the route could not deliver it: no controller in that slot) -> Refused as well (decided in #483);
+//   - what makes the plan better, not an error: 04 / 05 / 06 / 11 / FF to a Read Tag of several array elements (they
+//     are read one by one), 08 / 16 to a Multiple Service Packet (one request per tag), 11 to it (smaller packets) -
+//     the round is not complete (round_complete) and is done again with the new plan;
+//   - an answer to another command, request (sender context), session or service, what cannot be parsed, a closed
+//     socket -> Broken; no answer within "timeout_ms" -> NoAnswer.
+#include "driver_flow.hpp"
 #include "enip.hpp"
 #include "modbus_link.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 #include <algorithm>
-#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
 #include <map>
 #include <mutex>
 #include <set>
-#include <thread>
 
 namespace hml {
 namespace {
 
-constexpr size_t kWriteQueueLen = 64;        // more than these waiting: from there on a tag has one place in the queue (its newest value)
-constexpr size_t kWriteQueueMax = 2048;      // ... and this is all there is room for (many tags written at once: data_transfer.hpp)
 constexpr int    kMaxMessage = 500;          // bytes of a CIP message, request and reply (an unconnected message carries about 504)
 constexpr int    kMaxEncap = 4096;           // of the data of an answer we take
 constexpr int    kUnknownReply = 4 + 4 + kLogixStringBytes;   // the reply to a Read Tag of a type not known yet (as long as a STRING's)
@@ -178,7 +184,6 @@ struct Item {                          // a row of the map
     double      scale = 1, offset = 0;
     bool        readable = true, writable = false;
     bool        blocked = false;       // it would be written, but "write_ranges" does not let it (write_route)
-    int         pending_writes = 0;    // guarded by qlock_
     size_t      read = 0;              // its tag of the PLC (reads_)
     std::string last_error;            // said once
 };
@@ -210,10 +215,10 @@ struct Block {                         // one Read Tag of the plan
     std::string array;
 };
 
-class EnipDriver final : public Driver {
+class EnipDriver final : public FlowDriver {
 public:
     explicit EnipDriver(const json& cfg);
-    ~EnipDriver() override { stop(); }
+    ~EnipDriver() override { stop(); }      // (the thread calls this class's functions: ended while they are still its own)
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     // (write_tag, step 4: driver.hpp) - the fit is enip_encode's, as the send's, in the type the send would write: the
@@ -251,61 +256,60 @@ public:
     }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.addr.bit >= 0 || (it.declared && it.declared->code == kCipBool))) return true; return false; }
     const char* type() const override { return "enip"; }
-    bool start() override;
-    void stop() override;
     bool device_access() const override { return true; }
     std::string device_help() const override { return "Tank_Level  Program:Main.Count  Line.Speed  Values[3]  Flags.5   (the type is the PLC's; \"hex\": integers in hexadecimal)"; }
 
 private:
-    struct Write { size_t item; Value value; };
+    // ---- FlowDriver
+    std::string describe() const override { return stream_->describe(); }
+    Answer open() override;
+    void   close() override { close_link(); }
+    void   begin_round() override { incomplete_ = false; if(plan_dirty_) plan(); }
+    size_t read_requests() const override { return requests_.size(); }
+    Answer read(size_t q) override;
+    bool   round_complete() const override { return !incomplete_; }
+    size_t write_rows() const override { return written_.size(); }
+    Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
+    std::string misfit(size_t row, const Value& v) const override { return misfit(items_[written_[row]], v); }
+    Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v); }
+    Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
+
     // The value of the tag as the PLC holds it: scale / offset applied (a number, not a bit)
     static Value raw_of(const Item& it, const Value& v)
     {
         if(v.is_string() || it.addr.bit >= 0) return v;
         return Value::number(it.scale != 0 ? (v.as_number() - it.offset) / it.scale : v.as_number());
     }
-    // kRefused: the PLC answered and said no (the connection is fine); kFatal: start over with a new connection
-    // kInvalid: not sent, the value or the type does not allow it (enip_encode)
-    enum Result { kOk = 1, kRefused = 0, kFatal = -1, kInvalid = 2 };
 
-    bool   handshake();
+    Answer failed() const;                    // the stream failed: Broken, with what the socket said
     void   close_link();
+    // 1: all there, 0: not in time (or stopped), -1: the stream failed
     int    read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline);
-    Result transact(const std::vector<uint8_t>& cip, uint8_t service, CipReply& r, std::string& why);
-    Result read_tag(const std::vector<uint8_t>& path, uint16_t count, EnipType& type, std::vector<uint8_t>& values, std::string& why);
-    Result learn(Read& r, std::string& why);
-    Result read_request(size_t q);
-    Result take_block(size_t b, const CipReply& reply);
+    // One CIP message and its reply: Ok (`r` is the reply, its general status not looked at), Refused (an encapsulation
+    // status, the route failed: `why`), else lost.
+    Answer transact(const std::vector<uint8_t>& cip, uint8_t service, CipReply& r);
+    Answer read_tag(const std::vector<uint8_t>& path, uint16_t count, EnipType& type, std::vector<uint8_t>& values);
+    Answer learn(Read& r);
+    Answer take_block(size_t b, const CipReply& reply);
     void   block_failed(size_t b, uint8_t status, const std::string& why);
     void   refused_reads(const Block& bl);
     void   apply(Read& r, const uint8_t* p, size_t len);
     void   item_error(Item& it, const std::string& why);
-    Result write_value(Read& r, int bit, const Value& v, const std::optional<EnipType>& declared, const std::string& name, std::string& why);
-    Result write_item(Item& it, const Value& v, std::string& why);
-    Result device_do(const DeviceRequest& rq, DeviceResult& rs);
+    // NotSent: the value or the type does not allow it (enip_encode) - nothing went out
+    Answer write_value(Read& r, int bit, const Value& v, const std::optional<EnipType>& declared, const std::string& name);
+    Answer write_item(Item& it, const Value& v);
     void   plan();
     bool   write_allowed(const EnipAddress& a, std::string& why) const;
-    void   connect_failed(const std::string& why);
-    void   set_online(bool on);
-    bool   link_polls_cyclically() const override { return true; }
-    bool writes_waiting() override
-    {
-        std::lock_guard<std::mutex> lock(qlock_);
-        for(const Item& it : items_) if(it.pending_writes > 0) return true;
-        return false;
-    }
-    void   thread_main();
-    void   on_tag_changed(Tag& tag, const Value& v, const void* source);
 
     std::unique_ptr<ModbusStream> stream_;
     std::string route_text_;
     std::vector<uint8_t> route_;
-    uint32_t    poll_ms_ = 200, timeout_ms_ = 1000;
-    Tag*        status_tag_ = nullptr;
+    uint32_t    timeout_ms_ = 1000;
     bool        write_limited_ = false;
     std::vector<std::string> write_names_, write_prefixes_;     // lower case
     std::vector<Item> items_;
     std::vector<Read> reads_;
+    std::vector<size_t> written_;                    // the rows of FlowDriver's write queue: the items that are written
 
     // what is read, laid out (plan)
     std::vector<Block> blocks_;
@@ -318,16 +322,8 @@ private:
     bool        incomplete_ = false;                 // this round did not read everything
 
     mutable std::mutex types_lock_;               // Read::known / type / reply / declared_wrong: written by the driver's thread, asked by write_route
-    std::mutex        qlock_;
-    std::deque<Write> queue_;
-    bool              queue_full_said_ = false;
-    std::thread       thread_;
-    std::atomic<bool> running_{ false };
     uint32_t          session_ = 0;
     uint64_t          context_ = 0;
-    int               online_ = -1;
-    std::string       connect_said_;              // why the last connection failed (said once)
-    std::string       route_error_;               // the route failed (an answer of the Unconnected Send)
     bool              ok_ = false;
 };
 
@@ -349,7 +345,6 @@ static bool enip_write_range(const std::string& s, EnipWriteRange& out, std::str
 
 EnipDriver::EnipDriver(const json& cfg)
 {
-    link_set(false);
     const json* map = jget(cfg, "map");
     if(!map || !map->is_array()) { HML_WARN("enip: \"map\" array missing"); return; }
     if(!jhas(cfg, "host")) { HML_ERROR("enip: \"host\" is needed"); return; }
@@ -367,12 +362,16 @@ EnipDriver::EnipDriver(const json& cfg)
     else route_text_ = "1,0";
     if(iequals(trim(route_text_), "none")) route_text_.clear();     // (the designer leaves out an empty text)
     if(!enip_parse_route(route_text_, route_, &err)) { HML_WARN("enip: %s: no route is used", err.c_str()); route_text_.clear(); }
-    poll_ms_ = static_cast<uint32_t>(driver_number(cfg, "enip", "poll_ms", 200));
-    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "enip", "timeout_ms", 1000));
+    FlowConfig fc;
+    fc.poll_ms = static_cast<uint32_t>(driver_number(cfg, "enip", "poll_ms", 200));
+    fc.timeout_ms = timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "enip", "timeout_ms", 1000));
+    fc.reconnect_ms = static_cast<uint32_t>(driver_number(cfg, "enip", "reconnect_ms", 500));       // (doubled up to 5 s)
+    fc.reconnect_max_ms = 5000;
+    flow_config(fc);
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
-        status_tag_ = tags().find(*st);
-        if(!status_tag_) HML_WARN("enip: unknown status_tag '%s'", st->c_str());
-        link_status_tag(status_tag_);
+        Tag* status = tags().find(*st);
+        if(!status) HML_WARN("enip: unknown status_tag '%s'", st->c_str());
+        flow_status_tag(status);
     }
     // "write_ranges": tag names (a tag, and what is in it: "Recipe" lets "Recipe.Speed" and
     // "Recipe[2]" be written) and beginnings of names ("HMI_*"). There but naming nothing valid: nothing is written.
@@ -444,6 +443,7 @@ EnipDriver::EnipDriver(const json& cfg)
         it.read = found->second;
         r.items.push_back(items_.size());
         if(it.readable) r.polled = true;
+        if(it.writable) written_.push_back(items_.size());
         items_.push_back(std::move(it));
     }
     plan();
@@ -534,23 +534,6 @@ void EnipDriver::plan()
     request_error_.assign(requests_.size(), "");
 }
 
-bool EnipDriver::start()
-{
-    for(auto& it : items_) {
-        if(it.writable) it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
-    }
-    running_ = true;
-    thread_ = std::thread([this] { thread_main(); });
-    return true;
-}
-
-void EnipDriver::stop()
-{
-    if(!running_) return;
-    running_ = false;
-    if(thread_.joinable()) thread_.join();
-}
-
 // ---------------------------------------------------------------- messages
 
 int EnipDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline)
@@ -558,7 +541,7 @@ int EnipDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_
     int have = 0;
     while(have < n) {
         auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
-        if(left <= 0 || !running_) return 0;
+        if(left <= 0 || !running()) return 0;
         int r = stream_->read(buf + have, n - have, static_cast<uint32_t>(left > 50 ? 50 : left));
         if(r < 0) return -1;
         have += r;
@@ -566,32 +549,33 @@ int EnipDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_
     return 1;
 }
 
-void EnipDriver::connect_failed(const std::string& why)
+Answer EnipDriver::failed() const
 {
-    if(why == connect_said_) return;         // (it is tried again and again: said once)
-    connect_said_ = why;
-    HML_WARN("enip %s: %s", stream_->describe().c_str(), why.c_str());
+    return Answer::broken(stream_->last_error().empty() ? "connection closed" : stream_->last_error());
 }
 
-// After the TCP connection: a session.
-bool EnipDriver::handshake()
+// The TCP connection, then a session (RegisterSession).
+Answer EnipDriver::open()
 {
+    session_ = 0;
+    if(!stream_->open()) return Answer::broken(stream_->last_error());
     const uint64_t ctx = ++context_;
     const std::vector<uint8_t> rq = enip_register_session(ctx);
-    if(!stream_->write(rq.data(), static_cast<int>(rq.size()))) return false;
+    if(!stream_->write(rq.data(), static_cast<int>(rq.size()))) return failed();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
     uint8_t h[kEnipHeader];
-    if(read_exact(h, kEnipHeader, deadline) != 1) { connect_failed("no answer to RegisterSession (is this an EtherNet/IP device?)"); return false; }
+    if(const int r = read_exact(h, kEnipHeader, deadline); r != 1) return r == 0 ? Answer::no_answer("no answer to RegisterSession (is this an EtherNet/IP device?)") : failed();
     EnipHeader hd;
     enip_parse_header(h, kEnipHeader, hd);
-    if(hd.length > 64) { connect_failed("not an EtherNet/IP answer"); return false; }
+    if(hd.length > 64) return Answer::broken("not an EtherNet/IP answer");
     uint8_t data[64];
-    if(read_exact(data, hd.length, deadline) != 1) { connect_failed("the answer to RegisterSession is cut off"); return false; }
+    if(const int r = read_exact(data, hd.length, deadline); r != 1) return r == 0 ? Answer::no_answer("the answer to RegisterSession is cut off") : failed();
     std::string err;
-    if(hd.context != ctx && hd.command == kEnipRegisterSession) { connect_failed("RegisterSession: answer to another request"); return false; }
-    if(!enip_parse_register_reply(hd, data, hd.length, &err)) { connect_failed(err); return false; }
+    if(hd.context != ctx && hd.command == kEnipRegisterSession) return Answer::broken("RegisterSession: answer to another request");
+    if(!enip_parse_register_reply(hd, data, hd.length, &err)) return Answer::refused(err);
     session_ = hd.session;
-    return true;                             // (what was said is forgotten once a round reached the controller: the route may still fail)
+    HML_INFO("enip %s: session 0x%08X, route \"%s\"", stream_->describe().c_str(), session_, route_text_.c_str());
+    return Answer::ok();
 }
 
 void EnipDriver::close_link()
@@ -604,72 +588,67 @@ void EnipDriver::close_link()
     stream_->close();
 }
 
-// One CIP message and its reply. Every failure on the connection (also a timeout or an answer
-// we do not understand) means: start over with a new connection, so that a late answer cannot
-// be taken for the next one.
-EnipDriver::Result EnipDriver::transact(const std::vector<uint8_t>& cip, uint8_t service, CipReply& r, std::string& why)
+// One CIP message and its reply. Every failure on the connection (also a timeout or an answer we do not understand)
+// means: start over with a new connection (FlowDriver), so that a late answer cannot be taken for the next one.
+Answer EnipDriver::transact(const std::vector<uint8_t>& cip, uint8_t service, CipReply& r)
 {
     const uint64_t ctx = ++context_;
     const std::vector<uint8_t> rq = enip_send_rr_data(session_, ctx, cip, route_, timeout_ms_);
-    if(!stream_->write(rq.data(), static_cast<int>(rq.size()))) return kFatal;
+    if(!stream_->write(rq.data(), static_cast<int>(rq.size()))) return failed();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
     uint8_t h[kEnipHeader];
-    if(read_exact(h, kEnipHeader, deadline) != 1) return kFatal;
+    if(const int got = read_exact(h, kEnipHeader, deadline); got != 1) return got == 0 ? Answer::no_answer("timeout") : failed();
     EnipHeader hd;
     enip_parse_header(h, kEnipHeader, hd);
-    const std::string who = stream_->describe();
-    if(hd.length > kMaxEncap) { HML_WARN("enip %s: not an EtherNet/IP answer (or one too long)", who.c_str()); return kFatal; }
+    if(hd.length > kMaxEncap) return Answer::broken("not an EtherNet/IP answer (or one too long)");
     std::vector<uint8_t> body(hd.length);
-    if(hd.length && read_exact(body.data(), hd.length, deadline) != 1) return kFatal;
-    if(hd.command != kEnipSendRRData) { HML_WARN("enip %s: answer to another command (0x%04X)", who.c_str(), hd.command); return kFatal; }
-    if(hd.context != ctx) { HML_WARN("enip %s: answer to another request", who.c_str()); return kFatal; }
-    if(hd.session != session_) { HML_WARN("enip %s: answer in another session", who.c_str()); return kFatal; }
+    if(hd.length) {
+        if(const int got = read_exact(body.data(), hd.length, deadline); got != 1) return got == 0 ? Answer::no_answer("timeout") : failed();
+    }
+    if(hd.command != kEnipSendRRData) return Answer::broken(vformat("answer to another command (0x%04X)", hd.command));
+    if(hd.context != ctx) return Answer::broken("answer to another request");
+    if(hd.session != session_) return Answer::broken("answer in another session");
     if(hd.status) {
-        // The device did not take the message, in the encapsulation (not with a CIP status). The
-        // session goes on - unless it is the session that is not valid.
-        if(hd.status == 0x0064) { HML_WARN("enip %s: %s", who.c_str(), enip_encap_status_text(hd.status).c_str()); return kFatal; }
-        why = "the device refused the message: " + enip_encap_status_text(hd.status);
-        return kRefused;
+        // The device did not take the message, in the encapsulation (not with a CIP status). The session goes on -
+        // unless it is the session that is not valid.
+        if(hd.status == 0x0064) return Answer::broken(enip_encap_status_text(hd.status));
+        return Answer::refused("the device refused the message: " + enip_encap_status_text(hd.status));
     }
     std::vector<uint8_t> msg;
     std::string err;
-    if(!enip_parse_rr_data(body.data(), static_cast<int>(body.size()), msg, &err) || !enip_parse_reply(msg.data(), static_cast<int>(msg.size()), r, &err)) {
-        HML_WARN("enip %s: %s", who.c_str(), err.c_str());
-        return kFatal;
-    }
+    if(!enip_parse_rr_data(body.data(), static_cast<int>(body.size()), msg, &err) || !enip_parse_reply(msg.data(), static_cast<int>(msg.size()), r, &err))
+        return Answer::broken(err);
     if(!route_.empty() && r.service == (kCipUnconnectedSend | 0x80) && service != kCipUnconnectedSend) {
-        // the module on the way could not deliver it: no controller there, or the route is wrong
-        route_error_ = "the route \"" + route_text_ + "\" to the controller failed: " + enip_status_text(r.status, r.ext);
-        return kFatal;
+        // the module on the way could not deliver it: no controller there, or the route is wrong - a refusal: the tags
+        // greyed, the connection kept (decided in #483; it was a new connection each time)
+        return Answer::refused("the route \"" + route_text_ + "\" to the controller failed: " + enip_status_text(r.status, r.ext));
     }
-    if(r.service != (service | 0x80)) { HML_WARN("enip %s: answer to another service (0x%02X)", who.c_str(), r.service); return kFatal; }
-    return kOk;
+    if(r.service != (service | 0x80)) return Answer::broken(vformat("answer to another service (0x%02X)", r.service));
+    return Answer::ok();
 }
 
-EnipDriver::Result EnipDriver::read_tag(const std::vector<uint8_t>& path, uint16_t count, EnipType& type, std::vector<uint8_t>& values, std::string& why)
+Answer EnipDriver::read_tag(const std::vector<uint8_t>& path, uint16_t count, EnipType& type, std::vector<uint8_t>& values)
 {
     CipReply r;
-    const Result res = transact(enip_read_tag(path, count), kCipReadTag, r, why);
-    if(res != kOk) return res;
-    if(r.status) { why = enip_status_text(r.status, r.ext); return kRefused; }
+    if(Answer a = transact(enip_read_tag(path, count), kCipReadTag, r); a.kind != Outcome::Ok) return a;
+    if(r.status) return Answer::refused(enip_status_text(r.status, r.ext));
     std::string err;
-    if(!enip_parse_read_data(r.data, count, type, values, &err)) { HML_WARN("enip %s: %s", stream_->describe().c_str(), err.c_str()); return kFatal; }
-    return kOk;
+    if(!enip_parse_read_data(r.data, count, type, values, &err)) return Answer::broken(err);
+    return Answer::ok();
 }
 
 // The type of a tag no read has told yet: one read.
-EnipDriver::Result EnipDriver::learn(Read& r, std::string& why)
+Answer EnipDriver::learn(Read& r)
 {
     EnipType type;
     std::vector<uint8_t> values;
-    const Result res = read_tag(r.path, 1, type, values, why);
-    if(res != kOk) return res;
+    if(Answer a = read_tag(r.path, 1, type, values); a.kind != Outcome::Ok) return a;
     if(!r.known || r.type != type) plan_dirty_ = r.polled;
     std::lock_guard<std::mutex> lock(types_lock_);
     r.known = true;
     r.type = type;
     r.reply = 4 + 4 + static_cast<int>(values.size());
-    return kOk;
+    return Answer::ok();
 }
 
 // ---------------------------------------------------------------- reading
@@ -696,7 +675,7 @@ void EnipDriver::apply(Read& r, const uint8_t* p, size_t len)
                      enip_type_name(r.type).c_str(), enip_type_name(*it.declared).c_str(), enip_type_name(r.type).c_str());
         }
         // (asked after the answer is in: a write queued while the read was on the wire is newer)
-        { std::lock_guard<std::mutex> lock(qlock_); if(it.pending_writes > 0) continue; }
+        if(write_pending(*it.tag)) continue;
         if(it.addr.bit >= 0) {
             if(!enip_type_integer(r.type)) { item_error(it, "a bit is a bit of an integer (" + r.name + ": " + enip_type_name(r.type) + ")"); continue; }
             if(it.addr.bit >= size * 8) { item_error(it, vformat("%s has bits 0..%d", enip_type_name(r.type).c_str(), size * 8 - 1)); continue; }
@@ -733,6 +712,7 @@ void EnipDriver::block_failed(size_t b, uint8_t status, const std::string& why)
         HML_INFO("enip: reading %u elements of %s together failed (%s): they are read one by one", static_cast<unsigned>(bl.count), reads_[bl.reads[0]].name.c_str(), why.c_str());
         no_merge_.insert(bl.array);
         plan_dirty_ = true;
+        incomplete_ = true;                  // (not an error: the round is done again with the new plan - round_complete)
         return;
     }
     Read& r = reads_[bl.reads[0]];
@@ -742,18 +722,15 @@ void EnipDriver::block_failed(size_t b, uint8_t status, const std::string& why)
     HML_WARN("enip: reading %s%s: the PLC refused: %s", r.name.c_str(), bl.count > 1 ? vformat(" (and %u elements after it)", static_cast<unsigned>(bl.count - 1)).c_str() : "", why.c_str());
 }
 
-// The reply to one Read Tag of the plan. kFatal: a reply that is not what was asked for.
-EnipDriver::Result EnipDriver::take_block(size_t b, const CipReply& reply)
+// The reply to one Read Tag of the plan. Broken: a reply that is not what was asked for.
+Answer EnipDriver::take_block(size_t b, const CipReply& reply)
 {
     Block& bl = blocks_[b];
-    if(reply.status) { block_failed(b, reply.status, enip_status_text(reply.status, reply.ext)); return kOk; }
+    if(reply.status) { block_failed(b, reply.status, enip_status_text(reply.status, reply.ext)); return Answer::ok(); }
     EnipType type;
     std::vector<uint8_t> values;
     std::string err;
-    if(!enip_parse_read_data(reply.data, bl.count, type, values, &err)) {
-        HML_WARN("enip %s: reading %s: %s", stream_->describe().c_str(), reads_[bl.reads[0]].name.c_str(), err.c_str());
-        return kFatal;
-    }
+    if(!enip_parse_read_data(reply.data, bl.count, type, values, &err)) return Answer::broken("reading " + reads_[bl.reads[0]].name + ": " + err);
     const int size = enip_type_size(type);
     for(size_t i : bl.reads) {
         Read& r = reads_[i];
@@ -767,20 +744,21 @@ EnipDriver::Result EnipDriver::take_block(size_t b, const CipReply& reply)
             r.reply = size > 0 ? alone : std::max(alone + 16, r.reply);
         }
         const size_t at = static_cast<size_t>(r.element) * static_cast<size_t>(size > 0 ? size : 0);
-        if(size > 0 && at + static_cast<size_t>(size) > values.size()) return kFatal;      // (parse_read_data saw to it already)
+        if(size > 0 && at + static_cast<size_t>(size) > values.size()) return Answer::broken("reading " + r.name + ": the reply is too short");   // (parse_read_data saw to it already)
         apply(r, values.data() + at, size > 0 ? static_cast<size_t>(size) : values.size());
     }
-    return kOk;
+    return Answer::ok();
 }
 
 // One request of the plan: a Read Tag, or a Multiple Service Packet of them.
-EnipDriver::Result EnipDriver::read_request(size_t q)
+Answer EnipDriver::read(size_t q)
 {
     const std::vector<size_t>& list = requests_[q];
+    // (the PLC said in this round that it does not take the Multiple Service Packet: the new plan comes with the next)
+    if(!multiple_ && list.size() > 1) { incomplete_ = true; return Answer::ok(); }
     std::vector<std::vector<uint8_t>> services;
     for(size_t b : list) services.push_back(enip_read_tag(blocks_[b].path, blocks_[b].count));
     CipReply r;
-    std::string why;
     // the whole request refused: the values stay, said once (per request)
     auto refused = [&](const std::string& reason) {
         for(size_t b : list) refused_reads(blocks_[b]);
@@ -788,107 +766,103 @@ EnipDriver::Result EnipDriver::read_request(size_t q)
             request_error_[q] = reason;
             HML_WARN("enip: reading %s%s: the PLC refused: %s", reads_[blocks_[list[0]].reads[0]].name.c_str(), list.size() > 1 ? " ..." : "", reason.c_str());
         }
-        return kRefused;
+        return Answer::refused(reason);
     };
     if(services.size() == 1) {
-        const Result res = transact(services[0], kCipReadTag, r, why);
-        if(res == kRefused) return refused(why);
-        if(res != kOk) return res;
+        const Answer a = transact(services[0], kCipReadTag, r);
+        if(a.kind == Outcome::Refused) return refused(a.why);
+        if(a.kind != Outcome::Ok) return a;
         request_error_[q].clear();
         return take_block(list[0], r);
     }
-    const Result res = transact(enip_multiple(services), kCipMultiple, r, why);
-    if(res == kRefused) return refused(why);
-    if(res != kOk) return res;
+    const Answer a = transact(enip_multiple(services), kCipMultiple, r);
+    if(a.kind == Outcome::Refused) return refused(a.why);
+    if(a.kind != Outcome::Ok) return a;
     if(r.status == 0x08 || r.status == 0x16) {
-        // (a Micro800, a simple adapter): one request per tag from now on
+        // (a Micro800, a simple adapter): one request per tag from now on - not an error, the round is done again
         HML_INFO("enip %s: the PLC does not take the Multiple Service Packet (%s): one request per tag", stream_->describe().c_str(), enip_status_text(r.status, r.ext).c_str());
         multiple_ = false;
         plan_dirty_ = true;
         incomplete_ = true;
-        return kOk;
+        return Answer::ok();
     }
-    if(r.status == 0x11 && reply_budget_ > 150) { reply_budget_ -= 100; plan_dirty_ = true; incomplete_ = true; return kOk; }
+    if(r.status == 0x11 && reply_budget_ > 150) { reply_budget_ -= 100; plan_dirty_ = true; incomplete_ = true; return Answer::ok(); }    // (smaller packets)
     std::vector<CipReply> replies;
     std::string err;
     if(r.status && r.status != 0x1E && r.data.empty()) return refused(enip_status_text(r.status, r.ext));
     request_error_[q].clear();
-    if(!enip_parse_multiple(r.data, services.size(), replies, &err)) { HML_WARN("enip %s: %s", stream_->describe().c_str(), err.c_str()); return kFatal; }
+    if(!enip_parse_multiple(r.data, services.size(), replies, &err)) return Answer::broken(err);
     for(size_t k = 0; k < replies.size(); k++) {
-        if(replies[k].service != (kCipReadTag | 0x80)) { HML_WARN("enip %s: a reply in the Multiple Service Packet is to another service", stream_->describe().c_str()); return kFatal; }
+        if(replies[k].service != (kCipReadTag | 0x80)) return Answer::broken("a reply in the Multiple Service Packet is to another service");
     }
-    for(size_t k = 0; k < replies.size(); k++) if(take_block(list[k], replies[k]) == kFatal) return kFatal;
-    return kOk;
+    for(size_t k = 0; k < replies.size(); k++) if(Answer t = take_block(list[k], replies[k]); t.kind != Outcome::Ok) return t;
+    return Answer::ok();
 }
 
 // ---------------------------------------------------------------- writing
 
 // A value into the tag of the PLC (a bit of it, bit >= 0). why: the PLC's refusal, or what is wrong with the value.
-EnipDriver::Result EnipDriver::write_value(Read& r, int bit, const Value& v, const std::optional<EnipType>& declared, const std::string& name, std::string& why)
+Answer EnipDriver::write_value(Read& r, int bit, const Value& v, const std::optional<EnipType>& declared, const std::string& name)
 {
     if(!r.known && declared && bit < 0 && !r.declared_wrong) { std::lock_guard<std::mutex> lock(types_lock_); r.type = *declared; }
     else if(!r.known) {
-        const Result res = learn(r, why);
-        if(res != kOk) return res;
+        if(Answer a = learn(r); a.kind != Outcome::Ok) return a;
     }
     const EnipType type = r.type;
     std::vector<uint8_t> data;
     // (a bit: what the type allows; the name in the words is the PLC's tag (r.name) for a bit, the row's for a structure)
-    if(why = enip_encode(type, bit, v, r.known ? static_cast<size_t>(r.reply - 8) : 0, bit >= 0 ? r.name : name, &data); !why.empty()) return kInvalid;
+    if(std::string why = enip_encode(type, bit, v, r.known ? static_cast<size_t>(r.reply - 8) : 0, bit >= 0 ? r.name : name, &data); !why.empty())
+        return Answer::not_sent(why);
     CipReply reply;
-    if(bit >= 0) {
-        const Result res = transact(enip_write_bit(r.path, enip_type_size(type), bit, v.as_number() != 0), kCipReadModifyWrite, reply, why);
-        if(res != kOk) return res;
-    }
-    else {
-        const Result res = transact(enip_write_tag(r.path, type, 1, data.data(), data.size()), kCipWriteTag, reply, why);
-        if(res != kOk) return res;
-    }
+    const Answer a = bit >= 0 ? transact(enip_write_bit(r.path, enip_type_size(type), bit, v.as_number() != 0), kCipReadModifyWrite, reply)
+                              : transact(enip_write_tag(r.path, type, 1, data.data(), data.size()), kCipWriteTag, reply);
+    if(a.kind != Outcome::Ok) return a;
     if(reply.status) {
-        why = enip_status_text(reply.status, reply.ext);
         if(!r.known) { std::lock_guard<std::mutex> lock(types_lock_); r.declared_wrong = true; }   // (the dtype was wrong, maybe: learn the type next time)
-        return kRefused;
+        return Answer::refused(enip_status_text(reply.status, reply.ext));
     }
-    return kOk;
+    return Answer::ok();
 }
 
-EnipDriver::Result EnipDriver::write_item(Item& it, const Value& v, std::string& why)
+Answer EnipDriver::write_item(Item& it, const Value& v)
 {
     // (the heartbeat on a tag the PLC says is a BOOL: it would never change - driver.hpp heartbeat_on_bit)
     if(it.tag == heartbeat_tag() && it.read < reads_.size() && reads_[it.read].known && reads_[it.read].type.code == kCipBool) heartbeat_on_bit();
-    const Result r = write_value(reads_[it.read], it.addr.bit, raw_of(it, v), it.declared, it.name, why);
-    if(r == kRefused && !heartbeat_quiet(*it.tag)) HML_WARN("enip: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), it.name.c_str(), why.c_str());
-    if(r == kInvalid) why = it.name + ": " + why;          // (write_done says it: "enip: writing '<tag>': <row>: <why> - not written")
-    return r;
+    Answer a = write_value(reads_[it.read], it.addr.bit, raw_of(it, v), it.declared, it.name);
+    if(a.kind == Outcome::Refused && !heartbeat_quiet(*it.tag)) HML_WARN("enip: writing '%s' (%s): the PLC refused: %s", it.tag->name().c_str(), it.name.c_str(), a.why.c_str());
+    // (NotSent: not the device's refusal - nothing was sent; write_done says it: "enip: writing '<tag>': <row>: <why> - not written".
+    // It was said as one, and the OFF of a held button kept a lasting "refused by the device" sign: #452 BUG-3)
+    if(a.kind == Outcome::NotSent) a.why = it.name + ": " + a.why;
+    return a;
 }
 
 // ---------------------------------------------------------------- an address without a tag (System > Addresses)
 
-EnipDriver::Result EnipDriver::device_do(const DeviceRequest& rq, DeviceResult& rs)
+Answer EnipDriver::device(const DeviceRequest& rq, DeviceResult& rs)
 {
     std::string err, why;
     const auto a = enip_parse_address(rq.address, &err);
-    if(!a) { rs.error = err; return kOk; }
+    if(!a) { rs.error = err; return Answer::ok(); }
     EnipAddress base = *a;
     base.bit = -1;
     Read r;
     r.addr = base;
     r.name = enip_format_address(base);
     r.path = enip_tag_path(base);
-    if(r.path.empty()) { rs.error = "the name is too long for a request"; return kOk; }
+    if(r.path.empty()) { rs.error = "the name is too long for a request"; return Answer::ok(); }
     const bool hex = rq.type == "hex";
-    Result res = kOk;
+    Answer res;
     if(rq.write) {
-        if(!write_allowed(*a, why)) { rs.error = "not written: " + why; return kOk; }
+        if(!write_allowed(*a, why)) { rs.error = "not written: " + why; return Answer::ok(); }
         const std::string value = trim(rq.value);
         if(a->bit >= 0) {
             bool on = false;
-            if(!device_parse_bit(value, on)) { rs.error = "a bit is written with 0 or 1"; return kOk; }
-            res = write_value(r, a->bit, Value::number(on ? 1 : 0), std::nullopt, r.name, why);
+            if(!device_parse_bit(value, on)) { rs.error = "a bit is written with 0 or 1"; return Answer::ok(); }
+            res = write_value(r, a->bit, Value::number(on ? 1 : 0), std::nullopt, r.name);
         }
         else {
-            res = learn(r, why);
-            if(res == kOk) {
+            res = learn(r);
+            if(res.kind == Outcome::Ok) {
                 // the text as a value of the PLC's type
                 Value v = Value::string(rq.value);
                 if(!enip_type_string(r.type)) {
@@ -905,7 +879,7 @@ EnipDriver::Result EnipDriver::device_do(const DeviceRequest& rq, DeviceResult& 
                         if(as_hex && s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s.erase(0, 2);
                         if(as_hex) {
                             good = !s.empty() && s.size() <= static_cast<size_t>(n * 2) && s.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
-                            if(!good) { rs.error = vformat("in hexadecimal, %s takes 0 .. %s", enip_type_name(t).c_str(), std::string(static_cast<size_t>(n * 2), 'F').c_str()); return kOk; }
+                            if(!good) { rs.error = vformat("in hexadecimal, %s takes 0 .. %s", enip_type_name(t).c_str(), std::string(static_cast<size_t>(n * 2), 'F').c_str()); return Answer::ok(); }
                             const uint64_t u = std::strtoull(s.c_str(), nullptr, 16);
                             // (the bits as they are: a signed type takes the pattern)
                             std::vector<uint8_t> bytes;
@@ -917,14 +891,14 @@ EnipDriver::Result EnipDriver::device_do(const DeviceRequest& rq, DeviceResult& 
                             d = good ? std::strtod(s.c_str(), &end) : 0;
                             good = good && end && *end == '\0';
                             const double lo = is_signed(t) ? -std::ldexp(1.0, n * 8 - 1) : 0, hi = is_signed(t) ? std::ldexp(1.0, n * 8 - 1) - 1 : std::ldexp(1.0, n * 8) - 1;
-                            if(good && (d < lo || d > hi)) { rs.error = vformat("%s takes %.0f .. %.0f", enip_type_name(t).c_str(), lo, hi); return kOk; }
+                            if(good && (d < lo || d > hi)) { rs.error = vformat("%s takes %.0f .. %.0f", enip_type_name(t).c_str(), lo, hi); return Answer::ok(); }
                         }
                     }
-                    else { rs.error = r.name + " is " + enip_type_name(t) + ": write one of its members"; return kOk; }
-                    if(!good) { rs.error = vformat("not a value for %s", enip_type_name(t).c_str()); return kOk; }
+                    else { rs.error = r.name + " is " + enip_type_name(t) + ": write one of its members"; return Answer::ok(); }
+                    if(!good) { rs.error = vformat("not a value for %s", enip_type_name(t).c_str()); return Answer::ok(); }
                     v = Value::number(d);
                 }
-                res = write_value(r, -1, v, std::nullopt, r.name, why);
+                res = write_value(r, -1, v, std::nullopt, r.name);
             }
         }
     }
@@ -932,12 +906,12 @@ EnipDriver::Result EnipDriver::device_do(const DeviceRequest& rq, DeviceResult& 
         const int count = std::clamp(rq.count, 1, kDeviceMaxCount);
         EnipType type;
         std::vector<uint8_t> values;
-        res = read_tag(r.path, static_cast<uint16_t>(a->bit >= 0 ? 1 : count), type, values, why);
-        if(res == kOk) {
+        res = read_tag(r.path, static_cast<uint16_t>(a->bit >= 0 ? 1 : count), type, values);
+        if(res.kind == Outcome::Ok) {
             const int size = enip_type_size(type);
             if(a->bit >= 0) {
-                if(!enip_type_integer(type)) { rs.error = "a bit is a bit of an integer (" + r.name + ": " + enip_type_name(type) + ")"; return kOk; }
-                if(a->bit >= size * 8) { rs.error = vformat("%s has bits 0..%d", enip_type_name(type).c_str(), size * 8 - 1); return kOk; }
+                if(!enip_type_integer(type)) { rs.error = "a bit is a bit of an integer (" + r.name + ": " + enip_type_name(type) + ")"; return Answer::ok(); }
+                if(a->bit >= size * 8) { rs.error = vformat("%s has bits 0..%d", enip_type_name(type).c_str(), size * 8 - 1); return Answer::ok(); }
                 for(int i = a->bit; i < std::min(a->bit + count, size * 8); i++) rs.values.push_back((values[static_cast<size_t>(i / 8)] >> (i % 8)) & 1 ? "1" : "0");
             }
             else if(enip_type_string(type)) {
@@ -949,154 +923,16 @@ EnipDriver::Result EnipDriver::device_do(const DeviceRequest& rq, DeviceResult& 
             else if(size > 0 && type.code != kCipStruct) {
                 for(int i = 0; i < count; i++) rs.values.push_back(text_of(type, values.data() + static_cast<size_t>(i) * static_cast<size_t>(size), hex));
             }
-            else { rs.error = r.name + " is " + enip_type_name(type) + ": name one of its members"; return kOk; }
+            else { rs.error = r.name + " is " + enip_type_name(type) + ": name one of its members"; return Answer::ok(); }
         }
     }
-    if(!route_error_.empty()) { rs.error = route_error_; return res; }
-    if(res == kRefused) rs.error = "the PLC refused: " + why;
-    else if(res == kInvalid) rs.error = why;
-    else if(res == kFatal) rs.error = "no answer";
+    // (the route failed: said as it is - the module on the way answered, not the PLC)
+    if(res.kind == Outcome::Refused) rs.error = res.why.compare(0, 10, "the route ") == 0 ? res.why : "the PLC refused: " + res.why;
+    else if(res.kind == Outcome::NotSent) rs.error = res.why;
+    else if(res.lost()) rs.error = "no answer";
     else rs.ok = true;
     if(rs.ok && rq.write) HML_INFO("enip: %s written with %s (System > Addresses)", enip_format_address(*a).c_str(), rq.value.c_str());
     return res;
-}
-
-// ---------------------------------------------------------------- the thread
-
-void EnipDriver::set_online(bool on)
-{
-    link_set(on);
-    if(!on) {
-        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
-        std::deque<Write> lost;
-        {
-            std::lock_guard<std::mutex> lock(qlock_);
-            for(const Write& w : queue_) items_[w.item].pending_writes--;
-            lost.swap(queue_);
-        }
-        for(const Write& w : lost) write_dropped(*items_[w.item].tag, w.value);
-    }
-    if(online_ == (on ? 1 : 0)) return;
-    // never reached since the start (a wrong address, a PLC that is off): why, as a warning - the log said only
-    // "disconnected", as information, for a connection that never was
-    if(!on && online_ < 0) {
-        HML_WARN("%s %s: cannot connect (%s)", type(), stream_->describe().c_str(), stream_->last_error().empty() ? "no answer" : stream_->last_error().c_str());
-        online_ = 0;
-        if(status_tag_) status_tag_->set_number(0, this);
-        return;
-    }
-    online_ = on ? 1 : 0;
-    HML_INFO("enip %s %s", stream_->describe().c_str(), on ? vformat("connected (session 0x%08X, route \"%s\")", session_, route_text_.c_str()).c_str() : "disconnected");
-    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
-    if(status_tag_ && !on) status_tag_->set_number(0, this);
-}
-
-void EnipDriver::thread_main()
-{
-    uint32_t backoff = 500;
-    auto wait = [this](uint32_t ms) { for(uint32_t t = 0; t < ms && running_; t += 50) sleep_ms(50); };
-    bool reached = false;                          // a request reached the controller on this connection
-    while(running_) {
-        if(!stream_->is_open()) {
-            if(!stream_->open() || !handshake()) {
-                close_link();
-                set_online(false);
-                device_fail_all("not connected");
-                wait(backoff);
-                if(backoff < 5000) backoff *= 2;
-                continue;
-            }
-            reached = false;
-        }
-        const uint32_t cycle_start = millis();
-        bool link_ok = true;
-        for(;;) {                                   // writes first: operator actions feel immediate
-            Write w;
-            {
-                std::lock_guard<std::mutex> lock(qlock_);
-                if(queue_.empty()) queue_full_said_ = false;
-                if(queue_.empty() || !link_ok) break;
-                w = queue_.front();
-                queue_.pop_front();
-            }
-            std::string why;
-            const Result wr = write_item(items_[w.item], w.value, why);
-            // (kInvalid: not the device's refusal - nothing was sent; it was said as one, and the OFF of a held button kept
-            // a lasting "refused by the device" sign: #452 BUG-3)
-            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : wr == kInvalid ? WriteResult::DoesNotFit : WriteResult::Refused, why);
-            if(wr == kFatal) link_ok = false;
-            std::lock_guard<std::mutex> lock(qlock_);
-            items_[w.item].pending_writes--;
-        }
-        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Addresses)
-            DeviceRequest rq;
-            if(!device_next(id, rq)) break;
-            DeviceResult rs;
-            if(device_do(rq, rs) == kFatal) link_ok = false;
-            device_done(id, std::move(rs));
-        }
-        // (the whole plan, also when a reply showed that it can be better: that one is for the next round)
-        incomplete_ = false;
-        for(size_t q = 0; link_ok && q < requests_.size() && running_; q++) {
-            if(!multiple_ && requests_[q].size() > 1) { incomplete_ = true; continue; }
-            if(read_request(q) == kFatal) link_ok = false;
-        }
-        if(link_ok && plan_dirty_) plan();
-        if(!link_ok) {
-            device_fail_all("not connected");
-            if(!route_error_.empty()) { connect_failed(route_error_); route_error_.clear(); }
-            else if(running_) HML_WARN("enip %s: communication error (%s), reconnecting", stream_->describe().c_str(), stream_->last_error().empty() ? "timeout" : stream_->last_error().c_str());
-            close_link();
-            set_online(false);
-            wait(backoff);
-            if(backoff < 5000) backoff *= 2;
-            continue;
-        }
-        if(!reached) {                              // (online once the controller answered, not only the module on the way)
-            reached = true;
-            backoff = 500;
-            connect_said_.clear();
-            set_online(true);
-        }
-        if(!incomplete_) link_polled();
-        const uint32_t elapsed = millis() - cycle_start;
-        const uint32_t rest = elapsed < poll_ms_ ? poll_ms_ - elapsed : 0;
-        for(uint32_t t = 0; t < rest && running_; t += 10) sleep_ms(rest - t < 10 ? rest - t : 10);
-    }
-    close_link();
-    set_online(false);
-}
-
-// UI thread: a mapped tag changed. Queue a write unless we caused it.
-void EnipDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
-{
-    if(source == this) return;
-    for(size_t i = 0; i < items_.size(); i++) {
-        Item& it = items_[i];
-        if(it.tag != &tag || !it.writable) continue;
-        // (a value that does not fit a type that is known: write_tag asked write_route before the tag changed - asked
-        // here again for who writes without it, the heartbeat: the same answer)
-        if(refuse_write(tag.name(), misfit(it, v))) continue;
-        if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
-        std::lock_guard<std::mutex> lock(qlock_);
-        if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
-        // Many are waiting: nothing has been sent for a while (no connection), or many tags were
-        // written at once. The newest value of a tag is the one that counts: it replaces the one
-        // waiting. A tag that is not waiting yet gets a place while there is room; with none left
-        // the oldest write gives its place.
-        if(!queue_full_said_ && link_state() != 1) {
-            queue_full_said_ = true;
-            HML_WARN("enip: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", queue_.size());
-        }
-        auto old = std::find_if(queue_.rbegin(), queue_.rend(), [i](const Write& w) { return w.item == i; });
-        if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ i, v }); continue; }   // (to the end: the order of the writes holds)
-        if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
-        items_[queue_.front().item].pending_writes--;
-        write_dropped(*items_[queue_.front().item].tag, queue_.front().value, true);
-        queue_.pop_front();
-        queue_.push_back({ i, v });
-        it.pending_writes++;
-    }
 }
 
 } // namespace

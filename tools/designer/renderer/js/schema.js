@@ -705,6 +705,7 @@ const SCHEMA = {
                { k: 'port', t: 'number', ...SPEC_DRV.port(44818), hint: 'EtherNet/IP' },
                { k: 'path', t: 'text', placeholder: '1,0', hint: 'the route to the CPU: 1,0 = the backplane, slot 0 (ControlLogix; the default when empty). none = no route: CompactLogix 5380, Micro800, Omron NJ / NX' },
                { k: 'poll_ms', t: 'number', ...SPEC_DRV.poll }, { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(1000, 50, 60000), hint: 'how long to wait for an answer' },
+               { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before connecting again; doubles up to 5 s, back to this once the PLC was read' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },
