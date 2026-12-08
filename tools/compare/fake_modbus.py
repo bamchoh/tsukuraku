@@ -19,7 +19,8 @@ Options
   --maxq N --over MODE         at most N registers / bits in one request; with more: exc (exception 3), ignore (no
                                answer), close (closes the connection), short (answers N)
   --refuse area:addr,...       a read or write that touches the address gets exception 2 (an address it does not have)
-  --plan "t:cmd,t:cmd,..."     t = seconds after the first connection. cmd:
+  --plan "t:cmd,t:cmd,..."     t = seconds on the runtime's clock of --click (--start-log runtime.log), a step
+                               between two rounds of reads (plan_clock.py). cmd:
        refuse+area/addr  unrefuse+area/addr       as --refuse, from now on / no longer
        busyw / normal                             writes get exception 6 (busy) / are taken again
        down / up                                  connections are closed and refused / accepted again
@@ -30,18 +31,22 @@ Options
                                                   0x0B (the target did not respond) / passes it on again
 """
 import json
+import os
 import socket
 import struct
 import sys
 import threading
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from plan_clock import PlanClock  # noqa: E402 (beside this file; run with -I)
+
 AREAS = ('holding', 'input', 'coil', 'discrete')
 RD = {1: 'coil', 2: 'discrete', 3: 'holding', 4: 'input'}
 
 
 def parse_args(argv):
-    o = {'port': 502, 'log': None, 'set': '', 'units': '', 'maxq': 100000, 'over': 'exc', 'refuse': '', 'plan': '', 'framing': 'tcp'}
+    o = {'port': 502, 'log': None, 'start-log': None, 'set': '', 'units': '', 'maxq': 100000, 'over': 'exc', 'refuse': '', 'plan': '', 'framing': 'tcp'}
     i = 0
     while i < len(argv):
         k = argv[i].lstrip('-')
@@ -79,7 +84,7 @@ class Device:
         self.conns = []
         self.lock = threading.Lock()
         self.logf = open(o['log'], 'w', encoding='utf-8') if o['log'] else None
-        self.first_conn = threading.Event()
+        self.clock = PlanClock(o['start-log'])
 
     def log(self, *x):
         if self.logf:
@@ -88,51 +93,49 @@ class Device:
                 self.logf.flush()
 
     def run_plan(self):
-        self.first_conn.wait()
-        t0 = time.monotonic()
-        for t, c in self.plan:
-            d = t0 + t - time.monotonic()
-            if d > 0:
-                time.sleep(d)
-            cmd, _, arg = c.partition('+')
-            with self.lock:
-                if cmd == 'refuse':
-                    a, n = arg.split('/')
-                    self.refused.add((a, int(n)))
-                elif cmd == 'unrefuse':
-                    a, n = arg.split('/')
-                    self.refused.discard((a, int(n)))
-                elif cmd == 'busyw':
-                    self.busyw = True
-                elif cmd == 'normal':
-                    self.busyw = False
-                elif cmd == 'set':
-                    a, n, v = arg.split('/')
-                    self.mem[a][int(n)] = int(v)
-                elif cmd == 'slow':
-                    self.slow = float(arg) / 1000
-                elif cmd == 'down':
-                    self.down = True
-                    for s in self.conns:
-                        try:
-                            s.shutdown(socket.SHUT_RDWR)
-                            s.close()
-                        except OSError:
-                            pass
-                    self.conns = []
-                elif cmd == 'up':
-                    self.down = False
-                elif cmd == 'silent':
-                    self.silent.add(int(arg))
-                elif cmd == 'answer':
-                    self.silent.discard(int(arg))
-                elif cmd in ('gw0a', 'gw0b'):
-                    self.gwfail[int(arg)] = 0x0A if cmd == 'gw0a' else 0x0B
-                elif cmd == 'gwok':
-                    self.gwfail.pop(int(arg), None)
-                else:
-                    raise SystemExit('fake_modbus: unknown plan step ' + c)
-            self.log('plan', c)
+        self.clock.run(self.plan, self.take)
+
+    def take(self, c):
+        """One step of the plan (plan_clock.py says when)."""
+        cmd, _, arg = c.partition('+')
+        with self.lock:
+            if cmd == 'refuse':
+                a, n = arg.split('/')
+                self.refused.add((a, int(n)))
+            elif cmd == 'unrefuse':
+                a, n = arg.split('/')
+                self.refused.discard((a, int(n)))
+            elif cmd == 'busyw':
+                self.busyw = True
+            elif cmd == 'normal':
+                self.busyw = False
+            elif cmd == 'set':
+                a, n, v = arg.split('/')
+                self.mem[a][int(n)] = int(v)
+            elif cmd == 'slow':
+                self.slow = float(arg) / 1000
+            elif cmd == 'down':
+                self.down = True
+                for s in self.conns:
+                    try:
+                        s.shutdown(socket.SHUT_RDWR)
+                        s.close()
+                    except OSError:
+                        pass
+                self.conns = []
+            elif cmd == 'up':
+                self.down = False
+            elif cmd == 'silent':
+                self.silent.add(int(arg))
+            elif cmd == 'answer':
+                self.silent.discard(int(arg))
+            elif cmd in ('gw0a', 'gw0b'):
+                self.gwfail[int(arg)] = 0x0A if cmd == 'gw0a' else 0x0B
+            elif cmd == 'gwok':
+                self.gwfail.pop(int(arg), None)
+            else:
+                raise SystemExit('fake_modbus: unknown plan step ' + c)
+        self.log('plan', c)
 
     def touches_refused(self, area, a, q):
         return any((area, x) in self.refused for x in range(a, a + q))
@@ -207,6 +210,7 @@ class Device:
         buf = b''
         try:
             while True:
+                self.clock.done()
                 d = c.recv(512)
                 if not d:
                     break
@@ -216,6 +220,7 @@ class Device:
                     if len(buf) < n:
                         break
                     fr, buf = buf[:n], buf[n:]
+                    self.clock.got()
                     if crc16(fr[:-2]) != fr[-2:]:
                         self.log('X', 'crc', fr[0], 'none')
                         continue
@@ -223,7 +228,7 @@ class Device:
                     if not self.answers(unit):
                         continue
                     if self.slow:
-                        time.sleep(self.slow)
+                        self.clock.sleep(self.slow)
                     r = self.pdu(fr[1:-2], unit)
                     if r is None:
                         continue
@@ -233,6 +238,7 @@ class Device:
                     c.sendall(body + crc16(body))
         except OSError:
             pass
+        self.clock.done()
         try:
             c.close()
         except OSError:
@@ -252,6 +258,7 @@ class Device:
             return b
         try:
             while True:
+                self.clock.done()
                 h = rx(7)
                 if not h:
                     break
@@ -259,10 +266,11 @@ class Device:
                 p = rx(ln - 1)
                 if p is None:
                     break
+                self.clock.got()
                 if not self.answers(unit):
                     continue
                 if self.slow:
-                    time.sleep(self.slow)
+                    self.clock.sleep(self.slow)
                 r = self.pdu(p, unit)
                 if r is None:
                     continue
@@ -271,6 +279,7 @@ class Device:
                 c.sendall(struct.pack('>HHHB', tid, 0, len(r) + 1, unit) + r)
         except OSError:
             pass
+        self.clock.done()
         try:
             c.close()
         except OSError:
@@ -303,7 +312,7 @@ def main():
         with dev.lock:
             dev.conns.append(c)
         dev.log('conn')
-        dev.first_conn.set()
+        dev.clock.connected()
         threading.Thread(target=dev.serve, args=(c,), daemon=True).start()
 
 

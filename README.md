@@ -227,7 +227,8 @@ it with the release before: the job "Compare with the previous release" of the C
 build, each against a fake device (`tools/compare/fake_modbus.py`, `fake_slmp.py`, `fake_fins.py`, `fake_s7.py`, `fake_enip.py`: Python, no packages; with `"broker": true` also a fake MQTT broker, `fake_mqtt.py`, whose messages are compared too - with `"broker_send"` it also sends the runtime commands, as a peer would, and with `"broker_down": <seconds>` it goes away then; the drivers named in `"away"` get a port the tool holds without listening: a device that is away, whatever else runs on the machine) that writes down
 every request. A scenario (`scenario.json` beside its `project.json`) gives the device's values and a plan in time
 (refuse an address, take no writes, go away and come back, another station changes a value), the clicks (`--click`), the
-time to run and the tags to watch. Compared are the requests (writes in their order, the reads between them as a set),
+time to run and the tags to watch. The plan runs on the runtime's clock of the clicks, and each step comes between two
+rounds of reads (`tools/compare/plan_clock.py`): a step at 2 s and a click at 2 s are the same moment in every run. Compared are the requests (writes in their order, the reads between them as a set),
 the values of the watched tags (one a second, a repeated value once) and the CSV files the run wrote.
 
 A difference fails the job unless `tools/compare/expected/<scenario>.txt` lists it, one line each:

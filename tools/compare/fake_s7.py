@@ -15,7 +15,8 @@ Log lines (JSON, in the order the requests came, no times):
 answer: "ok", "codeXX" (the item return code), "errXXXX" (the header error class / code), "none" (no answer),
 "broken" (an answer to another request).
 --set: area:byte:size=value - size bytes, big-endian, from that byte on (DB1:4:2=5, M:10:1=3, Q:0:1=1, DB1:10:4=1078530011).
-Plan (t = seconds after the first connection), the steps of fake_slmp.py and fake_modbus.py:
+Plan (t = seconds on the runtime's clock of --click - --start-log; a step comes between two rounds of
+reads: plan_clock.py), the steps of fake_slmp.py and fake_modbus.py:
     excw / normal                  writes get item code 03 (access denied) / are taken again
     refuse+DB1/20 / unrefuse+DB1/20   a read or write item that touches the byte gets code 05 (address out of range)
     down / up                      connections are closed and refused / accepted again
@@ -26,18 +27,22 @@ Plan (t = seconds after the first connection), the steps of fake_slmp.py and fak
     hdrerr+8104 / hdrerr+0         every read / write gets that header error (class, code) / normal answers again
 """
 import json
+import os
 import socket
 import struct
 import sys
 import threading
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from plan_clock import PlanClock  # noqa: E402 (beside this file; run with -I)
+
 AREAS = {0x81: 'I', 0x82: 'Q', 0x83: 'M', 0x84: 'DB'}
 PDU = 480
 
 
 def parse_args(argv):
-    o = {'port': 102, 'log': None, 'set': '', 'plan': ''}
+    o = {'port': 102, 'log': None, 'start-log': None, 'set': '', 'plan': ''}
     i = 0
     while i < len(argv):
         k = argv[i].lstrip('-')
@@ -66,7 +71,7 @@ class Device:
         self.conns = []
         self.lock = threading.Lock()
         self.logf = open(o['log'], 'w', encoding='utf-8') if o['log'] else None
-        self.first_conn = threading.Event()
+        self.clock = PlanClock(o['start-log'])
 
     def area(self, a):
         return self.mem.setdefault(a, bytearray(65536))
@@ -81,50 +86,48 @@ class Device:
                 self.logf.flush()
 
     def run_plan(self):
-        self.first_conn.wait()
-        t0 = time.monotonic()
-        for t, c in self.plan:
-            d = t0 + t - time.monotonic()
-            if d > 0:
-                time.sleep(d)
-            cmd, _, arg = c.partition('+')
-            with self.lock:
-                if cmd == 'excw':
-                    self.excw = True
-                elif cmd == 'normal':
-                    self.excw = False
-                elif cmd in ('refuse', 'unrefuse'):
-                    a, n = arg.split('/')
-                    (self.refused.add if cmd == 'refuse' else self.refused.discard)((a, int(n)))
-                elif cmd == 'set':
-                    a, b, n, v = arg.split('/')
-                    self.put(a, int(b), int(n), int(v))
-                elif cmd == 'down':
-                    self.down = True
-                    for s in self.conns:
-                        try:
-                            s.shutdown(socket.SHUT_RDWR)
-                            s.close()
-                        except OSError:
-                            pass
-                    self.conns = []
-                elif cmd == 'up':
-                    self.down = False
-                elif cmd == 'slowr':
-                    self.slowr = float(arg) / 1000
-                elif cmd == 'silent':
-                    self.silent = True
-                elif cmd == 'answer':
-                    self.silent = False
-                elif cmd == 'broken':
-                    self.broken = True
-                elif cmd == 'fixed':
-                    self.broken = False
-                elif cmd == 'hdrerr':
-                    self.hdrerr = int(arg, 16)
-                else:
-                    raise SystemExit('fake_s7: unknown plan step ' + c)
-            self.log('plan', c)
+        self.clock.run(self.plan, self.take)
+
+    def take(self, c):
+        """One step of the plan (plan_clock.py says when)."""
+        cmd, _, arg = c.partition('+')
+        with self.lock:
+            if cmd == 'excw':
+                self.excw = True
+            elif cmd == 'normal':
+                self.excw = False
+            elif cmd in ('refuse', 'unrefuse'):
+                a, n = arg.split('/')
+                (self.refused.add if cmd == 'refuse' else self.refused.discard)((a, int(n)))
+            elif cmd == 'set':
+                a, b, n, v = arg.split('/')
+                self.put(a, int(b), int(n), int(v))
+            elif cmd == 'down':
+                self.down = True
+                for s in self.conns:
+                    try:
+                        s.shutdown(socket.SHUT_RDWR)
+                        s.close()
+                    except OSError:
+                        pass
+                self.conns = []
+            elif cmd == 'up':
+                self.down = False
+            elif cmd == 'slowr':
+                self.slowr = float(arg) / 1000
+            elif cmd == 'silent':
+                self.silent = True
+            elif cmd == 'answer':
+                self.silent = False
+            elif cmd == 'broken':
+                self.broken = True
+            elif cmd == 'fixed':
+                self.broken = False
+            elif cmd == 'hdrerr':
+                self.hdrerr = int(arg, 16)
+            else:
+                raise SystemExit('fake_s7: unknown plan step ' + c)
+        self.log('plan', c)
 
     @staticmethod
     def var(p):
@@ -146,7 +149,7 @@ class Device:
             n = s7[11]
             items = [self.var(s7[12 + 12 * i:24 + 12 * i]) for i in range(n)]
             if act and self.slowr:
-                time.sleep(self.slowr)
+                self.clock.sleep(self.slowr)
             data = b''
             for i, (name, byte, bit, count) in enumerate(items):
                 where, kind = ('%d.%d' % (byte, bit), 'bit') if bit >= 0 else (byte, 'byte')
@@ -214,10 +217,12 @@ class Device:
             c.sendall(b'\x03\x00' + struct.pack('>H', 4 + len(cotp_and_data)) + cotp_and_data)
         try:
             while True:
+                self.clock.done()
                 h = rx(4)
                 if h[:2] != b'\x03\x00':
                     break
                 body = rx((h[2] << 8 | h[3]) - 4)
+                self.clock.got()
                 if len(body) >= 2 and body[1] == 0xE0:                 # COTP connection request
                     if self.silent:
                         self.log('hello', 'none')
@@ -246,6 +251,7 @@ class Device:
                     tpkt(b'\x02\xF0\x80' + ans)
         except OSError:
             pass
+        self.clock.done()
         try:
             c.close()
         except OSError:
@@ -275,7 +281,7 @@ def main():
         with dev.lock:
             dev.conns.append(c)
         dev.log('conn')
-        dev.first_conn.set()
+        dev.clock.connected()
         threading.Thread(target=dev.serve, args=(c,), daemon=True).start()
 
 

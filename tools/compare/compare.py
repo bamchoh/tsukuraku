@@ -3,12 +3,13 @@
 device (Modbus TCP / RTU, SLMP, FINS, S7, EtherNet/IP) that writes down every request, and compare what each did. Python standard library only.
 
     python tools/compare/compare.py --new build/bin/hml_runtime --old baseline/hml_runtime [--out compare-out]
-                                    [--only mb_writes,mb_types] [--jobs 4] [--port-base 38000]
+                                    [--only mb_writes,mb_types] [--jobs 4] [--port-base 38000]   (ports port-base .. + jobs - 1)
     python tools/compare/compare.py --new A --old B --self-check    (each runtime twice: is a scenario deterministic?)
 
 For every scenario it records, for each runtime:
   - the requests the device got: the writes in their order, the reads (and connections) between two writes as a sorted
-    set, the steps of the device's plan (refuse, down, another station's value ...) where they came;
+    set, the steps of the device's plan (refuse, down, another station's value ...) where they came - a step at t s is
+    taken t s after the runtime's clock of --click started, between two rounds of reads (plan_clock.py);
   - the values: the line the injected script logs every second, repeated lines once;
   - the CSV files the run wrote: name (digits as N), header, the rows with times replaced by T;
   - with "broker": true in scenario.json: what a fake MQTT broker (fake_mqtt.py) got, in its order - the project's MQTT
@@ -29,6 +30,7 @@ import csv
 import difflib
 import json
 import os
+import queue
 import re
 import shutil
 import socket
@@ -144,7 +146,8 @@ def run_one(exe, name, sc, work, port, out):
     pj, disp = prepare(name, sc, work, port, broker_port, away)
     req = os.path.join(work, 'requests.jsonl')
     dev_args = [sys.executable, '-I', os.path.join(HERE, DEVICES[sc.get('device', 'modbus')]),
-                '--port', str(port), '--log', req] + [str(a) for a in sc.get('device_args', [])]
+                '--port', str(port), '--log', req, '--start-log', os.path.join(work, 'runtime.log')]
+    dev_args += [str(a) for a in sc.get('device_args', [])]   # (--start-log: the plan's clock is the runtime's clock of --click)
     if sc.get('plan'):
         dev_args += ['--plan', sc['plan']]
     dev = subprocess.Popen(dev_args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -379,15 +382,22 @@ def main():
     labels = [('old', a.old), ('new', a.new)]
     if a.self_check:
         labels = [('old', a.old), ('old2', a.old), ('new', a.new), ('new2', a.new)]
-    jobs = []
-    for i, n in enumerate(scs):
-        for j, (lab, exe) in enumerate(labels):
-            jobs.append((n, lab, exe, a.port_base + i * len(labels) + j))
+    jobs = [(n, lab, exe) for n in scs for lab, exe in labels]
+    # (a port for each of the runs at the same time: --port-base .. --port-base + --jobs - 1, taken back when a run ends)
+    ports = queue.Queue()
+    for i in range(a.jobs):
+        ports.put(a.port_base + i)
+
+    def run_on_a_port(exe, n, lab):
+        port = ports.get()
+        try:
+            return run_one(exe, n, scs[n], os.path.join(out, 'runs', n, lab), port, out)
+        finally:
+            ports.put(port)
     t0 = time.time()
     recs = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as pool:
-        futs = {pool.submit(run_one, exe, n, scs[n], os.path.join(out, 'runs', n, lab), port, out): (n, lab)
-                for n, lab, exe, port in jobs}
+        futs = {pool.submit(run_on_a_port, exe, n, lab): (n, lab) for n, lab, exe in jobs}
         for f in concurrent.futures.as_completed(futs):
             n, lab = futs[f]
             try:

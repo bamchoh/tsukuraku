@@ -20,7 +20,8 @@ encapsulation status of the whole message), "none" (no answer), "broken" (an ans
 *n: an array of n elements (each the value). --set: name[i]=value, after the tags.
 --route: the route the messages have to come through ("1,0", the default: port 1, slot 0); "" - none: the messages
 come straight (an Unconnected Send is taken too).
-Plan (t = seconds after the first connection), the steps of fake_s7.py:
+Plan (t = seconds on the runtime's clock of --click - --start-log; a step comes between two rounds of
+reads: plan_clock.py), the steps of fake_s7.py:
     excw / normal                    writes get 0F (privilege violation) / are taken again
     refuse+Name/XX / unrefuse+Name   every access of the tag (an element of an array: of the array) gets status XX
     down / up                        connections are closed and refused / accepted again
@@ -33,11 +34,15 @@ Plan (t = seconds after the first connection), the steps of fake_s7.py:
     nomsp / msp                      the Multiple Service Packet is answered 08 (not supported) / taken again
 """
 import json
+import os
 import socket
 import struct
 import sys
 import threading
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from plan_clock import PlanClock  # noqa: E402 (beside this file; run with -I)
 
 TYPES = {'BOOL': (0xC1, 1), 'SINT': (0xC2, 1), 'INT': (0xC3, 2), 'DINT': (0xC4, 4), 'LINT': (0xC5, 8),
          'USINT': (0xC6, 1), 'UINT': (0xC7, 2), 'UDINT': (0xC8, 4), 'REAL': (0xCA, 4), 'LREAL': (0xCB, 8),
@@ -47,7 +52,7 @@ SIGNED = {0xC2, 0xC3, 0xC4, 0xC5}
 
 
 def parse_args(argv):
-    o = {'port': 44818, 'log': None, 'tags': '', 'set': '', 'route': '1,0', 'plan': ''}
+    o = {'port': 44818, 'log': None, 'start-log': None, 'tags': '', 'set': '', 'route': '1,0', 'plan': ''}
     i = 0
     while i < len(argv):
         k = argv[i].lstrip('-')
@@ -154,7 +159,7 @@ class Device:
         self.session = 0x1000
         self.lock = threading.Lock()
         self.logf = open(o['log'], 'w', encoding='utf-8') if o['log'] else None
-        self.first_conn = threading.Event()
+        self.clock = PlanClock(o['start-log'])
 
     def log(self, *x):
         if self.logf:
@@ -163,61 +168,59 @@ class Device:
                 self.logf.flush()
 
     def run_plan(self):
-        self.first_conn.wait()
-        t0 = time.monotonic()
-        for t, c in self.plan:
-            d = t0 + t - time.monotonic()
-            if d > 0:
-                time.sleep(d)
-            cmd, _, arg = c.partition('+')
-            with self.lock:
-                if cmd == 'excw':
-                    self.excw = True
-                elif cmd == 'normal':
-                    self.excw = False
-                elif cmd == 'refuse':
-                    n, st = arg.split('/')
-                    self.refused[n.lower()] = int(st, 16)
-                elif cmd == 'unrefuse':
-                    self.refused.pop(arg.lower(), None)
-                elif cmd == 'set':
-                    k, v = arg.split('/')
-                    n, e = split_name(k)
-                    self.tags[n].put(e or 0, v)
-                elif cmd == 'down':
-                    self.down = True
-                    for s in self.conns:
-                        try:
-                            s.shutdown(socket.SHUT_RDWR)
-                            s.close()
-                        except OSError:
-                            pass
-                    self.conns = []
-                elif cmd == 'up':
-                    self.down = False
-                elif cmd == 'slowr':
-                    self.slowr = float(arg) / 1000
-                elif cmd == 'silent':
-                    self.silent = True
-                elif cmd == 'answer':
-                    self.silent = False
-                elif cmd == 'broken':
-                    self.broken = True
-                elif cmd == 'fixed':
-                    self.broken = False
-                elif cmd == 'route':
-                    self.route_fail = arg == 'fail'
-                elif cmd == 'encap':
-                    self.encap = int(arg, 16)
-                elif cmd == 'nomsp':
-                    self.msp = False
-                elif cmd == 'msp':
-                    self.msp = True
-                else:
-                    raise SystemExit('fake_enip: unknown plan step ' + c)
-            self.log('plan', c)
+        self.clock.run(self.plan, self.take)
 
-    # ---------------------------------------------------------------- CIP
+    def take(self, c):
+        """One step of the plan (plan_clock.py says when)."""
+        cmd, _, arg = c.partition('+')
+        with self.lock:
+            if cmd == 'excw':
+                self.excw = True
+            elif cmd == 'normal':
+                self.excw = False
+            elif cmd == 'refuse':
+                n, st = arg.split('/')
+                self.refused[n.lower()] = int(st, 16)
+            elif cmd == 'unrefuse':
+                self.refused.pop(arg.lower(), None)
+            elif cmd == 'set':
+                k, v = arg.split('/')
+                n, e = split_name(k)
+                self.tags[n].put(e or 0, v)
+            elif cmd == 'down':
+                self.down = True
+                for s in self.conns:
+                    try:
+                        s.shutdown(socket.SHUT_RDWR)
+                        s.close()
+                    except OSError:
+                        pass
+                self.conns = []
+            elif cmd == 'up':
+                self.down = False
+            elif cmd == 'slowr':
+                self.slowr = float(arg) / 1000
+            elif cmd == 'silent':
+                self.silent = True
+            elif cmd == 'answer':
+                self.silent = False
+            elif cmd == 'broken':
+                self.broken = True
+            elif cmd == 'fixed':
+                self.broken = False
+            elif cmd == 'route':
+                self.route_fail = arg == 'fail'
+            elif cmd == 'encap':
+                self.encap = int(arg, 16)
+            elif cmd == 'nomsp':
+                self.msp = False
+            elif cmd == 'msp':
+                self.msp = True
+            else:
+                raise SystemExit('fake_enip: unknown plan step ' + c)
+        self.log('plan', c)
+
+# ---------------------------------------------------------------- CIP
 
     def resolve(self, p):
         """The tag a request path names: (key, tag, element) - element None when it is outside the array; tag None
@@ -359,9 +362,11 @@ class Device:
         session = 0
         try:
             while True:
+                self.clock.done()
                 h = rx(24)
                 cmd, ln = u16(h, 0), u16(h, 2)
                 body = rx(ln)
+                self.clock.got()
                 ctx = h[12:20]
                 if cmd == 0x65:                                          # RegisterSession
                     if self.silent:
@@ -401,9 +406,9 @@ class Device:
                     label = 'broken'
                 evs = []
                 if cip and cip[0] == 0x4C and self.slowr and label is None:
-                    time.sleep(self.slowr)
+                    self.clock.sleep(self.slowr)
                 elif cip and cip[0] == 0x0A and self.slowr and label is None and self.msp:
-                    time.sleep(self.slowr)
+                    self.clock.sleep(self.slowr)
                 rep = self.service(cip, label if label != 'broken' else None, evs)
                 if label == 'broken':
                     evs = [e[:-1] + ['broken'] if e[0] in ('R', 'W', 'M', 'X') else e for e in evs]
@@ -423,6 +428,7 @@ class Device:
                 c.sendall(struct.pack('<HHII', 0x6F, len(cpf), session, status) + ctx + b'\0\0\0\0' + cpf)
         except (OSError, IndexError, struct.error):
             pass
+        self.clock.done()
         try:
             c.close()
         except OSError:
@@ -446,7 +452,7 @@ def main():
         with dev.lock:
             dev.conns.append(c)
         dev.log('conn')
-        dev.first_conn.set()
+        dev.clock.connected()
         threading.Thread(target=dev.serve, args=(c,), daemon=True).start()
 
 
