@@ -15,6 +15,7 @@
 #include "util.hpp"
 #include "network_writes.hpp"
 #include "write_tag.hpp"
+#include "write_watch.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -202,15 +203,24 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
 {
     const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_" + std::to_string(millis()));
     fs::create_directories(dir);
+    // One Runtime and one operation log for all the pairs: a Runtime closes the logs, and opening and closing the
+    // operation log's SQLite file for each of the ~130 pairs was nearly all of the time - 1 s here, 9 to 13 s on a
+    // Windows runner. What a new Runtime would make clean, each pair puts back at its end (Done).
+    Runtime rt;
+    json oplog_cfg = json::object();
+    REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
     for(const Entry& e : entries()) {
         for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::DoesNotFit, Reason::Offline, Reason::NotReadYet }) {
             if(reason == Reason::Value && !e.can_be_bad) continue;
             if(e.after.empty() && reason != Reason::Value) continue;     // (an entry that is here for its bad value only)
             CAPTURE(e.name);
             CAPTURE(reason_name(reason));
-            Runtime rt;
             struct Done {                                             // (also when a REQUIRE stops the case)
-                ~Done() { write_notices_clear(); operation_log().clear(); ui().unload_all(); drivers().stop_all(); scanner().clear(); }
+                ~Done()
+                {
+                    write_notices_clear(); ui().unload_all(); drivers().stop_all(); scanner().clear(); write_watch_reset();
+                    tags().clear(); hmltest::reset_globals(); system_settings().clear(); system_settings().register_actions();
+                }
             } done;
             const std::string name = reason == Reason::Tag ? "sys.alarm.pipe" : "pipe";       // (sys_tags.hpp: the runtime reports it)
             Tag* t = tags().create(name, e.type, &e.init, e.limits, e.lo, e.hi);
@@ -226,8 +236,6 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
             if(reason == Reason::DoesNotFit) plc->route[t] = WriteProblem::DoesNotFit;
             if(reason == Reason::NotReadYet) plc->connected_not_read();
             else if(reason != Reason::Offline) plc->up(rt);
-            json oplog_cfg = json::object();
-            REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
             auto writes = [] { std::vector<Operation> w; for(const Operation& op : operation_log().query()) if(op.kind == "write" || op.kind == "monitor") w.push_back(op); return w; };
             const size_t lines_before = writes().size();
             REQUIRE(ui().build_screen(json::parse(R"({ "name": "pop", "popup": true, "w": 100, "h": 60, "children": [ { "type": "label", "text": "p" } ] })"), ""));
@@ -280,6 +288,7 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
             }
         }
     }
+    operation_log().clear();
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
