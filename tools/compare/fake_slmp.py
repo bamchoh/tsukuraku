@@ -8,17 +8,22 @@ Log lines (JSON, in the order the requests came, no times):
     ["R", "D", 100, points, "word"|"bit", answer]     batch read (0401)
     ["W", "D", 100, [values], "word"|"bit", answer]   batch write (1401)
     ["plan", "<command>"]
-Plan (t = seconds after the first connection): excw / normal (writes get end code 0x4031 / are taken again),
+Plan (t = seconds on the runtime's clock of --click - --start-log; a step comes between two rounds of
+reads: plan_clock.py): excw / normal (writes get end code 0x4031 / are taken again),
 down / up, set+D/100/value (another station changes a value), slowr+ms (every read is answered that much later;
 slowr+0: back to normal), silent / answer (nothing is answered, the connection stays: logged with answer "none" / answered
 again), broken / fixed (a read is answered one word short - an answer of another length, logged "broken" / right again).
 """
 import json
+import os
 import socket
 import struct
 import sys
 import threading
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from plan_clock import PlanClock  # noqa: E402 (beside this file; run with -I)
 
 CODES = {0xA8: 'D', 0xB4: 'W', 0xAF: 'R', 0x90: 'M', 0x9C: 'X', 0x9D: 'Y', 0xA0: 'B', 0x92: 'L'}
 BIT = {'M', 'X', 'Y', 'B', 'L'}
@@ -26,7 +31,7 @@ NAMES = {v: k for k, v in CODES.items()}
 
 
 def parse_args(argv):
-    o = {'port': 5007, 'log': None, 'set': '', 'plan': ''}
+    o = {'port': 5007, 'log': None, 'start-log': None, 'set': '', 'plan': ''}
     i = 0
     while i < len(argv):
         k = argv[i].lstrip('-')
@@ -57,7 +62,7 @@ class Device:
         self.conns = []
         self.lock = threading.Lock()
         self.logf = open(o['log'], 'w', encoding='utf-8') if o['log'] else None
-        self.first_conn = threading.Event()
+        self.clock = PlanClock(o['start-log'])
 
     def log(self, *x):
         if self.logf:
@@ -66,45 +71,43 @@ class Device:
                 self.logf.flush()
 
     def run_plan(self):
-        self.first_conn.wait()
-        t0 = time.monotonic()
-        for t, c in self.plan:
-            d = t0 + t - time.monotonic()
-            if d > 0:
-                time.sleep(d)
-            cmd, _, arg = c.partition('+')
-            with self.lock:
-                if cmd == 'excw':
-                    self.excw = True
-                elif cmd == 'normal':
-                    self.excw = False
-                elif cmd == 'set':
-                    dev, n, v = arg.split('/')
-                    self.mem[(dev, int(n))] = int(v)
-                elif cmd == 'down':
-                    self.down = True
-                    for s in self.conns:
-                        try:
-                            s.shutdown(socket.SHUT_RDWR)
-                            s.close()
-                        except OSError:
-                            pass
-                    self.conns = []
-                elif cmd == 'slowr':
-                    self.slowr = float(arg) / 1000
-                elif cmd == 'up':
-                    self.down = False
-                elif cmd == 'silent':
-                    self.silent = True
-                elif cmd == 'answer':
-                    self.silent = False
-                elif cmd == 'broken':
-                    self.broken = True
-                elif cmd == 'fixed':
-                    self.broken = False
-                else:
-                    raise SystemExit('fake_slmp: unknown plan step ' + c)
-            self.log('plan', c)
+        self.clock.run(self.plan, self.take)
+
+    def take(self, c):
+        """One step of the plan (plan_clock.py says when)."""
+        cmd, _, arg = c.partition('+')
+        with self.lock:
+            if cmd == 'excw':
+                self.excw = True
+            elif cmd == 'normal':
+                self.excw = False
+            elif cmd == 'set':
+                dev, n, v = arg.split('/')
+                self.mem[(dev, int(n))] = int(v)
+            elif cmd == 'down':
+                self.down = True
+                for s in self.conns:
+                    try:
+                        s.shutdown(socket.SHUT_RDWR)
+                        s.close()
+                    except OSError:
+                        pass
+                self.conns = []
+            elif cmd == 'slowr':
+                self.slowr = float(arg) / 1000
+            elif cmd == 'up':
+                self.down = False
+            elif cmd == 'silent':
+                self.silent = True
+            elif cmd == 'answer':
+                self.silent = False
+            elif cmd == 'broken':
+                self.broken = True
+            elif cmd == 'fixed':
+                self.broken = False
+            else:
+                raise SystemExit('fake_slmp: unknown plan step ' + c)
+        self.log('plan', c)
 
     def serve(self, c):
         def rx(n):
@@ -117,9 +120,11 @@ class Device:
             return b
         try:
             while True:
+                self.clock.done()
                 h = rx(9)
                 ln = struct.unpack('<H', h[7:9])[0]
                 b = rx(ln)
+                self.clock.got()
                 cmd, sub = struct.unpack('<HH', b[2:6])
                 d = b[6:]
                 num = d[0] | d[1] << 8 | d[2] << 16
@@ -137,7 +142,7 @@ class Device:
                     continue
                 if cmd == 0x0401:
                     if self.slowr:
-                        time.sleep(self.slowr)
+                        self.clock.sleep(self.slowr)
                     with self.lock:
                         for i in range(pts):
                             if sub & 1:      # in bits: two points a byte, high nibble first
@@ -181,6 +186,7 @@ class Device:
                 c.sendall(b'\xd0\x00' + h[2:7] + struct.pack('<HH', len(out) + 2, end) + out)
         except OSError:
             pass
+        self.clock.done()
         try:
             c.close()
         except OSError:
@@ -204,7 +210,7 @@ def main():
         with dev.lock:
             dev.conns.append(c)
         dev.log('conn')
-        dev.first_conn.set()
+        dev.clock.connected()
         threading.Thread(target=dev.serve, args=(c,), daemon=True).start()
 
 

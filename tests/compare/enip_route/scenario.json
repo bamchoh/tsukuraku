@@ -1,11 +1,11 @@
 {
- "description": "EtherNet/IP: from 2 s to 3.4 s the module on the route answers every Unconnected Send with 01 / 0312 (no module at that slot: 0.11.0 gave the connection up, now a refusal - decided in #483), inc pressed at 2.8 s (by the runtime's clock; the device's starts at the first connection, a little earlier, so the inc comes at 2.8 - 3.1 s device time: the window ends late enough for the new build to read through the failing route after the inc every time, and before 0.11.0 tries again at 3.5 s or later); another station sets W4 to 50 at 5 s; from 6 s to 7 s every message gets the encapsulation status 0064 (invalid session: a new connection and session); from 8.5 s to 9.5 s the status 0003 (a refusal, the session stays); from 10 s the CPU does not take the Multiple Service Packet (08: one request per tag from then on); inc at 11 s",
+ "description": "EtherNet/IP: from 2 s to 4 s the module on the route answers every Unconnected Send with 01 / 0312 (no module at that slot: 0.11.0 gave the connection up, now a refusal - decided in #483), inc pressed at 2.8 s (the device's plan runs on the runtime's clock of clicks: the new build reads through the failing route again at about 3.5 s, after the inc; 0.11.0 has no connection at 2.8 s - it tried again at 2.5 s and tries at 3.5 s); another station sets W4 to 50 at 5 s; from 6 s to 7 s every message gets the encapsulation status 0064 (invalid session: a new connection and session); from 8.5 s to 9.5 s the status 0003 (a refusal, the session stays); from 10 s the CPU does not take the Multiple Service Packet (08: one request per tag from then on); inc at 11 s",
  "device": "enip",
  "device_args": [
   "--tags",
   "W4:INT=5,D6:DINT=6"
  ],
- "plan": "2:route+fail,3.4:route+ok,5:set+W4/50,6:encap+0064,7:encap+0,8.5:encap+0003,9.5:encap+0,10:nomsp",
+ "plan": "2:route+fail,4:route+ok,5:set+W4/50,6:encap+0064,7:encap+0,8.5:encap+0003,9.5:encap+0,10:nomsp",
  "run_ms": 12500,
  "clicks": [
   "100,50,2800",
