@@ -1760,13 +1760,13 @@ The driver connects to a broker with MQTT 3.1.1, sends tag values (publish), and
 | `client_id` | Use a different value for each device |
 | `topic_prefix` | Put in front of every topic |
 | `status_topic` | On connecting, `online` (retain); when the connection is lost, the broker publishes `offline` as the last will |
-| `status_tag` | 1 while connected |
+| `status_tag` | 1 once connected and subscribed (the broker answered the SUBSCRIBE - without subscriptions, the CONNECT); 0 when the connection goes |
 | `payload` | `value` (default. `21.5`; a number with every digit - `1234567.891`, not `1.23457e+06`; a bool is `true` / `false`) / `json` (`{"v": 21.5, "ts": milliseconds}`) |
 | `qos` / `retain` | The defaults for publish (QoS is 0 or 1) |
 | `publish[]` | `tag`, `topic` (default: the tag name), `mode`: `change` (default, when the value changes) / `interval` (every `interval_ms`), `qos`, `retain` |
 | `subscribe[]` | `tag`, `topic` (default: the tag name), `accept_retained`. **Only the tags written here are written from outside.** Wildcards (`+` `#`) cannot be used |
 | `accept_retained` | `false` (default): a retained message on a subscribed topic is ignored. `true`: it is taken like any other (the default for `subscribe[]`; each entry can say its own) |
-| `keepalive_s` / `timeout_ms` / `reconnect_ms` | Default 30 seconds / 5000 ms (connect and handshake) / 1000 ms (the first wait before a reconnect. It doubles up to 30 seconds) |
+| `keepalive_s` / `timeout_ms` / `reconnect_ms` | Default 30 seconds (5 .. 3600: a PINGREQ when nothing was sent for half of it; no PINGRESP within it - the connection is made again) / 5000 ms (connect, handshake, the answers to CONNECT and SUBSCRIBE) / 1000 ms (the first wait before a reconnect, 100 .. 30000. It doubles at each failure up to 30 seconds and starts again from this value once the broker answered the SUBSCRIBE) |
 
 - A received value is checked: a number for a numeric tag; `true` / `false` / `1` / `0` / `on` / `off` for a bool; UTF-8 of
   256 bytes or less for a string. A value outside the `min` / `max` of the tag is not written (a warning in the log). The form `{"v": ...}` is accepted too. Then it is checked as a write of a screen is ("A write that did not reach the device"): a tag the runtime reports, a field of a system page, a row its PLC does not write (`"access": "ro"` ...), outside `write_ranges`, a value its PLC's address does not hold, a PLC that is away or not read yet since it connected - not written, the tag keeps its value. There is nobody to answer: the log says it once per topic and reason (`mqtt: 'cmd/sp' -> sp refused: no connection to 'plc'`), again after a command of the topic went through; no badge, no line in the operation log (nobody at the panel did it).
@@ -1779,6 +1779,7 @@ The driver connects to a broker with MQTT 3.1.1, sends tag values (publish), and
 - A JSON message is taken up to 64 KiB and 32 levels of nesting; a deeper one is refused.
 - For a packet from the broker, the driver checks the length (up to 64 KiB), the type, the flags and the topic (UTF-8, no wildcards);
   when the packet is broken, it drops the connection and connects again (QoS 2 is not supported).
+  A subscription the broker refuses (SUBACK 0x80) gives its tags no value - greyed, alarms on them not checked, `sys.comm.no_value` - while the other topics go on (a PLC tag commanded over MQTT shows what its PLC reads).
 - While the broker cannot be reached, the driver remembers only the latest value of each `change` topic and sends it on connecting.
   A QoS 1 message that has not been acknowledged (PUBACK) is sent again with DUP after the reconnect (up to 100 messages).
 - The password is not written to the log. It is in `project.local.json` in plain text, so anybody who can read the files of the device can read it.

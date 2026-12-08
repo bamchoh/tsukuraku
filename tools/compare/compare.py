@@ -14,7 +14,8 @@ For every scenario it records, for each runtime:
   - with "broker": true in scenario.json: what a fake MQTT broker (fake_mqtt.py) got, in its order - the project's MQTT
     drivers are pointed at it. "broker_send": [[seconds, topic, payload], ...] makes it a peer that sends those messages
     (seconds after the runtime subscribed; the topic with the project's topic_prefix). "broker_down": seconds - the
-    broker goes away then (its process is ended: the runtime's connection is reset), and stays away.
+    broker goes away then (its process is ended: the runtime's connection is reset), and stays away. "broker_refuse":
+    [topic, ...] - the broker refuses those subscriptions (SUBACK 0x80).
   - with "away": ["<driver>", ...] in scenario.json: those drivers are pointed at a port of their own that the tool holds
     bound without listening for the whole run - a device that is away, whatever runs on the machine (a simulator on 502).
 A line that is in one record and not in the other is a difference. It fails the run unless tools/compare/expected/
@@ -112,10 +113,11 @@ def fakefb(out):
     return so
 
 
-def start_broker(work, send=()):
+def start_broker(work, send=(), refuse=()):
     """The fake MQTT broker of a scenario with "broker": true - on a port the system gives (it says which)."""
     b = subprocess.Popen([sys.executable, '-I', os.path.join(HERE, 'fake_mqtt.py'), '--port', '0',
-                          '--log', os.path.join(work, 'broker.jsonl'), '--send', json.dumps(list(send))],
+                          '--log', os.path.join(work, 'broker.jsonl'), '--send', json.dumps(list(send)),
+                          '--refuse', json.dumps(list(refuse))],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     line = b.stdout.readline().split()
     if len(line) != 2 or line[0] != b'ready':
@@ -126,7 +128,7 @@ def start_broker(work, send=()):
 
 def run_one(exe, name, sc, work, port, out):
     os.makedirs(work)
-    broker, broker_port = start_broker(work, sc.get('broker_send', ())) if sc.get('broker') else (None, None)
+    broker, broker_port = start_broker(work, sc.get('broker_send', ()), sc.get('broker_refuse', ())) if sc.get('broker') else (None, None)
     if broker and sc.get('broker_down') is not None:
         threading.Timer(float(sc['broker_down']), broker.kill).start()
     away = away_ports(sc)

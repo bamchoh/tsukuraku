@@ -499,6 +499,7 @@ Object.assign(I18N.TEXT_JA, {
   'what the published tags use when their row does not say': '送信するタグの行に書いていないときの値',
   'connect / handshake': '接続とハンドシェイクの時間制限',
   'first wait before connecting again; doubles up to 30 s': '再接続までの最初の待ち。30 秒まで倍に延びる',
+  'first wait before connecting again; doubles up to 30 s, back to this once the broker answered the SUBSCRIBE': '再接続までの最初の待ち。30 秒まで倍に延び、ブローカーが SUBSCRIBE に答えるとこの値へ戻る',
   '(the tag name)': '（タグ名）',
 });
 I18N.PATTERNS_JA.push(

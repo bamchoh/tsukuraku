@@ -38,7 +38,10 @@
 // (a set point that is to be restored), not a command. While the broker cannot be reached the newest value of each "change"
 // topic is kept and sent when the connection is back (older ones are dropped). QoS 1 messages
 // that were not acknowledged are sent again after a reconnect.
-#include "driver.hpp"
+// The connection follows the common flow (driver_flow.hpp): read done at the SUBACK (a topic refused there - 0x80 - gives
+// its tags no value), a PINGREQ without a PINGRESP within keepalive_s is a lost connection, and the wait before connecting
+// again doubles from reconnect_ms up to 30 s, back to reconnect_ms at every SUBACK.
+#include "driver_flow.hpp"
 #include "logdb.hpp"
 #include "mqtt.hpp"
 #include "network_writes.hpp"
@@ -51,11 +54,12 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <map>
 #include <mutex>
-#include <thread>
+#include <optional>
 
 namespace hml {
 namespace {
@@ -88,14 +92,44 @@ struct Sub {
 // on whatever walks it.
 constexpr int kMaxDepth = 32;
 
-class MqttDriver final : public Driver {
+// On the common connection flow (driver_flow.hpp, #483): the values come by a subscription. open() = the connection,
+// CONNECT / CONNACK, SUBSCRIBE / SUBACK - read done at the SUBACK (no subscription: at the CONNACK); pump() = what the
+// broker sends (commands, acknowledgements, PINGRESP) and the values to publish; the keep-alive is MQTT's PINGREQ /
+// PINGRESP (no answer within keepalive_s: NoAnswer, the connection is made again).
+// Publishing is not a write to a device: it stays outside the flow's write queue (whose writes are dropped when the
+// connection goes and refused before read done - rule A of #452). The newest value of each topic waits here, also while
+// the broker is away, and goes out when the connection is back (as before).
+class MqttDriver final : public FlowDriver {
 public:
     explicit MqttDriver(const json& cfg);
-    ~MqttDriver() override { stop(); }
+    ~MqttDriver() override { stop(); }      // (the thread calls this class's functions: ended while they are still its own)
     bool ok() const { return ok_; }
     const char* type() const override { return "mqtt"; }
     bool start() override;
     void stop() override;
+
+protected:
+    std::string describe() const override { return host_ + ":" + std::to_string(port_) + (tls_.enabled ? " (TLS)" : ""); }
+    Answer open() override;
+    void   close() override;
+    size_t read_requests() const override { return 0; }
+    Answer read(size_t) override { return Answer::ok(); }
+    Source source() const override { return Source::Subscription; }
+    Liveness liveness() const override { return Liveness::KeepAlive; }
+    Answer pump(uint32_t wait_ms) override;
+    // a PINGREQ is out: an answer within keepalive_s of it (or of a packet the broker sent since), or the broker is gone
+    uint32_t keepalive_deadline_ms() const override
+    {
+        if(!ping_out_) return 0;
+        const uint32_t from = static_cast<int32_t>(last_in_ - ping_at_) > 0 ? last_in_ : ping_at_;
+        return from + keep_ms();
+    }
+    // (nothing is written through the flow's queue: a subscribed tag is written by the one write pipeline - network_writes)
+    size_t write_rows() const override { return 0; }
+    Tag&   write_row_tag(size_t) const override { std::abort(); }
+    std::string misfit(size_t, const Value&) const override { return ""; }
+    Answer write(size_t, const Value&) override { return Answer::not_sent("not written by mqtt"); }
+    Answer device(const DeviceRequest&, DeviceResult& rs) override { rs.error = "not supported"; return Answer::refused("not supported"); }
 
 private:
     std::string payload_of(const Value& v) const;
@@ -103,10 +137,13 @@ private:
     bool apply_command(const Sub& s, const std::string& payload);
     bool apply_text(Tag* t, const std::string& from, const std::string& payload);
     void apply_message(const Sub& s, const std::string& payload);
-    bool session();                 // one connection, until it breaks or stop()
-    bool send(const MqttBytes& b) { return link_.write(b); }
-    void set_online(bool on);
-    void thread_main();
+    bool send(const MqttBytes& b);
+    int  next_packet(uint32_t wait_ms, std::optional<mqtt::Packet>& out, std::string& why);    // 1 packet, 0 none, -1 broken
+    Answer handle(const mqtt::Packet& p);       // a packet of the broker after the CONNACK
+    void subscribed(const std::vector<uint8_t>& granted);
+    Answer publish_due();
+    uint32_t keep_ms() const { return static_cast<uint32_t>(connect_.keepalive_s) * 1000; }
+    uint16_t next_id() { const uint16_t id = next_id_++; if(!next_id_) next_id_ = 1; return id; }
 
     std::string host_;
     uint16_t port_ = 8883;
@@ -115,16 +152,17 @@ private:
     std::string prefix_, status_topic_;
     bool json_payload_ = false;
     uint32_t timeout_ms_ = 5000;
-    uint32_t reconnect_ms_ = 1000;              // first wait before connecting again (doubles up to 30 s)
-    uint32_t online_since_ = 0;                 // millis() when the session came up
-    Tag* status_tag_ = nullptr;
     std::vector<Pub> pubs_;
     std::vector<Sub> subs_;
 
     MqttLink link_;
-    std::thread thread_;
-    std::atomic<bool> running_{ false };
-    int online_ = -1;
+    // (the driver's thread only)
+    std::vector<uint8_t> in_;                   // what came in and is not a whole packet yet
+    bool session_ = false;                      // CONNACK taken on this connection: a stop says "offline" and DISCONNECT
+    bool ping_out_ = false;
+    uint32_t last_send_ = 0, last_in_ = 0, ping_at_ = 0;      // millis()
+    uint16_t sub_id_ = 0;
+    bool suback_ = false;
 
     std::mutex mu_;
     // pub index -> newest value not sent yet, in the order they were written (a topic written again goes to the end with
@@ -141,13 +179,11 @@ private:
     uint16_t next_id_ = 1;
     bool ok_ = false;
 };
-
 // a certificate or key file of the project: inside its folder, or "" and an error (project_files.hpp)
 std::string resolve(const std::string& p, const char* what) { return project_file_path(p, project().info().dir, what); }
 
 MqttDriver::MqttDriver(const json& cfg)
 {
-    link_set(false);
     host_ = jstr(cfg, "host", "");
     if(host_.empty()) { HML_ERROR("mqtt: \"host\" is needed"); return; }
     tls_.enabled = jbool(cfg, "tls", true);
@@ -176,7 +212,11 @@ MqttDriver::MqttDriver(const json& cfg)
     if(auto pw = jstr_opt(cfg, "password"); pw && !pw->empty()) { connect_.password = *pw; connect_.has_password = true; }
     if(connect_.has_password && !connect_.has_username) HML_WARN("mqtt: a password without a user name is not sent (MQTT 3.1.1)");
     timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "mqtt", "timeout_ms", 5000));
-    reconnect_ms_ = static_cast<uint32_t>(driver_number(cfg, "mqtt", "reconnect_ms", 1000));
+    FlowConfig fc;
+    fc.timeout_ms = timeout_ms_;
+    fc.reconnect_ms = static_cast<uint32_t>(driver_number(cfg, "mqtt", "reconnect_ms", 1000));      // (doubled up to 30 s)
+    fc.reconnect_max_ms = 30000;
+    flow_config(fc);
     prefix_ = jstr(cfg, "topic_prefix", "");
     json_payload_ = iequals(jstr(cfg, "payload", "value"), "json");
     status_topic_ = jstr(cfg, "status_topic", "");
@@ -186,9 +226,9 @@ MqttDriver::MqttDriver(const json& cfg)
         else { connect_.will_topic = status_topic_; connect_.will_payload = "offline"; connect_.will_retain = true; }
     }
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
-        status_tag_ = tags().find(*st);
-        if(!status_tag_) HML_WARN("mqtt: unknown status_tag '%s'", st->c_str());
-        link_status_tag(status_tag_);
+        Tag* status = tags().find(*st);
+        if(!status) HML_WARN("mqtt: unknown status_tag '%s'", st->c_str());
+        flow_status_tag(status);
     }
     const uint8_t qos = static_cast<uint8_t>(std::clamp(jnum(cfg, "qos", 0), 0.0, 1.0));
     const bool retain = jbool(cfg, "retain", false);
@@ -295,17 +335,13 @@ bool MqttDriver::start()
         std::lock_guard<std::mutex> l(mu_);
         put(pending_, i, pubs_[i].tag->get());           // the value at start
     }
-    running_ = true;
-    link_.set_keep_going([this] { return running_.load(); });
-    thread_ = std::thread([this] { thread_main(); });
-    return true;
+    link_.set_keep_going([this] { return running(); });
+    return FlowDriver::start();
 }
 
 void MqttDriver::stop()
 {
-    if(!running_) return;
-    running_ = false;
-    if(thread_.joinable()) thread_.join();
+    FlowDriver::stop();
     network_writes().forget(this);                   // (what it queued and was not written yet: never written now)
 }
 
@@ -401,150 +437,187 @@ bool MqttDriver::apply_text(Tag* t, const std::string& from, const std::string& 
     return queued;
 }
 
-void MqttDriver::set_online(bool on)
+bool MqttDriver::send(const MqttBytes& b)
 {
-    link_set(on);
-    if(online_ == (on ? 1 : 0)) return;
-    if(on || online_ == 1) HML_INFO("mqtt %s %s", link_.describe().c_str(), on ? "connected" : "disconnected");
-    online_ = on ? 1 : 0;
-    if(on) online_since_ = millis();
-    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
-    if(status_tag_ && !on) status_tag_->set_number(0, this);
-}
-
-bool MqttDriver::session()
-{
-    if(!link_.open(host_, port_, tls_, timeout_ms_)) { HML_WARN("mqtt: %s", link_.error().c_str()); return false; }
-    if(!send(mqtt::connect(connect_))) return false;
-    // read packets: a small buffer of what came in, cut into whole packets
-    std::vector<uint8_t> in;
-    auto next_packet = [&](uint32_t wait_ms, std::optional<mqtt::Packet>& out) -> int {   // 1 packet, 0 none, -1 broken
-        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(wait_ms);
-        for(;;) {
-            if(in.size() >= 2) {
-                size_t len = 0;
-                const int lb = mqtt::remaining_length(in.data() + 1, in.size() - 1, &len);
-                if(lb < 0) { HML_WARN("mqtt: the broker sent a packet that is too large or broken"); return -1; }
-                if(lb > 0 && in.size() >= 1 + static_cast<size_t>(lb) + len) {
-                    const size_t total = 1 + static_cast<size_t>(lb) + len;
-                    std::string err;
-                    out = mqtt::parse(in.data(), total, &err);
-                    in.erase(in.begin(), in.begin() + static_cast<long>(total));
-                    if(!out) { HML_WARN("mqtt: broken packet from the broker (%s)", err.c_str()); return -1; }
-                    return 1;
-                }
-            }
-            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count();
-            if(left <= 0 || !running_) return 0;
-            uint8_t buf[2048];
-            const int n = link_.read(buf, sizeof(buf), static_cast<uint32_t>(std::min<long long>(left, 50)));
-            if(n < 0) { HML_WARN("mqtt: %s", link_.error().c_str()); return -1; }
-            in.insert(in.end(), buf, buf + n);
-            // (what waits here is less than one packet - remaining_length refuses a longer one - and what was just read:
-            // a packet of the largest size followed at once by the next one was "too much data", and the driver reconnected)
-            if(in.size() > mqtt::kMaxIncoming + 8 + sizeof(buf)) { HML_WARN("mqtt: too much data from the broker"); return -1; }
-        }
-    };
-    std::optional<mqtt::Packet> p;
-    int r = next_packet(timeout_ms_, p);
-    if(r <= 0 || p->type != mqtt::CONNACK) { HML_WARN("mqtt %s: no CONNACK", link_.describe().c_str()); return false; }
-    if(p->return_code != 0) { HML_WARN("mqtt %s: connection refused: %s", link_.describe().c_str(), mqtt::connack_text(p->return_code).c_str()); return false; }
-    set_online(true);
-    if(!status_topic_.empty()) send(mqtt::publish(status_topic_, "online", 0, true, 0));
-    uint16_t sub_id = 0;
-    if(!subs_.empty()) {
-        std::vector<std::pair<std::string, uint8_t>> topics;
-        for(const Sub& s : subs_) topics.emplace_back(s.topic, 1);
-        sub_id = next_id_++;
-        if(!next_id_) next_id_ = 1;
-        if(!send(mqtt::subscribe(sub_id, topics))) return false;
-    }
-    for(auto& [id, b] : inflight_) {                      // QoS 1 not acknowledged before: again, as duplicates
-        b[0] |= 0x08;
-        if(!send(b)) return false;
-    }
-    auto last_send = std::chrono::steady_clock::now(), last_in = last_send;
-    bool ping_out = false;
-    while(running_) {
-        // values to send: changes (the newest of each), then intervals that are due
-        Pending todo;
-        { std::lock_guard<std::mutex> l(mu_); todo.swap(pending_); }
-        const uint32_t now_ms = millis();
-        for(size_t i = 0; i < pubs_.size(); i++)
-            if(pubs_[i].interval && now_ms - pubs_[i].last_ms >= pubs_[i].interval_ms) { pubs_[i].last_ms = now_ms; put(todo, i, pubs_[i].message ? Value() : pubs_[i].tag->get()); }
-        for(auto& [i, v] : todo) {
-            const Pub& pb = pubs_[i];
-            uint16_t id = 0;
-            if(pb.qos) { id = next_id_++; if(!next_id_) next_id_ = 1; }
-            MqttBytes b = mqtt::publish(pb.topic, pb.message ? message_of(pb) : payload_of(v), pb.qos, pb.retain, id);
-            if(pb.qos) {
-                if(inflight_.size() >= 100) inflight_.erase(inflight_.begin());   // (bounded: the oldest goes)
-                inflight_[id] = b;
-            }
-            if(!send(b)) {
-                // not sent: keep the newest value for the next connection
-                std::lock_guard<std::mutex> l(mu_);
-                Pending keep;
-                for(auto& kv : todo)
-                    if(std::none_of(pending_.begin(), pending_.end(), [&kv](const std::pair<size_t, Value>& p) { return p.first == kv.first; })) keep.push_back(kv);
-                keep.insert(keep.end(), pending_.begin(), pending_.end());      // (written since: after them)
-                pending_.swap(keep);
-                return false;
-            }
-            last_send = std::chrono::steady_clock::now();
-        }
-        // what the broker sends
-        r = next_packet(50, p);
-        if(r < 0) return false;
-        const auto t = std::chrono::steady_clock::now();
-        if(r > 0) {
-            last_in = t;
-            if(p->type == mqtt::PUBLISH) {
-                for(Sub& s : subs_) {
-                    if(s.topic != p->topic) continue;
-                    if(p->retain && !s.accept_retained) {
-                        // the broker's stored copy, not somebody's command now: it would be written again at every connect
-                        if(!s.retained_said) HML_WARN("mqtt: '%s': a retained message is ignored (it would be written again at every connect); \"accept_retained\": true takes it", s.topic.c_str());
-                        s.retained_said = true;
-                        continue;
-                    }
-                    if(s.message) apply_message(s, p->payload); else apply_command(s, p->payload);
-                }
-                if(p->qos == 1 && !send(mqtt::puback(p->packet_id))) return false;
-            }
-            else if(p->type == mqtt::PUBACK) inflight_.erase(p->packet_id);
-            else if(p->type == mqtt::SUBACK && p->packet_id == sub_id) {
-                for(size_t i = 0; i < p->granted.size() && i < subs_.size(); i++)
-                    if(p->granted[i] == 0x80) HML_WARN("mqtt: the broker refused the subscription to '%s'", subs_[i].topic.c_str());
-            }
-            else if(p->type == mqtt::PINGRESP) ping_out = false;
-        }
-        // keep alive: a ping when nothing was sent for half the time; no answer for a whole period = gone
-        const auto keep = std::chrono::seconds(connect_.keepalive_s);
-        if(t - last_send >= keep / 2 && !ping_out) { if(!send(mqtt::pingreq())) return false; ping_out = true; last_send = t; }
-        if(ping_out && t - last_in >= keep) { HML_WARN("mqtt %s: no answer to the keep-alive", link_.describe().c_str()); return false; }
-    }
-    if(!status_topic_.empty()) send(mqtt::publish(status_topic_, "offline", 0, true, 0));
-    send(mqtt::disconnect());
+    if(!link_.write(b)) return false;
+    last_send_ = millis();
     return true;
 }
 
-void MqttDriver::thread_main()
+// Whole packets out of what comes in: 1 a packet (out), 0 none within wait_ms, -1 the connection is broken (why).
+int MqttDriver::next_packet(uint32_t wait_ms, std::optional<mqtt::Packet>& out, std::string& why)
 {
-    uint32_t backoff = reconnect_ms_;
-    while(running_) {
-        const bool clean = session();
-        const bool was_online = online_ == 1;
-        link_.close();
-        set_online(false);
-        if(!running_ || clean) break;
-        // it worked: start again from the short wait - when it lasted (a broker that broke every session at
-        // once, a retained message too large, was asked again every second without end)
-        if(was_online && millis() - online_since_ > 30000) backoff = reconnect_ms_;
-        for(uint32_t t = 0; t < backoff && running_; t += 50) sleep_ms(50);
-        backoff = std::min<uint32_t>(backoff * 2, 30000);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(wait_ms);
+    for(;;) {
+        if(in_.size() >= 2) {
+            size_t len = 0;
+            const int lb = mqtt::remaining_length(in_.data() + 1, in_.size() - 1, &len);
+            if(lb < 0) { why = "the broker sent a packet that is too large or broken"; return -1; }
+            if(lb > 0 && in_.size() >= 1 + static_cast<size_t>(lb) + len) {
+                const size_t total = 1 + static_cast<size_t>(lb) + len;
+                std::string err;
+                out = mqtt::parse(in_.data(), total, &err);
+                in_.erase(in_.begin(), in_.begin() + static_cast<long>(total));
+                if(!out) { why = "broken packet from the broker (" + err + ")"; return -1; }
+                last_in_ = millis();
+                return 1;
+            }
+        }
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count();
+        if(left <= 0 || !running()) return 0;
+        uint8_t buf[2048];
+        const int n = link_.read(buf, sizeof(buf), static_cast<uint32_t>(std::min<long long>(left, 50)));
+        if(n < 0) { why = link_.error(); return -1; }
+        in_.insert(in_.end(), buf, buf + n);
+        // (what waits here is less than one packet - remaining_length refuses a longer one - and what was just read:
+        // a packet of the largest size followed at once by the next one was "too much data", and the driver reconnected)
+        if(in_.size() > mqtt::kMaxIncoming + 8 + sizeof(buf)) { why = "too much data from the broker"; return -1; }
     }
-    set_online(false);
+}
+
+// The SUBACK: a topic the broker refused (0x80) gives its tags no value - greyed, alarms on them not checked, a line on
+// the badge (comm_watch) - while the others go on (#483: as a refused read). Only the tags whose device is this driver:
+// a PLC tag that is also commanded from here shows what its PLC reads.
+void MqttDriver::subscribed(const std::vector<uint8_t>& granted)
+{
+    suback_ = true;
+    for(size_t i = 0; i < subs_.size(); i++) {
+        const bool refused = i < granted.size() && granted[i] == 0x80;
+        if(refused) HML_WARN("mqtt: the broker refused the subscription to '%s': its tags have no value", subs_[i].topic.c_str());
+        auto grey = [&](Tag* t) { if(t && t->read_by(name())) t->set_device_refused(refused); };
+        grey(subs_[i].tag);
+        for(const Field& f : subs_[i].fields) grey(f.tag);
+    }
+}
+
+Answer MqttDriver::handle(const mqtt::Packet& p)
+{
+    if(p.type == mqtt::PUBLISH) {
+        for(Sub& s : subs_) {
+            if(s.topic != p.topic) continue;
+            if(p.retain && !s.accept_retained) {
+                // the broker's stored copy, not somebody's command now: it would be written again at every connect
+                if(!s.retained_said) HML_WARN("mqtt: '%s': a retained message is ignored (it would be written again at every connect); \"accept_retained\": true takes it", s.topic.c_str());
+                s.retained_said = true;
+                continue;
+            }
+            if(s.message) apply_message(s, p.payload); else apply_command(s, p.payload);
+        }
+        if(p.qos == 1 && !send(mqtt::puback(p.packet_id))) return Answer::broken(link_.error());
+    }
+    else if(p.type == mqtt::PUBACK) inflight_.erase(p.packet_id);
+    else if(p.type == mqtt::SUBACK && p.packet_id == sub_id_) subscribed(p.granted);
+    else if(p.type == mqtt::PINGRESP) ping_out_ = false;
+    return Answer::ok();
+}
+
+// CONNECT / CONNACK, then SUBSCRIBE / SUBACK: read done (FlowDriver T4) when this returns Ok.
+// A CONNACK with a return code: Refused (the back-off); no CONNACK or SUBACK within timeout_ms: NoAnswer.
+Answer MqttDriver::open()
+{
+    in_.clear();
+    session_ = ping_out_ = suback_ = false;
+    if(!link_.open(host_, port_, tls_, timeout_ms_)) return Answer::broken(link_.error());
+    if(!send(mqtt::connect(connect_))) return Answer::broken(link_.error());
+    std::optional<mqtt::Packet> p;
+    std::string why;
+    const int r = next_packet(timeout_ms_, p, why);
+    if(r < 0) return Answer::broken(why);
+    if(r == 0) return Answer::no_answer("no CONNACK within " + std::to_string(timeout_ms_) + " ms");
+    if(p->type != mqtt::CONNACK) return Answer::broken("no CONNACK");
+    if(p->return_code != 0) return Answer::refused("connection refused: " + mqtt::connack_text(p->return_code));
+    session_ = true;
+    if(!status_topic_.empty() && !send(mqtt::publish(status_topic_, "online", 0, true, 0))) return Answer::broken(link_.error());
+    if(!subs_.empty()) {
+        std::vector<std::pair<std::string, uint8_t>> topics;
+        for(const Sub& s : subs_) topics.emplace_back(s.topic, 1);
+        sub_id_ = next_id();
+        if(!send(mqtt::subscribe(sub_id_, topics))) return Answer::broken(link_.error());
+    }
+    for(auto& [id, b] : inflight_) {                      // QoS 1 not acknowledged before: again, as duplicates
+        b[0] |= 0x08;
+        if(!send(b)) return Answer::broken(link_.error());
+    }
+    if(subs_.empty()) return Answer::ok();
+    const uint32_t t0 = millis();
+    while(!suback_) {
+        const uint32_t spent = millis() - t0;
+        if(spent >= timeout_ms_ || !running()) return Answer::no_answer("no SUBACK within " + std::to_string(timeout_ms_) + " ms");
+        const int n = next_packet(timeout_ms_ - spent, p, why);
+        if(n < 0) return Answer::broken(why);
+        if(n == 0) continue;
+        if(p->type == mqtt::CONNACK) return Answer::broken("a second CONNACK");
+        const Answer a = handle(*p);
+        if(a.kind != Outcome::Ok) return a;
+    }
+    return Answer::ok();
+}
+
+// The driver's thread: the connection ends. A stop (not a loss) says "offline" on the status topic and DISCONNECT
+// (a loss leaves that to the last will).
+void MqttDriver::close()
+{
+    if(session_ && !running() && link_.is_open()) {
+        if(!status_topic_.empty()) link_.write(mqtt::publish(status_topic_, "offline", 0, true, 0));
+        link_.write(mqtt::disconnect());
+    }
+    session_ = false;
+    link_.close();
+}
+
+// Values to send: changes (the newest of each), then intervals that are due. Not sent (the connection broke): kept for
+// the next connection.
+Answer MqttDriver::publish_due()
+{
+    Pending todo;
+    { std::lock_guard<std::mutex> l(mu_); todo.swap(pending_); }
+    const uint32_t now_ms = millis();
+    for(size_t i = 0; i < pubs_.size(); i++)
+        if(pubs_[i].interval && now_ms - pubs_[i].last_ms >= pubs_[i].interval_ms) { pubs_[i].last_ms = now_ms; put(todo, i, pubs_[i].message ? Value() : pubs_[i].tag->get()); }
+    for(auto& [i, v] : todo) {
+        const Pub& pb = pubs_[i];
+        const uint16_t id = pb.qos ? next_id() : 0;
+        MqttBytes b = mqtt::publish(pb.topic, pb.message ? message_of(pb) : payload_of(v), pb.qos, pb.retain, id);
+        if(pb.qos) {
+            if(inflight_.size() >= 100) inflight_.erase(inflight_.begin());   // (bounded: the oldest goes)
+            inflight_[id] = b;
+        }
+        if(!send(b)) {
+            // not sent: keep the newest value for the next connection
+            std::lock_guard<std::mutex> l(mu_);
+            Pending keep;
+            for(auto& kv : todo)
+                if(std::none_of(pending_.begin(), pending_.end(), [&kv](const std::pair<size_t, Value>& p) { return p.first == kv.first; })) keep.push_back(kv);
+            keep.insert(keep.end(), pending_.begin(), pending_.end());      // (written since: after them)
+            pending_.swap(keep);
+            return Answer::broken(link_.error());
+        }
+    }
+    return Answer::ok();
+}
+
+// The driver's thread, again and again while connected (FlowDriver: at most wait_ms each): what is to be published, what
+// the broker sends, a PINGREQ when nothing was sent for half the keep-alive.
+Answer MqttDriver::pump(uint32_t wait_ms)
+{
+    Answer a = publish_due();
+    if(a.kind != Outcome::Ok) return a;
+    const uint32_t t0 = millis();
+    std::optional<mqtt::Packet> p;
+    std::string why;
+    for(;;) {
+        const uint32_t spent = millis() - t0;
+        const int r = next_packet(spent < wait_ms ? wait_ms - spent : 0, p, why);
+        if(r < 0) return Answer::broken(why);
+        if(r == 0) break;
+        if((a = handle(*p)).kind != Outcome::Ok) return a;
+    }
+    if(!ping_out_ && millis() - last_send_ >= keep_ms() / 2) {
+        if(!send(mqtt::pingreq())) return Answer::broken(link_.error());
+        ping_out_ = true;
+        ping_at_ = millis();
+    }
+    return Answer::ok();
 }
 
 } // namespace
