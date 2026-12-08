@@ -98,6 +98,9 @@ public:
     // T14, #483); the ms since that round began. Its tags are
     // greyed and their alarms not checked (comm_watch.hpp) until a round is read in time; writes go on. Any thread.
     virtual uint32_t values_old_ms() const { return 0; }
+    // The values are old because the rounds themselves are slow (the last complete round took longer than the limit -
+    // not writes that starve the reads): what to do, for the log ("" = not that). Any thread.
+    virtual std::string values_old_advice() const { return ""; }
 
     // ---- the heartbeat (a PLC driver whose settings name "heartbeat_tag"; README "Heartbeat")
     // A number the HMI counts up - 0, 1, 2 ... up to heartbeat_wrap(), then 0 again - every "heartbeat_ms" (default

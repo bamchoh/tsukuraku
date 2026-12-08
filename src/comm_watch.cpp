@@ -24,6 +24,7 @@ std::set<const Tag*> s_no_value_said;                    // ... that the log was
 std::set<std::string> s_lost;                            // the drivers whose sys.comm.lost.<name> is 1 now
 std::set<std::string> s_old;                             // the connected drivers whose values are old now (values_old_ms)
 std::set<std::string> s_old_said;                        // ... that the log was told about
+std::set<std::string> s_old_advised;                     // ... whose slow rounds the log was told what to do about
 
 // The tag is read by a driver whose values are old now.
 bool old_tag(const Tag& t)
@@ -73,6 +74,7 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
     s_lost.clear();
     s_old.clear();
     s_old_said.clear();
+    s_old_advised.clear();
     set_tag("sys.comm.down", Value::number(0, TagType::Int));
     set_tag("sys.comm.old", Value::number(0, TagType::Int));
     set_tag("sys.comm.drivers", Value::string(""));
@@ -132,6 +134,16 @@ void comm_watch_poll(uint32_t now)
                      "or a device that answers slowly): its tags are shown greyed, and alarms on them are not checked",
                      n.c_str(), static_cast<unsigned>(ms / 1000));
     }
+    // the rounds themselves are slow (not writes that starve them): what to do - once an episode (the slow round may
+    // end after the values were said to be old)
+    for(Driver* d : drivers().all()) {
+        if(!s_old.count(d->name()) || s_old_advised.count(d->name())) continue;
+        const std::string advice = d->values_old_advice();
+        if(advice.empty()) continue;
+        s_old_advised.insert(d->name());
+        HML_WARN("driver '%s': %s", d->name().c_str(), advice.c_str());
+    }
+    for(auto it = s_old_advised.begin(); it != s_old_advised.end();) it = s_old.count(*it) ? std::next(it) : s_old_advised.erase(it);
     for(auto it = s_old_said.begin(); it != s_old_said.end();) {
         if(s_old.count(*it)) { ++it; continue; }
         HML_INFO("driver '%s': the values are read in time again", it->c_str());

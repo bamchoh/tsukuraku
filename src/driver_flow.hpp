@@ -101,6 +101,7 @@ public:
     // round began, the age of its oldest value (0: not old, or not reading in rounds now - Initialising / Backoff grey by
     // themselves, a subscription has its keep-alive). Any thread.
     uint32_t values_old_ms() const override;
+    std::string values_old_advice() const override;
     uint32_t old_ms() const { return std::max<uint32_t>(cfg_.poll_ms > UINT32_MAX / 5 ? UINT32_MAX : cfg_.poll_ms * 5, cfg_.old_min_ms); }
     // The wait of the next back-off (reconnect_ms .. reconnect_max_ms).
     uint32_t backoff_ms() const { return backoff_.load(); }

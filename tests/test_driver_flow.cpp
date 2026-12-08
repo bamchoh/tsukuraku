@@ -741,6 +741,8 @@ TEST_CASE("flow: T14 - writes that keep coming starve the reads: the values are 
     CHECK(tagnum("sys.comm.old") == 1);
     CHECK(comm_watch_text().find("fake: values old (last read 0 s ago)") != std::string::npos);
     CHECK(logged("driver 'fake': the values are old") == 1);
+    CHECK(d->values_old_advice().empty());                   // (the rounds are not slow: the writes are the cause)
+    CHECK(logged("raise poll_ms") == 0);
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     CHECK(rows_named(d->events(), "write ").size() > writes);
     CHECK(d->count("read 0") <= reads + 1);                  // (starved)
@@ -785,9 +787,14 @@ TEST_CASE("flow: T14 - a device that answers slowly: old as long as its rounds t
         CHECK(d->values_old_ms() > 150);
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
+    // what to do, for the log (comm_watch says it once an episode)
+    const std::string advice = d->values_old_advice();
+    CHECK(advice.find("a round of reading takes 0.") == 0);
+    CHECK(advice.find("raise poll_ms (the limit is 5 x poll_ms) or read fewer rows") != std::string::npos);
     // it answers in time again: the first round read in time ends it
     slow = false;
     REQUIRE(until(rt, [&] { return d->values_old_ms() == 0; }, 3000));
+    CHECK(d->values_old_advice().empty());
     // gone: the back-off says it (no connection), not this rule
     refuse = true;
     REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Backoff; }, 3000));

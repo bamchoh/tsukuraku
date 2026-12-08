@@ -69,6 +69,16 @@ uint32_t FlowDriver::values_old_ms() const
     return now - began - took > limit || took > limit ? now - began : 0;
 }
 
+std::string FlowDriver::values_old_advice() const
+{
+    if(source() != Source::Polling || state_.load() != State::Running) return "";
+    const uint32_t took = static_cast<uint32_t>(last_round_.load()), limit = old_ms();
+    if(took <= limit) return "";
+    return vformat("a round of reading takes %.1f s, longer than the %.1f s after which the values count as old (5 x poll_ms %u ms, "
+                   "at least %u s) - raise poll_ms (the limit is 5 x poll_ms) or read fewer rows",
+                   took / 1000.0, limit / 1000.0, static_cast<unsigned>(cfg_.poll_ms), static_cast<unsigned>(cfg_.old_min_ms / 1000));
+}
+
 bool FlowDriver::write_pending(const Tag& t) const
 {
     std::lock_guard<std::mutex> lock(qlock_);
