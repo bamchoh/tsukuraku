@@ -136,6 +136,13 @@ lv_color_t       parse_color(const std::string& s, lv_color_t dflt);   // "#rgb"
 const lv_font_t* font_from_json(const json* v);                        // 16 or "montserrat_16"
 // The project's font file (TTF / OTF, see texts.hpp): every size is made from it. "" = built-in.
 void             set_font_file(const std::string& path);
+// The fonts of an earlier file (set_font_file) that nothing in LVGL uses any more - no theme, no object of a screen or a
+// layer - are freed and their file closed. Called when the screens are deleted (Ui::unload_all) and the theme changes.
+void             fonts_release_unused();
+size_t           fonts_kept();                                         // of an earlier file, still used (open)
+// At the end of the runtime (before lv_deinit, after the screens went): no font file stays open - a restart re-executes
+// the program, and the file of the font would be open in it still (a font replaced by a deploy).
+void             fonts_close();
 bool             has_font_file();
 const lv_font_t* font_of_size(int size);                               // nullptr without a font file
 // Has the project's font file every character of this text (UTF-8)? False without a font file.
