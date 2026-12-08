@@ -734,7 +734,8 @@ TEST_CASE("opcua_client: a write the server does not answer is no answer, not a 
     t.count->set_number(7, nullptr);                                // (sent before the client knows: it waits timeout_ms)
     REQUIRE(wait_for(rt, [&] { return notice("count", WriteProblem::NoAnswer); }, 6000));
     CHECK_FALSE(notice("count", WriteProblem::Refused));           // (before: "refused by the device" - BadTimeout taken as an answer)
-    CHECK(log.has("no answer (BadTimeout)"));
+    // (said by the flow as the connection is given up - just after the write was told "no answer")
+    CHECK(wait_for(rt, [&] { return log.has("no answer (BadTimeout)"); }, 2000));
     CHECK_FALSE(log.has("not written: the server answered BadTimeout"));
     // the 7 the tag showed is not the server's: no value / greyed (the connection is lost too), never shown as good
     REQUIRE(wait_for(rt, [&] { return d->link_state() == 0; }, 4000));
