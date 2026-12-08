@@ -1,7 +1,10 @@
 # enip_route: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- conn | changelog.d/enip-on-flow.md (Changed: a route that fails is a refusal - the connection stays; 0.11.0 connected again after 0.5 s and 1 s while the route failed from 2 s to 3 s)
+- conn | changelog.d/enip-on-flow.md (Changed: a route that fails is a refusal - the connection stays; 0.11.0 connected again after 0.5 s and 1 s while the route failed from 2 s to 3.4 s)
 - reg ok | changelog.d/enip-on-flow.md (Changed: as above - the RegisterSession of each new connection)
 + W w4 0 [6] tag route | changelog.d/enip-on-flow.md (Changed: as above - the connection stays, so the inc at 2.8 s is sent and the route refuses it; 0.11.0 had no connection then and did not send it. w4 shows 5 -> 50 -> 51 in both: the refused 6 is never shown)
++ M 2 route | changelog.d/enip-on-flow.md (Changed: as above - the connection stays, so the rounds after the refused inc read through the route that still fails; 0.11.0 had no connection then)
++ R d6 0 x1 route | changelog.d/enip-on-flow.md (Changed: as above)
++ R w4 0 x1 route | changelog.d/enip-on-flow.md (Changed: as above)
 - plc_ok: true -> false -> true -> false -> true | changelog.d/enip-on-flow.md (Changed: as above - the status tag stays 1 while the route fails; the one false left is the invalid session (0064) from 6 s to 7 s, which still reconnects)
 + plc_ok: true -> false -> true | changelog.d/enip-on-flow.md (Changed: as above)
