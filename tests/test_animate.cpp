@@ -120,6 +120,33 @@ TEST_CASE("animate: move there and back, turn, zoom, colour; a condition with a 
     CHECK(lv_obj_get_style_x(mover, LV_PART_MAIN) == 10);       // where it was
 }
 
+TEST_CASE("animate: rotation and zoom turn around the widget's pivot_x / pivot_y, else its centre (#487)")
+{
+    Runtime rt;
+    lv_obj_t* scr = show(rt, R"~([
+        { "type": "panel", "w": 40, "h": 40, "animate": { "prop": "rotation", "to": 90, "time": 400 } },
+        { "type": "panel", "w": 10, "h": 80, "pivot_x": 5, "pivot_y": "90%", "animate": { "preset": "spin" } },
+        { "type": "label", "text": "z", "pivot_x": "0%", "animate": { "prop": "zoom", "to": 2, "time": 400 } },
+        { "type": "image", "src": "pic.png", "pivot_x": 0, "pivot_y": 0, "animate": { "preset": "spin" } } ])~");
+    auto px = [](lv_obj_t* o) { return lv_obj_get_style_transform_pivot_x(o, LV_PART_MAIN); };
+    auto py = [](lv_obj_t* o) { return lv_obj_get_style_transform_pivot_y(o, LV_PART_MAIN); };
+    lv_obj_t *centre = lv_obj_get_child(scr, 0), *needle = lv_obj_get_child(scr, 1), *grow = lv_obj_get_child(scr, 2), *img = lv_obj_get_child(scr, 3);
+    CHECK(px(centre) == lv_pct(50));
+    CHECK(py(centre) == lv_pct(50));
+    CHECK(px(needle) == 5);
+    CHECK(py(needle) == lv_pct(90));
+    CHECK(px(grow) == lv_pct(0));
+    CHECK(py(grow) == lv_pct(50));                              // (the one not given: the centre)
+    // an image turns around its own pivot (lv_image_set_pivot), as its static rotation does
+    lv_point_t p;
+    lv_image_get_pivot(img, &p);
+    CHECK(p.x == 0);
+    CHECK(p.y == 0);
+    rt.advance(500);
+    CHECK(lv_image_get_rotation(img) > 0);
+    CHECK(lv_obj_get_style_transform_rotation(needle, LV_PART_MAIN) > 0);
+}
+
 TEST_CASE("animate: frames show the pictures one after the other")
 {
     Runtime rt;

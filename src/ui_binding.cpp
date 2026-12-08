@@ -505,6 +505,12 @@ void Ui::Impl::parse_animate(lv_obj_t* obj, Widget wk, const json& w)
         if(!iequals(path, "linear") && a->path == lv_anim_path_linear) HML_WARN("animate: unknown path '%s' (linear, ease_in, ease_out, ease_in_out, step)", path.c_str());
 
         const bool has_from = j.contains("from");
+        // the point it turns and grows around: the widget's "pivot_x" / "pivot_y", else its centre (an image has its
+        // own, set when it was built: lv_image_set_pivot)
+        auto set_pivot = [&] {
+            lv_obj_set_style_transform_pivot_x(obj, parse_pivot(jget(w, "pivot_x"), "pivot_x"), LV_PART_MAIN);
+            lv_obj_set_style_transform_pivot_y(obj, parse_pivot(jget(w, "pivot_y"), "pivot_y"), LV_PART_MAIN);
+        };
         if(!j.contains("to") && a->prop != P::Frames) { HML_WARN("animate: '%s' needs \"to\"", prop.c_str()); continue; }
         switch(a->prop) {
             case P::Opa:
@@ -522,13 +528,13 @@ void Ui::Impl::parse_animate(lv_obj_t* obj, Widget wk, const json& w)
                 a->rest = a->image ? lv_image_get_rotation(obj) : 0;
                 a->from = has_from ? static_cast<int32_t>(jnum(j, "from", 0) * 10) : a->rest;
                 a->to = static_cast<int32_t>(jnum(j, "to", 0) * 10);
-                if(!a->image) { lv_obj_set_style_transform_pivot_x(obj, lv_pct(50), LV_PART_MAIN); lv_obj_set_style_transform_pivot_y(obj, lv_pct(50), LV_PART_MAIN); }
+                if(!a->image) set_pivot();
                 break;
             case P::Zoom:
                 a->rest = a->image ? static_cast<int32_t>(lv_image_get_scale(obj)) : 256;
                 a->from = has_from ? static_cast<int32_t>(jnum(j, "from", 1) * 256) : a->rest;
                 a->to = static_cast<int32_t>(jnum(j, "to", 1) * 256);
-                if(!a->image) { lv_obj_set_style_transform_pivot_x(obj, lv_pct(50), LV_PART_MAIN); lv_obj_set_style_transform_pivot_y(obj, lv_pct(50), LV_PART_MAIN); }
+                if(!a->image) set_pivot();
                 break;
             case P::BgColor: case P::TextColor:
                 a->c_rest = a->prop == P::BgColor ? lv_obj_get_style_bg_color(obj, LV_PART_MAIN) : lv_obj_get_style_text_color(obj, LV_PART_MAIN);

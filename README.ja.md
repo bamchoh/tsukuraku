@@ -2959,6 +2959,7 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 | `x`, `y`                                                                | 位置（`align` 指定時はそこからのオフセット）                                                                                                                                        |
 | `w`, `h`                                                                | 数値 (px) / `"50%"` / `"content"` / `"full"`                                                                                                                                        |
 | `align`                                                                 | `center`, `top_left`, `top_mid`, `top_right`, `left_mid`, `right_mid`, `bottom_left`, `bottom_mid`, `bottom_right`                                                                  |
+| `pivot_x`, `pivot_y`                                                    | 回転・拡大の軸: 数値（左端 / 上端からの px）か `"50%"`。既定は中心。`image` の `rotation` / `zoom`（画像の上で測る）と、`animate` の `rotation` / `zoom` に効きます |
 | `hidden`, `disabled`, `checked`, `clickable`, `scrollable`, `checkable` | フラグ / 状態                                                                                                                                                                       |
 | `level`, `level_deny`                                                   | 操作に必要なユーザーレベルと、足りないときの扱い（`disable` / `hide` / `login`）→「ユーザー管理」                          |
 | `scrollbar`                                                             | `off` / `on` / `auto` / `active`                                                                                                                                                    |
@@ -3042,6 +3043,7 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 - 動くのは、その画面（ポップアップ）が表示されている間だけです。見えていない画面のアニメーションは止まっていて、負荷になりません。
 - **1 秒に 3 回より速い点滅はできません**（光に敏感な人への配慮。`opa` と色のアニメーションは、その速さまで遅くして警告を出します）。
 - `rotation` と `zoom` は `image`（PNG）なら軽く、ほかの部品では描画が重くなります。
+- 回転・拡大の軸は部品の中心か、部品の `pivot_x` / `pivot_y` です（針を根元で回す: `"pivot_x": "50%", "pivot_y": 92`）。
 - 確認: `hml_runtime project.json --check --render main,a.png --at 600` で、表示からおよそ 600 ms 後の絵を描けます。
 - デザイナーでは、プロパティの「アニメーション」で、アニメーションごとのカードに設定します。動かすもの（点滅、ゆっくり明滅、回転、
   薄くする、移動、幅・高さ、回す、拡大・縮小、色、絵のコマ送り）を選ぶと、その設定だけが出ます（開始・終了と単位、時間、往復、動き方、

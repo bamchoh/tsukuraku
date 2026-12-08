@@ -104,6 +104,28 @@ TEST_CASE("images: fit fills the widget's size; unknown values are named")
     CHECK(lv_image_get_rotation(lv_obj_get_child(scr, 5)) == 900);
 }
 
+TEST_CASE("images: pivot_x / pivot_y - the point the picture turns around, px or a percent; the centre without them (#487)")
+{
+    LogCapture log;
+    Runtime rt;
+    lv_obj_t* scr = show(rt, R"~([
+        { "type": "image", "src": "pic.png", "rotation": 90 },
+        { "type": "image", "src": "pic.png", "rotation": 90, "pivot_x": 20, "pivot_y": 29 },
+        { "type": "image", "src": "pic.png", "rotation": 45, "pivot_x": "0%", "pivot_y": "100%" },
+        { "type": "image", "src": "pic.png", "zoom": 2, "pivot_y": 0 },
+        { "type": "image", "src": "pic.png", "rotation": 90, "pivot_x": "middle", "pivot_y": 99999 } ])~");
+    auto pivot = [&](uint32_t i) { lv_point_t p; lv_image_get_pivot(lv_obj_get_child(scr, i), &p); return std::make_pair(p.x, p.y); };
+    // (pic.png is 40 x 30; a percent is of 39 x 29, as LVGL takes it)
+    CHECK(pivot(0) == std::make_pair<int32_t, int32_t>(19, 14));        // the centre, as before
+    CHECK(pivot(1) == std::make_pair<int32_t, int32_t>(20, 29));
+    CHECK(pivot(2) == std::make_pair<int32_t, int32_t>(0, 29));
+    CHECK(pivot(3) == std::make_pair<int32_t, int32_t>(19, 0));         // the other one: the centre
+    CHECK(lv_image_get_rotation(lv_obj_get_child(scr, 1)) == 900);
+    // what is no pivot: the centre (and said); too far: the nearest the runtime takes
+    CHECK(pivot(4) == std::make_pair<int32_t, int32_t>(19, 10000));
+    CHECK(log.has("pivot_x: a number (px) or a percent"));
+}
+
 // ---- reliability / security
 
 TEST_CASE("images: broken, missing, too large, and files outside the project are not shown")
