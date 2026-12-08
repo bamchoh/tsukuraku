@@ -1,0 +1,4 @@
+# fins_reconnect: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- sys.comm.old: (none) | changelog.d/stale-when-late.md (the tag is new: 0.11.0 does not have it)
++ sys.comm.old: 0 -> 1 -> 0 | changelog.d/stale-when-late.md (Changed: back after the reconnect the reads take 1.5 s each, a round of two of them 3 s - longer than 2 s (5 x poll_ms 200 ms is less): old until the reads are fast again)

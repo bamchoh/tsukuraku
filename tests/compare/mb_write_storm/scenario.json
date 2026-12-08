@@ -13,6 +13,7 @@
   "s65",
   "s80",
   "n",
-  "plc_ok"
+  "plc_ok",
+  "sys.comm.old"
  ]
 }

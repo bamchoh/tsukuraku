@@ -1,6 +1,7 @@
 // The common connection flow (driver_flow.hpp, #483) against a scripted fake transport: every transition, the write
 // queue, the order of writes and reads, the back-off, the serial line.
 #include "doctest.h"
+#include "comm_watch.hpp"
 #include "driver_flow.hpp"
 #include "lvgl_fixture.hpp"
 #include <chrono>
@@ -679,4 +680,166 @@ TEST_CASE("flow: a device that takes the connection and never answers - a bounde
     CHECK(logged("fake here") == 5);
     d->stop();
     CHECK(logged("disconnected") == 0);               // (not connected when stopped: nothing to say)
+}
+
+// ---------------------------------------------------------------- T14: the values are old (#483)
+
+namespace {
+FlowDriver::FlowConfig old_cfg(uint32_t floor_ms)
+{
+    FlowDriver::FlowConfig c = Fake::quick();          // poll_ms 10: 5 x poll_ms is 50 ms - the floor counts
+    c.old_min_ms = floor_ms;
+    return c;
+}
+double tagnum(const char* n) { Tag* t = tags().find(n); return t ? t->get().as_number() : -1; }
+} // namespace
+
+TEST_CASE("flow: T14 - writes that keep coming starve the reads: the values are old after max(5 x poll_ms, the floor), greyed until the next round")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    std::vector<Tag*> rows{ a };
+    for(int i = 0; i < 50; i++) rows.push_back(rt.tag("w" + std::to_string(i), TagType::Int));
+    for(Tag* t : rows) t->set_device_driver("fake");
+    b->set_device_driver("fake");
+    comm_watch_configure(nullptr);
+    CHECK(FlowDriver::FlowConfig{}.old_min_ms == FlowDriver::kValuesOldMinMs);
+    CHECK(FlowDriver::kValuesOldMinMs == 2000);
+    auto f = std::make_unique<Fake>(rows, std::vector<int>{ -1 }, old_cfg(150));
+    f->on_write = [](size_t, const Value&) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); return Answer::ok(); };
+    Fake* d = f.get();
+    drivers().add(std::move(f));                             // (the drivers comm_watch looks at)
+    REQUIRE(d->start());
+    REQUIRE(rt.wait_writable());
+    CHECK(d->old_ms() == 150);
+    REQUIRE(until(rt, [&] { return d->count("read 0") >= 3; }));
+    CHECK(d->values_old_ms() == 0);
+    comm_watch_poll(millis());
+    CHECK_FALSE(tag_values_old(*b));
+
+    // a storm: 51 tags written again and again, each write 1 ms - a write is always waiting, it goes before the next read
+    std::atomic<bool> storm{ true };
+    std::thread writer([&] {
+        for(int v = 0; storm; v = (v + 1) % 1000) {
+            for(Tag* t : rows) d->write_tag(*t, v);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+    struct Join { std::atomic<bool>& on; std::thread& t; ~Join() { on = false; if(t.joinable()) t.join(); } } join{ storm, writer };
+    REQUIRE(until(rt, [&] { return d->count("write a=5") >= 1; }));
+    REQUIRE(until(rt, [&] { return d->values_old_ms() > 0; }, 3000));
+    CHECK(d->values_old_ms() > 150);                         // (not before the floor)
+    CHECK(d->state() == FlowDriver::State::Running);         // (no reconnect: the device answers the writes)
+    const size_t reads = d->count("read 0");
+    const size_t writes = rows_named(d->events(), "write ").size();
+    // what the screen does: its tags greyed, the badge, sys.comm.old - writes go on
+    comm_watch_poll(millis());
+    CHECK(tag_values_old(*a));
+    CHECK(tag_values_old(*b));
+    CHECK(tagnum("sys.comm.old") == 1);
+    CHECK(comm_watch_text().find("fake: values old (last read 0 s ago)") != std::string::npos);
+    CHECK(logged("driver 'fake': the values are old") == 1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(rows_named(d->events(), "write ").size() > writes);
+    CHECK(d->count("read 0") <= reads + 1);                  // (starved)
+    comm_watch_poll(millis());
+    CHECK(logged("driver 'fake': the values are old") == 1);  // (once)
+
+    // the storm is over: the next complete round ends it
+    storm = false;
+    writer.join();
+    REQUIRE(until(rt, [&] { return d->values_old_ms() == 0; }, 3000));
+    CHECK(d->count("read 0") > reads);
+    comm_watch_poll(millis());
+    CHECK_FALSE(tag_values_old(*a));
+    CHECK(tagnum("sys.comm.old") == 0);
+    CHECK(comm_watch_text().empty());
+    CHECK(logged("driver 'fake': the values are read in time again") == 1);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+TEST_CASE("flow: T14 - a device that answers slowly: old as long as its rounds take longer, not while Initialising or in the back-off")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    std::atomic<bool> slow{ true }, refuse{ false };
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1, -1 }, old_cfg(150));
+    f->on_read = [&](size_t) {
+        if(slow) std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        return refuse ? Answer::no_answer("timeout") : Answer::ok();
+    };
+    Fake* d = add(rt, std::move(f));
+    d->read_gate.close();
+    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    CHECK(d->state() == FlowDriver::State::Initialising);
+    CHECK(d->values_old_ms() == 0);                          // (Initialising greys by itself)
+    d->read_gate.open();
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }, 3000));
+    // every round takes ~240 ms (two reads of 120 ms): the values are that old at their newest - old the whole time,
+    // not in a blink at each round's end
+    for(int i = 0; i < 60; i++) {
+        CHECK(d->values_old_ms() > 150);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    // it answers in time again: the first round read in time ends it
+    slow = false;
+    REQUIRE(until(rt, [&] { return d->values_old_ms() == 0; }, 3000));
+    // gone: the back-off says it (no connection), not this rule
+    refuse = true;
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Backoff; }, 3000));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    for(int i = 0; i < 20; i++) {
+        CHECK(d->state() != FlowDriver::State::Running);
+        CHECK(d->values_old_ms() == 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    d->stop();
+}
+
+TEST_CASE("flow: T14 - a hiccup shorter than the floor does not make a fast-polling driver's values old")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    std::atomic<int> hiccups{ 0 };
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 }, old_cfg(400));
+    f->on_read = [&](size_t) {
+        if(hiccups > 0) { hiccups--; std::this_thread::sleep_for(std::chrono::milliseconds(100)); }   // (twice 5 x poll_ms)
+        return Answer::ok();
+    };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    hiccups = 1;
+    uint32_t most = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    while(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(300)) {
+        most = std::max(most, d->values_old_ms());
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(hiccups == 0);
+    CHECK(most == 0);
+    d->stop();
+}
+
+TEST_CASE("flow: T14 - rounds that each take most of the limit are never old: the values do not blink")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 }, old_cfg(150));
+    f->on_read = [](size_t) { std::this_thread::sleep_for(std::chrono::milliseconds(90)); return Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    // (the oldest value is up to ~180 ms old at the end of a round - but a round ends every ~90 ms, within the 150)
+    uint32_t most = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    while(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500)) {
+        most = std::max(most, d->values_old_ms());
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(d->count("read 0") >= 4);
+    CHECK(most == 0);
+    d->stop();
 }

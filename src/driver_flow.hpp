@@ -18,6 +18,10 @@
 //              as T10, but the request was answered: no re-init, counted as read (T4)   T6u
 //   Running --a write's result--> Running: write_done                                    T6w
 //   a complete round --> link_polled, the late-round count, wait until the next round (a write wakes it)   T7
+//   Running, polling: no complete round has ended for longer than old_ms(), or the last one took longer (writes that
+//              keep coming and starve the reads, a device that answers slowly) --> the values are old
+//              (values_old_ms: greyed, alarms not checked, comm_watch); writes go on. Until a round that took no
+//              longer than old_ms() ends (a round of 1.5 s with old_ms() 2 s is never old: no blinking)      T14
 //   Backoff --the wait is over--> Connecting                                              T8
 //   any --stop--> Stopped (DriverRegistry::stop_all flushed the queue first)              T9
 //   serial line (FlowConfig::shared_line): a read NoAnswer for unit u --> u's rows greyed (unit_answering), "unit u"
@@ -34,6 +38,7 @@
 // the round took; a write ends that wait. Nothing is written before the device was read on this connection
 // (Driver::accept_write).
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -74,7 +79,12 @@ public:
         uint32_t poll_ms = 200, timeout_ms = 1000;
         uint32_t reconnect_ms = 500, reconnect_max_ms = 5000;     // the back-off: from reconnect_ms, doubled up to the cap
         bool     shared_line = false;                              // serial units on one line (T10 / T11)
+        uint32_t old_min_ms = kValuesOldMinMs;                     // T14: values are old after max(5 x poll_ms, this)
     };
+    // T14: the least time after which values count as old, whatever poll_ms is - more than a request that takes the
+    // whole default timeout_ms (1 s) and still answers, plus a round and the wait of the default poll_ms (200 ms), and
+    // more than the half-second look of comm_watch: a hiccup does not grey a fast-polling driver.
+    static constexpr uint32_t kValuesOldMinMs = 2000;
 
     ~FlowDriver() override;
     bool start() override;           // UI thread: subscribes the written tags, starts the thread
@@ -87,6 +97,11 @@ public:
     State    state() const { return state_.load(); }
     // How long the last complete round of reading took (0: none yet) - for the later "old" rule (5 x poll_ms).
     uint32_t last_round_ms() const { return last_round_ms_.load(); }
+    // T14: the values are old - no complete round for longer than old_ms(), or the last took longer: how long ago that
+    // round began, the age of its oldest value (0: not old, or not reading in rounds now - Initialising / Backoff grey by
+    // themselves, a subscription has its keep-alive). Any thread.
+    uint32_t values_old_ms() const override;
+    uint32_t old_ms() const { return std::max<uint32_t>(cfg_.poll_ms > UINT32_MAX / 5 ? UINT32_MAX : cfg_.poll_ms * 5, cfg_.old_min_ms); }
     // The wait of the next back-off (reconnect_ms .. reconnect_max_ms).
     uint32_t backoff_ms() const { return backoff_.load(); }
 
@@ -155,6 +170,7 @@ private:
     std::atomic<bool> running_{ false };
     std::atomic<State> state_{ State::Stopped };
     std::atomic<uint32_t> backoff_{ 500 }, last_round_ms_{ 0 };
+    std::atomic<uint64_t> last_round_{ 0 };            // T14: the last complete round - millis() it began << 32 | how long it took
 
     mutable std::mutex qlock_;
     std::condition_variable wake_;

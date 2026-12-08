@@ -16,6 +16,7 @@
  "watch": [
   "w4",
   "x1",
-  "plc_ok"
+  "plc_ok",
+  "sys.comm.old"
  ]
 }

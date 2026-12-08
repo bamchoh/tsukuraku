@@ -363,6 +363,7 @@
 { "Not written: the driver does not write this tag.", "Nicht geschrieben: der Treiber schreibt diese Variable nicht." },
 { "Not written: the value does not fit the address in the device.", "Nicht geschrieben: der Wert passt nicht in die Adresse im Gerät." },
 { "No value", "Kein Wert" },
+{ "values old (last read %d s ago)", "Werte veraltet (zuletzt gelesen vor %d s)" },
 { "Not started", "Nicht gestartet" },
 { "%s is out of range (%s)", "%s liegt außerhalb des Bereichs (%s)" },
 { "its settings cannot be used", "die Einstellungen sind nicht verwendbar" },

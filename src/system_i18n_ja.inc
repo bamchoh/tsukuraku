@@ -364,6 +364,7 @@
 { "Not written: the driver does not write this tag.", "書きませんでした: ドライバーはこのタグを書きません。" },
 { "Not written: the value does not fit the address in the device.", "書きませんでした: 値が機器のアドレスに収まりません。" },
 { "No value", "値がありません" },
+{ "values old (last read %d s ago)", "値が古い（最後に読んだのは %d 秒前）" },
 { "Not started", "開始していません" },
 { "%s is out of range (%s)", "%s は範囲外です (%s)" },
 { "its settings cannot be used", "設定が使えません" },

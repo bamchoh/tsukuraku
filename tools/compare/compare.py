@@ -49,11 +49,13 @@ DEVICES = {'modbus': 'fake_modbus.py', 'slmp': 'fake_slmp.py', 'fins': 'fake_fin
 
 def lua_watch(tags):
     """The script that logs the watched tags every second: numbers as whole numbers or with 17 digits (a float that
-    differs in its last bit is seen), everything else as tostring."""
-    parts = ["' %s='..f(tag[%s])" % (t, json.dumps(t)) for t in tags]
+    differs in its last bit is seen), everything else as tostring. A tag the runtime does not have (a sys. tag newer than
+    the baseline) is "(none)" - not an error that loses the whole line."""
+    parts = ["' %s='..g(%s)" % (t, json.dumps(t)) for t in tags]
     return ("local function f(v) if type(v) == 'number' then "
             "if v == math.floor(v) and v > -1e15 and v < 1e15 then return string.format('%d', v) end "
             "return string.format('%.17g', v) end return tostring(v) end "
+            "local function g(n) local ok, v = pcall(function() return tag[n] end) if not ok then return '(none)' end return f(v) end "
             "log('V'.." + "..".join(parts) + ")")
 
 
