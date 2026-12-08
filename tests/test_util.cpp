@@ -1,5 +1,6 @@
 #include <doctest.h>
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -97,9 +98,8 @@ TEST_CASE("log: a repeated line is counted, and the count is said at the level o
 TEST_CASE("the log file of a device has an upper bound: at its limit what is in it goes to <file>.1 and it starts again (review 5 FR7)")
 {
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / ("hml_logcap_" + std::to_string(getpid()));
-    fs::remove_all(dir);
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_logcap");
+    const fs::path dir = tmp.path();
     const std::string log = (dir / "hml.log").string();
     // as the service opens it: for appending (tools/rpi/hml.service)
     const int fd = open(log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
@@ -137,6 +137,5 @@ TEST_CASE("the log file of a device has an upper bound: at its limit what is in 
     CHECK_FALSE(hml::cap_log_file(plain, 1024));
     CHECK(fs::file_size(log) == 100 * line.size());
     close(plain);
-    fs::remove_all(dir);
 }
 #endif

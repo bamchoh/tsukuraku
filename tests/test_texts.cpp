@@ -6,6 +6,7 @@
 #include "project.hpp"
 #include "texts.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -136,8 +137,8 @@ TEST_CASE("texts: alarm messages in the current language")
     Fixture f;
     Tag* t = f.rt.tag("hot", TagType::Bool, 1);
     (void)t;
-    fs::path dir = fs::temp_directory_path() / "hml_texts_alarm_test";
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_texts_alarm_test");
+    fs::path dir = tmp.path();
     json cfg = json::parse(R"~({ "items": [ { "name": "h", "tag": "hot", "message": "@title" } ] })~");
     REQUIRE(alarms().load(&cfg, dir.generic_string()) == 1);
     f.rt.advance(1600);                                        // (a tag no driver reads: raised after the settle time)
@@ -146,8 +147,6 @@ TEST_CASE("texts: alarm messages in the current language")
     texts().set_language("en");
     CHECK(alarms().current()[0].message == "Pump station");
     alarms().clear();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 // ================================================================ the font
@@ -190,7 +189,8 @@ TEST_CASE("font: a missing or broken file falls back to the built-in font")
     json v = 16;
     CHECK(font_from_json(&v) == &lv_font_montserrat_16);
     // random bytes, and a real header followed by garbage
-    fs::path p = fs::temp_directory_path() / "hml_bad_font.ttf";
+    const hmltest::TempDir tmp("hml_bad_font");
+    const fs::path p = tmp / "bad.ttf";
     std::mt19937 rng(9);
     for(int round = 0; round < 20; round++) {
         {
@@ -209,8 +209,6 @@ TEST_CASE("font: a missing or broken file falls back to the built-in font")
         }
     }
     set_font_file("");
-    std::error_code ec;
-    fs::remove(p, ec);
 }
 
 TEST_CASE("font: the demo project with its font and texts renders every screen many times")

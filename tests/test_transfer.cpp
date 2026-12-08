@@ -8,6 +8,7 @@
 #include "system_settings.hpp"
 #include "transfer.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cstdlib>
@@ -22,15 +23,8 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Temp {
-    fs::path dir;
-    Temp()
-    {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_transfer_test_" + std::to_string(n++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
-    ~Temp() { std::error_code ec; fs::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_transfer_test" };
+    fs::path dir = tmp.path();
 };
 
 void write(const fs::path& p, const std::string& text)

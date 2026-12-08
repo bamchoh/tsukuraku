@@ -1,6 +1,7 @@
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
 #include "ui.hpp"
+#include "temp_dir.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -67,13 +68,12 @@ const uint8_t kPng3x2[] = {
 };
 
 struct TempDir {
-    std::filesystem::path dir;
+    hmltest::TempDir tmp{ "hml_ui_test" };
+    std::filesystem::path dir = tmp.path();
     TempDir()
     {
-        dir = std::filesystem::temp_directory_path() / ("hml_ui_test_" + std::to_string(static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(this))));
         std::filesystem::create_directories(dir / "assets");
     }
-    ~TempDir() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
     std::string png(const std::string& rel)
     {
         std::filesystem::path p = dir / rel;

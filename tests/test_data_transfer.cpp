@@ -9,6 +9,7 @@
 #include "system_settings.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -722,8 +723,8 @@ TEST_CASE("System > Transfers: what runs, and for what does not run, why")
 
 TEST_CASE("transfer: --check finds unknown tags, a ring, a wrong trigger and a destination that is the runtime's")
 {
-    const fs::path dir = fs::temp_directory_path() / "hml_transfer_check_test";
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_transfer_check_test");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     auto problems = [&](const std::string& tr) {
         { std::ofstream o(dir / "project.json", std::ios::binary);
@@ -749,8 +750,6 @@ TEST_CASE("transfer: --check finds unknown tags, a ring, a wrong trigger and a d
     CHECK(out.find("transfers[6] (7): unknown key \"speed\"") != std::string::npos);
     CHECK(out.find("transfers[6] (7): \"every_ms\" has no meaning") != std::string::npos);
     CHECK(out.find("transfers[7]: a transfer is") != std::string::npos);
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("plc_driver_type: one list for every place that asks - EtherNet/IP under both its names, any letter case")

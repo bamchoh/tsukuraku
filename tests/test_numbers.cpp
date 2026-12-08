@@ -24,6 +24,7 @@
 #include "ui.hpp"
 #include "util.hpp"
 #include "write_watch.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -45,12 +46,10 @@ namespace {
 json J(const char* text) { return json::parse(text); }
 
 struct TempDir {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_numbers_test" };
+    fs::path dir = tmp.path();
     TempDir()
     {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_numbers_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
         fs::create_directories(dir / "screens");
     }
     ~TempDir()
@@ -58,8 +57,6 @@ struct TempDir {
         project().stop_logs();
         recipes().clear();
         operation_log().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string base() const { return dir.generic_string(); }
     std::string file(const std::string& rel) const { return (dir / rel).generic_string(); }

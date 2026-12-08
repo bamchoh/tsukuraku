@@ -6,6 +6,7 @@
 #include "screenshot.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -95,11 +96,10 @@ struct Picture {
     Picture()
     {
         hmltest::Lvgl& lv = hmltest::Lvgl::get();
-        const std::filesystem::path file = std::filesystem::temp_directory_path() / "hml_test_keypad_shade.bmp";
+        const hmltest::TempDir tmp("hml_test_keypad_shade");
+        const std::filesystem::path file = tmp / "shot.bmp";
         REQUIRE(save_screenshot(lv.disp, file.generic_string()));
         { std::ifstream f(file, std::ios::binary); bmp.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()); }
-        std::error_code ec;
-        std::filesystem::remove(file, ec);
         w = static_cast<uint32_t>(lv_display_get_horizontal_resolution(lv.disp));
         h = static_cast<uint32_t>(lv_display_get_vertical_resolution(lv.disp));
         row = (w * 3 + 3) & ~3u;

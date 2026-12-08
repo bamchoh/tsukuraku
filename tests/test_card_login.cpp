@@ -8,15 +8,15 @@
 #include "scanner.hpp"
 #include "tag.hpp"
 #include "users.hpp"
+#include "temp_dir.hpp"
 
 using namespace hml;
 namespace fs = std::filesystem;
 
 namespace {
 struct Dir {
-    fs::path dir = fs::temp_directory_path() / "hml_test_card_login";
-    Dir() { fs::remove_all(dir); fs::create_directories(dir); }
-    ~Dir() { std::error_code ec; fs::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_test_card_login" };
+    fs::path dir = tmp.path();
     std::string write(const char* text) const
     {
         std::ofstream f(dir / "project.json", std::ios::binary);

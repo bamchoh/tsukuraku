@@ -19,6 +19,7 @@
 #include "users.hpp"
 #include "util.hpp"
 #include "write_watch.hpp"
+#include "temp_dir.hpp"
 
 using namespace hml;
 using hmltest::Runtime;
@@ -83,13 +84,8 @@ struct Display {
 };
 
 struct TempProject {
-    fs::path dir;
-    TempProject()
-    {
-        dir = fs::temp_directory_path() / ("hml_badge_test_" + std::to_string(static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(this))));
-        fs::create_directories(dir);
-    }
-    ~TempProject() { std::error_code ec; fs::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_badge_test" };
+    fs::path dir = tmp.path();
     std::string write(const std::string& rel, const std::string& text)
     {
         fs::path p = dir / rel;
@@ -358,6 +354,12 @@ TEST_CASE("badge: no double message - a driver whose \"No connection\" alarm the
 
 TEST_CASE("badge: on the system pages and the login screen it has a place in the header - it covers no button, no clock, no title (480x320, 800x480, 1920x1080; en, ja)")
 {
+    // (the font of the demo: Japanese needs one, and the widths are those of its letters. One folder for all the rounds:
+    // the runtime keeps a font file it has read open until it ends - ui_style.cpp - so on Windows its folder cannot be
+    // removed before; one per round left six folders in %TEMP% at every run.)
+    static TempProject tp;
+    if(!fs::exists(tp.dir / "font.otf"))
+        fs::copy_file(hmltest::source_dir() / "projects" / "demo" / "assets" / "fonts" / "NotoSansJP-subset.otf", tp.dir / "font.otf");
     struct Size { int w, h; };
     for(const Size size : { Size{ 480, 320 }, Size{ 800, 480 }, Size{ 1920, 1080 } })
         for(const char* lang : { "en", "ja" }) {
@@ -367,10 +369,7 @@ TEST_CASE("badge: on the system pages and the login screen it has a place in the
             Clean clean;
             Display display(size.w, size.h);
             drivers().stop_all();
-            TempProject tp;
             Project p;
-            // (the font of the demo: Japanese needs one, and the widths are those of its letters)
-            fs::copy_file(hmltest::source_dir() / "projects" / "demo" / "assets" / "fonts" / "NotoSansJP-subset.otf", tp.dir / "font.otf", fs::copy_options::overwrite_existing);
             REQUIRE(p.load(tp.write("project.json", std::string(R"json({ "tags": [ { "name": "x" } ], "key_management": { "enabled": false },
                 "font": { "file": "font.otf" }, "system_language": ")json") + lang + R"json(" })json")));
             REQUIRE(system_language() == lang);
@@ -452,7 +451,7 @@ TEST_CASE("badge: on the system pages and the login screen it has a place in the
             p.stop_logs();
             p.unload();
             ui().unload_all();
-            set_font_file("");                                           // (the file is closed before its folder goes)
+            set_font_file("");                                           // (read again by the next round)
         }
 }
 

@@ -22,6 +22,7 @@
 #include "system_i18n.hpp"
 #include "ui.hpp"
 #include "users.hpp"
+#include "temp_dir.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -80,13 +81,8 @@ lv_obj_t* nth(lv_obj_t* parent, int32_t idx)
 }
 
 struct TempProject {
-    fs::path dir;
-    TempProject()
-    {
-        dir = fs::temp_directory_path() / ("hml_sys_test_" + std::to_string(static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(this))));
-        fs::create_directories(dir);
-    }
-    ~TempProject() { std::error_code ec; fs::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_sys_test" };
+    fs::path dir = tmp.path();
     std::string write(const std::string& rel, const std::string& text)
     {
         fs::path p = dir / rel;
@@ -1426,8 +1422,8 @@ TEST_CASE("the tags of every system settings page are written by a person on the
           * doctest::test_suite("security"))
 {
     Runtime rt;
-    EveryPageCleanup cleanup;
     TempProject t;
+    EveryPageCleanup cleanup;                                // (before the folder goes: a service it stops may still write its file)
     t.write("project.json", kEveryPage);
     Project p;
     REQUIRE(p.load((t.dir / "project.json").generic_string()));
@@ -1535,8 +1531,8 @@ TEST_CASE("the tags of every system settings page are written by a person on the
 TEST_CASE("a person on the page still enters every field of every system settings page, and Apply takes it (#417)" * doctest::test_suite("security"))
 {
     Runtime rt;
-    EveryPageCleanup cleanup;
     TempProject t;
+    EveryPageCleanup cleanup;                                // (before the folder goes: a service it stops may still write its file)
     t.write("project.json", kEveryPage);
     Project p;
     REQUIRE(p.load((t.dir / "project.json").generic_string()));

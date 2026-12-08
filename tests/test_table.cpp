@@ -5,6 +5,7 @@
 #include "table_view.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -237,9 +238,8 @@ TEST_CASE("table: a thousand rows of live cells are built and kept up to date qu
 
 TEST_CASE("table: --check takes its keys and finds a wrong row, cell and tag")
 {
-    static std::atomic<int> counter{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_table_test_" + std::to_string(counter++));
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_table_test");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     auto problems = [&](const std::string& widgets) {
         { std::ofstream f(dir / "project.json", std::ios::binary);
@@ -260,6 +260,4 @@ TEST_CASE("table: --check takes its keys and finds a wrong row, cell and tag")
     CHECK(out.find("children[0] (table): rows[1][2]: unknown key \"colour\"") != std::string::npos);
     CHECK(out.find("children[1] (table): rows: a list of rows is needed") != std::string::npos);
     CHECK(out.find("children[1] (table): unknown key \"row\"") != std::string::npos);
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }

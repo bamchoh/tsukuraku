@@ -18,6 +18,7 @@
 #include "users.hpp"
 #include "util.hpp"
 #include "write_watch.hpp"
+#include "temp_dir.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -34,15 +35,12 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_review5a_test" };
+    fs::path dir = tmp.path();
     TempDir()
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_review5a_test_" + std::to_string(n++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
         fs::create_directories(dir / "screens");
     }
-    ~TempDir() { std::error_code ec; fs::remove_all(dir, ec); }
     std::string write(const std::string& rel, const std::string& text)
     {
         std::ofstream f(dir / rel, std::ios::binary);

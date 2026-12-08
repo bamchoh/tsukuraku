@@ -2,6 +2,7 @@
 #include "lvgl_fixture.hpp"
 #include "screenshot.hpp"
 #include "ui.hpp"
+#include "temp_dir.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -35,13 +36,11 @@ TEST_CASE("save_screenshot_bmp writes a 24-bit BMP of the active screen")
     hmltest::Lvgl& lv = hmltest::Lvgl::get();
     lv.render();
 
-    std::filesystem::path out = std::filesystem::temp_directory_path() / "hml_test_shot.bmp";
-    std::error_code ec;
-    std::filesystem::remove(out, ec);
+    const hmltest::TempDir tmp("hml_test_shot");
+    const std::filesystem::path out = tmp / "shot.bmp";
 
     REQUIRE(save_screenshot_bmp(lv.disp, out.generic_string()));
     std::vector<uint8_t> bmp = read_all(out);
-    std::filesystem::remove(out, ec);
 
     const uint32_t w = static_cast<uint32_t>(lv_display_get_horizontal_resolution(lv.disp));
     const uint32_t h = static_cast<uint32_t>(lv_display_get_vertical_resolution(lv.disp));
@@ -71,6 +70,7 @@ TEST_CASE("save_screenshot_bmp fails cleanly for an unwritable path")
 {
     Runtime rt;
     hmltest::Lvgl& lv = hmltest::Lvgl::get();
-    std::filesystem::path bad = std::filesystem::temp_directory_path() / "hml_no_such_dir_zzz" / "x.bmp";
+    const hmltest::TempDir tmp("hml_test_shot");
+    const std::filesystem::path bad = tmp / "no_such_dir" / "x.bmp";
     CHECK_FALSE(save_screenshot_bmp(lv.disp, bad.generic_string()));
 }

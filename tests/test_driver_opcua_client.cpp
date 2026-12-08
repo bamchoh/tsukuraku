@@ -10,6 +10,7 @@
 #include "util.hpp"
 #include "write_watch.hpp"
 #include "link_proxy.hpp"
+#include "temp_dir.hpp"
 
 #if defined(HML_WITH_OPCUA)
 
@@ -592,8 +593,8 @@ TEST_CASE("opcua_client: without cert_file the device makes its certificate once
     LogCapture log;
     TestServer server({ "server", true, false, true });   // (the device's new certificate is not known to it)
     Runtime rt;
-    const fs::path dir = fs::temp_directory_path() / ("hml_opcua_client_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_opcua_client");
+    const fs::path dir = tmp.path();
     json pj = {
         { "tags", json::array({ json{ { "name", "temp" }, { "type", "float" } }, json{ { "name", "online" }, { "type", "bool" } } }) },
         { "key_management", json{ { "enabled", false } } },
@@ -627,8 +628,6 @@ TEST_CASE("opcua_client: without cert_file the device makes its certificate once
         p.unload();
     }
     CHECK(read_file((dir / "pki" / "own" / "opcua_client.der").generic_string(), 1 << 20) == first);
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 // ================================================================ a release the device refuses (issue #452, rule A)

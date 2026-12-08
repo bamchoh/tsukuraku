@@ -5,6 +5,7 @@
 #include "driver.hpp"
 #include "lvgl_fixture.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -319,15 +320,8 @@ TEST_CASE("heartbeat: the Modbus driver writes only a row of its map that is wri
 
 namespace {
 struct CheckDir {
-    std::filesystem::path dir;
-    CheckDir()
-    {
-        static int n = 0;
-        dir = std::filesystem::temp_directory_path() / ("hml_heartbeat_check_" + std::to_string(n++));
-        std::filesystem::remove_all(dir);
-        std::filesystem::create_directories(dir);
-    }
-    ~CheckDir() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_heartbeat_check" };
+    std::filesystem::path dir = tmp.path();
     void check(const std::string& project, std::vector<std::string>& problems, std::vector<std::string>& advice)
     {
         { std::ofstream f(dir / "project.json", std::ios::binary); f << project; }

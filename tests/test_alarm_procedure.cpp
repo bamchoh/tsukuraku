@@ -9,6 +9,7 @@
 #include "texts.hpp"
 #include "ui.hpp"
 #include "users.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -31,12 +32,10 @@ const uint8_t kPng3x2[] = {
 
 struct Fixture {
     Runtime rt;
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_alarm_procedure_test" };
+    fs::path dir = tmp.path();
     Fixture()
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_alarm_procedure_test_" + std::to_string(n++));
-        fs::remove_all(dir);
         fs::create_directories(dir / "assets");
         std::ofstream f(dir / "assets" / "valve.png", std::ios::binary);
         f.write(reinterpret_cast<const char*>(kPng3x2), sizeof(kPng3x2));
@@ -52,8 +51,6 @@ struct Fixture {
         texts().clear();
         project().stop_logs();
         users().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string base() const { return dir.generic_string(); }
     int load(const char* cfg)

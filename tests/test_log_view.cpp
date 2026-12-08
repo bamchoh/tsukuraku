@@ -12,6 +12,7 @@
 #include "system_log.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -25,13 +26,10 @@ namespace {
 
 // a folder with the three logs of the program open in it
 struct Logs {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_logview_test" };
+    fs::path dir = tmp.path();
     explicit Logs(bool system = true, bool operation = true)
     {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_logview_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
         if(system) {
             SystemLogConfig c;
             c.enabled = true;
@@ -50,8 +48,6 @@ struct Logs {
         system_log().close();
         operation_log().clear();
         data_log().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     void op(int64_t ts, const char* user, const char* kind, const std::string& target, const char* old_v = "", const char* new_v = "", const char* screen = "main")
     {
