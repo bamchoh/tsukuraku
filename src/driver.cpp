@@ -411,10 +411,14 @@ std::vector<Driver*> DriverRegistry::all() const
 
 uint64_t Driver::device_post(const DeviceRequest& r)
 {
-    std::lock_guard<std::mutex> lock(device_lock_);
-    if(device_in_.size() >= 16) return 0;
-    device_in_.emplace_back(++device_id_, r);
-    return device_id_;
+    uint64_t id = 0;
+    {
+        std::lock_guard<std::mutex> lock(device_lock_);
+        if(device_in_.size() >= 16) return 0;
+        device_in_.emplace_back(id = ++device_id_, r);
+    }
+    device_posted();
+    return id;
 }
 
 bool Driver::device_take(uint64_t id, DeviceResult& out)
