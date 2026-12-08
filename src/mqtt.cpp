@@ -1,4 +1,5 @@
 #include "mqtt.hpp"
+#include <chrono>
 #include <cstring>
 #include "util.hpp"
 
@@ -212,6 +213,8 @@ struct MqttLink::Impl {
     mbedtls_ctr_drbg_context drbg;
     bool tls = false, open = false, inited = false;
     bool tls_up = false;                   // the handshake is done: what is sent and read goes through TLS
+    bool broken = false;                   // a write gave up part way: nothing more is sent on this connection
+    uint32_t write_ms = 5000;              // a write that sends nothing for this long gives up (the peer does not read)
     std::string host;
     uint16_t port = 0;
 
@@ -245,7 +248,8 @@ struct MqttLink::Impl {
 namespace {
 
 // TCP connect with a time limit (mbedtls_net_connect waits as long as the OS does): the
-// socket is made non-blocking for the connect, then blocking again for mbedTLS.
+// socket is made non-blocking for the connect, then blocking again (MqttLink::open makes it
+// non-blocking for good: every write and read has a time limit).
 int connect_with_timeout(const std::string& host, uint16_t port, uint32_t timeout_ms, const std::function<bool()>& keep_going, std::string& err)
 {
 #ifdef _WIN32
@@ -325,6 +329,7 @@ bool MqttLink::open(const std::string& host, uint16_t port, const MqttTls& tls, 
     m.host = host;
     m.port = port;
     m.tls = tls.enabled;
+    m.write_ms = timeout_ms;
     err_.clear();
     static bool psa = (psa_crypto_init() == PSA_SUCCESS);   // (mbedTLS 3.6 uses PSA for TLS 1.3)
     (void)psa;
@@ -332,6 +337,9 @@ bool MqttLink::open(const std::string& host, uint16_t port, const MqttTls& tls, 
     if(fd < 0) { close(); return false; }
     m.net.fd = fd;
     m.open = true;
+    // non-blocking for good: a peer that stops reading (a hung broker, a full TCP window) cannot hold a write - nor the
+    // thread, nor a stop that waits for it - for ever (write: nothing sent within timeout_ms = the connection is broken)
+    mbedtls_net_set_nonblock(&m.net);
     if(!tls.enabled) return true;
     return start_tls(tls, timeout_ms);
 }
@@ -387,7 +395,7 @@ bool MqttLink::start_tls(const MqttTls& tls, uint32_t timeout_ms)
     mbedtls_ssl_conf_read_timeout(&m.conf, timeout_ms);
     if((rc = mbedtls_ssl_setup(&m.ssl, &m.conf)) != 0) { err_ = "TLS: " + tls_error(rc); close(); return false; }
     if((rc = mbedtls_ssl_set_hostname(&m.ssl, host.c_str())) != 0) { err_ = "TLS: " + tls_error(rc); close(); return false; }
-    // the handshake on a non-blocking socket, waited for in 50 ms steps (time limit, stop)
+    // the handshake on the non-blocking socket, waited for in 50 ms steps (time limit, stop)
     mbedtls_net_set_nonblock(&m.net);
     mbedtls_ssl_set_bio(&m.ssl, &m.net, mbedtls_net_send, mbedtls_net_recv, nullptr);
     uint32_t waited = 0;
@@ -410,7 +418,7 @@ bool MqttLink::start_tls(const MqttTls& tls, uint32_t timeout_ms)
         close();
         return false;
     }
-    mbedtls_net_set_block(&m.net);
+    // (the socket stays non-blocking: write waits for it with a time limit, read with recv_timeout)
     mbedtls_ssl_set_bio(&m.ssl, &m.net, mbedtls_net_send, nullptr, mbedtls_net_recv_timeout);
     m.tls_up = true;
     return true;
@@ -419,9 +427,10 @@ bool MqttLink::start_tls(const MqttTls& tls, uint32_t timeout_ms)
 void MqttLink::close()
 {
     Impl& m = *impl_;
-    if(m.open && m.tls_up) mbedtls_ssl_close_notify(&m.ssl);
+    if(m.open && m.tls_up && !m.broken) mbedtls_ssl_close_notify(&m.ssl);     // (non-blocking: what does not go out at once is left)
     m.open = false;
     m.tls_up = false;
+    m.broken = false;
     m.free_all();
 }
 
@@ -429,12 +438,24 @@ bool MqttLink::write(const MqttBytes& b)
 {
     Impl& m = *impl_;
     if(!m.open) return false;
+    if(m.broken) { err_ = "write: the connection is broken"; return false; }
+    // The socket is non-blocking: a write that cannot go out is waited for in 50 ms steps - until nothing at all went out
+    // for write_ms (the open's timeout_ms: the peer does not read - a hung broker, a full TCP window) or the owner stops
+    // (keep_going). Either way the connection is broken: part of a packet may be out, nothing more is sent on it.
+    using clock = std::chrono::steady_clock;
+    auto progress = clock::now();
     size_t done = 0;
     while(done < b.size()) {
-        int rc = m.tls_up ? mbedtls_ssl_write(&m.ssl, b.data() + done, b.size() - done) : mbedtls_net_send(&m.net, b.data() + done, b.size() - done);
-        if(rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
-        if(rc <= 0) { err_ = "write: " + tls_error(rc); return false; }
-        done += static_cast<size_t>(rc);
+        const int rc = m.tls_up ? mbedtls_ssl_write(&m.ssl, b.data() + done, b.size() - done) : mbedtls_net_send(&m.net, b.data() + done, b.size() - done);
+        if(rc > 0) { done += static_cast<size_t>(rc); progress = clock::now(); continue; }
+        if(rc != MBEDTLS_ERR_SSL_WANT_READ && rc != MBEDTLS_ERR_SSL_WANT_WRITE) { err_ = "write: " + tls_error(rc); m.broken = true; return false; }
+        if(clock::now() - progress >= std::chrono::milliseconds(m.write_ms)) {
+            err_ = "write: nothing could be sent for " + std::to_string(m.write_ms) + " ms (the other side does not read)";
+            m.broken = true;
+            return false;
+        }
+        if(keep_going_ && !keep_going_()) { err_ = "write: stopped"; m.broken = true; return false; }
+        mbedtls_net_poll(&m.net, rc == MBEDTLS_ERR_SSL_WANT_READ ? MBEDTLS_NET_POLL_READ : MBEDTLS_NET_POLL_WRITE, 50);
     }
     return true;
 }
