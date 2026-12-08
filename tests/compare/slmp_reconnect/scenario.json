@@ -1,11 +1,11 @@
 {
- "description": "SLMP: the PLC goes away for half a second; meanwhile another station sets D100 from 5 to 50. Back, its reads are slow (1.5 s each) for a while; inc is pressed three times right after the reconnect, before the PLC was read again, and twice after",
+ "description": "SLMP: the PLC goes away for half a second; meanwhile another station sets D100 from 5 to 50. Back, its reads are slow (1.5 s each) until 6.3 s - between two of its slow answers, which end at about 5.5 s and 7 s; inc is pressed three times right after the reconnect, before the PLC was read again, and twice after",
  "device": "slmp",
  "device_args": [
   "--set",
   "D100=5"
  ],
- "plan": "2.0:down,2.1:set+D/100/50,2.2:slowr+1500,2.3:up,7.0:slowr+0",
+ "plan": "2.0:down,2.1:set+D/100/50,2.2:slowr+1500,2.3:up,6.3:slowr+0",
  "run_ms": 11000,
  "clicks": [
   "100,50,3500",
