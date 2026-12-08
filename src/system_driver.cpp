@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <set>
 #include "driver.hpp"
 #include "project.hpp"
 #include "serial_ports.hpp"
@@ -260,8 +261,10 @@ void add_driver_pages(SystemSettings& s, Project& proj)
 {
     const json* drivers = proj.drivers_config();
     // (the page's title is the driver's name: driver_name)
+    // (one page a name: its settings are the first driver's of the name - a second one of the name is not started)
     std::vector<std::string> keys = driver_names(drivers);
-    for(const std::string& k : keys) s.add_page(std::make_unique<DriverPage>(proj, k, k));
+    std::set<std::string> seen;
+    for(const std::string& k : keys) if(seen.insert(k).second) s.add_page(std::make_unique<DriverPage>(proj, k, k));
 }
 
 

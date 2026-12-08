@@ -370,6 +370,7 @@
 { "%s is out of range (%s)", "%s liegt außerhalb des Bereichs (%s)" },
 { "its settings cannot be used", "die Einstellungen sind nicht verwendbar" },
 { "it could not be started", "konnte nicht gestartet werden" },
+{ "%s - two drivers named '%s': open the project in the designer and save it", "%s - zwei Treiber mit dem Namen '%s': das Projekt im Designer öffnen und speichern" },
 { "Alarms not checked", "Nicht überwachte Alarme" },
 { "connection lost", "Verbindung unterbrochen" },
 { "no answer from the device", "keine Antwort vom Gerät" },
