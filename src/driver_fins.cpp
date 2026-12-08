@@ -4,6 +4,7 @@
 //   "type": "fins",
 //   "host": "192.168.250.1", "port": 9600,
 //   "poll_ms": 200, "timeout_ms": 1000, "status_tag": "plc_online",
+//   "reconnect_ms": 500,                          // the first wait before connecting again (doubles up to 5 s)
 //   "dest_network": 0, "dest_node": 0, "dest_unit": 0,    // route (0 / 0 / 0: the CPU the connection goes to)
 //   "node": 0,                                    // our own node address (0: the PLC gives us one)
 //   "write_ranges": ["D0-D999", "W0-W99"],        // optional: only these may be written
@@ -25,26 +26,23 @@
 // area, at most 990 words, gaps of up to 32 words are read through); a bit is taken out of the
 // word that was read. Writes: "memory area write", words as words, a bit as one bit (the PLC
 // changes only that bit).
-#include "driver.hpp"
+#include "driver_flow.hpp"
 #include "fins.hpp"
 #include "modbus_link.hpp"
 #include "tag.hpp"
 #include "util.hpp"
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
-#include <deque>
 #include <map>
-#include <mutex>
-#include <thread>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace hml {
 namespace {
 
-constexpr size_t kWriteQueueLen = 64;        // more than these waiting: from there on a tag has one place in the queue (its newest value)
-constexpr size_t kWriteQueueMax = 2048;      // ... and this is all there is room for (many tags written at once: data_transfer.hpp)
 constexpr int    kGapWords = 32;
 
 enum class DType { Bool, U16, S16, U32, S32, Float, Bcd16, Bcd32, String };
@@ -57,7 +55,6 @@ struct Item {
     double      scale = 1, offset = 0;
     bool        readable = true, writable = false, swap_words = false;
     bool        blocked = false;       // it would be written, but "write_ranges" does not let it (write_route)
-    int         pending_writes = 0;    // guarded by qlock_
     int         block = -1, word = 0;  // where the value is in the blocks read
     bool        bad_bcd = false;       // (logged once)
 
@@ -80,10 +77,20 @@ struct Block {                         // one memory area read
 
 struct Range { uint8_t code; uint32_t from, to; };
 
-class FinsDriver final : public Driver {
+// The connection, the rounds, the write queue and the back-off are FlowDriver's (driver_flow.hpp, #483); this is the
+// FINS part: the TCP stream with its node address handshake, the memory area reads, the frames and what each answer was.
+//   an end code != 0 (relay / CPU error flags masked off), also the routing
+//   errors 0101 0102 0103 0201 0202 0204 0205 0501             Refused: the block's tags greyed, the connection stays
+//   a value that is not BCD                                    Refused for that tag only (greyed), the block is read
+//   not FINS/TCP / a FINS/TCP error / not command 2 / the
+//   answer to another request (SID, MRC, SRC) / not a FINS
+//   response / another length than asked / the socket failed  Broken: a new connection
+//   no full answer within timeout_ms                           NoAnswer: a new connection
+//   the handshake: refused (0x20 .. 0x25), not FINS/TCP        Broken at the connect (tried again after the back-off)
+class FinsDriver final : public FlowDriver {
 public:
     explicit FinsDriver(const json& cfg);
-    ~FinsDriver() override { stop(); }
+    ~FinsDriver() override { stop(); }      // (the thread calls this class's functions: ended while they are still its own)
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     // (write_tag, step 4: driver.hpp) - the fit is encode's, as the send's
@@ -105,62 +112,51 @@ public:
     }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.dtype == DType::Bool || it.addr.bit >= 0)) return true; return false; }
     const char* type() const override { return "fins"; }
-    bool start() override;
-    void stop() override;
     bool device_access() const override { return true; }
     std::string device_help() const override { return "D100  CIO10  W5  H3  A440  E0_100  T5  C5,  a bit: CIO10.03"; }
 
 private:
-    struct Write { size_t item; Value value; };
-    enum Result { kOk = 1, kEndCode = 0, kFatal = -1, kMisfit = -2 };     // kMisfit: not sent, encode says it does not fit
+    // ---- FlowDriver
+    std::string describe() const override { return stream_->describe(); }
+    Answer open() override;
+    void   close() override { stream_->close(); }
+    size_t read_requests() const override { return blocks_.size(); }
+    Answer read(size_t b) override;
+    size_t write_rows() const override { return written_.size(); }
+    Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
+    std::string misfit(size_t row, const Value& v) const override { return encode(items_[written_[row]], v, nullptr); }
+    Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v); }
+    Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
 
-    Result device_do(const DeviceRequest& rq, DeviceResult& rs);
-    bool   handshake();
-    Result transact(uint8_t mrc, uint8_t src, const std::vector<uint8_t>& data, std::vector<uint8_t>& out, uint16_t* end_code);
+    // One command and its answer. Ok: `out` is the data; Refused: an end code (`end_code`); else the connection is lost.
+    Answer transact(uint8_t mrc, uint8_t src, const std::vector<uint8_t>& data, std::vector<uint8_t>& out, uint16_t* end_code = nullptr);
+    // 1: all there, 0: not in time (or stopped), -1: the stream failed
     int    read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline);
-    Result read_block(size_t b);
-    Result write_item(const Item& it, const Value& v);
+    Answer write_item(const Item& it, const Value& v);
     // The words of the tag's value `v` for the row (scale / offset applied here), or why the address does not hold it: a
     // number outside the PLC word wrapped around, a text longer than "length" was cut, a BCD row holds 0 .. 9999 (0 .. 99999999). ONE function for the question
-    // before the tag changes (write_route), the queue (on_tag_changed) and the send (write_item): they cannot disagree.
+    // before the tag changes (write_route), the queue (misfit) and the send (write_item): they cannot disagree.
     // w: nullptr - only the question. (A bit: nothing to say, no words.)
     static std::string encode(const Item& it, const Value& v, std::vector<uint16_t>* w);
     void   apply(Item& it, const uint16_t* w);
     void   plan_blocks();
     bool   write_allowed(const FinsAddress& a, int words, std::string& why) const;
     std::string block_name(const Block& b) const;
-    void   set_online(bool on);
-    bool   link_polls_cyclically() const override { return true; }
-    bool writes_waiting() override
-    {
-        std::lock_guard<std::mutex> lock(qlock_);
-        for(const Item& it : items_) if(it.pending_writes > 0) return true;
-        return false;
-    }
-    void   thread_main();
-    void   on_tag_changed(Tag& tag, const Value& v, const void* source);
 
     std::unique_ptr<ModbusStream> stream_;
     FinsNode    dst_, src_;
     uint8_t     want_node_ = 0;
     bool        dest_node_auto_ = true;
-    uint32_t    poll_ms_ = 200, timeout_ms_ = 1000;
-    Tag*        status_tag_ = nullptr;
+    uint32_t    timeout_ms_ = 1000;
     bool        allow_system_ = false;
     std::vector<Range> write_ranges_;
     bool               write_limited_ = false;   // "write_ranges" is there: only what it lists is written (nothing, if it lists nothing valid)
     std::vector<Item>  items_;
+    std::vector<size_t> written_;             // the rows of FlowDriver's write queue: the items that are written
     std::vector<Block> blocks_;
     std::vector<std::vector<size_t>> block_items_;
     std::vector<uint16_t> last_end_;          // per block: the end code last logged (0 = fine)
-
-    std::mutex        qlock_;
-    std::deque<Write> queue_;
-    bool              queue_full_said_ = false;
-    std::thread       thread_;
-    std::atomic<bool> running_{ false };
     uint8_t           sid_ = 0;
-    int               online_ = -1;
     bool              ok_ = false;
 };
 
@@ -179,7 +175,6 @@ static bool fins_write_range(const std::string& s, FinsWriteRange& out, std::str
 
 FinsDriver::FinsDriver(const json& cfg)
 {
-    link_set(false);
     const json* map = jget(cfg, "map");
     if(!map || !map->is_array()) { HML_WARN("fins: \"map\" array missing"); return; }
     if(!jhas(cfg, "host")) { HML_ERROR("fins: \"host\" is needed"); return; }
@@ -188,12 +183,16 @@ FinsDriver::FinsDriver(const json& cfg)
     dst_.unit = static_cast<uint8_t>(jnum(cfg, "dest_unit", 0));
     dest_node_auto_ = dst_.node == 0;
     want_node_ = static_cast<uint8_t>(std::clamp(jnum(cfg, "node", 0), 0.0, 254.0));
-    poll_ms_ = static_cast<uint32_t>(driver_number(cfg, "fins", "poll_ms", 200));
-    timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "fins", "timeout_ms", 1000));
+    FlowConfig fc;
+    fc.poll_ms = static_cast<uint32_t>(driver_number(cfg, "fins", "poll_ms", 200));
+    fc.timeout_ms = timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "fins", "timeout_ms", 1000));
+    fc.reconnect_ms = static_cast<uint32_t>(driver_number(cfg, "fins", "reconnect_ms", 500));       // (doubled up to 5 s)
+    fc.reconnect_max_ms = 5000;
+    flow_config(fc);
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
-        status_tag_ = tags().find(*st);
-        if(!status_tag_) HML_WARN("fins: unknown status_tag '%s'", st->c_str());
-        link_status_tag(status_tag_);
+        Tag* status = tags().find(*st);
+        if(!status) HML_WARN("fins: unknown status_tag '%s'", st->c_str());
+        flow_status_tag(status);
     }
     allow_system_ = jbool(cfg, "allow_system_write", false);
     // "write_ranges" limits what may be written. A list that is there but names no valid range
@@ -256,6 +255,7 @@ FinsDriver::FinsDriver(const json& cfg)
             it.blocked = true;
         }
         if(!it.readable && !it.writable) continue;
+        if(it.writable) written_.push_back(items_.size());
         items_.push_back(it);
     }
     plan_blocks();
@@ -313,23 +313,6 @@ void FinsDriver::plan_blocks()
     last_end_.assign(blocks_.size(), 0);
 }
 
-bool FinsDriver::start()
-{
-    for(auto& it : items_) {
-        if(it.writable) it.tag->subscribe(SubGroup::Driver, [this](Tag& t, const Value& v, const void* src) { on_tag_changed(t, v, src); }, true);
-    }
-    running_ = true;
-    thread_ = std::thread([this] { thread_main(); });
-    return true;
-}
-
-void FinsDriver::stop()
-{
-    if(!running_) return;
-    running_ = false;
-    if(thread_.joinable()) thread_.join();
-}
-
 // ---------------------------------------------------------------- frames
 
 int FinsDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline)
@@ -337,7 +320,7 @@ int FinsDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_
     int have = 0;
     while(have < n) {
         auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
-        if(left <= 0 || !running_) return 0;
+        if(left <= 0 || !running()) return 0;
         int r = stream_->read(buf + have, n - have, static_cast<uint32_t>(left > 50 ? 50 : left));
         if(r < 0) return -1;
         have += r;
@@ -345,55 +328,68 @@ int FinsDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_
     return 1;
 }
 
-// After the TCP connection: ask for a node address and learn the PLC's.
-bool FinsDriver::handshake()
+// The TCP connection, then the node address handshake: ask for a node address and learn the PLC's.
+Answer FinsDriver::open()
 {
+    if(!stream_->open()) return Answer::broken(stream_->last_error());
+    auto failed = [this] { return Answer::broken(stream_->last_error().empty() ? "connection closed" : stream_->last_error()); };
     const std::vector<uint8_t> req = fins_tcp_handshake(want_node_);
-    if(!stream_->write(req.data(), static_cast<int>(req.size()))) return false;
+    if(!stream_->write(req.data(), static_cast<int>(req.size()))) return failed();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
     uint8_t h[kFinsTcpHeader], body[16];
-    if(read_exact(h, kFinsTcpHeader, deadline) != 1) return false;
+    auto receive = [&](uint8_t* at, int n) -> std::optional<Answer> {
+        const int r = read_exact(at, n, deadline);
+        if(r == 1) return std::nullopt;
+        if(r == 0) return Answer::no_answer("no answer to the node address request");
+        return failed();
+    };
+    if(auto a = receive(h, kFinsTcpHeader)) return *a;
     uint32_t command = 0, error = 0;
     const int len = fins_tcp_body_len(h, static_cast<int>(sizeof(body)), &command, &error);
-    if(len < 0) { HML_WARN("fins %s: not a FINS/TCP answer", stream_->describe().c_str()); return false; }
-    if(len > 0 && read_exact(body, len, deadline) != 1) return false;
-    if(error != 0) { HML_WARN("fins %s: the PLC refused the connection (%s)", stream_->describe().c_str(), fins_tcp_error_text(error).c_str()); return false; }
+    if(len < 0) return Answer::broken("not a FINS/TCP answer");
+    if(len > 0) if(auto a = receive(body, len)) return *a;
+    if(error != 0) return Answer::broken("the PLC refused the connection: " + fins_tcp_error_text(error));
     uint8_t client = 0, server = 0;
-    if(command != 1 || !fins_tcp_parse_handshake(body, len, &client, &server)) {
-        HML_WARN("fins %s: unexpected answer to the node address request", stream_->describe().c_str());
-        return false;
-    }
+    if(command != 1 || !fins_tcp_parse_handshake(body, len, &client, &server)) return Answer::broken("unexpected answer to the node address request");
     src_.node = client;
     if(dest_node_auto_) dst_.node = server;
-    return true;
+    return Answer::ok();
 }
 
-FinsDriver::Result FinsDriver::transact(uint8_t mrc, uint8_t src, const std::vector<uint8_t>& data, std::vector<uint8_t>& out, uint16_t* end_code)
+Answer FinsDriver::transact(uint8_t mrc, uint8_t src, const std::vector<uint8_t>& data, std::vector<uint8_t>& out, uint16_t* end_code)
 {
     const uint8_t sid = ++sid_;
     const std::vector<uint8_t> req = fins_tcp_wrap(fins_frame(dst_, src_, sid, mrc, src, data));
-    if(!stream_->write(req.data(), static_cast<int>(req.size()))) return kFatal;
+    auto failed = [this] { return Answer::broken(stream_->last_error().empty() ? "connection closed" : stream_->last_error()); };
+    if(!stream_->write(req.data(), static_cast<int>(req.size()))) return failed();
 
     // every failure on the connection (also a timeout or a frame we do not understand) means:
     // start over with a new connection, so that a late answer cannot be taken for the next one
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
     uint8_t buf[kFinsTcpHeader + 14 + kFinsMaxWords * 2 + 16];
-    if(read_exact(buf, kFinsTcpHeader, deadline) != 1) return kFatal;
+    auto receive = [&](uint8_t* at, int n) -> std::optional<Answer> {
+        const int r = read_exact(at, n, deadline);
+        if(r == 1) return std::nullopt;
+        if(r == 0) return Answer::no_answer("timeout");
+        return failed();
+    };
+    if(auto a = receive(buf, kFinsTcpHeader)) return *a;
     uint32_t command = 0, error = 0;
     const int body = fins_tcp_body_len(buf, static_cast<int>(sizeof(buf)) - kFinsTcpHeader, &command, &error);
-    if(body < 0) { HML_WARN("fins %s: not a FINS/TCP answer", stream_->describe().c_str()); return kFatal; }
-    if(read_exact(buf + kFinsTcpHeader, body, deadline) != 1) return kFatal;
-    if(error != 0 || command != 2) {
-        HML_WARN("fins %s: FINS/TCP error %s", stream_->describe().c_str(), fins_tcp_error_text(error).c_str());
-        return kFatal;
-    }
+    if(body < 0) return Answer::broken("not a FINS/TCP answer");
+    if(auto a = receive(buf + kFinsTcpHeader, body)) return *a;
+    if(error != 0) return Answer::broken("FINS/TCP error " + fins_tcp_error_text(error));
+    if(command != 2) return Answer::broken(vformat("FINS/TCP command %u, not a FINS frame", static_cast<unsigned>(command)));
     FinsResponse r;
     std::string err;
-    if(!fins_parse_response(buf + kFinsTcpHeader, body, r, &err)) { HML_WARN("fins %s: %s", stream_->describe().c_str(), err.c_str()); return kFatal; }
-    if(r.sid != sid || r.mrc != mrc || r.src != src) { HML_WARN("fins %s: answer to another request", stream_->describe().c_str()); return kFatal; }
+    if(!fins_parse_response(buf + kFinsTcpHeader, body, r, &err)) return Answer::broken(err.empty() ? "not a FINS response" : err);
+    if(r.sid != sid || r.mrc != mrc || r.src != src) return Answer::broken("answer to another request");
     out = std::move(r.data);
     if(end_code) *end_code = r.end_code;
-    return r.end_code != 0 ? kEndCode : kOk;
+    // (an end code - also a routing error of a gateway, 0101 .. 0501: the PLC behind it does not answer - is a refusal:
+    // the connection to the unit we talk to is fine, decided in #483)
+    if(r.end_code != 0) return Answer::refused(fins_end_code_text(r.end_code));
+    return Answer::ok();
 }
 
 // ---------------------------------------------------------------- read / write
@@ -435,59 +431,58 @@ void FinsDriver::apply(Item& it, const uint16_t* w)
     it.tag->set_number_from_device(v * it.scale + it.offset, this);
 }
 
-FinsDriver::Result FinsDriver::read_block(size_t b)
+Answer FinsDriver::read(size_t b)
 {
     const Block& bl = blocks_[b];
     std::vector<uint8_t> out;
     uint16_t code = 0;
-    Result r = transact(0x01, 0x01, fins_area_data(bl.code, static_cast<uint16_t>(bl.start), 0, static_cast<uint16_t>(bl.words)), out, &code);
-    if(r == kFatal) return r;
-    if(r == kEndCode) {
+    const Answer a = transact(0x01, 0x01, fins_area_data(bl.code, static_cast<uint16_t>(bl.start), 0, static_cast<uint16_t>(bl.words)), out, &code);
+    if(a.lost()) return a;
+    if(a.kind == Outcome::Refused) {
         if(last_end_[b] != code) {
-            HML_WARN("fins: reading %s (%d words): %s", block_name(bl).c_str(), bl.words, fins_end_code_text(code).c_str());
+            HML_WARN("fins: reading %s (%d words): %s", block_name(bl).c_str(), bl.words, a.why.c_str());
             last_end_[b] = code;
         }
         // the tags of this read do not hold the machine's values any more: shown greyed, their alarms "not checked"
         // (they kept the last value, shown as good - review 4, SAF11; taken back by the next value)
         for(size_t i : block_items_[b]) items_[i].tag->set_device_refused(true);
-        return r;
+        return a;
     }
-    if(static_cast<int>(out.size()) != bl.words * 2) {
-        HML_WARN("fins: reading %s: %d bytes instead of %d", block_name(bl).c_str(), static_cast<int>(out.size()), bl.words * 2);
-        return kFatal;
-    }
+    if(static_cast<int>(out.size()) != bl.words * 2)
+        return Answer::broken("reading " + block_name(bl) + ": " + std::to_string(out.size()) + " bytes instead of " + std::to_string(bl.words * 2));
     if(last_end_[b]) { HML_INFO("fins: %s can be read again", block_name(bl).c_str()); last_end_[b] = 0; }
     std::vector<uint16_t> words(static_cast<size_t>(bl.words));
     for(int i = 0; i < bl.words; i++) words[static_cast<size_t>(i)] = static_cast<uint16_t>((out[static_cast<size_t>(i) * 2] << 8) | out[static_cast<size_t>(i) * 2 + 1]);
     for(size_t i : block_items_[b]) {
         Item& it = items_[i];
         // (asked after the answer is in: a write queued while the read was on the wire is newer)
-        { std::lock_guard<std::mutex> lock(qlock_); if(it.pending_writes > 0) continue; }
+        if(write_pending(*it.tag)) continue;
         uint16_t w[kFinsMaxWords] = {};
         const int n = std::min(it.dtype == DType::Bool ? 1 : it.words(), bl.words - it.word);
         for(int k = 0; k < n; k++) w[k] = words[static_cast<size_t>(it.word + k)];
-        apply(it, w);
+        apply(it, w);            // (a value that is not BCD: that tag greyed - refused for it alone, the rest is read)
     }
-    return kOk;
+    return a;
 }
 
-FinsDriver::Result FinsDriver::write_item(const Item& it, const Value& v)
+Answer FinsDriver::write_item(const Item& it, const Value& v)
 {
     std::vector<uint8_t> data, out;
-    uint16_t code = 0;
     if(it.dtype == DType::Bool) {
         data = fins_area_data(it.addr.bit_code, it.addr.number, static_cast<uint8_t>(it.addr.bit), 1);
         data.push_back(v.as_number() != 0 ? 0x01 : 0x00);
     }
     else {
         std::vector<uint16_t> w;
-        if(!encode(it, v, &w).empty()) return kMisfit;      // (a BCD value outside returned "ok" here: Sent - #452 BUG-10)
+        // (a BCD value outside returned "ok" here: Sent - #452 BUG-10)
+        if(std::string why = encode(it, v, &w); !why.empty()) return Answer::not_sent(why);
         data = fins_area_data(it.addr.word_code, it.addr.number, 0, static_cast<uint16_t>(w.size()));
         for(uint16_t x : w) { data.push_back(static_cast<uint8_t>(x >> 8)); data.push_back(static_cast<uint8_t>(x)); }
     }
-    Result r = transact(0x01, 0x02, data, out, &code);
-    if(r == kEndCode && !heartbeat_quiet(*it.tag)) HML_WARN("fins: writing '%s' (%s): %s", it.tag->name().c_str(), fins_format_address(it.addr).c_str(), fins_end_code_text(code).c_str());
-    return r;
+    const Answer a = transact(0x01, 0x02, data, out);
+    if(a.kind == Outcome::Refused && !heartbeat_quiet(*it.tag))
+        HML_WARN("fins: writing '%s' (%s): %s", it.tag->name().c_str(), fins_format_address(it.addr).c_str(), a.why.c_str());
+    return a;
 }
 
 std::string FinsDriver::encode(const Item& it, const Value& v, std::vector<uint16_t>* w)
@@ -530,30 +525,29 @@ std::string FinsDriver::encode(const Item& it, const Value& v, std::vector<uint1
 }
 
 // An address no tag is mapped to: one read or one write, answered with text.
-FinsDriver::Result FinsDriver::device_do(const DeviceRequest& rq, DeviceResult& rs)
+Answer FinsDriver::device(const DeviceRequest& rq, DeviceResult& rs)
 {
     std::string err, why;
     const auto a = fins_parse_address(rq.address, &err);
-    if(!a) { rs.error = err; return kOk; }
+    if(!a) { rs.error = err; return Answer::ok(); }
     std::vector<uint8_t> out;
-    uint16_t code = 0;
-    Result r = kOk;
+    Answer r;
     const int count = std::clamp(rq.count, 1, kDeviceMaxCount);
     if(a->bit >= 0) {
-        if(a->bit_code == 0) { rs.error = "this area has no bits"; return kOk; }
+        if(a->bit_code == 0) { rs.error = "this area has no bits"; return Answer::ok(); }
         if(rq.write) {
             bool on = false;
-            if(!device_parse_bit(rq.value, on)) { rs.error = "a bit is written with 0 or 1"; return kOk; }
-            if(!write_allowed(*a, 1, why)) { rs.error = "not written: " + why; return kOk; }
+            if(!device_parse_bit(rq.value, on)) { rs.error = "a bit is written with 0 or 1"; return Answer::ok(); }
+            if(!write_allowed(*a, 1, why)) { rs.error = "not written: " + why; return Answer::ok(); }
             std::vector<uint8_t> data = fins_area_data(a->bit_code, a->number, static_cast<uint8_t>(a->bit), 1);
             data.push_back(on ? 0x01 : 0x00);
-            r = transact(0x01, 0x02, data, out, &code);
+            r = transact(0x01, 0x02, data, out);
         }
         else {
             const int n = std::min(count, 16 - a->bit);
-            r = transact(0x01, 0x01, fins_area_data(a->bit_code, a->number, static_cast<uint8_t>(a->bit), static_cast<uint16_t>(n)), out, &code);
-            if(r == kOk) {
-                if(static_cast<int>(out.size()) != n) { rs.error = "the answer has another length"; return kFatal; }
+            r = transact(0x01, 0x01, fins_area_data(a->bit_code, a->number, static_cast<uint8_t>(a->bit), static_cast<uint16_t>(n)), out);
+            if(r.kind == Outcome::Ok) {
+                if(static_cast<int>(out.size()) != n) { rs.error = "the answer has another length"; return Answer::broken(rs.error); }
                 for(int i = 0; i < n; i++) rs.values.push_back((out[static_cast<size_t>(i)] & 1) ? "1" : "0");
             }
         }
@@ -561,22 +555,22 @@ FinsDriver::Result FinsDriver::device_do(const DeviceRequest& rq, DeviceResult& 
     else {
         const std::string type = rq.type.empty() ? "int16" : rq.type;
         const int words = device_type_words(type);
-        if(words == 0) { rs.error = "unknown type '" + type + "'"; return kOk; }
+        if(words == 0) { rs.error = "unknown type '" + type + "'"; return Answer::ok(); }
         const int total = rq.write ? words : words * count;
         const uint32_t area_end = a->area == "T" ? 0x7FFF : 0xFFFF;
-        if(static_cast<uint32_t>(a->number) + static_cast<uint32_t>(total) - 1 > area_end) { rs.error = "this goes past the end of the area"; return kOk; }
+        if(static_cast<uint32_t>(a->number) + static_cast<uint32_t>(total) - 1 > area_end) { rs.error = "this goes past the end of the area"; return Answer::ok(); }
         if(rq.write) {
             uint16_t w[2] = {};
-            if(!device_parse(type, rq.value, w, &err)) { rs.error = err; return kOk; }
-            if(!write_allowed(*a, words, why)) { rs.error = "not written: " + why; return kOk; }
+            if(!device_parse(type, rq.value, w, &err)) { rs.error = err; return Answer::ok(); }
+            if(!write_allowed(*a, words, why)) { rs.error = "not written: " + why; return Answer::ok(); }
             std::vector<uint8_t> data = fins_area_data(a->word_code, a->number, 0, static_cast<uint16_t>(words));
             for(int k = 0; k < words; k++) { data.push_back(static_cast<uint8_t>(w[k] >> 8)); data.push_back(static_cast<uint8_t>(w[k])); }
-            r = transact(0x01, 0x02, data, out, &code);
+            r = transact(0x01, 0x02, data, out);
         }
         else {
-            r = transact(0x01, 0x01, fins_area_data(a->word_code, a->number, 0, static_cast<uint16_t>(total)), out, &code);
-            if(r == kOk) {
-                if(static_cast<int>(out.size()) != total * 2) { rs.error = "the answer has another length"; return kFatal; }
+            r = transact(0x01, 0x01, fins_area_data(a->word_code, a->number, 0, static_cast<uint16_t>(total)), out);
+            if(r.kind == Outcome::Ok) {
+                if(static_cast<int>(out.size()) != total * 2) { rs.error = "the answer has another length"; return Answer::broken(rs.error); }
                 for(int i = 0; i < count; i++) {
                     uint16_t w[2] = {};
                     for(int k = 0; k < words; k++) {
@@ -588,132 +582,10 @@ FinsDriver::Result FinsDriver::device_do(const DeviceRequest& rq, DeviceResult& 
             }
         }
     }
-    if(r == kEndCode) rs.error = fins_end_code_text(code);
-    else if(r == kFatal) rs.error = "no answer";
-    else rs.ok = true;
+    if(r.kind == Outcome::Refused) rs.error = r.why;          // (the end code, in words)
+    else if(r.kind == Outcome::Ok) rs.ok = true;
     if(rs.ok && rq.write) HML_INFO("fins: %s written with %s (System > Addresses)", fins_format_address(*a).c_str(), rq.value.c_str());
     return r;
-}
-
-void FinsDriver::set_online(bool on)
-{
-    link_set(on);
-    if(!on) {
-        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
-        std::deque<Write> lost;
-        {
-            std::lock_guard<std::mutex> lock(qlock_);
-            for(const Write& w : queue_) items_[w.item].pending_writes--;
-            lost.swap(queue_);
-        }
-        for(const Write& w : lost) write_dropped(*items_[w.item].tag, w.value);
-    }
-    if(online_ == (on ? 1 : 0)) return;
-    // never reached since the start (a wrong address, a PLC that is off): why, as a warning - the log said only
-    // "disconnected", as information, for a connection that never was
-    if(!on && online_ < 0) {
-        HML_WARN("%s %s: cannot connect (%s)", type(), stream_->describe().c_str(), stream_->last_error().empty() ? "no answer" : stream_->last_error().c_str());
-        online_ = 0;
-        if(status_tag_) status_tag_->set_number(0, this);
-        return;
-    }
-    online_ = on ? 1 : 0;
-    HML_INFO("fins %s %s", stream_->describe().c_str(), on ? "connected" : "disconnected");
-    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
-    if(status_tag_ && !on) status_tag_->set_number(0, this);
-}
-
-void FinsDriver::thread_main()
-{
-    uint32_t backoff = 500;
-    auto wait = [this](uint32_t ms) { for(uint32_t t = 0; t < ms && running_; t += 50) sleep_ms(50); };
-    while(running_) {
-        if(!stream_->is_open()) {
-            if(!stream_->open() || !handshake()) {
-                stream_->close();
-                set_online(false);
-                device_fail_all("not connected");
-                wait(backoff);
-                if(backoff < 5000) backoff *= 2;
-                continue;
-            }
-            backoff = 500;
-            set_online(true);
-        }
-        const uint32_t cycle_start = millis();
-        bool link_ok = true;
-        for(;;) {                                   // writes first: operator actions feel immediate
-            Write w;
-            {
-                std::lock_guard<std::mutex> lock(qlock_);
-                if(queue_.empty()) queue_full_said_ = false;
-                if(queue_.empty() || !link_ok) break;
-                w = queue_.front();
-                queue_.pop_front();
-            }
-            const Result wr = write_item(items_[w.item], w.value);
-            write_done(*items_[w.item].tag, w.value, wr == kFatal ? WriteResult::NoAnswer : wr == kOk ? WriteResult::Sent : wr == kMisfit ? WriteResult::DoesNotFit : WriteResult::Refused,
-                       wr == kMisfit ? encode(items_[w.item], w.value, nullptr) : std::string());
-            if(wr == kFatal) link_ok = false;
-            std::lock_guard<std::mutex> lock(qlock_);
-            items_[w.item].pending_writes--;
-        }
-        for(uint64_t id = 0; link_ok && running_;) {    // addresses without a tag (System > Addresses)
-            DeviceRequest rq;
-            if(!device_next(id, rq)) break;
-            DeviceResult rs;
-            if(device_do(rq, rs) == kFatal) link_ok = false;
-            device_done(id, std::move(rs));
-        }
-        for(size_t b = 0; link_ok && b < blocks_.size() && running_; b++) if(read_block(b) == kFatal) link_ok = false;
-        if(!link_ok) {
-            device_fail_all("not connected");
-            if(running_) HML_WARN("fins %s: communication error (%s), reconnecting", stream_->describe().c_str(), stream_->last_error().empty() ? "timeout" : stream_->last_error().c_str());
-            stream_->close();
-            set_online(false);
-            wait(backoff);
-            if(backoff < 5000) backoff *= 2;
-            continue;
-        }
-        link_polled();
-        const uint32_t elapsed = millis() - cycle_start;
-        const uint32_t rest = elapsed < poll_ms_ ? poll_ms_ - elapsed : 0;
-        for(uint32_t t = 0; t < rest && running_; t += 10) sleep_ms(rest - t < 10 ? rest - t : 10);
-    }
-    stream_->close();
-    set_online(false);
-}
-
-// UI thread: a mapped tag changed. Queue a write unless we caused it.
-void FinsDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
-{
-    if(source == this) return;
-    for(size_t i = 0; i < items_.size(); i++) {
-        Item& it = items_[i];
-        if(it.tag != &tag || !it.writable) continue;
-        // (a value that does not fit: write_tag asked write_route before the tag changed - asked here again for who writes
-        // without it, the heartbeat: the same encode, the same answer)
-        if(refuse_write(tag.name(), encode(it, v, nullptr))) continue;      // (the log, and a note on the screen)
-        if(!accept_write(tag, v)) continue;                          // (no connection: driver.hpp)
-        std::lock_guard<std::mutex> lock(qlock_);
-        if(queue_.size() < kWriteQueueLen) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
-        // Many are waiting: nothing has been sent for a while (no connection), or many tags were
-        // written at once. The newest value of a tag is the one that counts: it replaces the one
-        // waiting. A tag that is not waiting yet gets a place while there is room; with none left
-        // the oldest write gives its place.
-        if(!queue_full_said_ && link_state() != 1) {
-            queue_full_said_ = true;
-            HML_WARN("fins: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", queue_.size());
-        }
-        auto old = std::find_if(queue_.rbegin(), queue_.rend(), [i](const Write& w) { return w.item == i; });
-        if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ i, v }); continue; }   // (to the end: the order of the writes holds)
-        if(queue_.size() < kWriteQueueMax) { queue_.push_back({ i, v }); it.pending_writes++; continue; }
-        items_[queue_.front().item].pending_writes--;
-        write_dropped(*items_[queue_.front().item].tag, queue_.front().value, true);
-        queue_.pop_front();
-        queue_.push_back({ i, v });
-        it.pending_writes++;
-    }
 }
 
 } // namespace

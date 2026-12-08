@@ -1551,6 +1551,7 @@ The driver reads and writes the memory of an OMRON PLC (CS / CJ / CP / NJ / NX) 
 | `host` / `port` | The address of the CPU (or the Ethernet unit) and the FINS/TCP port (default 9600) |
 | `dest_network` `dest_node` `dest_unit` | The route (default 0 / 0 / 0 = the CPU of the connected PLC. The node address is received from the PLC on connecting) |
 | `node` | The node address of this side (default 0 = the PLC assigns it) |
+| `reconnect_ms` | The first wait before connecting again (default 500, 100 .. 30000). It doubles at each failure up to 5 seconds and starts again from this value once the PLC was read on a connection (not when the TCP connection and the node address alone came) |
 | `write_ranges` | The ranges where writes are allowed (as in `"D0-D999"`). When omitted, everything except the Auxiliary Area (A) can be written |
 | `allow_system_write` | Writes to the Auxiliary Area (A) only when `true` (default `false`) |
 | `addr` | Written as in CX-Programmer: `D100` (`DM100` also works) `CIO10` (a bare number `10` is CIO too) `W5` `H7` `A440` `E0_100` (bank 0 of EM. The bank is hexadecimal, 0 to 18) `T3` `C4` (the present value of a timer / counter). `D100.03` `W0.15` are bits (00 to 15) |
@@ -1566,7 +1567,8 @@ The driver reads and writes the memory of an OMRON PLC (CS / CJ / CP / NJ / NX) 
 - `bcd16` / `bcd32` treat `0x1234` in the PLC as 1234. When the value in the PLC is not BCD (a digit is A to F), the driver
   leaves the tag unchanged and gives a warning once; a value that does not fit (a negative number, a number above 9999) is not written.
 - For a response, the driver checks the FINS/TCP header, the length, the service ID and the command code; a response that does not match, is cut off midway or does not
-  arrive in time is discarded and the driver reconnects. When an end code (such as `1103`) comes back, it keeps the connection, leaves the value unchanged and gives a warning once.
+  arrive in time is discarded and the driver reconnects. When an end code (such as `1103`) comes back, it keeps the connection, leaves the value unchanged (greyed) and gives a warning once.
+  The routing errors of a gateway (`0101` .. `0501`: the PLC behind it does not answer) are end codes too. A write waiting is sent at once, also between two rounds of reading.
 - FINS is a plain-text protocol with neither encryption nor authentication. Use it with the PLC on a closed network, and narrow the writable
   ranges with `write_ranges`. FINS/UDP and serial (Host Link) are not supported yet.
 - It has been checked against the simulated peer in the tests and against the FINS server of the PLC simulator Karakuri. **It has not been checked on a real PLC yet.**

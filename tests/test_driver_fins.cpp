@@ -83,6 +83,7 @@ public:
     std::atomic<uint16_t> end_code{ 0 };            // answer every command with this end code (main << 8 | sub)
     std::atomic<uint32_t> refuse{ 0 };              // answer the node address request with this error
     std::atomic<uint8_t> flags_main{ 0 }, flags_sub{ 0 };   // or-ed into the end code bytes (relay / CPU error flags)
+    std::atomic<uint32_t> answer_command{ 2 }, answer_error{ 0 };   // the FINS/TCP header of an answer to a FINS frame
     uint8_t client_node = 0x21, server_node = 0x0A;
     // replace the whole FINS frame of an answer (to send something broken); empty = normal answer
     std::function<Bytes(const Bytes& frame)> override_answer;
@@ -148,7 +149,7 @@ private:
             }
             if(ans.size() == 1 && ans[0] == 0xEE) return;      // "close the connection"
             if(ans.size() == 1 && ans[0] == 0xAA) continue;     // "say nothing"
-            if(!send_tcp(c, 2, 0, ans)) return;
+            if(!send_tcp(c, answer_command, answer_error, ans)) return;
         }
     }
     static uint8_t word_area(uint8_t code)                     // a bit area code -> its word area
@@ -637,6 +638,130 @@ TEST_CASE("fins: end codes, silence, garbage and a dropped connection")
     sleep_ms(300);
     { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = nullptr; srv.word(kD, 0) = 5; }
     REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("v") == 5; }, 12000));
+}
+
+// What each answer is for the common flow (driver_flow.hpp, #483), through the real codec: an end code - also a routing
+// error of a gateway - is a refusal (the connection stays, the block's tags greyed); a value that is not BCD is refused
+// for that tag alone; a FINS/TCP error, another FINS/TCP command, the answer to another request, a short answer and a
+// closed socket are broken, and nothing within timeout_ms is no answer - both give the connection up (the log line names
+// which). A node address request the PLC refuses is "cannot connect".
+TEST_CASE("fins: the flow's classification - end and routing codes refused, header error / wrong SID / short answer / closed broken, silence no answer")
+{
+    static std::mutex said_mu;
+    static std::vector<std::string> said;
+    { std::lock_guard<std::mutex> l(said_mu); said.clear(); }
+    set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(said_mu); said.push_back(m); });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    auto lines_with = [](const std::string& part) {
+        std::lock_guard<std::mutex> l(said_mu);
+        int n = 0;
+        for(const std::string& m : said) n += m.find(part) != std::string::npos;
+        return n;
+    };
+
+    Runtime rt;
+    FakeFinsServer srv;
+    rt.tag("online", TagType::Bool);
+    Tag* v = rt.tag("v", TagType::Int);
+    Tag* bcd = rt.tag("bcd", TagType::Int);
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 0) = 5; srv.word(kD, 1) = 0x0042; }
+    json cfg = fins_cfg(srv, json::parse(R"([ { "tag": "v", "addr": "D0" }, { "tag": "bcd", "addr": "D1", "dtype": "bcd16" } ])"));
+    cfg["reconnect_ms"] = 100;
+    cfg["timeout_ms"] = 300;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([&] { return v->get_number() == 5 && bcd->get_number() == 42 && tagv("online") == 1; }));
+    REQUIRE(read_targets(srv).size() == 1);                // (D0 and D1: one read)
+    auto answer_with = [&](std::function<Bytes(const Bytes&)> f) { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = std::move(f); };
+    // a FINS answer to the frame `f`: its SID (+ `sid_off`), end code `end`, `data`
+    auto answer = [](const Bytes& f, uint16_t end, const Bytes& data, int sid_off = 0) {
+        Bytes r{ 0xC0, 0x00, 0x02, f[6], f[7], f[8], f[3], f[4], f[5], static_cast<uint8_t>(f[9] + sid_off), f[10], f[11],
+                 static_cast<uint8_t>(end >> 8), static_cast<uint8_t>(end) };
+        r.insert(r.end(), data.begin(), data.end());
+        return r;
+    };
+    // the connection is given up for `why` (one log line naming it), and a new one reads again
+    auto lost_for = [&](const std::string& why, std::function<void()> on, std::function<void()> off) {
+        CAPTURE(why);
+        const int c0 = srv.connections;
+        const int l0 = lines_with("communication error (reading: " + why + ")");
+        on();
+        REQUIRE(wait_for([&] { return lines_with("communication error (reading: " + why + ")") > l0; }, 5000));
+        CHECK(lines_with("communication error (reading: " + why + ")") == l0 + 1);
+        off();
+        REQUIRE(wait_for([&] { return srv.connections > c0 && tagv("online") == 1 && !v->device_refused(); }, 5000));
+    };
+    // an end code: Refused - greyed, said once, the same connection, no communication error
+    auto refused_for = [&](uint16_t end, const char* text) {
+        CAPTURE(text);
+        const int c0 = srv.connections;
+        srv.end_code = end;
+        REQUIRE(wait_for([&] { return v->device_refused() && bcd->device_refused(); }));
+        CHECK(lines_with(text) == 1);                        // said once, not at every read
+        wait_for([] { return false; }, 200);
+        CHECK(lines_with(text) == 1);
+        CHECK(lines_with("communication error") == 0);
+        CHECK(srv.connections == c0);
+        CHECK(tagv("online") == 1);
+        srv.end_code = 0;
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 0) = 6; }
+        REQUIRE(wait_for([&] { return v->get_number() == 6 && !v->device_refused() && !bcd->device_refused(); }));
+        CHECK(srv.connections == c0);
+    };
+
+    SUBCASE("an end code: Refused") { refused_for(0x1103, "(2 words): 1103"); }
+    SUBCASE("a routing error of a gateway (0102, 0205): Refused, not a reconnect (decided in #483)") {
+        refused_for(0x0102, "(2 words): 0102");
+        refused_for(0x0205, "(2 words): 0205");
+    }
+    SUBCASE("a value that is not BCD: that tag refused, the other read, the same connection") {
+        const int c0 = srv.connections;
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 1) = 0x00A1; srv.word(kD, 0) = 7; }
+        REQUIRE(wait_for([&] { return bcd->device_refused() && v->get_number() == 7; }));
+        CHECK_FALSE(v->device_refused());
+        CHECK(bcd->get_number() == 42);
+        CHECK(lines_with("not BCD") == 1);
+        CHECK(lines_with("communication error") == 0);
+        CHECK(srv.connections == c0);
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 1) = 0x0043; }
+        REQUIRE(wait_for([&] { return bcd->get_number() == 43 && !bcd->device_refused(); }));
+    }
+    SUBCASE("a FINS/TCP error in the header: Broken") {
+        lost_for("FINS/TCP error 3: the command is not supported", [&] { srv.answer_error = 3; }, [&] { srv.answer_error = 0; });
+    }
+    SUBCASE("another FINS/TCP command than 2: Broken") {
+        lost_for("FINS/TCP command 1, not a FINS frame", [&] { srv.answer_command = 1; }, [&] { srv.answer_command = 2; });
+    }
+    SUBCASE("the answer to another request (SID): Broken, at once") {
+        const uint32_t t0 = millis();
+        lost_for("answer to another request", [&] { answer_with([&](const Bytes& f) { return answer(f, 0, { 0x00, 0x63, 0x00, 0x42 }, 1); }); },
+                 [&] { answer_with(nullptr); });
+        CHECK(millis() - t0 < 2000);
+        CHECK(v->get_number() == 5);                        // (the data of that answer, 99, was not taken)
+    }
+    SUBCASE("an answer one word short: Broken") {
+        lost_for("reading D0: 2 bytes instead of 4", [&] { answer_with([&](const Bytes& f) { return answer(f, 0, { 0x00, 0x05 }); }); },
+                 [&] { answer_with(nullptr); });
+    }
+    SUBCASE("no answer within timeout_ms: NoAnswer") {
+        const uint32_t t0 = millis();
+        lost_for("timeout", [&] { answer_with([](const Bytes&) { return Bytes{ 0xAA }; }); }, [&] { answer_with(nullptr); });
+        CHECK(millis() - t0 >= 250);                        // (waited for timeout_ms: 300)
+    }
+    SUBCASE("the connection closed by the PLC: Broken") {
+        lost_for("connection closed", [&] { answer_with([](const Bytes&) { return Bytes{ 0xEE }; }); }, [&] { answer_with(nullptr); });
+    }
+    SUBCASE("the node address request refused (0x21): cannot connect, said once, tried again") {
+        const int c0 = srv.connections;
+        srv.refuse = 0x21;
+        answer_with([](const Bytes&) { return Bytes{ 0xEE }; });           // (the connection goes: a new handshake)
+        REQUIRE(wait_for([&] { return srv.connections >= c0 + 3; }, 5000));
+        CHECK(lines_with("cannot connect (the PLC refused the connection: 21: the node is already connected)") == 1);
+        CHECK(tagv("online") == 0);
+        srv.refuse = 0;
+        answer_with(nullptr);
+        REQUIRE(wait_for([&] { return tagv("online") == 1 && !v->device_refused(); }, 5000));
+    }
+    rt.drivers.stop_all();
 }
 
 TEST_CASE("fins: a PLC that refuses the connection keeps the driver offline, and it stops promptly")
