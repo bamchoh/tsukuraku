@@ -40,6 +40,21 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
     // (who writes: write_tag.hpp - a person's touch, the OFF of a held button, or a schedule / a scan that nobody touched)
     WriteOrigin by;
     by.from = list.release ? WriteFrom::Release : detached > 0 ? WriteFrom::Program : WriteFrom::Action;
+    // What this run of the list commanded, per tag: a PLC tag keeps the value read until the next read (#483), so a
+    // later toggle / inc / dec of the same list counts from what an earlier action of it wrote - [set d=5, inc d] writes
+    // 6, not the read value + 1. Only within one run: the next press counts from the value read again (#489).
+    std::vector<std::pair<Tag*, double>> wrote;
+    auto now = [&](Tag* t) {
+        for(const auto& [tag, n] : wrote) if(tag == t) return n;
+        return t->get_number();
+    };
+    auto write = [&](Tag* t, const WriteInput& in, const WriteOrigin& o) {
+        const WriteResult r = write_tag(*t, in, o);
+        if(!r.ok() || !r.written || r.value.is_string()) return;
+        auto it = std::find_if(wrote.begin(), wrote.end(), [&](const auto& w) { return w.first == t; });
+        if(it == wrote.end()) wrote.emplace_back(t, r.value.num);
+        else it->second = r.value.num;
+    };
     for(const Action& a : list.actions) {
         if(only_writes && a.kind != ActionKind::Set && a.kind != ActionKind::Toggle && a.kind != ActionKind::Inc && a.kind != ActionKind::Dec
            && a.kind != ActionKind::Script) continue;
@@ -50,7 +65,7 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
                 // (which machine the popup is about: written as "set" is - write_tag)
                 WriteOrigin popup = by;
                 popup.from = WriteFrom::PopupSet;
-                for(const auto& [t, v] : a.sets) write_tag(*t, WriteInput::exact(v), popup);
+                for(const auto& [t, v] : a.sets) write(t, WriteInput::exact(v), popup);
                 if(open_popup(a.screen)) oplog.record("screen", "popup " + a.screen);
                 break;
             }
@@ -62,9 +77,9 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
                 // The value of "set" as the project wrote it (a value the tag does not take is refused); inc / dec stop
                 // at the limits. No connection: not written, and not kept for later - also the OFF of a held button: a
                 // reconnect is a start, what is read then is the truth (driver.hpp).
-                if(a.kind == ActionKind::Set) write_tag(*a.tag, WriteInput::exact(a.value), by);
-                else if(a.kind == ActionKind::Toggle) write_tag(*a.tag, WriteInput::exact(Value::number(a.tag->get_number() != 0 ? 0 : 1)), by);
-                else write_tag(*a.tag, WriteInput::clamped(a.tag->get_number() + (a.kind == ActionKind::Inc ? a.by : -a.by)), by);
+                if(a.kind == ActionKind::Set) write(a.tag, WriteInput::exact(a.value), by);
+                else if(a.kind == ActionKind::Toggle) write(a.tag, WriteInput::exact(Value::number(now(a.tag) != 0 ? 0 : 1)), by);
+                else write(a.tag, WriteInput::clamped(now(a.tag) + (a.kind == ActionKind::Inc ? a.by : -a.by)), by);
                 break;
             case ActionKind::Reload: oplog.record("system", "reload"); if(app.request_reload) app.request_reload(); break;
             case ActionKind::Exit:   oplog.record("system", "exit"); if(app.request_exit) app.request_exit(); break;
@@ -72,6 +87,7 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
             case ActionKind::Call: {
                 // not the login screen's keys (they would spell the PIN); users.cpp records logins itself
                 if(a.fn.rfind("user.", 0) != 0) oplog.record("call", a.fn, "", a.arg);
+                wrote.clear();                                   // (it may write tags itself: counted from the tag again)
                 auto it = named_actions.find(a.fn);
                 if(it == named_actions.end()) HML_WARN("call: unknown action '%s'", a.fn.c_str());
                 else it->second(a.arg);
@@ -79,6 +95,7 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
             }
             case ActionKind::Script:
                 oplog.record("script", a.fn.empty() ? "(inline)" : a.fn);
+                wrote.clear();
                 if(!a.fn.empty()) scripts().run(a.fn);
                 else scripts().exec(a.arg, "action");
                 break;

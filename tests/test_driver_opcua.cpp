@@ -774,6 +774,50 @@ TEST_CASE("opcua server: a client's write is written by the UI thread and answer
     for(const std::thread::id id : c.plc->asked_on) CHECK(id == std::this_thread::get_id());   // (not the server's thread)
 }
 
+TEST_CASE("opcua server: one Write request of 300 values is written in a few passes of the loop, not one pass per value (#483)" * doctest::test_suite("performance efficiency"))
+{
+    Runtime rt;
+    UaCase c(rt);
+    Client cl(c.port);
+    constexpr size_t kN = 300;
+    std::vector<UA_Int64> vals(kN);
+    std::vector<UA_WriteValue> wv(kN);
+    for(size_t i = 0; i < kN; i++) {
+        vals[i] = static_cast<UA_Int64>(i % 100 + 1);
+        UA_WriteValue_init(&wv[i]);
+        wv[i].nodeId = cl.node("pipe");
+        wv[i].attributeId = UA_ATTRIBUTEID_VALUE;
+        wv[i].value.hasValue = true;
+        UA_Variant_setScalar(&wv[i].value.value, &vals[i], &UA_TYPES[UA_TYPES_INT64]);
+    }
+    std::atomic<bool> done{ false };
+    std::vector<UA_StatusCode> results;
+    UA_StatusCode service = UA_STATUSCODE_BADINTERNALERROR;
+    std::thread asker([&] {
+        UA_WriteRequest req;
+        UA_WriteRequest_init(&req);
+        req.nodesToWrite = wv.data();
+        req.nodesToWriteSize = kN;
+        UA_WriteResponse resp = UA_Client_Service_write(cl.c, req);
+        service = resp.responseHeader.serviceResult;
+        results.assign(resp.results, resp.results + resp.resultsSize);
+        UA_WriteResponse_clear(&resp);
+        done = true;
+    });
+    // the main loop: a pass, then the rest of a frame
+    int passes = 0;
+    while(!done && passes < 2000) { if(network_writes().run() > 0) passes++; sleep_ms(5); }
+    asker.join();
+    rt.pump();
+    CHECK_MESSAGE(service == UA_STATUSCODE_GOOD, UA_StatusCode_name(service));
+    REQUIRE(results.size() == kN);
+    for(UA_StatusCode rc : results) CHECK_MESSAGE(rc == UA_STATUSCODE_GOOD, UA_StatusCode_name(rc));
+    CHECK(passes <= 30);                                             // (it was 300: one value a pass)
+    MESSAGE("passes for " << kN << " values: " << passes);
+    REQUIRE_FALSE(c.plc->queue.empty());
+    CHECK(c.plc->queue.back().num == static_cast<double>(vals.back()));   // (the last value of the request wins)
+}
+
 TEST_CASE("opcua server: the UI thread held up over 1 s - the client gets BadTimeout and the write is never done" * doctest::test_suite("safety"))
 {
     Runtime rt;
