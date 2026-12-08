@@ -272,6 +272,11 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
             CHECK(plc->queue.empty());
             if(ops.size() == lines_before + 1) CHECK(ops.back().new_value.rfind("(not written: ", 0) == 0);
             if(ops.size() == lines_before + 1 && reason == Reason::DoesNotFit) CHECK(ops.back().new_value == "(not written: does not fit the address)");
+            // (the reason of the sign: connected, the device not read yet is not "no connection" - #483, Q4-8)
+            if(ops.size() == lines_before + 1 && reason == Reason::NotReadYet) CHECK(ops.back().new_value == "(not written: not read yet)");
+            if(ops.size() == lines_before + 1 && reason == Reason::Offline) CHECK(ops.back().new_value == "(not written: no connection)");
+            if(e.from == WriteFrom::Monitor && reason == Reason::NotReadYet) CHECK(tags().find("sys.monitor.status")->get().str == "Not written: the device has not been read yet.");
+            if(e.from == WriteFrom::Monitor && reason == Reason::Offline) CHECK(tags().find("sys.monitor.status")->get().str == "Not written: no connection to the device.");
             const bool at_field = reason == Reason::Value && e.field;
             if(at_field) {
                 CHECK(notices.empty());
@@ -402,7 +407,8 @@ TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a 
                 }
                 CHECK(err.find("not written") != std::string::npos);
                 CHECK(err.find(name) != std::string::npos);                   // (the item, and why)
-                if(reason == Reason::Offline || reason == Reason::NotReadYet) CHECK(err.find("the PLC is not connected (pipe)") != std::string::npos);
+                if(reason == Reason::Offline) CHECK(err.find("the PLC is not connected (pipe)") != std::string::npos);
+                if(reason == Reason::NotReadYet) CHECK(err.find("the PLC is connected but not read yet (pipe)") != std::string::npos);   // (#483)
                 if(reason == Reason::WriteRanges) CHECK(err.find("not in write_ranges") != std::string::npos);
                 if(reason == Reason::DoesNotFit) CHECK(err.find("'pipe': 'plc' cannot write it: 7 does not fit u2 (0 .. 3)") != std::string::npos);
                 if(reason == Reason::ReadOnly) CHECK(err.find("not writable") != std::string::npos);

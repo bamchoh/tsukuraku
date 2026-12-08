@@ -184,7 +184,8 @@ protected:
     // Any thread: a write that was taken (accept_write said yes) is thrown away by the driver without having been sent -
     // it waited in the queue when the connection went, or the queue is full. It is said on the screen as every other
     // write that does not reach the device ("Not sent: <tag>") - it was lost without a word.
-    void write_dropped(const Tag& tag, const Value& v, bool queue_full = false);
+    // (no_answer: the device did not answer a write or read before it - the connection is made again; not "no connection")
+    void write_dropped(const Tag& tag, const Value& v, bool queue_full = false, bool no_answer = false);
     // A value for a PLC word that does not fit its type ("u8", "s8", "u16", "s16", "u32", "s32", "u64", "s64", "float",
     // "double"; anything else: no check): why, or "". A u16 written 70000 went out as 4464, an s16 40000 came back
     // -25536 - without a word. Every driver asks here before it writes a number (tests: "a value that does not fit").

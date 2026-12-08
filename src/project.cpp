@@ -514,6 +514,7 @@ void Project::apply_theme(lv_display_t* disp)
     // has no Japanese.
     for(lv_obj_t* layer : { lv_display_get_layer_top(disp), lv_display_get_layer_sys(disp) })
         if(layer) lv_obj_set_style_text_font(layer, f, LV_PART_MAIN);
+    fonts_release_unused();                                  // (the font of a file before, that the theme had)
 }
 
 int Project::start_drivers()

@@ -316,13 +316,18 @@ std::string Recipes::write(const std::string& bk, const std::string& name0)
     // runtime, a row of the PLC that does not write it or is outside "write_ranges" - the others were written and the
     // PLC held a mix (#452). With the PLC away the values went into the tags - the screen showed them as written - and
     // nowhere else.
-    std::string away;
+    // (connected, the device not read on it yet: "not read yet", not "not connected" - #483)
+    std::string away, unread;
     for(const auto& [item, v] : r->values) {
         const WriteResult c = write_check(*tags().find(item), WriteInput::exact(v), { WriteFrom::Recipe });
-        if(c.step == WriteStep::Link) away += (away.empty() ? "" : ", ") + item;
+        if(c.step == WriteStep::Link) {
+            std::string& list = c.problem == WriteProblem::NotReadYet ? unread : away;
+            list += (list.empty() ? "" : ", ") + item;
+        }
         else if(!c.ok()) return fail(say("not_written", { { "name", name }, { "error", "'" + item + "': " + c.why } }));
     }
     if(!away.empty()) return fail(say("not_written", { { "name", name }, { "error", "the PLC is not connected (" + away + ")" } }));
+    if(!unread.empty()) return fail(say("not_written", { { "name", name }, { "error", "the PLC is connected but not read yet (" + unread + ")" } }));
     verify_ = Verify{};
     for(const std::string& item : b->items) {
         auto it = r->values.find(item);

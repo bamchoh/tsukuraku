@@ -25,6 +25,10 @@ std::set<std::string> s_lost;                            // the drivers whose sy
 std::set<std::string> s_old;                             // the connected drivers whose values are old now (values_old_ms)
 std::set<std::string> s_old_said;                        // ... that the log was told about
 std::set<std::string> s_old_advised;                     // ... whose slow rounds the log was told what to do about
+// a driver that is down (s_down_since): the connection (Driver::link_epoch) it was seen connected on, not read yet, in
+// this episode - 0 once a connection of the episode went without a read (a device that takes the connection and does
+// not answer: "No connection" to the end of the episode, not a line that changes at every try)
+std::map<std::string, uint64_t> s_reading;
 
 // The tag is read by a driver whose values are old now.
 bool old_tag(const Tag& t)
@@ -75,6 +79,7 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
     s_old.clear();
     s_old_said.clear();
     s_old_advised.clear();
+    s_reading.clear();
     set_tag("sys.comm.down", Value::number(0, TagType::Int));
     set_tag("sys.comm.old", Value::number(0, TagType::Int));
     set_tag("sys.comm.drivers", Value::string(""));
@@ -95,6 +100,7 @@ void comm_watch_poll(uint32_t now)
 {
     std::string names;
     std::vector<std::string> down_names, parked;
+    std::set<std::string> reading;                          // the down drivers that are connected and read their device
     int down = 0;
     std::map<std::string, std::pair<bool, bool>> state;     // driver -> connected, settled
     // sys.comm.lost.<driver>: not connected now - without the grace time: the "No connection" alarm of the driver
@@ -108,12 +114,20 @@ void comm_watch_poll(uint32_t now)
     s_lost = std::move(lost);
     for(Driver* d : drivers().all()) {
         state[d->name()] = { d->link_read(), settled(*d, now) };
-        if(d->link_state() < 0 || d->link_read()) { s_down_since.erase(d->name()); continue; }
+        if(d->link_state() < 0 || d->link_read()) { s_down_since.erase(d->name()); s_reading.erase(d->name()); continue; }
         auto it = s_down_since.emplace(d->name(), now).first;
+        // (connected, the device not read on this connection yet - a large project's first read: its lamp is on, the
+        // badge says "Connected, reading", not "No connection" - #483, Q2-8)
+        if(d->link_state() == 1) {
+            auto r = s_reading.emplace(d->name(), d->link_epoch()).first;
+            if(r->second != d->link_epoch()) r->second = 0;
+        }
+        else if(auto r = s_reading.find(d->name()); r != s_reading.end()) r->second = 0;
         if(now - it->second < kCommGraceMs) continue;          // (connecting at the start, a short drop)
         down++;
         names += (names.empty() ? "" : ", ") + d->name();
         down_names.push_back(d->name());
+        if(d->link_state() == 1 && s_reading[d->name()] == d->link_epoch()) reading.insert(d->name());
         // (a driver that is not started - an address that names no device - looked like a cable fault: its line says why, review 5 Z10)
         if(d->parked()) parked.push_back(d->name() + ": " + driver_parked_text(d->parked_why()));
     }
@@ -187,17 +201,20 @@ void comm_watch_poll(uint32_t now)
     std::vector<std::string> problems;
     const std::string mark = LV_SYMBOL_WARNING " ";
     if(down) {
-        std::vector<std::string> unsaid;
-        std::vector<std::string> cut;                         // (the ones that are not started have a line of their own)
+        std::vector<std::string> unsaid, unsaid_reading;
+        std::vector<std::string> cut, cut_reading;            // (the ones that are not started have a line of their own)
         for(const std::string& n : down_names) {
             problems.push_back("comm:" + n);
             const bool own = std::any_of(parked.begin(), parked.end(), [&](const std::string& p) { return p.compare(0, n.size() + 1, n + ":") == 0; });
             if(own) continue;
-            cut.push_back(n);
-            if(!alarm_banner_shows("comm." + n)) unsaid.push_back(n);
+            const bool r = reading.count(n) > 0;
+            (r ? cut_reading : cut).push_back(n);
+            if(!alarm_banner_shows("comm." + n)) (r ? unsaid_reading : unsaid).push_back(n);
         }
         const std::string head = mark + sys_text("No connection") + ": ";
         if(!cut.empty()) lines.push_back({ head + some(cut), unsaid.empty() ? "" : head + some(unsaid) });
+        const std::string head_reading = mark + sys_text("Connected, reading") + ": ";
+        if(!cut_reading.empty()) lines.push_back({ head_reading + some(cut_reading), unsaid_reading.empty() ? "" : head_reading + some(unsaid_reading) });
         for(const std::string& p : parked) lines.push_back({ mark + p, mark + p });
     }
     // a part of a connected device that does not answer (a Modbus unit on a shared line): which one - its tags are in

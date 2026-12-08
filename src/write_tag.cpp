@@ -216,7 +216,8 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
         }
         else if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d)))
             write_notice_post(tag.write_driver(), tag.name(), r.problem);
-        const char* short_why = r.step == WriteStep::Value ? fit_text(r.fit) : r.step == WriteStep::Link ? "no connection" : write_problem_text(r.problem);
+        // (the link step: "no connection", or "not read yet" - connected, the device not read on it yet: #483, Q4-8)
+        const char* short_why = r.step == WriteStep::Value ? fit_text(r.fit) : write_problem_text(r.problem);
         if(logged) oplog.record(kind, tag.name(), shown(before), std::string("(not written: ") + short_why + ")");
         return r;
     }
