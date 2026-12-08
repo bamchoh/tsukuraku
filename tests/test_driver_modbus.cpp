@@ -35,6 +35,7 @@ static void close_sock(sock_t s) { close(s); }
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <mutex>
 #include <set>
 #include <string>
@@ -105,6 +106,9 @@ public:
     std::atomic<int>   delay_ms{ 0 };           // the unit takes this long for an answer
     std::atomic<int>   requests{ 0 };
     std::atomic<int>   gateway_silent_unit{ -1 };  // a gateway: a request for this unit gets exception 0x0B (the unit behind it did not answer)
+    std::atomic<bool>  bad_tid{ false };        // the next answer carries another transaction id
+    std::atomic<bool>  wrong_fc{ false };       // the next answer is to another function
+    std::atomic<bool>  short_read{ false };     // the next read of holding registers is answered with fewer bytes than asked for
     std::vector<Asked> asked_since(size_t from) { auto g = lock(); return std::vector<Asked>(asked.begin() + static_cast<std::ptrdiff_t>(std::min(from, asked.size())), asked.end()); }
     size_t asked_count() { auto g = lock(); return asked.size(); }
 
@@ -161,8 +165,10 @@ private:
             else rlen = handle(pdu, len, resp);
             if(rlen == 0) continue;                                      // (no answer)
             if(rlen < 0) return;                                         // (the connection is closed)
+            if(wrong_fc.exchange(false)) resp[0] = static_cast<uint8_t>(resp[0] == 0x04 ? 0x03 : 0x04);
             uint8_t frame[7 + 260];
             std::memcpy(frame, hdr, 7);
+            if(bad_tid.exchange(false)) frame[1] = static_cast<uint8_t>(frame[1] ^ 0x5A);
             frame[4] = static_cast<uint8_t>((rlen + 1) >> 8);
             frame[5] = static_cast<uint8_t>((rlen + 1) & 0xFF);
             std::memcpy(frame + 7, resp, static_cast<size_t>(rlen));
@@ -190,6 +196,7 @@ private:
                 if(over == 3) qty = static_cast<uint16_t>(most.load());
                 else { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 3; return 2; }
             }
+            if(fc == 0x03 && short_read.exchange(false)) { resp[0] = fc; resp[1] = static_cast<uint8_t>(qty * 2); resp[2] = 0; return 3; }
             if(fc == 0x03)
                 for(int i = 0; i < qty; i++)
                     if(no_holding.count(static_cast<uint16_t>(addr + i))) { resp[0] = static_cast<uint8_t>(fc | 0x80); resp[1] = 2; return 2; }
@@ -1064,9 +1071,9 @@ TEST_CASE("modbus: a reconnect is a start: nothing is written until the device w
     json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "count", "area": "holding", "addr": 10 }, { "tag": "run", "area": "coil", "addr": 1 } ])"));
     cfg["port"] = proxy.port();
     cfg["timeout_ms"] = 3000;
-    // (Modbus TCP says it is connected after a round that answered: no moment before the read to look at)
+    // (#483: connected at the TCP connection, before the first round - the moment between is looked at)
     hmltest::check_reconnect_reads_first(rt, proxy, cfg, count, [&] { auto g = srv.lock(); return static_cast<double>(srv.holding[10]); },
-                                         [&](double v) { auto g = srv.lock(); srv.holding[10] = static_cast<uint16_t>(v); }, 5, false);
+                                         [&](double v) { auto g = srv.lock(); srv.holding[10] = static_cast<uint16_t>(v); }, 5, true);
 }
 
 // ================================================================ "swap_words" of the driver (review 5, FR10)
@@ -1500,7 +1507,8 @@ TEST_CASE("modbus: a round of reading that takes longer than poll_ms is said onc
     json map = json::array();
     for(int i = 0; i < 6; i++) { rt.tag("t" + std::to_string(i), TagType::Int); map.push_back({ { "tag", "t" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }   // 6 requests
     REQUIRE(start_modbus(rt, modbus_cfg(srv, map, 20)) == 1);
-    REQUIRE(wait_for([&] { return log.count("longer than \"poll_ms\" (20 ms): 6 request(s) for 6 item(s)") == 1; }, 5000));
+    // (#483: said by FlowDriver for every driver - "6 request(s), about N ms each")
+    REQUIRE(wait_for([&] { return log.count("longer than \"poll_ms\" (20 ms): 6 request(s), about ") == 1; }, 5000));
     sleep_ms(400);                                               // (more late rounds)
     CHECK(log.count("longer than \"poll_ms\"") == 1);
     // in time again: said, and a later overrun would be said anew
@@ -1570,9 +1578,10 @@ TEST_CASE("a driver that is not started says why on the badge and on its System 
 }
 
 // Modbus TCP through a gateway to several units: a unit behind it that does not answer - the gateway says so with
-// exception 0x0B - is a silent unit as on a serial line: its tags have no value, a write to it is refused before the tag
-// changes, the badge names it; the connection and the other units go on (review of #473, Q2-2).
-TEST_CASE("modbus_tcp: a unit behind a gateway that does not answer (exception 0x0B) - its tags have no value, writes to it are refused, the badge names it" * doctest::test_suite("safety"))
+// exception 0x0B - is a silent unit as on a serial line: its tags have no value, the badge names it; the connection and
+// the other units go on (review of #473, Q2-2). A write to it is sent and told "Not sent (no answer)" - it was refused
+// before it went out up to 0.11.0 (decided in #483: the unit is marked by its reads only).
+TEST_CASE("modbus_tcp: a unit behind a gateway that does not answer (exception 0x0B) - its tags have no value, a write to it is told \"no answer\", the badge names it" * doctest::test_suite("safety"))
 {
     Runtime rt;
     FakeModbusServer srv;
@@ -1599,10 +1608,16 @@ TEST_CASE("modbus_tcp: a unit behind a gateway that does not answer (exception 0
     CHECK(comm_watch_text().find("gw unit 2: no answer") != std::string::npos);
     CHECK(tag_no_value(*b));
     const int conns = srv.connections;
-    const auto r = write_tag(*b, WriteInput::exact(Value::number(5)), { WriteFrom::Action });
-    CHECK_FALSE(r.ok());
-    CHECK(r.problem == WriteProblem::NoAnswer);
-    CHECK(b->get_number() == 0);
+    write_notices_clear();
+    CHECK(write_tag(*b, WriteInput::exact(Value::number(5)), { WriteFrom::Action }).ok());     // (sent: #483)
+    auto no_answer = [] {
+        for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "b" && n.why == WriteProblem::NoAnswer) return true;
+        return false;
+    };
+    CHECK(wait_for(no_answer));                                  // "Not sent: b (no answer)"
+    { auto g = srv.lock(); CHECK(srv.holding[1] == 0); }
+    CHECK(b->get_number() == 0);                                 // (not shown: never read - #489)
+    CHECK(b->device_refused());
     CHECK(write_tag(*a, WriteInput::exact(Value::number(8)), { WriteFrom::Action }).ok());
     REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 8; }));
     CHECK(srv.connections == conns);                             // (the connection stays: it is the unit that is away)
@@ -1612,7 +1627,9 @@ TEST_CASE("modbus_tcp: a unit behind a gateway that does not answer (exception 0
     comm_watch_poll(millis());
     CHECK(comm_watch_text().find("unit 2") == std::string::npos);
     CHECK(write_tag(*b, WriteInput::exact(Value::number(5)), { WriteFrom::Action }).ok());
+    CHECK(wait_for([&] { auto g = srv.lock(); return srv.holding[1] == 5; }));
     drivers().stop_all();
+    write_notices_clear();
 }
 
 TEST_CASE("modbus: two drivers of one type, the second named as the designer names it (\"modbus_tcp2\") - each one's tags are written to its own device (review 6, Q2-1; #483)" * doctest::test_suite("safety"))
@@ -1703,4 +1720,80 @@ TEST_CASE("modbus: a write from the network while the drivers start, stop and st
     p.unload();
     std::error_code ec;
     fs::remove_all(dir, ec);
+}
+
+// #483: what each answer of Modbus TCP is to the common connection flow (FlowDriver), through the real codec against the
+// fake server - an exception refuses the item (greyed, said once, the connection stays); 0x0B refuses the unit (its rows
+// greyed, the badge names it, the connection stays); another transaction id, an answer to another function, a read
+// answered short, a closed socket are a broken connection, and no answer within timeout_ms is NoAnswer: one line
+// "communication error (...)", a new connection that reads again.
+TEST_CASE("modbus_tcp: the flow's classification - an exception and 0x0B are refusals, another transaction / function, a short read, a closed socket and silence end the connection (#483)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    BlockLog log;
+    { auto g = srv.lock(); srv.holding[0] = 7; srv.holding[1] = 8; srv.input[0] = 9; }
+    rt.tag("online", TagType::Bool);
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    Tag* in = rt.tag("in", TagType::Int);
+    json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1, "unit_id": 2 },
+                                                { "tag": "in", "area": "input", "addr": 0 } ])"));
+    cfg["timeout_ms"] = 200;
+    cfg["reconnect_ms"] = 100;
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    Driver* d = rt.drivers.all().at(0);
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("a") == 7 && tagv("b") == 8 && tagv("in") == 9; }));
+    CHECK(srv.connections == 1);
+
+    // an exception: the item is refused (greyed, said once), the others and the connection go on
+    srv.exception_fc = 0x04;
+    REQUIRE(wait_for([&] { return in->device_refused(); }));
+    sleep_ms(150);
+    CHECK(log.count("reading 'in' (unit 1, input:0): the unit refuses: illegal data address (2)") == 1);
+    CHECK_FALSE(a->device_refused());
+    CHECK(d->not_answering().empty());
+    srv.exception_fc = 0;
+    REQUIRE(wait_for([&] { return !in->device_refused(); }));
+    CHECK(srv.connections == 1);
+    CHECK(log.count("communication error") == 0);
+
+    // 0x0B: the unit behind the gateway is refused - its rows greyed, the badge names it; the connection stays, the status too
+    srv.gateway_silent_unit = 2;
+    REQUIRE(wait_for([&] { return b->device_refused(); }));
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 2" });
+    CHECK(log.count("unit 2 does not answer") == 1);
+    sleep_ms(150);
+    CHECK(tagv("online") == 1);
+    CHECK_FALSE(a->device_refused());
+    srv.gateway_silent_unit = -1;
+    REQUIRE(wait_for([&] { return !b->device_refused(); }));
+    CHECK(d->not_answering().empty());
+    CHECK(log.count("unit 2 answers again") == 1);
+    CHECK(srv.connections == 1);
+    CHECK(log.count("communication error") == 0);
+
+    // what ends the connection: one line naming it, a new connection that reads again
+    struct Case { const char* what; std::function<void()> make; };
+    const Case cases[] = {
+        { "communication error (reading: an answer to another request)", [&] { srv.bad_tid = true; } },
+        { "communication error (reading: an answer to function ", [&] { srv.wrong_fc = true; } },
+        { "communication error (reading: a read answered short)", [&] { srv.short_read = true; } },
+        { "communication error (reading: timeout)", [&] { srv.mute = true; } },
+        { "communication error (reading: ", [&] { srv.kick = true; } },      // (the socket's words: "connection closed" ...)
+    };
+    int conns = srv.connections, said = 0;
+    for(const Case& c : cases) {
+        CAPTURE(c.what);
+        { auto g = srv.lock(); srv.holding[0] = static_cast<uint16_t>(100 + conns); }
+        c.make();
+        REQUIRE(wait_for([&] { return log.count(c.what) > 0 && log.count("communication error") > said; }, 3000));
+        srv.mute = false;
+        REQUIRE(wait_for([&] { return srv.connections > conns; }, 3000));
+        REQUIRE(wait_for([&] { return tagv("online") == 1 && tagv("a") == 100 + conns; }, 3000));
+        CHECK(log.count("communication error") == said + 1);
+        said = log.count("communication error");
+        conns = srv.connections;
+    }
+    CHECK_FALSE(b->device_refused());
 }

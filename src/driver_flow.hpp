@@ -14,12 +14,16 @@
 //              Backoff: close, link_set(false), the write on the wire write_done(NoAnswer), the writes waiting
 //              write_dropped, address requests failed, status tag 0, one line in the log  T5
 //   Running --a read Refused--> Running (the driver greys its rows)                      T6
+//   a read Refused for a unit (Answer::unit; a gateway: the unit behind it does not answer, Modbus 0x0A / 0x0B) -->
+//              as T10, but the request was answered: no re-init, counted as read (T4)   T6u
 //   Running --a write's result--> Running: write_done                                    T6w
 //   a complete round --> link_polled, the late-round count, wait until the next round (a write wakes it)   T7
 //   Backoff --the wait is over--> Connecting                                              T8
 //   any --stop--> Stopped (DriverRegistry::stop_all flushed the queue first)              T9
 //   serial line (FlowConfig::shared_line): a read NoAnswer for unit u --> u's rows greyed (unit_answering), "unit u"
-//              in not_answering, the rest of u's reads skipped in this round, asked again in the next   T10
+//              in not_answering, the rest of u's reads skipped in this round, asked again in the next; an answer
+//              to a read of u (read_unit) un-greys it. A write or an address request without an answer from a unit
+//              (NoAnswer naming the unit, also on a connection of its own) is said for itself: no re-init   T10
 //   serial line: a round with requests and not one answered --> T5 (the line is re-opened)   T11
 //   serial line: Broken (the stream failed) --> T5                                        T12
 //   a parked driver is never started (Driver::park)                                       T13
@@ -49,7 +53,7 @@ enum class Outcome { Ok, Refused, NoAnswer, Broken, NotSent };
 struct Answer {
     Outcome kind = Outcome::Ok;
     std::string why;            // for the log: "end code C059", "timeout", "connection closed" ...
-    int unit = -1;              // a serial line: the unit that did not answer (-1: the line)
+    int unit = -1;              // a unit that did not answer (a serial line; a gateway's unit: Refused) (-1: the line)
     static Answer ok() { return {}; }
     static Answer refused(std::string w = "") { return { Outcome::Refused, std::move(w), -1 }; }
     static Answer no_answer(std::string w = "", int u = -1) { return { Outcome::NoAnswer, std::move(w), u }; }
@@ -140,6 +144,8 @@ private:
     void drop_queue();
     void unit_state(int unit, bool answering);
     void late_round(uint32_t elapsed, size_t requests);
+    // a NoAnswer of one unit (a shared line, or a unit behind a gateway), not of the connection: no re-init
+    bool unit_no_answer(const Answer& a) const { return a.kind == Outcome::NoAnswer && (cfg_.shared_line || a.unit >= 0); }
 
     FlowConfig cfg_;
     Tag* status_ = nullptr;
