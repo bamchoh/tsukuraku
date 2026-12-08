@@ -958,8 +958,8 @@ TEST_CASE("opcua_client: a server that stops publishing but answers reads is a l
 }
 
 // maxKeepAliveCount = ceil(timeout_ms / publish_ms): a longer publish_ms asks for fewer intervals - the server still says
-// it is there at least every timeout_ms (here 2 x 600 ms); open62541's default (10 intervals) would have waited 6 s and
-// more. A server with nothing to send is not taken for a lost one.
+// it is there at least every timeout_ms (here 2 x 600 ms; given up after (2 + 1) x 600 ms + 0.1 s); open62541's default
+// (10 intervals) would have waited 6 s and more. A server with nothing to send is not taken for a lost one.
 TEST_CASE("opcua_client: with a long publish_ms a quiet server stays connected and a hang is still seen within about timeout_ms (#483)" * doctest::test_suite("safety"))
 {
     TestServer server({ nullptr, false, false });
@@ -981,7 +981,7 @@ TEST_CASE("opcua_client: with a long publish_ms a quiet server stays connected a
     REQUIRE(wait_for(rt, [&] { return d->link_state() == 0 && t.online->get_number() == 0; }, 8000));
     const uint32_t took = millis() - t0;
     MESSAGE("lost after " << took << " ms (publish_ms 600, timeout_ms 1000)");
-    CHECK(took < 2500);
+    CHECK(took < 2500);                                             // (at most 1.9 s after the last keep-alive)
     server.pause(false);
     CHECK(wait_for(rt, [&] { return d->link_epoch() > e0 && d->link_read() && t.online->get_number() == 1; }, 15000));
 }

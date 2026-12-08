@@ -4,7 +4,7 @@
   EtherNet/IP do. Values still come by subscription. What changes:
   - the server counts as there while its subscription answers: the client asks for a keep-alive at least every
     `timeout_ms` (maxKeepAliveCount = `timeout_ms` / `publish_ms`, rounded up) and watches it with its own timer. A server
-    that hangs is seen after about `timeout_ms` as before (by default 5 s and up to 0.5 s more), and now also a server that
+    that hangs is seen after about `timeout_ms` as before (by default 5 s, one publishing interval and up to 0.5 s more), and now also a server that
     stops publishing but still answers reads (review 5, Q4-4) - 0.11.0 asked the server's state every `timeout_ms` / 4,
     which such a server answered, and kept showing the old values as good. A longer `publish_ms` does not make it slower
     (a `publish_ms` longer than `timeout_ms`: every `publish_ms`);

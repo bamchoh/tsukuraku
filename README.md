@@ -1844,8 +1844,8 @@ verifies the certificate of the server.** The implementation is open62541 (MPL-2
 - **A server that does not answer within about `timeout_ms` is a lost connection**, also when the TCP connection stays open (a server that hangs, or one
   that stops publishing but still answers reads): the subscription asks the server for a keep-alive at least every `timeout_ms` (maxKeepAliveCount =
   `timeout_ms` / `publish_ms` rounded up, at least 1 - a longer `publish_ms` does not make it slower; a `publish_ms` above `timeout_ms`: every
-  `publish_ms`), and the driver watches it with its own timer. Nothing from the subscription for that long and a tenth of `timeout_ms` more (0.1 to
-  0.5 s): the values go grey, `status_tag` goes to 0 and the badge comes after the grace time.
+  `publish_ms`), and the driver watches it with its own timer. Nothing from the subscription for that long, one publishing interval and a tenth of
+  `timeout_ms` (0.1 to 0.5 s) more: the values go grey, `status_tag` goes to 0 and the badge comes after the grace time.
 - On a new connection the nodes count as read when every node delivered its first value (a server that sends a keep-alive before that: those nodes
   are read); nothing is written before.
 - Writes go to the server at once, before the next delivery of the subscription. The node is read back after each write: the tag shows what the

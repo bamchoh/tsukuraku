@@ -33,7 +33,8 @@
 //
 // The server is alive while it publishes: the subscription asks for a keep-alive at least every timeout_ms
 // (maxKeepAliveCount = ceil(timeout_ms / publish_ms), at least 1), and the client has its own timer - nothing from the
-// subscription (a data change, a keep-alive, a status change) for that long and a little more (keepalive_deadline_ms) is
+// subscription (a data change, a keep-alive, a status change) for that long, one publishing interval and a little more
+// (keepalive_deadline_ms) is
 // a server that does not answer, also when TCP stays open (a server that hangs, a link that swallows the answers, a
 // server that stops publishing but still answers reads - review 5, Q3-4 / Q4-4): the session is dropped (link down:
 // greyed, status tag 0) without asking the server to close it. The nodes are "read" on a connection when every monitored
@@ -312,7 +313,7 @@ private:
     Answer pending_;                                       // the connection was found lost in a callback or after a write: pump says so
     UA_UInt32 sub_id_ = 0;
     uint32_t last_heard_ = 0;                              // millis() of the last answer of the subscription
-    uint32_t window_ms_ = 0, grace_ms_ = 0;               // the keep-alive window (publishing interval x maxKeepAliveCount), and the time beyond it
+    uint32_t window_ms_ = 0, grace_ms_ = 0;               // the keep-alive window (publishing interval x (maxKeepAliveCount + 1)), and the time beyond it
     UA_UInt16 publish_out_ = 0, publish_max_ = kPublishRequests;
     std::vector<UA_SubscriptionAcknowledgement> acks_;
     bool read_missing_ = false;                            // a keep-alive came before every first notification: the rest is read
@@ -779,7 +780,9 @@ Answer OpcUaClientDriver::subscribe()
         UA_ModifySubscriptionResponse_clear(&mresp);
         if(Answer a = service_answer(mrc, session_active()); a.lost()) return lost(a);
     }
-    window_ms_ = static_cast<uint32_t>(std::min(3600000.0, std::ceil(std::max(1.0, interval) * std::max<UA_UInt32>(1, count))));
+    // (a server looks at its keep-alive count once per publishing interval: a keep-alive may come up to one interval after
+    // interval x count - a correct server is never dropped for that)
+    window_ms_ = static_cast<uint32_t>(std::min(3600000.0, std::ceil(std::max(1.0, interval) * (std::max<UA_UInt32>(1, count) + 1.0))));
 
     // the monitored items: clientHandle = the row
     std::vector<size_t> rows;
