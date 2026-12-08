@@ -689,7 +689,7 @@ TEST_CASE("flow: a device that takes the connection and never answers - a bounde
     CHECK(logged("disconnected") == 0);               // (not connected when stopped: nothing to say)
 }
 
-TEST_CASE("flow: a device that answers one round and then stops, again and again - folded into a summary after 3 losses, a bounded number of lines (review Q5A-4)")
+TEST_CASE("flow: a device that answers one round and then stops, again and again - folded into a summary after 5 losses, a bounded number of lines (review Q5A-4)")
 {
     hmltest::Runtime rt;
     LogCapture lc;
@@ -705,11 +705,11 @@ TEST_CASE("flow: a device that answers one round and then stops, again and again
     const auto t0 = std::chrono::steady_clock::now();
     REQUIRE(until(rt, [&] { return d->count("close") >= 20 && logged("the connection was lost") >= 2; }, 1800));
     const double windows = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / 0.3;
-    CHECK(logged("communication error (reading: timeout), reconnecting") == 3);           // (was: one at every loss - 20 and more)
-    CHECK(logged("lost 3 times within 0.3 s: from now on said as a summary at most every 0.3 s") == 1);
-    CHECK(logged("fake here connected") == 3);            // (the first, and after the first two losses)
+    CHECK(logged("communication error (reading: timeout), reconnecting") == 5);           // (was: one at every loss - 20 and more)
+    CHECK(logged("lost 5 times within 0.3 s: from now on said as a summary at most every 0.3 s") == 1);
+    CHECK(logged("fake here connected") == 5);            // (the first, and after the first four losses)
     CHECK(logged("fake here: the connection was lost") <= windows + 1);
-    CHECK(logged("fake here") <= 6 + windows + 1);
+    CHECK(logged("fake here") <= 10 + windows + 1);
     // settled: said once, and the next loss is said at once again
     steady = true;
     REQUIRE(until(rt, [&] { return logged("the connection was not lost in the last 0.3 s - it answers; each change is said again") == 1; }, 1500));
@@ -721,7 +721,7 @@ TEST_CASE("flow: a device that answers one round and then stops, again and again
     d->stop();
 }
 
-TEST_CASE("flow: serial line - a unit that answers every other time is folded into a summary after 3 times, a bounded number of lines (review Q5A-4)")
+TEST_CASE("flow: serial line - a unit that answers every other time is folded into a summary after 5 times, a bounded number of lines (review Q5A-4)")
 {
     hmltest::Runtime rt;
     LogCapture lc;
@@ -734,9 +734,9 @@ TEST_CASE("flow: serial line - a unit that answers every other time is folded in
     f->on_read = [&](size_t i) { return i == 0 || ++asked2 % 2 == 0 ? Answer::ok() : Answer::no_answer("timeout", 2); };
     Fake* d = add(rt, std::move(f));
     REQUIRE(until(rt, [&] { return asked2 >= 40 && logged("unit 2 stopped answering") >= 2; }, 1800));
-    CHECK(logged("unit 2 does not answer") == 3);
-    CHECK(logged("unit 2 does not answer - 3 times within 0.3 s") == 1);
-    CHECK(logged("unit 2 answers again") == 2);           // (was: 20 and more of each)
+    CHECK(logged("unit 2 does not answer") == 5);
+    CHECK(logged("unit 2 does not answer - 5 times within 0.3 s") == 1);
+    CHECK(logged("unit 2 answers again") == 4);           // (was: 20 and more of each)
     CHECK(logged("unit 2 stopped answering") <= 8);
     CHECK(d->state() == FlowDriver::State::Running);
     CHECK(logged("communication error") == 0);

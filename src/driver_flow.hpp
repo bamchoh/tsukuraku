@@ -37,7 +37,7 @@
 // but once the connection (or a unit) was lost kFlapCount times within flap_window_ms (10 min), the next losses and
 // what follows them are not said one by one: a summary "lost N times in the last 10 min" at most every 10 min, and
 // "no loss in the last 10 min" when it has settled (then each one is said again). The bound: a connection that keeps
-// being lost writes at most 6 lines before it is folded, then one line per 10 min (6 an hour); the same for each unit.
+// being lost writes at most 10 lines before it is folded, then one line per 10 min (6 an hour); the same for each unit.
 //
 // Scheduling: before every request a write if one waits; else a request of System > Addresses; else the next read.
 // Writes go out in the order they were made; with more than 64 waiting a row keeps one place (its newest value, moved
@@ -89,7 +89,7 @@ public:
         uint32_t old_min_ms = kValuesOldMinMs;                     // T14: values are old after max(5 x poll_ms, this)
         uint32_t flap_window_ms = kFlapWindowMs;                   // losses that come again and again: folded into a summary
     };
-    static constexpr int kFlapCount = 3;                           // losses within flap_window_ms before they are folded
+    static constexpr int kFlapCount = 5;                           // losses within flap_window_ms before they are folded
     static constexpr uint32_t kFlapWindowMs = 10 * 60 * 1000;
     // T14: the least time after which values count as old, whatever poll_ms is - more than a request that takes the
     // whole default timeout_ms (1 s) and still answers, plus a round and the wait of the default poll_ms (200 ms), and
