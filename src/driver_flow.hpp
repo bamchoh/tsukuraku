@@ -32,6 +32,13 @@
 //   serial line: Broken (the stream failed) --> T5                                        T12
 //   a parked driver is never started (Driver::park)                                       T13
 //
+// The log of losses that come again and again (review Q5A-4): a connection lost after read done is said at once
+// ("communication error", then "connected" when it is read again), and a unit's "does not answer" / "answers again" -
+// but once the connection (or a unit) was lost kFlapCount times within flap_window_ms (10 min), the next losses and
+// what follows them are not said one by one: a summary "lost N times in the last 10 min" at most every 10 min, and
+// "no loss in the last 10 min" when it has settled (then each one is said again). The bound: a connection that keeps
+// being lost writes at most 10 lines before it is folded, then one line per 10 min (6 an hour); the same for each unit.
+//
 // Scheduling: before every request a write if one waits; else a request of System > Addresses; else the next read.
 // Writes go out in the order they were made; with more than 64 waiting a row keeps one place (its newest value, moved
 // to the end), at most 2048 wait (the oldest gives its place). Between rounds the thread waits poll_ms minus the time
@@ -80,7 +87,10 @@ public:
         uint32_t reconnect_ms = 500, reconnect_max_ms = 5000;     // the back-off: from reconnect_ms, doubled up to the cap
         bool     shared_line = false;                              // serial units on one line (T10 / T11)
         uint32_t old_min_ms = kValuesOldMinMs;                     // T14: values are old after max(5 x poll_ms, this)
+        uint32_t flap_window_ms = kFlapWindowMs;                   // losses that come again and again: folded into a summary
     };
+    static constexpr int kFlapCount = 5;                           // losses within flap_window_ms before they are folded
+    static constexpr uint32_t kFlapWindowMs = 10 * 60 * 1000;
     // T14: the least time after which values count as old, whatever poll_ms is - more than a request that takes the
     // whole default timeout_ms (1 s) and still answers, plus a round and the wait of the default poll_ms (200 ms), and
     // more than the half-second look of comm_watch: a hiccup does not grey a fast-polling driver.
@@ -114,6 +124,9 @@ protected:
     void flow_status_tag(Tag* t) { status_ = t; link_status_tag(t); }
     // False once stop() was called: a request waiting for its answer gives up (and may say NoAnswer).
     bool running() const { return running_.load(); }
+    // The connection is lost again and again (folded into a summary): what a driver says at each connect (the S7 PDU
+    // length, the EtherNet/IP session) is not said either. The driver's thread.
+    bool flapping() const { return conn_flap_.folded; }
 
     // ---- the transport (the driver's thread)
     virtual std::string describe() const = 0;                     // "127.0.0.1:502", "COM3" - for the log
@@ -164,6 +177,15 @@ private:
     void open_queue();                                 // T4: writes are taken from now on
     void unit_state(int unit, bool answering);
     void late_round(uint32_t elapsed, size_t requests);
+    // Losses that come again and again: one of them (the connection's, or a unit's) at `now`. True: say it as before.
+    struct Flap {
+        std::deque<uint32_t> at;          // the losses within the window
+        bool folded = false;              // said as a summary now
+        uint32_t since = 0, summary_ms = 0;
+        std::string last;
+    };
+    bool flap_note(Flap& f, uint32_t now, const std::string& what);
+    void flap_tick();                                  // the summaries, and the end of a fold (the driver's thread)
     void read_done_said();                             // T4: "connected" (once an episode)
     void try_failed(bool connecting, const std::string& why);      // before T4: said once an episode, then a summary
     // a NoAnswer of one unit (a shared line, or a unit behind a gateway), not of the connection: no re-init
@@ -194,6 +216,8 @@ private:
     uint32_t tries_ = 0, episode_ms_ = 0, summary_ms_ = 0;
     int  late_rounds_ = 0, timely_rounds_ = 0;
     bool late_said_ = false;
+    Flap conn_flap_;                                   // the connection lost after read done
+    std::map<int, Flap> unit_flap_;                    // a unit that stops answering
 };
 
 } // namespace hml
