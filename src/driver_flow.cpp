@@ -11,12 +11,6 @@ constexpr size_t kWriteQueueMax = 2048;      // ... and this is all there is roo
 constexpr uint32_t kPumpMs = 20;             // a subscription: the longest a pump waits (writes go out between)
 constexpr uint32_t kSummaryMs = 10 * 60 * 1000;     // a device that does not get to read done: a summary line at most this often
 
-// "10 min" (a window of tests: "0.3 s")
-std::string span_text(uint32_t ms)
-{
-    return ms >= 60000 && ms % 60000 == 0 ? vformat("%u min", static_cast<unsigned>(ms / 60000)) : vformat("%.1f s", ms / 1000.0);
-}
-
 Driver::WriteResult write_result(Outcome k)
 {
     switch(k) {
@@ -157,11 +151,9 @@ bool FlowDriver::queue_write(size_t r, const Value& v)
 void FlowDriver::thread_main()
 {
     while(running_) {
-        flap_tick();
         if(!connect()) { backoff_wait(); continue; }
         bool stopped = false;
         for(;;) {
-            flap_tick();
             const uint32_t t0 = millis();
             const Step s = round();
             if(s == Step::Stopped || !running_) { stopped = true; break; }
@@ -360,10 +352,7 @@ void FlowDriver::lost(const Answer& a, const char* what)
     const std::string why = !a.why.empty() ? a.why : a.kind == Outcome::NoAnswer ? "no answer" : "connection lost";
     if(running_ && connected_said_) {          // a loss after read done: one line, and a new episode
         connected_said_ = false;
-        if(flap_note(conn_flap_, millis(), std::string(what) + ": " + why))
-            HML_WARN("%s %s: communication error (%s: %s), reconnecting%s", type(), describe().c_str(), what, why.c_str(),
-                     conn_flap_.folded ? vformat(" - lost %d times within %s: from now on said as a summary at most every %s", kFlapCount,
-                                                 span_text(cfg_.flap_window_ms).c_str(), span_text(cfg_.flap_window_ms).c_str()).c_str() : "");
+        HML_WARN("%s %s: communication error (%s: %s), reconnecting", type(), describe().c_str(), what, why.c_str());
     }
     else if(running_) try_failed(false, std::string(what) + ": " + why);
     state_ = State::Backoff;
@@ -375,8 +364,7 @@ void FlowDriver::read_done_said()
 {
     if(connected_said_) return;
     connected_said_ = true;
-    if(conn_flap_.folded) {}                   // (lost again and again: in the summary - flap_tick)
-    else if(tries_ > 0) HML_INFO("%s %s connected (after %u failed tries)", type(), describe().c_str(), static_cast<unsigned>(tries_));
+    if(tries_ > 0) HML_INFO("%s %s connected (after %u failed tries)", type(), describe().c_str(), static_cast<unsigned>(tries_));
     else HML_INFO("%s %s connected", type(), describe().c_str());
     cannot_connect_said_ = no_answer_said_ = false;
     tries_ = 0;
@@ -393,7 +381,6 @@ void FlowDriver::try_failed(bool connecting, const std::string& why)
     if(!said) {
         said = true;
         summary_ms_ = now;
-        if(conn_flap_.folded) return;          // (lost again and again: in that summary - flap_tick)
         HML_WARN("%s %s: %s (%s), trying again", type(), describe().c_str(), first, why.c_str());
         return;
     }
@@ -466,52 +453,9 @@ void FlowDriver::unit_state(int unit, bool answering)
         if(answering) silent_units_.erase(unit);
         else silent_units_.insert(unit);
     }
-    Flap& f = unit_flap_[unit];
-    if(answering) { if(!f.folded) HML_INFO("%s %s: unit %d answers again", type(), describe().c_str(), unit); }
-    else if(flap_note(f, millis(), ""))
-        HML_WARN("%s %s: unit %d does not answer%s", type(), describe().c_str(), unit,
-                 f.folded ? vformat(" - %d times within %s: from now on said as a summary at most every %s", kFlapCount,
-                                    span_text(cfg_.flap_window_ms).c_str(), span_text(cfg_.flap_window_ms).c_str()).c_str() : "");
+    if(answering) HML_INFO("%s %s: unit %d answers again", type(), describe().c_str(), unit);
+    else HML_WARN("%s %s: unit %d does not answer", type(), describe().c_str(), unit);
     unit_answering(unit, answering);
-}
-
-bool FlowDriver::flap_note(Flap& f, uint32_t now, const std::string& what)
-{
-    while(!f.at.empty() && now - f.at.front() >= cfg_.flap_window_ms) f.at.pop_front();
-    f.at.push_back(now);
-    f.last = what;
-    if(f.folded) { f.since++; return false; }
-    if(static_cast<int>(f.at.size()) < kFlapCount) return true;
-    f.folded = true;                                   // (this one is said, with the note that the next are summed up)
-    f.since = 0;
-    f.summary_ms = now;
-    return true;
-}
-
-void FlowDriver::flap_tick()
-{
-    const uint32_t now = millis(), window = cfg_.flap_window_ms;
-    const std::string in = span_text(window);
-    auto tick = [&](Flap& f, const std::string& who, const std::string& settled, bool up) {
-        if(!f.folded || now - f.summary_ms < window) return;
-        f.summary_ms = now;
-        if(f.since > 0) {
-            HML_WARN("%s %s: %s %u time%s in the last %s%s - %s", type(), describe().c_str(), who.c_str(), static_cast<unsigned>(f.since),
-                     f.since == 1 ? "" : "s", in.c_str(), f.last.empty() ? "" : (" (the last: " + f.last + ")").c_str(), up ? "it answers now" : "it does not answer now");
-            f.since = 0;
-            return;
-        }
-        f.folded = false;                              // settled: each one is said again
-        f.at.clear();
-        HML_INFO("%s %s: %s in the last %s - %s; each change is said again", type(), describe().c_str(), settled.c_str(), in.c_str(),
-                 up ? "it answers" : "it does not answer");
-    };
-    tick(conn_flap_, "the connection was lost", "the connection was not lost", state_ == State::Running && connected_said_);
-    for(auto& [unit, f] : unit_flap_) {
-        bool silent;
-        { std::lock_guard<std::mutex> lock(unit_lock_); silent = silent_units_.count(unit) != 0; }
-        tick(f, "unit " + std::to_string(unit) + " stopped answering", "unit " + std::to_string(unit) + " did not stop answering", !silent);
-    }
 }
 
 // A round that takes longer than "poll_ms": said once when three in a row were late (every request answered), again

@@ -574,7 +574,7 @@ Answer EnipDriver::open()
     if(hd.context != ctx && hd.command == kEnipRegisterSession) return Answer::broken("RegisterSession: answer to another request");
     if(!enip_parse_register_reply(hd, data, hd.length, &err)) return Answer::refused(err);
     session_ = hd.session;
-    if(!flapping()) HML_INFO("enip %s: session 0x%08X, route \"%s\"", stream_->describe().c_str(), session_, route_text_.c_str());
+    HML_INFO("enip %s: session 0x%08X, route \"%s\"", stream_->describe().c_str(), session_, route_text_.c_str());
     return Answer::ok();
 }
 
