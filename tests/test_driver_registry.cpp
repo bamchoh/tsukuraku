@@ -65,15 +65,15 @@ TEST_CASE("DriverRegistry::load starts the drivers it can and skips the rest")
         { "id": "no-type" },
         { "type": "fake", "id": "off", "enabled": false },
         { "type": "nope", "id": "unknown" },
-        { "type": "fake", "id": "bad-cfg", "fail_create": true },
-        { "type": "fake", "id": "bad-start", "fail_start": true },
+        { "type": "fake", "id": "bad-cfg", "name": "bad-cfg", "fail_create": true },
+        { "type": "fake", "id": "bad-start", "name": "bad-start", "fail_start": true },
         { "type": "FAKE", "id": "b", "name": "second" }
     ])");
     CHECK(reg.load(&arr) == 2);
 
     REQUIRE(log.events.size() == 4);
     CHECK(log.events[0] == "start a as fake");           // name defaults to the type
-    CHECK(log.events[1] == "start bad-start as fake");       // (a driver's name is its ID: not numbered - two of one name are a --check problem)
+    CHECK(log.events[1] == "start bad-start as bad-start");
     CHECK(log.events[2] == "destroy bad-start");         // a driver that fails to start is dropped
     CHECK(log.events[3] == "start b as second");         // explicit name, type matched case-insensitively
 
@@ -99,10 +99,10 @@ TEST_CASE("enabled accepts the usual truthy spellings")
     DriverRegistry reg;
     reg.register_type("fake", fake_factory(log));
     json arr = json::parse(R"([
-        { "type": "fake", "id": "a", "enabled": "false" },
-        { "type": "fake", "id": "b", "enabled": 0 },
-        { "type": "fake", "id": "c", "enabled": "TRUE" },
-        { "type": "fake", "id": "d", "enabled": 1 }
+        { "type": "fake", "id": "a", "name": "a", "enabled": "false" },
+        { "type": "fake", "id": "b", "name": "b", "enabled": 0 },
+        { "type": "fake", "id": "c", "name": "c", "enabled": "TRUE" },
+        { "type": "fake", "id": "d", "name": "d", "enabled": 1 }
     ])");
     CHECK(reg.load(&arr) == 2);
     reg.stop_all();

@@ -297,7 +297,9 @@ TEST_CASE("heartbeat: the Modbus driver writes only a row of its map that is wri
         { "type": "modbus_tcp", "name": "outside", "host": "127.0.0.1", "heartbeat_tag": "beat", "write_ranges": [ "holding:0-9" ],
           "map": [ { "tag": "beat", "area": "holding", "addr": 50 } ] },
         { "type": "modbus_tcp", "name": "ro", "host": "127.0.0.1", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "area": "holding", "addr": 5, "access": "ro" } ] },
-        { "type": "modbus_tcp", "name": "none", "host": "127.0.0.1", "heartbeat_tag": "beat", "map": [ { "tag": "other", "area": "holding", "addr": 5 } ] } ])");
+        { "type": "modbus_tcp", "name": "none", "host": "127.0.0.1", "heartbeat_tag": "beat", "map": [ { "tag": "other", "area": "holding", "addr": 5 } ] },
+        { "type": "modbus_tcp", "name": "off", "enabled": false, "host": "127.0.0.1", "heartbeat_tag": "beat", "map": [ { "tag": "other", "area": "holding", "addr": 5 } ] },
+        { "type": "modbus_tcp", "name": "off_ok", "enabled": false, "host": "127.0.0.1", "heartbeat_tag": "beat", "map": [ { "tag": "beat", "area": "holding", "addr": 5 } ] } ])");
     DriverRegistry reg;
     reg.register_builtins();
     reg.check(&cfgs);
@@ -306,6 +308,11 @@ TEST_CASE("heartbeat: the Modbus driver writes only a row of its map that is wri
     CHECK(said("driver 'outside' (modbus_tcp): heartbeat_tag \"beat\": this driver does not write it") == 1);
     CHECK(said("driver 'ro' (modbus_tcp): heartbeat_tag \"beat\": this driver does not write it") == 1);
     CHECK(said("driver 'none' (modbus_tcp): heartbeat_tag \"beat\": this driver does not write it") == 1);
+    // a switched-off driver too, as the designer says it and as every other check of a driver's settings counts it
+    // (System > Driver switches it on; review of #486, Q5B-7)
+    CHECK(said("driver 'off' (modbus_tcp): heartbeat_tag \"beat\": this driver does not write it") == 1);
+    CHECK(said("the driver runs WITHOUT a heartbeat when it is switched on") == 1);
+    CHECK(said("driver 'off_ok'") == 0);
     // a real driver, made and not started: the heartbeat is set up from its settings
     std::unique_ptr<Driver> d = make_modbus_tcp_driver(cfgs[0]);
     REQUIRE(d);

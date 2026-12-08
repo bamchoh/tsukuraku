@@ -1,11 +1,12 @@
 # mb_same_name: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
 # (#483: a driver's name is its ID. This project - two modbus_tcp drivers without a name, two drivers named "plc" - is a
-# --check problem since, and is not installed on a device. The runtime no longer calls the second of a name "<name>#2":
-# both run under one name, and a write of the second one's tag goes to the first, which does not write it - refused.)
-- W holding 2 [22] 1 ok | two drivers of one name are a --check problem; the second is no longer "<name>#2", its tags' writes are refused: changelog.d/driver-name-id.md
+# --check problem since, and is not installed on a device. Run as it is (a project of 0.11.0 on an updated device), the
+# second driver of a name is not started (parked as "<name>#2": review of #486, Q5B-1): it reads nothing, and the writes
+# of its tags are refused - never sent to the first one's PLC.)
+- W holding 2 [22] 1 ok | two drivers of one name are a --check problem; the second of a name is not started, its tags' writes are refused: changelog.d/driver-name-id.md
 - W holding 4 [44] 1 ok | the same: changelog.d/driver-name-id.md
-- R holding * x1 1 ok | the same (the reads between those two writes): changelog.d/driver-name-id.md
+- R holding * x1 1 ok | the same (the second of a name reads nothing: its registers 2 and 4): changelog.d/driver-name-id.md
 - b: 0 -> 22 | the same: changelog.d/driver-name-id.md
 + b: 0 | the same: changelog.d/driver-name-id.md
 - d: 0 -> 44 | the same: changelog.d/driver-name-id.md

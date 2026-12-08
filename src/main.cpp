@@ -160,6 +160,9 @@ void check_log_sink(hml::LogLevel level, const std::string& msg)
     if(msg.find(" is used (a setting outside its range)") != std::string::npos) return;
     // (the driver's old "swap_words": advice of check_project, not a problem - the project runs as it always did)
     if(msg.find("\"swap_words\" among the settings of the driver is not used") != std::string::npos) return;
+    // (settings this machine keeps for a driver that the project no longer has - project.local.json - are not the
+    // project's problem: a Deploy does not send them)
+    if(msg.rfind("project.local.json: settings for '", 0) == 0) return;
     for(const std::string& m : s_check_log) if(m == msg) return;
     s_check_log.push_back(msg);
 }
