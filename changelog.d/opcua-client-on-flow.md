@@ -20,6 +20,8 @@
     again from `reconnect_ms` only once the nodes were read on a connection (0.11.0: once it had connected);
   - the log says "opcua_client <endpoint>: communication error (keep-alive: no keep-alive), reconnecting" (or what else
     happened: "writing: sp -> 'ns=2;s=SP': no answer (BadTimeout) - the server may hold it or not", "the subscription:
-    BadSecureChannelClosed" ...) and "cannot connect (...)" once until a connection came; open62541's "Received Publish
-    Response for a non-existant subscription" lines after a lost connection are gone.
+    BadSecureChannelClosed" ...); "connected" is said once the nodes were read, and tries that do not get there are said
+    once per episode ("cannot connect (...)", "connected, but cannot get an answer (...)") with a summary at most every
+    10 min, as for the other drivers; open62541's "Received Publish Response for a non-existant subscription" lines after
+    a lost connection are gone.
   Nothing to change in projects.
