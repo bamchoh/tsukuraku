@@ -686,6 +686,7 @@ const SCHEMA = {
                { k: 'rack', t: 'number', ...SPEC_DRV.byte(0, 7), hint: 'the rack of the CPU' },
                { k: 'slot', t: 'number', ...SPEC_DRV.byte(1, 31), hint: 'the slot of the CPU: 1 for S7-1200 / 1500, 2 for S7-300' },
                { k: 'poll_ms', t: 'number', ...SPEC_DRV.poll }, { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(1000, 50, 60000), hint: 'how long to wait for an answer' },
+               { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before connecting again; doubles up to 5 s, back to this once the PLC was read' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },

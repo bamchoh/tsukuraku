@@ -1,0 +1,18 @@
+{
+ "description": "S7: from 2 s to 4 s every read and write is answered with the header error 8104 (PUT/GET not permitted: a refusal, the connection stays); another station sets DB1.DBW4 from 5 to 50 at 5 s; from 6 s to 7.1 s every answer carries 8500 (wrong PDU length: 0.11.0 took it as a refusal, now the driver connects again and sets the PDU length up anew - decided in #483); inc is pressed at 3 s (refused with 8104) and at 9 s",
+ "device": "s7",
+ "device_args": [
+  "--set",
+  "DB1:4:2=5"
+ ],
+ "plan": "2:hdrerr+8104,4:hdrerr+0,5:set+DB1/4/2/50,6:hdrerr+8500,7.1:hdrerr+0",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,3000",
+  "100,50,9000"
+ ],
+ "watch": [
+  "w4",
+  "plc_ok"
+ ]
+}

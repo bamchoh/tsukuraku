@@ -1,0 +1,65 @@
+{
+ "title": "s7_hdrerr",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "w4",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "s7",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 102,
+   "poll_ms": 200,
+   "timeout_ms": 1000,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "DB1"
+   ],
+   "map": [
+    {
+     "tag": "w4",
+     "addr": "DB1.DBW4"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "s7_hdrerr"
+    },
+    {
+     "type": "button",
+     "name": "b_inc",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc",
+     "on_click": {
+      "action": "inc",
+      "tag": "w4",
+      "by": 1
+     }
+    }
+   ]
+  }
+ ]
+}
