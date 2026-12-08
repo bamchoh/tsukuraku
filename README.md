@@ -1639,7 +1639,8 @@ controls nothing before you rely on it, and start with rows that are `"access": 
   `the object does not exist (code 10)` (no such DB, or an optimized one), `access denied (code 3)`, `data type not supported (code 6)`, `data type inconsistent (code 7)`,
   and the errors of the whole request with their class and code. A refused item does not stop the other items of the same request, the connection stays, and the tag
   keeps its value (shown greyed). Two errors of the whole request are not refusals: `wrong PDU length (class 0x85, code 0x00)` and
-  `the function was aborted (class 0x84, code 0x04)` need a new connection and setup, so the driver connects again. Addresses that are merged into one item are refused together: one address beyond the end of a DB takes its neighbours (up to 32 bytes away) with it.
+  `the function was aborted (class 0x84, code 0x04)` need a new connection and setup, so the driver connects again.
+  Addresses that are merged into one item are refused together: one address beyond the end of a DB takes its neighbours (up to 32 bytes away) with it.
 - For an answer, the driver checks the TPKT and COTP headers, every length, the PDU reference (the answer belongs to this request), the function and the number of items;
   an answer that does not match, is cut off midway or does not arrive in time is discarded and the driver reconnects (first after `reconnect_ms`, then at growing intervals up to 5 seconds).
   A write is sent at once, also between two rounds of reading.
