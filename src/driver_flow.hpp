@@ -143,6 +143,9 @@ protected:
 
     // (tests) a write of a mapped tag, as a TagStore subscriber would hand it
     void on_tag_changed(Tag& tag, const Value& v, const void* source);
+    // (UI thread; tests) a write of row `row` that accept_write took joins the queue - unless the connection went since
+    // (T5 / T9 closed the queue until the next read done): then it is said as a write that waited when it went. True: queued.
+    bool queue_write(size_t row, const Value& v);
 
 private:
     struct Write { size_t row; Value v; };
@@ -157,7 +160,8 @@ private:
     void lost(const Answer& a, const char* what);      // T5
     void backoff_wait();                               // T8
     void idle_wait(uint32_t ms);                       // T7: until the next round or a write
-    void drop_queue(bool no_answer = false);          // (no_answer: Driver::write_dropped)
+    void drop_queue(bool no_answer = false);          // and closed until the next read done (no_answer: Driver::write_dropped)
+    void open_queue();                                 // T4: writes are taken from now on
     void unit_state(int unit, bool answering);
     void late_round(uint32_t elapsed, size_t requests);
     void read_done_said();                             // T4: "connected" (once an episode)
@@ -177,6 +181,7 @@ private:
     std::condition_variable wake_;
     std::deque<Write> queue_;
     std::map<const Tag*, int> pending_;                // writes of the tag waiting or on the wire
+    bool taking_ = false;                              // the queue takes writes: from read done (T4) to the loss (T5) or the stop (T9)
     bool in_flight_ = false;
     bool queue_full_said_ = false;
 
