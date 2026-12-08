@@ -206,13 +206,20 @@ FlowDriver::Step FlowDriver::round()
         if(s != Step::Go) return s;
         if((s = keepalive_due()) != Step::Go) return s;
         const int unit = read_unit(i);
-        if(cfg_.shared_line && skip.count(unit)) { all_answered = false; continue; }
+        if(unit >= 0 && skip.count(unit)) { all_answered = false; continue; }
         const Answer a = read(i);
         asked++;
         if(!running_) return Step::Stopped;
+        if(a.kind == Outcome::Refused && a.unit >= 0) {                 // T6u: a gateway says the unit behind it does not answer
+            answered++;                                                 // (the device answered: read done, no re-init)
+            skip.insert(a.unit);
+            all_answered = false;
+            unit_state(a.unit, false);
+            continue;
+        }
         if(a.kind == Outcome::Ok || a.kind == Outcome::Refused || a.kind == Outcome::NotSent) {
             answered++;
-            if(cfg_.shared_line) unit_state(unit, true);
+            if(unit >= 0) unit_state(unit, true);
             continue;
         }
         if(cfg_.shared_line && a.kind == Outcome::NoAnswer) {           // T10
@@ -262,7 +269,7 @@ FlowDriver::Step FlowDriver::serve_writes_and_devices(bool device_too)
             if(a.lost() && rs.error.empty()) rs.error = "no answer";
             device_done(id, std::move(rs));
             if(!running_) return Step::Stopped;
-            if(a.lost() && !(cfg_.shared_line && a.kind == Outcome::NoAnswer)) { lost(a, "System > Addresses"); return Step::Lost; }
+            if(a.lost() && !unit_no_answer(a)) { lost(a, "System > Addresses"); return Step::Lost; }
             continue;
         }
         else return Step::Go;
@@ -289,7 +296,7 @@ FlowDriver::Step FlowDriver::do_write()
         in_flight_ = false;
     }
     if(!running_) return Step::Stopped;
-    if(!a.lost() || (cfg_.shared_line && a.kind == Outcome::NoAnswer)) return Step::Go;   // (a serial unit: said, no re-init)
+    if(!a.lost() || unit_no_answer(a)) return Step::Go;              // (a unit's: said, no re-init)
     lost(a, "writing");
     return Step::Lost;
 }

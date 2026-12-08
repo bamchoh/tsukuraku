@@ -32,6 +32,7 @@ static void close_sock(tsock_t s) { close(s); }
 #include "util.hpp"
 #include "write_tag.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -61,6 +62,10 @@ struct Slaves {
     std::atomic<bool> unit2_off_at_write{ false };        // unit 2 is switched off by the next write to it (not answered)
     std::atomic<bool> unit2_reads_off{ false };           // unit 2 answers writes but not reads
     std::atomic<int>  longest{ 0 };                       // the most registers or bits asked for in one read
+    std::atomic<int>  spoil2{ 0 };                        // unit 2's answers: 1 a bad checksum, 2 from unit 3, 3 to another function
+    std::atomic<int>  unit2_exception{ 0 };               // > 0: unit 2 answers reads with this exception
+    std::atomic<bool> kick{ false };                      // the line's connection is closed (the gateway, a stream error)
+    std::atomic<int>  connections{ 0 };
     int requests_to[256] = {};
 
     // adu = unit + PDU; returns the answer adu, empty = no answer
@@ -75,6 +80,7 @@ struct Slaves {
         if(unit == 2 && unit2_off_at_write && (fc == 0x05 || fc == 0x06 || fc == 0x10)) { unit2_off_at_write = false; unit2_off = true; }
         if(unit == 2 && unit2_off) return {};
         if(unit == 2 && unit2_reads_off && fc >= 0x01 && fc <= 0x04) return {};
+        if(unit == 2 && unit2_exception > 0 && fc >= 0x01 && fc <= 0x04) return { unit, static_cast<uint8_t>(fc | 0x80), static_cast<uint8_t>(unit2_exception.load()) };
         uint16_t addr = static_cast<uint16_t>((adu[2] << 8) | adu[3]), n = static_cast<uint16_t>((adu[4] << 8) | adu[5]);
         std::vector<uint8_t> out{ unit, fc };
         if(fc >= 1 && fc <= 4 && n > longest) longest = n;
@@ -124,10 +130,13 @@ struct Slaves {
         }
         std::vector<uint8_t> out = handle(adu);
         if(out.empty()) return {};
+        const int spoil = out[0] == 2 ? spoil2.load() : 0;
+        if(spoil == 2) out[0] = 3;
+        if(spoil == 3) out[1] = static_cast<uint8_t>(out[1] == 0x03 ? 0x04 : 0x03);
         std::string frame;
         if(ascii) frame = modbus_ascii_frame(out.data(), out.size());
         else { auto f = modbus_rtu_frame(out.data(), out.size()); frame.assign(f.begin(), f.end()); }
-        if(corrupt > 0) { corrupt--; frame[frame.size() - (ascii ? 3 : 1)] ^= 0x01; }       // spoil the checksum
+        if(corrupt > 0 || spoil == 1) { if(corrupt > 0) corrupt--; frame[frame.size() - (ascii ? 3 : 1)] ^= 0x01; }       // spoil the checksum
         return frame;
     }
 };
@@ -177,8 +186,10 @@ private:
             if(!readable(listen_, 20)) continue;
             tsock_t c = accept(listen_, nullptr, nullptr);
             if(c == kBadSock) continue;
+            s.connections++;
             std::string buf;
             while(running_) {
+                if(s.kick.exchange(false)) break;
                 if(!readable(c, 20)) continue;
                 char in[256];
                 int n = static_cast<int>(recv(c, in, sizeof(in), 0));
@@ -380,9 +391,9 @@ TEST_CASE("modbus_rtu / modbus_ascii: a reconnect is a start: nothing is written
         json cfg = line_cfg(ascii ? "modbus_ascii" : "modbus_rtu", proxy.port(),
                             json::parse(R"([ { "tag": "count", "area": "holding", "addr": 10 }, { "tag": "run", "area": "coil", "addr": 1 } ])"));
         cfg["timeout_ms"] = 3000;
-        // (a line is "online" once a unit answered a round: no moment before the read to look at)
+        // (#483: connected once the line (here the gateway's connection) is open, before the first round - looked at)
         hmltest::check_reconnect_reads_first(rt, proxy, cfg, count, [&] { std::lock_guard<std::mutex> lock(line.s.mu); return static_cast<double>(line.s.holding[1][10]); },
-                                             [&](double v) { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][10] = static_cast<uint16_t>(v); }, 5, false, 200);
+                                             [&](double v) { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][10] = static_cast<uint16_t>(v); }, 5, true, 200);
     }
 }
 
@@ -490,7 +501,8 @@ struct TwoUnits {
     std::string badge() { comm_watch_poll(millis()); return comm_watch_text(); }
 };
 
-TEST_CASE("modbus_rtu / modbus_ascii: a unit that does not answer while the others do - its tags have no value, a write to it is refused before the tag changes, the badge names the unit (review of #473, Q2-2)" * doctest::test_suite("safety"))
+// (#483: a write to the unit is sent and told "Not sent (no answer)" - up to 0.11.0 it was refused before it went out)
+TEST_CASE("modbus_rtu / modbus_ascii: a unit that does not answer while the others do - its tags have no value, a write to it is told \"no answer\", the badge names the unit (review of #473, Q2-2)" * doctest::test_suite("safety"))
 {
     for(const bool ascii : { false, true }) {
         CAPTURE(ascii);
@@ -510,13 +522,17 @@ TEST_CASE("modbus_rtu / modbus_ascii: a unit that does not answer while the othe
         CHECK(text.find("No value: b") != std::string::npos);
         CHECK(tagv("online") == 1);                          // (the line is there: unit 1 answers)
 
-        // a write to it is refused before the tag changes (it showed 10, the unit held 5); the other unit is written
-        const hml::WriteResult r = t.write(t.b, 10);
-        CHECK_FALSE(r.ok());
-        CHECK(r.step == WriteStep::Route);
-        CHECK(r.problem == WriteProblem::NoAnswer);
-        CHECK(r.why.find("unit 2 does not answer") != std::string::npos);
-        CHECK(tagv("b") == 5);
+        // a write to it goes out, gets no answer and is told so; the tag does not show it; the other unit is written
+        write_notices_clear();
+        CHECK(t.write(t.b, 10).ok());
+        auto no_answer = [&] {
+            for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "b" && n.why == WriteProblem::NoAnswer) return true;
+            return false;
+        };
+        REQUIRE(wait_for(no_answer, 4000));                  // "Not sent: b (no answer)"
+        CHECK(tagv("b") != 10);
+        CHECK(t.b->device_refused());
+        CHECK(tagv("online") == 1);                          // (the line stays: unit 1 answers)
         CHECK(t.write(t.a, 4).ok());
         REQUIRE(wait_for([&] { return t.held(1) == 4; }));
         CHECK(t.held(2) == 5);
@@ -597,14 +613,15 @@ TEST_CASE("modbus_rtu / modbus_ascii: a unit that is only written - a write it d
 // A unit that answers writes but not reads (a read block it does not have, a gateway answering 0x0B to reads) and is
 // written all the time - the heartbeat, a script: an answered write said "answers again" and the next read "does not
 // answer", every cycle - two lines of the system log a cycle that the repeat folding could not fold, the badge never named
-// the unit and writes to it passed again (review of #478, Q4-1). A unit with rows to read is marked and cleared by its
-// reads only: said once, stays marked, writes refused; the heartbeat goes on.
+// the unit and writes to it passed again (review of #478, Q4-1). A unit is marked and cleared by its reads only: said
+// once, stays marked; the heartbeat goes on. (#483: a write to it is sent - and arrives here, the unit answers writes;
+// up to 0.11.0 it was refused while the unit was marked.)
 namespace {
 std::mutex g_unit_said_mu;
 int g_unit_silent_said = 0, g_unit_again_said = 0;
 }
 
-TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers writes but not reads stays \"not answering\" - said once, writes refused, the badge names it (review of #478, Q4-1)" * doctest::test_suite("safety"))
+TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers writes but not reads stays \"not answering\" - said once, the badge names it (review of #478, Q4-1)" * doctest::test_suite("safety"))
 {
     for(const bool ascii : { false, true }) {
         CAPTURE(ascii);
@@ -613,7 +630,7 @@ TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers writes but not reads s
         { std::lock_guard<std::mutex> l(g_unit_said_mu); g_unit_silent_said = g_unit_again_said = 0; }
         set_log_sink([](LogLevel, const std::string& m) {
             std::lock_guard<std::mutex> l(g_unit_said_mu);
-            if(m.find(": unit 2 does not answer - ") != std::string::npos) g_unit_silent_said++;     // (the driver's line)
+            if(m.find(": unit 2 does not answer") != std::string::npos) g_unit_silent_said++;     // (FlowDriver's line)
             if(m.find(": unit 2 answers again") != std::string::npos) g_unit_again_said++;
         });
         struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
@@ -634,19 +651,18 @@ TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers writes but not reads s
         CHECK(t.b->device_refused());
         CHECK(t.badge().find("line unit 2: no answer") != std::string::npos);
         CHECK(tag_no_value(*t.b));
-        const hml::WriteResult r = t.write(t.b, 10);          // README: refused until it answers a read again
-        CHECK_FALSE(r.ok());
-        CHECK(r.problem == WriteProblem::NoAnswer);
-        CHECK(t.held(2) == 9);
+        CHECK(t.write(t.b, 10).ok());                         // (#483: sent - it arrives, the unit answers writes)
+        CHECK(wait_for([&] { return t.held(2) == 10; }));
+        CHECK(t.b->device_refused());                         // (still marked: only a read clears it)
 
         // it answers reads again: said once, its value is read, it is written again
         t.line.s.unit2_reads_off = false;
         REQUIRE(wait_for([&] { beat_on(); return !t.b->device_refused(); }));
         CHECK(said(g_unit_again_said) == 1);
         CHECK(said(g_unit_silent_said) == 1);
-        CHECK(tagv("b") == 9);
-        CHECK(t.write(t.b, 10).ok());
-        CHECK(wait_for([&] { return t.held(2) == 10; }));
+        CHECK(tagv("b") == 10);                               // (what it holds: the write above)
+        CHECK(t.write(t.b, 11).ok());
+        CHECK(wait_for([&] { return t.held(2) == 11; }));
     }
 }
 
@@ -720,6 +736,108 @@ TEST_CASE("drivers: a write without an answer marks no tag - not one the driver 
     bool said = false;
     for(const WriteNotice& n : write_notices(millis(), 60000)) said = said || (n.tag == "only" && n.why == WriteProblem::NoAnswer);
     CHECK(said);                                            // (its sign: "Not sent: only (no answer)")
+}
+
+namespace {
+std::mutex g_cls_mu;
+std::vector<std::string> g_cls_log;
+int cls_count(const std::string& part)
+{
+    std::lock_guard<std::mutex> l(g_cls_mu);
+    return static_cast<int>(std::count_if(g_cls_log.begin(), g_cls_log.end(), [&](const std::string& m) { return m.find(part) != std::string::npos; }));
+}
+} // namespace
+
+// #483: what each answer on a serial line is to the common connection flow (FlowDriver, shared_line), through the real
+// codec (RTU and ASCII frames through the fake gateway): no answer, a damaged frame, an answer from another unit or to
+// another function are the unit's NoAnswer - its rows greyed, the badge names it, the others read on, the line stays;
+// an exception refuses the item, 0x0B the unit (no re-init); a round in which no unit answers is a timeout of the whole
+// line - it is opened again; the stream failing is a broken line - opened again too.
+TEST_CASE("modbus_rtu / modbus_ascii: the flow's classification - a unit's timeout, a bad checksum, another unit, another function, an exception, a quiet line, a stream error (#483)" * doctest::test_suite("safety"))
+{
+    for(const bool ascii : { false, true }) {
+        CAPTURE(ascii);
+        Runtime rt;
+        FakeLine line(ascii);
+        { std::lock_guard<std::mutex> l(g_cls_mu); g_cls_log.clear(); }
+        set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(g_cls_mu); g_cls_log.push_back(m); });
+        struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+        { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][0] = 3; line.s.holding[2][0] = 9; line.s.holding[2][1] = 10; }
+        rt.tag("online", TagType::Bool);
+        Tag* a = rt.tag("a", TagType::Int);
+        Tag* b = rt.tag("b", TagType::Int);
+        Tag* b2 = rt.tag("b2", TagType::Int);
+        json cfg = line_cfg(ascii ? "modbus_ascii" : "modbus_rtu", line.port(),
+                            json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 0, "unit_id": 2 },
+                                             { "tag": "b2", "area": "holding", "addr": 1, "unit_id": 2 } ])"));
+        cfg["reconnect_ms"] = 100;
+        REQUIRE(start(rt, cfg) == 1);
+        Driver* d = rt.drivers.all().at(0);
+        REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("a") == 3 && tagv("b") == 9 && tagv("b2") == 10; }));
+        CHECK(line.s.connections == 1);
+
+        // the unit's NoAnswer: a timeout, a bad checksum, an answer from unit 3, an answer to another function
+        int silent_said = 0;
+        for(int how = 0; how < 4; how++) {
+            CAPTURE(how);
+            if(how == 0) line.s.unit2_off = true;
+            else line.s.spoil2 = how;
+            REQUIRE(wait_for([&] { return b->device_refused() && b2->device_refused(); }));
+            CHECK(d->not_answering() == std::vector<std::string>{ "unit 2" });
+            CHECK(cls_count("unit 2 does not answer") == silent_said + 1);
+            silent_said = cls_count("unit 2 does not answer");
+            int before;
+            { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][0] = static_cast<uint16_t>(30 + how); before = line.s.requests_to[2]; }
+            REQUIRE(wait_for([&] { return tagv("a") == 30 + how; }));     // (unit 1 is read on)
+            sleep_ms(200);
+            {
+                std::lock_guard<std::mutex> lock(line.s.mu);
+                CHECK(line.s.requests_to[2] - before <= line.s.requests_to[1]);    // (asked once a round, not once a row)
+            }
+            CHECK(tagv("online") == 1);
+            CHECK_FALSE(a->device_refused());
+            line.s.unit2_off = false;
+            line.s.spoil2 = 0;
+            REQUIRE(wait_for([&] { return !b->device_refused() && !b2->device_refused(); }));
+            CHECK(d->not_answering().empty());
+        }
+        CHECK(cls_count("unit 2 answers again") == 4);
+        CHECK(line.s.connections == 1);
+        CHECK(cls_count("communication error") == 0);
+
+        // an exception: the item refused, not the unit; 0x0B: the unit (the line stays)
+        line.s.unit2_exception = 2;
+        REQUIRE(wait_for([&] { return b->device_refused() && b2->device_refused(); }));
+        CHECK(d->not_answering().empty());
+        CHECK(cls_count("the unit refuses: illegal data address (2)") == 2);
+        line.s.unit2_exception = 0x0B;
+        REQUIRE(wait_for([&] { return d->not_answering() == std::vector<std::string>{ "unit 2" }; }));
+        CHECK(cls_count("unit 2 does not answer") == silent_said + 1);
+        CHECK(tagv("online") == 1);
+        line.s.unit2_exception = 0;
+        REQUIRE(wait_for([&] { return !b->device_refused() && !b2->device_refused() && d->not_answering().empty(); }));
+        CHECK(line.s.connections == 1);
+        CHECK(cls_count("communication error") == 0);
+
+        // a quiet line: a round in which no unit answers is a timeout of the line - opened again (a new connection here)
+        line.s.mute = true;
+        REQUIRE(wait_for([&] { return cls_count("communication error (reading: no unit answers), reconnecting") == 1; }));
+        REQUIRE(wait_for([&] { return tagv("online") == 0; }));
+        REQUIRE(wait_for([&] { return line.s.connections >= 2; }));
+        { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][0] = 77; }
+        line.s.mute = false;
+        REQUIRE(wait_for([&] { return tagv("online") == 1 && tagv("a") == 77; }));
+        REQUIRE(wait_for([&] { return d->not_answering().empty(); }));
+
+        // the stream fails: a broken line - opened again
+        const int conns = line.s.connections;
+        const int errors = cls_count("communication error");
+        { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][0] = 78; }
+        line.s.kick = true;
+        REQUIRE(wait_for([&] { return cls_count("communication error") == errors + 1; }));
+        REQUIRE(wait_for([&] { return line.s.connections > conns && tagv("online") == 1 && tagv("a") == 78; }));
+        rt.drivers.stop_all();
+    }
 }
 
 TEST_CASE("modbus_rtu / modbus_ascii: configuration")
