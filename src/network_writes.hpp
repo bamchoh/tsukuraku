@@ -15,8 +15,11 @@
 //   - The drivers stop (stop_all: a reload, Driver Apply, the runtime stops): what still waits is dropped, never written
 //     to the drivers started next (close at the start of stop_all, open at its end; a waiting OPC UA callback gives up at
 //     once - the server is stopped next, its thread joined). A network driver stopped on its own drops its own (forget).
-//   - At most kLimit writes wait. One more is dropped (a peer that sends faster than the screen's loop takes them -
-//     an MQTT flood): counted (dropped), and said in the system log at most once a second, with the count.
+//   - At most kLimit writes wait. Past that (a peer that sends faster than the screen's loop takes them - an MQTT
+//     flood) only the newest value of each tag is kept, as in the drivers' write queue: a new write takes the place of
+//     the one of its tag that waits and goes to the end; a tag that does not wait takes the place of the oldest write.
+//     So the last command always wins. Counted (dropped: merged or dropped), and said in the system log at most once
+//     a second, with the count.
 #pragma once
 #include <atomic>
 #include <condition_variable>
@@ -34,20 +37,20 @@ class Driver;
 
 class NetworkWrites {
 public:
-    static constexpr size_t   kLimit = 1024;      // writes that wait at most
+    static constexpr size_t   kLimit = 1024;      // writes that wait at most (past it: the newest of each tag)
     static constexpr uint32_t kAnswerMs = 1000;   // the OPC UA server waits this long for the UI thread's result
 
     struct Entry;
     // UI thread, after write_tag: the poster's own word on the result (MQTT: the log)
     using Done = std::function<void(const WriteResult&)>;
-    // Why a write was not queued, or not answered
+    // Why a write was not queued, or not answered (Full: a newer write took its place - a flood)
     enum class Lost { None, Full, Stopping, TimedOut };
 
-    // Network thread: the write of `v` to `tag` for `origin`, from driver `owner`. nullptr: not queued (`lost` says why:
-    // the queue is full, or the drivers are stopping) - nothing is written.
+    // Network thread: the write of `v` to `tag` for `origin`, from driver `owner`. nullptr: not queued (`lost`: the
+    // drivers are stopping) - nothing is written. Always queued otherwise (a flood: an older write gives its place).
     std::shared_ptr<Entry> post(const Driver* owner, Tag& tag, Value v, const WriteOrigin& origin, Done done = {}, Lost* lost = nullptr);
     // Network thread: the result of `e`, waited for at most `ms`. nullopt: not written and never will be (`lost`: not
-    // taken in time - cancelled now -, or dropped because the drivers stop). `keep_going` (the poster's "running"): false
+    // taken in time - cancelled now -, dropped because the drivers stop, or a newer write took its place: Full). `keep_going` (the poster's "running"): false
     // ends the wait within kSliceMs, cancelled as well - the UI thread that stops the poster joins its thread.
     static constexpr uint32_t kSliceMs = 20;
     std::optional<WriteResult> wait(const std::shared_ptr<Entry>& e, uint32_t ms, Lost* lost = nullptr, const std::atomic<bool>* keep_going = nullptr);
@@ -61,7 +64,7 @@ public:
     void forget(const Driver* owner);
 
     size_t   waiting() const;
-    uint64_t dropped() const { return dropped_.load(); }     // turned away since the start: the queue was full
+    uint64_t dropped() const { return dropped_.load(); }     // since the start: gave their place to a newer write (a flood)
 
 private:
     void drop_locked(Entry& e, Lost why);
