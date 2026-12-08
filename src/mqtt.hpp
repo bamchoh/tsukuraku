@@ -87,6 +87,8 @@ public:
     bool start_tls(const MqttTls& tls, uint32_t timeout_ms);
     void close();
     bool is_open() const;
+    // false and error() when nothing at all could be sent for the open's timeout_ms (the peer does not read), or the
+    // owner stops (keep_going) while it waits: the connection is broken then - close it.
     bool write(const MqttBytes& b);
     // bytes read (>= 1), 0 = nothing within timeout_ms, -1 = closed / error
     int  read(uint8_t* buf, size_t max, uint32_t timeout_ms);
