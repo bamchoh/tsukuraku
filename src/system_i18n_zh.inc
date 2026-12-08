@@ -363,6 +363,7 @@
 { "Not written: the driver does not write this tag.", "未写入：驱动程序不写入此变量。" },
 { "Not written: the value does not fit the address in the device.", "未写入：该值超出设备地址的范围。" },
 { "No value", "没有值" },
+{ "values old (last read %d s ago)", "值已过时（%d 秒前最后读取）" },
 { "Not started", "未启动" },
 { "%s is out of range (%s)", "%s 超出范围 (%s)" },
 { "its settings cannot be used", "设置无法使用" },

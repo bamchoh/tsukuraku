@@ -268,6 +268,40 @@ void check_driver_settings(Checker& c, const json& root)
     }
 }
 
+// A Modbus RTU / ASCII driver on a serial port reads each row with a request of its own: the time the line takes for a
+// round, the characters alone at the baud rate (the device's own answer time comes on top), against the time after which
+// the values count as old (FlowDriver T14: 5 x poll_ms, at least 2 s). Longer: advice - the values would be greyed.
+static void modbus_serial_round(Checker& c, const json& d, const json& map, const std::string& type, const std::string& where)
+{
+    const bool rtu = type == "modbus_rtu", ascii = type == "modbus_ascii";
+    if((!rtu && !ascii) || jstr(d, "device", "").empty()) return;
+    const double baud = jnum(d, "baud", 9600);
+    if(baud <= 0) return;
+    const std::string parity = jstr(d, "parity", ascii ? "even" : "none");
+    const bool none = iequals(parity, "none") || iequals(parity, "n");
+    const double bits = 1 + jnum(d, "data_bits", ascii ? 7 : 8) + (none ? 0 : 1) + (jnum(d, "stop_bits", 1) == 2 ? 2 : 1);
+    static const std::set<std::string> wide{ "int32", "uint32", "s32", "u32", "float" };
+    double chars = 0;
+    int rows = 0;
+    for(const json& row : map) {
+        if(!row.is_object() || jstr(row, "access", "") == "wo") continue;
+        const std::string area = jstr(row, "area", "holding");
+        const bool bit = area == "coil" || area == "discrete" || area == "discrete_input";
+        const std::string dt = jstr(row, "dtype", "");
+        const double regs = bit ? 0.5 : wide.count(dt) ? 2 : dt == "string" ? std::max(1.0, std::ceil(jnum(row, "length", 2) / 2)) : 1;
+        // request 8 bytes, answer 5 + data, 3.5 characters of silence after each (RTU); ASCII: two characters a byte, ":" CR LF
+        chars += rtu ? 8 + 5 + 2 * regs + 7 : 17 + 11 + 4 * regs;
+        rows++;
+    }
+    const double ms = chars * bits * 1000.0 / baud;
+    const double poll = jnum(d, "poll_ms", 200);
+    const double limit = std::max(5 * poll, 2000.0);
+    if(rows == 0 || ms <= limit) return;
+    c.advise(where, vformat("a round of reading takes at least %.1f s (%d rows, one request each, at %.0f baud - the device's answer time comes on top), "
+                            "longer than the %.1f s after which the values are shown as old: raise poll_ms (the limit is 5 x poll_ms) or read fewer rows",
+                            ms / 1000, rows, baud, limit / 1000));
+}
+
 // ---- the maps of device drivers: an address twice, a type that cannot fit
 // (the form of each address is checked by the driver itself, when the project is loaded: run_check)
 void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromDevice>& from_device)
@@ -280,6 +314,7 @@ void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromD
             const std::string type = jstr(d, "type", "");
             const std::string where = "drivers[" + std::to_string(i) + "] (" + jstr(d, "name", type.empty() ? "?" : type) + ")";
             std::map<std::string, size_t> by_addr;
+            modbus_serial_round(c, d, *map, type, where);
             for(size_t r = 0; r < map->size(); r++) {
                 const json& row = (*map)[r];
                 if(!row.is_object()) continue;

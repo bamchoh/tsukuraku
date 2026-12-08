@@ -60,6 +60,25 @@ bool FlowDriver::writes_waiting()
     return !queue_.empty() || in_flight_;
 }
 
+uint32_t FlowDriver::values_old_ms() const
+{
+    if(source() != Source::Polling || state_.load() != State::Running) return 0;
+    const uint64_t r = last_round_.load();
+    const uint32_t began = static_cast<uint32_t>(r >> 32), took = static_cast<uint32_t>(r);
+    const uint32_t now = millis(), limit = old_ms();
+    return now - began - took > limit || took > limit ? now - began : 0;
+}
+
+std::string FlowDriver::values_old_advice() const
+{
+    if(source() != Source::Polling || state_.load() != State::Running) return "";
+    const uint32_t took = static_cast<uint32_t>(last_round_.load()), limit = old_ms();
+    if(took <= limit) return "";
+    return vformat("a round of reading takes %.1f s, longer than the %.1f s after which the values count as old (5 x poll_ms %u ms, "
+                   "at least %u s) - raise poll_ms (the limit is 5 x poll_ms) or read fewer rows",
+                   took / 1000.0, limit / 1000.0, static_cast<unsigned>(cfg_.poll_ms), static_cast<unsigned>(cfg_.old_min_ms / 1000));
+}
+
 bool FlowDriver::write_pending(const Tag& t) const
 {
     std::lock_guard<std::mutex> lock(qlock_);
@@ -238,6 +257,7 @@ FlowDriver::Step FlowDriver::round()
     if(!round_complete()) return Step::Go;                              // (the round is done again: a re-plan)
     const uint32_t elapsed = millis() - t0;
     last_round_ms_ = elapsed;
+    last_round_ = (static_cast<uint64_t>(t0) << 32) | elapsed;          // (T14: one value - read whole from the UI thread)
     link_polled();                                                      // T7 (the first on a connection: T4)
     if(state_ == State::Initialising) {
         state_ = State::Running;

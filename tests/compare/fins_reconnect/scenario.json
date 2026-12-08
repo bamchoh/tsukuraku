@@ -16,6 +16,7 @@
  "watch": [
   "d100",
   "w1b0",
-  "plc_ok"
+  "plc_ok",
+  "sys.comm.old"
  ]
 }

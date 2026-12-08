@@ -284,6 +284,7 @@ struct Alarms::Impl {
                || (a.sup_tag && a.sup_tag->waiting_for_device() && !a.sup_has_no_value());
     }
     bool away_said = false;                     // "not checked: no connection" is in the log (watch_unchecked)
+    bool old_said = false;                      // "not checked: the values are old" is in the log (watch_unchecked)
 
     // Held button: the feedback holds no value of the machine as soon as its driver's link is down - not only after the
     // grace time of comm_watch (watch_unchecked): the last value read before the connection went is not the PLC's now,
@@ -569,6 +570,7 @@ void Alarms::clear()
     m.shelve_reasons.clear();
     m.unchecked = 0;
     m.away_said = false;
+    m.old_said = false;
     m.db.close();
     m.runs.close();
     m.ack_level = 0;
@@ -924,12 +926,13 @@ void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::mo
 // The tag's device (the driver whose connection is away)
 static std::string away_name(const Tag& t) { return t.device_driver(); }
 
-size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away)
+size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away,
+                               const std::function<bool(const Tag&)>& old)
 {
     Impl& m = *impl_;
     Impl::Batch all_at_once(m);
-    size_t n = 0, n_away = 0;
-    std::string away_of;
+    size_t n = 0, n_away = 0, n_old = 0;
+    std::string away_of, old_of;
     // every tag an alarm reads: the one it watches, the one it compares with, the one that suppresses it
     auto first = [](const Alarm& a, const std::function<bool(const Tag&)>& is) -> const Tag* {
         if(!is) return nullptr;
@@ -939,6 +942,7 @@ size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, 
     for(auto& a : m.items) {
         const Tag* none = first(*a, no_value);
         const Tag* gone = none ? nullptr : first(*a, away);
+        const Tag* aged = none || gone ? nullptr : first(*a, old);
         if(none) {
             n++;
             if(!a->unchecked_said) HML_ERROR("alarm '%s' is NOT CHECKED: the device gives no value for its tag '%s'", a->name.c_str(), none->name().c_str());
@@ -949,13 +953,17 @@ size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, 
             n++;
             if(n_away++ == 0) away_of = away_name(*gone);
         }
+        if(aged) {
+            n++;
+            if(n_old++ == 0) old_of = away_name(*aged);
+        }
         // held button: neither raised nor cleared while its tag has no value; looked at again when one comes
-        if(a->held_watch && (none != nullptr || gone != nullptr) != a->no_value) {
+        if(a->held_watch && (none != nullptr || gone != nullptr || aged != nullptr) != a->no_value) {
             a->no_value = !a->no_value;
             m.update(*a);
         }
         // a suppress tag without a value does not suppress: the alarm is looked at again when that changes
-        const bool missing = a->sup_tag && ((no_value && no_value(*a->sup_tag)) || (away && away(*a->sup_tag)));
+        const bool missing = a->sup_tag && ((no_value && no_value(*a->sup_tag)) || (away && away(*a->sup_tag)) || (old && old(*a->sup_tag)));
         if(missing != a->sup_missing) {
             a->sup_missing = missing;
             if(missing) HML_WARN("alarm '%s': its suppress_tag '%s' has no value (the device is away, or gives none): the alarm is not suppressed until it has one",
@@ -967,6 +975,9 @@ size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, 
     if(n_away && !m.away_said) HML_ERROR("%d alarm(s) are NOT CHECKED: no connection to the device of their tags ('%s')", static_cast<int>(n_away), away_of.c_str());
     else if(!n_away && m.away_said) HML_INFO("the alarms of the device(s) that were away are checked again");
     m.away_said = n_away > 0;
+    if(n_old && !m.old_said) HML_ERROR("%d alarm(s) are NOT CHECKED: the values of the device of their tags are old - not read for a while ('%s')", static_cast<int>(n_old), old_of.c_str());
+    else if(!n_old && m.old_said) HML_INFO("the alarms of the device(s) whose values were old are checked again");
+    m.old_said = n_old > 0;
     if(n != m.unchecked) { m.unchecked = n; m.changed(); }
     return n;
 }

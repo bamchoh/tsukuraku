@@ -22,6 +22,17 @@ std::map<std::string, Up> s_up;
 std::set<const Tag*> s_no_value;                         // the tags whose device gives no value now (tag_no_value)
 std::set<const Tag*> s_no_value_said;                    // ... that the log was told about
 std::set<std::string> s_lost;                            // the drivers whose sys.comm.lost.<name> is 1 now
+std::set<std::string> s_old;                             // the connected drivers whose values are old now (values_old_ms)
+std::set<std::string> s_old_said;                        // ... that the log was told about
+std::set<std::string> s_old_advised;                     // ... whose slow rounds the log was told what to do about
+
+// The tag is read by a driver whose values are old now.
+bool old_tag(const Tag& t)
+{
+    if(s_old.empty()) return false;
+    const std::string by = t.device_driver();
+    return !by.empty() && s_old.count(by) && t.read_by(by);
+}
 
 // The driver has been connected long enough to have read everything once: two complete rounds (the first may have been
 // under way when the connection was counted), or kNoValueMs for one that does not read in rounds.
@@ -61,7 +72,11 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
     s_no_value.clear();
     s_no_value_said.clear();
     s_lost.clear();
+    s_old.clear();
+    s_old_said.clear();
+    s_old_advised.clear();
     set_tag("sys.comm.down", Value::number(0, TagType::Int));
+    set_tag("sys.comm.old", Value::number(0, TagType::Int));
     set_tag("sys.comm.drivers", Value::string(""));
     set_tag("sys.comm.no_value", Value::number(0, TagType::Int));
     set_tag("sys.comm.no_value_tags", Value::string(""));
@@ -104,6 +119,37 @@ void comm_watch_poll(uint32_t now)
     }
     set_tag("sys.comm.down", Value::number(down, TagType::Int));
     set_tag("sys.comm.drivers", Value::string(names));
+    // Connected and read, but the values were read too long ago (Driver::values_old_ms: writes that starve the reads, a
+    // device that answers slowly): greyed as without a connection, the alarms on them not checked; writes go on.
+    std::map<std::string, uint32_t> old;                    // driver -> how long ago it read (ms)
+    for(Driver* d : drivers().all()) {
+        if(!d->link_read()) continue;
+        if(const uint32_t ms = d->values_old_ms()) old[d->name()] = ms;
+    }
+    s_old.clear();
+    for(const auto& [n, ms] : old) {
+        s_old.insert(n);
+        if(s_old_said.insert(n).second)
+            HML_WARN("driver '%s': the values are old - read %u s ago, no round of reading within its time (writes that keep coming, "
+                     "or a device that answers slowly): its tags are shown greyed, and alarms on them are not checked",
+                     n.c_str(), static_cast<unsigned>(ms / 1000));
+    }
+    // the rounds themselves are slow (not writes that starve them): what to do - once an episode (the slow round may
+    // end after the values were said to be old)
+    for(Driver* d : drivers().all()) {
+        if(!s_old.count(d->name()) || s_old_advised.count(d->name())) continue;
+        const std::string advice = d->values_old_advice();
+        if(advice.empty()) continue;
+        s_old_advised.insert(d->name());
+        HML_WARN("driver '%s': %s", d->name().c_str(), advice.c_str());
+    }
+    for(auto it = s_old_advised.begin(); it != s_old_advised.end();) it = s_old.count(*it) ? std::next(it) : s_old_advised.erase(it);
+    for(auto it = s_old_said.begin(); it != s_old_said.end();) {
+        if(s_old.count(*it)) { ++it; continue; }
+        HML_INFO("driver '%s': the values are read in time again", it->c_str());
+        it = s_old_said.erase(it);
+    }
+    set_tag("sys.comm.old", Value::number(static_cast<double>(old.size()), TagType::Int));
     // The tags a connected device gives no value for: the read is refused (the driver says so), or nothing has come
     // although everything was read (an address the PLC does not have). They held their initial value, shown as good.
     std::set<const Tag*> none;
@@ -133,7 +179,7 @@ void comm_watch_poll(uint32_t now)
     // (the tag's device is away - for longer than the grace time: a short drop does not un-suppress an alarm)
     const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return s_no_value.count(&t) > 0; }, [&](const Tag& t) {
         return !comm_device_down(t, down_names).empty();
-    });
+    }, [](const Tag& t) { return old_tag(t); });
 
     // The sign in the corner (badge.hpp): a line for each kind. A driver whose "No connection" alarm is what an alarm
     // banner on the screen shows now is left out of the quiet form of its line: the banner is the sentence.
@@ -164,6 +210,11 @@ void comm_watch_poll(uint32_t now)
             lines.push_back({ line, line });
         }
     }
+    for(const auto& [n, ms] : old) {
+        problems.push_back("old:" + n);
+        const std::string line = mark + n + ": " + vformat(sys_text("values old (last read %d s ago)").c_str(), static_cast<int>(ms / 1000));
+        lines.push_back({ line, line });
+    }
     if(!s_no_value.empty()) {
         for(const Tag* t : s_no_value) problems.push_back("no value:" + t->name());
         const std::string line = mark + sys_text("No value") + ": " + none_names;
@@ -177,10 +228,11 @@ void comm_watch_poll(uint32_t now)
     for(const BadgeLine& l : lines) s_text += (s_text.empty() ? "" : "\n") + l.text;
     if(!s_badge_on) { lines.clear(); problems.clear(); }
     badge_set(BadgeSource::Comm, std::move(lines), problems, now);
-    ui().show_stale([](const Tag& t) { return tag_device_offline(t) || s_no_value.count(&t) > 0; });
+    ui().show_stale([](const Tag& t) { return tag_device_offline(t) || s_no_value.count(&t) > 0 || old_tag(t); });
 }
 
 bool tag_no_value(const Tag& t) { return s_no_value.count(&t) > 0; }
+bool tag_values_old(const Tag& t) { return old_tag(t); }
 
 void comm_watch_start()
 {

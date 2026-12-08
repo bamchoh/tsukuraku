@@ -92,6 +92,15 @@ public:
     // refused before the tag changes (write_route: NoAnswer) until they answer again; comm_watch puts a line on the
     // badge for each ("plc unit 2: no answer"). Any thread.
     virtual std::vector<std::string> not_answering() const { return {}; }
+    // Connected and read, but the values were read too long ago (ms since then; 0: they are current, or the driver does
+    // not say): a driver that reads in rounds has not completed a round for more than 5 x poll_ms (at least 2 s), or its
+    // last round took longer - writes that keep coming and starve the reads, a device that answers slowly (FlowDriver
+    // T14, #483); the ms since that round began. Its tags are
+    // greyed and their alarms not checked (comm_watch.hpp) until a round is read in time; writes go on. Any thread.
+    virtual uint32_t values_old_ms() const { return 0; }
+    // The values are old because the rounds themselves are slow (the last complete round took longer than the limit -
+    // not writes that starve the reads): what to do, for the log ("" = not that). Any thread.
+    virtual std::string values_old_advice() const { return ""; }
 
     // ---- the heartbeat (a PLC driver whose settings name "heartbeat_tag"; README "Heartbeat")
     // A number the HMI counts up - 0, 1, 2 ... up to heartbeat_wrap(), then 0 again - every "heartbeat_ms" (default

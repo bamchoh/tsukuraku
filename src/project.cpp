@@ -214,7 +214,7 @@ static void make_runtime_tags(const json& root)
     make("sys.screen", TagType::String);
     for(const char* n : { "sys.alarm.active", "sys.alarm.unacked", "sys.alarm.shelved", "sys.alarm.flood", "sys.alarm.unchecked" }) make(n, TagType::Int);
     for(const char* n : { "sys.alarm.latest", "sys.alarm.latest_severity" }) make(n, TagType::String);
-    for(const char* n : { "sys.comm.down", "sys.comm.no_value" }) make(n, TagType::Int);
+    for(const char* n : { "sys.comm.down", "sys.comm.no_value", "sys.comm.old" }) make(n, TagType::Int);
     for(const char* n : { "sys.comm.drivers", "sys.comm.no_value_tags" }) make(n, TagType::String);
     make("sys.recipe.status", TagType::String);
     if(const json* rc = jget(root, "recipes"); rc && rc->is_object())

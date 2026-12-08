@@ -1298,3 +1298,33 @@ TEST_CASE("check: sys.comm.lost.<name>#2 of 0.11.0 is advice - name the drivers 
     CHECK(has(s.advice, "children[0] (led): bind.visible: \"sys.comm.lost.modbus_tcp#3\": up to 0.11.0"));
     CHECK_FALSE(has(s.advice, "\"sys.comm.lost.modbus_tcp\":"));
 }
+
+TEST_CASE("check: a Modbus RTU / ASCII line too slow for its rows - a round would take longer than the values may be old: advice (#483)")
+{
+    Proj p;
+    // 120 rows at 9600 baud 8N1: 22 characters a request (8 + 5 + 2 data + 7 of silence) x 10 bits = 23 ms -> 2.75 s a round
+    auto drv = [](const char* type, int rows, int poll, int baud) {
+        json m = json::array();
+        for(int i = 0; i < rows; i++) m.push_back({ { "tag", "t" + std::to_string(i) }, { "area", "holding" }, { "addr", i } });
+        m.push_back({ { "tag", "t0" }, { "area", "holding" }, { "addr", 900 }, { "access", "wo" } });     // (written only: not read)
+        return json{ { "type", type }, { "device", "COM9" }, { "baud", baud }, { "poll_ms", poll }, { "write_ranges", json::array({ "holding:0-999" }) }, { "map", m } };
+    };
+    json tags = json::array();
+    for(int i = 0; i < 120; i++) tags.push_back({ { "name", "t" + std::to_string(i) }, { "type", "int" } });
+    json pj = { { "start_screen", "a" }, { "screens", json::array({ "screens/a.json" }) }, { "tags", tags },
+                { "drivers", json::array({ drv("modbus_rtu", 120, 200, 9600), drv("modbus_rtu", 60, 200, 9600), drv("modbus_rtu", 120, 1000, 9600),
+                                           drv("modbus_rtu", 120, 200, 115200), drv("modbus_ascii", 70, 200, 9600) }) } };
+    for(size_t i = 0; i < pj["drivers"].size(); i++) pj["drivers"][i]["name"] = "line" + std::to_string(i);
+    p.write("project.json", pj.dump());
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    std::vector<CheckProblem> advice;
+    check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
+    std::vector<std::string> a;
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    CHECK(has(a, "drivers[0] (line0): a round of reading takes at least 2.8 s (120 rows, one request each, at 9600 baud"));
+    CHECK(has(a, "longer than the 2.0 s after which the values are shown as old: raise poll_ms (the limit is 5 x poll_ms) or read fewer rows"));
+    CHECK_FALSE(has(a, "drivers[1] (line1): a round of reading"));          // 1.4 s
+    CHECK_FALSE(has(a, "drivers[2] (line2): a round of reading"));          // the limit is 5 s
+    CHECK_FALSE(has(a, "drivers[3] (line3): a round of reading"));          // 115200 baud
+    CHECK(has(a, "drivers[4] (line4): a round of reading takes at least"));  // ASCII, 7E1: 70 rows x 32 characters x 10 bits = 2.3 s
+}

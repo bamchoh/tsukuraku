@@ -20,6 +20,12 @@
 //   - it is greyed like an offline one, and the badge says "No value: <tag>, ..." (and "Alarms not checked: n" when
 //     alarms watch such tags: Alarms::watch_unchecked - also in the log, and sys.alarm.unchecked)
 //   - tags sys.comm.no_value (how many) and sys.comm.no_value_tags (the first names).
+// A driver that is connected and read, but whose values were read too long ago (Driver::values_old_ms: no complete round
+// of reading for more than 5 x poll_ms, at least 2 s, or the last round took longer - writes that keep coming and starve
+// the reads, a device that answers slowly; #483):
+//   - the tags it reads are greyed like an offline one, the alarms on them are "not checked" (one line in the log)
+//   - the badge says "<driver>: values old (last read N s ago)"; tag sys.comm.old (how many drivers). Writes go on.
+//   - it ends when a round is read in time again.
 // Not in --check (nothing connects there).
 #pragma once
 #include <cstdint>
@@ -35,6 +41,8 @@ constexpr uint32_t kNoValueMs = 10000;
 class Tag;
 // The device is connected and gives no value for this tag (as of the last comm_watch_poll). UI thread.
 bool tag_no_value(const Tag& t);
+// The tag's driver is connected but its values are old (as of the last comm_watch_poll). UI thread.
+bool tag_values_old(const Tag& t);
 // The tag's device (Tag::device_driver) when it is one of down, or ""
 std::string comm_device_down(const Tag& t, const std::vector<std::string>& down);
 
