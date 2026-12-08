@@ -1072,7 +1072,7 @@ TEST_CASE("network writes: a waiter not taken in time is cancelled - never writt
     CHECK(answer->step == WriteStep::Value);                     // (outside the limits: refused by the pipeline)
 }
 
-TEST_CASE("network writes: a flood - at most 1024 wait, the rest dropped, counted and said in the system log" * doctest::test_suite("safety"))
+TEST_CASE("network writes: a flood - at most 1024 wait, past that the newest value of each tag: the last command wins, counted and said in the system log" * doctest::test_suite("safety"))
 {
     static std::mutex mu;
     static std::vector<std::string> lines;
@@ -1088,20 +1088,31 @@ TEST_CASE("network writes: a flood - at most 1024 wait, the rest dropped, counte
     } done;
     const Value zero = Value::number(0, TagType::Int);
     Tag* t = tags().create("pipe", TagType::Int, &zero, true, 0, 100000);
+    Tag* other = tags().create("other", TagType::Int, &zero, true, 0, 100);
     REQUIRE(t);
+    REQUIRE(other);
     const uint64_t dropped_before = network_writes().dropped();
-    int queued = 0, full = 0;
-    for(int i = 1; i <= 1500; i++) {
+    std::vector<std::pair<Tag*, int>> written;                    // (in the order the UI thread wrote them)
+    auto post = [&](Tag* tag, int v) {
         NetworkWrites::Lost lost = NetworkWrites::Lost::None;
-        if(network_writes().post(nullptr, *t, Value::number(i, TagType::Int), { WriteFrom::Mqtt, &rt }, {}, &lost)) queued++;
-        else if(lost == NetworkWrites::Lost::Full) full++;
-    }
-    CHECK(queued == static_cast<int>(NetworkWrites::kLimit));
-    CHECK(full == 1500 - static_cast<int>(NetworkWrites::kLimit));
-    CHECK(network_writes().dropped() - dropped_before == static_cast<uint64_t>(full));
+        const bool queued = network_writes().post(nullptr, *tag, Value::number(v, TagType::Int), { WriteFrom::Mqtt, &rt },
+                                                  [&written, tag, v](const WriteResult& r) { if(r.ok()) written.push_back({ tag, v }); }, &lost) != nullptr;
+        CHECK(lost == NetworkWrites::Lost::None);
+        return queued;
+    };
+    // a burst of 5000 MQTT messages to one tag, after one to another tag (the broker sent them in one go)
+    int queued = post(other, 7) ? 1 : 0;
+    for(int i = 0; i < 5000; i++) queued += post(t, i) ? 1 : 0;
+    CHECK(queued == 5001);                                        // (each one taken: an older one gave its place)
+    CHECK(network_writes().waiting() == NetworkWrites::kLimit);
+    CHECK(network_writes().dropped() - dropped_before == 5001 - NetworkWrites::kLimit);
     rt.pump();
-    CHECK(t->get_number() == NetworkWrites::kLimit);              // (the first 1024, in order: the last one is 1024)
-    CHECK(said("network writes: 476 dropped"));
+    CHECK(t->get_number() == 4999);                               // the last command wins (it ended 4956: the newest were dropped)
+    CHECK(other->get_number() == 7);                              // (another tag's write was kept)
+    REQUIRE(written.size() == NetworkWrites::kLimit);
+    CHECK(written.front().first == other);                        // ... in the order they came
+    for(size_t i = 2; i < written.size(); i++) CHECK(written[i].second > written[i - 1].second);
+    CHECK(said("network writes: 3977 merged or dropped"));
     CHECK(network_writes().waiting() == 0);
 }
 
