@@ -11,6 +11,7 @@
 
 #include <doctest.h>
 #include "driver.hpp"
+#include "driver_flow.hpp"
 #include "lvgl_fixture.hpp"
 #include "mqtt.hpp"
 #include "project.hpp"
@@ -25,6 +26,7 @@
 #include <mbedtls/x509_crt.h>
 #include <psa/crypto.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -130,6 +132,8 @@ public:
     std::atomic<int> connack_code{ 0 };
     std::atomic<bool> ack_qos1{ true };
     std::atomic<bool> accepting{ true };       // false: every connection is closed at once
+    std::atomic<bool> answer_ping{ true };     // false: a PINGREQ gets no PINGRESP (the broker hangs)
+    std::atomic<bool> hold_suback{ false };    // true: the SUBACK waits until release_suback()
 
     std::vector<Got> got() { std::lock_guard<std::mutex> l(mu_); return got_; }
     std::vector<Got> got(const std::string& topic)
@@ -142,6 +146,10 @@ public:
     ConnectInfo last_connect() { std::lock_guard<std::mutex> l(mu_); return connect_; }
     void send(const Bytes& b) { std::lock_guard<std::mutex> l(mu_); out_.push_back(b); }
     void drop() { drop_ = true; }
+    void refuse(const std::string& topic) { std::lock_guard<std::mutex> l(mu_); refuse_.push_back(topic); }   // SUBACK 0x80
+    void allow_all() { std::lock_guard<std::mutex> l(mu_); refuse_.clear(); }
+    void release_suback() { std::lock_guard<std::mutex> l(mu_); for(auto& b : held_) out_.push_back(b); held_.clear(); }
+    std::atomic<int> pings{ 0 };
     bool online() const { return online_; }
 
 private:
@@ -193,6 +201,7 @@ private:
         };
         Bytes in;
         drop_ = false;
+        { std::lock_guard<std::mutex> l(mu_); held_.clear(); }
         while(running_ && !drop_) {
             {
                 std::vector<Bytes> o;
@@ -260,11 +269,18 @@ private:
                 const uint16_t id = u16(0);
                 size_t at = 2;
                 Bytes ack = bytes({ 0x90, 0, id >> 8, id & 0xFF });
-                while(at < len) { std::string t = str(at); at++; { std::lock_guard<std::mutex> l(mu_); subs_.push_back(t); } ack.push_back(1); }
+                while(at < len) {
+                    std::string t = str(at);
+                    at++;
+                    std::lock_guard<std::mutex> l(mu_);
+                    subs_.push_back(t);
+                    ack.push_back(std::find(refuse_.begin(), refuse_.end(), t) != refuse_.end() ? 0x80 : 1);
+                }
                 ack[1] = static_cast<uint8_t>(ack.size() - 2);
+                if(hold_suback) { std::lock_guard<std::mutex> l(mu_); held_.push_back(ack); return true; }
                 return write(ack);
             }
-            case mqtt::PINGREQ: return write(bytes({ 0xD0, 0 }));
+            case mqtt::PINGREQ: pings++; return answer_ping ? write(bytes({ 0xD0, 0 })) : true;
             case mqtt::DISCONNECT: return false;
             default: return false;
         }
@@ -282,7 +298,8 @@ private:
     std::mutex mu_;
     std::vector<Got> got_;
     std::vector<std::string> subs_;
-    std::vector<Bytes> out_;
+    std::vector<Bytes> out_, held_;
+    std::vector<std::string> refuse_;
     ConnectInfo connect_;
 };
 
@@ -733,7 +750,7 @@ TEST_CASE("mqtt: TLS, the broker's certificate is checked")
         const ConnectInfo ci = broker.last_connect();
         CHECK(ci.username == "op");
         CHECK(ci.password == "s3cret-pw");
-        CHECK(log.has("(TLS) connected"));
+        CHECK(wait_for(rt, [&] { return log.has("(TLS) connected"); }));     // (said at read done, the first pump: just after the value went out)
         CHECK_FALSE(log.has("s3cret-pw"));                       // never in the log
     }
     SUBCASE("another CA: refused before anything is sent") {
@@ -847,6 +864,133 @@ TEST_CASE("mqtt: no broker: the driver stops quickly; a bad configuration is ref
 
     CHECK(start(rt, json{ { "type", "mqtt" } }) == 0);            // no host
     CHECK(start(rt, json{ { "type", "mqtt" }, { "host", "h" }, { "cert_file", "c.pem" } }) == 0);   // no key_file
+}
+
+// ---------------------------------------------------------------- on the common connection flow (#483)
+
+namespace {
+FlowDriver* flow_of(Runtime& rt)
+{
+    for(Driver* d : rt.drivers.all())
+        if(auto* f = dynamic_cast<FlowDriver*>(d)) return f;
+    return nullptr;
+}
+} // namespace
+
+// A subscription the broker refuses is a refused read: its tags have no value (greyed, alarms on them not checked) while
+// the others go on - before, it was only said in the log and the tags looked fine.
+TEST_CASE("mqtt: a subscription the broker refuses (SUBACK 0x80) greys its tags, the others go on")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    broker.refuse("plant/p1/bad");
+    broker.refuse("plant/p1/m");
+    broker.refuse("plant/p1/p");
+    Runtime rt;
+    Tag* online = rt.tag("online", TagType::Bool, 0);
+    Tag* good = rt.tag("good", TagType::Int, 1, 0, 100);
+    Tag* bad = rt.tag("bad", TagType::Int, 1, 0, 100);
+    Tag* f1 = rt.tag("f1", TagType::Int, 1, 0, 100);
+    Tag* plc = rt.tag("plc_v", TagType::Int, 1, 0, 100);
+    for(Tag* t : { good, bad, f1 }) t->set_device({ "mqtt", false, true });     // (project.cpp: the broker is their device)
+    plc->set_device_driver("plc");                                                // (a PLC tag commanded from here: its PLC's)
+    json cfg = plain_cfg(broker.port);
+    cfg["subscribe"] = json::array({ "good", "bad", json{ { "topic", "m" }, { "fields", { { "/x", "f1" } } } },
+                                     json{ { "tag", "plc_v" }, { "topic", "p" } } });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
+    CHECK(bad->device_refused());
+    CHECK(f1->device_refused());
+    CHECK_FALSE(good->device_refused());
+    CHECK_FALSE(plc->device_refused());
+    CHECK(log.has("the broker refused the subscription to 'plant/p1/bad'"));
+    broker.send(mqtt::publish("plant/p1/good", "5", 0, false, 0));
+    CHECK(wait_for(rt, [&] { return good->get_number() == 5; }));
+    CHECK(broker.connects == 1);                                                  // (no re-init for it)
+    // taken at the next connection: the tags are back
+    broker.allow_all();
+    broker.drop();
+    CHECK(wait_for(rt, [&] { return broker.connects >= 2 && online->get_number() == 1 && !bad->device_refused() && !f1->device_refused(); }));
+}
+
+TEST_CASE("mqtt: no PINGRESP within keepalive_s - the connection is made again")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    broker.answer_ping = false;
+    Runtime rt;
+    Tag* online = rt.tag("online", TagType::Bool, 0);
+    json cfg = plain_cfg(broker.port);
+    cfg["keepalive_s"] = 5;                                        // (the least: a PINGREQ after 2.5 s quiet, the answer due 5 s later)
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
+    const uint32_t t0 = millis();
+    REQUIRE(wait_for(rt, [&] { return broker.connects >= 2; }, 12000));
+    const uint32_t took = millis() - t0;
+    MESSAGE("lost after " << took << " ms");
+    CHECK(took >= 6500);
+    CHECK(took < 10000);
+    CHECK(broker.pings >= 1);
+    CHECK(wait_for(rt, [&] { return log.has("communication error (keep-alive: no keep-alive)"); }));
+    // answered: the connection stays
+    broker.answer_ping = true;
+    REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
+    const int pings = broker.pings, connects = broker.connects;
+    REQUIRE(wait_for(rt, [&] { return broker.pings > pings; }, 5000));
+    sleep_ms(300);
+    rt.pump();
+    CHECK(broker.connects == connects);
+    CHECK(online->get_number() == 1);
+}
+
+// Read done (FlowDriver T4) is the SUBACK, not the CONNACK: the status tag says 1 and the back-off starts again from
+// reconnect_ms only then (before: at the CONNACK, the back-off once a connection had lasted 30 s).
+TEST_CASE("mqtt: read done at the SUBACK - the status tag and the back-off reset wait for it")
+{
+    FakeBroker broker(false);
+    broker.accepting = false;                                      // (every connection closed at once: the back-off grows)
+    Runtime rt;
+    Tag* online = rt.tag("online", TagType::Bool, 0);
+    rt.tag("sp", TagType::Int, 1, 0, 100);
+    json cfg = plain_cfg(broker.port);
+    cfg["subscribe"] = json::array({ "sp" });
+    REQUIRE(start(rt, cfg) == 1);
+    FlowDriver* fd = flow_of(rt);
+    REQUIRE(fd != nullptr);
+    REQUIRE(wait_for(rt, [&] { return fd->backoff_ms() >= 800; }));          // 100, 200, 400, 800 ...
+    broker.hold_suback = true;
+    broker.accepting = true;
+    REQUIRE(wait_for(rt, [&] { return broker.subscriptions().size() == 1; }, 8000));
+    sleep_ms(300);
+    rt.pump();
+    CHECK(online->get_number() == 0);                              // CONNACK taken, SUBACK not yet: not read
+    CHECK_FALSE(fd->link_read());
+    CHECK(fd->backoff_ms() >= 800);                                // (not at the connect)
+    broker.release_suback();
+    REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
+    CHECK(fd->link_read());
+    CHECK(fd->backoff_ms() == 100);
+    CHECK(fd->state() == FlowDriver::State::Running);
+}
+
+TEST_CASE("mqtt: no SUBACK within timeout_ms - not read, the connection is made again")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    broker.hold_suback = true;
+    Runtime rt;
+    Tag* online = rt.tag("online", TagType::Bool, 0);
+    rt.tag("sp", TagType::Int, 1, 0, 100);
+    json cfg = plain_cfg(broker.port);
+    cfg["timeout_ms"] = 500;
+    cfg["subscribe"] = json::array({ "sp" });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return broker.connects >= 2; }));
+    CHECK(online->get_number() == 0);
+    CHECK(wait_for(rt, [&] { return log.has("no SUBACK within 500 ms"); }));
+    broker.hold_suback = false;
+    broker.release_suback();
+    CHECK(wait_for(rt, [&] { return online->get_number() == 1; }));
 }
 
 TEST_CASE("mqtt: JSON messages: several tags in one message out, fields of a message in")

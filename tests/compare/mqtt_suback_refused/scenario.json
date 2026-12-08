@@ -1,0 +1,34 @@
+{
+ "description": "MQTT subscriptions, one refused by the broker (SUBACK 0x80): the other goes on; the refused topic's tag has no value - greyed, the alarm on it not checked (#483; 0.11.0 only said it in the log)",
+ "device": "modbus",
+ "broker": true,
+ "broker_refuse": [
+  "s/hum"
+ ],
+ "broker_send": [
+  [
+   0.5,
+   "s/temp",
+   "60"
+  ],
+  [
+   0.5,
+   "s/hum",
+   "70"
+  ],
+  [
+   2.5,
+   "s/temp",
+   "40"
+  ]
+ ],
+ "run_ms": 6000,
+ "watch": [
+  "temp",
+  "hum",
+  "mok",
+  "sys.comm.no_value",
+  "sys.alarm.active",
+  "sys.alarm.unchecked"
+ ]
+}

@@ -259,7 +259,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `accept_retained` | true / false | take a retained message of a subscribed topic as a command too. Off (default): it is ignored - the broker hands it out again at every connect, and it would be written again each time |
 | `keepalive_s` | number — default 30 s · 5 .. 3600 s, a whole number |  |
 | `timeout_ms` | number — default 5000 ms · 200 .. 60000 ms, a whole number | connect / handshake |
-| `reconnect_ms` | number — default 1000 ms · 100 .. 30000 ms, a whole number | first wait before connecting again; doubles up to 30 s |
+| `reconnect_ms` | number — default 1000 ms · 100 .. 30000 ms, a whole number | first wait before connecting again; doubles up to 30 s, back to this once the broker answered the SUBSCRIBE |
 
 `publish` (Publish (tag values to the broker; { }: one JSON message of several tags - "fields", "const", "ts")): an array of rows (a row may also be just the tag name). Columns:
 

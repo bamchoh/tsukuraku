@@ -3,14 +3,16 @@
 nothing is passed on to subscribers - it takes CONNECT, PUBLISH (QoS 0 / 1), SUBSCRIBE, PINGREQ and DISCONNECT, enough
 for a runtime that publishes its tags. With --send it plays a peer that sends commands: each [seconds, topic, payload]
 goes (QoS 0, not retained) to the connection that subscribed to the topic, that many seconds after its first SUBSCRIBE.
+With --refuse the topics named there are refused (SUBACK 0x80): nothing of --send goes to them.
 
-    python fake_mqtt.py --port 0 --log broker.jsonl [--send '[[2, "cmd/sp", "50"], [3, "cmd/sp", "500"]]']
+    python fake_mqtt.py --port 0 --log broker.jsonl [--send '[[2, "cmd/sp", "50"], [3, "cmd/sp", "500"]]'] [--refuse '["cmd/x"]']
 
 Prints "ready <port>" when it listens (--port 0: a free port the system gives). Every message is one JSON line in --log,
 in the order the broker got them:
     ["conn"]                       a connection was accepted (CONNECT answered)
     ["P", topic, payload, retain]   a PUBLISH
     ["S", topic]                   a topic subscribed to
+    ["S", topic, "refused"]        a topic refused (--refuse)
     ["sent", topic, payload]       a message of --send went out
 """
 import json
@@ -22,7 +24,7 @@ import time
 
 
 def parse_args(argv):
-    o = {'port': '0', 'log': None, 'send': '[]'}
+    o = {'port': '0', 'log': None, 'send': '[]', 'refuse': '[]'}
     i = 0
     while i < len(argv):
         k = argv[i].lstrip('-')
@@ -77,7 +79,7 @@ def sender(c, wlock, plan, topics, log):
         note(log, ['sent', topic, payload])
 
 
-def serve(c, log, plan):
+def serve(c, log, plan, refuse):
     wlock, topics, started = threading.Lock(), set(), False
 
     def send(b):
@@ -112,9 +114,14 @@ def serve(c, log, plan):
                 i, granted = 2, b''
                 while i < len(body):
                     ln = struct.unpack('>H', body[i:i + 2])[0]
-                    topics.add(body[i + 2:i + 2 + ln].decode('utf-8', 'replace'))
-                    note(log, ['S', body[i + 2:i + 2 + ln].decode('utf-8', 'replace')])
-                    granted += bytes([min(body[i + 2 + ln], 1)])
+                    topic = body[i + 2:i + 2 + ln].decode('utf-8', 'replace')
+                    if topic in refuse:
+                        note(log, ['S', topic, 'refused'])
+                        granted += bytes([0x80])
+                    else:
+                        topics.add(topic)
+                        note(log, ['S', topic])
+                        granted += bytes([min(body[i + 2 + ln], 1)])
                     i += 3 + ln
                 send(packet(0x90, body[:2] + granted))
                 if plan and not started:
@@ -133,13 +140,14 @@ def serve(c, log, plan):
 def main():
     o = parse_args(sys.argv[1:])
     plan = json.loads(o['send'])
+    refuse = set(json.loads(o['refuse']))
     s = socket.socket()
     s.bind(('127.0.0.1', int(o['port'])))
     s.listen(5)
     print('ready %d' % s.getsockname()[1], flush=True)
     while True:
         c, _ = s.accept()
-        threading.Thread(target=serve, args=(c, o['log'], plan), daemon=True).start()
+        threading.Thread(target=serve, args=(c, o['log'], plan, refuse), daemon=True).start()
 
 
 if __name__ == '__main__':

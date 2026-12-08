@@ -736,7 +736,7 @@ const SCHEMA = {
                { k: 'retain', t: 'bool', hint: 'what the published tags use when their row does not say' },
                { k: 'accept_retained', t: 'bool', hint: 'take a retained message of a subscribed topic as a command too. Off (default): it is ignored - the broker hands it out again at every connect, and it would be written again each time' },
                { k: 'keepalive_s', t: 'number', d: 30, min: 5, max: 3600, whole: true, unit: 's', out: 'advice' }, { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(5000, 200, 60000), hint: 'connect / handshake' },
-               { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, hint: 'first wait before connecting again; doubles up to 30 s' }],
+               { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, hint: 'first wait before connecting again; doubles up to 30 s, back to this once the broker answered the SUBSCRIBE' }],
       tables: [
         { key: 'publish', detail: 'mqtt_message', label: 'Publish (tag values to the broker; { }: one JSON message of several tags - "fields", "const", "ts")', columns: [
           { k: 'tag', t: 'tag' }, { k: 'topic', t: 'text', placeholder: '(the tag name)' }, { k: 'mode', t: 'select', o: ['', 'change', 'interval'], d: 'change' },
