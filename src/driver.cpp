@@ -131,6 +131,8 @@ std::string driver_address_problem(const json& cfg, const std::string& type, Dri
 
 std::string driver_parked_text(const DriverAddressProblem& p)
 {
+    if(p.key.empty() && !p.reason.empty() && !p.value.empty())
+        return sys_text("Not started") + ": " + vformat(sys_text(p.reason).c_str(), p.value.c_str(), p.range.c_str());
     if(p.key.empty() && !p.reason.empty()) return sys_text("Not started") + ": " + sys_text(p.reason);
     if(p.key.empty()) return sys_text("Not started");
     return sys_text("Not started") + ": " + vformat(sys_text("%s is out of range (%s)").c_str(), (p.key + " " + p.value).c_str(), p.range.c_str());
@@ -219,6 +221,22 @@ std::vector<std::string> driver_names(const json* array)
     return names;
 }
 
+std::vector<std::string> driver_run_names(const json* array)
+{
+    // (0.11.0's driver_names, as it was; the designer's Save gives the same names: model_problems.js runDriverNames)
+    std::vector<std::string> names = driver_names(array);
+    std::map<std::string, int> seen;
+    std::set<std::string> taken(names.begin(), names.end());   // (a "x#2" written by hand is not made twice)
+    for(std::string& name : names) {
+        const std::string base = name;
+        if(++seen[base] > 1) {
+            do name = base + "#" + std::to_string(seen[base]); while(taken.count(name) && ++seen[base]);
+            taken.insert(name);
+        }
+    }
+    return names;
+}
+
 namespace {
 // A driver of the project that is not running and never will be with these settings: its factory refused them, or it
 // did not start (DriverRegistry::load). It stands in for it - parked: a lost connection with its reason - so that its
@@ -238,17 +256,16 @@ int DriverRegistry::load(const json* array)
 {
     if(!array || !array->is_array()) return 0;
     int started = 0;
-    const std::vector<std::string> names = driver_names(array);
+    const std::vector<std::string> names = driver_run_names(array);
     // a driver of a type with a connection that does not run: kept, parked with the reason (NotStartedDriver)
-    auto not_started = [&](const std::string& type, const std::string& name, const json& cfg, const char* reason) {
+    auto not_started = [&](const std::string& type, const std::string& name, const json& cfg, DriverAddressProblem why) {
         const bool link = plc_driver_type(type) || iequals(type, "mqtt");
-        HML_ERROR("driver '%s' (%s): %s - the driver is NOT started%s", name.c_str(), type.c_str(), reason, link ? "; shown as a lost connection" : "");
+        const std::string reason = why.value.empty() ? why.reason : vformat(why.reason.c_str(), why.value.c_str(), why.range.c_str());
+        HML_ERROR("driver '%s' (%s): %s - the driver is NOT started%s", name.c_str(), type.c_str(), reason.c_str(), link ? "; shown as a lost connection" : "");
         if(!link) return;
         auto d = std::make_unique<NotStartedDriver>(type);
         d->set_name(name);
-        DriverAddressProblem why;
-        why.reason = reason;
-        d->park(why);
+        d->park(std::move(why));
         if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) if(Tag* t = tags().find(*st)) t->set_number(0, nullptr);
         std::lock_guard<std::mutex> l(list_lock_);
         drivers_.push_back(std::move(d));
@@ -266,15 +283,22 @@ int DriverRegistry::load(const json* array)
         }
         if(!factory) { HML_WARN("unknown driver type '%s'", type->c_str()); continue; }
 
-        // A driver's name is its ID (#483): two of one name - two of a type without "name", a name written twice - are a
-        // --check problem; both run under that name, and what goes by the name (the tags' device, its alarm, its settings
-        // on the device) is the first one's
-        if(std::find(names.begin(), names.begin() + static_cast<std::ptrdiff_t>(i), name) != names.begin() + static_cast<std::ptrdiff_t>(i))
-            HML_WARN("driver %zu (%s): a driver before it is called '%s' too - give each driver its own \"name\" (a driver's name is its ID)",
-                     i + 1, type->c_str(), name.c_str());
+        // A driver's name is its ID (#483): two of one name - two of a type without "name", a name written twice: a
+        // project of 0.11.0 on an updated device - are a --check problem. The second is NOT started: under the first
+        // one's name its tags went to the first one's device and the first one's settings on the device were its own (a
+        // write of its tag reached the other PLC - Q5B-1, Q5B-2). It is parked under the name 0.11.0 gave it
+        // (driver_run_names): its tags greyed, their alarms not checked, their writes refused, the badge says what to do.
+        if(name != driver_name(cfg)) {
+            DriverAddressProblem why;
+            why.reason = "%s - two drivers named '%s': open the project in the designer and save it";
+            why.value = *type;
+            why.range = driver_name(cfg);
+            not_started(*type, name, cfg, std::move(why));
+            continue;
+        }
         std::unique_ptr<Driver> d = (*factory)(cfg);
         if(!d) {
-            not_started(*type, name, cfg, "its settings cannot be used");
+            not_started(*type, name, cfg, { "", "", "", "its settings cannot be used" });
             continue;
         }
         d->set_name(name);
@@ -294,7 +318,7 @@ int DriverRegistry::load(const json* array)
         }
         d->heartbeat_setup(cfg);
         if(!d->start()) {
-            not_started(*type, name, cfg, "it could not be started");
+            not_started(*type, name, cfg, { "", "", "", "it could not be started" });
             continue;
         }
         HML_INFO("driver '%s' (%s) started", d->name().c_str(), d->type());
@@ -312,16 +336,21 @@ void DriverRegistry::check(const json* array)
     for(size_t i = 0; i < array->size(); i++) {
         const json& cfg = (*array)[i];
         auto type = jstr_opt(cfg, "type");
-        if(!type || iequals(*type, "sim") || !jbool(cfg, "enabled", true)) continue;
+        if(!type || iequals(*type, "sim")) continue;
+        const std::string hb = jstr(cfg, "heartbeat_tag", "");
+        // a switched-off driver: its heartbeat only - as every other check of a driver's settings, it counts (System >
+        // Driver switches it on, on the device; the designer says the same - review of #486, Q5B-7)
+        const bool on = jbool(cfg, "enabled", true);
+        if(!on && (hb.empty() || !Driver::heartbeat_type(*type))) continue;
         for(const auto& f : factories_) {
             if(!iequals(f.first, *type)) continue;
             std::unique_ptr<Driver> d = f.second(cfg);
-            if(!d) HML_WARN("driver '%s' cannot be used with these settings", names[i].c_str());
+            if(!d) { if(on) HML_WARN("driver '%s' cannot be used with these settings", names[i].c_str()); }
             // the heartbeat's tag must be one this driver writes (the rest of it check_drivers.cpp says, with the place)
-            else if(const std::string hb = jstr(cfg, "heartbeat_tag", ""); !hb.empty() && Driver::heartbeat_type(*type))
+            else if(!hb.empty() && Driver::heartbeat_type(*type))
                 if(const Tag* t = tags().find(hb); t && Driver::heartbeat_tag_problem(*t).empty() && (!d->writes_tag(*t) || d->writes_tag_as_bit(*t)))
-                    HML_WARN("driver '%s' (%s): heartbeat_tag \"%s\": %s - the driver runs WITHOUT a heartbeat", names[i].c_str(), type->c_str(), hb.c_str(),
-                             d->writes_tag(*t) ? kHeartbeatBit : kHeartbeatNotWritten);
+                    HML_WARN("driver '%s' (%s): heartbeat_tag \"%s\": %s - the driver runs WITHOUT a heartbeat%s", names[i].c_str(), type->c_str(), hb.c_str(),
+                             d->writes_tag(*t) ? kHeartbeatBit : kHeartbeatNotWritten, on ? "" : " when it is switched on");
             break;
         }
     }

@@ -38,6 +38,22 @@ Object.assign(M, {
     return (d && typeof d === 'object' && typeof d.name === 'string') ? d.name : (d && typeof d === 'object' && typeof d.type === 'string') ? d.type : 'driver';
   },
   driverNames(drivers) { return (Array.isArray(drivers) ? drivers : []).map(d => M.driverName(d)); },
+  // The names 0.11.0 ran the drivers under (src/driver.cpp driver_run_names): driverName, and a later driver of a name
+  // taken already <name>#2, <name>#3 ... (every entry counted, a switched-off one too; a "x#2" written is not made
+  // twice). The names project.local.json, sys.comm.lost.<name>#2 and the "No connection" alarm of an old project use.
+  runDriverNames(drivers) {
+    const names = M.driverNames(drivers), taken = new Set(names), seen = new Map();
+    return names.map(base => {
+      const n = (seen.get(base) || 0) + 1;
+      seen.set(base, n);
+      if (n === 1) return base;
+      let k = n, name;
+      for (;;) { name = base + '#' + k; if (!taken.has(name)) break; k++; }
+      seen.set(base, k);
+      taken.add(name);
+      return name;
+    });
+  },
   // The name a new driver of this type gets (written into the file at once): its type, else <type>2, <type>3 ... - the
   // first that no driver has
   newDriverName(drivers, type) {

@@ -33,23 +33,25 @@ Object.assign(M, {
     });
   },
   newDriver(drivers, type) { return Object.assign({ type, name: M.newDriverName(drivers, type) }, U.clone(SCHEMA.driverDefaults[type]) || {}); },
-  // At a Save, every driver without "name" gets one, in the style of a new driver (newDriverName): the first of a type
-  // its type, a later one <type>2, <type>3 ... - skipping a name another driver has. An old project (0.11.0 and before,
-  // no names) with two drivers of one type so comes out valid; the first keeps the name the runtime gave it. -> how many
-  // were named
+  // At a Save, every driver without "name", and every driver whose name an earlier one has, is given the name 0.11.0 ran
+  // it under (runDriverNames): its type, a later one of the name <name>#2, <name>#3 ... So an old project (two drivers of
+  // one type, no names) comes out valid, and what the device and the project tie to those names - the settings made on
+  // the device (project.local.json "modbus_tcp#2"), sys.comm.lost.modbus_tcp#2, the "No connection" alarm - stays with
+  // the same driver, the same PLC (review of #486, Q5B-2: <type>2 gave the second one's settings to the other). A new
+  // driver is named as before (newDriverName: <type>2). -> how many were named
   nameDrivers(project) {
     const p = project || this.st.project;
     if (!p || !Array.isArray(p.drivers)) return 0;
-    const unnamed = d => d && typeof d === 'object' && !Array.isArray(d) && d.name === undefined && typeof d.type === 'string';
-    const named = p.drivers.filter(d => !unnamed(d));         // (their names are taken: the unnamed ones go around them)
+    const isObj = d => d && typeof d === 'object' && !Array.isArray(d);
+    const names = M.driverNames(p.drivers), run = M.runDriverNames(p.drivers);
     let n = 0;
-    p.drivers.forEach(d => {
-      if (!unnamed(d)) return;
-      const name = M.newDriverName(named, d.type);
-      const keep = Object.entries(d);
+    p.drivers.forEach((d, i) => {
+      if (!isObj(d)) return;
+      if (d.name === undefined ? typeof d.type !== 'string' : run[i] === names[i]) return;
+      if (d.name !== undefined) { d.name = run[i]; n++; return; }
+      const keep = Object.entries(d);                        // (the name after the type: where newDriver puts it)
       for (const k of Object.keys(d)) delete d[k];
-      for (const [k, v] of keep) { d[k] = v; if (k === 'type') d.name = name; }
-      named.push(d);
+      for (const [k, v] of keep) { d[k] = v; if (k === 'type') d.name = run[i]; }
       n++;
     });
     return n;

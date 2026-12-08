@@ -24,7 +24,8 @@ namespace hml {
 // An address among a driver's settings that names no device (driver_address_problem): the setting, its value as
 // written, and the range it must be in - "unit_id", "300", "0 .. 255".
 // reason (key empty): a driver of the project that does not run for another reason - its settings cannot be used, it
-// did not start - in English, for sys_text ("its settings cannot be used").
+// did not start - in English, for sys_text ("its settings cannot be used"). With value (key empty), reason is a format of
+// two %s, value and range its words: "%s - two drivers named '%s': ..." with the type and the name.
 struct DriverAddressProblem { std::string key, value, range, reason; };
 
 // What became of a write that did not reach a device (write_watch.cpp, write_tag.hpp)
@@ -337,10 +338,16 @@ DriverRegistry& drivers();
 // A driver's name is its ID (#483): its "name", else its type ("driver" without one) - an old project with one driver of
 // a type and no "name" keeps working. ONE rule for the runtime (the driver's name: its tags, its "No connection" alarm
 // comm.<name>, sys.comm.lost.<name>, the badge, its System > Driver page) and for the settings the device keeps for it
-// (project.local.json, keyed by the name). Two of one name are a --check problem; nothing is numbered.
+// (project.local.json, keyed by the name: one driver each, the first of the name). Two of one name are a --check
+// problem, and the second is not started (driver_run_names).
 std::string driver_name(const json& cfg);
 // driver_name of each entry of the project's "drivers" array, in its order
 std::vector<std::string> driver_names(const json* drivers);
+// The name each driver of the array RUNS under: its driver_name - but a driver whose name an earlier one has already (a
+// --check problem; it is not started: DriverRegistry::load) the name 0.11.0 gave it, "<name>#2", "<name>#3" ... (every
+// entry counted, a switched-off one too), so that what is its own - its tags' device, its "No connection" alarm,
+// sys.comm.lost.<name>#2 - stays its own and never becomes the first one's (review of #486, Q5B-1).
+std::vector<std::string> driver_run_names(const json* drivers);
 // A driver type that talks to a device holding the values (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP under
 // both its names, the OPC UA client) - not MQTT, the OPC UA server or a simulation. Any letter case.
 bool plc_driver_type(const std::string& type);
