@@ -72,7 +72,9 @@ const SCHEMA = {
 
   // widget types: def = values written when the widget is created, props = type specific fields
   types: {
-    panel:    { label: 'Panel', container: true, def: { w: 200, h: 120 }, props: [] },
+    panel:    { label: 'Panel', container: true, def: { w: 200, h: 120 },
+                props: [{ k: 'overflow', t: 'number', min: 1, max: 1024, off: 0, whole: true, unit: 'px', out: 'advice',
+                          hint: 'shows the children up to this many px outside the panel, and they can be pressed there; beyond it they are cut. The larger, the more is drawn again. Such a panel does not scroll. Empty: cut at the edge of the panel' }] },
     label:    { label: 'Label', def: { text: 'Label' },
                 props: [{ k: 'text', t: 'text' }, { k: 'long_mode', t: 'select', o: ['', 'wrap', 'dots', 'scroll', 'circular', 'clip'] }] },
     button:   { label: 'Button', def: { text: 'Button' },

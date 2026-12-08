@@ -94,6 +94,8 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
   To put an icon and text side by side in a button: `{ "type": "button", "flex": "row", "flex_main": "center", "flex_cross": "center", "flex_track": "center", "style": { "pad_column": 8 }, "children": [ image, label ] }`
   (do not write `text`; the text is a child `label`). `flex_cross` alone does not centre vertically.
   Things placed at a fixed position (the title of the screen, a button in a corner) use `x` `y` or `align`.
+- A panel cuts its children at its edge. For a part that sticks out (a badge on a corner, a handle), give the panel `"overflow": N` (px): its children
+  are drawn and can be pressed up to N px outside it, beyond that they are cut. Such a panel does not scroll. Keep N small (the larger, the more is drawn again).
 - The basic arrangement is: title and status at the top, the main information in the middle, operation at the bottom or the right. If the existing screens have an arrangement, match it.
 
 **Touch**

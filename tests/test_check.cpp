@@ -1350,3 +1350,42 @@ TEST_CASE("check: a Modbus RTU / ASCII line too slow for its rows - a round woul
     CHECK_FALSE(has(a, "drivers[3] (line3): a round of reading"));          // 115200 baud
     CHECK(has(a, "drivers[4] (line4): a round of reading takes at least"));  // ASCII, 7E1: 70 rows x 32 characters x 10 bits = 2.3 s
 }
+
+// #487: "overflow" of a panel - with "scrollable": true a problem, a child beyond it advice, a value outside 1 .. 1024 advice
+TEST_CASE("check: panel overflow - with scrollable true a problem; a child or its x / y animation beyond N is advice")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "panel", "w": 100, "h": 60, "overflow": 20, "style": { "pad": 0 }, "children": [
+        { "type": "button", "x": 90, "y": 10, "w": 30, "h": 30 },
+        { "type": "button", "x": 90, "y": 10, "w": 40, "h": 30 },
+        { "type": "label", "x": -25, "y": 0 },
+        { "type": "led", "x": 0, "y": 0, "w": 10, "h": 10, "animate": { "prop": "y", "from": 0, "to": 75 } },
+        { "type": "led", "x": 0, "y": 0, "w": 10, "h": 10, "animate": [ { "prop": "opa", "to": 0 }, { "prop": "x", "from": -10, "to": 120 } ] },
+        { "type": "button", "align": "center", "x": 300, "w": 30, "h": 30 },
+        { "type": "button", "x": 0, "y": 0, "w": "200%", "h": 30 } ] },
+      { "type": "panel", "w": 100, "h": 60, "overflow": 20, "scrollable": true, "children": [] },
+      { "type": "panel", "w": 100, "h": 60, "overflow": 2000, "scrollable": false, "children": [] },
+      { "type": "panel", "w": 100, "h": 60, "children": [ { "type": "button", "x": 300, "w": 30, "h": 30 } ] },
+      { "type": "panel", "w": 100, "h": 60, "overflow": 10, "style": { "pad": 0, "pad_left": 30, "border_width": 2 }, "children": [
+        { "type": "button", "x": -40, "w": 20, "h": 20 }, { "type": "button", "x": -50, "w": 20, "h": 20 } ] },
+      { "type": "panel", "w": 100, "h": 60, "overflow": 10, "flex": "row", "children": [ { "type": "button", "x": 300, "w": 30, "h": 30 } ] },
+      { "type": "panel", "x": 0, "y": 0, "w": 100, "h": 60, "overflow": 10, "children": [ { "type": "button", "x": 90, "y": 0, "w": 30, "h": 30 } ] } ] })json");
+    const Said s = check_both(p);
+    CHECK_FALSE(has(s.advice, "children[0].children[0] "));                 // 20 px outside: shown
+    CHECK(has(s.advice, "children[0].children[1] (button): reaches 30 px outside its panel, which shows 20 (\"overflow\"): the part beyond is cut and cannot be pressed"));
+    CHECK(has(s.advice, "children[0].children[2] (label): reaches 25 px outside"));
+    CHECK(has(s.advice, "children[0].children[3] (led): reaches 25 px outside"));     // y up to 75: 75 + 10 - 60
+    CHECK(has(s.advice, "children[0].children[4] (led): reaches 30 px outside"));     // x up to 120: 120 + 10 - 100
+    CHECK_FALSE(has(s.advice, "children[0].children[5] "));                 // aligned: not measured
+    CHECK_FALSE(has(s.advice, "children[0].children[6] "));                 // a size in %: not measured
+    CHECK(has(s.problems, "children[1] (panel): overflow and \"scrollable\": true: a panel that shows its children outside it does not scroll"));
+    CHECK_FALSE(has(s.problems, "children[2] (panel)"));
+    CHECK(has(s.advice, "children[2] (panel): overflow 2000: 1 .. 1024 (a whole number) - the device uses 1024"));
+    CHECK_FALSE(has(s.advice, "children[3].children[0]"));                  // no overflow: not said
+    CHECK_FALSE(has(s.advice, "children[4].children[0]"));                  // 2 + 30 - 40 = -8: within 10
+    CHECK(has(s.advice, "children[4].children[1] (button): reaches 18 px outside"));
+    CHECK_FALSE(has(s.advice, "children[5].children[0]"));                  // flex: not measured
+    CHECK(has(s.advice, "children[6].children[0] (button): reaches 34 px outside"));  // the pad not stated: 14 - 14 + 90 + 30 - 100
+}

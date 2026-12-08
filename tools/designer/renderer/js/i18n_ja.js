@@ -1508,3 +1508,9 @@ I18N.PATTERNS_JA.push(
   [/^(.*): (\w+)\[(\d+)\]: tag "(.*)" is also in (drivers\[\d+\] \(.*\)): (\w+)\[(\d+)\] - one tag, one device: give each its own tag \(a transfer or a script copies a value from one to the other\)$/,
    '$1: $2[$3]: タグ「$4」は $5: $6[$7] にもあります。1 つのタグは 1 つの機器だけにつなぎます。それぞれに別のタグを付けてください（値を一方から他方へ写すには転送かスクリプトを使います）'],
 );
+// "overflow" of a panel (#487)
+Object.assign(I18N.KEYS_JA, { overflow: 'はみ出し表示' });
+Object.assign(I18N.TEXT_JA, {
+  'shows the children up to this many px outside the panel, and they can be pressed there; beyond it they are cut. The larger, the more is drawn again. Such a panel does not scroll. Empty: cut at the edge of the panel':
+    'パネルの外へこの px まで子を表示し、そこでも押せます。それより外は切れます。大きいほど描き直しが重くなります。このパネルはスクロールしません。空: パネルの縁で切れます',
+});

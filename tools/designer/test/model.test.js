@@ -4087,3 +4087,28 @@ test('Save: review of #486 cases - two modbus_tcp without "name" (twoname), and 
   deq(JSON.parse(M.filesToWrite()[0].text).drivers.map(d => d.name), ['s7', 's7#3', 's7#2']);
   assert.ok(!M.problems().some(x => /is also the name of/.test(x.text)));
 });
+
+test('panel overflow (#487): the field of a panel, its range as --check says it, and its words in Japanese', () => {
+  const { SCHEMA, M } = load();
+  const f = SCHEMA.types.panel.props.find(p => p.k === 'overflow');
+  assert.ok(f && f.t === 'number' && f.hint, 'a number field with a hint');
+  const said = o => SCHEMA.valueProblems('widget:panel', o).map(p => (p.advice ? 'advice: ' : 'problem: ') + p.text);
+  deq(said({ overflow: 24 }), []);
+  deq(said({ overflow: 0 }), []);                                         // off
+  deq(said({ overflow: 2000 }), ['advice: overflow 2000: 1 .. 1024 (a whole number) - the device uses 1024']);
+  deq(said({ overflow: 2.5 }), ['advice: overflow 2.5: 1 .. 1024 (a whole number) - the device uses 2']);
+  // the same in src/check_schema.inc, which --check reads
+  deq(readInc().values['widget:panel'].overflow, { min: 1, max: 1024, off: 0, whole: true, out: 'advice' });
+  deq(readInc().types.panel, ['overflow']);
+  // the problems list says it at the widget
+  M.st.project = { tags: [], screens: ['screens/a.json'] };
+  M.st.screens = [{ file: 'screens/a.json', data: { name: 'a', children: [{ type: 'panel', overflow: 5000 }] } }];
+  assert.ok(M.advice().some(p => /overflow 5000: 1 \.\. 1024/.test(p.text)), 'advice in the list');
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const x of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, x), 'utf8'), ctx, { filename: x });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  I18N.lang = 'ja';
+  assert.equal(I18N.label('overflow'), 'はみ出し表示');
+  assert.notEqual(I18N.t(f.hint), f.hint, 'no Japanese hint');
+});
