@@ -586,8 +586,7 @@ json comm_alarm_items(const json* drivers)
 {
     json out = json::array();
     if(!drivers || !drivers->is_array()) return out;
-    std::set<std::string> seen;
-    const std::vector<std::string> names = driver_names(drivers);
+    const std::vector<std::string> names = driver_run_names(drivers);
     for(size_t i = 0; i < drivers->size(); i++) {
         const json& d = (*drivers)[i];
         if(!d.is_object() || !jbool(d, "enabled", true)) continue;
@@ -596,7 +595,6 @@ json comm_alarm_items(const json* drivers)
         const std::string& name = names[i];
         const json* ca = jget(d, "comm_alarm");
         if(ca && ca->is_boolean() && !ca->get<bool>()) continue;
-        if(!seen.insert(name).second) continue;                  // (two drivers of one name: one alarm)
         json item{ { "name", "comm." + name }, { "tag", kCommLostTagPrefix + name }, { "message", sys_text("No connection") + ": " + name },
                    { "severity", "critical" }, { "delay_ms", kCommAlarmDelayMs }, { "clear_delay_ms", kCommAlarmDelayMs } };
         if(ca && ca->is_object())
