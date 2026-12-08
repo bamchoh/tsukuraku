@@ -1065,7 +1065,7 @@ TEST_CASE("enip: the type the PLC answers is how a value is read; a dtype that d
     CHECK(log.count("tag 'far' (Count.40): DINT has bits 0..31") == 1);
 }
 
-TEST_CASE("enip: the route: \"path\", \"slot\", none; a route that leads nowhere is said, and the driver is offline")
+TEST_CASE("enip: the route: \"path\", \"slot\", none; a route that leads nowhere is said, and its tags are greyed")
 {
     for(int k = 0; k < 5; k++) {
         CAPTURE(k);
@@ -1102,13 +1102,17 @@ TEST_CASE("enip: the route: \"path\", \"slot\", none; a route that leads nowhere
     cfg["slot"] = 4;
     LogCapture log;
     REQUIRE(start(rt, cfg) == 1);
-    REQUIRE(wait_for([&] { return srv.connections >= 3 && tagv("online") == 0; }, 8000));
+    // a refusal (decided in #483; it was a new connection every time): the tag greyed, the connection kept, said once
+    REQUIRE(wait_for([&] { return tags().find("v")->device_refused() && srv.messages >= 10; }, 8000));
     CHECK(tagv("v") == 0);
+    CHECK(tagv("online") == 1);
+    CHECK(srv.connections == 1);
     CHECK(log.count("the route \"1,4\" to the controller failed: connection failure (status 0x01, extended 0x0312): nothing at that link address (slot)") == 1);
     CHECK(log.count("communication error") == 0);
     // the controller is put into slot 4
     { std::lock_guard<std::mutex> g(srv.mutex); srv.route = { 0x01, 0x04 }; }
-    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("v") == 5; }, 12000));
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("v") == 5 && !tags().find("v")->device_refused(); }, 12000));
+    CHECK(srv.connections == 1);
 
     // a CompactLogix 5380 / Omron NJ without a route, asked with one: the same
     rt.drivers.stop_all();
@@ -1682,6 +1686,162 @@ TEST_CASE("enip: a device that refuses or ignores the session keeps the driver o
     CHECK(millis() - t0 < 1500);
 }
 
+TEST_CASE("enip: the flow's classification - CIP status, encapsulation status and a failed route refused, 0x0064 / wrong context / session / command / service / damaged broken, silence no answer, re-plans no error")
+{
+    static std::mutex said_mu;
+    static std::vector<std::string> said;
+    { std::lock_guard<std::mutex> l(said_mu); said.clear(); }
+    set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(said_mu); said.push_back(m); });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    auto lines_with = [](const std::string& part) {
+        std::lock_guard<std::mutex> l(said_mu);
+        int n = 0;
+        for(const std::string& m : said) n += m.find(part) != std::string::npos;
+        return n;
+    };
+
+    Runtime rt;
+    FakeEnipPlc srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.add("V", kCipDint); srv.set("V", le(5, 4)); srv.add("W", kCipInt); srv.set("W", le(42, 2)); }
+    rt.tag("online", TagType::Bool);
+    Tag* v = rt.tag("v", TagType::Int);
+    Tag* w = rt.tag("w", TagType::Int);
+    json cfg = enip_cfg(srv, json::parse(R"([ { "tag": "v", "addr": "V" }, { "tag": "w", "addr": "W" } ])"));
+    cfg["reconnect_ms"] = 100;
+    cfg["timeout_ms"] = 300;
+    REQUIRE(start(rt, cfg) == 1);
+    Driver* d = rt.drivers.all().at(0);
+    REQUIRE(wait_for([&] { return v->get_number() == 5 && w->get_number() == 42 && tagv("online") == 1; }));
+    auto answer_with = [&](std::function<Bytes(const Bytes&, const Bytes&)> f) { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = std::move(f); };
+    auto ctx = [](const Bytes& h) { return Bytes(h.begin() + 12, h.begin() + 20); };
+    // the reply to the Multiple Service Packet of the two Read Tags, with V = 99 and W = 99
+    const Bytes msp99 = FakeEnipPlc::reply(0x0A, 0, cat({ { 0x02, 0x00, 0x06, 0x00, 0x10, 0x00 },
+                                                          { 0xCC, 0x00, 0x00, 0x00, 0xC4, 0x00, 0x63, 0x00, 0x00, 0x00 },
+                                                          { 0xCC, 0x00, 0x00, 0x00, 0xC3, 0x00, 0x63, 0x00 } }));
+    // the connection is given up for `why` while doing `what` (one log line naming it), and a new one reads again
+    auto lost_for = [&](const std::string& what, const std::string& why, std::function<void()> on, std::function<void()> off) {
+        CAPTURE(why);
+        const std::string line = "communication error (" + what + ": " + why + ")";
+        const int c0 = srv.connections;
+        const int l0 = lines_with(line);
+        on();
+        REQUIRE(wait_for([&] { return lines_with(line) > l0; }, 5000));
+        CHECK(lines_with(line) == l0 + 1);
+        CHECK(v->get_number() == 5);                         // (nothing of what came reached the tag)
+        off();
+        REQUIRE(wait_for([&] { return srv.connections > c0 && tagv("online") == 1 && !v->device_refused(); }, 5000));
+    };
+    // a refusal: greyed, said once, the same connection, no communication error
+    auto refused_for = [&](std::function<void(bool)> refuse, const char* text) {
+        CAPTURE(text);
+        const int c0 = srv.connections;
+        refuse(true);
+        REQUIRE(wait_for([&] { return v->device_refused() && w->device_refused(); }));
+        CHECK(lines_with(text) == 1);                        // said once, not at every read
+        wait_for([] { return false; }, 200);
+        CHECK(lines_with(text) == 1);
+        CHECK(lines_with("communication error") == 0);
+        CHECK(srv.connections == c0);
+        CHECK(tagv("online") == 1);
+        refuse(false);
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.set("V", le(6, 4)); }
+        REQUIRE(wait_for([&] { return v->get_number() == 6 && !v->device_refused() && !w->device_refused(); }));
+        CHECK(srv.connections == c0);
+    };
+
+    SUBCASE("a CIP general status: Refused") {
+        refused_for([&](bool on) { srv.refuse_all = on ? 0x02 : 0; }, "reading V: the PLC refused: resource unavailable");
+    }
+    SUBCASE("an encapsulation status other than 0x0064: Refused") {
+        refused_for([&](bool on) { srv.encap_status = on ? 0x0003 : 0; }, "the device refused the message: badly formed data in the command (encapsulation status 0x0003)");
+    }
+    SUBCASE("the route failed (the Unconnected Send's own answer): Refused (decided in #483), also a write") {
+        refused_for([&](bool on) { std::lock_guard<std::mutex> g(srv.mutex); srv.route = on ? Bytes{ 0x01, 0x04 } : Bytes{ 0x01, 0x00 }; },
+                    "the route \"1,0\" to the controller failed: connection failure (status 0x01, extended 0x0312)");
+        REQUIRE(rt.wait_writable());
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.route = { 0x01, 0x04 }; }
+        w->set_number(7, nullptr);
+        tags().dispatch(false);
+        REQUIRE(wait_for([&] { return lines_with("writing 'w' (W): the PLC refused: the route \"1,0\" to the controller failed") == 1; }));
+        CHECK(lines_with("communication error") == 0);
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.route = { 0x01, 0x00 }; CHECK(srv.writes == 0); }
+    }
+    SUBCASE("0x0064 invalid session: Broken (a new connection and session)") {
+        const int sessions = srv.sessions;
+        lost_for("reading", "invalid session handle (encapsulation status 0x0064)", [&] { srv.encap_status = 0x0064; }, [&] { srv.encap_status = 0; });
+        CHECK(srv.sessions > sessions);
+    }
+    SUBCASE("0x0064 to a write: Broken too") {
+        REQUIRE(rt.wait_writable());
+        lost_for("writing", "invalid session handle (encapsulation status 0x0064)", [&] {
+            answer_with([&](const Bytes& h, const Bytes& cip) { if(cip[0] != 0x4D) return Bytes{}; Bytes a(h.begin(), h.end()); a[2] = a[3] = 0; a[8] = 0x64; return a; });
+            w->set_number(7, nullptr);
+            tags().dispatch(false);
+        }, [&] { answer_with(nullptr); });
+    }
+    SUBCASE("the answer to another request (sender context): Broken, at once") {
+        const uint32_t t0 = millis();
+        lost_for("reading", "answer to another request", [&] {
+            answer_with([&](const Bytes& h, const Bytes&) { Bytes c = ctx(h); c[0]++; return FakeEnipPlc::rr_reply(srv.session(), c, msp99); });
+        }, [&] { answer_with(nullptr); });
+        CHECK(millis() - t0 < 2000);
+    }
+    SUBCASE("an answer in another session / to another command / to another service: Broken") {
+        lost_for("reading", "answer in another session", [&] {
+            answer_with([&](const Bytes& h, const Bytes&) { return FakeEnipPlc::rr_reply(srv.session() + 1, ctx(h), msp99); });
+        }, [&] { answer_with(nullptr); });
+        lost_for("reading", "answer to another command (0x0070)", [&] {
+            answer_with([&](const Bytes& h, const Bytes&) { Bytes a = FakeEnipPlc::rr_reply(srv.session(), ctx(h), msp99); a[0] = 0x70; return a; });
+        }, [&] { answer_with(nullptr); });
+        lost_for("reading", "answer to another service (0x8E)", [&] {
+            answer_with([&](const Bytes& h, const Bytes&) { return FakeEnipPlc::rr_reply(srv.session(), ctx(h), FakeEnipPlc::reply(0x0E, 0, { 1, 2 })); });
+        }, [&] { answer_with(nullptr); });
+    }
+    SUBCASE("an answer that cannot be parsed: Broken") {
+        const int c0 = srv.connections;
+        answer_with([&](const Bytes& h, const Bytes&) { return FakeEnipPlc::rr_reply(srv.session(), ctx(h), { 0x8A, 0x00 }); });
+        REQUIRE(wait_for([&] { return lines_with("communication error (reading: ") > 0; }, 5000));
+        answer_with(nullptr);
+        REQUIRE(wait_for([&] { return srv.connections > c0 && tagv("online") == 1; }, 5000));
+        CHECK(v->get_number() == 5);
+    }
+    SUBCASE("no answer within timeout_ms: NoAnswer") {
+        const uint32_t t0 = millis();
+        lost_for("reading", "timeout", [&] { answer_with([](const Bytes&, const Bytes&) { return Bytes{ 0xAA }; }); }, [&] { answer_with(nullptr); });
+        CHECK(millis() - t0 >= 250);                        // (waited for timeout_ms: 300)
+    }
+    SUBCASE("the connection closed by the PLC: Broken") {
+        lost_for("reading", "connection closed", [&] { answer_with([](const Bytes&, const Bytes&) { return Bytes{ 0xEE }; }); }, [&] { answer_with(nullptr); });
+    }
+    SUBCASE("no Multiple Service Packet (08) and a reply too long (11): a new plan, not an error") {
+        const int c0 = srv.connections;
+        const uint64_t polls = d->link_polls();
+        // 11 to the Multiple Service Packet twice: smaller packets (the round is done again, nothing greyed)
+        std::atomic<int> eleven{ 2 };
+        answer_with([&](const Bytes& h, const Bytes& cip) {
+            if(cip[0] != 0x0A || eleven <= 0) return Bytes{};
+            eleven--;
+            return FakeEnipPlc::rr_reply(srv.session(), ctx(h), FakeEnipPlc::reply(0x0A, 0x11));
+        });
+        REQUIRE(wait_for([&] { return eleven == 0; }));
+        answer_with(nullptr);
+        srv.multiple = false;
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.set("V", le(8, 4)); }
+        REQUIRE(wait_for([&] { return v->get_number() == 8 && d->link_polls() > polls + 3; }));
+        CHECK(lines_with("does not take the Multiple Service Packet") == 1);
+        CHECK(lines_with("communication error") == 0);
+        CHECK(lines_with("the PLC refused") == 0);
+        CHECK_FALSE(v->device_refused());
+        CHECK_FALSE(w->device_refused());
+        CHECK(srv.connections == c0);
+        CHECK(tagv("online") == 1);
+        const int multiples = srv.multiples;
+        wait_for([] { return false; }, 200);
+        CHECK(srv.multiples == multiples);                  // (one request per tag from then on)
+    }
+    rt.drivers.stop_all();
+}
+
 TEST_CASE("enip: writes made without a connection are not sent when it comes back")
 {
     Runtime rt;
@@ -1987,12 +2147,12 @@ TEST_CASE("enip: a reconnect is a start: nothing is written until the PLC was re
     json cfg = enip_cfg(srv, json::parse(R"([ { "tag": "count", "addr": "Count", "dtype": "dint" }, { "tag": "run", "addr": "Run" } ])"));
     cfg["port"] = proxy.port();
     cfg["timeout_ms"] = 3000;
-    // (EnipDriver says it is connected after a round that reached the controller: no moment before the read to look at)
+    // (connected at the session, before its first round of reading - since #483: the moment between is looked at)
     hmltest::check_reconnect_reads_first(rt, proxy, cfg, count, [&] {
         std::lock_guard<std::mutex> g(srv.mutex);
         const Bytes b = srv.get("Count");
         return static_cast<double>(static_cast<int32_t>(b[0] | b[1] << 8 | b[2] << 16 | static_cast<uint32_t>(b[3]) << 24));
-    }, [&](double v) { std::lock_guard<std::mutex> g(srv.mutex); srv.set("Count", le(static_cast<uint64_t>(v), 4)); }, 5, false);
+    }, [&](double v) { std::lock_guard<std::mutex> g(srv.mutex); srv.set("Count", le(static_cast<uint64_t>(v), 4)); }, 5, true);
 }
 
 // #452 BUG-3: a value the PLC's tag does not hold is not sent - it was reported as a refusal of the device, and the OFF of

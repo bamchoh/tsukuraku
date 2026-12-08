@@ -24,8 +24,8 @@ namespace hmltest {
 // cfg: the settings of the driver, its host and port the proxy's; it is started in drivers() (write_tag asks there),
 // named "plc", and `t` (a number tag of its map, written) is its tag. device(): what the device holds for t now;
 // set_device(v): another station writes v. before: what the device holds at the start (not 50, 51).
-// window: the driver says it is connected before its first round of reading (SLMP, FINS, S7, the OPC UA client): with
-// slow answers the moment between is seen and looked at. (Modbus and EtherNet/IP say it after a round that answered:
+// window: the driver says it is connected before its first round of reading (SLMP, FINS, S7, EtherNet/IP, the OPC UA
+// client): with slow answers the moment between is seen and looked at. (Modbus says it after a round that answered:
 // there is no such moment - writes are still refused until the main loop has passed since the read.)
 inline void check_reconnect_reads_first(Runtime& rt, LinkProxy& proxy, hml::json cfg, hml::Tag* t, const std::function<double()>& device,
                                         const std::function<void(double)>& set_device, double before, bool window, int slow_ms = 400)
