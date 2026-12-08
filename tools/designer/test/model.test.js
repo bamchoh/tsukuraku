@@ -2167,6 +2167,26 @@ test('M animate: what is wrong in an animation is a problem', () => {
     'animate: an animation is an object'].sort());
 });
 
+test('M pivot_x / pivot_y: a number or a percent, within the limits, on a widget that turns (as --check, #487)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [
+    { type: 'image', src: 'needle.png', rotation: 45, pivot_x: '50%', pivot_y: 95 },          // fine
+    { type: 'label', text: 'a', pivot_x: -20.5, pivot_y: '+12.5%', animate: 'spin' },          // fine (a preset that turns)
+    { type: 'panel', pivot_x: 0, animate: { prop: 'zoom', to: 1.2 } },                         // fine
+    { type: 'label', text: 'b', pivot_x: '50', pivot_y: true, animate: { prop: 'rotation', to: 90 } },
+    { type: 'label', text: 'c', pivot_x: 20000, pivot_y: '-1500%', animate: 'spin' },
+    { type: 'image', src: 'x.png', pivot_y: 10, animate: { prop: 'opa', to: 0, time: 500 } },
+  ];
+  const of = i => M.findings().filter(f => f.path && f.path[0] === i).map(f => (f.advice ? 'advice: ' : '') + f.text).filter(t => /pivot/.test(t));
+  deq([0, 1, 2].map(of), [[], [], []]);
+  deq(of(3), ['pivot_x: a number (px) or a percent ("50%") - the centre is used', 'pivot_y: a number (px) or a percent ("50%") - the centre is used']);
+  deq(of(4), ['advice: pivot_x 20000 is outside -10000 .. 10000 px - the device uses 10000 px', 'advice: pivot_y "-1500%" is outside -1000 .. 1000 % - the device uses -1000 %']);
+  deq(of(5), ['advice: pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of "animate"): the pivot does nothing']);
+  // a key of every widget, with its field (the designer edits it in "Position & size")
+  deq(SCHEMA.common.filter(f => /^pivot_/.test(f.k)).map(f => [f.k, f.t]), [['pivot_x', 'pivot'], ['pivot_y', 'pivot']]);
+});
+
 test('M font: Japanese text without a font in the project is a problem', () => {
   const { M } = load();
   M.newProject('T', 800, 480);

@@ -181,6 +181,10 @@ const SCHEMA = {
   common: [
     { k: 'x', t: 'number' }, { k: 'y', t: 'number' }, { k: 'w', t: 'size' }, { k: 'h', t: 'size' },
     { k: 'align', t: 'select', o: null /* aligns */ },
+    // the point it turns and grows around (the rotation / zoom of an image, a rotation / zoom of "animate"): px from
+    // its left / top, or "50%"; checked by --check and the problems list as a pivot (not by the table's range)
+    { k: 'pivot_x', t: 'pivot', dNote: '50% (the centre)', hint: 'the point it turns and grows around (rotation, zoom, animation): px from the left, or 50%. Empty: the centre. An image: on the picture' },
+    { k: 'pivot_y', t: 'pivot', dNote: '50% (the centre)', hint: 'the point it turns and grows around (rotation, zoom, animation): px from the top, or 50%. Empty: the centre. An image: on the picture' },
   ],
   // Besides common / flags / flex / access, the props of its type, the style objects and the events, a widget
   // takes these keys, a screen file those of screenKeys; typeExtraKeys: what a type takes that is edited only as

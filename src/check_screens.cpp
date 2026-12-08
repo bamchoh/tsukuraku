@@ -244,6 +244,40 @@ void Checker::check_overflow(const std::string& where, const std::string& path, 
     }
 }
 
+// "pivot_x" / "pivot_y": the point a widget turns and grows around (ui_style.cpp parse_pivot) - a number (px) or a
+// percent ("50%"). Kept to +-10000 px, +-1000 %. On a widget that neither turns nor grows it does nothing: advice.
+void Checker::check_pivot(const std::string& where, const std::string& type, const json& w)
+{
+    bool any = false;
+    for(const char* k : { "pivot_x", "pivot_y" }) {
+        const json* v = jget(w, k);
+        if(!v) continue;
+        any = true;
+        double n = 0, lim = 10000;
+        std::string unit = " px";
+        bool ok = v->is_number();
+        if(ok) n = v->get<double>();
+        else if(v->is_string()) {
+            const std::string& s = v->get_ref<const std::string&>();
+            char* end = nullptr;
+            if(s.size() > 1 && s.back() == '%') n = std::strtod(s.c_str(), &end);
+            ok = end && end != s.c_str() && end == s.c_str() + s.size() - 1 && std::isfinite(n);
+            lim = 1000; unit = " %";
+        }
+        if(!ok) add(where, std::string(k) + ": a number (px) or a percent (\"50%\") - the centre is used");
+        else if(std::fabs(n) > lim) advise(where, std::string(k) + " " + json_text(*v) + " is outside -" + std::to_string(static_cast<int>(lim)) + " .. " + std::to_string(static_cast<int>(lim)) + unit + " - the device uses " + std::to_string(static_cast<int>(n < 0 ? -lim : lim)) + unit);
+    }
+    if(!any) return;
+    bool turns = type == "image" && (w.contains("rotation") || w.contains("zoom"));
+    if(const json* an = jget(w, "animate"))
+        for(const json& a : an->is_array() ? *an : json::array({ *an })) {
+            const std::string preset = a.is_string() ? a.get<std::string>() : a.is_object() ? jstr(a, "preset", "") : "";
+            const std::string prop = a.is_object() ? jstr(a, "prop", preset == "spin" ? "rotation" : "") : preset == "spin" ? "rotation" : "";
+            if(prop == "rotation" || prop == "zoom") turns = true;
+        }
+    if(!turns) advise(where, "pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of \"animate\"): the pivot does nothing");
+}
+
 bool Checker::system_screen(const std::string& s) const
 {
     if(s == "__system") return true;
@@ -291,6 +325,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     if(screen) return;
 
     if(const json* an = jget(w, "animate")) check_animate(where, type, *an);
+    check_pivot(where, type, w);
     // a textarea writes its tag at every change (every key): on a PLC's tag every key is a write to the PLC (#452)
     if(type == "textarea")
         if(const json* b = jget(w, "bind")) {

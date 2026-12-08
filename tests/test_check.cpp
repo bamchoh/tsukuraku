@@ -9,6 +9,7 @@
 #include "temp_dir.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -1104,6 +1105,30 @@ TEST_CASE("check: a number the runtime takes the nearest of is advice that names
         CAPTURE(want);
         CHECK(has(t.problems, want));
     }
+}
+
+TEST_CASE("check: pivot_x / pivot_y - a number or a percent; too far is advice; on a widget that neither turns nor grows, advice (#487)")
+{
+    Proj p;
+    const char* env = std::getenv("HML_TEST_SOURCE_DIR");
+    fs::copy_file(fs::u8path(std::string(env && *env ? env : HML_TEST_SOURCE_DIR) + "/tests/assets/images/pic.png"), p.dir / "pic.png");
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "image", "src": "pic.png", "rotation": 45, "pivot_x": "50%", "pivot_y": 29 },
+        { "type": "label", "text": "a", "pivot_x": -3.5, "pivot_y": "+12.5%", "animate": "spin" },
+        { "type": "panel", "pivot_y": 0, "animate": { "prop": "zoom", "to": 1.5 } },
+        { "type": "label", "text": "b", "pivot_x": "50", "pivot_y": true, "animate": { "prop": "rotation", "to": 90 } },
+        { "type": "label", "text": "c", "pivot_x": 20000, "pivot_y": "-1500%", "animate": { "preset": "spin" } },
+        { "type": "image", "src": "pic.png", "pivot_x": 0, "animate": { "prop": "opa", "to": 0, "time": 500 } } ] })json");
+    const Said s = check_both(p);
+    auto at = [](const std::vector<std::string>& l, const char* where) { int n = 0; for(const auto& x : l) if(x.find(where) != std::string::npos && x.find("pivot") != std::string::npos) n++; return n; };
+    for(const char* fine : { "children[0] ", "children[1] ", "children[2] " }) { CAPTURE(fine); CHECK(at(s.problems, fine) + at(s.advice, fine) == 0); }
+    CHECK(has(s.problems, "children[3] (label): pivot_x: a number (px) or a percent (\"50%\") - the centre is used"));
+    CHECK(has(s.problems, "children[3] (label): pivot_y: a number (px) or a percent"));
+    CHECK(has(s.advice, "children[4] (label): pivot_x 20000 is outside -10000 .. 10000 px - the device uses 10000 px"));
+    CHECK(has(s.advice, "children[4] (label): pivot_y \"-1500%\" is outside -1000 .. 1000 % - the device uses -1000 %"));
+    CHECK(has(s.advice, "children[5] (image): pivot_x / pivot_y: the widget neither turns nor grows"));
+    CHECK(s.problems.size() == 2);
 }
 
 TEST_CASE("check: another name or another case of a value the runtime takes is advice naming the official one (#452 D7, D8, D10)")

@@ -374,6 +374,7 @@ Object.assign(M, {
         if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));
         for (const t of this.animateProblems(w, tags)) out.push(Object.assign({ text: 'animate: ' + t }, at));
         for (const t of this.heldFeedbackProblems(w)) out.push(Object.assign({ text: t }, at));
+        if (path.length) for (const v of this.pivotProblems(w)) out.push(Object.assign(v, at));
         for (const t of this.unknownKeys(w, !path.length)) out.push(Object.assign({ text: t }, at));
         // the range and the values of its own keys (the table: as --check)
         if (path.length) for (const v of SCHEMA.valueProblems('widget:' + (Object.prototype.hasOwnProperty.call(SCHEMA.typeAlias, w.type) ? SCHEMA.typeAlias[w.type] : w.type), w))
@@ -673,6 +674,29 @@ Object.assign(M, {
         else if (!tags.has(t) && !/^sys\./.test(t)) out.push('unknown tag "' + t + '" (when)');
       }
     }
+    return out;
+  },
+
+  // "pivot_x" / "pivot_y" (the point it turns and grows around; as --check, src/check_screens.cpp check_pivot): a
+  // number (px) or a percent ("50%"), within +-10000 px / +-1000 %; on a widget that neither turns nor grows: advice.
+  // [{ text, advice }]
+  pivotProblems(w) {
+    const out = [];
+    const keys = ['pivot_x', 'pivot_y'].filter(k => w[k] !== undefined);
+    if (!keys.length) return out;
+    for (const k of keys) {
+      const v = w[k], pct = typeof v === 'string' && /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?%$/.test(v);
+      const n = typeof v === 'number' ? v : pct ? parseFloat(v) : NaN, lim = pct ? 1000 : 10000, unit = pct ? ' %' : ' px';
+      if (!Number.isFinite(n)) out.push({ text: k + ': a number (px) or a percent ("50%") - the centre is used' });
+      else if (Math.abs(n) > lim) out.push({ advice: true, text: k + ' ' + JSON.stringify(v) + ' is outside -' + lim + ' .. ' + lim + unit + ' - the device uses ' + (n < 0 ? -lim : lim) + unit });
+    }
+    const anims = w.animate === undefined ? [] : Array.isArray(w.animate) ? w.animate : [w.animate];
+    const turns = (w.type === 'image' && (w.rotation !== undefined || w.zoom !== undefined)) || anims.some(a => {
+      const preset = typeof a === 'string' ? a : a && typeof a === 'object' ? a.preset : undefined;
+      const prop = a && typeof a === 'object' && a.prop !== undefined ? a.prop : preset === 'spin' ? 'rotation' : '';
+      return prop === 'rotation' || prop === 'zoom';
+    });
+    if (!turns) out.push({ advice: true, text: 'pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of "animate"): the pivot does nothing' });
     return out;
   },
 

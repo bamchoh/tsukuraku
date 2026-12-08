@@ -56,6 +56,8 @@ A short `"bind": "tag"` binds this property of each type:
 | `w` | number (px), `"50%"`, `"content"`, `"full"` |
 | `h` | number (px), `"50%"`, `"content"`, `"full"` |
 | `align` | `top_left` / `top_mid` / `top_right` / `left_mid` / `center` / `right_mid` / `bottom_left` / `bottom_mid` / `bottom_right` |
+| `pivot_x` | number (px from the left) or `"50%"` — the point it turns and grows around: an `image`'s `rotation` / `zoom` (measured on the picture) and a `rotation` / `zoom` of `animate`; ±10000 px, ±1000 % — default 50% (the centre) |
+| `pivot_y` | number (px from the top) or `"50%"` — the point it turns and grows around: an `image`'s `rotation` / `zoom` (measured on the picture) and a `rotation` / `zoom` of `animate`; ±10000 px, ±1000 % — default 50% (the centre) |
 | `hidden` | true / false |
 | `disabled` | true / false |
 | `clickable` | true / false |

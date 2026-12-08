@@ -2973,6 +2973,7 @@ The short form `"bind": "tag"` binds to `value` for `numeric_display` and to `te
 | `x`, `y`                                                                | Position (with `align`, the offset from there)                                                                                                                                      |
 | `w`, `h`                                                                | A number (px) / `"50%"` / `"content"` / `"full"`                                                                                                                                    |
 | `align`                                                                 | `center`, `top_left`, `top_mid`, `top_right`, `left_mid`, `right_mid`, `bottom_left`, `bottom_mid`, `bottom_right`                                                                  |
+| `pivot_x`, `pivot_y`                                                    | The point it turns and grows around: a number (px from the left / top) or `"50%"`; default the centre. For the `rotation` / `zoom` of an `image` (measured on the picture) and a `rotation` / `zoom` of `animate` |
 | `hidden`, `disabled`, `checked`, `clickable`, `scrollable`, `checkable` | Flags / states                                                                                                                                                                      |
 | `level`, `level_deny`                                                   | The user level needed to operate the widget, and what happens when it is not enough (`disable` / `hide` / `login`) → "Users"                |
 | `scrollbar`                                                             | `off` / `on` / `auto` / `active`                                                                                                                                                    |
@@ -3056,6 +3057,7 @@ An animation makes a widget blink, turn, move, change color, or show pictures fr
 - It moves only while that screen (popup) is shown. The animations of a screen that is not visible are stopped and cause no load.
 - **Blinking faster than 3 times a second is not possible** (out of consideration for people who are sensitive to light. Animations of `opa` and of colors are slowed down to that speed, with a warning).
 - `rotation` and `zoom` are light for an `image` (PNG); for other widgets the drawing becomes heavy.
+- They turn around the centre of the widget, or around `pivot_x` / `pivot_y` of the widget (a needle around its end: `"pivot_x": "50%", "pivot_y": 92`).
 - Checking: `hml_runtime project.json --check --render main,a.png --at 600` draws the picture about 600 ms after the screen is shown.
 - In the designer, "Animation" in the properties has a card for each animation: choose what moves (blink, pulse, spin, fade, move,
   width / height, turn, grow, a color, pictures one after the other), and only its settings are shown (from / to with their unit,

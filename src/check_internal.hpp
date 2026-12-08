@@ -108,6 +108,7 @@ struct Checker {
     void check_animate(const std::string& where, const std::string& type, const json& list);
     // "overflow" of a panel (#487): with "scrollable": true a problem; a child that reaches beyond it advice
     void check_overflow(const std::string& where, const std::string& path, const json& panel);
+    void check_pivot(const std::string& where, const std::string& type, const json& w);
     bool system_screen(const std::string& s) const;
     void check_widget(const json& w, const std::string& path, bool screen);
     void walk(const json& w, const std::string& path, bool screen, int depth = 0);

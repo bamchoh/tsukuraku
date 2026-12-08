@@ -180,6 +180,13 @@ Object.assign(Canvas, {
     const n = Math.min(U.num(w.max_length, 6) || 6, 12);
     this.dataDisplay(el, w, U.el('span', { class: 'lv-grow' }, '\u2022'.repeat(n)), w.input !== false);
   },
+  // "pivot_x" / "pivot_y" as a CSS transform-origin: a number is px, "30%" a percent; anything else (or none): the
+  // centre, as the runtime (src/ui_style.cpp parse_pivot, also its limits)
+  pivot(v) {
+    if (typeof v === 'number' && Number.isFinite(v)) return Math.max(-10000, Math.min(10000, Math.round(v))) + 'px';
+    const m = typeof v === 'string' && /^\s*([-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?)%$/.exec(v);
+    return m ? Math.max(-1000, Math.min(1000, Math.round(parseFloat(m[1])))) + '%' : '50%';
+  },
   w_image(el, w) {
     const url = w.src ? U.projectFileUrl(M.st.dir, w.src) : '';                // ('' for a file outside the project: not shown, as on the device)
     if (url) {
@@ -193,6 +200,8 @@ Object.assign(Canvas, {
       }
       if (w.zoom) img.style.transform = 'scale(' + w.zoom + ')';
       if (w.rotation) img.style.transform = (img.style.transform || '') + ' rotate(' + w.rotation + 'deg)';
+      // the point it turns around (as the runtime: px or a percent of the picture; else its centre)
+      if (w.zoom || w.rotation) img.style.transformOrigin = this.pivot(w.pivot_x) + ' ' + this.pivot(w.pivot_y);
       el.append(img);
     } else el.append(U.el('div', { class: 'lv-img-ph' }, w.src || 'image'));
   },
