@@ -134,6 +134,8 @@ public:
     std::atomic<bool> accepting{ true };       // false: every connection is closed at once
     std::atomic<bool> answer_ping{ true };     // false: a PINGREQ gets no PINGRESP (the broker hangs)
     std::atomic<bool> hold_suback{ false };    // true: the SUBACK waits until release_suback()
+    std::atomic<bool> reading{ true };         // false: the broker hangs - reads nothing, answers nothing, the connection stays open
+    std::atomic<int> rcvbuf{ 0 };              // > 0: the receive buffer of an accepted connection (a full TCP window comes soon)
 
     std::vector<Got> got() { std::lock_guard<std::mutex> l(mu_); return got_; }
     std::vector<Got> got(const std::string& topic)
@@ -162,6 +164,7 @@ private:
             if(rc != 0) { mbedtls_net_free(&c); sleep_ms(5); continue; }
             tcp_accepts++;
             mbedtls_net_set_block(&c);
+            if(const int rb = rcvbuf) setsockopt(c.fd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&rb), sizeof(rb));
             if(accepting) serve(c);
             mbedtls_net_free(&c);
         }
@@ -203,6 +206,7 @@ private:
         drop_ = false;
         { std::lock_guard<std::mutex> l(mu_); held_.clear(); }
         while(running_ && !drop_) {
+            if(!reading) { sleep_ms(10); continue; }
             {
                 std::vector<Bytes> o;
                 { std::lock_guard<std::mutex> l(mu_); o.swap(out_); }
@@ -941,6 +945,111 @@ TEST_CASE("mqtt: no PINGRESP within keepalive_s - the connection is made again")
     rt.pump();
     CHECK(broker.connects == connects);
     CHECK(online->get_number() == 1);
+}
+
+// A broker that hangs while the runtime publishes often: the publishes refreshed "something was sent", so no PINGREQ went
+// out and nothing from the broker was ever asked for - the values and the status tag stayed good for ever (Q5A-3). Now
+// a PINGREQ goes when nothing came from the broker for keepalive_s / 2, whatever is published.
+TEST_CASE("mqtt: a broker that stops answering while values are published every 100 ms - lost within 1.5 x keepalive_s")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    Runtime rt;
+    Tag* online = rt.tag("online", TagType::Bool, 0);
+    Tag* v = rt.tag("v", TagType::Int, 0, 0, 1000000);
+    json cfg = plain_cfg(broker.port);
+    cfg["keepalive_s"] = 5;
+    cfg["publish"] = json::array({ "v" });
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
+    int n = 0;
+    auto publishing = [&](const std::function<bool()>& cond, uint32_t ms) {
+        const uint32_t t0 = millis();
+        while(millis() - t0 < ms) {
+            v->set_number(++n, nullptr);
+            if(wait_for(rt, cond, 100)) return true;
+        }
+        return cond();
+    };
+    // answered: the PINGREQs go out while publishing, and the connection stays
+    CHECK(publishing([&] { return broker.pings >= 2; }, 8000));
+    CHECK(broker.connects == 1);
+    // the broker hangs (takes the packets, answers nothing): the publishes do not keep the connection "good"
+    broker.answer_ping = false;
+    const uint32_t t0 = millis();
+    REQUIRE(publishing([&] { return broker.connects >= 2; }, 12000));
+    const uint32_t took = millis() - t0;
+    MESSAGE("lost after " << took << " ms");
+    CHECK(took < 9000);                                            // (the last answer, keepalive_s / 2 to the PINGREQ, keepalive_s for its answer)
+    CHECK(broker.got("plant/p1/v").size() > 20);                  // (published all the while)
+    CHECK(wait_for(rt, [&] { return log.has("communication error (keep-alive: no keep-alive)"); }));
+}
+
+// A broker that stops reading (hung, a full TCP window): the send blocked for ever - no warning, the status tag 1, and
+// a stop (exit, Driver Apply) waited for the thread for ever (Q5A-2). Now a packet that cannot be sent within timeout_ms
+// is a lost connection, and a stop ends a send that waits at once.
+TEST_CASE("mqtt: a broker that stops reading - the send gives up after timeout_ms, the connection is made again")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    broker.rcvbuf = 4096;
+    Runtime rt;
+    Tag* online = rt.tag("online", TagType::Bool, 0);
+    std::vector<Tag*> ss;
+    json pubs = json::array();
+    for(int i = 0; i < 20; i++) { ss.push_back(rt.tag("s" + std::to_string(i), "")); pubs.push_back("s" + std::to_string(i)); }
+    json cfg = plain_cfg(broker.port);
+    cfg["keepalive_s"] = 3600;                                     // (only the send can find it)
+    cfg["timeout_ms"] = 1000;
+    cfg["publish"] = pubs;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
+    broker.reading = false;
+    int n = 0;
+    const uint32_t t0 = millis();
+    bool lost = false;
+    while(!lost && millis() - t0 < 20000) {
+        n++;
+        for(Tag* t : ss) t->set_string(std::string(200, 'x') + std::to_string(n), nullptr);
+        lost = wait_for(rt, [&] { return online->get_number() == 0; }, 10);
+    }
+    MESSAGE("lost after " << millis() - t0 << " ms");
+    REQUIRE(lost);
+    CHECK(wait_for(rt, [&] { return log.has("nothing could be sent for 1000 ms"); }));
+    // the broker reads again: connected again
+    broker.reading = true;
+    CHECK(wait_for(rt, [&] { return broker.connects >= 2 && online->get_number() == 1; }, 10000));
+}
+
+TEST_CASE("mqtt: a stop while a send waits for a broker that does not read returns at once")
+{
+    LogCapture log;
+    FakeBroker broker(false);
+    broker.rcvbuf = 4096;
+    Runtime rt;
+    Tag* online = rt.tag("online", TagType::Bool, 0);
+    std::vector<Tag*> ss;
+    json pubs = json::array();
+    for(int i = 0; i < 20; i++) { ss.push_back(rt.tag("s" + std::to_string(i), "")); pubs.push_back("s" + std::to_string(i)); }
+    json cfg = plain_cfg(broker.port);
+    cfg["keepalive_s"] = 3600;
+    cfg["timeout_ms"] = 60000;                                     // (the send would wait a minute)
+    cfg["publish"] = pubs;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for(rt, [&] { return online->get_number() == 1; }));
+    broker.reading = false;
+    for(int n = 1; n <= 300; n++) {                                // (3 s of 20 values every 10 ms: far more than the buffers take)
+        for(Tag* t : ss) t->set_string(std::string(200, 'x') + std::to_string(n), nullptr);
+        rt.pump();
+        sleep_ms(10);
+    }
+    CHECK(online->get_number() == 1);                              // (not found yet: the send waits)
+    const uint32_t t0 = millis();
+    rt.drivers.stop_all();
+    const uint32_t took = millis() - t0;
+    MESSAGE("stopped in " << took << " ms");
+    CHECK(took < 1000);
+    broker.reading = true;
 }
 
 // Read done (FlowDriver T4) is the SUBACK, not the CONNACK: the status tag says 1 and the back-off starts again from
