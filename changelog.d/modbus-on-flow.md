@@ -17,7 +17,7 @@
     answer, as a damaged frame always was;
   - a write is sent at once, also between two rounds of reading and before the next read (it waited for the next round
     or for up to 8 reads);
-  - "connected" is said, and the connection counts as there, once the TCP connection (or the serial port) is open -
+  - the connection counts as there once the TCP connection (or the serial port) is open -
     before the first round was read; nothing is written and the status tag stays 0 until it was, as for the other
     drivers;
   - the wait before connecting again doubles from `reconnect_ms` (new key, default 500 ms, 100 .. 30000; for the serial

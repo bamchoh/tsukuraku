@@ -636,3 +636,47 @@ TEST_CASE("flow: a round later than poll_ms three times in a row is said once")
     CHECK(logged("a round of reading takes") == 1);
     CHECK(d->last_round_ms() >= 10);
 }
+
+TEST_CASE("flow: a device that takes the connection and never answers - a bounded number of lines, not two at every back-off (#483)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.reconnect_max_ms = 5;                           // (a short back-off: many tries in a short test)
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1, -1 }, c);
+    std::atomic<int> opens{ 0 };
+    std::atomic<bool> answer{ false }, refuse_some{ false };
+    f->on_open = [&] { return refuse_some && ++opens % 2 == 0 ? Answer::no_answer("refused") : Answer::ok(); };
+    f->on_read = [&](size_t) { return answer ? Answer::ok() : Answer::no_answer("timeout"); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->backoffs().size() >= 30; }, 5000));
+    CHECK(d->count("close") >= 29);
+    CHECK(logged("fake here: connected, but cannot get an answer (reading: timeout), trying again") == 1);
+    CHECK(logged(" connected") == 1);                 // (only that line: no "connected" at the TCP connect)
+    CHECK(logged("communication error") == 0);
+    CHECK(logged("fake here") == 1);
+
+    // now some connects are refused too: said once in the episode, beside the other
+    refuse_some = true;
+    const size_t n = d->backoffs().size();
+    REQUIRE(until(rt, [&] { return d->backoffs().size() >= n + 10; }, 5000));
+    CHECK(logged("cannot connect (refused), trying again") == 1);
+    CHECK(logged("fake here") == 2);
+
+    // read done: the episode ends with "connected"
+    refuse_some = false;
+    answer = true;
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    CHECK(logged("fake here connected (after ") == 1);
+    CHECK(logged("fake here") == 3);
+
+    // a real loss after read done: one line; then a new episode that says the no-answer once again
+    answer = false;
+    REQUIRE(until(rt, [&] { return d->backoffs().size() >= n + 30; }, 5000));
+    CHECK(logged("communication error (reading: timeout), reconnecting") == 1);
+    CHECK(logged("cannot get an answer") == 2);
+    CHECK(logged("fake here") == 5);
+    d->stop();
+    CHECK(logged("disconnected") == 0);               // (not connected when stopped: nothing to say)
+}

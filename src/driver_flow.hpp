@@ -144,6 +144,8 @@ private:
     void drop_queue();
     void unit_state(int unit, bool answering);
     void late_round(uint32_t elapsed, size_t requests);
+    void read_done_said();                             // T4: "connected" (once an episode)
+    void try_failed(bool connecting, const std::string& why);      // before T4: said once an episode, then a summary
     // a NoAnswer of one unit (a shared line, or a unit behind a gateway), not of the connection: no re-init
     bool unit_no_answer(const Answer& a) const { return a.kind == Outcome::NoAnswer && (cfg_.shared_line || a.unit >= 0); }
 
@@ -164,7 +166,10 @@ private:
     mutable std::mutex unit_lock_;
     std::set<int> silent_units_;
 
-    bool cannot_connect_said_ = false;
+    // The log of an episode - from the start (or a loss after read done) to read done: a device that takes the connection
+    // and never answers is said once, then as a summary at most every 10 minutes, not at every back-off (#483).
+    bool cannot_connect_said_ = false, no_answer_said_ = false, connected_said_ = false;
+    uint32_t tries_ = 0, episode_ms_ = 0, summary_ms_ = 0;
     int  late_rounds_ = 0, timely_rounds_ = 0;
     bool late_said_ = false;
 };
