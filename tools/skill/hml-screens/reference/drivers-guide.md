@@ -53,8 +53,8 @@ Do this **only when asked**. A wrong address means writing to the wrong place in
    tag for each and copy it with `transfers` (project-features.md) or a script. Make a bool tag (such as `plc_online`:
    true while connected and read on that connection) and put it in `status_tag`.
    **A driver's `"name"` is its ID**: write one on every driver you add (`"line1"`, `"press"`; the designer gives a new one its type, a second of the type
-   `<type>2`). Two drivers of one name - two of a type without `"name"` - are a `--check` problem: nothing is numbered. Its tags, its "No connection" alarm
-   (`sys.comm.lost.<name>`) and its settings on the device go by that name. A driver without `"name"` is called by its type.
+   `<type>2`). Two drivers of one name - two of a type without `"name"` - are a `--check` problem, and on a device the second is not started. Its tags, its "No connection" alarm
+   (`sys.comm.lost.<name>`) and its settings on the device go by that name. A driver without `"name"` is called by its type. An old project (0.11.0) with two of one name: save it in the designer - it writes the names 0.11.0 ran them under (`modbus_tcp`, `modbus_tcp#2`), so the settings on the device and `sys.comm.lost.modbus_tcp#2` stay with the same driver; do not rename them by hand.
 4. **Tell when communication is lost**: in `alarms`, `{ "name": "plc_comm", "tag": "plc_online", "condition": "false", "severity": "critical", "message": "PLC communication lost" }`.
    **If there is already a communication-fault tag and alarm, use them** (do not add a new alarm. If the tag is the other way round, use a script: `tag.plc_comm_error = not tag.plc_online`).
    Show the communication status in the header (the template). Having been asked for the connection is a reason that allows adding this indication to the template (write it in the report).

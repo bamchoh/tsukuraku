@@ -371,6 +371,7 @@
 { "%s is out of range (%s)", "%s は範囲外です (%s)" },
 { "its settings cannot be used", "設定が使えません" },
 { "it could not be started", "起動できませんでした" },
+{ "%s - two drivers named '%s': open the project in the designer and save it", "%s - 同じ名前 '%s' のドライバーが 2 つ: プロジェクトをデザイナーで開いて保存してください" },
 { "Alarms not checked", "監視できないアラーム" },
 { "connection lost", "通信が切れました" },
 { "no answer from the device", "機器から応答がありません" },
