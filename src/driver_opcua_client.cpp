@@ -18,20 +18,30 @@
 // Values come by subscription (data changes, sampled every publish_ms). A tag is written to the
 // server only when its row says "access": "rw" (default "ro"); the value is converted to the
 // node's data type and refused (logged) when it does not fit (an Int16 node and 40000, text for
-// a number). The client runs on its own thread; after a lost connection everything is built
-// again (session, subscription) after reconnect_ms, doubling up to 30 s.
+// a number).
 //
-// A server that does not answer within timeout_ms is a lost connection, also when TCP stays open
-// (a server that hangs, a link that swallows the answers): the client asks the server's state
-// every timeout_ms / 4 (100 ms .. 1 s), and a question - or a write, a read - without an answer
-// after timeout_ms drops the session (link down: greyed, status tag 0); it is made again after
-// reconnect_ms and the nodes are read before anything is written. A write that got no answer is
-// NoAnswer (the server may hold it or not), never a refusal: only a Bad status the server gives
-// about the value or the node (BadNotWritable, BadTypeMismatch, BadOutOfRange,
-// BadUserAccessDenied, and a gateway's BadNoCommunication / BadTimeout for a device behind it that is
-// away ...) is one (no_answer()); the connection stays. A lost session stays on the server for the
-// session timeout this client asks for: 4 x timeout_ms, at least 10 s (make_client).
-#include "driver.hpp"
+// The connection, the write queue and the back-off are FlowDriver's (driver_flow.hpp, #483): a lost connection is made
+// again (session, subscription) after reconnect_ms, doubling up to 30 s, back to reconnect_ms once the nodes were read.
+// This is the OPC UA part: open() = the session, the subscription and its monitored items; pump() = the client's event
+// loop, which delivers the data changes; what each answer was:
+//   a request's status (responseHeader.serviceResult) BadTimeout / BadRequestTimeout       NoAnswer: a new connection
+//   a request's status of the channel, the connection, the session, the server, the subscription
+//   (service_answer), or the session is not active any more                                Broken: a new connection
+//   any other Bad status - of the request, or of one node in the answer                     Refused: that tag greyed;
+//                                                     a write "refused by the device"; the connection stays
+//   a value the node's data type does not hold                                            NotSent ("does not fit")
+//
+// The server is alive while it publishes: the subscription asks for a keep-alive at least every timeout_ms
+// (maxKeepAliveCount = ceil(timeout_ms / publish_ms), at least 1), and the client has its own timer - nothing from the
+// subscription (a data change, a keep-alive, a status change) for that long, one publishing interval and a little more
+// (keepalive_deadline_ms) is
+// a server that does not answer, also when TCP stays open (a server that hangs, a link that swallows the answers, a
+// server that stops publishing but still answers reads - review 5, Q3-4 / Q4-4): the session is dropped (link down:
+// greyed, status tag 0) without asking the server to close it. The nodes are "read" on a connection when every monitored
+// item delivered its first notification (the server sends each one's value once it is made); only then is anything
+// written. A write that got no answer is NoAnswer (the server may hold it or not), never a refusal. A lost session stays
+// on the server for the session timeout this client asks for: 4 x timeout_ms, at least 10 s (make_client).
+#include "driver_flow.hpp"
 #include "project.hpp"
 #include "project_files.hpp"
 #include "tag.hpp"
@@ -46,7 +56,6 @@
 #include <open62541/client.h>
 #include <open62541/client_config_default.h>
 #include <open62541/client_highlevel.h>
-#include <open62541/client_highlevel_async.h>
 #include <open62541/client_subscriptions.h>
 #include <open62541/plugin/create_certificate.h>
 #include <open62541/plugin/pki_default.h>
@@ -54,15 +63,12 @@
 #  pragma GCC diagnostic pop
 #endif
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstring>
-#include <deque>
 #include <filesystem>
 #include <limits>
 #include <mutex>
-#include <thread>
 
 namespace hml {
 namespace {
@@ -99,19 +105,22 @@ void ua_log(void*, UA_LogLevel level, UA_LogCategory, const char* msg, va_list a
 }
 UA_Logger g_logger{ ua_log, nullptr, nullptr };
 
-// A status that says the request or its answer did not get through - the channel, the session, a timeout - not what the
-// server says about the value or the node: the server may have done it or not, and the connection is lost (the session
-// is made again). Every other Bad status is the server's answer: a refusal.
-// Asked ONLY about the status of a whole request (responseHeader.serviceResult: open62541 puts its own BadTimeout,
-// BadConnectionClosed ... there too), never about the status of one node in the answer: a gateway server answers
-// BadNoCommunication, BadCommunicationError, BadTimeout ... for a node whose device behind it is away (Tsukuraku's own
-// opcua_server does) - the server answered, about that node: a refusal, and the session stays (review 5, Q4-3: the
+// What the status of a whole request says (responseHeader.serviceResult: open62541 puts its own BadTimeout,
+// BadConnectionClosed ... there too). NoAnswer: no answer within timeout_ms - the server may have done it or not. Broken:
+// the channel, the connection, the session, the server or the subscription went - the request or its answer did not get
+// through, or the server cannot go on with this session. Every other Bad status is the server's answer: a refusal.
+// Asked ONLY about the status of a whole request, never about the status of one node in the answer: a gateway server
+// answers BadNoCommunication, BadCommunicationError, BadTimeout ... for a node whose device behind it is away (Tsukuraku's
+// own opcua_server does) - the server answered, about that node: a refusal, and the session stays (review 5, Q4-3: the
 // client dropped and made its session again at every write to such a node, greyed every tag and left a session each time).
-bool no_answer(UA_StatusCode rc)
+// session_active: the client's session is still ACTIVATED (not: Broken, whatever the status).
+Answer service_answer(UA_StatusCode rc, bool session_active)
 {
+    const std::string name = UA_StatusCode_name(rc);
     switch(rc) {
         case UA_STATUSCODE_BADTIMEOUT:                     // (the client waited timeout_ms)
         case UA_STATUSCODE_BADREQUESTTIMEOUT:
+            return Answer::no_answer(name);
         case UA_STATUSCODE_BADREQUESTINTERRUPTED:
         case UA_STATUSCODE_BADSECURECHANNELCLOSED:
         case UA_STATUSCODE_BADSECURECHANNELIDINVALID:
@@ -129,15 +138,19 @@ bool no_answer(UA_StatusCode rc)
         case UA_STATUSCODE_BADSESSIONNOTACTIVATED:
         case UA_STATUSCODE_BADSHUTDOWN:
         case UA_STATUSCODE_BADSERVERHALTED:
-            return true;
-        default:
-            return false;
+        case UA_STATUSCODE_BADSUBSCRIPTIONIDINVALID:
+        case UA_STATUSCODE_BADNOSUBSCRIPTION:
+            return Answer::broken(name);
+        default: break;
     }
+    if(!session_active) return Answer::broken(rc == UA_STATUSCODE_GOOD ? std::string("the session is not active") : name);
+    if(rc == UA_STATUSCODE_GOOD) return Answer::ok();
+    return Answer::refused(name);
 }
 
 // One attribute of one node (UA_Client_read*Attribute folds the status of the request and the node's into one code: a
-// node's BadNoCommunication looked like a lost connection). Returns the status of the request (no_answer() is asked about
-// it); the node's value and status are in *out.
+// node's BadNoCommunication looked like a lost connection). Returns the status of the request (service_answer is asked
+// about it); the node's value and status are in *out.
 UA_StatusCode read_attribute(UA_Client* c, const UA_NodeId& node, UA_AttributeId attr, UA_DataValue* out)
 {
     UA_ReadValueId id;
@@ -189,15 +202,18 @@ struct Item {
     UA_NodeId node = UA_NODEID_NULL;     // resolved at each connection
     const UA_DataType* type = nullptr;   // the node's data type (for writes)
     bool reported = false;               // a problem with the value was logged
+    // (the driver's thread, for one connection)
+    bool monitored = false;              // its monitored item was made: its first notification is waited for
+    bool first = false;                  // ... and came (or its value was read)
 };
 
-struct Write { size_t item; Value value; };
+constexpr UA_UInt16 kPublishRequests = 2;          // Publish requests the server holds for this client (fewer if it says too many)
+constexpr size_t kItemsPerCall = 50;                // monitored items made in one request
 
-class OpcUaClientDriver final : public Driver {
+class OpcUaClientDriver final : public FlowDriver {
 public:
     explicit OpcUaClientDriver(const json& cfg);
-    ~OpcUaClientDriver() override { stop(); }
-    bool writes_waiting() override { std::lock_guard<std::mutex> l(mu_); return !writes_.empty() || writing_; }
+    ~OpcUaClientDriver() override { stop(); }      // (the thread calls this class's functions: ended while they are still its own)
     bool ok() const { return ok_; }
     bool writes_tag(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable) return true; return false; }
     // (write_tag, step 4: driver.hpp) - the fit is encode's, as the send's, in the data type of the node (known once
@@ -208,8 +224,7 @@ public:
         for(const auto& it : items_) {
             if(it.tag != &t || !it.writable) continue;
             written = true;
-            const UA_DataType* type;
-            { std::lock_guard<std::mutex> l(mu_); type = it.type; }      // (the driver's thread finds it at each connection)
+            const UA_DataType* type = node_type(it);              // (the driver's thread finds it at each connection)
             if(!type) continue;
             if(std::string misfit = encode(type, v, nullptr); !misfit.empty()) {
                 if(why) *why = std::move(misfit);
@@ -219,31 +234,55 @@ public:
         return written ? std::nullopt : std::optional<WriteProblem>(WriteProblem::NotWritable);
     }
     const char* type() const override { return "opcua_client"; }
-    bool start() override;
-    void stop() override;
-    // (not in rounds - the subscription sends changes - but it says when the values of all its nodes were read on a
-    // connection: read_all, then link_polled. Before, nothing is written and the values are greyed: driver.hpp)
-    bool link_reports_reads() const override { return true; }
 
 private:
+    // ---- FlowDriver
+    std::string describe() const override { return endpoint_; }
+    Answer open() override;
+    void   close() override;
+    size_t read_requests() const override { return 0; }
+    Answer read(size_t) override { return Answer::ok(); }
+    Source source() const override { return Source::Subscription; }
+    Liveness liveness() const override { return Liveness::KeepAlive; }
+    Answer pump(uint32_t wait_ms) override;
+    bool   all_first_values() const override;
+    uint32_t keepalive_deadline_ms() const override { return sub_id_ != 0 ? last_heard_ + window_ms_ + grace_ms_ : 0; }
+    size_t write_rows() const override { return written_.size(); }
+    Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
+    std::string misfit(size_t row, const Value& v) const override
+    {
+        const Item& it = items_[written_[row]];
+        const UA_DataType* t = node_type(it);
+        if(!t) return "";                                       // (not known yet: the send says)
+        std::string why = encode(t, v, nullptr);
+        if(why.empty()) return why;
+        // (not sent: the tag shows what the server holds again - read once, as after a write: the subscription sends
+        // changes only, and the server's value did not change)
+        if(it.readable) { std::lock_guard<std::mutex> l(mu_); reread_.push_back(written_[row]); }
+        return "'" + it.node_text + "': " + why;
+    }
+    Answer write(size_t row, const Value& v) override;
+    Answer device(const DeviceRequest&, DeviceResult& rs) override { rs.error = "not supported"; return Answer::refused("not supported"); }
+
     UA_Client* make_client();
-    bool read_all(UA_Client* c);
     bool own_certificate(Bytes& cert, Bytes& key);
-    bool session(UA_Client* c);
-    bool resolve(UA_Client* c, Item& it);
+    Answer connect_session();
+    Answer resolve(Item& it);
+    Answer subscribe();
+    Answer read_missing();
+    Answer read_values(const std::vector<size_t>& which, const char* what, bool first);
+    void publish();
+    void on_publish(const UA_PublishResponse& r);
+    static void publish_answer(UA_Client*, void* self, UA_UInt32, void* response);
     void on_value(size_t i, const UA_DataValue* v);
-    // false: the write got no answer - the connection is lost (lost_)
-    bool do_write(UA_Client* c, const Write& w);
-    // the connection is lost on a status that is not the server's answer (no_answer): said, and true
-    bool lost(UA_StatusCode rc, const char* what);
-    // the question every probe_ms_ that says the server still answers (the subscription's publishes and the TCP
-    // connection do not: a server that hangs keeps both open). False: no answer within timeout_ms.
-    bool probe(UA_Client* c);
-    static void probe_answer(UA_Client*, void* self, UA_UInt32, UA_StatusCode st, UA_DataValue*);
+    bool session_active() const;
+    // the connection is lost: said by FlowDriver; a NoAnswer closes it without asking the server (close)
+    Answer lost(Answer a) { if(a.kind == Outcome::NoAnswer) quiet_ = true; return a; }
+    const UA_DataType* node_type(const Item& it) const { std::lock_guard<std::mutex> l(mu_); return it.type; }
     static void on_state(UA_Client* c, UA_SecureChannelState ch, UA_SessionState ss, UA_StatusCode st);
     // A value in the data type of a node (the Variant to write: *out), or why the node does not hold it ("70000 does not
-    // fit UInt16", a text for a number ...). ONE function for the question before the tag changes (write_route) and the
-    // send (do_write): they cannot disagree. out: nullptr - only the question.
+    // fit UInt16", a text for a number ...). ONE function for the question before the tag changes (write_route, misfit)
+    // and the send (write): they cannot disagree. out: nullptr - only the question.
     struct Encoded {
         UA_Variant var;
         union { UA_Boolean b; UA_SByte i8; UA_Byte u8; UA_Int16 i16; UA_UInt16 u16; UA_Int32 i32; UA_UInt32 u32; UA_Int64 i64; UA_UInt64 u64; UA_Float f; UA_Double d; } u{};
@@ -254,40 +293,30 @@ private:
         Encoded& operator=(const Encoded&) = delete;
     };
     static std::string encode(const UA_DataType* t, const Value& v, Encoded* out);
-    void queue_write(size_t i, Tag& tag, const Value& v)       // UI thread
-    {
-        // (a value the node's type does not hold: write_tag asked write_route before the tag changed; who writes without
-        // it - the heartbeat - gets the same encode's answer at the send, and the tag shows the server's value again)
-        if(!accept_write(tag, v)) return;                      // (no connection: driver.hpp)
-        std::lock_guard<std::mutex> l(mu_);
-        if(writes_.size() >= 1000) { write_dropped(tag, v, true); return; }
-        writes_.push_back({ i, v });
-    }
-    void set_online(bool on);
-    void thread_main();
-    static void data_change(UA_Client*, UA_UInt32, void*, UA_UInt32, void* ctx, UA_DataValue* v);
 
     std::string endpoint_, policy_, app_uri_, cert_file_, key_file_, user_, pass_;
     std::vector<std::string> trusted_;
     Security security_ = Security::SignEncrypt;
     bool verify_ = true;
-    uint32_t publish_ms_ = 500, timeout_ms_ = 5000, reconnect_ms_ = 1000;
-    Tag* status_tag_ = nullptr;
+    uint32_t publish_ms_ = 500, timeout_ms_ = 5000;
     std::vector<Item> items_;
-    struct Ctx { OpcUaClientDriver* self; size_t index; };
-    std::vector<Ctx> ctx_;
-
-    std::thread thread_;
-    std::atomic<bool> running_{ false };
-    int online_ = -1;
-    mutable std::mutex mu_;                                // (also Item::type: write_route asks it from the UI thread)
-    std::deque<Write> writes_;
-    bool writing_ = false;                                 // (mu_) writes taken from the queue are on their way
+    std::vector<size_t> written_;                          // the rows of FlowDriver's write queue: the items that are written
+    mutable std::mutex mu_;                                // (Item::type: write_route asks it from the UI thread; reread_)
+    mutable std::vector<size_t> reread_;                   // (mu_) items whose value was not sent (misfit): read once
     bool ok_ = false;
-    // (the driver's thread, for one session)
-    bool lost_ = false;                                    // a request got no answer: the session is dropped, not closed
-    bool probe_out_ = false, probe_failed_ = false;
-    uint32_t probe_sent_ = 0, probe_done_ = 0, probe_ms_ = 1000;
+    bool missing_said_ = false;                            // (read_missing: said once)
+
+    // (the driver's thread, for one connection)
+    UA_Client* client_ = nullptr;
+    bool closing_ = false;                                 // close(): what open62541 still hands to publish_answer is not news
+    bool quiet_ = false;                                   // no answer: the session is dropped, not closed (the server is not asked)
+    Answer pending_;                                       // the connection was found lost in a callback or after a write: pump says so
+    UA_UInt32 sub_id_ = 0;
+    uint32_t last_heard_ = 0;                              // millis() of the last answer of the subscription
+    uint32_t window_ms_ = 0, grace_ms_ = 0;               // the keep-alive window (publishing interval x (maxKeepAliveCount + 1)), and the time beyond it
+    UA_UInt16 publish_out_ = 0, publish_max_ = kPublishRequests;
+    std::vector<UA_SubscriptionAcknowledgement> acks_;
+    bool read_missing_ = false;                            // a keep-alive came before every first notification: the rest is read
     UA_SecureChannelState ch_prev_ = UA_SECURECHANNELSTATE_CLOSED;
     bool ch_opened_ = false;                               // the channel was open since it came last
     int early_drops_ = 0;                                  // the channel went before it was open (on_state)
@@ -298,7 +327,6 @@ std::string resolve_path(const std::string& p, const char* what) { return projec
 
 OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
 {
-    link_set(false);
     endpoint_ = jstr(cfg, "endpoint", "");
     if(endpoint_.rfind("opc.tcp://", 0) != 0) { HML_ERROR("opcua_client: \"endpoint\" must be opc.tcp://host:port (is '%s')", endpoint_.c_str()); return; }
     const std::string sec = jstr(cfg, "security", "sign_encrypt");
@@ -320,14 +348,21 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
     }
     user_ = jstr(cfg, "username", "");
     pass_ = jstr(cfg, "password", "");
-    publish_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "publish_ms", 500));
+    publish_ms_ = std::max<uint32_t>(1, static_cast<uint32_t>(driver_number(cfg, "opcua_client", "publish_ms", 500)));
     timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "timeout_ms", 5000));
-    reconnect_ms_ = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "reconnect_ms", 1000));
-    probe_ms_ = std::clamp<uint32_t>(timeout_ms_ / 4, 100, 1000);
+    FlowConfig fc;
+    fc.poll_ms = publish_ms_;
+    fc.timeout_ms = timeout_ms_;
+    fc.reconnect_ms = static_cast<uint32_t>(driver_number(cfg, "opcua_client", "reconnect_ms", 1000));     // (doubled up to 30 s)
+    fc.reconnect_max_ms = 30000;
+    flow_config(fc);
+    // (the time beyond the keep-alive window before the server counts as gone: what the network and the server's
+    // timers may add: a tenth of timeout_ms, 0.1 .. 0.5 s)
+    grace_ms_ = std::clamp<uint32_t>(timeout_ms_ / 10, 100, 500);
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {
-        status_tag_ = tags().find(*st);
-        if(!status_tag_) HML_WARN("opcua_client: unknown status_tag '%s'", st->c_str());
-        link_status_tag(status_tag_);
+        Tag* status = tags().find(*st);
+        if(!status) HML_WARN("opcua_client: unknown status_tag '%s'", st->c_str());
+        flow_status_tag(status);
     }
 
     if(security_ == Security::None) {
@@ -362,49 +397,11 @@ OpcUaClientDriver::OpcUaClientDriver(const json& cfg)
             const std::string acc = map_access(row, "ro", "opcua_client", tn);
             it.writable = acc == "rw" || acc == "wo";
             it.readable = acc != "wo";
+            if(it.writable) written_.push_back(items_.size());
             items_.push_back(std::move(it));
         }
     }
     ok_ = true;
-}
-
-bool OpcUaClientDriver::start()
-{
-    ctx_.clear();
-    for(size_t i = 0; i < items_.size(); i++) ctx_.push_back({ this, i });
-    for(size_t i = 0; i < items_.size(); i++) {
-        if(!items_[i].writable) continue;
-        items_[i].tag->subscribe(SubGroup::Driver, [this, i](Tag& t, const Value& v, const void* src) {
-            if(src == this) return;                        // (a value that came from the server)
-            queue_write(i, t, v);
-        }, true);
-    }
-    running_ = true;
-    thread_ = std::thread([this] { thread_main(); });
-    return true;
-}
-
-void OpcUaClientDriver::stop()
-{
-    if(!running_) return;
-    running_ = false;
-    if(thread_.joinable()) thread_.join();
-}
-
-void OpcUaClientDriver::set_online(bool on)
-{
-    link_set(on);
-    if(!on) {
-        // what was waiting to be written when the connection went is not sent when it is back - and said (write_dropped)
-        std::deque<Write> lost;
-        { std::lock_guard<std::mutex> l(mu_); lost.swap(writes_); }
-        for(const Write& w : lost) write_dropped(*items_[w.item].tag, w.value);
-    }
-    if(online_ == (on ? 1 : 0)) return;
-    if(on || online_ == 1) HML_INFO("opcua_client %s %s", endpoint_.c_str(), on ? "connected" : "disconnected");
-    online_ = on ? 1 : 0;
-    // (1: Driver::arm, once the map was read on this connection - a "PLC OK" lamp never lights for old values)
-    if(status_tag_ && !on) status_tag_->set_number(0, this);
 }
 
 // This client's application certificate: cert_file / key_file, or one made at the first start and
@@ -489,20 +486,32 @@ UA_Client* OpcUaClientDriver::make_client()
     // How long the server keeps this session when the client is gone (open62541's default asks 20 min). Each lost
     // connection leaves its session there until then - the channel is gone, the server cannot know - and a new one is
     // made: Tsukuraku's opcua_server takes 20, so 20 losses within 20 min shut out every client (review 5, Q4-2). A
-    // session that is alive never gets near it: the client asks the server's state every timeout_ms / 4 (1 s at most,
-    // probe) and gives the session up after timeout_ms without an answer - 4 x timeout_ms, at least 10 s, is well above
-    // the longest quiet time of a live session. (The server may revise it; open62541 grants anything up to its maximum.)
+    // session that is alive never gets near it: the client always has a Publish request at the server and sends the next
+    // as each is answered - at least every timeout_ms (the keep-alive) - and gives the session up after about timeout_ms
+    // without one; 4 x timeout_ms, at least 10 s, is well above the longest quiet time of a live session. (The server
+    // may revise it; open62541 grants anything up to its maximum.)
     cc->requestedSessionTimeout = static_cast<UA_UInt32>(std::min<uint64_t>(std::max<uint64_t>(10000, 4ull * timeout_ms_), 0xFFFFFFFFull));
     cc->clientContext = this;
     cc->stateCallback = on_state;
     // (noReconnect stays off: open62541 also uses its reconnect to move from the None channel it
-    // finds the endpoints with to the secure one. A lost session is handled in session().)
+    // finds the endpoints with to the secure one. A lost session is FlowDriver's: a new client.)
     UA_Client* c = UA_Client_newWithConfig(cc);
     if(!c) { HML_ERROR("opcua_client: cannot create the client"); UA_ClientConfig_clear(cc); }
     return c;
 }
 
-bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
+bool OpcUaClientDriver::session_active() const
+{
+    if(!client_) return false;
+    UA_SecureChannelState ch;
+    UA_SessionState ss;
+    UA_Client_getState(client_, &ch, &ss, nullptr);
+    return ss == UA_SESSIONSTATE_ACTIVATED;
+}
+
+// Ok: the node is found (and, written, its data type known), or it is not - that tag is greyed and the rest goes on; a
+// lost connection: that.
+Answer OpcUaClientDriver::resolve(Item& it)
 {
     UA_NodeId_clear(&it.node);
     { std::lock_guard<std::mutex> l(mu_); it.type = nullptr; }
@@ -510,40 +519,38 @@ bool OpcUaClientDriver::resolve(UA_Client* c, Item& it)
     if(it.node_text.rfind("nsu=", 0) == 0) {
         UA_ExpandedNodeId en;
         rc = UA_ExpandedNodeId_parse(&en, UA_STRING(const_cast<char*>(it.node_text.c_str())));
-        if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s' is not a node id", it.node_text.c_str()); return false; }
+        if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s' is not a node id", it.node_text.c_str()); return Answer::refused(); }
         UA_UInt16 ns = 0;
-        rc = UA_Client_NamespaceGetIndex(c, &en.namespaceUri, &ns);
-        if(rc != UA_STATUSCODE_GOOD && lost(rc, "finding the namespaces")) { UA_ExpandedNodeId_clear(&en); return false; }
-        if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: the server has no namespace for '%s'", it.node_text.c_str()); UA_ExpandedNodeId_clear(&en); return false; }
+        rc = UA_Client_NamespaceGetIndex(client_, &en.namespaceUri, &ns);
+        if(rc != UA_STATUSCODE_GOOD) {
+            UA_ExpandedNodeId_clear(&en);
+            if(Answer a = service_answer(rc, session_active()); a.lost()) return lost(a);
+            HML_WARN("opcua_client: the server has no namespace for '%s'", it.node_text.c_str());
+            return Answer::refused();
+        }
         UA_NodeId_copy(&en.nodeId, &it.node);
         it.node.namespaceIndex = ns;
         UA_ExpandedNodeId_clear(&en);
     }
     else {
         rc = UA_NodeId_parse(&it.node, UA_STRING(const_cast<char*>(it.node_text.c_str())));
-        if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s' is not a node id", it.node_text.c_str()); return false; }
+        if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client: '%s' is not a node id", it.node_text.c_str()); return Answer::refused(); }
     }
     if(it.writable) {
         UA_DataValue dv;
         UA_DataValue_init(&dv);
-        rc = read_attribute(c, it.node, UA_ATTRIBUTEID_DATATYPE, &dv);
-        if(rc != UA_STATUSCODE_GOOD && lost(rc, "reading the data type of a node")) { UA_DataValue_clear(&dv); return false; }
+        rc = read_attribute(client_, it.node, UA_ATTRIBUTEID_DATATYPE, &dv);
+        if(Answer a = service_answer(rc, session_active()); a.lost()) { UA_DataValue_clear(&dv); return lost(a); }
         if(rc == UA_STATUSCODE_GOOD) rc = node_status(dv);                  // (the node's answer: no type, the connection stays)
         if(rc == UA_STATUSCODE_GOOD && !UA_Variant_hasScalarType(&dv.value, &UA_TYPES[UA_TYPES_NODEID])) rc = UA_STATUSCODE_BADUNEXPECTEDERROR;
-        if(UA_StatusCode_isBad(rc)) { HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc)); UA_DataValue_clear(&dv); return false; }
+        if(UA_StatusCode_isBad(rc)) { HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc)); UA_DataValue_clear(&dv); return Answer::refused(); }
         const UA_DataType* type = UA_findDataType(static_cast<const UA_NodeId*>(dv.value.data));
         { std::lock_guard<std::mutex> l(mu_); it.type = type; }
         UA_DataValue_clear(&dv);
         // (the heartbeat on a Boolean node: it would never change - driver.hpp heartbeat_on_bit)
-        if(it.tag == heartbeat_tag() && it.type == &UA_TYPES[UA_TYPES_BOOLEAN]) heartbeat_on_bit();
+        if(it.tag == heartbeat_tag() && type == &UA_TYPES[UA_TYPES_BOOLEAN]) heartbeat_on_bit();
     }
-    return true;
-}
-
-void OpcUaClientDriver::data_change(UA_Client*, UA_UInt32, void*, UA_UInt32, void* ctx, UA_DataValue* v)
-{
-    auto* c = static_cast<Ctx*>(ctx);
-    c->self->on_value(c->index, v);
+    return Answer::ok();
 }
 
 void OpcUaClientDriver::on_value(size_t i, const UA_DataValue* dv)
@@ -630,100 +637,66 @@ std::string OpcUaClientDriver::encode(const UA_DataType* t, const Value& v, Enco
     return why;
 }
 
-bool OpcUaClientDriver::do_write(UA_Client* c, const Write& w)
+Answer OpcUaClientDriver::write(size_t row, const Value& v)
 {
-    Item& it = items_[w.item];
-    const UA_DataType* t;
-    { std::lock_guard<std::mutex> l(mu_); t = it.type; }
+    const size_t i = written_[row];
+    Item& it = items_[i];
+    if(pending_.lost()) return pending_;                   // (the connection was found lost after the last write: not sent)
     Encoded e;
-    std::string why = encode(t, w.value, &e);
-    const bool misfit = !why.empty();
-    bool unanswered = false;
-    if(why.empty()) {
-        UA_WriteValue wv;
-        UA_WriteValue_init(&wv);
-        wv.nodeId = it.node;                                 // (shallow copies: not cleared here)
-        wv.attributeId = UA_ATTRIBUTEID_VALUE;
-        wv.value.value = e.var;
-        wv.value.hasValue = true;
-        UA_WriteRequest req;
-        UA_WriteRequest_init(&req);
-        req.nodesToWrite = &wv;
-        req.nodesToWriteSize = 1;
-        UA_WriteResponse resp = UA_Client_Service_write(c, req);
-        const UA_StatusCode service = resp.responseHeader.serviceResult;
-        const UA_StatusCode rc = service != UA_STATUSCODE_GOOD ? service : resp.resultsSize == 1 ? resp.results[0] : UA_STATUSCODE_BADUNEXPECTEDERROR;
-        UA_WriteResponse_clear(&resp);
-        if(rc != UA_STATUSCODE_GOOD) {
-            UA_SecureChannelState ch;
-            UA_SessionState ss;
-            UA_Client_getState(c, &ch, &ss, nullptr);
-            // no answer within timeout_ms, the channel or the session went (BadTimeout, BadSecureChannelClosed ...): the
-            // server may have taken the value or not - not a refusal (review 5, Q3-4: a server that answered late had
-            // it, and the HMI said "not written" and showed the value that was not sent as the server's). Only the
-            // request's status says so: the node's (results[0]) is the server's answer about the node - a gateway's
-            // BadNoCommunication for a device that is away is a refusal of this write (Q4-3; as 0.10.0)
-            unanswered = no_answer(service) || ss != UA_SESSIONSTATE_ACTIVATED;
-            why = unanswered ? std::string("no answer (") + UA_StatusCode_name(rc) + ")" : std::string("the server answered ") + UA_StatusCode_name(rc);
-            if(unanswered) lost_ = true;
-        }
-    }
-    const bool quiet = heartbeat_quiet(*it.tag);              // (a heartbeat refused again: said once)
     // (a value the node's type does not hold: not sent - not the server's refusal; it was said as one, and the OFF of a
     // held button kept a lasting "refused by the device" sign: #452 BUG-3)
-    write_done(*it.tag, w.value, why.empty() ? WriteResult::Sent : misfit ? WriteResult::DoesNotFit : unanswered ? WriteResult::NoAnswer : WriteResult::Refused,
-               misfit ? "'" + it.node_text + "': " + why : std::string());
-    if(misfit || (why.empty() && (!it.readable || it.tag == heartbeat_tag()))) return true;      // (a beat: nothing to show again)
-    if(unanswered) {
-        HML_WARN("opcua_client %s: %s -> '%s': %s - the server may hold it or not; the connection is made again", endpoint_.c_str(),
-                 it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
-        return false;
+    if(std::string why = encode(node_type(it), v, &e); !why.empty()) {
+        if(it.readable) { std::lock_guard<std::mutex> l(mu_); reread_.push_back(i); }      // (as misfit)
+        return Answer::not_sent("'" + it.node_text + "': " + why);
     }
-    if(!why.empty() && !quiet) HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), why.c_str());
+    UA_WriteValue wv;
+    UA_WriteValue_init(&wv);
+    wv.nodeId = it.node;                                   // (shallow copies: not cleared here)
+    wv.attributeId = UA_ATTRIBUTEID_VALUE;
+    wv.value.value = e.var;
+    wv.value.hasValue = true;
+    UA_WriteRequest req;
+    UA_WriteRequest_init(&req);
+    req.nodesToWrite = &wv;
+    req.nodesToWriteSize = 1;
+    UA_WriteResponse resp = UA_Client_Service_write(client_, req);
+    const UA_StatusCode service = resp.responseHeader.serviceResult;
+    const UA_StatusCode node = service != UA_STATUSCODE_GOOD ? service : resp.resultsSize == 1 ? resp.results[0] : UA_STATUSCODE_BADUNEXPECTEDERROR;
+    UA_WriteResponse_clear(&resp);
+    // no answer within timeout_ms, the channel or the session went (BadTimeout, BadSecureChannelClosed ...): the server may
+    // have taken the value or not - not a refusal (review 5, Q3-4: a server that answered late had it, and the HMI said "not
+    // written" and showed the value that was not sent as the server's). Only the request's status says so: the node's
+    // (results[0]) is the server's answer about the node - a gateway's BadNoCommunication for a device that is away is a
+    // refusal of this write (Q4-3; as 0.10.0)
+    Answer a = service_answer(service, session_active());
+    if(a.lost()) {
+        a.why = it.tag->name() + " -> '" + it.node_text + "': " + (a.kind == Outcome::NoAnswer ? "no answer (" + a.why + ") - the server may hold it or not" : a.why);
+        return lost(a);
+    }
+    a = node == UA_STATUSCODE_GOOD ? Answer::ok() : Answer::refused(std::string("the server answered ") + UA_StatusCode_name(node));
+    if(a.kind == Outcome::Refused && !heartbeat_quiet(*it.tag))       // (a heartbeat refused again: said once)
+        HML_WARN("opcua_client: %s -> '%s' not written: %s", it.tag->name().c_str(), it.node_text.c_str(), a.why.c_str());
+    if(a.kind == Outcome::Ok && (!it.readable || it.tag == heartbeat_tag())) return a;      // (a beat: nothing to show again)
     // The value is read back - written or refused: the tag shows only what is read (#483), and the subscription sends
     // changes only - a write the server took without a change (it kept or limited the value) would leave a widget the
-    // person moved at what was written (the read is "the read after the write": Tag::command)
+    // person moved at what was written (the read is "the read after the write": Tag::command). A read without an answer
+    // loses the connection - at the next pump: the write itself was answered.
     UA_DataValue dv;
     UA_DataValue_init(&dv);
-    const UA_StatusCode rc = read_attribute(c, it.node, UA_ATTRIBUTEID_VALUE, &dv);
+    const UA_StatusCode rc = read_attribute(client_, it.node, UA_ATTRIBUTEID_VALUE, &dv);
     // (a node that answers no good value - a gateway's BadNoCommunication - is left as the subscription shows it, as 0.10.0)
-    if(rc == UA_STATUSCODE_GOOD && UA_StatusCode_isEqualTop(node_status(dv), UA_STATUSCODE_GOOD) && dv.hasValue) on_value(w.item, &dv);
+    if(rc == UA_STATUSCODE_GOOD && UA_StatusCode_isEqualTop(node_status(dv), UA_STATUSCODE_GOOD) && dv.hasValue) on_value(i, &dv);
     UA_DataValue_clear(&dv);
-    return !(rc != UA_STATUSCODE_GOOD && lost(rc, "reading a value back"));
-}
-
-bool OpcUaClientDriver::lost(UA_StatusCode rc, const char* what)
-{
-    if(!no_answer(rc)) return false;
-    if(!lost_) HML_WARN("opcua_client %s: %s: no answer (%s) - the connection is made again", endpoint_.c_str(), what, UA_StatusCode_name(rc));
-    lost_ = true;
-    return true;
-}
-
-void OpcUaClientDriver::probe_answer(UA_Client*, void* self, UA_UInt32, UA_StatusCode st, UA_DataValue*)
-{
-    auto* d = static_cast<OpcUaClientDriver*>(self);
-    d->probe_out_ = false;
-    d->probe_done_ = millis();
-    if(no_answer(st)) d->probe_failed_ = true;               // (an answer about the node itself is an answer too)
-}
-
-bool OpcUaClientDriver::probe(UA_Client* c)
-{
-    const uint32_t now = millis();
-    if(probe_failed_) return false;
-    if(probe_out_) return now - probe_sent_ <= timeout_ms_;
-    if(now - probe_done_ < probe_ms_) return true;
-    UA_UInt32 id = 0;
-    probe_sent_ = now;
-    probe_out_ = UA_Client_readValueAttribute_async(c, UA_NODEID_NUMERIC(0, UA_NS0ID_SERVER_SERVERSTATUS_STATE), probe_answer, this, &id) == UA_STATUSCODE_GOOD;
-    if(!probe_out_) probe_done_ = now;
-    return true;
+    if(Answer rb = service_answer(rc, session_active()); rb.lost() && !pending_.lost()) {
+        rb.why = "reading '" + it.node_text + "' back: " + rb.why;
+        pending_ = lost(rb);
+    }
+    return a;
 }
 
 // The channel goes down before it was ever open (CONNECTED, HEL_SENT ... back to CONNECTING / CLOSED): a server - or
 // something in between - that takes the TCP connection and closes it. open62541 connects again at once by itself, and
-// that went on about 230 times a second within one try (review 5, Q3-10): session() counts it as a failed try. (A
+// that went on about 230 times a second within one try (review 5, Q3-10): connect_session counts it as a failed try. (A
 // channel that was open and is closed on purpose - from the None channel that finds the endpoints to the secure one -
 // is not one.)
 void OpcUaClientDriver::on_state(UA_Client* c, UA_SecureChannelState ch, UA_SessionState, UA_StatusCode)
@@ -739,156 +712,310 @@ void OpcUaClientDriver::on_state(UA_Client* c, UA_SecureChannelState ch, UA_Sess
     d->ch_prev_ = ch;
 }
 
-// The Value of every node that was found, in one Read (open62541 sends it as one request): each goes to its tag as a
-// value of the subscription does (on_value: a bad status greys the tag). False: no answer - the connection is lost.
-bool OpcUaClientDriver::read_all(UA_Client* c)
+Answer OpcUaClientDriver::connect_session()
 {
-    std::vector<UA_ReadValueId> ids;
-    std::vector<size_t> which;
+    ch_opened_ = false;
+    early_drops_ = 0;
+    ch_prev_ = UA_SECURECHANNELSTATE_CLOSED;
+    UA_StatusCode rc = UA_Client_connectAsync(client_, endpoint_.c_str());
+    if(rc != UA_STATUSCODE_GOOD) return Answer::broken(UA_StatusCode_name(rc));
+    const uint32_t t0 = millis();
+    while(running()) {
+        UA_Client_run_iterate(client_, 20);
+        UA_SecureChannelState ch;
+        UA_SessionState ss;
+        UA_StatusCode status = UA_STATUSCODE_GOOD;
+        UA_Client_getState(client_, &ch, &ss, &status);
+        if(ss == UA_SESSIONSTATE_ACTIVATED) return Answer::ok();
+        if(status != UA_STATUSCODE_GOOD) return Answer::broken(UA_StatusCode_name(status));
+        if(early_drops_ > 0) return Answer::broken(UA_StatusCode_name(UA_STATUSCODE_BADCONNECTIONCLOSED));     // (taken and closed: on_state)
+        if(millis() - t0 > timeout_ms_) return lost(Answer::no_answer(UA_StatusCode_name(UA_STATUSCODE_BADTIMEOUT)));
+    }
+    return Answer::ok();                                   // (stopped: FlowDriver closes it)
+}
+
+// maxKeepAliveCount for a publishing interval: a keep-alive at least every timeout_ms (decided in #483)
+static UA_UInt32 keepalive_count(uint32_t timeout_ms, double interval_ms)
+{
+    if(interval_ms < 1) interval_ms = 1;
+    return static_cast<UA_UInt32>(std::max(1.0, std::ceil(static_cast<double>(timeout_ms) / interval_ms)));
+}
+
+// The subscription and its monitored items. A node the server does not take is greyed (refused); the others go on.
+Answer OpcUaClientDriver::subscribe()
+{
+    UA_CreateSubscriptionRequest req = UA_CreateSubscriptionRequest_default();
+    req.requestedPublishingInterval = publish_ms_;
+    req.requestedMaxKeepAliveCount = keepalive_count(timeout_ms_, publish_ms_);
+    req.requestedLifetimeCount = std::max<UA_UInt32>(req.requestedLifetimeCount, 3 * req.requestedMaxKeepAliveCount);
+    UA_CreateSubscriptionResponse resp;
+    UA_CreateSubscriptionResponse_init(&resp);
+    __UA_Client_Service(client_, &req, &UA_TYPES[UA_TYPES_CREATESUBSCRIPTIONREQUEST], &resp, &UA_TYPES[UA_TYPES_CREATESUBSCRIPTIONRESPONSE]);
+    const UA_StatusCode rc = resp.responseHeader.serviceResult;
+    sub_id_ = rc == UA_STATUSCODE_GOOD ? resp.subscriptionId : 0;
+    double interval = resp.revisedPublishingInterval;
+    UA_UInt32 count = resp.revisedMaxKeepAliveCount;
+    UA_CreateSubscriptionResponse_clear(&resp);
+    if(rc != UA_STATUSCODE_GOOD) {
+        Answer a = service_answer(rc, session_active());
+        if(a.lost()) return lost(a);
+        // (a server that does not make subscriptions for this client: nothing to read - tried again after the back-off)
+        return Answer::broken("no subscription: " + a.why);
+    }
+    // The server chose another publishing interval (open62541 takes 100 ms at least): the keep-alive count is asked
+    // again for it - the window stays about timeout_ms
+    if(UA_UInt32 want = keepalive_count(timeout_ms_, interval); count > want && interval > 0) {
+        UA_ModifySubscriptionRequest mod;
+        UA_ModifySubscriptionRequest_init(&mod);
+        mod.subscriptionId = sub_id_;
+        mod.requestedPublishingInterval = interval;
+        mod.requestedMaxKeepAliveCount = want;
+        mod.requestedLifetimeCount = std::max<UA_UInt32>(10000, 3 * want);
+        mod.priority = req.priority;
+        UA_ModifySubscriptionResponse mresp;
+        UA_ModifySubscriptionResponse_init(&mresp);
+        __UA_Client_Service(client_, &mod, &UA_TYPES[UA_TYPES_MODIFYSUBSCRIPTIONREQUEST], &mresp, &UA_TYPES[UA_TYPES_MODIFYSUBSCRIPTIONRESPONSE]);
+        const UA_StatusCode mrc = mresp.responseHeader.serviceResult;
+        if(mrc == UA_STATUSCODE_GOOD) { interval = mresp.revisedPublishingInterval; count = mresp.revisedMaxKeepAliveCount; }
+        UA_ModifySubscriptionResponse_clear(&mresp);
+        if(Answer a = service_answer(mrc, session_active()); a.lost()) return lost(a);
+    }
+    // (a server looks at its keep-alive count once per publishing interval: a keep-alive may come up to one interval after
+    // interval x count - a correct server is never dropped for that)
+    window_ms_ = static_cast<uint32_t>(std::min(3600000.0, std::ceil(std::max(1.0, interval) * (std::max<UA_UInt32>(1, count) + 1.0))));
+
+    // the monitored items: clientHandle = the row
+    std::vector<size_t> rows;
     for(size_t i = 0; i < items_.size(); i++) {
-        if(UA_NodeId_isNull(&items_[i].node)) continue;
+        if(UA_NodeId_isNull(&items_[i].node)) { items_[i].tag->set_device_refused(true); continue; }
+        rows.push_back(i);
+    }
+    for(size_t from = 0; from < rows.size(); from += kItemsPerCall) {
+        const size_t n = std::min(kItemsPerCall, rows.size() - from);
+        std::vector<UA_MonitoredItemCreateRequest> mr(n);
+        for(size_t k = 0; k < n; k++) {
+            const size_t i = rows[from + k];
+            mr[k] = UA_MonitoredItemCreateRequest_default(items_[i].node);       // (the node id: a shallow copy, not cleared here)
+            mr[k].requestedParameters.samplingInterval = publish_ms_;
+            mr[k].requestedParameters.clientHandle = static_cast<UA_UInt32>(i);
+        }
+        UA_CreateMonitoredItemsRequest mreq;
+        UA_CreateMonitoredItemsRequest_init(&mreq);
+        mreq.subscriptionId = sub_id_;
+        mreq.timestampsToReturn = UA_TIMESTAMPSTORETURN_SOURCE;
+        mreq.itemsToCreate = mr.data();
+        mreq.itemsToCreateSize = n;
+        UA_CreateMonitoredItemsResponse mresp;
+        UA_CreateMonitoredItemsResponse_init(&mresp);
+        __UA_Client_Service(client_, &mreq, &UA_TYPES[UA_TYPES_CREATEMONITOREDITEMSREQUEST], &mresp, &UA_TYPES[UA_TYPES_CREATEMONITOREDITEMSRESPONSE]);
+        const UA_StatusCode service = mresp.responseHeader.serviceResult;
+        Answer a = service_answer(service, session_active());
+        for(size_t k = 0; k < n && !a.lost(); k++) {
+            Item& it = items_[rows[from + k]];
+            const UA_StatusCode rc_node = service != UA_STATUSCODE_GOOD ? service : mresp.resultsSize == n ? mresp.results[k].statusCode : UA_STATUSCODE_BADUNEXPECTEDERROR;
+            if(rc_node == UA_STATUSCODE_GOOD) { it.monitored = true; continue; }
+            HML_WARN("opcua_client: '%s': %s", it.node_text.c_str(), UA_StatusCode_name(rc_node));
+            it.tag->set_device_refused(true);
+        }
+        UA_CreateMonitoredItemsResponse_clear(&mresp);
+        if(a.lost()) return lost(a);
+    }
+    return Answer::ok();
+}
+
+Answer OpcUaClientDriver::open()
+{
+    closing_ = quiet_ = read_missing_ = false;
+    pending_ = Answer::ok();
+    sub_id_ = 0;
+    window_ms_ = 0;
+    publish_out_ = 0;
+    publish_max_ = kPublishRequests;
+    acks_.clear();
+    for(Item& it : items_) it.monitored = it.first = false;
+    { std::lock_guard<std::mutex> l(mu_); reread_.clear(); }
+    client_ = make_client();
+    if(!client_) return Answer::broken("the client cannot be made (see above)");
+    if(Answer a = connect_session(); a.kind != Outcome::Ok || !running()) return a;
+    for(Item& it : items_) {
+        const Answer a = resolve(it);
+        if(a.lost()) return a;
+        if(a.kind != Outcome::Ok) it.tag->set_device_refused(true);         // (no such node: no value)
+        if(!running()) return Answer::ok();
+    }
+    if(Answer a = subscribe(); a.kind != Outcome::Ok) return a;
+    last_heard_ = millis();
+    publish();
+    return pending_;
+}
+
+void OpcUaClientDriver::close()
+{
+    if(!client_) return;
+    // a server that does not answer is not asked to close the session (that waited timeout_ms once more): the channel is
+    // closed, the server drops the session when it times out
+    const bool quiet = quiet_ || (keepalive_deadline_ms() != 0 && static_cast<int32_t>(millis() - keepalive_deadline_ms()) >= 0);
+    closing_ = true;
+    t_closing = !running();                                // (not when the connection was lost: that is news)
+    if(quiet) UA_Client_disconnectSecureChannel(client_);
+    UA_Client_disconnect(client_);
+    UA_Client_delete(client_);
+    t_closing = false;
+    client_ = nullptr;
+    sub_id_ = 0;
+}
+
+// The Publish requests the server holds for this client: it answers one with the data changes of a publishing interval,
+// or with a keep-alive when there were none for maxKeepAliveCount intervals. (open62541's own subscription code is not
+// used: it has no word for a keep-alive, and its own watch waits publishing interval x maxKeepAliveCount + timeout_ms.)
+void OpcUaClientDriver::publish()
+{
+    while(sub_id_ != 0 && publish_out_ < publish_max_ && !pending_.lost()) {
+        UA_PublishRequest req;
+        UA_PublishRequest_init(&req);
+        req.requestHeader.timeoutHint = 10 * 60 * 1000;    // (the server holds it until it has something: the keep-alive comes before)
+        req.subscriptionAcknowledgements = acks_.empty() ? nullptr : acks_.data();
+        req.subscriptionAcknowledgementsSize = acks_.size();
+        UA_UInt32 id = 0;
+        const UA_StatusCode rc = __UA_Client_AsyncService(client_, &req, &UA_TYPES[UA_TYPES_PUBLISHREQUEST], publish_answer,
+                                                          &UA_TYPES[UA_TYPES_PUBLISHRESPONSE], this, &id);
+        if(rc != UA_STATUSCODE_GOOD) {
+            const Answer a = service_answer(rc, session_active());
+            pending_ = lost(a.lost() ? a : Answer::broken(std::string("publish: ") + UA_StatusCode_name(rc)));
+            return;
+        }
+        acks_.clear();
+        publish_out_++;
+    }
+}
+
+void OpcUaClientDriver::publish_answer(UA_Client*, void* self, UA_UInt32, void* response)
+{
+    static_cast<OpcUaClientDriver*>(self)->on_publish(*static_cast<const UA_PublishResponse*>(response));
+}
+
+void OpcUaClientDriver::on_publish(const UA_PublishResponse& r)
+{
+    if(publish_out_ > 0) publish_out_--;
+    if(closing_ || sub_id_ == 0) return;
+    const UA_StatusCode rc = r.responseHeader.serviceResult;
+    if(rc == UA_STATUSCODE_BADTOOMANYPUBLISHREQUESTS) { publish_max_ = 1; return; }      // (a server that holds one at a time)
+    if(rc != UA_STATUSCODE_GOOD) {
+        const Answer a = service_answer(rc, session_active());
+        if(a.lost() && !pending_.lost()) pending_ = lost(Answer{ a.kind, "the subscription: " + a.why, -1 });
+        return;                                            // (another refusal: asked again - the keep-alive timer watches)
+    }
+    if(r.subscriptionId != sub_id_) return;
+    last_heard_ = millis();
+    const UA_NotificationMessage& m = r.notificationMessage;
+    if(m.notificationDataSize > 0) {
+        for(size_t k = 0; k < r.availableSequenceNumbersSize; k++)
+            if(r.availableSequenceNumbers[k] == m.sequenceNumber) { acks_.push_back({ sub_id_, m.sequenceNumber }); break; }
+    }
+    else if(!all_first_values()) read_missing_ = true;     // (a keep-alive: the server has nothing more to send)
+    for(size_t n = 0; n < m.notificationDataSize; n++) {
+        const UA_ExtensionObject& x = m.notificationData[n];
+        if(x.encoding != UA_EXTENSIONOBJECT_DECODED && x.encoding != UA_EXTENSIONOBJECT_DECODED_NODELETE) continue;
+        if(x.content.decoded.type == &UA_TYPES[UA_TYPES_DATACHANGENOTIFICATION]) {
+            const auto* dc = static_cast<const UA_DataChangeNotification*>(x.content.decoded.data);
+            for(size_t k = 0; k < dc->monitoredItemsSize; k++) {
+                const UA_MonitoredItemNotification& mi = dc->monitoredItems[k];
+                if(mi.clientHandle >= items_.size()) continue;
+                items_[mi.clientHandle].first = true;
+                on_value(mi.clientHandle, &mi.value);
+            }
+        }
+        else if(x.content.decoded.type == &UA_TYPES[UA_TYPES_STATUSCHANGENOTIFICATION]) {
+            // the subscription's state changed on the server: a bad one is a subscription that is gone (BadTimeout: its
+            // lifetime ran out) - made again with the session
+            const auto* sc = static_cast<const UA_StatusChangeNotification*>(x.content.decoded.data);
+            if(UA_StatusCode_isBad(sc->status) && !pending_.lost())
+                pending_ = lost(Answer::broken(std::string("the subscription: ") + UA_StatusCode_name(sc->status)));
+        }
+    }
+}
+
+// The values of the monitored items whose first notification did not come before a keep-alive (a server that should
+// have sent it): read once, as they would have come.
+Answer OpcUaClientDriver::read_missing()
+{
+    read_missing_ = false;
+    std::vector<size_t> which;
+    for(size_t i = 0; i < items_.size(); i++) if(items_[i].monitored && !items_[i].first) which.push_back(i);
+    if(!which.empty() && !missing_said_) {
+        missing_said_ = true;
+        HML_INFO("opcua_client %s: the server sent a keep-alive before the first value of %zu node(s) (e.g. '%s'): read instead",
+                 endpoint_.c_str(), which.size(), items_[which[0]].node_text.c_str());
+    }
+    return read_values(which, "reading the values that did not come", true);
+}
+
+// The Value of these items in one Read: each goes to its tag as a value of the subscription does (on_value: a bad status
+// greys the tag). first: the first value of a monitored item (one that did not come before is not known: greyed).
+Answer OpcUaClientDriver::read_values(const std::vector<size_t>& which, const char* what, bool first)
+{
+    if(which.empty()) return Answer::ok();
+    std::vector<UA_ReadValueId> ids;
+    for(size_t i : which) {
         UA_ReadValueId id;
         UA_ReadValueId_init(&id);
-        id.nodeId = items_[i].node;                          // (a shallow copy: not cleared here)
+        id.nodeId = items_[i].node;                        // (a shallow copy: not cleared here)
         id.attributeId = UA_ATTRIBUTEID_VALUE;
         ids.push_back(id);
-        which.push_back(i);
     }
-    if(ids.empty()) return true;
     UA_ReadRequest req;
     UA_ReadRequest_init(&req);
     req.nodesToRead = ids.data();
     req.nodesToReadSize = ids.size();
     req.timestampsToReturn = UA_TIMESTAMPSTORETURN_SOURCE;
-    UA_ReadResponse resp = UA_Client_Service_read(c, req);
+    UA_ReadResponse resp = UA_Client_Service_read(client_, req);
     const UA_StatusCode rc = resp.responseHeader.serviceResult;
-    const bool answered = rc == UA_STATUSCODE_GOOD && resp.resultsSize == ids.size();
-    if(answered) for(size_t k = 0; k < which.size(); k++) on_value(which[k], &resp.results[k]);
-    else if(!lost(rc, "reading the values after the connection came")) HML_WARN("opcua_client %s: reading the values after the connection came: %s", endpoint_.c_str(),
-                  UA_StatusCode_name(rc != UA_STATUSCODE_GOOD ? rc : UA_STATUSCODE_BADUNEXPECTEDERROR));
+    Answer a = service_answer(rc, session_active());
+    if(a.kind == Outcome::Ok && resp.resultsSize == ids.size()) {
+        for(size_t k = 0; k < which.size(); k++) {
+            Item& it = items_[which[k]];
+            if(first && it.first) continue;                // (it came meanwhile)
+            it.first = it.first || first;
+            on_value(which[k], &resp.results[k]);
+        }
+    }
+    else if(!a.lost()) {
+        HML_WARN("opcua_client %s: %s: %s", endpoint_.c_str(), what, UA_StatusCode_name(rc != UA_STATUSCODE_GOOD ? rc : UA_STATUSCODE_BADUNEXPECTEDERROR));
+        if(first) for(size_t i : which) { items_[i].first = true; items_[i].tag->set_device_refused(true); }      // (not known: greyed)
+    }
     UA_ReadResponse_clear(&resp);
-    return answered;
+    if(a.lost()) { a.why = std::string(what) + ": " + a.why; return lost(a); }
+    return Answer::ok();
 }
 
-bool OpcUaClientDriver::session(UA_Client* c)
+bool OpcUaClientDriver::all_first_values() const
 {
-    lost_ = probe_out_ = probe_failed_ = ch_opened_ = false;
-    early_drops_ = 0;
-    ch_prev_ = UA_SECURECHANNELSTATE_CLOSED;
-    UA_StatusCode rc = UA_Client_connectAsync(c, endpoint_.c_str());
-    const uint32_t t0 = millis();
-    UA_SecureChannelState ch;
-    UA_SessionState ss;
-    UA_StatusCode status = UA_STATUSCODE_GOOD;
-    while(rc == UA_STATUSCODE_GOOD && running_) {
-        UA_Client_run_iterate(c, 20);
-        UA_Client_getState(c, &ch, &ss, &status);
-        if(ss == UA_SESSIONSTATE_ACTIVATED) break;
-        if(status != UA_STATUSCODE_GOOD) { rc = status; break; }
-        if(early_drops_ > 0) { rc = UA_STATUSCODE_BADCONNECTIONCLOSED; break; }        // (taken and closed: on_state)
-        if(millis() - t0 > timeout_ms_) { rc = UA_STATUSCODE_BADTIMEOUT; lost_ = true; break; }
-    }
-    if(!running_) return true;
-    if(rc != UA_STATUSCODE_GOOD) { HML_WARN("opcua_client %s: cannot connect: %s", endpoint_.c_str(), UA_StatusCode_name(rc)); return false; }
-
-    for(Item& it : items_) {
-        if(!resolve(c, it) && !lost_) it.tag->set_device_refused(true);                // (no such node: no value)
-        if(lost_ || !running_) return !running_;
-    }
-    UA_CreateSubscriptionRequest req = UA_CreateSubscriptionRequest_default();
-    req.requestedPublishingInterval = publish_ms_;
-    UA_CreateSubscriptionResponse resp = UA_Client_Subscriptions_create(c, req, nullptr, nullptr, nullptr);
-    if(resp.responseHeader.serviceResult != UA_STATUSCODE_GOOD) {
-        if(!lost(resp.responseHeader.serviceResult, "making the subscription"))
-            HML_WARN("opcua_client %s: no subscription: %s", endpoint_.c_str(), UA_StatusCode_name(resp.responseHeader.serviceResult));
-        return false;
-    }
-    const UA_UInt32 sub = resp.subscriptionId;
-    for(size_t i = 0; i < items_.size(); i++) {
-        if(UA_NodeId_isNull(&items_[i].node)) { items_[i].tag->set_device_refused(true); continue; }
-        UA_MonitoredItemCreateRequest mr = UA_MonitoredItemCreateRequest_default(items_[i].node);
-        mr.requestedParameters.samplingInterval = publish_ms_;
-        // (the request's status and the node's apart, as in do_write: UA_Client_MonitoredItems_createDataChange folds them)
-        UA_CreateMonitoredItemsRequest mreq;
-        UA_CreateMonitoredItemsRequest_init(&mreq);
-        mreq.subscriptionId = sub;
-        mreq.timestampsToReturn = UA_TIMESTAMPSTORETURN_SOURCE;
-        mreq.itemsToCreate = &mr;
-        mreq.itemsToCreateSize = 1;
-        void* context = &ctx_[i];
-        UA_Client_DataChangeNotificationCallback callback = data_change;
-        UA_Client_DeleteMonitoredItemCallback no_delete = nullptr;
-        UA_CreateMonitoredItemsResponse mresp = UA_Client_MonitoredItems_createDataChanges(c, mreq, &context, &callback, &no_delete);
-        const UA_StatusCode service = mresp.responseHeader.serviceResult;
-        const UA_StatusCode rc_node = service != UA_STATUSCODE_GOOD ? service : mresp.resultsSize == 1 ? mresp.results[0].statusCode : UA_STATUSCODE_BADUNEXPECTEDERROR;
-        UA_CreateMonitoredItemsResponse_clear(&mresp);
-        if(service != UA_STATUSCODE_GOOD && lost(service, "watching a node")) return false;
-        if(rc_node != UA_STATUSCODE_GOOD) {
-            HML_WARN("opcua_client: '%s': %s", items_[i].node_text.c_str(), UA_StatusCode_name(rc_node));
-            items_[i].tag->set_device_refused(true);
-        }
-    }
-    set_online(true);
-    // A reconnect is a start (driver.hpp): the values of all nodes are read once on this connection before anything is
-    // written - the subscription's first data comes when the server publishes, node by node, and a node whose value
-    // did not change since may come late. What the read gives is the server's now; the subscription goes on from it.
-    if(!read_all(c)) return false;
-    if(!running_) return true;
-    link_polled();
-    probe_done_ = millis();
-    while(running_) {
-        rc = UA_Client_run_iterate(c, 20);
-        UA_Client_getState(c, &ch, &ss, &status);
-        if(rc != UA_STATUSCODE_GOOD || ss != UA_SESSIONSTATE_ACTIVATED) {
-            HML_WARN("opcua_client %s: connection lost: %s", endpoint_.c_str(), UA_StatusCode_name(rc != UA_STATUSCODE_GOOD ? rc : status));
-            return false;
-        }
-        // a server that stopped answering while the TCP connection stays: lost (review 5, Q3-4 - the values were shown
-        // as good, the status tag 1, for 13 s and more)
-        if(!probe(c)) {
-            HML_WARN("opcua_client %s: connection lost: the server did not answer within %u ms", endpoint_.c_str(), static_cast<unsigned>(timeout_ms_));
-            lost_ = true;
-            return false;
-        }
-        std::deque<Write> todo;
-        { std::lock_guard<std::mutex> l(mu_); todo.swap(writes_); writing_ = !todo.empty(); }
-        for(size_t k = 0; k < todo.size(); k++) {
-            if(do_write(c, todo[k])) continue;
-            // no answer: the connection is lost - what was still to be written is not sent (as the queue: set_online)
-            for(size_t j = k + 1; j < todo.size(); j++) write_dropped(*items_[todo[j].item].tag, todo[j].value);
-            { std::lock_guard<std::mutex> l(mu_); writing_ = false; }
-            return false;
-        }
-        if(!todo.empty()) { std::lock_guard<std::mutex> l(mu_); writing_ = false; }
-    }
+    for(const Item& it : items_) if(it.monitored && !it.first) return false;
     return true;
 }
 
-void OpcUaClientDriver::thread_main()
+Answer OpcUaClientDriver::pump(uint32_t wait_ms)
 {
-    uint32_t backoff = reconnect_ms_;
-    while(running_) {
-        UA_Client* c = make_client();
-        bool clean = false, was_online = false;
-        if(c) {
-            clean = session(c);
-            was_online = online_ == 1;
-            if(!clean && running_) set_online(false);       // (at once: greyed, status tag 0 - the disconnect below takes a moment)
-            t_closing = clean || !running_;                  // (not when the connection was lost: that is news)
-            // a server that does not answer is not asked to close the session (that waited timeout_ms once more): the
-            // channel is closed, the server drops the session when it times out
-            if(lost_) UA_Client_disconnectSecureChannel(c);
-            UA_Client_disconnect(c);
-            UA_Client_delete(c);
-            t_closing = false;
-        }
-        set_online(false);
-        if(!running_ || clean) break;
-        if(was_online) backoff = reconnect_ms_;
-        for(uint32_t t = 0; t < backoff && running_; t += 50) sleep_ms(50);
-        backoff = std::min<uint32_t>(backoff * 2, 30000);
+    if(pending_.lost()) return pending_;
+    const UA_StatusCode rc = UA_Client_run_iterate(client_, wait_ms);
+    if(pending_.lost()) return pending_;
+    UA_SecureChannelState ch;
+    UA_SessionState ss;
+    UA_StatusCode status = UA_STATUSCODE_GOOD;
+    UA_Client_getState(client_, &ch, &ss, &status);
+    if(rc != UA_STATUSCODE_GOOD || ss != UA_SESSIONSTATE_ACTIVATED) {
+        const UA_StatusCode why = rc != UA_STATUSCODE_GOOD ? rc : status != UA_STATUSCODE_GOOD ? status : UA_STATUSCODE_BADSESSIONCLOSED;
+        return lost(service_answer(why, false));
     }
-    set_online(false);
+    if(read_missing_) if(Answer a = read_missing(); a.lost()) return a;
+    std::vector<size_t> again;
+    { std::lock_guard<std::mutex> l(mu_); again.swap(reread_); }
+    std::sort(again.begin(), again.end());
+    again.erase(std::unique(again.begin(), again.end()), again.end());
+    again.erase(std::remove_if(again.begin(), again.end(), [this](size_t i) { return UA_NodeId_isNull(&items_[i].node); }), again.end());
+    if(Answer a = read_values(again, "reading a value that was not sent", false); a.lost()) return a;
+    publish();
+    return pending_;
 }
 
 } // namespace

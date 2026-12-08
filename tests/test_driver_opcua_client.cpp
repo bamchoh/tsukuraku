@@ -696,13 +696,13 @@ TEST_CASE("opcua_client: a server that stops answering while TCP stays is a lost
     Driver* d = start_plc(rt, t, base_cfg(server));
     const uint64_t e0 = d->link_epoch();
 
-    // the server hangs: no answer, the TCP connection stays open. Before: values shown as good, the status tag 1, for
-    // 13 s and more - nothing told the client (the subscription waits, open62541 waits)
+    // the server hangs: no answer, the TCP connection stays open. Before #479: values shown as good, the status tag 1,
+    // for 13 s and more - nothing told the client (the subscription waits, open62541 waits); now its keep-alive is missed
     server.pause(true);
     const uint32_t t0 = millis();
     REQUIRE(wait_for(rt, [&] { return d->link_state() == 0 && t.online->get_number() == 0; }, 6000));
     const uint32_t took = millis() - t0;
-    MESSAGE("lost after " << took << " ms (timeout_ms 1000, asked every 250 ms)");
+    MESSAGE("lost after " << took << " ms (timeout_ms 1000: a keep-alive at least every second)");
     CHECK(took < 2500);
     CHECK(tag_device_offline(*t.temp));                               // greyed: not shown as the server's
     CHECK(tag_device_offline(*t.count));
@@ -734,7 +734,8 @@ TEST_CASE("opcua_client: a write the server does not answer is no answer, not a 
     t.count->set_number(7, nullptr);                                // (sent before the client knows: it waits timeout_ms)
     REQUIRE(wait_for(rt, [&] { return notice("count", WriteProblem::NoAnswer); }, 6000));
     CHECK_FALSE(notice("count", WriteProblem::Refused));           // (before: "refused by the device" - BadTimeout taken as an answer)
-    CHECK(log.has("no answer (BadTimeout)"));
+    // (said by the flow as the connection is given up - just after the write was told "no answer")
+    CHECK(wait_for(rt, [&] { return log.has("no answer (BadTimeout)"); }, 2000));
     CHECK_FALSE(log.has("not written: the server answered BadTimeout"));
     // the 7 the tag showed is not the server's: no value / greyed (the connection is lost too), never shown as good
     REQUIRE(wait_for(rt, [&] { return d->link_state() == 0; }, 4000));
@@ -844,7 +845,7 @@ TEST_CASE("opcua_client: a gateway's BadNoCommunication for one node is that nod
 // Every lost connection leaves its session on the server: the channel is gone, the server cannot know that the client is,
 // and keeps it for the session timeout the client asked for - open62541's default 20 min. Tsukuraku's opcua_server takes
 // 20 sessions: after 20 losses nobody could connect (review 5, Q4-2). The client asks for 4 x timeout_ms, at least 10 s: a
-// lost session goes soon; a live one is kept (the client asks the server's state every timeout_ms / 4).
+// lost session goes soon; a live one is kept (its Publish requests, answered at least every timeout_ms).
 TEST_CASE("opcua_client: a lost connection's session goes from the server soon (the client asks for a short session timeout); a live one stays (review 5, Q4-2)" * doctest::test_suite("safety"))
 {
     TestServer server({ nullptr, false, false });
@@ -877,6 +878,206 @@ TEST_CASE("opcua_client: a lost connection's session goes from the server soon (
     CHECK(d->link_state() == 1);
     t.count->set_number(8, nullptr);
     CHECK(wait_for(rt, [&] { return server.number("Count") == 8; }));
+}
+
+// ================================================================ the common connection flow (#483): keep-alive, first values, writes
+
+namespace {
+// OPC UA binary over TCP without security: a message is a chunk "MSGF" with its length at 4; the body of a response
+// starts at 24 (after the channel id, the token, the sequence number and the request id) with its type id - a
+// PublishResponse: the four-byte node id 829.
+uint32_t le32(const std::string& f, size_t at)
+{
+    return static_cast<uint32_t>(static_cast<uint8_t>(f[at])) | static_cast<uint32_t>(static_cast<uint8_t>(f[at + 1])) << 8 |
+           static_cast<uint32_t>(static_cast<uint8_t>(f[at + 2])) << 16 | static_cast<uint32_t>(static_cast<uint8_t>(f[at + 3])) << 24;
+}
+size_t ua_frame(const std::string& b)
+{
+    if(b.size() < 8) return 0;
+    const uint32_t n = le32(b, 4);
+    return n >= 8 ? n : b.size();
+}
+bool ua_publish_response(const std::string& f)
+{
+    return f.size() >= 28 && f.compare(0, 3, "MSG") == 0 && static_cast<uint8_t>(f[24]) == 0x01 && f[25] == 0 && (le32(f, 24) >> 16) == 829;
+}
+// A PublishResponse with notifications made a keep-alive (true: it had some). A message cannot be left out: the secure
+// channel counts them (a gap is BadSecurityChecksFailed). ResponseHeader: timestamp, handle, result (28 .. 44), no
+// diagnostics (a 0 mask), no string table, no additional header (two-byte null node id, no body); subscription id; the
+// available sequence numbers; moreNotifications; the NotificationMessage: sequence number, publish time, the
+// notifications - cut there, with no notification, no result and no diagnostic after.
+bool ua_values_to_keepalive(std::string& f)
+{
+    if(!ua_publish_response(f) || f.size() < 60 || f[44] != 0) return false;
+    const int32_t strings = static_cast<int32_t>(le32(f, 45));
+    if(strings > 0 || f[49] != 0 || f[50] != 0 || f[51] != 0) return false;
+    const int32_t avail = static_cast<int32_t>(le32(f, 56));
+    const size_t at = 60 + 4 * static_cast<size_t>(avail > 0 ? avail : 0) + 1 + 4 + 8;
+    if(f.size() < at + 4 || static_cast<int32_t>(le32(f, at)) <= 0) return false;
+    f.resize(at);
+    f.append(std::string(12, '\0'));                               // (no notification, no result, no diagnostic)
+    const uint32_t n = static_cast<uint32_t>(f.size());
+    for(int k = 0; k < 4; k++) f[4 + static_cast<size_t>(k)] = static_cast<char>((n >> (8 * k)) & 0xFF);
+    return true;
+}
+} // namespace
+
+// Q4-4 (review 5): a server that stops publishing - its subscription is stuck - but still answers every read and write.
+// #479 asked the server's state every timeout_ms / 4: answered, so the values stayed "good" while nothing came. The
+// keep-alive of the subscription is what says that the server is there (#483): it is due at least every timeout_ms.
+TEST_CASE("opcua_client: a server that stops publishing but answers reads is a lost connection within about timeout_ms (keep-alive, #483; review 5, Q4-4)" * doctest::test_suite("safety"))
+{
+    TestServer server({ nullptr, false, false });
+    hmltest::LinkProxy proxy(server.port);
+    std::atomic<bool> swallow{ false };
+    proxy.filter_answers(ua_frame, [&](std::string& f) { return swallow && ua_publish_response(f); });
+    Runtime rt;
+    Tags t(rt);
+    StopDrivers stop;
+    json cfg = base_cfg(server);
+    cfg["endpoint"] = "opc.tcp://127.0.0.1:" + std::to_string(proxy.port());
+    Driver* d = start_plc(rt, t, cfg);                              // (timeout_ms 1000)
+    const uint64_t e0 = d->link_epoch();
+
+    swallow = true;                                                 // no data change, no keep-alive any more; reads, writes answered
+    const uint32_t t0 = millis();
+    REQUIRE(wait_for(rt, [&] { return d->link_state() == 0 && t.online->get_number() == 0; }, 8000));
+    const uint32_t took = millis() - t0;
+    MESSAGE("lost after " << took << " ms (timeout_ms 1000)");
+    CHECK(took < 2500);
+    CHECK(tag_device_offline(*t.temp));
+
+    // it publishes again: connected anew, read, written
+    swallow = false;
+    REQUIRE(wait_for(rt, [&] { return d->link_epoch() > e0 && d->link_read() && t.online->get_number() == 1; }, 15000));
+    server.set("Temp", 33.0, UA_TYPES_DOUBLE);
+    CHECK(wait_for(rt, [&] { return t.temp->get_number() == 33.0; }));
+    REQUIRE(rt.wait_writable());
+    t.count->set_number(12, nullptr);
+    CHECK(wait_for(rt, [&] { return server.number("Count") == 12; }));
+}
+
+// maxKeepAliveCount = ceil(timeout_ms / publish_ms): a longer publish_ms asks for fewer intervals - the server still says
+// it is there at least every timeout_ms (here 2 x 600 ms; given up after (2 + 1) x 600 ms + 0.1 s); open62541's default
+// (10 intervals) would have waited 6 s and more. A server with nothing to send is not taken for a lost one.
+TEST_CASE("opcua_client: with a long publish_ms a quiet server stays connected and a hang is still seen within about timeout_ms (#483)" * doctest::test_suite("safety"))
+{
+    TestServer server({ nullptr, false, false });
+    Runtime rt;
+    Tags t(rt);
+    StopDrivers stop;
+    json cfg = base_cfg(server);
+    cfg["publish_ms"] = 600;
+    Driver* d = start_plc(rt, t, cfg);                              // (timeout_ms 1000: a keep-alive every 1.2 s at the longest)
+    const uint64_t e0 = d->link_epoch();
+    wait_for(rt, [] { return false; }, 4000);                        // nothing changes on the server
+    CHECK(d->link_state() == 1);
+    CHECK(d->link_epoch() == e0);
+    CHECK(t.online->get_number() == 1);
+    CHECK_FALSE(tag_device_offline(*t.temp));
+
+    server.pause(true);
+    const uint32_t t0 = millis();
+    REQUIRE(wait_for(rt, [&] { return d->link_state() == 0 && t.online->get_number() == 0; }, 8000));
+    const uint32_t took = millis() - t0;
+    MESSAGE("lost after " << took << " ms (publish_ms 600, timeout_ms 1000)");
+    CHECK(took < 2500);                                             // (at most 1.9 s after the last keep-alive)
+    server.pause(false);
+    CHECK(wait_for(rt, [&] { return d->link_epoch() > e0 && d->link_read() && t.online->get_number() == 1; }, 15000));
+}
+
+// The nodes count as read on a connection when every monitored item delivered its first value (the server sends it once
+// the item is made) - not at a Read of their own (read_all, before #483). Until then: connected, nothing written, the
+// status tag 0. A server that sends a keep-alive before every first value has come: the rest is read.
+TEST_CASE("opcua_client: the nodes are read when every monitored item delivered its first value; a keep-alive before that reads the rest (#483)" * doctest::test_suite("safety"))
+{
+    LogCapture log;
+    TestServer server({ nullptr, false, false });
+    hmltest::LinkProxy proxy(server.port);
+    enum class Swallow { None, All, Values };
+    std::atomic<Swallow> swallow{ Swallow::All };
+    proxy.filter_answers(ua_frame, [&](std::string& f) {
+        if(swallow == Swallow::All) return ua_publish_response(f);
+        if(swallow == Swallow::Values) ua_values_to_keepalive(f);    // (passed on as a keep-alive)
+        return false;
+    });
+    Runtime rt;
+    Tags t(rt);
+    StopDrivers stop;
+    json cfg = base_cfg(server);
+    cfg["security"] = "none";
+    cfg["name"] = "plc";
+    cfg["timeout_ms"] = 1000;
+    cfg["endpoint"] = "opc.tcp://127.0.0.1:" + std::to_string(proxy.port());
+    t.count->set_device_driver("plc");
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    Driver* d = drivers().all().at(0);
+
+    // no publish answered: the session and the subscription are there, the values are not
+    REQUIRE(wait_for(rt, [&] { return d->link_state() == 1; }));
+    wait_for(rt, [] { return false; }, 300);
+    CHECK_FALSE(d->link_read());
+    CHECK(t.online->get_number() == 0);
+    CHECK_FALSE(d->takes_writes());
+    CHECK(t.temp->get_number() == 0);
+    // ... and no keep-alive either: a server that does not answer
+    REQUIRE(wait_for(rt, [&] { return d->link_state() == 0; }, 5000));
+
+    // keep-alives, but the values do not come: read once a keep-alive says there is nothing more
+    swallow = Swallow::Values;
+    REQUIRE(wait_for(rt, [&] { return d->link_read() && t.online->get_number() == 1; }, 15000));
+    CHECK(t.temp->get_number() == 21.5);
+    CHECK(t.count->get_number() == 5);
+    CHECK(t.name->get().str == "a");
+    CHECK(t.big->get_number() == 1);
+    CHECK(log.has("the server sent a keep-alive before the first value of 5 node(s)"));
+
+    // as a server should: the values come with the first publish - read on the connection then, all of them
+    const uint64_t e1 = d->link_epoch();
+    server.set("Temp", 22.5, UA_TYPES_DOUBLE);
+    server.set("Big", static_cast<UA_Int32>(7), UA_TYPES_INT32);
+    swallow = Swallow::None;
+    proxy.away(true);
+    REQUIRE(wait_for(rt, [&] { return d->link_state() == 0; }, 5000));
+    proxy.away(false);
+    bool all_there = false;
+    REQUIRE(wait_for(rt, [&] {
+        if(d->link_epoch() <= e1 || t.online->get_number() != 1) return false;
+        all_there = t.temp->get_number() == 22.5 && t.big->get_number() == 7 && t.count->get_number() == 5;
+        return true;
+    }, 15000));
+    CHECK(all_there);                                               // (when the status tag says 1, every value is the server's)
+}
+
+// Writes are FlowDriver's: one waiting goes out before the next pump of the client's event loop (at most 20 ms), not
+// with the next publish; the value is read back after it (the subscription sends changes only - #489).
+TEST_CASE("opcua_client: a write goes out at once, not with the next publish, and the tag shows the value read back (#483, #489)")
+{
+    TestServer server({ nullptr, false, false });
+    Runtime rt;
+    Tags t(rt);
+    StopDrivers stop;
+    json cfg = base_cfg(server);
+    cfg["publish_ms"] = 3000;
+    Driver* d = start_plc(rt, t, cfg);
+    const uint64_t e0 = d->link_epoch();
+    for(int i = 0; i < 5; i++) {
+        const uint32_t t0 = millis();
+        t.count->set_number(20 + i, nullptr);
+        REQUIRE(wait_for(rt, [&] { return server.number("Count") == 20 + i && t.count->get_number() == 20 + i; }, 2000));
+        const uint32_t took = millis() - t0;
+        CHECK(took < 500);                                          // (the next publish: up to 3 s away)
+        if(i == 0) MESSAGE("written and shown after " << took << " ms (publish_ms 3000)");
+    }
+    // a value the server keeps (no change, nothing published): the tag shows it at once, read back
+    write_notices_clear();
+    server.writable("Count", false);
+    t.count->set_number(99, nullptr);
+    CHECK(wait_for(rt, [&] { return notice("count", WriteProblem::Refused); }, 2000));
+    CHECK(wait_for(rt, [&] { return t.count->get_number() == 24; }, 500));
+    CHECK(d->link_epoch() == e0);
 }
 
 #endif
