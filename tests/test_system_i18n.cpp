@@ -181,6 +181,7 @@ TEST_CASE("system i18n: the questions and messages an operator reads are in ever
         "Accept it only if the designer shows the same fingerprint.", "Remove this designer? It cannot send projects any more.",
         "Delete this key?", "Replace the project with '%s'? The runtime restarts.", "0 to 86400 seconds", "mail is switched off", "All run",
         "Your changes are not applied yet: press Apply first (this used the settings as they were).",
+        "Not written: the driver did not get to it in time - nothing was sent.", "No answer from the driver: the write may have reached the device - read the address to see.",
     };
     for(const char* lang : { "ja", "de", "zh" }) {
         set_system_language(lang);
