@@ -518,6 +518,7 @@ void Ui::unload_all()
     m.owned_strings.clear();
     m.current = -1;
     m.history.clear();
+    fonts_release_unused();                                  // (the fonts of a file before that only these screens used)
 }
 
 bool Ui::show_screen(const std::string& name, const std::string& anim, bool replace)

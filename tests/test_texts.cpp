@@ -14,6 +14,12 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
+#endif
 
 using namespace hml;
 using hmltest::Runtime;
@@ -44,6 +50,26 @@ struct Fixture {
 };
 
 std::string label_text(lv_obj_t* o) { return lv_label_get_text(o); }
+
+// Has this process the file open? (Windows: it cannot be opened without sharing - what keeps it from being deleted or
+// replaced; Linux: one of /proc/self/fd names it.)
+bool open_here(const fs::path& p)
+{
+#ifdef _WIN32
+    int fd = -1;
+    if(_wsopen_s(&fd, p.wstring().c_str(), _O_RDONLY | _O_BINARY, _SH_DENYRW, _S_IREAD) != 0) return true;
+    _close(fd);
+    return false;
+#else
+    std::error_code ec;
+    const fs::path want = fs::canonical(p, ec);
+    for(const auto& e : fs::directory_iterator("/proc/self/fd", ec)) {
+        std::error_code ec2;
+        if(fs::read_symlink(e.path(), ec2) == want) return true;
+    }
+    return false;
+#endif
+}
 
 // the n-th child of a class (LVGL puts a dropdown's list on the screen too, so indexes shift)
 lv_obj_t* nth(lv_obj_t* parent, const lv_obj_class_t* cls, int n)
@@ -177,6 +203,64 @@ TEST_CASE("font: every size from the project's file, built-in symbols as the fal
     set_font_file("");
     CHECK_FALSE(has_font_file());
     CHECK(font_of_size(20) == nullptr);
+}
+
+// The fonts of a file read before are freed - and the file closed - once nothing uses them any more: after the screens
+// that used them are deleted and the theme that had one changed; never before (LVGL draws with them). At the end of
+// the runtime every font file is closed. Kept open, the file could not be deleted or replaced on Windows (a test folder
+// stayed), and on a device a font replaced by a deploy stayed open in the program a restart executes (#483).
+TEST_CASE("font: the file of a font that is no longer used is closed - after the screens that used it are deleted, never before")
+{
+    Fixture f;
+    lv_display_t* disp = lv_display_get_default();
+    auto theme = [&](const lv_font_t* font) {
+        lv_display_set_theme(disp, lv_theme_default_init(disp, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_RED), false, font));
+    };
+    const hmltest::TempDir tmp("hml_font_files");
+    const fs::path a = tmp / "a.otf", b = tmp / "b.otf";
+    REQUIRE(fs::exists(font_path()));
+    fs::copy_file(font_path(), a);
+    fs::copy_file(font_path(), b);
+
+    // the font of a: a screen draws with size 20, the theme has size 16 (Project::apply_theme)
+    set_font_file(a.generic_string());
+    theme(font_of_size(16));
+    json scr = json::parse(R"~({ "name": "main", "children": [ { "type": "label", "text": "温度 25.0", "style": { "font": 20 } } ] })~");
+    REQUIRE(ui().add_screen(scr, "/base"));
+    REQUIRE(ui().show_screen("main", "none"));
+    hmltest::Lvgl::get().render();
+    CHECK(open_here(a));
+
+    // another file: what the screen and the theme use is kept, the file open
+    set_font_file(b.generic_string());
+    CHECK(fonts_kept() == 2);
+    CHECK(open_here(a));
+    hmltest::Lvgl::get().render();                               // (drawn with it still)
+    ui().unload_all();                                           // the screen goes: its size 20 with it
+    CHECK(fonts_kept() == 1);
+    CHECK(open_here(a));
+    theme(font_of_size(16));                                     // the theme takes b's (as Project::apply_theme does)
+    fonts_release_unused();
+    CHECK(fonts_kept() == 0);
+    CHECK_FALSE(open_here(a));
+    std::error_code ec;
+    CHECK(fs::remove(a, ec));                                    // (Windows: it could not be deleted)
+    CHECK_FALSE(ec);
+
+    // the end of the runtime: the theme and the top layer have b's font, a label on the top layer draws with it
+    lv_obj_set_style_text_font(lv_layer_top(), font_of_size(16), LV_PART_MAIN);
+    lv_obj_t* on_top = lv_label_create(lv_layer_top());
+    lv_label_set_text(on_top, "温度");
+    hmltest::Lvgl::get().render();
+    CHECK(open_here(b));
+    fonts_close();
+    CHECK_FALSE(has_font_file());
+    CHECK(fonts_kept() == 0);
+    CHECK_FALSE(open_here(b));
+    CHECK(lv_obj_get_style_text_font(on_top, LV_PART_MAIN) == LV_FONT_DEFAULT);
+    hmltest::Lvgl::get().render();                               // (drawn with the built-in font)
+    lv_obj_delete(on_top);
+    CHECK(fs::remove(b, ec));
 }
 
 // ================================================================ security / robustness

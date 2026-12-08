@@ -3,6 +3,10 @@
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
 #include "src/misc/lv_text_private.h"
+#include "src/core/lv_obj_private.h"          // (the styles of an object: which font they name - fonts_release_unused)
+#include "src/core/lv_obj_style_private.h"
+#include "src/display/lv_display_private.h"   // (the screens and layers of a display, its theme)
+#include "src/themes/lv_theme_private.h"
 #include "font_cmap.hpp"
 #include "project_archive.hpp"
 
@@ -47,8 +51,43 @@ struct TtfFont {
     int        size = 0;
 };
 std::map<int, std::unique_ptr<TtfFont>> s_ttf;   // by size
+// The fonts of the file before (set_font_file): kept - their file open - while LVGL still uses one, freed and the file
+// closed when nothing does any more (fonts_release_unused).
+std::vector<std::unique_ptr<TtfFont>> s_retired;
 FontCmap s_cmap;
 bool s_font_failed = false;
+
+// Does an object of this tree name the font in one of its styles - local or the theme's, of any part and state? (What
+// an object draws with is in its styles or inherited from a parent's: an object of the tree has it then.)
+bool tree_uses(lv_obj_t* root, const lv_font_t* f)
+{
+    if(!root) return false;
+    struct Look { const lv_font_t* f; bool found; } look{ f, false };
+    lv_obj_tree_walk(root, [](lv_obj_t* obj, void* user) -> lv_obj_tree_walk_res_t {
+        auto* l = static_cast<Look*>(user);
+        for(uint32_t i = 0; i < obj->style_cnt; i++) {
+            lv_style_value_t v;
+            if(lv_style_get_prop(obj->styles[i].style, LV_STYLE_TEXT_FONT, &v) == LV_STYLE_RES_FOUND && v.ptr == l->f) {
+                l->found = true;
+                return LV_OBJ_TREE_WALK_END;
+            }
+        }
+        return LV_OBJ_TREE_WALK_NEXT;
+    }, &look);
+    return look.found;
+}
+
+// Is the font used by LVGL: a theme of a display, or an object of its screens and layers?
+bool font_in_use(const lv_font_t* f)
+{
+    for(lv_display_t* d = lv_display_get_next(nullptr); d; d = lv_display_get_next(d)) {
+        for(const lv_theme_t* th = d->theme; th; th = th->parent)
+            if(th->font_small == f || th->font_normal == f || th->font_large == f) return true;
+        for(uint32_t i = 0; i < d->screen_cnt; i++) if(tree_uses(d->screens[i], f)) return true;
+        for(lv_obj_t* layer : { d->bottom_layer, d->top_layer, d->sys_layer }) if(tree_uses(layer, f)) return true;
+    }
+    return false;
+}
 
 bool ttf_glyph_dsc(const lv_font_t* font, lv_font_glyph_dsc_t* dsc, uint32_t letter, uint32_t next)
 {
@@ -78,10 +117,11 @@ const lv_font_t* montserrat(int size)
 void set_font_file(const std::string& path)
 {
     if(path == s_font_file) return;
-    // The fonts made so far are kept, not destroyed: a theme or a style made before may still
-    // point at one (a font file changes only when a project is loaded again, so this is little).
-    static std::vector<std::unique_ptr<TtfFont>> retired;
-    for(auto& [size, f] : s_ttf) retired.push_back(std::move(f));
+    // The fonts made so far are not destroyed at once: a theme or a style made before may still point at one (the
+    // screens of the project before, until they are deleted). Each is freed - and its file closed - as soon as nothing
+    // uses it any more: now, when the screens are deleted (Ui::unload_all) or the theme changes (Project::apply_theme).
+    // Kept open, the file could not be deleted or replaced on Windows, and stayed open on a device after a deploy.
+    for(auto& [size, f] : s_ttf) s_retired.push_back(std::move(f));
     s_ttf.clear();
     s_font_file = path;
     s_font_failed = false;
@@ -89,6 +129,45 @@ void set_font_file(const std::string& path)
         std::string err;
         if(!s_cmap.load(path, &err)) { HML_ERROR("font '%s': %s: using the built-in font", path.c_str(), err.c_str()); s_font_failed = true; }
     }
+    fonts_release_unused();
+}
+
+void fonts_release_unused()
+{
+#if LV_USE_TINY_TTF
+    if(s_retired.empty() || !lv_is_initialized()) return;
+    for(auto it = s_retired.begin(); it != s_retired.end();) {
+        TtfFont& t = **it;
+        if(font_in_use(&t.use) || font_in_use(t.ttf)) { ++it; continue; }
+        lv_tiny_ttf_destroy(t.ttf);                      // (closes the file)
+        it = s_retired.erase(it);
+    }
+#endif
+}
+
+size_t fonts_kept() { return s_retired.size(); }
+
+void fonts_close()
+{
+    if(!lv_is_initialized()) return;
+    set_font_file("");
+    // (the theme and the layers named the font of the file - Project::apply_theme: the built-in font instead, the same
+    // way the tests' Runtime puts the theme back)
+    for(lv_display_t* d = lv_display_get_next(nullptr); d; d = lv_display_get_next(d)) {
+        lv_theme_t* th = d->theme;
+        bool ours = false;
+        for(const auto& t : s_retired) ours = ours || (th && (th->font_normal == &t->use || th->font_small == &t->use || th->font_large == &t->use));
+        if(ours && th == lv_theme_default_get())
+            lv_theme_default_init(d, th->color_primary, th->color_secondary, (th->flags & 1) != 0, LV_FONT_DEFAULT);   // (1: dark)
+        for(lv_obj_t* layer : { d->top_layer, d->sys_layer }) {
+            if(!layer) continue;
+            lv_style_value_t v;
+            if(lv_obj_get_local_style_prop(layer, LV_STYLE_TEXT_FONT, &v, LV_PART_MAIN) != LV_STYLE_RES_FOUND) continue;
+            for(const auto& t : s_retired) if(v.ptr == &t->use) { lv_obj_remove_local_style_prop(layer, LV_STYLE_TEXT_FONT, LV_PART_MAIN); break; }
+        }
+    }
+    fonts_release_unused();
+    if(!s_retired.empty()) HML_WARN("font: %zu size(s) of the font file are still used at the end: their file stays open", s_retired.size());
 }
 
 bool has_font_file() { return !s_font_file.empty(); }

@@ -778,6 +778,7 @@ int main(int argc, char** argv)
     hml::scripts().clear();
     hml::project().stop_logs();
     hml::ui().unload_all();
+    hml::fonts_close();                              // (the font file: not open in the program a restart executes)
     hml::project().unload();
     lv_deinit();
     hml::tags().clear();
