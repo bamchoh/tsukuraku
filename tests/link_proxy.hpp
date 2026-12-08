@@ -17,8 +17,10 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -86,6 +88,15 @@ public:
     // true: a connection is taken and closed at once (a server that refuses it after the TCP handshake)
     void close_at_accept(bool on) { close_at_accept_ = on; }
     int accepted() const { return accepted_.load(); }                // (the TCP connections taken, closed at once or not)
+    // What the device sends, in frames: frame(buf) says how long the frame at the start of buf is (0: not all of it is
+    // there yet); a frame for which drop(frame) says true is not passed on - a device that stops answering one kind of
+    // request and answers the others; drop may also change the frame it passes on. Set before the driver connects.
+    void filter_answers(std::function<size_t(const std::string&)> frame, std::function<bool(std::string&)> drop)
+    {
+        std::lock_guard<std::mutex> l(mu_);
+        frame_ = std::move(frame);
+        drop_ = std::move(drop);
+    }
 
 private:
     static sockaddr_in loopback(uint16_t port)
@@ -154,19 +165,37 @@ private:
     // from -> to until either side closes; then both are cut (the other pump ends too)
     void pump(Sock from, Sock to, bool answers)
     {
+        std::function<size_t(const std::string&)> frame;
+        std::function<bool(std::string&)> drop;
+        if(answers) { std::lock_guard<std::mutex> l(mu_); frame = frame_; drop = drop_; }
+        auto send_all = [&](const char* p, int n) {
+            int sent = 0;
+            while(sent < n) {
+                const int k = static_cast<int>(send(to, p + sent, n - sent, kSendFlags));
+                if(k <= 0) break;
+                sent += k;
+            }
+            return sent == n;
+        };
+        std::string held;                                    // (filter_answers: a frame not all there yet)
         char buf[8192];
         while(running_) {
             if(!readable(from, 20)) continue;
             const int n = static_cast<int>(recv(from, buf, sizeof(buf), 0));
             if(n <= 0) break;
             if(answers && slow_ms_ > 0) std::this_thread::sleep_for(std::chrono::milliseconds(slow_ms_.load()));
-            int sent = 0;
-            while(sent < n) {
-                const int k = static_cast<int>(send(to, buf + sent, n - sent, kSendFlags));
-                if(k <= 0) break;
-                sent += k;
+            if(!frame) {
+                if(!send_all(buf, n)) break;
+                continue;
             }
-            if(sent < n) break;
+            held.append(buf, static_cast<size_t>(n));
+            bool ok = true;
+            for(size_t len; ok && (len = frame(held)) > 0 && len <= held.size();) {
+                std::string f = held.substr(0, len);
+                held.erase(0, len);
+                if(!drop(f)) ok = send_all(f.data(), static_cast<int>(f.size()));
+            }
+            if(!ok) break;
         }
         cut(from);
         cut(to);
@@ -180,6 +209,8 @@ private:
     std::vector<Sock> open_;               // (closed at the end: a pump only cuts them, so no handle is reused under it)
     std::vector<std::thread> pumps_;
     std::thread accept_;
+    std::function<size_t(const std::string&)> frame_;    // (mu_)
+    std::function<bool(std::string&)> drop_;
 };
 
 } // namespace hmltest

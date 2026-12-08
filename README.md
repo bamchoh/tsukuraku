@@ -1832,8 +1832,8 @@ verifies the certificate of the server.** The implementation is open62541 (MPL-2
 | `application_uri` | The URI of the client (default `urn:hml:opcua_client`). When `cert_file` is used, make it the same as the URI of the certificate |
 | `username` / `password` | Entered in the system settings of the device (System > Driver), they go into `project.local.json` and do not stay in project.json |
 | `publish_ms` | The interval at which the server sends changes (the subscription. Default 500) |
-| `timeout_ms` / `reconnect_ms`| Default 5000 ms (how long the server may take to answer: connect, read, write) / 1000 ms (the first wait before a reconnect. It doubles up to 30 seconds) |
-| `status_tag` | 1 once connected and the values of all nodes were read on that connection (not at the connect) |
+| `timeout_ms` / `reconnect_ms`| Default 5000 ms (how long the server may take to answer: connect, read, write; and about the longest time without a keep-alive) / 1000 ms (the first wait before a reconnect, 100 .. 30000. It doubles at each failure up to 30 seconds and starts again from this value once the nodes were read on a connection) |
+| `status_tag` | 1 once connected and every node delivered its first value on that connection (not at the connect) |
 | `map[]` | `tag`, `node` (`ns=2;s=Temp`, `ns=3;i=1001`, or `nsu=urn:...;s=...` written with the namespace URI), `access`: `ro` (default) / `rw` (another value: `ro`, as for Modbus) |
 
 - Values are received through a subscription (Boolean, integers, Float, Double, String, LocalizedText. Arrays are not supported).
@@ -1841,9 +1841,15 @@ verifies the certificate of the server.** The implementation is open62541 (MPL-2
   (40000 for an Int16 node, a string for a numeric node and so on) is not written and is recorded in the log. Changes made while not connected are
   not sent together afterwards.
 - When the connection is lost, the driver creates the session and the subscription again, after `reconnect_ms`.
-- **A server that does not answer within `timeout_ms` is a lost connection**, also when the TCP connection stays open (a server that hangs): the driver
-  asks the server's state every `timeout_ms` / 4 (0.1 to 1 s), so the values go grey, `status_tag` goes to 0 and the badge comes after the grace time.
-  The nodes are read again on the new connection before anything is written.
+- **A server that does not answer within about `timeout_ms` is a lost connection**, also when the TCP connection stays open (a server that hangs, or one
+  that stops publishing but still answers reads): the subscription asks the server for a keep-alive at least every `timeout_ms` (maxKeepAliveCount =
+  `timeout_ms` / `publish_ms` rounded up, at least 1 - a longer `publish_ms` does not make it slower; a `publish_ms` above `timeout_ms`: every
+  `publish_ms`), and the driver watches it with its own timer. Nothing from the subscription for that long and a tenth of `timeout_ms` more (0.1 to
+  0.5 s): the values go grey, `status_tag` goes to 0 and the badge comes after the grace time.
+- On a new connection the nodes count as read when every node delivered its first value (a server that sends a keep-alive before that: those nodes
+  are read); nothing is written before.
+- Writes go to the server at once, before the next delivery of the subscription. The node is read back after each write: the tag shows what the
+  server holds, also when the value did not change (the subscription sends changes only).
 - A write the server did not answer (BadTimeout, BadSecureChannelClosed, a closed session ...) is shown as "Not sent: ... (no answer)" - the server
   may hold the value or not - and the tag keeps the value read (it never showed the written one). Only a Bad status of the server about the value or the node
   (BadNotWritable, BadTypeMismatch, BadOutOfRange, BadUserAccessDenied ...) is "refused by the device".
@@ -1851,8 +1857,8 @@ verifies the certificate of the server.** The implementation is open62541 (MPL-2
   Tsukuraku's `opcua_server`): that is the server's answer about that node - a write to it is "refused by the device", its value is greyed - and
   the connection and the other nodes stay. Only a request the server does not answer at all is a lost connection.
 - A lost connection leaves its session on the server until the session times out: the client asks for 4 x `timeout_ms` (at least 10 s), so
-  the server does not fill up with old sessions (Tsukuraku's `opcua_server` takes 20). A live session is kept by the question every
-  `timeout_ms` / 4.
+  the server does not fill up with old sessions (Tsukuraku's `opcua_server` takes 20). A live session is kept by the subscription's requests
+  (answered at least every `timeout_ms`).
 - `pki/` belongs to the device: like `logs/` and `project.local.json`, a deploy does not delete it and it does not go into the project file
   (nor can a project file plant a certificate to trust).
 - To find out why a connection fails, the environment variable `HML_OPCUA_LOG=info` (or `debug`) makes open62541 log more.
