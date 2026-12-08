@@ -157,7 +157,7 @@ private:
     void lost(const Answer& a, const char* what);      // T5
     void backoff_wait();                               // T8
     void idle_wait(uint32_t ms);                       // T7: until the next round or a write
-    void drop_queue();
+    void drop_queue(bool no_answer = false);          // (no_answer: Driver::write_dropped)
     void unit_state(int unit, bool answering);
     void late_round(uint32_t elapsed, size_t requests);
     void read_done_said();                             // T4: "connected" (once an episode)

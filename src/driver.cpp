@@ -579,15 +579,15 @@ void Driver::write_done(const Tag& tag, const Value& v, WriteResult r, const std
     else write_notice_post(name_, tag.name(), r == WriteResult::Refused ? WriteProblem::Refused : WriteProblem::NoAnswer);
 }
 
-void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full)
+void Driver::write_dropped(const Tag& tag, const Value& v, bool queue_full, bool no_answer)
 {
     if(&tag == beat_.tag) return;                              // (a lost beat: the next one goes when it can - heartbeat_tick)
     bool release;
     { std::lock_guard<std::mutex> lock(releases_lock_); release = release_done(tag, &v); }
     const_cast<Tag&>(tag).show_again();                        // (a widget the person moved shows the tag again)
     HML_WARN("%s: '%s' = %s%s was waiting to be sent when %s - not sent", type(), tag.name().c_str(), v.format().c_str(),
-             release ? ", the release of a held button," : "", queue_full ? "too many writes were waiting" : "the connection went");
-    const WriteProblem why = queue_full ? WriteProblem::QueueFull : WriteProblem::NotConnected;
+             release ? ", the release of a held button," : "", queue_full ? "too many writes were waiting" : no_answer ? "the device did not answer" : "the connection went");
+    const WriteProblem why = queue_full ? WriteProblem::QueueFull : no_answer ? WriteProblem::NoAnswer : WriteProblem::NotConnected;
     if(release) write_notice_release(name_, tag.name(), why, v, this);
     else write_notice_post(name_, tag.name(), why);
 }
