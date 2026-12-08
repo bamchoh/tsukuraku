@@ -100,33 +100,50 @@ void FlowDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
 {
     if(source == this) return;
     bool queued = false;
-    std::vector<Write> dropped;                  // (said outside the lock)
     for(size_t r = 0; r < write_rows(); r++) {
         if(&write_row_tag(r) != &tag) continue;
         if(refuse_write(tag.name(), misfit(r, v))) continue;
         if(!accept_write(tag, v)) continue;
-        std::lock_guard<std::mutex> lock(qlock_);
-        queued = true;
-        if(queue_.size() < kWriteQueueLen) { queue_.push_back({ r, v }); pending_[&tag]++; continue; }
-        // Many are waiting: the newest value of a row is the one that counts - it takes the place of the one waiting
-        // and goes to the end (the writes still go out in the order they were made). A row that is not waiting gets a
-        // place while there is room; with none left the oldest write gives its place.
-        if(!queue_full_said_ && link_state() != 1) {
-            queue_full_said_ = true;
-            HML_WARN("%s: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", type(), queue_.size());
-        }
-        auto old = std::find_if(queue_.rbegin(), queue_.rend(), [r](const Write& w) { return w.row == r; });
-        if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ r, v }); continue; }
-        if(queue_.size() < kWriteQueueMax) { queue_.push_back({ r, v }); pending_[&tag]++; continue; }
-        const Write gone = queue_.front();
-        queue_.pop_front();
-        pending_[&write_row_tag(gone.row)]--;
-        queue_.push_back({ r, v });
-        pending_[&tag]++;
-        dropped.push_back(gone);
+        if(queue_write(r, v)) queued = true;
     }
-    for(const Write& w : dropped) write_dropped(write_row_tag(w.row), w.v, true);
     if(queued) wake_.notify_all();          // (between two rounds: the write goes out now)
+}
+
+bool FlowDriver::queue_write(size_t r, const Value& v)
+{
+    Tag& tag = write_row_tag(r);
+    std::vector<Write> dropped;                  // (said outside the lock)
+    bool closed = false;
+    {
+        std::lock_guard<std::mutex> lock(qlock_);
+        // accept_write said yes, and the connection went before the write got here (review Q5A-6): it would wait through
+        // the failed tries and go out first on the next connection, before the device was read - not queued
+        if(!taking_) closed = true;
+        else if(queue_.size() < kWriteQueueLen) { queue_.push_back({ r, v }); pending_[&tag]++; }
+        else {
+            // Many are waiting: the newest value of a row is the one that counts - it takes the place of the one waiting
+            // and goes to the end (the writes still go out in the order they were made). A row that is not waiting gets a
+            // place while there is room; with none left the oldest write gives its place.
+            if(!queue_full_said_ && link_state() != 1) {
+                queue_full_said_ = true;
+                HML_WARN("%s: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", type(), queue_.size());
+            }
+            auto old = std::find_if(queue_.rbegin(), queue_.rend(), [r](const Write& w) { return w.row == r; });
+            if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ r, v }); }
+            else if(queue_.size() < kWriteQueueMax) { queue_.push_back({ r, v }); pending_[&tag]++; }
+            else {
+                const Write gone = queue_.front();
+                queue_.pop_front();
+                pending_[&write_row_tag(gone.row)]--;
+                queue_.push_back({ r, v });
+                pending_[&tag]++;
+                dropped.push_back(gone);
+            }
+        }
+    }
+    if(closed) { write_dropped(tag, v); return false; }
+    for(const Write& w : dropped) write_dropped(write_row_tag(w.row), w.v, true);
+    return true;
 }
 
 // ---------------------------------------------------------------- the thread
@@ -201,6 +218,7 @@ FlowDriver::Step FlowDriver::round()
         if(!running_) return Step::Stopped;
         if(a.lost()) { lost(a, "waiting for data"); return Step::Lost; }
         if(state_ == State::Initialising && all_first_values()) {          // T4
+            open_queue();
             state_ = State::Running;
             backoff_ = cfg_.reconnect_ms;
             link_polled();
@@ -258,6 +276,7 @@ FlowDriver::Step FlowDriver::round()
     const uint32_t elapsed = millis() - t0;
     last_round_ms_ = elapsed;
     last_round_ = (static_cast<uint64_t>(t0) << 32) | elapsed;          // (T14: one value - read whole from the UI thread)
+    if(state_ == State::Initialising) open_queue();                     // (before link_polled lets accept_write say yes)
     link_polled();                                                      // T7 (the first on a connection: T4)
     if(state_ == State::Initialising) {
         state_ = State::Running;
@@ -371,11 +390,18 @@ void FlowDriver::try_failed(bool connecting, const std::string& why)
              static_cast<unsigned>(tries_), static_cast<unsigned>((now - episode_ms_) / 60000), first, why.c_str());
 }
 
+void FlowDriver::open_queue()
+{
+    std::lock_guard<std::mutex> lock(qlock_);
+    taking_ = true;
+}
+
 void FlowDriver::drop_queue(bool no_answer)
 {
     std::deque<Write> gone;
     {
         std::lock_guard<std::mutex> lock(qlock_);
+        taking_ = false;                         // (closed: a write accepted just before the loss is not kept - queue_write)
         gone.swap(queue_);
         for(const Write& w : gone) pending_[&write_row_tag(w.row)]--;
         queue_full_said_ = false;

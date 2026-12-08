@@ -72,6 +72,7 @@ public:
     void write_tag(Tag& t, double v) { on_tag_changed(t, Value::number(v, TagType::Int), nullptr); }
     using FlowDriver::write_pending;
     using FlowDriver::flow_status_tag;
+    using FlowDriver::queue_write;
     bool alive() const { return running(); }
 
 protected:
@@ -457,6 +458,35 @@ TEST_CASE("flow: T5 with writes - the one on the wire NoAnswer, those waiting dr
     CHECK(d->count("write c=3") == 0);
     CHECK_FALSE(d->write_pending(*b));
     CHECK_FALSE(d->writes_waiting());
+    d->stop();
+}
+
+TEST_CASE("flow: a write accepted in the instant the connection goes is not kept - it does not wait through the failed tries to go out before the next connection is read (review Q5A-6)" * doctest::test_suite("safety"))
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    std::atomic<bool> silent{ false }, refuse{ false };
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 });
+    f->on_read = [&](size_t) { return silent ? Answer::no_answer("timeout") : Answer::ok(); };
+    f->on_open = [&] { return refuse ? Answer::broken("refused") : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(rt.wait_writable());
+    write_notices_clear();
+    refuse = true;
+    silent = true;
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2 && d->link_state() == 0; }));     // lost (T5), and a try that failed (T3)
+    // the UI thread had passed accept_write just before the loss (a window of ~100 ns): its write comes to the queue now
+    CHECK_FALSE(d->queue_write(0, Value::number(7, TagType::Int)));
+    CHECK_FALSE(d->writes_waiting());
+    CHECK_FALSE(d->write_pending(*a));
+    const auto ns = write_notices(millis(), 60000);
+    REQUIRE(notice(ns, "a"));
+    CHECK(notice(ns, "a")->why == WriteProblem::NotConnected);
+    d->clear();
+    refuse = false;
+    silent = false;
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running && d->count("read 0") >= 3; }));
+    CHECK(d->count("write a=7") == 0);                        // (was: written first on the new connection, before its first read)
     d->stop();
 }
 
