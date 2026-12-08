@@ -17,6 +17,7 @@
 #include "users.hpp"
 #include "util.hpp"
 #include "write_watch.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -63,15 +64,8 @@ LinkDriver* add_driver(const char* name, bool cyclic = true)
 }
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_values_test_" + std::to_string(n++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
-    ~TempDir() { std::error_code ec; fs::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_values_test" };
+    fs::path dir = tmp.path();
     std::string base() const { return dir.generic_string(); }
 };
 
@@ -222,13 +216,12 @@ TEST_CASE("stale: a greyed lamp is as solid as before - the one it covers does n
     auto pixel = [&](int x, int y) {
         hmltest::Lvgl& lv = hmltest::Lvgl::get();
         lv.render();
-        const std::filesystem::path out = std::filesystem::temp_directory_path() / "hml_stale_lamp.bmp";
+        const hmltest::TempDir tmp("hml_stale_lamp");
+        const std::filesystem::path out = tmp / "shot.bmp";
         REQUIRE(save_screenshot_bmp(lv.disp, out.generic_string()));
         std::ifstream f(out, std::ios::binary);
         const std::vector<unsigned char> bmp((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         f.close();
-        std::error_code ec;
-        std::filesystem::remove(out, ec);
         const int w = lv_display_get_horizontal_resolution(lv.disp), h = lv_display_get_vertical_resolution(lv.disp);
         const size_t row = (static_cast<size_t>(w) * 3 + 3) & ~static_cast<size_t>(3);
         REQUIRE(bmp.size() == 54 + row * static_cast<size_t>(h));

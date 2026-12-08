@@ -1,6 +1,7 @@
 #include <doctest.h>
 #include "jsonutil.hpp"
 #include "json_safe.hpp"
+#include "temp_dir.hpp"
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -106,15 +107,13 @@ TEST_CASE("every json::parse of the runtime is bounded, or listed here with its 
 TEST_CASE("read_overlay: a file nested thousands deep is kept aside, not used")
 {
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / "hml_overlay_deep";
-    fs::remove_all(dir);
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_overlay_deep");
+    const fs::path dir = tmp.path();
     const fs::path file = dir / "project.local.json";
     { std::ofstream(file, std::ios::binary) << "{\"a\":" << std::string(20000, '[') << std::string(20000, ']') << "}"; }
     const json j = read_overlay(file.u8string());
     CHECK(j.is_object());
     CHECK(j.empty());
-    fs::remove_all(dir);
 }
 } // TEST_SUITE
 
@@ -231,8 +230,8 @@ TEST_CASE("read_overlay: a damaged project.local.json is kept before anything is
 {
     // (a truncated file was read as {} and written back with one section: the users, PINs and driver settings were gone)
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / ("hml_overlay_test_" + std::to_string(std::rand()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_overlay_test");
+    const fs::path dir = tmp.path();
     const std::string path = (dir / "project.local.json").u8string();
     CHECK(hml::read_overlay(path) == hml::json::object());                       // none: empty, nothing made
     CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator()) == 0);
@@ -250,5 +249,4 @@ TEST_CASE("read_overlay: a damaged project.local.json is kept before anything is
     CHECK(kept == 1);
     { std::ofstream f(path, std::ios::binary); f << R"({ "sound": { "volume": 3 } })"; }
     CHECK(hml::read_overlay(path)["sound"]["volume"] == 3);                       // a good one: as it is
-    fs::remove_all(dir);
 }

@@ -8,6 +8,7 @@
 #include "recipe.hpp"
 #include "ui.hpp"
 #include "script.hpp"
+#include "temp_dir.hpp"
 #include <sqlite3.h>
 
 #include <atomic>
@@ -24,19 +25,11 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_logs_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
+    hmltest::TempDir tmp{ "hml_logs_test" };
+    fs::path dir = tmp.path();
     ~TempDir()
     {
         project().stop_logs();              // close the databases before deleting them
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string base() const { return dir.generic_string(); }
     std::string file(const std::string& rel) const { return (dir / rel).generic_string(); }

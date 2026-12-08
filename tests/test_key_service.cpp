@@ -23,6 +23,7 @@ using tsock_t = int;
 #include "tag.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -43,13 +44,8 @@ const char* kRsa = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDzfp09iyTmKzRHoc6CxXwQ
 const char* kRsaFp = "SHA256:4oMm9Ta6iAZ7+6kYx/k0cFo/QYxV6Yyq8Z8RdwiITiI";
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        dir = fs::temp_directory_path() / ("hml_keys_test_" + std::to_string(static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(this))));
-        fs::create_directories(dir);
-    }
-    ~TempDir() { std::error_code ec; fs::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_keys_test" };
+    fs::path dir = tmp.path();
     std::string path(const char* name) const { return (dir / name).generic_string(); }
 };
 

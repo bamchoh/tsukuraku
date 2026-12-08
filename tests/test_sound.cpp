@@ -10,6 +10,7 @@
 #include "system_settings.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cstring>
@@ -86,12 +87,10 @@ struct Fixture {
     Runtime rt;
     Log log;
     uint32_t now = 1000;
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_sound_test" };
+    fs::path dir = tmp.path();
     Fixture()
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_sound_test_" + std::to_string(n++));
-        fs::remove_all(dir);
         fs::create_directories(dir / "assets");
     }
     ~Fixture()
@@ -100,8 +99,6 @@ struct Fixture {
         sound().set_output(nullptr);
         sound().set_clock(nullptr);
         alarms().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string store() const { return (dir / "project.local.json").generic_string(); }
     void configure(const char* cfg, const json* local = nullptr)

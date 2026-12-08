@@ -10,6 +10,7 @@
 #include "project.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -38,20 +39,12 @@ const AlarmStat* find(const std::vector<AlarmStat>& v, const char* name)
 }
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_alarm_stats_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
+    hmltest::TempDir tmp{ "hml_alarm_stats_test" };
+    fs::path dir = tmp.path();
     ~TempDir()
     {
         alarm_summary_wait_idle();
         alarms().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
 };
 std::string read_all(const fs::path& p)

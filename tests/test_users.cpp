@@ -10,6 +10,7 @@
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -23,13 +24,8 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        dir = fs::temp_directory_path() / ("hml_users_test_" + std::to_string(static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(this))));
-        fs::create_directories(dir);
-    }
-    ~TempDir() { std::error_code ec; fs::remove_all(dir, ec); }
+    hmltest::TempDir tmp{ "hml_users_test" };
+    fs::path dir = tmp.path();
     std::string path(const char* name) const { return (dir / name).generic_string(); }
     std::string write(const char* name, const std::string& text) const
     {

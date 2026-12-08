@@ -6,6 +6,7 @@
 #include "jsonutil.hpp"
 #include "lvgl_fixture.hpp"
 #include "screenshot.hpp"
+#include "temp_dir.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -23,15 +24,12 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Proj {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_check_test" };
+    fs::path dir = tmp.path();
     Proj()
     {
-        static int n = 0;
-        dir = fs::temp_directory_path() / ("hml_check_test_" + std::to_string(n++));
-        fs::remove_all(dir);
         fs::create_directories(dir / "screens");
     }
-    ~Proj() { std::error_code ec; fs::remove_all(dir, ec); }
     void write(const std::string& rel, const std::string& text)
     {
         std::ofstream f(dir / rel, std::ios::binary);
@@ -194,7 +192,8 @@ TEST_CASE("save_screenshot writes a PNG when the name ends in .png")
     REQUIRE(ui().build_screen(scr, ""));
     REQUIRE(ui().show_screen("s", "none"));
     rt.advance(50);
-    const fs::path file = fs::temp_directory_path() / "hml_check_test_shot.PNG";
+    const hmltest::TempDir tmp("hml_check_test_shot");
+    const fs::path file = tmp / "shot.PNG";
     REQUIRE(save_screenshot(hmltest::Lvgl::get().disp, file.generic_string()));
     std::ifstream f(file, std::ios::binary);
     unsigned char h[24] = {};
@@ -206,8 +205,6 @@ TEST_CASE("save_screenshot writes a PNG when the name ends in .png")
     CHECK(w == static_cast<uint32_t>(lv_display_get_horizontal_resolution(hmltest::Lvgl::get().disp)));
     CHECK(ht == static_cast<uint32_t>(lv_display_get_vertical_resolution(hmltest::Lvgl::get().disp)));
     f.close();
-    std::error_code ec;
-    fs::remove(file, ec);
 }
 
 TEST_CASE("data displays: one line of a value has no scrollbar, unless asked for")

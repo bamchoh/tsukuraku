@@ -6,6 +6,7 @@
 #include "health.hpp"
 #include "lvgl_fixture.hpp"
 #include "tag.hpp"
+#include "temp_dir.hpp"
 
 using namespace hml;
 namespace fs = std::filesystem;
@@ -32,7 +33,8 @@ TEST_CASE("health: CPU in % of one core; the temperature from the kernel's milli
     CHECK(health_cpu_percent(500000, 1000000) == doctest::Approx(50));
     CHECK(health_cpu_percent(2000000, 1000000) == doctest::Approx(200));   // two cores busy
     CHECK(health_cpu_percent(1, 0) == 0);
-    const fs::path f = fs::temp_directory_path() / "hml_test_thermal";
+    const hmltest::TempDir tmp("hml_test_thermal");
+    const fs::path f = tmp / "temp";
     { std::FILE* o = std::fopen(f.string().c_str(), "wb"); std::fputs("48312\n", o); std::fclose(o); }
     CHECK(health_read_temperature(f.string()) == doctest::Approx(48.312));
     fs::remove(f);

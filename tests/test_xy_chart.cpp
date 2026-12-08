@@ -5,6 +5,7 @@
 #include "ui.hpp"
 #include "util.hpp"
 #include "xy_chart_view.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -216,9 +217,8 @@ TEST_CASE("xy_chart: 2000 points that keep moving are drawn in time, and not for
 
 TEST_CASE("xy_chart: --check takes its keys and finds missing and unknown tags, a wrong series and range")
 {
-    static std::atomic<int> counter{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_xy_test_" + std::to_string(counter++));
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_xy_test");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     auto problems = [&](const std::string& widgets) {
         { std::ofstream f(dir / "project.json", std::ios::binary);
@@ -242,6 +242,4 @@ TEST_CASE("xy_chart: --check takes its keys and finds missing and unknown tags, 
     CHECK(out.find("children[0] (xy_chart): series[2]: unknown key \"width\"") != std::string::npos);
     CHECK(out.find("children[1] (xy_chart): series: a list is needed") != std::string::npos);
     CHECK(out.find("children[1] (xy_chart): unknown key \"xtag\"") != std::string::npos);
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }

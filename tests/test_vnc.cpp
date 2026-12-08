@@ -23,6 +23,7 @@ static void close_sock(sock_t s) { close(s); }
 #include "lvgl_fixture.hpp"
 #include "util.hpp"
 #include "vnc.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cstring>
@@ -567,8 +568,8 @@ TEST_CASE("vnc: the settings made on the device are kept in project.local.json a
     show_test_screen();
     rt.advance(50);
     lv_display_t* disp = lv_display_get_default();
-    const fs::path dir = fs::temp_directory_path() / ("hml_vnc_" + std::to_string(std::random_device{}()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_vnc");
+    const fs::path dir = tmp.path();
     const fs::path file = dir / "project.local.json";
     const std::string store = file.generic_string();
     auto stored = [&] {
@@ -622,8 +623,6 @@ TEST_CASE("vnc: the settings made on the device are kept in project.local.json a
     CHECK(stored()["sound"]["volume"] == 40);
 
     srv.stop();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 // ================================================================ reliability / security: a hostile viewer

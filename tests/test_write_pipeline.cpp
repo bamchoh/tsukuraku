@@ -16,6 +16,7 @@
 #include "network_writes.hpp"
 #include "write_tag.hpp"
 #include "write_watch.hpp"
+#include "temp_dir.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -201,8 +202,8 @@ std::string replace_all(std::string s, const std::string& from, const std::strin
 
 TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System > Tags) x every reason to refuse - refused: the tag as it was, one notice, one line in the operation log; allowed: the driver gets it once" * doctest::test_suite("safety"))
 {
-    const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_write_pipeline");
+    const fs::path dir = tmp.path();
     // One Runtime and one operation log for all the pairs: a Runtime closes the logs, and opening and closing the
     // operation log's SQLite file for each of the ~130 pairs was nearly all of the time - 1 s here, 9 to 13 s on a
     // Windows runner. What a new Runtime would make clean, each pair puts back at its end (Done).
@@ -289,8 +290,6 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
         }
     }
     operation_log().clear();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("write pipeline: a scanned code is in no log - refused or written, the system log and the operation log name the tag and what was wrong, not the code" * doctest::test_suite("security"))
@@ -298,8 +297,8 @@ TEST_CASE("write pipeline: a scanned code is in no log - refused or written, the
     Runtime rt;
     Tag* num = rt.tag("lot_no", TagType::Int, 5, 0, 100);
     Tag* text = rt.tag("lot", std::string("old"));
-    const fs::path dir = fs::temp_directory_path() / ("hml_scan_secret_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_scan_secret");
+    const fs::path dir = tmp.path();
     json oplog_cfg = json::object();
     REQUIRE(operation_log().load(&oplog_cfg, dir.string()));
     static std::vector<std::string> lines;
@@ -328,8 +327,6 @@ TEST_CASE("write pipeline: a scanned code is in no log - refused or written, the
         CHECK(op.old_value.find("4821") == std::string::npos);
         CHECK(op.new_value.find("4821") == std::string::npos);
     }
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("write pipeline: the words of the \"Not sent\" sign for a tag that is not written and for a value that is refused" * doctest::test_suite("usability"))
@@ -345,8 +342,8 @@ TEST_CASE("write pipeline: the words of the \"Not sent\" sign for a tag that is 
 // not write once.
 TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a recipe writes all items or none, a transfer nothing of a destination that is not written" * doctest::test_suite("safety"))
 {
-    const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_rt_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_write_pipeline_rt");
+    const fs::path dir = tmp.path();
     static std::vector<std::string> warned;
     for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::DoesNotFit, Reason::Offline, Reason::NotReadYet }) {
         for(const bool recipe : { true, false }) {
@@ -456,8 +453,6 @@ TEST_CASE("write pipeline: a recipe and a transfer x every reason to refuse - a 
             CHECK(t->get_number() == 0);
         }
     }
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("write pipeline: a transfer in the start window of its destination's driver (connected, read, the main loop not passed yet) waits, without a sign, and writes then" * doctest::test_suite("safety"))
@@ -508,8 +503,8 @@ TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused
     enum class Why { Allowed, Tag, Value, ReadOnly, WriteRanges, DoesNotFit, Offline, AtStart, ConnectedAtStart };
     const char* names[] = { "allowed", "a tag the runtime reports", "a value the tag does not take", "a read only row", "outside write_ranges",
                             "a value the address does not hold", "no connection (after the start)", "no connection, the start", "connected, not read yet since the start" };
-    const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_script_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_write_pipeline_script");
+    const fs::path dir = tmp.path();
     static std::vector<std::string> warned;
     for(const bool script : { true, false }) {
         for(Why why : { Why::Allowed, Why::Tag, Why::Value, Why::ReadOnly, Why::WriteRanges, Why::DoesNotFit, Why::Offline, Why::AtStart, Why::ConnectedAtStart }) {
@@ -600,8 +595,6 @@ TEST_CASE("write pipeline: a script and --set x every reason to refuse - refused
             }
         }
     }
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("write pipeline: a script's value is checked as every writer's - a number outside or a fraction for an int as a text is, the words of a bool in any case" * doctest::test_suite("usability"))
@@ -635,8 +628,8 @@ TEST_CASE("write pipeline: a script's value is checked as every writer's - a num
 // (test_driver_mqtt.cpp). Here: the pipeline itself, x every reason.
 TEST_CASE("write pipeline: MQTT in and the OPC UA server x every reason to refuse - refused: the tag as it was, where it stopped, no sign, no operation-log line" * doctest::test_suite("safety"))
 {
-    const fs::path dir = fs::temp_directory_path() / ("hml_write_pipeline_net_" + std::to_string(millis()));
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_write_pipeline_net");
+    const fs::path dir = tmp.path();
     for(const WriteFrom from : { WriteFrom::Mqtt, WriteFrom::OpcUa }) {
         for(Reason reason : { Reason::Allowed, Reason::Tag, Reason::Value, Reason::ReadOnly, Reason::WriteRanges, Reason::DoesNotFit, Reason::Offline, Reason::NotReadYet }) {
             const std::string what = std::string(write_from_name(from)) + ", " + reason_name(reason);
@@ -688,8 +681,6 @@ TEST_CASE("write pipeline: MQTT in and the OPC UA server x every reason to refus
             CHECK_FALSE(r.why.empty());                                        // (the driver says it in the log)
         }
     }
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 // Step 4, the address (#452 BUG-3, BUG-10): every PLC driver the unit tests drive against a fake device answers "does

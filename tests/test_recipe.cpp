@@ -8,6 +8,7 @@
 #include "recipe.hpp"
 #include "users.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -21,22 +22,14 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_recipe_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
+    hmltest::TempDir tmp{ "hml_recipe_test" };
+    fs::path dir = tmp.path();
     ~TempDir()
     {
         recipes().clear();
         recipes().set_clock(nullptr);
         operation_log().clear();
         users().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string base() const { return dir.generic_string(); }
     std::string path(const char* rel) const { return (dir / rel).generic_string(); }

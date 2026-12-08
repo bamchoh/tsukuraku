@@ -3,6 +3,7 @@
 #include <doctest.h>
 #include "capabilities.hpp"
 #include "lvgl_fixture.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -118,9 +119,8 @@ TEST_CASE("capabilities: the fingerprint follows the list, not the screens")
 
 TEST_CASE("capabilities: from the files of a project - the scripts its buttons carry, nothing outside its folder")
 {
-    static std::atomic<int> n{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_caps_test_" + std::to_string(n++));
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_caps_test");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "p" / "screens");
     auto write = [](const fs::path& p, const std::string& t) { std::ofstream f(p, std::ios::binary); f << t; };
     write(dir / "p" / "project.json", std::string("\xEF\xBB\xBF") + R"json({ // a comment
@@ -147,8 +147,6 @@ TEST_CASE("capabilities: from the files of a project - the scripts its buttons c
         CHECK_MESSAGE(project_capabilities_of((hmltest::source_dir() / "projects" / name / "project.json").generic_string(), pc, &err), name << ": " << err);
         CHECK(pc.fingerprint().size() == 64);
     }
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("capabilities: simulated values are something that runs by itself")

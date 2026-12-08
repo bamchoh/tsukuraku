@@ -10,6 +10,7 @@
 #include "ui.hpp"
 #include "upload.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -31,7 +32,8 @@ struct Sent { std::string url, name, content, username, password; bool post; };
 
 struct Fixture {
     Runtime rt;
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_upload_test" };
+    fs::path dir = tmp.path();
     int64_t now = 1795000000000;
     std::vector<Sent> got;
     std::deque<NetResult> results;              // what the "server" answers, in turn (none left: ok)
@@ -40,10 +42,6 @@ struct Fixture {
 
     Fixture()
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_upload_test_" + std::to_string(n++));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
         uploads().set_clock([this] { return now; });
         uploads().set_exporter([this](const std::string& log, const std::string& path) -> int64_t {
             exported.push_back(log);
@@ -75,8 +73,6 @@ struct Fixture {
         uploads().set_read_only(false);
         uploads().start(false);
         operation_log().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string store() const { return (dir / "project.local.json").generic_string(); }
     void configure(const std::string& cfg, const json* local = nullptr)

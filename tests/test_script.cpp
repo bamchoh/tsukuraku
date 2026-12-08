@@ -5,6 +5,7 @@
 #include "script.hpp"
 #include "ui.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -30,13 +31,12 @@ void build_screen(const char* screen_json)
 }
 
 struct TempDir {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_script_test" };
+    fs::path dir = tmp.path();
     TempDir()
     {
-        dir = fs::temp_directory_path() / ("hml_script_test_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFFF)));
         fs::create_directories(dir / "screens");
     }
-    ~TempDir() { std::error_code ec; fs::remove_all(dir, ec); }
     std::string write(const std::string& rel, const std::string& text)
     {
         fs::path p = dir / rel;

@@ -16,6 +16,7 @@
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -34,15 +35,12 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_review5b_test" };
+    fs::path dir = tmp.path();
     TempDir()
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_review5b_test_" + std::to_string(n++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
         fs::create_directories(dir / "screens");
     }
-    ~TempDir() { std::error_code ec; fs::remove_all(dir, ec); }
     std::string path(const std::string& rel) const { return (dir / rel).generic_string(); }
     std::string write(const std::string& rel, const std::string& text)
     {
@@ -346,15 +344,13 @@ struct Picture {
     {
         hmltest::Lvgl& lv = hmltest::Lvgl::get();
         lv.render();
-        static std::atomic<int> n{ 0 };
-        const fs::path out = fs::temp_directory_path() / ("hml_review5b_stale_" + std::to_string(n++) + ".bmp");
+        const hmltest::TempDir tmp("hml_review5b_stale");
+        const fs::path out = tmp / "shot.bmp";
         REQUIRE(save_screenshot_bmp(lv.disp, out.generic_string()));
         {
             std::ifstream f(out, std::ios::binary);
             bmp.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
         }
-        std::error_code ec;
-        fs::remove(out, ec);
         w = lv_display_get_horizontal_resolution(lv.disp);
         h = lv_display_get_vertical_resolution(lv.disp);
         row = (static_cast<size_t>(w) * 3 + 3) & ~static_cast<size_t>(3);

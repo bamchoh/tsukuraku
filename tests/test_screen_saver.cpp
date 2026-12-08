@@ -7,6 +7,7 @@
 #include "system_settings.hpp"
 #include "users.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -52,13 +53,10 @@ struct Fixture {
     uint32_t idle = 0;
     Tag* count;
     lv_obj_t* button = nullptr;
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_screen_saver_test" };
+    fs::path dir = tmp.path();
     Fixture(const char* cfg = R"~({ "after_s": 60 })~")
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_screen_saver_test_" + std::to_string(n++));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
         count = rt.tag("count", TagType::Int, 0);
         json c = json::parse(cfg);
         screen_saver().configure(&c, nullptr, (dir / "project.local.json").generic_string());
@@ -77,8 +75,6 @@ struct Fixture {
         screen_saver().clear();
         alarms().clear();
         users().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     double tag(const char* n) { return tags().find(n)->get_number(); }
 };

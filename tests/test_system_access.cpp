@@ -10,6 +10,7 @@
 #include "tag.hpp"
 #include "users.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -50,7 +51,8 @@ struct Finger {
 // A project in a folder of its own: one screen with a button over its top left corner that
 // counts its clicks, and nothing that opens the system settings.
 struct Device {
-    fs::path dir;
+    hmltest::TempDir tmp{ "hml_system_access_test" };
+    fs::path dir = tmp.path();
     Runtime rt;
     Project p;
     Finger finger;
@@ -58,9 +60,6 @@ struct Device {
 
     explicit Device(const std::string& extra = "")
     {
-        static std::atomic<int> n{ 0 };
-        dir = fs::temp_directory_path() / ("hml_system_access_test_" + std::to_string(n++));
-        fs::remove_all(dir);
         fs::create_directories(dir / "screens");
         {
             std::ofstream f(dir / "project.json", std::ios::binary);
@@ -87,8 +86,6 @@ struct Device {
         ui().unload_all();
         p.stop_logs();
         p.unload();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string screen() const { return ui().current_screen().value_or(""); }
     int clicks() const { return static_cast<int>(tags().find("clicks")->get_number()); }

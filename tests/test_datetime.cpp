@@ -10,6 +10,7 @@
 #include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -302,10 +303,8 @@ TEST_CASE("datetime_input: no tag, an unknown tag, a bool tag, absurd settings a
 TEST_CASE("datetime_input: a user below the level of the widget changes nothing; an entry is in the operation log")
 {
     Runtime rt;
-    static std::atomic<int> counter{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_datetime_test_" + std::to_string(counter++));
-    fs::remove_all(dir);
-    fs::create_directories(dir);
+    const hmltest::TempDir tmp("hml_datetime_test");
+    const fs::path dir = tmp.path();
     {
         std::ofstream f(dir / "project.json", std::ios::binary);
         f << R"json({ "start_screen": "main", "tags": [ { "name": "at", "type": "string", "init": "2026-11-21 13:05" }, { "name": "free", "type": "string", "init": "10:00" } ],
@@ -365,17 +364,14 @@ TEST_CASE("datetime_input: a user below the level of the widget changes nothing;
     ui().unload_all();
     p.stop_logs();
     p.unload();
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 // ================================================================ maintainability: the checker knows the widget
 
 TEST_CASE("datetime_input: --check takes its keys and finds a wrong one and an unknown tag")
 {
-    static std::atomic<int> counter{ 0 };
-    const fs::path dir = fs::temp_directory_path() / ("hml_datetime_check_" + std::to_string(counter++));
-    fs::remove_all(dir);
+    const hmltest::TempDir tmp("hml_datetime_check");
+    const fs::path dir = tmp.path();
     fs::create_directories(dir / "screens");
     auto problems = [&](const std::string& widgets) {
         { std::ofstream f(dir / "project.json", std::ios::binary);
@@ -389,8 +385,6 @@ TEST_CASE("datetime_input: --check takes its keys and finds a wrong one and an u
     const std::string out = problems(R"({ "type": "datetime_input", "bind": "nope", "format": "x" })");
     CHECK(out.find("children[0] (datetime_input): bind: unknown tag \"nope\"") != std::string::npos);
     CHECK(out.find("children[0] (datetime_input): unknown key \"format\"") != std::string::npos);
-    std::error_code ec;
-    fs::remove_all(dir, ec);
 }
 
 // ================================================================ review 5, SAF6: only what the person turned is written

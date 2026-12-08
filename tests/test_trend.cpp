@@ -7,6 +7,7 @@
 #include "project.hpp"
 #include "trend_view.hpp"
 #include "util.hpp"
+#include "temp_dir.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -20,20 +21,12 @@ namespace fs = std::filesystem;
 namespace {
 
 struct TempDir {
-    fs::path dir;
-    TempDir()
-    {
-        static std::atomic<int> counter{ 0 };
-        dir = fs::temp_directory_path() / ("hml_trend_test_" + std::to_string(counter++) + "_" + std::to_string(static_cast<long long>(reinterpret_cast<std::uintptr_t>(this) & 0xFFFF)));
-        fs::remove_all(dir);
-        fs::create_directories(dir);
-    }
+    hmltest::TempDir tmp{ "hml_trend_test" };
+    fs::path dir = tmp.path();
     ~TempDir()
     {
         trend_wait_idle();
         data_log().clear();
-        std::error_code ec;
-        fs::remove_all(dir, ec);
     }
     std::string base() const { return dir.generic_string(); }
 };
