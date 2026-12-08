@@ -62,7 +62,7 @@ bool FlowDriver::writes_waiting()
 
 uint32_t FlowDriver::values_old_ms() const
 {
-    if(source() != Source::Polling || state_.load() != State::Running) return 0;
+    if(source() != Source::Polling || state_.load() != State::Running || reads_nothing_.load()) return 0;
     const uint64_t r = last_round_.load();
     const uint32_t began = static_cast<uint32_t>(r >> 32), took = static_cast<uint32_t>(r);
     const uint32_t now = millis(), limit = old_ms();
@@ -71,7 +71,7 @@ uint32_t FlowDriver::values_old_ms() const
 
 std::string FlowDriver::values_old_advice() const
 {
-    if(source() != Source::Polling || state_.load() != State::Running) return "";
+    if(source() != Source::Polling || state_.load() != State::Running || reads_nothing_.load()) return "";
     const uint32_t took = static_cast<uint32_t>(last_round_.load()), limit = old_ms();
     if(took <= limit) return "";
     return vformat("a round of reading takes %.1f s, longer than the %.1f s after which the values count as old (5 x poll_ms %u ms, "
@@ -212,6 +212,7 @@ FlowDriver::Step FlowDriver::round()
     const uint32_t t0 = millis();
     begin_round();
     const size_t n = read_requests();
+    reads_nothing_ = n == 0;                  // (T14: writes that keep the round busy make no value old - there is none)
     size_t answered = 0, asked = 0;
     bool all_answered = true;
     std::set<int> skip;                       // a serial line: the units that did not answer in this round

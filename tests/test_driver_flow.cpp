@@ -838,6 +838,31 @@ TEST_CASE("flow: T14 - a hiccup shorter than the floor does not make a fast-poll
     d->stop();
 }
 
+TEST_CASE("flow: T14 - a driver that reads nothing (only \"wo\" rows) is never old, however long its writes keep it busy (review Q5A-5)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{}, old_cfg(100));
+    f->on_write = [](size_t, const Value&) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); return Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->takes_writes(); }));
+    // writes that keep coming: the round of nothing to read serves them until the queue is empty - for longer than the limit
+    uint32_t most = 0;
+    std::string advice;
+    const auto t0 = std::chrono::steady_clock::now();
+    for(int v = 1; std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500); v++) {
+        d->write_tag(*a, v);
+        most = std::max(most, d->values_old_ms());
+        if(advice.empty()) advice = d->values_old_advice();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(rows_named(d->events(), "write ").size() >= 15);
+    CHECK(d->state() == FlowDriver::State::Running);
+    CHECK(most == 0);                                        // (was: old - "its tags are shown greyed" for a driver reading none)
+    CHECK(advice.empty());
+    d->stop();
+}
+
 TEST_CASE("flow: T14 - rounds that each take most of the limit are never old: the values do not blink")
 {
     hmltest::Runtime rt;
