@@ -657,7 +657,8 @@ TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers writes but not reads s
 
         // it answers reads again: said once, its value is read, it is written again
         t.line.s.unit2_reads_off = false;
-        REQUIRE(wait_for([&] { beat_on(); return !t.b->device_refused(); }));
+        // (the read un-greys the tag in read(); "answers again" is said just after it, when read() returned: wait for both)
+        REQUIRE(wait_for([&] { beat_on(); return !t.b->device_refused() && said(g_unit_again_said) >= 1; }));
         CHECK(said(g_unit_again_said) == 1);
         CHECK(said(g_unit_silent_said) == 1);
         CHECK(tagv("b") == 10);                               // (what it holds: the write above)
