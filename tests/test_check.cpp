@@ -1299,6 +1299,28 @@ TEST_CASE("check: sys.comm.lost.<name>#2 of 0.11.0 is advice - name the drivers 
     CHECK_FALSE(has(s.advice, "\"sys.comm.lost.modbus_tcp\":"));
 }
 
+// The designer's Save names an old project's drivers as 0.11.0 ran them ("modbus_tcp#2"): a name with "#" is a name like
+// any other - its tag sys.comm.lost.modbus_tcp#2, its alarm, its System > Driver page; no advice, no problem (Q5B-2)
+TEST_CASE("check: a driver named \"modbus_tcp#2\" (the designer's Save of a 0.11.0 project) - its sys.comm.lost tag is no advice, the name no problem")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "x", "type": "int" }, { "name": "y", "type": "int" } ],
+      "alarms": { "items": [ { "name": "lost2", "tag": "sys.comm.lost.modbus_tcp#2", "condition": "true", "message": "second PLC lost" } ] },
+      "drivers": [
+        { "type": "modbus_tcp", "name": "modbus_tcp", "host": "h", "write_ranges": [ "holding:0-9" ], "map": [ { "tag": "x", "addr": 1 } ] },
+        { "type": "modbus_tcp", "name": "modbus_tcp#2", "host": "h", "write_ranges": [ "holding:0-9" ], "map": [ { "tag": "y", "addr": 2 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [ { "type": "led", "bind": { "visible": "sys.comm.lost.modbus_tcp#2" } },
+                                                              { "type": "button", "text": "PLC 2", "on_click": { "action": "goto", "screen": "__system_driver_modbus_tcp_2" } } ] })json");
+    const Said s = check_both(p);
+    for(const auto& x : s.problems) MESSAGE("problem: " << x);
+    for(const auto& x : s.advice) MESSAGE("advice: " << x);
+    CHECK_FALSE(has(s.advice, "up to 0.11.0"));
+    CHECK_FALSE(has(s.problems, "modbus_tcp#2"));
+    CHECK_FALSE(has(s.problems, "unknown screen"));
+    CHECK_FALSE(has(s.problems, "is also the name of"));
+}
+
 TEST_CASE("check: a Modbus RTU / ASCII line too slow for its rows - a round would take longer than the values may be old: advice (#483)")
 {
     Proj p;

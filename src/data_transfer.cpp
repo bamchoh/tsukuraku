@@ -212,7 +212,7 @@ std::vector<TagDevice> tag_devices(const json* drivers)
     std::vector<TagDevice> out;
     std::map<std::string, size_t> index;                    // tag -> its place in out
     if(!drivers || !drivers->is_array()) return out;
-    const std::vector<std::string> names = driver_names(drivers);
+    const std::vector<std::string> names = driver_run_names(drivers);
     const std::vector<TagTableEntry> entries = tag_table_entries(drivers);
     // (a PLC row first, then a subscribe: in a project with both - a --check problem - a write still goes to the PLC)
     for(const bool plc : { true, false })
@@ -409,7 +409,7 @@ int Transfers::load(const json* section, const json* drivers_cfg, DriverRegistry
     std::map<std::string, std::string> owner;
     for(const TagDevice& d : tag_devices(drivers_cfg)) owner.emplace(d.tag, d.driver);
     if(drivers_cfg && drivers_cfg->is_array()) {
-        const std::vector<std::string> names = driver_names(drivers_cfg);
+        const std::vector<std::string> names = driver_run_names(drivers_cfg);
         for(size_t di = 0; di < drivers_cfg->size(); di++) {
             const json& d = (*drivers_cfg)[di];
             const json* rows = d.is_object() && jbool(d, "enabled", true) && jstr(d, "type", "") == "mqtt" ? jget(d, "publish") : nullptr;
