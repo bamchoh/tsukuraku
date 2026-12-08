@@ -495,6 +495,32 @@ TEST_CASE("flow: System > Addresses - after the writes, before the next read; fa
     d->stop();
 }
 
+TEST_CASE("flow: System > Addresses between two rounds - the request ends the wait and is served at once, not at the next round (review Q5A-7)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.poll_ms = 1500;                                        // (as poll_ms 10 s: the page gave up before the next round)
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 }, c);
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running && d->count("read 0") == 1; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));          // (in the wait now)
+    d->clear();
+    DeviceRequest rq;
+    rq.address = "D100";
+    const auto t0 = std::chrono::steady_clock::now();
+    const uint64_t id = d->device_post(rq);
+    DeviceResult rs;
+    REQUIRE(until(rt, [&] { return d->device_take(id, rs); }, 1300));
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500));
+    CHECK(rs.ok);
+    CHECK(d->count("read 0") == 0);                          // (served in the wait: no round came first)
+    // ... and the wait goes on: the next round comes at its time, not at once
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(d->count("read 0") == 0);
+    d->stop();
+}
+
 TEST_CASE("flow: serial line T10 - a unit that does not answer is greyed and skipped in the round, the line goes on")
 {
     hmltest::Runtime rt;

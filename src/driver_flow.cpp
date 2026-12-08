@@ -54,6 +54,12 @@ void FlowDriver::stop()
     if(thread_.joinable()) thread_.join();
 }
 
+void FlowDriver::device_posted()
+{
+    { std::lock_guard<std::mutex> lock(qlock_); }       // (idle_wait looks under this lock: the wake cannot fall between)
+    wake_.notify_all();
+}
+
 bool FlowDriver::writes_waiting()
 {
     std::lock_guard<std::mutex> lock(qlock_);
@@ -395,7 +401,9 @@ void FlowDriver::backoff_wait()
     backoff_ = std::min<uint32_t>(ms * 2 > ms ? ms * 2 : ms, std::max(cfg_.reconnect_max_ms, cfg_.reconnect_ms));
 }
 
-// T7: until the next round - a write (or a stop) ends the wait; the write goes out and the wait goes on.
+// T7: until the next round - a write, a request of System > Addresses (or a stop) ends the wait; it is served and the
+// wait goes on. (The requests of System > Addresses were served only in a round: with a long poll_ms the page gave up
+// after 10 s and the write reached the device later - review Q5A-7.)
 void FlowDriver::idle_wait(uint32_t ms)
 {
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
@@ -407,13 +415,13 @@ void FlowDriver::idle_wait(uint32_t ms)
         }
         {
             std::unique_lock<std::mutex> lock(qlock_);
-            wake_.wait_until(lock, deadline, [this] { return !running_.load() || !queue_.empty(); });
+            wake_.wait_until(lock, deadline, [this] { return !running_.load() || !queue_.empty() || device_waiting(); });
         }
         if(!running_) return;
         if(keepalive_due() != Step::Go) return;
         bool write = false;
         { std::lock_guard<std::mutex> lock(qlock_); write = !queue_.empty(); }
-        if(write && serve_writes_and_devices(false) != Step::Go) return;
+        if((write || device_waiting()) && serve_writes_and_devices(true) != Step::Go) return;
         if(std::chrono::steady_clock::now() >= until) return;
     }
 }

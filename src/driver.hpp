@@ -228,6 +228,9 @@ protected:
     // once (the log, the badge), and no beat is written any more.
     void heartbeat_on_bit();
     bool device_next(uint64_t& id, DeviceRequest& r);           // the driver's thread
+    bool device_waiting() { std::lock_guard<std::mutex> lock(device_lock_); return !device_in_.empty(); }     // any thread
+    // (UI thread, device_post) a request came: a driver that waits between its rounds wakes up for it (FlowDriver)
+    virtual void device_posted() {}
     void device_done(uint64_t id, DeviceResult r);
     void device_fail_all(const std::string& why);               // no connection: nobody waits in vain
 

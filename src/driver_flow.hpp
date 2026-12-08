@@ -33,6 +33,7 @@
 //   a parked driver is never started (Driver::park)                                       T13
 //
 // Scheduling: before every request a write if one waits; else a request of System > Addresses; else the next read.
+// Between two rounds a write or a request of System > Addresses ends the wait and is served at once.
 // Writes go out in the order they were made; with more than 64 waiting a row keeps one place (its newest value, moved
 // to the end), at most 2048 wait (the oldest gives its place). Between rounds the thread waits poll_ms minus the time
 // the round took; a write ends that wait. Nothing is written before the device was read on this connection
@@ -90,6 +91,7 @@ public:
     bool start() override;           // UI thread: subscribes the written tags, starts the thread
     void stop() override;            // UI thread: ends the thread (a request on the wire is given up: running() false)
     bool writes_waiting() override;
+    void device_posted() override;   // (UI thread) a request of System > Addresses ends the wait between rounds
     bool link_polls_cyclically() const override { return source() == Source::Polling; }
     bool link_reports_reads() const override { return true; }
     std::vector<std::string> not_answering() const override;
@@ -156,7 +158,7 @@ private:
     Step keepalive_due();
     void lost(const Answer& a, const char* what);      // T5
     void backoff_wait();                               // T8
-    void idle_wait(uint32_t ms);                       // T7: until the next round or a write
+    void idle_wait(uint32_t ms);                       // T7: until the next round, a write or an address request
     void drop_queue(bool no_answer = false);          // (no_answer: Driver::write_dropped)
     void unit_state(int unit, bool answering);
     void late_round(uint32_t elapsed, size_t requests);
