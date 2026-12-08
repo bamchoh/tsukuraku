@@ -667,8 +667,8 @@ TEST_CASE("flow: a device that takes the connection and never answers - a bounde
     // read done: the episode ends with "connected"
     refuse_some = false;
     answer = true;
-    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
-    CHECK(logged("fake here connected (after ") == 1);
+    REQUIRE(until(rt, [&] { return logged("fake here connected (after ") == 1; }));        // (said just after Running)
+    CHECK(d->state() == FlowDriver::State::Running);
     CHECK(logged("fake here") == 3);
 
     // a real loss after read done: one line; then a new episode that says the no-answer once again
