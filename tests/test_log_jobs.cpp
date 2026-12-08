@@ -1,6 +1,7 @@
 // Review 5 (issue 434): the long jobs on the logs run beside the UI (log_jobs.hpp), an export reads its rows one by
 // one from a snapshot and writes a file that has its name only when it is whole (P1); a large log is trimmed after
-// open(), not in it (P7); a database damaged inside is an error and is set aside (FR8).
+// open(), not in it (P7 - its test is in test_log_large.cpp); a database damaged inside is an error and is set
+// aside (FR8).
 #include <doctest.h>
 #include "system_i18n.hpp"
 #include <sqlite3.h>
@@ -329,32 +330,6 @@ TEST_CASE("data log export through the action: beside the UI when the job thread
     log_jobs().stop();
     project().stop_logs();
     project().unload();
-}
-
-TEST_CASE("log database: a large log is trimmed after open(), a few thousand rows at a time, while rows are written (review 5 P7)")
-{
-    TempDir t;
-    const std::string path = t.file("t.db");
-    {
-        LogDb make("test log", "t", columns(), "name, ts");
-        REQUIRE(make.open(config(path)));
-        make.close();
-    }
-    fill(path, 60000);
-    LogDb db("test log", "t", columns(), "name, ts");
-    REQUIRE(db.open(config(path, 1000)));
-    // open() did not wait for 59 000 rows to go (11 million kept the first screen away for 37 s)
-    CHECK_FALSE(db.maintained());
-    db.add({ "new", 1.0 });                                      // written between two rounds, and kept
-    // a stop in the middle of the trimming does not wait for it; the next start goes on
-    db.close();
-    REQUIRE(db.open(config(path, 1000)));
-    db.wait_maintained();
-    CHECK(db.count() == 1000);
-    CHECK(db.count("name = ?1", { "new" }) == 1);                // the newest stay
-    CHECK(db.count("name = ?1", { "row59999" }) == 1);
-    CHECK(db.count("name = ?1", { "row59000" }) == 0);
-    db.close();
 }
 
 TEST_SUITE("safety") {

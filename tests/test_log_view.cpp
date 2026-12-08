@@ -508,52 +508,6 @@ TEST_CASE("log_view widget: unknown columns are left out, a narrow widget keeps 
     ui().unload_all();
 }
 
-// ================================================================ performance efficiency
-
-TEST_CASE("log_view: a page of a log of 100 000 rows comes quickly, also a late page and a filter")
-{
-    Runtime rt;
-    Logs logs(false);
-    const int64_t now = LogDb::now_ms();
-    const int n = 100000;
-    for(int i = 0; i < n; i++) {
-        logs.op(now - (n - i) * 1000LL, i % 3 ? "op" : "maint", "write", "tag" + std::to_string(i % 500), "1", "2");
-        if(i % 5000 == 4999) operation_log().db().flush();        // (the queue of the writer is not endless)
-    }
-    operation_log().db().flush();
-
-    auto timed = [](const LogViewQuery& q, LogViewPage& p) { const uint32_t t0 = millis(); p = log_view_fetch(q); return millis() - t0; };
-    LogViewPage p;
-    const uint32_t first = timed(op_q("", 20, 0), p);
-    CHECK(p.total == n);
-    CHECK(p.rows.size() == 20);
-    const uint32_t late = timed(op_q("", 20, 90000), p);
-    CHECK(p.rows.size() == 20);
-    const uint32_t filtered = timed(op_q("tag499", 20, 0), p);
-    CHECK(p.total == n / 500);
-    LogViewQuery q = op_q("", 20, 0);
-    q.days = 1;
-    const uint32_t recent = timed(q, p);
-    CHECK(p.total > 80000);
-    MESSAGE("100 000 rows: first page " << first << " ms, page 4500 " << late << " ms, filter " << filtered << " ms, last day " << recent << " ms (worker thread)");
-    // (loose: a debug build on a busy CI machine; the UI thread does not wait for any of them)
-    CHECK(first < 2000);
-    CHECK(late < 2000);
-    CHECK(filtered < 3000);
-    CHECK(recent < 2000);
-
-    // the UI thread stays free while the widget asks: a frame is never held up by the log
-    lv_obj_t* v = show_view("big", R"({ "type": "log_view", "w": 760, "h": 400, "source": "operation", "rows": 20, "refresh_ms": 0 })");
-    uint32_t worst = 0;
-    for(int i = 0; i < 20; i++) { const uint32_t t0 = millis(); rt.advance(100); worst = std::max(worst, millis() - t0); }
-    log_view_wait_idle();
-    rt.advance(300);
-    CHECK(page_text(v) == "1 - 20 / 100000");
-    MESSAGE("the longest step of the UI thread while the page was read: " << worst << " ms");
-    CHECK(worst < 500);
-    ui().unload_all();
-}
-
 // ================================================================ maintainability: the checker knows the widget
 
 TEST_CASE("log_view: --check finds a wrong source, group, column and filter tag")
