@@ -61,6 +61,9 @@ public:
     uint64_t device_post(const DeviceRequest& r);
     // UI thread. True once the request is done (the answer is handed out once).
     bool     device_take(uint64_t id, DeviceResult& out);
+    // UI thread: the asker gives up. True: the request was still waiting - it is never sent (no answer comes). False: it
+    // is on its way (or done): its answer comes.
+    bool     device_cancel(uint64_t id);
 
     // ---- the connection, for those who must not act on old values (data_transfer.hpp)
     // -1: this driver has no connection to lose (a simulation, a server); 0: not connected; 1: connected
