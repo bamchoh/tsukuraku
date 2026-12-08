@@ -1615,6 +1615,7 @@ controls nothing before you rely on it, and start with rows that are `"access": 
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
 | `host` / `port` | The address of the CPU (or its Ethernet module) and the port of ISO-on-TCP (default 102) |
 | `rack` / `slot` | Where the CPU is: 0 / 1 for S7-1200 / 1500 (default), 0 / 2 for S7-300; for an S7-400 as in its hardware configuration |
+| `reconnect_ms` | The first wait before connecting again (default 500, 100 .. 30000). It doubles at each failure up to 5 seconds and starts again from this value once the PLC was read on a connection (not when the TCP connection, the ISO connection and the setup alone came) |
 | `write_ranges` | The bytes where writes are allowed: `"DB1.DBB0-DB1.DBB99"`, `"MB10-MB19"`, `"QB0"`, or `"DB5"` for all of DB5. When omitted, everything except the inputs (I) can be written. A list without a valid range allows nothing |
 | `allow_system_write` | Writes to the inputs (I) only when `true` (default `false`: the CPU overwrites them with what the modules read) |
 | `addr` | Written as in STEP 7 / TIA Portal, upper or lower case, with or without a leading `%`. Data blocks: `DB1.DBX0.0` (a bit) `DB1.DBB2` (a byte) `DB1.DBW4` (a word) `DB1.DBD6` (a double word). Flags: `M0.0` `MB1` `MW2` `MD4`. Inputs: `I0.0` `IB0` `IW0` `ID0` (German `E0.0` `EB0` ...). Outputs: `Q0.0` `QB0` `QW0` `QD0` (German `A0.0` `AB0` ...). The number is the byte (0 to 65535), the bit is 0 to 7. Symbolic names (`"Data".speed`), timers, counters and the peripheral areas are not supported |
@@ -1637,9 +1638,12 @@ controls nothing before you rely on it, and start with rows that are `"access": 
 - What the PLC refuses is told in words, in the log (once per address) and on the Addresses page: `address out of range (code 5)` (the DB is shorter),
   `the object does not exist (code 10)` (no such DB, or an optimized one), `access denied (code 3)`, `data type not supported (code 6)`, `data type inconsistent (code 7)`,
   and the errors of the whole request with their class and code. A refused item does not stop the other items of the same request, the connection stays, and the tag
-  keeps its value. Addresses that are merged into one item are refused together: one address beyond the end of a DB takes its neighbours (up to 32 bytes away) with it.
+  keeps its value (shown greyed). Two errors of the whole request are not refusals: `wrong PDU length (class 0x85, code 0x00)` and
+  `the function was aborted (class 0x84, code 0x04)` need a new connection and setup, so the driver connects again.
+  Addresses that are merged into one item are refused together: one address beyond the end of a DB takes its neighbours (up to 32 bytes away) with it.
 - For an answer, the driver checks the TPKT and COTP headers, every length, the PDU reference (the answer belongs to this request), the function and the number of items;
-  an answer that does not match, is cut off midway or does not arrive in time is discarded and the driver reconnects (first after 0.5 seconds, then at growing intervals up to 5 seconds).
+  an answer that does not match, is cut off midway or does not arrive in time is discarded and the driver reconnects (first after `reconnect_ms`, then at growing intervals up to 5 seconds).
+  A write is sent at once, also between two rounds of reading.
 - S7comm is a plain-text protocol with neither encryption nor authentication, and PUT/GET lets everybody on the network read and write the CPU. Use it with the PLC on a
   closed network, and narrow the writable ranges with `write_ranges`. The newer protocol of S7-1200 / 1500 (S7comm-plus, with symbolic access and TLS) is not supported;
   for those CPUs the OPC UA client driver is the alternative that has encryption.

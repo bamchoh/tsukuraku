@@ -1403,6 +1403,121 @@ TEST_CASE("s7: a PLC that refuses or ignores the connection keeps the driver off
     CHECK(millis() - t0 < 1500);
 }
 
+// What each answer is for the common flow (driver_flow.hpp, #483), through the real codec: an item's return code and an
+// error class / code in the header are refusals (the connection stays, the tags greyed) - except 0x8500 (wrong PDU
+// length) and 0x8404 (aborted), after which the protocol needs a new setup: broken, as are the answer to another
+// request, a packet that is not COTP data, a short answer and a closed socket; nothing within timeout_ms is no answer.
+// Each loss gives the connection up (the log line names which) and a new one reads again.
+TEST_CASE("s7: the flow's classification - item codes and header errors refused, 0x8500 / 0x8404 / wrong reference / not data / short / closed broken, silence no answer")
+{
+    static std::mutex said_mu;
+    static std::vector<std::string> said;
+    { std::lock_guard<std::mutex> l(said_mu); said.clear(); }
+    set_log_sink([](LogLevel, const std::string& m) { std::lock_guard<std::mutex> l(said_mu); said.push_back(m); });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    auto lines_with = [](const std::string& part) {
+        std::lock_guard<std::mutex> l(said_mu);
+        int n = 0;
+        for(const std::string& m : said) n += m.find(part) != std::string::npos;
+        return n;
+    };
+
+    Runtime rt;
+    FakeS7Plc srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); set(srv.db(1, 10), 0, { 0x00, 0x05, 0x00, 0x2A }); }
+    rt.tag("online", TagType::Bool);
+    Tag* v = rt.tag("v", TagType::Int);
+    Tag* w = rt.tag("w", TagType::Int);
+    json cfg = s7_cfg(srv, json::parse(R"([ { "tag": "v", "addr": "DB1.DBW0" }, { "tag": "w", "addr": "DB1.DBW2" } ])"));
+    cfg["reconnect_ms"] = 100;
+    cfg["timeout_ms"] = 300;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([&] { return v->get_number() == 5 && w->get_number() == 42 && tagv("online") == 1; }));
+    REQUIRE(read_targets(srv).size() == 1);                // (DBW0 and DBW2: one item)
+    auto answer_with = [&](std::function<Bytes(const Bytes&)> f) { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = std::move(f); };
+    auto ref = [](const Bytes& f) { return FakeS7Plc::get16(f.data() + 4); };
+    // the connection is given up for `why` while doing `what` (one log line naming it), and a new one reads again
+    auto lost_for = [&](const std::string& what, const std::string& why, std::function<void()> on, std::function<void()> off) {
+        CAPTURE(why);
+        const std::string line = "communication error (" + what + ": " + why + ")";
+        const int c0 = srv.connections;
+        const int l0 = lines_with(line);
+        on();
+        REQUIRE(wait_for([&] { return lines_with(line) > l0; }, 5000));
+        CHECK(lines_with(line) == l0 + 1);
+        off();
+        REQUIRE(wait_for([&] { return srv.connections > c0 && tagv("online") == 1 && !v->device_refused(); }, 5000));
+    };
+    // a refusal: greyed, said once, the same connection, no communication error
+    auto refused_for = [&](std::function<void(bool)> refuse, const char* text) {
+        CAPTURE(text);
+        const int c0 = srv.connections;
+        refuse(true);
+        REQUIRE(wait_for([&] { return v->device_refused() && w->device_refused(); }));
+        CHECK(lines_with(text) == 1);                        // said once, not at every read
+        wait_for([] { return false; }, 200);
+        CHECK(lines_with(text) == 1);
+        CHECK(lines_with("communication error") == 0);
+        CHECK(srv.connections == c0);
+        CHECK(tagv("online") == 1);
+        refuse(false);
+        { std::lock_guard<std::mutex> g(srv.mutex); srv.db(1)[1] = 6; }
+        REQUIRE(wait_for([&] { return v->get_number() == 6 && !v->device_refused() && !w->device_refused(); }));
+        CHECK(srv.connections == c0);
+    };
+
+    SUBCASE("an item's return code: Refused") {
+        refused_for([&](bool on) { srv.item_code = on ? 0x05 : 0; }, "reading DB1.DBB0 (4 bytes): the PLC refused: address out of range (code 5)");
+        refused_for([&](bool on) { srv.item_code = on ? 0x0A : 0; }, "reading DB1.DBB0 (4 bytes): the PLC refused: the object does not exist (code 10)");
+    }
+    SUBCASE("an error class / code in the header (PUT/GET not permitted): Refused") {
+        refused_for([&](bool on) { srv.refuse = on ? 0x8104 : 0; }, "the PLC refused: the function is not available (class 0x81, code 0x04)");
+    }
+    SUBCASE("0x8500 wrong PDU length: Broken, a new connection and setup (decided in #483)") {
+        const int setups = srv.setups;
+        lost_for("reading", "wrong PDU length (class 0x85, code 0x00)", [&] { srv.refuse = 0x8500; }, [&] { srv.refuse = 0; });
+        CHECK(srv.setups > setups);
+    }
+    SUBCASE("0x8404 aborted (a serious error in the CPU): Broken (decided in #483)") {
+        lost_for("reading", "the function was aborted (a serious error in the CPU) (class 0x84, code 0x04)", [&] { srv.refuse = 0x8404; }, [&] { srv.refuse = 0; });
+    }
+    SUBCASE("0x8500 to a write: Broken too") {
+        REQUIRE(rt.wait_writable());
+        lost_for("writing", "wrong PDU length (class 0x85, code 0x00)", [&] {
+            answer_with([&](const Bytes& f) { return f[10] == 0x05 ? FakeS7Plc::ack(ref(f), {}, {}, 0x8500) : Bytes{}; });
+            w->set_number(7, nullptr);
+            tags().dispatch(false);
+        }, [&] { answer_with(nullptr); });
+    }
+    SUBCASE("the answer to another request (PDU reference): Broken, at once") {
+        const uint32_t t0 = millis();
+        lost_for("reading", "answer to another request", [&] {
+            answer_with([&](const Bytes& f) { return FakeS7Plc::ack(static_cast<uint16_t>(ref(f) + 1), { 0x04, 0x01 }, { 0xFF, 0x04, 0x00, 0x20, 0x00, 0x63, 0x00, 0x63 }); });
+        }, [&] { answer_with(nullptr); });
+        CHECK(millis() - t0 < 2000);
+        CHECK(v->get_number() == 5);                        // (the data of that answer, 99, was not taken)
+    }
+    SUBCASE("a TPKT that is not COTP data (the PLC closed the ISO connection): Broken") {
+        lost_for("reading", "not a data packet (the PLC closed the connection?)",
+                 [&] { answer_with([](const Bytes&) { return Bytes{ 0xBB, 0x03, 0x00, 0x00, 0x0B, 0x06, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00 }; }); },
+                 [&] { answer_with(nullptr); });
+    }
+    SUBCASE("an answer two bytes short: Broken") {
+        lost_for("reading", "reading DB1.DBB0: 2 bytes instead of 4",
+                 [&] { answer_with([&](const Bytes& f) { return FakeS7Plc::ack(ref(f), { 0x04, 0x01 }, { 0xFF, 0x04, 0x00, 0x10, 0x00, 0x05 }); }); },
+                 [&] { answer_with(nullptr); });
+    }
+    SUBCASE("no answer within timeout_ms: NoAnswer") {
+        const uint32_t t0 = millis();
+        lost_for("reading", "timeout", [&] { answer_with([](const Bytes&) { return Bytes{ 0xAA }; }); }, [&] { answer_with(nullptr); });
+        CHECK(millis() - t0 >= 250);                        // (waited for timeout_ms: 300)
+    }
+    SUBCASE("the connection closed by the PLC: Broken") {
+        lost_for("reading", "connection closed", [&] { answer_with([](const Bytes&) { return Bytes{ 0xEE }; }); }, [&] { answer_with(nullptr); });
+    }
+    rt.drivers.stop_all();
+}
+
 TEST_CASE("s7: writes made without a connection are not sent when it comes back")
 {
     Runtime rt;
