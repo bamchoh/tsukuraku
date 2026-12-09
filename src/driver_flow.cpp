@@ -75,7 +75,8 @@ uint32_t FlowDriver::values_old_ms() const
 
 // T14 / T14u: a unit is old when the time since its last complete read ended is longer than old_ms(), or that read took
 // longer - without the time spent on other units' reads that got no answer (lost_ms_ since then, and a read of another
-// unit still on the wire). One unit: the driver's rounds, as #506 had it.
+// unit still on the wire), but at most one timeout_ms of it (Q7-3: with many silent units every round waits for several
+// timeouts, and the values of the unit that answers are really that old). One unit: the driver's rounds, as #506 had it.
 std::vector<Driver::OldValues> FlowDriver::values_old_units() const
 {
     if(source() != Source::Polling || state_.load() != State::Running) return {};
@@ -91,8 +92,9 @@ std::vector<Driver::OldValues> FlowDriver::values_old_units() const
     const uint32_t wire_ms = wire ? now - static_cast<uint32_t>(wire >> 32) : 0;
     for(const auto& [u, p] : pass_) {
         if(silent_units_.count(u)) continue;                            // ("no answer": not old as well)
-        int64_t since = static_cast<int64_t>(static_cast<uint32_t>(now - p.ended)) - static_cast<uint32_t>(lost - p.lost);
-        if(wire && wire_unit != u) since -= wire_ms;                    // (another unit's read: maybe a timeout)
+        uint64_t left_out = static_cast<uint32_t>(lost - p.lost);
+        if(wire && wire_unit != u) left_out += wire_ms;                 // (another unit's read: maybe a timeout)
+        const int64_t since = static_cast<int64_t>(static_cast<uint32_t>(now - p.ended)) - static_cast<int64_t>(std::min<uint64_t>(left_out, cfg_.timeout_ms));
         if(since > static_cast<int64_t>(limit) || p.took > limit) out.push_back({ units_read_ > 1 ? u : -1, now - p.began });
     }
     return out;
@@ -343,7 +345,9 @@ FlowDriver::Step FlowDriver::round()
         std::lock_guard<std::mutex> lock(unit_lock_);
         units_read_ = units.size();
         const uint32_t lost = lost_ms_.load();
-        for(int u : units) if(!skip.count(u) && !resting.count(u)) pass_[u] = { t0, took, t0 + elapsed, lost };
+        // (at most one timeout_ms of the round's timeouts is left out of a unit's measure - Q7-3)
+        const uint32_t left_out = std::min(lost_here, cfg_.timeout_ms), took_u = elapsed > left_out ? elapsed - left_out : 0;
+        for(int u : units) if(!skip.count(u) && !resting.count(u)) pass_[u] = { t0, took_u, t0 + elapsed, lost };
     }
     if(state_ == State::Initialising) open_queue();                     // (before link_polled lets accept_write say yes)
     link_polled();                                                      // T7 (the first on a connection: T4)
