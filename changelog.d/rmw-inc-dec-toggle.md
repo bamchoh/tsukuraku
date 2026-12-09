@@ -9,7 +9,9 @@
   presses that waited - they are never sent later. A press to a unit whose latest read got no answer (Modbus RTU / ASCII,
   a gateway; also while the unit rests between reads) is refused at once with "Not sent: <tag> (no answer)" - nothing is
   read or written: on a serial line the late answer to the read that timed out was taken as the press's read, and a value
-  nobody chose was written (Q7-1). Once the unit answers a read, the presses go to it again. Every PLC driver: Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP,
+  nobody chose was written (Q7-1). A press whose own read gets no answer is handled as a round's read that got no answer:
+  the unit rests between reads, so the round does not take that read's late answer as another tag's value (Q8-1). Once
+  the unit answers a read, the presses go to it again. Every PLC driver: Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP,
   the OPC UA client. Each press now costs one read more on the line.
 - `inc` / `dec` / `toggle` of a tag the PLC does not read back (`"access": "wo"`) or of an MQTT `subscribe` tag are refused
   ("Not sent: <tag> (not writable)") and are a `--check` problem: they would count from an old value. Write such a tag with
