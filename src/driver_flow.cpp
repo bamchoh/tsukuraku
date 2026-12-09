@@ -442,7 +442,15 @@ Answer FlowDriver::read_modify(const Write& w, Value& out)
     if(a.kind != Outcome::Ok) {
         // (a gateway: the unit behind it does not answer - as a write that gets that: "no answer", no re-init)
         if(a.kind == Outcome::Refused && a.unit >= 0) { unanswered_.insert(a.unit); return Answer::no_answer(a.why, a.unit); }
-        if(a.kind == Outcome::NoAnswer && unit >= 0) unanswered_.insert(a.unit >= 0 ? a.unit : unit);      // (a read: as a round's)
+        if(a.kind == Outcome::NoAnswer && unit >= 0) {
+            // Q8-1: a read: handled as a round's read that got no answer (T10, T15) - the unit rests, so the round does not
+            // ask it again at once and take this read's late answer (on a serial line) as its own
+            const int u = a.unit >= 0 ? a.unit : unit;
+            latest_[u] = false;
+            rest_unit(u);
+            unanswered_.insert(u);
+            unit_state(u, false);
+        }
         if(a.lost()) return a;
         // refused: as a refused read of a round, the tag does not hold the device's value - greyed until the next value
         tag.set_device_refused(true);

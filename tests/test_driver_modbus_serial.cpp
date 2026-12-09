@@ -71,6 +71,7 @@ struct Slaves {
     // only (once); how many late answers were begun. What unit 2's holding 6 was written with, in order.
     std::atomic<int>  late2{ 0 };
     std::atomic<int>  late2_h5_once{ 0 };
+    std::atomic<int>  late2_h6_once{ 0 };
     std::atomic<int>  late_begun{ 0 };
     std::vector<uint16_t> writes_h6_2;
     int delay_ms = 0;                                     // (the line's thread) the answer being sent waits this long first
@@ -95,6 +96,7 @@ struct Slaves {
         if(unit == 2 && fc == 0x10 && addr <= 6 && addr + n > 6) writes_h6_2.push_back(static_cast<uint16_t>((adu[7 + (6 - addr) * 2] << 8) | adu[8 + (6 - addr) * 2]));
         if(unit == 2) delay_ms = late2.load();
         if(unit == 2 && fc == 0x03 && addr == 5 && late2_h5_once > 0) delay_ms = late2_h5_once.exchange(0);
+        if(unit == 2 && fc == 0x03 && addr == 6 && late2_h6_once > 0) delay_ms = late2_h6_once.exchange(0);
         if(delay_ms > 0) late_begun++;
         if(most > 0 && (fc == 0x03 || fc == 0x04) && n > most) return {};
         if(addr >= 60) return { unit, static_cast<uint8_t>(fc | 0x80), 2 };                 // illegal data address
@@ -1056,3 +1058,29 @@ TEST_CASE("modbus_rtu: a unit that answers late for a while - inc / dec of its t
     }
 }
 
+
+// Q8-1 (re-check before 0.14.0, #533): the READ of an inc is answered late once - the round read the same unit at once
+// and took that late answer as its own: x showed y's 7, y showed x's 100 (q8_rtu_rmwread_late). The inc's read that got no
+// answer is now a round's read that got no answer: the unit rests, the round does not ask it at once.
+TEST_CASE("modbus_rtu: an inc whose read gets no answer - the unit rests as after a round's read, its late answer is never taken as another tag's value (Q8-1)" * doctest::test_suite("safety"))
+{
+    LateLine l;
+    bool shifted = false;
+    l.line.s.late2_h6_once = 300;                       // (the inc's read of y is answered 300 ms late: after the 150 ms timeout)
+    l.inc_y();
+    for(int k = 0; k < 80; k++) {                       // (800 ms: the late answer comes and goes)
+        sleep_ms(10);
+        tags().dispatch(false);
+        if(!l.x->device_refused() && tagv("x") != 100) shifted = true;
+        if(!l.y->device_refused() && tagv("y") != 7) shifted = true;
+    }
+    CHECK_FALSE(shifted);
+    CHECK(l.written().empty());                         // (nothing written: the read got no answer)
+    CHECK(l.no_answer_signs() >= 1);
+    // unit 2 answers a read again after its rest: values as they are, inc works again
+    REQUIRE(wait_for([&] { return drivers().all().size() == 1 && drivers().all()[0]->not_answering().empty(); }, 5000));
+    REQUIRE(wait_for([&] { return !l.x->device_refused() && tagv("x") == 100 && tagv("y") == 7; }));
+    l.inc_y();
+    REQUIRE(wait_for([&] { return l.written().size() == 1; }));
+    CHECK(only_counted(l.written()));
+}
