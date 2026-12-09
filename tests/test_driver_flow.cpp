@@ -600,6 +600,99 @@ TEST_CASE("flow: serial line T11 - a round in which no unit answers is a timeout
     d->stop();
 }
 
+// #523: one rule for serial lines and TCP - a unit's timeout is the unit's; the path is made anew only when no unit has
+// answered in its latest read (an error answer is an answer, a unit not read yet is not; one unit: its timeout).
+TEST_CASE("flow: units on a connection of their own (a TCP gateway) - a unit's timeout is the unit's, not the connection's (#523)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3 });       // (not a shared line)
+    std::atomic<bool> silent{ true };
+    f->on_read = [&](size_t i) { return i == 1 && silent ? Answer::no_answer("unit 2: timeout", 2) : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 2" });
+    REQUIRE(until(rt, [&] { return d->count("read 2") >= 4; }));
+    CHECK(d->count("close") == 0);
+    CHECK(d->count("open") == 1);
+    CHECK(d->count("unit 2 silent") == 1);
+    CHECK(logged("unit 2 does not answer") == 1);
+    CHECK(logged("communication error") == 0);
+    silent = false;
+    REQUIRE(until(rt, [&] { return d->count("unit 2 answers") == 1; }));
+    CHECK(d->not_answering().empty());
+    CHECK(d->count("close") == 0);
+    d->stop();
+}
+
+TEST_CASE("flow: the path is made anew when no unit answered its latest read - every unit silent, after a round in which one answered too (#523)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3 });
+    std::atomic<int> reads{ 0 };          // rounds 1 - 3 (reads 0 .. 8): unit 2 silent; from round 4 on: all silent
+    f->on_read = [&](size_t i) { return reads++ >= 9 || i == 1 ? Answer::no_answer("timeout", static_cast<int>(i) + 1) : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("close") >= 1; }));
+    const auto ev = d->events();
+    const size_t close_at = index_of(ev, "close");
+    REQUIRE(close_at != SIZE_MAX);
+    CHECK(rows_named(std::vector<std::string>(ev.begin(), ev.begin() + static_cast<std::ptrdiff_t>(close_at)), "read ").size() == 12);
+    CHECK(ev[close_at - 1] == "read 2");              // (round 4: units 1 and 2 silent - unit 3 answered its latest: no re-init yet)
+    CHECK(logged("communication error (reading: no unit answers), reconnecting") == 1);
+    // a re-init is a start: no unit is said to be not answering until it is read on the new connection
+    CHECK(d->not_answering().empty());
+    d->stop();
+}
+
+TEST_CASE("flow: an error answer counts as answered; a first round in which no unit answers is a timeout of the path (#523)")
+{
+    {
+        hmltest::Runtime rt;
+        Tag* a = rt.tag("a", TagType::Int);
+        auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2 });
+        f->on_read = [](size_t i) { return i == 0 ? Answer::refused("exception 2") : Answer::no_answer("timeout", 2); };
+        Fake* d = add(rt, std::move(f));
+        REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running && d->count("read 1") >= 4; }));
+        CHECK(d->count("close") == 0);                // (unit 1 refuses - it answers: the path is there)
+        CHECK(d->not_answering() == std::vector<std::string>{ "unit 2" });
+        d->stop();
+    }
+    hmltest::Runtime rt;
+    Tag* b = rt.tag("b", TagType::Int);
+    auto g = std::make_unique<Fake>(std::vector<Tag*>{ b }, std::vector<int>{ 1, 2 });
+    g->on_read = [](size_t i) { return Answer::no_answer("timeout", static_cast<int>(i) + 1); };
+    Fake* e = add(rt, std::move(g));
+    REQUIRE(until(rt, [&] { return e->count("open") >= 2; }));
+    e->stop();
+    const auto ev = e->events();
+    // (unit 1's timeout alone does not re-init: unit 2 was not read yet)
+    CHECK(index_of(ev, "read 0") < index_of(ev, "read 1"));
+    CHECK(index_of(ev, "read 1") < index_of(ev, "close"));
+    CHECK(rows_named(std::vector<std::string>(ev.begin(), ev.begin() + static_cast<std::ptrdiff_t>(std::min(index_of(ev, "close"), ev.size()))), "read ").size() == 2);
+    CHECK(e->link_polls() == 0);
+}
+
+TEST_CASE("flow: one unit (or a driver without units) - its timeout is the path's at once, the rest of the round is not read (#523, as before)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.shared_line = true;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 1 }, c);
+    f->on_read = [](size_t) { return Answer::no_answer("unit 1: timeout", 1); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2; }));
+    d->stop();
+    const auto ev = d->events();
+    REQUIRE(ev.size() >= 3);
+    CHECK(ev[1] == "read 0");
+    CHECK(ev[2] == "close");
+    CHECK(d->count("unit 1 silent") == 0);
+}
+
 TEST_CASE("flow: serial line T12 - a broken stream is T5")
 {
     hmltest::Runtime rt;
