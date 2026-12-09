@@ -42,15 +42,19 @@
 //   a unit that did not answer its read (T10; several units - with one T11 re-inits) rests (#523): the rounds' reads skip
 //              it until reconnect_ms after the timeout, then ask it again; each further timeout doubles the wait, up to
 //              reconnect_max_ms. A read it answers (Ok, an error answer, a gateway's 0x0A / 0x0B) ends the rest: read in
-//              every round again. Writes, inc / dec / toggle and address requests to it go at once and leave the rest as it
-//              is (reads decide). A resting unit keeps its latest read (no answer) for T11; a re-init clears the rests  T15
+//              every round again. Writes and address requests to it go at once and leave the rest as it is (reads
+//              decide); inc / dec / toggle to it are refused unsent (below). A resting unit keeps its latest read (no
+//              answer) for T11; a re-init clears the rests                                                         T15
 //   serial line: Broken (the stream failed) --> T5                                        T12
 //   a parked driver is never started (Driver::park)                                       T13
 //
 // inc / dec / toggle of a tag the device reads (#531, driver.hpp read_modify_write): ONE entry of the write queue -
 // when its turn comes, read_row reads the row's address now (applied to the tag as a read), the value is computed and
 // written (write). A refused read or write: write_done(Refused), the next goes on. NoAnswer / Broken: T5 - the queue is
-// dropped, nothing is sent again. A unit that does not answer (T10): write_done(NoAnswer), no re-init.
+// dropped, nothing is sent again. A unit that does not answer (T10): write_done(NoAnswer), no re-init. A unit whose
+// latest read - a round's or an inc's - got no answer (a gateway's 0x0A / 0x0B too; resting, T15) is not asked at all:
+// write_done(NoAnswer) at once, nothing read or written, until it answers a read of a round (Q7-1: on a serial line the
+// late answer to the read that timed out would be taken as the inc's read - a value nobody chose written).
 // Never merged with another entry, also when many wait.
 //
 // Scheduling: before every request a write if one waits; else a request of System > Addresses; else the next read.
@@ -149,6 +153,7 @@ protected:
     virtual void   begin_round() {}
     virtual size_t read_requests() const = 0;                     // the requests of one round, in plan order
     virtual int    read_unit(size_t i) const { (void)i; return -1; }     // the unit request i asks (-1: no units - one)
+    virtual int    write_unit(size_t row) const { (void)row; return -1; }    // the unit write row `row` goes to (-1: no units)
     virtual Answer read(size_t i) = 0;                            // send, receive, classify, apply the values
     virtual bool   round_complete() const { return true; }        // false: the round is to be done again (a re-plan)
     virtual Source source() const { return Source::Polling; }
@@ -224,6 +229,8 @@ private:
     std::map<int, bool> latest_;                       // (the thread) each unit's latest read on this connection: answered (T11)
     struct Rest { uint32_t wait_ms, due; };
     std::map<int, Rest> rest_;                         // (the thread) T15: units not asked by the rounds' reads before millis() due
+    std::set<int> unanswered_;                         // (the thread) units whose latest read (a round's, an inc's) got no answer:
+                                                       // an inc / dec / toggle to them is refused unsent (Q7-1)
     // T14u (under unit_lock_): each answering unit's last complete read - when that round began, how long it took (without
     // the timeouts of other units), when it ended, and lost_ms_ then. A unit that falls silent has none until its next one.
     struct Pass { uint32_t began, took, ended, lost; };

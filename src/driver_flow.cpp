@@ -309,12 +309,14 @@ FlowDriver::Step FlowDriver::round()
             rest_.erase(a.unit);                                        // (an answer: no rest - T15)
             skip.insert(a.unit);
             all_answered = false;
+            unanswered_.insert(a.unit);
             unit_state(a.unit, false);
             continue;
         }
         if(a.kind == Outcome::Ok || a.kind == Outcome::Refused || a.kind == Outcome::NotSent) {
             latest_[unit] = true;                                       // (an error answer is an answer: T11)
             rest_.erase(unit);                                          // (... and ends a rest: T15)
+            unanswered_.erase(unit);                                    // (... and lets inc / dec / toggle to it go again)
             if(unit >= 0) unit_state(unit, true);
             continue;
         }
@@ -327,6 +329,7 @@ FlowDriver::Step FlowDriver::round()
             }
             skip.insert(u);                                             // T10: this unit's problem, the path goes on
             rest_unit(u);                                               // T15: asked again after a rest
+            unanswered_.insert(u);
             all_answered = false;
             unit_state(u, false);
             continue;
@@ -416,11 +419,16 @@ FlowDriver::Step FlowDriver::do_write()
 Answer FlowDriver::read_modify(const Write& w, Value& out)
 {
     Tag& tag = write_row_tag(w.row);
+    // Q7-1: a unit whose latest read got no answer (resting too) is not asked - neither read nor written. On a serial line
+    // the late answer to that read may still come, and would be taken as this read's: a value nobody chose written.
+    const int unit = write_unit(w.row);
+    if(unit >= 0 && unanswered_.count(unit)) return Answer::no_answer(vformat("unit %d does not answer", unit), unit);
     double now = 0;
     const Answer a = read_row(w.row, now);
     if(a.kind != Outcome::Ok) {
         // (a gateway: the unit behind it does not answer - as a write that gets that: "no answer", no re-init)
-        if(a.kind == Outcome::Refused && a.unit >= 0) return Answer::no_answer(a.why, a.unit);
+        if(a.kind == Outcome::Refused && a.unit >= 0) { unanswered_.insert(a.unit); return Answer::no_answer(a.why, a.unit); }
+        if(a.kind == Outcome::NoAnswer && unit >= 0) unanswered_.insert(a.unit >= 0 ? a.unit : unit);      // (a read: as a round's)
         if(a.lost()) return a;
         // refused: as a refused read of a round, the tag does not hold the device's value - greyed until the next value
         tag.set_device_refused(true);
@@ -473,6 +481,7 @@ void FlowDriver::clear_units()
 {
     latest_.clear();
     rest_.clear();
+    unanswered_.clear();
     std::lock_guard<std::mutex> lock(unit_lock_);
     silent_units_.clear();
     pass_.clear();

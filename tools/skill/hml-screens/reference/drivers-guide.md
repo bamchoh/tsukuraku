@@ -120,7 +120,9 @@ Other rules of writing that a screen design depends on:
 - **`inc` / `dec` / `toggle` of a PLC tag read the PLC first** (#531): each press is one request in the driver's queue, in the
   order pressed among the `set`s - the driver reads the address, computes (at the tag's `min` / `max`) and writes. Three quick
   presses count three; `set 100` then `inc` gives 101. A refused read or write: that press is not written (the badge says
-  so). A timeout: the connection is made again and the presses that waited are dropped, never sent later. They need a tag the
+  so). A timeout: the connection is made again and the presses that waited are dropped, never sent later. A unit that did not
+  answer its latest read (a serial line, a gateway): the press is refused at once ("no answer"), nothing is sent, until the
+  unit answers a read again. They need a tag the
   PLC reads AND writes: on a `"wo"` row or an MQTT `subscribe` tag they are refused and `--check` reports it - use `set` there.
   A tag of the HMI counts from what it holds. Only the order of this panel's presses is promised: when several panels or the
   PLC program change the same counter, count in the PLC (the HMI sets a bit, the PLC adds 1).

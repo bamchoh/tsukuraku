@@ -30,6 +30,7 @@ Options
        late+unit/ms / ontime+unit                 the unit's answers come ms later (a slow unit behind a gateway: on
                                                   Modbus TCP an answer after the client's timeout carries the old
                                                   transaction id) / come at once again
+       late1+unit/ms                              only the unit's NEXT answer comes ms later (one slow scan of a PLC)
        gw0a+unit / gw0b+unit / gwok+unit          a gateway answers for the unit with exception 0x0A (no path) /
                                                   0x0B (the target did not respond) / passes it on again
 """
@@ -82,6 +83,7 @@ class Device:
         self.silent = set()
         self.gwfail = {}
         self.late = {}
+        self.late1 = {}                 # unit -> s: only its next answer is late (late1)
         self.busyw = False
         self.down = False
         self.slow = 0.0
@@ -140,6 +142,9 @@ class Device:
             elif cmd == 'late':
                 u, ms = arg.split('/')
                 self.late[int(u)] = float(ms) / 1000
+            elif cmd == 'late1':
+                u, ms = arg.split('/')
+                self.late1[int(u)] = float(ms) / 1000
             elif cmd == 'ontime':
                 self.late.pop(int(arg), None)
             else:
@@ -240,6 +245,8 @@ class Device:
                         self.clock.sleep(self.slow)
                     if unit in self.late:
                         self.clock.sleep(self.late[unit])
+                    if unit in self.late1:
+                        self.clock.sleep(self.late1.pop(unit))
                     r = self.pdu(fr[1:-2], unit)
                     if r is None:
                         continue
@@ -284,6 +291,8 @@ class Device:
                     self.clock.sleep(self.slow)
                 if unit in self.late:
                     self.clock.sleep(self.late[unit])
+                if unit in self.late1:
+                    self.clock.sleep(self.late1.pop(unit))
                 r = self.pdu(p, unit)
                 if r is None:
                     continue
