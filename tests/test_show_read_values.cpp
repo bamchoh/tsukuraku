@@ -156,34 +156,7 @@ TEST_CASE("a widget the person moved shows the tag again: refused, no answer, or
     }
 }
 
-TEST_CASE("inc / toggle are computed from the value read: two presses before the next read write the same value (#483)" * doctest::test_suite("functional suitability"))
-{
-    Runtime rt;
-    Done done;
-    Tag* n = rt.tag("n", TagType::Int, 5);
-    Tag* b = rt.tag("b", TagType::Bool, 0);
-    ReadPlc* plc = add_plc(rt);
-    plc->map(n);
-    plc->map(b);
-    plc->up(rt);
-    for(int i = 0; i < 2; i++) {
-        ui().run_actions(json::parse(R"([ { "action": "inc", "tag": "n" }, { "action": "toggle", "tag": "b" } ])"));
-        rt.pump();
-    }
-    REQUIRE(plc->queue.size() == 4);
-    CHECK(plc->queue[0].second.num == 6);
-    CHECK(plc->queue[1].second.num == 1);
-    CHECK(plc->queue[2].second.num == 6);                        // (+1, not +2: the PLC was not read at 6 yet)
-    CHECK(plc->queue[3].second.num == 1);                        // (toggled once: from the value read)
-    plc->answer(Driver::WriteResult::Sent);
-    plc->read(n, 6);
-    plc->read(b, 1);
-    rt.pump();
-    ui().run_actions(json::parse(R"({ "action": "inc", "tag": "n" })"));
-    rt.pump();
-    REQUIRE(plc->queue.size() == 1);
-    CHECK(plc->queue[0].second.num == 7);                        // after the read: from 6
-}
+// (inc / dec / toggle: read-modify-write since #531 - each press reads the PLC when its turn comes: test_rmw.cpp)
 
 TEST_CASE("a script reads the value read: tag.x = 5 then tag.x in the same run is the old value for a PLC tag (#483)" * doctest::test_suite("functional suitability"))
 {
@@ -204,32 +177,4 @@ TEST_CASE("a script reads the value read: tag.x = 5 then tag.x in the same run i
     CHECK(local->get_number() == 5);
     REQUIRE(plc->queue.size() == 1);
     CHECK(plc->queue[0].second.num == 5);
-}
-
-TEST_CASE("one press of an action list: a later inc / dec / toggle of a PLC tag counts from what the list wrote before (#483)" * doctest::test_suite("functional suitability"))
-{
-    Runtime rt;
-    Done done;
-    Tag* d = rt.tag("d", TagType::Int, 1);
-    Tag* b = rt.tag("b", TagType::Bool, 0);
-    ReadPlc* plc = add_plc(rt);
-    plc->map(d);
-    plc->map(b);
-    plc->up(rt);
-    // [set d=5, inc d]: 6 - not the value read + 1 (the set was lost: the tag keeps one command until it is handed on)
-    ui().run_actions(json::parse(R"([ { "action": "set", "tag": "d", "value": 5 }, { "action": "inc", "tag": "d", "by": 1 },
-                                      { "action": "toggle", "tag": "b" }, { "action": "toggle", "tag": "b" } ])"));
-    rt.pump();
-    REQUIRE(plc->queue.size() == 2);
-    CHECK(plc->queue[0].first == d);
-    CHECK(plc->queue[0].second.num == 6);
-    CHECK(plc->queue[1].first == b);
-    CHECK(plc->queue[1].second.num == 0);                        // (toggled twice: back to what was read)
-    CHECK(d->get_number() == 1);                                 // (the tag shows what was read, until the next read)
-    plc->answer(Driver::WriteResult::Sent);
-    // the next press, before the read: from the value read again (#489), not from what the last press wrote
-    ui().run_actions(json::parse(R"([ { "action": "inc", "tag": "d", "by": 1 }, { "action": "dec", "tag": "d", "by": 3 } ])"));
-    rt.pump();
-    REQUIRE(plc->queue.size() == 1);
-    CHECK(plc->queue[0].second.num == -1);                       // 1 + 1 - 3
 }

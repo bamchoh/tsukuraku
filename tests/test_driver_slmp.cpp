@@ -19,6 +19,7 @@ static void close_sock(sock_t s) { close(s); }
 
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "write_tag.hpp"
 #include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "slmp.hpp"
@@ -924,4 +925,39 @@ TEST_CASE("slmp: the driver's own \"swap_words\" is not the default of the rows 
     CHECK(tagv("own_on") == 131073);
     std::lock_guard<std::mutex> l(said_mu);
     CHECK(named == 1);
+}
+
+// inc / dec / toggle are read-modify-write (#531)
+TEST_CASE("slmp: inc / dec / toggle read the PLC first - three quick presses count three, a bit toggled twice is back (#531)")
+{
+    Runtime rt;
+    FakeSlmpServer srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 100) = 10; srv.word(kD, 102) = 250; srv.word(kD, 104) = 0x0004; }
+    rt.tag("online", TagType::Bool);
+    Tag* n = rt.tag("n", TagType::Int, 0, 0, 1000);
+    Tag* s = rt.tag("s", TagType::Float, 0);
+    Tag* m = rt.tag("m", TagType::Bool, 0);
+    Tag* big = rt.tag("big", TagType::Int, 0);
+    json cfg = slmp_cfg(srv, json::parse(R"([ { "tag": "n", "addr": "D100" }, { "tag": "s", "addr": "D102", "scale": 0.1 }, { "tag": "m", "addr": "M21" },
+                                              { "tag": "big", "addr": "D104", "dtype": "s32" } ])"));
+    cfg["poll_ms"] = 3000;                                   // (slow rounds: only the presses read between them)
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    for(Tag* t : { n, s, m, big }) t->set_device_driver("slmp");
+    REQUIRE(rt.wait_writable());
+    const int writes = srv.writes.load();
+    auto press = [&](Tag* t, const WriteInput& in) { CHECK(write_tag(*t, in, { WriteFrom::Action }).ok()); rt.pump(); };
+    for(int i = 0; i < 3; i++) press(n, WriteInput::add(1));
+    press(s, WriteInput::add(-0.5));
+    press(m, WriteInput::toggle());
+    press(m, WriteInput::toggle());
+    press(big, WriteInput::add(-10));
+    REQUIRE(wait_for([&] { return srv.writes.load() - writes == 7; }));
+    std::lock_guard<std::mutex> g(srv.mutex);
+    CHECK(srv.word(kD, 100) == 13);
+    CHECK(srv.word(kD, 102) == 245);
+    CHECK_FALSE(srv.bit(kM, 21));
+    CHECK(srv.word(kD, 104) == 0xFFFA);                      // 4 - 10 = -6
+    CHECK(srv.word(kD, 105) == 0xFFFF);
 }

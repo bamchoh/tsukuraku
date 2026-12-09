@@ -116,9 +116,14 @@ Other rules of writing that a screen design depends on:
   client) goes to the PLC and the tag changes at the next read - for a button, a widget, a script, a recipe, a transfer,
   System > Tags, `--set`, MQTT and the OPC UA server alike. A widget the person moved shows the tag again after the read (or at
   once when the write is refused / not answered): a value the PLC refused or kept does not stay on the screen. Alarms, the data
-  log and scripts see read values only. `inc` / `dec` / `toggle` count from the value read: two presses before the next read
-  give +1, not +2 - for a counter that must count every press, count in the PLC (a pulse bit the PLC adds up) or use `poll_ms`
-  short enough. A `"wo"` row (the PLC does not read it back) and a tag of the HMI show what was written.
+  log and scripts see read values only. A `"wo"` row (the PLC does not read it back) and a tag of the HMI show what was written.
+- **`inc` / `dec` / `toggle` of a PLC tag read the PLC first** (#531): each press is one request in the driver's queue, in the
+  order pressed among the `set`s - the driver reads the address, computes (at the tag's `min` / `max`) and writes. Three quick
+  presses count three; `set 100` then `inc` gives 101. A refused read or write: that press is not written (the badge says
+  so). A timeout: the connection is made again and the presses that waited are dropped, never sent later. They need a tag the
+  PLC reads AND writes: on a `"wo"` row or an MQTT `subscribe` tag they are refused and `--check` reports it - use `set` there.
+  A tag of the HMI counts from what it holds. Only the order of this panel's presses is promised: when several panels or the
+  PLC program change the same counter, count in the PLC (the HMI sets a bit, the PLC adds 1).
 - A button's `set` / `toggle` / `inc` / `dec` for a tag whose driver is not connected is refused (the tag keeps its value, the
   screen says "Not sent: <tag> (no connection)"). Do not build logic that expects the tag to change without the PLC.
 - A `set` is sent also when the tag holds that value already: a "START" button that sets 1 works every time, also when the PLC

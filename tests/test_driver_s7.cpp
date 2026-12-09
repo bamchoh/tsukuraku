@@ -21,6 +21,7 @@ static void close_sock(sock_t s) { close(s); }
 
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "write_tag.hpp"
 #include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "s7.hpp"
@@ -1835,4 +1836,42 @@ TEST_CASE("s7: a reconnect is a start: nothing is written and the value is greye
         srv.db(1)[2] = static_cast<uint8_t>(static_cast<int>(v) >> 8);
         srv.db(1)[3] = static_cast<uint8_t>(static_cast<int>(v) & 0xFF);
     }, 5, true);
+}
+
+// inc / dec / toggle are read-modify-write (#531)
+TEST_CASE("s7: inc / dec / toggle read the PLC first - three quick presses count three, a bit toggled twice is back (#531)")
+{
+    Runtime rt;
+    FakeS7Plc srv;
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        Bytes& d = srv.db(2, 20);
+        d[4] = 0x00; d[5] = 0x0A;                            // DBW4 = 10
+        d[8] = 0x00; d[9] = 0x00; d[10] = 0x00; d[11] = 0x02;   // DBD8 = 2
+        d[0] = 0x02;                                         // DBX0.1 on
+    }
+    rt.tag("online", TagType::Bool);
+    Tag* n = rt.tag("n", TagType::Int, 0, 0, 1000);
+    Tag* d32 = rt.tag("d32", TagType::Int, 0);
+    Tag* x = rt.tag("x", TagType::Bool, 0);
+    json cfg = s7_cfg(srv, json::parse(R"([ { "tag": "n", "addr": "DB2.DBW4" }, { "tag": "d32", "addr": "DB2.DBD8" }, { "tag": "x", "addr": "DB2.DBX0.1" } ])"));
+    cfg["poll_ms"] = 3000;                                   // (slow rounds: only the presses read between them)
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    for(Tag* t : { n, d32, x }) t->set_device_driver("s7");
+    REQUIRE(rt.wait_writable());
+    const int writes = srv.writes.load();
+    auto press = [&](Tag* t, const WriteInput& in) { CHECK(write_tag(*t, in, { WriteFrom::Action }).ok()); rt.pump(); };
+    for(int i = 0; i < 3; i++) press(n, WriteInput::add(1));
+    press(d32, WriteInput::add(-5));
+    press(x, WriteInput::toggle());
+    press(x, WriteInput::toggle());
+    REQUIRE(wait_for([&] { return srv.writes.load() - writes == 6; }));
+    std::lock_guard<std::mutex> g(srv.mutex);
+    const Bytes& d = srv.db(2);
+    CHECK(d[4] == 0x00);
+    CHECK(d[5] == 13);
+    CHECK(d[8] == 0xFF); CHECK(d[11] == 0xFD);               // 2 - 5 = -3
+    CHECK(d[0] == 0x02);                                     // toggled twice: on again
 }

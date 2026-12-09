@@ -1,0 +1,3 @@
+# fins_rw: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
++ R W 0 x1 word ok | changelog.d/rmw-inc-dec-toggle.md (Changed: the toggle of W0.05 reads its word first)

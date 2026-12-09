@@ -1,5 +1,5 @@
 {
- "description": "Modbus RTU, unit 2 is only written (\"access\": \"wo\"): it stops answering at 2.5 s, 'inc cmd' is pressed at 3 s (no answer), unit 2 answers again at 4 s, 'inc cmd' is pressed at 6 s, 8 s and 10 s - each of them reaches it (cmd > 2 is an alarm)",
+ "description": "Modbus RTU, unit 2 is only written (\"access\": \"wo\"): it stops answering at 2.5 s, 'cmd 1' is pressed at 3 s (no answer), unit 2 answers again at 4 s, 'cmd 2', 'cmd 3', 'cmd 4' are pressed at 6 s, 8 s and 10 s - each of them reaches it (cmd > 2 is an alarm). (A set: an inc of a \"wo\" row is refused since #531.)",
  "device": "modbus",
  "device_args": [
   "--framing",
@@ -11,9 +11,9 @@
  "run_ms": 12000,
  "clicks": [
   "100,50,3000",
-  "100,50,6000",
-  "100,50,8000",
-  "100,50,10000"
+  "280,50,6000",
+  "460,50,8000",
+  "640,50,10000"
  ],
  "watch": [
   "a",

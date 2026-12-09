@@ -20,6 +20,7 @@ static void close_sock(sock_t s) { close(s); }
 #include <doctest.h>
 #include "fins.hpp"
 #include "lvgl_fixture.hpp"
+#include "write_tag.hpp"
 #include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "util.hpp"
@@ -1096,4 +1097,35 @@ TEST_CASE("fins: the driver's own \"swap_words\" is not the default of the rows 
     CHECK(tagv("own_on") == 131073);
     std::lock_guard<std::mutex> l(said_mu);
     CHECK(named == 1);
+}
+
+// inc / dec / toggle are read-modify-write (#531)
+TEST_CASE("fins: inc / dec / toggle read the PLC first - three quick presses count three, BCD too, a bit toggled twice is back (#531)")
+{
+    Runtime rt;
+    FakeFinsServer srv;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 300) = 10; srv.word(kD, 301) = 0x0019; srv.word(kCIO, 10) = 0x0002; }
+    rt.tag("online", TagType::Bool);
+    Tag* n = rt.tag("n", TagType::Int, 0, 0, 1000);
+    Tag* bcd = rt.tag("bcd", TagType::Int, 0, 0, 9999);
+    Tag* c = rt.tag("c", TagType::Bool, 0);
+    json cfg = fins_cfg(srv, json::parse(R"([ { "tag": "n", "addr": "D300" }, { "tag": "bcd", "addr": "D301", "dtype": "bcd16" }, { "tag": "c", "addr": "CIO10.01" } ])"));
+    cfg["poll_ms"] = 3000;                                   // (slow rounds: only the presses read between them)
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    for(Tag* t : { n, bcd, c }) t->set_device_driver("fins");
+    REQUIRE(rt.wait_writable());
+    const int writes = srv.writes.load();
+    auto press = [&](Tag* t, const WriteInput& in) { CHECK(write_tag(*t, in, { WriteFrom::Action }).ok()); rt.pump(); };
+    for(int i = 0; i < 3; i++) press(n, WriteInput::add(1));
+    press(bcd, WriteInput::add(1));
+    press(c, WriteInput::toggle());
+    press(c, WriteInput::toggle());
+    press(c, WriteInput::toggle());
+    REQUIRE(wait_for([&] { return srv.writes.load() - writes == 7; }));
+    std::lock_guard<std::mutex> g(srv.mutex);
+    CHECK(srv.word(kD, 300) == 13);
+    CHECK(srv.word(kD, 301) == 0x0020);                      // BCD 19 + 1 = 20
+    CHECK(srv.word(kCIO, 10) == 0x0000);                     // bit 1 was on: toggled three times, off
 }

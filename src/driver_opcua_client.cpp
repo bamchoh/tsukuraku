@@ -171,6 +171,27 @@ UA_StatusCode read_attribute(UA_Client* c, const UA_NodeId& node, UA_AttributeId
 // the status a node answered (no status: Good)
 UA_StatusCode node_status(const UA_DataValue& dv) { return dv.hasStatus ? dv.status : UA_STATUSCODE_GOOD; }
 
+// A scalar of a number type (a Boolean 0 / 1, an Enumeration its number): n. False: not a number type.
+bool variant_number(const UA_Variant& v, double& n)
+{
+    const void* d = v.data;
+    switch(v.type->typeKind) {
+        case UA_DATATYPEKIND_BOOLEAN: n = *static_cast<const UA_Boolean*>(d) ? 1 : 0; return true;
+        case UA_DATATYPEKIND_SBYTE:  n = *static_cast<const UA_SByte*>(d); return true;
+        case UA_DATATYPEKIND_BYTE:   n = *static_cast<const UA_Byte*>(d); return true;
+        case UA_DATATYPEKIND_INT16:  n = *static_cast<const UA_Int16*>(d); return true;
+        case UA_DATATYPEKIND_UINT16: n = *static_cast<const UA_UInt16*>(d); return true;
+        case UA_DATATYPEKIND_INT32:  n = *static_cast<const UA_Int32*>(d); return true;
+        case UA_DATATYPEKIND_UINT32: n = *static_cast<const UA_UInt32*>(d); return true;
+        case UA_DATATYPEKIND_INT64:  n = static_cast<double>(*static_cast<const UA_Int64*>(d)); return true;
+        case UA_DATATYPEKIND_UINT64: n = static_cast<double>(*static_cast<const UA_UInt64*>(d)); return true;
+        case UA_DATATYPEKIND_FLOAT:  n = float32_number(*static_cast<const UA_Float*>(d)); return true;
+        case UA_DATATYPEKIND_DOUBLE: n = *static_cast<const UA_Double*>(d); return true;
+        case UA_DATATYPEKIND_ENUM:   n = *static_cast<const UA_Int32*>(d); return true;
+        default: return false;
+    }
+}
+
 // an encrypted private key would make open62541 ask for its password on stdin
 UA_StatusCode no_key_password(UA_ClientConfig*, UA_ByteString*) { return UA_STATUSCODE_BADSECURITYCHECKSFAILED; }
 
@@ -262,6 +283,7 @@ private:
         return "'" + it.node_text + "': " + why;
     }
     Answer write(size_t row, const Value& v) override;
+    Answer read_row(size_t row, double& value) override;
     Answer device(const DeviceRequest&, DeviceResult& rs) override { rs.error = "not supported"; return Answer::refused("not supported"); }
 
     UA_Client* make_client();
@@ -568,22 +590,7 @@ void OpcUaClientDriver::on_value(size_t i, const UA_DataValue* dv)
     const UA_Variant& v = dv->value;
     const void* d = v.data;
     double n = 0;
-    bool num = true;
-    switch(v.type->typeKind) {
-        case UA_DATATYPEKIND_BOOLEAN: n = *static_cast<const UA_Boolean*>(d) ? 1 : 0; break;
-        case UA_DATATYPEKIND_SBYTE:  n = *static_cast<const UA_SByte*>(d); break;
-        case UA_DATATYPEKIND_BYTE:   n = *static_cast<const UA_Byte*>(d); break;
-        case UA_DATATYPEKIND_INT16:  n = *static_cast<const UA_Int16*>(d); break;
-        case UA_DATATYPEKIND_UINT16: n = *static_cast<const UA_UInt16*>(d); break;
-        case UA_DATATYPEKIND_INT32:  n = *static_cast<const UA_Int32*>(d); break;
-        case UA_DATATYPEKIND_UINT32: n = *static_cast<const UA_UInt32*>(d); break;
-        case UA_DATATYPEKIND_INT64:  n = static_cast<double>(*static_cast<const UA_Int64*>(d)); break;
-        case UA_DATATYPEKIND_UINT64: n = static_cast<double>(*static_cast<const UA_UInt64*>(d)); break;
-        case UA_DATATYPEKIND_FLOAT:  n = float32_number(*static_cast<const UA_Float*>(d)); break;
-        case UA_DATATYPEKIND_DOUBLE: n = *static_cast<const UA_Double*>(d); break;
-        case UA_DATATYPEKIND_ENUM:   n = *static_cast<const UA_Int32*>(d); break;
-        default: num = false;
-    }
+    const bool num = variant_number(v, n);
     std::string text;
     if(!num) {
         if(v.type == &UA_TYPES[UA_TYPES_STRING]) { auto* s = static_cast<const UA_String*>(d); text.assign(reinterpret_cast<const char*>(s->data), s->length); }
@@ -692,6 +699,29 @@ Answer OpcUaClientDriver::write(size_t row, const Value& v)
         pending_ = lost(rb);
     }
     return a;
+}
+
+// inc / dec / toggle (FlowDriver::read_modify): the node's Value read now. A bad status of the node, a value that is no
+// number: Refused. (A gateway server may answer a value written a moment ago with the old one - Q5B-4: outside what
+// an inc can promise, README.)
+Answer OpcUaClientDriver::read_row(size_t row, double& value)
+{
+    Item& it = items_[written_[row]];
+    if(pending_.lost()) return pending_;
+    if(UA_NodeId_isNull(&it.node)) return Answer::refused("'" + it.node_text + "' was not found on the server");
+    UA_DataValue dv;
+    UA_DataValue_init(&dv);
+    const UA_StatusCode rc = read_attribute(client_, it.node, UA_ATTRIBUTEID_VALUE, &dv);
+    Answer a = service_answer(rc, session_active());
+    std::string why;
+    if(a.kind == Outcome::Ok) {
+        if(!UA_StatusCode_isEqualTop(node_status(dv), UA_STATUSCODE_GOOD)) why = std::string("the server answered ") + UA_StatusCode_name(node_status(dv));
+        else if(!dv.hasValue || !UA_Variant_isScalar(&dv.value) || !variant_number(dv.value, value)) why = "'" + it.node_text + "' holds no number";
+    }
+    UA_DataValue_clear(&dv);
+    if(a.lost()) { a.why = "reading '" + it.node_text + "': " + a.why; return lost(a); }
+    if(a.kind != Outcome::Ok) return a;
+    return why.empty() ? Answer::ok() : Answer::refused(why);
 }
 
 // The channel goes down before it was ever open (CONNECTED, HEL_SENT ... back to CONNECTING / CLOSED): a server - or

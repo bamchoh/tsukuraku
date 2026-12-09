@@ -1,0 +1,18 @@
+{
+ "description": "inc / toggle are read-modify-write (#531): reads every 3 s; 'inc' is pressed three times within 0.2 s at 2 s (the register holds 10), 'toggle' twice within 0.1 s at 4 s - before the next round reads either",
+ "device": "modbus",
+ "device_args": ["--set", "holding:0=10"],
+ "run_ms": 8000,
+ "clicks": [
+  "100,50,2000",
+  "100,50,2100",
+  "100,50,2200",
+  "300,50,4000",
+  "300,50,4100"
+ ],
+ "watch": [
+  "count",
+  "lamp",
+  "plc_ok"
+ ]
+}

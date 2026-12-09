@@ -145,6 +145,21 @@ public:
     virtual std::optional<WriteProblem> write_route(const Tag& tag, const Value& v, std::string* why = nullptr) const { (void)tag; (void)v; (void)why; return std::nullopt; }
     // True while a write waits in the driver's queue or is on the wire (to let them go out before the driver stops).
     virtual bool writes_waiting() { return false; }
+    // ---- inc / dec / toggle of a tag this driver reads and writes: read-modify-write (#531, write_tag.hpp)
+    // One request of the write queue: the tag's address is read from the device now, the value is computed from what
+    // was read (inc / dec: + by, at the tag's limits as before; toggle: 0 <-> 1) and written. The requests go out in the
+    // order they were made, among the other writes (a "set" before an inc is written before the inc reads), and are
+    // never merged. The value read is the tag's, as a read of a round is. What becomes of it:
+    //   - the read or the write refused: that operation stops, said ("Not sent: <tag> (refused by the device)");
+    //   - a timeout, an answer that cannot be: as any request's - the connection is made again, what waits is dropped
+    //     (said), and nothing is sent again later (an inc sent twice would count twice);
+    //   - a unit of a serial line that does not answer: that operation stops, said; the line is not opened again.
+    // Does this driver do it (FlowDriver)? A driver that does not: inc / dec / toggle of its tags are refused (write_tag).
+    virtual bool does_rmw() const { return false; }
+    struct Rmw { bool toggle = false; double by = 0; };
+    // UI thread, at the place of the press in the store's order of writes (TagStore::post_in_order): queued, or said
+    // (no connection, not read yet: accept_write). False: nothing was queued.
+    virtual bool read_modify_write(Tag& tag, const Rmw& op) { (void)tag; (void)op; return false; }
     // (what became of a write: write_done. DoesNotFit: not sent - the driver's encode said no when it was to be sent: a
     // writer that does not ask write_route first (the heartbeat), or a type the PLC said only then (an EtherNet/IP row
     // without "dtype" that is not read, an OPC UA node). Not the device's refusal: nothing went out.)

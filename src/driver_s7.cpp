@@ -142,6 +142,7 @@ private:
     Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
     std::string misfit(size_t row, const Value& v) const override { return encode(items_[written_[row]], v, nullptr); }
     Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v); }
+    Answer read_row(size_t row, double& value) override;
     Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
 
     Answer failed() const;                    // the stream failed: Broken, with what the socket said
@@ -161,6 +162,7 @@ private:
     // asked its own copy and said "Sent" for what it did not send (#452 BUG-10). data: nullptr - only the question.
     static std::string encode(const Item& it, const Value& v, std::vector<uint8_t>* data);
     void   apply(Item& it, const uint8_t* p);
+    static double number(const Item& it, const uint8_t* p);      // (not a string: the tag's value, scale / offset applied)
     void   plan(int pdu);
     bool   write_allowed(const S7Address& a, int bytes, std::string& why) const;
     std::string block_name(const Block& b) const;
@@ -487,18 +489,26 @@ Answer S7Driver::transact(const std::vector<uint8_t>& req, uint16_t ref, uint8_t
 
 // ---------------------------------------------------------------- read / write
 
-void S7Driver::apply(Item& it, const uint8_t* p)
+double S7Driver::number(const Item& it, const uint8_t* p)
 {
     double v = 0;
     uint32_t u32 = 0;                        // the bytes of a number (as many as the address has), the first one highest
-    if(it.dtype != DType::String) for(int k = 0; k < it.addr.size; k++) u32 = (u32 << 8) | p[k];
+    for(int k = 0; k < it.addr.size; k++) u32 = (u32 << 8) | p[k];
     switch(it.dtype) {
-        case DType::Bool: it.tag->set_number_from_device((p[0] >> it.addr.bit) & 1, this); return;
+        case DType::Bool: return (p[0] >> it.addr.bit) & 1;
         case DType::U8: case DType::U16: case DType::U32: v = u32; break;
         case DType::S8: v = static_cast<int8_t>(u32); break;
         case DType::S16: v = static_cast<int16_t>(u32); break;
         case DType::S32: v = static_cast<int32_t>(u32); break;
         case DType::Float: { float f; std::memcpy(&f, &u32, 4); v = float32_number(f); break; }
+        case DType::String: return 0;
+    }
+    return v * it.scale + it.offset;
+}
+
+void S7Driver::apply(Item& it, const uint8_t* p)
+{
+    switch(it.dtype) {
         case DType::String: {
             // (the present length is the PLC's word: never more than was read)
             const int n = std::min<int>(p[1], it.length);
@@ -511,8 +521,21 @@ void S7Driver::apply(Item& it, const uint8_t* p)
             it.tag->set_from_device(Value::string(s), this);
             return;
         }
+        default: it.tag->set_number_from_device(number(it, p), this); return;
     }
-    it.tag->set_number_from_device(v * it.scale + it.offset, this);
+}
+
+// inc / dec / toggle (FlowDriver::read_modify): the row's bytes alone (a bit: the byte that holds it)
+Answer S7Driver::read_row(size_t row, double& value)
+{
+    const Item& it = items_[written_[row]];
+    if(it.dtype == DType::String) return Answer::refused("a text is not a number");
+    std::vector<uint8_t> out;
+    const Answer a = read_bytes(it.addr, it.bytes(), out);
+    if(a.kind != Outcome::Ok) return a;
+    if(static_cast<int>(out.size()) != it.bytes()) return Answer::broken(vformat("reading %s: %d bytes instead of %d", s7_format_address(it.addr).c_str(), static_cast<int>(out.size()), it.bytes()));
+    value = number(it, out.data());
+    return a;
 }
 
 // One "read var" of the plan.

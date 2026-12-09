@@ -1,0 +1,15 @@
+# mb_rmw_quick: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- W holding 0 [11] 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: inc reads the register first - 0.12.0 counted the three presses within 0.2 s from the 10 read last and wrote 11 three times)
++ R holding 0 x1 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the read of each inc, right before its write)
++ W holding 0 [12] 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the second press reads 11 and writes 12)
++ W holding 0 [13] 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the third press reads 12 and writes 13)
+- W coil 0 [1] 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: toggle reads the coil first - 0.12.0 toggled both presses from the false read last: 1 twice)
++ R coil 0 x1 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the read of the second toggle)
++ W coil 0 [0] 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the second toggle reads 1 and writes 0)
+- count: 10 -> 11 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - 0.12.0 wrote 11 three times; the tag shows what was read)
+- count: 10 -> 13 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - 0.11.0 showed what it wrote at once, so it counted 11, 12, 13 from its own values)
++ count: 10 -> *13 | changelog.d/rmw-inc-dec-toggle.md (Changed: the next round reads 13; the 12 the last inc read is shown as a read in between - seen or not by the look once a second)
+- lamp: false -> true | changelog.d/rmw-inc-dec-toggle.md (Changed: 0.12.0 left the coil on: both toggles wrote 1)
+- lamp: false | changelog.d/rmw-inc-dec-toggle.md (Changed: 0.11.0 showed true and false within the second between two looks)
++ lamp: false -> true -> false | changelog.d/rmw-inc-dec-toggle.md (Changed: the second toggle read true (shown as a read), wrote false, the next round reads false)

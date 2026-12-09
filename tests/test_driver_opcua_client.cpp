@@ -3,6 +3,7 @@
 // characteristic.
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "write_tag.hpp"
 #include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "project.hpp"
@@ -1080,3 +1081,27 @@ TEST_CASE("opcua_client: a write goes out at once, not with the next publish, an
 }
 
 #endif
+
+// inc / dec / toggle are read-modify-write (#531): the node's value is read when the request's turn comes
+TEST_CASE("opcua_client: inc / dec / toggle read the node first - three quick presses count three, a Boolean toggled twice is back (#531)")
+{
+    TestServer server({ nullptr, false, false });
+    Runtime rt;
+    Tags t(rt);
+    json cfg = base_cfg(server);
+    cfg["security"] = "none";
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    for(Tag* x : { t.count, t.run }) x->set_device_driver("opcua_client");
+    REQUIRE(wait_for(rt, [&] { return t.online->get_number() == 1 && t.count->get_number() == 5; }));
+    REQUIRE(rt.wait_writable());
+    auto press = [&](Tag* x, const WriteInput& in) { CHECK(write_tag(*x, in, { WriteFrom::Action }).ok()); rt.pump(); };
+    for(int i = 0; i < 3; i++) press(t.count, WriteInput::add(1));
+    press(t.count, WriteInput::add(-10));
+    press(t.run, WriteInput::toggle());
+    press(t.run, WriteInput::toggle());
+    press(t.run, WriteInput::toggle());
+    CHECK(wait_for(rt, [&] { return server.number("Count") == -2 && server.number("Run") == 1; }));
+    CHECK(wait_for(rt, [&] { return t.count->get_number() == -2; }));
+}

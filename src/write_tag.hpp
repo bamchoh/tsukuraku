@@ -27,6 +27,10 @@
 //             One line in the operation log (the value written); a refusal at 2 - 5
 //             is one line too, and one notice: the "Not sent" sign (write_notice_post) - or, for a value typed into a
 //             field, the field's own red note (the entry shows it: it knows the field's units).
+//             inc / dec / toggle of a tag its device reads and writes (#531): not a value - the request goes to the
+//             device's queue at the place of the press in the order of the writes (TagStore::post_in_order), and the
+//             driver reads, computes and writes it there (Driver::read_modify_write). The operation log has "+1" /
+//             "-1" / "toggle" for it.
 //   7 RESULT  what the device answers comes back through the driver (Driver::write_done -> the "Not sent" sign; the
 //             OFF of a held button that is not sent - here or there, for any reason - keeps its sign until the tag is
 //             sent or read at that value: rule A, driver.hpp WriteNotice).
@@ -77,10 +81,19 @@ struct WriteOrigin {
 
 struct WriteInput {
     enum class Fit { Exact, Clamp };
+    // inc / dec / toggle (#531): the value is computed from the tag's - for a tag its device reads and writes, from what
+    // the device holds when the request's turn comes: read, computed, written (Driver::read_modify_write: one request of
+    // the driver's queue, in the order of the writes). A tag the device does not read back ("wo") or does not write (an
+    // MQTT subscribe) is refused - nothing is counted from an old value. A tag of the HMI: computed from what it holds.
+    enum class Op { Value, Toggle, Add };
     Value value;
     Fit   fit = Fit::Exact;            // Clamp: the nearest limit is written (a slider, an arc, inc / dec)
+    Op    op = Op::Value;
+    double by = 0;                     // (Add) inc: + by, dec: - by
     static WriteInput exact(Value v) { WriteInput w; w.value = std::move(v); return w; }
     static WriteInput clamped(double n) { WriteInput w; w.value = Value::number(n); w.fit = Fit::Clamp; return w; }
+    static WriteInput toggle() { WriteInput w; w.op = Op::Toggle; return w; }
+    static WriteInput add(double by) { WriteInput w; w.op = Op::Add; w.by = by; w.fit = Fit::Clamp; return w; }
 };
 
 // Where a write stopped (None: it was committed)
@@ -95,7 +108,10 @@ struct WriteResult {
     bool         changed = false;                       // (committed) the tag holds another value now
     bool         written = false;                       // (committed) set, or handed to the device (a transfer: a change only)
     Value        value;                                 // (committed) the value written - for a tag its device reads, not
-                                                        // what the tag shows until the next read (#483)
+                                                        // what the tag shows until the next read (#483). An inc / dec /
+                                                        // toggle handed to the device: the tag's value (the new one is
+                                                        // computed when the device is read)
+    bool         rmw = false;                           // (committed) handed to the device as a read-modify-write
     bool ok() const { return step == WriteStep::None; }
 };
 

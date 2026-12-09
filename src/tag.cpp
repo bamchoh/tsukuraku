@@ -474,12 +474,32 @@ void TagStore::queue_change(Tag* t)
 {
     t->seq_ = ++seq_;
     if(!order_.empty() && order_.back().tag == t) { order_.back().seq = t->seq_; return; }      // (written again: a slider dragged)
-    order_.push_back({ t, t->seq_ });
+    order_.push_back({ t, t->seq_, nullptr });
     // Writes that alternate between tags (a script's loop, a transfer that repeats) leave superseded entries behind:
     // thrown out when they are more than the tags (each tag has one entry that counts) - the order stays bounded.
     if(order_.size() > 2 * tags_.size() + 64) {
-        order_.erase(std::remove_if(order_.begin(), order_.end(), [](const Pending& p) { return p.seq != p.tag->seq_; }), order_.end());
+        order_.erase(std::remove_if(order_.begin(), order_.end(), [](const Pending& p) { return p.tag && !p.frozen && p.seq != p.tag->seq_; }), order_.end());
     }
+}
+
+void TagStore::post_in_order(Tag* barrier, std::function<void()> fn)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(barrier && barrier->command_) {
+        // the command waiting before the barrier stays where it is, with its value: the tag's slot is free for what
+        // is written after the barrier
+        for(auto it = order_.rbegin(); it != order_.rend(); ++it) {
+            if(it->tag != barrier || it->frozen || it->seq != barrier->seq_) continue;
+            it->frozen = true;
+            it->cmd = barrier->cmd_detached_ ? barrier->cmd_value_ : barrier->value_;
+            it->cmd_source = barrier->cmd_detached_ ? barrier->cmd_source_ : barrier->last_source_;
+            it->release = barrier->release_;
+            barrier->command_ = barrier->cmd_detached_ = false;
+            break;
+        }
+    }
+    Pending p{ nullptr, 0, std::make_shared<const std::function<void()>>(std::move(fn)) };
+    order_.push_back(p);
 }
 
 void TagStore::dispatch(bool force_ui)
@@ -519,11 +539,12 @@ void TagStore::dispatch(bool force_ui)
     for(;;) {
         Tag* t = nullptr;
         Value v;
-        const void* src;
+        const void* src = nullptr;
         Value cv;                                // what the command subscribers get (the command's value: command())
         const void* csrc = nullptr;
         std::vector<Tag::Subscriber> subs;
         bool changed = false, release = false, cmd = false, again = false;
+        std::shared_ptr<const std::function<void()>> run;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if(order_.empty()) {
@@ -532,26 +553,54 @@ void TagStore::dispatch(bool force_ui)
             }
             const Pending p = order_.front();
             order_.pop_front();
-            t = p.tag;
-            if(p.seq != t->seq_) continue;                       // superseded: the tag was written again after it
-            if(!t->dirty_ && !t->command_ && !t->again_) continue;      // (a command nobody takes any more: unsubscribe_group)
-            if(t->visited_ == pass) { later.push_back(p); continue; }
-            t->visited_ = pass;
-            changed = t->dirty_;
-            cmd = t->command_;
-            again = t->again_;
-            release = t->release_;
-            v = t->value_;
-            src = t->last_source_;
-            if(cmd) {
-                cv = t->cmd_detached_ ? t->cmd_value_ : t->value_;
-                csrc = t->cmd_detached_ ? t->cmd_source_ : t->last_source_;
-                // (handed on now: the next value its device reports is the read after it - Tag::store)
-                if(t->cmd_detached_ && t->resync_ == Tag::Resync::Waiting) t->resync_ = Tag::Resync::Handed;
+            if(p.run) {
+                // (a write before it went to the next dispatch: so does this, behind it)
+                if(!later.empty()) { later.push_back(p); continue; }
+                run = p.run;
             }
-            t->dirty_ = t->command_ = t->release_ = t->again_ = t->cmd_detached_ = false;
-            subs = t->subs_;
+            else if(p.frozen) {
+                // a command held by a barrier behind it (post_in_order): its own value - and, when the tag was not
+                // written since, what else of the tag waits (a change for the screens)
+                t = p.tag;
+                if(t->visited_ == pass) { later.push_back(p); continue; }
+                t->visited_ = pass;
+                cmd = true;
+                cv = p.cmd;
+                csrc = p.cmd_source;
+                release = p.release;
+                if(t->resync_ == Tag::Resync::Waiting) t->resync_ = Tag::Resync::Handed;
+                if(p.seq == t->seq_) {
+                    changed = t->dirty_;
+                    again = t->again_;
+                    v = t->value_;
+                    src = t->last_source_;
+                    t->dirty_ = t->again_ = false;
+                }
+                subs = t->subs_;
+            }
+            else {
+                t = p.tag;
+                if(p.seq != t->seq_) continue;                       // superseded: the tag was written again after it
+                if(!t->dirty_ && !t->command_ && !t->again_) continue;      // (a command nobody takes any more: unsubscribe_group)
+                if(t->visited_ == pass) { later.push_back(p); continue; }
+                t->visited_ = pass;
+                changed = t->dirty_;
+                cmd = t->command_;
+                again = t->again_;
+                release = t->release_;
+                v = t->value_;
+                src = t->last_source_;
+                if(cmd) {
+                    cv = t->cmd_detached_ ? t->cmd_value_ : t->value_;
+                    csrc = t->cmd_detached_ ? t->cmd_source_ : t->last_source_;
+                    // (handed on now: the next value its device reports is the read after it - Tag::store)
+                    if(t->cmd_detached_ && t->resync_ == Tag::Resync::Waiting) t->resync_ = Tag::Resync::Handed;
+                }
+                t->dirty_ = t->command_ = t->release_ = t->again_ = t->cmd_detached_ = false;
+                subs = t->subs_;
+            }
         }
+        if(run) { (*run)(); continue; }
         for(const auto& s : subs) {
             delivering_release_ = release;
             // a command (a write that changed nothing, or a command() that changes nothing) is for those who send
