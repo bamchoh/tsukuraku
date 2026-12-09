@@ -1161,9 +1161,11 @@ TEST_CASE("flow: T14u - a silent unit whose timeout is longer than the limit doe
     LogCapture lc;
     FourUnits four(rt);
     comm_watch_configure(nullptr);
-    // limit 150 ms; unit 3 takes 200 ms to time out, and is asked again every 5 .. 40 ms (T15): 0.13.0 and #506 made
-    // every unit old at each of its timeouts (the round took longer than the limit)
-    auto f = std::make_unique<Fake>(four.tags, std::vector<int>{ 1, 2, 3, 4 }, old_cfg(150));
+    // limit 150 ms; unit 3 takes 200 ms to time out (timeout_ms), and is asked again every 5 .. 40 ms (T15): 0.13.0 and
+    // #506 made every unit old at each of its timeouts (the round took longer than the limit)
+    FlowDriver::FlowConfig cfg = old_cfg(150);
+    cfg.timeout_ms = 200;
+    auto f = std::make_unique<Fake>(four.tags, std::vector<int>{ 1, 2, 3, 4 }, cfg);
     four.map(*f);
     std::atomic<int> asked{ 0 };
     f->on_read = [&](size_t i) {
@@ -1196,6 +1198,53 @@ TEST_CASE("flow: T14u - a silent unit whose timeout is longer than the limit doe
     CHECK(logged("the values are old") == 0);
     CHECK(d->not_answering() == std::vector<std::string>{ "unit 3" });
     CHECK(comm_watch_text().find("fake unit 3: no answer") != std::string::npos);
+    CHECK(d->count("close") == 0);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+// Q7-3 (re-check before 0.14.0, #537): five silent units of 60 ms each (timeout_ms) - a round waits for up to 300 ms of
+// timeouts, and the values of unit 1, read once a round, are that old: more than the limit of 150 ms. All of the
+// timeouts were left out, and unit 1 was never old (q7_rtu_many_silent_1000). At most one timeout_ms is left out for each
+// complete read of a unit.
+TEST_CASE("flow: T14u - many silent units: the unit that answers is old when its values really are older than the limit - one timeout is left out per read, not all (Q7-3)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    comm_watch_configure(nullptr);
+    std::vector<Tag*> rows;
+    for(int u = 1; u <= 6; u++) {
+        rows.push_back(rt.tag("u" + std::to_string(u), TagType::Int));
+        rows.back()->set_device_driver("fake");
+    }
+    FlowDriver::FlowConfig cfg = old_cfg(150);
+    cfg.timeout_ms = 60;
+    auto f = std::make_unique<Fake>(rows, std::vector<int>{ 1, 2, 3, 4, 5, 6 }, cfg);
+    for(int u = 1; u <= 6; u++) f->tag_unit[rows[u - 1]] = u;
+    std::atomic<bool> silent{ false };
+    f->on_read = [&](size_t i) {
+        if(i == 0 || !silent) return Answer::ok();
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        return Answer::no_answer("timeout", static_cast<int>(i) + 1);
+    };
+    Fake* d = f.get();
+    drivers().add(std::move(f));
+    REQUIRE(d->start());
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }, 3000));
+    silent = true;
+    REQUIRE(until(rt, [&] { return d->not_answering().size() == 5; }, 3000));
+    bool old1 = false, tag_old = false;
+    const auto t0 = std::chrono::steady_clock::now();
+    while(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1500) && !(old1 && tag_old)) {
+        old1 = old1 || old_units(*d) == std::vector<int>{ 1 };
+        comm_watch_poll(millis());
+        tag_old = tag_old || tag_values_old(*rows[0]);
+        rt.pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    CHECK(old1);
+    CHECK(tag_old);
+    for(size_t i = 1; i < rows.size(); i++) CHECK_FALSE(tag_values_old(*rows[i]));      // (silent: "no answer", not old)
     CHECK(d->count("close") == 0);
     d->stop();
     comm_watch_configure(nullptr);

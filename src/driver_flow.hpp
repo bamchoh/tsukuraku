@@ -24,9 +24,11 @@
 //              longer than old_ms() ends (a round of 1.5 s with old_ms() 2 s is never old: no blinking)      T14
 //              Several units (#523): decided for each unit, by the time since its last complete read (a round in which
 //              all its reads were answered); the time spent waiting for another unit's read that got no answer (T10) -
-//              or is still on the wire - does not count, and a unit that does not answer (silent, resting) is "no
-//              answer", not old. The rounds' time is the driver's (also without those timeouts): rounds that are slow
-//              make every answering unit old. One unit (a driver without units): as above, unchanged      T14u
+//              or is still on the wire - does not count, up to one timeout_ms for each complete read of the unit (Q7-3:
+//              with many silent units the values of the one that answers are really old), and a unit that does not
+//              answer (silent, resting) is "no answer", not old. The rounds' time is the driver's (also without those
+//              timeouts): rounds that are slow make every answering unit old. One unit (a driver without units): as
+//              above, unchanged                                                                              T14u
 //   Backoff --the wait is over--> Connecting                                              T8
 //   any --stop--> Stopped (DriverRegistry::stop_all flushed the queue first)              T9
 //   a read NoAnswer for unit u (read_unit; a serial line or a TCP gateway with several units, #523) --> u's rows
