@@ -1,4 +1,2 @@
 # slmp_noanswer: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- d100: 5 -> 6 -> 50 -> 51 | changelog.d/slmp-on-flow.md (Changed: the back-off starts again only once the PLC was read - the silent PLC takes the TCP connection, so 0.11.0 tried again every 0.5 s and read the 50 at once when it answered; now 0.5, 1, 2 s: the 50 is read shortly before the inc at 8.5 s and is not among the samples of once a second)
-+ d100: 5 -> 6 -> 51 | changelog.d/slmp-on-flow.md (Changed: the same - the inc still writes 51 from the 50 read, never 7 from the old 6)

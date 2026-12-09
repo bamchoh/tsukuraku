@@ -1,17 +1,6 @@
 # enip_route: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- conn | changelog.d/enip-on-flow.md (Changed: a route that fails is a refusal - the connection stays; 0.11.0 connected again after 0.5 s and 1 s while the route failed from 2 s to 4 s, and next at 5.5 s)
-- reg ok | changelog.d/enip-on-flow.md (Changed: as above - the RegisterSession of each new connection)
-+ W w4 0 [6] tag route | changelog.d/enip-on-flow.md (Changed: as above - the connection stays, so the inc at 2.8 s is sent and the route refuses it; 0.11.0 had no connection then and did not send it. w4 shows 5 -> 50 -> 51 in both: the refused 6 is never shown)
-+ M 2 route | changelog.d/enip-on-flow.md (Changed: as above - the connection stays, so the rounds after the refused inc read through the route that still fails; 0.11.0 had no connection then)
-+ M 2 ok | changelog.d/enip-on-flow.md (Changed: as above - the connection stays, so the reads come back with the route at 4 s; 0.11.0 connected again only at 5.5 s)
-+ R d6 0 x1 ok | changelog.d/enip-on-flow.md (Changed: as above)
-+ R w4 0 x1 ok | changelog.d/enip-on-flow.md (Changed: as above)
-+ R d6 0 x1 route | changelog.d/enip-on-flow.md (Changed: as above)
-+ R w4 0 x1 route | changelog.d/enip-on-flow.md (Changed: as above)
-- plc_ok: true -> false -> true -> false -> true | changelog.d/enip-on-flow.md (Changed: as above - the status tag stays 1 while the route fails; the one false left is the invalid session (0064) from 6 s to 7 s, which still reconnects)
-+ plc_ok: true -> false -> true | changelog.d/enip-on-flow.md (Changed: as above)
-- W w4 0 [6] tag route | changelog.d/rmw-inc-dec-toggle.md (Changed: the inc at 2.8 s reads W4 first; the route fails that read, so nothing is written - 0.12.0 wrote 6 and the route failed it)
+- W w4 0 [6] tag route | changelog.d/rmw-inc-dec-toggle.md (Changed: the inc at 2.8 s reads W4 first; the route fails that read, so nothing is written - 0.13.0 wrote 6 and the route failed it)
 - M 2 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the round that came after that write)
 - R d6 0 x1 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
 - R w4 0 x1 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
