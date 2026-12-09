@@ -290,6 +290,11 @@ public:
     // subscriber of a tag is called once for it in a dispatch; what a subscriber writes meanwhile comes in the same
     // dispatch after it, a tag delivered already in the next one.
     void dispatch(bool force_ui);
+    // UI thread: `fn` runs in dispatch(false) at this place of the order of the writes - after what was written before
+    // it, before what is written after it (a tag written again after it is delivered at the place of that newest write,
+    // as always). Never merged with anything. inc / dec / toggle of a tag its device reads (#531, write_tag.cpp): the
+    // request goes to the driver's queue in the order pressed, behind a "set" made before it.
+    void post_in_order(std::function<void()> fn);
     // UI thread, inside a subscriber called by dispatch(): the write that is delivered now was made under HeldRelease
     bool delivering_release() const { return delivering_release_; }
     // how many times dispatch(false) ran since the tags were made (the passes of the main loop): any thread
@@ -313,7 +318,7 @@ private:
     // The pending changes in the order they were made (mutex_): a tag has an entry for each write since its last
     // delivery, the one whose seq is the tag's seq_ counts (the others were superseded and are skipped). Consecutive
     // writes of one tag (a slider dragged, a loop) share one entry; the superseded ones are thrown out when they pile up.
-    struct Pending { Tag* tag; uint64_t seq; };
+    struct Pending { Tag* tag; uint64_t seq; std::shared_ptr<const std::function<void()>> run; };     // (run: post_in_order, tag nullptr)
     std::deque<Pending> order_;
     uint64_t seq_ = 0, dispatches_ = 0;
     void queue_change(Tag* t);                         // (mutex_ held) t's newest write goes to the end of order_

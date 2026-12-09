@@ -32,6 +32,12 @@
 //   serial line: Broken (the stream failed) --> T5                                        T12
 //   a parked driver is never started (Driver::park)                                       T13
 //
+// inc / dec / toggle of a tag the device reads (#531, driver.hpp read_modify_write): ONE entry of the write queue -
+// when its turn comes, read_row reads the row's address now (applied to the tag as a read), the value is computed and
+// written (write). A refused read or write: write_done(Refused), the next goes on. NoAnswer / Broken: T5 - the queue is
+// dropped, nothing is sent again. A unit of a serial line that does not answer: write_done(NoAnswer), no re-init (T10).
+// Never merged with another entry, also when many wait.
+//
 // Scheduling: before every request a write if one waits; else a request of System > Addresses; else the next read.
 // Between two rounds a write or a request of System > Addresses ends the wait and is served at once.
 // Writes go out in the order they were made; with more than 64 waiting a row keeps one place (its newest value, moved
@@ -91,6 +97,8 @@ public:
     bool start() override;           // UI thread: subscribes the written tags, starts the thread
     void stop() override;            // UI thread: ends the thread (a request on the wire is given up: running() false)
     bool writes_waiting() override;
+    bool does_rmw() const override { return true; }
+    bool read_modify_write(Tag& tag, const Rmw& op) override;     // (UI thread)
     void device_posted() override;   // (UI thread) a request of System > Addresses ends the wait between rounds
     bool link_polls_cyclically() const override { return source() == Source::Polling; }
     bool link_reports_reads() const override { return true; }
@@ -139,6 +147,10 @@ protected:
     virtual Tag&   write_row_tag(size_t row) const = 0;
     virtual std::string misfit(size_t row, const Value& v) const = 0;     // why v does not fit the row ("" = it does)
     virtual Answer write(size_t row, const Value& v) = 0;
+    // inc / dec / toggle: the value of row `row` read from the device now, alone (scale / offset applied: the tag's) - not
+    // given to the tag (FlowDriver does that). Ok, Refused, NoAnswer, Broken as a read of a round; a value that is no
+    // number (a text, a value that is not BCD): Refused.
+    virtual Answer read_row(size_t row, double& value) { (void)row; (void)value; return Answer::refused("a row is not read alone"); }
     virtual Answer device(const DeviceRequest& rq, DeviceResult& rs) = 0; // System > Addresses
     // Read-skip guard: a write of the tag waits or is on the wire - a read of it is older than that write: not applied.
     bool write_pending(const Tag& t) const;
@@ -147,10 +159,10 @@ protected:
     void on_tag_changed(Tag& tag, const Value& v, const void* source);
     // (UI thread; tests) a write of row `row` that accept_write took joins the queue - unless the connection went since
     // (T5 / T9 closed the queue until the next read done): then it is said as a write that waited when it went. True: queued.
-    bool queue_write(size_t row, const Value& v);
+    bool queue_write(size_t row, const Value& v, const Rmw* op = nullptr);      // (op: inc / dec / toggle - v the tag's value then)
 
 private:
-    struct Write { size_t row; Value v; };
+    struct Write { size_t row; Value v; bool rmw = false; Rmw op; };
     enum class Step { Go, Lost, Stopped };
 
     void thread_main();
@@ -158,6 +170,7 @@ private:
     Step round();                                      // one round of reading (or of pumping), writes between
     Step serve_writes_and_devices(bool device_too);    // what waits before the next request
     Step do_write();
+    Answer read_modify(const Write& w, Value& out);     // the read and the write of an inc / dec / toggle
     Step keepalive_due();
     void lost(const Answer& a, const char* what);      // T5
     void backoff_wait();                               // T8

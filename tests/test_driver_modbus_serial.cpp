@@ -906,3 +906,33 @@ TEST_CASE("modbus_rtu over a (pseudo) serial port")
     close(slave);
 }
 #endif
+
+// inc / dec / toggle are read-modify-write (#531): a unit that does not answer the read - that inc stops, the line stays
+TEST_CASE("modbus_rtu: inc reads the unit first - three quick presses count three; a silent unit's inc stops with a sign, the line is not opened again (#531)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeLine line(false);
+    { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][0] = 7; line.s.holding[2][0] = 100; }
+    rt.tag("online", TagType::Bool);
+    Tag* h = rt.tag("h", TagType::Int, 0, 0, 1000);
+    Tag* u2 = rt.tag("u2", TagType::Int, 0, 0, 1000);
+    Tag* u9 = rt.tag("u9", TagType::Int, 0, 0, 1000);
+    json map = json::parse(R"([ { "tag": "h", "area": "holding", "addr": 0 }, { "tag": "u2", "area": "holding", "addr": 0, "unit_id": 2 },
+                                { "tag": "u9", "area": "holding", "addr": 0, "unit_id": 9 } ])");
+    json cfg = line_cfg("modbus_rtu", line.port(), map);
+    cfg["poll_ms"] = 3000;
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    for(Tag* t : { h, u2, u9 }) t->set_device_driver("modbus_rtu");
+    REQUIRE(rt.wait_writable());
+    const int conns = line.s.connections.load();
+    for(int i = 0; i < 3; i++) { CHECK(write_tag(*h, WriteInput::add(1), { WriteFrom::Action }).ok()); rt.pump(); }
+    CHECK(write_tag(*u9, WriteInput::add(1), { WriteFrom::Action }).ok());
+    rt.pump();
+    CHECK(write_tag(*u2, WriteInput::add(-1), { WriteFrom::Action }).ok());
+    rt.pump();
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> lock(line.s.mu); return line.s.holding[1][0] == 10 && line.s.holding[2][0] == 99; }));
+    REQUIRE(wait_for([&] { for(const auto& w : write_notices(millis(), 60000)) if(w.tag == "u9") return w.why == WriteProblem::NoAnswer; return false; }));
+    CHECK(line.s.connections.load() == conns);           // (the line was not opened again)
+}

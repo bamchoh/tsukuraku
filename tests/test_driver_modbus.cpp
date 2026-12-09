@@ -1834,3 +1834,54 @@ TEST_CASE("modbus_tcp: the flow's classification - an exception and 0x0B are ref
     }
     CHECK_FALSE(b->device_refused());
 }
+
+// inc / dec / toggle are read-modify-write (#531): each press reads the register when its turn comes in the queue.
+TEST_CASE("modbus: inc / dec / toggle read the PLC first - three quick presses count three, a coil toggled twice is back; a refused read writes nothing; a timeout drops what waits (#531)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    rt.tag("online", TagType::Bool);
+    Tag* n = rt.tag("n", TagType::Int, 0, 0, 1000);
+    Tag* s = rt.tag("s", TagType::Float, 0);
+    Tag* c = rt.tag("c", TagType::Bool, 0);
+    Tag* gone = rt.tag("gone", TagType::Int, 0, 0, 1000);
+    { auto g = srv.lock(); srv.holding[0] = 10; srv.holding[2] = 250; srv.no_holding.insert(5); }
+    json map = json::parse(R"([ { "tag": "n", "area": "holding", "addr": 0 }, { "tag": "s", "area": "holding", "addr": 2, "scale": 0.1 },
+                                { "tag": "c", "area": "coil", "addr": 3 }, { "tag": "gone", "area": "holding", "addr": 5 } ])");
+    json arr = json::array({ modbus_cfg(srv, map, 3000) });       // (slow rounds: only the presses read between them)
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    for(Tag* t : { n, s, c, gone }) t->set_device_driver("modbus_tcp");
+    REQUIRE(rt.wait_writable());
+    auto press = [&](Tag* t, const WriteInput& in) { CHECK(write_tag(*t, in, { WriteFrom::Action }).ok()); rt.pump(); };
+    for(int i = 0; i < 3; i++) press(n, WriteInput::add(1));
+    press(s, WriteInput::add(-0.5));
+    press(c, WriteInput::toggle());
+    press(c, WriteInput::toggle());
+    REQUIRE(wait_for([&] { auto g = srv.lock(); return srv.holding[0] == 13 && srv.holding[2] == 245 && srv.written.size() == 6; }));
+    {
+        auto g = srv.lock();
+        CHECK_FALSE(srv.coils[3]);
+        CHECK(srv.written[3].fc == 0x06);                     // (n three times, s, then the coil twice)
+        CHECK(srv.written[5].fc == 0x05);
+        CHECK(srv.written[4].fc == 0x05);
+    }
+    CHECK(wait_for([&] { return n->get_number() == 12; }));          // (the value the last inc read: a read)
+    // a refused read: nothing written, the sign
+    write_notices_clear();
+    press(gone, WriteInput::add(1));
+    REQUIRE(wait_for([&] { return !write_notices(millis(), 60000).empty(); }));
+    CHECK(write_notices(millis(), 60000)[0].why == WriteProblem::Refused);
+    { auto g = srv.lock(); CHECK(srv.written.size() == 6); }
+    // no answer: the connection is made anew, what waited is dropped and never sent
+    const int conns = srv.connections.load();
+    srv.mute = true;
+    press(n, WriteInput::add(1));
+    press(n, WriteInput::add(1));
+    REQUIRE(wait_for([&] { return srv.connections.load() > conns; }, 5000));
+    srv.mute = false;
+    REQUIRE(rt.wait_writable());
+    sleep_ms(200);
+    rt.pump();
+    { auto g = srv.lock(); CHECK(srv.holding[0] == 13); CHECK(srv.written.size() == 6); }
+}

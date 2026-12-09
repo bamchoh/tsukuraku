@@ -63,10 +63,27 @@ bool at_start(const WriteOrigin& origin, const Driver* d)
 // device does not read back ("wo"), a tag of the HMI, an MQTT subscribe (the broker's value; a write stays in the HMI) -
 // the tag is set. *after: the value written (for the operation log). False: nothing was written or handed on (a
 // transfer's value the tag holds already).
-bool commit(Tag& tag, const Value& v, const WriteOrigin& origin, const Driver* d, Value& after, bool& changed)
+bool commit(Tag& tag, const Value& v, const WriteInput& in, const WriteOrigin& origin, const Driver* d, Value& after, bool& changed, bool& rmw)
 {
     const bool only_change = origin.from == WriteFrom::Transfer;
     changed = false;
+    rmw = false;
+    if(d && tag.device()->reads && in.op != WriteInput::Op::Value) {
+        // inc / dec / toggle (#531): to the device's queue at the place of this press in the order of the writes - behind a
+        // "set" made before it in this pass (the store delivers that first), never merged. The driver is looked up again
+        // then (it may have been started anew between).
+        rmw = true;
+        after = tag.get();
+        const std::string name = d->name();
+        const Driver::Rmw op{ in.op == WriteInput::Op::Toggle, in.by };
+        Tag* t = &tag;
+        tags().post_in_order([name, t, op] {
+            Driver* drv = driver_named(name);
+            if(!drv) { t->show_again(); write_notice_post(name, t->name(), WriteProblem::NotConnected); return; }
+            drv->read_modify_write(*t, op);
+        });
+        return true;
+    }
     if(d && tag.device()->reads) {
         after = tag.coerced(v);
         return tag.command(v, origin.source, only_change);
@@ -110,9 +127,21 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     else if(hml_runtime_owned_tag(tag.name()))
         return refuse(WriteStep::Tag, WriteProblem::NotWritable, "it is reported by the runtime");
 
-    // 3 VALUE: parsed and fitted - refused, or (a slider, an arc, inc / dec) the nearest limit
+    // 3 VALUE: parsed and fitted - refused, or (a slider, an arc, inc / dec) the nearest limit. inc / dec / toggle (#531):
+    // of a tag its device reads and writes, computed when the device is read (commit) - of a tag of the HMI, from what it
+    // holds; of a tag the device does not read back ("wo") or does not write (an MQTT subscribe), refused: the new value
+    // would be counted from an old one.
     Value v = in.value;
-    if(in.fit == WriteInput::Fit::Clamp) {
+    const auto dev = tag.device();
+    const bool rmw = in.op != WriteInput::Op::Value && !dev->name.empty();
+    if(rmw && !(dev->writes && dev->reads))
+        return refuse(WriteStep::Route, WriteProblem::NotWritable,
+                      dev->writes ? "inc / dec / toggle: its device does not read it back (\"wo\"), and the new value is not counted from an old one"
+                                  : "inc / dec / toggle: its value comes from an MQTT broker (subscribe) - nothing writes it to a device");
+    if(in.op == WriteInput::Op::Toggle && !rmw) v = Value::number(tag.get_number() != 0 ? 0 : 1);
+    else if(in.op == WriteInput::Op::Add && !rmw) v = Value::number(tag.get_number() + in.by);
+    if(rmw) v = tag.get();                                 // (a stand-in for the route's question: the device's value counts)
+    else if(in.fit == WriteInput::Fit::Clamp) {
         if(!std::isfinite(v.num)) {
             r.fit = ValueFit::NotAValue;
             return refuse(WriteStep::Value, WriteProblem::BadValue, number_text(v.num) + " is not a number");
@@ -138,6 +167,8 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
     // reach the PLC: the tag must not show the value as if it had)
     if(!d && !writer.empty())
         return refuse(WriteStep::Link, WriteProblem::NotConnected, vformat("no connection to '%s' (not running)", writer.c_str()));
+    if(rmw && d && !d->does_rmw())
+        return refuse(WriteStep::Route, WriteProblem::NotWritable, vformat("'%s' does not read a value for inc / dec / toggle", d->name().c_str()));
     if(d && !d->parked()) {
         std::string misfit;
         if(const auto problem = d->write_route(tag, v, &misfit)) {
@@ -187,7 +218,7 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
         // queue here, on the UI thread)
         WriteResult r = check(tag, in, origin, v, d);
         if(!r.ok()) return r;
-        r.written = commit(tag, v, origin, d, r.value, r.changed);
+        r.written = commit(tag, v, in, origin, d, r.value, r.changed, r.rmw);
         return r;
     }
     OperationLog& oplog = operation_log();
@@ -226,8 +257,10 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     // and the tag changes at the next read (commit). A write to a device is in the operation log also when the tag held
     // the value already: it was sent (a "set 1" the PLC got was not in it - #452 BUG-8) - "before" is what the tag
     // showed, "after" what was written. A transfer commits a change only.
-    r.written = commit(tag, v, origin, d, r.value, r.changed);
-    if(logged && (r.changed || d)) oplog.record(kind, tag.name(), shown(before), shown(r.value));
+    r.written = commit(tag, v, in, origin, d, r.value, r.changed, r.rmw);
+    // (inc / dec / toggle handed to the device: what it writes is computed there - "+1", "-1", "toggle")
+    const std::string after = !r.rmw ? shown(r.value) : in.op == WriteInput::Op::Toggle ? std::string("toggle") : (in.by < 0 ? "" : "+") + number_text(in.by);
+    if(logged && (r.changed || d)) oplog.record(kind, tag.name(), shown(before), after);
     // 7 RESULT: the driver's answer comes back on its own (Driver::write_done -> the "Not sent" sign)
     return r;
 }

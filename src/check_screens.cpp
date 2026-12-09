@@ -104,6 +104,11 @@ void Checker::check_actions(const std::string& where, const std::string& ev, con
         keys.insert("action");
         for(auto k = a.begin(); k != a.end(); ++k) if(!keys.count(k.key())) add(where, what + ": unknown key \"" + k.key() + "\"");
         if(name == "set" || name == "toggle" || name == "inc" || name == "dec") need_tag(where, what, a.value("tag", json("")), true);
+        // (inc / dec / toggle count from what the device holds now: it is read first - #531)
+        if(name == "toggle" || name == "inc" || name == "dec")
+            if(auto no = no_rmw_tags.find(jstr(a, "tag", "")); no != no_rmw_tags.end())
+                add(where, what + ": \"" + no->first + "\": " + no->second + " - " + name + " counts from the value the device holds, read first, "
+                           "so it is refused (\"Not sent\"); write the value with \"set\", or read the tag (\"rw\")");
         if(name == "set" && a.contains("value")) check_value_for(where, what + ": value", jstr(a, "tag", ""), a["value"]);
         if(name == "call") {
             static const std::set<std::string> fns{ "alarm.ack", "alarm.ack_all", "alarm.shelve", "alarm.procedure", "alarm.export_summary", "alarm_log.export", "data_log.export", "data_log.sample",

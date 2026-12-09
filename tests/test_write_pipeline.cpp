@@ -51,6 +51,16 @@ public:
         if(it->second == WriteProblem::DoesNotFit && why) *why = v.format() + " does not fit u2 (0 .. 3)";      // (as an encode says it)
         return it->second;
     }
+    // inc / dec / toggle (#531): the driver reads the device when its turn comes - here the tag's value stands for what is read
+    bool does_rmw() const override { return true; }
+    bool read_modify_write(Tag& tag, const Rmw& op) override
+    {
+        if(!accept_write(tag, tag.get())) return false;
+        double n = op.toggle ? (tag.get_number() != 0 ? 0 : 1) : tag.get_number() + op.by, lo = 0, hi = 0;
+        if(!op.toggle && tag.limits(lo, hi)) n = std::min(std::max(n, lo), hi);
+        queue.push_back(tag.coerced(Value::number(n)));
+        return true;
+    }
     void map(Tag* t)
     {
         t->set_device_driver(name());
@@ -265,7 +275,10 @@ TEST_CASE("write pipeline: every entry (the screen's, the scanner's tag, System 
                 rt.pump();
                 CHECK(t->get().format() == e.after);
                 CHECK(notices.empty());
-                if(ops.size() == lines_before + 1) { CHECK(ops.back().target == name); CHECK(ops.back().new_value == (e.from == WriteFrom::Scanner ? "***" : e.after)); }   // (a code: in no log)
+                // (a code: in no log; inc / dec / toggle of a PLC tag: what is done - the value is computed from the PLC's, #531)
+                const std::string n = e.name;
+                const std::string logged = e.from == WriteFrom::Scanner ? "***" : n == "inc" ? "+5" : n == "dec" ? "-1" : n == "toggle" ? "toggle" : e.after;
+                if(ops.size() == lines_before + 1) { CHECK(ops.back().target == name); CHECK(ops.back().new_value == logged); }
                 continue;
             }
             CHECK(t->get().format() == before);                       // refused: the tag as it was

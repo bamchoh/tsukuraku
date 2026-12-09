@@ -126,6 +126,7 @@ private:
     Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
     std::string misfit(size_t row, const Value& v) const override { return encode(items_[written_[row]], v, nullptr); }
     Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v); }
+    Answer read_row(size_t row, double& value) override;
     Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
 
     // One request and its answer. Ok: `out` is the data; Refused: an end code (`code`); else the connection is lost.
@@ -139,6 +140,7 @@ private:
     // w: nullptr - only the question. (A bit: nothing to say, no words.)
     static std::string encode(const Item& it, const Value& v, std::vector<uint16_t>* w);
     void   apply(Item& it, const uint16_t* w);
+    static double number(const Item& it, const uint16_t* w);      // (not a string: the tag's value, scale / offset applied)
     void   plan_blocks();
     bool   write_allowed(const SlmpAddress& a, int words, std::string& why) const;
 
@@ -357,20 +359,25 @@ Answer SlmpDriver::transact(uint16_t cmd, uint16_t sub, const std::vector<uint8_
 
 // ---------------------------------------------------------------- read / write
 
-void SlmpDriver::apply(Item& it, const uint16_t* w)
+double SlmpDriver::number(const Item& it, const uint16_t* w)
 {
     double v = 0;
     uint32_t u32 = it.swap_words ? (static_cast<uint32_t>(w[0]) << 16) | w[1] : (static_cast<uint32_t>(w[1]) << 16) | w[0];
     switch(it.dtype) {
-        case DType::Bool:
-            v = it.addr.dev->bit ? (w[0] >> (it.addr.number % 16)) & 1 : (w[0] >> it.addr.bit) & 1;
-            it.tag->set_number_from_device(v, this);
-            return;
+        case DType::Bool: return it.addr.dev->bit ? (w[0] >> (it.addr.number % 16)) & 1 : (w[0] >> it.addr.bit) & 1;
         case DType::U16: v = w[0]; break;
         case DType::S16: v = static_cast<int16_t>(w[0]); break;
         case DType::U32: v = u32; break;
         case DType::S32: v = static_cast<int32_t>(u32); break;
         case DType::Float: { float f; std::memcpy(&f, &u32, 4); v = float32_number(f); break; }
+        case DType::String: return 0;
+    }
+    return v * it.scale + it.offset;
+}
+
+void SlmpDriver::apply(Item& it, const uint16_t* w)
+{
+    switch(it.dtype) {
         case DType::String: {
             std::string s;
             for(int i = 0; i < it.length; i++) {
@@ -381,8 +388,8 @@ void SlmpDriver::apply(Item& it, const uint16_t* w)
             it.tag->set_from_device(Value::string(s), this);
             return;
         }
+        default: it.tag->set_number_from_device(number(it, w), this); return;
     }
-    it.tag->set_number_from_device(v * it.scale + it.offset, this);
 }
 
 Answer SlmpDriver::read(size_t b)
@@ -416,6 +423,25 @@ Answer SlmpDriver::read(size_t b)
         for(int k = 0; k < n; k++) w[k] = words[static_cast<size_t>(it.word + k)];
         apply(it, w);
     }
+    return a;
+}
+
+// inc / dec / toggle (FlowDriver::read_modify): the row's words alone - a bit of a bit device in the word that holds it,
+// as a block reads it
+Answer SlmpDriver::read_row(size_t row, double& value)
+{
+    const Item& it = items_[written_[row]];
+    if(it.dtype == DType::String) return Answer::refused("a text is not a number");
+    const uint32_t start = it.addr.dev->bit ? it.addr.number / 16 * 16 : it.addr.number;
+    const int words = it.addr.dev->bit || it.dtype == DType::Bool ? 1 : it.words();
+    std::vector<uint8_t> out;
+    const Answer a = transact(kCmdRead, 0x0000, slmp_batch_data(*it.addr.dev, start, static_cast<uint16_t>(words)), out);
+    if(a.kind != Outcome::Ok) return a;
+    if(static_cast<int>(out.size()) != words * 2)
+        return Answer::broken("reading " + slmp_format_address(it.addr) + ": " + std::to_string(out.size()) + " bytes instead of " + std::to_string(words * 2));
+    uint16_t w[2] = {};
+    for(int i = 0; i < words; i++) w[i] = static_cast<uint16_t>(out[static_cast<size_t>(i) * 2] | (out[static_cast<size_t>(i) * 2 + 1] << 8));
+    value = number(it, w);
     return a;
 }
 

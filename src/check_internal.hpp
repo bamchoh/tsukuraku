@@ -63,6 +63,7 @@ struct Checker {
     bool level_said = false;                                   // "level without users" is said once, where it is first seen
     bool held_buttons = false;                                 // a widget with "on_press" and "on_release" (held down: a jog)
     std::set<std::string> device_tags;                         // tags of a PLC: those with a device (tag_devices: a PLC row)
+    std::map<std::string, std::string> no_rmw_tags;            // tag -> why inc / dec / toggle of it are refused ("wo", MQTT subscribe: #531)
     std::set<std::string> log_sections;                       // "system" / "operation": the project records that log
     std::string file;                                          // the file being read
 

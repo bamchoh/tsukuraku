@@ -1414,3 +1414,21 @@ TEST_CASE("check: panel overflow - with scrollable true a problem; a child or it
     CHECK_FALSE(has(s.advice, "children[5].children[0]"));                  // flex: not measured
     CHECK(has(s.advice, "children[6].children[0] (button): reaches 34 px outside"));  // the pad not stated: 14 - 14 + 90 + 30 - 100
 }
+
+TEST_CASE("check: inc / dec / toggle of a tag its device does not read back (\"wo\") or that an MQTT broker gives - refused at run time, a problem here (#531)" * doctest::test_suite("safety"))
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a",
+      "tags": [ { "name": "rw", "type": "int" }, { "name": "wo", "type": "int" }, { "name": "sub", "type": "int" }, { "name": "hmi", "type": "int" } ],
+      "drivers": [ { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "rw", "addr": 0 }, { "tag": "wo", "addr": 1, "access": "wo" } ] },
+                   { "type": "mqtt", "host": "b", "tls": false, "subscribe": [ { "tag": "sub", "topic": "s" } ] } ],
+      "screens": [ { "name": "a", "children": [
+        { "type": "button", "on_click": [ { "action": "inc", "tag": "rw" }, { "action": "dec", "tag": "hmi" }, { "action": "set", "tag": "wo", "value": 1 } ] },
+        { "type": "button", "on_click": { "action": "inc", "tag": "wo" } },
+        { "type": "button", "on_click": { "action": "toggle", "tag": "sub" } } ] } ] })json");
+    const auto lines = p.check();
+    for(const auto& l : lines) MESSAGE(l);
+    CHECK(has(lines, "children[1] (button): on_click (inc): \"wo\": its row of \"modbus_tcp\" is write only (\"wo\"): the device does not read it back - inc counts"));
+    CHECK(has(lines, "children[2] (button): on_click (toggle): \"sub\": its value comes from an MQTT broker (subscribe)"));
+    CHECK_FALSE(has(lines, "children[0]"));             // (a tag it reads and writes, a tag of the HMI, a "set" of the "wo" one)
+}

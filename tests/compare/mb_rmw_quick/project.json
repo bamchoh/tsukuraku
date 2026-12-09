@@ -1,0 +1,87 @@
+{
+ "title": "rmw_quick",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "count",
+   "type": "int",
+   "min": 0,
+   "max": 1000
+  },
+  {
+   "name": "lamp",
+   "type": "bool"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 3000,
+   "timeout_ms": 500,
+   "status_tag": "plc_ok",
+   "map": [
+    {
+     "tag": "count",
+     "area": "holding",
+     "addr": 0
+    },
+    {
+     "tag": "lamp",
+     "area": "coil",
+     "addr": 0
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "rmw_quick"
+    },
+    {
+     "type": "button",
+     "name": "b_inc",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc",
+     "on_click": {
+      "action": "inc",
+      "tag": "count"
+     }
+    },
+    {
+     "type": "button",
+     "name": "b_toggle",
+     "x": 220,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "toggle",
+     "on_click": {
+      "action": "toggle",
+      "tag": "lamp"
+     }
+    }
+   ]
+  }
+ ]
+}

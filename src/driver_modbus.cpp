@@ -131,6 +131,7 @@ private:
     Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
     std::string misfit(size_t row, const Value& v) const override { return encode(items_[written_[row]], v.as_number(), nullptr); }
     Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v.as_number()); }
+    Answer read_row(size_t row, double& value) override { return read_item(items_[written_[row]], &value); }
     Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
 
     bool   shared_line() const { return framing_ != Framing::Tcp; }
@@ -172,7 +173,8 @@ private:
             HML_INFO("%s: '%s' (unit %d, %s:%d) can be %s again", type(), it.tag->name().c_str(), it.unit, area, static_cast<int>(it.addr), write ? "written" : "read");
         }
     }
-    Answer read_item(Item& it);
+    // out: the value read is given back, not to the tag (FlowDriver::read_modify: an inc / dec / toggle)
+    Answer read_item(Item& it, double* out = nullptr);
     Answer write_item(Item& it, double value);
     static double decode(const Item& it, const uint8_t* b);
     // The bytes of the tag's value `value` for the row (scale / offset applied here), or why the address does not
@@ -498,7 +500,7 @@ std::string ModbusDriver::encode(const Item& it, double value, uint8_t* b)
 
 // ---------------------------------------------------------------- read / write
 
-Answer ModbusDriver::read_item(Item& it)
+Answer ModbusDriver::read_item(Item& it, double* out)
 {
     uint8_t pdu[5], resp[260];
     const bool bits = it.area == Area::Coil || it.area == Area::Discrete;
@@ -520,15 +522,18 @@ Answer ModbusDriver::read_item(Item& it)
     }
     if(n < (bits ? 3 : 2 + nregs * 2)) return misshapen(it.unit, "a read answered short");
     refused(it, false, -1);
-    // Asked after the answer is in, not before the request goes out: the operator may write the tag while this read
-    // is on the wire, and the value read is older than that write.
-    if(write_pending(*it.tag)) return Answer::ok();
-    if(bits) it.tag->set_number_from_device((resp[2] & 1) ? 1 : 0, this);
+    double v = 0;
+    if(bits) v = (resp[2] & 1) ? 1 : 0;
     else {
         uint8_t b[4] = { 0, 0, 0, 0 };
         std::memcpy(b, resp + 2, static_cast<size_t>(nregs) * 2);
-        it.tag->set_number_from_device(decode(it, b) * it.scale + it.offset, this);
+        v = decode(it, b) * it.scale + it.offset;
     }
+    if(out) { *out = v; return Answer::ok(); }
+    // Asked after the answer is in, not before the request goes out: the operator may write the tag while this read
+    // is on the wire, and the value read is older than that write.
+    if(write_pending(*it.tag)) return Answer::ok();
+    it.tag->set_number_from_device(v, this);
     return Answer::ok();
 }
 

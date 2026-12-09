@@ -209,6 +209,8 @@ On an event (`on_click` and so on), write one action or an array (run in order).
 ]
 ```
 
+- `toggle` / `inc` / `dec` of a PLC tag read the PLC when the press's turn comes, then write (quick presses all count). The tag must be
+  read and written by its PLC: on a `"wo"` row or an MQTT `subscribe` tag they are refused (`--check` reports it) - use `set` there.
 - Write the `value` of `set` as a JSON value that matches the type of the tag (`true` / `false`, a number, a string). A number outside the tag's `min` / `max`, a fraction for an `int` tag and a text that is no number for a number tag are not written (the screen says "Not sent: <tag> (invalid value)"): `--check` and the designer's list of problems name such a constant (also in a popup's `set`, a schedule's `do`, the scanner's `on_scan`) - write the value that is meant.
 - The writes of an action list reach the PLC **in the order you write them** (not in the order of `tags`): for "write the setpoint, then start"
   write `[ { "action": "set", "tag": "sp", "value": 42 }, { "action": "set", "tag": "start", "value": true } ]` - the setpoint goes out first. The same for a

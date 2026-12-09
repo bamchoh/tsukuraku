@@ -451,7 +451,12 @@ void check_definitions(Checker& c, const json& root)
     if(const json* al = jget(root, "alarms")) c.has_alarms = al->is_object();
     if(const json* us = jget(root, "users")) c.has_users = us->is_object() && jbool(*us, "enabled", true);
     // (the tags a write of goes to a PLC, as the runtime gives Tag::write_driver - #453: a field on one is advised)
-    for(const TagDevice& d : tag_devices(jget(root, "drivers"))) if(d.writes) c.device_tags.insert(d.tag);
+    for(const TagDevice& d : tag_devices(jget(root, "drivers"))) {
+        if(d.writes) c.device_tags.insert(d.tag);
+        // (inc / dec / toggle read the device first - one that does not read the tag back, or a broker's value, cannot: #531)
+        if(!d.writes) c.no_rmw_tags[d.tag] = "its value comes from an MQTT broker (subscribe) and nothing writes it to a device";
+        else if(!d.reads) c.no_rmw_tags[d.tag] = "its row of \"" + d.driver + "\" is write only (\"wo\"): the device does not read it back";
+    }
     for(const char* n : { "system", "operation" })
         if(const json* sec = jget(root, (std::string(n) + "_log").c_str()); sec && sec->is_object() && jbool(*sec, "enabled", true)) c.log_sections.insert(n);
     if(const json* f = jget(root, "font")) {

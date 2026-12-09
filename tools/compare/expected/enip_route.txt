@@ -11,3 +11,7 @@
 + R w4 0 x1 route | changelog.d/enip-on-flow.md (Changed: as above)
 - plc_ok: true -> false -> true -> false -> true | changelog.d/enip-on-flow.md (Changed: as above - the status tag stays 1 while the route fails; the one false left is the invalid session (0064) from 6 s to 7 s, which still reconnects)
 + plc_ok: true -> false -> true | changelog.d/enip-on-flow.md (Changed: as above)
+- W w4 0 [6] tag route | changelog.d/rmw-inc-dec-toggle.md (Changed: the inc at 2.8 s reads W4 first; the route fails that read, so nothing is written - 0.12.0 wrote 6 and the route failed it)
+- M 2 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the round that came after that write)
+- R d6 0 x1 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
+- R w4 0 x1 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)

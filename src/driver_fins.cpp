@@ -126,6 +126,7 @@ private:
     Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
     std::string misfit(size_t row, const Value& v) const override { return encode(items_[written_[row]], v, nullptr); }
     Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v); }
+    Answer read_row(size_t row, double& value) override;
     Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
 
     // One command and its answer. Ok: `out` is the data; Refused: an end code (`end_code`); else the connection is lost.
@@ -139,6 +140,8 @@ private:
     // w: nullptr - only the question. (A bit: nothing to say, no words.)
     static std::string encode(const Item& it, const Value& v, std::vector<uint16_t>* w);
     void   apply(Item& it, const uint16_t* w);
+    // (not a string: the tag's value, scale / offset applied; false: a BCD row holds no BCD - said, the tag greyed)
+    bool   number(Item& it, const uint16_t* w, double& v);
     void   plan_blocks();
     bool   write_allowed(const FinsAddress& a, int words, std::string& why) const;
     std::string block_name(const Block& b) const;
@@ -394,12 +397,12 @@ Answer FinsDriver::transact(uint8_t mrc, uint8_t src, const std::vector<uint8_t>
 
 // ---------------------------------------------------------------- read / write
 
-void FinsDriver::apply(Item& it, const uint16_t* w)
+bool FinsDriver::number(Item& it, const uint16_t* w, double& v)
 {
-    double v = 0;
+    v = 0;
     const uint32_t u32 = it.swap_words ? (static_cast<uint32_t>(w[0]) << 16) | w[1] : (static_cast<uint32_t>(w[1]) << 16) | w[0];
     switch(it.dtype) {
-        case DType::Bool: it.tag->set_number_from_device((w[0] >> it.addr.bit) & 1, this); return;
+        case DType::Bool: v = (w[0] >> it.addr.bit) & 1; return true;
         case DType::U16: v = w[0]; break;
         case DType::S16: v = static_cast<int16_t>(w[0]); break;
         case DType::U32: v = u32; break;
@@ -412,11 +415,20 @@ void FinsDriver::apply(Item& it, const uint16_t* w)
                 if(!it.bad_bcd) HML_WARN("fins: tag '%s' (%s): the value in the PLC is not BCD", it.tag->name().c_str(), fins_format_address(it.addr).c_str());
                 it.bad_bcd = true;
                 it.tag->set_device_refused(true);                // (what it shows is not what the PLC holds: greyed, comm_watch.hpp)
-                return;
+                return false;
             }
             it.bad_bcd = false;
             break;
         }
+        case DType::String: return false;
+    }
+    v = v * it.scale + it.offset;
+    return true;
+}
+
+void FinsDriver::apply(Item& it, const uint16_t* w)
+{
+    switch(it.dtype) {
         case DType::String: {
             std::string s;
             for(int i = 0; i < it.length; i++) {
@@ -427,8 +439,29 @@ void FinsDriver::apply(Item& it, const uint16_t* w)
             it.tag->set_from_device(Value::string(s), this);
             return;
         }
+        default: {
+            double v = 0;
+            if(number(it, w, v)) it.tag->set_number_from_device(v, this);
+            return;
+        }
     }
-    it.tag->set_number_from_device(v * it.scale + it.offset, this);
+}
+
+// inc / dec / toggle (FlowDriver::read_modify): the row's words alone (a bit: the word that holds it)
+Answer FinsDriver::read_row(size_t row, double& value)
+{
+    Item& it = items_[written_[row]];
+    if(it.dtype == DType::String) return Answer::refused("a text is not a number");
+    const int words = it.dtype == DType::Bool ? 1 : it.words();
+    std::vector<uint8_t> out;
+    const Answer a = transact(0x01, 0x01, fins_area_data(it.addr.word_code, it.addr.number, 0, static_cast<uint16_t>(words)), out);
+    if(a.kind != Outcome::Ok) return a;
+    if(static_cast<int>(out.size()) != words * 2)
+        return Answer::broken("reading " + fins_format_address(it.addr) + ": " + std::to_string(out.size()) + " bytes instead of " + std::to_string(words * 2));
+    uint16_t w[2] = {};
+    for(int i = 0; i < words; i++) w[i] = static_cast<uint16_t>((out[static_cast<size_t>(i) * 2] << 8) | out[static_cast<size_t>(i) * 2 + 1]);
+    if(!number(it, w, value)) return Answer::refused("the value in the PLC is not BCD");
+    return a;
 }
 
 Answer FinsDriver::read(size_t b)

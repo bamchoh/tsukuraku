@@ -115,9 +115,23 @@ void FlowDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     if(queued) wake_.notify_all();          // (between two rounds: the write goes out now)
 }
 
-bool FlowDriver::queue_write(size_t r, const Value& v)
+bool FlowDriver::read_modify_write(Tag& tag, const Rmw& op)
+{
+    bool queued = false;
+    for(size_t r = 0; r < write_rows(); r++) {
+        if(&write_row_tag(r) != &tag) continue;
+        const Value now = tag.get();
+        if(!accept_write(tag, now)) continue;              // (not connected, not read yet: said there)
+        if(queue_write(r, now, &op)) queued = true;
+    }
+    if(queued) wake_.notify_all();
+    return queued;
+}
+
+bool FlowDriver::queue_write(size_t r, const Value& v, const Rmw* op)
 {
     Tag& tag = write_row_tag(r);
+    const Write w{ r, v, op != nullptr, op ? *op : Rmw{} };
     std::vector<Write> dropped;                  // (said outside the lock)
     bool closed = false;
     {
@@ -125,30 +139,31 @@ bool FlowDriver::queue_write(size_t r, const Value& v)
         // accept_write said yes, and the connection went before the write got here (review Q5A-6): it would wait through
         // the failed tries and go out first on the next connection, before the device was read - not queued
         if(!taking_) closed = true;
-        else if(queue_.size() < kWriteQueueLen) { queue_.push_back({ r, v }); pending_[&tag]++; }
+        else if(queue_.size() < kWriteQueueLen) { queue_.push_back(w); pending_[&tag]++; }
         else {
             // Many are waiting: the newest value of a row is the one that counts - it takes the place of the one waiting
             // and goes to the end (the writes still go out in the order they were made). A row that is not waiting gets a
-            // place while there is room; with none left the oldest write gives its place.
+            // place while there is room; with none left the oldest write gives its place. An inc / dec / toggle is never
+            // merged: it neither takes the place of another nor gives its own (#531).
             if(!queue_full_said_ && link_state() != 1) {
                 queue_full_said_ = true;
                 HML_WARN("%s: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", type(), queue_.size());
             }
-            auto old = std::find_if(queue_.rbegin(), queue_.rend(), [r](const Write& w) { return w.row == r; });
-            if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ r, v }); }
-            else if(queue_.size() < kWriteQueueMax) { queue_.push_back({ r, v }); pending_[&tag]++; }
+            auto old = std::find_if(queue_.rbegin(), queue_.rend(), [r](const Write& q) { return q.row == r; });
+            if(!w.rmw && old != queue_.rend() && !old->rmw) { queue_.erase(std::next(old).base()); queue_.push_back(w); }
+            else if(queue_.size() < kWriteQueueMax) { queue_.push_back(w); pending_[&tag]++; }
             else {
                 const Write gone = queue_.front();
                 queue_.pop_front();
                 pending_[&write_row_tag(gone.row)]--;
-                queue_.push_back({ r, v });
+                queue_.push_back(w);
                 pending_[&tag]++;
                 dropped.push_back(gone);
             }
         }
     }
     if(closed) { write_dropped(tag, v); return false; }
-    for(const Write& w : dropped) write_dropped(write_row_tag(w.row), w.v, true);
+    for(const Write& d : dropped) write_dropped(write_row_tag(d.row), d.v, true);
     return true;
 }
 
@@ -333,8 +348,9 @@ FlowDriver::Step FlowDriver::do_write()
         in_flight_ = true;
     }
     Tag& tag = write_row_tag(w.row);
-    const Answer a = write(w.row, w.v);
-    write_done(tag, w.v, write_result(a.kind), a.kind == Outcome::NotSent ? a.why : std::string());      // (T6w; T5: NoAnswer)
+    Value v = w.v;
+    const Answer a = w.rmw ? read_modify(w, v) : write(w.row, w.v);
+    write_done(tag, v, write_result(a.kind), a.kind == Outcome::NotSent ? a.why : std::string());      // (T6w; T5: NoAnswer)
     {
         std::lock_guard<std::mutex> lock(qlock_);
         pending_[&tag]--;
@@ -342,8 +358,35 @@ FlowDriver::Step FlowDriver::do_write()
     }
     if(!running_) return Step::Stopped;
     if(!a.lost() || unit_no_answer(a)) return Step::Go;              // (a unit's: said, no re-init)
-    lost(a, "writing");
+    lost(a, w.rmw ? "inc / dec / toggle" : "writing");
     return Step::Lost;
+}
+
+// inc / dec / toggle (#531): the row is read now, the value read is the tag's (a read), the new one is computed from it -
+// at the tag's limits, as write_tag fits an inc (Fit::Clamp) - and written. out: what was written (or the tag's value
+// when nothing was).
+Answer FlowDriver::read_modify(const Write& w, Value& out)
+{
+    Tag& tag = write_row_tag(w.row);
+    double now = 0;
+    const Answer a = read_row(w.row, now);
+    if(a.kind != Outcome::Ok) {
+        // (a gateway: the unit behind it does not answer - as a write that gets that: "no answer", no re-init)
+        if(a.kind == Outcome::Refused && a.unit >= 0) return Answer::no_answer(a.why, a.unit);
+        if(a.lost()) return a;
+        // refused: as a refused read of a round, the tag does not hold the device's value - greyed until the next value
+        tag.set_device_refused(true);
+        HML_WARN("%s: '%s' is not written: the read before the %s was refused (%s)", type(), tag.name().c_str(), w.op.toggle ? "toggle" : "inc / dec",
+                 a.why.c_str());
+        return Answer::refused(a.why);
+    }
+    tag.set_number_from_device(now, this);
+    double n = w.op.toggle ? (now != 0 ? 0 : 1) : now + w.op.by;
+    double lo = 0, hi = 0;
+    if(!w.op.toggle && tag.limits(lo, hi) && (tag.type() == TagType::Int || tag.type() == TagType::Float)) n = std::min(std::max(n, lo), hi);
+    out = tag.coerced(Value::number(n));
+    if(std::string why = misfit(w.row, out); !why.empty()) return Answer::not_sent(why);
+    return write(w.row, out);
 }
 
 // T5: the connection is given up - what waited is said, nothing is kept for the next one (a reconnect is a start).
