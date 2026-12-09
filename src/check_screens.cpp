@@ -3,6 +3,7 @@
 // reading the screen files with their names and popups; templates.
 // (The parts of the check: see check_internal.hpp.)
 #include <cctype>
+#include <optional>
 #include "check_internal.hpp"
 #include "driver.hpp"
 #include "system_settings.hpp"
@@ -189,6 +190,57 @@ void Checker::check_animate(const std::string& where, const std::string& type, c
             }
             else add(where, "animate.when is neither a tag name nor a condition");
         }
+    }
+}
+
+// A panel with "overflow": N draws its children up to N px around itself and lets them be pressed there; beyond it they
+// are cut (ui_widget.cpp). It does not scroll: "scrollable": true with it is a problem (the runtime turns scrolling off).
+// A child placed by x / y that reaches beyond N - by its place and size, or where an animation of its x / y takes it - is
+// advice. Measured as LVGL places it: from the panel's edge + border_width + pad (the pad the style does not state: 14,
+// as the designer draws it; the theme's is 13 .. 20 by the display). Children in a flex row, aligned, or of a size
+// that is no number (a "%", "content") are not measured.
+void Checker::check_overflow(const std::string& where, const std::string& path, const json& panel)
+{
+    const double n = jnum(panel, "overflow", 0);
+    if(n == 0 || std::isnan(n)) return;
+    if(jhas(panel, "scrollable") && jbool(panel, "scrollable", false))
+        add(where, "overflow and \"scrollable\": true: a panel that shows its children outside it does not scroll - leave out one of them");
+    const json* ch = jget(panel, "children");
+    if(!ch || !ch->is_array() || jhas(panel, "flex")) return;
+    const double N = std::clamp(std::trunc(n), 1.0, 1024.0);
+    auto number = [](const json& o, const char* k) -> std::optional<double> {
+        const json* v = jget(o, k);
+        return v && v->is_number() ? std::optional<double>(v->get<double>()) : std::nullopt;
+    };
+    const json no_style = json::object();
+    const json* st = jget(panel, "style");
+    const json& s = st && st->is_object() ? *st : no_style;
+    const double pad = jnum(s, "pad", 14), border = jnum(s, "border_width", 0);
+    const double left = border + jnum(s, "pad_left", pad), top = border + jnum(s, "pad_top", pad);
+    const std::optional<double> pw = number(panel, "w"), ph = number(panel, "h");
+    for(size_t i = 0; i < ch->size(); i++) {
+        const json& c = (*ch)[i];
+        if(!c.is_object()) continue;
+        if(const std::string al = jstr(c, "align", "top_left"); al != "top_left") continue;
+        // the places it takes: its own, and the "from" / "to" of an animation of its x / y
+        auto places = [&](const char* k) {
+            std::vector<double> v{ number(c, k).value_or(0) };
+            if(const json* an = jget(c, "animate"))
+                for(const json& a : an->is_array() ? *an : json::array({ *an }))
+                    if(a.is_object() && jstr(a, "prop", "") == k)
+                        for(const char* e : { "from", "to" }) if(const auto x = number(a, e)) v.push_back(*x);
+            return std::make_pair(*std::min_element(v.begin(), v.end()), *std::max_element(v.begin(), v.end()));
+        };
+        const auto [x0, x1] = places("x");
+        const auto [y0, y1] = places("y");
+        double out = std::max(-(left + x0), -(top + y0));
+        if(const auto cw = number(c, "w"); cw && pw) out = std::max(out, left + x1 + *cw - *pw);
+        if(const auto chh = number(c, "h"); chh && ph) out = std::max(out, top + y1 + *chh - *ph);
+        if(out > N)
+            advise(path + ".children[" + std::to_string(i) + "] (" + jstr(c, "type", "panel") + ")",
+                   "reaches " + std::to_string(static_cast<long long>(std::ceil(out))) + " px outside its panel, which shows " +
+                       std::to_string(static_cast<long long>(N)) + " (\"overflow\"): the part beyond is cut and cannot be pressed - "
+                       "make \"overflow\" larger or move it in");
     }
 }
 
@@ -386,6 +438,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     // (trend range_s: 60 s at least; bar_chart bars 1 .. 48, bucket_s 60 .. 86400, mode, start; alarm_list mode;
     // alarm_summary sort, days 1 or more; log_view min_level)
     check_values(where, w, "widget:" + type);
+    if(type == "panel") check_overflow(where, path, w);
     if(type == "alarm_list") {
         if(const json* cl = jget(w, "columns"); cl && cl->is_array())
             for(const json& col : *cl) {

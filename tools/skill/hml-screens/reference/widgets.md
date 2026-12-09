@@ -11,7 +11,7 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 
 | type | what | own properties | created with |
 | --- | --- | --- | --- |
-| `panel` | Panel | `children` (array of widgets) | `{"w":200,"h":120}` |
+| `panel` | Panel | `overflow` (number — 1 .. 1024 px, a whole number (or 0)), `children` (array of widgets) | `{"w":200,"h":120}` |
 | `label` | Label | `text` (text), `long_mode` (`wrap` / `dots` / `scroll` / `circular` / `clip`) | `{"text":"Label"}` |
 | `button` | Button | `text` (text), `checkable` (true / false) | `{"text":"Button"}` |
 | `switch` | Switch | `checked` (true / false) | - |

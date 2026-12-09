@@ -31,6 +31,9 @@ Object.assign(Canvas, {
 
   w_panel(el, w, st, th, path) {
     el.classList.add('lv-card');
+    // "overflow": N (#487): the children show up to N px outside the panel, as the runtime draws them; beyond it cut
+    const n = U.num(w.overflow, 0);
+    if (n) { el.style.overflow = 'visible'; el.style.clipPath = 'inset(-' + Math.min(1024, Math.max(1, Math.trunc(n))) + 'px)'; }
     const c = this.container(el, w, th, 14);
     (w.children || []).forEach((ch, i) => c.append(this.build(ch, path.concat(i), th, w.flex ? w : null)));
   },

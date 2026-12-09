@@ -2881,7 +2881,7 @@ When a screen has `"template": "<name of another screen>"`, **the widgets of tha
 
 | type                  | Properties of its own                                                                                                     |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `panel` (`container`) | `children`, `flex`                                                                                                        |
+| `panel` (`container`) | `children`, `flex`, `overflow` (see "Showing what sticks out of a panel" below) |
 | `label`               | `text`, `long_mode` (`wrap`/`dots`/`scroll` (`circular` is the same)/`clip`)                                                                       |
 | `button`              | `text`, `checkable`, `style_label`                                                                                        |
 | `switch` / `checkbox` | `checked`, (`text`)                                                                                                       |
@@ -2902,6 +2902,20 @@ When a screen has `"template": "<name of another screen>"`, **the widgets of tha
 | `spinner`             | `time`, `angle`                                                                                                           |
 | `keyboard`            | Put one on a screen and it appears when a textarea or a display that accepts input is tapped (a numeric keypad for `numeric_display`). "OK" confirms, "Close" closes (the input is discarded). While it is open the rest of the screen is drawn slightly dark and takes no press: a press beside the keyboard closes it as "Close" does (the input is discarded; a red note says so when something was typed) and goes no further - neither the press nor its release reaches the button under the finger, so the tap that closes never works a "Run", a "Stop" or a button that is ON while held. Only another input field takes the press: the input moves to it. The same in a popup (also beside its box), on the system settings pages and for the field a `recipe_table` opens for a value. With the `bottom_mid` / `top_mid` alignment, it appears at the opposite edge when it would hide the input field. The size of the keys is adjusted with `h`, `style_items: { "font": 18 }` and `style: { "pad", "pad_gap" }`. On a large display it is never larger than a finger needs: the letters at most 1000 x 340, the number pad at most 480 x 320 (at 130 dpi; times `dpi` / 130 above that). Such a smaller keyboard opens next to the field being edited - to its right, else its left, else below or above it - so the value and the keys are in one place, but never over a button, a switch, another field, anything with an action or the alarms (`alarm_list`, `alarm_banner`): where every place would cover one, and for a keyboard as wide as the screen, it stays at the edge where the screen put it |
 | `line`                | `points: [[x,y], ...]`                                                                                                    |
+
+#### Showing what sticks out of a panel (`overflow`)
+
+A panel cuts its children at its edge. With `"overflow": N` (px, 1 to 1024) it shows them up to N px around itself: a badge on a corner, a handle that sticks out.
+
+```json
+{ "type": "panel", "x": 40, "y": 40, "w": 200, "h": 80, "overflow": 24, "style": { "pad": 0 }, "children": [
+  { "type": "button", "x": 160, "y": 10, "w": 60, "h": 40, "text": "Go" } ] }
+```
+
+- Up to N px outside the panel its children are drawn **and can be pressed**. Beyond N nothing is drawn and nothing is pressed.
+- The larger N, the more is drawn again each time the panel changes: keep it to what sticks out.
+- Such a panel does not scroll (the runtime turns scrolling off for it). `overflow` with `"scrollable": true` is a problem for `--check`;
+  a child that reaches beyond N (by its `x` `y` `w` `h`, or where an `animate` of `x` / `y` takes it) is advice. The designer's canvas shows it the same way.
 
 #### Data displays (`numeric_display` / `text_display` / `password_display`)
 

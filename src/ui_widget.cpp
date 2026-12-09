@@ -132,6 +132,17 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
 
     if(iequals(type, "panel") || iequals(type, "container") || iequals(type, "obj")) {
         obj = lv_obj_create(parent);
+        // "overflow": N (#487) - the children are drawn up to N px around the panel, and pressed there (LVGL looks for
+        // them in the panel's area grown by its extra draw size, lv_indev.c); beyond N they are cut as before. The
+        // flag alone does nothing in LVGL 9.6: it needs the extra draw size. Such a panel does not scroll (a scroll
+        // would move the children it shows outside; "scroll on focus" would scroll an outside button in).
+        // 0: off; else 1 .. 1024 (the nearest is used - schema.js).
+        if(const double n = jnum(w, "overflow", 0); n != 0 && !std::isnan(n)) {
+            lv_obj_set_overflow_visible(obj, true);
+            lv_obj_set_ext_draw_size(obj, static_cast<int32_t>(std::clamp(std::trunc(n), 1.0, 1024.0)));
+            lv_obj_refresh_ext_draw_size(obj);
+            lv_obj_set_scrollable(obj, false);
+        }
     }
     else if(iequals(type, "label")) {
         wk = Widget::Label;

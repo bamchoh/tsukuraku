@@ -99,6 +99,7 @@ add_executable(hml_tests
   test_screen_tag.cpp
   test_bar_chart.cpp
   test_press_release.cpp
+  test_panel_overflow.cpp
   test_script_pointer.cpp
   test_popup.cpp
   test_project_archive.cpp

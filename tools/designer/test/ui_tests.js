@@ -130,6 +130,24 @@
     eq(M.st.undo.length, 1, 'undo steps');
   });
 
+  await test('panel overflow (#487): the canvas shows the children up to N px outside the panel, not beyond', async () => {
+    const n = M.screen().children.length;
+    M.mutate(() => { M.screen().children.push({ type: 'panel', x: 300, y: 200, w: 120, h: 60, overflow: 30, style: { pad: 0, border_width: 0 }, children: [
+      { type: 'button', x: 100, y: 10, w: 80, h: 40 } ] }); });
+    App.doRefresh();
+    await frame();
+    const el = document.querySelector('#canvas [data-path="' + n + '"]');
+    eq(getComputedStyle(el).clipPath, 'inset(-30px)');
+    const r = Canvas.root.getBoundingClientRect(), z = M.st.zoom;
+    const at = (x, y) => { const e = document.elementFromPoint(r.left + x * z, r.top + y * z); return e && e.closest('.lv') ? e.closest('.lv').dataset.path : ''; };
+    eq(at(440, 220), n + '.0', 'within 30 px: shown');
+    ok(at(470, 220) !== n + '.0', 'beyond 30 px: cut');
+    M.mutate(() => { delete M.get([n]).overflow; });
+    App.doRefresh();
+    await frame();
+    ok(at(440, 220) !== n + '.0', 'without overflow: cut at the edge');
+  });
+
   await test('problems: counted in the status bar, listed, and a click goes there', async () => {
     eq(App.problems.length, 0, 'the demo project has no problems');
     M.mutate(() => { M.get([1]).children.push({ type: 'label', text: 'x', bind: { text: 'no_such_tag' }, on_click: [{ action: 'goto', screen: 'missing' }] }); });
