@@ -436,22 +436,27 @@ Answer ModbusDriver::transact_rtu(uint8_t unit, const uint8_t* pdu, int pdu_len,
 
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
     uint8_t buf[260];
-    int have = 0, total = 0;
-    while(total == 0 || have < total) {
-        int want = total ? total - have : (have < 2 ? 2 - have : 1);
-        int r = read_exact(buf + have, want, deadline);
-        if(r < 0) return failed();
-        if(r == 0) return Answer::no_answer(vformat("unit %d: timeout", unit), unit);
-        have += want;
-        if(total == 0) {
-            total = modbus_rtu_response_len(buf, have);
-            // not a frame we know: resynchronise next time (discard_input)
-            if(total < 0 || total > static_cast<int>(sizeof(buf))) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
+    int have = 0, total = 0, adu_len = 0;
+    for(;;) {
+        while(total == 0 || have < total) {
+            int want = total ? total - have : (have < 2 ? 2 - have : 1);
+            int r = read_exact(buf + have, want, deadline);
+            if(r < 0) return failed();
+            if(r == 0) return Answer::no_answer(vformat("unit %d: timeout", unit), unit);
+            have += want;
+            if(total == 0) {
+                total = modbus_rtu_response_len(buf, have);
+                // not a frame we know: resynchronise next time (discard_input)
+                if(total < 0 || total > static_cast<int>(sizeof(buf))) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
+            }
         }
+        adu_len = modbus_rtu_check(buf, total);
+        if(adu_len < 2) return Answer::no_answer(vformat("unit %d: a damaged frame (CRC)", unit), unit);
+        if(buf[0] == unit) break;
+        // an answer from another unit (a late answer to an earlier request): not this one's - thrown away, this unit's
+        // answer is waited for until the timeout (#523)
+        have = total = 0;
     }
-    int adu_len = modbus_rtu_check(buf, total);
-    if(adu_len < 2) return Answer::no_answer(vformat("unit %d: a damaged frame (CRC)", unit), unit);
-    if(buf[0] != unit) return Answer::no_answer(vformat("unit %d: an answer from unit %d", unit, buf[0]), unit);       // somebody else's frame
     if((buf[1] & 0x7F) != pdu[0]) return Answer::no_answer(vformat("unit %d: an answer to function %d", unit, buf[1] & 0x7F), unit);
     if(adu_len - 1 > resp_max) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
     std::memcpy(resp, buf + 1, static_cast<size_t>(adu_len - 1));
@@ -469,20 +474,24 @@ Answer ModbusDriver::transact_ascii(uint8_t unit, const uint8_t* pdu, int pdu_le
     if(!stream_->write(reinterpret_cast<const uint8_t*>(frame.data()), static_cast<int>(frame.size()))) return failed();
 
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
-    std::string line;
-    for(;;) {
-        uint8_t c;
-        int r = read_exact(&c, 1, deadline);
-        if(r < 0) return failed();
-        if(r == 0) return Answer::no_answer(vformat("unit %d: timeout", unit), unit);
-        if(c == ':') line.clear();                              // a frame starts (again)
-        line += static_cast<char>(c);
-        if(c == '\n') break;
-        if(line.size() > 600) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
-    }
     std::vector<uint8_t> in;
-    if(!modbus_ascii_decode(line, in) || in.size() < 2) return Answer::no_answer(vformat("unit %d: a damaged frame (LRC)", unit), unit);
-    if(in[0] != unit) return Answer::no_answer(vformat("unit %d: an answer from unit %d", unit, in[0]), unit);
+    for(;;) {
+        std::string line;
+        for(;;) {
+            uint8_t c;
+            int r = read_exact(&c, 1, deadline);
+            if(r < 0) return failed();
+            if(r == 0) return Answer::no_answer(vformat("unit %d: timeout", unit), unit);
+            if(c == ':') line.clear();                          // a frame starts (again)
+            line += static_cast<char>(c);
+            if(c == '\n') break;
+            if(line.size() > 600) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
+        }
+        in.clear();
+        if(!modbus_ascii_decode(line, in) || in.size() < 2) return Answer::no_answer(vformat("unit %d: a damaged frame (LRC)", unit), unit);
+        if(in[0] == unit) break;
+        // an answer from another unit (a late answer to an earlier request): thrown away, this unit's is waited for (#523)
+    }
     if((in[1] & 0x7F) != pdu[0]) return Answer::no_answer(vformat("unit %d: an answer to function %d", unit, in[1] & 0x7F), unit);
     if(static_cast<int>(in.size()) - 1 > resp_max) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
     std::memcpy(resp, in.data() + 1, in.size() - 1);

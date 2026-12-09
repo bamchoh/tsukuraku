@@ -1084,3 +1084,26 @@ TEST_CASE("modbus_rtu: an inc whose read gets no answer - the unit rests as afte
     REQUIRE(wait_for([&] { return l.written().size() == 1; }));
     CHECK(only_counted(l.written()));
 }
+
+// #523 (known issue of 0.14.0): one late answer of unit 2 comes while unit 1 is read - it is another unit's frame, thrown
+// away: unit 1 is not counted as not answering, and the line is not opened again.
+TEST_CASE("modbus_rtu: an answer from another unit than the one asked is thrown away - one late answer does not open the line again (#523)" * doctest::test_suite("safety"))
+{
+    LateLine l;
+    const int conns = l.line.s.connections.load();
+    Tag* a = tags().find("a");
+    REQUIRE(a);
+    bool a_greyed = false;
+    l.line.s.late2_h5_once = 190;                       // (x's next read is answered 190 ms late: after the 150 ms timeout, while unit 1
+                                                         // is read - the fake answers one request at a time, so not later)
+    for(int k = 0; k < 80; k++) {                       // (800 ms: the late answer comes and goes)
+        sleep_ms(10);
+        tags().dispatch(false);
+        if(a->device_refused()) a_greyed = true;
+    }
+    CHECK_FALSE(a_greyed);
+    CHECK(l.line.s.connections.load() == conns);        // (the line was not opened again)
+    CHECK(tagv("online") == 1);
+    REQUIRE(wait_for([&] { return drivers().all().size() == 1 && drivers().all()[0]->not_answering().empty(); }, 5000));
+    CHECK(tagv("x") == 100);
+}
