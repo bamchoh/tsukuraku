@@ -1,3 +1,2 @@
 # rtu_all_silent: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ conn | changelog.d/modbus-on-flow.md (Changed: a round in which not one unit answers is a timeout of the whole line - the gateway connection is closed and opened again after reconnect_ms, 0.5 s, 1 s, 2 s while the line is quiet from 3 s to 8 s; 0.11.0 kept the connection and asked again. The inc b at 6 s is not sent in either: no connection / the unit did not answer)

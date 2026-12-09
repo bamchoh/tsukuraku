@@ -1,6 +1,4 @@
 # fins_route: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- d100: 5 -> 6 -> 7 -> 50 -> 51 | changelog.d/show-read-values.md (Changed: a PLC tag shows only what was read - the inc at 4 s writes 7, the gateway refuses it with 0205, and d100 keeps the 6 read last; 0.11.0 held the 7 nobody read until the 50 came. The requests are the same: 6, 7 (end 0205), 51)
-+ d100: 5 -> 6 -> 50 -> 51 | changelog.d/show-read-values.md (Changed: as above)
 - W D 100 [7] word end0205 | changelog.d/rmw-inc-dec-toggle.md (Changed: the inc at 4 s reads D100 first; the gateway refuses that read with 0205, so nothing is written - before, 7 was written and refused)
 - R D 100 x1 word end0205 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the read that came after that write)
