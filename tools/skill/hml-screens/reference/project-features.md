@@ -226,8 +226,11 @@ Memory is up to 32 MB for all scripts together (the script that exceeds it fails
   (`pcall` catches the error if the script should go on). The `sys.` tags that the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.date` / `sys.time`, `sys.user.*`, `sys.mail.*`,
   `sys.upload.*`, `sys.health.*`, `sys.comm.*`, `sys.log.*`, `sys.sim.active` ...) cannot be written; the ones that are settings (`sys.lang`, `sys.sound.*`, `sys.screen.off` ...) can.
 - A written tag is sent to the equipment if it is a tag connected to equipment. **A tag the equipment reads (a `ro` / `rw` row) keeps the value
-  read until the next read**: `tag.sp = 5` and then `tag.sp` in the same run gives the old value - keep what you wrote in a local
-  (`local sp = 5; tag.sp = sp`) and compute with that; a tag of the HMI or a `"wo"` row changes at once. When the equipment cannot take it now (no connection, not read yet
+  read until the next read** - but the script that wrote it reads its own write back for the rest of that run: `tag.sp = 5` and then `tag.sp`
+  in the same run gives 5 (as written: `true` into an `int` reads `1`; the last of several writes; a refused write is not kept). Only for that
+  run: the next run (also after an error or the time limit) reads the tag again, a coroutine resumed later sees the later run's writes. It is
+  not a transaction and does not mean the PLC took the value: the screen, alarms, logs, data log, MQTT / OPC UA keep showing the value read.
+  To know the PLC took it, read it in a later run. A tag of the HMI or a `"wo"` row changes at once. When the equipment cannot take it now (no connection, not read yet
   since the start, a row with `"access": "ro"` or outside `write_ranges`), the write is not made and it is no error: the tag keeps its value
   (read it back to know), the script goes on, the log says it once per tag and the screen shows "Not sent" (not at the start). **Do not write values that the equipment owns (the actual temperature and the like) from a script** ("Moving values without equipment" below is a different matter).
 - Scripts run in `--check --render` too (periodic ones run a few times before rendering).
