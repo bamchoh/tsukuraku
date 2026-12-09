@@ -160,7 +160,9 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   `unit_id`: 0 .. 255 for `modbus_tcp` (255: a device addressed by its IP alone), 0 .. 247 on a serial line. An address outside its range (a port, a unit,
   a rack / slot, a station / node number) is not made to fit: the driver is not started, and `--check` says so.
   Several units (`unit_id` in rows) on a serial line or behind one Modbus TCP gateway: a unit that does not answer is greyed and named
-  alone, the others are read on; the line / connection is made anew only when no unit answers. Modbus TCP drops an answer that comes
+  alone, the others are read on; the line / connection is made anew only when no unit answers. The silent unit is asked less often
+  (left out of the rounds for `reconnect_ms` after its timeout, doubling up to 5 s, every round again once it answers a read); a write
+  to it goes out at once. Modbus TCP drops an answer that comes
   after `timeout_ms` by its transaction id; RTU / ASCII have none - for a unit that answers late, make `timeout_ms` longer.
   Each row is read with a request of its own (a round is as many requests as rows): when a round takes longer than `poll_ms` the log says so - then
   map fewer rows or make `poll_ms` longer.

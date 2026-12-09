@@ -632,14 +632,19 @@ TEST_CASE("flow: the path is made anew when no unit answered its latest read - e
     LogCapture lc;
     Tag* a = rt.tag("a", TagType::Int);
     auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3 });
-    std::atomic<int> reads{ 0 };          // rounds 1 - 3 (reads 0 .. 8): unit 2 silent; from round 4 on: all silent
-    f->on_read = [&](size_t i) { return reads++ >= 9 || i == 1 ? Answer::no_answer("timeout", static_cast<int>(i) + 1) : Answer::ok(); };
+    std::atomic<int> rounds{ 0 };         // rounds 1 - 3: unit 2 silent (resting in some of them: T15); from round 4 on: all silent
+    f->on_read = [&](size_t i) {
+        if(i == 0) rounds++;
+        return rounds > 3 || i == 1 ? Answer::no_answer("timeout", static_cast<int>(i) + 1) : Answer::ok();
+    };
     Fake* d = add(rt, std::move(f));
     REQUIRE(until(rt, [&] { return d->count("close") >= 1; }));
     const auto ev = d->events();
     const size_t close_at = index_of(ev, "close");
     REQUIRE(close_at != SIZE_MAX);
-    CHECK(rows_named(std::vector<std::string>(ev.begin(), ev.begin() + static_cast<std::ptrdiff_t>(close_at)), "read ").size() == 12);
+    const std::vector<std::string> before(ev.begin(), ev.begin() + static_cast<std::ptrdiff_t>(close_at));
+    CHECK(rows_named(before, "read 0").size() == 4);
+    CHECK(rows_named(before, "read 2").size() == 4);
     CHECK(ev[close_at - 1] == "read 2");              // (round 4: units 1 and 2 silent - unit 3 answered its latest: no re-init yet)
     CHECK(logged("communication error (reading: no unit answers), reconnecting") == 1);
     // a re-init is a start: no unit is said to be not answering until it is read on the new connection
@@ -691,6 +696,118 @@ TEST_CASE("flow: one unit (or a driver without units) - its timeout is the path'
     CHECK(ev[1] == "read 0");
     CHECK(ev[2] == "close");
     CHECK(d->count("unit 1 silent") == 0);
+}
+
+// #523 (T15): a unit whose read got no answer rests - the rounds' reads skip it for reconnect_ms, twice as long after
+// each further timeout (up to reconnect_max_ms); a read it answers brings it back to every round. Writes are not held.
+namespace {
+using Clock = std::chrono::steady_clock;
+long gap_ms(Clock::time_point a, Clock::time_point b) { return static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count()); }
+} // namespace
+
+TEST_CASE("flow: a unit that does not answer rests - asked after reconnect_ms, twice as long after each timeout up to the cap; the others every round; a write goes at once and does not end the rest (#523)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.reconnect_ms = 60;
+    c.reconnect_max_ms = 240;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3, 4 }, c);
+    std::mutex m;
+    std::vector<Clock::time_point> asks;             // the reads of unit 3
+    std::vector<Clock::time_point> writes;
+    std::atomic<bool> silent{ true }, write_silent{ false };
+    f->on_read = [&](size_t i) {
+        if(i != 2) return Answer::ok();
+        { std::lock_guard<std::mutex> l(m); asks.push_back(Clock::now()); }
+        return silent ? Answer::no_answer("unit 3: timeout", 3) : Answer::ok();
+    };
+    f->on_write = [&](size_t, const Value&) {
+        { std::lock_guard<std::mutex> l(m); writes.push_back(Clock::now()); }
+        return write_silent ? Answer::no_answer("unit 3: timeout", 3) : Answer::ok();
+    };
+    Fake* d = add(rt, std::move(f));
+    auto n_asks = [&] { std::lock_guard<std::mutex> l(m); return asks.size(); };
+    auto ask = [&](size_t k) { std::lock_guard<std::mutex> l(m); return asks[k]; };
+    REQUIRE(until(rt, [&] { return n_asks() >= 5; }, 4000));
+    // a write to the resting unit, answered: it goes at once - and the rest goes on (reads decide)
+    REQUIRE(rt.wait_writable());
+    const auto asked_at = Clock::now();
+    d->write_tag(*a, 8);
+    REQUIRE(until(rt, [&] { return n_asks() >= 6 && d->count("write a=8") == 1; }, 4000));
+    {
+        std::lock_guard<std::mutex> l(m);
+        REQUIRE(writes.size() == 1);
+        CHECK(gap_ms(asked_at, writes[0]) < 60);
+    }
+    // the gaps between the asks of unit 3: 60, 120, 240, 240 (the cap), 240 (the write did not end it)
+    const long want[5] = { 60, 120, 240, 240, 240 };
+    for(size_t k = 0; k < 5; k++) {
+        const long g = gap_ms(ask(k), ask(k + 1));
+        INFO("gap ", k, ": ", g, " ms");
+        CHECK(g >= want[k] - 2);                     // (millis() counts whole ms)
+        CHECK(g < 2 * want[k]);
+    }
+    // units 1, 2 and 4 are read in every round; unit 3 in few of them
+    CHECK(d->count("read 0") >= 4 * d->count("read 2"));
+    CHECK(d->count("read 3") + 1 >= d->count("read 0"));
+    CHECK(d->count("read 1") + 1 >= d->count("read 0"));
+    CHECK(d->count("close") == 0);
+    CHECK(d->count("unit 3 silent") == 1);
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 3" });
+    // a write it does not answer: "no answer", no re-init, the rest goes on
+    write_notices_clear();
+    write_silent = true;
+    d->write_tag(*a, 9);
+    REQUIRE(until(rt, [&] { return n_asks() >= 7 && d->count("write a=9") == 1; }, 4000));
+    CHECK(gap_ms(ask(5), ask(6)) >= 238);
+    REQUIRE(until(rt, [&] { const auto ns = write_notices(millis(), 60000); const WriteNotice* w = notice(ns, "a"); return w && w->why == WriteProblem::NoAnswer; }));
+    CHECK(d->count("close") == 0);
+    write_notices_clear();
+    // it answers a read: every round again
+    silent = false;
+    REQUIRE(until(rt, [&] { return d->count("unit 3 answers") == 1; }, 4000));
+    d->clear();
+    REQUIRE(until(rt, [&] { return d->count("read 0") >= 10; }));
+    CHECK(d->count("read 2") + 1 >= d->count("read 0"));
+    CHECK(d->not_answering().empty());
+    d->stop();
+}
+
+TEST_CASE("flow: a resting unit keeps its latest read - the others falling silent make the path anew without asking it; the re-init clears the rests (#523)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.reconnect_ms = 30;
+    c.reconnect_max_ms = 2000;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3, 4 }, c);
+    std::atomic<int> timeouts3{ 0 };
+    std::atomic<bool> all_silent{ false };
+    f->on_read = [&](size_t i) {
+        if(i == 2) { timeouts3++; return Answer::no_answer("unit 3: timeout", 3); }
+        if(i == 0 && timeouts3 >= 5) all_silent = true;       // (after the fifth timeout of unit 3 - its rest is 480 ms now - no unit answers)
+        return all_silent ? Answer::no_answer("timeout", static_cast<int>(i) + 1) : Answer::ok();
+    };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2; }, 4000));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 3; }, 4000));
+    d->stop();
+    const auto ev = d->events();
+    const size_t close_at = index_of(ev, "close");
+    REQUIRE(close_at != SIZE_MAX);
+    // unit 3 was asked five times, not again after its fifth timeout: units 1, 2 and 4 alone decided the re-init
+    CHECK(rows_named(std::vector<std::string>(ev.begin(), ev.begin() + static_cast<std::ptrdiff_t>(close_at)), "read 2").size() == 5);
+    CHECK(ev[close_at - 1] == "read 3");
+    CHECK(logged("communication error (reading: no unit answers), reconnecting") == 1);
+    // the re-init is a start: on the new connection unit 3 is asked in the first round, its rest of 480 ms is gone
+    const size_t open2 = index_of(ev, "open", close_at);
+    REQUIRE(open2 != SIZE_MAX);
+    const size_t close2 = index_of(ev, "close", open2);
+    REQUIRE(close2 != SIZE_MAX);
+    const std::vector<std::string> round2(ev.begin() + static_cast<std::ptrdiff_t>(open2 + 1), ev.begin() + static_cast<std::ptrdiff_t>(close2));
+    CHECK(round2 == std::vector<std::string>{ "read 0", "unit 1 silent", "read 1", "unit 2 silent", "read 2", "unit 3 silent", "read 3" });
 }
 
 TEST_CASE("flow: serial line T12 - a broken stream is T5")
