@@ -114,6 +114,7 @@ public:
     bool writes_waiting() override;
     bool does_rmw() const override { return true; }
     bool read_modify_write(Tag& tag, const Rmw& op) override;     // (UI thread)
+    bool rmw_waiting(const Tag& tag) const override;
     void device_posted() override;   // (UI thread) a request of System > Addresses ends the wait between rounds
     bool link_polls_cyclically() const override { return source() == Source::Polling; }
     bool link_reports_reads() const override { return true; }
@@ -217,6 +218,7 @@ private:
     std::map<const Tag*, int> pending_;                // writes of the tag waiting or on the wire
     bool taking_ = false;                              // the queue takes writes: from read done (T4) to the loss (T5) or the stop (T9)
     bool in_flight_ = false;
+    const Tag* in_flight_rmw_ = nullptr;               // the tag of the inc / dec / toggle on the wire (rmw_waiting)
     bool queue_full_said_ = false;
 
     mutable std::mutex unit_lock_;

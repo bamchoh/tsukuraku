@@ -302,6 +302,7 @@ struct ActionList {
     bool system_screen = false;       // a widget of the runtime's system settings screens (see touched_on_system_screen)
     bool login_screen = false;        // a widget of the runtime's login screen (see login_keys_allowed)
     bool release = false;             // "on_release": the OFF of a command that is ON while the widget is pressed
+    bool repeat = false;              // "on_long_press_repeat": an inc / dec / toggle of a PLC tag waits for the one before (Q7-2)
     bool forced = false;              // ... it ran already for this press, when the widget was taken away (see Held)
     std::string feedback;             // ... the tag of its "held_feedback" (held_feedback.hpp; "" = none)
 };

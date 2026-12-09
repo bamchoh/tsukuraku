@@ -151,6 +151,14 @@ bool FlowDriver::read_modify_write(Tag& tag, const Rmw& op)
     return queued;
 }
 
+bool FlowDriver::rmw_waiting(const Tag& tag) const
+{
+    std::lock_guard<std::mutex> lock(qlock_);
+    if(in_flight_rmw_ == &tag) return true;
+    for(const Write& w : queue_) if(w.rmw && &write_row_tag(w.row) == &tag) return true;
+    return false;
+}
+
 bool FlowDriver::queue_write(size_t r, const Value& v, const Rmw* op)
 {
     Tag& tag = write_row_tag(r);
@@ -394,6 +402,7 @@ FlowDriver::Step FlowDriver::do_write()
         w = queue_.front();
         queue_.pop_front();
         in_flight_ = true;
+        if(w.rmw) in_flight_rmw_ = &write_row_tag(w.row);
     }
     Tag& tag = write_row_tag(w.row);
     Value v = w.v;
@@ -403,6 +412,7 @@ FlowDriver::Step FlowDriver::do_write()
         std::lock_guard<std::mutex> lock(qlock_);
         pending_[&tag]--;
         in_flight_ = false;
+        in_flight_rmw_ = nullptr;
     }
     if(!running_) return Step::Stopped;
     if(!a.lost() || unit_no_answer(a)) return Step::Go;              // (a unit's: said, no re-init)

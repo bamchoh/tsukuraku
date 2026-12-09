@@ -414,3 +414,37 @@ TEST_CASE("rmw: many requests waiting - an inc is never merged with another, nor
     CHECK(plc->mem(0) == 1001);
     CHECK(plc->count("write n=") == 73);
 }
+
+// Q7-2 (re-check before 0.14.0, #533): a held "+" (inc on "on_long_press_repeat", about 10 a second) on a device that
+// answers slowly - every repeat was queued, and the value went on counting for seconds after the release
+// (q7_held_plus_slow150). The repeat waits for the inc before it; separate presses by a person all count.
+TEST_CASE("rmw: a held button's repeat sends the next inc only when the one before is done - separate presses all count (Q7-2)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    Done done;
+    Tag* n = rt.tag("n", TagType::Int, 0, 0, 1000);
+    Plc* plc = start_plc(rt, { n });
+    plc->set_mem(0, 10);
+    lv_obj_t* scr = ui().build_screen(json::parse(R"({ "name": "held", "children": [ { "type": "button",
+        "on_click": { "action": "inc", "tag": "n" }, "on_long_press_repeat": { "action": "inc", "tag": "n" } } ] })"), "");
+    REQUIRE(scr);
+    lv_obj_t* b = lv_obj_get_child(scr, 0);
+    REQUIRE(b);
+    auto send = [&](lv_event_code_t ev) { lv_obj_send_event(b, ev, nullptr); rt.pump(); };
+    plc->hold_reads();                                   // (a slow device: the first inc's read waits)
+    for(int i = 0; i < 10; i++) send(LV_EVENT_LONG_PRESSED_REPEAT);
+    REQUIRE(until(rt, [&] { return plc->waiting(); }));
+    for(int i = 0; i < 10; i++) send(LV_EVENT_LONG_PRESSED_REPEAT);
+    plc->release_reads();                                // (released: one request was left, not 20)
+    REQUIRE(until(rt, [&] { return idle(plc); }));
+    CHECK(plc->count("read n") == 1);
+    CHECK(plc->mem(0) == 11);
+    send(LV_EVENT_LONG_PRESSED_REPEAT);                  // (the one before is done: the repeat goes on)
+    REQUIRE(until(rt, [&] { return plc->mem(0) == 12 && idle(plc); }));
+    plc->hold_reads();                                   // three presses by a person while the device is slow: three
+    for(int i = 0; i < 3; i++) send(LV_EVENT_CLICKED);
+    REQUIRE(until(rt, [&] { return plc->waiting(); }));
+    plc->release_reads();
+    REQUIRE(until(rt, [&] { return plc->mem(0) == 15 && idle(plc); }));
+    CHECK(plc->count("read n") == 5);
+}

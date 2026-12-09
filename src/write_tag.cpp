@@ -101,6 +101,12 @@ bool commit(Tag& tag, const Value& v, const WriteInput& in, const WriteOrigin& o
 
 } // namespace
 
+bool rmw_waiting(const Tag& tag)
+{
+    const Driver* d = driver_named(tag.write_driver());
+    return d && d->rmw_waiting(tag);
+}
+
 namespace {
 
 // Steps 2 - 5: where a write of `in` stops (r.step), or the value to commit (`out`) and the driver it goes to (`d`)
