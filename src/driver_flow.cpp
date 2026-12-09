@@ -251,9 +251,11 @@ FlowDriver::Step FlowDriver::round()
     const uint32_t t0 = millis();
     begin_round();
     const size_t n = read_requests();
-    size_t answered = 0, asked = 0;
+    size_t asked = 0;
     bool all_answered = true;
-    std::set<int> skip;                       // a serial line: the units that did not answer in this round
+    std::set<int> skip;                       // the units that did not answer a read in this round (T10)
+    std::set<int> units;                      // the units this round reads (-1: a driver without units - the path is one)
+    for(size_t i = 0; i < n; i++) units.insert(read_unit(i));
     if(n == 0) {                              // nothing to read: what waits goes out all the same (System > Addresses)
         const Step s = serve_writes_and_devices(true);
         if(s != Step::Go) return s;
@@ -263,34 +265,35 @@ FlowDriver::Step FlowDriver::round()
         if(s != Step::Go) return s;
         if((s = keepalive_due()) != Step::Go) return s;
         const int unit = read_unit(i);
-        if(unit >= 0 && skip.count(unit)) { all_answered = false; continue; }
+        if(skip.count(unit)) { all_answered = false; continue; }
         const Answer a = read(i);
         asked++;
         if(!running_) return Step::Stopped;
         if(a.kind == Outcome::Refused && a.unit >= 0) {                 // T6u: a gateway says the unit behind it does not answer
-            answered++;                                                 // (the device answered: read done, no re-init)
+            latest_[a.unit] = true;                                     // (the device answered: read done, no re-init)
             skip.insert(a.unit);
             all_answered = false;
             unit_state(a.unit, false);
             continue;
         }
         if(a.kind == Outcome::Ok || a.kind == Outcome::Refused || a.kind == Outcome::NotSent) {
-            answered++;
+            latest_[unit] = true;                                       // (an error answer is an answer: T11)
             if(unit >= 0) unit_state(unit, true);
             continue;
         }
-        if(cfg_.shared_line && a.kind == Outcome::NoAnswer) {           // T10
+        if(a.kind == Outcome::NoAnswer) {
             const int u = a.unit >= 0 ? a.unit : unit;
-            skip.insert(u);
+            latest_[u] = false;
+            if(path_quiet(units)) {                                     // T11: no unit answers - the path's timeout
+                lost(units.size() > 1 ? Answer::no_answer("no unit answers") : a, "reading");
+                return Step::Lost;
+            }
+            skip.insert(u);                                             // T10: this unit's problem, the path goes on
             all_answered = false;
             unit_state(u, false);
             continue;
         }
         lost(a, "reading");                                             // T5 / T12
-        return Step::Lost;
-    }
-    if(cfg_.shared_line && n > 0 && answered == 0) {                    // T11: the whole line is quiet
-        lost(Answer::no_answer("no unit answers"), "reading");
         return Step::Lost;
     }
     if(!round_complete()) return Step::Go;                              // (the round is done again: a re-plan)
@@ -404,7 +407,28 @@ void FlowDriver::lost(const Answer& a, const char* what)
         HML_WARN("%s %s: communication error (%s: %s), reconnecting", type(), describe().c_str(), what, why.c_str());
     }
     else if(running_) try_failed(false, std::string(what) + ": " + why);
+    clear_units();
     state_ = State::Backoff;
+}
+
+// T11: no unit has answered in its latest read - every unit the round reads was read on this connection, and not one of
+// them answered (an error answer is an answer; a unit not read yet keeps this from being said: a first round in which
+// no unit answers is quiet, one in which some were not asked yet is not). One unit: its timeout is the path's.
+bool FlowDriver::path_quiet(const std::set<int>& units) const
+{
+    for(int u : units) {
+        auto it = latest_.find(u);
+        if(it == latest_.end() || it->second) return false;
+    }
+    return !units.empty();
+}
+
+// A re-init is a start: no unit is "not answering" and none has a latest read (its rows were greyed with the link).
+void FlowDriver::clear_units()
+{
+    latest_.clear();
+    std::lock_guard<std::mutex> lock(unit_lock_);
+    silent_units_.clear();
 }
 
 // T4: read done - the end of an episode; "connected" is said here, not at the TCP connect (a device that takes the

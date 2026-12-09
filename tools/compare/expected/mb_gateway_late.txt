@@ -1,0 +1,13 @@
+# mb_gateway_late: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- conn | changelog.d/unit-timeouts-tcp.md (Changed: unit 2 answers 450 ms late with timeout_ms 300 from 3 s to 8 s - its late answers (their old transaction ids) are dropped and the connection stays; the baseline made it anew at each timeout)
++ R holding * ok | changelog.d/unit-timeouts-tcp.md (Changed: units 1, 2 and 3 are read on over the one connection; the baseline never got past unit 2 in a round, and was in its back-off at 8 s)
++ W holding 2 [50] 2 ok | changelog.d/unit-timeouts-tcp.md (Changed: 'b = 50' at 6 s is sent to unit 2 over the connection that stays - it gets no answer in time (Not sent: b (no answer)) but unit 2 takes it; the baseline had no connection then)
+- b: 9 | changelog.d/unit-timeouts-tcp.md (Changed: b shows 50 once unit 2 answers in time again, at 8 s)
++ b: 9 -> 50 | changelog.d/unit-timeouts-tcp.md (Changed: as above)
+- c: 4 | changelog.d/unit-timeouts-tcp.md (Changed: unit 3, after the late unit 2 in the map, is read - the late answer of unit 2 is not taken for it)
++ c: 4 -> 7 | changelog.d/unit-timeouts-tcp.md (Changed: as above)
+- plc_ok: true -> false | changelog.d/unit-timeouts-tcp.md (Changed: status_tag stays on while units answer)
++ plc_ok: true | changelog.d/unit-timeouts-tcp.md (Changed: as above)
+- sys.comm.no_value: 0 | changelog.d/unit-timeouts-tcp.md (Changed: unit 2's tag has no value while it answers too late; the baseline greyed every tag with the lost connection instead)
++ sys.comm.no_value: 0 -> 1 -> 0 | changelog.d/unit-timeouts-tcp.md (Changed: as above)

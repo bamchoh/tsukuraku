@@ -108,6 +108,10 @@ public:
     std::atomic<int>   requests{ 0 };
     std::atomic<int>   gateway_silent_unit{ -1 };  // a gateway: a request for this unit gets exception 0x0B (the unit behind it did not answer)
     std::atomic<bool>  bad_tid{ false };        // the next answer carries another transaction id
+    std::atomic<int>   silent_unit{ -1 };       // a gateway: a request for this unit gets no answer (#523)
+    std::atomic<int>   late_unit{ -1 };         // a gateway: a request for this unit is answered late_ms later (#523)
+    std::atomic<int>   late_ms{ 0 };
+    std::atomic<int>   late_answers{ 0 };       // answers sent late
     std::atomic<bool>  wrong_fc{ false };       // the next answer is to another function
     std::atomic<bool>  short_read{ false };     // the next read of holding registers is answered with fewer bytes than asked for
     std::vector<Asked> asked_since(size_t from) { auto g = lock(); return std::vector<Asked>(asked.begin() + static_cast<std::ptrdiff_t>(std::min(from, asked.size())), asked.end()); }
@@ -159,6 +163,9 @@ private:
             uint8_t pdu[260];
             if(!recv_all(c, pdu, len)) return;
             if(hdr[6] != unit_expected) bad_unit++;
+            if(hdr[6] == silent_unit) continue;
+            const bool late = hdr[6] == late_unit;
+            if(late) std::this_thread::sleep_for(std::chrono::milliseconds(late_ms.load()));
 
             uint8_t resp[260];
             int rlen = 0;
@@ -174,6 +181,7 @@ private:
             frame[5] = static_cast<uint8_t>((rlen + 1) & 0xFF);
             std::memcpy(frame + 7, resp, static_cast<size_t>(rlen));
             if(send(c, reinterpret_cast<const char*>(frame), 7 + rlen, 0) != 7 + rlen) return;
+            if(late) late_answers++;
         }
     }
 
@@ -1816,7 +1824,7 @@ TEST_CASE("modbus_tcp: the flow's classification - an exception and 0x0B are ref
         { "communication error (reading: an answer to another request)", [&] { srv.bad_tid = true; } },
         { "communication error (reading: an answer to function ", [&] { srv.wrong_fc = true; } },
         { "communication error (reading: a read answered short)", [&] { srv.short_read = true; } },
-        { "communication error (reading: timeout)", [&] { srv.mute = true; } },
+        { "communication error (reading: no unit answers)", [&] { srv.mute = true; } },      // (units 1 and 2: no unit answers - #523)
         { "communication error (reading: ", [&] { srv.kick = true; } },      // (the socket's words: "connection closed" ...)
     };
     int conns = srv.connections, said = 0;
@@ -1833,6 +1841,128 @@ TEST_CASE("modbus_tcp: the flow's classification - an exception and 0x0B are ref
         conns = srv.connections;
     }
     CHECK_FALSE(b->device_refused());
+}
+
+// #523: a unit behind a gateway that does not answer is that unit's problem on Modbus TCP too - one connection, the
+// others read on; a late answer (its transaction id was given up) is dropped and the next request's answer taken.
+namespace {
+struct Gateway3 {
+    Runtime rt;
+    FakeModbusServer srv;
+    BlockLog log;
+    Driver* d = nullptr;
+    Tag *a = nullptr, *b = nullptr, *c = nullptr;
+    explicit Gateway3(const char* map = R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1, "unit_id": 2 },
+                                              { "tag": "c", "area": "holding", "addr": 2, "unit_id": 3 } ])")
+    {
+        { auto g = srv.lock(); srv.holding[0] = 111; srv.input[0] = 111; srv.holding[1] = 222; srv.holding[2] = 333; }
+        rt.tag("online", TagType::Bool);
+        a = rt.tag("a", TagType::Int);
+        b = rt.tag("b", TagType::Int);
+        c = rt.tag("c", TagType::Int);
+        json cfg = modbus_cfg(srv, json::parse(map));
+        cfg["timeout_ms"] = 200;
+        cfg["reconnect_ms"] = 100;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        d = rt.drivers.all().at(0);
+        REQUIRE(wait_for([&] { return tagv("online") == 1 && tagv("a") == 111 && tagv("b") == 222 && tagv("c") == 333; }));
+    }
+    // the values the device holds now are shown for units 1 and 3 (another station changes them)
+    void others_read_on(int n)
+    {
+        { auto g = srv.lock(); srv.holding[0] = static_cast<uint16_t>(1000 + n); srv.holding[2] = static_cast<uint16_t>(3000 + n); }
+        REQUIRE(wait_for([&] { return tagv("a") == 1000 + n && tagv("c") == 3000 + n; }, 3000));
+    }
+};
+} // namespace
+
+TEST_CASE("modbus_tcp: a gateway's unit that does not answer is greyed and named, units 1 and 3 read on - one connection, no re-init (#523)" * doctest::test_suite("safety"))
+{
+    Gateway3 g;
+    g.srv.silent_unit = 2;
+    REQUIRE(wait_for([&] { return g.b->device_refused(); }));
+    CHECK(g.d->not_answering() == std::vector<std::string>{ "unit 2" });
+    for(int n = 1; n <= 3; n++) g.others_read_on(n);
+    CHECK_FALSE(g.a->device_refused());
+    CHECK_FALSE(g.c->device_refused());
+    CHECK(tagv("online") == 1);
+    CHECK(g.srv.connections == 1);
+    CHECK(g.log.count("unit 2 does not answer") == 1);
+    CHECK(g.log.count("communication error") == 0);
+    // a write to the silent unit: "no answer", the connection stays (reads decide)
+    write_notices_clear();
+    CHECK(write_tag(*g.b, WriteInput::exact(Value::number(5)), { WriteFrom::Action }).ok());
+    CHECK(wait_for([] {
+        for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "b" && n.why == WriteProblem::NoAnswer) return true;
+        return false;
+    }));
+    g.others_read_on(4);
+    CHECK(g.srv.connections == 1);
+    // it answers again: its value comes back, the badge clears
+    g.srv.silent_unit = -1;
+    REQUIRE(wait_for([&] { return !g.b->device_refused() && tagv("b") == 222; }));
+    CHECK(g.d->not_answering().empty());
+    CHECK(g.log.count("unit 2 answers again") == 1);
+    CHECK(g.srv.connections == 1);
+    write_notices_clear();
+}
+
+TEST_CASE("modbus_tcp: a gateway's unit that answers late - the late answer (its old transaction id) is dropped, the next request's answer taken (#523)" * doctest::test_suite("safety"))
+{
+    Gateway3 g;
+    g.srv.late_ms = 300;                              // (timeout_ms 200: the answer comes 100 ms after it was given up)
+    g.srv.late_unit = 2;
+    REQUIRE(wait_for([&] { return g.b->device_refused() && g.srv.late_answers >= 3; }, 5000));
+    for(int n = 1; n <= 3; n++) g.others_read_on(n);
+    CHECK(g.srv.late_answers >= 3);
+    CHECK(g.srv.connections == 1);                    // (a late answer is not "an answer to another request")
+    CHECK(g.log.count("communication error") == 0);
+    CHECK_FALSE(g.c->device_refused());
+    CHECK(g.d->not_answering() == std::vector<std::string>{ "unit 2" });
+    g.srv.late_unit = -1;
+    REQUIRE(wait_for([&] { return !g.b->device_refused() && tagv("b") == 222; }));
+    CHECK(g.srv.connections == 1);
+}
+
+TEST_CASE("modbus_tcp: a gateway - an answer with an id nobody asked with still makes the connection anew; an error answer counts as answered (#523)" * doctest::test_suite("safety"))
+{
+    Gateway3 g(R"([ { "tag": "a", "area": "input", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1, "unit_id": 2 },
+                    { "tag": "c", "area": "holding", "addr": 2, "unit_id": 2 } ])");
+    // unit 1 refuses (exception 2), unit 2 is silent: unit 1 answers - the connection stays
+    g.srv.exception_fc = 0x04;
+    g.srv.silent_unit = 2;
+    REQUIRE(wait_for([&] { return g.a->device_refused() && g.b->device_refused(); }));
+    sleep_ms(800);                                    // (several rounds)
+    CHECK(g.srv.connections == 1);
+    CHECK(g.log.count("communication error") == 0);
+    g.srv.exception_fc = 0;
+    g.srv.silent_unit = -1;
+    REQUIRE(wait_for([&] { return !g.a->device_refused() && !g.b->device_refused(); }));
+    // an id that was never given up: Broken - a new connection
+    g.srv.bad_tid = true;
+    REQUIRE(wait_for([&] { return g.log.count("communication error (reading: an answer to another request)") == 1; }));
+    REQUIRE(wait_for([&] { return g.srv.connections == 2 && tagv("online") == 1; }));
+}
+
+TEST_CASE("modbus_tcp: one unit (direct) - its timeout makes the connection anew, as before (#523)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    BlockLog log;
+    { auto g = srv.lock(); srv.holding[0] = 7; }
+    rt.tag("online", TagType::Bool);
+    rt.tag("a", TagType::Int);
+    rt.tag("b", TagType::Int);
+    json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1 } ])"));
+    cfg["timeout_ms"] = 200;
+    cfg["reconnect_ms"] = 100;
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("a") == 7; }));
+    srv.silent_unit = 1;
+    REQUIRE(wait_for([&] { return log.count("communication error (reading: timeout), reconnecting") == 1; }));
+    REQUIRE(wait_for([&] { return srv.connections >= 2; }));
+    srv.silent_unit = -1;
+    REQUIRE(wait_for([] { return tagv("online") == 1; }, 5000));
 }
 
 // inc / dec / toggle are read-modify-write (#531): each press reads the register when its turn comes in the queue.

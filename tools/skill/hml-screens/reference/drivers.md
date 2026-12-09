@@ -51,7 +51,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `unit_id` | number — default 1 · 0 .. 247, a whole number | unit (slave) address; a row of the map may name another one |
 | `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
 | `timeout_ms` | number — default 500 ms · 1 .. 4294967295 ms, a whole number | how long to wait for an answer |
-| `reconnect_ms` | number — default 500 ms · 100 .. 30000 ms, a whole number | first wait before opening the line again (the port failed, or no unit answered a whole round); doubles up to 5 s, back to this once the line was read |
+| `reconnect_ms` | number — default 500 ms · 100 .. 30000 ms, a whole number | first wait before opening the line again (the port failed, or no unit has answered its latest read); doubles up to 5 s, back to this once the line was read |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
@@ -87,7 +87,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `unit_id` | number — default 1 · 0 .. 247, a whole number | unit (slave) address; a row of the map may name another one |
 | `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
 | `timeout_ms` | number — default 500 ms · 1 .. 4294967295 ms, a whole number | how long to wait for an answer |
-| `reconnect_ms` | number — default 500 ms · 100 .. 30000 ms, a whole number | first wait before opening the line again (the port failed, or no unit answered a whole round); doubles up to 5 s, back to this once the line was read |
+| `reconnect_ms` | number — default 500 ms · 100 .. 30000 ms, a whole number | first wait before opening the line again (the port failed, or no unit has answered its latest read); doubles up to 5 s, back to this once the line was read |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |

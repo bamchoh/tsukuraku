@@ -159,6 +159,9 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   project that has it, take it out (that changes nothing); do not turn it into `default_swap_words` unless the user says the 32-bit values have been wrong.
   `unit_id`: 0 .. 255 for `modbus_tcp` (255: a device addressed by its IP alone), 0 .. 247 on a serial line. An address outside its range (a port, a unit,
   a rack / slot, a station / node number) is not made to fit: the driver is not started, and `--check` says so.
+  Several units (`unit_id` in rows) on a serial line or behind one Modbus TCP gateway: a unit that does not answer is greyed and named
+  alone, the others are read on; the line / connection is made anew only when no unit answers. Modbus TCP drops an answer that comes
+  after `timeout_ms` by its transaction id; RTU / ASCII have none - for a unit that answers late, make `timeout_ms` longer.
   Each row is read with a request of its own (a round is as many requests as rows): when a round takes longer than `poll_ms` the log says so - then
   map fewer rows or make `poll_ms` longer.
 - **SLMP (Mitsubishi MELSEC)**: as written in GX Works: `D100` `M0` `X1F` `Y20` `W1A` `ZR100` (X Y B W SB SW DX DY ZR are hexadecimal). `D10.3` is a bit of a word (read-only).

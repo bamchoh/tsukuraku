@@ -7,7 +7,7 @@
 //   Connecting --open Ok--> Initialising: link_set(true), "connected"                    T2
 //   Connecting --open not Ok--> Backoff: close, requests of System > Addresses failed,
 //              status tag 0, "cannot connect" once until a connection came               T3
-//   Initialising --a complete round, every request answered (Ok or Refused; a serial line: one unit answered; a
+//   Initialising --a complete round, every request answered (Ok or Refused; units: one unit answered (T10); a
 //              subscription: all_first_values)--> Running: link_polled (writes are taken from now on), status tag 1,
 //              the back-off starts again from reconnect_ms                                T4
 //   Initialising / Running --NoAnswer or Broken on a read, a write, an address request, the keep-alive or the pump-->
@@ -24,18 +24,23 @@
 //              longer than old_ms() ends (a round of 1.5 s with old_ms() 2 s is never old: no blinking)      T14
 //   Backoff --the wait is over--> Connecting                                              T8
 //   any --stop--> Stopped (DriverRegistry::stop_all flushed the queue first)              T9
-//   serial line (FlowConfig::shared_line): a read NoAnswer for unit u --> u's rows greyed (unit_answering), "unit u"
-//              in not_answering, the rest of u's reads skipped in this round, asked again in the next; an answer
-//              to a read of u (read_unit) un-greys it. A write or an address request without an answer from a unit
-//              (NoAnswer naming the unit, also on a connection of its own) is said for itself: no re-init   T10
-//   serial line: a round with requests and not one answered --> T5 (the line is re-opened)   T11
+//   a read NoAnswer for unit u (read_unit; a serial line or a TCP gateway with several units, #523) --> u's rows
+//              greyed (unit_answering), "unit u" in not_answering, the rest of u's reads skipped in this round, asked
+//              again in the next; an answer to a read of u (read_unit) un-greys it. No re-init - unless T11 says so.
+//              A write or an address request without an answer from a unit (NoAnswer naming the unit, or any NoAnswer
+//              on a serial line) is said for itself: no re-init, no change of the unit's state (reads decide)   T10
+//   a read NoAnswer, and no unit has answered in its latest read (#523): every unit the round reads was read on this
+//              connection and not one answered - an error answer (Refused, a gateway's 0x0A / 0x0B) is an answer, a
+//              unit not read yet is not, so a first round in which no unit answers is quiet; one unit (a driver
+//              without units is one): its timeout is the path's --> T5 (the port is re-opened, the TCP connection
+//              made anew). A re-init is a start: the units' states are cleared                                   T11
 //   serial line: Broken (the stream failed) --> T5                                        T12
 //   a parked driver is never started (Driver::park)                                       T13
 //
 // inc / dec / toggle of a tag the device reads (#531, driver.hpp read_modify_write): ONE entry of the write queue -
 // when its turn comes, read_row reads the row's address now (applied to the tag as a read), the value is computed and
 // written (write). A refused read or write: write_done(Refused), the next goes on. NoAnswer / Broken: T5 - the queue is
-// dropped, nothing is sent again. A unit of a serial line that does not answer: write_done(NoAnswer), no re-init (T10).
+// dropped, nothing is sent again. A unit that does not answer (T10): write_done(NoAnswer), no re-init.
 // Never merged with another entry, also when many wait.
 //
 // Scheduling: before every request a write if one waits; else a request of System > Addresses; else the next read.
@@ -65,7 +70,7 @@ enum class Outcome { Ok, Refused, NoAnswer, Broken, NotSent };
 struct Answer {
     Outcome kind = Outcome::Ok;
     std::string why;            // for the log: "end code C059", "timeout", "connection closed" ...
-    int unit = -1;              // a unit that did not answer (a serial line; a gateway's unit: Refused) (-1: the line)
+    int unit = -1;              // a unit that did not answer (a serial line, a TCP gateway; a gateway's unit: Refused) (-1: the line)
     static Answer ok() { return {}; }
     static Answer refused(std::string w = "") { return { Outcome::Refused, std::move(w), -1 }; }
     static Answer no_answer(std::string w = "", int u = -1) { return { Outcome::NoAnswer, std::move(w), u }; }
@@ -85,7 +90,7 @@ public:
     struct FlowConfig {
         uint32_t poll_ms = 200, timeout_ms = 1000;
         uint32_t reconnect_ms = 500, reconnect_max_ms = 5000;     // the back-off: from reconnect_ms, doubled up to the cap
-        bool     shared_line = false;                              // serial units on one line (T10 / T11)
+        bool     shared_line = false;                              // serial units on one line: a write NoAnswer is the unit's (T10)
         uint32_t old_min_ms = kValuesOldMinMs;                     // T14: values are old after max(5 x poll_ms, this)
     };
     // T14: the least time after which values count as old, whatever poll_ms is - more than a request that takes the
@@ -132,7 +137,7 @@ protected:
     // ---- reading
     virtual void   begin_round() {}
     virtual size_t read_requests() const = 0;                     // the requests of one round, in plan order
-    virtual int    read_unit(size_t i) const { (void)i; return -1; }     // a serial line: the unit request i asks
+    virtual int    read_unit(size_t i) const { (void)i; return -1; }     // the unit request i asks (-1: no units - one)
     virtual Answer read(size_t i) = 0;                            // send, receive, classify, apply the values
     virtual bool   round_complete() const { return true; }        // false: the round is to be done again (a re-plan)
     virtual Source source() const { return Source::Polling; }
@@ -140,7 +145,7 @@ protected:
     virtual bool   all_first_values() const { return true; }      // a subscription: every item had its first value
     virtual Liveness liveness() const { return read_requests() > 0 ? Liveness::Reads : Liveness::None; }
     virtual uint32_t keepalive_deadline_ms() const { return 0; }  // KeepAlive: millis() by which an answer is due (0: none)
-    // A serial line: unit u stopped answering (false) / answers again (true) - grey / un-grey its rows.
+    // Unit u stopped answering (false) / answers again (true) - grey / un-grey its rows (T10).
     virtual void   unit_answering(int unit, bool answering) { (void)unit; (void)answering; }
     // ---- writing
     virtual size_t write_rows() const = 0;                        // rows of the map that are written
@@ -179,9 +184,11 @@ private:
     void open_queue();                                 // T4: writes are taken from now on
     void unit_state(int unit, bool answering);
     void late_round(uint32_t elapsed, size_t requests);
+    bool path_quiet(const std::set<int>& units) const;     // T11
+    void clear_units();                                 // T5: a re-init is a start
     void read_done_said();                             // T4: "connected" (once an episode)
     void try_failed(bool connecting, const std::string& why);      // before T4: said once an episode, then a summary
-    // a NoAnswer of one unit (a shared line, or a unit behind a gateway), not of the connection: no re-init
+    // a NoAnswer of one unit (a shared line, or a unit named: a TCP gateway), not of the connection: no re-init
     bool unit_no_answer(const Answer& a) const { return a.kind == Outcome::NoAnswer && (cfg_.shared_line || a.unit >= 0); }
 
     FlowConfig cfg_;
@@ -202,6 +209,7 @@ private:
 
     mutable std::mutex unit_lock_;
     std::set<int> silent_units_;
+    std::map<int, bool> latest_;                       // (the thread) each unit's latest read on this connection: answered (T11)
 
     // The log of an episode - from the start (or a loss after read done) to read done: a device that takes the connection
     // and never answers is said once, then as a summary at most every 10 minutes, not at every back-off (#483).
