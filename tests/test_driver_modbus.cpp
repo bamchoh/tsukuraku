@@ -109,6 +109,7 @@ public:
     std::atomic<int>   gateway_silent_unit{ -1 };  // a gateway: a request for this unit gets exception 0x0B (the unit behind it did not answer)
     std::atomic<bool>  bad_tid{ false };        // the next answer carries another transaction id
     std::atomic<int>   silent_unit{ -1 };       // a gateway: a request for this unit gets no answer (#523)
+    std::atomic<int>   silent_asked{ 0 };       // requests that came for silent_unit
     std::atomic<int>   late_unit{ -1 };         // a gateway: a request for this unit is answered late_ms later (#523)
     std::atomic<int>   late_ms{ 0 };
     std::atomic<int>   late_answers{ 0 };       // answers sent late
@@ -163,7 +164,7 @@ private:
             uint8_t pdu[260];
             if(!recv_all(c, pdu, len)) return;
             if(hdr[6] != unit_expected) bad_unit++;
-            if(hdr[6] == silent_unit) continue;
+            if(hdr[6] == silent_unit) { silent_asked++; continue; }
             const bool late = hdr[6] == late_unit;
             if(late) std::this_thread::sleep_for(std::chrono::milliseconds(late_ms.load()));
 
@@ -1942,6 +1943,58 @@ TEST_CASE("modbus_tcp: a gateway - an answer with an id nobody asked with still 
     g.srv.bad_tid = true;
     REQUIRE(wait_for([&] { return g.log.count("communication error (reading: an answer to another request)") == 1; }));
     REQUIRE(wait_for([&] { return g.srv.connections == 2 && tagv("online") == 1; }));
+}
+
+TEST_CASE("modbus_tcp: a gateway's silent unit rests - asked after reconnect_ms, twice as long after each timeout up to 5 s; the other units every round; a write to it goes at once (#523)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    BlockLog log;
+    { auto g = srv.lock(); for(int i = 0; i < 4; i++) srv.holding[i] = static_cast<uint16_t>(100 * (i + 1)); }
+    rt.tag("online", TagType::Bool);
+    for(const char* n : { "a", "b", "c", "e" }) rt.tag(n, TagType::Int);
+    json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1, "unit_id": 2 },
+                                                { "tag": "c", "area": "holding", "addr": 2, "unit_id": 3 }, { "tag": "e", "area": "holding", "addr": 3, "unit_id": 4 } ])"));
+    cfg["timeout_ms"] = 100;
+    cfg["reconnect_ms"] = 100;
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    Driver* d = rt.drivers.all().at(0);
+    REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("c") == 300; }));
+    srv.silent_unit = 3;
+    REQUIRE(wait_for([&] { return tags().find("c")->device_refused(); }));
+    const auto reads_of = [&](uint16_t addr) { auto g = srv.lock(); return std::count_if(srv.asked.begin(), srv.asked.end(), [addr](const FakeModbusServer::Asked& q) { return q.fc == 3 && q.addr == addr; }); };
+    const auto a0 = reads_of(0), e0 = reads_of(3);
+    const int s0 = srv.silent_asked;
+    // 3 s: rests of 100, 200, 400, 800, 1600 ms after the timeouts (100 ms each) - unit 3 is asked 4 or 5 times, not in
+    // every round (0.13.0 / step a: about 3000 / (100 + 20) = 25 times); units 1 and 4 in every round (poll_ms 20)
+    sleep_ms(3000);
+    const int asked3 = srv.silent_asked - s0;
+    CHECK(asked3 >= 3);
+    CHECK(asked3 <= 6);
+    CHECK(reads_of(0) - a0 >= 40);
+    CHECK(reads_of(3) - e0 >= 40);
+    CHECK(srv.connections == 1);
+    CHECK(tagv("online") == 1);
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 3" });
+    // a write to it goes at once (it is not held for its rest): "no answer", the connection stays
+    write_notices_clear();
+    const uint32_t t0 = millis();
+    CHECK(write_tag(*tags().find("c"), WriteInput::exact(Value::number(5)), { WriteFrom::Action }).ok());
+    REQUIRE(wait_for([] {
+        for(const WriteNotice& n : write_notices(millis(), 60000)) if(n.tag == "c" && n.why == WriteProblem::NoAnswer) return true;
+        return false;
+    }));
+    CHECK(millis() - t0 < 600);                       // (its timeout of 100 ms, not the rest of up to 1.6 s)
+    CHECK(srv.connections == 1);
+    write_notices_clear();
+    // it answers again: read in every round
+    srv.silent_unit = -1;
+    REQUIRE(wait_for([] { return !tags().find("c")->device_refused() && tagv("c") == 300; }, 8000));
+    CHECK(d->not_answering().empty());
+    const auto c1 = reads_of(2), a1 = reads_of(0);
+    sleep_ms(500);
+    CHECK(reads_of(2) - c1 + 1 >= reads_of(0) - a1);
+    CHECK(srv.connections == 1);
 }
 
 TEST_CASE("modbus_tcp: one unit (direct) - its timeout makes the connection anew, as before (#523)")

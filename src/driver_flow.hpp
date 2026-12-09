@@ -26,7 +26,7 @@
 //   any --stop--> Stopped (DriverRegistry::stop_all flushed the queue first)              T9
 //   a read NoAnswer for unit u (read_unit; a serial line or a TCP gateway with several units, #523) --> u's rows
 //              greyed (unit_answering), "unit u" in not_answering, the rest of u's reads skipped in this round, asked
-//              again in the next; an answer to a read of u (read_unit) un-greys it. No re-init - unless T11 says so.
+//              again after its rest (T15); an answer to a read of u (read_unit) un-greys it. No re-init - unless T11 says so.
 //              A write or an address request without an answer from a unit (NoAnswer naming the unit, or any NoAnswer
 //              on a serial line) is said for itself: no re-init, no change of the unit's state (reads decide)   T10
 //   a read NoAnswer, and no unit has answered in its latest read (#523): every unit the round reads was read on this
@@ -34,6 +34,11 @@
 //              unit not read yet is not, so a first round in which no unit answers is quiet; one unit (a driver
 //              without units is one): its timeout is the path's --> T5 (the port is re-opened, the TCP connection
 //              made anew). A re-init is a start: the units' states are cleared                                   T11
+//   a unit that did not answer its read (T10; several units - with one T11 re-inits) rests (#523): the rounds' reads skip
+//              it until reconnect_ms after the timeout, then ask it again; each further timeout doubles the wait, up to
+//              reconnect_max_ms. A read it answers (Ok, an error answer, a gateway's 0x0A / 0x0B) ends the rest: read in
+//              every round again. Writes, inc / dec / toggle and address requests to it go at once and leave the rest as it
+//              is (reads decide). A resting unit keeps its latest read (no answer) for T11; a re-init clears the rests  T15
 //   serial line: Broken (the stream failed) --> T5                                        T12
 //   a parked driver is never started (Driver::park)                                       T13
 //
@@ -186,6 +191,7 @@ private:
     void late_round(uint32_t elapsed, size_t requests);
     bool path_quiet(const std::set<int>& units) const;     // T11
     void clear_units();                                 // T5: a re-init is a start
+    void rest_unit(int unit);                           // T15: a read of the unit got no answer - the next rest
     void read_done_said();                             // T4: "connected" (once an episode)
     void try_failed(bool connecting, const std::string& why);      // before T4: said once an episode, then a summary
     // a NoAnswer of one unit (a shared line, or a unit named: a TCP gateway), not of the connection: no re-init
@@ -210,6 +216,8 @@ private:
     mutable std::mutex unit_lock_;
     std::set<int> silent_units_;
     std::map<int, bool> latest_;                       // (the thread) each unit's latest read on this connection: answered (T11)
+    struct Rest { uint32_t wait_ms, due; };
+    std::map<int, Rest> rest_;                         // (the thread) T15: units not asked by the rounds' reads before millis() due
 
     // The log of an episode - from the start (or a loss after read done) to read done: a device that takes the connection
     // and never answers is said once, then as a summary at most every 10 minutes, not at every back-off (#483).

@@ -44,21 +44,23 @@
 //   - an answer to a transaction nobody asked with, a frame of a length that cannot be or cut short, an answer to
 //     another function, a read answered with fewer bytes than asked for -> Broken (a new connection);
 //   - no answer within timeout_ms -> NoAnswer. With one unit it is the connection's: a new one, as ever. With several
-//     (a gateway) it is the unit's (#523): its rows greyed, "unit u" in not_answering, asked again in the next round;
+//     (a gateway) it is the unit's (#523): its rows greyed, "unit u" in not_answering, asked again after a rest
+//     (reconnect_ms, doubling up to 5 s: FlowDriver T15);
 //     the connection is made anew only when no unit answers (FlowDriver T11). The request's transaction id is
 //     remembered (the last 16 that timed out): its answer, if it comes later, is dropped and the wait for the answer
 //     on the wire goes on.
 //   Modbus RTU / ASCII (FlowConfig::shared_line - a serial port, or the frames through a TCP gateway):
 //   - no answer within timeout_ms, a damaged frame (CRC / LRC), an answer from another unit or to another function, a
-//     read answered short -> NoAnswer for the unit: its rows greyed, not asked again in this round, asked again in the next; a write to it is
-//     sent all the same (decided in #483) and told "Not sent (no answer)" when it gets none;
+//     read answered short -> NoAnswer for the unit: its rows greyed, not asked again in this round, asked again after a
+//     rest (FlowDriver T15); a write to it is sent at once all the same (decided in #483) and told "Not sent (no answer)"
+//     when it gets none;
 //   - no unit answered its latest read (one unit: its timeout) -> the line is quiet: it is closed and opened again, as
 //     a timeout of the other drivers (#483, #523: FlowDriver T11);
 //   - a late answer cannot be told from the answer to the next request (RTU / ASCII have no transaction id): what came
 //     before a request is discarded; a unit that answers later than timeout_ms needs a longer timeout_ms;
 //   - exceptions as for TCP; the stream failed (the port, the gateway's connection) -> Broken.
-// Only a READ marks a unit as not answering, and only an answer to a read (an exception too) clears the mark; a write
-// does neither (a write without an answer is said for itself: Driver::write_done).
+// Only a READ marks a unit as not answering (and starts its rest), and only an answer to a read (an exception too) clears
+// the mark (and ends the rest); a write does neither (a write without an answer is said for itself: Driver::write_done).
 #include "driver_flow.hpp"
 #include "modbus_link.hpp"
 #include "tag.hpp"
