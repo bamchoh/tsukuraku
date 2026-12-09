@@ -21,7 +21,8 @@
 //   6 COMMIT  a tag its device READS (a "ro" / "rw" row, a node of the OPC UA client): the value is handed to that
 //             device only (Tag::command: in the order of the writes, the OFF of a held button marked) - the tag keeps
 //             the value read last and changes at the next read; the screens, alarms, the data log and the scripts see
-//             read values only, and a widget the person moved shows the tag again once the read after it (or the
+//             read values only (a script reads its own write back until its run ends: script.cpp run_writes,
+//             outside the tag), and a widget the person moved shows the tag again once the read after it (or the
 //             refusal, no answer, the drop) is known (Tag::show_again). Any other tag - "wo" (nothing reads it back),
 //             a tag of the HMI, an MQTT subscribe - is set (Tag::set: a command for the drivers that write it).
 //             One line in the operation log (the value written); a refusal at 2 - 5
