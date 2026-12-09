@@ -22,20 +22,26 @@ std::map<std::string, Up> s_up;
 std::set<const Tag*> s_no_value;                         // the tags whose device gives no value now (tag_no_value)
 std::set<const Tag*> s_no_value_said;                    // ... that the log was told about
 std::set<std::string> s_lost;                            // the drivers whose sys.comm.lost.<name> is 1 now
-std::set<std::string> s_old;                             // the connected drivers whose values are old now (values_old_ms)
-std::set<std::string> s_old_said;                        // ... that the log was told about
+std::set<std::string> s_old;                             // the connected drivers with old values now (values_old_units)
+std::set<const Tag*> s_old_tags;                         // ... the tags they read from the units that are old
+std::set<std::pair<std::string, int>> s_old_said;        // driver, unit (-1: the driver) that the log was told about
 std::set<std::string> s_old_advised;                     // ... whose slow rounds the log was told what to do about
 // a driver that is down (s_down_since): the connection (Driver::link_epoch) it was seen connected on, not read yet, in
 // this episode - 0 once a connection of the episode went without a read (a device that takes the connection and does
 // not answer: "No connection" to the end of the episode, not a line that changes at every try)
 std::map<std::string, uint64_t> s_reading;
 
-// The tag is read by a driver whose values are old now.
-bool old_tag(const Tag& t)
+// The tag is read by a driver (by a unit of it) whose values are old now.
+bool old_tag(const Tag& t) { return s_old_tags.count(&t) > 0; }
+
+// "'line'" / "'line' unit 2" / "'line' units 1, 2, 4" - for the log (one line a driver)
+std::string old_part(const std::string& driver, const std::vector<int>& units)
 {
-    if(s_old.empty()) return false;
-    const std::string by = t.device_driver();
-    return !by.empty() && s_old.count(by) && t.read_by(by);
+    std::string out = "'" + driver + "'";
+    if(units.empty() || units[0] < 0) return out;
+    out += units.size() > 1 ? " units " : " unit ";
+    for(size_t i = 0; i < units.size(); i++) out += (i ? ", " : "") + std::to_string(units[i]);
+    return out;
 }
 
 // The driver has been connected long enough to have read everything once: two complete rounds (the first may have been
@@ -77,6 +83,7 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
     s_no_value_said.clear();
     s_lost.clear();
     s_old.clear();
+    s_old_tags.clear();
     s_old_said.clear();
     s_old_advised.clear();
     s_reading.clear();
@@ -133,20 +140,43 @@ void comm_watch_poll(uint32_t now)
     }
     set_tag("sys.comm.down", Value::number(down, TagType::Int));
     set_tag("sys.comm.drivers", Value::string(names));
-    // Connected and read, but the values were read too long ago (Driver::values_old_ms: writes that starve the reads, a
-    // device that answers slowly): greyed as without a connection, the alarms on them not checked; writes go on.
-    std::map<std::string, uint32_t> old;                    // driver -> how long ago it read (ms)
+    // Connected and read, but the values were read too long ago (Driver::values_old_units: writes that starve the reads, a
+    // device that answers slowly; unit by unit when the driver has several - #523): greyed as without a connection, the
+    // alarms on them not checked; writes go on.
+    struct Old { Driver* d; std::vector<Driver::OldValues> units; uint32_t ms; };
+    std::map<std::string, Old> old;                         // driver -> its old units, the longest ago it read (ms)
     for(Driver* d : drivers().all()) {
         if(!d->link_read()) continue;
-        if(const uint32_t ms = d->values_old_ms()) old[d->name()] = ms;
+        std::vector<Driver::OldValues> units = d->values_old_units();
+        if(units.empty()) continue;
+        uint32_t ms = 0;
+        for(const auto& u : units) ms = std::max(ms, u.ms);
+        old[d->name()] = Old{ d, std::move(units), ms };
     }
     s_old.clear();
-    for(const auto& [n, ms] : old) {
+    s_old_tags.clear();
+    std::set<std::pair<std::string, int>> old_now;
+    for(const auto& [n, o] : old) {
         s_old.insert(n);
-        if(s_old_said.insert(n).second)
-            HML_WARN("driver '%s': the values are old - read %u s ago, no round of reading within its time (writes that keep coming, "
+        std::vector<int> fresh;                             // (the units that are old from now on)
+        uint32_t ms = 0;
+        for(const auto& u : o.units) {
+            old_now.insert({ n, u.unit });
+            if(s_old_said.insert({ n, u.unit }).second) { fresh.push_back(u.unit); ms = std::max(ms, u.ms); }
+        }
+        if(!fresh.empty())
+            HML_WARN("driver %s: the values are old - read %u s ago, no round of reading within its time (writes that keep coming, "
                      "or a device that answers slowly): its tags are shown greyed, and alarms on them are not checked",
-                     n.c_str(), static_cast<unsigned>(ms / 1000));
+                     old_part(n, fresh).c_str(), static_cast<unsigned>(ms / 1000));
+    }
+    if(!old.empty()) {
+        for(const Tag* t : tags().all()) {
+            const std::string by = t->device_driver();
+            auto o = by.empty() ? old.end() : old.find(by);
+            if(o == old.end() || !t->read_by(by)) continue;
+            if(std::any_of(o->second.units.begin(), o->second.units.end(), [&](const Driver::OldValues& u) { return u.unit < 0 || o->second.d->unit_reads_tag(u.unit, *t); }))
+                s_old_tags.insert(t);
+        }
     }
     // the rounds themselves are slow (not writes that starve them): what to do - once an episode (the slow round may
     // end after the values were said to be old)
@@ -158,11 +188,13 @@ void comm_watch_poll(uint32_t now)
         HML_WARN("driver '%s': %s", d->name().c_str(), advice.c_str());
     }
     for(auto it = s_old_advised.begin(); it != s_old_advised.end();) it = s_old.count(*it) ? std::next(it) : s_old_advised.erase(it);
+    std::map<std::string, std::vector<int>> in_time;        // (driver -> the units read in time again: one line a driver)
     for(auto it = s_old_said.begin(); it != s_old_said.end();) {
-        if(s_old.count(*it)) { ++it; continue; }
-        HML_INFO("driver '%s': the values are read in time again", it->c_str());
+        if(old_now.count(*it)) { ++it; continue; }
+        in_time[it->first].push_back(it->second);
         it = s_old_said.erase(it);
     }
+    for(const auto& [n, units] : in_time) HML_INFO("driver %s: the values are read in time again", old_part(n, units).c_str());
     set_tag("sys.comm.old", Value::number(static_cast<double>(old.size()), TagType::Int));
     // The tags a connected device gives no value for: the read is refused (the driver says so), or nothing has come
     // although everything was read (an address the PLC does not have). They held their initial value, shown as good.
@@ -227,9 +259,16 @@ void comm_watch_poll(uint32_t now)
             lines.push_back({ line, line });
         }
     }
-    for(const auto& [n, ms] : old) {
-        problems.push_back("old:" + n);
-        const std::string line = mark + n + ": " + vformat(sys_text("values old (last read %d s ago)").c_str(), static_cast<int>(ms / 1000));
+    // (one line a driver; its old units named: "line unit 2: values old ...", "line unit 1, unit 2 (+2): ...")
+    for(const auto& [n, o] : old) {
+        std::vector<std::string> parts;
+        for(const auto& u : o.units) {
+            if(u.unit < 0) { problems.push_back("old:" + n); continue; }
+            parts.push_back("unit " + std::to_string(u.unit));
+            problems.push_back("old:" + n + ":" + parts.back());
+        }
+        const std::string who = parts.empty() ? n : n + " " + some(parts);
+        const std::string line = mark + who + ": " + vformat(sys_text("values old (last read %d s ago)").c_str(), static_cast<int>(o.ms / 1000));
         lines.push_back({ line, line });
     }
     if(!s_no_value.empty()) {

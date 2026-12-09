@@ -22,6 +22,11 @@
 //              keep coming and starve the reads, a device that answers slowly) --> the values are old
 //              (values_old_ms: greyed, alarms not checked, comm_watch); writes go on. Until a round that took no
 //              longer than old_ms() ends (a round of 1.5 s with old_ms() 2 s is never old: no blinking)      T14
+//              Several units (#523): decided for each unit, by the time since its last complete read (a round in which
+//              all its reads were answered); the time spent waiting for another unit's read that got no answer (T10) -
+//              or is still on the wire - does not count, and a unit that does not answer (silent, resting) is "no
+//              answer", not old. The rounds' time is the driver's (also without those timeouts): rounds that are slow
+//              make every answering unit old. One unit (a driver without units): as above, unchanged      T14u
 //   Backoff --the wait is over--> Connecting                                              T8
 //   any --stop--> Stopped (DriverRegistry::stop_all flushed the queue first)              T9
 //   a read NoAnswer for unit u (read_unit; a serial line or a TCP gateway with several units, #523) --> u's rows
@@ -119,8 +124,9 @@ public:
     uint32_t last_round_ms() const { return last_round_ms_.load(); }
     // T14: the values are old - no complete round for longer than old_ms(), or the last took longer: how long ago that
     // round began, the age of its oldest value (0: not old, or not reading in rounds now - Initialising / Backoff grey by
-    // themselves, a subscription has its keep-alive). Any thread.
+    // themselves, a subscription has its keep-alive). Several units: the longest of values_old_units (T14u). Any thread.
     uint32_t values_old_ms() const override;
+    std::vector<OldValues> values_old_units() const override;      // T14u
     std::string values_old_advice() const override;
     uint32_t old_ms() const { return std::max<uint32_t>(cfg_.poll_ms > UINT32_MAX / 5 ? UINT32_MAX : cfg_.poll_ms * 5, cfg_.old_min_ms); }
     // The wait of the next back-off (reconnect_ms .. reconnect_max_ms).
@@ -218,6 +224,13 @@ private:
     std::map<int, bool> latest_;                       // (the thread) each unit's latest read on this connection: answered (T11)
     struct Rest { uint32_t wait_ms, due; };
     std::map<int, Rest> rest_;                         // (the thread) T15: units not asked by the rounds' reads before millis() due
+    // T14u (under unit_lock_): each answering unit's last complete read - when that round began, how long it took (without
+    // the timeouts of other units), when it ended, and lost_ms_ then. A unit that falls silent has none until its next one.
+    struct Pass { uint32_t began, took, ended, lost; };
+    std::map<int, Pass> pass_;
+    size_t units_read_ = 0;                            // (under unit_lock_) how many units the rounds read (1: the driver is one)
+    std::atomic<uint32_t> lost_ms_{ 0 };               // T14u: the ms spent on reads of units that got no answer (T10), all told
+    std::atomic<uint64_t> wire_{ 0 };                  // T14u: a read on the wire - millis() it went << 32 | its unit + 2 (0: none)
 
     // The log of an episode - from the start (or a loss after read done) to read done: a device that takes the connection
     // and never answers is said once, then as a summary at most every 10 minutes, not at every back-off (#483).

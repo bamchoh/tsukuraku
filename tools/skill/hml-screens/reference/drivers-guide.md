@@ -162,7 +162,8 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   Several units (`unit_id` in rows) on a serial line or behind one Modbus TCP gateway: a unit that does not answer is greyed and named
   alone, the others are read on; the line / connection is made anew only when no unit answers. The silent unit is asked less often
   (left out of the rounds for `reconnect_ms` after its timeout, doubling up to 5 s, every round again once it answers a read); a write
-  to it goes out at once. Modbus TCP drops an answer that comes
+  to it goes out at once. "Values old" is decided unit by unit (the time spent waiting for a silent unit does not count: it does not
+  make the others old; the badge says "line unit 2: values old ..."). Modbus TCP drops an answer that comes
   after `timeout_ms` by its transaction id; RTU / ASCII have none - for a unit that answers late, make `timeout_ms` longer.
   Each row is read with a request of its own (a round is as many requests as rows): when a round takes longer than `poll_ms` the log says so - then
   map fewer rows or make `poll_ms` longer.

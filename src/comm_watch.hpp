@@ -27,6 +27,8 @@
 // the reads, a device that answers slowly; #483):
 //   - the tags it reads are greyed like an offline one, the alarms on them are "not checked" (one line in the log)
 //   - the badge says "<driver>: values old (last read N s ago)"; tag sys.comm.old (how many drivers). Writes go on.
+//   - a driver with several units (Driver::values_old_units, #523): unit by unit - the tags of the old units, the badge
+//     names them ("line unit 2: values old ...", one line a driver), sys.comm.old still counts drivers.
 //   - it ends when a round is read in time again.
 // Not in --check (nothing connects there).
 #pragma once

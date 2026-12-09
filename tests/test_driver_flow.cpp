@@ -7,6 +7,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <thread>
 
@@ -74,6 +75,9 @@ public:
     using FlowDriver::flow_status_tag;
     using FlowDriver::queue_write;
     bool alive() const { return running(); }
+    // which unit reads which tag (Driver::unit_reads_tag; set before start)
+    std::map<const Tag*, int> tag_unit;
+    bool unit_reads_tag(int unit, const Tag& t) const override { auto it = tag_unit.find(&t); return it != tag_unit.end() && it->second == unit; }
 
 protected:
     Answer open() override
@@ -1124,5 +1128,180 @@ TEST_CASE("flow: T14 - rounds that each take most of the limit are never old: th
     }
     CHECK(d->count("read 0") >= 4);
     CHECK(most == 0);
+    d->stop();
+}
+
+// ---------------------------------------------------------------- T14u: old values unit by unit (#523)
+
+namespace {
+// Four units, a tag each (unit u reads tag u<u>), the tags the device's (comm_watch greys them).
+struct FourUnits {
+    std::vector<Tag*> tags;
+    explicit FourUnits(hmltest::Runtime& rt)
+    {
+        for(int u = 1; u <= 4; u++) {
+            Tag* t = rt.tag("u" + std::to_string(u), TagType::Int);
+            t->set_device_driver("fake");
+            tags.push_back(t);
+        }
+    }
+    void map(Fake& f) const { for(int u = 1; u <= 4; u++) f.tag_unit[tags[u - 1]] = u; }
+};
+std::vector<int> old_units(const Driver& d)
+{
+    std::vector<int> out;
+    for(const auto& o : d.values_old_units()) out.push_back(o.unit);
+    return out;
+}
+} // namespace
+
+TEST_CASE("flow: T14u - a silent unit whose timeout is longer than the limit does not make the other units' values old; it is no answer, not old (#523)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    FourUnits four(rt);
+    comm_watch_configure(nullptr);
+    // limit 150 ms; unit 3 takes 200 ms to time out, and is asked again every 5 .. 40 ms (T15): 0.13.0 and #506 made
+    // every unit old at each of its timeouts (the round took longer than the limit)
+    auto f = std::make_unique<Fake>(four.tags, std::vector<int>{ 1, 2, 3, 4 }, old_cfg(150));
+    four.map(*f);
+    std::atomic<int> asked{ 0 };
+    f->on_read = [&](size_t i) {
+        if(i != 2) return Answer::ok();
+        asked++;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        return Answer::no_answer("unit 3: timeout", 3);
+    };
+    Fake* d = f.get();
+    drivers().add(std::move(f));
+    REQUIRE(d->start());
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }, 3000));
+    uint32_t most = 0;
+    bool tag_old = false, badge_old = false;
+    const auto t0 = std::chrono::steady_clock::now();
+    while(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(900)) {
+        most = std::max(most, d->values_old_ms());
+        comm_watch_poll(millis());
+        for(Tag* t : four.tags) tag_old = tag_old || tag_values_old(*t);
+        badge_old = badge_old || comm_watch_text().find("values old") != std::string::npos;
+        rt.pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    CHECK(asked >= 3);                                       // (several timeouts of unit 3 in the time)
+    CHECK(d->count("read 0") >= 6);                          // (units 1, 2, 4 read on)
+    CHECK(most == 0);
+    CHECK_FALSE(tag_old);
+    CHECK_FALSE(badge_old);
+    CHECK(tagnum("sys.comm.old") == 0);
+    CHECK(logged("the values are old") == 0);
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 3" });
+    CHECK(comm_watch_text().find("fake unit 3: no answer") != std::string::npos);
+    CHECK(d->count("close") == 0);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+TEST_CASE("flow: T14u - writes that keep coming make every unit old (as #506); the badge names the units, sys.comm.old counts the driver once")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    FourUnits four(rt);
+    comm_watch_configure(nullptr);
+    std::vector<Tag*> rows = four.tags;
+    for(int i = 0; i < 50; i++) {
+        rows.push_back(rt.tag("w" + std::to_string(i), TagType::Int));
+        rows.back()->set_device_driver("fake");
+    }
+    auto f = std::make_unique<Fake>(rows, std::vector<int>{ 1, 2, 3, 4 }, old_cfg(150));
+    four.map(*f);
+    f->on_write = [](size_t, const Value&) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); return Answer::ok(); };
+    Fake* d = f.get();
+    drivers().add(std::move(f));
+    REQUIRE(d->start());
+    REQUIRE(rt.wait_writable());
+    REQUIRE(until(rt, [&] { return d->count("read 3") >= 3; }));
+    CHECK(d->values_old_units().empty());
+
+    std::atomic<bool> storm{ true };
+    std::thread writer([&] {
+        for(int v = 0; storm; v = (v + 1) % 1000) {
+            for(Tag* t : rows) d->write_tag(*t, v);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+    struct Join { std::atomic<bool>& on; std::thread& t; ~Join() { on = false; if(t.joinable()) t.join(); } } join{ storm, writer };
+    REQUIRE(until(rt, [&] { return old_units(*d).size() == 4; }, 3000));
+    CHECK(old_units(*d) == std::vector<int>{ 1, 2, 3, 4 });
+    CHECK(d->values_old_ms() > 150);
+    comm_watch_poll(millis());
+    for(Tag* t : four.tags) CHECK(tag_values_old(*t));
+    CHECK(tagnum("sys.comm.old") == 1);                     // (drivers with an old unit)
+    CHECK(comm_watch_text().find("fake unit 1, unit 2 (+2): values old (last read 0 s ago)") != std::string::npos);
+    CHECK(logged("driver 'fake' units 1, 2, 3, 4: the values are old") == 1);     // (one line a driver)
+    CHECK(logged("the values are old") == 1);
+    CHECK(logged("raise poll_ms") == 0);                     // (the writes are the cause)
+
+    storm = false;
+    writer.join();
+    REQUIRE(until(rt, [&] { return d->values_old_ms() == 0; }, 3000));
+    comm_watch_poll(millis());
+    for(Tag* t : four.tags) CHECK_FALSE(tag_values_old(*t));
+    CHECK(tagnum("sys.comm.old") == 0);
+    CHECK(comm_watch_text().empty());
+    CHECK(logged("driver 'fake' units 1, 2, 3, 4: the values are read in time again") == 1);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+TEST_CASE("flow: T14u - a unit whose many rows make the rounds slow: the others are read only once a round too - every answering unit old, steadily, and the advice; a silent unit's tags are not old")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    FourUnits four(rt);
+    comm_watch_configure(nullptr);
+    // unit 4: five rows of 40 ms - a round takes ~200 ms, more than the limit of 150 ms; unit 3 does not answer
+    auto f = std::make_unique<Fake>(four.tags, std::vector<int>{ 1, 2, 3, 4, 4, 4, 4, 4 }, old_cfg(150));
+    four.map(*f);
+    f->on_read = [](size_t i) {
+        if(i == 2) return Answer::no_answer("unit 3: timeout", 3);
+        if(i >= 3) std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        return Answer::ok();
+    };
+    Fake* d = f.get();
+    drivers().add(std::move(f));
+    REQUIRE(d->start());
+    REQUIRE(until(rt, [&] { return old_units(*d).size() == 3; }, 3000));
+    for(int i = 0; i < 60; i++) {                            // (not in a blink at each round's end)
+        CHECK(old_units(*d) == std::vector<int>{ 1, 2, 4 });
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    comm_watch_poll(millis());
+    CHECK(tag_values_old(*four.tags[0]));
+    CHECK(tag_values_old(*four.tags[3]));
+    CHECK_FALSE(tag_values_old(*four.tags[2]));              // (unit 3: "no answer")
+    CHECK(comm_watch_text().find("fake unit 1, unit 2 (+1): values old") != std::string::npos);
+    CHECK(comm_watch_text().find("fake unit 3: no answer") != std::string::npos);
+    CHECK(logged("driver 'fake': a round of reading takes 0.") == 1);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+TEST_CASE("flow: T14u - a driver that only writes is one unit: writes that leave no time make it old, as before")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    Tag* c = rt.tag("c", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a, b, c }, std::vector<int>{}, old_cfg(150));
+    f->on_write = [](size_t, const Value&) { std::this_thread::sleep_for(std::chrono::milliseconds(120)); return Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(rt.wait_writable());
+    CHECK(d->values_old_ms() == 0);
+    d->write_tag(*a, 1);
+    d->write_tag(*b, 2);
+    d->write_tag(*c, 3);
+    REQUIRE(until(rt, [&] { return d->values_old_ms() > 0; }, 1000));          // (360 ms of writes, no round ends)
+    CHECK(old_units(*d) == std::vector<int>{ -1 });
+    REQUIRE(until(rt, [&] { return d->values_old_ms() == 0; }, 2000));
     d->stop();
 }

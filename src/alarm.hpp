@@ -170,7 +170,7 @@ public:
     //  - away: the device of a tag of the alarm is not connected (for longer than the grace time). One line in the log
     //    for all of them. With "comm_alarm": false and the badge folded or off, "No alarms" stood on the screen while
     //    nothing could be checked (review 5, SAF10).
-    //  - old: the device of a tag of the alarm is connected, but its values were read too long ago (Driver::values_old_ms:
+    //  - old: the device of a tag of the alarm is connected, but its values were read too long ago (Driver::values_old_units:
     //    writes that starve the reads, a slow device). One line in the log for all of them, as for away.
     // A tag of the alarm: "tag", "value_tag" and "suppress_tag" - a suppress tag without a value does not suppress.
     // sys.alarm.unchecked counts them, the badge of comm_watch shows the number, and an alarm_banner / alarm_list that

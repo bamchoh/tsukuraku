@@ -1,0 +1,98 @@
+{
+ "title": "rtu_silent_unit_old",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "a",
+   "type": "int"
+  },
+  {
+   "name": "b",
+   "type": "int"
+  },
+  {
+   "name": "c",
+   "type": "int"
+  },
+  {
+   "name": "d",
+   "type": "int"
+  },
+  {
+   "name": "ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_rtu",
+   "name": "line",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "poll_ms": 200,
+   "timeout_ms": 2500,
+   "status_tag": "ok",
+   "map": [
+    {
+     "tag": "a",
+     "area": "holding",
+     "addr": 1,
+     "unit_id": 1
+    },
+    {
+     "tag": "b",
+     "area": "holding",
+     "addr": 2,
+     "unit_id": 2
+    },
+    {
+     "tag": "c",
+     "area": "holding",
+     "addr": 3,
+     "unit_id": 3
+    },
+    {
+     "tag": "d",
+     "area": "holding",
+     "addr": 4,
+     "unit_id": 4
+    }
+   ]
+  }
+ ],
+ "alarms": {
+  "items": [
+   {
+    "name": "ahi",
+    "tag": "a",
+    "condition": "gt",
+    "value": 5,
+    "message": "a high"
+   }
+  ]
+ },
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 20,
+     "y": 150,
+     "w": 400,
+     "bind": {
+      "text": {
+       "tag": "a",
+       "format": "a (unit 1) = %d"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
