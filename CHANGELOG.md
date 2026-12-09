@@ -13,6 +13,31 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.13.0 - 2026-12-09
+
+Two additions for moving pictures (issue #487): a widget can turn and grow around a point of its own (`pivot_x` /
+`pivot_y` - a needle on its hinge, a valve handle), and a panel can show its children a set number of pixels outside
+itself (`overflow`). Nothing changes for a project that does not use them.
+
+**Added**
+
+- Panels: `"overflow": N` (px, 1 to 1024) shows the children up to N px outside the panel, and they can be pressed there
+  (a badge on a corner, a handle that sticks out); beyond N they are cut as before. Such a panel does not scroll.
+  `--check` says when it is written with `"scrollable": true` (a problem) and when a child, or its `x` / `y` animation,
+  reaches beyond N (advice). The designer has the field under "Widget" and shows it so on the canvas (#487).
+- Widgets: `pivot_x` / `pivot_y` - the point a widget turns and grows around, in px from its left / top or as a percent
+  (`"50%"`); without them the centre, as before. They apply to the `rotation` / `zoom` of an `image` (a needle that turns
+  around its end) and to a `rotation` / `zoom` of `animate` on any widget. `--check` and the designer's problems list
+  say when a value is neither a number nor a percent, and give advice when the widget neither turns nor grows; the
+  designer edits them under "Position & size" and its canvas shows a turned image around the same point.
+
+**Fixed**
+
+- For contributors: the test "flow: System > Addresses - after the writes, before the next read" crashed now and then
+  (SIGSEGV, more often on a loaded machine): it looked at the event after the address request as soon as the answer was
+  taken, before the fake driver's next read had begun, and read past the end of the list. It waits for that read now.
+  The drivers were not at fault.
+
 ## 0.12.0 - 2026-12-09
 
 Communication made simpler (issue #483). After the quality reviews of 0.10 and 0.11 kept finding problems where rules
