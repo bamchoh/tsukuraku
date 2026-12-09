@@ -172,6 +172,9 @@ public:
     // UI thread, at the place of the press in the store's order of writes (TagStore::post_in_order): queued, or said
     // (no connection, not read yet: accept_write). False: nothing was queued.
     virtual bool read_modify_write(Tag& tag, const Rmw& op) { (void)tag; (void)op; return false; }
+    // An inc / dec / toggle of the tag waits in the queue or is on the wire (a held button's repeat waits for it: Q7-2).
+    // Any thread.
+    virtual bool rmw_waiting(const Tag& tag) const { (void)tag; return false; }
     // (what became of a write: write_done. DoesNotFit: not sent - the driver's encode said no when it was to be sent: a
     // writer that does not ask write_route first (the heartbeat), or a type the PLC said only then (an EtherNet/IP row
     // without "dtype" that is not read, an OPC UA node). Not the device's refusal: nothing went out.)

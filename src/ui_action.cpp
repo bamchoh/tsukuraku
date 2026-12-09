@@ -63,6 +63,10 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
             case ActionKind::Toggle:
             case ActionKind::Inc:
             case ActionKind::Dec:
+                // (Q7-2: a held button's repeat sends no inc / dec / toggle of a tag while the one before waits in its
+                // driver's queue or is on the wire - a slow device kept counting long after the release. Presses are
+                // all counted: only the repeat waits)
+                if(list.repeat && a.kind != ActionKind::Set && rmw_waiting(*a.tag)) break;
                 // The value of "set" as the project wrote it (a value the tag does not take is refused); inc / dec stop
                 // at the limits, and of a PLC tag they read the PLC first (#531: write_tag.hpp). No connection: not
                 // written, and not kept for later - also the OFF of a held button: a reconnect is a start, what is read
@@ -337,6 +341,7 @@ void Ui::Impl::parse_actions(lv_obj_t* obj, const json& w)
         const json* acts = jget(w, t.key);
         if(!acts) continue;
         auto list = std::make_unique<ActionList>();
+        list->repeat = t.ev == LV_EVENT_LONG_PRESSED_REPEAT;
         // (a project cannot name a screen "__..." - Project::build_screens refuses it - so this is the runtime's own)
         list->system_screen = building && building->name.rfind("__system", 0) == 0;
         list->login_screen = building && building->name == "__login";

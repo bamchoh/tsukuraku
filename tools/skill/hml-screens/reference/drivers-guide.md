@@ -128,6 +128,8 @@ Other rules of writing that a screen design depends on:
   PLC program change the same counter, count in the PLC (the HMI sets a bit, the PLC adds 1).
 - A button's `set` / `toggle` / `inc` / `dec` for a tag whose driver is not connected is refused (the tag keeps its value, the
   screen says "Not sent: <tag> (no connection)"). Do not build logic that expects the tag to change without the PLC.
+- A held "+" (`inc` on `on_long_press_repeat`) sends the next `inc` / `dec` / `toggle` of a PLC tag only when the one before
+  is done (read and written): on a slow device it stops at about the value shown at the release. Separate presses all count.
 - A `set` is sent also when the tag holds that value already: a "START" button that sets 1 works every time, also when the PLC
   program clears the bit by itself.
 - Nothing is written before the device was read for the first time: a `startup` script (or `--set`) cannot preset a PLC value - the tag keeps

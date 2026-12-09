@@ -123,6 +123,10 @@ struct WriteResult {
 // Refused: the tag is as it was.
 WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin);
 
+// An inc / dec / toggle of the tag waits in its driver's queue or is on the wire (Driver::rmw_waiting): a held button's
+// repeat ("on_long_press_repeat") does not send the next one meanwhile (Q7-2). UI thread.
+bool rmw_waiting(const Tag& tag);
+
 // Steps 2 to 5 only: would write_tag write it now? Nothing is changed, logged or shown - the caller says a refusal (a
 // recipe: all items or none; a transfer: waits for the start window without a sign).
 WriteResult write_check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin);
