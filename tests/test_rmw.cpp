@@ -220,6 +220,32 @@ TEST_CASE("rmw: set and inc keep the order pressed - set(100) then inc is 101, i
         REQUIRE(until(rt, [&] { return plc->count("write n=") == 2 && idle(plc); }));
         CHECK(plc->mem(0) == 100);
     }
+    // an inc is a barrier: a set of the same tag after it does not supersede one before it
+    auto writes_and_reads = [&] {
+        std::vector<std::string> w;
+        for(const auto& e : plc->events()) if(e.rfind("write", 0) == 0 || e.rfind("read n", 0) == 0) w.push_back(e);
+        return w;
+    };
+    SUBCASE("one list [set 5, inc, set 7]: 5 is written, the inc reads 5 and writes 6, then 7") {
+        press(rt, R"([ { "action": "set", "tag": "n", "value": 5 }, { "action": "inc", "tag": "n" }, { "action": "set", "tag": "n", "value": 7 } ])");
+        REQUIRE(until(rt, [&] { return plc->count("write n=") == 3 && idle(plc); }));
+        CHECK(writes_and_reads() == std::vector<std::string>{ "write n=5", "read n", "write n=6", "write n=7" });
+        CHECK(plc->mem(0) == 7);
+        CHECK(n->get_number() == 5);                 // (what the inc read)
+    }
+    SUBCASE("two presses: [set 5], then [inc] - 5, then 6") {
+        press(rt, R"({ "action": "set", "tag": "n", "value": 5 })");
+        press(rt, R"({ "action": "inc", "tag": "n" })");
+        REQUIRE(until(rt, [&] { return plc->count("write n=") == 2 && idle(plc); }));
+        CHECK(writes_and_reads() == std::vector<std::string>{ "write n=5", "read n", "write n=6" });
+        CHECK(plc->mem(0) == 6);
+    }
+    SUBCASE("[set 5, inc, set 7, inc, set 9] in one list: every set at its place") {
+        press(rt, R"([ { "action": "set", "tag": "n", "value": 5 }, { "action": "inc", "tag": "n" }, { "action": "set", "tag": "n", "value": 7 },
+                       { "action": "inc", "tag": "n" }, { "action": "set", "tag": "n", "value": 9 } ])");
+        REQUIRE(until(rt, [&] { return plc->count("write n=") == 5 && idle(plc); }));
+        CHECK(writes_and_reads() == std::vector<std::string>{ "write n=5", "read n", "write n=6", "write n=7", "read n", "write n=8", "write n=9" });
+    }
     SUBCASE("inc -> set(100) -> inc: 100 read, 101 written") {
         press(rt, R"({ "action": "inc", "tag": "n" })");
         press(rt, R"({ "action": "set", "tag": "n", "value": 100 })");

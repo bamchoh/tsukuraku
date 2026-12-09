@@ -1,9 +1,0 @@
-# rtu_wo_unit: the differences from the baseline release that are known.
-# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- unit-silent 2 | changelog.d/rmw-inc-dec-toggle.md (Changed: inc / dec / toggle of a "wo" row are refused - nothing reads it back to count from; the inc at 3 s is not sent to the silent unit)
-- R holding 1 x1 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the reads of unit 1 between the incs that are not sent any more)
-- W holding 5 [*] 2 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the incs at 6 s, 8 s and 10 s are refused ("Not sent: cmd (not writable)"), and --check names them)
-- cmd: 0 -> 1 -> 2 -> 3 -> 4 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
-+ cmd: 0 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
-- sys.alarm.active: 0 -> 1 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - cmd > 2 is never reached)
-+ sys.alarm.active: 0 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)

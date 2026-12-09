@@ -478,14 +478,28 @@ void TagStore::queue_change(Tag* t)
     // Writes that alternate between tags (a script's loop, a transfer that repeats) leave superseded entries behind:
     // thrown out when they are more than the tags (each tag has one entry that counts) - the order stays bounded.
     if(order_.size() > 2 * tags_.size() + 64) {
-        order_.erase(std::remove_if(order_.begin(), order_.end(), [](const Pending& p) { return p.tag && p.seq != p.tag->seq_; }), order_.end());
+        order_.erase(std::remove_if(order_.begin(), order_.end(), [](const Pending& p) { return p.tag && !p.frozen && p.seq != p.tag->seq_; }), order_.end());
     }
 }
 
-void TagStore::post_in_order(std::function<void()> fn)
+void TagStore::post_in_order(Tag* barrier, std::function<void()> fn)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    order_.push_back({ nullptr, 0, std::make_shared<const std::function<void()>>(std::move(fn)) });
+    if(barrier && barrier->command_) {
+        // the command waiting before the barrier stays where it is, with its value: the tag's slot is free for what
+        // is written after the barrier
+        for(auto it = order_.rbegin(); it != order_.rend(); ++it) {
+            if(it->tag != barrier || it->frozen || it->seq != barrier->seq_) continue;
+            it->frozen = true;
+            it->cmd = barrier->cmd_detached_ ? barrier->cmd_value_ : barrier->value_;
+            it->cmd_source = barrier->cmd_detached_ ? barrier->cmd_source_ : barrier->last_source_;
+            it->release = barrier->release_;
+            barrier->command_ = barrier->cmd_detached_ = false;
+            break;
+        }
+    }
+    Pending p{ nullptr, 0, std::make_shared<const std::function<void()>>(std::move(fn)) };
+    order_.push_back(p);
 }
 
 void TagStore::dispatch(bool force_ui)
@@ -543,6 +557,26 @@ void TagStore::dispatch(bool force_ui)
                 // (a write before it went to the next dispatch: so does this, behind it)
                 if(!later.empty()) { later.push_back(p); continue; }
                 run = p.run;
+            }
+            else if(p.frozen) {
+                // a command held by a barrier behind it (post_in_order): its own value - and, when the tag was not
+                // written since, what else of the tag waits (a change for the screens)
+                t = p.tag;
+                if(t->visited_ == pass) { later.push_back(p); continue; }
+                t->visited_ = pass;
+                cmd = true;
+                cv = p.cmd;
+                csrc = p.cmd_source;
+                release = p.release;
+                if(t->resync_ == Tag::Resync::Waiting) t->resync_ = Tag::Resync::Handed;
+                if(p.seq == t->seq_) {
+                    changed = t->dirty_;
+                    again = t->again_;
+                    v = t->value_;
+                    src = t->last_source_;
+                    t->dirty_ = t->again_ = false;
+                }
+                subs = t->subs_;
             }
             else {
                 t = p.tag;

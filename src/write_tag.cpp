@@ -70,14 +70,14 @@ bool commit(Tag& tag, const Value& v, const WriteInput& in, const WriteOrigin& o
     rmw = false;
     if(d && tag.device()->reads && in.op != WriteInput::Op::Value) {
         // inc / dec / toggle (#531): to the device's queue at the place of this press in the order of the writes - behind a
-        // "set" made before it in this pass (the store delivers that first), never merged. The driver is looked up again
+        // "set" made before it in this pass (the store delivers that first, with its value: a barrier), never merged. The driver is looked up again
         // then (it may have been started anew between).
         rmw = true;
         after = tag.get();
         const std::string name = d->name();
         const Driver::Rmw op{ in.op == WriteInput::Op::Toggle, in.by };
         Tag* t = &tag;
-        tags().post_in_order([name, t, op] {
+        tags().post_in_order(t, [name, t, op] {
             Driver* drv = driver_named(name);
             if(!drv) { t->show_again(); write_notice_post(name, t->name(), WriteProblem::NotConnected); return; }
             drv->read_modify_write(*t, op);

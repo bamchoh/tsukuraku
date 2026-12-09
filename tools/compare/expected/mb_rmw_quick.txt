@@ -9,7 +9,7 @@
 + W coil 0 [0] 1 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the second toggle reads 1 and writes 0)
 - count: 10 -> 11 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - 0.12.0 wrote 11 three times; the tag shows what was read)
 - count: 10 -> 13 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - 0.11.0 showed what it wrote at once, so it counted 11, 12, 13 from its own values)
-+ count: 10 -> 12 -> 13 | changelog.d/rmw-inc-dec-toggle.md (Changed: the value the last inc read (12) is shown as a read, then the next round reads 13)
++ count: 10 -> *13 | changelog.d/rmw-inc-dec-toggle.md (Changed: the next round reads 13; the 12 the last inc read is shown as a read in between - seen or not by the look once a second)
 - lamp: false -> true | changelog.d/rmw-inc-dec-toggle.md (Changed: 0.12.0 left the coil on: both toggles wrote 1)
 - lamp: false | changelog.d/rmw-inc-dec-toggle.md (Changed: 0.11.0 showed true and false within the second between two looks)
 + lamp: false -> true -> false | changelog.d/rmw-inc-dec-toggle.md (Changed: the second toggle read true (shown as a read), wrote false, the next round reads false)
