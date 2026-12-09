@@ -510,10 +510,13 @@ TEST_CASE("flow: System > Addresses - after the writes, before the next read; fa
     DeviceResult rs;
     REQUIRE(until(rt, [&] { return d->device_take(id, rs); }));
     CHECK(rs.ok);
+    // (the answer is taken as soon as the thread hands it over - the read after it may not have begun yet: wait for it,
+    // or ev[dv + 1] is read past the end, which crashed now and then)
+    REQUIRE(until(rt, [&] { const auto e = d->events(); const size_t i = index_of(e, "device D100"); return i != SIZE_MAX && i + 1 < e.size(); }));
     const auto ev = d->events();
-    REQUIRE(ev.size() >= 3);
     const size_t w = index_of(ev, "write a=4"), dv = index_of(ev, "device D100");
     REQUIRE(w != SIZE_MAX);
+    REQUIRE(dv + 1 < ev.size());
     CHECK(dv == w + 1);
     CHECK(ev[dv + 1].rfind("read ", 0) == 0);
     lose = true;
