@@ -113,6 +113,9 @@ struct WriteResult {
                                                         // toggle handed to the device: the tag's value (the new one is
                                                         // computed when the device is read)
     bool         rmw = false;                           // (committed) handed to the device as a read-modify-write
+    bool         commanded = false;                     // (committed) `value` was handed to the tag's device without
+                                                        // changing the tag (Tag::command: a tag its device reads) - the
+                                                        // tag shows it only after the next read (a script's run_writes)
     bool ok() const { return step == WriteStep::None; }
 };
 

@@ -63,11 +63,13 @@ bool at_start(const WriteOrigin& origin, const Driver* d)
 // device does not read back ("wo"), a tag of the HMI, an MQTT subscribe (the broker's value; a write stays in the HMI) -
 // the tag is set. *after: the value written (for the operation log). False: nothing was written or handed on (a
 // transfer's value the tag holds already).
-bool commit(Tag& tag, const Value& v, const WriteInput& in, const WriteOrigin& origin, const Driver* d, Value& after, bool& changed, bool& rmw)
+bool commit(Tag& tag, const Value& v, const WriteInput& in, const WriteOrigin& origin, const Driver* d, Value& after, bool& changed, bool& rmw,
+            bool& commanded)
 {
     const bool only_change = origin.from == WriteFrom::Transfer;
     changed = false;
     rmw = false;
+    commanded = false;
     if(d && tag.device()->reads && in.op != WriteInput::Op::Value) {
         // inc / dec / toggle (#531): to the device's queue at the place of this press in the order of the writes - behind a
         // "set" made before it in this pass (the store delivers that first, with its value: a barrier), never merged. The driver is looked up again
@@ -86,7 +88,8 @@ bool commit(Tag& tag, const Value& v, const WriteInput& in, const WriteOrigin& o
     }
     if(d && tag.device()->reads) {
         after = tag.coerced(v);
-        return tag.command(v, origin.source, only_change);
+        commanded = tag.command(v, origin.source, only_change);
+        return commanded;
     }
     const Value before = tag.get();
     if(only_change) tag.set_if_changed(v, origin.source);
@@ -218,7 +221,7 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
         // queue here, on the UI thread)
         WriteResult r = check(tag, in, origin, v, d);
         if(!r.ok()) return r;
-        r.written = commit(tag, v, in, origin, d, r.value, r.changed, r.rmw);
+        r.written = commit(tag, v, in, origin, d, r.value, r.changed, r.rmw, r.commanded);
         return r;
     }
     OperationLog& oplog = operation_log();
@@ -257,7 +260,7 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
     // and the tag changes at the next read (commit). A write to a device is in the operation log also when the tag held
     // the value already: it was sent (a "set 1" the PLC got was not in it - #452 BUG-8) - "before" is what the tag
     // showed, "after" what was written. A transfer commits a change only.
-    r.written = commit(tag, v, in, origin, d, r.value, r.changed, r.rmw);
+    r.written = commit(tag, v, in, origin, d, r.value, r.changed, r.rmw, r.commanded);
     // (inc / dec / toggle handed to the device: what it writes is computed there - "+1", "-1", "toggle")
     const std::string after = !r.rmw ? shown(r.value) : in.op == WriteInput::Op::Toggle ? std::string("toggle") : (in.by < 0 ? "" : "+") + number_text(in.by);
     if(logged && (r.changed || d)) oplog.record(kind, tag.name(), shown(before), after);

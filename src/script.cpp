@@ -172,10 +172,9 @@ struct ScriptEngine::Impl {
         const WriteResult r = told ? c : write_tag(*t, in, origin);
         if(r.ok()) {
             m->refused_said.erase(t->name());
-            // handed to the device (write_tag's commit: a tag its device reads and writes - a command): kept for this
-            // run's reads. Set (a tag of the HMI, "wo"): the tag holds it. Not handed on (nobody took it): nothing.
-            const auto dev = t->device();
-            if(r.written && !r.rmw && dev->reads && dev->writes) m->run_writes[t] = r.value;
+            // handed to the device without changing the tag (write_tag says: commanded): kept for this run's reads.
+            // Set (a tag of the HMI, "wo"): the tag holds it. Not handed on (nobody took it): nothing.
+            if(r.commanded) m->run_writes[t] = r.value;
             return 0;
         }
         m->refused_said[t->name()] = r.why;

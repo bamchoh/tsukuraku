@@ -92,6 +92,31 @@ TEST_CASE("a PLC tag shows only what was read: a write goes to the PLC, the tag 
     CHECK(seen == 1);
 }
 
+TEST_CASE("WriteResult::commanded: handed to the device without changing the tag - a tag its device reads; not \"wo\", HMI, refused" * doctest::test_suite("functional suitability"))
+{
+    Runtime rt;
+    Done done;
+    Tag* rw = rt.tag("rw", TagType::Int, 3);
+    Tag* wo = rt.tag("wo", TagType::Int, 3);
+    Tag* hmi = rt.tag("hmi", TagType::Int, 3);
+    Tag* lim = rt.tag("lim", TagType::Int, 3, 0, 10);
+    ReadPlc* plc = add_plc(rt);
+    plc->map(rw);
+    plc->map(wo, false);
+    plc->map(lim);
+    plc->up(rt);
+    const WriteResult r = write_tag(*rw, WriteInput::exact(Value::number(7)), { WriteFrom::Script });
+    CHECK(r.ok());
+    CHECK(r.commanded);
+    CHECK(r.value.num == 7);
+    CHECK(rw->get_number() == 3);
+    CHECK_FALSE(write_tag(*wo, WriteInput::exact(Value::number(7)), { WriteFrom::Script }).commanded);    // (set: the tag holds it)
+    CHECK_FALSE(write_tag(*hmi, WriteInput::exact(Value::number(7)), { WriteFrom::Script }).commanded);
+    CHECK_FALSE(write_tag(*lim, WriteInput::exact(Value::number(70)), { WriteFrom::Script }).commanded);  // (refused: out of range)
+    plc->down();
+    CHECK_FALSE(write_tag(*rw, WriteInput::exact(Value::number(8)), { WriteFrom::Script }).commanded);    // (refused: no connection)
+}
+
 TEST_CASE("a widget the person moved shows the tag again: refused, no answer, or read at another value - not what was set (#483)" * doctest::test_suite("functional suitability"))
 {
     Runtime rt;
