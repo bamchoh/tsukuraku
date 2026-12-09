@@ -132,6 +132,7 @@ private:
     void   close() override { stream_->close(); late_tids_.clear(); }
     size_t read_requests() const override { return reads_.size(); }
     int    read_unit(size_t q) const override { return items_[reads_[q]].unit; }
+    int    write_unit(size_t row) const override { return items_[written_[row]].unit; }
     Answer read(size_t q) override { return read_item(items_[reads_[q]]); }
     void   unit_answering(int unit, bool answering) override
     {

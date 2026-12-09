@@ -1,0 +1,84 @@
+{
+ "title": "rtu_rmw_late_once",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "a",
+   "type": "int"
+  },
+  {
+   "name": "x",
+   "type": "int"
+  },
+  {
+   "name": "y",
+   "type": "int"
+  },
+  {
+   "name": "ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_rtu",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "status_tag": "ok",
+   "poll_ms": 200,
+   "timeout_ms": 300,
+   "map": [
+    {
+     "tag": "a",
+     "area": "holding",
+     "addr": 1,
+     "unit_id": 1
+    },
+    {
+     "tag": "x",
+     "area": "holding",
+     "addr": 5,
+     "unit_id": 2
+    },
+    {
+     "tag": "y",
+     "area": "holding",
+     "addr": 6,
+     "unit_id": 2
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "rtu_rmw_late_once"
+    },
+    {
+     "type": "button",
+     "name": "b0",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "inc y",
+     "on_click": {
+      "action": "inc",
+      "tag": "y"
+     }
+    }
+   ]
+  }
+ ]
+}
