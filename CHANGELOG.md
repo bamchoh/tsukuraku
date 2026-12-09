@@ -13,6 +13,97 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.14.0 - 2026-12-09
+
+Buttons and several PLCs on one line. `inc` / `dec` / `toggle` read the PLC before they write, so quick presses count
+(three presses add three) and a press never builds on a value that was not read (#531). Scripts see their own writes for
+the rest of the run. On a line or gateway with several units, one unit that does not answer no longer takes the others
+down: its tags are greyed, it is asked less often, and the line or connection is made anew only when no unit answers
+(#523). **Read "Changed" before you update**: an `inc` on a write-only row or an MQTT subscribe tag is now refused, a
+press to a unit that does not answer is refused with a sign, and a held `+` stops when it is released.
+
+**Known issues**
+
+- Modbus RTU / ASCII: when a unit answers once after `timeout_ms`, its late answer can arrive while the next unit is read;
+  that unit then counts as not answering too, and the line may be opened again (the PLC OK lamp goes off for a moment,
+  values are greyed). No wrong value is shown. Set `timeout_ms` above the slowest unit's answer time; answers from
+  another unit than the one asked will be ignored in a later version (#523).
+
+**Changed**
+
+- For contributors: the job "Compare with the previous release" compares with 0.13.0 (`tools/compare/BASELINE`), not
+  0.11.0. The lists of `tools/compare/expected/` name only what changed since 0.13.0: `inc` / `dec` / `toggle` read the
+  PLC first (rmw-inc-dec-toggle), a silent unit behind a Modbus TCP gateway (unit-timeouts-tcp) and the values of the
+  other units that are not old because of it (unit-old-values).
+- A held button's repeat (`on_long_press_repeat`) sends the next `inc` / `dec` / `toggle` of a PLC tag only when the one
+  before is done - read and written (Q7-2, with the read-modify-write of #531): with a device that answers slowly
+  (150 ms, a gateway to a serial line) a held "+" went on counting for 15 s after the release, every repeat a request of
+  its own. Now at most one request is left at the release, and the value stops at about what the screen showed. Separate
+  presses by a person all count, as before. (0.13.0 wrote the same value at every repeat: +1 in all.)
+- `inc` / `dec` / `toggle` of a PLC tag read the PLC first (#531): each press is one request in the driver's queue, in the
+  order pressed among the other writes - when its turn comes the driver reads the address, computes from what it read (at
+  the tag's `min` / `max`, as before) and writes. Three presses before the next read count three (0.13.0 wrote the same value
+  three times: +1). `set 100` then `inc` writes 101; `inc` then `set 100` leaves 100; `[set 5, inc, set 7]` in one action list writes 5, 6, 7
+  (a `set` after an `inc` no longer takes the place of one before it). The value read is shown as a read. A
+  refused read or write stops that press with the "Not sent" badge; a timeout makes the connection again and drops the
+  presses that waited - they are never sent later. A press to a unit whose latest read got no answer (Modbus RTU / ASCII,
+  a gateway; also while the unit rests between reads) is refused at once with "Not sent: <tag> (no answer)" - nothing is
+  read or written: on a serial line the late answer to the read that timed out was taken as the press's read, and a value
+  nobody chose was written (Q7-1). A press whose own read gets no answer is handled as a round's read that got no answer:
+  the unit rests between reads, so the round does not take that read's late answer as another tag's value (Q8-1). Once
+  the unit answers a read, the presses go to it again. Every PLC driver: Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP,
+  the OPC UA client. Each press now costs one read more on the line.
+- `inc` / `dec` / `toggle` of a tag the PLC does not read back (`"access": "wo"`) or of an MQTT `subscribe` tag are refused
+  ("Not sent: <tag> (not writable)") and are a `--check` problem: they would count from an old value. Write such a tag with
+  `set`. A tag of the HMI counts from what it holds, as before.
+- Scripts read their own writes for one run: `tag.x = 5` and then `tag.x` in the same run gives 5 also for a tag the PLC
+  reads (0.13.0 gave the old value until the next read). The value is the one the write pipeline wrote (`true` into an
+  `int` tag reads `1`), the last of several writes; a refused write (an error, no connection, not read yet) is not kept. It
+  lasts for one run (with the scripts it runs on the way): the next run, and a run after an error or the time limit, read
+  the tag again; a coroutine resumed in a later run sees that run's writes. It is not a transaction and does not mean the
+  PLC took the value: the tag itself does not change - the screen, the alarms, the logs, the data log, MQTT and OPC UA keep
+  showing what was read from the PLC until the next read. A script that wrote a PLC tag and then compared it with the old
+  value in the same run now sees the new one: read it in a later run to know what the PLC holds.
+- Modbus RTU / ASCII, and Modbus TCP with several units behind a gateway (#523): "values old" is decided for each unit,
+  by the time since that unit's last complete read (all its rows read in one round). The time spent waiting for a unit
+  that does not answer is not counted - up to one `timeout_ms` for each complete read of the unit - so a silent unit does
+  not make the other units' values old - in 0.13.0 a `timeout_ms` longer than the limit (5 x `poll_ms`, at least 2 s)
+  made every unit's values old, their tags greyed and their alarms "not checked", at each timeout of the silent unit. A
+  unit that does not answer is "no answer", not old as well. Several silent units whose timeouts make the rounds longer
+  than the limit still make the units that answer old: their values are that old (Q7-3: with five silent units and the
+  default `timeout_ms` the values of the unit that answered were 4 - 5 s old and shown as good). The limit is the same;
+  rounds that are slow (writes that keep coming, a device that answers slowly) still make every unit that answers old,
+  with the same advice in the log. The badge names the units ("line unit 2: values old (last read N s ago)", one line for
+  the driver), and so does the log; `sys.comm.old` still counts drivers. One unit (a device addressed directly, SLMP,
+  FINS, S7, EtherNet/IP) is as before.
+- Modbus RTU / ASCII, and Modbus TCP with several units behind a gateway (#523): a unit that does not answer a read is
+  asked less often, so that the other units are read at their pace. After its timeout the rounds leave it out for
+  `reconnect_ms`, then twice as long after each further timeout, up to 5 seconds; a read it answers (an exception answer,
+  also a gateway's 0x0A / 0x0B, too) brings it back to every round. 0.13.0 asked it in every round, and every round waited
+  `timeout_ms` for it. It stays greyed and named in the badge as before. A write to it is not held back: it goes out at
+  once, its "no answer" is said as before, nothing is queued or sent again, and a write it answers does not end the rest
+  (reads decide). The line / connection is still made anew when no unit has answered its latest read (a resting unit
+  counts as not answering), and making it anew clears the rests. One unit (a device addressed directly) is as before:
+  its timeout makes the line / connection anew. No new setting: `reconnect_ms` is used.
+- Modbus TCP with several units behind a gateway (#523): a unit that does not answer a read within `timeout_ms` is that
+  unit's problem, as on a serial line - its tags are greyed ("No value", alarms on them not checked), the badge names it
+  ("plc unit 2: no answer"), it is asked again in the next round, and the other units are read on over the same
+  connection. 0.13.0 closed the connection and made it anew at every such timeout: `status_tag` went off, every tag of
+  the driver was greyed, and the units after the silent one in the map were never read. A write to the silent unit is
+  sent and told "Not sent: <tag> (no answer)" without making the connection anew. A device addressed directly (one unit)
+  behaves as before: its timeout makes the connection anew.
+- One rule for when a line or a connection is made anew, for Modbus TCP, RTU and ASCII: when no unit has answered its
+  latest read (an exception answer, also a gateway's 0x0A / 0x0B, counts as an answer; a unit not asked yet does not). With
+  one unit that is its timeout. It replaces "a whole round in which no unit answers" of a serial line: a line with one unit
+  is opened again at its first timeout (the rest of the round is not asked first), and "unit 1 does not answer" is no
+  longer said before the reconnect line. Making it anew is a start: no unit is kept as "not answering".
+- Modbus TCP: an answer that comes after `timeout_ms` (it carries the transaction id of the request that was given up)
+  is dropped, and the driver goes on waiting for the answer to the request on the wire. The ids of the last 16 requests that
+  timed out are remembered until the connection is made anew. An answer with an id that was never given up, a broken
+  header or a frame of a wrong length still makes the connection anew, and so does a frame cut short by the timeout
+  (0.13.0: "timeout"; now "a frame cut short"). Modbus RTU / ASCII have no transaction id: a unit that answers later than
+  `timeout_ms` needs a longer `timeout_ms` (README).
+
 ## 0.13.0 - 2026-12-09
 
 Two additions for moving pictures (issue #487): a widget can turn and grow around a point of its own (`pivot_x` /
