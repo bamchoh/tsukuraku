@@ -99,6 +99,18 @@ public:
     // T14, #483); the ms since that round began. Its tags are
     // greyed and their alarms not checked (comm_watch.hpp) until a round is read in time; writes go on. Any thread.
     virtual uint32_t values_old_ms() const { return 0; }
+    // The same, unit by unit (#523): a driver with several units (Modbus on a shared line or behind a gateway) decides it
+    // for each unit, by the time since that unit's last complete read; a unit that does not answer is "no answer"
+    // (not_answering), not old. unit -1: the whole driver (one unit, or a driver without units). Any thread.
+    struct OldValues { int unit; uint32_t ms; };
+    virtual std::vector<OldValues> values_old_units() const
+    {
+        const uint32_t ms = values_old_ms();
+        if(ms == 0) return {};
+        return { OldValues{ -1, ms } };
+    }
+    // Does unit `unit` of this driver give `tag` its value (a row it reads)? (comm_watch greys the tags of an old unit.)
+    virtual bool unit_reads_tag(int unit, const Tag& tag) const { (void)unit; (void)tag; return true; }
     // The values are old because the rounds themselves are slow (the last complete round took longer than the limit -
     // not writes that starve the reads): what to do, for the log ("" = not that). Any thread.
     virtual std::string values_old_advice() const { return ""; }

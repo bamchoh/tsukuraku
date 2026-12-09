@@ -104,6 +104,7 @@ public:
         if(written) return std::nullopt;
         return blocked ? WriteProblem::NotAllowed : WriteProblem::NotWritable;
     }
+    bool unit_reads_tag(int unit, const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.readable && it.unit == unit) return true; return false; }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.area == Area::Coil || it.dtype == DType::Bool)) return true; return false; }
     const char* type() const override { return framing_ == Framing::Tcp ? "modbus_tcp" : framing_ == Framing::Rtu ? "modbus_rtu" : "modbus_ascii"; }
 

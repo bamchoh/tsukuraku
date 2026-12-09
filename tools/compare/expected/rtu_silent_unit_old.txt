@@ -1,0 +1,4 @@
+# rtu_silent_unit_old: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- sys.comm.old: (none) | changelog.d/stale-when-late.md (the tag is new: 0.11.0 does not have it)
++ sys.comm.old: 0 | changelog.d/unit-old-values.md (Changed: unit 3's timeouts of 2.5 s do not count against units 1, 2 and 4 - their values are never old; 0.13.0 had 0 -> 1 -> 0 here, and its alarm on a, sys.alarm.unchecked 0 -> 1 -> 0)

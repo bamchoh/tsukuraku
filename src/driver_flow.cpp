@@ -68,11 +68,34 @@ bool FlowDriver::writes_waiting()
 
 uint32_t FlowDriver::values_old_ms() const
 {
-    if(source() != Source::Polling || state_.load() != State::Running) return 0;
-    const uint64_t r = last_round_.load();
-    const uint32_t began = static_cast<uint32_t>(r >> 32), took = static_cast<uint32_t>(r);
-    const uint32_t now = millis(), limit = old_ms();
-    return now - began - took > limit || took > limit ? now - began : 0;
+    uint32_t most = 0;
+    for(const OldValues& o : values_old_units()) most = std::max(most, o.ms);
+    return most;
+}
+
+// T14 / T14u: a unit is old when the time since its last complete read ended is longer than old_ms(), or that read took
+// longer - without the time spent on other units' reads that got no answer (lost_ms_ since then, and a read of another
+// unit still on the wire). One unit: the driver's rounds, as #506 had it.
+std::vector<Driver::OldValues> FlowDriver::values_old_units() const
+{
+    if(source() != Source::Polling || state_.load() != State::Running) return {};
+    const uint32_t limit = old_ms();
+    // (the read on the wire first, then lost_ms_: the thread adds a timeout to lost_ms_ before it clears wire_, so a
+    // timeout that ends between the two is taken off twice - never not at all; lost_ms_ under the lock: not older than
+    // the pass_ it is compared with)
+    const uint64_t wire = wire_.load();
+    const int wire_unit = wire ? static_cast<int>(static_cast<uint32_t>(wire)) - 2 : 0;
+    std::vector<OldValues> out;
+    std::lock_guard<std::mutex> lock(unit_lock_);
+    const uint32_t lost = lost_ms_.load(), now = millis();          // (now: after all that is read here)
+    const uint32_t wire_ms = wire ? now - static_cast<uint32_t>(wire >> 32) : 0;
+    for(const auto& [u, p] : pass_) {
+        if(silent_units_.count(u)) continue;                            // ("no answer": not old as well)
+        int64_t since = static_cast<int64_t>(static_cast<uint32_t>(now - p.ended)) - static_cast<uint32_t>(lost - p.lost);
+        if(wire && wire_unit != u) since -= wire_ms;                    // (another unit's read: maybe a timeout)
+        if(since > static_cast<int64_t>(limit) || p.took > limit) out.push_back({ units_read_ > 1 ? u : -1, now - p.began });
+    }
+    return out;
 }
 
 std::string FlowDriver::values_old_advice() const
@@ -256,8 +279,10 @@ FlowDriver::Step FlowDriver::round()
     std::set<int> skip;                       // the units that did not answer a read in this round (T10)
     std::set<int> units;                      // the units this round reads (-1: a driver without units - the path is one)
     for(size_t i = 0; i < n; i++) units.insert(read_unit(i));
+    if(units.empty()) units.insert(-1);       // (nothing to read: the driver is one - T14 as before, e.g. writes only)
     std::set<int> resting;                    // T15: units whose rest is not over - not asked in this round
     for(const auto& r : rest_) if(static_cast<int32_t>(t0 - r.second.due) < 0) resting.insert(r.first);
+    uint32_t lost_here = 0;                   // T14u: the ms of this round's reads that got no answer (a unit's, T10)
     if(n == 0) {                              // nothing to read: what waits goes out all the same (System > Addresses)
         const Step s = serve_writes_and_devices(true);
         if(s != Step::Go) return s;
@@ -268,7 +293,15 @@ FlowDriver::Step FlowDriver::round()
         if((s = keepalive_due()) != Step::Go) return s;
         const int unit = read_unit(i);
         if(skip.count(unit) || resting.count(unit)) { all_answered = false; continue; }
+        const uint32_t sent = millis();
+        wire_ = (static_cast<uint64_t>(sent) << 32) | static_cast<uint32_t>(unit + 2);
         const Answer a = read(i);
+        if(a.kind == Outcome::NoAnswer && units.size() > 1) {            // T14u: not counted against the other units
+            const uint32_t ms = millis() - sent;
+            lost_here += ms;
+            lost_ms_ += ms;
+        }
+        wire_ = 0;
         asked++;
         if(!running_) return Step::Stopped;
         if(a.kind == Outcome::Refused && a.unit >= 0) {                 // T6u: a gateway says the unit behind it does not answer
@@ -302,9 +335,16 @@ FlowDriver::Step FlowDriver::round()
         return Step::Lost;
     }
     if(!round_complete()) return Step::Go;                              // (the round is done again: a re-plan)
-    const uint32_t elapsed = millis() - t0;
+    const uint32_t elapsed = millis() - t0, took = elapsed > lost_here ? elapsed - lost_here : 0;
     last_round_ms_ = elapsed;
-    last_round_ = (static_cast<uint64_t>(t0) << 32) | elapsed;          // (T14: one value - read whole from the UI thread)
+    last_round_ = (static_cast<uint64_t>(t0) << 32) | took;             // (T14: one value - read whole from the UI thread)
+    {
+        // T14u: the units read whole in this round (not silent, not resting, every read answered) have a new complete read
+        std::lock_guard<std::mutex> lock(unit_lock_);
+        units_read_ = units.size();
+        const uint32_t lost = lost_ms_.load();
+        for(int u : units) if(!skip.count(u) && !resting.count(u)) pass_[u] = { t0, took, t0 + elapsed, lost };
+    }
     if(state_ == State::Initialising) open_queue();                     // (before link_polled lets accept_write say yes)
     link_polled();                                                      // T7 (the first on a connection: T4)
     if(state_ == State::Initialising) {
@@ -435,6 +475,7 @@ void FlowDriver::clear_units()
     rest_.clear();
     std::lock_guard<std::mutex> lock(unit_lock_);
     silent_units_.clear();
+    pass_.clear();
 }
 
 // T15: the unit's read got no answer - not asked by the rounds' reads for reconnect_ms after now, then twice as long after
@@ -542,7 +583,7 @@ void FlowDriver::unit_state(int unit, bool answering)
         const bool silent = silent_units_.count(unit) != 0;
         if(silent != answering) return;                     // (no change)
         if(answering) silent_units_.erase(unit);
-        else silent_units_.insert(unit);
+        else { silent_units_.insert(unit); pass_.erase(unit); }        // (T14u: old again only after a complete read)
     }
     if(answering) HML_INFO("%s %s: unit %d answers again", type(), describe().c_str(), unit);
     else HML_WARN("%s %s: unit %d does not answer", type(), describe().c_str(), unit);
