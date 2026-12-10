@@ -754,6 +754,56 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 - The list of widgets and keys, and what each key takes, is `src/check_schema.inc`, generated from the designer's `schema.js` (`node tools/skill/gen_reference.js`.
   A test fails if they drift apart). Missing translations, and long translations that may not fit, are shown in the designer's problem list.
 
+### Testing what the project does (`--test`)
+
+```
+hml_runtime project.json --test tests/start_stop.json
+```
+
+`--check` says what is written wrong.
+`--test` says whether the project does what it should when it is operated.
+A scenario is a list of steps: what the PLC gives, what the operator presses, and what should follow.
+Like `--check`, it opens no window, connects to no device and writes nothing to the project folder (the records go into a temporary folder).
+
+```json
+{ "name": "start and stop",
+  "steps": [
+    { "set": { "line_ready": true, "temp": 25 } },
+    { "press": "start_btn" },
+    { "expect": { "tag": "line_running", "value": true } },
+    { "expect": { "screen": "running" } },
+    { "set": { "temp": 95 } },
+    { "expect": { "alarm": "temp_hi", "active": true }, "within_ms": 1000 },
+    { "press": "stop_btn", "hold_ms": 300 },
+    { "expect": { "popup": "confirm_stop" } } ] }
+```
+
+```
+scenario: tests/start_stop.json - start and stop
+ok   1 set line_ready=true temp=25
+ok   2 press "start_btn"
+FAIL 3 expect line_running = true: it is false
+...
+1 failed
+```
+
+| Step | What it does |
+| --- | --- |
+| `{ "set": { "<tag>": <value>, ... } }` | Puts the values into the tags as a read from the PLC would (a tag of a `ro` row too) |
+| `{ "press": "<name>" }` | Presses the widget of that `"name"` at its middle, as a finger does. `"hold_ms"` keeps it down that long (80 ms without) |
+| `{ "wait": <ms> }` | Lets that much time pass: scripts, alarms, transfers and schedules run |
+| `{ "expect": { "tag": "<tag>", "value": <value> } }` | The tag holds that value (a number within a relative 1e-9, a text exactly) |
+| `{ "expect": { "screen": "<screen>" } }` | That screen is shown |
+| `{ "expect": { "popup": "<popup>" } }` | That popup is open (`""`: no popup is open) |
+| `{ "expect": { "alarm": "<alarm>", "active": true } }` | The alarm is active (`false`: it is not) |
+
+- An `expect` with `"within_ms"` waits until it holds, at most that long. Without it, it must hold at once.
+- The PLCs' tags are memory. What the HMI writes goes into the tag when the driver would send it: a `ro` row, a value outside `write_ranges`, a value its address cannot hold are refused as on the device, and the step after it says what the tag still holds.
+- A press is kept from a widget as on the device, and the step fails and says why: it is covered there (a popup), the user lacks its `level` (nobody is logged in at the start), it is disabled, it is not shown, or two widgets have the name. Give the widgets a scenario presses a `"name"` of their own.
+- `simulation` does not run: the values come only from `set` and from the project itself.
+- The file is checked first (an unknown tag, screen, popup or alarm, a value a tag never holds, a key that is not there). Then nothing runs, and each mistake is a `FAIL` line.
+- Exit code 0 when every step passes, 1 when one fails. Keep the scenarios in a `tests/` folder of the project, and run each of them after a change.
+
 ### Checking the load
 
 How busy the device gets with a large project can be checked with `--stats`.

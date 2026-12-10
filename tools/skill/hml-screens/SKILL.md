@@ -37,6 +37,7 @@ and render them with the runtime (`hml_runtime`) in the same folder as the desig
    (if there is text next to it that shows a value, check with the longest value using `--set`).
    The back button is `{ "action": "back" }` (returns to the previous screen). If the destination is fixed, `goto`.
 4. **Check** ("How to check" below). Get rid of the `--check` errors, look at the picture, and fix overlap, overflow and poor readability.
+   When the project has scenarios (`tests/*.json`), run each with `--test` too.
    Rework from the picture 2 to 3 times at most.
 5. Report: the files made / changed, the tags added, what you decided, the points you want the user to look at.
    At the end, say "Check the look and the Problems list in the designer" (an open designer reloads by itself
@@ -210,9 +211,40 @@ Things to know:
   a character that exists (`℃` → `°C` and the like), or have the user provide a font that contains the character.
 - The exit code is 0 if there are no errors, 1 if there are.
 
-### When you want to check what happens after a press
+### When you want to check what an operation does (a scenario)
 
-Only when you want to check even the result of pressing a button (screen change, change of a value), run the runtime normally.
+To check what pressing does (a value is written, the screen changes, a popup opens, an alarm comes), write a scenario and run it with `--test`.
+Like `--check`, it opens no window, connects to no equipment and writes nothing to the project. Put it in the project's `tests/` folder.
+
+```json
+{ "name": "start and stop",
+  "steps": [
+    { "set": { "line_ready": true } },
+    { "press": "start_btn" },
+    { "expect": { "tag": "line_running", "value": true } },
+    { "expect": { "screen": "running" } },
+    { "set": { "temp": 95 } },
+    { "expect": { "alarm": "temp_hi", "active": true }, "within_ms": 1000 },
+    { "press": "stop_btn" },
+    { "expect": { "popup": "confirm_stop" } } ] }
+```
+
+```powershell
+& "<designer folder>\hml_runtime.exe" "<project>\project.json" --test "<project>\tests\start_stop.json"
+```
+
+- `set`: what the PLC gives. `press`: the widget of that `"name"`, pressed at its middle as a finger (`"hold_ms"` to keep it down).
+  `wait`: ms. `expect`: a `tag` and its `value`, a `screen`, a `popup` (`""`: none open), an `alarm` and `active`; `"within_ms"` waits for it.
+- **Give each widget the scenario presses a `"name"` of its own** (two of one name, or none, is a `FAIL`).
+- One line a step: `ok   2 press "start_btn"`, `FAIL 3 expect line_running = true: it is false`. Exit code 0 if every step passes.
+- A press is refused as on the device, and the line says why: covered by a popup, a `level` the user lacks (nobody is logged in), disabled, not shown.
+- The PLC is memory: what the HMI writes is there if the driver would send it (a `ro` row and `write_ranges` refuse as on the device).
+  `simulation` does not run. A `FAIL` on a write to the PLC is often a row that is `ro` or outside `write_ranges`: report it, do not change `drivers`.
+- A `FAIL` is a result: fix the screen if the screen is wrong, but do not change the scenario to make it pass. When you cannot tell which is wrong, report it.
+
+### When you want to see the screen after a press
+
+Only when you want to see the picture after pressing a button, run the runtime normally (to check what the press does, a scenario above is enough).
 **Running it on the real project connects to equipment and records logs, so always do it on a copy.**
 
 ```powershell
