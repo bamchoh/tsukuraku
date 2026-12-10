@@ -24,7 +24,7 @@ void Checker::check_style(const std::string& where, const std::string& sel, cons
 }
 
 // Does the widget write the tag of this binding ("" = "bind": "tag")? As the runtime decides it (ui_binding.cpp: parse_bindings).
-static bool bind_writes(const json& w, const std::string& kind, const json& spec)
+bool bind_writes(const json& w, const std::string& kind, const json& spec)
 {
     if(spec.is_object()) if(const json* tw = jget(spec, "two_way"); tw && tw->is_boolean()) return tw->get<bool>();
     const std::string type = jstr(w, "type", "");

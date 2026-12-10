@@ -9,6 +9,7 @@
 //                       simulated values, scripts that write what a device gives
 //   check_screens.cpp   the screens: their files and names, templates, and every widget (keys, styles, binds,
 //                       actions, animations) against the designer's schema
+//   check_connect.cpp  advice: a button that does nothing, a tag nothing gives a value or nothing uses, a screen nothing opens
 //   check_glyphs.cpp    characters the font has no glyph for
 //
 // Everything is in hml::check_detail, an inline namespace: the names are used as before, and they cannot meet a
@@ -138,6 +139,7 @@ void check_tag_devices(Checker& c, const json& root);
 void check_simulation(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
 void check_script_writes(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
 // check_screens.cpp
+bool bind_writes(const json& w, const std::string& kind, const json& spec);       // does the widget write the tag of this binding
 void read_screens(Checker& c, const json& root, const std::string& pj, std::vector<Screen>& screens, std::vector<std::string>* screen_names);
 // check_sections.cpp
 void check_scripts(Checker& c, const json& root);
@@ -159,6 +161,8 @@ void check_sound(Checker& c, const json& root);
 void check_schedules(Checker& c, const json& root);
 // check_screens.cpp
 void check_templates(Checker& c, const std::vector<Screen>& screens);
+// check_connect.cpp: advice on how the parts are connected (#491)
+void check_connectivity(Checker& c, const json& root, const std::vector<Screen>& screens, const std::string& pj);
 
 } // namespace check_detail
 } // namespace hml

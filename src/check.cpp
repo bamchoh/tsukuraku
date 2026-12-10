@@ -689,6 +689,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
         c.file = s.file;
         c.walk(s.def, s.file == pj ? "screen \"" + jstr(s.def, "name", "") + "\"" : "", true);
     }
+    check_connectivity(c, root, screens, pj);
     // buttons held down (a jog: ON while pressed) and no heartbeat: if the HMI freezes, or its connection goes, while one
     // is held, the HMI cannot take the ON back - only the PLC can, and it needs a heartbeat to see it (README "Heartbeat")
     c.file = pj;
