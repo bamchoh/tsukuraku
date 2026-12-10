@@ -33,7 +33,7 @@ nav:
       - デザイナーを始める: ja/designer/start.md
       - 画面を作る: ja/designer/screen.md
       - タグとドライバー: ja/designer/tags-drivers.md
-      - アラーム・トレンド・ログ: ja/designer/features.md
+      - アラーム、トレンド、ログ: ja/designer/features.md
       - AI に画面を作ってもらう: ja/designer/ai.md
       - 装置へ送る: ja/designer/deploy.md
   - 装置の前の人:
