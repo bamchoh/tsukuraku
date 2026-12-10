@@ -33,6 +33,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace hml {
@@ -266,6 +267,8 @@ void add_stale_styles(lv_obj_t* obj);   // once per widget, when it is made
 bool set_stale(lv_obj_t* obj, bool stale);   // true: it changed
 // The widget a binding of obj greys: obj, or the button whose text obj is (its fill is greyed too - review 5, Z3).
 lv_obj_t* stale_widget(lv_obj_t* obj);
+// The widgets built with a "name" (ui_widget.cpp; Ui::named_widgets): taken out when they are deleted
+std::unordered_map<lv_obj_t*, std::string>& widget_names();
 // A colour of obj was changed by a binding: the texts of the stale widgets around it are looked at again (review 5, Z4).
 void stale_colours_changed(lv_obj_t* obj);
 // The texts of a stale widget read 4.5 : 1 against what is behind them, as they are drawn (ui_binding.cpp). afresh:

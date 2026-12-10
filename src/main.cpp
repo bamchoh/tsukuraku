@@ -133,7 +133,7 @@ int usage(const char* argv0)
                          "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime show this time, not the clock)\n"
                          "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is)\n"
                          "       %s <project.json> --test <scenario.json>\n"
-                         "           (no window, the PLCs' tags as memory: runs the steps - set, wait, expect - and says each; exit code 1 if one fails)\n"
+                         "           (no window, the PLCs' tags as memory: runs the steps - set, press, wait, expect - and says each; exit code 1 if one fails)\n"
                          "       %s <project.json> --capabilities | --capabilities-json\n"
                          "           (what the project can do beyond drawing screens: devices it writes to, where it sends data,\n"
                          "            ports it opens, what runs by itself. Read from its files, nothing is started)\n"

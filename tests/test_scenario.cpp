@@ -42,6 +42,8 @@ struct Scenario {
     {
         std::ofstream(tmp.path() / "project.json", std::ios::binary) << project;
         REQUIRE(hml::project().load((tmp.path() / "project.json").generic_string()));
+        fs::create_directories(tmp.path() / "logs");
+        hml::project().start_logs(false, (tmp.path() / "logs").generic_string());   // (alarms as --test: into a folder of its own)
         memory = std::make_unique<ScenarioMemory>(hml::project().section("drivers"));
         transfers().load(hml::project().section("transfers"), nullptr, none);
         transfers().start();
@@ -52,6 +54,7 @@ struct Scenario {
     {
         transfers().clear();
         memory.reset();
+        hml::project().stop_logs();
         hml::project().unload();
     }
     ScenarioResult run(const std::string& text)
@@ -158,7 +161,7 @@ TEST_CASE("scenario: what is wrong with the file is said with its place, and not
     CHECK(problems(R"json([])json") == std::vector<std::string>{ "a scenario is an object: { \"name\": ..., \"steps\": [ ... ] }" });
     const auto p = problems(R"json({ "nmae": "x", "steps": [
         { "set": { "ghost": 1 } }, { "set": { "sp": "abc" } }, { "wait": -5 }, { "expect": { "tag": "sp" } },
-        { "expect": { "tag": "sp", "value": 1.5 } }, { "set": { "sp": 1 }, "wait": 10 }, { "press": "x" }, { "wait": 10, "within_ms": 100 },
+        { "expect": { "tag": "sp", "value": 1.5 } }, { "set": { "sp": 1 }, "wait": 10 }, { "click": "x" }, { "wait": 10, "within_ms": 100 },
         { "expect": { "tag": "sp", "value": 1, "within": 3 } }, 5 ] })json");
     for(const auto& l : p) MESSAGE(l);
     CHECK(has(p, "unknown key \"nmae\" (name, steps)"));
@@ -167,10 +170,10 @@ TEST_CASE("scenario: what is wrong with the file is said with its place, and not
     CHECK(has(p, "steps[2]: \"wait\": the time in ms"));
     CHECK(has(p, "steps[3]: expect: \"value\" is needed"));
     CHECK(has(p, "steps[4]: expect: \"sp\" never holds 1.5"));
-    CHECK(has(p, "steps[5]: one of \"set\", \"wait\", \"expect\" (2 given)"));
-    CHECK(has(p, "steps[6]: unknown key \"press\""));
+    CHECK(has(p, "steps[5]: one of \"set\", \"press\", \"wait\", \"expect\" (2 given)"));
+    CHECK(has(p, "steps[6]: unknown key \"click\""));
     CHECK(has(p, "steps[7]: \"within_ms\" belongs to an \"expect\""));
-    CHECK(has(p, "steps[8]: expect: unknown key \"within\""));
+    CHECK(has(p, "steps[8]: expect tag: unknown key \"within\""));
     CHECK(has(p, "steps[9]: a step is an object"));
     const ScenarioResult r = s.run(R"json({ "steps": [ { "set": { "sp": 9 } }, { "set": { "ghost": 1 } } ] })json");
     CHECK(r.failed == 1);
@@ -187,4 +190,102 @@ TEST_CASE("scenario: a string tag and a text value; true for a bool tag is 1")
     CHECK(r.lines[1] == "ok   2 expect name = line 1");
     CHECK(r.lines[2] == "ok   3 expect start = true");
     CHECK(r.lines[3] == "FAIL 4 expect name = line 2: it is line 1");
+}
+
+namespace {
+
+// buttons on a screen, a popup over them, another screen, an alarm; a button of level 2 and one an "enabled" binding switches
+const char* kPressProject = R"json({ "start_screen": "main",
+  "users": { "list": [ { "name": "op", "level": 1, "pin": "1111" } ] },
+  "tags": [ { "name": "run", "type": "bool" }, { "name": "temp", "type": "float" }, { "name": "ack", "type": "int" }, { "name": "allow", "type": "bool" },
+            { "name": "held", "type": "bool" }, { "name": "pressed", "type": "int" } ],
+  "alarms": { "items": [ { "name": "hot", "tag": "temp", "condition": "gt", "value": 80, "message": "hot" } ] },
+  "screens": [
+    { "name": "main", "children": [
+      { "type": "button", "name": "go", "text": "Go", "x": 10, "y": 10, "w": 70, "h": 40, "on_click": [ { "action": "set", "tag": "run", "value": true }, { "action": "goto", "screen": "sub" } ] },
+      { "type": "button", "name": "ask", "text": "Ask", "x": 10, "y": 60, "w": 70, "h": 40, "on_click": { "action": "popup", "screen": "confirm" } },
+      { "type": "button", "name": "under", "text": "Under", "x": 200, "y": 110, "w": 80, "h": 40, "on_click": { "action": "set", "tag": "ack", "value": 9 } },
+      { "type": "button", "name": "boss", "text": "Boss", "x": 10, "y": 110, "w": 70, "h": 40, "level": 2, "on_click": { "action": "set", "tag": "ack", "value": 50 } },
+      { "type": "button", "name": "gated", "text": "Gated", "x": 10, "y": 160, "w": 70, "h": 40, "bind": { "enabled": "allow" }, "on_click": { "action": "set", "tag": "ack", "value": 60 } },
+      { "type": "button", "name": "jog", "text": "Jog", "x": 100, "y": 10, "w": 70, "h": 40,
+        "on_press": [ { "action": "set", "tag": "held", "value": true }, { "action": "inc", "tag": "pressed", "by": 1 } ], "on_release": { "action": "set", "tag": "held", "value": false } },
+      { "type": "label", "name": "twin", "text": "a", "x": 200, "y": 10 }, { "type": "label", "name": "twin", "text": "b", "x": 200, "y": 40 } ] },
+    { "name": "sub", "children": [ { "type": "button", "name": "back", "text": "Back", "on_click": { "action": "goto", "screen": "main" } } ] },
+    { "name": "confirm", "popup": true, "w": 200, "h": 150, "children": [
+      { "type": "button", "name": "yes", "text": "Yes", "x": 10, "y": 10, "w": 80, "h": 40, "on_click": [ { "action": "inc", "tag": "ack", "by": 1 }, { "action": "close" } ] } ] } ] })json";
+
+} // namespace
+
+TEST_CASE("scenario: press - at the widget's middle as a finger: an action runs, a goto changes the screen, a popup opens and closes")
+{
+    Scenario s(kPressProject);
+    const ScenarioResult r = s.run(R"json({ "steps": [
+        { "expect": { "screen": "main" } }, { "expect": { "popup": "" } },
+        { "press": "ask" }, { "expect": { "popup": "confirm" } },
+        { "press": "yes" }, { "expect": { "popup": "" } }, { "expect": { "tag": "ack", "value": 1 } },
+        { "press": "go" }, { "expect": { "tag": "run", "value": true } }, { "expect": { "screen": "sub" } },
+        { "press": "back" }, { "expect": { "screen": "main" } } ] })json");
+    MESSAGE(all(r));
+    CHECK(r.failed == 0);
+    CHECK(r.lines[2] == "ok   3 press \"ask\"");
+    CHECK(r.lines[3] == "ok   4 expect popup \"confirm\" open");
+    CHECK(r.lines[5] == "ok   6 expect no popup");
+    CHECK(r.lines[9] == "ok   10 expect screen \"sub\"");
+}
+
+TEST_CASE("scenario: press is kept from a widget as on the device - covered by a popup, a level the user lacks, disabled; not shown, two of a name")
+{
+    Scenario s(kPressProject);
+    const ScenarioResult r = s.run(R"json({ "steps": [
+        { "press": "boss" }, { "press": "gated" }, { "press": "twin" }, { "press": "back" },
+        { "set": { "allow": true } }, { "press": "gated" }, { "expect": { "tag": "ack", "value": 60 } },
+        { "press": "ask" }, { "press": "under" }, { "expect": { "tag": "ack", "value": 60 } } ] })json");
+    MESSAGE(all(r));
+    CHECK(r.lines[0] == "FAIL 1 press \"boss\": the user who is logged in may not operate it (its \"level\")");
+    CHECK(r.lines[1] == "FAIL 2 press \"gated\": it is disabled");
+    CHECK(r.lines[2] == "FAIL 3 press \"twin\": 2 widgets of that name are shown - give each its own name");
+    CHECK(r.lines[3] == "FAIL 4 press \"back\": no widget of that name is shown (screen \"main\")");
+    CHECK(r.lines[5] == "ok   6 press \"gated\"");
+    CHECK(r.lines[6] == "ok   7 expect ack = 60");
+    CHECK(r.lines[8].rfind("FAIL 9 press \"under\": the popup \"confirm\" is pressed there (at ", 0) == 0);
+    CHECK(r.lines[9] == "ok   10 expect ack = 60");
+    CHECK(r.failed == 5);
+}
+
+TEST_CASE("scenario: hold_ms keeps the finger down - on_press, then on_release")
+{
+    Scenario s(kPressProject);
+    // (the press of a step ends before the next step: what it held is let go again)
+    const ScenarioResult r = s.run(R"json({ "steps": [ { "press": "jog", "hold_ms": 300 }, { "expect": { "tag": "held", "value": false } },
+        { "expect": { "tag": "pressed", "value": 1 } } ] })json");
+    MESSAGE(all(r));
+    CHECK(r.lines[0] == "ok   1 press \"jog\" for 300 ms");
+    CHECK(r.failed == 0);
+}
+
+TEST_CASE("scenario: expect alarm - active or not, at once or within_ms; unknown screens, popups and alarms are mistakes of the file")
+{
+    Scenario s(kPressProject);
+    const ScenarioResult r = s.run(R"json({ "steps": [
+        { "expect": { "alarm": "hot", "active": false } },
+        { "set": { "temp": 90 } }, { "expect": { "alarm": "hot", "active": true }, "within_ms": 500 },
+        { "set": { "temp": 20 } }, { "expect": { "alarm": "hot", "active": true } } ] })json");
+    MESSAGE(all(r));
+    CHECK(r.lines[0] == "ok   1 expect alarm \"hot\" not active");
+    CHECK(r.lines[2] == "ok   3 expect alarm \"hot\" active within 500 ms");
+    CHECK(r.lines[4] == "FAIL 5 expect alarm \"hot\" active: it is not");
+    const auto p = scenario_problems(json::parse(R"json({ "steps": [
+        { "expect": { "screen": "nowhere" } }, { "expect": { "screen": "confirm" } }, { "expect": { "popup": "main" } },
+        { "expect": { "alarm": "cold", "active": true } }, { "expect": { "alarm": "hot" } }, { "press": "" }, { "wait": 5, "hold_ms": 10 },
+        { "expect": { "screen": "main", "value": 1 } }, { "expect": { "colour": "red" } } ] })json"));
+    for(const auto& l : p) MESSAGE(l);
+    CHECK(has(p, "steps[0]: expect screen: unknown screen \"nowhere\""));
+    CHECK(has(p, "steps[1]: expect screen: \"confirm\" is a popup (expect popup)"));
+    CHECK(has(p, "steps[2]: expect popup: \"main\" is no popup (expect screen)"));
+    CHECK(has(p, "steps[3]: expect alarm: unknown alarm cold"));
+    CHECK(has(p, "steps[4]: expect alarm: \"active\": true or false"));
+    CHECK(has(p, "steps[5]: \"press\": the \"name\" of a widget"));
+    CHECK(has(p, "steps[6]: \"hold_ms\" belongs to a \"press\""));
+    CHECK(has(p, "steps[7]: expect screen: unknown key \"value\""));
+    CHECK(has(p, "steps[8]: \"expect\": { \"tag\""));
 }
