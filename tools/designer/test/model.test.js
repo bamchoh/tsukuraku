@@ -19,7 +19,7 @@ const deq = (actual, expected, msg) => assert.deepEqual(plain(actual), plain(exp
 function load() {
   const ctx = vm.createContext({ console, refreshes: 0 });
   vm.runInContext('var App = { refresh() { refreshes++; } };', ctx);
-  for (const f of ['util.js', 'schema.js', 'model.js', 'model_tags.js', 'model_design.js', 'model_texts.js', 'model_project.js', 'model_problems.js']) {
+  for (const f of ['util.js', 'schema.js', 'model.js', 'model_tags.js', 'model_design.js', 'model_texts.js', 'model_project.js', 'model_problems.js', 'model_connect.js']) {
     vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
   }
   const g = vm.runInContext('({ U, SCHEMA, M })', ctx);
@@ -4131,4 +4131,88 @@ test('panel overflow (#487): the field of a panel, its range as --check says it,
   I18N.lang = 'ja';
   assert.equal(I18N.label('overflow'), 'はみ出し表示');
   assert.notEqual(I18N.t(f.hint), f.hint, 'no Japanese hint');
+});
+
+// ---------------------------------------------------------------- model_connect.js: how the parts are connected (#491)
+
+// a project as the host gives it: { project, screens: { name: data }, files: { 'scripts/x.lua': code } }
+function connProject(project, screens, files) {
+  const g = load();
+  g.M.loadFromHost({ path: 'p/project.json', dir: 'p', project: JSON.stringify(Object.assign({ screens: Object.keys(screens).map(n => 'screens/' + n + '.json') }, project)),
+    screens: Object.entries(screens).map(([n, d]) => ({ file: 'screens/' + n + '.json', text: JSON.stringify(Object.assign({ name: n }, d)) })),
+    script_files: Object.entries(files || {}).map(([file, text]) => ({ file, text })) });
+  return g;
+}
+const connTexts = M => M.connectionFindings().map(x => x.text);
+
+test('connections: a button that does nothing; a checkable bound button and a button with an action are fine - as --check, advice (#491)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: [{ name: 'run', type: 'bool' }], simulation: { items: [{ tag: 'run', mode: 'square' }] } },
+    { a: { children: [{ type: 'button', name: 'idle', text: 'Start' }, { type: 'button', text: 'Run', checkable: true, bind: { checked: 'run' } },
+      { type: 'button', text: 'Stop', on_click: { action: 'set', tag: 'run', value: false } }] } });
+  const f = M.connectionFindings();
+  deq(f, [{ advice: true, text: 'button "idle": pressing it does nothing - give it an action (on_click), or make it a label', screen: 0, path: [0] }]);
+  assert.ok(M.advice().some(x => x.text === f[0].text) && !M.problems().some(x => x.text === f[0].text));
+});
+
+test('connections: a tag shown that nothing gives a value; a fixed init, a simulation, an action give one; a tag written and used nowhere (#491)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: [{ name: 'lost', type: 'int' }, { name: 'zero', type: 'int', init: 0 }, { name: 'limit', type: 'int', init: 80 },
+    { name: 'simd', type: 'int' }, { name: 'setp', type: 'int' }, { name: 'orphan', type: 'bool' }], simulation: { items: [{ tag: 'simd', mode: 'sine' }] } },
+  { a: { children: [{ type: 'label', bind: 'lost' }, { type: 'label', bind: 'zero' }, { type: 'label', bind: 'limit' }, { type: 'label', bind: 'simd' }, { type: 'label', bind: 'setp' },
+    { type: 'button', text: '+', on_click: { action: 'inc', tag: 'setp', by: 1 } }, { type: 'button', text: 'x', on_click: { action: 'set', tag: 'orphan', value: true } }] } });
+  const t = connTexts(M);
+  deq(t.filter(x => /^tag/.test(x)).map(x => x.replace(/ - .*/, '')).sort(), [
+    'tag "lost": it is shown (or used by an alarm), but nothing gives it a value',
+    'tag "orphan": it is written, but nothing uses it',
+    'tag "zero": it is shown (or used by an alarm), but nothing gives it a value']);
+  assert.equal(M.connectionFindings().find(x => /"orphan"/.test(x.text)).index, 5);
+});
+
+test('connections: a screen that nothing opens; the start screen, goto, popup and a script (inline or a file) open theirs (#491)', () => {
+  const back = { children: [{ type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }] };
+  const { M } = connProject({ start_screen: 'a', tags: [], scripts: [{ name: 's', trigger: 'startup', code: 'goto_screen("d")' }, { name: 'f', trigger: 'startup', file: 'scripts/f.lua' }] },
+    { a: { children: [{ type: 'button', text: 'B', on_click: { action: 'goto', screen: 'b' } }, { type: 'button', text: 'C', on_click: { action: 'popup', screen: 'c' } }] },
+      b: back, c: { popup: true, children: [{ type: 'button', text: 'x', on_click: { action: 'close' } }] }, d: back, e: back, lone: back },
+    { 'scripts/f.lua': 'if false then goto_screen("e") end' });
+  deq(M.connectionFindings(), [{ advice: true, screen: 5, path: [], text: 'screen "lone": nothing opens it - make it the start screen, or open it with a goto or popup action (or from a script), or delete it' }]);
+});
+
+test('connections: a script that builds a name covers every name holding its quoted parts; tag[name] every tag (#491)', () => {
+  const tags = [{ name: 'm1_state', type: 'int' }, { name: 'm2_state', type: 'int' }, { name: 'lost', type: 'int' }];
+  const shown = { children: [{ type: 'label', bind: 'm1_state' }, { type: 'label', bind: 'm2_state' }, { type: 'label', bind: 'lost' }] };
+  const back = { children: [{ type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }] };
+  let { M } = connProject({ start_screen: 'a', tags, scripts: [{ name: 's', trigger: 'interval', interval_ms: 200, file: 'scripts/s.lua' }] },
+    { a: shown, page2: back, lone: back }, { 'scripts/s.lua': 'for i = 1, 2 do tag["m" .. i .. "_state"] = i end\nif false then goto_screen("page" .. 2) end' });
+  deq(connTexts(M).map(x => x.replace(/ - .*/, '')), ['tag "lost": it is shown (or used by an alarm), but nothing gives it a value', 'screen "lone": nothing opens it']);
+  ({ M } = connProject({ start_screen: 'a', tags, scripts: [{ name: 's', trigger: 'interval', interval_ms: 200, code: "local n = 'x' tag[n] = 1" }] }, { a: shown, page2: back }));
+  deq(connTexts(M).map(x => x.replace(/ - .*/, '')), ['screen "page2": nothing opens it']);
+});
+
+test('connections: the shipped projects get no connection advice, their script files read as the host reads them (#491)', () => {
+  const root = path.join(__dirname, '..', '..', '..', 'projects');
+  for (const name of fs.readdirSync(root)) {
+    const dir = path.join(root, name), pj = path.join(dir, 'project.json');
+    if (!fs.existsSync(pj)) continue;
+    const { M, U } = load();
+    const text = fs.readFileSync(pj, 'utf8'), project = U.parseLooseJson(text);
+    const screens = (project.screens || []).map(s => typeof s === 'string' ? { file: s, text: fs.readFileSync(path.join(dir, s), 'utf8') } : { inline: true });
+    const script_files = (project.scripts || []).filter(s => s && typeof s.file === 'string').map(s => ({ file: s.file, text: fs.readFileSync(path.join(dir, s.file), 'utf8') }));
+    M.loadFromHost({ path: pj, dir, project: text, screens, script_files });
+    deq(connTexts(M), [], name);
+  }
+});
+
+test('connections: every text has a Japanese form (#491)', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of ['button "idle": pressing it does nothing - give it an action (on_click), or make it a label', 'button: pressing it does nothing - give it an action (on_click), or make it a label',
+    'image: pressing it does nothing - give it an action, or take its empty on_click out',
+    'tag "x": it is shown (or used by an alarm), but nothing gives it a value - map it to a PLC address, add it to "simulation", or write it from an action, a script or a transfer',
+    'tag "x": it is written, but nothing uses it - show it, use it in an alarm or a data log, map it to a PLC address, or delete it',
+    'screen "s": nothing opens it - make it the start screen, or open it with a goto or popup action (or from a script), or delete it']) {
+    const ja = I18N.t(t);
+    assert.notEqual(ja, t, t);
+    assert.ok(!/nothing|pressing/.test(ja), ja);
+  }
 });

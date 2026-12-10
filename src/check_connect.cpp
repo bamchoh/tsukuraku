@@ -4,7 +4,7 @@
 //   2. a tag that is shown, or used by an alarm, and that nothing gives a value
 //   3. a tag that is written and used nowhere
 //   4. a screen that nothing opens
-// The designer's problem list is to say the same in the same words (model_problems.js; the next step of #491).
+// The designer's problem list says the same in the same words (tools/designer/renderer/js/model_connect.js).
 // A script cannot be read: a tag or a screen named anywhere in the code of a script counts as used and as written (no
 // advice that may be wrong; a miss is better). A place that is not known counts the same way.
 // (The parts of the check: see check_internal.hpp.)

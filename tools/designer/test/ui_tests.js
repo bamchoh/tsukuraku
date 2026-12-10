@@ -1597,6 +1597,22 @@
     Panels.showView('screen');
   });
 
+  await test('readProject gives the code of the script files inside the folder - not of one outside it, nor a missing one (#491)', async () => {
+    const file = M.st.path, dir = M.st.dir;
+    const orig = await host.readProject(file);
+    const p = U.parseLooseJson(orig.project);
+    p.scripts = (p.scripts || []).concat([{ name: 'conn_in', trigger: 'startup', file: 'scripts/conn_in.lua' },
+      { name: 'conn_out', trigger: 'startup', file: '../conn_out.lua' }, { name: 'conn_gone', trigger: 'startup', file: 'scripts/conn_gone.lua' }]);
+    try {
+      ok((await host.writeFiles(dir, [{ rel: 'scripts/conn_in.lua', text: 'goto_screen("x")\n' }, { rel: 'project.json', text: U.toJson(p) }])).ok, 'written');
+      const r = await host.readProject(file);
+      const got = (r.script_files || []).filter(f => /^(scripts\/conn_|\.\.)/.test(f.file));
+      eq(JSON.stringify(got), JSON.stringify([{ file: 'scripts/conn_in.lua', text: 'goto_screen("x")\n' }]), 'only the file inside the folder');
+    } finally {
+      await host.writeFiles(dir, [{ rel: 'project.json', text: orig.project }]);
+    }
+  });
+
   await test('sim drivers: opening a project with one asks once to move its items into "simulation"; nothing is written before Save (#452)', async () => {
     const file = M.st.path, dir = M.st.dir, ask = App.ask;
     const orig = await host.readProject(file);
