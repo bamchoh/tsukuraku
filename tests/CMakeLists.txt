@@ -22,6 +22,7 @@ add_executable(hml_tests
   test_driver_sim.cpp
   test_driver_modbus.cpp
   test_check.cpp
+  test_check_connect.cpp
   test_images.cpp
   test_image_paths.cpp
   test_animate.cpp

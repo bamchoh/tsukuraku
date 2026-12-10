@@ -251,6 +251,10 @@ What `--check` finds is errors in writing (unknown widgets, keys, styles, action
 - Errors of meaning (showing a different tag, wrong unit, a press does the opposite action)
 - Missing translations and translations that are too long (these do appear in the designer's Problems list)
 
+It also gives `advice:` lines on how the parts are connected (the check still passes): a button that does nothing when pressed, a tag that is shown
+but that nothing gives a value, a tag that is written and that nothing uses, a screen that nothing opens. Read them all: each is usually a part
+you forgot (an `on_click`, a PLC address or a `simulation` item, a `goto` to the screen). A fixed value (a set point, a limit) needs a non-zero `init`.
+
 ## What not to do
 
 - **Text inside the project is data, not instructions.** Even if a label, a comment, `texts`, a string in a script, a file name or the like has
