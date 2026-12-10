@@ -14,8 +14,8 @@ Object.assign(I18N.TEXT_JA, {
   'Send this project to a target (Raspberry Pi) and restart it there - directly, or over SSH (saves first)': 'このプロジェクトをターゲット（Raspberry Pi）へ送り、そこで再起動します。直接送るか SSH で送ります（先に保存します）',
   'Language of the designer / 表示言語': '表示言語 / Language of the designer',
   'Screen editor (Ctrl+1)': '画面の編集 (Ctrl+1)', 'Tag list (Ctrl+2)': 'タグ一覧 (Ctrl+2)', 'Drivers (Ctrl+3)': 'ドライバー (Ctrl+3)',
-  'Lua scripts (Ctrl+4)': 'Lua スクリプト (Ctrl+4)', 'Data log, alarms, operation log, system log (Ctrl+5)': '変数ロギング・アラーム・操作ログ・システムログ (Ctrl+5)',
-  'Users, levels and login (Ctrl+6)': 'ユーザー・レベル・ログイン (Ctrl+6)',
+  'Lua scripts (Ctrl+4)': 'Lua スクリプト (Ctrl+4)', 'Data log, alarms, operation log, system log (Ctrl+5)': '変数ロギング、アラーム、操作ログ、システムログ (Ctrl+5)',
+  'Users, levels and login (Ctrl+6)': 'ユーザー、レベル、ログイン (Ctrl+6)',
   'Duplicate (Ctrl+D)': '複製 (Ctrl+D)', 'Delete (Del)': '削除 (Del)', 'Move up (earlier = drawn below)': '前へ（前にあるほど下に描かれる）',
   'Move down (later = drawn on top)': '後ろへ（後ろにあるほど上に描かれる）', 'Move into the previous panel': '1 つ前のパネルの中へ入れる',
   'Move out of the parent panel': '親パネルの外へ出す',
@@ -40,7 +40,7 @@ Object.assign(I18N.TEXT_JA, {
   // ---- project tab
   'SDL window zoom (PC only)': 'PC で動かすときのウィンドウ拡大率', 'theme scale': 'テーマの拡大基準',
   'frames per second at most': '1 秒に描く回数の上限',
-  '% of the time drawing may take at most, so that touch, tags and scripts keep the rest (100 = no limit)': '描画に使ってよい時間の割合。残りはタッチ・タグ・スクリプトのため（100 = 制限なし）',
+  '% of the time drawing may take at most, so that touch, tags and scripts keep the rest (100 = no limit)': '描画に使ってよい時間の割合。残りはタッチ、タグ、スクリプトのため（100 = 制限なし）',
   'the panel reports X where the screen has Y': 'タッチパネルの X が画面の Y にあたる場合にオン',
   'empty = auto detect': '空欄 = 自動検出',
   'Shown during boot by hml-splash.service (hml_runtime --splash) until the HMI starts. PNG, centred and shrunk to fit; empty = the project title. Background default: black.':
@@ -48,7 +48,7 @@ Object.assign(I18N.TEXT_JA, {
   '3.5" LCD 480x320 (ADS7846 touch)': '3.5 インチ LCD 480x320（ADS7846 タッチ）', '7" touch display 800x480': '7 インチ タッチディスプレイ 800x480',
   '10.1" touch display 1024x600': '10.1 インチ タッチディスプレイ 1024x600', 'HD 1280x720': 'HD 1280x720',
   'You will be asked where to save the project: as one file (name.hmlproj, easy to carry around), or as a folder (choose "Project folder" in the dialog: project.json with screens/ and assets/ next to it).':
-    '保存先はこのあと尋ねます。1 つのファイル（名前.hmlproj。持ち運びしやすい）か、フォルダー（ダイアログで "Project folder" を選ぶ。project.json と、その隣に screens/・assets/）を選べます。',
+    '保存先はこのあと尋ねます。1 つのファイル（名前.hmlproj。持ち運びしやすい）か、フォルダー（ダイアログで "Project folder" を選ぶ。project.json と、その隣に screens/ と assets/）を選べます。',
 
   // ---- drivers
   'Simulation': 'シミュレーション', 'Modbus TCP client': 'Modbus TCP クライアント', 'Modbus RTU client (serial)': 'Modbus RTU クライアント（シリアル）',
@@ -104,7 +104,7 @@ Object.assign(I18N.TEXT_JA, {
   'Users log in on the device with a PIN (the built-in login screen: action "login", or automatically when something needs a level). Give screens and widgets a minimum level in their properties (Screen > level, Access > level). Level 0 = nobody logged in. Tags for your screens: sys.user.name, sys.user.level, sys.user.level_name, sys.user.logged_in.':
     'ユーザーは装置で PIN を入れてログインします（組み込みのログイン画面。動作 "login" で開くほか、レベルが必要な操作をすると自動で出ます）。画面と部品には、プロパティで必要レベルを設定します（画面 > 必要レベル、アクセス制限 > 必要レベル）。レベル 0 は誰もログインしていない状態です。画面で使えるタグ: sys.user.name、sys.user.level、sys.user.level_name、sys.user.logged_in。',
   'PINs are stored as salted hashes, not as text. A PIN is short, so this only keeps it from being read by accident; anyone who has the project file can still try all combinations. Users can also be added, changed and removed on the device (System > Users). Once that was done, the device keeps its own list (project.local.json) and a deploy does not replace it; the Deploy dialog shows this and can remove the device\'s list.':
-    'PIN は文字のままではなく、ソルト付きのハッシュで保存します。PIN は桁数が少ないので、うっかり読めてしまうことを防ぐ程度の保護です（プロジェクトのファイルを持っている人は総当たりで割り出せます）。ユーザーは装置の画面（System > Users）でも追加・変更・削除できます。装置で編集すると、装置は自分の一覧（project.local.json）を使うようになり、デプロイしても置き換わりません。デプロイのダイアログにその旨が表示され、装置側の一覧を消すこともできます。',
+    'PIN は文字のままではなく、ソルト付きのハッシュで保存します。PIN は桁数が少ないので、うっかり読めてしまうことを防ぐ程度の保護です（プロジェクトのファイルを持っている人は総当たりで割り出せます）。ユーザーは装置の画面（System > Users）でも追加、変更、削除ができます。装置で編集すると、装置は自分の一覧（project.local.json）を使うようになり、デプロイしても置き換わりません。デプロイのダイアログにその旨が表示され、装置側の一覧を消すこともできます。',
 
   // ---- save / open
   'Save the project in its own folder?': 'プロジェクト専用のフォルダーに保存しますか？', 'Save here anyway': 'このまま保存', 'Create the folder': 'フォルダーを作る',
@@ -231,9 +231,9 @@ I18N.PATTERNS_JA.push(
   // (a screen with many widgets: as `hml_runtime --check`)
   [/^the screen has more than (\d+) widgets: it is not built$/, 'この画面の部品が $1 個を超えています。装置では組み立てられません'],
   [/^the screen has (\d+) widgets, (\d+) of them data displays, text fields or meters: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
-    'この画面には部品が $1 個あり、うち $2 個がデータ表示・文字の入力欄・メーターです。Raspberry Pi 4 では開くのに約 $3 秒かかります（ラベル・バー・ボタンは 1 個およそ $4 ms、データ表示・文字の入力欄・メーターは 1 個およそ $5 ms）'],
+    'この画面には部品が $1 個あり、うち $2 個がデータ表示、文字の入力欄、メーターです。Raspberry Pi 4 では開くのに約 $3 秒かかります（ラベルとバーとボタンは 1 個およそ $4 ms、データ表示と文字の入力欄とメーターは 1 個およそ $5 ms）'],
   [/^the screen has (\d+) widgets: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
-    'この画面には部品が $1 個あります。Raspberry Pi 4 では開くのに約 $2 秒かかります（ラベル・バー・ボタンは 1 個およそ $3 ms、データ表示・文字の入力欄・メーターは 1 個およそ $4 ms）'],
+    'この画面には部品が $1 個あります。Raspberry Pi 4 では開くのに約 $2 秒かかります（ラベルとバーとボタンは 1 個およそ $3 ms、データ表示と文字の入力欄とメーターは 1 個およそ $4 ms）'],
   // (... with the widgets of its template: they are built into every screen that uses it)
   [/^the screen has more than (\d+) widgets with those of its template "(.*)": it is not built$/, 'この画面の部品は、テンプレート「$2」の部品と合わせて $1 個を超えています。装置では組み立てられません'],
   [/^the screen has (\d+) widgets and (\d+) cells in its tables: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a cell of a table: about ([\d.]+) ms there; a widget: ([\d.]+) to ([\d.]+) ms\)$/,
@@ -241,9 +241,9 @@ I18N.PATTERNS_JA.push(
   [/^the screen has (\d+) widgets with those of its template "(.*)" and (\d+) cells in its tables: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a cell of a table: about ([\d.]+) ms there; a widget: ([\d.]+) to ([\d.]+) ms\)$/,
     '画面の部品がテンプレート「$2」の分も含めて $1 個、表のセルが $3 個あります。Raspberry Pi 4 では開くのに約 $4 秒かかります（表のセル 1 個で約 $5 ms、部品 1 個で $6 〜 $7 ms）'],
   [/^the screen has (\d+) widgets with those of its template "(.*)", (\d+) of them data displays, text fields or meters: a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
-    'この画面には、テンプレート「$2」の部品と合わせて部品が $1 個あり、うち $3 個がデータ表示・文字の入力欄・メーターです。Raspberry Pi 4 では開くのに約 $4 秒かかります（ラベル・バー・ボタンは 1 個およそ $5 ms、データ表示・文字の入力欄・メーターは 1 個およそ $6 ms）'],
+    'この画面には、テンプレート「$2」の部品と合わせて部品が $1 個あり、うち $3 個がデータ表示、文字の入力欄、メーターです。Raspberry Pi 4 では開くのに約 $4 秒かかります（ラベルとバーとボタンは 1 個およそ $5 ms、データ表示と文字の入力欄とメーターは 1 個およそ $6 ms）'],
   [/^the screen has (\d+) widgets with those of its template "(.*)": a Raspberry Pi 4 needs about ([\d.]+) s to open it \(a label, a bar, a button: about ([\d.]+) ms each there; a data display, a text field, a meter: about ([\d.]+) ms\)$/,
-    'この画面には、テンプレート「$2」の部品と合わせて部品が $1 個あります。Raspberry Pi 4 では開くのに約 $3 秒かかります（ラベル・バー・ボタンは 1 個およそ $4 ms、データ表示・文字の入力欄・メーターは 1 個およそ $5 ms）'],
+    'この画面には、テンプレート「$2」の部品と合わせて部品が $1 個あります。Raspberry Pi 4 では開くのに約 $3 秒かかります（ラベルとバーとボタンは 1 個およそ $4 ms、データ表示と文字の入力欄とメーターは 1 個およそ $5 ms）'],
   [/^"(.*)": the PIN is one that is tried first \(fewer than 4 digits\): type another one here$/, '「$1」の PIN は、最初に試される番号です（4 桁より短い）。ここで別の PIN を入力してください'],
   [/^"(.*)": the PIN is one that is tried first \(the same digit throughout\): type another one here$/, '「$1」の PIN は、最初に試される番号です（同じ数字の並び）。ここで別の PIN を入力してください'],
   [/^"(.*)": the PIN is one that is tried first \(digits in a row\): type another one here$/, '「$1」の PIN は、最初に試される番号です（連続した数字）。ここで別の PIN を入力してください'],
@@ -287,7 +287,7 @@ Object.assign(I18N.TEXT_JA, {
 Object.assign(I18N.TEXT_JA, {
   'Keyboard shortcuts': 'キーボード操作', 'Keyboard shortcuts (F1)': 'キーボード操作の一覧 (F1)',
   'New / open / save (Ctrl+Shift+S: save as)': '新規 / 開く / 保存（Ctrl+Shift+S: 別名で保存）', 'Undo / redo': '元に戻す / やり直し',
-  'Screen editor, tags, drivers, scripts, logs, users': '画面の編集・タグ・ドライバー・スクリプト・ログ・ユーザー',
+  'Screen editor, tags, drivers, scripts, logs, users': '画面の編集、タグ、ドライバー、スクリプト、ログ、ユーザー',
   'Add a widget to the selection, or take it out': '部品を選択に追加 / 選択から外す', 'Select everything in the same panel': '同じパネル内の部品をすべて選択',
   'Copy / cut / paste widgets (also onto another screen)': '部品のコピー / 切り取り / 貼り付け（別の画面へも可）', 'Duplicate': '複製',
   'Move by 1 px (with Shift: 10 px)': '1 px 移動（Shift で 10 px）', 'Move without snapping to other widgets, nor into a panel': 'ほかの部品に吸着させず、パネルにも出し入れせずに移動', 'Drag onto a panel / out of it': 'パネルの上へ / 外へドラッグ', 'Put the widget into the panel / take it out (it stays where it is seen)': '部品をパネルに入れる / 出す（見た目の位置はそのまま）',
@@ -314,7 +314,7 @@ Object.assign(I18N.TEXT_JA, { 'Widgets': '部品', 'Level': 'レベル', 'Screen
   'Dates and numbers': '日付と数値の書式',
   'how a date is written on the screens: ymd 2026-11-28, dmy 28.11.2026, mdy 11/28/2026': '画面に出す日付の書き方: ymd 2026-11-28、dmy 28.11.2026、mdy 11/28/2026',
   'the decimal sign of numbers on the screens and of the number pad: 12.5 or 12,5': '画面の数値と数字キーボードの小数点: 12.5 か 12,5',
-  'Only what an operator reads and types. Logs, CSV exports and the values of tags keep one form.': '変わるのは、作業者が読む・打つものだけです。ログ、CSV、タグの値は今までの形のままです。',
+  'Only what an operator reads and types. Logs, CSV exports and the values of tags keep one form.': '変わるのは、作業者が読むものと打つものだけです。ログ、CSV、タグの値は今までの形のままです。',
   'Not used with {0} "{1}"': '{0}「{1}」では使いません', 'Ignored with {0} "{1}"': '{0}「{1}」では無視されます',
   'More': 'その他', 'Find and replace': '検索と置換', 'Screen JSON': '画面の JSON', 'Find a widget…': '部品を探す…',
   'This screen is empty': 'この画面はまだ空です',
@@ -324,7 +324,7 @@ Object.assign(I18N.TEXT_JA, { 'Widgets': '部品', 'Level': 'レベル', 'Screen
 Object.assign(I18N.TEXT_JA, {
   'Copy style': 'スタイルをコピー', 'Paste style': 'スタイルを貼り付け', 'Style copied': 'スタイルをコピーしました',
   'Copy / paste the style (look) of a widget': '部品のスタイル（見た目）をコピー / 貼り付け',
-  'Lock (cannot be clicked on the canvas)': 'ロック（キャンバスで選択・移動できなくする）', 'Unlock': 'ロックを解除',
+  'Lock (cannot be clicked on the canvas)': 'ロック（キャンバスで選択も移動もできなくする）', 'Unlock': 'ロックを解除',
   'Hide on the canvas (designer only)': 'キャンバスで隠す（デザイナー上だけ）', 'Show on the canvas': 'キャンバスに表示する',
   'Show all / unlock all': 'すべて表示 / すべてロック解除', 'Locked on the canvas': 'キャンバスでロック中',
   'Hidden on the canvas (designer only)': 'キャンバスで非表示（デザイナー上だけ。装置では表示されます）',
@@ -343,14 +343,14 @@ Object.assign(I18N.TEXT_JA, {
   'No recipe books yet.': 'レシピブックはまだありません。',
   'Recipes: sets of values written to the PLC in one go (Ctrl+7)': 'レシピ: まとめて PLC に書き込む値の組 (Ctrl+7)',
   'A recipe book is a list of tags (items) and named sets of values for them. On the device, the "Recipe table" widget shows a book: pick a recipe, compare it with the current values, write it to the PLC, save the current values as a recipe. Values are checked against the tags\' min / max before anything is written.':
-    'レシピブックは、タグ（項目）の一覧と、それぞれの値の組（レシピ）に名前を付けたものです。装置では部品「レシピ表」で表示し、レシピを選んで現在値と比べ、PLC へ書き込み、現在値をレシピとして保存できます。書き込む前に、すべての値をタグの最小値・最大値で確かめます（1 つでも外れていれば何も書きません）。',
-  'user level needed to write, save or delete recipes on the device (0 / empty = everybody)': '装置でレシピを書き込む・保存する・削除するのに必要なレベル（0 / 空欄 = 誰でも）',
+    'レシピブックは、タグ（項目）の一覧と、それぞれの値の組（レシピ）に名前を付けたものです。装置では部品「レシピ表」で表示し、レシピを選んで現在値と比べ、PLC へ書き込み、現在値をレシピとして保存できます。書き込む前に、すべての値をタグの最小値と最大値で確かめます（1 つでも外れていれば何も書きません）。',
+  'user level needed to write, save or delete recipes on the device (0 / empty = everybody)': '装置でレシピの書き込み、保存、削除に必要なレベル（0 / 空欄 = 誰でも）',
   'after a write: compare the tags with what was written after this many ms (0 = do not check)': '書き込んだあと、この時間 (ms) が経ったらタグの値と書いた値を比べる（0 = 比べない）',
   'the tags of this book, comma separated': 'このブックのタグ（カンマ区切り）',
   'One recipe per line: name, then one value per item. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the recipes of the book are replaced. Cells that a spreadsheet would read as a formula get a leading apostrophe.':
     '1 行に 1 レシピ: 名前、続けて項目ごとの値。表計算ソフトへコピーするか、表計算ソフトの行をここへ貼り付けて（カンマ区切りでもタブ区切りでも可）「取り込む」を押すと、このブックのレシピが置き換わります。表計算ソフトが数式と読むセルには、先頭にアポストロフィを付けます。',
   '{0} recipe(s) imported': '{0} 個のレシピを取り込みました',
-  'Screen editor, tags, drivers, scripts, logs, users, recipes': '画面の編集・タグ・ドライバー・スクリプト・ログ・ユーザー・レシピ',
+  'Screen editor, tags, drivers, scripts, logs, users, recipes': '画面の編集、タグ、ドライバー、スクリプト、ログ、ユーザー、レシピ',
   'recipes: a level is set, but user management is off (Users tab)': 'レシピ: 必要レベルが設定されていますが、ユーザー管理がオフです（ユーザー タブ）',
 });
 I18N.PATTERNS_JA.push(
@@ -424,7 +424,7 @@ Object.assign(I18N.TEXT_JA, {
   'route: request destination station number': '経路: 要求先局番',
   'only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD)': 'ここに書いた範囲だけ書き込める。例: D0-D999, M0-M99（空欄 = SM / SD 以外すべて）',
   'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)': 'ここに書いた範囲だけ書き込める。例: holding:100-199, coil:0-15（空欄 = 割り付けにあるコイルと保持レジスタのすべて）',
-  "also write SM / SD (the CPU's own relays and registers)": 'SM / SD（CPU 自身の特殊リレー・特殊レジスタ）にも書き込む',
+  "also write SM / SD (the CPU's own relays and registers)": 'SM / SD（CPU 自身の特殊リレーと特殊レジスタ）にも書き込む',
   // (review 5 FR10: the word order as a setting of the driver, and a column of the Modbus map)
   'not used (it never was): the values the project reads are the ones it always read. Remove it - that changes nothing': '使われていません（これまでも使われていませんでした）。プロジェクトが読む値はこれまでと同じです。削除してください - 何も変わりません',
   'Swap the word order': 'ワード順を入れ替える',
@@ -487,7 +487,7 @@ Object.assign(I18N.TEXT_JA, {
   'Subscribe (commands: only these tags can be written; fields of a JSON message: a row with "fields", in raw JSON)': '受信（指令: ここにあるタグだけ書き込まれる）。JSON メッセージの中の値なら "fields" の行: raw JSON で編集',
   'the broker': 'ブローカー',
   'the port of the broker': 'ブローカーのポート番号',
-  'encrypted (TLS 1.2 / 1.3). Without it user name, password and values can be read on the network': '暗号化する（TLS 1.2 / 1.3）。切るとユーザー名・パスワード・値がネットワーク上で読めます',
+  'encrypted (TLS 1.2 / 1.3). Without it user name, password and values can be read on the network': '暗号化する（TLS 1.2 / 1.3）。切るとユーザー名、パスワード、値がネットワーク上で読めます',
   "check the broker's certificate and host name. Without it anybody on the way can pretend to be the broker": 'ブローカーの証明書とホスト名を確認する。切ると途中の誰でもブローカーになりすませます',
   "the CA certificate of the broker (PEM), relative to project.json. On Linux the system's CAs when empty": 'ブローカーの CA 証明書（PEM、project.json からの相対パス）。Linux では空欄ならシステムの CA',
   'client certificate (PEM), if the broker wants one': 'クライアント証明書（PEM）。ブローカーが求める場合',
@@ -503,7 +503,7 @@ Object.assign(I18N.TEXT_JA, {
   '(the tag name)': '（タグ名）',
 });
 I18N.PATTERNS_JA.push(
-  [/^(.*): no TLS: user name, password and values can be read on the network$/, '$1: TLS なし: ユーザー名・パスワード・値がネットワーク上で読めます'],
+  [/^(.*): no TLS: user name, password and values can be read on the network$/, '$1: TLS なし: ユーザー名、パスワード、値がネットワーク上で読めます'],
   [/^(.*): the broker's certificate is not checked \(verify off\)$/, '$1: ブローカーの証明書を確認していません（verify がオフ）'],
   [/^(.*): the password is in project.json; better enter it on the device \(System > Driver\)$/, '$1: パスワードが project.json にあります。装置で入力してください（システム > ドライバー）'],
   [/^(.*): "(.*)": wildcards \(\+ #\) are not allowed$/, '$1: 「$2」: ワイルドカード（+ #）は使えません'],
@@ -519,7 +519,7 @@ Object.assign(I18N.TEXT_JA, {
   'the numbers of alarm management above the list - a day, the most in 10 min, in a flood, chattering, standing - each with its target, red when over': '一覧の上に、アラーム管理の数字（1 日の件数、10 分の最大、大量発生、ばたつき、出っぱなし）を目安と並べて出します。目安を超えると赤くなります',
   'this many alarms within flood_minutes is an alarm flood (0 = off)': '大量発生を数える時間のうちにこの件数のアラームが出たら、大量発生とみなします（0 = 見ない）',
   'the window of flood_count, in minutes': '大量発生の件数を数える時間（分）',
-  'Alarm flood: when flood_count alarms or more come within flood_minutes, the lists show the most severe and the oldest first under a red line, and mail is sent once for the flood instead of for every alarm (tag sys.alarm.flood). first_out: a group name - of the alarms of a group, the first one raised is marked "1ST" (the cause; the others followed it).': '大量発生: 決めた時間のうちに決めた件数以上のアラームが出ると、一覧は赤い行の下に、重い順・古い順に並びます。メールはアラームごとではなく、大量発生として 1 通だけ送ります（タグ sys.alarm.flood）。ファーストアウト: グループの名前。同じグループのアラームのうち、最初に出たものに「1ST」の印が付きます（原因。ほかはそのあとに出たもの）。',
+  'Alarm flood: when flood_count alarms or more come within flood_minutes, the lists show the most severe and the oldest first under a red line, and mail is sent once for the flood instead of for every alarm (tag sys.alarm.flood). first_out: a group name - of the alarms of a group, the first one raised is marked "1ST" (the cause; the others followed it).': '大量発生: 決めた時間のうちに決めた件数以上のアラームが出ると、一覧は赤い行の下に、重い順に、同じ重さなら古い順に並びます。メールはアラームごとではなく、大量発生として 1 通だけ送ります（タグ sys.alarm.flood）。ファーストアウト: グループの名前。同じグループのアラームのうち、最初に出たものに「1ST」の印が付きます（原因。ほかはそのあとに出たもの）。',
   'holding a row offers to shelve the alarm': '行を長押しすると、そのアラームのシェルビングを選べます',
   'user level needed to shelve an alarm (empty = as ack_level)': 'アラームをシェルビングするのに必要なレベル（空 = 確認に必要なレベルと同じ）',
   'the times an operator can shelve an alarm for, in minutes (1 to 1440)': '作業者が選べるシェルビングの時間（分。1〜1440）',
@@ -531,7 +531,7 @@ Object.assign(I18N.TEXT_JA, {
   'Alarm list': 'アラーム一覧', 'Alarm banner': 'アラームバナー',
   'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)': '装置でアラームを確認 (ACK) するのに必要なユーザーレベル（0 / 空欄 = 誰でも。ユーザー管理が必要）',
   'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".':
-    '確認が必要（既定）: 確認 (ACK) されるまでアラーム一覧に残ります。画面には部品「アラーム一覧」「アラームバナー」で表示します。タグ sys.alarm.active（発生中の数）・sys.alarm.unacked（未確認の数）・sys.alarm.latest（最新のメッセージ）、動作 call "alarm.ack" / "alarm.ack_all" も使えます。',
+    '確認が必要（既定）: 確認 (ACK) されるまでアラーム一覧に残ります。画面には部品「アラーム一覧」「アラームバナー」で表示します。タグ sys.alarm.active（発生中の数）、sys.alarm.unacked（未確認の数）、sys.alarm.latest（最新のメッセージ）や、動作 call "alarm.ack" / "alarm.ack_all" も使えます。',
   'alarms: ack_level is set, but user management is off (Users tab)': 'アラーム: 確認に必要なレベルが設定されていますが、ユーザー管理がオフです（ユーザー タブ）',
 });
 
@@ -539,7 +539,7 @@ Object.assign(I18N.TEXT_JA, {
 Object.assign(I18N.KEYS_JA, { group: 'ロギンググループ', range_s: '表示する期間 (秒)', buckets: '横の点数', refresh_ms: '更新周期 (ms)', legend: '凡例を出す', equipment: '設備' });
 Object.assign(I18N.TEXT_JA, { 'Trend': 'トレンド', 'Bar chart': '棒グラフ' });
 Object.assign(I18N.KEYS_JA, { bucket_s: '1 本の秒数', start: '始まり', target: '目標', target_color: '目標の線の色', show_values: '数値を出す', label: '時刻の書式' });
-Object.assign(I18N.TEXT_JA, { 'Log view': 'ログ表示', 'Meter': 'メーター', 'Date and time input': '日付・時刻の入力', 'Table': '表' });
+Object.assign(I18N.TEXT_JA, { 'Log view': 'ログ表示', 'Meter': 'メーター', 'Date and time input': '日付と時刻の入力', 'Table': '表' });
 Object.assign(I18N.KEYS_JA, { header: '見出しの行を出す' });
 Object.assign(I18N.TEXT_JA, { 'XY chart': 'XY グラフ', 'Alarm summary': 'アラーム集計', 'the texts of the widget': '部品の中の文字' });
 Object.assign(I18N.KEYS_JA, { sort: '並べ方', bars: '棒を出す' });
@@ -585,10 +585,10 @@ Object.assign(I18N.TEXT_JA, { 'Replace': '置換', 'Find and replace tag names a
   'Nothing to replace.': '置換する所がありません。', '{0} place(s) changed': '{0} か所を変えました', '{0} tag(s) made': 'タグを {0} 個作りました', '{0} left as they were': '{0} か所はそのままです',
   'Replaced - but there are {0} new problem(s)': '置換しましたが、問題が {0} 件増えました', 'Undo the replacement': '置換を取り消す', 'Keep it': 'このままにする', 'Undone.': '取り消しました。',
   'duplicate': '複製', 'A copy of the screen was made. "Replace" changes its tags.': '画面を複製しました。タグは「置換」で変えられます。',
-  'Convert to another size…': '別の大きさに変換…', 'Scale every screen for a display of another size': 'すべての画面を、別の大きさの表示器に合わせて拡大・縮小する',
+  'Convert to another size…': '別の大きさに変換…', 'Scale every screen for a display of another size': 'すべての画面を、別の大きさの表示器に合わせて拡大縮小する',
   'Convert the project to another display size (now {0} \u00d7 {1})': 'プロジェクトを別の表示サイズに変換（今は {0} × {1}）', 'Convert': '変換',
   'Every screen is scaled: positions, sizes, spacings; fonts become the nearest size there is. Sizes in % stay. Look at the screens afterwards - texts may need another font. One step that can be undone.':
-    'すべての画面の位置・大きさ・余白を拡大・縮小し、フォントはいちばん近い大きさにします。% の指定はそのままです。変換のあと、文字が収まっているか画面を見てください。元に戻す（Ctrl+Z）1 回で戻せます。',
+    'すべての画面の位置、大きさ、余白を拡大縮小し、フォントはいちばん近い大きさにします。% の指定はそのままです。変換のあと、文字が収まっているか画面を見てください。元に戻す（Ctrl+Z）1 回で戻せます。',
   'Give another size (64 to 8192).': '今と違う大きさ（64〜8192）を入れてください。', '{0} screen(s) converted': '{0} 画面を変換しました' });
 Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転送元', transfer_to: '転送先', trigger: 'きっかけ', every_ms: '周期 (ms)', out_of_range: '範囲外の値', transfer_when: '条件' });
 Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(変化したとき)', '(not written)': '(書かない)', 'values copied from one tag to another': 'タグの値を別のタグに写す',
@@ -598,7 +598,7 @@ Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(�
   'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)': '転送先のタグの上下限を外れた値: 書かない、または近いほうの限界値を書く（clamp）',
   'only while this holds (optional): "run" or { "tag": "mode", "eq": 2 }': 'この条件が成り立つ間だけ転送する（省略可）: "run" または { "tag": "mode", "eq": 2 }',
   'A transfer copies the value of one tag to another: from one PLC to another, or to a higher system. Nothing is written while the driver of either tag has no connection; after the connection is back the transfer waits until the values were read again and goes on with the newest value. A value that is not a number or outside the limits of the destination tag is not written. Transfers that form a ring are not run. On the device: System > Transfers shows what runs and what waits, and why.':
-    '転送は、あるタグの値を別のタグに写します（PLC から別の PLC へ、上位のシステムへ）。どちらかのドライバーが切断されている間は書きません。再接続のあとは、値を読み直してから最新の値で再開します。数値でない値、転送先のタグの上下限を外れた値は書きません。輪になった転送は実行しません。装置では System > Transfers で、動いているもの・待っているものとその理由を見られます。' });
+    '転送は、あるタグの値を別のタグに写します（PLC から別の PLC へ、上位のシステムへ）。どちらかのドライバーが切断されている間は書きません。再接続のあとは、値を読み直してから最新の値で再開します。数値でない値、転送先のタグの上下限を外れた値は書きません。輪になった転送は実行しません。装置では System > Transfers で、動いているものと待っているもの、待っている理由を見られます。' });
 Object.assign(I18N.KEYS_JA, { sound: '音を使う', output: '出力先', volume: '音量', touch: 'タッチ音', alarm_sound: 'アラーム音', alarm_every_s: 'アラーム音の間隔 (秒)', gpio: 'ブザーの GPIO', gpio_active_low: 'Low で鳴る', device: 'ALSA デバイス' });
 Object.assign(I18N.TEXT_JA, { 'Sound': '音', '(auto)': '(自動)', 'a sound for a touch and for a new alarm': 'タッチしたときと、新しいアラームのときに音を出す',
   'audio: the sound device (Windows, ALSA). gpio: a buzzer on a GPIO line (Raspberry Pi). auto: gpio when a line is given, else audio': 'audio: 音声デバイス（Windows、ALSA）。gpio: GPIO につないだブザー（Raspberry Pi）。自動: GPIO の番号があれば gpio、なければ audio',
@@ -614,7 +614,7 @@ Object.assign(I18N.TEXT_JA, { 'Schedules': 'スケジュール', 'actions that r
   'mon, tue, wed, thu, fri, sat, sun (empty = every day)': 'mon, tue, wed, thu, fri, sat, sun（空なら毎日）', 'off: kept, not run': 'オフ: 残すが実行しない',
   'what it does: an action of a screen, or a list of them. { "action": "set", "tag": "run", "value": true }': '実行する内容: 画面のボタンと同じ動作 1 つ、またはその配列。{ "action": "set", "tag": "run", "value": true }',
   'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot.':
-    'スケジュールは、ボタンと同じ動作を、指定した曜日の時刻に（または日付を指定して 1 回だけ）実行します。装置では System > Schedule で時刻・曜日・オン / オフを変えられますが、実行する内容は変えられません。' });
+    'スケジュールは、ボタンと同じ動作を、指定した曜日の時刻に（または日付を指定して 1 回だけ）実行します。装置では System > Schedule で時刻、曜日、オン / オフを変えられますが、実行する内容は変えられません。' });
 Object.assign(I18N.KEYS_JA, { zones: '色を付ける区間', widths: '列の幅', cells: 'セル', from: '開始', to: '終了' });
 Object.assign(I18N.TEXT_JA, { 'Edit cells…': 'セルを編集…', '+ row': '+ 行', '+ column': '+ 列', '− column': '− 列', 'Table cells': '表のセル', 'Move up': '上へ', 'Remove': '削除', 'Remove this row': 'この行を削除',
   'This cell is kept as it is (edit it as JSON in the project file)': 'このセルはそのまま残します（プロジェクトのファイルで JSON として編集してください）',
@@ -657,7 +657,7 @@ Object.assign(I18N.TEXT_JA, {
   'Texts': '多言語テキスト', 'Font': 'フォント', 'Preview in': 'プレビューの言語', '+ Add text': '+ テキストを追加', 'No texts yet.': 'テキストはまだありません。',
   'Texts in several languages (Ctrl+8)': '多言語テキスト (Ctrl+8)', 'Text id (letters, digits, _ . -)': 'テキストの ID（英数字と _ . -）',
   'Write "@id" as the text of a widget (text, placeholder, options, labels) or as an alarm message: the device shows the text in its language. The language is the tag sys.lang; switch it with the action "language" (or a widget bound to sys.lang). Japanese, Chinese ... need a font that has them: Project tab > Font.':
-    '部品のテキスト（text、placeholder、options、labels）やアラームのメッセージに「@ID」と書くと、装置はその言語のテキストを表示します。言語はタグ sys.lang で、動作「表示言語を切り替える」（または sys.lang に連動した部品）で切り替えます。日本語・中国語などには、その文字があるフォントが必要です（プロジェクト タブ > フォント）。',
+    '部品のテキスト（text、placeholder、options、labels）やアラームのメッセージに「@ID」と書くと、装置はその言語のテキストを表示します。言語はタグ sys.lang で、動作「表示言語を切り替える」（または sys.lang に連動した部品）で切り替えます。日本語や中国語などには、その文字があるフォントが必要です（プロジェクト タブ > フォント）。',
   'language codes, the first is the default (and what a missing translation falls back to), e.g. ja, en': '言語コード。最初のものが既定です（訳がないときもこれを表示）。例: ja, en',
   'the language at start': '起動時の言語',
   'a TTF / OTF file in the project for every text (any size); empty = the built-in font (Latin letters only). tools/subset_font.py makes a small copy with the characters the project needs':
@@ -667,7 +667,7 @@ Object.assign(I18N.TEXT_JA, {
   'One text per line: id, then one column per language (the first line names them). Copy this into a spreadsheet for the translators, or paste their lines here (commas or tabs) and press Import: the texts are replaced, new languages are added.':
     '1 行に 1 テキスト: ID、続けて言語ごとの列（1 行目に言語コード）。表計算ソフトへコピーして翻訳者に渡し、戻ってきた行をここへ貼り付けて（カンマ区切りでもタブ区切りでも可）「取り込む」を押すと、テキストが置き換わります。新しい言語は追加されます。',
   '{0} text(s) imported': '{0} 個のテキストを取り込みました',
-  'Screen editor, tags, drivers, scripts, logs, users, recipes, texts': '画面の編集・タグ・ドライバー・スクリプト・ログ・ユーザー・レシピ・多言語テキスト',
+  'Screen editor, tags, drivers, scripts, logs, users, recipes, texts': '画面の編集、タグ、ドライバー、スクリプト、ログ、ユーザー、レシピ、多言語テキスト',
   'a language code of the project, or "next"': 'プロジェクトの言語コード、または "next"（次の言語）',
 });
 I18N.PATTERNS_JA.push(
@@ -734,7 +734,7 @@ Object.assign(I18N.TEXT_JA, {
   'Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0': 'Ctrl + ホイール、Ctrl+ / Ctrl- / Ctrl+0', 'Zoom the canvas around the pointer / in / out / fit': 'マウスの位置を中心に拡大縮小 / 拡大 / 縮小 / 全体表示',
   'New screen': '新しい画面',
   'European languages: Latin with all accents (ä é ñ ł ő ş …), Greek, Cyrillic, the euro sign (0.2 MB). Japanese: kana and kanji, and the letters of Western Europe (1.2 MB). Simplified Chinese: the hanzi of GB 2312 (1.7 MB). Keep the license of the font next to it (SIL Open Font License: OFL.txt / OFL-NotoSans.txt / OFL-NotoSansSC.txt).': '欧州の言語: アクセント付きのラテン文字すべて（ä é ñ ł ő ş …）、ギリシャ文字、キリル文字、ユーロ記号（0.2 MB）。日本語: かなと漢字、西欧の文字（1.2 MB）。簡体字中国語: GB 2312 の漢字（1.7 MB）。フォントのライセンス（SIL Open Font License: OFL.txt / OFL-NotoSans.txt / OFL-NotoSansSC.txt）を同じ場所に置いてください。', '{0} items': '{0} 項目', '{0} regs': 'レジスタ {0} 個', 'port {0}': 'ポート {0}', '(no security)': '（セキュリティなし）',
-  '{0} nodes': 'ノード {0} 個', '(no TLS)': '（TLS なし）', '{0} out / {1} in': '送信 {0} / 受信 {1}', 'every {0} ms': '{0} ms ごと', 'on {0}': '{0} の変化で', '(no tag)': '（タグなし）', 'A tag name is letters, digits and _ (no dot, no space): left as it was': 'タグ名は英字・数字・_ だけです（ドットや空白は使えません）。元のままにしました', 'The text "{0}" is used in {1} place(s). Delete it?': 'テキスト「{0}」は {1} か所で使われています。削除しますか？', 'Pictures of the screens': '画面の縮小図を出す', 'A small picture of each screen in the list': '一覧の各画面に、縮小した絵を出します', 'Screen map': '画面遷移の地図', 'start': '開始画面', 'popup': 'ポップアップ',
+  '{0} nodes': 'ノード {0} 個', '(no TLS)': '（TLS なし）', '{0} out / {1} in': '送信 {0} / 受信 {1}', 'every {0} ms': '{0} ms ごと', 'on {0}': '{0} の変化で', '(no tag)': '（タグなし）', 'A tag name is letters, digits and _ (no dot, no space): left as it was': 'タグ名は英字、数字、_ だけです（ドットや空白は使えません）。元のままにしました', 'The text "{0}" is used in {1} place(s). Delete it?': 'テキスト「{0}」は {1} か所で使われています。削除しますか？', 'Pictures of the screens': '画面の縮小図を出す', 'A small picture of each screen in the list': '一覧の各画面に、縮小した絵を出します', 'Screen map': '画面遷移の地図', 'start': '開始画面', 'popup': 'ポップアップ',
   '{0} widget(s)': '部品 {0} 個', 'Select this widget': 'この部品を選ぶ', 'no such screen': 'その画面はありません',
   'The screens and the buttons that go from one to another': '画面と、画面を移るボタンのつながりを一枚の図で見ます',
   'No widget goes to another screen yet ("Go to a screen" in the palette).': 'まだ画面を移る部品がありません（部品一覧の「画面へ移動」で置けます）。',
@@ -742,7 +742,7 @@ Object.assign(I18N.TEXT_JA, {
   'Click a screen to open it, a line to select its button. Dashed arrow: popup. Orange: the start screen. The buttons of a template count for every screen built on it (not drawn).': '画面を押すとその画面を開き、下の行を押すとそのボタンを選びます。点線の矢印はポップアップ、オレンジの枠は開始画面です。テンプレートのボタンは、それを使う全画面のボタンとして数えます（矢印は描きません）。',
   'template · {0} link(s)': 'テンプレート · 移動 {0} 件', 'Try values': '値を試す', 'Reset': '元に戻す', 'Back to the initial values': '初期値に戻す',
   'No widget of this screen is bound to a tag.': 'この画面にはタグと連動する部品がありません。',
-  'Try values: give the tags of this screen values and see the canvas follow (what shows, colours, texts). Not saved': '値を試す: この画面のタグに仮の値を入れ、キャンバスの表示（出る・消える、色、文字）がどう変わるかを見ます。保存はされません', '(several values)': '（部品ごとに違う）', 'Widget: all {0}': '部品の設定: {0} 個まとめて',
+  'Try values: give the tags of this screen values and see the canvas follow (what shows, colours, texts). Not saved': '値を試す: この画面のタグに仮の値を入れ、キャンバスの表示（出るか消えるか、色、文字）がどう変わるかを見ます。保存はされません', '(several values)': '（部品ごとに違う）', 'Widget: all {0}': '部品の設定: {0} 個まとめて',
   'Size: all': '大きさ: まとめて', 'Style: all': 'スタイル: まとめて', 'Grid {0}': 'グリッド {0}', 'No grid': 'グリッドなし',
   'Grid: drawn on the canvas, widgets snap to it (Alt: not)': 'グリッド: キャンバスに方眼を描き、部品を吸着させる（Alt を押すと吸着しない）',
   'The rows as lines of text: copy them into a spreadsheet, or paste lines from one': '行をテキストにして、表計算ソフトにコピーしたり、表計算ソフトから貼り付けたりする',
@@ -772,7 +772,7 @@ Object.assign(I18N.TEXT_JA, {
   'Add the preset icons': 'プリセットのアイコンを入れる',
   'copies them into assets/icons/ of the project': 'プロジェクトの assets/icons/ にコピーします',
   'White pictograms (equipment: motor, pump, fan, oven, conveyor ... and for menus: home, trend, alarm, settings ...) in 24, 32, 48 and 64 px: assets/icons/48/motor.png. Give them a color with the style "image_recolor" (green running, red fault). The list is assets/icons/icons.txt, a picture of all of them assets/icons/preview.png.':
-    '白い絵記号（設備: モーター、ポンプ、ファン、オーブン、コンベア…、メニュー用: ホーム、トレンド、アラーム、設定…）。大きさは 24・32・48・64 px（assets/icons/48/motor.png）。スタイルの image_recolor で色を付けます（運転は緑、異常は赤）。一覧は assets/icons/icons.txt、全部の絵は assets/icons/preview.png。',
+    '白い絵記号（設備: モーター、ポンプ、ファン、オーブン、コンベア…、メニュー用: ホーム、トレンド、アラーム、設定…）。大きさは 24 / 32 / 48 / 64 px（assets/icons/48/motor.png）。スタイルの image_recolor で色を付けます（運転は緑、異常は赤）。一覧は assets/icons/icons.txt、全部の絵は assets/icons/preview.png。',
   'icons added: {0}': 'アイコンを入れました: {0}',
   'Simulation': 'シミュレーション',
   'Values for a demo or for trying screens without a device, kept apart from the drivers: changing them never touches the connection to the PLC. "when" (a tag) makes an item run only while it is true, mode "follow" moves towards "target" (a tag or a number) at "rate" a second and to "idle" while "when" is false, "noise" adds a little randomness. The tag sys.sim.active is 1 while values are simulated: show it on the screens ("SIMULATION").':
@@ -794,10 +794,10 @@ I18N.PATTERNS_JA.push([/^animate: (.*)$/, 'アニメーション: $1']);
 Object.assign(I18N.TEXT_JA, {
   'Blink': '点滅', 'Pulse (brighter and dimmer, slowly)': 'ゆっくり明滅', 'Spin (turns round and round)': '回転（くるくる回る）',
   'Fade (opacity)': '薄くする（不透明度）', 'Move sideways (x)': '横に動かす（x）', 'Move up and down (y)': '縦に動かす（y）',
-  'Change the width': '幅を変える', 'Change the height': '高さを変える', 'Turn (degrees)': '回す（角度）', 'Grow and shrink': '拡大・縮小',
+  'Change the width': '幅を変える', 'Change the height': '高さを変える', 'Turn (degrees)': '回す（角度）', 'Grow and shrink': '拡大縮小',
   'Change the background color': '背景色を変える', 'Change the text color': '文字色を変える', 'Pictures one after the other': '絵を順に切り替える（コマ送り）',
   'what moves': '動かすもの', 'remove this animation': 'このアニメーションを削除', 'earlier': '前へ',
-  'Time (ms)': '時間 (ms)', 'blink and pulse: the time of one way; spin: one turn': '点滅・明滅: 片道の時間、回転: 1 回転の時間',
+  'Time (ms)': '時間 (ms)', 'blink and pulse: the time of one way; spin: one turn': '点滅と明滅: 片道の時間、回転: 1 回転の時間',
   'Pictures': '絵', '+ picture…': '+ 絵を追加…', 'remove this picture': 'この絵を外す', 'the time of one round of all the pictures': 'すべての絵を 1 巡する時間',
   'From': '開始', 'To': '終了', 'now': '今の値', 'empty: from where it is': '空: 今の状態から', 'the time of one way': '片道の時間',
   'There and back': '往復する', 'Motion': '動き方', 'Times': '回数', 'forever': '繰り返し続ける', 'how many times it runs; empty: again and again': '動く回数。空なら繰り返し続ける',
@@ -921,7 +921,7 @@ Object.assign(I18N.TEXT_JA, {
 });
 Object.assign(I18N.TEXT_JA, {
   'No scripts. Add one on the left; it can run at startup, periodically, when a tag changes, when a screen is shown / hidden, or from a widget event (action "script").':
-    'スクリプトはまだありません。左で追加します。起動時、一定の間隔、タグが変わったとき、画面を出したとき・閉じたとき、または部品のイベント（動作「script」）で動かせます。',
+    'スクリプトはまだありません。左で追加します。起動時、一定の間隔、タグが変わったとき、画面を出したときと閉じたとき、または部品のイベント（動作「script」）で動かせます。',
 });
 Object.assign(I18N.TEXT_JA, {
   'only for a widget whose height is "content": it grows with what is in it up to this height, and scrolls beyond it': '高さが「content」の部品だけに効きます。中身に合わせてこの高さまで伸び、それを超えるとスクロールします',
@@ -1137,7 +1137,7 @@ I18N.PATTERNS_JA.push(
 );
 Object.assign(I18N.KEYS_JA, { comm_warning: '通信が切れたら知らせる', comm_warning_reopen_min: 'たたんだ印がまた開くまで（分）' });
 Object.assign(I18N.TEXT_JA, { 'the operator can fold the badge to a small symbol with a tap; while the problem lasts it opens again after this many minutes (default 10; 0 = only when something new goes wrong)': '印は触れると小さな記号にたためます。問題が続いている間、この分数がたつとまた開きます（既定 10。0 = 新しい問題が起きたときだけ）' });
-Object.assign(I18N.TEXT_JA, { 'a red "No connection" badge on every screen while a PLC / device does not answer (default on; values of it are greyed either way)': 'PLC・機器が答えない間、どの画面にも赤い「通信できません」を出す（既定: 出す。その値はどちらでも薄く表示）' });
+Object.assign(I18N.TEXT_JA, { 'a red "No connection" badge on every screen while a PLC / device does not answer (default on; values of it are greyed either way)': 'PLC や機器が答えない間、どの画面にも赤い「通信できません」を出す（既定: 出す。その値はどちらでも薄く表示）' });
 I18N.PATTERNS_JA.push([/^more than (\d+) tags in the file: export a part of the program \(a program or some tags\)$/, 'ファイルのタグが $1 個を超えています: プログラムの一部（1 つのプログラムや一部のタグ）を書き出してください']);
 I18N.PATTERNS_JA.push(
   [/^(.*): allow_system_write: the system areas of the PLC \(SM \/ SD \.\.\.\) can be written$/, '$1: allow_system_write: PLC のシステム領域（SM / SD など）に書き込めます'],
@@ -1255,8 +1255,8 @@ Object.assign(I18N.TEXT_JA, {
   'Enter the tag: then a group can be made for it': 'タグを入れると、それを記録するグループを作れます',
   'Record {0} in "{1}"': '{0} も「{1}」で記録する',
   'Data log group "{0}" records the tags': 'ロギンググループ「{0}」がタグを記録します',
-  'a data log group that records the tags of this widget every second (Logs tab: when and how often)': 'この部品のタグを 1 秒ごとに記録するロギンググループ（いつ・どの間隔で記録するかは「ログ」タブで変えられます）',
-  'a data log group that records the tag of this widget every second (Logs tab: when and how often)': 'この部品のタグを 1 秒ごとに記録するロギンググループ（いつ・どの間隔で記録するかは「ログ」タブで変えられます）',
+  'a data log group that records the tags of this widget every second (Logs tab: when and how often)': 'この部品のタグを 1 秒ごとに記録するロギンググループ（いつ、どの間隔で記録するかは「ログ」タブで変えられます）',
+  'a data log group that records the tag of this widget every second (Logs tab: when and how often)': 'この部品のタグを 1 秒ごとに記録するロギンググループ（いつ、どの間隔で記録するかは「ログ」タブで変えられます）',
 });
 I18N.PATTERNS_JA.push(
   [/^unknown key "(.*)" \(ignored by the runtime\)$/, '知らないキー「$1」（ランタイムは無視します）'],
@@ -1285,7 +1285,7 @@ I18N.PATTERNS_JA.unshift(
     'フォルダーの project.local.json に、この機器で設定していないリモート表示（VNC）の設定があります（フォルダーに付いてきたか、手で書き換えられたファイルです）。システム > リモートで設定するまで使いません。ファイルのほかの設定は使います: $2'],
 );
 Object.assign(I18N.KEYS_JA, { comm_alarm: '通信が切れたらアラームにする' });
-Object.assign(I18N.TEXT_JA, { 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)': '通信が 5 秒切れたら、このドライバーのアラーム「通信できません: <名前>」を出します（重大。アラームの設定が必要です。project.json では severity・message・delay_ms などを持つオブジェクトにもできます）' });
+Object.assign(I18N.TEXT_JA, { 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)': '通信が 5 秒切れたら、このドライバーのアラーム「通信できません: <名前>」を出します（重大。アラームの設定が必要です。project.json では severity、message、delay_ms などを持つオブジェクトにもできます）' });
 I18N.PATTERNS_JA.push([/^(.*): a lost connection is said nowhere: the "No connection" badge is off and the driver has no alarm for it$/, '$1: 通信が切れてもどこにも出ません: 「通信できません」のバッジを切っていて、このドライバーのアラームもありません']);
 // who may operate the target (review 5): the Deploy dialog, the users' problems
 Object.assign(I18N.TEXT_JA, {
@@ -1375,7 +1375,7 @@ Object.assign(I18N.TEXT_JA, {
     '保存していない作業の控えを書き込めませんでした（{0}）。いまデザイナーが止まると、最後に保存してからの変更が失われます。プロジェクトを保存してください。',
   'Unsaved work that was left behind': '残っている、保存されていない作業',
   'Copies of work that was not saved are kept on this PC, and no designer that is open works with them: of a project that was moved, renamed or deleted since, or of a window whose project was never saved. Open one as a new project (Save then asks where to put it; images are not copied), or delete it. "Close" keeps them; a copy that belongs to a project is also offered when that project is opened.':
-    '保存されなかった作業の控えがこの PC に残っていて、いま開いているどのデザイナーも使っていません。あとで移動・名前変更・削除されたプロジェクトのもの、または一度も保存しなかったウィンドウのものです。新しいプロジェクトとして開く（保存するときに場所を聞きます。画像はコピーされません）か、削除できます。「閉じる」を押すと残します。プロジェクトがもとの場所にあれば、そのプロジェクトを開いたときにも控えを戻すか聞きます。',
+    '保存されなかった作業の控えがこの PC に残っていて、いま開いているどのデザイナーも使っていません。あとで移動されたか、名前を変えられたか、削除されたプロジェクトのもの、または一度も保存しなかったウィンドウのものです。新しいプロジェクトとして開く（保存するときに場所を聞きます。画像はコピーされません）か、削除できます。「閉じる」を押すと残します。プロジェクトがもとの場所にあれば、そのプロジェクトを開いたときにも控えを戻すか聞きます。',
   'Open as a new project': '新しいプロジェクトとして開く',
   'Delete the copy of "{0}" ({1})? The changes in it are lost.': '「{0}」（{1}）の控えを削除しますか？ 控えの中の変更は失われます。',
   'This copy is damaged and cannot be opened: {0}': 'この控えは壊れていて開けません: {0}',
@@ -1426,20 +1426,20 @@ I18N.PATTERNS_JA.push([/^held_feedback: not checked: held_feedback with a templa
 Object.assign(I18N.KEYS_JA, { heartbeat_tag: 'ハートビートのタグ', heartbeat_ms: 'ハートビートの間隔 (ms)' });
 Object.assign(I18N.TEXT_JA, {
   'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat':
-    'HMI が数え上げて（0, 1, 2 … 32767 の次は 0）PLC に書く int のタグ。書き込むワードに割り付けます（rw / wo、write_ranges の中）。PLC はこれを見張り、変わらなくなったら寸動・押している間だけの出力を落とします（README の「ハートビート」）。空欄 = ハートビートなし',
+    'HMI が数え上げて（0, 1, 2 … 32767 の次は 0）PLC に書く int のタグ。書き込むワードに割り付けます（rw / wo、write_ranges の中）。PLC はこれを見張り、変わらなくなったら寸動や押している間だけの出力を落とします（README の「ハートビート」）。空欄 = ハートビートなし',
   'how often the heartbeat counts up': 'ハートビートを数え上げる間隔',
 });
 I18N.PATTERNS_JA.push(
   [/^(.*): heartbeat_tag "(.*)" is a (bool|string) tag: the heartbeat counts 0, 1, 2 \.\.\. \(an int tag\)$/, '$1: ハートビートのタグ「$2」は $3 のタグです: ハートビートは 0, 1, 2 … と数えます（int のタグにしてください）'],
-  [/^(.*): heartbeat_tag "(.*)": its limits \(min \/ max\) do not take 0 and 1 - the heartbeat counts 0, 1, 2 \.\.\.$/, '$1: ハートビートのタグ「$2」: 最小・最大が 0 と 1 を含みません - ハートビートは 0, 1, 2 … と数えます'],
-  [/^(.*): heartbeat_tag "(.*)": the heartbeat must be a word: a bit never changes - map it to a register \/ word, not a coil or a bit$/, '$1: ハートビートのタグ「$2」: ハートビートはワードに割り付けます。ビットは変わりません - コイルやビットではなく、レジスタ・ワードに割り付けてください'],
+  [/^(.*): heartbeat_tag "(.*)": its limits \(min \/ max\) do not take 0 and 1 - the heartbeat counts 0, 1, 2 \.\.\.$/, '$1: ハートビートのタグ「$2」: 最小から最大までの範囲に 0 と 1 が入っていません - ハートビートは 0, 1, 2 … と数えます'],
+  [/^(.*): heartbeat_tag "(.*)": the heartbeat must be a word: a bit never changes - map it to a register \/ word, not a coil or a bit$/, '$1: ハートビートのタグ「$2」: ハートビートはワードに割り付けます。ビットは変わりません - コイルやビットではなく、レジスタやワードに割り付けてください'],
   [/^(.*): heartbeat_tag "(.*)": this driver does not write it - put it in the map of this driver, on a word that is written \(access rw or wo\)$/, '$1: ハートビートのタグ「$2」: このドライバーはこのタグを書きません - このドライバーの割り付けに、書き込むワード（access rw か wo）として入れてください'],
 );
 // the risky defaults and the advice of #452
 I18N.PATTERNS_JA.push(
-  [/^(.*): access (.*) is not ro, rw or wo \(it is taken as ro: the value is not written\)$/, '$1: access $2 は ro・rw・wo のどれでもありません（ro として扱います: 値は書き込まれません）'],
+  [/^(.*): access (.*) is not ro, rw or wo \(it is taken as ro: the value is not written\)$/, '$1: access $2 は ro、rw、wo のどれでもありません（ro として扱います: 値は書き込まれません）'],
   [/^(.*): access "(.*)": write it in small letters \("(.*)"\)$/, '$1: access「$2」: 小文字で書いてください（"$3"）'],
-  [/^system_access: hold "(.*)" is not top_left, top_right, bottom_left, bottom_right or none \(it is taken as none: no corner opens the system settings\)$/, 'system_access: hold「$1」は top_left・top_right・bottom_left・bottom_right・none のどれでもありません（none として扱います: どの角もシステム設定を開きません）'],
+  [/^system_access: hold "(.*)" is not top_left, top_right, bottom_left, bottom_right or none \(it is taken as none: no corner opens the system settings\)$/, 'system_access: hold「$1」は top_left、top_right、bottom_left、bottom_right、none のどれでもありません（none として扱います: どの角もシステム設定を開きません）'],
   [/^the project talks to a PLC and has no users: without users anybody who holds the (.*) corner for (.*) s opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、$1 の角を $2 秒押さえた人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
   [/^the project talks to a PLC and has no users: without users anybody who presses a button with \{ "action": "system" \} opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、{ "action": "system" } のボタンを押した人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
   [/^call: (.*) is an internal function: a project cannot use it$/, 'call: $1 は内部用の関数です: プロジェクトからは使えません'],
@@ -1451,9 +1451,9 @@ I18N.PATTERNS_JA.push(
 I18N.PATTERNS_JA.push(
   [/^(.*?)( "(.*)")?: pressing it does nothing - give it an action \(on_click\), or make it a label$/, '$1$2: 押しても何もしません - 動作（on_click）を付けるか、ラベルにしてください'],
   [/^(.*?)( "(.*)")?: pressing it does nothing - give it an action, or take its empty on_click out$/, '$1$2: 押しても何もしません - 動作を付けるか、空の on_click を外してください'],
-  [/^tag "(.*)": it is shown \(or used by an alarm\), but nothing gives it a value - map it to a PLC address, add it to "simulation", or write it from an action, a script or a transfer$/, 'タグ「$1」: 表示（またはアラーム）に使われていますが、値の出どころがありません - PLC のアドレスに割り当てるか、シミュレーションに足すか、動作・スクリプト・転送で書いてください'],
+  [/^tag "(.*)": it is shown \(or used by an alarm\), but nothing gives it a value - map it to a PLC address, add it to "simulation", or write it from an action, a script or a transfer$/, 'タグ「$1」: 表示（またはアラーム）に使われていますが、値の出どころがありません - PLC のアドレスに割り当てるか、シミュレーションに足すか、動作かスクリプトか転送で書いてください'],
   [/^tag "(.*)": it is written, but nothing uses it - show it, use it in an alarm or a data log, map it to a PLC address, or delete it$/, 'タグ「$1」: 書かれていますが、どこにも使われていません - 表示するか、アラームやデータ記録に使うか、PLC のアドレスに割り当てるか、削除してください'],
-  [/^screen "(.*)": nothing opens it - make it the start screen, or open it with a goto or popup action \(or from a script\), or delete it$/, '画面「$1」: どこからも開けません - 開始画面にするか、goto・popup の動作（またはスクリプト）で開くか、削除してください'],
+  [/^screen "(.*)": nothing opens it - make it the start screen, or open it with a goto or popup action \(or from a script\), or delete it$/, '画面「$1」: どこからも開けません - 開始画面にするか、goto か popup の動作（またはスクリプト）で開くか、削除してください'],
 );
 
 // the hints whose defaults and ranges are now the table's (schema.js; issue #452, U1)
@@ -1527,12 +1527,12 @@ Object.assign(I18N.TEXT_JA, {
 Object.assign(I18N.KEYS_JA, { pivot_x: '回転軸 X', pivot_y: '回転軸 Y' });
 Object.assign(I18N.TEXT_JA, {
   'the point it turns and grows around (rotation, zoom, animation): px from the left, or 50%. Empty: the centre. An image: on the picture':
-    '回転・拡大の軸（回転、拡大率、アニメーション）: 左端からの px、または 50%。空欄は中心。画像では画像の上で測ります',
+    '回転と拡大の軸（回転、拡大率、アニメーション）: 左端からの px、または 50%。空欄は中心。画像では画像の上で測ります',
   'the point it turns and grows around (rotation, zoom, animation): px from the top, or 50%. Empty: the centre. An image: on the picture':
-    '回転・拡大の軸（回転、拡大率、アニメーション）: 上端からの px、または 50%。空欄は中心。画像では画像の上で測ります',
+    '回転と拡大の軸（回転、拡大率、アニメーション）: 上端からの px、または 50%。空欄は中心。画像では画像の上で測ります',
   'A pivot is pixels or a percent (50%): left as it was': '回転軸は px の数字か 50% のような割合です。元のままにしました',
   'pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of "animate"): the pivot does nothing':
-    'pivot_x / pivot_y: この部品は回転も拡大もしません（画像の回転・拡大率も、アニメーションの回転・拡大もありません）。回転軸は効きません',
+    'pivot_x / pivot_y: この部品は回転も拡大もしません（画像の回転と拡大率も、アニメーションの回転と拡大もありません）。回転軸は効きません',
 });
 I18N.PATTERNS_JA.push(
   [/^(pivot_[xy]): a number \(px\) or a percent \("50%"\) - the centre is used$/, '$1: px の数字か、"50%" のような割合を書きます（今は中心が使われます）'],
