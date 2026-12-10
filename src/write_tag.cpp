@@ -101,6 +101,10 @@ bool commit(Tag& tag, const Value& v, const WriteInput& in, const WriteOrigin& o
 
 } // namespace
 
+static WriteMemory s_memory;               // (--test: the PLCs' tags are memory - set_write_memory)
+
+void set_write_memory(WriteMemory find) { s_memory = std::move(find); }
+
 bool rmw_waiting(const Tag& tag)
 {
     const Driver* d = driver_named(tag.write_driver());
@@ -147,9 +151,11 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
         return refuse(WriteStep::Route, WriteProblem::NotWritable,
                       dev->writes ? "inc / dec / toggle: its device does not read it back (\"wo\"), and the new value is not counted from an old one"
                                   : "inc / dec / toggle: its value comes from an MQTT broker (subscribe) - nothing writes it to a device");
-    if(in.op == WriteInput::Op::Toggle && !rmw) v = Value::number(tag.get_number() != 0 ? 0 : 1);
-    else if(in.op == WriteInput::Op::Add && !rmw) v = Value::number(tag.get_number() + in.by);
-    if(rmw) v = tag.get();                                 // (a stand-in for the route's question: the device's value counts)
+    // (--test: the device is memory - the tag holds what the PLC would; inc / dec / toggle are counted from it)
+    const bool device_rmw = rmw && !s_memory;
+    if(in.op == WriteInput::Op::Toggle && !device_rmw) v = Value::number(tag.get_number() != 0 ? 0 : 1);
+    else if(in.op == WriteInput::Op::Add && !device_rmw) v = Value::number(tag.get_number() + in.by);
+    if(device_rmw) v = tag.get();                                 // (a stand-in for the route's question: the device's value counts)
     else if(in.fit == WriteInput::Fit::Clamp) {
         if(!std::isfinite(v.num)) {
             r.fit = ValueFit::NotAValue;
@@ -170,6 +176,23 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
 
     // 4 ROUTE: the row of the driver that writes the tag - and does its address hold the value (the driver's own encode)
     const std::string writer = tag.write_driver();
+    if(s_memory && !writer.empty()) {
+        // (--test: the driver made from the project answers as at a real start; the value goes into the tag - commit
+        // without a driver)
+        const Driver* m = s_memory(writer);
+        if(!m) return refuse(WriteStep::Link, WriteProblem::NotConnected, vformat("no connection to '%s' (not running)", writer.c_str()));
+        if(rmw && !m->does_rmw())
+            return refuse(WriteStep::Route, WriteProblem::NotWritable, vformat("'%s' does not read a value for inc / dec / toggle", m->name().c_str()));
+        std::string misfit;
+        if(const auto problem = m->write_route(tag, v, &misfit)) {
+            if(*problem == WriteProblem::DoesNotFit || !misfit.empty())
+                return refuse(WriteStep::Route, *problem, vformat("'%s' cannot write it: %s", m->name().c_str(), misfit.empty() ? write_problem_text(*problem) : misfit.c_str()));
+            return refuse(WriteStep::Route, *problem, vformat("'%s' does not write it (%s)", m->name().c_str(), write_problem_text(*problem)));
+        }
+        d = nullptr;
+        out = v;
+        return r;
+    }
     d = driver_named(writer);
     // (the project gives the tag to a PLC driver that is not running: not started yet - a load, a reload, Driver Apply,
     // while an MQTT or OPC UA server driver started before it takes messages - or it failed to start. Nothing can

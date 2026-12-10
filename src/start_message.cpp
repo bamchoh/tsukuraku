@@ -39,7 +39,7 @@ bool start_message_cli(int argc, char** argv)
 {
     for(int i = 1; i < argc; i++) {
         const char* a = argv[i];
-        for(const char* o : { "--help", "-h", "--version", "--list-serial-ports", "--check", "--render", "--capabilities", "--capabilities-json",
+        for(const char* o : { "--help", "-h", "--version", "--list-serial-ports", "--check", "--test", "--render", "--capabilities", "--capabilities-json",
                               "--print-config", "--export-system-log", "--export-data-log", "--export-alarm-log", "--export-operation-log", "--stats" })
             if(std::strcmp(a, o) == 0) return true;
     }

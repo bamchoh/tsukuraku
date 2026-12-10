@@ -314,6 +314,9 @@ public:
     // Only read the settings of every driver of the array (nothing is started, nothing connects):
     // what is wrong goes to the log, as at a real start (--check). "sim" is left out (check_drivers.cpp).
     void check(const json* array);
+    // Make the drivers of the array that are switched on, under the names they run under - never started: nothing
+    // connects. What a scenario asks whether a write goes (--test, write_tag.hpp set_write_memory). "sim" is left out.
+    std::vector<std::unique_ptr<Driver>> make_unstarted(const json* array);
     // Stops the drivers; before that, what waits in their queues gets up to a second to go out (flush_writes) - the OFF
     // of a button held when the runtime stops or the drivers are started again (System > Driver "Apply"). What cannot
     // go out (no connection) is not handed to the drivers started next: a reconnect is a start (Driver::accept_write).
