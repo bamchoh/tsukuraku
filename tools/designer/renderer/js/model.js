@@ -6,6 +6,7 @@
 //   model_texts.js     languages and texts, table cells, recipes
 //   model_project.js   alarm procedures, drivers, display, users, logs, scripts
 //   model_problems.js  the problem list
+//   model_connect.js   the problem list's advice on how the parts are connected (as --check)
 'use strict';
 
 const M = {
@@ -28,7 +29,7 @@ const M = {
 
   newProject(title, w, h) {
     const st = this.st;
-    st.path = null; st.dir = null; st.archive = false; st.name = ''; st.other = []; st.absent = [];
+    st.path = null; st.dir = null; st.archive = false; st.name = ''; st.other = []; st.absent = []; st.scriptFiles = {};
     st.project = this.blankProject(title, w, h);
     st.screens = [{ file: 'screens/main.json', data: this.blankScreen('main') }];
     st.cur = 0; st.sel = []; st.more = []; st.dirty = true; st.undo = []; st.redo = []; st.clean = '';
@@ -105,6 +106,9 @@ const M = {
       s.data.name = n; names.add(n.toLowerCase());
     }
     st.path = r.path; st.dir = r.dir; st.project = project; st.screens = screens; st.other = other;
+    // the code of the script files, as the host read it (read only: what the connection advice reads - model_connect.js)
+    st.scriptFiles = {};
+    for (const f of Array.isArray(r.script_files) ? r.script_files : []) if (f && typeof f.file === 'string' && typeof f.text === 'string') st.scriptFiles[f.file] = f.text;
     // (sections the pages of the designer make when they are shown, empty: not written into a project that had none)
     st.absent = this.MADE_EMPTY.filter(k => project[k] === undefined);
     st.archive = !!r.archive; st.name = r.name || U.basename(r.dir || '');

@@ -1447,6 +1447,15 @@ I18N.PATTERNS_JA.push(
   [/^textarea on "(.*)", a tag of a PLC: use a data display with "input": true: a textarea writes the tag at every change$/, 'PLC のタグ「$1」につないだ textarea: データ表示に "input": true を付けて使ってください（textarea は変わるたびにタグを書きます）'],
 );
 
+// how the parts are connected (#491; model_connect.js, as --check)
+I18N.PATTERNS_JA.push(
+  [/^(.*?)( "(.*)")?: pressing it does nothing - give it an action \(on_click\), or make it a label$/, '$1$2: 押しても何もしません - 動作（on_click）を付けるか、ラベルにしてください'],
+  [/^(.*?)( "(.*)")?: pressing it does nothing - give it an action, or take its empty on_click out$/, '$1$2: 押しても何もしません - 動作を付けるか、空の on_click を外してください'],
+  [/^tag "(.*)": it is shown \(or used by an alarm\), but nothing gives it a value - map it to a PLC address, add it to "simulation", or write it from an action, a script or a transfer$/, 'タグ「$1」: 表示（またはアラーム）に使われていますが、値の出どころがありません - PLC のアドレスに割り当てるか、シミュレーションに足すか、動作・スクリプト・転送で書いてください'],
+  [/^tag "(.*)": it is written, but nothing uses it - show it, use it in an alarm or a data log, map it to a PLC address, or delete it$/, 'タグ「$1」: 書かれていますが、どこにも使われていません - 表示するか、アラームやデータ記録に使うか、PLC のアドレスに割り当てるか、削除してください'],
+  [/^screen "(.*)": nothing opens it - make it the start screen, or open it with a goto or popup action \(or from a script\), or delete it$/, '画面「$1」: どこからも開けません - 開始画面にするか、goto・popup の動作（またはスクリプト）で開くか、削除してください'],
+);
+
 // the hints whose defaults and ranges are now the table's (schema.js; issue #452, U1)
 Object.assign(I18N.TEXT_JA, {
   'database file, relative to project.json': 'データベースファイル（project.json からの相対パス）',

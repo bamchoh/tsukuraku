@@ -142,13 +142,28 @@ json Host::read_project(const std::string& path, bool working_copy)
             screens.push_back(entry);
         }
     }
+    // The code of the script files (only read: the page's advice on what a script names reads it, model_connect.js).
+    // A file outside the folder, a missing one or one over 1 MiB is left out (the page then knows no code of it).
+    json script_files = json::array();
+    if(const auto sc = proj.find("scripts"); sc != proj.end() && sc->is_array())
+        for(const auto& s : *sc) {
+            if(!s.is_object() || !s.contains("file") || !s["file"].is_string()) continue;
+            const std::string rel = s["file"].get<std::string>();
+            if(!hml::project_rel_path(rel)) continue;
+            std::error_code fec;
+            const fs::path f = dir / upath(rel);
+            if(fs::file_size(f, fec) > (1u << 20) || fec) continue;
+            bool fok = false;
+            std::string code = read_text(f, &fok);
+            if(fok) script_files.push_back({ { "file", rel }, { "text", code } });
+        }
     json recent = settings.value("recent", json::array());
     json nr = json::array({ ustr(opened) });
     for(const auto& r : recent) if(r.is_string() && r.get<std::string>() != ustr(opened) && nr.size() < 10) nr.push_back(r);
     settings["recent"] = nr;
     save_settings();
     json out{ { "ok", true }, { "path", ustr(opened) }, { "dir", ustr(dir) }, { "project", text }, { "screens", screens }, { "archive", archive },
-              { "name", archive ? target_name(opened) : ustr(dir.filename()) } };
+              { "name", archive ? target_name(opened) : ustr(dir.filename()) }, { "script_files", script_files } };
     if(!interrupted.empty()) out["interrupted"] = interrupted;
     return out;
 }

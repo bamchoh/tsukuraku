@@ -596,6 +596,7 @@ Object.assign(M, {
     }
     for (const r of this.recipeProblems()) out.push(r);
     for (const t of this.textProblems()) out.push(t);
+    for (const c of this.connectionFindings()) out.push(c);    // (model_connect.js)
     return out;
   },
 
