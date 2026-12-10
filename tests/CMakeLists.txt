@@ -211,7 +211,7 @@ set_tests_properties(hml_runtime_check_nonascii PROPERTIES TIMEOUT 120)
 # hml_runtime --test <scenario>: the steps, the exit code (#491)
 add_test(NAME hml_runtime_scenario COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
   -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/assets/scenario -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/scenario_cli.cmake)
-set_tests_properties(hml_runtime_scenario PROPERTIES LABELS small TIMEOUT 120)
+set_tests_properties(hml_runtime_scenario PROPERTIES TIMEOUT 120)   # (needs hml_runtime: not "small", which CI runs after building hml_tests alone)
 
 # hml_runtime --capabilities / --capabilities-json read the project and start nothing (review 4 SEC21)
 set(_hml_caps_run 0)
