@@ -357,6 +357,25 @@ void DriverRegistry::check(const json* array)
     tags().unsubscribe_group(SubGroup::Driver);           // (what the drivers subscribed to is gone with them)
 }
 
+std::vector<std::unique_ptr<Driver>> DriverRegistry::make_unstarted(const json* array)
+{
+    std::vector<std::unique_ptr<Driver>> out;
+    if(!array || !array->is_array()) return out;
+    const std::vector<std::string> names = driver_run_names(array);
+    for(size_t i = 0; i < array->size(); i++) {
+        const json& cfg = (*array)[i];
+        auto type = jstr_opt(cfg, "type");
+        if(!type || iequals(*type, "sim") || !jbool(cfg, "enabled", true)) continue;
+        for(const auto& f : factories_) {
+            if(!iequals(f.first, *type)) continue;
+            if(std::unique_ptr<Driver> d = f.second(cfg)) { d->set_name(names[i]); out.push_back(std::move(d)); }
+            break;
+        }
+    }
+    tags().unsubscribe_group(SubGroup::Driver);           // (what the drivers subscribed to: they never run)
+    return out;
+}
+
 void DriverRegistry::heartbeat_tick(uint32_t now)
 {
     for(auto& d : drivers_) d->heartbeat_tick(now);

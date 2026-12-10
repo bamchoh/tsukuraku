@@ -43,6 +43,7 @@
 // not call write_tag from their own thread: they queue the write (network_writes.hpp), and the UI thread writes it.
 // write_tag is the UI thread's only.
 #pragma once
+#include <functional>
 #include <optional>
 #include <string>
 #include "driver.hpp"
@@ -130,5 +131,13 @@ bool rmw_waiting(const Tag& tag);
 // Steps 2 to 5 only: would write_tag write it now? Nothing is changed, logged or shown - the caller says a refusal (a
 // recipe: all items or none; a transfer: waits for the start window without a sign).
 WriteResult write_check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin);
+
+// A scenario (--test, scenario.hpp): the tags of the PLCs are memory. A write of such a tag is asked of the driver
+// `find` gives for its name - made from the project, never started - as at a real start (step 4: a "ro" row, a row
+// outside "write_ranges", a value its address does not hold are refused with the driver's own words); what it takes
+// goes into the tag at once, as if the PLC had been read back (inc / dec / toggle counted from what the tag holds).
+// Steps 5 (the link) and the driver's queue are left out: nothing connects. nullptr: off. UI thread.
+using WriteMemory = std::function<const Driver*(const std::string& driver)>;
+void set_write_memory(WriteMemory find);
 
 } // namespace hml

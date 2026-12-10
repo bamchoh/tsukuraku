@@ -1,0 +1,5 @@
+{ "name": "start lights the lamp", "steps": [
+  { "set": { "start": true, "temp": 21.5 } },
+  { "wait": 100 },
+  { "expect": { "tag": "lamp", "value": true } },
+  { "expect": { "tag": "temp", "value": 21.5 } } ] }

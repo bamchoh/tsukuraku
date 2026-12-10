@@ -23,6 +23,7 @@ add_executable(hml_tests
   test_driver_modbus.cpp
   test_check.cpp
   test_check_connect.cpp
+  test_scenario.cpp
   test_images.cpp
   test_image_paths.cpp
   test_animate.cpp
@@ -206,6 +207,11 @@ set_tests_properties(hml_runtime_check PROPERTIES TIMEOUT 120 PASS_REGULAR_EXPRE
 add_test(NAME hml_runtime_check_nonascii COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
   -DSRC=${CMAKE_SOURCE_DIR}/projects/demo -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_nonascii.cmake)
 set_tests_properties(hml_runtime_check_nonascii PROPERTIES TIMEOUT 120)
+
+# hml_runtime --test <scenario>: the steps, the exit code (#491)
+add_test(NAME hml_runtime_scenario COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
+  -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/assets/scenario -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/scenario_cli.cmake)
+set_tests_properties(hml_runtime_scenario PROPERTIES LABELS small TIMEOUT 120)
 
 # hml_runtime --capabilities / --capabilities-json read the project and start nothing (review 4 SEC21)
 set(_hml_caps_run 0)
