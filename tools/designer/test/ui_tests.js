@@ -860,7 +860,7 @@
 
   await test('date and time input: in the palette, the rollers of each mode', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
-    ok(pal.some(t => /日付・時刻の入力/.test(t)), 'palette: ' + pal.join(','));
+    ok(pal.some(t => /日付と時刻の入力/.test(t)), 'palette: ' + pal.join(','));
     App.addWidget('datetime_input'); await frame();
     const p = M.st.sel, find = () => Canvas.root.querySelector('[data-path="' + U.pathStr(p) + '"]');
     ok(find() && find().classList.contains('lv-datetime_input'), 'drawn');
