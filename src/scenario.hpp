@@ -3,9 +3,17 @@
 //
 //   { "name": "start and stop", "steps": [
 //       { "set": { "line_ready": true, "temp": 25 } },          what the PLC gives (a "ro" row's tag too)
+//       { "press": "start_btn" },                                the widget of that "name", at its middle, as a finger
+//       { "press": "jog", "hold_ms": 500 },                      ... held that long (80 ms without)
 //       { "wait": 300 },                                         ms, real time (scripts, alarms, transfers run)
 //       { "expect": { "tag": "line_running", "value": true } },  now
+//       { "expect": { "screen": "main" } },                      the screen shown
+//       { "expect": { "popup": "confirm" } },                    open ("": no popup is open)
+//       { "expect": { "alarm": "temp_hi", "active": true } },
 //       { "expect": { "tag": "speed", "value": 120 }, "within_ms": 1000 } ] }   at the latest then
+//
+// A press is kept from a widget as on the device: one covered there (a popup), of a "level" the user lacks, disabled,
+// not shown - said, nothing is pressed. Nobody is logged in when it starts.
 //
 // While it runs the PLCs' tags are memory (write_tag.hpp set_write_memory): what the HMI writes goes into the tag when
 // the driver - made from the project, never started - would send it; "simulation" is off; every PLC tag counts as read

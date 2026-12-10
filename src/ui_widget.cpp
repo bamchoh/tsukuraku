@@ -447,8 +447,21 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         }, LV_EVENT_HIT_TEST, nullptr);
     }
     parse_access(obj, w);
+    // "name": what a scenario presses the widget by (scenario.hpp, Ui::named_widgets) - forgotten when it goes
+    if(const std::string n = jstr(w, "name", ""); !n.empty()) {
+        widget_names()[obj] = n;
+        lv_obj_add_event_cb(obj, [](lv_event_t* e) { widget_names().erase(static_cast<lv_obj_t*>(lv_event_get_current_target(e))); }, LV_EVENT_DELETE, nullptr);
+    }
     build_children(obj, w);
     return obj;
 }
+
+inline namespace ui_detail {
+std::unordered_map<lv_obj_t*, std::string>& widget_names()
+{
+    static std::unordered_map<lv_obj_t*, std::string> names;
+    return names;
+}
+} // namespace ui_detail
 
 } // namespace hml

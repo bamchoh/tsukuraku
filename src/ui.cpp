@@ -591,6 +591,38 @@ std::optional<std::string> Ui::current_screen() const
     return m.screens[static_cast<size_t>(m.current)]->name;
 }
 
+std::vector<lv_obj_t*> Ui::named_widgets(const std::string& name) const
+{
+    const Impl& m = *impl_;
+    std::vector<lv_obj_t*> roots;
+    if(m.current >= 0 && m.screens[static_cast<size_t>(m.current)]->obj) roots.push_back(m.screens[static_cast<size_t>(m.current)]->obj);
+    for(int i : m.popups) if(lv_obj_t* b = m.screens[static_cast<size_t>(i)]->backdrop) roots.push_back(b);
+    std::vector<lv_obj_t*> out;
+    for(const auto& [obj, n] : widget_names()) {
+        if(n != name) continue;
+        bool shown = true, inside = false;
+        for(lv_obj_t* p = obj; p && shown; p = lv_obj_get_parent(p)) {
+            if(lv_obj_is_hidden(p)) shown = false;
+            if(std::find(roots.begin(), roots.end(), p) != roots.end()) { inside = true; break; }
+        }
+        if(shown && inside) out.push_back(obj);
+    }
+    return out;
+}
+
+std::string Ui::widget_name(lv_obj_t* obj) const
+{
+    auto it = widget_names().find(obj);
+    return it == widget_names().end() ? std::string() : it->second;
+}
+
+bool Ui::has_screen(const std::string& name, bool* popup) const
+{
+    const Screen* s = impl_->find_screen(name);
+    if(s && popup) *popup = s->popup;
+    return s != nullptr;
+}
+
 size_t Ui::screen_count() const
 {
     return impl_->screens.size();
