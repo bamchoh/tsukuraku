@@ -82,7 +82,7 @@ and render them with the runtime (`hml_runtime`) in the same folder as the desig
   These are written in `project.json`. Add or change them only when asked (if asked for an alarm, trend or recipe screen, you may add its settings).
   The default and the range of each of those keys (what is used when a key is left out, what the device takes) are in
   **`reference/settings.md`** (generated from the designer's definitions, as `widgets.md`). Leave a key out when its default is what is wanted.
-- Samples that work as they are: `examples/` (`project.json`, `screens/overview.json`, the popup `screens/confirm_stop.json`).
+- Samples that work as they are: `examples/` (`project.json`, `screens/overview.json`, the popup `screens/confirm_stop.json`, `screens/plant.json`: tanks and a pipe).
 
 ## Rules for making screens
 
@@ -157,6 +157,13 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
   if it is not there (report that you put it in). For other drawings (photos, logos, diagrams of the device), say what is needed.
 - For alarms, trends, hourly bar charts and recipes, use the dedicated widgets (`alarm_list` / `alarm_banner`, `trend`, `bar_chart`, `recipe_table`).
   Each needs settings on the `project.json` side (`alarms`, a group of `data_log`, `recipes`) (how to write them is in `reference/project-features.md`).
+- Plant pictures (tanks, pipes, valves): `shape` (`rect` / `ellipse` / `polygon`) and `line`; the sample is `examples/screens/plant.json`. Always write `fill` and `stroke` out
+  (the defaults are no fill and the theme's outline colour), as `#rgb` / `#rrggbb` only (`#rrggbbaa` is a `--check` problem). The names are the SVG ones: `stroke`, `stroke_width`, `stroke_dasharray`.
+  - A tank whose level follows a tag: `{ "type": "shape", "shape": "rect", "w": 144, "h": 256, "rx": 8, "fill": "#2196f3", "empty_fill": "#1b2430", "stroke": "#9fb3c8", "stroke_width": 3, "min": 0, "max": 100, "bind": { "value": "lvl1" } }`.
+    The part up to the level is `fill`, above it `empty_fill`. The level is a **share of the height**, not of the volume (a tank that is not a box needs a tag converted by the user). `rx` is the radius of the middle of the outline, so the outer corner is about `rx` + half of `stroke_width`.
+  - A pipe with a flow direction: a `line` with `stroke_width` 6, `"stroke_dasharray": [16, 10]` and `"marker_end": "arrow"`. **`points` of a `line` and of a `polygon` are relative to the widget's own `x` / `y`** (its top left; with `x` 0 and `y` 0 they are the parent's coordinates). `marker_start` / `marker_end` put **one** arrowhead at that end, not arrows repeated along the pipe: for flow along a long pipe use several short lines, each with a `marker_end`.
+  - Colour by state: `bind` kinds `fill` (a `shape`) and `stroke` (a `shape` or a `line`) with `map` (keys as for `bg_color`: a number as a string, `"1"` / `"2"`; `"true"` / `"false"` for a bool) (`{ "tag": "alarm", "map": { "true": "#e53935", "default": "#4caf50" } }`); a value not in the map and no `default` leaves the colour written in the JSON.
+  - `polygon` takes `points`. Points outside `w` / `h` are drawn where they say, but a tap and the designer's box cover only `w` × `h`.
 - Date and time: `bind` `sys.date` / `sys.time` / `sys.datetime` (string tags) to a `label`.
 - The device's health (a service page): `sys.health.cpu` `sys.health.memory` `sys.health.disk_free` `sys.health.temperature` `sys.health.uptime`
   `sys.health.loop_busy` (numbers, read only; `reference/project-features.md`, "Alarms").

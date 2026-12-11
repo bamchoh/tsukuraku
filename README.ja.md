@@ -2986,7 +2986,8 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 | `chart`               | `chart_type` (`line`/`bar`), `points`, `min`, `max`（小数も可）, `sample_ms`, `hdiv`, `vdiv`, `series: [{ "tag", "color", "scale" }]`。軸に数字は出ないので、横に `label` を置く |
 | `spinner`             | `time`, `angle`                                                                                                           |
 | `keyboard`            | 画面に 1 つ置くと、textarea / 入力可能な表示器のタップ時に表示される（`numeric_display` ではテンキー）。「確定（OK）」で確定、「閉じる」で閉じる（入力は破棄）。開いている間、画面のほかの部分は少し暗くなり、押しても働かない: キーボードの外を押すと「閉じる」と同じように閉じ（入力は破棄。何か入力していたら赤い注記が出る）、その押しはそこで終わる。押したことも離したことも下のボタンには伝わらないので、閉じるための押しで「運転」「停止」や、押している間だけ ON のボタンが動くことはない。ほかの入力欄だけは押せて、入力がその欄へ移る。ポップアップ（箱の外を押したときも）、システム設定のページ、`recipe_table` が値のために開く欄でも同じ。`bottom_mid` / `top_mid` 配置なら、入力欄を隠す場合は反対側の端に出る。キーの大きさは `h` と `style_items: { "font": 18 }`、`style: { "pad", "pad_gap" }` で調整。大きな画面でも指に要る以上には大きくならない: 文字は最大 1000 x 340、テンキーは最大 480 x 320（130 dpi のとき。それより高い `dpi` では `dpi` / 130 倍）。画面より細いキーボードは、入力中の欄のすぐ横（右、無理なら左、それも無理なら下か上）に開き、値とキーが一か所に並ぶ。ただし、ボタン、スイッチ、ほかの入力欄、動作のある部品、アラーム（`alarm_list`、`alarm_banner`）の上には開かない。どこに開いても何かを覆うときと、画面と同じ幅のキーボードは、画面に置いた端に出る |
-| `line`                | `points: [[x,y], ...]`                                                                                                    |
+| `shape`               | `shape`（`rect` / `ellipse` / `polygon`）、`fill`、`stroke`、`stroke_width`、`rx`、`points`、`value` / `min` / `max`（液面）（下の「図形（`shape`）」を参照） |
+| `line`                | `points: [[x,y], ...]`、`stroke`、`stroke_width`、`stroke_dasharray`、`stroke_linecap`、`marker_end`（下の「図形（`shape`）」を参照） |
 
 #### パネルからはみ出した部品を表示する (`overflow`)
 
@@ -3051,6 +3052,32 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
   `assets/icons/<大きさ>/<名前>.png` にコピーされます（一覧 `icons.txt`、全部の絵 `preview.png`）。色は `"style": { "image_recolor": "#36c98f" }` で付けます。
   `tools/icons/gen_icons.py` で描いたもので、自由に使えます（CC0）。
 
+#### 図形（`shape`）
+
+ThorVG で描く四角形、楕円、多角形です。プラント図（タンク、バルブ、記号）に使います。配管は `line` で描きます。
+
+```json
+{ "type": "shape", "shape": "rect", "x": 64, "y": 96, "w": 144, "h": 256, "rx": 8, "fill": "#2196f3", "empty_fill": "#1b2430",
+  "stroke": "#9fb3c8", "stroke_width": 3, "min": 0, "max": 100, "bind": { "value": "lvl1" } },
+{ "type": "shape", "shape": "polygon", "w": 60, "h": 60, "points": [[0,60],[30,0],[60,60]], "fill": "#ff9800" },
+{ "type": "line", "points": [[208,224],[592,224]], "stroke": "#4caf50", "stroke_width": 6, "stroke_dasharray": [16,10], "marker_end": "arrow",
+  "bind": { "stroke": { "tag": "alarm", "map": { "true": "#e53935", "default": "#4caf50" } } } }
+```
+
+| キー | 説明 |
+| --- | --- |
+| `shape` | `rect`（既定）/ `ellipse` / `polygon` |
+| `fill` / `stroke` | 塗りと輪郭の色。省くと、塗りなし、輪郭はテーマの色。**`#rgb` / `#rrggbb` だけ**で、`#rrggbbaa` は `--check` が問題にする |
+| `stroke_width` | 輪郭の太さ（既定 1。`line` は 2）。0 なら輪郭を描かない |
+| `stroke_dasharray` / `stroke_linejoin` | 破線 `[線, 空き, ...]` / `miter`（既定）、`round`、`bevel`。`line` は `stroke_linecap`（`butt`、`round`、`square`）も取る |
+| `rx` / `ry` | `rect` の角の半径。**輪郭の中心線**の半径なので（SVG と同じ）、外側の角の半径は `rx` + `stroke_width` / 2 ほどになる。`ry` を省くと `rx` と同じ |
+| `points` | `polygon` の頂点 `[[x, y], ...]`。ウィジェットの左上が原点。`w` / `h` の外の点も書いたとおりに描くが、タップとデザイナーの枠が及ぶのは `w` × `h` だけ（`--check` が知らせる） |
+| `value` / `min` / `max` | **液面**: `value`（タグに結ぶ）があると、その高さまでが `fill`、上が `empty_fill`（既定は何も描かない）。高さに対する割合であって、体積ではない。箱でないタンクは、タグの側で換算する |
+
+- `line` も同じ `stroke` 系のキーと、`marker_start` / `marker_end`（`"arrow"`）を取る。`line` の `points` は自分の `x` / `y` からの相対で、`marker_end` の矢じりは端に 1 つだけ付く（線に沿って繰り返さない）。
+- `bind` の `fill` / `stroke`: タグと `map` で色を切り替える（下の `bind` を参照）。
+- デザイナーのパレットは見えるように青い四角と濃い輪郭を置くが、ランタイムの既定は塗りなしとテーマの輪郭。`fill` と `stroke` は書き出す（スキルはそうする）。
+
 ### 共通プロパティ
 
 | キー                                                                    | 説明                                                                                                                                                                                |
@@ -3103,6 +3130,8 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
   "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "default": "#78909c" } },
   "border_color": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#3b4a5e" } },
   "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } },
+  "fill":       { "tag": "state", "map": { "0": "#546e7a", "1": "#4caf50", "default": "#c62828" } },
+  "stroke":     { "tag": "alarm", "map": { "true": "#e53935", "default": "#4caf50" } },
   "options":    "option_list_tag",
   "src":        "image_path_tag"
 }
@@ -3114,7 +3143,7 @@ Text / Number / Bool / Select / Info。フォーム以外の画面が必要な�
 | `scale` / `offset`                      | ウィジェット値 = タグ値 × scale + offset（双方向時は逆変換）                                                                                |
 | `invert`                                | 真偽を反転                                                                                                                                  |
 | `eq` / `ne` / `gt` / `lt` / `ge` / `le` | 条件付き真偽（`visible`, `enabled`, `checked`, `on` で使用）。比較対象は定数か、`{ "tag": "temp_hi" }` のように別のタグ（どちらのタグが変わっても再評価）。`checked` に `eq` を付けると、ON 時にその値をタグへ書く（ラジオボタン的動作） |
-| `map`                                   | 値 → 色（`bg_color`、`text_color`、`border_color`（太さは style で決める）、`image_recolor`（`image`: 白いアイコンがその色になる））、または 値 → 文字（`text`。`@ID` は訳される）のマップ。数値のキー（`true` / `false` = 1 / 0）はその数値に当たり、どのキーも、その文字を持つ文字列のタグに当たる（`"main"`）。`default` でその他。`text` で当たるキーも `default` もなければ、値を `format` で出す。色で当たるキーも `default` もなければ、ウィジェット自身の色に戻る（前の値の色のままにはしない）。状態のタグには `default` を書く（`--check` が知らせる） |
+| `map`                                   | 値 → 色（`bg_color`、`text_color`、`border_color`（太さは style で決める）、`image_recolor`（`image`: 白いアイコンがその色になる）、`fill` / `stroke`（`shape` / `line`））、または 値 → 文字（`text`。`@ID` は訳される）のマップ。数値のキー（`true` / `false` = 1 / 0）はその数値に当たり、どのキーも、その文字を持つ文字列のタグに当たる（`"main"`）。`default` でその他。`text` で当たるキーも `default` もなければ、値を `format` で出す。色で当たるキーも `default` もなければ、ウィジェット自身の色に戻る（前の値の色のままにはしない）。状態のタグには `default` を書く（`--check` が知らせる） |
 | `part`                                  | `bg_color` の対象パート: `main` (既定) / `indicator` / `knob`                                                                               |
 | `two_way`                               | 双方向の明示的な ON/OFF                                                                                                                     |
 

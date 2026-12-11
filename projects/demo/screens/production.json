@@ -5,7 +5,7 @@
     "title": "@production"
   },
   "children": [
-    { "type": "panel", "x": 276, "y": 476, "w": 120, "h": 4, "scrollable": false, "style": { "bg_color": "#2196f3", "radius": 2, "border_width": 0 } },
+    { "type": "panel", "x": 212, "y": 476, "w": 120, "h": 4, "scrollable": false, "style": { "bg_color": "#2196f3", "radius": 2, "border_width": 0 } },
     {
       "type": "panel", "x": 16, "y": 56, "w": 176, "h": 192, "scrollable": false,
       "style": { "bg_color": "#1b2430", "radius": 10, "border_width": 0, "pad": 6 },

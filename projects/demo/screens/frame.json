@@ -142,6 +142,20 @@
             "screen": "planner",
             "anim": "fade"
           }
+        },
+        {
+          "type": "button",
+          "text": "@plant",
+          "w": 120,
+          "h": 48,
+          "style": {
+            "bg_color": "#37474f"
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "plant",
+            "anim": "fade"
+          }
         }
       ]
     }

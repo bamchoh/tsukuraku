@@ -45,6 +45,8 @@
     { "type": "button", "align": "bottom_left", "x": 16, "y": -16, "w": 160, "h": 56, "text": "STOP",
       "style": { "bg_color": "#c62828" }, "bind": { "enabled": "run" },
       "on_click": { "action": "popup", "screen": "confirm_stop" } },
+    { "type": "button", "align": "bottom_left", "x": 192, "y": -16, "w": 160, "h": 56, "text": "Tanks",
+      "on_click": { "action": "goto", "screen": "plant" } },
 
     { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" }
   ]

@@ -1,0 +1,47 @@
+{
+  "name": "plant",
+  "template": "frame",
+  "template_args": {
+    "title": "@plant"
+  },
+  "children": [
+    { "type": "panel", "x": 596, "y": 476, "w": 120, "h": 4, "scrollable": false, "style": { "bg_color": "#2196f3", "radius": 2, "border_width": 0 } },
+    {
+      "type": "shape", "shape": "rect", "x": 96, "y": 112, "w": 144, "h": 224, "rx": 8,
+      "fill": "#2196f3", "empty_fill": "#1b2430", "stroke": "#9fb3c8", "stroke_width": 3,
+      "min": 0, "max": 100,
+      "bind": { "value": "level" }
+    },
+    { "type": "label", "x": 96, "y": 344, "w": 144, "text": "@tank_feed", "style": { "text_color": "#9fb3c8", "text_align": "center" } },
+    {
+      "type": "label", "x": 96, "y": 80, "w": 144,
+      "bind": { "text": { "tag": "level", "format": "%d %%" } },
+      "style": { "text_color": "#ffffff", "font": 20, "text_align": "center" }
+    },
+    {
+      "type": "shape", "shape": "rect", "x": 560, "y": 112, "w": 144, "h": 224, "rx": 8,
+      "fill": "#26a69a", "empty_fill": "#1b2430", "stroke": "#9fb3c8", "stroke_width": 3,
+      "min": 0, "max": 100,
+      "bind": { "value": "setpoint" }
+    },
+    { "type": "label", "x": 560, "y": 344, "w": 144, "text": "@tank_product", "style": { "text_color": "#9fb3c8", "text_align": "center" } },
+    {
+      "type": "label", "x": 560, "y": 80, "w": 144,
+      "bind": { "text": { "tag": "setpoint", "format": "%d %%" } },
+      "style": { "text_color": "#ffffff", "font": 20, "text_align": "center" }
+    },
+    {
+      "type": "line", "x": 0, "y": 0,
+      "points": [ [240, 288], [400, 288], [400, 224], [560, 224] ],
+      "stroke": "#78909c", "stroke_width": 6, "stroke_dasharray": [16, 10], "stroke_linejoin": "round",
+      "marker_end": "arrow",
+      "bind": { "stroke": { "tag": "run", "map": { "true": "#4caf50", "default": "#78909c" } } }
+    },
+    {
+      "type": "shape", "shape": "ellipse", "x": 380, "y": 240, "w": 40, "h": 40,
+      "fill": "#37474f", "stroke": "#9fb3c8", "stroke_width": 2,
+      "bind": { "fill": { "tag": "run", "map": { "true": "#4caf50", "default": "#37474f" } } }
+    },
+    { "type": "label", "x": 340, "y": 300, "w": 120, "text": "@pump", "style": { "text_color": "#9fb3c8", "text_align": "center" } }
+  ]
+}

@@ -32,7 +32,7 @@ DOCS = ['README.md', 'README.ja.md', SKILL + '/SKILL.md'] + [SKILL + '/reference
 # (document, the beginning of the first line of the example) -> what `--check` says of it, and why that is right.
 # The same example in README.md and README.ja.md has one entry for both (the document is given as its beginning).
 EXPECTED = [
-    {'doc': 'README', 'first': '"bind": {', 'says': ['image_recolor is for image widgets'],
+    {'doc': 'README', 'first': '"bind": {', 'says': ['image_recolor is for image widgets', "unknown property 'fill'", "unknown property 'stroke'"],
      'why': 'the example lists every property a "bind" can have; no one widget takes them all'},
     {'doc': SKILL + '/reference/binding-and-actions.md', 'first': '"bind": {', 'says': ['image_recolor is for image widgets'],
      'why': 'the example lists every property a "bind" can have; no one widget takes them all'},
