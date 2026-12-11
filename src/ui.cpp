@@ -514,7 +514,6 @@ void Ui::unload_all()
     m.bindings.clear();
     m.action_lists.clear();
     m.access_rules.clear();
-    m.line_points.clear();
     m.owned_strings.clear();
     m.current = -1;
     m.history.clear();

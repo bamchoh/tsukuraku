@@ -1,5 +1,6 @@
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "shape_view.hpp"
 #include "ui.hpp"
 #include "temp_dir.hpp"
 
@@ -263,7 +264,7 @@ TEST_CASE("every widget type is created with the matching LVGL class")
         &lv_obj_class, &lv_obj_class, &lv_obj_class, &lv_label_class, &lv_button_class, &lv_switch_class,
         &lv_checkbox_class, &lv_slider_class, &lv_bar_class, &lv_arc_class, &lv_led_class, &lv_dropdown_class,
         &lv_roller_class, &lv_textarea_class, &lv_image_class, &lv_chart_class, &lv_spinner_class,
-        &lv_keyboard_class, &lv_line_class,
+        &lv_keyboard_class, &lv_obj_class,      // (a line is an object drawn by ThorVG)
     };
     for(uint32_t i = 0; i < 19; i++) {
         CAPTURE(i);
@@ -388,8 +389,14 @@ TEST_CASE("widget specific properties")
             { "type": "line", "points": [[0, 0]] }
         ])"));
         REQUIRE(ln);
-        CHECK(lv_line_get_point_count(ln) == 3);
-        CHECK(lv_line_get_point_count(nth(lv_obj_get_parent(ln), 1)) == 0);   // fewer than 2 points: ignored
+        // (the size is the box of the points that are [x, y]; "bad" and [5] are skipped)
+        lv_obj_update_layout(ln);
+        CHECK(is_vector_shape(ln));
+        CHECK(lv_obj_get_width(ln) == 30);
+        CHECK(lv_obj_get_height(ln) == 40);
+        lv_obj_t* one = nth(lv_obj_get_parent(ln), 1);
+        lv_obj_update_layout(one);
+        CHECK(lv_obj_get_width(one) == 1);          // fewer than 2 points: nothing to draw
     }
 }
 

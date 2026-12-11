@@ -402,7 +402,6 @@ struct Ui::Impl {
     std::vector<std::unique_ptr<AnimSpec>>   anims;       // "animate" of the widgets
     void update_anims() { for(auto& a : anims) a->update(); }
     void parse_animate(lv_obj_t* obj, Widget wk, const json& w);
-    std::vector<std::unique_ptr<std::vector<lv_point_precise_t>>> line_points;   // must outlive lv_line objects
     std::vector<std::unique_ptr<std::string>>  owned_strings;  // textarea accepted_chars: LVGL stores the pointer only
     lv_group_t*   group = nullptr;
     bool          disabled_ready = false;
