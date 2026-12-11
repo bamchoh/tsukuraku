@@ -194,6 +194,7 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         static std::vector<uint32_t> buf;
         buf.resize(static_cast<size_t>(info.width) * 40);
         lv_display_t* disp = lv_display_create(info.width, info.height);
+        if(std::getenv("HML_SPIKE_RGB565")) lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);   // SPIKE #542: as the Pi's 16 bpp fb
         lv_display_set_buffers(disp, buf.data(), nullptr, static_cast<uint32_t>(buf.size() * 4), LV_DISPLAY_RENDER_MODE_PARTIAL);
         lv_display_set_flush_cb(disp, [](lv_display_t* d, const lv_area_t*, uint8_t*) { lv_display_flush_ready(d); });
         hml::project().apply_theme(disp);
