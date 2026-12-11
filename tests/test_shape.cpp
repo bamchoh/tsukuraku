@@ -264,9 +264,10 @@ TEST_CASE("shape: a stale filled shape is veiled grey, a stale line-like shape i
     ui_detail::set_stale(o, true);
     rt.advance(50);
     const lv_color32_t veiled = pixel(s, 50, 50);
-    CHECK(veiled.red < live.red);                  // towards 0x808080
-    CHECK(veiled.green > live.green);
-    CHECK(veiled.blue > live.blue);
+    // the stale veil: 0x808080 over the fill at 30 % (kStaleGrey, kStaleVeil in ui_binding.cpp)
+    const lv_color_t want = lv_color_mix(lv_color_hex(0x808080), lv_color_hex(RED), LV_OPA_30);
+    CHECK(color_near(veiled, lv_color_to_u32(want) & 0xFFFFFF, 6));
+    CHECK_FALSE(color_near(live, lv_color_to_u32(want) & 0xFFFFFF, 6));
     ui_detail::set_stale(o, false);
     rt.advance(50);
     CHECK(color_near(pixel(s, 50, 50), RED));
@@ -277,6 +278,23 @@ TEST_CASE("shape: a stale filled shape is veiled grey, a stale line-like shape i
     ui_detail::set_stale(o, true);
     rt.advance(50);
     CHECK(pixel(s, 50, 1).red > line.red);         // lighter than live
+}
+
+TEST_CASE("shape: a disabled shape fades by style_disabled")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "style_disabled": { "opa": 50 } })");
+    lv_obj_t* o = first(s);
+    CHECK(color_near(pixel(s, 50, 50), RED));
+    lv_obj_add_state(o, LV_STATE_DISABLED);
+    rt.advance(400);
+    const lv_color32_t c = pixel(s, 50, 50);
+    const uint8_t g = c.green;
+    CHECK(g > 100);
+    CHECK(g < 160);
+    lv_obj_remove_state(o, LV_STATE_DISABLED);
+    rt.advance(400);
+    CHECK(color_near(pixel(s, 50, 50), RED));
 }
 
 TEST_CASE("shape: style.opa fades the fill")

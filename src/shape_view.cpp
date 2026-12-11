@@ -101,7 +101,7 @@ void draw_shape(lv_event_t* e)
     lv_obj_get_coords(obj, &a);
     // LVGL applies the opa of the object to the vector draw itself (the draw task carries the layer opa); the recolor it
     // does not (the colours are set on the vector dsc): a stale veil, or any recolor style, is mixed in here.
-    const lv_color32_t rc = lv_obj_get_style_recolor_recursive(obj, LV_PART_MAIN);
+    const lv_color32_t rc = layer->recolor;      // (this object and its parents, as LVGL builds it for a draw event)
     auto tinted = [rc](lv_color_t c) { return rc.alpha ? lv_color_mix(lv_color_make(rc.red, rc.green, rc.blue), c, rc.alpha) : c; };
 
     lv_vector_path_t* path = lv_vector_path_create(LV_VECTOR_PATH_QUALITY_MEDIUM);
