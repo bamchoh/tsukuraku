@@ -98,7 +98,7 @@ void install_keyboard_maps(lv_obj_t* kb);
 
 // ================================================================ model
 
-enum class Widget { Panel, Label, Button, Switch, Checkbox, Slider, Bar, Arc, Led, Dropdown, Roller, Textarea, Image, Chart, Spinner, Keyboard, Line, Meter, DateTime };
+enum class Widget { Panel, Label, Button, Switch, Checkbox, Slider, Bar, Arc, Led, Dropdown, Roller, Textarea, Image, Chart, Spinner, Keyboard, Line, Meter, DateTime, Shape };
 enum class BindKind { Text, Value, Checked, Visible, Enabled, BgColor, TextColor, BorderColor, ImageRecolor, Options, Anim };
 enum class Cmp { None, Eq, Ne, Gt, Lt, Ge, Le };
 

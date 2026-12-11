@@ -72,4 +72,9 @@ struct Runtime {
 std::vector<std::string> globals_changed();
 void reset_globals();
 
+// The colour of one pixel of a screen as drawn (screen coordinates), by a snapshot.
+lv_color32_t pixel(lv_obj_t* screen, int32_t x, int32_t y);
+// Each channel of `a` within `tol` of 0xRRGGBB.
+bool near(lv_color32_t a, uint32_t rgb, int tol = 24);
+
 } // namespace hmltest

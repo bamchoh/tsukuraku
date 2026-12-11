@@ -10,3 +10,182 @@ TEST_CASE("shape: ThorVG is built in")
     REQUIRE(p != nullptr);
     lv_vector_path_delete(p);
 }
+
+#include "lvgl_fixture.hpp"
+#include "shape_view.hpp"
+#include "ui.hpp"
+#include <cmath>
+#include <limits>
+
+using namespace hml;
+using hmltest::near;
+using hmltest::pixel;
+using hmltest::Runtime;
+
+namespace {
+
+lv_obj_t* show(const std::string& widgets)
+{
+    static int n = 0;
+    const std::string name = "sh" + std::to_string(++n);
+    lv_obj_t* s = ui().build_screen(json::parse("{ \"name\": \"" + name + "\", \"style\": { \"pad\": 0, \"bg_color\": \"#ffffff\" }, \"children\": [ " + widgets + " ] }"), "");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen(name, "none"));
+    return s;
+}
+lv_obj_t* first(lv_obj_t* s) { return lv_obj_get_child(s, 0); }
+
+constexpr uint32_t RED = 0xff0000, GREEN = 0x00ff00, BLUE = 0x0000ff, WHITE = 0xffffff;
+
+bool dark(lv_color32_t c) { return c.red < 100 && c.green < 100 && c.blue < 100; }
+
+} // namespace
+
+TEST_CASE("shape: a rect fills inside, the stroke sits on the edge")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 10, "y": 10, "w": 60, "h": 40, "fill": "#ff0000", "stroke": "#0000ff", "stroke_width": 4 })");
+    CHECK(near(pixel(s, 40, 30), RED));
+    CHECK(near(pixel(s, 11, 30), BLUE));
+    CHECK(near(pixel(s, 5, 30), WHITE));
+}
+
+TEST_CASE("shape: fill level 40 % fills the bottom only")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "empty_fill": "#00ff00", "value": 40 })");
+    CHECK(near(pixel(s, 50, 90), RED));
+    CHECK(near(pixel(s, 50, 30), GREEN));
+    s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "empty_fill": "#00ff00", "value": 40, "stroke": "#0000ff", "stroke_width": 4 })");
+    CHECK(near(pixel(s, 50, 1), BLUE));
+    CHECK(near(pixel(s, 50, 90), RED));
+    CHECK(near(pixel(s, 50, 30), GREEN));
+}
+
+TEST_CASE("shape: ellipse corners stay empty")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "ellipse", "x": 0, "y": 0, "w": 100, "h": 60, "fill": "#ff0000" })");
+    CHECK(near(pixel(s, 50, 30), RED));
+    CHECK(near(pixel(s, 2, 2), WHITE));
+}
+
+TEST_CASE("shape: polygon fill level counts its own bounding box")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "polygon", "w": 200, "h": 200, "points": [[50,50],[150,50],[150,150],[50,150]],
+        "fill": "#ff0000", "empty_fill": "#00ff00", "value": 50 })");
+    CHECK(near(pixel(s, 100, 140), RED));
+    CHECK(near(pixel(s, 100, 60), GREEN));
+}
+
+TEST_CASE("shape: dashes along a diagonal have gaps")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "polygon", "points": [[10,10],[110,110],[10,110]], "stroke": "#000000", "stroke_width": 2,
+        "stroke_dasharray": [10, 10] })");
+    int dark_n = 0, light_n = 0;
+    for(int i = 12; i <= 100; i++) {
+        const lv_color32_t c = pixel(s, i, i);
+        if(dark(c)) dark_n++;
+        else if(near(c, WHITE)) light_n++;
+    }
+    CHECK(dark_n > 0);
+    CHECK(light_n > 0);
+}
+
+TEST_CASE("shape: an odd dash list repeats")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 10, "y": 10, "w": 200, "h": 40, "stroke": "#000000", "stroke_width": 2, "stroke_dasharray": [10] })");
+    int dark_n = 0, light_n = 0;
+    for(int x = 20; x < 200; x++) {
+        const lv_color32_t c = pixel(s, x, 11);
+        if(dark(c)) dark_n++;
+        else if(near(c, WHITE)) light_n++;
+    }
+    CHECK(dark_n > 20);
+    CHECK(light_n > 20);
+}
+
+TEST_CASE("shape: defaults draw a visible outline")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "w": 40, "h": 40 })");
+    CHECK_FALSE(near(pixel(s, 0, 20), WHITE));
+    CHECK(near(pixel(s, 20, 20), WHITE));     // fill defaults to none
+}
+
+TEST_CASE("shape: a polygon with points left of the box does not crash and strokes inside the screen")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "polygon", "points": [[-10,0],[30,0],[30,30]], "stroke": "#000000", "stroke_width": 6 })");
+    bool found = false;
+    for(int x = 0; x < 6 && !found; x++)
+        for(int y = 0; y < 6 && !found; y++) found = dark(pixel(s, x, y));
+    CHECK(found);
+}
+
+TEST_CASE("shape: a stroke wider than the rect builds and renders")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 10, "y": 10, "w": 20, "h": 20, "stroke": "#000000", "stroke_width": 40 })");
+    (void)pixel(s, 15, 15);
+    CHECK(first(s) != nullptr);
+}
+
+TEST_CASE("shape: points past the box are drawn, and cut by a panel parent")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "polygon", "w": 50, "h": 50, "points": [[0,0],[150,0],[150,50],[0,50]], "fill": "#ff0000" })");
+    CHECK(near(pixel(s, 120, 25), RED));
+    s = show(R"({ "type": "panel", "x": 0, "y": 0, "w": 100, "h": 100, "children": [
+        { "type": "shape", "shape": "polygon", "w": 50, "h": 50, "points": [[0,0],[150,0],[150,50],[0,50]], "fill": "#ff0000" } ] })");
+    CHECK(near(pixel(s, 120, 25), WHITE));
+}
+
+TEST_CASE("shape: a miter corner is not cut")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "polygon", "x": 20, "y": 20, "points": [[0,9],[100,45],[0,81]], "stroke": "#000000", "stroke_width": 6 })");
+    CHECK(dark(pixel(s, 126, 65)));
+}
+
+TEST_CASE("shape: min equal to max builds; the value decides empty or full")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "min": 50, "max": 50, "value": 40 })");
+    CHECK(near(pixel(s, 50, 50), WHITE));
+    s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "min": 50, "max": 50, "value": 60 })");
+    CHECK(near(pixel(s, 50, 50), RED));
+}
+
+TEST_CASE("shape: the setters change what is drawn, and nullopt goes back to the JSON")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "empty_fill": "#00ff00" })");
+    lv_obj_t* o = first(s);
+    CHECK(is_vector_shape(o));
+    CHECK(shape_fills(o));
+    CHECK(near(pixel(s, 50, 50), RED));
+    shape_set_value(o, 0);
+    CHECK(near(pixel(s, 50, 50), GREEN));
+    shape_set_value(o, std::numeric_limits<double>::quiet_NaN());
+    CHECK(near(pixel(s, 50, 50), GREEN));
+    shape_set_value(o, 100);
+    shape_set_fill(o, lv_color_hex(0x0000ff));
+    CHECK(near(pixel(s, 50, 50), BLUE));
+    shape_set_fill(o, std::nullopt);
+    CHECK(near(pixel(s, 50, 50), RED));
+    shape_set_stroke(o, lv_color_hex(0x00ff00));
+    CHECK(near(pixel(s, 0, 50), GREEN));
+    lv_obj_t* other = lv_obj_create(s);
+    CHECK_FALSE(is_vector_shape(other));
+}
+
+TEST_CASE("shape: no fill and no empty_fill does not fill")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "w": 40, "h": 40 })");
+    CHECK_FALSE(shape_fills(first(s)));
+}
