@@ -391,6 +391,31 @@ TEST_CASE("line: bind stroke by a map")
     CHECK(color_near(pixel(s, 50, 20), RED));
 }
 
+TEST_CASE("line: a stroke that goes away asks to redraw where it was, outside the box too")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    // no h: the box is 1 px high, the 20 px stroke reaches 10 px above and below it
+    lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 50, "points": [[0,0],[100,0]], "stroke": "none", "stroke_width": 20,
+        "stroke_linejoin": "round", "bind": { "stroke": { "tag": "st", "map": { "1": "#ff0000" } } } })");
+    CHECK(color_near(pixel(s, 50, 44), RED));
+    lv_refr_now(nullptr);
+    // (a snapshot draws everything: what the display is asked to redraw is what shows a stale stroke)
+    std::vector<lv_area_t> asked;
+    auto rec = [](lv_event_t* e) { static_cast<std::vector<lv_area_t>*>(lv_event_get_user_data(e))->push_back(*static_cast<lv_area_t*>(lv_event_get_param(e))); };
+    lv_display_add_event_cb(lv_display_get_default(), rec, LV_EVENT_INVALIDATE_AREA, &asked);
+    st->set(Value::number(7), nullptr);            // not in the map: back to "stroke": "none"
+    rt.advance(50);
+    lv_display_remove_event_cb_with_user_data(lv_display_get_default(), rec, &asked);
+    auto covered = [&](int32_t x, int32_t y) {
+        for(const lv_area_t& a : asked) if(x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2) return true;
+        return false;
+    };
+    CHECK(covered(50, 41));
+    CHECK(covered(50, 59));
+    CHECK(color_near(pixel(s, 50, 44), WHITE));
+}
+
 TEST_CASE("line: a stale line is faint")
 {
     Runtime rt;
