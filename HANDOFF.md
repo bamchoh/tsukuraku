@@ -31,7 +31,10 @@
 ## Pending
 
 - After the next release: refresh `~/.claude/skills/hml-screens` from `tools/skill/hml-screens` (move the old copy to `.trash`).
-- Designer UI CI test "unsaved work ... (review 5 FR13)" is flaky: filed as #552 (an "outside change" box comes up instead).
+- #552 (flaky UI test "unsaved work ... (review 5 FR13)"): cause found - the 3 s App.checkOutside fell between the test's
+  host.writeFiles and App.open and rightly asked "changed outside"; forcing it there fails every time. Test now stubs
+  App.checkOutside (PR #566). #408 (dialog open in the library test) left open: no record of which dialog yet.
+- #531 was already done (#533 #539 #540 #543, in v0.14.0): closed. #491 closed.
 - 中黒 (user said go, file by file): i18n_ja.js done, PR #553 merged. README.ja.md done, PR #554 merged (3 left inside code blocks on purpose). Rules used: 、 for a plain list; と / や / か when the list sits in a sentence that already uses 、; 拡大・縮小 -> 拡大縮小; widget 日付・時刻の入力 -> 日付と時刻の入力. docs/manual/ja + mkdocs.yml done, PR #555 merged. system_i18n_ja.inc + skill SKILL.md done, PR #556 merged; docs/manual/index.md PR #557 merged: all done.
 
 ## Notes
