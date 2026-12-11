@@ -5,13 +5,14 @@
 #include "ui.hpp"
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <vector>
 
 namespace hml {
 namespace {
 
 struct ShapeView {
-    enum class Kind { Rect, Ellipse, Polygon } kind = Kind::Rect;
+    enum class Kind { Rect, Ellipse, Polygon, Line } kind = Kind::Rect;
     float rx = 0, ry = 0;
     std::vector<lv_fpoint_t> points;
     std::optional<lv_color_t> own_fill, own_empty_fill, own_stroke;      // as the JSON has them
@@ -19,6 +20,8 @@ struct ShapeView {
     float stroke_width = 1;
     std::vector<float> dash;                                             // as SVG: an odd count is already repeated; empty = solid
     lv_vector_stroke_join_t join = LV_VECTOR_STROKE_JOIN_MITER;
+    lv_vector_stroke_cap_t cap = LV_VECTOR_STROKE_CAP_BUTT;      // (a line)
+    bool arrow_start = false, arrow_end = false;                  // (a line)
     double min = 0, max = 100, value = 100;
 
     bool has_stroke() const { return stroke.has_value() && stroke_width > 0; }
@@ -63,6 +66,8 @@ void add_outline(lv_vector_path_t* path, const ShapeView& s, const lv_area_t& a)
             lv_vector_path_append_circle(path, &c, w / 2 - inset, h / 2 - inset);
         }
         break;
+    case ShapeView::Kind::Line:
+        break;      // (drawn by draw_line)
     case ShapeView::Kind::Polygon:
         for(size_t i = 0; i < s.points.size(); i++) {
             const lv_fpoint_t p{ x + s.points[i].x, y + s.points[i].y };
@@ -92,6 +97,96 @@ void fill_part(lv_layer_t* layer, lv_vector_path_t* path, lv_color_t color, cons
     layer->_clip_area = saved;
 }
 
+float arrow_length(const ShapeView& s) { return std::max(3 * s.stroke_width, 8.f); }
+float arrow_width(const ShapeView& s) { return std::max(2.5f * s.stroke_width, 6.f); }
+
+// An arrow head at the last point of `poly` along its last segment that is not of zero length. The polyline is
+// shortened to the base of the head (so a wide line does not stick out past the tip). False: no such segment.
+bool arrow_at_end(std::vector<lv_fpoint_t>& poly, const ShapeView& s, lv_fpoint_t tri[3])
+{
+    if(poly.size() < 2) return false;
+    const lv_fpoint_t tip = poly.back();
+    size_t i = poly.size() - 1;
+    float len = 0, dx = 0, dy = 0;
+    while(i > 0) {
+        i--;
+        dx = tip.x - poly[i].x;
+        dy = tip.y - poly[i].y;
+        len = std::sqrt(dx * dx + dy * dy);
+        if(len > 1e-4f) break;
+    }
+    if(!(len > 1e-4f)) return false;
+    dx /= len;
+    dy /= len;
+    const float l = arrow_length(s), hw = arrow_width(s) / 2;
+    const lv_fpoint_t base{ tip.x - dx * l, tip.y - dy * l };
+    tri[0] = tip;
+    tri[1] = { base.x - dy * hw, base.y + dx * hw };
+    tri[2] = { base.x + dy * hw, base.y - dx * hw };
+    const float cut = std::min(l, len);          // (a segment shorter than the head: the line is gone, the head stays)
+    poly.resize(i + 1);
+    poly.push_back({ tip.x - dx * cut, tip.y - dy * cut });
+    return true;
+}
+
+void draw_line(lv_layer_t* layer, ShapeView& s, const lv_area_t& a, const std::function<lv_color_t(lv_color_t)>& tinted)
+{
+    if(!s.has_stroke() || s.points.size() < 2) return;
+    std::vector<lv_fpoint_t> poly;
+    for(const lv_fpoint_t& p : s.points) poly.push_back({ static_cast<float>(a.x1) + p.x, static_cast<float>(a.y1) + p.y });
+    lv_fpoint_t head_end[3], head_start[3];
+    // both heads come from the points as they are; only then is the line shortened (a short segment with two heads
+    // would else lose the start head: the end head leaves it no segment)
+    bool has_end = false, has_start = false;
+    lv_fpoint_t unused[3];
+    if(s.arrow_end) {
+        std::vector<lv_fpoint_t> copy = poly;
+        has_end = arrow_at_end(copy, s, head_end);
+    }
+    if(s.arrow_start) {
+        std::vector<lv_fpoint_t> copy(poly.rbegin(), poly.rend());
+        has_start = arrow_at_end(copy, s, head_start);
+    }
+    if(has_end) arrow_at_end(poly, s, unused);
+    if(has_start) {
+        std::reverse(poly.begin(), poly.end());
+        arrow_at_end(poly, s, unused);          // (a line that is gone already: no segment, nothing more to cut)
+        std::reverse(poly.begin(), poly.end());
+    }
+    const lv_color_t color = tinted(*s.stroke);
+    lv_vector_path_t* path = lv_vector_path_create(LV_VECTOR_PATH_QUALITY_MEDIUM);
+    for(size_t i = 0; i < poly.size(); i++) {
+        if(i == 0) lv_vector_path_move_to(path, &poly[i]);
+        else lv_vector_path_line_to(path, &poly[i]);
+    }
+    lv_draw_vector_dsc_t* dsc = lv_draw_vector_dsc_create(layer);
+    lv_draw_vector_dsc_set_fill_opa(dsc, LV_OPA_0);
+    lv_draw_vector_dsc_set_stroke_opa(dsc, LV_OPA_COVER);
+    lv_draw_vector_dsc_set_stroke_color(dsc, color);
+    lv_draw_vector_dsc_set_stroke_width(dsc, s.stroke_width);
+    lv_draw_vector_dsc_set_stroke_join(dsc, s.join);
+    lv_draw_vector_dsc_set_stroke_cap(dsc, s.cap);
+    lv_draw_vector_dsc_set_stroke_miter_limit(dsc, 4);
+    if(!s.dash.empty()) lv_draw_vector_dsc_set_stroke_dash(dsc, s.dash.data(), static_cast<uint16_t>(s.dash.size()));
+    lv_draw_vector_dsc_add_path(dsc, path);
+    lv_draw_vector(dsc);
+    lv_draw_vector_dsc_delete(dsc);
+    lv_vector_path_delete(path);
+
+    const lv_area_t everywhere = { a.x1 - 0x4000, a.y1 - 0x4000, a.x2 + 0x4000, a.y2 + 0x4000 };
+    for(int k = 0; k < 2; k++) {
+        if(!(k == 0 ? has_end : has_start)) continue;
+        const lv_fpoint_t* t = k == 0 ? head_end : head_start;
+        lv_vector_path_t* head = lv_vector_path_create(LV_VECTOR_PATH_QUALITY_MEDIUM);
+        lv_vector_path_move_to(head, &t[0]);
+        lv_vector_path_line_to(head, &t[1]);
+        lv_vector_path_line_to(head, &t[2]);
+        lv_vector_path_close(head);
+        fill_part(layer, head, color, everywhere);
+        lv_vector_path_delete(head);
+    }
+}
+
 void draw_shape(lv_event_t* e)
 {
     auto* obj = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
@@ -104,6 +199,10 @@ void draw_shape(lv_event_t* e)
     const lv_color32_t rc = layer->recolor;      // (this object and its parents, as LVGL builds it for a draw event)
     auto tinted = [rc](lv_color_t c) { return rc.alpha ? lv_color_mix(lv_color_make(rc.red, rc.green, rc.blue), c, rc.alpha) : c; };
 
+    if(s->kind == ShapeView::Kind::Line) {
+        draw_line(layer, *s, a, tinted);
+        return;
+    }
     lv_vector_path_t* path = lv_vector_path_create(LV_VECTOR_PATH_QUALITY_MEDIUM);
     add_outline(path, *s, a);
 
@@ -156,13 +255,19 @@ void ext_draw_size(lv_event_t* e)
 {
     auto* obj = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
     auto* s = static_cast<ShapeView*>(lv_event_get_user_data(e));
-    if(s->kind != ShapeView::Kind::Polygon) return;
+    if(s->kind != ShapeView::Kind::Polygon && s->kind != ShapeView::Kind::Line) return;
     float x1, y1, x2, y2;
     s->points_box(x1, y1, x2, y2);
     const float over = std::max({ 0.f, -x1, -y1, x2 - static_cast<float>(lv_obj_get_width(obj)), y2 - static_cast<float>(lv_obj_get_height(obj)) });
     // a stroke reaches half its width; a miter join up to 4 half-widths (ThorVG's limit, as SVG) - 2 widths
     const float reach = s->has_stroke() ? (s->join == LV_VECTOR_STROKE_JOIN_MITER ? 2 * s->stroke_width : s->stroke_width / 2) : 0.f;
-    const float total = std::min(over + reach, 16000.f);
+    // a line: a square cap reaches half a width past the end (diagonal: 0.71 widths), an arrow head its length
+    float extra = 0;
+    if(s->kind == ShapeView::Kind::Line && s->has_stroke()) {
+        if(s->cap == LV_VECTOR_STROKE_CAP_SQUARE) extra = 0.71f * s->stroke_width;
+        if(s->arrow_start || s->arrow_end) extra = std::max(extra, std::hypot(arrow_length(*s), arrow_width(*s) / 2));
+    }
+    const float total = std::min(over + std::max(reach, extra), 16000.f);
     auto* size = static_cast<int32_t*>(lv_event_get_param(e));
     *size = std::max(*size, static_cast<int32_t>(std::ceil(total)));
 }
@@ -191,7 +296,9 @@ float finite(double v) { return std::isfinite(v) ? static_cast<float>(v) : 0.f; 
 
 } // namespace
 
-lv_obj_t* build_shape(lv_obj_t* parent, const json& w)
+namespace {
+
+lv_obj_t* build_vector(lv_obj_t* parent, const json& w, bool line)
 {
     lv_obj_t* obj = lv_obj_create(parent);
     lv_obj_remove_style_all(obj);
@@ -200,7 +307,7 @@ lv_obj_t* build_shape(lv_obj_t* parent, const json& w)
 
     auto* s = new ShapeView;
     const std::string kind = jstr(w, "shape", "rect");
-    s->kind = kind == "ellipse" ? ShapeView::Kind::Ellipse : kind == "polygon" ? ShapeView::Kind::Polygon : ShapeView::Kind::Rect;
+    s->kind = line ? ShapeView::Kind::Line : kind == "ellipse" ? ShapeView::Kind::Ellipse : kind == "polygon" ? ShapeView::Kind::Polygon : ShapeView::Kind::Rect;
     s->rx = std::max(0.f, finite(jnum(w, "rx", 0)));
     s->ry = std::max(0.f, finite(jnum(w, "ry", s->rx)));
     if(const json* pts = jget(w, "points"); pts && pts->is_array())
@@ -209,13 +316,15 @@ lv_obj_t* build_shape(lv_obj_t* parent, const json& w)
 
     // (the stroke defaults to the text colour of the theme)
     const lv_color_t text = lv_obj_get_style_text_color(lv_obj_get_screen(obj), LV_PART_MAIN);
-    s->own_fill = color_of(w, "fill", std::nullopt);
-    s->own_empty_fill = color_of(w, "empty_fill", std::nullopt);
+    if(!line) {
+        s->own_fill = color_of(w, "fill", std::nullopt);
+        s->own_empty_fill = color_of(w, "empty_fill", std::nullopt);
+    }
     s->own_stroke = color_of(w, "stroke", text);
     s->fill = s->own_fill;
     s->empty_fill = s->own_empty_fill;
     s->stroke = s->own_stroke;
-    s->stroke_width = std::max(0.f, finite(jnum(w, "stroke_width", 1)));
+    s->stroke_width = std::max(0.f, finite(jnum(w, "stroke_width", line ? 2 : 1)));
 
     if(const json* d = jget(w, "stroke_dasharray"); d && d->is_array() && !d->empty()) {
         std::vector<float> dash;
@@ -234,12 +343,19 @@ lv_obj_t* build_shape(lv_obj_t* parent, const json& w)
     const std::string join = jstr(w, "stroke_linejoin", "miter");
     s->join = join == "round" ? LV_VECTOR_STROKE_JOIN_ROUND : join == "bevel" ? LV_VECTOR_STROKE_JOIN_BEVEL : LV_VECTOR_STROKE_JOIN_MITER;
 
+    if(line) {
+        const std::string cap = jstr(w, "stroke_linecap", "butt");
+        s->cap = cap == "round" ? LV_VECTOR_STROKE_CAP_ROUND : cap == "square" ? LV_VECTOR_STROKE_CAP_SQUARE : LV_VECTOR_STROKE_CAP_BUTT;
+        s->arrow_start = jstr(w, "marker_start", "none") == "arrow";
+        s->arrow_end = jstr(w, "marker_end", "none") == "arrow";
+    }
+
     s->min = finite(jnum(w, "min", 0));
     s->max = finite(jnum(w, "max", 100));
     s->value = jhas(w, "value") ? jnum(w, "value", s->max) : s->max;        // no value: full
 
-    // a polygon without a size is as big as its points (from 0, 0)
-    if(s->kind == ShapeView::Kind::Polygon) {
+    // a polygon or a line without a size is as big as its points (from 0, 0)
+    if(s->kind == ShapeView::Kind::Polygon || s->kind == ShapeView::Kind::Line) {
         float x1, y1, x2, y2;
         s->points_box(x1, y1, x2, y2);
         if(!jhas(w, "w")) lv_obj_set_width(obj, std::max(1, static_cast<int>(std::ceil(x2))));
@@ -252,6 +368,11 @@ lv_obj_t* build_shape(lv_obj_t* parent, const json& w)
     lv_obj_refresh_ext_draw_size(obj);
     return obj;
 }
+
+} // namespace
+
+lv_obj_t* build_shape(lv_obj_t* parent, const json& w) { return build_vector(parent, w, false); }
+lv_obj_t* build_vector_line(lv_obj_t* parent, const json& w) { return build_vector(parent, w, true); }
 
 bool is_vector_shape(lv_obj_t* obj) { return view_of(obj) != nullptr; }
 
@@ -283,7 +404,7 @@ void shape_set_stroke(lv_obj_t* obj, std::optional<lv_color_t> c)
 bool shape_fills(lv_obj_t* obj)
 {
     const ShapeView* s = view_of(obj);
-    return s && (s->fill || s->empty_fill);
+    return s && s->kind != ShapeView::Kind::Line && (s->fill || s->empty_fill);
 }
 
 } // namespace hml

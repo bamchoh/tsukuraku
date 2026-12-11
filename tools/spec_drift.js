@@ -75,7 +75,7 @@ const PROJECT_FILES = {
 const WIDGET_SHARED = ['ui_widget.cpp', 'ui_input.cpp', 'ui_binding.cpp', 'ui_style.cpp', 'ui.cpp', 'ui_action.cpp', 'access.cpp'];
 const WIDGET_OWN = { trend: ['trend_view.cpp'], bar_chart: ['bar_chart_view.cpp'], recipe_table: ['recipe_view.cpp'], xy_chart: ['xy_chart_view.cpp'],
   table: ['table_view.cpp'], datetime_input: ['datetime_view.cpp'], meter: ['meter_view.cpp'], log_view: ['log_view.cpp'],
-  alarm_summary: ['alarm_summary_view.cpp'], alarm_list: ['alarm_view.cpp'], alarm_banner: ['alarm_view.cpp'], shape: ['shape_view.cpp'] };
+  alarm_summary: ['alarm_summary_view.cpp'], alarm_list: ['alarm_view.cpp'], alarm_banner: ['alarm_view.cpp'], shape: ['shape_view.cpp'], line: ['shape_view.cpp'] };
 const DRIVER_OWN = { sim: ['driver_sim.cpp'], modbus_tcp: ['driver_modbus.cpp', 'modbus_link.cpp'], modbus_rtu: ['driver_modbus.cpp', 'modbus_link.cpp', 'serial_ports.cpp'],
   modbus_ascii: ['driver_modbus.cpp', 'modbus_link.cpp'], slmp: ['driver_slmp.cpp', 'slmp.cpp'], fins: ['driver_fins.cpp', 'fins.cpp'],
   s7: ['driver_s7.cpp', 's7.cpp'], enip: ['driver_enip.cpp', 'enip.cpp'], mqtt: ['driver_mqtt.cpp', 'mqtt.cpp'],

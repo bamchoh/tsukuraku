@@ -1504,3 +1504,21 @@ TEST_CASE("check: shapes and lines")
     CHECK_FALSE(has(adv, "children[1]"));
     CHECK_FALSE(has(adv, "children[2]"));
 }
+
+TEST_CASE("check: the old line style keys name the new ones")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "line", "name": "old", "points": [[0,0],[9,9]], "style": { "line_color": "red", "line_width": 3, "line_rounded": true } },
+      { "type": "line", "name": "new", "points": [[0,0],[9,9]], "stroke": "red", "stroke_width": 3, "stroke_linecap": "round" } ] })json");
+    std::vector<std::string> lines;
+    for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string())) lines.push_back(x.line());
+    for(const auto& l : lines) MESSAGE(l);
+    auto exact = [&](const std::string& line) { return std::find(lines.begin(), lines.end(), line) != lines.end(); };
+    const std::string at = "screens/a.json: children[0] (line): ";
+    CHECK(exact(at + "style.line_color no longer draws a line: use stroke / stroke_width / stroke_linecap: \"round\""));
+    CHECK(exact(at + "style.line_width no longer draws a line: use stroke / stroke_width / stroke_linecap: \"round\""));
+    CHECK(exact(at + "style.line_rounded no longer draws a line: use stroke / stroke_width / stroke_linecap: \"round\""));
+    CHECK_FALSE(has(lines, "children[1]"));
+}

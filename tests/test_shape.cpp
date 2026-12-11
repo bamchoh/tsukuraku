@@ -314,3 +314,105 @@ TEST_CASE("shape: style.opa fades the fill")
     CHECK(eg > 100);
     CHECK(eg < 160);
 }
+
+TEST_CASE("line: horizontal line sits where lv_line put it")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "x": 10, "y": 50, "points": [[0,0],[100,0]], "stroke": "#000000", "stroke_width": 4 })");
+    CHECK(dark(pixel(s, 50, 51)));
+    CHECK(dark(pixel(s, 50, 48)));
+    CHECK_FALSE(dark(pixel(s, 50, 58)));
+    CHECK_FALSE(dark(pixel(s, 5, 50)));
+    CHECK_FALSE(dark(pixel(s, 115, 50)));
+}
+
+TEST_CASE("line: dashed diagonal has gaps")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "points": [[0,0],[100,100]], "stroke": "#000000", "stroke_width": 4, "stroke_dasharray": [10, 10] })");
+    int on = 0, off = 0;
+    for(int t = 5; t < 95; t++) (dark(pixel(s, t, t)) ? on : off)++;
+    CHECK(on > 20);
+    CHECK(off > 20);
+    s = show(R"({ "type": "line", "points": [[0,0],[100,100]], "stroke": "#000000", "stroke_width": 4 })");
+    off = 0;
+    for(int t = 5; t < 95; t++) if(!dark(pixel(s, t, t))) off++;
+    CHECK(off == 0);
+}
+
+TEST_CASE("line: an arrow at the end")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "points": [[10,100],[110,100]], "stroke": "#000000", "stroke_width": 2, "marker_end": "arrow" })");
+    CHECK(dark(pixel(s, 105, 100)));
+    CHECK(dark(pixel(s, 103, 98)));         // (the head is wider than the line: 8 x 6 px at width 2)
+    CHECK(dark(pixel(s, 103, 101)));
+    CHECK_FALSE(dark(pixel(s, 120, 100)));
+    CHECK_FALSE(dark(pixel(s, 60, 98)));
+    // at the start
+    s = show(R"({ "type": "line", "points": [[20,100],[120,100]], "stroke": "#000000", "stroke_width": 2, "marker_start": "arrow" })");
+    CHECK(dark(pixel(s, 25, 100)));
+    CHECK(dark(pixel(s, 27, 98)));
+    CHECK_FALSE(dark(pixel(s, 10, 100)));
+    CHECK_FALSE(dark(pixel(s, 70, 98)));
+}
+
+TEST_CASE("line: an arrow on a line that ends in a zero-length segment")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "points": [[10,10],[100,10],[100,10]], "stroke": "#000000", "stroke_width": 2, "marker_end": "arrow" })");
+    CHECK(dark(pixel(s, 95, 10)));
+    CHECK(dark(pixel(s, 94, 8)));          // (the head: 8 x 6 px, its base at x = 92, its tip at x = 100)
+    CHECK_FALSE(dark(pixel(s, 94, 5)));
+    CHECK_FALSE(dark(pixel(s, 104, 10)));
+    // all points equal: nothing to point along, no crash
+    s = show(R"({ "type": "line", "points": [[10,10],[10,10]], "stroke": "#000000", "marker_end": "arrow", "marker_start": "arrow" })");
+    CHECK(s != nullptr);
+}
+
+TEST_CASE("line: a short segment with an arrow at both ends keeps both heads")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "points": [[50,50],[56,50]], "stroke": "#000000", "stroke_width": 2, "marker_start": "arrow", "marker_end": "arrow" })");
+    // 6 px long, heads of 8 x 6 px: the end head points right (base x = 48), the start head left (base x = 58)
+    CHECK(dark(pixel(s, 49, 48)));          // (only the end head reaches here)
+    CHECK(dark(pixel(s, 57, 48)));          // (only the start head reaches here)
+}
+
+TEST_CASE("line: bind stroke by a map")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 20, "points": [[0,0],[100,0]], "stroke_width": 6,
+        "bind": { "stroke": { "tag": "st", "map": { "1": "#00ff00", "default": "#ff0000" } } } })");
+    CHECK(color_near(pixel(s, 50, 20), GREEN));
+    st->set(Value::number(7), nullptr);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 20), RED));
+}
+
+TEST_CASE("line: a stale line is faint")
+{
+    Runtime rt;
+    rt.tag("v", TagType::Int, 100)->set_device_driver("plc");
+    lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 20, "points": [[0,0],[100,0]], "stroke": "#000000", "stroke_width": 6, "bind": "v" })");
+    lv_obj_t* o = first(s);
+    const lv_color32_t live = pixel(s, 50, 20);
+    CHECK(dark(live));
+    ui_detail::set_stale(o, true);
+    rt.advance(50);
+    CHECK(pixel(s, 50, 20).red > live.red + 40);         // lighter than live
+    ui_detail::set_stale(o, false);
+    rt.advance(50);
+    CHECK(dark(pixel(s, 50, 20)));
+}
+
+TEST_CASE("line: round cap reaches past the end, butt does not")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "points": [[20,50],[100,50]], "stroke": "#000000", "stroke_width": 10, "stroke_linecap": "round" })");
+    CHECK(dark(pixel(s, 17, 50)));
+    s = show(R"({ "type": "line", "points": [[20,50],[100,50]], "stroke": "#000000", "stroke_width": 10 })");
+    CHECK_FALSE(dark(pixel(s, 17, 50)));
+}
+

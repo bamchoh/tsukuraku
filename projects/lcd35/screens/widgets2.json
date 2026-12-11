@@ -199,10 +199,8 @@
                   0
                 ]
               ],
-              "style": {
-                "line_color": "#37474f",
-                "line_width": 2
-              }
+              "stroke": "#37474f",
+              "stroke_width": 2
             },
             {
               "type": "panel",

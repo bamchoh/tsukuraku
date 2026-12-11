@@ -18,6 +18,9 @@
 namespace hml {
 
 lv_obj_t* build_shape(lv_obj_t* parent, const json& w);
+// A "line": a polyline of "points" with stroke / stroke_width (2) / stroke_dasharray / stroke_linecap / stroke_linejoin,
+// and marker_start / marker_end ("arrow": a filled head along the first / last segment that is not of zero length).
+lv_obj_t* build_vector_line(lv_obj_t* parent, const json& w);
 // A shape (or a ThorVG line built here).
 bool is_vector_shape(lv_obj_t* obj);
 // The fill level input (clamped by min / max; no number counts as 0).

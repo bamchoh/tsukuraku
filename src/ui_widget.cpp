@@ -416,18 +416,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
     }
     else if(iequals(type, "line")) {
         wk = Widget::Line;
-        obj = lv_line_create(parent);
-        const json* pts = jget(w, "points");
-        if(pts && pts->is_array() && pts->size() >= 2) {
-            auto points = std::make_unique<std::vector<lv_point_precise_t>>();
-            for(const json& pt : *pts) {
-                if(pt.is_array() && pt.size() >= 2) {
-                    points->push_back({ static_cast<lv_value_precise_t>(jscalar_to_number(pt[0])), static_cast<lv_value_precise_t>(jscalar_to_number(pt[1])) });
-                }
-            }
-            lv_line_set_points(obj, points->data(), static_cast<uint32_t>(points->size()));
-            line_points.push_back(std::move(points));
-        }
+        obj = build_vector_line(parent, w);
     }
     else {
         HML_WARN("unknown widget type '%s'", type.c_str());

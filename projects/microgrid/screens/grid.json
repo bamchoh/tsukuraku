@@ -834,11 +834,9 @@
               272
             ]
           ],
-          "style": {
-            "line_color": "#1f3a57",
-            "line_width": 6,
-            "line_rounded": true
-          }
+          "stroke": "#1f3a57",
+          "stroke_width": 6,
+          "stroke_linecap": "round"
         },
         {
           "type": "line",
@@ -854,11 +852,9 @@
               366
             ]
           ],
-          "style": {
-            "line_color": "#1f3a57",
-            "line_width": 6,
-            "line_rounded": true
-          }
+          "stroke": "#1f3a57",
+          "stroke_width": 6,
+          "stroke_linecap": "round"
         },
         {
           "type": "line",
@@ -874,11 +870,9 @@
               178
             ]
           ],
-          "style": {
-            "line_color": "#1f3a57",
-            "line_width": 6,
-            "line_rounded": true
-          }
+          "stroke": "#1f3a57",
+          "stroke_width": 6,
+          "stroke_linecap": "round"
         },
         {
           "type": "line",
@@ -894,11 +888,9 @@
               459
             ]
           ],
-          "style": {
-            "line_color": "#1f3a57",
-            "line_width": 6,
-            "line_rounded": true
-          }
+          "stroke": "#1f3a57",
+          "stroke_width": 6,
+          "stroke_linecap": "round"
         },
         {
           "type": "line",
@@ -914,11 +906,9 @@
               510
             ]
           ],
-          "style": {
-            "line_color": "#1f3a57",
-            "line_width": 6,
-            "line_rounded": true
-          }
+          "stroke": "#1f3a57",
+          "stroke_width": 6,
+          "stroke_linecap": "round"
         },
         {
           "type": "image",

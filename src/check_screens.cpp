@@ -326,6 +326,9 @@ void Checker::check_shape(const std::string& where, const std::string& type, con
         const std::string t = c->is_string() ? c->get<std::string>() : "";
         if(!c->is_string() || (t != "none" && !color_valid(t))) add(where, std::string(k) + ": " + json_text(*c) + " is not a colour (\"#rrggbb\", \"#rgb\", a palette name or \"none\")");
     }
+    if(type == "line") if(const json* st = jget(w, "style"); st && st->is_object())
+        for(const char* k : { "line_color", "line_width", "line_rounded" })
+            if(st->contains(k)) add(where, std::string("style.") + k + " no longer draws a line: use stroke / stroke_width / stroke_linecap: \"round\"");
     if(type == "shape") if(const json* st = jget(w, "style"); st && st->is_object())
         for(const char* k : { "bg_color", "border_color", "border_width", "border_opa", "radius" })
             if(st->contains(k)) advise(where, std::string("a shape is drawn by fill / stroke / rx: style.") + k + " does nothing");
