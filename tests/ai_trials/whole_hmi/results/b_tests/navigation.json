@@ -1,0 +1,20 @@
+{ "name": "navigation: every screen and the way back",
+  "steps": [
+    { "expect": { "screen": "main" } },
+    { "press": "nav_washer" },
+    { "expect": { "screen": "washer" } },
+    { "press": "nav_alarms" },
+    { "expect": { "screen": "alarms" } },
+    { "press": "view_history_btn" },
+    { "expect": { "tag": "alarm_view", "value": 1 } },
+    { "press": "view_current_btn" },
+    { "expect": { "tag": "alarm_view", "value": 0 } },
+    { "press": "nav_main" },
+    { "expect": { "screen": "main" } },
+    { "press": "card_washer" },
+    { "expect": { "screen": "washer" } },
+    { "press": "alarm_banner" },
+    { "expect": { "screen": "alarms" } },
+    { "press": "nav_settings" },
+    { "expect": { "screen": "__login" } }
+  ] }
