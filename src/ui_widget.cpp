@@ -13,6 +13,7 @@
 #include "alarm_summary_view.hpp"
 #include "log_view.hpp"
 #include "meter_view.hpp"
+#include "shape_view.hpp"
 #include "datetime_view.hpp"
 #include "table_view.hpp"
 #include "xy_chart_view.hpp"
@@ -408,6 +409,10 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
     else if(iequals(type, "alarm_banner")) {
         obj = build_alarm_banner(parent, w);
         if(obj) set_mark(obj, MARK_KEEP_CLEAR, true);
+    }
+    else if(iequals(type, "shape")) {
+        wk = Widget::Shape;
+        obj = build_shape(parent, w);
     }
     else if(iequals(type, "line")) {
         wk = Widget::Line;

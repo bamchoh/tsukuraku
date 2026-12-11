@@ -234,4 +234,26 @@ hml::Tag* Runtime::tag(const std::string& name, const std::string& init)
     return hml::tags().create(name, hml::TagType::String, &v, false, 0, 0);
 }
 
+
+lv_color32_t pixel(lv_obj_t* screen, int32_t x, int32_t y)
+{
+    lv_color32_t out{};
+    lv_draw_buf_t* snap = lv_snapshot_take(screen, LV_COLOR_FORMAT_XRGB8888);
+    REQUIRE(snap != nullptr);
+    REQUIRE(x >= 0);
+    REQUIRE(y >= 0);
+    REQUIRE(static_cast<uint32_t>(x) < static_cast<uint32_t>(snap->header.w));
+    REQUIRE(static_cast<uint32_t>(y) < static_cast<uint32_t>(snap->header.h));
+    const uint8_t* row = static_cast<const uint8_t*>(snap->data) + static_cast<size_t>(y) * snap->header.stride;
+    out = reinterpret_cast<const lv_color32_t*>(row)[x];
+    lv_draw_buf_destroy(snap);
+    return out;
+}
+
+bool color_near(lv_color32_t a, uint32_t rgb, int tol)
+{
+    auto d = [](int p, int q) { return p > q ? p - q : q - p; };
+    return d(a.red, static_cast<int>((rgb >> 16) & 0xff)) <= tol && d(a.green, static_cast<int>((rgb >> 8) & 0xff)) <= tol
+        && d(a.blue, static_cast<int>(rgb & 0xff)) <= tol;
+}
 } // namespace hmltest
