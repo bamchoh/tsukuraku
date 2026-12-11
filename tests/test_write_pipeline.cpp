@@ -1104,6 +1104,7 @@ TEST_CASE("network writes: a flood - at most 1024 wait, past that the newest val
     Tag* other = tags().create("other", TagType::Int, &zero, true, 0, 100);
     REQUIRE(t);
     REQUIRE(other);
+    network_writes().reset_said_for_tests();                      // (an earlier test's flood within the last second: #593)
     const uint64_t dropped_before = network_writes().dropped();
     std::vector<std::pair<Tag*, int>> written;                    // (in the order the UI thread wrote them)
     auto post = [&](Tag* tag, int v) {
