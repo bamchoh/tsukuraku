@@ -123,8 +123,9 @@ Size (my call): `w` / `h` as for any widget. A `polygon` without `w` / `h` gets 
 `visible`, `hidden` work as for any widget.
 
 Common keys that keep working: `x`, `y`, `align`, `hidden`, `opa` in `style`, `level` / `level_deny`, actions (a shape
-can be tapped). `style.bg_color` / `border_*` / `radius` are not used to draw a shape: `--check` warns when a shape
-has them (my call: points the AI at `fill` / `stroke` / `rx`).
+can be tapped). The shape itself is drawn only by `fill` / `stroke` / `rx`. `style` `bg_*` / `border_*` / `outline_*` /
+`shadow_*` / `radius` (any state selector) still style the widget's own box, drawn behind the shape as on any widget
+(the user, 2026-12-12: the runtime is right, kept). `--check` advises it on a shape, to point the AI at `fill` / `stroke` / `rx`.
 
 ### `line`
 
@@ -172,7 +173,7 @@ Problems a user sees (wording to follow the existing `--check` messages):
 unknown `shape` value; `polygon` with fewer than 3 points or no `points`; `points` entries that are not `[x, y]`;
 `stroke_dasharray` not an array of non-negative numbers, or all zeros; `stroke_width` negative; `min` >= `max`; unknown
 `marker_start` / `marker_end` / `stroke_linecap` / `stroke_linejoin`; `style.line_color` / `line_width` /
-`line_rounded` on a `line` (see above); a colour that does not parse; a shape with `bg_color` / `border_*` / `radius` (warning,
+`line_rounded` on a `line` (see above); a colour that does not parse; a shape with box styles `bg_*` / `border_*` / `outline_*` / `shadow_*` / `radius` (advice,
 see above); `bind` `fill` / `stroke` without `default` (the same message as `bg_color`).
 
 Unknown values (checked in `README.md`, `bind`): as for `bg_color` today, a value with no key in `map` and no `default`
