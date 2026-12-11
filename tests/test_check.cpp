@@ -1456,7 +1456,7 @@ TEST_CASE("check: shapes and lines")
       { "type": "shape", "name": "dash_text", "stroke_dasharray": "4 2" },
       { "type": "shape", "name": "range", "min": 10, "max": 10 },
       { "type": "shape", "name": "badcol", "fill": "#12", "stroke": "bluish", "empty_fill": 5 },
-      { "type": "shape", "name": "styled", "style": { "bg_color": "#fff", "radius": 4 } },
+      { "type": "shape", "name": "styled", "style": { "bg_color": "#fff", "radius": 4, "opa": 128 }, "style_pressed": { "shadow_width": 6 } },
       { "type": "shape", "name": "kind", "shape": "star", "stroke_width": -1, "stroke_linejoin": "x" },
       { "type": "line", "name": "marker", "points": [[0,0],[9,9]], "marker_start": "dot", "stroke_linecap": "x" },
       { "type": "shape", "name": "mapfill", "bind": { "fill": { "tag": "lvl", "map": { "0": "red", "1": "green" } } } },
@@ -1473,7 +1473,7 @@ TEST_CASE("check: shapes and lines")
     const std::string need3 = "polygon needs \"points\" with at least 3 [x, y]";
     CHECK(exact(lines, at(3, "shape") + need3));
     CHECK(exact(lines, at(4, "shape") + need3));
-    CHECK(exact(lines, at(6, "shape") + need3));
+    CHECK_FALSE(has(lines, "children[6] (shape): polygon needs"));   // (3 points, one bad: that one is named)
     CHECK(exact(lines, at(6, "shape") + "points[2] is not [x, y]"));
     CHECK(exact(adv, at(5, "shape") + "points outside w / h are drawn, but taps and the designer's box cover w / h only"));
     CHECK_FALSE(has(lines, "children[5] (shape): polygon needs"));
@@ -1485,8 +1485,11 @@ TEST_CASE("check: shapes and lines")
     CHECK(exact(lines, at(11, "shape") + "fill: \"#12\"" + hint));
     CHECK(exact(lines, at(11, "shape") + "stroke: \"bluish\"" + hint));
     CHECK(exact(lines, at(11, "shape") + "empty_fill: 5" + hint));
-    CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style.bg_color does nothing"));
-    CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style.radius does nothing"));
+    const std::string box = " styles a box behind the shape, not the shape";
+    CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style.bg_color" + box));
+    CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style.radius" + box));
+    CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style_pressed.shadow_width" + box));
+    CHECK_FALSE(has(adv, "style.opa"));                           // (opa fades the shape too)
     CHECK(exact(lines, at(13, "shape") + "shape \"star\" is not one of rect, ellipse, polygon"));
     CHECK(exact(lines, at(13, "shape") + "stroke_linejoin \"x\" is not one of miter, round, bevel"));
     CHECK(exact(lines, at(13, "shape") + "stroke_width -1: 0 or more"));

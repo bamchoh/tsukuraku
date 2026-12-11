@@ -318,7 +318,8 @@ void Checker::check_shape(const std::string& where, const std::string& type, con
         }
     }
     else if(pts && !polygon) add(where, "points is a list of [x, y]");
-    if(polygon && (!pts || !pts->is_array() || good < 3)) add(where, "polygon needs \"points\" with at least 3 [x, y]");
+    // (a list of 3 or more with a bad point: that point is named above - fixed, it makes 3)
+    if(polygon && (!pts || !pts->is_array() || pts->size() < 3)) add(where, "polygon needs \"points\" with at least 3 [x, y]");
     if(type == "shape" && outside && (w_box || h_box))
         advise(where, "points outside w / h are drawn, but taps and the designer's box cover w / h only");
     if(const json* d = jget(w, "stroke_dasharray")) {
@@ -336,9 +337,15 @@ void Checker::check_shape(const std::string& where, const std::string& type, con
     if(type == "line") if(const json* st = jget(w, "style"); st && st->is_object())
         for(const char* k : { "line_color", "line_width", "line_rounded" })
             if(st->contains(k)) add(where, std::string("style.") + k + " no longer draws a line: use stroke / stroke_width / stroke_linecap: \"round\"");
-    if(type == "shape") if(const json* st = jget(w, "style"); st && st->is_object())
-        for(const char* k : { "bg_color", "border_color", "border_width", "border_opa", "radius" })
-            if(st->contains(k)) advise(where, std::string("a shape is drawn by fill / stroke / rx: style.") + k + " does nothing");
+    // the widget's own box (bg_*, border_*, outline_*, shadow_*, radius) is drawn behind the shape, in each state
+    if(type == "shape")
+        for(const char* sel : { "style", "style_pressed", "style_checked", "style_disabled", "style_focused" })
+            if(const json* st = jget(w, sel); st && st->is_object())
+                for(auto it = st->begin(); it != st->end(); ++it) {
+                    const std::string& k = it.key();
+                    if(k == "radius" || k.rfind("bg_", 0) == 0 || k.rfind("border_", 0) == 0 || k.rfind("outline_", 0) == 0 || k.rfind("shadow_", 0) == 0)
+                        advise(where, std::string("a shape is drawn by fill / stroke / rx: ") + sel + "." + k + " styles a box behind the shape, not the shape");
+                }
 }
 
 void Checker::check_widget(const json& w, const std::string& path, bool screen)
