@@ -131,7 +131,8 @@ public:
     uint32_t last_round_ms() const { return last_round_ms_.load(); }
     // T14: the values are old - no complete round for longer than old_ms(), or the last took longer: how long ago that
     // round began, the age of its oldest value (0: not old, or not reading in rounds now - Initialising / Backoff grey by
-    // themselves, a subscription has its keep-alive). Several units: the longest of values_old_units (T14u). Any thread.
+    // themselves, a subscription has its keep-alive; or nothing is read: a map of "wo" rows). Several units: the longest
+    // of values_old_units (T14u). Any thread.
     uint32_t values_old_ms() const override;
     std::vector<OldValues> values_old_units() const override;      // T14u
     std::string values_old_advice() const override;
@@ -218,6 +219,7 @@ private:
     std::atomic<State> state_{ State::Stopped };
     std::atomic<uint32_t> backoff_{ 500 }, last_round_ms_{ 0 };
     std::atomic<uint64_t> last_round_{ 0 };            // T14: the last complete round - millis() it began << 32 | how long it took
+    std::atomic<bool> reads_nothing_{ false };         // T14: the last round had no request - a driver that only writes has no values to age
 
     mutable std::mutex qlock_;
     std::condition_variable wake_;

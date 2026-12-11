@@ -79,7 +79,7 @@ uint32_t FlowDriver::values_old_ms() const
 // timeouts, and the values of the unit that answers are really that old). One unit: the driver's rounds, as #506 had it.
 std::vector<Driver::OldValues> FlowDriver::values_old_units() const
 {
-    if(source() != Source::Polling || state_.load() != State::Running) return {};
+    if(source() != Source::Polling || state_.load() != State::Running || reads_nothing_.load()) return {};
     const uint32_t limit = old_ms();
     // (the read on the wire first, then lost_ms_: the thread adds a timeout to lost_ms_ before it clears wire_, so a
     // timeout that ends between the two is taken off twice - never not at all; lost_ms_ under the lock: not older than
@@ -102,7 +102,7 @@ std::vector<Driver::OldValues> FlowDriver::values_old_units() const
 
 std::string FlowDriver::values_old_advice() const
 {
-    if(source() != Source::Polling || state_.load() != State::Running) return "";
+    if(source() != Source::Polling || state_.load() != State::Running || reads_nothing_.load()) return "";
     const uint32_t took = static_cast<uint32_t>(last_round_.load()), limit = old_ms();
     if(took <= limit) return "";
     return vformat("a round of reading takes %.1f s, longer than the %.1f s after which the values count as old (5 x poll_ms %u ms, "
@@ -284,6 +284,7 @@ FlowDriver::Step FlowDriver::round()
     const uint32_t t0 = millis();
     begin_round();
     const size_t n = read_requests();
+    reads_nothing_ = n == 0;                  // (T14: writes that keep the round busy make no value old - there is none)
     size_t asked = 0;
     bool all_answered = true;
     std::set<int> skip;                       // the units that did not answer a read in this round (T10)
