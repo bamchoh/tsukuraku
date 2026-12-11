@@ -4,6 +4,7 @@
 // (The parts of the check: see check_internal.hpp.)
 #include <cctype>
 #include <optional>
+#include "alarm_view.hpp"
 #include "check_internal.hpp"
 #include "driver.hpp"
 #include "system_settings.hpp"
@@ -448,7 +449,10 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
         if(const json* cl = jget(w, "columns"); cl && cl->is_array())
             for(const json& col : *cl) {
                 const std::string n = col.is_string() ? col.get<std::string>() : "";
-                if(n != "time" && n != "severity" && n != "message" && n != "state") add(where, "columns: \"" + n + "\" is not time, severity, message or state");
+                bool known = false;
+                std::string all;
+                for(const char* c : kAlarmListColumns) { known = known || n == c; all += (all.empty() ? "" : ", ") + std::string(c); }
+                if(!known) add(where, "columns: \"" + n + "\" is not one of " + all);
             }
     }
     if(type == "trend") {
