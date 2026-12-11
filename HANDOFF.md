@@ -34,7 +34,7 @@
      Decided (user, 2026-12-11): approach C; `line` takes the SVG names too and moves to ThorVG; old line keys
      (style.line_color / line_width / line_rounded) dropped (no users yet). Spec:
      docs/superpowers/specs/2026-12-11-shapes-design.md on branch spec-542-shapes (pushed, no PR yet); builder check
-     and ChatGPT review folded in. Next: user approves the spec -> PR + merge it -> superpowers:writing-plans.
+     and ChatGPT review folded in. Spec merged (#587). Plan: docs/superpowers/plans/2026-12-11-shapes.md (8 tasks = PRs: ThorVG on, shape, binds + stale, schema + check, line on ThorVG + demos, designer, skill + docs, Pi numbers) on branch plan-542-shapes. ChatGPT review of the plan folded in (polygon draw area covers points past w/h, miter reach 2*sw, max <= min guarded at runtime, odd dash lists as SVG, designer def vs runtime defaults explained; rejected: tests for long dash lists, thin shapes, leak loops - see the reply). Plan approved; execution: subagent-driven (user, 2026-12-11). Next: superpowers:subagent-driven-development on docs/superpowers/plans/2026-12-11-shapes.md, starting at Task 1 (one PR per task, merge when CI green).
 
 ## Pending
 
