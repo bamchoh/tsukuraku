@@ -99,6 +99,10 @@ void draw_shape(lv_event_t* e)
     lv_layer_t* layer = lv_event_get_layer(e);
     lv_area_t a;
     lv_obj_get_coords(obj, &a);
+    // LVGL applies the opa of the object to the vector draw itself (the draw task carries the layer opa); the recolor it
+    // does not (the colours are set on the vector dsc): a stale veil, or any recolor style, is mixed in here.
+    const lv_color32_t rc = layer->recolor;      // (this object and its parents, as LVGL builds it for a draw event)
+    auto tinted = [rc](lv_color_t c) { return rc.alpha ? lv_color_mix(lv_color_make(rc.red, rc.green, rc.blue), c, rc.alpha) : c; };
 
     lv_vector_path_t* path = lv_vector_path_create(LV_VECTOR_PATH_QUALITY_MEDIUM);
     add_outline(path, *s, a);
@@ -123,19 +127,19 @@ void draw_shape(lv_event_t* e)
         if(s->empty_fill && level < 1) {
             lv_area_t above = big_x;
             if(level > 0) above.y2 = line - 1;      // (at 0 the empty fill reaches the path edge below the level box too)
-            fill_part(layer, path, *s->empty_fill, above);
+            fill_part(layer, path, tinted(*s->empty_fill), above);
         }
         if(s->fill && level > 0) {
             lv_area_t below = big_x;
             if(level < 1) below.y1 = line;          // (at 1 the fill reaches the path edge above the level box too)
-            fill_part(layer, path, *s->fill, below);
+            fill_part(layer, path, tinted(*s->fill), below);
         }
     }
     if(s->has_stroke()) {
         lv_draw_vector_dsc_t* dsc = lv_draw_vector_dsc_create(layer);   // (a new one: the clip is the layer's again)
         lv_draw_vector_dsc_set_fill_opa(dsc, LV_OPA_0);
         lv_draw_vector_dsc_set_stroke_opa(dsc, LV_OPA_COVER);
-        lv_draw_vector_dsc_set_stroke_color(dsc, *s->stroke);
+        lv_draw_vector_dsc_set_stroke_color(dsc, tinted(*s->stroke));
         lv_draw_vector_dsc_set_stroke_width(dsc, s->stroke_width);
         lv_draw_vector_dsc_set_stroke_join(dsc, s->join);
         lv_draw_vector_dsc_set_stroke_miter_limit(dsc, 4);

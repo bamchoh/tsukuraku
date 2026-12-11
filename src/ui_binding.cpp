@@ -4,6 +4,7 @@
 #include "ui_internal.hpp"
 #include "driver.hpp"
 #include "meter_view.hpp"
+#include "shape_view.hpp"
 #include "write_tag.hpp"
 #include "src/widgets/roller/lv_roller_private.h"   // the mode of a roller (its options are set again with it)
 
@@ -56,6 +57,7 @@ void Binding::apply_value(double n)
         case Widget::Bar:      lv_bar_set_value(obj, iv, LV_ANIM_ON); break;
         case Widget::Arc:      lv_arc_set_value(obj, iv); break;
         case Widget::Meter:    meter_set_value(obj, n * scale + offset); break;
+        case Widget::Shape:    shape_set_value(obj, n * scale + offset); break;
         case Widget::Dropdown: {
             // (a value that is none of the options is not shown as one of them: "? (7)" on the button)
             const double want = std::round(n * scale + offset);
@@ -171,6 +173,12 @@ void Binding::on_tag_changed(const Value& v, const void* source)
             break;
         case BindKind::ImageRecolor:
             put_color(LV_STYLE_IMAGE_RECOLOR, LV_STYLE_IMAGE_RECOLOR_OPA, map_color(v));
+            break;
+        case BindKind::Fill:
+            if(!color_map.empty()) shape_set_fill(obj, map_color(v));      // (no map: nothing was set)
+            break;
+        case BindKind::Stroke:
+            if(!color_map.empty()) shape_set_stroke(obj, map_color(v));
             break;
         case BindKind::Anim:
             if(anim) { anim->cond = condition(v); anim->update(); }
@@ -652,6 +660,7 @@ static bool covers(lv_obj_t* obj)
 {
     if(lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) > LV_OPA_TRANSP || lv_obj_get_style_bg_image_src(obj, LV_PART_MAIN)) return true;
     if(lv_obj_check_type(obj, &lv_image_class)) return true;
+    if(is_vector_shape(obj) && shape_fills(obj)) return true;      // (a filled shape hides what is behind it; a bare outline does not)
     const uint32_t n = lv_obj_get_child_count(obj);
     for(uint32_t i = 0; i < n; i++) if(covers(lv_obj_get_child(obj, static_cast<int32_t>(i)))) return true;
     return false;
@@ -981,6 +990,7 @@ void Ui::Impl::parse_bindings(lv_obj_t* obj, lv_obj_t* text_obj, Widget wk, cons
         switch(wk) {
             case Widget::Switch: case Widget::Checkbox: case Widget::Led: add_binding(obj, wk, BindKind::Checked, *bind, wk != Widget::Led); break;
             case Widget::Button: add_binding(obj, wk, BindKind::Checked, *bind, true); break;
+            case Widget::Shape: add_binding(obj, wk, BindKind::Value, *bind, false); break;      // (the fill level)
             case Widget::Slider: case Widget::Bar: case Widget::Arc: case Widget::Dropdown: case Widget::Roller: case Widget::Meter:
                 add_binding(obj, wk, BindKind::Value, *bind, wk != Widget::Bar && wk != Widget::Meter); break;
             case Widget::Textarea: add_binding(obj, wk, BindKind::Text, *bind, true); break;
@@ -1009,6 +1019,8 @@ void Ui::Impl::parse_bindings(lv_obj_t* obj, lv_obj_t* text_obj, Widget wk, cons
             if(wk == Widget::Image) add_binding(obj, wk, BindKind::ImageRecolor, spec, false);
             else HML_WARN("bind: image_recolor is for image widgets");
         }
+        else if(iequals(k, "fill") && (wk == Widget::Shape || wk == Widget::Line)) add_binding(obj, wk, BindKind::Fill, spec, false);
+        else if(iequals(k, "stroke") && (wk == Widget::Shape || wk == Widget::Line)) add_binding(obj, wk, BindKind::Stroke, spec, false);
         else if(iequals(k, "options")) add_binding(obj, wk, BindKind::Options, spec, false);
         else if(iequals(k, "src")) add_binding(obj, wk, BindKind::Text, spec, false);
         else HML_WARN("bind: unknown property '%s'", k.c_str());
