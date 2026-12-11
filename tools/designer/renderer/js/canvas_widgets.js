@@ -544,44 +544,69 @@ Object.assign(Canvas, {
     return Math.max(0, Math.min(1, (v - mn) / (mx - mn)));
   },
   shapePoints(w) { return Array.isArray(w.points) ? w.points.filter(p => Array.isArray(p) && p.length >= 2).map(p => [+p[0] || 0, +p[1] || 0]) : []; },
-  // a polygon or a line without w / h is as big as its points (from 0, 0)
-  shapeBox(el, w, pts) {
-    const W = typeof w.w === 'number' ? w.w : Math.max(1, Math.ceil(Math.max(0, ...pts.map(p => p[0]))));
-    const H = typeof w.h === 'number' ? w.h : Math.max(1, Math.ceil(Math.max(0, ...pts.map(p => p[1]))));
-    if (w.w === undefined) el.style.width = W + 'px';
-    if (w.h === undefined) el.style.height = H + 'px';
-    return [W, H];
+  // The size of a shape in px, or undefined where the layout decides it ("100%", "content": the box of the element).
+  // A polygon or a line without w / h is as big as its points (from 0, 0), as on the device; a rect or an ellipse
+  // without them 130 x 130 (canvas_style.js defaultSize, LVGL's own).
+  shapeBox(el, w, pts, fromPoints) {
+    const side = (v, i, css) => {
+      if (typeof v === 'number') return v;
+      if (v !== undefined || !fromPoints) return undefined;
+      const n = Math.max(1, Math.ceil(Math.max(0, ...pts.map(p => p[i]))));
+      el.style[css] = n + 'px';
+      return n;
+    };
+    return [side(w.w, 0, 'width'), side(w.h, 1, 'height')];
+  },
+  // SVG geometry: a number is an attribute; a length of a box the layout sizes is CSS (calc of a percentage: the
+  // browser resolves it against the SVG, which fills the element)
+  shapeGeo(g, attrs) {
+    const out = {}, css = [];
+    for (const [k, v] of Object.entries(g)) if (typeof v === 'number') out[k] = v; else css.push(k + ':' + v);
+    if (css.length) out.style = css.join(';');
+    return Object.assign(out, attrs);
   },
   w_shape(el, w, st, th) {
     const kind = ['ellipse', 'polygon'].includes(w.shape) ? w.shape : 'rect';
     const pts = this.shapePoints(w);
-    const [W, H] = this.shapeBox(el, w, pts);
+    const [W, H] = this.shapeBox(el, w, pts, kind === 'polygon');
     const fill = this.shapeBound(w, 'fill', this.shapeColor(w, 'fill', null, th)), empty = this.shapeColor(w, 'empty_fill', null, th);
     const strokeC = this.shapeBound(w, 'stroke', this.shapeColor(w, 'stroke', th.text, th));
     const sw = Math.max(0, U.num(w.stroke_width, 1)), hasStroke = !!strokeC && sw > 0;
     // (the stroke sits inside the box: its centre line is half a width in)
     const inset = hasStroke && kind !== 'polygon' ? sw / 2 : 0;
     const rx = Math.max(0, U.num(w.rx, 0)), ry = Math.max(0, U.num(w.ry, rx));
+    // a part `frac` of a side plus px: a number when the side is known, else CSS for the browser
+    const len = (S, frac, px) => S !== undefined ? S * frac + px : 'calc(' + frac * 100 + '% + ' + px + 'px)';
+    const room = (W === undefined || W - 2 * inset > 0) && (H === undefined || H - 2 * inset > 0);
     const outline = attrs => {
-      if (kind === 'ellipse') return W - 2 * inset > 0 && H - 2 * inset > 0 ? U.svg('ellipse', Object.assign({ cx: W / 2, cy: H / 2, rx: W / 2 - inset, ry: H / 2 - inset }, attrs)) : null;
+      if (kind === 'ellipse') return room ? U.svg('ellipse', this.shapeGeo({ cx: len(W, 0.5, 0), cy: len(H, 0.5, 0), rx: len(W, 0.5, -inset), ry: len(H, 0.5, -inset) }, attrs)) : null;
       if (kind === 'polygon') return pts.length >= 2 ? U.svg('polygon', Object.assign({ points: pts.map(p => p.join(',')).join(' ') }, attrs)) : null;
-      return W - 2 * inset > 0 && H - 2 * inset > 0 ? U.svg('rect', Object.assign({ x: inset, y: inset, width: W - 2 * inset, height: H - 2 * inset, rx, ry }, attrs)) : null;
+      return room ? U.svg('rect', this.shapeGeo({ x: inset, y: inset, width: len(W, 1, -2 * inset), height: len(H, 1, -2 * inset), rx, ry }, attrs)) : null;
     };
-    const svg = U.svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', class: 'lv-svg' });
+    // (no viewBox: a unit is a px of the element, as the runtime draws - a polygon's points are not stretched to w / h)
+    const svg = U.svg('svg', { class: 'lv-svg' });
     if (fill || empty) {
       // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon)
-      let top, bottom;
-      if (kind === 'polygon') { top = pts.length ? Math.floor(Math.min(...pts.map(p => p[1]))) : 0; bottom = pts.length ? Math.ceil(Math.max(...pts.map(p => p[1]))) : 0; }
-      else { const r = hasStroke ? Math.round(sw) : 0; top = r; bottom = H - r; }
-      const level = this.shapeLevel(w), line = bottom - Math.round(level * (bottom - top)), big = 0x4000;
+      const level = this.shapeLevel(w), big = 0x4000;
+      // the y of the level, `px` below it
+      let lineAt;
+      if (kind === 'polygon') {
+        const top = pts.length ? Math.floor(Math.min(...pts.map(p => p[1]))) : 0, bottom = pts.length ? Math.ceil(Math.max(...pts.map(p => p[1]))) : 0;
+        lineAt = px => bottom - Math.round(level * (bottom - top)) + px;
+      }
+      else {
+        const r = hasStroke ? Math.round(sw) : 0;
+        lineAt = px => H !== undefined ? H - r - Math.round(level * (H - 2 * r)) + px : len(H, 1 - level, (2 * level - 1) * r + px);
+      }
       const id = 'shp' + (this.shapeSeq = (this.shapeSeq || 0) + 1);
-      const part = (c, name, y0, y1) => {
+      // a part clipped to the band from y0 down 2 * big (each band reaches far past the box on its open side)
+      const part = (c, name, y0) => {
         const o = outline({ fill: c, stroke: 'none', 'clip-path': 'url(#' + id + name + ')' });
         if (!o) return;
-        svg.append(U.svg('clipPath', { id: id + name }, U.svg('rect', { x: -big, y: y0, width: 2 * big, height: y1 - y0 })), o);
+        svg.append(U.svg('clipPath', { id: id + name }, U.svg('rect', this.shapeGeo({ x: -big, y: y0, width: 2 * big, height: 2 * big }))), o);
       };
-      if (empty && level < 1) part(empty, 'e', -big, level > 0 ? line : big);
-      if (fill && level > 0) part(fill, 'f', level < 1 ? line : -big, big);
+      if (empty && level < 1) part(empty, 'e', level > 0 ? lineAt(-2 * big) : -big);
+      if (fill && level > 0) part(fill, 'f', level < 1 ? lineAt(0) : -big);
     }
     if (hasStroke) {
       const o = outline({ fill: 'none', stroke: strokeC, 'stroke-width': sw, 'stroke-linejoin': ['round', 'bevel'].includes(w.stroke_linejoin) ? w.stroke_linejoin : 'miter', 'stroke-dasharray': this.shapeDash(w) });
@@ -591,10 +616,10 @@ Object.assign(Canvas, {
   },
   w_line(el, w, st, th) {
     const pts = this.shapePoints(w);
-    const [W, H] = this.shapeBox(el, w, pts);
+    this.shapeBox(el, w, pts, true);
     const strokeC = this.shapeBound(w, 'stroke', this.shapeColor(w, 'stroke', th.text, th));
     const sw = Math.max(0, U.num(w.stroke_width, 2));
-    const svg = U.svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', class: 'lv-svg' });
+    const svg = U.svg('svg', { class: 'lv-svg' });          // (no viewBox: the points are px, not stretched to w / h)
     el.append(svg);
     if (!strokeC || !(sw > 0) || pts.length < 2) return;
     // the arrow head: length and width as the runtime (src/shape_view.cpp arrow_length / arrow_width)

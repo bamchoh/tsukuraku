@@ -49,7 +49,7 @@ Object.assign(Canvas, {
   // ---- placement ---------------------------------------------------------
   defaultSize(type) {
     switch (type) {
-      case 'panel': case 'container': case 'obj': return [130, 130];
+      case 'panel': case 'container': case 'obj': case 'shape': return [130, 130];
       case 'slider': case 'bar': return [260, 13];
       case 'arc': case 'spinner': return [130, 130];
       case 'switch': return [52, 26];

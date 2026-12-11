@@ -384,19 +384,19 @@ void shape_set_value(lv_obj_t* obj, double v)
     }
 }
 
-void shape_set_fill(lv_obj_t* obj, std::optional<lv_color_t> c)
+void shape_set_fill(lv_obj_t* obj, std::optional<lv_color_t> c, bool none)
 {
     if(ShapeView* s = view_of(obj)) {
-        s->fill = c ? c : s->own_fill;
+        s->fill = none ? std::nullopt : c ? c : s->own_fill;
         lv_obj_invalidate(obj);
     }
 }
 
-void shape_set_stroke(lv_obj_t* obj, std::optional<lv_color_t> c)
+void shape_set_stroke(lv_obj_t* obj, std::optional<lv_color_t> c, bool none)
 {
     if(ShapeView* s = view_of(obj)) {
         lv_obj_invalidate(obj);              // where the stroke is now: past the box too, before a smaller reach forgets it
-        s->stroke = c ? c : s->own_stroke;
+        s->stroke = none ? std::nullopt : c ? c : s->own_stroke;
         lv_obj_refresh_ext_draw_size(obj);
         lv_obj_invalidate(obj);
     }

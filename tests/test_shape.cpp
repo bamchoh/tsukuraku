@@ -379,6 +379,33 @@ TEST_CASE("line: a short segment with an arrow at both ends keeps both heads")
     CHECK(dark(pixel(s, 57, 48)));          // (only the start head reaches here)
 }
 
+TEST_CASE("shape: \"none\" in a fill / stroke map paints nothing, as the fill / stroke key does")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#0000ff", "stroke": "#00ff00", "stroke_width": 4,
+        "bind": { "fill": { "tag": "st", "map": { "1": "none" } }, "stroke": { "tag": "st", "map": { "1": "none" } } } })");
+    CHECK(color_near(pixel(s, 50, 50), WHITE));
+    CHECK(color_near(pixel(s, 50, 1), WHITE));
+    CHECK_FALSE(shape_fills(first(s)));
+    st->set(Value::number(7), nullptr);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 50), BLUE));
+    CHECK(color_near(pixel(s, 50, 1), GREEN));
+}
+
+TEST_CASE("line: \"none\" as the map's default hides the line")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 20, "points": [[0,0],[100,0]], "stroke": "#ff0000", "stroke_width": 6,
+        "bind": { "stroke": { "tag": "st", "map": { "1": "#00ff00", "default": "none" } } } })");
+    CHECK(color_near(pixel(s, 50, 20), GREEN));
+    st->set(Value::number(7), nullptr);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 20), WHITE));
+}
+
 TEST_CASE("line: bind stroke by a map")
 {
     Runtime rt;

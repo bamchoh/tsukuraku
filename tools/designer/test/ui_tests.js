@@ -3079,6 +3079,33 @@
     App.doRefresh();
   });
 
+  await test('shape: a size that is not a number is drawn at the size of the box, as the runtime does', async () => {
+    M.mutate(() => { M.screen().children.push(
+      { type: 'shape', x: 0, y: 10, w: '100%', h: 40, fill: '#ff0000', stroke: '#000000', stroke_width: 2 },
+      { type: 'shape', x: 0, y: 60, shape: 'ellipse', fill: '#00ff00', value: 50 },
+      { type: 'shape', x: 0, y: 200, w: '100%', shape: 'polygon', points: [[0, 0], [40, 0], [20, 30]], fill: '#0000ff' }); });
+    App.doRefresh(); await frame();
+    const n = M.screen().children.length, a = el(String(n - 3)), b = el(String(n - 2)), c = el(String(n - 1));
+    const z = M.st.zoom, size = e => { const r = e.getBoundingClientRect(); return [Math.round(r.width / z), Math.round(r.height / z)]; };
+    // "100%": the outline is the box less the stroke (1 px in on each side)
+    const outline = a.querySelector('rect[stroke="#000000"]');
+    ok(outline, 'a rect with w "100%" is drawn');
+    eq(size(outline).map((v, i) => v - size(a)[i]), [-2, -2], 'the outline follows the box');
+    ok(size(a)[0] > 100, 'the box is the width of the screen');
+    // no w / h: 130 x 130 (LVGL's own size), the fill level half of it
+    eq(size(b), [130, 130], 'a shape without w / h is 130 x 130');
+    const fill = b.querySelector('ellipse[fill="#00ff00"]');
+    ok(fill, 'the ellipse is drawn');
+    // (the clip has no box of its own: a hit test sees the fill below the level only)
+    const rb = b.getBoundingClientRect(), at = k => document.elementFromPoint(rb.left + rb.width / 2, rb.top + rb.height * k);
+    eq([at(0.3) === fill, at(0.7) === fill], [false, true], 'the level is half way down');
+    // a polygon is not stretched to w: its points are px
+    const poly = c.querySelector('polygon');
+    eq(size(poly), [40, 30], 'the polygon keeps the size of its points');
+    for (let i = 0; i < 3; i++) M.deleteWidget([M.screen().children.length - 1]);
+    App.doRefresh();
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);
