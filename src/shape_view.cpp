@@ -29,7 +29,7 @@ struct ShapeView {
         const double v = std::isnan(value) ? 0 : value;
         if(!(max > min)) return v >= max ? 1.f : 0.f;       // (a range of no width: above it is full, else empty)
         const double l = (v - min) / (max - min);
-        return static_cast<float>(std::clamp(l, 0.0, 1.0));
+        return std::isnan(l) ? 0.f : static_cast<float>(std::clamp(l, 0.0, 1.0));
     }
 
     // the box of the points, from the widget's own corner
@@ -122,12 +122,12 @@ void draw_shape(lv_event_t* e)
         const lv_area_t big_x = { a.x1 - 0x4000, a.y1 - 0x4000, a.x2 + 0x4000, a.y2 + 0x4000 };
         if(s->empty_fill && level < 1) {
             lv_area_t above = big_x;
-            above.y2 = line - 1;
+            if(level > 0) above.y2 = line - 1;      // (at 0 the empty fill reaches the path edge below the level box too)
             fill_part(layer, path, *s->empty_fill, above);
         }
         if(s->fill && level > 0) {
             lv_area_t below = big_x;
-            below.y1 = line;
+            if(level < 1) below.y1 = line;          // (at 1 the fill reaches the path edge above the level box too)
             fill_part(layer, path, *s->fill, below);
         }
     }
@@ -230,8 +230,8 @@ lv_obj_t* build_shape(lv_obj_t* parent, const json& w)
     const std::string join = jstr(w, "stroke_linejoin", "miter");
     s->join = join == "round" ? LV_VECTOR_STROKE_JOIN_ROUND : join == "bevel" ? LV_VECTOR_STROKE_JOIN_BEVEL : LV_VECTOR_STROKE_JOIN_MITER;
 
-    s->min = jnum(w, "min", 0);
-    s->max = jnum(w, "max", 100);
+    s->min = finite(jnum(w, "min", 0));
+    s->max = finite(jnum(w, "max", 100));
     s->value = jhas(w, "value") ? jnum(w, "value", s->max) : s->max;        // no value: full
 
     // a polygon without a size is as big as its points (from 0, 0)

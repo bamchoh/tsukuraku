@@ -1,6 +1,10 @@
 // Shape widgets drawn by ThorVG (issue #542).
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "shape_view.hpp"
+#include "ui.hpp"
+#include <cmath>
+#include <limits>
 
 TEST_CASE("shape: ThorVG is built in")
 {
@@ -11,8 +15,6 @@ TEST_CASE("shape: ThorVG is built in")
     lv_vector_path_delete(p);
 }
 
-#include "lvgl_fixture.hpp"
-#include "shape_view.hpp"
 #include "ui.hpp"
 #include <cmath>
 #include <limits>
@@ -130,7 +132,7 @@ TEST_CASE("shape: a stroke wider than the rect builds and renders")
 {
     Runtime rt;
     lv_obj_t* s = show(R"({ "type": "shape", "x": 10, "y": 10, "w": 20, "h": 20, "stroke": "#000000", "stroke_width": 40 })");
-    (void)pixel(s, 15, 15);
+    CHECK(near(pixel(s, 15, 15), WHITE));      // no room for the outline: nothing is drawn
     CHECK(first(s) != nullptr);
 }
 
@@ -188,4 +190,24 @@ TEST_CASE("shape: no fill and no empty_fill does not fill")
     Runtime rt;
     lv_obj_t* s = show(R"({ "type": "shape", "w": 40, "h": 40 })");
     CHECK_FALSE(shape_fills(first(s)));
+}
+
+TEST_CASE("shape: at full level a dashed rect is filled up to the stroke centre line")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 10, "y": 10, "w": 100, "h": 40, "fill": "#ff0000", "stroke": "#000000", "stroke_width": 8,
+        "stroke_dasharray": [4, 20] })");
+    int red = 0;
+    for(int x = 20; x < 100; x++) if(near(pixel(s, x, 10 + 4), RED)) red++;     // the row of the centre line: gaps are filled
+    CHECK(red > 40);
+}
+
+TEST_CASE("shape: an infinite value is full, minus infinity empty")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000" })");
+    shape_set_value(first(s), std::numeric_limits<double>::infinity());
+    CHECK(near(pixel(s, 50, 50), RED));
+    shape_set_value(first(s), -std::numeric_limits<double>::infinity());
+    CHECK(near(pixel(s, 50, 50), WHITE));
 }
