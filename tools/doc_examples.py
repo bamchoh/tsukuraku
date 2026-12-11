@@ -46,7 +46,7 @@ SCENARIOS = 3
 
 TOP = ['title', 'start_screen', 'tags', 'drivers', 'screens', 'font', 'theme', 'display', 'locale', 'alarms', 'data_log', 'operation_log', 'system_log',
        'users', 'mail', 'uploads', 'recipes', 'scanner', 'schedules', 'screen_saver', 'scripts', 'sound', 'system_access', 'simulation', 'transfers', 'remote', 'texts',
-       'languages', 'language', 'system_language', 'key_management', 'comm_warning', 'comm_warning_reopen_min']
+       'languages', 'language', 'system_language', 'key_management', 'comm_warning', 'comm_warning_reopen_min', 'equipment']
 
 
 def schema():

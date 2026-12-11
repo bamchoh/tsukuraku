@@ -163,3 +163,140 @@ TEST_CASE("check connect: the bundled sample projects get no connection advice")
         }
     }
 }
+
+// ---------------------------------------------------------------- "equipment" (#491 stage 3)
+
+namespace {
+
+std::vector<std::string> lines(const std::vector<CheckProblem>& v)
+{
+    std::vector<std::string> out;
+    for(const CheckProblem& x : v) out.push_back(x.line());
+    return out;
+}
+
+// the project of the equipment tests: pump1 is shown on "a" (its running tag) and has an alarm on its fault tag
+const char* kEquipTags = R"json("tags": [ { "name": "P1_RUN", "type": "bool" }, { "name": "P1_FLT", "type": "bool" }, { "name": "P1_OVL", "type": "bool" },
+    { "name": "P1_SPD", "type": "float" }, { "name": "P2_RUN", "type": "bool" } ],
+    "simulation": { "items": [ { "tag": "P1_RUN", "mode": "square" }, { "tag": "P1_FLT", "mode": "square" }, { "tag": "P1_OVL", "mode": "square" },
+                               { "tag": "P1_SPD", "mode": "sine" }, { "tag": "P2_RUN", "mode": "square" } ] },
+    "alarms": { "items": [ { "name": "p1_flt", "tag": "P1_FLT", "message": "Pump 1 fault", "equipment": "Pump 1" } ] })json";
+
+void equip_screens(Proj& p)
+{
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "led", "bind": { "on": "P1_RUN" } }, { "type": "label", "bind": { "text": "P1_SPD" } }, { "type": "led", "bind": { "on": "P2_RUN" } },
+        { "type": "button", "text": "B", "on_click": { "action": "goto", "screen": "b" } } ] })json");
+    p.write("screens/b.json", R"json({ "name": "b", "children": [
+        { "type": "button", "text": "A", "on_click": { "action": "goto", "screen": "a" } } ] })json");
+}
+
+} // namespace
+
+TEST_CASE("check equipment: none is as before; a valid one - one fault, a list of faults, a role of its own, no name, no screens - is no problem")
+{
+    Proj p;
+    equip_screens(p);
+    p.write("project.json", std::string(R"json({ "start_screen": "a", )json") + kEquipTags + R"json(,
+        "alarms": { "items": [ { "name": "f", "tag": "P1_FLT", "message": "x" }, { "name": "o", "tag": "P1_OVL", "message": "y" } ] },
+        "equipment": [ { "id": "pump1", "name": "Pump 1", "screens": [ "a" ], "tags": { "running": "P1_RUN", "fault": [ "P1_FLT", "P1_OVL" ], "speed": "P1_SPD" } },
+                       { "id": "pump2", "tags": { "running": "P2_RUN" } } ],
+        "screens": [ "screens/a.json", "screens/b.json" ] })json");
+    const auto a = p.advice();
+    for(const auto& l : a) MESSAGE(l);
+    CHECK(!has(a, "equipment"));
+}
+
+TEST_CASE("check equipment: what cannot be is a problem")
+{
+    Proj p;
+    equip_screens(p);
+    p.write("project.json", std::string(R"json({ "start_screen": "a", )json") + kEquipTags + R"json(,
+        "equipment": [ { "name": "no id" }, { "id": "" }, { "id": "pump1" }, { "id": "pump1" }, { "id": "pump 3" },
+                       { "id": "p4", "tags": { "running": "NOPE", "fault": [ "P1_FLT", "GONE" ], "speed": 5 } },
+                       { "id": "p5", "screens": [ "a", "zz" ], "tags": [ "P1_RUN" ] },
+                       { "id": "p6", "screens": "a", "tags": { "fault": 1 }, "name": 3, "colour": "red" }, 7 ],
+        "screens": [ "screens/a.json", "screens/b.json" ] })json");
+    std::vector<CheckProblem> adv;
+    const auto pr = lines(check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &adv));
+    for(const auto& l : pr) MESSAGE(l);
+    CHECK(has(pr, "equipment[0]: no \"id\""));
+    CHECK(has(pr, "equipment[1]: no \"id\""));
+    CHECK(has(pr, "equipment[3] (pump1): id \"pump1\" is also the id of equipment[2]"));
+    CHECK(!has(pr, "equipment[2] (pump1)"));
+    CHECK(has(pr, "equipment[4] (pump 3): id \"pump 3\": letters, digits and _ only"));
+    CHECK(has(pr, "equipment[5] (p4): tags: running: unknown tag \"NOPE\""));
+    CHECK(has(pr, "equipment[5] (p4): tags: fault: unknown tag \"GONE\""));
+    CHECK(!has(pr, "\"P1_FLT\""));
+    CHECK(has(pr, "equipment[5] (p4): tags: speed: a tag name"));
+    CHECK(has(pr, "equipment[6] (p5): screens: unknown screen \"zz\""));
+    CHECK(has(pr, "equipment[6] (p5): \"tags\" is an object"));
+    CHECK(has(pr, "equipment[7] (p6): \"screens\" is a list of screen names"));
+    CHECK(has(pr, "equipment[7] (p6): tags: fault: a tag name or a list of tag names"));
+    CHECK(has(pr, "equipment[7] (p6): \"name\" is a text"));
+    CHECK(has(pr, "equipment[7] (p6): unknown key \"colour\""));
+    CHECK(has(pr, "equipment[8]: an object"));
+
+    p.write("project.json", std::string(R"json({ "start_screen": "a", )json") + kEquipTags + R"json(, "equipment": { "id": "x" },
+        "screens": [ "screens/a.json", "screens/b.json" ] })json");
+    CHECK(has(lines(check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, nullptr)), "equipment: a list of"));
+}
+
+TEST_CASE("check equipment: advice - a tag no screen shows, a screen without its running tag, a fault no alarm watches")
+{
+    Proj p;
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "led", "bind": { "on": "P1_RUN" } },
+        { "type": "button", "text": "B", "on_click": { "action": "goto", "screen": "b" } } ] })json");
+    p.write("screens/b.json", R"json({ "name": "b", "children": [
+        { "type": "button", "text": "A", "on_click": { "action": "goto", "screen": "a" } } ] })json");
+    p.write("project.json", std::string(R"json({ "start_screen": "a", )json") + kEquipTags + R"json(,
+        "equipment": [ { "id": "pump1", "screens": [ "a", "b" ], "tags": { "running": "P1_RUN", "fault": [ "P1_FLT", "P1_OVL" ], "speed": "P1_SPD" } } ],
+        "screens": [ "screens/a.json", "screens/b.json" ] })json");
+    const auto a = p.advice();
+    for(const auto& l : a) MESSAGE(l);
+    CHECK(has(a, "equipment \"pump1\": tag \"P1_SPD\" (speed) is shown on no screen"));
+    CHECK(!has(a, "tag \"P1_RUN\" (running) is shown on no screen"));
+    CHECK(has(a, "equipment \"pump1\": screen \"b\" does not show its running tag \"P1_RUN\""));
+    CHECK(!has(a, "screen \"a\" does not show"));
+    CHECK(has(a, "equipment \"pump1\": no alarm watches its fault tag \"P1_OVL\""));
+    CHECK(!has(a, "fault tag \"P1_FLT\""));                       // an alarm watches it ...
+    CHECK(!has(a, "tag \"P1_FLT\" (fault) is shown on no screen"));  // ... and shows it
+    CHECK(has(a, "tag \"P1_OVL\" (fault) is shown on no screen"));
+}
+
+TEST_CASE("check equipment: a template shows its tags on the screens made on it; a script that names a tag may show it")
+{
+    Proj p;
+    p.write("screens/frame.json", R"json({ "name": "frame", "children": [ { "type": "led", "bind": { "on": "P1_RUN" } },
+        { "type": "button", "text": "A", "on_click": { "action": "goto", "screen": "a" } }, { "type": "button", "text": "B", "on_click": { "action": "goto", "screen": "b" } } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "template": "frame" })json");
+    p.write("screens/b.json", R"json({ "name": "b", "children": [ { "type": "label", "name": "spd" } ] })json");
+    p.write("project.json", std::string(R"json({ "start_screen": "a", )json") + kEquipTags + R"json(,
+        "scripts": [ { "name": "s", "trigger": "interval", "interval_ms": 500, "code": "set_text('spd', tostring(tag.P1_SPD))" } ],
+        "equipment": [ { "id": "pump1", "screens": [ "a" ], "tags": { "running": "P1_RUN", "speed": "P1_SPD" } } ],
+        "screens": [ "screens/frame.json", "screens/a.json", "screens/b.json" ] })json");
+    const auto a = p.advice();
+    for(const auto& l : a) MESSAGE(l);
+    CHECK(!has(a, "equipment \"pump1\""));
+}
+
+TEST_CASE("check equipment: the advice of stage 1 is the same with the equipment and without it")
+{
+    Proj p;
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "button", "text": "x", "on_click": { "action": "set", "tag": "orphan", "value": true } }, { "type": "label", "bind": "lost" } ] })json");
+    p.write("screens/lone.json", R"json({ "name": "lone", "children": [ { "type": "button", "text": "A", "on_click": { "action": "goto", "screen": "a" } } ] })json");
+    const std::string head = R"json({ "start_screen": "a", "tags": [ { "name": "orphan", "type": "bool" }, { "name": "lost", "type": "int" } ],
+        "screens": [ "screens/a.json", "screens/lone.json" ])json";
+    p.write("project.json", head + " }");
+    const auto before = p.advice();
+    p.write("project.json", head + R"json(, "equipment": [ { "id": "m", "screens": [ "lone" ], "tags": { "cmd": "orphan", "value": "lost" } } ] })json");
+    std::vector<std::string> after;
+    for(const auto& l : p.advice()) if(l.find("equipment") == std::string::npos) after.push_back(l);
+    for(const auto& l : after) MESSAGE(l);
+    CHECK(has(before, "tag \"orphan\": it is written, but nothing uses it"));
+    CHECK(has(before, "tag \"lost\": it is shown"));
+    CHECK(has(before, "screen \"lone\": nothing opens it"));
+    CHECK(after == before);
+}

@@ -10,6 +10,7 @@
 //   check_screens.cpp   the screens: their files and names, templates, and every widget (keys, styles, binds,
 //                       actions, animations) against the designer's schema
 //   check_connect.cpp  advice: a button that does nothing, a tag nothing gives a value or nothing uses, a screen nothing opens
+//   check_equipment.cpp advice and problems of "equipment": the tags and screens of each machine
 //   check_glyphs.cpp    characters the font has no glyph for
 //
 // Everything is in hml::check_detail, an inline namespace: the names are used as before, and they cannot meet a
@@ -163,6 +164,10 @@ void check_schedules(Checker& c, const json& root);
 void check_templates(Checker& c, const std::vector<Screen>& screens);
 // check_connect.cpp: advice on how the parts are connected (#491)
 void check_connectivity(Checker& c, const json& root, const std::vector<Screen>& screens, const std::string& pj);
+// check_equipment.cpp: "equipment" of project.json (#491 stage 3; called by check_connectivity). watched: the tags
+// the alarms watch; shown_on: screen -> the tags its widgets show; shown_by_code(tag): a script may show it
+void check_equipment(Checker& c, const json& equipment, const std::set<std::string>& watched,
+                     const std::map<std::string, std::set<std::string>>& shown_on, const std::function<bool(const std::string&)>& shown_by_code);
 
 } // namespace check_detail
 } // namespace hml

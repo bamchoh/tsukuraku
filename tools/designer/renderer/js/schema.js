@@ -240,6 +240,7 @@ const SCHEMA = {
     'transfers.when': ['tag', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'],     // ("when" as an object: { "tag", "eq": 1 })
     sound: ['output', 'device', 'gpio', 'gpio_active_low', 'gpio_chip', 'volume', 'mute', 'touch', 'alarm', 'alarm_every_s'],
     schedules: ['name', 'at', 'days', 'do', 'enabled', 'catch_up'],
+    equipment: ['id', 'name', 'screens', 'tags'],     // (names only: --check and the designer read it, the runtime does not)
     // objects inside a widget
     bind: ['tag', 'format', 'scale', 'offset', 'invert', 'map', 'part', 'two_way'],
     'chart.series': ['tag', 'color', 'scale'],

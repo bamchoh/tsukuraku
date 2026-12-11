@@ -5,6 +5,12 @@
 //   2. a tag that is shown, or used by an alarm, and that nothing gives a value
 //   3. a tag that is written and used nowhere
 //   4. a screen that nothing opens
+// and the equipment of the project ("equipment", stage 3; as --check): what cannot be is a problem, the rest advice
+//   5. a tag of a piece of equipment that no screen shows
+//   6. a screen of a piece of equipment that does not show its "running" tag
+//   7. a "fault" tag of a piece of equipment that no alarm watches
+// (a tag of "equipment" that does not exist: "unknown tag" of the problem list, model_tags.js eachTagRef). "equipment"
+// itself is no use of a tag or a screen: advice 2 - 4 are the same with it and without it.
 // A script cannot be read: a tag or a screen named anywhere in the code of a script counts as used and as written, and
 // a script that builds a name (tag["m" .. i], goto_screen("page" .. n)) covers every name that holds its quoted parts
 // (no advice that may be wrong; a miss is better). The code of a script file is what the host read when the project
@@ -66,6 +72,72 @@ Object.assign(M, {
     return { pieces, any };
   },
 
+  // "equipment" (#491 stage 3), as --check says it. shownOn: screen name -> the tags its widgets show; byCode(tag): a
+  // script may show it. -> [{ text, view: 'project', index }] (problems) and [{ advice: true, ... }]
+  equipmentFindings(shownOn, byCode) {
+    const p = this.st.project, list = p ? p.equipment : undefined, out = [];
+    if (list === undefined) return out;
+    const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+    if (!Array.isArray(list)) return [{ text: 'equipment: a list of { "id", "name", "screens", "tags" }', view: 'project' }];
+    const tagNames = new Set((Array.isArray(p.tags) ? p.tags : []).map(t => typeof t === 'string' ? t : isObj(t) ? t.name : '').filter(Boolean));
+    const screenNames = new Set(this.st.screens.map(s => isObj(s.data) ? s.data.name : '').filter(Boolean));
+    const watched = new Set(((isObj(p.alarms) && Array.isArray(p.alarms.items)) ? p.alarms.items : []).map(a => isObj(a) && typeof a.tag === 'string' ? a.tag : ''));
+    const ids = new Map();
+    list.forEach((e, i) => {
+      let where = 'equipment[' + i + ']';
+      const problem = text => out.push({ text: where + ': ' + text, view: 'project', index: i });
+      const advise = text => out.push({ advice: true, text, view: 'project', index: i });
+      if (!isObj(e)) { problem('an object { "id", "name", "screens", "tags" }'); return; }
+      const id = typeof e.id === 'string' ? e.id : '';
+      if (id) where += ' (' + id + ')';
+      for (const k of Object.keys(e)) if (k[0] !== '_' && !SCHEMA.projectKeys.equipment.includes(k)) problem('unknown key "' + k + '" (ignored by the runtime)');
+      if (!id) problem('no "id" (letters, digits and _, not the id of other equipment)');
+      else if (!/^[A-Za-z0-9_]+$/.test(id)) problem('id "' + id + '": letters, digits and _ only (the name shown goes in "name")');
+      else if (ids.has(id)) problem('id "' + id + '" is also the id of equipment[' + ids.get(id) + ']');
+      else ids.set(id, i);
+      if (e.name !== undefined && typeof e.name !== 'string') problem('"name" is a text');
+      const who = 'equipment "' + (id || String(i)) + '"';
+      const roles = [];
+      let running = '';
+      if (e.tags !== undefined) {
+        if (!isObj(e.tags)) problem('"tags" is an object { "role": "tag name" } ("fault" may be a list of tag names)');
+        else for (const [role, v] of Object.entries(e.tags)) {
+          if (role !== 'fault' && typeof v !== 'string') { problem('tags: ' + role + ': a tag name'); continue; }
+          if (role === 'fault' && typeof v !== 'string' && !Array.isArray(v)) { problem('tags: fault: a tag name or a list of tag names'); continue; }
+          for (const t of Array.isArray(v) ? v : [v]) {
+            if (typeof t !== 'string' || !t) { problem('tags: ' + role + ': a tag name'); continue; }
+            if (!tagNames.has(t)) continue;            // (unknown tag: said with the other unknown tags; a sys. tag: not looked at)
+            roles.push([role, t]);
+            if (role === 'running') running = t;
+          }
+        }
+      }
+      const screens = [];
+      if (e.screens !== undefined) {
+        if (!Array.isArray(e.screens)) problem('"screens" is a list of screen names');
+        else for (const s of e.screens) {
+          if (typeof s !== 'string') problem('screens: a screen name');
+          else if (!screenNames.has(s)) problem('screens: unknown screen "' + s + '"');
+          else screens.push(s);
+        }
+      }
+      // ---- advice
+      const on = (s, t) => (shownOn.has(s) && shownOn.get(s).has(t)) || byCode(t);
+      const said = new Set();
+      for (const [role, t] of roles) {
+        if (said.has(t)) continue;
+        said.add(t);
+        if (role === 'fault' && watched.has(t)) continue;  // used by an alarm: a fault may be told by its alarm alone (not "shown on a screen")
+        if (!byCode(t) && ![...shownOn.values()].some(x => x.has(t))) advise(who + ': tag "' + t + '" (' + role + ') is shown on no screen - show it, or take it out of "tags"');
+      }
+      if (running) for (const s of screens) if (!on(s, running))
+        advise(who + ': screen "' + s + '" does not show its running tag "' + running + '" - show it there, or take the screen out of "screens"');
+      for (const [role, t] of roles) if (role === 'fault' && !watched.has(t))
+        advise(who + ': no alarm watches its fault tag "' + t + '" - add an alarm with "tag": "' + t + '"');
+    });
+    return out;
+  },
+
   // -> [{ advice: true, text, screen, path } | { advice: true, text, view: 'tags', index } | { advice: true, text, screen, path: [] }]
   connectionFindings() {
     const st = this.st, p = st.project;
@@ -77,7 +149,13 @@ Object.assign(M, {
     const tags = new Set(tagList.map(tagName).filter(Boolean));
     const role = new Map(), refs = new Set();
     let code = '';
-    const mark = (t, f) => { if (typeof t === 'string' && tags.has(t)) role.set(t, (role.get(t) || 0) | f); };
+    let shown = null;                                   // while a screen is walked: the tags its widgets show (NEED)
+    const shownOn = new Map();                          // screen name -> those tags
+    const mark = (t, f) => {
+      if (typeof t !== 'string' || !tags.has(t)) return;
+      role.set(t, (role.get(t) || 0) | f);
+      if (shown && (f & NEED)) shown.add(t);
+    };
     const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
     const lower = s => String(s).toLowerCase();
     const hasAction = v => isObj(v) ? typeof v.action === 'string' && v.action !== '' : Array.isArray(v) ? v.some(hasAction) : false;
@@ -180,7 +258,7 @@ Object.assign(M, {
 
     // ---- the sections of project.json
     for (const [key, v] of Object.entries(p)) {
-      if (['tags', 'texts', 'languages', 'screens'].includes(key) || !key || key[0] === '_') continue;
+      if (['tags', 'texts', 'languages', 'screens', 'equipment'].includes(key) || !key || key[0] === '_') continue;
       collectRefs(v);
       if (key === 'drivers' && Array.isArray(v)) {
         for (const d of v) {
@@ -226,6 +304,8 @@ Object.assign(M, {
     st.screens.forEach((s, si) => {
       if (!isObj(s.data)) return;
       const name = typeof s.data.name === 'string' ? s.data.name : '';
+      if (!shownOn.has(name)) shownOn.set(name, new Set());
+      shown = shownOn.get(name);
       widget(s.data, si, [], true, true);
       collectRefs(s.data);
       const args = { screen: name };
@@ -239,6 +319,7 @@ Object.assign(M, {
         if (Array.isArray(t.children)) widget({ children: substitute(t.children, args) }, si, [], false, true);
         next = typeof t.template === 'string' ? t.template : '';
       }
+      shown = null;
     });
 
     // ---- the names a script builds
@@ -275,6 +356,10 @@ Object.assign(M, {
       out.push({ advice: true, screen: si, path: [], text: 'screen "' + name + '": nothing opens it - make it the start screen, or open it with a goto or popup action '
         + '(or from a script), or delete it' });
     });
+
+    // ---- the equipment (src/check_connect.cpp check_equipment)
+    const byCode = t => builtTags.any || hasPiece(t, builtTags.pieces) || (!!code && code.includes(t));
+    for (const f of this.equipmentFindings(shownOn, byCode)) out.push(f);
     return out;
   },
 });

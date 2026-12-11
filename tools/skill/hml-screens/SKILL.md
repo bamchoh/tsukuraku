@@ -286,6 +286,8 @@ What `--check` finds is errors in writing (unknown widgets, keys, styles, action
 It also gives `advice:` lines on how the parts are connected (the check still passes): a button that does nothing when pressed, a tag that is shown
 but that nothing gives a value, a tag that is written and that nothing uses, a screen that nothing opens. Read them all: each is usually a part
 you forgot (an `on_click`, a PLC address or a `simulation` item, a `goto` to the screen). A fixed value (a set point, a limit) needs a non-zero `init`.
+When the project has machines, list them in `equipment` of project.json (their tags and the screens that show them:
+reference/project-features.md): the check then advises on a machine a screen does not show and a fault no alarm watches.
 
 ## What not to do
 

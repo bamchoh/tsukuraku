@@ -4,6 +4,8 @@
 //   2. a tag that is shown, or used by an alarm, and that nothing gives a value
 //   3. a tag that is written and used nowhere
 //   4. a screen that nothing opens
+// It gathers what each screen shows for the equipment of the project ("equipment", stage 3: check_equipment.cpp).
+// "equipment" itself is no use of a tag or a screen: advice 2 - 4 are the same with it and without it.
 // The designer's problem list says the same in the same words (tools/designer/renderer/js/model_connect.js).
 // A script cannot be read: a tag or a screen named anywhere in the code of a script counts as used and as written (no
 // advice that may be wrong; a miss is better). A place that is not known counts the same way.
@@ -26,8 +28,14 @@ struct Conn {
     std::string code;                                     // the text of every script
     std::set<std::string> refs;                           // every text that may name a screen
     bool script_unknown = false;
+    std::set<std::string>* shown = nullptr;               // while a screen is walked: the tags its widgets show (NEED)
     explicit Conn(const Checker& ck) : c(ck) {}
-    void mark(const std::string& t, int f) { if(c.tags.count(t)) role[t] |= f; }
+    void mark(const std::string& t, int f)
+    {
+        if(!c.tags.count(t)) return;
+        role[t] |= f;
+        if(shown && (f & NEED)) shown->insert(t);
+    }
     void mark(const json& v, int f) { if(v.is_string()) mark(v.get_ref<const std::string&>(), f); }
 };
 
@@ -234,6 +242,7 @@ void substitute(json& j, const std::map<std::string, std::string>& args)
     else if(j.is_structured()) for(auto& x : j) substitute(x, args);
 }
 
+
 } // namespace
 
 void check_connectivity(Checker& c, const json& root, const std::vector<Screen>& screens, const std::string& pj)
@@ -256,7 +265,7 @@ void check_connectivity(Checker& c, const json& root, const std::vector<Screen>&
     for(auto it = root.begin(); it != root.end(); ++it) {
         const std::string& key = it.key();
         const json& v = it.value();
-        if(key == "tags" || key == "texts" || key == "languages" || key == "screens" || key.empty() || key[0] == '_') continue;
+        if(key == "tags" || key == "texts" || key == "languages" || key == "screens" || key == "equipment" || key.empty() || key[0] == '_') continue;
         collect_refs(k, v);
         if(key == "drivers" && v.is_array()) {
             for(const json& d : v) {
@@ -307,9 +316,11 @@ void check_connectivity(Checker& c, const json& root, const std::vector<Screen>&
     std::map<std::string, const Screen*> by_name;
     for(const Screen& s : screens) if(s.def.is_object()) by_name.emplace(jstr(s.def, "name", ""), &s);
     Walk walk{ k, c };
+    std::map<std::string, std::set<std::string>> shown_on;   // screen -> the tags its widgets (and its template's) show
     for(const Screen& s : screens) {
         if(!s.def.is_object()) continue;
         const std::string name = jstr(s.def, "name", "");
+        k.shown = &shown_on[name];
         c.file = s.file;
         const std::string path = s.file == pj ? "screen \"" + name + "\"" : "";
         walk.widget(s.def, path, true, true);
@@ -332,6 +343,7 @@ void check_connectivity(Checker& c, const json& root, const std::vector<Screen>&
             }
             next = jstr(t->second->def, "template", "");
         }
+        k.shown = nullptr;
     }
     c.file = pj;
 
@@ -374,6 +386,16 @@ void check_connectivity(Checker& c, const json& root, const std::vector<Screen>&
                                                               "(or from a script), or delete it");
     }
     c.file = pj;
+
+    // ---- the equipment
+    auto shown_by_code = [&](const std::string& t) { return any_tag || has_piece(t, tag_pieces) || (!k.code.empty() && k.code.find(t) != std::string::npos); };
+    if(const json* eq = jget(root, "equipment")) {
+        std::set<std::string> watched;                                 // the tags the alarms watch
+        if(const json* al = jget(root, "alarms"); al && al->is_object())
+            if(const json* items = jget(*al, "items"); items && items->is_array())
+                for(const json& a : *items) if(a.is_object()) watched.insert(jstr(a, "tag", ""));
+        check_equipment(c, *eq, watched, shown_on, shown_by_code);
+    }
 }
 
 } // namespace check_detail

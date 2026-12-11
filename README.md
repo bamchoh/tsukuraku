@@ -739,6 +739,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | Values | A number outside the range the runtime takes, or a value it does not know (`"mode": "past"` of an alarm list): one table says what each key takes (`schema.js`). A number of which the runtime takes the nearest is advice that names it (`"queue": 1000` of `mail`: "the device uses 500"; `commit_s`, `verify_ms`, `gap_ms` … ); another name or another case of a value that the runtime takes too is advice that names the official one (`"area": "hr"` → `holding`, `"access": "RO"` → `ro`, `"type": "obj"` → `panel`, `"days": "all"` → `daily`) |
 | Characters | Characters that are not in the font (nor in the built-in fonts) |
 | Connections (advice) | A button that does nothing when it is pressed; a tag that is shown, or used by an alarm, and that nothing gives a value (no PLC address, simulation, action, script, transfer, recipe; a non-zero `init` counts as a fixed value); a tag that is written and that nothing uses; a screen that nothing opens (not the start screen, no `goto` / `popup`, no script names it). A tag or screen name that appears in the code of a script counts as used, and a script that builds a name (`tag["m" .. i .. "_state"]`, `goto_screen("page" .. n)`) covers every name that contains its quoted parts (`tag[name]`: every tag) - a miss is better than advice that is wrong. The project runs as it is written: these are `advice:` lines, and the check still passes. The designer's problem list gives the same advice in the same words (it reads the script files when it opens the project) |
+| Equipment | `equipment` (→ "The equipment of a project"): no `id`, an `id` twice, a tag or a screen that does not exist; advice: a tag no screen shows, a screen without the `running` tag, a `fault` no alarm watches |
 | `runtime:` lines | Warnings and errors the runtime gives when it actually loads the project and builds every screen |
 
 - `--at <ms>`: `--render` draws the picture as it is about that long after the screen is shown (in the middle of an animation. Default 200).
@@ -753,6 +754,30 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
   the records are put in a temporary folder and deleted on exit. As it connects to no device, the values stay at `init` and `--set`.
 - The list of widgets and keys, and what each key takes, is `src/check_schema.inc`, generated from the designer's `schema.js` (`node tools/skill/gen_reference.js`.
   A test fails if they drift apart). Missing translations, and long translations that may not fit, are shown in the designer's problem list.
+
+### The equipment of a project (`equipment`)
+
+`equipment` in project.json says which tags and screens belong to which machine (a pump, a motor, a conveyor). It only names what is already there:
+the runtime does not read it, and a project runs the same with it and without it. `--check` and the designer's problem list read it.
+
+```json
+"equipment": [
+  { "id": "pump1", "name": "Pump 1", "screens": ["dashboard", "pump1"],
+    "tags": { "running": "P1_RUN", "fault": ["P1_FLT", "P1_OVERLOAD"], "speed": "P1_SPD" } }
+]
+```
+
+| Key | What it is |
+| --- | --- |
+| `id` | Required. Letters, digits and `_`; no other equipment has it |
+| `name` | The name shown (may be left out) |
+| `screens` | The screens that should show whether it runs (may be left out): each of them should show its `running` tag |
+| `tags` | Role → the name of a tag of `tags` (only a reference: address, type and `init` stay in `tags` and the driver). Two roles have a meaning: `running` (the machine is running: a state, not the command to run) and `fault` (a fault: one tag, or a list). Other roles are free (`speed`, `temperature` …) |
+
+- Problems (the check fails): no `id`, an `id` twice, a tag or a screen that does not exist, a value of the wrong kind.
+- Advice: a tag that no screen shows (a `fault` tag that the `"tag"` of an alarm names counts as used: a fault may be told by its alarm alone, a lamp is not required. That is not the same as a screen showing the fault); a screen of `screens` that does not show the `running` tag; a `fault` tag that no alarm watches (the alarm's `"tag"`. The `equipment` of an alarm is the text the alarm list shows, not an `id`: it is not compared).
+- A widget of the screen or of its template shows a tag; a script that names the tag may show it (no advice then). `equipment` itself uses no tag and opens no screen: the connection advice is the same with it and without it.
+- The designer keeps `equipment` when it saves, and a tag or a screen renamed there is renamed in it too.
 
 ### Testing what the project does (`--test`)
 
