@@ -448,3 +448,29 @@ TEST_CASE("rmw: a held button's repeat sends the next inc only when the one befo
     REQUIRE(until(rt, [&] { return plc->mem(0) == 15 && idle(plc); }));
     CHECK(plc->count("read n") == 5);
 }
+
+TEST_CASE("rmw: an action list is one run of what its scripts read - [set 5, script n = n + 10, inc] writes 16 (#526 Q6-2)" * doctest::test_suite("functional suitability"))
+{
+    Runtime rt;
+    Done done;
+    Tag* n = rt.tag("n", TagType::Int, 0, 0, 1000);
+    Tag* m = rt.tag("m", TagType::Int, 0, -1, 1000);       // (a tag of the HMI: what a script saw)
+    Plc* plc = start_plc(rt, { n });
+    SUBCASE("the script reads the set before it; the inc reads what the script wrote") {
+        press(rt, R"([ { "action": "set", "tag": "n", "value": 5 }, { "action": "script", "code": "tag.n = tag.n + 10" }, { "action": "inc", "tag": "n" } ])");
+        REQUIRE(until(rt, [&] { return plc->count("read n") == 1 && idle(plc); }));
+        CHECK(plc->mem(0) == 16);                    // (0.14.0: 11 - the script added 10 to the 0 read before)
+    }
+    SUBCASE("the run ends with the list: the next press reads the tag's value") {
+        press(rt, R"([ { "action": "set", "tag": "n", "value": 5 }, { "action": "script", "code": "tag.m = tag.n" } ])");
+        CHECK(m->get_number() == 5);
+        press(rt, R"({ "action": "script", "code": "tag.m = tag.n" })");
+        CHECK(m->get_number() == 0);                 // (the PLC not read since: the tag still shows 0)
+    }
+    SUBCASE("an inc before the script: its value is computed when the PLC is read - the script reads the tag's value") {
+        press(rt, R"([ { "action": "set", "tag": "n", "value": 5 }, { "action": "inc", "tag": "n" }, { "action": "script", "code": "tag.m = tag.n" } ])");
+        CHECK(m->get_number() == 0);
+        REQUIRE(until(rt, [&] { return plc->count("read n") == 1 && idle(plc); }));
+        CHECK(plc->mem(0) == 6);
+    }
+}

@@ -43,7 +43,13 @@ void Ui::Impl::run_actions(const ActionList& list, bool only_writes)
     // (toggle / inc / dec of a PLC tag: read from the PLC when its turn comes in the driver's queue, behind the writes
     // made before it - [set d=5, inc d] writes 6 (#531); of a tag of the HMI: from what it holds, which a "set" before
     // changed already)
-    auto write = [&](Tag* t, const WriteInput& in, const WriteOrigin& o) { write_tag(*t, in, o); };
+    // The list is one run of what its scripts read (#526 Q6-2): [set d=5, script tag.d = tag.d + 10, inc d] - the
+    // script reads the 5 the set handed to the PLC (not the value read before it) and writes 15, the inc reads 15
+    struct ListRun {
+        ListRun() { scripts().begin_list(); }
+        ~ListRun() { scripts().end_list(); }
+    } one_run;
+    auto write = [&](Tag* t, const WriteInput& in, const WriteOrigin& o) { scripts().note_write(*t, write_tag(*t, in, o)); };
     for(const Action& a : list.actions) {
         if(only_writes && a.kind != ActionKind::Set && a.kind != ActionKind::Toggle && a.kind != ActionKind::Inc && a.kind != ActionKind::Dec
            && a.kind != ActionKind::Script) continue;
