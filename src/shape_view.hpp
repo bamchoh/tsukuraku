@@ -25,9 +25,9 @@ lv_obj_t* build_vector_line(lv_obj_t* parent, const json& w);
 bool is_vector_shape(lv_obj_t* obj);
 // The fill level input (clamped by min / max; no number counts as 0).
 void shape_set_value(lv_obj_t* obj, double v);
-// The colours now; nullopt = the JSON's own.
-void shape_set_fill(lv_obj_t* obj, std::optional<lv_color_t> c);
-void shape_set_stroke(lv_obj_t* obj, std::optional<lv_color_t> c);
+// The colours now; nullopt = the JSON's own, none = no paint at all ("none" in a bind map).
+void shape_set_fill(lv_obj_t* obj, std::optional<lv_color_t> c, bool none = false);
+void shape_set_stroke(lv_obj_t* obj, std::optional<lv_color_t> c, bool none = false);
 // Is there a fill now ("fill" or "empty_fill" not none, as coloured at this moment).
 bool shape_fills(lv_obj_t* obj);
 

@@ -202,7 +202,8 @@ struct Binding {
     bool        cmp_is_str = false;
     Tag*        cmp_tag = nullptr;    // compare against another tag's live value instead of a constant
     double      scale = 1, offset = 0;    // widget = tag * scale + offset (Value)
-    ValueMap<lv_color_t> color_map;      // bind.bg_color / text_color "map": value -> color
+    // bind.bg_color / text_color / fill / stroke "map": value -> color (fill / stroke: an empty one is "none", no paint)
+    ValueMap<std::optional<lv_color_t>> color_map;
     ValueMap<std::string> text_map;      // bind.text "map": value -> text ("@ID" resolved)
     std::vector<std::pair<double, std::string>> src_map;   // bind.src "map": value -> image file
     std::string default_src, base_dir;
