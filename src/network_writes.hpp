@@ -75,6 +75,9 @@ public:
 
     size_t   waiting() const;
     uint64_t dropped() const { return dropped_.load(); }     // since the start: gave their place to a newer write, or refused (a flood)
+    // Tests: the next flood is said at the next run, with its own count - not held back by a flood of an earlier test
+    // within the last second (#593)
+    void reset_said_for_tests();
 
 private:
     void drop_locked(Entry& e, Lost why);

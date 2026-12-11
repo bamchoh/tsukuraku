@@ -93,6 +93,13 @@ std::optional<WriteResult> NetworkWrites::wait(const std::shared_ptr<Entry>& e, 
     return std::nullopt;
 }
 
+void NetworkWrites::reset_said_for_tests()
+{
+    std::lock_guard<std::mutex> l(lock_);
+    dropped_said_ = dropped_.load();
+    said_at_ = millis() - 1000;                  // (only differences are used: a second ago)
+}
+
 int NetworkWrites::run()
 {
     int n = 0;
