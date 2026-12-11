@@ -109,11 +109,11 @@ FetchContent_Declare(nlohmann_json
 
 # ---------------------------------------------------------------- LVGL
 set(LV_BUILD_CONF_PATH ${CMAKE_CURRENT_SOURCE_DIR}/lv_conf.h CACHE PATH "" FORCE)
-# LVGL 9.6 option names: do not compile examples / demos / ThorVG (big build-time saving on a Pi)
+# LVGL 9.6 option names: do not compile examples / demos (big build-time saving on a Pi); ThorVG is built in (vector shapes, #542)
 set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(CONFIG_LV_USE_THORVG OFF CACHE BOOL "" FORCE)
-set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
+set(CONFIG_LV_USE_THORVG ON CACHE BOOL "" FORCE)
+set(CONFIG_LV_USE_THORVG_INTERNAL ON CACHE BOOL "" FORCE)
 FetchContent_Declare(lvgl
   URL https://github.com/lvgl/lvgl/archive/refs/tags/v9.6.0.tar.gz
   URL_HASH SHA256=b20ee3acc1bba13c62d854f9ebd62e4c51e0b443b1e0225892e86442defa84df
