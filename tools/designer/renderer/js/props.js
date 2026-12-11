@@ -152,6 +152,9 @@ const Props = {
         onchange: e => { const a = e.target.value.split(',').map(s => s.trim()).filter(Boolean); this.setVal(obj, k, a.length ? a : undefined); } }));
       case 'points': return U.el('textarea', Object.assign(attrs, { rows: 3, value: Array.isArray(v) ? v.map(p => p.join(',')).join('\n') : '', placeholder: 'x,y per line',
         onchange: e => { const a = e.target.value.split('\n').map(l => l.split(',').map(Number)).filter(p => p.length >= 2 && !p.some(isNaN)); this.setVal(obj, k, a.length ? a : undefined); } }));
+      // dashes: "6 4" (spaces or commas) <-> [6, 4]; empty removes the key
+      case 'dash': return U.el('input', Object.assign(attrs, { type: 'text', value: Array.isArray(v) ? v.join(' ') : '', placeholder: '6 4',
+        onchange: e => { const a = e.target.value.split(/[\s,]+/).filter(Boolean).map(Number); this.setVal(obj, k, a.length && !a.some(x => isNaN(x) || x < 0) ? a : undefined); } }));
       case 'image': {
         const txt = U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: 'assets/img.png', onchange: e => this.setVal(obj, k, e.target.value.trim()) }));
         const btn = U.el('button', { class: 'mini', title: 'choose an image: PNG, JPEG, BMP or GIF (copied into the project)', onclick: async () => { const rel = await App.pickImage(); if (rel) this.setVal(obj, k, rel); } }, '…');
@@ -582,7 +585,9 @@ const Props = {
       const def = kind === 'image' ? '' : kind === 'color' ? '#ffffff' : kind === 'font' ? 16 : kind === 'bool' ? true : Array.isArray(kind) ? kind[0] : kind === 'size' ? 100 : 0;
       M.mutate(() => { w[cur] = w[cur] || {}; w[cur][k] = def; });
     } }, U.el('option', { value: '' }, I18N.t('+ add property…')));
-    for (const k of Object.keys(SCHEMA.styleKeys)) if (!shown.includes(k)) add.append(U.el('option', { value: k }, I18N.named(k) ? I18N.label(k) + '  (' + k + ')' : k));
+    // (a line and a shape are drawn with their own stroke keys, not with these)
+    const own = ['line', 'shape'].includes(w.type) ? ['line_color', 'line_width', 'line_rounded'] : [];
+    for (const k of Object.keys(SCHEMA.styleKeys)) if (!shown.includes(k) && !own.includes(k)) add.append(U.el('option', { value: k }, I18N.named(k) ? I18N.label(k) + '  (' + k + ')' : k));
     return this.section('Style', true, this.row('selector', sel), ...rows, this.row('', add));
   },
 

@@ -514,13 +514,114 @@ Object.assign(Canvas, {
     el.append(U.el('span', { class: 'lv-grow' }, '⚠ 10:00:12  ' + String(M.resolveText(a.message || a.name)) + (this.alarmSamples().length > 1 ? '  (+' + (this.alarmSamples().length - 1) + ')' : '')));
   },
 
-  w_line(el, w, st, th) {
-    const pts = Array.isArray(w.points) ? w.points.filter(p => Array.isArray(p) && p.length >= 2) : [];
-    const maxX = Math.max(1, ...pts.map(p => +p[0])), maxY = Math.max(1, ...pts.map(p => +p[1]));
-    const lw = U.num(st.line_width, 2);
-    el.style.width = (maxX + lw) + 'px'; el.style.height = (maxY + lw) + 'px';
-    const svg = U.svg('svg', { viewBox: '0 0 ' + (maxX + lw) + ' ' + (maxY + lw), class: 'lv-svg' });
-    svg.append(U.svg('polyline', { points: pts.map(p => (+p[0] + lw / 2) + ',' + (+p[1] + lw / 2)).join(' '), fill: 'none', stroke: U.cssColor(st.line_color, th.primary), 'stroke-width': lw, 'stroke-linecap': st.line_rounded ? 'round' : 'butt' }));
+  // ---- shape and line: the vector drawing of the runtime (src/shape_view.cpp), as SVG in pixels of the widget ----
+  // a colour key: "none" or empty = no colour; unset = `absent`
+  shapeColor(w, k, absent, th) {
+    if (w[k] === undefined) return absent;
+    const s = String(w[k]).trim().toLowerCase();
+    return s === '' || s === 'none' ? null : U.cssColor(w[k], th.text);
+  },
+  // a bound colour (map of a tag's value; none fits: the colour of the JSON)
+  shapeBound(w, kind, own) {
+    const b = w.bind && typeof w.bind === 'object' ? w.bind[kind] : undefined;
+    const m = this.mapped(b);
+    return m === undefined ? own : (String(m).toLowerCase() === 'none' ? null : U.cssColor(m, own));
+  },
+  // the dashes as the runtime takes them (no negative number, not all zero); an odd count is repeated by SVG itself
+  shapeDash(w) {
+    const d = w.stroke_dasharray;
+    if (!Array.isArray(d) || !d.length) return undefined;
+    const n = d.map(Number);
+    return n.every(x => isFinite(x) && x >= 0) && n.some(x => x > 0) ? n.join(' ') : undefined;
+  },
+  // the fill level 0 .. 1 (the value tried, else "value", else full)
+  shapeLevel(w) {
+    const mn = U.num(w.min, 0), mx = U.num(w.max, 100);
+    const tag = this.bindTag(w, 'value'), cfg = w.bind && typeof w.bind === 'object' && typeof w.bind.value === 'object' ? w.bind.value : {};
+    const tv = tag && this.trial && tag in this.trial ? Number(this.trial[tag]) * U.num(cfg.scale, 1) + U.num(cfg.offset, 0) : undefined;
+    const v = tv !== undefined && !isNaN(tv) ? tv : U.num(w.value, mx);
+    if (!(mx > mn)) return v >= mx ? 1 : 0;
+    return Math.max(0, Math.min(1, (v - mn) / (mx - mn)));
+  },
+  shapePoints(w) { return Array.isArray(w.points) ? w.points.filter(p => Array.isArray(p) && p.length >= 2).map(p => [+p[0] || 0, +p[1] || 0]) : []; },
+  // a polygon or a line without w / h is as big as its points (from 0, 0)
+  shapeBox(el, w, pts) {
+    const W = typeof w.w === 'number' ? w.w : Math.max(1, Math.ceil(Math.max(0, ...pts.map(p => p[0]))));
+    const H = typeof w.h === 'number' ? w.h : Math.max(1, Math.ceil(Math.max(0, ...pts.map(p => p[1]))));
+    if (w.w === undefined) el.style.width = W + 'px';
+    if (w.h === undefined) el.style.height = H + 'px';
+    return [W, H];
+  },
+  w_shape(el, w, st, th) {
+    const kind = ['ellipse', 'polygon'].includes(w.shape) ? w.shape : 'rect';
+    const pts = this.shapePoints(w);
+    const [W, H] = this.shapeBox(el, w, pts);
+    const fill = this.shapeBound(w, 'fill', this.shapeColor(w, 'fill', null, th)), empty = this.shapeColor(w, 'empty_fill', null, th);
+    const strokeC = this.shapeBound(w, 'stroke', this.shapeColor(w, 'stroke', th.text, th));
+    const sw = Math.max(0, U.num(w.stroke_width, 1)), hasStroke = !!strokeC && sw > 0;
+    // (the stroke sits inside the box: its centre line is half a width in)
+    const inset = hasStroke && kind !== 'polygon' ? sw / 2 : 0;
+    const rx = Math.max(0, U.num(w.rx, 0)), ry = Math.max(0, U.num(w.ry, rx));
+    const outline = attrs => {
+      if (kind === 'ellipse') return W - 2 * inset > 0 && H - 2 * inset > 0 ? U.svg('ellipse', Object.assign({ cx: W / 2, cy: H / 2, rx: W / 2 - inset, ry: H / 2 - inset }, attrs)) : null;
+      if (kind === 'polygon') return pts.length >= 2 ? U.svg('polygon', Object.assign({ points: pts.map(p => p.join(',')).join(' ') }, attrs)) : null;
+      return W - 2 * inset > 0 && H - 2 * inset > 0 ? U.svg('rect', Object.assign({ x: inset, y: inset, width: W - 2 * inset, height: H - 2 * inset, rx, ry }, attrs)) : null;
+    };
+    const svg = U.svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', class: 'lv-svg' });
+    if (fill || empty) {
+      // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon)
+      let top, bottom;
+      if (kind === 'polygon') { top = pts.length ? Math.floor(Math.min(...pts.map(p => p[1]))) : 0; bottom = pts.length ? Math.ceil(Math.max(...pts.map(p => p[1]))) : 0; }
+      else { const r = hasStroke ? Math.round(sw) : 0; top = r; bottom = H - r; }
+      const level = this.shapeLevel(w), line = bottom - Math.round(level * (bottom - top)), big = 0x4000;
+      const id = 'shp' + (this.shapeSeq = (this.shapeSeq || 0) + 1);
+      const part = (c, name, y0, y1) => {
+        const o = outline({ fill: c, stroke: 'none', 'clip-path': 'url(#' + id + name + ')' });
+        if (!o) return;
+        svg.append(U.svg('clipPath', { id: id + name }, U.svg('rect', { x: -big, y: y0, width: 2 * big, height: y1 - y0 })), o);
+      };
+      if (empty && level < 1) part(empty, 'e', -big, level > 0 ? line : big);
+      if (fill && level > 0) part(fill, 'f', level < 1 ? line : -big, big);
+    }
+    if (hasStroke) {
+      const o = outline({ fill: 'none', stroke: strokeC, 'stroke-width': sw, 'stroke-linejoin': ['round', 'bevel'].includes(w.stroke_linejoin) ? w.stroke_linejoin : 'miter', 'stroke-dasharray': this.shapeDash(w) });
+      if (o) svg.append(o);
+    }
     el.append(svg);
+  },
+  w_line(el, w, st, th) {
+    const pts = this.shapePoints(w);
+    const [W, H] = this.shapeBox(el, w, pts);
+    const strokeC = this.shapeBound(w, 'stroke', this.shapeColor(w, 'stroke', th.text, th));
+    const sw = Math.max(0, U.num(w.stroke_width, 2));
+    const svg = U.svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', class: 'lv-svg' });
+    el.append(svg);
+    if (!strokeC || !(sw > 0) || pts.length < 2) return;
+    // the arrow head: length and width as the runtime (src/shape_view.cpp arrow_length / arrow_width)
+    const hl = Math.max(3 * sw, 8), hw = Math.max(2.5 * sw, 6) / 2;
+    // the head at the last point of `poly`, along the last segment that is not of zero length; the polyline is cut to its base
+    const headAt = poly => {
+      const tip = poly[poly.length - 1];
+      let i = poly.length - 1, len = 0, dx = 0, dy = 0;
+      while (i > 0) { i--; dx = tip[0] - poly[i][0]; dy = tip[1] - poly[i][1]; len = Math.hypot(dx, dy); if (len > 1e-4) break; }
+      if (!(len > 1e-4)) return null;
+      dx /= len; dy /= len;
+      const cut = Math.min(hl, len);
+      return { tip, dir: [dx, dy], base: [tip[0] - dx * hl, tip[1] - dy * hl], keep: i, end: [tip[0] - dx * cut, tip[1] - dy * cut] };
+    };
+    const cutEnd = (poly, h) => poly.slice(0, h.keep + 1).concat([h.end]);
+    let poly = pts.slice();
+    const he = w.marker_end === 'arrow' ? headAt(poly) : null;
+    const hs = w.marker_start === 'arrow' ? headAt(poly.slice().reverse()) : null;
+    if (he) poly = cutEnd(poly, he);
+    if (hs) poly = cutEnd(poly.reverse(), hs).reverse();
+    const id = 'arw' + (this.shapeSeq = (this.shapeSeq || 0) + 1);
+    if (he || hs) svg.append(U.svg('defs', null, U.svg('marker', { id, markerUnits: 'userSpaceOnUse', orient: 'auto', refX: 0, refY: 0, markerWidth: 2 * hl, markerHeight: 2 * hw, overflow: 'visible' },
+      U.svg('path', { d: 'M0,0 L' + -hl + ',' + -hw + ' L' + -hl + ',' + hw + ' Z', fill: strokeC }))));
+    svg.append(U.svg('polyline', { points: poly.map(p => p.join(',')).join(' '), fill: 'none', stroke: strokeC, 'stroke-width': sw,
+      'stroke-linecap': ['round', 'square'].includes(w.stroke_linecap) ? w.stroke_linecap : 'butt', 'stroke-linejoin': ['round', 'bevel'].includes(w.stroke_linejoin) ? w.stroke_linejoin : 'miter',
+      'stroke-dasharray': this.shapeDash(w) }));
+    // (a head is a marker at the end of an invisible segment from its base to its tip: the direction is the segment's own)
+    for (const h of [he, hs]) if (h) svg.append(U.svg('polyline', { points: h.base.join(',') + ' ' + h.tip.join(','), fill: 'none', stroke: 'none', 'marker-end': 'url(#' + id + ')' }));
   },
 });
