@@ -1436,3 +1436,71 @@ TEST_CASE("check: inc / dec / toggle of a tag its device does not read back (\"w
     CHECK(has(lines, "children[2] (button): on_click (toggle): \"sub\": its value comes from an MQTT broker (subscribe)"));
     CHECK_FALSE(has(lines, "children[0]"));             // (a tag it reads and writes, a tag of the HMI, a "set" of the "wo" one)
 }
+
+TEST_CASE("check: shapes and lines")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "tags": [ { "name": "lvl", "type": "float" } ], "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "shape", "name": "ok_shape", "shape": "ellipse", "w": 80, "h": 60, "fill": "#2196f3", "empty_fill": "none", "stroke": "red",
+        "stroke_width": 2, "stroke_dasharray": [4, 2], "bind": { "value": "lvl", "fill": "lvl" } },
+      { "type": "shape", "name": "ok_poly", "shape": "polygon", "w": 80, "h": 60, "points": [[0,0],[80,0],[40,60]] },
+      { "type": "line", "name": "ok_line", "points": [[0,0],[120,60]], "stroke": "#000", "stroke_width": 3, "stroke_dasharray": [6, 3],
+        "stroke_linecap": "round", "stroke_linejoin": "bevel", "marker_end": "arrow" },
+      { "type": "shape", "name": "few", "shape": "polygon", "points": [[0,0],[10,10]] },
+      { "type": "shape", "name": "none_pts", "shape": "polygon" },
+      { "type": "shape", "name": "outside", "shape": "polygon", "w": 50, "h": 50, "points": [[0,0],[80,0],[40,60]] },
+      { "type": "shape", "name": "badpt", "shape": "polygon", "points": [[0,0],[10,10],[5]] },
+      { "type": "shape", "name": "dash_neg", "stroke_dasharray": [4, -1] },
+      { "type": "line", "name": "dash_zero", "points": [[0,0],[9,9]], "stroke_dasharray": [0, 0] },
+      { "type": "shape", "name": "dash_text", "stroke_dasharray": "4 2" },
+      { "type": "shape", "name": "range", "min": 10, "max": 10 },
+      { "type": "shape", "name": "badcol", "fill": "#12", "stroke": "bluish", "empty_fill": 5 },
+      { "type": "shape", "name": "styled", "style": { "bg_color": "#fff", "radius": 4 } },
+      { "type": "shape", "name": "kind", "shape": "star", "stroke_width": -1, "stroke_linejoin": "x" },
+      { "type": "line", "name": "marker", "points": [[0,0],[9,9]], "marker_start": "dot", "stroke_linecap": "x" },
+      { "type": "shape", "name": "mapfill", "bind": { "fill": { "tag": "lvl", "map": { "0": "red", "1": "green" } } } },
+      { "type": "shape", "name": "textpts", "points": "0,0 9,9" } ] })json");
+    std::vector<CheckProblem> advice;
+    std::vector<std::string> lines, adv;
+    for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice)) lines.push_back(x.line());
+    for(const CheckProblem& x : advice) adv.push_back(x.line());
+    for(const auto& l : lines) MESSAGE(l);
+    for(const auto& l : adv) MESSAGE("advice: ", l);
+    // every message whole, with the place of its own widget
+    auto at = [](int i, const char* type) { return std::string("screens/a.json: children[") + std::to_string(i) + "] (" + type + "): "; };
+    auto exact = [](const std::vector<std::string>& v, const std::string& line) { return std::find(v.begin(), v.end(), line) != v.end(); };
+    const std::string need3 = "polygon needs \"points\" with at least 3 [x, y]";
+    CHECK(exact(lines, at(3, "shape") + need3));
+    CHECK(exact(lines, at(4, "shape") + need3));
+    CHECK(exact(lines, at(6, "shape") + need3));
+    CHECK(exact(lines, at(6, "shape") + "points[2] is not [x, y]"));
+    CHECK(exact(adv, at(5, "shape") + "points outside w / h are drawn, but taps and the designer's box cover w / h only"));
+    CHECK_FALSE(has(lines, "children[5] (shape): polygon needs"));
+    CHECK(exact(lines, at(7, "shape") + "stroke_dasharray is a list of numbers, 0 or more: [dash, gap, ...]"));
+    CHECK(exact(lines, at(8, "line") + "stroke_dasharray: all zeros draws no line (the runtime ignores it)"));
+    CHECK(exact(lines, at(9, "shape") + "stroke_dasharray is a list of numbers, 0 or more: [dash, gap, ...]"));
+    CHECK(exact(lines, at(10, "shape") + "max has to be above min"));
+    const std::string hint = " is not a colour (\"#rrggbb\", \"#rgb\", a palette name or \"none\")";
+    CHECK(exact(lines, at(11, "shape") + "fill: \"#12\"" + hint));
+    CHECK(exact(lines, at(11, "shape") + "stroke: \"bluish\"" + hint));
+    CHECK(exact(lines, at(11, "shape") + "empty_fill: 5" + hint));
+    CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style.bg_color does nothing"));
+    CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style.radius does nothing"));
+    CHECK(exact(lines, at(13, "shape") + "shape \"star\" is not one of rect, ellipse, polygon"));
+    CHECK(exact(lines, at(13, "shape") + "stroke_linejoin \"x\" is not one of miter, round, bevel"));
+    CHECK(exact(lines, at(13, "shape") + "stroke_width -1: 0 or more"));
+    CHECK(exact(lines, at(14, "line") + "marker_start \"dot\" is not one of none, arrow"));
+    CHECK(exact(lines, at(14, "line") + "stroke_linecap \"x\" is not one of butt, round, square"));
+    // a colour map by value with no "default": as for bg_color
+    CHECK(exact(lines, at(15, "shape") + "bind.fill: the map has no \"default\": for a value of \"lvl\" that is not in it the widget shows its own colour - give \"default\" the colour of \"unknown\""));
+    // points of a shape that is not a polygon, and not a list
+    CHECK(exact(lines, at(16, "shape") + "points is a list of [x, y]"));
+    // the correct widgets are not named
+    CHECK_FALSE(has(lines, "children[0]"));
+    CHECK_FALSE(has(lines, "children[1]"));
+    CHECK_FALSE(has(lines, "children[2]"));
+    CHECK_FALSE(has(adv, "children[0]"));
+    CHECK_FALSE(has(adv, "children[1]"));
+    CHECK_FALSE(has(adv, "children[2]"));
+}

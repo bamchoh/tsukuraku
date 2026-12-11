@@ -8,6 +8,7 @@
 #include "check_internal.hpp"
 #include "driver.hpp"
 #include "system_settings.hpp"
+#include "ui.hpp"
 
 namespace hml {
 inline namespace check_detail {
@@ -61,7 +62,7 @@ void Checker::check_bind(const std::string& where, const json& b, const json& wi
         // A colour by the value of a number or a text tag - a state: 0 stopped, 1 running, 2 fault - and no "default":
         // for a value that is not in the map (7, after a change of the PLC program) the widget has its own colour,
         // which may be the colour of a state. (A bool has two values; the widget's own colour is its other one.)
-        if(it.key() == "bg_color" || it.key() == "text_color" || it.key() == "border_color" || it.key() == "image_recolor") {
+        if(it.key() == "bg_color" || it.key() == "text_color" || it.key() == "border_color" || it.key() == "image_recolor" || it.key() == "fill" || it.key() == "stroke") {
             const json* map = jget(spec, "map");
             const json* tg = jget(spec, "tag");
             const auto ty = tg && tg->is_string() ? tag_types.find(tg->get<std::string>()) : tag_types.end();
@@ -291,6 +292,45 @@ bool Checker::system_screen(const std::string& s) const
     return s.rfind("__system_", 0) == 0 && s.size() > 9;          // (which pages exist depends on the device)
 }
 
+// A shape and a line: the points, the dashes, the colours (the values of the table: check_values).
+void Checker::check_shape(const std::string& where, const std::string& type, const json& w)
+{
+    const bool polygon = type == "shape" && jstr(w, "shape", "rect") == "polygon";
+    const json* pts = jget(w, "points");
+    size_t good = 0;
+    bool outside = false;
+    auto number = [&](const char* k) { const json* v = jget(w, k); return v && v->is_number() ? std::optional<double>(v->get<double>()) : std::nullopt; };
+    const auto w_box = number("w"), h_box = number("h");
+    if(pts && pts->is_array()) {
+        for(size_t i = 0; i < pts->size(); i++) {
+            const json& p = (*pts)[i];
+            if(!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) { add(where, "points[" + std::to_string(i) + "] is not [x, y]"); continue; }
+            good++;
+            const double x = p[0].get<double>(), y = p[1].get<double>();
+            if(x < 0 || y < 0 || (w_box && x > *w_box) || (h_box && y > *h_box)) outside = true;
+        }
+    }
+    else if(pts && !polygon) add(where, "points is a list of [x, y]");
+    if(polygon && (!pts || !pts->is_array() || good < 3)) add(where, "polygon needs \"points\" with at least 3 [x, y]");
+    if(type == "shape" && outside && (w_box || h_box))
+        advise(where, "points outside w / h are drawn, but taps and the designer's box cover w / h only");
+    if(const json* d = jget(w, "stroke_dasharray")) {
+        bool ok = d->is_array(), any = false;
+        if(ok) for(const json& v : *d) { if(!v.is_number() || v.get<double>() < 0) ok = false; else if(v.get<double>() > 0) any = true; }
+        if(!ok) add(where, "stroke_dasharray is a list of numbers, 0 or more: [dash, gap, ...]");
+        else if(!d->empty() && !any) add(where, "stroke_dasharray: all zeros draws no line (the runtime ignores it)");
+    }
+    for(const char* k : { "fill", "empty_fill", "stroke" }) {
+        const json* c = jget(w, k);
+        if(!c || (type == "line" && std::string(k) != "stroke")) continue;
+        const std::string t = c->is_string() ? c->get<std::string>() : "";
+        if(!c->is_string() || (t != "none" && !color_valid(t))) add(where, std::string(k) + ": " + json_text(*c) + " is not a colour (\"#rrggbb\", \"#rgb\", a palette name or \"none\")");
+    }
+    if(type == "shape") if(const json* st = jget(w, "style"); st && st->is_object())
+        for(const char* k : { "bg_color", "border_color", "border_width", "border_opa", "radius" })
+            if(st->contains(k)) advise(where, std::string("a shape is drawn by fill / stroke / rx: style.") + k + " does nothing");
+}
+
 void Checker::check_widget(const json& w, const std::string& path, bool screen)
 {
     const json& S = schema();
@@ -440,10 +480,11 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
            && (equal_ok ? w[hi].get<double>() < w[lo].get<double>() : w[hi].get<double>() <= w[lo].get<double>()))
             add(where, std::string(hi) + " has to be above " + lo);
     };
-    if(type == "chart" || type == "trend" || type == "meter" || type == "bar" || type == "slider" || type == "arc") range("min", "max", false);
+    if(type == "chart" || type == "trend" || type == "meter" || type == "bar" || type == "slider" || type == "arc" || type == "shape") range("min", "max", false);
     // (trend range_s: 60 s at least; bar_chart bars 1 .. 48, bucket_s 60 .. 86400, mode, start; alarm_list mode;
     // alarm_summary sort, days 1 or more; log_view min_level)
     check_values(where, w, "widget:" + type);
+    if(type == "shape" || type == "line") check_shape(where, type, w);
     if(type == "panel") check_overflow(where, path, w);
     if(type == "alarm_list") {
         if(const json* cl = jget(w, "columns"); cl && cl->is_array())

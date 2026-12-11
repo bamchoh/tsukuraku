@@ -106,6 +106,7 @@ struct Checker {
 
     // ---- check_screens.cpp
     void check_style(const std::string& where, const std::string& sel, const json& st);
+    void check_shape(const std::string& where, const std::string& type, const json& w);
     void check_bind(const std::string& where, const json& b, const json& widget);
     void check_actions(const std::string& where, const std::string& ev, const json& acts);
     void check_animate(const std::string& where, const std::string& type, const json& list);

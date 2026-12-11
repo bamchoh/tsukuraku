@@ -1,5 +1,5 @@
 // What the HML runtime understands (mirrors src/ui.cpp and src/ui_*.cpp, src/project.cpp and the drivers).
-// Field types: text, number, bool, select, color, size, lines (array of strings), points, image, json
+// Field types: text, number, bool, select, color, size, lines (array of strings), points, dash (array of numbers), image, json
 //
 // THE table of keys (issue #452, U1): besides its name and its editor (k, t, o), a key may say what it takes:
 //   d         the default: what the runtime uses when the key is not there (dNote: when that depends on more)
@@ -132,7 +132,16 @@ const SCHEMA = {
                      { k: 'label', t: 'text', hint: 'the time under each bar (strftime: %H = hour, %H:%M, %m/%d); empty: by bucket_s' },
                      { k: 'refresh_ms', t: 'number', d: 10000, min: 1000, max: 3600000, unit: 'ms', hint: 'how often it reads the log again' }] },
     recipe_table: { label: 'Recipe table', def: { w: '100%', h: 300 }, props: [{ k: 'book', t: 'recipebook' }, { k: 'row_height', t: 'number', d: 40 }] },
-    line:     { label: 'Line', def: { points: [[0, 0], [120, 60]] }, props: [{ k: 'points', t: 'points' }] },
+    line:     { label: 'Line', def: { points: [[0, 0], [120, 60]], stroke_width: 2 },
+                props: [{ k: 'points', t: 'points' }, { k: 'stroke', t: 'color' }, { k: 'stroke_width', t: 'number', d: 2, min: 0, out: 'problem' }, { k: 'stroke_dasharray', t: 'dash' },
+                        { k: 'stroke_linecap', t: 'select', o: ['butt', 'round', 'square'], d: 'butt', out: 'problem' }, { k: 'stroke_linejoin', t: 'select', o: ['miter', 'round', 'bevel'], d: 'miter', out: 'problem' },
+                        { k: 'marker_start', t: 'select', o: ['none', 'arrow'], d: 'none', out: 'problem' }, { k: 'marker_end', t: 'select', o: ['none', 'arrow'], d: 'none', out: 'problem' }] },
+    shape:    { label: 'Shape', def: { w: 80, h: 60, shape: 'rect', fill: '#2196f3', stroke: '#37474f', stroke_width: 2 },
+                props: [{ k: 'shape', t: 'select', o: ['rect', 'ellipse', 'polygon'], d: 'rect', out: 'problem' }, { k: 'rx', t: 'number', d: 0, min: 0 },
+                        { k: 'ry', t: 'number', min: 0 }, { k: 'points', t: 'points' }, { k: 'fill', t: 'color' }, { k: 'empty_fill', t: 'color' },
+                        { k: 'stroke', t: 'color' }, { k: 'stroke_width', t: 'number', d: 1, min: 0, out: 'problem' }, { k: 'stroke_dasharray', t: 'dash' },
+                        { k: 'stroke_linejoin', t: 'select', o: ['miter', 'round', 'bevel'], d: 'miter', out: 'problem' }, { k: 'min', t: 'number', d: 0 },
+                        { k: 'max', t: 'number', d: 100 }, { k: 'value', t: 'number' }] },
     xy_chart: { label: 'XY chart', def: { w: 300, h: 240, x_min: 0, x_max: 100, y_min: 0, y_max: 100 },
                 props: [{ k: 'x_tag', t: 'tag' }, { k: 'x_min', t: 'number' }, { k: 'x_max', t: 'number' }, { k: 'y_tag', t: 'tag' }, { k: 'y_min', t: 'number' }, { k: 'y_max', t: 'number' },
                         { k: 'points', t: 'number', d: 200, min: 2, max: 2000 }, { k: 'sample_ms', t: 'number', d: 100, unit: 'ms' },
@@ -388,7 +397,7 @@ const SCHEMA = {
     image_recolor: 'color', width: 'size', height: 'size', max_height: 'size',
   },
 
-  bindKinds: ['text', 'value', 'checked', 'on', 'visible', 'hidden', 'enabled', 'disabled', 'bg_color', 'text_color', 'border_color', 'image_recolor', 'options', 'src'],
+  bindKinds: ['text', 'value', 'checked', 'on', 'visible', 'hidden', 'enabled', 'disabled', 'bg_color', 'text_color', 'border_color', 'image_recolor', 'fill', 'stroke', 'options', 'src'],
   // the property a plain "bind": "tag" means for each widget type
   // the columns a log view shows: those it names, else the usual ones of its source
   logColumns(w) {
@@ -544,7 +553,7 @@ const SCHEMA = {
   },
   naturalBind: { meter: 'value', datetime_input: 'value', switch: 'checked', checkbox: 'checked', button: 'checked', slider: 'value', arc: 'value', dropdown: 'value',
                  roller: 'value', bar: 'value', label: 'text', led: 'on', textarea: 'text', image: 'src', spinner: 'visible', panel: 'visible',
-                 numeric_display: 'value', text_display: 'text', password_display: 'text' },
+                 numeric_display: 'value', text_display: 'text', password_display: 'text', shape: 'value' },
   bindOps: ['', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'],
 
   // Ready-made widgets of the palette: a type with what one usually sets right after adding it.
