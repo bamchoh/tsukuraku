@@ -27,6 +27,12 @@
   "(+2)" (Labels::more shared with the list); #564 --time sets the alarms' clock too (event times via Impl::now, widgets
   via Alarms::now_ms; delays stay on the tick; fixed time, an advancing virtual clock left for later).
 
+## Next (decided by the user, 2026-12-11)
+
+1. Finish #526 (0.12.0 known issues Q6-1, Q6-2, Q6-3; Q6-2 may already be fixed by RMW #533 - verify first) and
+   #483 (its rest: the "think again later" items, #516; #523 and #526 are named there too). Close both.
+2. Then #523 (several PLC units on one network), then #542 (shape widgets; also editing `line` on the canvas).
+
 ## Pending
 
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
