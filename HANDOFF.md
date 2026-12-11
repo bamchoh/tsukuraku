@@ -26,14 +26,13 @@
   "equipment" (one list kAlarmListColumns in alarm_view.hpp); #563 alarm_banner uses labels.more only when written, else
   "(+2)" (Labels::more shared with the list); #564 --time sets the alarms' clock too (event times via Impl::now, widgets
   via Alarms::now_ms; delays stay on the tick; fixed time, an advancing virtual clock left for later).
-- gh pr merge is refused by the auto-mode check: ask the user before each merge.
 
 ## Pending
 
 - After the next release: refresh `~/.claude/skills/hml-screens` from `tools/skill/hml-screens` (move the old copy to `.trash`).
 - #552 (flaky UI test "unsaved work ... (review 5 FR13)"): cause found - the 3 s App.checkOutside fell between the test's
   host.writeFiles and App.open and rightly asked "changed outside"; forcing it there fails every time. Test now stubs
-  App.checkOutside (PR #566). #408 (dialog open in the library test) left open: no record of which dialog yet.
+  App.checkOutside (PR #566, merged). #408 (dialog open in the library test) left open: no record of which dialog yet.
 - #531 was already done (#533 #539 #540 #543, in v0.14.0): closed. #491 closed.
 - 中黒 (user said go, file by file): i18n_ja.js done, PR #553 merged. README.ja.md done, PR #554 merged (3 left inside code blocks on purpose). Rules used: 、 for a plain list; と / や / か when the list sits in a sentence that already uses 、; 拡大・縮小 -> 拡大縮小; widget 日付・時刻の入力 -> 日付と時刻の入力. docs/manual/ja + mkdocs.yml done, PR #555 merged. system_i18n_ja.inc + skill SKILL.md done, PR #556 merged; docs/manual/index.md PR #557 merged: all done.
 
@@ -43,4 +42,5 @@
 - `hml_runtime_scenario` ctest is not labelled small (CI builds only hml_tests before small tests).
 - Test fixture display is 320x240: keep widgets of test projects inside it.
 - CLAUDE.md, HANDOFF.md and .claude/hooks/context-watch.js are in the repo (#558). The two Japanese writing skills are git-ignored local copies (gist without a licence). metro's local edits were thrown away; projects/metro/my-hmi.hmlproj moved to D:\dev\.trash.
-- `gh pr merge` is allowed in .claude/settings.local.json (the user said merging is mine from now on).
+- Merging is mine, no asking (user, again 2026-12-11). Run `gh pr merge N --merge --delete-branch` as a command of its own:
+  chained with && it misses the allow rule and the auto-mode check refuses it. settings.local.json also has an autoMode.allow line.
