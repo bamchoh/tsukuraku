@@ -747,7 +747,7 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | `runtime:` lines | Warnings and errors the runtime gives when it actually loads the project and builds every screen |
 
 - `--at <ms>`: `--render` draws the picture as it is about that long after the screen is shown (in the middle of an animation. Default 200).
-- `--time "YYYY-MM-DD HH:MM:SS"`: `sys.date` / `sys.time` / `sys.datetime` show this time instead of the clock (two renders that are compared do not differ by it).
+- `--time "YYYY-MM-DD HH:MM:SS"`: `sys.date` / `sys.time` / `sys.datetime` and the times of alarms (banner, list, history) show this time instead of the clock (two renders that are compared do not differ by it).
 - `--render <screen>,<file>`: draws that screen and saves it (can be given more than once). `<screen>+<popup>` means the state with the popup
   open on top of that screen (with only the name of a popup, on top of `start_screen`).
   `--lang <language>` draws it in that language, and `--set <tag>=<value>` with the tag changed to that value (these two also work in a normal start, where `--set` is a write as any other: a tag the runtime reports, a value outside, a PLC's tag before its first read are not written - the log says why).

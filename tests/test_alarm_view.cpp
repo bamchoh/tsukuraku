@@ -2,6 +2,7 @@
 // (alarm.hpp, alarm_view.hpp). Grouped by the ISO/IEC 25010 characteristic they check.
 #include <doctest.h>
 #include "alarm.hpp"
+#include "clock_tags.hpp"
 #include "alarm_view.hpp"
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
@@ -170,6 +171,34 @@ TEST_CASE("alarm history: newest first, paging, severity and time filters")
     CHECK(alarms().history(0, 0).empty());
     CHECK(alarms().history_count("", LogDb::now_ms() + 60000) == 0);
     CHECK(alarms().history_count("", 1) == 11);
+}
+
+TEST_CASE("alarms on a set clock (--time): the times of events, the banner, the list and its days (#560)")
+{
+    Runtime rt;
+    TempDir t;
+    Tag* temp = rt.tag("temp", TagType::Float, 20);
+    rt.tag("door", TagType::Bool, 0);
+    rt.tag("note", TagType::Bool, 0);
+    const std::time_t at = parse_local_time("2026-01-01 08:30:00");
+    REQUIRE(at > 0);
+    alarms().set_clock([at] { return static_cast<int64_t>(at) * 1000; });
+    json cfg = J(kAlarms);
+    REQUIRE(alarms().load(&cfg, t.base()) == 3);
+    rt.advance(1600);
+    temp->set_number(60, nullptr); rt.pump();
+    REQUIRE(alarms().active("hot"));
+    CHECK(alarms().status("hot")->raised_ms == static_cast<int64_t>(at) * 1000);
+    lv_obj_t* s = show("clock", J(R"~([ { "type": "alarm_banner", "w": 600 },
+                                        { "type": "alarm_list", "mode": "history", "days": 1, "w": 600, "h": 300 } ])~"));
+    rt.advance(300);
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s, 0), 0))).find("08:30:00") != std::string::npos);
+    // a day long ago is still "the last day" on that clock: the history is not empty
+    lv_obj_t* body = body_of(lv_obj_get_child(s, 1));
+    REQUIRE(lv_obj_get_child_count(body) >= 1);
+    CHECK(text_of_row(lv_obj_get_child(body, 0)).find("01-01 08:30:00") != std::string::npos);
+    for(const AlarmEvent& e : alarms().history(10, 0)) CHECK(e.ts_ms == static_cast<int64_t>(at) * 1000);
+    alarms().set_clock(nullptr);
 }
 
 // ================================================================ reliability

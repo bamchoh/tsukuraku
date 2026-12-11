@@ -130,7 +130,7 @@ int usage(const char* argv0)
                          "       [--fullscreen | --window]   (a PC: full screen or a window; else as chosen at System > Display, F11 switches)\n"
                          "       [--data-dir <folder>]   (where this device keeps its keys for System > Deploy; default: keys/ next to the executable)\n"
                          "       %s <project.json> --check [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
-                         "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime show this time, not the clock)\n"
+                         "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime and the times of alarms: this time, not the clock)\n"
                          "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is)\n"
                          "       %s <project.json> --test <scenario.json>\n"
                          "           (no window, the PLCs' tags as memory: runs the steps - set, press, wait, expect - and says each; exit code 1 if one fails)\n"
@@ -518,6 +518,8 @@ int main(int argc, char** argv)
             const std::time_t t = v ? hml::parse_local_time(v) : -1;
             if(t <= 0) { std::fprintf(stderr, "--time: \"%s\" is not YYYY-MM-DD HH:MM:SS\n", v ? v : ""); return 1; }
             hml::pin_clock(t);
+            // the alarms at that time too: a banner or a list showed the real time of the render (#560)
+            hml::alarms().set_clock([t] { return static_cast<int64_t>(t) * 1000; });
         }
         else if(a == "--set") {
             const char* v = next();

@@ -182,8 +182,11 @@ public:
     // A widget whose "held_feedback" is `tag` is held now (true) / none of them is any more (false): the Ui says so.
     void set_held(const std::string& tag, bool held);
 
-    // (tests) the clock shelving runs on, in ms since the epoch; nullptr = the real one
+    // The clock of the alarms, in ms since the epoch: the times of their events (raised, cleared, acknowledged, shelved),
+    // shelving and the flood window; nullptr = the real one. --time sets it (renders that can be compared, #560); tests.
+    // Delays (delay_ms, clear_delay_ms) are measured on the tick, not on this clock.
     void set_clock(std::function<int64_t()> now_ms);
+    int64_t now_ms() const;                       // that clock now (the alarm widgets: history days, "shelved until")
 
     std::vector<AlarmEvent> query(int limit = 0, bool newest_first = false);
     // The history, newest first: events since since_ms (0 = all), of one severity ("" = all).
