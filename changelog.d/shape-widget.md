@@ -1,0 +1,3 @@
+**Added**
+
+- Shapes: a new `shape` widget draws a rectangle (`rx` / `ry` for rounded corners), an ellipse or a polygon (`points`) by ThorVG (#542), for plant pictures. It takes `fill`, `stroke`, `stroke_width`, `stroke_dasharray` and `stroke_linejoin`. With `value`, `min` and `max` (bind `value` to a tag) it is a fill level: the part up to the level is `fill`, the part above is `empty_fill`. The level is a share of the height, not of the volume. Colours are `#rgb` / `#rrggbb` only. `bind.fill` and `bind.stroke` colour a `shape` or a `line` by a tag with a `map`. The designer has the widget, and the skill, the README and the demo project (a "Plant" screen) show how to draw tanks and pipes.

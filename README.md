@@ -2986,7 +2986,8 @@ When a screen has `"template": "<name of another screen>"`, **the widgets of tha
 | `chart`               | `chart_type` (`line`/`bar`), `points`, `min`, `max` (may have decimals), `sample_ms`, `hdiv`, `vdiv`, `series: [{ "tag", "color", "scale" }]`. No numbers on the axes: put `label`s beside it |
 | `spinner`             | `time`, `angle`                                                                                                           |
 | `keyboard`            | Put one on a screen and it appears when a textarea or a display that accepts input is tapped (a numeric keypad for `numeric_display`). "OK" confirms, "Close" closes (the input is discarded). While it is open the rest of the screen is drawn slightly dark and takes no press: a press beside the keyboard closes it as "Close" does (the input is discarded; a red note says so when something was typed) and goes no further - neither the press nor its release reaches the button under the finger, so the tap that closes never works a "Run", a "Stop" or a button that is ON while held. Only another input field takes the press: the input moves to it. The same in a popup (also beside its box), on the system settings pages and for the field a `recipe_table` opens for a value. With the `bottom_mid` / `top_mid` alignment, it appears at the opposite edge when it would hide the input field. The size of the keys is adjusted with `h`, `style_items: { "font": 18 }` and `style: { "pad", "pad_gap" }`. On a large display it is never larger than a finger needs: the letters at most 1000 x 340, the number pad at most 480 x 320 (at 130 dpi; times `dpi` / 130 above that). Such a smaller keyboard opens next to the field being edited - to its right, else its left, else below or above it - so the value and the keys are in one place, but never over a button, a switch, another field, anything with an action or the alarms (`alarm_list`, `alarm_banner`): where every place would cover one, and for a keyboard as wide as the screen, it stays at the edge where the screen put it |
-| `line`                | `points: [[x,y], ...]`                                                                                                    |
+| `shape`               | `shape` (`rect`/`ellipse`/`polygon`), `fill`, `stroke`, `stroke_width`, `rx`, `points`, `value` / `min` / `max` (a fill level) (see "Shapes: `shape`" below) |
+| `line`                | `points: [[x,y], ...]`, `stroke`, `stroke_width`, `stroke_dasharray`, `stroke_linecap`, `marker_end` (see "Shapes: `shape`" below) |
 
 #### Showing what sticks out of a panel (`overflow`)
 
@@ -3051,6 +3052,32 @@ The short form `"bind": "tag"` binds to `value` for `numeric_display` and to `te
   `assets/icons/<size>/<name>.png` (list: `icons.txt`, a picture of all: `preview.png`). Color them with `"style": { "image_recolor": "#36c98f" }`.
   They are drawn by `tools/icons/gen_icons.py` and free to use (CC0).
 
+#### Shapes: `shape`
+
+A rectangle, an ellipse or a polygon drawn by ThorVG, for plant pictures (tanks, valves, symbols). A pipe is a `line`.
+
+```json
+{ "type": "shape", "shape": "rect", "x": 64, "y": 96, "w": 144, "h": 256, "rx": 8, "fill": "#2196f3", "empty_fill": "#1b2430",
+  "stroke": "#9fb3c8", "stroke_width": 3, "min": 0, "max": 100, "bind": { "value": "lvl1" } },
+{ "type": "shape", "shape": "polygon", "w": 60, "h": 60, "points": [[0,60],[30,0],[60,60]], "fill": "#ff9800" },
+{ "type": "line", "points": [[208,224],[592,224]], "stroke": "#4caf50", "stroke_width": 6, "stroke_dasharray": [16,10], "marker_end": "arrow",
+  "bind": { "stroke": { "tag": "alarm", "map": { "true": "#e53935", "default": "#4caf50" } } } }
+```
+
+| Key | Description |
+| --- | --- |
+| `shape` | `rect` (default) / `ellipse` / `polygon` |
+| `fill` / `stroke` | The fill and the outline colour. Omitted: no fill, and the theme's outline colour. **`#rgb` / `#rrggbb` only**: `#rrggbbaa` is a `--check` problem |
+| `stroke_width` | The outline width (default 1; a `line` 2). 0 draws no outline |
+| `stroke_dasharray` / `stroke_linejoin` | Dashes `[on, off, ...]` / `miter` (default), `round`, `bevel`. A `line` also takes `stroke_linecap` (`butt`, `round`, `square`) |
+| `rx` / `ry` | The corner radius of a `rect`. It is the radius of the **middle of the outline** (as in SVG), so the outer corner is about `rx` + `stroke_width` / 2. Omit `ry` and it is `rx` |
+| `points` | The corners of a `polygon`, `[[x, y], ...]`, from the widget's top left. A point outside `w` / `h` is drawn where it says, but a tap and the designer's box cover only `w` × `h` (`--check` advises it) |
+| `value` / `min` / `max` | A **fill level**: with a `value` (bind it to a tag), the part up to the level is `fill` and the part above is `empty_fill` (default: nothing). The level is a **share of the height**, not of the volume: a tank that is not a box needs a tag converted for it |
+
+- `line` takes the same `stroke` keys, and `marker_start` / `marker_end` (`"arrow"`). A `line` is drawn by `points` in the coordinates of its parent.
+- `bind` `fill` / `stroke`: colour by a tag with a `map` (see `bind` below).
+- The designer's palette puts a blue rectangle with a dark outline so that you see it, while the runtime defaults are no fill and the theme's outline: write `fill` and `stroke` out (the skill does).
+
 ### Common properties
 
 | Key                                                                     | Description                                                                                                                                                                         |
@@ -3103,6 +3130,8 @@ The object form can give several properties.
   "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "default": "#78909c" } },
   "border_color": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#3b4a5e" } },
   "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } },
+  "fill":       { "tag": "state", "map": { "0": "#546e7a", "1": "#4caf50", "default": "#c62828" } },
+  "stroke":     { "tag": "alarm", "map": { "true": "#e53935", "default": "#4caf50" } },
   "options":    "option_list_tag",
   "src":        "image_path_tag"
 }
@@ -3114,7 +3143,7 @@ The object form can give several properties.
 | `scale` / `offset`                      | Widget value = tag value × scale + offset (the inverse conversion when two-way)                                                             |
 | `invert`                                | Inverts true and false                                                                                                                      |
 | `eq` / `ne` / `gt` / `lt` / `ge` / `le` | A conditional true / false (used with `visible`, `enabled`, `checked`, `on`). The value to compare with is a constant, or another tag as in `{ "tag": "temp_hi" }` (evaluated again when either tag changes). With `eq` on `checked`, that value is written to the tag when the widget turns ON (it behaves like a radio button) |
-| `map`                                   | A map of value → color (`bg_color`, `text_color`, `border_color` (the width comes from the style), `image_recolor` (an `image`: a white icon takes the color)) or value → text (`text`; `@ID` is translated). A key that is a number (`true` / `false` = 1 / 0) matches that number; every key also matches a string tag with that text (`"main"`). `default` gives the rest. A `text` without a matching key or `default` shows the value with `format`; a colour without a matching key or `default` is the widget's own colour again (not the colour of the value before) - give a state tag a `default`, `--check` asks for it |
+| `map`                                   | A map of value → color (`bg_color`, `text_color`, `border_color` (the width comes from the style), `image_recolor` (an `image`: a white icon takes the color), `fill` / `stroke` (a `shape` / `line`)) or value → text (`text`; `@ID` is translated). A key that is a number (`true` / `false` = 1 / 0) matches that number; every key also matches a string tag with that text (`"main"`). `default` gives the rest. A `text` without a matching key or `default` shows the value with `format`; a colour without a matching key or `default` is the widget's own colour again (not the colour of the value before) - give a state tag a `default`, `--check` asks for it |
 | `part`                                  | The part that `bg_color` applies to: `main` (default) / `indicator` / `knob`                                                                |
 | `two_way`                               | Turns two-way ON/OFF explicitly                                                                                                             |
 

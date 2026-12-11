@@ -9,7 +9,10 @@
     { "name": "level", "type": "float", "init": 62, "min": 0, "max": 100 },
     { "name": "speed_sp", "type": "int", "init": 40, "min": 0, "max": 100 },
     { "name": "run", "type": "bool", "init": true },
-    { "name": "plc_online", "type": "bool", "init": true }
+    { "name": "plc_online", "type": "bool", "init": true },
+    { "name": "lvl1", "type": "float", "init": 70, "min": 0, "max": 100 },
+    { "name": "lvl2", "type": "float", "init": 25, "min": 0, "max": 100 },
+    { "name": "alarm", "type": "bool", "init": false }
   ],
-  "screens": [ "screens/overview.json", "screens/confirm_stop.json" ]
+  "screens": [ "screens/overview.json", "screens/confirm_stop.json", "screens/plant.json" ]
 }

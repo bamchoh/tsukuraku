@@ -5,7 +5,7 @@
     "title": "@reports"
   },
   "children": [
-    { "type": "panel", "x": 404, "y": 476, "w": 120, "h": 4, "scrollable": false, "style": { "bg_color": "#2196f3", "radius": 2, "border_width": 0 } },
+    { "type": "panel", "x": 340, "y": 476, "w": 120, "h": 4, "scrollable": false, "style": { "bg_color": "#2196f3", "radius": 2, "border_width": 0 } },
     {
       "type": "button", "x": 16, "y": 56, "w": 196, "h": 48, "text": "@operation_log", "checkable": true,
       "style": { "bg_color": "#37474f" }, "style_checked": { "bg_color": "#1565c0" },

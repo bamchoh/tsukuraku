@@ -878,6 +878,9 @@
     "production": { "ja": "生産", "en": "Production" },
     "reports": { "ja": "記録", "en": "Reports" },
     "planner": { "ja": "予定", "en": "Planner" },
+    "plant": { "ja": "プラント", "en": "Plant" },
+    "tank_feed": { "ja": "原料タンク", "en": "Feed tank" },
+    "tank_product": { "ja": "製品タンク", "en": "Product tank" },
     "pump_speed": { "ja": "ポンプ速度", "en": "Pump speed" },
     "xy_title": { "ja": "速度 % → 圧力 bar", "en": "Speed % → pressure bar" },
     "col_item": { "ja": "項目", "en": "Item" },
@@ -931,6 +934,7 @@
     "screens/frame.json",
     "screens/production.json",
     "screens/reports.json",
-    "screens/planner.json"
+    "screens/planner.json",
+    "screens/plant.json"
   ]
 }
