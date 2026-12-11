@@ -1505,6 +1505,27 @@ TEST_CASE("check: shapes and lines")
     CHECK_FALSE(has(adv, "children[2]"));
 }
 
+TEST_CASE("check: bind.fill / bind.stroke on a widget that has no fill / stroke")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "tags": [ { "name": "st", "type": "bool" } ], "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "shape", "name": "ok_shape", "bind": { "fill": "st", "stroke": "st" } },
+      { "type": "line", "name": "ok_line", "points": [[0,0],[9,9]], "bind": { "stroke": "st" } },
+      { "type": "button", "name": "btn", "bind": { "fill": { "tag": "st", "map": { "true": "#f00" } } } },
+      { "type": "panel", "name": "pnl", "bind": { "stroke": "st" } },
+      { "type": "line", "name": "line_fill", "points": [[0,0],[9,9]], "bind": { "fill": "st" } } ] })json");
+    std::vector<std::string> lines;
+    for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string())) lines.push_back(x.line());
+    for(const auto& l : lines) MESSAGE(l);
+    auto exact = [&](const std::string& line) { return std::find(lines.begin(), lines.end(), line) != lines.end(); };
+    CHECK(exact("screens/a.json: children[2] (button): bind.fill does nothing on a button: it colours the inside of a \"shape\" (a widget's background: bind.bg_color)"));
+    CHECK(exact("screens/a.json: children[3] (panel): bind.stroke does nothing on a panel: it colours the outline of a \"shape\" or a \"line\" (a widget's border: bind.border_color)"));
+    CHECK(exact("screens/a.json: children[4] (line): bind.fill does nothing on a line: it colours the inside of a \"shape\" (a line's colour: bind.stroke)"));
+    CHECK_FALSE(has(lines, "children[0]"));
+    CHECK_FALSE(has(lines, "children[1]"));
+}
+
 TEST_CASE("check: the old line style keys name the new ones")
 {
     Proj p;
