@@ -2223,8 +2223,11 @@
   });
 
   await test('unsaved work: the question names the project; Esc keeps the copy; a copy made on other files is not put over the files there (review 5 FR13)', async () => {
-    const dir = sibling('r5_copy'), path = dir + '/project.json';
+    const dir = sibling('r5_copy'), path = dir + '/project.json', look = App.checkOutside;
     eq((await host.writeFiles(dir, small('First'))).ok, true);
+    // (the test writes the files as another program would, while there are changes here: the designer's own look every
+    // few seconds would ask about that first and its box would come before the one this test waits for - #552)
+    App.checkOutside = () => Promise.resolve();
     try {
       await App.open(path);
       M.mutate(() => { M.st.project.title = 'First, not saved'; M.screen().children.push({ type: 'label', text: 'unsaved' }); });
@@ -2294,7 +2297,7 @@
         c = await copyOf(path);
         ok(!c.now && !c.later, 'deleted');
       }
-    } finally { await backToDemo(); }
+    } finally { App.checkOutside = look; await backToDemo(); }
   });
 
   await test('Save looks at the files first: one changed outside a moment ago is not written over without asking; a screen added here is no outside change (review 5 FR13)', async () => {
