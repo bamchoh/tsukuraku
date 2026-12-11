@@ -29,7 +29,7 @@
 
 ## Pending
 
-- Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529) - offered to close. #65 S7 / #64 EtherNet/IP close only
+- Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
   after a real PLC (their own rule). #526 Q6-2 may be fixed by RMW #533 + script read-back: not verified.
 
 - After the next release: refresh `~/.claude/skills/hml-screens` from `tools/skill/hml-screens` (move the old copy to `.trash`).
