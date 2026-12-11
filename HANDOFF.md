@@ -11,9 +11,11 @@
 ## Next (decided by the user, 2026-12-11)
 
 1. Finish #483 and close it. Its "think again later" list: +1/toggle twice (done, RMW #533), a script reading its write
-   (done, read your writes + #571), widgets showing the set value until the result (done). Left: MQTT / OPC UA server
-   peers see the old value until the next read; "read right after a write"; the words for "not read yet"; PR #516
+   (done, read your writes + #571), widgets showing the set value until the result (done). Left: "read right after a
+   write"; the words for "not read yet"; PR #516
    (driver with only "wo" rows never "old", deferred after 0.12.0, needs main merged in). Ask the user which to do.
+   MQTT / OPC UA peers seeing the old value: by the rule, not a bug; split off as #574 (OPC UA SourceTimestamp = the
+   time read from the PLC, so the client can tell; now it is "now" on every read). A feature of its own, later.
 2. Then #523 (several PLC units on one network), then #542 (shape widgets; also editing `line` on the canvas).
 
 ## Pending
