@@ -10,12 +10,16 @@
 
 ## Next (decided by the user, 2026-12-11)
 
-1. Finish #483 and close it. Its "think again later" list: +1/toggle twice (done, RMW #533), a script reading its write
-   (done, read your writes + #571), widgets showing the set value until the result (done). Left: "read right after a
-   write"; the words for "not read yet"; PR #516
-   (driver with only "wo" rows never "old", deferred after 0.12.0, needs main merged in). Ask the user which to do.
-   MQTT / OPC UA peers seeing the old value: by the rule, not a bug; split off as #574 (OPC UA SourceTimestamp = the
-   time read from the PLC, so the client can tell; now it is "now" on every read). A feature of its own, later.
+1. Finish #483 (order decided by the user, 2026-12-11):
+   a. PR #516 (a driver with only "wo" rows is never "old"; deferred after 0.12.0): merge main into it, re-run its tests
+      and tools/compare, merge.
+   b. Drop the item "the words for 'not read yet'": done on 12-08 ("Say 'not read yet' and 'no answer' ...", #483).
+   c. Then TALK with the user (do not start): "read the tag once right after a write" - a write to a PLC tag shows on
+      labels / lamps only at the next round (poll_ms 5 s: up to 5 s). Idea: after a write that went through, read that
+      row once (read_row from RMW #533). To decide: always / only for a long poll_ms / a setting; a slider's stream of
+      writes (each or only the last); how a refused / unanswered read counts (refused / no answer / broken).
+   Then close #483. Already settled: +1 twice (#533), script read-back (#571), widgets show the set value; MQTT / OPC UA
+   peers seeing the old value is by the rule - split off as #574 (OPC UA SourceTimestamp), a feature for later.
 2. Then #523 (several PLC units on one network), then #542 (shape widgets; also editing `line` on the canvas).
 
 ## Pending
