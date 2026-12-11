@@ -10,17 +10,9 @@
 
 ## Next (decided by the user, 2026-12-11)
 
-1. Finish #483 (order decided by the user, 2026-12-11):
-   a. Done: PR #516 merged (2026-12-11; main merged in, the T14u test of a write-only driver turned to "never old",
-      compare vs v0.13.0: only mb_write_storm sys.comm.old, in expected/).
-   b. Done: "the words for 'not read yet'" (12-08).
-   c. Then TALK with the user (do not start): "read the tag once right after a write" - a write to a PLC tag shows on
-      labels / lamps only at the next round (poll_ms 5 s: up to 5 s). Idea: after a write that went through, read that
-      row once (read_row from RMW #533). To decide: always / only for a long poll_ms / a setting; a slider's stream of
-      writes (each or only the last); how a refused / unanswered read counts (refused / no answer / broken).
-   Then close #483. Already settled: +1 twice (#533), script read-back (#571), widgets show the set value; MQTT / OPC UA
-   peers seeing the old value is by the rule - split off as #574 (OPC UA SourceTimestamp), a feature for later.
-2. Then #523 (several PLC units on one network), then #542 (shape widgets; also editing `line` on the canvas).
+1. #483 closed (2026-12-11): #516 merged; "read the tag once right after a write" dropped by the user (the issue is
+   about fewer rules; the widget shows the set value, the PLC value comes with the next round).
+2. Next: #523 (several PLC units on one network), then #542 (shape widgets; also editing `line` on the canvas).
 
 ## Pending
 
