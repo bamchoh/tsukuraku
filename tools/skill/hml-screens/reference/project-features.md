@@ -51,6 +51,29 @@ Put the header and navigation on 1 screen (the template) and make it the base of
 - Place the screen's own widgets where they do not overlap the widgets of the base (header, navigation). The picture of `--render` renders the base too.
 - In a project whose existing screens use a template, give the new screen the same `template` too (do not copy the common parts).
 
+## The equipment of a project (`equipment`)
+
+`equipment` says which tags and screens belong to which machine. It only names what is already there: the runtime does not
+read it; `--check` and the designer's problem list do. Write it when the project has machines (pumps, motors, conveyors):
+the check then tells you when one screen shows a machine and another does not, or when a fault has no alarm.
+
+```json
+"equipment": [
+  { "id": "pump1", "name": "Pump 1", "screens": ["dashboard", "pump1"],
+    "tags": { "running": "P1_RUN", "fault": ["P1_FLT", "P1_OVERLOAD"], "speed": "P1_SPD" } }
+]
+```
+
+- `id`: required; letters, digits and `_`; no other equipment has it. `name`: the name shown (optional).
+- `tags`: role -> a tag of `tags` (address, type and `init` stay where they are). `running` = the machine runs (a state, not
+  the command); `fault` = a fault (one tag or a list). Other roles are free (`speed`, `temperature` ...).
+- `screens`: the screens that should show whether it runs: each should show the `running` tag (a widget of the screen or of
+  its template).
+- Problems: no `id`, an `id` twice, a tag or a screen that does not exist. Advice: a tag no screen shows (a `fault` an alarm
+  watches counts as shown); a screen of `screens` without the `running` tag; a `fault` tag no alarm watches (an alarm with
+  `"tag"` set to it - the alarm's `equipment` is a text shown, it is not compared with `id`).
+- Use the same tag for the same thing on every screen: the dashboard and the detail screen both bind `P1_RUN`, not two tags.
+
 ## Alarms (`alarms`)
 
 While the value of a tag meets the condition, the alarm is raised (shown in `alarm_list` / `alarm_banner` / `alarm_summary`. The record is `logs/alarm.db`).

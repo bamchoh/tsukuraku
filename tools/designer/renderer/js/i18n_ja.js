@@ -1456,6 +1456,26 @@ I18N.PATTERNS_JA.push(
   [/^screen "(.*)": nothing opens it - make it the start screen, or open it with a goto or popup action \(or from a script\), or delete it$/, '画面「$1」: どこからも開けません - 開始画面にするか、goto か popup の動作（またはスクリプト）で開くか、削除してください'],
 );
 
+// the equipment (#491 stage 3; model_connect.js equipmentFindings, as --check)
+I18N.PATTERNS_JA.push(
+  [/^equipment: a list of \{ "id", "name", "screens", "tags" \}$/, 'equipment: { "id", "name", "screens", "tags" } のリストにしてください'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): an object \{ "id", "name", "screens", "tags" \}$/, '$1: { "id", "name", "screens", "tags" } のオブジェクトにしてください'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): unknown key "(.*)" \(ignored by the runtime\)$/, '$1: 知らないキー「$2」（ランタイムは無視します）'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): no "id" \(letters, digits and _, not the id of other equipment\)$/, '$1: "id" がありません（英数字と _ で、ほかの設備と重ならない名前）'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): id "(.*)": letters, digits and _ only \(the name shown goes in "name"\)$/, '$1: id「$2」: 英数字と _ だけにしてください（表示する名前は "name" に書きます）'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): id "(.*)" is also the id of (equipment\[\d+\])$/, '$1: id「$2」は $3 の id と同じです'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): "name" is a text$/, '$1: "name" は文字列にしてください'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): "tags" is an object \{ "role": "tag name" \} \("fault" may be a list of tag names\)$/, '$1: "tags" は { "役割": "タグ名" } のオブジェクトにしてください（"fault" はタグ名のリストにもできます）'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): tags: fault: a tag name or a list of tag names$/, '$1: tags: fault: タグ名か、タグ名のリストにしてください'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): tags: (.*): a tag name$/, '$1: tags: $2: タグ名にしてください'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): "screens" is a list of screen names$/, '$1: "screens" は画面名のリストにしてください'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): screens: a screen name$/, '$1: screens: 画面名にしてください'],
+  [/^(equipment\[\d+\](?: \([^)]*\))?): screens: unknown screen "(.*)"$/, '$1: screens: 存在しない画面「$2」'],
+  [/^equipment "(.*)": tag "(.*)" \((.*)\) is shown on no screen - show it, or take it out of "tags"$/, '設備「$1」: タグ「$2」（$3）がどの画面にも表示されていません - 表示するか、"tags" から外してください'],
+  [/^equipment "(.*)": screen "(.*)" does not show its running tag "(.*)" - show it there, or take the screen out of "screens"$/, '設備「$1」: 画面「$2」に運転状態のタグ「$3」が表示されていません - その画面に表示するか、"screens" からその画面を外してください'],
+  [/^equipment "(.*)": no alarm watches its fault tag "(.*)" - add an alarm with "tag": "(.*)"$/, '設備「$1」: 異常のタグ「$2」を見ているアラームがありません - "tag": "$3" のアラームを足してください'],
+);
+
 // the hints whose defaults and ranges are now the table's (schema.js; issue #452, U1)
 Object.assign(I18N.TEXT_JA, {
   'database file, relative to project.json': 'データベースファイル（project.json からの相対パス）',

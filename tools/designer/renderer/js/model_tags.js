@@ -126,6 +126,15 @@ Object.assign(M, {
     for (const g of (p.data_log && p.data_log.groups) || []) { if (!g) continue; list(g.tags, logs, 'data_log'); prop(g, 'trigger_tag', logs); }
     for (const al of (p.alarms && p.alarms.items) || []) { if (!al) continue; prop(al, 'tag', logs, 'alarms'); prop(al, 'value_tag', logs); prop(al, 'suppress_tag', logs); }
     if (p.operation_log) prop(p.operation_log, 'user_tag', logs);
+    // the tags of the equipment (names only: #491 stage 3): fault may be a list
+    (Array.isArray(p.equipment) ? p.equipment : []).forEach((e, i) => {
+      if (!e || typeof e !== 'object' || !e.tags || typeof e.tags !== 'object' || Array.isArray(e.tags)) return;
+      const loc = { view: 'project', index: i };
+      for (const role of Object.keys(e.tags)) {
+        if (Array.isArray(e.tags[role])) list(e.tags[role], loc, 'equipment');
+        else prop(e.tags, role, loc, 'equipment');
+      }
+    });
     // the values moved without devices: the tag, its condition, a target that is a tag
     ((p.simulation && Array.isArray(p.simulation.items)) ? p.simulation.items : []).forEach(it => {
       if (!it || typeof it !== 'object') return;

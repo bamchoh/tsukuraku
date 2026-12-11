@@ -4216,3 +4216,96 @@ test('connections: every text has a Japanese form (#491)', () => {
     assert.ok(!/nothing|pressing/.test(ja), ja);
   }
 });
+
+// ---------------------------------------------------------------- "equipment" (#491 stage 3; as src/check_equipment.cpp)
+
+const eqTags = [{ name: 'P1_RUN', type: 'bool' }, { name: 'P1_FLT', type: 'bool' }, { name: 'P1_OVL', type: 'bool' }, { name: 'P1_SPD', type: 'float' }, { name: 'P2_RUN', type: 'bool' }];
+const eqSim = { items: eqTags.map(t => ({ tag: t.name, mode: 'square' })) };
+const eqScreens = {
+  a: { children: [{ type: 'led', bind: { on: 'P1_RUN' } }, { type: 'button', text: 'B', on_click: { action: 'goto', screen: 'b' } }] },
+  b: { children: [{ type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }] },
+};
+const eqFindings = M => M.findings().filter(x => /equipment/.test(x.text));
+
+test('equipment: a valid one - one fault, a list of faults, a role of its own, no name, no screens - is said nothing (#491 stage 3)', () => {
+  const screens = { a: { children: eqScreens.a.children.concat([{ type: 'label', bind: { text: 'P1_SPD' } }, { type: 'led', bind: { on: 'P2_RUN' } }]) }, b: eqScreens.b };
+  const { M } = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim,
+    alarms: { items: [{ name: 'f', tag: 'P1_FLT', message: 'x' }, { name: 'o', tag: 'P1_OVL', message: 'y' }] },
+    equipment: [{ id: 'pump1', name: 'Pump 1', screens: ['a'], tags: { running: 'P1_RUN', fault: ['P1_FLT', 'P1_OVL'], speed: 'P1_SPD' } }, { id: 'pump2', tags: { running: 'P2_RUN' } }] }, screens);
+  deq(eqFindings(M), []);
+});
+
+test('equipment: what cannot be is a problem, as --check says it (#491 stage 3)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim,
+    equipment: [{ name: 'no id' }, { id: '' }, { id: 'pump1' }, { id: 'pump1' }, { id: 'pump 3' },
+      { id: 'p4', tags: { running: 'NOPE', fault: ['P1_FLT', 'GONE'], speed: 5 } },
+      { id: 'p5', screens: ['a', 'zz'], tags: ['P1_RUN'] },
+      { id: 'p6', screens: 'a', tags: { fault: 1 }, name: 3, colour: 'red' }, 7] }, eqScreens);
+  const t = M.problems().map(x => x.text);
+  for (const want of ['equipment[0]: no "id" (letters, digits and _, not the id of other equipment)', 'equipment[1]: no "id" (letters, digits and _, not the id of other equipment)',
+    'equipment[3] (pump1): id "pump1" is also the id of equipment[2]', 'equipment[4] (pump 3): id "pump 3": letters, digits and _ only (the name shown goes in "name")',
+    'equipment[5] (p4): tags: speed: a tag name', 'unknown tag "NOPE" (equipment)', 'unknown tag "GONE" (equipment)',
+    'equipment[6] (p5): screens: unknown screen "zz"', 'equipment[6] (p5): "tags" is an object { "role": "tag name" } ("fault" may be a list of tag names)',
+    'equipment[7] (p6): "screens" is a list of screen names', 'equipment[7] (p6): tags: fault: a tag name or a list of tag names', 'equipment[7] (p6): "name" is a text',
+    'equipment[7] (p6): unknown key "colour" (ignored by the runtime)', 'equipment[8]: an object { "id", "name", "screens", "tags" }'])
+    assert.ok(t.includes(want), want + '\n' + t.join('\n'));
+  assert.ok(!t.some(x => /P1_FLT|equipment\[2\]/.test(x) && !/also the id/.test(x)));
+  assert.equal(M.problems().find(x => x.text === 'equipment[6] (p5): screens: unknown screen "zz"').index, 6);
+  const g = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim, equipment: { id: 'x' } }, eqScreens);
+  assert.ok(g.M.problems().some(x => x.text === 'equipment: a list of { "id", "name", "screens", "tags" }'));
+});
+
+test('equipment: advice - a tag no screen shows, a screen without its running tag, a fault no alarm watches (#491 stage 3)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim, alarms: { items: [{ name: 'f', tag: 'P1_FLT', message: 'x', equipment: 'Pump 1' }] },
+    equipment: [{ id: 'pump1', screens: ['a', 'b'], tags: { running: 'P1_RUN', fault: ['P1_FLT', 'P1_OVL'], speed: 'P1_SPD' } }] }, eqScreens);
+  deq(M.advice().filter(x => /equipment/.test(x.text)).map(x => x.text), [
+    'equipment "pump1": tag "P1_OVL" (fault) is shown on no screen - show it, or take it out of "tags"',
+    'equipment "pump1": tag "P1_SPD" (speed) is shown on no screen - show it, or take it out of "tags"',
+    'equipment "pump1": screen "b" does not show its running tag "P1_RUN" - show it there, or take the screen out of "screens"',
+    'equipment "pump1": no alarm watches its fault tag "P1_OVL" - add an alarm with "tag": "P1_OVL"']);
+});
+
+test('equipment: a template shows its tags on the screens made on it; a script that names a tag may show it (#491 stage 3)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim,
+    scripts: [{ name: 's', trigger: 'interval', interval_ms: 500, code: "set_text('spd', tostring(tag.P1_SPD))" }],
+    equipment: [{ id: 'pump1', screens: ['a'], tags: { running: 'P1_RUN', speed: 'P1_SPD' } }] },
+  { frame: { children: [{ type: 'led', bind: { on: 'P1_RUN' } }, { type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }, { type: 'button', text: 'B', on_click: { action: 'goto', screen: 'b' } }] },
+    a: { template: 'frame' }, b: { children: [{ type: 'label', name: 'spd' }] } });
+  deq(eqFindings(M), []);
+});
+
+test('equipment: the advice of stage 1 is the same with it and without it; a Save keeps it; a rename of a tag or a screen follows (#491 stage 3)', () => {
+  const screens = { a: { children: [{ type: 'button', text: 'x', on_click: { action: 'set', tag: 'orphan', value: true } }, { type: 'label', bind: 'lost' }] },
+    lone: { children: [{ type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }] } };
+  const base = { start_screen: 'a', tags: [{ name: 'orphan', type: 'bool' }, { name: 'lost', type: 'int' }] };
+  const before = connTexts(connProject(base, screens).M);
+  assert.equal(before.length, 3);
+  const equipment = [{ id: 'm', name: 'Mixer', screens: ['lone'], tags: { cmd: 'orphan', value: 'lost', fault: ['lost'] }, _note: 'kept' }];
+  const { M } = connProject(Object.assign({}, base, { equipment }), screens);
+  deq(connTexts(M).filter(x => !/equipment/.test(x)), before);
+  deq(JSON.parse(M.filesToWrite()[0].text).equipment, equipment);
+  M.renameTag(M.st.project.tags.findIndex(t => t.name === 'lost'), 'lost2');
+  M.renameScreen(1, 'lone2');
+  deq(M.st.project.equipment[0].tags, { cmd: 'orphan', value: 'lost2', fault: ['lost2'] });
+  deq(M.st.project.equipment[0].screens, ['lone2']);
+});
+
+test('equipment: every text has a Japanese form (#491 stage 3)', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of ['equipment: a list of { "id", "name", "screens", "tags" }', 'equipment[8]: an object { "id", "name", "screens", "tags" }',
+    'equipment[7] (p6): unknown key "colour" (ignored by the runtime)', 'equipment[0]: no "id" (letters, digits and _, not the id of other equipment)',
+    'equipment[4] (pump 3): id "pump 3": letters, digits and _ only (the name shown goes in "name")', 'equipment[3] (pump1): id "pump1" is also the id of equipment[2]',
+    'equipment[7] (p6): "name" is a text', 'equipment[6] (p5): "tags" is an object { "role": "tag name" } ("fault" may be a list of tag names)',
+    'equipment[7] (p6): tags: fault: a tag name or a list of tag names', 'equipment[5] (p4): tags: speed: a tag name', 'equipment[7] (p6): "screens" is a list of screen names',
+    'equipment[7] (p6): screens: a screen name', 'equipment[6] (p5): screens: unknown screen "zz"',
+    'equipment "pump1": tag "P1_SPD" (speed) is shown on no screen - show it, or take it out of "tags"',
+    'equipment "pump1": screen "b" does not show its running tag "P1_RUN" - show it there, or take the screen out of "screens"',
+    'equipment "pump1": no alarm watches its fault tag "P1_OVL" - add an alarm with "tag": "P1_OVL"']) {
+    const ja = I18N.t(t);
+    assert.notEqual(ja, t, t);
+    assert.ok(!/ is | a tag name| no alarm|shown on|letters/.test(ja), ja);
+  }
+});

@@ -736,6 +736,8 @@ const M = {
       for (const sc of Array.isArray(this.st.project.schedules) ? this.st.project.schedules : []) if (sc) for (const a of Array.isArray(sc.do) ? sc.do : [sc.do]) fix(a);
       for (const o of this.st.screens) if (o.data.template === old) o.data.template = name;
       for (const sc of this.st.project.scripts || []) if (sc && sc.screen === old) sc.screen = name;
+      for (const e of Array.isArray(this.st.project.equipment) ? this.st.project.equipment : [])
+        if (e && Array.isArray(e.screens)) e.screens = e.screens.map(x => x === old ? name : x);
     });
     return true;
   },
