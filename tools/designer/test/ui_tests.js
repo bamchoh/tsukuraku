@@ -3106,6 +3106,50 @@
     App.doRefresh();
   });
 
+  await test('shape and line: edge cases are drawn as the runtime draws them (short arrows, level, map miss)', async () => {
+    const tag = M.st.project.tags[0].name, lvl = { fill: '#2196f3', empty_fill: '#cccccc', stroke: 'none', w: 40, h: 60 };
+    const added = [
+      // two heads (18 long at a width of 6) on a segment of 30, and of 10
+      { type: 'line', x: 10, y: 10, points: [[0, 0], [30, 0]], stroke_width: 6, marker_start: 'arrow', marker_end: 'arrow' },
+      { type: 'line', x: 10, y: 40, points: [[0, 0], [10, 0]], stroke_width: 6, marker_start: 'arrow', marker_end: 'arrow' },
+      // a fill level: a text that is no number, "nan", max = min, max < min
+      Object.assign({ type: 'shape', x: 10, y: 60, value: 'abc' }, lvl),
+      Object.assign({ type: 'shape', x: 60, y: 60, value: 'nan', min: -100 }, lvl),
+      Object.assign({ type: 'shape', x: 110, y: 60, value: 50, min: 50, max: 50 }, lvl),
+      Object.assign({ type: 'shape', x: 160, y: 60, value: 49, min: 80, max: 50 }, lvl),
+      // points past the box (20 x 20, points to 60)
+      { type: 'shape', x: 210, y: 60, w: 20, h: 20, shape: 'polygon', points: [[0, 0], [60, 0], [60, 60], [0, 60]], fill: '#2196f3', empty_fill: '#cccccc', value: 50 },
+      // a map the tag's value is not in, and no "default"
+      { type: 'shape', x: 10, y: 140, w: 40, h: 40, fill: '#ff00ff', bind: { fill: { tag, map: { '-12345': '#00ff00' } } } },
+    ];
+    M.mutate(() => { M.screen().children.push(...added); });
+    App.doRefresh(); await frame();
+    const n0 = M.screen().children.length - added.length, w = k => el(String(n0 + k));
+    const pts = p => p.getAttribute('points');
+    const heads = e => [...e.querySelectorAll('polyline[marker-end]')].map(pts);
+    // src/shape_view.cpp draw_line: both heads from the points as they are; the line cut for the end head (to 12),
+    // then what is left for the start head (12 long, shorter than the head: to nothing)
+    eq([pts(w(0).querySelector('polyline:not([marker-end])')), heads(w(0))], ['12,0 12,0', ['12,0 30,0', '18,0 0,0']], 'a segment shorter than two heads: no line, both heads');
+    // the end cut leaves no segment: the start head cuts nothing more
+    eq([pts(w(1).querySelector('polyline:not([marker-end])')), heads(w(1))], ['0,0 0,0', ['-8,0 10,0', '18,0 0,0']], 'a segment shorter than one head');
+    // the level (src/shape_view.cpp level, jnum): "abc" is atof 0 - empty; "nan" counts as 0 - half of -100 .. 100
+    const parts = e => [!!e.querySelector('[fill="#2196f3"]'), !!e.querySelector('[fill="#cccccc"]')];
+    const lineY = e => { const f = e.querySelector('[fill="#2196f3"][clip-path]'); return +e.querySelector(f.getAttribute('clip-path').replace(/^url\((.*)\)$/, '$1') + ' rect').getAttribute('y'); };
+    eq(parts(w(2)), [false, true], 'a value that is no number: 0, empty');
+    eq([parts(w(3)), lineY(w(3))], [[true, true], 30], 'NaN counts as 0');
+    // max <= min: at or above max full, below it empty
+    eq([parts(w(4)), parts(w(5))], [[true, false], [false, true]], 'a range of no width');
+    // a polygon past its box: drawn whole (the runtime widens the draw area), the level counts against its points (0 .. 60)
+    const poly = w(6).querySelector('polygon');
+    const z = M.st.zoom, r = poly.getBoundingClientRect();
+    eq([Math.round(r.width / z), Math.round(r.height / z), getComputedStyle(w(6).querySelector('svg')).overflow], [60, 60, 'visible'], 'points past the box are drawn');
+    eq(lineY(w(6)), 30, 'the level of the box of the points');
+    // a map miss without "default": the shape's own colour (ui_binding.cpp: not in the map - own fill)
+    eq([!!w(7).querySelector('[fill="#ff00ff"]'), !!w(7).querySelector('[fill="#00ff00"]')], [true, false], 'a map miss: the own fill');
+    for (let i = 0; i < added.length; i++) M.deleteWidget([M.screen().children.length - 1]);
+    App.doRefresh();
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);

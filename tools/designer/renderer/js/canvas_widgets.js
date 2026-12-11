@@ -534,12 +534,26 @@ Object.assign(Canvas, {
     const n = d.map(Number);
     return n.every(x => isFinite(x) && x >= 0) && n.some(x => x > 0) ? n.join(' ') : undefined;
   },
-  // the fill level 0 .. 1 (the value tried, else "value", else full)
+  // the fill level 0 .. 1 (the value tried, else "value", else full), as the runtime reads the numbers (src/shape_view.cpp
+  // jnum, Value::as_number, level): a text as atof (no number in it: 0), true 1; NaN counts as 0; a min / max that is
+  // not finite is 0
   shapeLevel(w) {
-    const mn = U.num(w.min, 0), mx = U.num(w.max, 100);
+    const atof = (v, d) => {
+      if (typeof v === 'number') return v;
+      if (typeof v === 'boolean') return v ? 1 : 0;
+      if (typeof v !== 'string') return d;
+      const n = parseFloat(v);
+      if (!isNaN(n)) return n;
+      const t = v.trim().toLowerCase().replace(/^\+/, '');
+      return /^-?nan/.test(t) ? NaN : /^inf/.test(t) ? Infinity : /^-inf/.test(t) ? -Infinity : 0;
+    };
+    const fin = x => isFinite(x) ? x : 0;
+    const mn = fin(atof(w.min, 0)), mx = fin(atof(w.max, 100));
     const tag = this.bindTag(w, 'value'), cfg = w.bind && typeof w.bind === 'object' && typeof w.bind.value === 'object' ? w.bind.value : {};
-    const tv = tag && this.trial && tag in this.trial ? Number(this.trial[tag]) * U.num(cfg.scale, 1) + U.num(cfg.offset, 0) : undefined;
-    const v = tv !== undefined && !isNaN(tv) ? tv : U.num(w.value, mx);
+    // (a tag's value: its number, a text tag's text as atof - Value::as_number; then scale and offset)
+    const tried = tag && this.trial && tag in this.trial;
+    const v0 = tried ? atof(this.trial[tag], 0) * U.num(cfg.scale, 1) + U.num(cfg.offset, 0) : atof(w.value, mx);
+    const v = isNaN(v0) ? 0 : v0;                                      // (no number counts as 0)
     if (!(mx > mn)) return v >= mx ? 1 : 0;
     return Math.max(0, Math.min(1, (v - mn) / (mx - mn)));
   },
@@ -609,7 +623,9 @@ Object.assign(Canvas, {
       if (fill && level > 0) part(fill, 'f', level < 1 ? lineAt(0) : -big);
     }
     if (hasStroke) {
-      const o = outline({ fill: 'none', stroke: strokeC, 'stroke-width': sw, 'stroke-linejoin': ['round', 'bevel'].includes(w.stroke_linejoin) ? w.stroke_linejoin : 'miter', 'stroke-dasharray': this.shapeDash(w) });
+      // (miter limit 4, as the runtime: src/shape_view.cpp sets 4 on the vector draw, LVGL's default too, handed to ThorVG;
+      // SVG's default is 4 as well, but it is said here rather than left to the default)
+      const o = outline({ fill: 'none', stroke: strokeC, 'stroke-width': sw, 'stroke-linejoin': ['round', 'bevel'].includes(w.stroke_linejoin) ? w.stroke_linejoin : 'miter', 'stroke-miterlimit': 4, 'stroke-dasharray': this.shapeDash(w) });
       if (o) svg.append(o);
     }
     el.append(svg);
@@ -624,7 +640,8 @@ Object.assign(Canvas, {
     if (!strokeC || !(sw > 0) || pts.length < 2) return;
     // the arrow head: length and width as the runtime (src/shape_view.cpp arrow_length / arrow_width)
     const hl = Math.max(3 * sw, 8), hw = Math.max(2.5 * sw, 6) / 2;
-    // the head at the last point of `poly`, along the last segment that is not of zero length; the polyline is cut to its base
+    // the head at the last point of `poly`, along the last segment that is not of zero length, and `poly` cut to its
+    // base (a segment shorter than the head: cut to nothing); null: no such segment (src/shape_view.cpp arrow_at_end)
     const headAt = poly => {
       const tip = poly[poly.length - 1];
       let i = poly.length - 1, len = 0, dx = 0, dy = 0;
@@ -632,20 +649,21 @@ Object.assign(Canvas, {
       if (!(len > 1e-4)) return null;
       dx /= len; dy /= len;
       const cut = Math.min(hl, len);
-      return { tip, dir: [dx, dy], base: [tip[0] - dx * hl, tip[1] - dy * hl], keep: i, end: [tip[0] - dx * cut, tip[1] - dy * cut] };
+      return { tip, base: [tip[0] - dx * hl, tip[1] - dy * hl], cut: poly.slice(0, i + 1).concat([[tip[0] - dx * cut, tip[1] - dy * cut]]) };
     };
-    const cutEnd = (poly, h) => poly.slice(0, h.keep + 1).concat([h.end]);
+    // as the runtime (draw_line): both heads from the points as they are; then the line is cut for the end head, and
+    // what is left of it for the start head (a short line with two heads: the end cut leaves no segment, so no second cut)
+    const he = w.marker_end === 'arrow' ? headAt(pts) : null;
+    const hs = w.marker_start === 'arrow' ? headAt(pts.slice().reverse()) : null;
     let poly = pts.slice();
-    const he = w.marker_end === 'arrow' ? headAt(poly) : null;
-    const hs = w.marker_start === 'arrow' ? headAt(poly.slice().reverse()) : null;
-    if (he) poly = cutEnd(poly, he);
-    if (hs) poly = cutEnd(poly.reverse(), hs).reverse();
+    if (he) poly = headAt(poly).cut;
+    if (hs) { const c = headAt(poly.slice().reverse()); if (c) poly = c.cut.reverse(); }
     const id = 'arw' + (this.shapeSeq = (this.shapeSeq || 0) + 1);
     if (he || hs) svg.append(U.svg('defs', null, U.svg('marker', { id, markerUnits: 'userSpaceOnUse', orient: 'auto', refX: 0, refY: 0, markerWidth: 2 * hl, markerHeight: 2 * hw, overflow: 'visible' },
       U.svg('path', { d: 'M0,0 L' + -hl + ',' + -hw + ' L' + -hl + ',' + hw + ' Z', fill: strokeC }))));
     svg.append(U.svg('polyline', { points: poly.map(p => p.join(',')).join(' '), fill: 'none', stroke: strokeC, 'stroke-width': sw,
       'stroke-linecap': ['round', 'square'].includes(w.stroke_linecap) ? w.stroke_linecap : 'butt', 'stroke-linejoin': ['round', 'bevel'].includes(w.stroke_linejoin) ? w.stroke_linejoin : 'miter',
-      'stroke-dasharray': this.shapeDash(w) }));
+      'stroke-miterlimit': 4, 'stroke-dasharray': this.shapeDash(w) }));
     // (a head is a marker at the end of an invisible segment from its base to its tip: the direction is the segment's own)
     for (const h of [he, hs]) if (h) svg.append(U.svg('polyline', { points: h.base.join(',') + ' ' + h.tip.join(','), fill: 'none', stroke: 'none', 'marker-end': 'url(#' + id + ')' }));
   },
