@@ -11,9 +11,9 @@
 ## Next (decided by the user, 2026-12-11)
 
 1. Finish #483 (order decided by the user, 2026-12-11):
-   a. PR #516 (a driver with only "wo" rows is never "old"; deferred after 0.12.0): merge main into it, re-run its tests
-      and tools/compare, merge.
-   b. Drop the item "the words for 'not read yet'": done on 12-08 ("Say 'not read yet' and 'no answer' ...", #483).
+   a. Done: PR #516 merged (2026-12-11; main merged in, the T14u test of a write-only driver turned to "never old",
+      compare vs v0.13.0: only mb_write_storm sys.comm.old, in expected/).
+   b. Done: "the words for 'not read yet'" (12-08).
    c. Then TALK with the user (do not start): "read the tag once right after a write" - a write to a PLC tag shows on
       labels / lamps only at the next round (poll_ms 5 s: up to 5 s). Idea: after a write that went through, read that
       row once (read_row from RMW #533). To decide: always / only for a long poll_ms / a setting; a slider's stream of
