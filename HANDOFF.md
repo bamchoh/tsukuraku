@@ -31,7 +31,10 @@
      Pi 4, 12 tanks moved every 16 ms, mean refresh: ThorVG 2.9 ms (32 bpp) / 3.8 ms (16 bpp) vs plain bars 1.7 ms.
      Spike project + WSL script: build-thorvg/spike-project/; Pi copy ~/spike-thorvg (bamchoh).
      Gotcha: lv_draw_vector_dsc_create takes the layer clip as scissor - create the stroke dsc after restoring it.
-     Next: the user decides on approach C (ThorVG, SVG-named keys); then design the keys and write the plan.
+     Decided (user, 2026-12-11): approach C; `line` takes the SVG names too and moves to ThorVG; old line keys
+     (style.line_color / line_width / line_rounded) dropped (no users yet). Spec:
+     docs/superpowers/specs/2026-12-11-shapes-design.md on branch spec-542-shapes (pushed, no PR yet); builder check
+     and ChatGPT review folded in. Next: user approves the spec -> PR + merge it -> superpowers:writing-plans.
 
 ## Pending
 
