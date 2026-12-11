@@ -1125,7 +1125,53 @@ TEST_CASE("network writes: a flood - at most 1024 wait, past that the newest val
     REQUIRE(written.size() == NetworkWrites::kLimit);
     CHECK(written.front().first == other);                        // ... in the order they came
     for(size_t i = 2; i < written.size(); i++) CHECK(written[i].second > written[i - 1].second);
-    CHECK(said("network writes: 3977 merged or dropped"));
+    CHECK(said("network writes: 3977 merged or refused"));
     CHECK(network_writes().waiting() == 0);
 }
 
+
+TEST_CASE("network writes: a flood never pushes out a write of another tag - an older write of a tag written twice gives its place, else the new one is refused (#526 Q6-1)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    struct Done {
+        ~Done() { write_notices_clear(); drivers().stop_all(); }
+    } done;
+    const Value zero = Value::number(0, TagType::Int);
+    std::vector<Tag*> many;
+    for(size_t i = 0; i <= NetworkWrites::kLimit; i++) {
+        many.push_back(tags().create("flood" + std::to_string(i), TagType::Int, &zero, true, 0, 100000));
+        REQUIRE(many.back());
+    }
+    std::vector<std::pair<Tag*, int>> written;
+    auto post = [&](Tag* tag, int v, NetworkWrites::Lost* lost) {
+        return network_writes().post(nullptr, *tag, Value::number(v, TagType::Int), { WriteFrom::Mqtt, &rt },
+                                     [&written, tag, v](const WriteResult& r) { if(r.ok()) written.push_back({ tag, v }); }, lost) != nullptr;
+    };
+    NetworkWrites::Lost lost = NetworkWrites::Lost::None;
+    SUBCASE("1024 tags wait, one write each: a write of a new tag is refused, the 1024 are all written") {
+        for(size_t i = 0; i < NetworkWrites::kLimit; i++) REQUIRE(post(many[i], 1, &lost));
+        CHECK_FALSE(post(many[NetworkWrites::kLimit], 1, &lost));
+        CHECK(lost == NetworkWrites::Lost::Full);
+        rt.pump();
+        CHECK(written.size() == NetworkWrites::kLimit);                    // (0.14.0: the first tag's write was pushed out)
+        CHECK(many[0]->get_number() == 1);
+        CHECK(many[NetworkWrites::kLimit]->get_number() == 0);
+    }
+    SUBCASE("a tag written once, then another tag 1023 times: a new tag takes the place of the oldest write of the twice written one") {
+        Tag* once = many[0];
+        Tag* burst = many[1];
+        Tag* fresh = many[2];
+        REQUIRE(post(once, 7, &lost));
+        for(int i = 0; i < int(NetworkWrites::kLimit) - 1; i++) REQUIRE(post(burst, i, &lost));
+        REQUIRE(post(fresh, 9, &lost));
+        CHECK(lost == NetworkWrites::Lost::None);
+        rt.pump();
+        CHECK(once->get_number() == 7);                                     // (0.14.0: pushed out, never written)
+        CHECK(fresh->get_number() == 9);
+        CHECK(burst->get_number() == int(NetworkWrites::kLimit) - 2);       // (its last write kept)
+        REQUIRE(!written.empty());
+        CHECK(written.front().first == once);                               // (in the order they came)
+        CHECK(written.back().first == fresh);
+    }
+    CHECK(network_writes().waiting() == 0);
+}
