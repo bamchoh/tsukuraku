@@ -3068,14 +3068,17 @@ A rectangle, an ellipse or a polygon drawn by ThorVG, for plant pictures (tanks,
 | --- | --- |
 | `shape` | `rect` (default) / `ellipse` / `polygon` |
 | `fill` / `stroke` | The fill and the outline colour. Omitted: no fill, and the theme's outline colour. **`#rgb` / `#rrggbb` only**: `#rrggbbaa` is a `--check` problem |
+| `empty_fill` | With a fill level (`value`, below): the colour above the level. Omitted or `"none"`: nothing is drawn there |
 | `stroke_width` | The outline width (default 1; a `line` 2). 0 draws no outline |
-| `stroke_dasharray` / `stroke_linejoin` | Dashes `[on, off, ...]` / `miter` (default), `round`, `bevel`. A `line` also takes `stroke_linecap` (`butt`, `round`, `square`) |
+| `stroke_dasharray` | Dashes `[on, off, ...]`, at any angle |
+| `stroke_linejoin` / `stroke_linecap` | The corners of a `shape` and a `line`: `miter` (default), `round`, `bevel`. The ends of a `line`: `butt` (default), `round`, `square` |
 | `rx` / `ry` | The corner radius of a `rect`. It is the radius of the **middle of the outline** (as in SVG), so the outer corner is about `rx` + `stroke_width` / 2. Omit `ry` and it is `rx` |
 | `points` | The corners of a `polygon`, `[[x, y], ...]`, from the widget's top left. A point outside `w` / `h` is drawn where it says, but a tap and the designer's box cover only `w` × `h` (`--check` advises it) |
 | `value` / `min` / `max` | A **fill level**: with a `value` (bind it to a tag), the part up to the level is `fill` and the part above is `empty_fill` (default: nothing). The level is a **share of the height**, not of the volume: a tank that is not a box needs a tag converted for it |
 
 - `line` takes the same `stroke` keys, and `marker_start` / `marker_end` (`"arrow"`). The `points` of a `line` are relative to its own `x` / `y`, and `marker_end` puts one arrowhead at the end (not repeated along the line).
 - `bind` `fill` / `stroke`: colour by a tag with a `map` (see `bind` below).
+- `style` `bg_*` / `border_*` / `outline_*` / `shadow_*` / `radius` on a `shape` style the widget's box behind the shape, not the shape (`--check` advises it).
 - The designer's palette puts a blue rectangle with a dark outline so that you see it, while the runtime defaults are no fill and the theme's outline: write `fill` and `stroke` out (the skill does).
 
 ### Common properties

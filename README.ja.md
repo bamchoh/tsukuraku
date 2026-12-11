@@ -3068,14 +3068,17 @@ ThorVG で描く四角形、楕円、多角形です。プラント図（タン�
 | --- | --- |
 | `shape` | `rect`（既定）/ `ellipse` / `polygon` |
 | `fill` / `stroke` | 塗りと輪郭の色。省くと、塗りなし、輪郭はテーマの色。**`#rgb` / `#rrggbb` だけ**で、`#rrggbbaa` は `--check` が問題にする |
+| `empty_fill` | 液面（下の `value`）があるとき、液面より上の色。省くか `"none"` なら何も描かない |
 | `stroke_width` | 輪郭の太さ（既定 1。`line` は 2）。0 なら輪郭を描かない |
-| `stroke_dasharray` / `stroke_linejoin` | 破線 `[線, 空き, ...]` / `miter`（既定）、`round`、`bevel`。`line` は `stroke_linecap`（`butt`、`round`、`square`）も取る |
+| `stroke_dasharray` | 破線 `[線, 空き, ...]`。どの向きの線にも使える |
+| `stroke_linejoin` / `stroke_linecap` | `shape` と `line` の角の形: `miter`（既定）、`round`、`bevel`。`line` の端の形: `butt`（既定）、`round`、`square` |
 | `rx` / `ry` | `rect` の角の半径。**輪郭の中心線**の半径なので（SVG と同じ）、外側の角の半径は `rx` + `stroke_width` / 2 ほどになる。`ry` を省くと `rx` と同じ |
 | `points` | `polygon` の頂点 `[[x, y], ...]`。ウィジェットの左上が原点。`w` / `h` の外の点も書いたとおりに描くが、タップとデザイナーの枠が及ぶのは `w` × `h` だけ（`--check` が知らせる） |
 | `value` / `min` / `max` | **液面**: `value`（タグに結ぶ）があると、その高さまでが `fill`、上が `empty_fill`（既定は何も描かない）。高さに対する割合であって、体積ではない。箱でないタンクは、タグの側で換算する |
 
 - `line` も同じ `stroke` 系のキーと、`marker_start` / `marker_end`（`"arrow"`）を取る。`line` の `points` は自分の `x` / `y` からの相対で、`marker_end` の矢じりは端に 1 つだけ付く（線に沿って繰り返さない）。
 - `bind` の `fill` / `stroke`: タグと `map` で色を切り替える（下の `bind` を参照）。
+- `shape` に書いた `style` の `bg_*` / `border_*` / `outline_*` / `shadow_*` / `radius` は、図形ではなく、図形の後ろのウィジェットの箱に効く（`--check` が知らせる）。
 - デザイナーのパレットは見えるように青い四角と濃い輪郭を置くが、ランタイムの既定は塗りなしとテーマの輪郭。`fill` と `stroke` は書き出す（スキルはそうする）。
 
 ### 共通プロパティ
