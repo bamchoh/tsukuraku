@@ -20,9 +20,13 @@
   -> make -> --check advice table + scenarios per operation / alarm / screen flow -> report), pointer in SKILL.md, README point 6
   (en/ja), trial in tests/ai_trials/whole_hmi/ (A request only, B spec; both stopped with the list before writing; all
   scenarios ok). Trial findings put into the skill (scale min/max in tag units, tank without running, __login, held
-  commands, missing kanji 拌). Runtime findings filed as #560 (check refuses alarm_list column equipment; --time and
-  alarm times; banner ignores labels.more) - not fixed, for the user to decide.
-- #491: all four stages done. Next: the user decides on #560.
+  commands, missing kanji 拌). Runtime findings: #560 (fixed, below).
+- #491: all four stages done.
+- #560 (the trial's three runtime findings): fixed and merged, issue closed. #562 check accepts alarm_list column
+  "equipment" (one list kAlarmListColumns in alarm_view.hpp); #563 alarm_banner uses labels.more only when written, else
+  "(+2)" (Labels::more shared with the list); #564 --time sets the alarms' clock too (event times via Impl::now, widgets
+  via Alarms::now_ms; delays stay on the tick; fixed time, an advancing virtual clock left for later).
+- gh pr merge is refused by the auto-mode check: ask the user before each merge.
 
 ## Pending
 
