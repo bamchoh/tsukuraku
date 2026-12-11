@@ -29,6 +29,10 @@
 
 namespace hml {
 
+// The columns an alarm_list can show (its "columns"), one list for the widget and for --check: the check knew no
+// "equipment" and refused it, so an AI that read the check took the column away (#560).
+inline constexpr const char* kAlarmListColumns[] = { "time", "severity", "equipment", "message", "state" };
+
 lv_obj_t* build_alarm_list(lv_obj_t* parent, const json& w);
 lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w);
 // An alarm banner that is seen now (on the screen that is shown or an open popup) shows this alarm: the sign in the

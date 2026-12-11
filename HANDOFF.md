@@ -16,13 +16,13 @@
   - Decided with the user: running and other roles are "used" when a widget shows them; fault when a widget shows it
     OR an alarm's "tag" names it (a fault told by its alarm alone is fine). That is not "shown on a screen".
   - "equipment" is skipped by the stage-1 walk (it marked every string as used). Designer: tag / screen renames follow it.
-- Stage 4 (skill procedure + fresh-agent trial): branch skill-whole-hmi, PR. reference/whole-hmi.md (list -> user confirms
+- Stage 4 (skill procedure + fresh-agent trial): done, PR #561 merged. reference/whole-hmi.md (list -> user confirms
   -> make -> --check advice table + scenarios per operation / alarm / screen flow -> report), pointer in SKILL.md, README point 6
   (en/ja), trial in tests/ai_trials/whole_hmi/ (A request only, B spec; both stopped with the list before writing; all
   scenarios ok). Trial findings put into the skill (scale min/max in tag units, tank without running, __login, held
   commands, missing kanji 拌). Runtime findings filed as #560 (check refuses alarm_list column equipment; --time and
   alarm times; banner ignores labels.more) - not fixed, for the user to decide.
-- #491: all four stages done once this PR merges.
+- #491: all four stages done. Next: the user decides on #560.
 
 ## Pending
 
