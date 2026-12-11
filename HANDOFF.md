@@ -14,7 +14,13 @@
    about fewer rules; the widget shows the set value, the PLC value comes with the next round).
 2. #523 closed (2026-12-11): items 1-6 done (#535 #536 #537, #545); the send wait split off as #579 (an issue for
    later, no decision yet), status tags per unit not added.
-3. Next: #542 (shape widgets; also editing `line` on the canvas).
+3. Now: #542 (shape widgets; also editing `line` on the canvas) - designing (brainstorming), nothing built.
+   - User (2026-12-11): AI first (runtime + skill: JSON shapes), then people in the designer (points on the canvas).
+     Wants what other HMI designers have, or what is in demand, added too - a survey of GT Designer3 / GP-Pro EX /
+     WinCC / FactoryTalk / CODESYS shapes was running; bring its common core + extras to the user, then approaches.
+   - Found: panel already draws rect / circle (bg_color, border_color, visible bind work); a filled polygon needs new
+     drawing - LVGL 9.6 lv_draw_triangle (SW, anti-aliased) after splitting into triangles, no ThorVG; line keeps
+     points as text in props.js (`points`), drawn as an SVG polyline in canvas_widgets.js w_line.
 
 ## Pending
 
