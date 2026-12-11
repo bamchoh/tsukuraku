@@ -2,6 +2,7 @@
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
 #include "shape_view.hpp"
+#include "ui_internal.hpp"
 #include "ui.hpp"
 #include <cmath>
 #include <limits>
@@ -206,4 +207,92 @@ TEST_CASE("shape: an infinite value is full, minus infinity empty")
     CHECK(color_near(pixel(s, 50, 50), RED));
     shape_set_value(first(s), -std::numeric_limits<double>::infinity());
     CHECK(color_near(pixel(s, 50, 50), WHITE));
+}
+
+TEST_CASE("shape: bind value moves the fill level")
+{
+    Runtime rt;
+    Tag* lvl = rt.tag("lvl", TagType::Float, 20, 0, 100);
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "empty_fill": "#00ff00", "bind": "lvl" })");
+    CHECK(color_near(pixel(s, 50, 50), GREEN));
+    lvl->set(Value::number(80), nullptr);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 50), RED));
+    // no number is empty, a huge one is full; neither crashes
+    lvl->set(Value::number(std::numeric_limits<double>::quiet_NaN()), nullptr);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 50), GREEN));
+    lvl->set(Value::number(1e9), nullptr);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 50), RED));
+}
+
+TEST_CASE("shape: bind fill / stroke by a map")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ffffff", "stroke_width": 4,
+        "bind": { "fill": { "tag": "st", "map": { "1": "#00ff00", "default": "#ff0000" } },
+                  "stroke": { "tag": "st", "map": { "1": "#0000ff", "default": "#00ff00" } } } })");
+    CHECK(color_near(pixel(s, 50, 50), GREEN));
+    CHECK(color_near(pixel(s, 50, 1), BLUE));
+    st->set(Value::number(7), nullptr);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 50), RED));
+    CHECK(color_near(pixel(s, 50, 1), GREEN));
+}
+
+TEST_CASE("shape: a map without default gives the own colour back")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#0000ff",
+        "bind": { "fill": { "tag": "st", "map": { "1": "#00ff00" } } } })");
+    CHECK(color_near(pixel(s, 50, 50), GREEN));
+    st->set(Value::number(7), nullptr);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 50), BLUE));
+}
+
+TEST_CASE("shape: a stale filled shape is veiled grey, a stale line-like shape is faint")
+{
+    Runtime rt;
+    rt.tag("v", TagType::Int, 100)->set_device_driver("plc");   // (a device tag: the binding shows when it is stale)
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "bind": "v" })");
+    lv_obj_t* o = first(s);
+    const lv_color32_t live = pixel(s, 50, 50);
+    ui_detail::set_stale(o, true);
+    rt.advance(50);
+    const lv_color32_t veiled = pixel(s, 50, 50);
+    CHECK(veiled.red < live.red);                  // towards 0x808080
+    CHECK(veiled.green > live.green);
+    CHECK(veiled.blue > live.blue);
+    ui_detail::set_stale(o, false);
+    rt.advance(50);
+    CHECK(color_near(pixel(s, 50, 50), RED));
+
+    s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "stroke": "#000000", "stroke_width": 4, "bind": "v" })");
+    o = first(s);
+    const lv_color32_t line = pixel(s, 50, 1);
+    ui_detail::set_stale(o, true);
+    rt.advance(50);
+    CHECK(pixel(s, 50, 1).red > line.red);         // lighter than live
+}
+
+TEST_CASE("shape: style.opa fades the fill")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "style": { "opa": 50 } })");
+    const lv_color32_t c = pixel(s, 50, 50);
+    const uint8_t r = c.red, g = c.green, b = c.blue;
+    CHECK(r > 240);
+    CHECK(g > 100);
+    CHECK(g < 160);
+    CHECK(b > 100);
+    CHECK(b < 160);
+    s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "stroke": "#ff0000", "stroke_width": 10, "style": { "opa": 50 } })");
+    const lv_color32_t e = pixel(s, 50, 2);
+    const uint8_t eg = e.green;
+    CHECK(eg > 100);
+    CHECK(eg < 160);
 }
