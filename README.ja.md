@@ -3580,7 +3580,7 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 | `severity`     | その重要度だけ表示する                                                                                 |
 | `days`         | `history`: 直近 N 日だけ（既定 0 = すべて）                                                            |
 | `blink`        | バナー: 未確認の間点滅する（既定 `true`）                                                              |
-| `labels`       | 表示文字の置き換え: `unacked` `active` `cleared` `empty` `idle` `all` `more`（`%d` が件数）`raised` `cleared_event` `acked_event`、列と絞り込みに出る重要度の語: `severity.critical`、`severity.warning` … |
+| `labels`       | 表示文字の置き換え: `unacked` `active` `cleared` `empty` `idle` `all` `more`（`%d` が件数。バナーでは書いたときだけ。書かなければ `(+2)`）`raised` `cleared_event` `acked_event`、列と絞り込みに出る重要度の語: `severity.critical`、`severity.warning` … |
 | `colors`       | 色をプロジェクトの色の決まりに合わせる: `{ "critical": "#c62828", "warning": "#ef6c00", "info": …, "text": 色付きの行の文字, "cleared": 解除済みの行, "history": 履歴の行, "history_text": それらの文字 }`（バナーも重要度と `text` を使う） |
 
 - 色は重要度（`critical` 赤 / `warning` 琥珀 / `info` 青、または `colors`）、状態は塗り方（未確認 = 塗りつぶし、確認済み = 薄く、

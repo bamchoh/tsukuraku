@@ -3580,7 +3580,7 @@ The numbers of `kpis` (for the span chosen; alarms with `"ack": false` are messa
 | `severity`     | Shows that severity only                                                                               |
 | `days`         | `history`: the last N days only (default 0 = all)                                                      |
 | `blink`        | Banner: blinks while unacknowledged (default `true`)                                                   |
-| `labels`       | Replaces the displayed texts: `unacked` `active` `cleared` `empty` `idle` `all` `more` (`%d` is the count) `raised` `cleared_event` `acked_event`, and the word of a severity in the column and the filter: `severity.critical`, `severity.warning`, ... |
+| `labels`       | Replaces the displayed texts: `unacked` `active` `cleared` `empty` `idle` `all` `more` (`%d` is the count; on a banner only when written, else `(+2)`) `raised` `cleared_event` `acked_event`, and the word of a severity in the column and the filter: `severity.critical`, `severity.warning`, ... |
 | `colors`       | The colours, to match the colours of the project: `{ "critical": "#c62828", "warning": "#ef6c00", "info": ..., "text": text on a coloured row, "cleared": a cleared row, "history": a row of the history, "history_text": text on those }` (the banner takes the severities and `text` too) |
 
 - The color is the severity (`critical` red / `warning` amber / `info` blue, or `colors`); the state is shown by the fill (unacknowledged = filled, acknowledged = faint,

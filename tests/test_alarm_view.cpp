@@ -331,6 +331,13 @@ TEST_CASE("alarm acknowledge on the screen needs the level, and is recorded")
     rt.advance(300);
     CHECK(lv_obj_get_child_count(body_of(list)) == 2);
     CHECK(std::string(lv_label_get_text(lv_obj_get_child(banner, 0))).find("Too hot  (+1)") != std::string::npos);
+    // "more" of labels, when the project writes it: at its %d, or the number after it (#560)
+    lv_obj_t* s2 = show("banners", J(R"~([ { "type": "alarm_banner", "w": 400, "labels": { "more": "他 %d 件" } },
+                                          { "type": "alarm_banner", "w": 400, "labels": { "more": "and" } } ])~"));
+    rt.advance(300);
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s2, 0), 0))).find("Too hot  他 1 件") != std::string::npos);
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s2, 1), 0))).find("Too hot  and 1") != std::string::npos);
+    ui().show_screen("alarms", "none");
     ui().call_action("alarm.ack", "");                      // the newest not acknowledged
     CHECK(alarms().unacked_count() == 0);
 

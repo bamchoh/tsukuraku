@@ -13,7 +13,7 @@
 //   "procedure": true            // (both) alarms with a procedure get a mark at the end of the row; a tap on it opens it
 //
 //   { "type": "alarm_banner", "w": "100%", "h": 36, "blink": true, "ack_on_tap": false,
-//     "labels": { "idle": "No alarms" } }
+//     "labels": { "idle": "No alarms", "more": "+%d more" } }   ("more" only when written; else "(+2)")
 //     The alarm to look at first - the most severe; of those an unacknowledged one; of those the newest - with the number of others;
 //     it blinks while something is not acknowledged. Its own on_click (e.g. goto the alarm
 //     screen) works as on any widget.
