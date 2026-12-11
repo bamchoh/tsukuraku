@@ -45,7 +45,7 @@ bool Binding::condition(const Value& v) const
 
 std::optional<lv_color_t> Binding::map_color(const Value& v) const
 {
-    if(const lv_color_t* c = color_map.find(v)) return *c;
+    if(const std::optional<lv_color_t>* c = color_map.find(v)) return *c;
     return std::nullopt;
 }
 
@@ -175,11 +175,13 @@ void Binding::on_tag_changed(const Value& v, const void* source)
             put_color(LV_STYLE_IMAGE_RECOLOR, LV_STYLE_IMAGE_RECOLOR_OPA, map_color(v));
             break;
         case BindKind::Fill:
-            if(!color_map.empty()) shape_set_fill(obj, map_color(v));      // (no map: nothing was set)
+        case BindKind::Stroke: {
+            if(color_map.empty()) break;                                    // (no map: nothing was set)
+            // not in the map: the shape's own colour; "none" in it: no paint, as "fill": "none" (the designer draws it so)
+            const std::optional<lv_color_t>* c = color_map.find(v);
+            (kind == BindKind::Fill ? shape_set_fill : shape_set_stroke)(obj, c ? *c : std::nullopt, c && !*c);
             break;
-        case BindKind::Stroke:
-            if(!color_map.empty()) shape_set_stroke(obj, map_color(v));
-            break;
+        }
         case BindKind::Anim:
             if(anim) { anim->cond = condition(v); anim->update(); }
             break;
@@ -912,7 +914,9 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
         else if(map) {
             for(auto it = map->begin(); it != map->end(); ++it) {
                 if(!it.value().is_string()) continue;
-                lv_color_t c = parse_color(it.value().get<std::string>(), lv_color_black());
+                const std::string t = it.value().get<std::string>();
+                std::optional<lv_color_t> c;
+                if(!((kind == BindKind::Fill || kind == BindKind::Stroke) && t == "none")) c = parse_color(t, lv_color_black());
                 b->color_map.add(iequals(it.key(), "default") ? "default" : it.key(), c);
             }
         }
