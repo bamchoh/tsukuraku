@@ -16,11 +16,16 @@
    later, no decision yet), status tags per unit not added.
 3. Now: #542 (shape widgets; also editing `line` on the canvas) - designing (brainstorming), nothing built.
    - User (2026-12-11): AI first (runtime + skill: JSON shapes), then people in the designer (points on the canvas).
-     Wants what other HMI designers have, or what is in demand, added too - a survey of GT Designer3 / GP-Pro EX /
-     WinCC / FactoryTalk / CODESYS shapes was running; bring its common core + extras to the user, then approaches.
-   - Found: panel already draws rect / circle (bg_color, border_color, visible bind work); a filled polygon needs new
-     drawing - LVGL 9.6 lv_draw_triangle (SW, anti-aliased) after splitting into triangles, no ThorVG; line keeps
-     points as text in props.js (`points`), drawn as an SVG polyline in canvas_widgets.js w_line.
+     Scope agreed (user, 2026-12-11): `shape` = rect (rounded) / ellipse / polygon; dashed lines (line + shapes); fill
+     level by a tag (tank); arrow ends on `line`. Later: pie, value-driven position / rotation (separate issue), pipe
+     parts, pattern fill. Survey: CODESYS / WinCC / GP-Pro EX / FT / GT3 / Omron (core = line, polygon, rect, ellipse,
+     dash, colour + visibility by tag; extras = fill level, pie, arrows).
+   - Approaches shown: A own drawing (lv_draw_triangle), B three types, C ThorVG. Then the user: SVG support is wanted
+     later - build this as its base? Found: LVGL lv_svg needs LV_USE_VECTOR_GRAPHIC + ThorVG (LV_USE_THORVG_INTERNAL,
+     2.3 MB of C++ source); lv_draw_sw_vector takes XRGB8888 (converts). LVGL SW dashes only horizontal / vertical
+     lines. hml_runtime.exe is 10.5 MB now. Proposed: C on ThorVG (lv_draw_vector), keys named after SVG
+     (fill, stroke, stroke_dasharray...), after a throwaway spike: size, build time, Pi 4 speed (lcd35), CI builds.
+     Waiting for the user's yes to the spike.
 
 ## Pending
 
