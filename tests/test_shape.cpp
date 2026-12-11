@@ -283,15 +283,15 @@ TEST_CASE("shape: a stale filled shape is veiled grey, a stale line-like shape i
 TEST_CASE("shape: a disabled shape fades by style_disabled")
 {
     Runtime rt;
-    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "style_disabled": { "opa": 50 } })");
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "style_disabled": { "opa": 80 } })");
     lv_obj_t* o = first(s);
     CHECK(color_near(pixel(s, 50, 50), RED));
     lv_obj_add_state(o, LV_STATE_DISABLED);
     rt.advance(400);
     const lv_color32_t c = pixel(s, 50, 50);
     const uint8_t g = c.green;
-    CHECK(g > 100);
-    CHECK(g < 160);
+    CHECK(g > 40);      // 80 % red over white: about 51 (the built-in disabled opa of 40 % would give about 153)
+    CHECK(g < 65);
     lv_obj_remove_state(o, LV_STATE_DISABLED);
     rt.advance(400);
     CHECK(color_near(pixel(s, 50, 50), RED));
