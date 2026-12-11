@@ -41,17 +41,18 @@ class Driver;
 
 class NetworkWrites {
 public:
-    static constexpr size_t   kLimit = 1024;      // writes that wait at most (past it: the newest of each tag)
+    static constexpr size_t   kLimit = 1024;      // writes that wait at most (past it: merged by tag, else refused)
     static constexpr uint32_t kAnswerMs = 1000;   // the OPC UA server waits this long for the UI thread's result
 
     struct Entry;
     // UI thread, after write_tag: the poster's own word on the result (MQTT: the log)
     using Done = std::function<void(const WriteResult&)>;
-    // Why a write was not queued, or not answered (Full: a newer write took its place - a flood)
+    // Why a write was not queued, or not answered (Full: a flood - a newer write of its tag took its place, or it was refused)
     enum class Lost { None, Full, Stopping, TimedOut };
 
     // Network thread: the write of `v` to `tag` for `origin`, from driver `owner`. nullptr: not queued (`lost`: the
-    // drivers are stopping) - nothing is written. Always queued otherwise (a flood: an older write gives its place).
+    // drivers are stopping, or Full: kLimit writes of other tags wait) - nothing is written. A flood: an older write of
+    // a tag written again gives its place.
     // `answer`: the poster waits for the result (wait) and may post the next value of the same request right after it.
     std::shared_ptr<Entry> post(const Driver* owner, Tag& tag, Value v, const WriteOrigin& origin, Done done = {}, Lost* lost = nullptr,
                                 bool answer = false);
@@ -73,7 +74,7 @@ public:
     void forget(const Driver* owner);
 
     size_t   waiting() const;
-    uint64_t dropped() const { return dropped_.load(); }     // since the start: gave their place to a newer write (a flood)
+    uint64_t dropped() const { return dropped_.load(); }     // since the start: gave their place to a newer write, or refused (a flood)
 
 private:
     void drop_locked(Entry& e, Lost why);

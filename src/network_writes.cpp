@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <unordered_set>
 #include "util.hpp"
 
 namespace hml {
@@ -39,11 +40,26 @@ std::shared_ptr<NetworkWrites::Entry> NetworkWrites::post(const Driver* owner, T
     if(closed_) return nullptr;
     bool gave = false;
     if(queue_.size() >= kLimit) {
-        // A flood: the newest value of a tag is the one that counts (as the drivers' write queue) - it takes the place of
-        // the one of that tag that waits, and goes to the end (the writes still go in the order they were made). A tag
-        // that does not wait: the oldest write gives its place. The last command always wins, at most kLimit wait.
-        auto old = std::find_if(queue_.rbegin(), queue_.rend(), [&](const std::shared_ptr<Entry>& x) { return x->tag == &tag; });
-        auto gone = old != queue_.rend() ? std::next(old).base() : queue_.begin();
+        // A flood (#526 Q6-1): only a write that a newer write of its tag supersedes gives its place - what the drivers'
+        // write queue merges too. The tag's own waiting write first (the new one goes to the end: the writes still go in
+        // the order they were made), else the oldest write of a tag that waits twice. Every write waiting is of another
+        // tag: the new one is refused (an OPC UA client gets BadTooManyOperations, MQTT the system log) - a write that
+        // was taken is never pushed out by one of another tag.
+        auto gone = queue_.end();
+        auto own = std::find_if(queue_.rbegin(), queue_.rend(), [&](const std::shared_ptr<Entry>& x) { return x->tag == &tag; });
+        if(own != queue_.rend()) gone = std::next(own).base();
+        else {
+            std::unordered_set<const Tag*> later;
+            for(auto it = queue_.end(); it != queue_.begin();) {
+                --it;
+                if(!later.insert((*it)->tag).second) gone = it;   // (walking back: the last found is the oldest)
+            }
+        }
+        if(gone == queue_.end()) {
+            dropped_++;
+            if(lost) *lost = Lost::Full;
+            return nullptr;
+        }
         drop_locked(**gone, Lost::Full);                         // (an OPC UA client that waits for it: answered now)
         queue_.erase(gone);
         dropped_++;
@@ -85,7 +101,7 @@ int NetworkWrites::run()
         std::lock_guard<std::mutex> l(lock_);
         const uint64_t dropped = dropped_.load();
         if(dropped != dropped_said_ && (dropped_said_ == 0 || millis() - said_at_ >= 1000)) {
-            HML_WARN("network writes: %llu merged or dropped (%llu since the start) - over %u waiting only the newest value of each tag is kept: a peer sends faster than the screen takes them",
+            HML_WARN("network writes: %llu merged or refused (%llu since the start) - over %u waiting a write takes the place of an older one of its tag, a write of another tag is refused: a peer sends faster than the screen takes them",
                      static_cast<unsigned long long>(dropped - dropped_said_), static_cast<unsigned long long>(dropped), static_cast<unsigned>(kLimit));
             dropped_said_ = dropped;
             said_at_ = millis();
