@@ -370,6 +370,15 @@ TEST_CASE("line: an arrow on a line that ends in a zero-length segment")
     CHECK(s != nullptr);
 }
 
+TEST_CASE("line: a short segment with an arrow at both ends keeps both heads")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "points": [[50,50],[56,50]], "stroke": "#000000", "stroke_width": 2, "marker_start": "arrow", "marker_end": "arrow" })");
+    // 6 px long, heads of 8 x 6 px: the end head points right (base x = 48), the start head left (base x = 58)
+    CHECK(dark(pixel(s, 49, 48)));          // (only the end head reaches here)
+    CHECK(dark(pixel(s, 57, 48)));          // (only the start head reaches here)
+}
+
 TEST_CASE("line: bind stroke by a map")
 {
     Runtime rt;

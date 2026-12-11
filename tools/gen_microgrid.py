@@ -342,7 +342,7 @@ def ends(a, b):
 for a, b in [('wind', 'hub'), ('solar', 'hub'), ('hub', 'city'), ('hub', 'battery'), ('hub', 'grid')]:
     (x1, y1), (x2, y2) = ends(a, b)
     flow.append({"type": "line", "x": 0, "y": 0, "points": [[round(x1), round(y1)], [round(x2), round(y2)]],
-                 "style": {"line_color": "#1f3a57", "line_width": 4, "line_rounded": True}})
+                 "stroke": "#1f3a57", "stroke_width": 6, "stroke_linecap": "round"})
 sparks = [('wind', 'hub', {"tag": "wind_kw", "gt": 1}, CYAN), ('solar', 'hub', {"tag": "solar_kw", "gt": 1}, SUN),
           ('hub', 'city', {"tag": "demand_kw", "gt": 1}, VIOLET),
           ('hub', 'battery', {"tag": "battery_kw", "gt": 1}, TEAL), ('battery', 'hub', {"tag": "battery_kw", "lt": -1}, TEAL),

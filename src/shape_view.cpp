@@ -135,11 +135,22 @@ void draw_line(lv_layer_t* layer, ShapeView& s, const lv_area_t& a, const std::f
     std::vector<lv_fpoint_t> poly;
     for(const lv_fpoint_t& p : s.points) poly.push_back({ static_cast<float>(a.x1) + p.x, static_cast<float>(a.y1) + p.y });
     lv_fpoint_t head_end[3], head_start[3];
-    const bool has_end = s.arrow_end && arrow_at_end(poly, s, head_end);
-    bool has_start = false;
+    // both heads come from the points as they are; only then is the line shortened (a short segment with two heads
+    // would else lose the start head: the end head leaves it no segment)
+    bool has_end = false, has_start = false;
+    lv_fpoint_t unused[3];
+    if(s.arrow_end) {
+        std::vector<lv_fpoint_t> copy = poly;
+        has_end = arrow_at_end(copy, s, head_end);
+    }
     if(s.arrow_start) {
+        std::vector<lv_fpoint_t> copy(poly.rbegin(), poly.rend());
+        has_start = arrow_at_end(copy, s, head_start);
+    }
+    if(has_end) arrow_at_end(poly, s, unused);
+    if(has_start) {
         std::reverse(poly.begin(), poly.end());
-        has_start = arrow_at_end(poly, s, head_start);
+        arrow_at_end(poly, s, unused);          // (a line that is gone already: no segment, nothing more to cut)
         std::reverse(poly.begin(), poly.end());
     }
     const lv_color_t color = tinted(*s.stroke);
@@ -254,7 +265,7 @@ void ext_draw_size(lv_event_t* e)
     float extra = 0;
     if(s->kind == ShapeView::Kind::Line && s->has_stroke()) {
         if(s->cap == LV_VECTOR_STROKE_CAP_SQUARE) extra = 0.71f * s->stroke_width;
-        if(s->arrow_start || s->arrow_end) extra = std::max(extra, std::max(arrow_length(*s), arrow_width(*s) / 2));
+        if(s->arrow_start || s->arrow_end) extra = std::max(extra, std::hypot(arrow_length(*s), arrow_width(*s) / 2));
     }
     const float total = std::min(over + std::max(reach, extra), 16000.f);
     auto* size = static_cast<int32_t*>(lv_event_get_param(e));
