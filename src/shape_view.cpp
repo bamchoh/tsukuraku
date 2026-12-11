@@ -5,7 +5,6 @@
 #include "ui.hpp"
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <vector>
 
 namespace hml {
@@ -97,6 +96,33 @@ void fill_part(lv_layer_t* layer, lv_vector_path_t* path, lv_color_t color, cons
     layer->_clip_area = saved;
 }
 
+// The stroke of the path in `color`, as the view sets it (width, join, cap, dash).
+// lv_draw_vector_dsc_create takes the clip of the layer as its scissor: call this with the layer's own clip in place.
+void stroke_path(lv_layer_t* layer, lv_vector_path_t* path, ShapeView& s, lv_color_t color)
+{
+    lv_draw_vector_dsc_t* dsc = lv_draw_vector_dsc_create(layer);
+    lv_draw_vector_dsc_set_fill_opa(dsc, LV_OPA_0);
+    lv_draw_vector_dsc_set_stroke_opa(dsc, LV_OPA_COVER);
+    lv_draw_vector_dsc_set_stroke_color(dsc, color);
+    lv_draw_vector_dsc_set_stroke_width(dsc, s.stroke_width);
+    lv_draw_vector_dsc_set_stroke_join(dsc, s.join);
+    lv_draw_vector_dsc_set_stroke_cap(dsc, s.cap);      // (butt but on a line: as LVGL's default)
+    lv_draw_vector_dsc_set_stroke_miter_limit(dsc, 4);
+    if(!s.dash.empty()) lv_draw_vector_dsc_set_stroke_dash(dsc, s.dash.data(), static_cast<uint16_t>(s.dash.size()));
+    lv_draw_vector_dsc_add_path(dsc, path);
+    lv_draw_vector(dsc);
+    lv_draw_vector_dsc_delete(dsc);
+}
+
+// The recolor of the layer mixed into a colour (LVGL does not mix it into the colours of a vector dsc).
+struct Tint {
+    lv_color32_t rc;
+    lv_color_t operator()(lv_color_t c) const
+    {
+        return rc.alpha ? lv_color_mix(lv_color_make(rc.red, rc.green, rc.blue), c, rc.alpha) : c;
+    }
+};
+
 float arrow_length(const ShapeView& s) { return std::max(3 * s.stroke_width, 8.f); }
 float arrow_width(const ShapeView& s) { return std::max(2.5f * s.stroke_width, 6.f); }
 
@@ -129,7 +155,7 @@ bool arrow_at_end(std::vector<lv_fpoint_t>& poly, const ShapeView& s, lv_fpoint_
     return true;
 }
 
-void draw_line(lv_layer_t* layer, ShapeView& s, const lv_area_t& a, const std::function<lv_color_t(lv_color_t)>& tinted)
+void draw_line(lv_layer_t* layer, ShapeView& s, const lv_area_t& a, const Tint& tinted)
 {
     if(!s.has_stroke() || s.points.size() < 2) return;
     std::vector<lv_fpoint_t> poly;
@@ -159,18 +185,7 @@ void draw_line(lv_layer_t* layer, ShapeView& s, const lv_area_t& a, const std::f
         if(i == 0) lv_vector_path_move_to(path, &poly[i]);
         else lv_vector_path_line_to(path, &poly[i]);
     }
-    lv_draw_vector_dsc_t* dsc = lv_draw_vector_dsc_create(layer);
-    lv_draw_vector_dsc_set_fill_opa(dsc, LV_OPA_0);
-    lv_draw_vector_dsc_set_stroke_opa(dsc, LV_OPA_COVER);
-    lv_draw_vector_dsc_set_stroke_color(dsc, color);
-    lv_draw_vector_dsc_set_stroke_width(dsc, s.stroke_width);
-    lv_draw_vector_dsc_set_stroke_join(dsc, s.join);
-    lv_draw_vector_dsc_set_stroke_cap(dsc, s.cap);
-    lv_draw_vector_dsc_set_stroke_miter_limit(dsc, 4);
-    if(!s.dash.empty()) lv_draw_vector_dsc_set_stroke_dash(dsc, s.dash.data(), static_cast<uint16_t>(s.dash.size()));
-    lv_draw_vector_dsc_add_path(dsc, path);
-    lv_draw_vector(dsc);
-    lv_draw_vector_dsc_delete(dsc);
+    stroke_path(layer, path, s, color);
     lv_vector_path_delete(path);
 
     const lv_area_t everywhere = { a.x1 - 0x4000, a.y1 - 0x4000, a.x2 + 0x4000, a.y2 + 0x4000 };
@@ -196,8 +211,7 @@ void draw_shape(lv_event_t* e)
     lv_obj_get_coords(obj, &a);
     // LVGL applies the opa of the object to the vector draw itself (the draw task carries the layer opa); the recolor it
     // does not (the colours are set on the vector dsc): a stale veil, or any recolor style, is mixed in here.
-    const lv_color32_t rc = layer->recolor;      // (this object and its parents, as LVGL builds it for a draw event)
-    auto tinted = [rc](lv_color_t c) { return rc.alpha ? lv_color_mix(lv_color_make(rc.red, rc.green, rc.blue), c, rc.alpha) : c; };
+    const Tint tinted{ layer->recolor };      // (this object and its parents, as LVGL builds it for a draw event)
 
     if(s->kind == ShapeView::Kind::Line) {
         draw_line(layer, *s, a, tinted);
@@ -234,19 +248,7 @@ void draw_shape(lv_event_t* e)
             fill_part(layer, path, tinted(*s->fill), below);
         }
     }
-    if(s->has_stroke()) {
-        lv_draw_vector_dsc_t* dsc = lv_draw_vector_dsc_create(layer);   // (a new one: the clip is the layer's again)
-        lv_draw_vector_dsc_set_fill_opa(dsc, LV_OPA_0);
-        lv_draw_vector_dsc_set_stroke_opa(dsc, LV_OPA_COVER);
-        lv_draw_vector_dsc_set_stroke_color(dsc, tinted(*s->stroke));
-        lv_draw_vector_dsc_set_stroke_width(dsc, s->stroke_width);
-        lv_draw_vector_dsc_set_stroke_join(dsc, s->join);
-        lv_draw_vector_dsc_set_stroke_miter_limit(dsc, 4);
-        if(!s->dash.empty()) lv_draw_vector_dsc_set_stroke_dash(dsc, s->dash.data(), static_cast<uint16_t>(s->dash.size()));
-        lv_draw_vector_dsc_add_path(dsc, path);
-        lv_draw_vector(dsc);
-        lv_draw_vector_dsc_delete(dsc);
-    }
+    if(s->has_stroke()) stroke_path(layer, path, *s, tinted(*s->stroke));      // (the clip is the layer's again)
     lv_vector_path_delete(path);
 }
 
