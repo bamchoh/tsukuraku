@@ -24,6 +24,9 @@ and render them with the runtime (`hml_runtime`) in the same folder as the desig
    (which tags to show, and the like). Decide details of the look without asking, and show the picture afterwards.
    **When the request comes with a picture of a screen** (a photo of the HMI in use today, a screenshot, a sketch on paper):
    also follow `reference/from-photo.md` (what to read from it, what to ask instead of guessing, another screen size, comparing the render with it).
+   **When the request is a whole HMI** (a machine or a line, several screens, a specification or a list of signals; an empty project):
+   first follow `reference/whole-hmi.md` - write the list of what it does (equipment, operations, alarms, screens), **have the user
+   confirm it before writing files**, and at the end prove each line with `--check` and a scenario.
 2. Decide the tags to use. **Use what exists; add what does not to `tags` in `project.json`** (report what you added).
    A value that nothing provides yet (a running time, a count per shift) needs a source: the PLC, or a script. Add the tag, show it,
    and **say in the report that it stays at its start value until the user decides where it comes from** - do not invent a script for it.
@@ -207,7 +210,7 @@ Things to know:
 - When rendering a screen, it is in the state of being logged in at the highest user level (screens and widgets with a `level` are visible too).
 - Characters not in the font (□ on the screen) are printed like `no glyph for: 温 度`. For `texts` it examines every language; for text written directly
   on a screen, that of the language and state being rendered. How to fix: if the project has no font, put in the Japanese font that comes with
-  the designer by the steps above. When it appears although there is a font (a character not in that font. `℃` or a rare kanji), replace it with
+  the designer by the steps above. When it appears although there is a font (a character not in that font. `℃`, or a kanji the subset lacks - not only rare ones: 拌 of 撹拌 is missing), replace it with
   a character that exists (`℃` → `°C` and the like), or have the user provide a font that contains the character.
 - The exit code is 0 if there are no errors, 1 if there are.
 

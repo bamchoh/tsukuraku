@@ -7,7 +7,7 @@
   - #549 `--test` with set / wait / expect tag; PLC tags as memory (`set_write_memory` in write_tag.cpp, `ScenarioMemory` in scenario.cpp); simulation off.
   - #550 `press` (by widget `"name"`, real pointer at its centre via ScriptPointer; refused when covered / level / disabled / not shown / duplicate name), expect screen / popup / alarm.
   - #551 README section "Testing what the project does (`--test`)" (en/ja), skill section, doc_examples.py knows scenarios (SCENARIOS = 3).
-- Stage 3 (equipment model): PR #559 (branch equipment-model). "equipment" in project.json (id, name, screens, tags;
+- Stage 3 (equipment model): done, PR #559 merged; decisions also on issue #491. "equipment" in project.json (id, name, screens, tags;
   roles running / fault reserved, fault may be a list). Names only: the runtime does not read it. --check
   (src/check_equipment.cpp) + designer (model_connect.js equipmentFindings) give problems (no/duplicate/bad id, unknown
   tag/screen, wrong kind) and advice (tag no screen shows, screen of "screens" without running, fault no alarm watches).
@@ -16,7 +16,13 @@
   - Decided with the user: running and other roles are "used" when a widget shows them; fault when a widget shows it
     OR an alarm's "tag" names it (a fault told by its alarm alone is fine). That is not "shown on a screen".
   - "equipment" is skipped by the stage-1 walk (it marked every string as used). Designer: tag / screen renames follow it.
-- Next: stage 4 = skill procedure + fresh-agent trial.
+- Stage 4 (skill procedure + fresh-agent trial): branch skill-whole-hmi, PR. reference/whole-hmi.md (list -> user confirms
+  -> make -> --check advice table + scenarios per operation / alarm / screen flow -> report), pointer in SKILL.md, README point 6
+  (en/ja), trial in tests/ai_trials/whole_hmi/ (A request only, B spec; both stopped with the list before writing; all
+  scenarios ok). Trial findings put into the skill (scale min/max in tag units, tank without running, __login, held
+  commands, missing kanji 拌). Runtime findings filed as #560 (check refuses alarm_list column equipment; --time and
+  alarm times; banner ignores labels.more) - not fixed, for the user to decide.
+- #491: all four stages done once this PR merges.
 
 ## Pending
 

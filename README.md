@@ -54,7 +54,11 @@ request, and wrote 21 screens with the alarms, trends, recipes, data log and the
    and ends with a table of what a picture cannot tell (where each value comes from, what a button really does) instead of guessing
    (`tools/skill/hml-screens/reference/from-photo.md`). Tried with fresh AIs on a clean screenshot, a tilted photo with a reflection and
    a hand sketch - pictures made by a script for the trial, not photos of a real machine yet (`tests/ai_trials/from_photo/`).
-6. **The designer follows.** It reloads the files the AI changed, shows its own list of problems, and you move, restyle or rewrite anything.
+6. **A whole HMI, checked line by line.** For a machine, a line or a specification, the AI first writes what the HMI must do - equipment,
+   operations, alarms, screens, open questions - and waits for you to confirm it. Then it builds, and proves each line with `--check` and
+   a scenario (`--test`) per operation, alarm and screen flow; the scenarios stay in the project (`tools/skill/hml-screens/reference/whole-hmi.md`;
+   tried with fresh AIs on a request and on a specification: `tests/ai_trials/whole_hmi/`).
+7. **The designer follows.** It reloads the files the AI changed, shows its own list of problems, and you move, restyle or rewrite anything.
 
 What it does not do: an AI does not set up the connection to your PLC (drivers, users and the settings of the device stay with you), and what a screen
 *means* (the right tag, the right unit) still needs a person's eye. The trial behind the demo was one run with one model. → "Having an AI make screens (the skill)"
@@ -1322,6 +1326,7 @@ an AI that can read and write files on the PC (Claude Code, the Claude desktop a
 | `reference/widgets.md` | The list of widgets, properties, styles and actions. Generated from the designer's `schema.js` (`node tools/skill/gen_reference.js`) |
 | `reference/binding-and-actions.md` | `bind`, actions, popups, languages, how to use widgets such as alarms, trends, meters, tables and log views, and how a screen uses the features outside the screens |
 | `reference/project-features.md` | The keys of the features outside the screens: template screens, schedules, sound, data transfers, mail, uploads |
+| `reference/whole-hmi.md` | A whole HMI (a machine, a line, a specification): the list of what it does (equipment, operations, alarms, screens), confirmed by you before any file is written, then proven line by line with `--check` and scenarios (`--test`) |
 | `examples/` | A sample project that runs as it is (an overview screen and a confirmation popup) |
 
 How to use it:

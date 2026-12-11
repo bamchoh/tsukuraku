@@ -1,0 +1,17 @@
+{ "name": "operations: start, stop, fault reset, acknowledge",
+  "steps": [
+    { "expect": { "screen": "main" } },
+    { "press": "start_btn", "hold_ms": 300 },
+    { "expect": { "tag": "line_start_cmd", "value": false } },
+    { "press": "stop_btn", "hold_ms": 300 },
+    { "expect": { "tag": "line_stop_cmd", "value": false } },
+    { "set": { "conv_fault": true } },
+    { "expect": { "alarm": "conv_fault", "active": true }, "within_ms": 1000 },
+    { "press": "nav_alarms" },
+    { "expect": { "screen": "alarms" } },
+    { "press": "ack_all_btn" },
+    { "press": "reset_btn", "hold_ms": 300 },
+    { "expect": { "tag": "fault_reset_cmd", "value": false } },
+    { "set": { "conv_fault": false } },
+    { "expect": { "alarm": "conv_fault", "active": false }, "within_ms": 1000 }
+  ] }
