@@ -1,0 +1,88 @@
+{
+ "title": "mb_gateway_late",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "a",
+   "type": "int"
+  },
+  {
+   "name": "b",
+   "type": "int"
+  },
+  {
+   "name": "c",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "modbus_tcp",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 502,
+   "unit_id": 1,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "holding:0-99"
+   ],
+   "poll_ms": 200,
+   "timeout_ms": 300,
+   "map": [
+    {
+     "tag": "a",
+     "area": "holding",
+     "addr": 1,
+     "unit_id": 1
+    },
+    {
+     "tag": "b",
+     "area": "holding",
+     "addr": 2,
+     "unit_id": 2
+    },
+    {
+     "tag": "c",
+     "area": "holding",
+     "addr": 3,
+     "unit_id": 3
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "mb_gateway_late"
+    },
+    {
+     "type": "button",
+     "name": "sb",
+     "x": 20,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "b = 50",
+     "on_click": {
+      "action": "set",
+      "tag": "b",
+      "value": 50
+     }
+    }
+   ]
+  }
+ ]
+}

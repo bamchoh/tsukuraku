@@ -19,8 +19,7 @@ namespace hml {
 namespace {
 
 const char* kNone = "(none)";
-constexpr int kGiveUpTicks = 40;        // 10 s: a request the driver did not get to is taken back (Driver::device_cancel)
-constexpr int kLostTicks = 4 * kGiveUpTicks;     // one on its way whose answer never comes (the driver was replaced)
+constexpr int kGiveUpTicks = 40;        // an answer that never comes (the driver was stopped)
 
 class DevicePage final : public SettingsPage {
 public:
@@ -162,10 +161,7 @@ public:
                 else say("Not written: " + r.error);
                 ticks_ = 0;                                       // (read at once: show what the device has now)
             }
-            // Given up only when it is certain: a write still waiting is taken back - it never goes out later (review
-            // Q5A-7: the page said "not written" and the write reached the device after); one on its way is waited for.
-            else if(++write_waited_ > kGiveUpTicks && d->device_cancel(write_id_)) { write_id_ = 0; say("Not written: the driver did not get to it in time - nothing was sent."); }
-            else if(write_waited_ > kLostTicks) { write_id_ = 0; say("No answer from the driver: the write may have reached the device - read the address to see."); }
+            else if(++write_waited_ > kGiveUpTicks) { write_id_ = 0; say("Not written: the driver did not answer."); }
         }
         if(read_id_) {
             if(d->device_take(read_id_, r)) {
@@ -178,7 +174,7 @@ public:
                 }
                 changed = true;
             }
-            else if(++waited_ > kGiveUpTicks) { d->device_cancel(read_id_); read_id_ = 0; waited_ = 0; }
+            else if(++waited_ > kGiveUpTicks) { read_id_ = 0; waited_ = 0; }
         }
         else if(ticks_++ % 2 == 0) {
             if(take_form()) changed = true;

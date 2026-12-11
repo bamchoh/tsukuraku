@@ -1,0 +1,5 @@
+{ "start_screen": "main", "screens": [ { "name": "main", "children": [ { "type": "label", "bind": "lamp" } ] } ],
+  "tags": [ { "name": "start", "type": "bool" }, { "name": "temp", "type": "float" }, { "name": "lamp", "type": "bool" } ],
+  "drivers": [ { "type": "modbus_tcp", "host": "127.0.0.1", "write_ranges": ["coil:0-10"], "map": [
+     { "tag": "start", "area": "coil", "addr": 1 }, { "tag": "temp", "area": "holding", "addr": 2, "access": "ro" } ] } ],
+  "scripts": [ { "name": "lamp", "trigger": "tag", "tag": "start", "code": "tag.lamp = tag.start\ntag.temp = 99" } ] }

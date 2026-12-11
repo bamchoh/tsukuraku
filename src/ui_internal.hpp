@@ -33,6 +33,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace hml {
@@ -42,6 +43,8 @@ inline namespace ui_detail {
 // ================================================================ helpers (ui_style.cpp)
 
 int32_t parse_size(const json* v, int32_t dflt);
+// "pivot_x" / "pivot_y" of a widget (px, or "50%"); the centre - lv_pct(50) - when it is not there
+int32_t parse_pivot(const json* v, const char* key);
 lv_align_t parse_align(const std::string& s);
 lv_flex_align_t parse_flex_align(const std::optional<std::string>& s, lv_flex_align_t dflt);
 lv_screen_load_anim_t parse_anim(const std::string& s);
@@ -264,6 +267,8 @@ void add_stale_styles(lv_obj_t* obj);   // once per widget, when it is made
 bool set_stale(lv_obj_t* obj, bool stale);   // true: it changed
 // The widget a binding of obj greys: obj, or the button whose text obj is (its fill is greyed too - review 5, Z3).
 lv_obj_t* stale_widget(lv_obj_t* obj);
+// The widgets built with a "name" (ui_widget.cpp; Ui::named_widgets): taken out when they are deleted
+std::unordered_map<lv_obj_t*, std::string>& widget_names();
 // A colour of obj was changed by a binding: the texts of the stale widgets around it are looked at again (review 5, Z4).
 void stale_colours_changed(lv_obj_t* obj);
 // The texts of a stale widget read 4.5 : 1 against what is behind them, as they are drawn (ui_binding.cpp). afresh:
@@ -300,6 +305,7 @@ struct ActionList {
     bool system_screen = false;       // a widget of the runtime's system settings screens (see touched_on_system_screen)
     bool login_screen = false;        // a widget of the runtime's login screen (see login_keys_allowed)
     bool release = false;             // "on_release": the OFF of a command that is ON while the widget is pressed
+    bool repeat = false;              // "on_long_press_repeat": an inc / dec / toggle of a PLC tag waits for the one before (Q7-2)
     bool forced = false;              // ... it ran already for this press, when the widget was taken away (see Held)
     std::string feedback;             // ... the tag of its "held_feedback" (held_feedback.hpp; "" = none)
 };

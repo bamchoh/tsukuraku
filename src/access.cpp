@@ -278,6 +278,7 @@ const std::vector<SectionInfo>& project_sections()
         { "key_management", K::Local, "the page System > Keys: behind the system level, and every key is accepted by a person at the device; the file is one inside the project folder" },
         { "comm_warning", K::Local, "a badge on the screen" },
         { "comm_warning_reopen_min", K::Local, "a badge on the screen" },
+        { "equipment", K::Local, "names only: which tags and screens belong to which machine (--check and the designer read it, the runtime does not)" },
     };
     return sections;
 }

@@ -344,14 +344,14 @@ struct Alarms::Impl {
         const bool note = blocked && now && !a.hit;
         if(blocked) { a.hit = now; now = false; }
         else a.hit = false;
-        auto noted = [&] { if(note) record_value(a, LogDb::now_ms(), "suppressed", a.tag->get().format(), a.shelved ? a.shelved_by : ""); };
+        auto noted = [&] { if(note) record_value(a, this->now(), "suppressed", a.tag->get().format(), a.shelved ? a.shelved_by : ""); };
         if(now == a.active) { a.pending = false; noted(); return; }
         if(const uint32_t d = now ? a.delay_ms : a.clear_delay_ms; d > 0 && !blocked) {
             if(!a.pending || a.pending_to != now) { a.pending = true; a.pending_to = now; a.pending_since = lv_tick_get(); }
             if(lv_tick_elaps(a.pending_since) < d) return;          // (the delay timer looks again)
         }
         a.pending = false;
-        const int64_t ts = LogDb::now_ms();
+        const int64_t ts = this->now();
         a.active = now;
         a.value = a.tag->get().format();
         if(now) {
@@ -386,7 +386,7 @@ struct Alarms::Impl {
     }
     void record_flood(const char* event, int value)
     {
-        const int64_t ts = LogDb::now_ms();
+        const int64_t ts = now();
         const std::string msg = vformat(sys_text(event == std::string("flood") ? "Alarm flood: %d alarms in %d min" : "Alarm flood over: %d alarms").c_str(),
                                         value, flood_minutes);
         db.add(ts, { "(flood)", event, "flood", msg, std::to_string(value), "" });
@@ -513,14 +513,14 @@ struct Alarms::Impl {
         HML_WARN("alarm '%s': shelved until %s, more than the %lld min it was shelved for from now (the clock was set back?) - it ends at %s",
                  a.name.c_str(), LogDb::format_time(a.shelved_until).c_str(), static_cast<long long>(len / 60000), LogDb::format_time(most).c_str());
         a.shelved_until = most;
-        record_value(a, LogDb::now_ms(), "shelved", std::to_string(most) + (a.shelve_reason.empty() ? "" : " " + a.shelve_reason), a.shelved_by);
+        record_value(a, now(), "shelved", std::to_string(most) + (a.shelve_reason.empty() ? "" : " " + a.shelve_reason), a.shelved_by);
         gen++;
     }
     void unshelve(Alarm& a, const std::string& user)
     {
         a.shelved = false;
         a.shelved_until = 0;
-        record_value(a, LogDb::now_ms(), "unshelved", "", user);
+        record_value(a, now(), "unshelved", "", user);
         a.shelved_by.clear();
         a.shelve_reason.clear();
         a.hit = false;
@@ -831,7 +831,7 @@ bool Alarms::ack(const std::string& name, const std::string& user)
         if(a->name != name) continue;
         if(a->acked) return false;
         a->acked = true;
-        a->acked_ms = LogDb::now_ms();
+        a->acked_ms = m.now();
         a->acked_by = user;
         m.record(*a, a->acked_ms, "acked", user);
         m.changed();
@@ -848,7 +848,7 @@ int Alarms::ack_all(const std::string& user)
     // by the log's own thread in one transaction (logdb.cpp).
     Impl& m = *impl_;
     Impl::Batch all_at_once(m);
-    const int64_t ts = LogDb::now_ms();
+    const int64_t ts = m.now();
     int n = 0;
     for(auto& a : m.items) {
         if(a->acked) continue;
@@ -870,7 +870,7 @@ bool Alarms::shelve(const std::string& name, int minutes, const std::string& use
     for(auto& a : m.items) {
         if(a->name != name) continue;
         if(!a->shelvable || a->shelved) return false;
-        const int64_t ts = LogDb::now_ms();
+        const int64_t ts = m.now();
         // the operator has seen it: it is acknowledged by who shelves it
         if(!a->acked) {
             a->acked = true; a->acked_ms = ts; a->acked_by = user;
@@ -920,6 +920,7 @@ int Alarms::severity_rank(const std::string& s)
 }
 
 void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::move(now_ms); }
+int64_t Alarms::now_ms() const { return impl_->now(); }
 
 // The tag's device (the driver whose connection is away)
 static std::string away_name(const Tag& t) { return t.device_driver(); }

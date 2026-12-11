@@ -13,7 +13,7 @@
 //   "procedure": true            // (both) alarms with a procedure get a mark at the end of the row; a tap on it opens it
 //
 //   { "type": "alarm_banner", "w": "100%", "h": 36, "blink": true, "ack_on_tap": false,
-//     "labels": { "idle": "No alarms" } }
+//     "labels": { "idle": "No alarms", "more": "+%d more" } }   ("more" only when written; else "(+2)")
 //     The alarm to look at first - the most severe; of those an unacknowledged one; of those the newest - with the number of others;
 //     it blinks while something is not acknowledged. Its own on_click (e.g. goto the alarm
 //     screen) works as on any widget.
@@ -28,6 +28,10 @@
 #include "jsonutil.hpp"
 
 namespace hml {
+
+// The columns an alarm_list can show (its "columns"), one list for the widget and for --check: the check knew no
+// "equipment" and refused it, so an AI that read the check took the column away (#560).
+inline constexpr const char* kAlarmListColumns[] = { "time", "severity", "equipment", "message", "state" };
 
 lv_obj_t* build_alarm_list(lv_obj_t* parent, const json& w);
 lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w);

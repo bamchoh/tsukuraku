@@ -130,6 +130,24 @@
     eq(M.st.undo.length, 1, 'undo steps');
   });
 
+  await test('panel overflow (#487): the canvas shows the children up to N px outside the panel, not beyond', async () => {
+    const n = M.screen().children.length;
+    M.mutate(() => { M.screen().children.push({ type: 'panel', x: 300, y: 200, w: 120, h: 60, overflow: 30, style: { pad: 0, border_width: 0 }, children: [
+      { type: 'button', x: 100, y: 10, w: 80, h: 40 } ] }); });
+    App.doRefresh();
+    await frame();
+    const el = document.querySelector('#canvas [data-path="' + n + '"]');
+    eq(getComputedStyle(el).clipPath, 'inset(-30px)');
+    const r = Canvas.root.getBoundingClientRect(), z = M.st.zoom;
+    const at = (x, y) => { const e = document.elementFromPoint(r.left + x * z, r.top + y * z); return e && e.closest('.lv') ? e.closest('.lv').dataset.path : ''; };
+    eq(at(440, 220), n + '.0', 'within 30 px: shown');
+    ok(at(470, 220) !== n + '.0', 'beyond 30 px: cut');
+    M.mutate(() => { delete M.get([n]).overflow; });
+    App.doRefresh();
+    await frame();
+    ok(at(440, 220) !== n + '.0', 'without overflow: cut at the edge');
+  });
+
   await test('problems: counted in the status bar, listed, and a click goes there', async () => {
     eq(App.problems.length, 0, 'the demo project has no problems');
     M.mutate(() => { M.get([1]).children.push({ type: 'label', text: 'x', bind: { text: 'no_such_tag' }, on_click: [{ action: 'goto', screen: 'missing' }] }); });
@@ -842,7 +860,7 @@
 
   await test('date and time input: in the palette, the rollers of each mode', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
-    ok(pal.some(t => /日付・時刻の入力/.test(t)), 'palette: ' + pal.join(','));
+    ok(pal.some(t => /日付と時刻の入力/.test(t)), 'palette: ' + pal.join(','));
     App.addWidget('datetime_input'); await frame();
     const p = M.st.sel, find = () => Canvas.root.querySelector('[data-path="' + U.pathStr(p) + '"]');
     ok(find() && find().classList.contains('lv-datetime_input'), 'drawn');
@@ -1579,6 +1597,22 @@
     Panels.showView('screen');
   });
 
+  await test('readProject gives the code of the script files inside the folder - not of one outside it, nor a missing one (#491)', async () => {
+    const file = M.st.path, dir = M.st.dir;
+    const orig = await host.readProject(file);
+    const p = U.parseLooseJson(orig.project);
+    p.scripts = (p.scripts || []).concat([{ name: 'conn_in', trigger: 'startup', file: 'scripts/conn_in.lua' },
+      { name: 'conn_out', trigger: 'startup', file: '../conn_out.lua' }, { name: 'conn_gone', trigger: 'startup', file: 'scripts/conn_gone.lua' }]);
+    try {
+      ok((await host.writeFiles(dir, [{ rel: 'scripts/conn_in.lua', text: 'goto_screen("x")\n' }, { rel: 'project.json', text: U.toJson(p) }])).ok, 'written');
+      const r = await host.readProject(file);
+      const got = (r.script_files || []).filter(f => /^(scripts\/conn_|\.\.)/.test(f.file));
+      eq(JSON.stringify(got), JSON.stringify([{ file: 'scripts/conn_in.lua', text: 'goto_screen("x")\n' }]), 'only the file inside the folder');
+    } finally {
+      await host.writeFiles(dir, [{ rel: 'project.json', text: orig.project }]);
+    }
+  });
+
   await test('sim drivers: opening a project with one asks once to move its items into "simulation"; nothing is written before Save (#452)', async () => {
     const file = M.st.path, dir = M.st.dir, ask = App.ask;
     const orig = await host.readProject(file);
@@ -2189,8 +2223,11 @@
   });
 
   await test('unsaved work: the question names the project; Esc keeps the copy; a copy made on other files is not put over the files there (review 5 FR13)', async () => {
-    const dir = sibling('r5_copy'), path = dir + '/project.json';
+    const dir = sibling('r5_copy'), path = dir + '/project.json', look = App.checkOutside;
     eq((await host.writeFiles(dir, small('First'))).ok, true);
+    // (the test writes the files as another program would, while there are changes here: the designer's own look every
+    // few seconds would ask about that first and its box would come before the one this test waits for - #552)
+    App.checkOutside = () => Promise.resolve();
     try {
       await App.open(path);
       M.mutate(() => { M.st.project.title = 'First, not saved'; M.screen().children.push({ type: 'label', text: 'unsaved' }); });
@@ -2260,7 +2297,7 @@
         c = await copyOf(path);
         ok(!c.now && !c.later, 'deleted');
       }
-    } finally { await backToDemo(); }
+    } finally { App.checkOutside = look; await backToDemo(); }
   });
 
   await test('Save looks at the files first: one changed outside a moment ago is not written over without asking; a screen added here is no outside change (review 5 FR13)', async () => {

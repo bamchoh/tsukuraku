@@ -1,9 +1,4 @@
 # s7_hdrerr: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ conn | changelog.d/s7-on-flow.md (Changed: the header error 8500, wrong PDU length, gives the connection up - a new connection and setup; 0.11.0 took it as a refusal on the same connection. The 8500 lasts 1.1 s: one reconnect within it (after 0.5 s) gets 8500 again, the next (after 1 s) reads)
-+ hello ok | changelog.d/s7-on-flow.md (Changed: as above - the ISO connection request of each new connection)
-+ setup ok | changelog.d/s7-on-flow.md (Changed: as above - "setup communication" of each new connection)
-- plc_ok: true | changelog.d/s7-on-flow.md (Changed: while the 8500 lasts the connection is given up, so the status tag is 0 until the PLC was read on a new connection)
-+ plc_ok: true -> false -> true | changelog.d/s7-on-flow.md (Changed: as above)
-- w4: 5 -> 6 -> 5 -> 50 -> 51 | changelog.d/show-read-values.md (Changed: a PLC tag shows only what was read - the inc at 3 s writes 6, the PLC refuses it with the header error 8104, and w4 keeps the 5 read last; 0.11.0 held the 6 nobody read until reads came back at 4 s. The requests are the same: 6 (err8104), 51)
-+ w4: 5 -> 50 -> 51 | changelog.d/show-read-values.md (Changed: as above)
+- W DB1 4 [0, 6] byte err8104 | changelog.d/rmw-inc-dec-toggle.md (Changed: the inc at 3 s reads DB1.DBW4 first; the PLC refuses that read with 8104, so nothing is written - before, 6 was written and refused)
+- R DB1 4 x2 byte err8104 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the read that came after that write)

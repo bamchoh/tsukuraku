@@ -132,6 +132,17 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
 
     if(iequals(type, "panel") || iequals(type, "container") || iequals(type, "obj")) {
         obj = lv_obj_create(parent);
+        // "overflow": N (#487) - the children are drawn up to N px around the panel, and pressed there (LVGL looks for
+        // them in the panel's area grown by its extra draw size, lv_indev.c); beyond N they are cut as before. The
+        // flag alone does nothing in LVGL 9.6: it needs the extra draw size. Such a panel does not scroll (a scroll
+        // would move the children it shows outside; "scroll on focus" would scroll an outside button in).
+        // 0: off; else 1 .. 1024 (the nearest is used - schema.js).
+        if(const double n = jnum(w, "overflow", 0); n != 0 && !std::isnan(n)) {
+            lv_obj_set_overflow_visible(obj, true);
+            lv_obj_set_ext_draw_size(obj, static_cast<int32_t>(std::clamp(std::trunc(n), 1.0, 1024.0)));
+            lv_obj_refresh_ext_draw_size(obj);
+            lv_obj_set_scrollable(obj, false);
+        }
     }
     else if(iequals(type, "label")) {
         wk = Widget::Label;
@@ -318,7 +329,9 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
                 if(!fit.empty() || jhas(w, "zoom") || jhas(w, "rotation"))
                     HML_WARN("image '%s': fit, zoom and rotation are for PNG only (a JPEG / BMP is shown in its own size)", src.empty() ? "(by tag)" : src.c_str());
             }
-            else if(jhas(w, "zoom") || jhas(w, "rotation")) {
+            else {
+                // the point it turns and grows around, on the picture (also for a rotation / zoom of its "animate")
+                if(jhas(w, "pivot_x") || jhas(w, "pivot_y")) lv_image_set_pivot(obj, parse_pivot(jget(w, "pivot_x"), "pivot_x"), parse_pivot(jget(w, "pivot_y"), "pivot_y"));
                 if(jhas(w, "zoom")) lv_image_set_scale(obj, static_cast<uint32_t>(jnum(w, "zoom", 1.0) * 256));
                 if(jhas(w, "rotation")) lv_image_set_rotation(obj, static_cast<int32_t>(jnum(w, "rotation", 0) * 10));
             }
@@ -434,8 +447,21 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         }, LV_EVENT_HIT_TEST, nullptr);
     }
     parse_access(obj, w);
+    // "name": what a scenario presses the widget by (scenario.hpp, Ui::named_widgets) - forgotten when it goes
+    if(const std::string n = jstr(w, "name", ""); !n.empty()) {
+        widget_names()[obj] = n;
+        lv_obj_add_event_cb(obj, [](lv_event_t* e) { widget_names().erase(static_cast<lv_obj_t*>(lv_event_get_current_target(e))); }, LV_EVENT_DELETE, nullptr);
+    }
     build_children(obj, w);
     return obj;
 }
+
+inline namespace ui_detail {
+std::unordered_map<lv_obj_t*, std::string>& widget_names()
+{
+    static std::unordered_map<lv_obj_t*, std::string> names;
+    return names;
+}
+} // namespace ui_detail
 
 } // namespace hml

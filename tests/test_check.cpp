@@ -9,6 +9,7 @@
 #include "temp_dir.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -293,7 +294,8 @@ TEST_CASE("check: an action list that sets a tag twice is no pulse - only the la
         { "type": "button", "on_click": [ { "action": "set", "tag": "go", "value": true }, { "action": "set", "tag": "go", "value": false } ] },
         { "type": "button", "on_click": [ { "action": "set", "tag": "sp", "value": 42 }, { "action": "set", "tag": "go", "value": true } ] },
         { "type": "button", "on_click": [ { "action": "inc", "tag": "sp", "by": 1 }, { "action": "inc", "tag": "sp", "by": 1 } ] },
-        { "type": "button", "on_press": { "action": "set", "tag": "go", "value": true }, "on_release": { "action": "set", "tag": "go", "value": false } } ] })json");
+        { "type": "button", "on_press": { "action": "set", "tag": "go", "value": true }, "on_release": { "action": "set", "tag": "go", "value": false } },
+        { "type": "label", "bind": "go" }, { "type": "label", "bind": "sp" } ] })json");
     // advice, not a problem: such a project runs (only the last value goes out) and a device installs it (as #443)
     std::vector<CheckProblem> advice;
     const auto problems = check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
@@ -595,6 +597,8 @@ TEST_CASE("check: what a bug hunt found the runtime took silently")
       { "type": "trend", "group": "g", "min": 10, "max": 0, "range_s": 10 },
       { "type": "bar_chart", "group": "g", "tag": "n", "bars": 100, "bucket_s": 5 },
       { "type": "alarm_list", "mode": "past", "columns": ["time", "who"] },
+      { "type": "alarm_list", "columns": ["time", "severity", "equipment", "message", "state"] },
+      { "type": "alarm_list", "mode": "history", "columns": ["equipment", "message"] },
       { "type": "alarm_summary", "sort": "name", "days": -3 },
       { "type": "log_view", "source": "data", "group": "g", "min_level": "fatal" } ] })json");
     const auto l = p.check();
@@ -612,11 +616,12 @@ TEST_CASE("check: what a bug hunt found the runtime took silently")
             "on_click (set): value: \"maybe\" is not true or false", "on_click (call): unknown fn \"no.such\"", "data_log.sample: unknown data log group \"nogroup\"",
             "on_click (close): \"a\" is a screen, not a popup", "on_click (popup): set.n: \"x\" is not a number", "(trend): max has to be above min",
             "(trend): range_s 10: 60 or more", "(bar_chart): bars 100: 1 .. 48", "(bar_chart): bucket_s 5: 60 .. 86400", "(alarm_list): mode \"past\" is not one of current, history",
-            "(alarm_list): columns: \"who\"", "(alarm_summary): sort \"name\" is not one of count, time", "(alarm_summary): days -3: 1 or more",
+            "(alarm_list): columns: \"who\" is not one of time, severity, equipment, message, state", "(alarm_summary): sort \"name\" is not one of count, time", "(alarm_summary): days -3: 1 or more",
             "(log_view): min_level \"fatal\" is not one of info, warn, error" }) {
         CAPTURE(want);
         CHECK(has(l, want));
     }
+    CHECK_FALSE(has(l, "columns: \"equipment\""));      // the runtime shows it (#560)
 }
 
 TEST_CASE("check: a tag name with a dot (or not a name) is reported")
@@ -1106,6 +1111,30 @@ TEST_CASE("check: a number the runtime takes the nearest of is advice that names
     }
 }
 
+TEST_CASE("check: pivot_x / pivot_y - a number or a percent; too far is advice; on a widget that neither turns nor grows, advice (#487)")
+{
+    Proj p;
+    const char* env = std::getenv("HML_TEST_SOURCE_DIR");
+    fs::copy_file(fs::u8path(std::string(env && *env ? env : HML_TEST_SOURCE_DIR) + "/tests/assets/images/pic.png"), p.dir / "pic.png");
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "image", "src": "pic.png", "rotation": 45, "pivot_x": "50%", "pivot_y": 29 },
+        { "type": "label", "text": "a", "pivot_x": -3.5, "pivot_y": "+12.5%", "animate": "spin" },
+        { "type": "panel", "pivot_y": 0, "animate": { "prop": "zoom", "to": 1.5 } },
+        { "type": "label", "text": "b", "pivot_x": "50", "pivot_y": true, "animate": { "prop": "rotation", "to": 90 } },
+        { "type": "label", "text": "c", "pivot_x": 20000, "pivot_y": "-1500%", "animate": { "preset": "spin" } },
+        { "type": "image", "src": "pic.png", "pivot_x": 0, "animate": { "prop": "opa", "to": 0, "time": 500 } } ] })json");
+    const Said s = check_both(p);
+    auto at = [](const std::vector<std::string>& l, const char* where) { int n = 0; for(const auto& x : l) if(x.find(where) != std::string::npos && x.find("pivot") != std::string::npos) n++; return n; };
+    for(const char* fine : { "children[0] ", "children[1] ", "children[2] " }) { CAPTURE(fine); CHECK(at(s.problems, fine) + at(s.advice, fine) == 0); }
+    CHECK(has(s.problems, "children[3] (label): pivot_x: a number (px) or a percent (\"50%\") - the centre is used"));
+    CHECK(has(s.problems, "children[3] (label): pivot_y: a number (px) or a percent"));
+    CHECK(has(s.advice, "children[4] (label): pivot_x 20000 is outside -10000 .. 10000 px - the device uses 10000 px"));
+    CHECK(has(s.advice, "children[4] (label): pivot_y \"-1500%\" is outside -1000 .. 1000 % - the device uses -1000 %"));
+    CHECK(has(s.advice, "children[5] (image): pivot_x / pivot_y: the widget neither turns nor grows"));
+    CHECK(s.problems.size() == 2);
+}
+
 TEST_CASE("check: another name or another case of a value the runtime takes is advice naming the official one (#452 D7, D8, D10)")
 {
     Proj p;
@@ -1349,4 +1378,61 @@ TEST_CASE("check: a Modbus RTU / ASCII line too slow for its rows - a round woul
     CHECK_FALSE(has(a, "drivers[2] (line2): a round of reading"));          // the limit is 5 s
     CHECK_FALSE(has(a, "drivers[3] (line3): a round of reading"));          // 115200 baud
     CHECK(has(a, "drivers[4] (line4): a round of reading takes at least"));  // ASCII, 7E1: 70 rows x 32 characters x 10 bits = 2.3 s
+}
+
+// #487: "overflow" of a panel - with "scrollable": true a problem, a child beyond it advice, a value outside 1 .. 1024 advice
+TEST_CASE("check: panel overflow - with scrollable true a problem; a child or its x / y animation beyond N is advice")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "panel", "w": 100, "h": 60, "overflow": 20, "style": { "pad": 0 }, "children": [
+        { "type": "button", "x": 90, "y": 10, "w": 30, "h": 30 },
+        { "type": "button", "x": 90, "y": 10, "w": 40, "h": 30 },
+        { "type": "label", "x": -25, "y": 0 },
+        { "type": "led", "x": 0, "y": 0, "w": 10, "h": 10, "animate": { "prop": "y", "from": 0, "to": 75 } },
+        { "type": "led", "x": 0, "y": 0, "w": 10, "h": 10, "animate": [ { "prop": "opa", "to": 0 }, { "prop": "x", "from": -10, "to": 120 } ] },
+        { "type": "button", "align": "center", "x": 300, "w": 30, "h": 30 },
+        { "type": "button", "x": 0, "y": 0, "w": "200%", "h": 30 } ] },
+      { "type": "panel", "w": 100, "h": 60, "overflow": 20, "scrollable": true, "children": [] },
+      { "type": "panel", "w": 100, "h": 60, "overflow": 2000, "scrollable": false, "children": [] },
+      { "type": "panel", "w": 100, "h": 60, "children": [ { "type": "button", "x": 300, "w": 30, "h": 30 } ] },
+      { "type": "panel", "w": 100, "h": 60, "overflow": 10, "style": { "pad": 0, "pad_left": 30, "border_width": 2 }, "children": [
+        { "type": "button", "x": -40, "w": 20, "h": 20 }, { "type": "button", "x": -50, "w": 20, "h": 20 } ] },
+      { "type": "panel", "w": 100, "h": 60, "overflow": 10, "flex": "row", "children": [ { "type": "button", "x": 300, "w": 30, "h": 30 } ] },
+      { "type": "panel", "x": 0, "y": 0, "w": 100, "h": 60, "overflow": 10, "children": [ { "type": "button", "x": 90, "y": 0, "w": 30, "h": 30 } ] } ] })json");
+    const Said s = check_both(p);
+    CHECK_FALSE(has(s.advice, "children[0].children[0] (button): reaches"));                 // 20 px outside: shown
+    CHECK(has(s.advice, "children[0].children[1] (button): reaches 30 px outside its panel, which shows 20 (\"overflow\"): the part beyond is cut and cannot be pressed"));
+    CHECK(has(s.advice, "children[0].children[2] (label): reaches 25 px outside"));
+    CHECK(has(s.advice, "children[0].children[3] (led): reaches 25 px outside"));     // y up to 75: 75 + 10 - 60
+    CHECK(has(s.advice, "children[0].children[4] (led): reaches 30 px outside"));     // x up to 120: 120 + 10 - 100
+    CHECK_FALSE(has(s.advice, "children[0].children[5] (button): reaches"));                 // aligned: not measured
+    CHECK_FALSE(has(s.advice, "children[0].children[6] (button): reaches"));                 // a size in %: not measured
+    CHECK(has(s.problems, "children[1] (panel): overflow and \"scrollable\": true: a panel that shows its children outside it does not scroll"));
+    CHECK_FALSE(has(s.problems, "children[2] (panel)"));
+    CHECK(has(s.advice, "children[2] (panel): overflow 2000: 1 .. 1024 (a whole number) - the device uses 1024"));
+    CHECK_FALSE(has(s.advice, "children[3].children[0] (button): reaches"));                  // no overflow: not said
+    CHECK_FALSE(has(s.advice, "children[4].children[0] (button): reaches"));                  // 2 + 30 - 40 = -8: within 10
+    CHECK(has(s.advice, "children[4].children[1] (button): reaches 18 px outside"));
+    CHECK_FALSE(has(s.advice, "children[5].children[0] (button): reaches"));                  // flex: not measured
+    CHECK(has(s.advice, "children[6].children[0] (button): reaches 34 px outside"));  // the pad not stated: 14 - 14 + 90 + 30 - 100
+}
+
+TEST_CASE("check: inc / dec / toggle of a tag its device does not read back (\"wo\") or that an MQTT broker gives - refused at run time, a problem here (#531)" * doctest::test_suite("safety"))
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a",
+      "tags": [ { "name": "rw", "type": "int" }, { "name": "wo", "type": "int" }, { "name": "sub", "type": "int" }, { "name": "hmi", "type": "int" } ],
+      "drivers": [ { "type": "modbus_tcp", "host": "h", "map": [ { "tag": "rw", "addr": 0 }, { "tag": "wo", "addr": 1, "access": "wo" } ] },
+                   { "type": "mqtt", "host": "b", "tls": false, "subscribe": [ { "tag": "sub", "topic": "s" } ] } ],
+      "screens": [ { "name": "a", "children": [
+        { "type": "button", "on_click": [ { "action": "inc", "tag": "rw" }, { "action": "dec", "tag": "hmi" }, { "action": "set", "tag": "wo", "value": 1 } ] },
+        { "type": "button", "on_click": { "action": "inc", "tag": "wo" } },
+        { "type": "button", "on_click": { "action": "toggle", "tag": "sub" } } ] } ] })json");
+    const auto lines = p.check();
+    for(const auto& l : lines) MESSAGE(l);
+    CHECK(has(lines, "children[1] (button): on_click (inc): \"wo\": its row of \"modbus_tcp\" is write only (\"wo\"): the device does not read it back - inc counts"));
+    CHECK(has(lines, "children[2] (button): on_click (toggle): \"sub\": its value comes from an MQTT broker (subscribe)"));
+    CHECK_FALSE(has(lines, "children[0]"));             // (a tag it reads and writes, a tag of the HMI, a "set" of the "wo" one)
 }

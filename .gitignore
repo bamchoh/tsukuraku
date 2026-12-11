@@ -18,3 +18,7 @@ __pycache__/
 
 # what a device keeps for itself (written by a run of the runtime)
 projects/*/project.local.json
+
+# writing skills copied from someone else's gist (no licence): kept locally, not published
+.claude/skills/japanese-tech-writing/
+.claude/skills/cognitive-rhythm-writing/

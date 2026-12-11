@@ -1,6 +1,6 @@
 ---
 name: hml-screens
-description: Create or change screens of a Tsukuraku (HMI designer and runtime; screens are HML JSON files) project: screen JSON, tags, bindings, actions. Use for requests like "make a screen like this", "add a button", "make this screen easier to read", and when working with project.json, screens/*.json or .hmlproj. Also for requests in Japanese: ツクラク（Tsukuraku）のプロジェクトに画面を作る・直す。「こんな感じで画面を作って」「ボタンを足して」「この画面を見やすくして」のような依頼や、project.json・screens/*.json・.hmlproj を扱うときに使う。
+description: Create or change screens of a Tsukuraku (HMI designer and runtime; screens are HML JSON files) project: screen JSON, tags, bindings, actions. Use for requests like "make a screen like this", "add a button", "make this screen easier to read", and when working with project.json, screens/*.json or .hmlproj. Also for requests in Japanese: ツクラク（Tsukuraku）のプロジェクトの画面を作ったり直したりする。「こんな感じで画面を作って」「ボタンを足して」「この画面を見やすくして」のような依頼で使う。project.json、screens/*.json、.hmlproj を扱うときにも使う。
 ---
 
 # Making HML screens
@@ -24,6 +24,9 @@ and render them with the runtime (`hml_runtime`) in the same folder as the desig
    (which tags to show, and the like). Decide details of the look without asking, and show the picture afterwards.
    **When the request comes with a picture of a screen** (a photo of the HMI in use today, a screenshot, a sketch on paper):
    also follow `reference/from-photo.md` (what to read from it, what to ask instead of guessing, another screen size, comparing the render with it).
+   **When the request is a whole HMI** (a machine or a line, several screens, a specification or a list of signals; an empty project):
+   first follow `reference/whole-hmi.md` - write the list of what it does (equipment, operations, alarms, screens), **have the user
+   confirm it before writing files**, and at the end prove each line with `--check` and a scenario.
 2. Decide the tags to use. **Use what exists; add what does not to `tags` in `project.json`** (report what you added).
    A value that nothing provides yet (a running time, a count per shift) needs a source: the PLC, or a script. Add the tag, show it,
    and **say in the report that it stays at its start value until the user decides where it comes from** - do not invent a script for it.
@@ -37,6 +40,7 @@ and render them with the runtime (`hml_runtime`) in the same folder as the desig
    (if there is text next to it that shows a value, check with the longest value using `--set`).
    The back button is `{ "action": "back" }` (returns to the previous screen). If the destination is fixed, `goto`.
 4. **Check** ("How to check" below). Get rid of the `--check` errors, look at the picture, and fix overlap, overflow and poor readability.
+   When the project has scenarios (`tests/*.json`), run each with `--test` too.
    Rework from the picture 2 to 3 times at most.
 5. Report: the files made / changed, the tags added, what you decided, the points you want the user to look at.
    At the end, say "Check the look and the Problems list in the designer" (an open designer reloads by itself
@@ -94,6 +98,8 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
   To put an icon and text side by side in a button: `{ "type": "button", "flex": "row", "flex_main": "center", "flex_cross": "center", "flex_track": "center", "style": { "pad_column": 8 }, "children": [ image, label ] }`
   (do not write `text`; the text is a child `label`). `flex_cross` alone does not centre vertically.
   Things placed at a fixed position (the title of the screen, a button in a corner) use `x` `y` or `align`.
+- A panel cuts its children at its edge. For a part that sticks out (a badge on a corner, a handle), give the panel `"overflow": N` (px): its children
+  are drawn and can be pressed up to N px outside it, beyond that they are cut. Such a panel does not scroll. Keep N small (the larger, the more is drawn again).
 - The basic arrangement is: title and status at the top, the main information in the middle, operation at the bottom or the right. If the existing screens have an arrangement, match it.
 
 **Touch**
@@ -187,7 +193,7 @@ rendered: overview -> C:\...\overview.png
      (if only the popup's name is written, it opens on top of the project's `start_screen`).
    - `--at 600`: the picture about 600 milliseconds after the screen appears (to see the middle of an `animate`. 200 if omitted).
    - `--lang en`: render in that language. **For a project with more than one language, render in every language** (lengths differ by translation, and only one may overflow).
-   - `--time "2026-11-22 08:30:00"`: `sys.date` / `sys.time` / `sys.datetime` show this time instead of the clock (a clock in the header
+   - `--time "2026-11-22 08:30:00"`: `sys.date` / `sys.time` / `sys.datetime` and the times of alarms show this time instead of the clock (a clock in the header
      then looks the same in every render, and two renders can be compared).
    - `--set temp=34.5 --set run=true`: render with tag values changed. Use it for screens whose look changes with values.
      An alarm appears when the values make the condition in `alarms` true (example: `temp` greater than `temp_hi`).
@@ -204,13 +210,44 @@ Things to know:
 - When rendering a screen, it is in the state of being logged in at the highest user level (screens and widgets with a `level` are visible too).
 - Characters not in the font (□ on the screen) are printed like `no glyph for: 温 度`. For `texts` it examines every language; for text written directly
   on a screen, that of the language and state being rendered. How to fix: if the project has no font, put in the Japanese font that comes with
-  the designer by the steps above. When it appears although there is a font (a character not in that font. `℃` or a rare kanji), replace it with
+  the designer by the steps above. When it appears although there is a font (a character not in that font. `℃`, or a kanji the subset lacks - not only rare ones: 拌 of 撹拌 is missing), replace it with
   a character that exists (`℃` → `°C` and the like), or have the user provide a font that contains the character.
 - The exit code is 0 if there are no errors, 1 if there are.
 
-### When you want to check what happens after a press
+### When you want to check what an operation does (a scenario)
 
-Only when you want to check even the result of pressing a button (screen change, change of a value), run the runtime normally.
+To check what pressing does (a value is written, the screen changes, a popup opens, an alarm comes), write a scenario and run it with `--test`.
+Like `--check`, it opens no window, connects to no equipment and writes nothing to the project. Put it in the project's `tests/` folder.
+
+```json
+{ "name": "start and stop",
+  "steps": [
+    { "set": { "line_ready": true } },
+    { "press": "start_btn" },
+    { "expect": { "tag": "line_running", "value": true } },
+    { "expect": { "screen": "running" } },
+    { "set": { "temp": 95 } },
+    { "expect": { "alarm": "temp_hi", "active": true }, "within_ms": 1000 },
+    { "press": "stop_btn" },
+    { "expect": { "popup": "confirm_stop" } } ] }
+```
+
+```powershell
+& "<designer folder>\hml_runtime.exe" "<project>\project.json" --test "<project>\tests\start_stop.json"
+```
+
+- `set`: what the PLC gives. `press`: the widget of that `"name"`, pressed at its middle as a finger (`"hold_ms"` to keep it down).
+  `wait`: ms. `expect`: a `tag` and its `value`, a `screen`, a `popup` (`""`: none open), an `alarm` and `active`; `"within_ms"` waits for it.
+- **Give each widget the scenario presses a `"name"` of its own** (two of one name, or none, is a `FAIL`).
+- One line a step: `ok   2 press "start_btn"`, `FAIL 3 expect line_running = true: it is false`. Exit code 0 if every step passes.
+- A press is refused as on the device, and the line says why: covered by a popup, a `level` the user lacks (nobody is logged in), disabled, not shown.
+- The PLC is memory: what the HMI writes is there if the driver would send it (a `ro` row and `write_ranges` refuse as on the device).
+  `simulation` does not run. A `FAIL` on a write to the PLC is often a row that is `ro` or outside `write_ranges`: report it, do not change `drivers`.
+- A `FAIL` is a result: fix the screen if the screen is wrong, but do not change the scenario to make it pass. When you cannot tell which is wrong, report it.
+
+### When you want to see the screen after a press
+
+Only when you want to see the picture after pressing a button, run the runtime normally (to check what the press does, a scenario above is enough).
 **Running it on the real project connects to equipment and records logs, so always do it on a copy.**
 
 ```powershell
@@ -248,6 +285,12 @@ What `--check` finds is errors in writing (unknown widgets, keys, styles, action
 - Problems of the look (overlap, overflow, too small, hard to read)
 - Errors of meaning (showing a different tag, wrong unit, a press does the opposite action)
 - Missing translations and translations that are too long (these do appear in the designer's Problems list)
+
+It also gives `advice:` lines on how the parts are connected (the check still passes): a button that does nothing when pressed, a tag that is shown
+but that nothing gives a value, a tag that is written and that nothing uses, a screen that nothing opens. Read them all: each is usually a part
+you forgot (an `on_click`, a PLC address or a `simulation` item, a `goto` to the screen). A fixed value (a set point, a limit) needs a non-zero `init`.
+When the project has machines, list them in `equipment` of project.json (their tags and the screens that show them:
+reference/project-features.md): the check then advises on a machine a screen does not show and a fault no alarm watches.
 
 ## What not to do
 

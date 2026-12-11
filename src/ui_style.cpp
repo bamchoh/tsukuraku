@@ -253,6 +253,25 @@ int32_t parse_size(const json* v, int32_t dflt)
     return dflt;
 }
 
+// "pivot_x" / "pivot_y": the point a widget turns and grows around - px from its left / top, or a percent of its
+// width / height ("50%"). Not there (or neither of the two): the centre, as before the keys were there. Kept to
+// +-10000 px and +-1000 %: LVGL's transform multiplies the pivot by a sine of 15 bits, in 32 bits.
+int32_t parse_pivot(const json* v, const char* key)
+{
+    constexpr double kMaxPx = 10000, kMaxPct = 1000;
+    if(!v) return lv_pct(50);
+    if(v->is_number()) return static_cast<int32_t>(std::lround(std::clamp(v->get<double>(), -kMaxPx, kMaxPx)));
+    if(v->is_string()) {
+        const std::string& s = v->get_ref<const std::string&>();
+        char* end = nullptr;
+        const double pct = s.size() > 1 && s.back() == '%' ? std::strtod(s.c_str(), &end) : 0;
+        if(end && end != s.c_str() && end == s.c_str() + s.size() - 1 && std::isfinite(pct))
+            return lv_pct(static_cast<int32_t>(std::lround(std::clamp(pct, -kMaxPct, kMaxPct))));
+    }
+    HML_WARN("%s: a number (px) or a percent (\"50%%\"); the centre is used", key);
+    return lv_pct(50);
+}
+
 lv_align_t parse_align(const std::string& s)
 {
     static const struct { const char* n; lv_align_t a; } tbl[] = {

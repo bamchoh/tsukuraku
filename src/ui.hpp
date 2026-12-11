@@ -105,6 +105,12 @@ public:
     // ask_login a rule with "level_deny": "login" opens the login screen.
     bool operable(lv_obj_t* obj, bool ask_login = false);
     std::optional<std::string> current_screen() const;
+    // The widgets of this "name" that are shown now - on the current screen or on an open popup, nothing they are in
+    // hidden (a scenario's press: scenario.hpp).
+    std::vector<lv_obj_t*> named_widgets(const std::string& name) const;
+    // A screen (or popup) of that name is there; *popup: it is a popup
+    bool has_screen(const std::string& name, bool* popup = nullptr) const;
+    std::string widget_name(lv_obj_t* obj) const;             // its "name" ("" = none)
     // What the action "restart" does (a system page that replaced the project asks for it).
     void request_restart(RestartTarget what);
     // Navigation history as screen names (oldest first), e.g. to survive a rebuild of the screens.

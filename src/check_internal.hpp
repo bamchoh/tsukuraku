@@ -9,6 +9,8 @@
 //                       simulated values, scripts that write what a device gives
 //   check_screens.cpp   the screens: their files and names, templates, and every widget (keys, styles, binds,
 //                       actions, animations) against the designer's schema
+//   check_connect.cpp  advice: a button that does nothing, a tag nothing gives a value or nothing uses, a screen nothing opens
+//   check_equipment.cpp advice and problems of "equipment": the tags and screens of each machine
 //   check_glyphs.cpp    characters the font has no glyph for
 //
 // Everything is in hml::check_detail, an inline namespace: the names are used as before, and they cannot meet a
@@ -63,6 +65,7 @@ struct Checker {
     bool level_said = false;                                   // "level without users" is said once, where it is first seen
     bool held_buttons = false;                                 // a widget with "on_press" and "on_release" (held down: a jog)
     std::set<std::string> device_tags;                         // tags of a PLC: those with a device (tag_devices: a PLC row)
+    std::map<std::string, std::string> no_rmw_tags;            // tag -> why inc / dec / toggle of it are refused ("wo", MQTT subscribe: #531)
     std::set<std::string> log_sections;                       // "system" / "operation": the project records that log
     std::string file;                                          // the file being read
 
@@ -106,6 +109,9 @@ struct Checker {
     void check_bind(const std::string& where, const json& b, const json& widget);
     void check_actions(const std::string& where, const std::string& ev, const json& acts);
     void check_animate(const std::string& where, const std::string& type, const json& list);
+    // "overflow" of a panel (#487): with "scrollable": true a problem; a child that reaches beyond it advice
+    void check_overflow(const std::string& where, const std::string& path, const json& panel);
+    void check_pivot(const std::string& where, const std::string& type, const json& w);
     bool system_screen(const std::string& s) const;
     void check_widget(const json& w, const std::string& path, bool screen);
     void walk(const json& w, const std::string& path, bool screen, int depth = 0);
@@ -134,6 +140,7 @@ void check_tag_devices(Checker& c, const json& root);
 void check_simulation(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
 void check_script_writes(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
 // check_screens.cpp
+bool bind_writes(const json& w, const std::string& kind, const json& spec);       // does the widget write the tag of this binding
 void read_screens(Checker& c, const json& root, const std::string& pj, std::vector<Screen>& screens, std::vector<std::string>* screen_names);
 // check_sections.cpp
 void check_scripts(Checker& c, const json& root);
@@ -155,6 +162,12 @@ void check_sound(Checker& c, const json& root);
 void check_schedules(Checker& c, const json& root);
 // check_screens.cpp
 void check_templates(Checker& c, const std::vector<Screen>& screens);
+// check_connect.cpp: advice on how the parts are connected (#491)
+void check_connectivity(Checker& c, const json& root, const std::vector<Screen>& screens, const std::string& pj);
+// check_equipment.cpp: "equipment" of project.json (#491 stage 3; called by check_connectivity). watched: the tags
+// the alarms watch; shown_on: screen -> the tags its widgets show; shown_by_code(tag): a script may show it
+void check_equipment(Checker& c, const json& equipment, const std::set<std::string>& watched,
+                     const std::map<std::string, std::set<std::string>>& shown_on, const std::function<bool(const std::string&)>& shown_by_code);
 
 } // namespace check_detail
 } // namespace hml

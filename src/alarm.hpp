@@ -170,7 +170,7 @@ public:
     //  - away: the device of a tag of the alarm is not connected (for longer than the grace time). One line in the log
     //    for all of them. With "comm_alarm": false and the badge folded or off, "No alarms" stood on the screen while
     //    nothing could be checked (review 5, SAF10).
-    //  - old: the device of a tag of the alarm is connected, but its values were read too long ago (Driver::values_old_ms:
+    //  - old: the device of a tag of the alarm is connected, but its values were read too long ago (Driver::values_old_units:
     //    writes that starve the reads, a slow device). One line in the log for all of them, as for away.
     // A tag of the alarm: "tag", "value_tag" and "suppress_tag" - a suppress tag without a value does not suppress.
     // sys.alarm.unchecked counts them, the badge of comm_watch shows the number, and an alarm_banner / alarm_list that
@@ -182,8 +182,11 @@ public:
     // A widget whose "held_feedback" is `tag` is held now (true) / none of them is any more (false): the Ui says so.
     void set_held(const std::string& tag, bool held);
 
-    // (tests) the clock shelving runs on, in ms since the epoch; nullptr = the real one
+    // The clock of the alarms, in ms since the epoch: the times of their events (raised, cleared, acknowledged, shelved),
+    // shelving and the flood window; nullptr = the real one. --time sets it (renders that can be compared, #560); tests.
+    // Delays (delay_ms, clear_delay_ms) are measured on the tick, not on this clock.
     void set_clock(std::function<int64_t()> now_ms);
+    int64_t now_ms() const;                       // that clock now (the alarm widgets: history days, "shelved until")
 
     std::vector<AlarmEvent> query(int limit = 0, bool newest_first = false);
     // The history, newest first: events since since_ms (0 = all), of one severity ("" = all).

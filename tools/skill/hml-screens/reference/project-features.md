@@ -51,6 +51,29 @@ Put the header and navigation on 1 screen (the template) and make it the base of
 - Place the screen's own widgets where they do not overlap the widgets of the base (header, navigation). The picture of `--render` renders the base too.
 - In a project whose existing screens use a template, give the new screen the same `template` too (do not copy the common parts).
 
+## The equipment of a project (`equipment`)
+
+`equipment` says which tags and screens belong to which machine. It only names what is already there: the runtime does not
+read it; `--check` and the designer's problem list do. Write it when the project has machines (pumps, motors, conveyors):
+the check then tells you when one screen shows a machine and another does not, or when a fault has no alarm.
+
+```json
+"equipment": [
+  { "id": "pump1", "name": "Pump 1", "screens": ["dashboard", "pump1"],
+    "tags": { "running": "P1_RUN", "fault": ["P1_FLT", "P1_OVERLOAD"], "speed": "P1_SPD" } }
+]
+```
+
+- `id`: required; letters, digits and `_`; no other equipment has it. `name`: the name shown (optional).
+- `tags`: role -> a tag of `tags` (address, type and `init` stay where they are). `running` = the machine runs (a state, not
+  the command); `fault` = a fault (one tag or a list). Other roles are free (`speed`, `temperature` ...).
+- `screens`: the screens that should show whether it runs: each should show the `running` tag (a widget of the screen or of
+  its template).
+- Problems: no `id`, an `id` twice, a tag or a screen that does not exist. Advice: a tag no screen shows (a `fault` an alarm
+  watches counts as used: a fault lamp is not required); a screen of `screens` without the `running` tag; a `fault` tag no alarm watches (an alarm with
+  `"tag"` set to it - the alarm's `equipment` is a text shown, it is not compared with `id`).
+- Use the same tag for the same thing on every screen: the dashboard and the detail screen both bind `P1_RUN`, not two tags.
+
 ## Alarms (`alarms`)
 
 While the value of a tag meets the condition, the alarm is raised (shown in `alarm_list` / `alarm_banner` / `alarm_summary`. The record is `logs/alarm.db`).
@@ -85,7 +108,7 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
 - Tags: `sys.alarm.active` (number raised), `sys.alarm.unacked` (number not acknowledged), `sys.alarm.latest` (text of the one to look at first: the most severe, of those an unacknowledged one, of those the newest), `sys.alarm.unchecked` (alarms that cannot be checked now: the PLC gives no value for a tag of theirs - `tag`, `value_tag`, `suppress_tag` - or its connection is away; `alarm_banner` / `alarm_list` then say "Alarms not checked: n" instead of "No alarms" by themselves - do not build that).
 - A PLC that does not answer: the runtime itself shows a red "No connection" badge and greys everything bound to the driver's tags - texts, bars, and lamps made with
   `bind.bg_color`, `visible`, `enabled` ..., and charts, trends, tables, `datetime_input`, `recipe_table` (do not build that yourself); `sys.comm.down` / `sys.comm.drivers` say which. A tag the connected PLC
-  gives no value for (a refused address; a Modbus unit that does not answer while the others on its line do - the badge also names it, "line unit 2: no answer", until it answers a read again (an answered write, e.g. the heartbeat, does not end it); a write to it is still sent and, unanswered, told "Not sent: <tag> (no answer)" - a unit only written ("wo" rows) is never marked so) is greyed too, with "No value: <tag>" in the badge (`sys.comm.no_value`, `sys.comm.no_value_tags`). So are the tags of a polling PLC driver that has not completed a round of reading for more than 5 x `poll_ms` (at least 2 s), or whose last round took longer - writes that starve the reads, a slow device - with "<driver>: values old (last read N s ago)" in the badge (`sys.comm.old`); writes still go out, and it ends with the next round read in time. Slow rounds (not writes) are told in the log with what to do - raise `poll_ms` (the limit is 5 x `poll_ms`) or read fewer rows - and `--check` advises it for Modbus RTU / ASCII on a serial port from the baud rate and the rows. `"comm_warning": false` (top level) only for a project with its own lamp.
+  gives no value for (a refused address; a Modbus unit that does not answer while the others on its line do - the badge also names it, "line unit 2: no answer", until it answers a read again (an answered write, e.g. the heartbeat, does not end it); a write to it is still sent and, unanswered, told "Not sent: <tag> (no answer)" - a unit only written ("wo" rows) is never marked so) is greyed too, with "No value: <tag>" in the badge (`sys.comm.no_value`, `sys.comm.no_value_tags`). So are the tags of a polling PLC driver that has not completed a round of reading for more than 5 x `poll_ms` (at least 2 s), or whose last round took longer - writes that starve the reads, a slow device - with "<driver>: values old (last read N s ago)" in the badge (`sys.comm.old`) - Modbus with several units: unit by unit ("line unit 2: values old ..."; a silent unit is "no answer" and does not make the others old); writes still go out, and it ends with the next round read in time. Slow rounds (not writes) are told in the log with what to do - raise `poll_ms` (the limit is 5 x `poll_ms`) or read fewer rows - and `--check` advises it for Modbus RTU / ASCII on a serial port from the baud rate and the rows. `"comm_warning": false` (top level) only for a project with its own lamp.
   A greyed (stale) widget keeps its texts readable by itself (4.5 : 1; a white text on a coloured fill may turn dark while stale; a stale button is dark grey with white text): do not add colours of your own for "stale".
   The operator can fold the badge to a small ⚠ symbol with a tap (it opens again when something new goes wrong, and after `"comm_warning_reopen_min"` minutes - top level, default 10, 0 = only when something is new); beside an `alarm_banner` that shows the driver's "No connection" alarm only the symbol is shown. Leave the top right corner of a screen free of buttons where you can (the badge is 60 % of the width at most).
   With `alarms` in the project (`"alarms": {}` is enough) every driver with a connection also has an alarm of its own, without an item: "No connection: <driver name>"
@@ -226,8 +249,13 @@ Memory is up to 32 MB for all scripts together (the script that exceeds it fails
   (`pcall` catches the error if the script should go on). The `sys.` tags that the runtime reports (`sys.screen`, `sys.alarm.*`, `sys.date` / `sys.time`, `sys.user.*`, `sys.mail.*`,
   `sys.upload.*`, `sys.health.*`, `sys.comm.*`, `sys.log.*`, `sys.sim.active` ...) cannot be written; the ones that are settings (`sys.lang`, `sys.sound.*`, `sys.screen.off` ...) can.
 - A written tag is sent to the equipment if it is a tag connected to equipment. **A tag the equipment reads (a `ro` / `rw` row) keeps the value
-  read until the next read**: `tag.sp = 5` and then `tag.sp` in the same run gives the old value - keep what you wrote in a local
-  (`local sp = 5; tag.sp = sp`) and compute with that; a tag of the HMI or a `"wo"` row changes at once. When the equipment cannot take it now (no connection, not read yet
+  read until the next read** - but the script that wrote it reads its own write back for the rest of that run: `tag.sp = 5` and then `tag.sp`
+  in the same run gives 5 (as written: `true` into an `int` reads `1`; the last of several writes; a refused write is not kept). Only for that
+  run: the next run (also after an error or the time limit) reads the tag again, a coroutine resumed later sees the later run's writes. An
+  action list is one run too: a `"script"` action reads what a `set` before it in the list wrote (`[set d=5, script tag.d = tag.d + 10,
+  inc d]` writes 16), but not the result of an `inc` / `dec` / `toggle` before it (computed when the PLC is read). It is
+  not a transaction and does not mean the PLC took the value: the screen, alarms, logs, data log, MQTT / OPC UA keep showing the value read.
+  To know the PLC took it, read it in a later run. A tag of the HMI or a `"wo"` row changes at once. When the equipment cannot take it now (no connection, not read yet
   since the start, a row with `"access": "ro"` or outside `write_ranges`), the write is not made and it is no error: the tag keeps its value
   (read it back to know), the script goes on, the log says it once per tag and the screen shows "Not sent" (not at the start). **Do not write values that the equipment owns (the actual temperature and the like) from a script** ("Moving values without equipment" below is a different matter).
 - Scripts run in `--check --render` too (periodic ones run a few times before rendering).
@@ -239,7 +267,7 @@ They are the time of the device (the local time of its region) and change every 
 
 - When another form is needed (`13:05`, with the day of the week), make a string tag and write `tag.clock = os.date("%H:%M")` in a periodic script.
 - The picture of `--check --render` has the time when it was run. To render at a fixed time, add `--time "2026-11-22 08:30:00"`:
-  `sys.date`, `sys.time` and `sys.datetime` all show it (`--set "sys.datetime=..."` changes only that one tag).
+  `sys.date`, `sys.time`, `sys.datetime` and the times of alarms all show it (`--set "sys.datetime=..."` changes only that one tag).
 
 ## Moving values without equipment
 

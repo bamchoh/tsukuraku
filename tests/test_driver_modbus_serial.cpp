@@ -66,9 +66,15 @@ struct Slaves {
     std::atomic<int>  unit2_exception{ 0 };               // > 0: unit 2 answers reads with this exception
     std::atomic<bool> kick{ false };                      // the line's connection is closed (the gateway, a stream error)
     std::atomic<int>  connections{ 0 };
-    std::atomic<int>  late2_ms{ 0 };                      // > 0: unit 2 answers this long after the request (later than timeout_ms)
-    int answered_unit = -1;                               // the unit of the answer feed returned
     int requests_to[256] = {};
+    // Late answers (one slow PLC scan): every answer of unit 2 comes this many ms late; the next read of unit 2's holding 5
+    // only (once); how many late answers were begun. What unit 2's holding 6 was written with, in order.
+    std::atomic<int>  late2{ 0 };
+    std::atomic<int>  late2_h5_once{ 0 };
+    std::atomic<int>  late2_h6_once{ 0 };
+    std::atomic<int>  late_begun{ 0 };
+    std::vector<uint16_t> writes_h6_2;
+    int delay_ms = 0;                                     // (the line's thread) the answer being sent waits this long first
 
     // adu = unit + PDU; returns the answer adu, empty = no answer
     std::vector<uint8_t> handle(const std::vector<uint8_t>& adu)
@@ -86,6 +92,12 @@ struct Slaves {
         uint16_t addr = static_cast<uint16_t>((adu[2] << 8) | adu[3]), n = static_cast<uint16_t>((adu[4] << 8) | adu[5]);
         std::vector<uint8_t> out{ unit, fc };
         if(fc >= 1 && fc <= 4 && n > longest) longest = n;
+        if(unit == 2 && fc == 0x06 && addr == 6) writes_h6_2.push_back(n);
+        if(unit == 2 && fc == 0x10 && addr <= 6 && addr + n > 6) writes_h6_2.push_back(static_cast<uint16_t>((adu[7 + (6 - addr) * 2] << 8) | adu[8 + (6 - addr) * 2]));
+        if(unit == 2) delay_ms = late2.load();
+        if(unit == 2 && fc == 0x03 && addr == 5 && late2_h5_once > 0) delay_ms = late2_h5_once.exchange(0);
+        if(unit == 2 && fc == 0x03 && addr == 6 && late2_h6_once > 0) delay_ms = late2_h6_once.exchange(0);
+        if(delay_ms > 0) late_begun++;
         if(most > 0 && (fc == 0x03 || fc == 0x04) && n > most) return {};
         if(addr >= 60) return { unit, static_cast<uint8_t>(fc | 0x80), 2 };                 // illegal data address
         switch(fc) {
@@ -132,7 +144,6 @@ struct Slaves {
         }
         std::vector<uint8_t> out = handle(adu);
         if(out.empty()) return {};
-        answered_unit = out[0];
         const int spoil = out[0] == 2 ? spoil2.load() : 0;
         if(spoil == 2) out[0] = 3;
         if(spoil == 3) out[1] = static_cast<uint8_t>(out[1] == 0x03 ? 0x04 : 0x03);
@@ -191,26 +202,16 @@ private:
             if(c == kBadSock) continue;
             s.connections++;
             std::string buf;
-            std::vector<std::pair<uint32_t, std::string>> late;     // answers of a late unit 2: when they go out
             while(running_) {
                 if(s.kick.exchange(false)) break;
-                for(auto it = late.begin(); it != late.end();) {
-                    if(static_cast<int32_t>(millis() - it->first) < 0) { ++it; continue; }
-                    send(c, it->second.data(), static_cast<int>(it->second.size()), 0);
-                    it = late.erase(it);
-                }
-                if(!readable(c, late.empty() ? 20 : 2)) continue;
+                if(!readable(c, 20)) continue;
                 char in[256];
                 int n = static_cast<int>(recv(c, in, sizeof(in), 0));
                 if(n <= 0) break;
-                // (every request that is in)
-                for(size_t had = buf.size() + 1; buf.size() != had || n > 0; n = 0) {
-                    had = buf.size();
-                    std::string out = s.feed(ascii_, buf, in, n);
-                    if(out.empty()) continue;
-                    if(s.answered_unit == 2 && s.late2_ms > 0) late.emplace_back(millis() + static_cast<uint32_t>(s.late2_ms.load()), out);
-                    else send(c, out.data(), static_cast<int>(out.size()), 0);
-                }
+                s.delay_ms = 0;
+                std::string out = s.feed(ascii_, buf, in, n);
+                if(!out.empty() && s.delay_ms > 0) sleep_ms(static_cast<uint32_t>(s.delay_ms));      // (requests that come meanwhile wait)
+                if(!out.empty()) send(c, out.data(), static_cast<int>(out.size()), 0);
             }
             close_sock(c);
         }
@@ -412,47 +413,6 @@ TEST_CASE("modbus_rtu / modbus_ascii: a reconnect is a start: nothing is written
     }
 }
 
-TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers after timeout_ms - its late answer is thrown away, never taken for the next request: no value of another address shown as good (review Q5A-1)" * doctest::test_suite("safety"))
-{
-    for(const bool ascii : { false, true }) {
-        CAPTURE(ascii);
-        Runtime rt;
-        FakeLine line(ascii);
-        {
-            std::lock_guard<std::mutex> lock(line.s.mu);
-            line.s.holding[1][10] = 5;
-            line.s.holding[2][10] = 7;
-            line.s.holding[2][50] = 99;
-        }
-        line.s.late2_ms = 200;                                     // timeout_ms 150: every answer of unit 2 comes 50 ms late or more
-        rt.tag("online", TagType::Bool);
-        for(const char* n : { "a", "b", "d" }) rt.tag(n, TagType::Int, -1);
-        json map = json::parse(R"([
-            { "tag": "a", "area": "holding", "addr": 10 },
-            { "tag": "b", "area": "holding", "addr": 10, "unit_id": 2 },
-            { "tag": "d", "area": "holding", "addr": 50, "unit_id": 2 }
-        ])");
-        REQUIRE(start(rt, line_cfg(ascii ? "modbus_ascii" : "modbus_rtu", line.port(), map)) == 1);
-        REQUIRE(wait_for([] { return tagv("a") == 5; }));
-        bool swapped = false, a_wrong = false;
-        const uint32_t t0 = millis();
-        while(millis() - t0 < 2500) {
-            tags().dispatch(false);
-            const Tag* b = tags().find("b");
-            const Tag* d = tags().find("d");
-            if((b->get_number() == 99 && !b->device_refused()) || (d->get_number() == 7 && !d->device_refused())) swapped = true;
-            if(tagv("a") != 5) a_wrong = true;
-            sleep_ms(5);
-        }
-        CHECK_FALSE(swapped);                                      // (up to 0.11.0: b showed 99 and d 7, not greyed)
-        CHECK_FALSE(a_wrong);
-        CHECK(tagv("online") == 1);
-        // the unit answers in time again: read at once
-        line.s.late2_ms = 0;
-        CHECK(wait_for([] { return tagv("b") == 7 && tagv("d") == 99 && !tags().find("b")->device_refused(); }, 3000));
-    }
-}
-
 TEST_CASE("modbus_rtu: a silent unit is asked once per cycle, not once per item")
 {
     Runtime rt;
@@ -469,9 +429,9 @@ TEST_CASE("modbus_rtu: a silent unit is asked once per cycle, not once per item"
     { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][0] = 8; }
     REQUIRE(start(rt, line_cfg("modbus_rtu", line.port(), map)) == 1);
     REQUIRE(wait_for([] { return tagv("ok") == 8; }));
-    sleep_ms(1000);
+    sleep_ms(700);
     std::lock_guard<std::mutex> lock(line.s.mu);
-    // every cycle: one request to unit 7 (150 ms timeout, and up to 150 ms listening for its late answer: Q5A-1), one to unit 1
+    // every cycle: one request to unit 7 (150 ms timeout), one to unit 1
     CHECK(line.s.requests_to[7] >= 2);
     CHECK(line.s.requests_to[7] <= line.s.requests_to[1] + 1);
     CHECK(tagv("online") == 1);                          // unit 1 answers: the line is online
@@ -498,10 +458,10 @@ TEST_CASE("modbus_rtu / modbus_ascii: every item is read with a request of its o
         int before;
         { std::lock_guard<std::mutex> lock(line.s.mu); before = line.s.requests_to[1]; line.s.holding[1][4] = 444; }
         REQUIRE(wait_for([] { return tagv("r4") == 444; }));
-        sleep_ms(700);
+        sleep_ms(300);
         {
             std::lock_guard<std::mutex> lock(line.s.mu);
-            CHECK(line.s.requests_to[1] - before >= 12);          // (rounds of 6 single requests and one timeout for unit 2, then up to one more listening for its late answer)
+            CHECK(line.s.requests_to[1] - before >= 12);          // (rounds of 6 single requests and one timeout for unit 2)
         }
         CHECK(tagv("online") == 1);
         CHECK(tagv("u0") == -1);
@@ -713,8 +673,7 @@ TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers writes but not reads s
 
         // it answers reads again: said once, its value is read, it is written again
         t.line.s.unit2_reads_off = false;
-        // (the read un-greys the tag in read(); "answers again" is said just after it, when read() returned: wait for both)
-        REQUIRE(wait_for([&] { beat_on(); return !t.b->device_refused() && said(g_unit_again_said) >= 1; }));
+        REQUIRE(wait_for([&] { beat_on(); return !t.b->device_refused(); }));
         CHECK(said(g_unit_again_said) == 1);
         CHECK(said(g_unit_silent_said) == 1);
         CHECK(tagv("b") == 10);                               // (what it holds: the write above)
@@ -963,3 +922,188 @@ TEST_CASE("modbus_rtu over a (pseudo) serial port")
     close(slave);
 }
 #endif
+
+// inc / dec / toggle are read-modify-write (#531): a unit that does not answer the read - that inc stops, the line stays
+TEST_CASE("modbus_rtu: inc reads the unit first - three quick presses count three; a silent unit's inc stops with a sign, the line is not opened again (#531)" * doctest::test_suite("safety"))
+{
+    Runtime rt;
+    FakeLine line(false);
+    { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][0] = 7; line.s.holding[2][0] = 100; }
+    rt.tag("online", TagType::Bool);
+    Tag* h = rt.tag("h", TagType::Int, 0, 0, 1000);
+    Tag* u2 = rt.tag("u2", TagType::Int, 0, 0, 1000);
+    Tag* u9 = rt.tag("u9", TagType::Int, 0, 0, 1000);
+    json map = json::parse(R"([ { "tag": "h", "area": "holding", "addr": 0 }, { "tag": "u2", "area": "holding", "addr": 0, "unit_id": 2 },
+                                { "tag": "u9", "area": "holding", "addr": 0, "unit_id": 9 } ])");
+    json cfg = line_cfg("modbus_rtu", line.port(), map);
+    cfg["poll_ms"] = 3000;
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    for(Tag* t : { h, u2, u9 }) t->set_device_driver("modbus_rtu");
+    REQUIRE(rt.wait_writable());
+    const int conns = line.s.connections.load();
+    for(int i = 0; i < 3; i++) { CHECK(write_tag(*h, WriteInput::add(1), { WriteFrom::Action }).ok()); rt.pump(); }
+    CHECK(write_tag(*u9, WriteInput::add(1), { WriteFrom::Action }).ok());
+    rt.pump();
+    CHECK(write_tag(*u2, WriteInput::add(-1), { WriteFrom::Action }).ok());
+    rt.pump();
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> lock(line.s.mu); return line.s.holding[1][0] == 10 && line.s.holding[2][0] == 99; }));
+    REQUIRE(wait_for([&] { for(const auto& w : write_notices(millis(), 60000)) if(w.tag == "u9") return w.why == WriteProblem::NoAnswer; return false; }));
+    CHECK(line.s.connections.load() == conns);           // (the line was not opened again)
+}
+
+namespace {
+
+// Q7-1: unit 2 of an RTU line holds x (holding 5 = 100) and y (holding 6 = 7); unit 1 holds a. Timeout 150 ms.
+struct LateLine {
+    Runtime rt;
+    FakeLine line{ false };
+    Tag* x = nullptr;
+    Tag* y = nullptr;
+    LateLine()
+    {
+        { std::lock_guard<std::mutex> lock(line.s.mu); line.s.holding[1][1] = 3; line.s.holding[2][5] = 100; line.s.holding[2][6] = 7; }
+        rt.tag("online", TagType::Bool);
+        Tag* a = rt.tag("a", TagType::Int, 0, 0, 1000);
+        x = rt.tag("x", TagType::Int, 0, 0, 1000);
+        y = rt.tag("y", TagType::Int, 0, 0, 1000);
+        json map = json::parse(R"([ { "tag": "a", "area": "holding", "addr": 1 }, { "tag": "x", "area": "holding", "addr": 5, "unit_id": 2 },
+                                    { "tag": "y", "area": "holding", "addr": 6, "unit_id": 2 } ])");
+        json cfg = line_cfg("modbus_rtu", line.port(), map);
+        cfg["poll_ms"] = 50;
+        cfg["reconnect_ms"] = 200;
+        cfg["reconnect_max_ms"] = 400;
+        json arr = json::array({ cfg });
+        drivers().register_builtins();
+        REQUIRE(drivers().load(&arr) == 1);
+        for(Tag* t : { a, x, y }) t->set_device_driver("modbus_rtu");
+        REQUIRE(rt.wait_writable());
+        REQUIRE(wait_for([&] { return tagv("x") == 100 && tagv("y") == 7; }));
+    }
+    ~LateLine() { drivers().stop_all(); }
+    void inc_y() { CHECK(write_tag(*y, WriteInput::add(1), { WriteFrom::Action }).ok()); rt.pump(); }
+    std::vector<uint16_t> written()
+    {
+        std::lock_guard<std::mutex> lock(line.s.mu);
+        return line.s.writes_h6_2;
+    }
+    size_t no_answer_signs()
+    {
+        size_t n = 0;
+        for(const auto& w : write_notices(millis(), 60000)) if(w.tag == "y" && w.why == WriteProblem::NoAnswer) n++;
+        return n;
+    }
+};
+
+// y is written only with 8, 9, 10 ... (counted from its own 7, one by one) - never with x's 100 + 1
+bool only_counted(const std::vector<uint16_t>& w)
+{
+    for(size_t i = 0; i < w.size(); i++) if(w[i] != 8 + i) return false;
+    return true;
+}
+
+} // namespace
+
+// Q7-1 (re-check before 0.14.0, #533): one late answer of unit 2 - the round's read of x times out, and its answer comes
+// while the inc of y reads unit 2: it was taken as y's read, and y was written with 101 (q7_rtu_rmw_late_once).
+TEST_CASE("modbus_rtu: an inc to a unit whose latest read got no answer is refused unsent - a late answer is never taken as its read (Q7-1)" * doctest::test_suite("safety"))
+{
+    LateLine l;
+    l.line.s.late2_h5_once = 300;                       // (x's next read is answered 300 ms late: after the 150 ms timeout)
+    const int begun = l.line.s.late_begun.load();
+    REQUIRE(wait_for([&] { return l.line.s.late_begun.load() > begun; }));
+    for(int i = 0; i < 3; i++) l.inc_y();               // (queued while x's read waits for its answer)
+    REQUIRE(wait_for([&] { return l.no_answer_signs() >= 1; }));
+    sleep_ms(400);                                       // (the late answer has come and gone)
+    tags().dispatch(false);
+    CHECK(only_counted(l.written()));
+    CHECK(l.written().size() < 3);                       // (refused: "no answer")
+    CHECK(l.no_answer_signs() >= 1);
+    // unit 2 answers a read again: inc works again, counted from what it holds
+    REQUIRE(wait_for([&] { return !l.x->device_refused() && tagv("x") == 100; }));
+    REQUIRE(wait_for([&] { return drivers().all().size() == 1 && drivers().all()[0]->not_answering().empty(); }));
+    const size_t before = l.written().size();
+    l.inc_y();
+    REQUIRE(wait_for([&] { return l.written().size() == before + 1; }));
+    CHECK(only_counted(l.written()));
+    CHECK(tagv("x") == 100);
+}
+
+// ... unit 2 late for a while; inc x and inc y alternately (q7_rtu_rmw_late_cross) / inc y many times (_late_round)
+TEST_CASE("modbus_rtu: a unit that answers late for a while - inc / dec of its tags write no value nobody chose, x never shows y's value (Q7-1)" * doctest::test_suite("safety"))
+{
+    LateLine l;
+    l.line.s.late2 = 250;
+    const int begun = l.line.s.late_begun.load();
+    REQUIRE(wait_for([&] { return l.line.s.late_begun.load() > begun; }));
+    bool x_got_7 = false;
+    // (the late answers hold the line: unit 1's reads time out too, and the line is opened again now and then - a press
+    // is then refused at once, "not read yet")
+    for(int i = 0; i < 12; i++) {
+        write_tag(i % 2 ? *l.y : *l.x, WriteInput::add(1), { WriteFrom::Action });
+        l.rt.pump();
+        for(int k = 0; k < 13; k++) { sleep_ms(10); tags().dispatch(false); if(!l.x->device_refused() && tagv("x") == 7) x_got_7 = true; }
+    }
+    l.line.s.late2 = 0;
+    REQUIRE(wait_for([&] { return drivers().all().size() == 1 && drivers().all()[0]->not_answering().empty(); }, 5000));
+    sleep_ms(300);
+    tags().dispatch(false);
+    CHECK_FALSE(x_got_7);
+    CHECK(only_counted(l.written()));
+    {
+        std::lock_guard<std::mutex> lock(l.line.s.mu);
+        CHECK(l.line.s.holding[2][5] >= 100);
+        CHECK(l.line.s.holding[2][5] <= 106);            // (x counted from its own 100, at most once per press)
+    }
+}
+
+
+// Q8-1 (re-check before 0.14.0, #533): the READ of an inc is answered late once - the round read the same unit at once
+// and took that late answer as its own: x showed y's 7, y showed x's 100 (q8_rtu_rmwread_late). The inc's read that got no
+// answer is now a round's read that got no answer: the unit rests, the round does not ask it at once.
+TEST_CASE("modbus_rtu: an inc whose read gets no answer - the unit rests as after a round's read, its late answer is never taken as another tag's value (Q8-1)" * doctest::test_suite("safety"))
+{
+    LateLine l;
+    bool shifted = false;
+    l.line.s.late2_h6_once = 300;                       // (the inc's read of y is answered 300 ms late: after the 150 ms timeout)
+    l.inc_y();
+    for(int k = 0; k < 80; k++) {                       // (800 ms: the late answer comes and goes)
+        sleep_ms(10);
+        tags().dispatch(false);
+        if(!l.x->device_refused() && tagv("x") != 100) shifted = true;
+        if(!l.y->device_refused() && tagv("y") != 7) shifted = true;
+    }
+    CHECK_FALSE(shifted);
+    CHECK(l.written().empty());                         // (nothing written: the read got no answer)
+    CHECK(l.no_answer_signs() >= 1);
+    // unit 2 answers a read again after its rest: values as they are, inc works again
+    REQUIRE(wait_for([&] { return drivers().all().size() == 1 && drivers().all()[0]->not_answering().empty(); }, 5000));
+    REQUIRE(wait_for([&] { return !l.x->device_refused() && tagv("x") == 100 && tagv("y") == 7; }));
+    l.inc_y();
+    REQUIRE(wait_for([&] { return l.written().size() == 1; }));
+    CHECK(only_counted(l.written()));
+}
+
+// #523 (known issue of 0.14.0): one late answer of unit 2 comes while unit 1 is read - it is another unit's frame, thrown
+// away: unit 1 is not counted as not answering, and the line is not opened again.
+TEST_CASE("modbus_rtu: an answer from another unit than the one asked is thrown away - one late answer does not open the line again (#523)" * doctest::test_suite("safety"))
+{
+    LateLine l;
+    const int conns = l.line.s.connections.load();
+    Tag* a = tags().find("a");
+    REQUIRE(a);
+    bool a_greyed = false;
+    l.line.s.late2_h5_once = 190;                       // (x's next read is answered 190 ms late: after the 150 ms timeout, while unit 1
+                                                         // is read - the fake answers one request at a time, so not later)
+    for(int k = 0; k < 80; k++) {                       // (800 ms: the late answer comes and goes)
+        sleep_ms(10);
+        tags().dispatch(false);
+        if(a->device_refused()) a_greyed = true;
+    }
+    CHECK_FALSE(a_greyed);
+    CHECK(l.line.s.connections.load() == conns);        // (the line was not opened again)
+    CHECK(tagv("online") == 1);
+    REQUIRE(wait_for([&] { return drivers().all().size() == 1 && drivers().all()[0]->not_answering().empty(); }, 5000));
+    CHECK(tagv("x") == 100);
+}

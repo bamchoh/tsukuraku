@@ -1,6 +1,2 @@
 # mqtt_suback_refused: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- sys.comm.no_value: 0 | changelog.d/mqtt-on-flow.md (Changed: a subscription the broker refuses (SUBACK 0x80) gives its tag no value - hum, whose topic s/hum is refused, is greyed and counted in sys.comm.no_value; 0.11.0 only said the refusal in the log and showed hum's 0 as a value)
-+ sys.comm.no_value: 1 | changelog.d/mqtt-on-flow.md (Changed: as above)
-- sys.alarm.unchecked: 0 | changelog.d/mqtt-on-flow.md (Changed: as above - the alarm "wet" on hum is not checked while hum has no value; 0.11.0 checked it on the 0 nobody sent)
-+ sys.alarm.unchecked: 1 | changelog.d/mqtt-on-flow.md (Changed: as above)

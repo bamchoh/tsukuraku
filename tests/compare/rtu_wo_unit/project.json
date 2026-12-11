@@ -63,16 +63,58 @@
    "children": [
     {
      "type": "button",
-     "name": "ic",
+     "name": "set1",
      "x": 20,
      "y": 20,
      "w": 160,
      "h": 60,
-     "text": "inc cmd",
+     "text": "cmd 1",
      "on_click": {
-      "action": "inc",
+      "action": "set",
       "tag": "cmd",
-      "by": 1
+      "value": 1
+     }
+    },
+    {
+     "type": "button",
+     "name": "set2",
+     "x": 200,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "cmd 2",
+     "on_click": {
+      "action": "set",
+      "tag": "cmd",
+      "value": 2
+     }
+    },
+    {
+     "type": "button",
+     "name": "set3",
+     "x": 380,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "cmd 3",
+     "on_click": {
+      "action": "set",
+      "tag": "cmd",
+      "value": 3
+     }
+    },
+    {
+     "type": "button",
+     "name": "set4",
+     "x": 560,
+     "y": 20,
+     "w": 160,
+     "h": 60,
+     "text": "cmd 4",
+     "on_click": {
+      "action": "set",
+      "tag": "cmd",
+      "value": 4
      }
     },
     {

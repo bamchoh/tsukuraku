@@ -11,7 +11,7 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 
 | type | what | own properties | created with |
 | --- | --- | --- | --- |
-| `panel` | Panel | `children` (array of widgets) | `{"w":200,"h":120}` |
+| `panel` | Panel | `overflow` (number — 1 .. 1024 px, a whole number (or 0)), `children` (array of widgets) | `{"w":200,"h":120}` |
 | `label` | Label | `text` (text), `long_mode` (`wrap` / `dots` / `scroll` / `circular` / `clip`) | `{"text":"Label"}` |
 | `button` | Button | `text` (text), `checkable` (true / false) | `{"text":"Button"}` |
 | `switch` | Switch | `checked` (true / false) | - |
@@ -56,6 +56,8 @@ A short `"bind": "tag"` binds this property of each type:
 | `w` | number (px), `"50%"`, `"content"`, `"full"` |
 | `h` | number (px), `"50%"`, `"content"`, `"full"` |
 | `align` | `top_left` / `top_mid` / `top_right` / `left_mid` / `center` / `right_mid` / `bottom_left` / `bottom_mid` / `bottom_right` |
+| `pivot_x` | number (px from the left) or `"50%"` — the point it turns and grows around: an `image`'s `rotation` / `zoom` (measured on the picture) and a `rotation` / `zoom` of `animate`; ±10000 px, ±1000 % — default 50% (the centre) |
+| `pivot_y` | number (px from the top) or `"50%"` — the point it turns and grows around: an `image`'s `rotation` / `zoom` (measured on the picture) and a `rotation` / `zoom` of `animate`; ±10000 px, ±1000 % — default 50% (the centre) |
 | `hidden` | true / false |
 | `disabled` | true / false |
 | `clickable` | true / false |

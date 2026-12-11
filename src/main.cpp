@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <random>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 #include "lvgl.h"
@@ -60,6 +61,8 @@
 #include "script_pointer.hpp"
 #include <nlohmann/json.hpp>
 #include "check.hpp"
+#include "scenario.hpp"
+#include "json_safe.hpp"
 #include "screenshot.hpp"
 #include "texts.hpp"
 #include "project_archive.hpp"
@@ -127,8 +130,10 @@ int usage(const char* argv0)
                          "       [--fullscreen | --window]   (a PC: full screen or a window; else as chosen at System > Display, F11 switches)\n"
                          "       [--data-dir <folder>]   (where this device keeps its keys for System > Deploy; default: keys/ next to the executable)\n"
                          "       %s <project.json> --check [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
-                         "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime show this time, not the clock)\n"
+                         "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime and the times of alarms: this time, not the clock)\n"
                          "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is)\n"
+                         "       %s <project.json> --test <scenario.json>\n"
+                         "           (no window, the PLCs' tags as memory: runs the steps - set, press, wait, expect - and says each; exit code 1 if one fails)\n"
                          "       %s <project.json> --capabilities | --capabilities-json\n"
                          "           (what the project can do beyond drawing screens: devices it writes to, where it sends data,\n"
                          "            ports it opens, what runs by itself. Read from its files, nothing is started)\n"
@@ -136,7 +141,7 @@ int usage(const char* argv0)
                          "       %s --splash <project.json> [--screenshot <file.bmp>] [--exit-after <ms>]\n"
                          "       %s --export-system-log <file.csv> <project.json> [--log-level info|warn|error]\n"
                          "       %s --export-data-log <file.csv> <project.json> [--group <name>]\n"
-                         "       %s --export-alarm-log | --export-operation-log <file.csv> <project.json>\n", argv0, argv0, argv0, argv0, argv0, argv0, argv0, argv0);
+                         "       %s --export-alarm-log | --export-operation-log <file.csv> <project.json>\n", argv0, argv0, argv0, argv0, argv0, argv0, argv0, argv0, argv0);
     return 1;
 }
 
@@ -311,6 +316,79 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
     std::_Exit(n ? 1 : 0);      // (nothing to save; LVGL and the stores are not torn down)
 }
 
+// --test <scenario>: the project without a window, its PLCs as memory (scenario.hpp); one line a step, then the result.
+// Exit 0 when every step passed, 1 otherwise (a file that cannot be read, a project that cannot be loaded too).
+static std::vector<std::string> s_test_log;           // what the runtime warned of meanwhile (a write refused ...)
+int run_test(const std::string& project_path, const std::string& scenario_path)
+{
+    std::string text, why;
+    {
+        std::ifstream in(std::filesystem::u8path(scenario_path), std::ios::binary);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        if(!in) { std::printf("FAIL %s: cannot be read\n", scenario_path.c_str()); std::fflush(nullptr); std::_Exit(1); }
+        text = ss.str();
+    }
+    const hml::json scenario = hml::parse_json_text(text, &why);
+    if(scenario.is_discarded()) { std::printf("FAIL %s: not JSON: %s\n", scenario_path.c_str(), why.c_str()); std::fflush(nullptr); std::_Exit(1); }
+    hml::set_log_quiet(true);
+    hml::set_log_sink([](hml::LogLevel level, const std::string& msg) {
+        if(level != hml::LogLevel::Info && std::find(s_test_log.begin(), s_test_log.end(), msg) == s_test_log.end()) s_test_log.push_back(msg);
+    });
+    if(!hml::project().load(project_path)) {
+        std::printf("FAIL %s: the project cannot be loaded\n", project_path.c_str());
+        for(const std::string& m : s_test_log) std::printf("runtime: %s\n", m.c_str());
+        std::fflush(nullptr);
+        std::_Exit(1);
+    }
+    const hml::ProjectInfo& info = hml::project().info();
+    lv_init();
+    lv_tick_set_cb([]() -> uint32_t { return hml::millis(); });
+    static std::vector<uint32_t> buf;
+    buf.resize(static_cast<size_t>(info.width) * 40);
+    lv_display_t* disp = lv_display_create(info.width, info.height);
+    lv_display_set_buffers(disp, buf.data(), nullptr, static_cast<uint32_t>(buf.size() * 4), LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(disp, [](lv_display_t* d, const lv_area_t*, uint8_t*) { lv_display_flush_ready(d); });
+    hml::project().apply_theme(disp);
+    hml::ui().init(nullptr, hml::AppCallbacks{ [] {}, [] {}, [](hml::RestartTarget) {} });
+    hml::system_settings().register_actions();
+    hml::register_user_actions();
+    // alarms, logs and recipes as on the device, recorded into a folder that is thrown away (as --check)
+    std::error_code ec;
+    s_check_scratch = std::filesystem::temp_directory_path(ec) / ("hml-check-" + std::to_string(hml::LogDb::now_ms()) + "-" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(s_check_scratch, ec);
+    hml::project().start_logs(false, s_check_scratch.generic_u8string());
+    // the PLCs as memory; no driver starts, "simulation" neither (Project::start_drivers is not called)
+    hml::ScenarioMemory memory(hml::project().section("drivers"));
+    hml::DriverRegistry none;
+    hml::transfers().load(hml::project().section("transfers"), nullptr, none);
+    hml::transfers().start();
+    hml::project().build_screens();
+    auto advance = [](uint32_t ms) {
+        const uint32_t end = hml::millis() + ms;
+        do {
+            hml::network_writes().run();
+            hml::tags().dispatch(false);
+            lv_timer_handler();
+            hml::tags().dispatch(false);
+            if(ms) hml::sleep_ms(2);
+        } while(static_cast<int32_t>(end - hml::millis()) > 0);
+    };
+    advance(0);
+    const hml::ScenarioResult r = hml::run_scenario(scenario, advance);
+    hml::set_log_sink(nullptr);
+    hml::project().stop_logs();
+    std::filesystem::remove_all(s_check_scratch, ec);
+    const std::string name = scenario.is_object() ? hml::jstr(scenario, "name", "") : "";
+    std::printf("scenario: %s%s%s\n", scenario_path.c_str(), name.empty() ? "" : " - ", name.c_str());
+    for(const std::string& l : r.lines) std::printf("%s\n", l.c_str());
+    for(const std::string& m : s_test_log) std::printf("runtime: %s\n", m.c_str());
+    if(r.failed) std::printf("%d failed\n", r.failed);
+    else std::printf("passed\n");
+    std::fflush(nullptr);
+    std::_Exit(r.failed ? 1 : 0);      // (nothing to save; LVGL and the stores are not torn down)
+}
+
 // --splash: draw one frame, then exit
 int run_splash(lv_display_t* disp, const hml::ProjectInfo& info, const std::string& screenshot, uint32_t exit_after)
 {
@@ -400,6 +478,7 @@ int main(int argc, char** argv)
     int  window_cmdline = -1;         // --fullscreen 1 / --window 0 (window_mode.hpp)
     bool splash = false;
     bool check = false;
+    std::string test_file;            // --test: a scenario to run (scenario.hpp)
     int  capabilities = 0;            // --capabilities (1: for a person) / --capabilities-json (2)
     std::vector<Render> renders;
     std::string check_lang;
@@ -419,6 +498,7 @@ int main(int argc, char** argv)
         else if(a == "--screenshot") { const char* v = next(); if(!v) return usage(argv[0]); screenshot = v; }
         else if(a == "--splash") splash = true;
         else if(a == "--check") check = true;
+        else if(a == "--test") { const char* v = next(); if(!v) return usage(argv[0]); test_file = v; }
         else if(a == "--capabilities") capabilities = 1;
         else if(a == "--capabilities-json") capabilities = 2;
         else if(a == "--render") {
@@ -438,6 +518,8 @@ int main(int argc, char** argv)
             const std::time_t t = v ? hml::parse_local_time(v) : -1;
             if(t <= 0) { std::fprintf(stderr, "--time: \"%s\" is not YYYY-MM-DD HH:MM:SS\n", v ? v : ""); return 1; }
             hml::pin_clock(t);
+            // the alarms at that time too: a banner or a list showed the real time of the render (#560)
+            hml::alarms().set_clock([t] { return static_cast<int64_t>(t) * 1000; });
         }
         else if(a == "--set") {
             const char* v = next();
@@ -535,6 +617,10 @@ int main(int argc, char** argv)
             std::fprintf(stderr, "hml_runtime: --screen, --screenshot, --click and --shot-at do nothing with --check (use --render <screen>,<file>)\n");
         hml::drivers().register_builtins();
         return run_check(project_path, renders, check_lang, check_sets, render_at_ms);
+    }
+    if(!test_file.empty()) {
+        hml::drivers().register_builtins();
+        return run_test(project_path, test_file);
     }
     // A deployed runtime runs the project named by active_project next to it, whatever the
     // service's command line says (active_project.hpp). Not for the exports: they are asked

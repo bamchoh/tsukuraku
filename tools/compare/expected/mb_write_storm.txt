@@ -1,4 +1,4 @@
 # mb_write_storm: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- sys.comm.old: (none) | changelog.d/stale-when-late.md (the tag is new: 0.11.0 does not have it)
-+ sys.comm.old: 0 | changelog.d/flow-wo-not-old.md (a driver of write-only rows reads nothing: its values are never old, however long the writes that take 3 s each keep it busy - was 0 -> 1 -> 0, review Q5A-5)
+- sys.comm.old: 0 -> 1 -> 0 | changelog.d/flow-wo-not-old.md (a driver of write-only rows reads nothing: its values are never old, however long the writes that take 3 s each keep it busy - review Q5A-5)
++ sys.comm.old: 0 | changelog.d/flow-wo-not-old.md (the same)

@@ -41,19 +41,26 @@
 //   - 0x0A "gateway path unavailable" / 0x0B "target device failed to respond" -> Refused for the UNIT (decided in
 //     #483): its rows are greyed, "unit u" is in not_answering (the badge), its other rows are not asked in this round,
 //     the connection stays; a write that gets it is told "Not sent (no answer)";
-//   - an answer to another transaction, a frame of a length that cannot be, an answer to another function, a read
-//     answered with fewer bytes than asked for -> Broken; no answer within timeout_ms -> NoAnswer (both: a new
-//     connection - a late answer must not be taken for the next request).
+//   - an answer to a transaction nobody asked with, a frame of a length that cannot be or cut short, an answer to
+//     another function, a read answered with fewer bytes than asked for -> Broken (a new connection);
+//   - no answer within timeout_ms -> NoAnswer. With one unit it is the connection's: a new one, as ever. With several
+//     (a gateway) it is the unit's (#523): its rows greyed, "unit u" in not_answering, asked again after a rest
+//     (reconnect_ms, doubling up to 5 s: FlowDriver T15);
+//     the connection is made anew only when no unit answers (FlowDriver T11). The request's transaction id is
+//     remembered (the last 16 that timed out): its answer, if it comes later, is dropped and the wait for the answer
+//     on the wire goes on.
 //   Modbus RTU / ASCII (FlowConfig::shared_line - a serial port, or the frames through a TCP gateway):
 //   - no answer within timeout_ms, a damaged frame (CRC / LRC), an answer from another unit or to another function, a
-//     read answered short -> NoAnswer for the unit: its rows greyed, not asked again in this round, asked again in the next; a write to it is
-//     sent all the same (decided in #483) and told "Not sent (no answer)" when it gets none; an answer that comes after
-//     timeout_ms is thrown away, never taken for the next request (drain_late_answer: the frames have no transaction id);
-//   - a round in which not one unit answered -> the line is quiet: it is closed and opened again, as a timeout of the
-//     other drivers (decided in #483);
+//     read answered short -> NoAnswer for the unit: its rows greyed, not asked again in this round, asked again after a
+//     rest (FlowDriver T15); a write to it is sent at once all the same (decided in #483) and told "Not sent (no answer)"
+//     when it gets none;
+//   - no unit answered its latest read (one unit: its timeout) -> the line is quiet: it is closed and opened again, as
+//     a timeout of the other drivers (#483, #523: FlowDriver T11);
+//   - a late answer cannot be told from the answer to the next request (RTU / ASCII have no transaction id): what came
+//     before a request is discarded; a unit that answers later than timeout_ms needs a longer timeout_ms;
 //   - exceptions as for TCP; the stream failed (the port, the gateway's connection) -> Broken.
-// Only a READ marks a unit as not answering, and only an answer to a read (an exception too) clears the mark; a write
-// does neither (a write without an answer is said for itself: Driver::write_done).
+// Only a READ marks a unit as not answering (and starts its rest), and only an answer to a read (an exception too) clears
+// the mark (and ends the rest); a write does neither (a write without an answer is said for itself: Driver::write_done).
 #include "driver_flow.hpp"
 #include "modbus_link.hpp"
 #include "tag.hpp"
@@ -62,7 +69,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
-#include <optional>
+#include <deque>
+#include <set>
 #include <utility>
 
 namespace hml {
@@ -96,6 +104,7 @@ public:
         if(written) return std::nullopt;
         return blocked ? WriteProblem::NotAllowed : WriteProblem::NotWritable;
     }
+    bool unit_reads_tag(int unit, const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.readable && it.unit == unit) return true; return false; }
     bool writes_tag_as_bit(const Tag& t) const override { for(const auto& it : items_) if(it.tag == &t && it.writable && (it.area == Area::Coil || it.dtype == DType::Bool)) return true; return false; }
     const char* type() const override { return framing_ == Framing::Tcp ? "modbus_tcp" : framing_ == Framing::Rtu ? "modbus_rtu" : "modbus_ascii"; }
 
@@ -119,10 +128,11 @@ private:
 
     // ---- FlowDriver
     std::string describe() const override { return stream_->describe(); }
-    Answer open() override { late_since_.reset(); return stream_->open() ? Answer::ok() : failed(); }
-    void   close() override { stream_->close(); }
+    Answer open() override { late_tids_.clear(); return stream_->open() ? Answer::ok() : failed(); }
+    void   close() override { stream_->close(); late_tids_.clear(); }
     size_t read_requests() const override { return reads_.size(); }
     int    read_unit(size_t q) const override { return items_[reads_[q]].unit; }
+    int    write_unit(size_t row) const override { return items_[written_[row]].unit; }
     Answer read(size_t q) override { return read_item(items_[reads_[q]]); }
     void   unit_answering(int unit, bool answering) override
     {
@@ -133,6 +143,7 @@ private:
     Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
     std::string misfit(size_t row, const Value& v) const override { return encode(items_[written_[row]], v.as_number(), nullptr); }
     Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v.as_number()); }
+    Answer read_row(size_t row, double& value) override { return read_item(items_[written_[row]], &value); }
     Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
 
     bool   shared_line() const { return framing_ != Framing::Tcp; }
@@ -143,8 +154,10 @@ private:
     Answer transact_tcp(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n);
     Answer transact_rtu(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n);
     Answer transact_ascii(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n);
-    int    read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline);   // 1 ok, 0 timeout, -1 error
-    void   drain_late_answer();
+    // 1 ok, 0 timeout, -1 error (got: the bytes that came before the timeout)
+    int    read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline, int* got = nullptr);
+    // Modbus TCP: a request that got no answer in time - its transaction id is remembered (its answer may still come)
+    Answer timed_out(uint8_t unit, uint16_t tid);
     // An answer that is not what a request of this kind gets (a read answered short): Broken on a connection of its own,
     // NoAnswer for the unit on a shared line (a damaged frame).
     Answer misshapen(uint8_t unit, const char* what) const
@@ -175,7 +188,8 @@ private:
             HML_INFO("%s: '%s' (unit %d, %s:%d) can be %s again", type(), it.tag->name().c_str(), it.unit, area, static_cast<int>(it.addr), write ? "written" : "read");
         }
     }
-    Answer read_item(Item& it);
+    // out: the value read is given back, not to the tag (FlowDriver::read_modify: an inc / dec / toggle)
+    Answer read_item(Item& it, double* out = nullptr);
     Answer write_item(Item& it, double value);
     static double decode(const Item& it, const uint8_t* b);
     // The bytes of the tag's value `value` for the row (scale / offset applied here), or why the address does not
@@ -198,8 +212,12 @@ private:
     std::vector<Range> write_ranges_;
     bool        write_limited_ = false;   // "write_ranges" is there: only what it lists is written (nothing, if it lists nothing valid)
     uint16_t    tid_ = 0;
-    // A shared line: when the last request got no answer (or a damaged one) - its answer may still be on the way (drain_late_answer)
-    std::optional<std::chrono::steady_clock::time_point> late_since_;
+    // Modbus TCP (#523): the transaction ids of the last kLateTids requests that timed out on this connection - an
+    // answer that comes later with one of them is dropped and the answer to the request on the wire waited for. Each is
+    // forgotten when its answer came, when the counter comes round to it, and on a new connection.
+    static constexpr size_t kLateTids = 16;
+    std::deque<uint16_t> late_tids_;
+    bool        tcp_units_ = false;   // Modbus TCP with more than one unit (a gateway): a timeout names the unit (T10)
     bool        ok_ = false;
 };
 
@@ -325,17 +343,21 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
         if(it.writable) written_.push_back(items_.size());
         items_.push_back(it);
     }
+    std::set<int> units;
+    for(const Item& it : items_) units.insert(it.unit);
+    tcp_units_ = framing == Framing::Tcp && units.size() > 1;
     ok_ = true;
 }
 
 // ---------------------------------------------------------------- frames
 
-int ModbusDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline)
+int ModbusDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline, int* got)
 {
     int have = 0;
+    if(got) *got = 0;
     while(have < n) {
         auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
-        if(left <= 0 || !running()) return 0;
+        if(left <= 0 || !running()) { if(got) *got = have; return 0; }
         int r = stream_->read(buf + have, n - have, static_cast<uint32_t>(left > 50 ? 50 : left));   // short waits: stop() stays quick
         if(r < 0) return -1;
         have += r;
@@ -346,11 +368,9 @@ int ModbusDriver::read_exact(uint8_t* buf, int n, std::chrono::steady_clock::tim
 Answer ModbusDriver::transact(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n)
 {
     n = 0;
-    if(framing_ != Framing::Tcp && late_since_) drain_late_answer();
     const Answer a = framing_ == Framing::Tcp ? transact_tcp(unit, pdu, pdu_len, resp, resp_max, n)
                    : framing_ == Framing::Rtu ? transact_rtu(unit, pdu, pdu_len, resp, resp_max, n)
                                               : transact_ascii(unit, pdu, pdu_len, resp, resp_max, n);
-    if(framing_ != Framing::Tcp && a.kind == Outcome::NoAnswer) late_since_ = std::chrono::steady_clock::now();
     // a serial line is shared: leave the silent time between frames before the next request
     if(serial_ && framing_ == Framing::Rtu) {
         uint32_t us = serial_cfg_.char_time_us(3.5);
@@ -361,39 +381,11 @@ Answer ModbusDriver::transact(uint8_t unit, const uint8_t* pdu, int pdu_len, uin
     return a;
 }
 
-// RTU and ASCII frames carry no transaction id: an answer is known only by its unit, its function and its length, and
-// the answer to a read says no address. A unit that answers after timeout_ms would have its answer taken for the next
-// request of that kind - another address's value shown as good, or in another unit's place (review Q5A-1; 0.11.0 too).
-// So after a request without an answer the line is listened to before the next one goes out, up to timeout_ms after
-// that request was given up: what comes (the late answer) is thrown away once the line has been quiet for a while. A
-// wait between rounds counts: only a request that follows at once waits (a unit that does not answer costs up to two
-// timeout_ms in its round, once - its other rows are not asked in that round).
-void ModbusDriver::drain_late_answer()
-{
-    using namespace std::chrono;
-    const auto until = *late_since_ + milliseconds(timeout_ms_);
-    late_since_.reset();
-    // the line is quiet: 3.5 characters, but at least 20 ms (a USB adapter or a gateway hands bytes on in lumps)
-    const uint32_t quiet_ms = std::max<uint32_t>(20, serial_ ? (serial_cfg_.char_time_us(3.5) + 999) / 1000 : 0);
-    bool heard = false;
-    auto last = steady_clock::now();
-    uint8_t junk[256];
-    while(running()) {
-        const auto now = steady_clock::now();
-        if(now >= until) break;
-        if(heard && now - last >= milliseconds(quiet_ms)) break;           // the late answer came, and nothing after it
-        const auto end = heard ? std::min(until, last + milliseconds(quiet_ms)) : until;
-        const auto left = duration_cast<milliseconds>(end - now).count();
-        const int r = stream_->read(junk, sizeof(junk), static_cast<uint32_t>(std::clamp<long long>(left, 1, 50)));
-        if(r < 0) break;                                                   // (the stream failed: the request says so)
-        if(r > 0) { heard = true; last = steady_clock::now(); }
-    }
-}
-
 Answer ModbusDriver::transact_tcp(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n)
 {
     uint8_t frame[7 + 260];
-    uint16_t tid = ++tid_;
+    const uint16_t tid = ++tid_;
+    late_tids_.erase(std::remove(late_tids_.begin(), late_tids_.end(), tid), late_tids_.end());    // (the counter came round)
     frame[0] = static_cast<uint8_t>(tid >> 8); frame[1] = static_cast<uint8_t>(tid & 0xFF);
     frame[2] = 0; frame[3] = 0;
     frame[4] = static_cast<uint8_t>((pdu_len + 1) >> 8); frame[5] = static_cast<uint8_t>((pdu_len + 1) & 0xFF);
@@ -401,18 +393,36 @@ Answer ModbusDriver::transact_tcp(uint8_t unit, const uint8_t* pdu, int pdu_len,
     std::memcpy(frame + 7, pdu, static_cast<size_t>(pdu_len));
     if(!stream_->write(frame, 7 + pdu_len)) return failed();
 
-    // On a connection every failure (also a timeout) means: start over with a new one (FlowDriver) - a late answer
-    // must not be taken for the next request.
+    // The answer carries the request's transaction id (#523): a late answer to a request that timed out (an id that is
+    // remembered) is dropped and this request's answer waited for, within its timeout. A frame that cannot be read - a
+    // length that cannot be, a frame cut short by the timeout - or an id nobody asked with: Broken (a new connection).
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
-    uint8_t hdr[7];
-    if(const int r = read_exact(hdr, 7, deadline); r != 1) return r == 0 ? Answer::no_answer("timeout") : failed();
-    const int len = ((hdr[4] << 8) | hdr[5]) - 1;
-    if(len < 1 || len > resp_max) return Answer::broken(vformat("a frame of length %d", len + 1));
-    if(const int r = read_exact(resp, len, deadline); r != 1) return r == 0 ? Answer::no_answer("timeout") : failed();
-    if(((hdr[0] << 8) | hdr[1]) != tid) return Answer::broken("an answer to another request");
-    if((resp[0] & 0x7F) != pdu[0]) return Answer::broken(vformat("an answer to function %d, not %d", resp[0] & 0x7F, pdu[0]));
-    n = len;
-    return Answer::ok();
+    for(;;) {
+        uint8_t hdr[7];
+        int got = 0;
+        if(const int r = read_exact(hdr, 7, deadline, &got); r != 1) return r < 0 ? failed() : got > 0 ? Answer::broken("a frame cut short") : timed_out(unit, tid);
+        const int len = ((hdr[4] << 8) | hdr[5]) - 1;
+        if(len < 1 || len > resp_max) return Answer::broken(vformat("a frame of length %d", len + 1));
+        if(const int r = read_exact(resp, len, deadline); r != 1) return r < 0 ? failed() : Answer::broken("a frame cut short");
+        const uint16_t answer_to = static_cast<uint16_t>((hdr[0] << 8) | hdr[1]);
+        if(answer_to != tid) {
+            auto late = std::find(late_tids_.begin(), late_tids_.end(), answer_to);
+            if(late == late_tids_.end()) return Answer::broken("an answer to another request");
+            late_tids_.erase(late);                                     // (a late answer: dropped, the wait goes on)
+            continue;
+        }
+        if((resp[0] & 0x7F) != pdu[0]) return Answer::broken(vformat("an answer to function %d, not %d", resp[0] & 0x7F, pdu[0]));
+        n = len;
+        return Answer::ok();
+    }
+}
+
+Answer ModbusDriver::timed_out(uint8_t unit, uint16_t tid)
+{
+    late_tids_.push_back(tid);
+    if(late_tids_.size() > kLateTids) late_tids_.pop_front();
+    // (a gateway: the unit's - T10, the connection stays unless no unit answers; one unit: the connection's - as ever)
+    return tcp_units_ ? Answer::no_answer(vformat("unit %d: timeout", unit), unit) : Answer::no_answer("timeout");
 }
 
 Answer ModbusDriver::transact_rtu(uint8_t unit, const uint8_t* pdu, int pdu_len, uint8_t* resp, int resp_max, int& n)
@@ -426,22 +436,27 @@ Answer ModbusDriver::transact_rtu(uint8_t unit, const uint8_t* pdu, int pdu_len,
 
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
     uint8_t buf[260];
-    int have = 0, total = 0;
-    while(total == 0 || have < total) {
-        int want = total ? total - have : (have < 2 ? 2 - have : 1);
-        int r = read_exact(buf + have, want, deadline);
-        if(r < 0) return failed();
-        if(r == 0) return Answer::no_answer(vformat("unit %d: timeout", unit), unit);
-        have += want;
-        if(total == 0) {
-            total = modbus_rtu_response_len(buf, have);
-            // not a frame we know: resynchronise next time (discard_input)
-            if(total < 0 || total > static_cast<int>(sizeof(buf))) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
+    int have = 0, total = 0, adu_len = 0;
+    for(;;) {
+        while(total == 0 || have < total) {
+            int want = total ? total - have : (have < 2 ? 2 - have : 1);
+            int r = read_exact(buf + have, want, deadline);
+            if(r < 0) return failed();
+            if(r == 0) return Answer::no_answer(vformat("unit %d: timeout", unit), unit);
+            have += want;
+            if(total == 0) {
+                total = modbus_rtu_response_len(buf, have);
+                // not a frame we know: resynchronise next time (discard_input)
+                if(total < 0 || total > static_cast<int>(sizeof(buf))) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
+            }
         }
+        adu_len = modbus_rtu_check(buf, total);
+        if(adu_len < 2) return Answer::no_answer(vformat("unit %d: a damaged frame (CRC)", unit), unit);
+        if(buf[0] == unit) break;
+        // an answer from another unit (a late answer to an earlier request): not this one's - thrown away, this unit's
+        // answer is waited for until the timeout (#523)
+        have = total = 0;
     }
-    int adu_len = modbus_rtu_check(buf, total);
-    if(adu_len < 2) return Answer::no_answer(vformat("unit %d: a damaged frame (CRC)", unit), unit);
-    if(buf[0] != unit) return Answer::no_answer(vformat("unit %d: an answer from unit %d", unit, buf[0]), unit);       // somebody else's frame
     if((buf[1] & 0x7F) != pdu[0]) return Answer::no_answer(vformat("unit %d: an answer to function %d", unit, buf[1] & 0x7F), unit);
     if(adu_len - 1 > resp_max) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
     std::memcpy(resp, buf + 1, static_cast<size_t>(adu_len - 1));
@@ -459,20 +474,24 @@ Answer ModbusDriver::transact_ascii(uint8_t unit, const uint8_t* pdu, int pdu_le
     if(!stream_->write(reinterpret_cast<const uint8_t*>(frame.data()), static_cast<int>(frame.size()))) return failed();
 
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
-    std::string line;
-    for(;;) {
-        uint8_t c;
-        int r = read_exact(&c, 1, deadline);
-        if(r < 0) return failed();
-        if(r == 0) return Answer::no_answer(vformat("unit %d: timeout", unit), unit);
-        if(c == ':') line.clear();                              // a frame starts (again)
-        line += static_cast<char>(c);
-        if(c == '\n') break;
-        if(line.size() > 600) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
-    }
     std::vector<uint8_t> in;
-    if(!modbus_ascii_decode(line, in) || in.size() < 2) return Answer::no_answer(vformat("unit %d: a damaged frame (LRC)", unit), unit);
-    if(in[0] != unit) return Answer::no_answer(vformat("unit %d: an answer from unit %d", unit, in[0]), unit);
+    for(;;) {
+        std::string line;
+        for(;;) {
+            uint8_t c;
+            int r = read_exact(&c, 1, deadline);
+            if(r < 0) return failed();
+            if(r == 0) return Answer::no_answer(vformat("unit %d: timeout", unit), unit);
+            if(c == ':') line.clear();                          // a frame starts (again)
+            line += static_cast<char>(c);
+            if(c == '\n') break;
+            if(line.size() > 600) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
+        }
+        in.clear();
+        if(!modbus_ascii_decode(line, in) || in.size() < 2) return Answer::no_answer(vformat("unit %d: a damaged frame (LRC)", unit), unit);
+        if(in[0] == unit) break;
+        // an answer from another unit (a late answer to an earlier request): thrown away, this unit's is waited for (#523)
+    }
     if((in[1] & 0x7F) != pdu[0]) return Answer::no_answer(vformat("unit %d: an answer to function %d", unit, in[1] & 0x7F), unit);
     if(static_cast<int>(in.size()) - 1 > resp_max) return Answer::no_answer(vformat("unit %d: a damaged frame", unit), unit);
     std::memcpy(resp, in.data() + 1, in.size() - 1);
@@ -534,7 +553,7 @@ std::string ModbusDriver::encode(const Item& it, double value, uint8_t* b)
 
 // ---------------------------------------------------------------- read / write
 
-Answer ModbusDriver::read_item(Item& it)
+Answer ModbusDriver::read_item(Item& it, double* out)
 {
     uint8_t pdu[5], resp[260];
     const bool bits = it.area == Area::Coil || it.area == Area::Discrete;
@@ -556,15 +575,18 @@ Answer ModbusDriver::read_item(Item& it)
     }
     if(n < (bits ? 3 : 2 + nregs * 2)) return misshapen(it.unit, "a read answered short");
     refused(it, false, -1);
-    // Asked after the answer is in, not before the request goes out: the operator may write the tag while this read
-    // is on the wire, and the value read is older than that write.
-    if(write_pending(*it.tag)) return Answer::ok();
-    if(bits) it.tag->set_number_from_device((resp[2] & 1) ? 1 : 0, this);
+    double v = 0;
+    if(bits) v = (resp[2] & 1) ? 1 : 0;
     else {
         uint8_t b[4] = { 0, 0, 0, 0 };
         std::memcpy(b, resp + 2, static_cast<size_t>(nregs) * 2);
-        it.tag->set_number_from_device(decode(it, b) * it.scale + it.offset, this);
+        v = decode(it, b) * it.scale + it.offset;
     }
+    if(out) { *out = v; return Answer::ok(); }
+    // Asked after the answer is in, not before the request goes out: the operator may write the tag while this read
+    // is on the wire, and the value read is older than that write.
+    if(write_pending(*it.tag)) return Answer::ok();
+    it.tag->set_number_from_device(v, this);
     return Answer::ok();
 }
 

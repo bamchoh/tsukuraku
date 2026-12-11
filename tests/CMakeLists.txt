@@ -22,6 +22,8 @@ add_executable(hml_tests
   test_driver_sim.cpp
   test_driver_modbus.cpp
   test_check.cpp
+  test_check_connect.cpp
+  test_scenario.cpp
   test_images.cpp
   test_image_paths.cpp
   test_animate.cpp
@@ -99,6 +101,7 @@ add_executable(hml_tests
   test_screen_tag.cpp
   test_bar_chart.cpp
   test_press_release.cpp
+  test_panel_overflow.cpp
   test_script_pointer.cpp
   test_popup.cpp
   test_project_archive.cpp
@@ -116,6 +119,7 @@ add_executable(hml_tests
   test_review5_regressions.cpp
   test_driver_names.cpp
   test_driver_flow.cpp
+  test_rmw.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
 # (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)
@@ -203,6 +207,11 @@ set_tests_properties(hml_runtime_check PROPERTIES TIMEOUT 120 PASS_REGULAR_EXPRE
 add_test(NAME hml_runtime_check_nonascii COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
   -DSRC=${CMAKE_SOURCE_DIR}/projects/demo -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_nonascii.cmake)
 set_tests_properties(hml_runtime_check_nonascii PROPERTIES TIMEOUT 120)
+
+# hml_runtime --test <scenario>: the steps, the exit code (#491)
+add_test(NAME hml_runtime_scenario COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
+  -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/assets/scenario -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/scenario_cli.cmake)
+set_tests_properties(hml_runtime_scenario PROPERTIES TIMEOUT 120)   # (needs hml_runtime: not "small", which CI runs after building hml_tests alone)
 
 # hml_runtime --capabilities / --capabilities-json read the project and start nothing (review 4 SEC21)
 set(_hml_caps_run 0)

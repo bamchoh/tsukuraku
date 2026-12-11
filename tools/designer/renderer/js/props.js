@@ -117,6 +117,22 @@ const Props = {
             this.commit(st, obj, k, got === '' ? undefined : got);
           } }));
       }
+      case 'pivot': {
+        // the point it turns around: pixels (also below 0) or a percent ("50%"); anything else is not taken
+        const pivot = s => (s === '' ? '' : /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : /^[-+]?(\d+\.?\d*|\.\d+)%$/.test(s) ? s : undefined);
+        return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: '50%',
+          oninput: e => this.live(st, obj, k, pivot(e.target.value.trim())),
+          onchange: e => {
+            const got = pivot(e.target.value.trim());
+            if (got === undefined) {
+              e.target.value = obj[k] === undefined ? '' : obj[k];
+              App.toast(I18N.t('A pivot is pixels or a percent (50%): left as it was'), 3000);
+              if (st.on) this.commit(st, obj, k, obj[k]);
+              return;
+            }
+            this.commit(st, obj, k, got === '' ? undefined : got);
+          } }));
+      }
       case 'color': {
         const usable = s => (s === '' ? '' : /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s : undefined);   // names are applied when the field is left
         const txt = U.el('input', Object.assign(attrs, { type: 'text', class: 'color-text', value: v === undefined ? '' : v, placeholder: '#rrggbb / red',

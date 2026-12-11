@@ -61,9 +61,6 @@ public:
     uint64_t device_post(const DeviceRequest& r);
     // UI thread. True once the request is done (the answer is handed out once).
     bool     device_take(uint64_t id, DeviceResult& out);
-    // UI thread: the asker gives up. True: the request was still waiting - it is never sent (no answer comes). False: it
-    // is on its way (or done): its answer comes.
-    bool     device_cancel(uint64_t id);
 
     // ---- the connection, for those who must not act on old values (data_transfer.hpp)
     // -1: this driver has no connection to lose (a simulation, a server); 0: not connected; 1: connected
@@ -102,6 +99,18 @@ public:
     // T14, #483); the ms since that round began. Its tags are
     // greyed and their alarms not checked (comm_watch.hpp) until a round is read in time; writes go on. Any thread.
     virtual uint32_t values_old_ms() const { return 0; }
+    // The same, unit by unit (#523): a driver with several units (Modbus on a shared line or behind a gateway) decides it
+    // for each unit, by the time since that unit's last complete read; a unit that does not answer is "no answer"
+    // (not_answering), not old. unit -1: the whole driver (one unit, or a driver without units). Any thread.
+    struct OldValues { int unit; uint32_t ms; };
+    virtual std::vector<OldValues> values_old_units() const
+    {
+        const uint32_t ms = values_old_ms();
+        if(ms == 0) return {};
+        return { OldValues{ -1, ms } };
+    }
+    // Does unit `unit` of this driver give `tag` its value (a row it reads)? (comm_watch greys the tags of an old unit.)
+    virtual bool unit_reads_tag(int unit, const Tag& tag) const { (void)unit; (void)tag; return true; }
     // The values are old because the rounds themselves are slow (the last complete round took longer than the limit -
     // not writes that starve the reads): what to do, for the log ("" = not that). Any thread.
     virtual std::string values_old_advice() const { return ""; }
@@ -148,6 +157,24 @@ public:
     virtual std::optional<WriteProblem> write_route(const Tag& tag, const Value& v, std::string* why = nullptr) const { (void)tag; (void)v; (void)why; return std::nullopt; }
     // True while a write waits in the driver's queue or is on the wire (to let them go out before the driver stops).
     virtual bool writes_waiting() { return false; }
+    // ---- inc / dec / toggle of a tag this driver reads and writes: read-modify-write (#531, write_tag.hpp)
+    // One request of the write queue: the tag's address is read from the device now, the value is computed from what
+    // was read (inc / dec: + by, at the tag's limits as before; toggle: 0 <-> 1) and written. The requests go out in the
+    // order they were made, among the other writes (a "set" before an inc is written before the inc reads), and are
+    // never merged. The value read is the tag's, as a read of a round is. What becomes of it:
+    //   - the read or the write refused: that operation stops, said ("Not sent: <tag> (refused by the device)");
+    //   - a timeout, an answer that cannot be: as any request's - the connection is made again, what waits is dropped
+    //     (said), and nothing is sent again later (an inc sent twice would count twice);
+    //   - a unit of a serial line that does not answer: that operation stops, said; the line is not opened again.
+    // Does this driver do it (FlowDriver)? A driver that does not: inc / dec / toggle of its tags are refused (write_tag).
+    virtual bool does_rmw() const { return false; }
+    struct Rmw { bool toggle = false; double by = 0; };
+    // UI thread, at the place of the press in the store's order of writes (TagStore::post_in_order): queued, or said
+    // (no connection, not read yet: accept_write). False: nothing was queued.
+    virtual bool read_modify_write(Tag& tag, const Rmw& op) { (void)tag; (void)op; return false; }
+    // An inc / dec / toggle of the tag waits in the queue or is on the wire (a held button's repeat waits for it: Q7-2).
+    // Any thread.
+    virtual bool rmw_waiting(const Tag& tag) const { (void)tag; return false; }
     // (what became of a write: write_done. DoesNotFit: not sent - the driver's encode said no when it was to be sent: a
     // writer that does not ask write_route first (the heartbeat), or a type the PLC said only then (an EtherNet/IP row
     // without "dtype" that is not read, an OPC UA node). Not the device's refusal: nothing went out.)
@@ -232,6 +259,9 @@ protected:
     // once (the log, the badge), and no beat is written any more.
     void heartbeat_on_bit();
     bool device_next(uint64_t& id, DeviceRequest& r);           // the driver's thread
+    bool device_waiting() { std::lock_guard<std::mutex> lock(device_lock_); return !device_in_.empty(); }     // any thread
+    // (UI thread, device_post) a request came: a driver that waits between its rounds wakes up for it (FlowDriver)
+    virtual void device_posted() {}
     void device_done(uint64_t id, DeviceResult r);
     void device_fail_all(const std::string& why);               // no connection: nobody waits in vain
 
@@ -284,6 +314,9 @@ public:
     // Only read the settings of every driver of the array (nothing is started, nothing connects):
     // what is wrong goes to the log, as at a real start (--check). "sim" is left out (check_drivers.cpp).
     void check(const json* array);
+    // Make the drivers of the array that are switched on, under the names they run under - never started: nothing
+    // connects. What a scenario asks whether a write goes (--test, write_tag.hpp set_write_memory). "sim" is left out.
+    std::vector<std::unique_ptr<Driver>> make_unstarted(const json* array);
     // Stops the drivers; before that, what waits in their queues gets up to a second to go out (flush_writes) - the OFF
     // of a button held when the runtime stops or the drivers are started again (System > Driver "Apply"). What cannot
     // go out (no connection) is not handed to the drivers started next: a reconnect is a start (Driver::accept_write).

@@ -101,6 +101,19 @@ struct ScriptEngine::Impl {
     size_t      mem_limit = kMemoryLimit;       // 0 = no limit
     const void* source = nullptr;               // "source" of tag writes made by the running script
     std::map<std::string, std::string> refused_said;   // tag -> why its last write was refused, as said (l_tag_set)
+    // What this run wrote to a tag its device reads (read your writes). Such a write does not change the tag until its
+    // device is read again (#483), so `tag.x = 5; print(tag.x)` printed the old value. The run's own reads (l_tag_get)
+    // see the value written - as the pipeline wrote it (WriteResult::value: coerced, true -> 1 for an int tag), only
+    // when it was handed to the device, the last one of several. The tag itself is not touched: the PLC, the screens,
+    // the alarms, the logs, MQTT / OPC UA see what was read. It is not a transaction and does not say the PLC took the
+    // value. It belongs to one run - the outermost call() and what it runs on the way (run(), call(), a screen's or a
+    // tag's script): emptied when that ends, in any way (RunWrites). A coroutine resumed in a later run sees that run's.
+    // An action list is one run too (begin_list / end_list, #526 Q6-2): its set, switch ... writes are kept here
+    // (note_write) and its scripts read them; emptied when the list ends.
+    // Keyed by the Tag (the store's one object per name). A tag of the HMI, a "wo" row, an MQTT subscribe are set by
+    // the write: the tag shows it already, nothing is kept here.
+    std::map<const Tag*, Value> run_writes;
+    int         lists = 0;                      // action lists open (begin_list): run_writes last until the outermost ends
     int         errors = 0;
     std::string last_error;
 
@@ -121,9 +134,13 @@ struct ScriptEngine::Impl {
         if(!t) luaL_error(L, "unknown tag '%s'", name);
         return t;
     }
+    // tag.x / tag["x"]: the tag's value - or what this run wrote to it, while its device has not been read (run_writes)
     static int l_tag_get(lua_State* L)
     {
-        push_value(L, check_tag(L)->get());
+        const Tag* t = check_tag(L);
+        const Impl* m = self(L);
+        const auto w = m->run_writes.find(t);
+        push_value(L, w != m->run_writes.end() ? w->second : t->get());
         return 1;
     }
     // tag.x = v: the one write pipeline (write_tag.hpp), as a person's write - without the operation log (the action
@@ -156,7 +173,13 @@ struct ScriptEngine::Impl {
         const auto said = m->refused_said.find(t->name());
         const bool told = !c.ok() && said != m->refused_said.end() && said->second == c.why;
         const WriteResult r = told ? c : write_tag(*t, in, origin);
-        if(r.ok()) { m->refused_said.erase(t->name()); return 0; }
+        if(r.ok()) {
+            m->refused_said.erase(t->name());
+            // handed to the device without changing the tag (write_tag says: commanded): kept for this run's reads.
+            // Set (a tag of the HMI, "wo"): the tag holds it. Not handed on (nobody took it): nothing.
+            if(r.commanded) m->run_writes[t] = r.value;
+            return 0;
+        }
         m->refused_said[t->name()] = r.why;
         if(r.step == WriteStep::Tag) {
             if(t->guarded()) return luaL_error(L, "tag '%s' belongs to the system settings: only a person on that page can change it (open it with the action \"system\")", t->name().c_str());
@@ -560,6 +583,12 @@ struct ScriptEngine::Impl {
 
         const void* saved_source = source;
         source = src;
+        // the run's writes (run_writes) end with the outermost call - returned, failed, timed out
+        struct RunWrites {
+            Impl* m;
+            explicit RunWrites(Impl* x) : m(x) { if(m) m->run_writes.clear(); }
+            ~RunWrites() { if(m) m->run_writes.clear(); }
+        } run_writes_end(depth == 0 && lists == 0 ? this : nullptr);
         if(depth == 0) {
             t_start = millis();
             steps = 0;
@@ -654,6 +683,7 @@ void ScriptEngine::clear()
     m.errors = 0;
     m.last_error.clear();
     m.refused_said.clear();
+    m.run_writes.clear();
 }
 
 int ScriptEngine::load(const json* list, const std::string& base_dir)
@@ -783,6 +813,26 @@ void ScriptEngine::on_screen(const std::string& name, bool shown)
 
 size_t ScriptEngine::count() const { return impl_->scripts.size(); }
 bool ScriptEngine::running() const { return impl_->depth > 0; }
+
+void ScriptEngine::begin_list()
+{
+    Impl& m = *impl_;
+    if(m.lists++ == 0 && m.depth == 0) m.run_writes.clear();
+}
+
+void ScriptEngine::end_list()
+{
+    Impl& m = *impl_;
+    if(m.lists > 0 && --m.lists == 0 && m.depth == 0) m.run_writes.clear();
+}
+
+void ScriptEngine::note_write(const Tag& tag, const WriteResult& r)
+{
+    Impl& m = *impl_;
+    if(m.lists == 0 || !r.ok()) return;
+    if(r.rmw) m.run_writes.erase(&tag);
+    else if(r.commanded) m.run_writes[&tag] = r.value;
+}
 int ScriptEngine::error_count() const { return impl_->errors; }
 const std::string& ScriptEngine::last_error() const { return impl_->last_error; }
 void ScriptEngine::set_timeout_ms(uint32_t ms) { impl_->timeout_ms = ms; }

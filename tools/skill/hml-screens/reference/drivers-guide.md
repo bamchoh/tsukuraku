@@ -116,11 +116,20 @@ Other rules of writing that a screen design depends on:
   client) goes to the PLC and the tag changes at the next read - for a button, a widget, a script, a recipe, a transfer,
   System > Tags, `--set`, MQTT and the OPC UA server alike. A widget the person moved shows the tag again after the read (or at
   once when the write is refused / not answered): a value the PLC refused or kept does not stay on the screen. Alarms, the data
-  log and scripts see read values only. `inc` / `dec` / `toggle` count from the value read: two presses before the next read
-  give +1, not +2 - for a counter that must count every press, count in the PLC (a pulse bit the PLC adds up) or use `poll_ms`
-  short enough. A `"wo"` row (the PLC does not read it back) and a tag of the HMI show what was written.
+  log and scripts see read values only. A `"wo"` row (the PLC does not read it back) and a tag of the HMI show what was written.
+- **`inc` / `dec` / `toggle` of a PLC tag read the PLC first** (#531): each press is one request in the driver's queue, in the
+  order pressed among the `set`s - the driver reads the address, computes (at the tag's `min` / `max`) and writes. Three quick
+  presses count three; `set 100` then `inc` gives 101. A refused read or write: that press is not written (the badge says
+  so). A timeout: the connection is made again and the presses that waited are dropped, never sent later. A unit that did not
+  answer its latest read (a serial line, a gateway): the press is refused at once ("no answer"), nothing is sent, until the
+  unit answers a read again. They need a tag the
+  PLC reads AND writes: on a `"wo"` row or an MQTT `subscribe` tag they are refused and `--check` reports it - use `set` there.
+  A tag of the HMI counts from what it holds. Only the order of this panel's presses is promised: when several panels or the
+  PLC program change the same counter, count in the PLC (the HMI sets a bit, the PLC adds 1).
 - A button's `set` / `toggle` / `inc` / `dec` for a tag whose driver is not connected is refused (the tag keeps its value, the
   screen says "Not sent: <tag> (no connection)"). Do not build logic that expects the tag to change without the PLC.
+- A held "+" (`inc` on `on_long_press_repeat`) sends the next `inc` / `dec` / `toggle` of a PLC tag only when the one before
+  is done (read and written): on a slow device it stops at about the value shown at the release. Separate presses all count.
 - A `set` is sent also when the tag holds that value already: a "START" button that sets 1 works every time, also when the PLC
   program clears the bit by itself.
 - Nothing is written before the device was read for the first time: a `startup` script (or `--set`) cannot preset a PLC value - the tag keeps
@@ -154,6 +163,13 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   project that has it, take it out (that changes nothing); do not turn it into `default_swap_words` unless the user says the 32-bit values have been wrong.
   `unit_id`: 0 .. 255 for `modbus_tcp` (255: a device addressed by its IP alone), 0 .. 247 on a serial line. An address outside its range (a port, a unit,
   a rack / slot, a station / node number) is not made to fit: the driver is not started, and `--check` says so.
+  Several units (`unit_id` in rows) on a serial line or behind one Modbus TCP gateway: a unit that does not answer is greyed and named
+  alone, the others are read on; the line / connection is made anew only when no unit answers. The silent unit is asked less often
+  (left out of the rounds for `reconnect_ms` after its timeout, doubling up to 5 s, every round again once it answers a read); a write
+  to it goes out at once. "Values old" is decided unit by unit (the time spent waiting for a silent unit does not count - up to one
+  `timeout_ms` per read of each unit: one silent unit does not make the others old, many silent units do, as their values are then
+  really that old; the badge says "line unit 2: values old ..."). Modbus TCP drops an answer that comes
+  after `timeout_ms` by its transaction id; RTU / ASCII have none - for a unit that answers late, make `timeout_ms` longer.
   Each row is read with a request of its own (a round is as many requests as rows): when a round takes longer than `poll_ms` the log says so - then
   map fewer rows or make `poll_ms` longer.
 - **SLMP (Mitsubishi MELSEC)**: as written in GX Works: `D100` `M0` `X1F` `Y20` `W1A` `ZR100` (X Y B W SB SW DX DY ZR are hexadecimal). `D10.3` is a bit of a word (read-only).

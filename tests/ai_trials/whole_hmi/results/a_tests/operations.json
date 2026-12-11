@@ -1,0 +1,11 @@
+{ "name": "operations: feed and mixer run / stop pulses",
+  "steps": [
+    { "expect": { "screen": "main" } },
+    { "press": "feed_start_btn" },
+    { "expect": { "tag": "feed_start", "value": true } },
+    { "press": "feed_stop_btn" },
+    { "expect": { "tag": "feed_stop", "value": true } },
+    { "press": "mixer_start_btn" },
+    { "expect": { "tag": "mixer_start", "value": true } },
+    { "press": "mixer_stop_btn" },
+    { "expect": { "tag": "mixer_stop", "value": true } } ] }

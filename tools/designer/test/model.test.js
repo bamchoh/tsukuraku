@@ -19,7 +19,7 @@ const deq = (actual, expected, msg) => assert.deepEqual(plain(actual), plain(exp
 function load() {
   const ctx = vm.createContext({ console, refreshes: 0 });
   vm.runInContext('var App = { refresh() { refreshes++; } };', ctx);
-  for (const f of ['util.js', 'schema.js', 'model.js', 'model_tags.js', 'model_design.js', 'model_texts.js', 'model_project.js', 'model_problems.js']) {
+  for (const f of ['util.js', 'schema.js', 'model.js', 'model_tags.js', 'model_design.js', 'model_texts.js', 'model_project.js', 'model_problems.js', 'model_connect.js']) {
     vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
   }
   const g = vm.runInContext('({ U, SCHEMA, M })', ctx);
@@ -2167,6 +2167,26 @@ test('M animate: what is wrong in an animation is a problem', () => {
     'animate: an animation is an object'].sort());
 });
 
+test('M pivot_x / pivot_y: a number or a percent, within the limits, on a widget that turns (as --check, #487)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [
+    { type: 'image', src: 'needle.png', rotation: 45, pivot_x: '50%', pivot_y: 95 },          // fine
+    { type: 'label', text: 'a', pivot_x: -20.5, pivot_y: '+12.5%', animate: 'spin' },          // fine (a preset that turns)
+    { type: 'panel', pivot_x: 0, animate: { prop: 'zoom', to: 1.2 } },                         // fine
+    { type: 'label', text: 'b', pivot_x: '50', pivot_y: true, animate: { prop: 'rotation', to: 90 } },
+    { type: 'label', text: 'c', pivot_x: 20000, pivot_y: '-1500%', animate: 'spin' },
+    { type: 'image', src: 'x.png', pivot_y: 10, animate: { prop: 'opa', to: 0, time: 500 } },
+  ];
+  const of = i => M.findings().filter(f => f.path && f.path[0] === i).map(f => (f.advice ? 'advice: ' : '') + f.text).filter(t => /pivot/.test(t));
+  deq([0, 1, 2].map(of), [[], [], []]);
+  deq(of(3), ['pivot_x: a number (px) or a percent ("50%") - the centre is used', 'pivot_y: a number (px) or a percent ("50%") - the centre is used']);
+  deq(of(4), ['advice: pivot_x 20000 is outside -10000 .. 10000 px - the device uses 10000 px', 'advice: pivot_y "-1500%" is outside -1000 .. 1000 % - the device uses -1000 %']);
+  deq(of(5), ['advice: pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of "animate"): the pivot does nothing']);
+  // a key of every widget, with its field (the designer edits it in "Position & size")
+  deq(SCHEMA.common.filter(f => /^pivot_/.test(f.k)).map(f => [f.k, f.t]), [['pivot_x', 'pivot'], ['pivot_y', 'pivot']]);
+});
+
 test('M font: Japanese text without a font in the project is a problem', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -4086,4 +4106,206 @@ test('Save: review of #486 cases - two modbus_tcp without "name" (twoname), and 
   M.st.project.drivers = [{ type: 's7', enabled: false }, { type: 's7' }, { type: 's7', name: 's7#2' }];
   deq(JSON.parse(M.filesToWrite()[0].text).drivers.map(d => d.name), ['s7', 's7#3', 's7#2']);
   assert.ok(!M.problems().some(x => /is also the name of/.test(x.text)));
+});
+
+test('panel overflow (#487): the field of a panel, its range as --check says it, and its words in Japanese', () => {
+  const { SCHEMA, M } = load();
+  const f = SCHEMA.types.panel.props.find(p => p.k === 'overflow');
+  assert.ok(f && f.t === 'number' && f.hint, 'a number field with a hint');
+  const said = o => SCHEMA.valueProblems('widget:panel', o).map(p => (p.advice ? 'advice: ' : 'problem: ') + p.text);
+  deq(said({ overflow: 24 }), []);
+  deq(said({ overflow: 0 }), []);                                         // off
+  deq(said({ overflow: 2000 }), ['advice: overflow 2000: 1 .. 1024 (a whole number) - the device uses 1024']);
+  deq(said({ overflow: 2.5 }), ['advice: overflow 2.5: 1 .. 1024 (a whole number) - the device uses 2']);
+  // the same in src/check_schema.inc, which --check reads
+  deq(readInc().values['widget:panel'].overflow, { min: 1, max: 1024, off: 0, whole: true, out: 'advice' });
+  deq(readInc().types.panel, ['overflow']);
+  // the problems list says it at the widget
+  M.st.project = { tags: [], screens: ['screens/a.json'] };
+  M.st.screens = [{ file: 'screens/a.json', data: { name: 'a', children: [{ type: 'panel', overflow: 5000 }] } }];
+  assert.ok(M.advice().some(p => /overflow 5000: 1 \.\. 1024/.test(p.text)), 'advice in the list');
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const x of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, x), 'utf8'), ctx, { filename: x });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  I18N.lang = 'ja';
+  assert.equal(I18N.label('overflow'), 'はみ出し表示');
+  assert.notEqual(I18N.t(f.hint), f.hint, 'no Japanese hint');
+});
+
+// ---------------------------------------------------------------- model_connect.js: how the parts are connected (#491)
+
+// a project as the host gives it: { project, screens: { name: data }, files: { 'scripts/x.lua': code } }
+function connProject(project, screens, files) {
+  const g = load();
+  g.M.loadFromHost({ path: 'p/project.json', dir: 'p', project: JSON.stringify(Object.assign({ screens: Object.keys(screens).map(n => 'screens/' + n + '.json') }, project)),
+    screens: Object.entries(screens).map(([n, d]) => ({ file: 'screens/' + n + '.json', text: JSON.stringify(Object.assign({ name: n }, d)) })),
+    script_files: Object.entries(files || {}).map(([file, text]) => ({ file, text })) });
+  return g;
+}
+const connTexts = M => M.connectionFindings().map(x => x.text);
+
+test('connections: a button that does nothing; a checkable bound button and a button with an action are fine - as --check, advice (#491)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: [{ name: 'run', type: 'bool' }], simulation: { items: [{ tag: 'run', mode: 'square' }] } },
+    { a: { children: [{ type: 'button', name: 'idle', text: 'Start' }, { type: 'button', text: 'Run', checkable: true, bind: { checked: 'run' } },
+      { type: 'button', text: 'Stop', on_click: { action: 'set', tag: 'run', value: false } }] } });
+  const f = M.connectionFindings();
+  deq(f, [{ advice: true, text: 'button "idle": pressing it does nothing - give it an action (on_click), or make it a label', screen: 0, path: [0] }]);
+  assert.ok(M.advice().some(x => x.text === f[0].text) && !M.problems().some(x => x.text === f[0].text));
+});
+
+test('connections: a tag shown that nothing gives a value; a fixed init, a simulation, an action give one; a tag written and used nowhere (#491)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: [{ name: 'lost', type: 'int' }, { name: 'zero', type: 'int', init: 0 }, { name: 'limit', type: 'int', init: 80 },
+    { name: 'simd', type: 'int' }, { name: 'setp', type: 'int' }, { name: 'orphan', type: 'bool' }], simulation: { items: [{ tag: 'simd', mode: 'sine' }] } },
+  { a: { children: [{ type: 'label', bind: 'lost' }, { type: 'label', bind: 'zero' }, { type: 'label', bind: 'limit' }, { type: 'label', bind: 'simd' }, { type: 'label', bind: 'setp' },
+    { type: 'button', text: '+', on_click: { action: 'inc', tag: 'setp', by: 1 } }, { type: 'button', text: 'x', on_click: { action: 'set', tag: 'orphan', value: true } }] } });
+  const t = connTexts(M);
+  deq(t.filter(x => /^tag/.test(x)).map(x => x.replace(/ - .*/, '')).sort(), [
+    'tag "lost": it is shown (or used by an alarm), but nothing gives it a value',
+    'tag "orphan": it is written, but nothing uses it',
+    'tag "zero": it is shown (or used by an alarm), but nothing gives it a value']);
+  assert.equal(M.connectionFindings().find(x => /"orphan"/.test(x.text)).index, 5);
+});
+
+test('connections: a screen that nothing opens; the start screen, goto, popup and a script (inline or a file) open theirs (#491)', () => {
+  const back = { children: [{ type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }] };
+  const { M } = connProject({ start_screen: 'a', tags: [], scripts: [{ name: 's', trigger: 'startup', code: 'goto_screen("d")' }, { name: 'f', trigger: 'startup', file: 'scripts/f.lua' }] },
+    { a: { children: [{ type: 'button', text: 'B', on_click: { action: 'goto', screen: 'b' } }, { type: 'button', text: 'C', on_click: { action: 'popup', screen: 'c' } }] },
+      b: back, c: { popup: true, children: [{ type: 'button', text: 'x', on_click: { action: 'close' } }] }, d: back, e: back, lone: back },
+    { 'scripts/f.lua': 'if false then goto_screen("e") end' });
+  deq(M.connectionFindings(), [{ advice: true, screen: 5, path: [], text: 'screen "lone": nothing opens it - make it the start screen, or open it with a goto or popup action (or from a script), or delete it' }]);
+});
+
+test('connections: a script that builds a name covers every name holding its quoted parts; tag[name] every tag (#491)', () => {
+  const tags = [{ name: 'm1_state', type: 'int' }, { name: 'm2_state', type: 'int' }, { name: 'lost', type: 'int' }];
+  const shown = { children: [{ type: 'label', bind: 'm1_state' }, { type: 'label', bind: 'm2_state' }, { type: 'label', bind: 'lost' }] };
+  const back = { children: [{ type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }] };
+  let { M } = connProject({ start_screen: 'a', tags, scripts: [{ name: 's', trigger: 'interval', interval_ms: 200, file: 'scripts/s.lua' }] },
+    { a: shown, page2: back, lone: back }, { 'scripts/s.lua': 'for i = 1, 2 do tag["m" .. i .. "_state"] = i end\nif false then goto_screen("page" .. 2) end' });
+  deq(connTexts(M).map(x => x.replace(/ - .*/, '')), ['tag "lost": it is shown (or used by an alarm), but nothing gives it a value', 'screen "lone": nothing opens it']);
+  ({ M } = connProject({ start_screen: 'a', tags, scripts: [{ name: 's', trigger: 'interval', interval_ms: 200, code: "local n = 'x' tag[n] = 1" }] }, { a: shown, page2: back }));
+  deq(connTexts(M).map(x => x.replace(/ - .*/, '')), ['screen "page2": nothing opens it']);
+});
+
+test('connections: the shipped projects get no connection advice, their script files read as the host reads them (#491)', () => {
+  const root = path.join(__dirname, '..', '..', '..', 'projects');
+  for (const name of fs.readdirSync(root)) {
+    const dir = path.join(root, name), pj = path.join(dir, 'project.json');
+    if (!fs.existsSync(pj)) continue;
+    const { M, U } = load();
+    const text = fs.readFileSync(pj, 'utf8'), project = U.parseLooseJson(text);
+    const screens = (project.screens || []).map(s => typeof s === 'string' ? { file: s, text: fs.readFileSync(path.join(dir, s), 'utf8') } : { inline: true });
+    const script_files = (project.scripts || []).filter(s => s && typeof s.file === 'string').map(s => ({ file: s.file, text: fs.readFileSync(path.join(dir, s.file), 'utf8') }));
+    M.loadFromHost({ path: pj, dir, project: text, screens, script_files });
+    deq(connTexts(M), [], name);
+  }
+});
+
+test('connections: every text has a Japanese form (#491)', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of ['button "idle": pressing it does nothing - give it an action (on_click), or make it a label', 'button: pressing it does nothing - give it an action (on_click), or make it a label',
+    'image: pressing it does nothing - give it an action, or take its empty on_click out',
+    'tag "x": it is shown (or used by an alarm), but nothing gives it a value - map it to a PLC address, add it to "simulation", or write it from an action, a script or a transfer',
+    'tag "x": it is written, but nothing uses it - show it, use it in an alarm or a data log, map it to a PLC address, or delete it',
+    'screen "s": nothing opens it - make it the start screen, or open it with a goto or popup action (or from a script), or delete it']) {
+    const ja = I18N.t(t);
+    assert.notEqual(ja, t, t);
+    assert.ok(!/nothing|pressing/.test(ja), ja);
+  }
+});
+
+// ---------------------------------------------------------------- "equipment" (#491 stage 3; as src/check_equipment.cpp)
+
+const eqTags = [{ name: 'P1_RUN', type: 'bool' }, { name: 'P1_FLT', type: 'bool' }, { name: 'P1_OVL', type: 'bool' }, { name: 'P1_SPD', type: 'float' }, { name: 'P2_RUN', type: 'bool' }];
+const eqSim = { items: eqTags.map(t => ({ tag: t.name, mode: 'square' })) };
+const eqScreens = {
+  a: { children: [{ type: 'led', bind: { on: 'P1_RUN' } }, { type: 'button', text: 'B', on_click: { action: 'goto', screen: 'b' } }] },
+  b: { children: [{ type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }] },
+};
+const eqFindings = M => M.findings().filter(x => /equipment/.test(x.text));
+
+test('equipment: a valid one - one fault, a list of faults, a role of its own, no name, no screens - is said nothing (#491 stage 3)', () => {
+  const screens = { a: { children: eqScreens.a.children.concat([{ type: 'label', bind: { text: 'P1_SPD' } }, { type: 'led', bind: { on: 'P2_RUN' } }]) }, b: eqScreens.b };
+  const { M } = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim,
+    alarms: { items: [{ name: 'f', tag: 'P1_FLT', message: 'x' }, { name: 'o', tag: 'P1_OVL', message: 'y' }] },
+    equipment: [{ id: 'pump1', name: 'Pump 1', screens: ['a'], tags: { running: 'P1_RUN', fault: ['P1_FLT', 'P1_OVL'], speed: 'P1_SPD' } }, { id: 'pump2', tags: { running: 'P2_RUN' } }] }, screens);
+  deq(eqFindings(M), []);
+});
+
+test('equipment: what cannot be is a problem, as --check says it (#491 stage 3)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim,
+    equipment: [{ name: 'no id' }, { id: '' }, { id: 'pump1' }, { id: 'pump1' }, { id: 'pump 3' },
+      { id: 'p4', tags: { running: 'NOPE', fault: ['P1_FLT', 'GONE'], speed: 5 } },
+      { id: 'p5', screens: ['a', 'zz'], tags: ['P1_RUN'] },
+      { id: 'p6', screens: 'a', tags: { fault: 1 }, name: 3, colour: 'red' }, 7] }, eqScreens);
+  const t = M.problems().map(x => x.text);
+  for (const want of ['equipment[0]: no "id" (letters, digits and _, not the id of other equipment)', 'equipment[1]: no "id" (letters, digits and _, not the id of other equipment)',
+    'equipment[3] (pump1): id "pump1" is also the id of equipment[2]', 'equipment[4] (pump 3): id "pump 3": letters, digits and _ only (the name shown goes in "name")',
+    'equipment[5] (p4): tags: speed: a tag name', 'unknown tag "NOPE" (equipment)', 'unknown tag "GONE" (equipment)',
+    'equipment[6] (p5): screens: unknown screen "zz"', 'equipment[6] (p5): "tags" is an object { "role": "tag name" } ("fault" may be a list of tag names)',
+    'equipment[7] (p6): "screens" is a list of screen names', 'equipment[7] (p6): tags: fault: a tag name or a list of tag names', 'equipment[7] (p6): "name" is a text',
+    'equipment[7] (p6): unknown key "colour" (ignored by the runtime)', 'equipment[8]: an object { "id", "name", "screens", "tags" }'])
+    assert.ok(t.includes(want), want + '\n' + t.join('\n'));
+  assert.ok(!t.some(x => /P1_FLT|equipment\[2\]/.test(x) && !/also the id/.test(x)));
+  assert.equal(M.problems().find(x => x.text === 'equipment[6] (p5): screens: unknown screen "zz"').index, 6);
+  const g = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim, equipment: { id: 'x' } }, eqScreens);
+  assert.ok(g.M.problems().some(x => x.text === 'equipment: a list of { "id", "name", "screens", "tags" }'));
+});
+
+test('equipment: advice - a tag no screen shows, a screen without its running tag, a fault no alarm watches (#491 stage 3)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim, alarms: { items: [{ name: 'f', tag: 'P1_FLT', message: 'x', equipment: 'Pump 1' }] },
+    equipment: [{ id: 'pump1', screens: ['a', 'b'], tags: { running: 'P1_RUN', fault: ['P1_FLT', 'P1_OVL'], speed: 'P1_SPD' } }] }, eqScreens);
+  deq(M.advice().filter(x => /equipment/.test(x.text)).map(x => x.text), [
+    'equipment "pump1": tag "P1_OVL" (fault) is shown on no screen - show it, or take it out of "tags"',
+    'equipment "pump1": tag "P1_SPD" (speed) is shown on no screen - show it, or take it out of "tags"',
+    'equipment "pump1": screen "b" does not show its running tag "P1_RUN" - show it there, or take the screen out of "screens"',
+    'equipment "pump1": no alarm watches its fault tag "P1_OVL" - add an alarm with "tag": "P1_OVL"']);
+});
+
+test('equipment: a template shows its tags on the screens made on it; a script that names a tag may show it (#491 stage 3)', () => {
+  const { M } = connProject({ start_screen: 'a', tags: eqTags, simulation: eqSim,
+    scripts: [{ name: 's', trigger: 'interval', interval_ms: 500, code: "set_text('spd', tostring(tag.P1_SPD))" }],
+    equipment: [{ id: 'pump1', screens: ['a'], tags: { running: 'P1_RUN', speed: 'P1_SPD' } }] },
+  { frame: { children: [{ type: 'led', bind: { on: 'P1_RUN' } }, { type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }, { type: 'button', text: 'B', on_click: { action: 'goto', screen: 'b' } }] },
+    a: { template: 'frame' }, b: { children: [{ type: 'label', name: 'spd' }] } });
+  deq(eqFindings(M), []);
+});
+
+test('equipment: the advice of stage 1 is the same with it and without it; a Save keeps it; a rename of a tag or a screen follows (#491 stage 3)', () => {
+  const screens = { a: { children: [{ type: 'button', text: 'x', on_click: { action: 'set', tag: 'orphan', value: true } }, { type: 'label', bind: 'lost' }] },
+    lone: { children: [{ type: 'button', text: 'A', on_click: { action: 'goto', screen: 'a' } }] } };
+  const base = { start_screen: 'a', tags: [{ name: 'orphan', type: 'bool' }, { name: 'lost', type: 'int' }] };
+  const before = connTexts(connProject(base, screens).M);
+  assert.equal(before.length, 3);
+  const equipment = [{ id: 'm', name: 'Mixer', screens: ['lone'], tags: { cmd: 'orphan', value: 'lost', fault: ['lost'] }, _note: 'kept' }];
+  const { M } = connProject(Object.assign({}, base, { equipment }), screens);
+  deq(connTexts(M).filter(x => !/equipment/.test(x)), before);
+  deq(JSON.parse(M.filesToWrite()[0].text).equipment, equipment);
+  M.renameTag(M.st.project.tags.findIndex(t => t.name === 'lost'), 'lost2');
+  M.renameScreen(1, 'lone2');
+  deq(M.st.project.equipment[0].tags, { cmd: 'orphan', value: 'lost2', fault: ['lost2'] });
+  deq(M.st.project.equipment[0].screens, ['lone2']);
+});
+
+test('equipment: every text has a Japanese form (#491 stage 3)', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of ['equipment: a list of { "id", "name", "screens", "tags" }', 'equipment[8]: an object { "id", "name", "screens", "tags" }',
+    'equipment[7] (p6): unknown key "colour" (ignored by the runtime)', 'equipment[0]: no "id" (letters, digits and _, not the id of other equipment)',
+    'equipment[4] (pump 3): id "pump 3": letters, digits and _ only (the name shown goes in "name")', 'equipment[3] (pump1): id "pump1" is also the id of equipment[2]',
+    'equipment[7] (p6): "name" is a text', 'equipment[6] (p5): "tags" is an object { "role": "tag name" } ("fault" may be a list of tag names)',
+    'equipment[7] (p6): tags: fault: a tag name or a list of tag names', 'equipment[5] (p4): tags: speed: a tag name', 'equipment[7] (p6): "screens" is a list of screen names',
+    'equipment[7] (p6): screens: a screen name', 'equipment[6] (p5): screens: unknown screen "zz"',
+    'equipment "pump1": tag "P1_SPD" (speed) is shown on no screen - show it, or take it out of "tags"',
+    'equipment "pump1": screen "b" does not show its running tag "P1_RUN" - show it there, or take the screen out of "screens"',
+    'equipment "pump1": no alarm watches its fault tag "P1_OVL" - add an alarm with "tag": "P1_OVL"']) {
+    const ja = I18N.t(t);
+    assert.notEqual(ja, t, t);
+    assert.ok(!/ is | a tag name| no alarm|shown on|letters/.test(ja), ja);
+  }
 });

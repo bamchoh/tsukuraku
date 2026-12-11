@@ -3,6 +3,8 @@
 // reading the screen files with their names and popups; templates.
 // (The parts of the check: see check_internal.hpp.)
 #include <cctype>
+#include <optional>
+#include "alarm_view.hpp"
 #include "check_internal.hpp"
 #include "driver.hpp"
 #include "system_settings.hpp"
@@ -23,7 +25,7 @@ void Checker::check_style(const std::string& where, const std::string& sel, cons
 }
 
 // Does the widget write the tag of this binding ("" = "bind": "tag")? As the runtime decides it (ui_binding.cpp: parse_bindings).
-static bool bind_writes(const json& w, const std::string& kind, const json& spec)
+bool bind_writes(const json& w, const std::string& kind, const json& spec)
 {
     if(spec.is_object()) if(const json* tw = jget(spec, "two_way"); tw && tw->is_boolean()) return tw->get<bool>();
     const std::string type = jstr(w, "type", "");
@@ -103,6 +105,11 @@ void Checker::check_actions(const std::string& where, const std::string& ev, con
         keys.insert("action");
         for(auto k = a.begin(); k != a.end(); ++k) if(!keys.count(k.key())) add(where, what + ": unknown key \"" + k.key() + "\"");
         if(name == "set" || name == "toggle" || name == "inc" || name == "dec") need_tag(where, what, a.value("tag", json("")), true);
+        // (inc / dec / toggle count from what the device holds now: it is read first - #531)
+        if(name == "toggle" || name == "inc" || name == "dec")
+            if(auto no = no_rmw_tags.find(jstr(a, "tag", "")); no != no_rmw_tags.end())
+                add(where, what + ": \"" + no->first + "\": " + no->second + " - " + name + " counts from the value the device holds, read first, "
+                           "so it is refused (\"Not sent\"); write the value with \"set\", or read the tag (\"rw\")");
         if(name == "set" && a.contains("value")) check_value_for(where, what + ": value", jstr(a, "tag", ""), a["value"]);
         if(name == "call") {
             static const std::set<std::string> fns{ "alarm.ack", "alarm.ack_all", "alarm.shelve", "alarm.procedure", "alarm.export_summary", "alarm_log.export", "data_log.export", "data_log.sample",
@@ -192,6 +199,91 @@ void Checker::check_animate(const std::string& where, const std::string& type, c
     }
 }
 
+// A panel with "overflow": N draws its children up to N px around itself and lets them be pressed there; beyond it they
+// are cut (ui_widget.cpp). It does not scroll: "scrollable": true with it is a problem (the runtime turns scrolling off).
+// A child placed by x / y that reaches beyond N - by its place and size, or where an animation of its x / y takes it - is
+// advice. Measured as LVGL places it: from the panel's edge + border_width + pad (the pad the style does not state: 14,
+// as the designer draws it; the theme's is 13 .. 20 by the display). Children in a flex row, aligned, or of a size
+// that is no number (a "%", "content") are not measured.
+void Checker::check_overflow(const std::string& where, const std::string& path, const json& panel)
+{
+    const double n = jnum(panel, "overflow", 0);
+    if(n == 0 || std::isnan(n)) return;
+    if(jhas(panel, "scrollable") && jbool(panel, "scrollable", false))
+        add(where, "overflow and \"scrollable\": true: a panel that shows its children outside it does not scroll - leave out one of them");
+    const json* ch = jget(panel, "children");
+    if(!ch || !ch->is_array() || jhas(panel, "flex")) return;
+    const double N = std::clamp(std::trunc(n), 1.0, 1024.0);
+    auto number = [](const json& o, const char* k) -> std::optional<double> {
+        const json* v = jget(o, k);
+        return v && v->is_number() ? std::optional<double>(v->get<double>()) : std::nullopt;
+    };
+    const json no_style = json::object();
+    const json* st = jget(panel, "style");
+    const json& s = st && st->is_object() ? *st : no_style;
+    const double pad = jnum(s, "pad", 14), border = jnum(s, "border_width", 0);
+    const double left = border + jnum(s, "pad_left", pad), top = border + jnum(s, "pad_top", pad);
+    const std::optional<double> pw = number(panel, "w"), ph = number(panel, "h");
+    for(size_t i = 0; i < ch->size(); i++) {
+        const json& c = (*ch)[i];
+        if(!c.is_object()) continue;
+        if(const std::string al = jstr(c, "align", "top_left"); al != "top_left") continue;
+        // the places it takes: its own, and the "from" / "to" of an animation of its x / y
+        auto places = [&](const char* k) {
+            std::vector<double> v{ number(c, k).value_or(0) };
+            if(const json* an = jget(c, "animate"))
+                for(const json& a : an->is_array() ? *an : json::array({ *an }))
+                    if(a.is_object() && jstr(a, "prop", "") == k)
+                        for(const char* e : { "from", "to" }) if(const auto x = number(a, e)) v.push_back(*x);
+            return std::make_pair(*std::min_element(v.begin(), v.end()), *std::max_element(v.begin(), v.end()));
+        };
+        const auto [x0, x1] = places("x");
+        const auto [y0, y1] = places("y");
+        double out = std::max(-(left + x0), -(top + y0));
+        if(const auto cw = number(c, "w"); cw && pw) out = std::max(out, left + x1 + *cw - *pw);
+        if(const auto chh = number(c, "h"); chh && ph) out = std::max(out, top + y1 + *chh - *ph);
+        if(out > N)
+            advise(path + ".children[" + std::to_string(i) + "] (" + jstr(c, "type", "panel") + ")",
+                   "reaches " + std::to_string(static_cast<long long>(std::ceil(out))) + " px outside its panel, which shows " +
+                       std::to_string(static_cast<long long>(N)) + " (\"overflow\"): the part beyond is cut and cannot be pressed - "
+                       "make \"overflow\" larger or move it in");
+    }
+}
+
+// "pivot_x" / "pivot_y": the point a widget turns and grows around (ui_style.cpp parse_pivot) - a number (px) or a
+// percent ("50%"). Kept to +-10000 px, +-1000 %. On a widget that neither turns nor grows it does nothing: advice.
+void Checker::check_pivot(const std::string& where, const std::string& type, const json& w)
+{
+    bool any = false;
+    for(const char* k : { "pivot_x", "pivot_y" }) {
+        const json* v = jget(w, k);
+        if(!v) continue;
+        any = true;
+        double n = 0, lim = 10000;
+        std::string unit = " px";
+        bool ok = v->is_number();
+        if(ok) n = v->get<double>();
+        else if(v->is_string()) {
+            const std::string& s = v->get_ref<const std::string&>();
+            char* end = nullptr;
+            if(s.size() > 1 && s.back() == '%') n = std::strtod(s.c_str(), &end);
+            ok = end && end != s.c_str() && end == s.c_str() + s.size() - 1 && std::isfinite(n);
+            lim = 1000; unit = " %";
+        }
+        if(!ok) add(where, std::string(k) + ": a number (px) or a percent (\"50%\") - the centre is used");
+        else if(std::fabs(n) > lim) advise(where, std::string(k) + " " + json_text(*v) + " is outside -" + std::to_string(static_cast<int>(lim)) + " .. " + std::to_string(static_cast<int>(lim)) + unit + " - the device uses " + std::to_string(static_cast<int>(n < 0 ? -lim : lim)) + unit);
+    }
+    if(!any) return;
+    bool turns = type == "image" && (w.contains("rotation") || w.contains("zoom"));
+    if(const json* an = jget(w, "animate"))
+        for(const json& a : an->is_array() ? *an : json::array({ *an })) {
+            const std::string preset = a.is_string() ? a.get<std::string>() : a.is_object() ? jstr(a, "preset", "") : "";
+            const std::string prop = a.is_object() ? jstr(a, "prop", preset == "spin" ? "rotation" : "") : preset == "spin" ? "rotation" : "";
+            if(prop == "rotation" || prop == "zoom") turns = true;
+        }
+    if(!turns) advise(where, "pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of \"animate\"): the pivot does nothing");
+}
+
 bool Checker::system_screen(const std::string& s) const
 {
     if(s == "__system") return true;
@@ -239,6 +331,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     if(screen) return;
 
     if(const json* an = jget(w, "animate")) check_animate(where, type, *an);
+    check_pivot(where, type, w);
     // a textarea writes its tag at every change (every key): on a PLC's tag every key is a write to the PLC (#452)
     if(type == "textarea")
         if(const json* b = jget(w, "bind")) {
@@ -351,11 +444,15 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     // (trend range_s: 60 s at least; bar_chart bars 1 .. 48, bucket_s 60 .. 86400, mode, start; alarm_list mode;
     // alarm_summary sort, days 1 or more; log_view min_level)
     check_values(where, w, "widget:" + type);
+    if(type == "panel") check_overflow(where, path, w);
     if(type == "alarm_list") {
         if(const json* cl = jget(w, "columns"); cl && cl->is_array())
             for(const json& col : *cl) {
                 const std::string n = col.is_string() ? col.get<std::string>() : "";
-                if(n != "time" && n != "severity" && n != "message" && n != "state") add(where, "columns: \"" + n + "\" is not time, severity, message or state");
+                bool known = false;
+                std::string all;
+                for(const char* c : kAlarmListColumns) { known = known || n == c; all += (all.empty() ? "" : ", ") + std::string(c); }
+                if(!known) add(where, "columns: \"" + n + "\" is not one of " + all);
             }
     }
     if(type == "trend") {

@@ -48,7 +48,7 @@ For a value typed into a tag of a PLC use a `numeric_display` / `text_display` w
 | Key | Meaning |
 | --- | --- |
 | `format` | printf format, one conversion specifier. `%d` `%x` integer, `%f` `%g` real, `%s` string. A literal `%` is `%%` (`"%d %%"`). Without a format the value itself is shown: an `int` tag with every digit, a `float` unrounded (never `1e+06`); the same text goes to MQTT, string tags, logs and CSV files. A format decides what is shown, never what is written |
-| `scale` / `offset` | Widget value = tag value × scale + offset (writes are computed in reverse) |
+| `scale` / `offset` | Widget value = tag value × scale + offset (writes are computed in reverse). `min` / `max` of an input stay in **tag** units: a word in 0.1 m/min with `"scale": 0.1` and 0.0-30.0 m/min on the screen has `"min": 0, "max": 300` (the field shows and checks 0-30) |
 | `invert` | Inverts true / false |
 | `eq` `ne` `gt` `lt` `ge` `le` | Condition. Used with `visible` `hidden` `enabled` `disabled` `checked` `on`. The value compared against is a constant or `{ "tag": "temp_hi" }`. One condition per binding (for a range, make a bool tag in a script). `gt` `lt` `ge` `le` compare numbers: a text is read as a number (`eq` / `ne` compare texts as texts) |
 | `map` | Value → colour (`bg_color` `text_color` `border_color` `image_recolor`), value → text (`text`. `"@ID"` can be used). `default` is everything else. bool is `"true"` / `"false"`. For a string tag, the key with that text matches (`{ "main": "#26c6da" }`). **Always give a colour map on a number or a text tag a `default`** (the colour of "unknown"): a value that is not in the map gives the widget its own colour back, and `--check` reports the missing `default`. A `dropdown` / `roller` shows `? (7)` for a bound value that is none of its options |
@@ -129,7 +129,9 @@ copy the whole folder to `assets\icons\` (the same as the Project > Icons button
 - As a background: `bg_image` in `style` (screen, `panel`, `button` and so on. In the centre at the original size. `"bg_image_tiled": true` tiles it,
   `bg_image_opa` makes it fainter). Written in `style_pressed` and the like, it shows only in that state. Check in the picture that the text of the widgets placed on top can be read.
 - Stacking pictures: within the same parent, a widget written later is rendered on top. Giving 2 `image`s the same `align` (`center` and so on) and the same offset
-  makes their centres coincide (blades on top of a pump picture, and so on). `rotation` and `zoom` use the centre of the picture as the axis. `zoom` and the rotation of `animate` can be used together.
+  makes their centres coincide (blades on top of a pump picture, and so on). `rotation` and `zoom` use the centre of the picture as the axis,
+  or `pivot_x` / `pivot_y` (px from the picture's left / top, or `"50%"`): a needle that turns around its end, a valve handle, a door on its hinge -
+  `{ "type": "image", "src": "assets/needle.png", "pivot_x": "50%", "pivot_y": 92, "rotation": 45 }`. `zoom` and the rotation of `animate` can be used together.
 - Enlarging makes the edges jagged (neither `fit` nor `zoom` interpolates). For a picture to be shown large, have a file of the size to be shown provided.
   Shrinking comes out clean.
 - How to find the size (PowerShell): `Add-Type -AssemblyName System.Drawing; $i = [System.Drawing.Image]::FromFile("<file>"); "$($i.Width)x$($i.Height)"; $i.Dispose()`.
@@ -179,6 +181,7 @@ Where to use it, and rules:
 - It must be readable while moving: do not blink a value or an operated button itself. Animate a frame, a band or an icon.
 - `rotation` and `zoom` are light when used on an `image` (PNG). On other widgets rendering becomes heavy, so use them on small widgets only.
   A JPEG / BMP `image` cannot be rotated or enlarged.
+- They turn and grow around the widget's centre, or around its `pivot_x` / `pivot_y` (any widget). A pivot on a widget that neither turns nor grows does nothing (`--check` says so).
 - A widget whose `x` `y` are animated gets no `align`; write the coordinates in `from` / `to`. Do not animate a widget inside a flex layout.
 - Make the pictures of `frames` the same size.
 - How to check: adding `--at <milliseconds>` to `--render` gives the picture at about that time after the screen appeared.
@@ -206,6 +209,8 @@ On an event (`on_click` and so on), write one action or an array (run in order).
 ]
 ```
 
+- `toggle` / `inc` / `dec` of a PLC tag read the PLC when the press's turn comes, then write (quick presses all count). The tag must be
+  read and written by its PLC: on a `"wo"` row or an MQTT `subscribe` tag they are refused (`--check` reports it) - use `set` there.
 - Write the `value` of `set` as a JSON value that matches the type of the tag (`true` / `false`, a number, a string). A number outside the tag's `min` / `max`, a fraction for an `int` tag and a text that is no number for a number tag are not written (the screen says "Not sent: <tag> (invalid value)"): `--check` and the designer's list of problems name such a constant (also in a popup's `set`, a schedule's `do`, the scanner's `on_scan`) - write the value that is meant.
 - The writes of an action list reach the PLC **in the order you write them** (not in the order of `tags`): for "write the setpoint, then start"
   write `[ { "action": "set", "tag": "sp", "value": 42 }, { "action": "set", "tag": "start", "value": true } ]` - the setpoint goes out first. The same for a
@@ -323,7 +328,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
   In `history` mode add about 50 px: a pager ("< 1/1 >") and a filter list ("All") are at the bottom. They cannot be hidden and
   their words stay English. Give a history list at least 320 px of width.
 - `labels` replaces the text inside (`"@ID"` can also be used): `unacked` `active` `cleared` `empty` (when there is not even one)
-  `idle` (when there is nothing in the banner) `more` (`%d` is the number) `raised` `cleared_event` `acked_event`.
+  `idle` (when there is nothing in the banner) `more` (`%d` is the number; a banner shows `(+2)` unless `more` is written) `raised` `cleared_event` `acked_event`.
   When omitted, English (`UNACK`, `No alarms` and so on). In a Japanese project, add `labels`.
   The `severity` column and the history's filter show the word written in `alarms` (`warning` and so on); `labels` replaces it per severity:
   `"severity.critical": "@sev_critical"`, `"severity.warning": "@sev_warning"` (a project in another language should do this).

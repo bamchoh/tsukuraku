@@ -22,6 +22,7 @@ static void close_sock(sock_t s) { close(s); }
 #include <doctest.h>
 #include "enip.hpp"
 #include "lvgl_fixture.hpp"
+#include "write_tag.hpp"
 #include "reconnect_read_first.hpp"
 #include "refused_release.hpp"
 #include "util.hpp"
@@ -2207,4 +2208,38 @@ TEST_CASE("enip: a value that does not fit the PLC's tag - asked before the tag 
     CHECK(d->write_route(*wonly, Value::number(70000), &why) == WriteProblem::DoesNotFit);
     CHECK_FALSE(d->write_route(*wonly, Value::number(65535)));
     write_notices_clear();
+}
+
+// inc / dec / toggle are read-modify-write (#531)
+TEST_CASE("enip: inc / dec / toggle read the PLC first - three quick presses count three, a bit toggled twice is back (#531)")
+{
+    Runtime rt;
+    FakeEnipPlc srv;
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        srv.add("Count", kCipDint); srv.set("Count", le(10, 4));
+        srv.add("Speed", kCipInt); srv.set("Speed", le(250, 2));
+        srv.add("Flags", kCipDint); srv.set("Flags", le(0, 4));
+    }
+    rt.tag("online", TagType::Bool);
+    Tag* n = rt.tag("n", TagType::Int, 0, 0, 1000);
+    Tag* sp = rt.tag("sp", TagType::Float, 0);
+    Tag* f = rt.tag("f", TagType::Bool, 0);
+    json cfg = enip_cfg(srv, json::parse(R"([ { "tag": "n", "addr": "Count" }, { "tag": "sp", "addr": "Speed", "scale": 0.1 }, { "tag": "f", "addr": "Flags.3" } ])"));
+    cfg["poll_ms"] = 3000;                                   // (slow rounds: only the presses read between them)
+    json arr = json::array({ cfg });
+    drivers().register_builtins();
+    REQUIRE(drivers().load(&arr) == 1);
+    for(Tag* t : { n, sp, f }) t->set_device_driver("enip");
+    REQUIRE(rt.wait_writable());
+    const int writes = srv.writes.load() + srv.rmws.load();
+    auto press = [&](Tag* t, const WriteInput& in) { CHECK(write_tag(*t, in, { WriteFrom::Action }).ok()); rt.pump(); };
+    for(int i = 0; i < 3; i++) press(n, WriteInput::add(1));
+    press(sp, WriteInput::add(1));
+    press(f, WriteInput::toggle());
+    REQUIRE(wait_for([&] { return srv.writes.load() + srv.rmws.load() - writes == 5; }));
+    std::lock_guard<std::mutex> g(srv.mutex);
+    CHECK(srv.get("Count") == le(13, 4));
+    CHECK(srv.get("Speed") == le(260, 2));
+    CHECK(srv.get("Flags") == le(8, 4));
 }

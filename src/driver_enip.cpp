@@ -272,6 +272,7 @@ private:
     Tag&   write_row_tag(size_t row) const override { return *items_[written_[row]].tag; }
     std::string misfit(size_t row, const Value& v) const override { return misfit(items_[written_[row]], v); }
     Answer write(size_t row, const Value& v) override { return write_item(items_[written_[row]], v); }
+    Answer read_row(size_t row, double& value) override;
     Answer device(const DeviceRequest& rq, DeviceResult& rs) override;
 
     // The value of the tag as the PLC holds it: scale / offset applied (a number, not a bit)
@@ -574,7 +575,7 @@ Answer EnipDriver::open()
     if(hd.context != ctx && hd.command == kEnipRegisterSession) return Answer::broken("RegisterSession: answer to another request");
     if(!enip_parse_register_reply(hd, data, hd.length, &err)) return Answer::refused(err);
     session_ = hd.session;
-    if(!flapping()) HML_INFO("enip %s: session 0x%08X, route \"%s\"", stream_->describe().c_str(), session_, route_text_.c_str());
+    HML_INFO("enip %s: session 0x%08X, route \"%s\"", stream_->describe().c_str(), session_, route_text_.c_str());
     return Answer::ok();
 }
 
@@ -796,6 +797,33 @@ Answer EnipDriver::read(size_t q)
         if(replies[k].service != (kCipReadTag | 0x80)) return Answer::broken("a reply in the Multiple Service Packet is to another service");
     }
     for(size_t k = 0; k < replies.size(); k++) if(Answer t = take_block(list[k], replies[k]); t.kind != Outcome::Ok) return t;
+    return Answer::ok();
+}
+
+// inc / dec / toggle (FlowDriver::read_modify): the row's tag of the PLC alone (a bit: of the integer that holds it)
+Answer EnipDriver::read_row(size_t row, double& value)
+{
+    const Item& it = items_[written_[row]];
+    Read& r = reads_[it.read];
+    EnipType type;
+    std::vector<uint8_t> values;
+    if(Answer a = read_tag(r.path, 1, type, values); a.kind != Outcome::Ok) return a;
+    if(!r.known || r.type != type) plan_dirty_ = r.polled;
+    {
+        std::lock_guard<std::mutex> lock(types_lock_);
+        r.known = true;
+        r.type = type;
+    }
+    const int size = enip_type_size(type);
+    if(it.addr.bit >= 0) {
+        if(!enip_type_integer(type) || it.addr.bit >= size * 8 || static_cast<size_t>(it.addr.bit / 8) >= values.size())
+            return Answer::refused("a bit is a bit of an integer (" + r.name + ": " + enip_type_name(type) + ")");
+        value = static_cast<double>((values[static_cast<size_t>(it.addr.bit / 8)] >> (it.addr.bit % 8)) & 1);
+        return Answer::ok();
+    }
+    if(size <= 0 || type.code == kCipStruct || enip_type_string(type) || values.size() < static_cast<size_t>(size))
+        return Answer::refused(r.name + " is " + enip_type_name(type) + ", not a number");
+    value = number_of(type, values.data()) * it.scale + it.offset;
     return Answer::ok();
 }
 

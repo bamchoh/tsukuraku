@@ -40,10 +40,13 @@ EXPECTED = [
 
 # The examples that are no part of a project: the settings file of the runtime (hml_runtime.json), in README.md and README.ja.md.
 NOT_PROJECTS = 2
+# The scenarios of `--test` ({ "name", "steps" }): no part of a project either - their form is tested by
+# tests/test_scenario.cpp. In README.md, README.ja.md and the skill.
+SCENARIOS = 3
 
 TOP = ['title', 'start_screen', 'tags', 'drivers', 'screens', 'font', 'theme', 'display', 'locale', 'alarms', 'data_log', 'operation_log', 'system_log',
        'users', 'mail', 'uploads', 'recipes', 'scanner', 'schedules', 'screen_saver', 'scripts', 'sound', 'system_access', 'simulation', 'transfers', 'remote', 'texts',
-       'languages', 'language', 'system_language', 'key_management', 'comm_warning', 'comm_warning_reopen_min']
+       'languages', 'language', 'system_language', 'key_management', 'comm_warning', 'comm_warning_reopen_min', 'equipment']
 
 
 def schema():
@@ -203,6 +206,8 @@ def run_block(runtime, out_dir, doc, line, text):
     how, vals = loose(text)
     if vals is None:
         return {'status': 'UNPARSED', 'out': []}
+    if len(vals) == 1 and isinstance(vals[0], dict) and isinstance(vals[0].get('steps'), list):
+        return {'status': 'SCENARIO', 'out': []}
     p, loose_values = compose(vals)
     if p is None:
         # nothing of a project in it (the settings file of the runtime)
@@ -387,6 +392,9 @@ def main():
         bad += 1
         print('%d examples are not read as a part of a project, %d are known (NOT_PROJECTS): an example this tool does not understand is not checked - teach compose() its form'
               % (counts.get('NOT A PROJECT', 0), NOT_PROJECTS))
+    if only is None and counts.get('SCENARIO', 0) != SCENARIOS:
+        bad += 1
+        print('%d examples are scenarios, %d are known (SCENARIOS)' % (counts.get('SCENARIO', 0), SCENARIOS))
     for e in EXPECTED:
         if only is None and id(e) not in used:
             bad += 1

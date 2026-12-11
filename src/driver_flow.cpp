@@ -11,12 +11,6 @@ constexpr size_t kWriteQueueMax = 2048;      // ... and this is all there is roo
 constexpr uint32_t kPumpMs = 20;             // a subscription: the longest a pump waits (writes go out between)
 constexpr uint32_t kSummaryMs = 10 * 60 * 1000;     // a device that does not get to read done: a summary line at most this often
 
-// "10 min" (a window of tests: "0.3 s")
-std::string span_text(uint32_t ms)
-{
-    return ms >= 60000 && ms % 60000 == 0 ? vformat("%u min", static_cast<unsigned>(ms / 60000)) : vformat("%.1f s", ms / 1000.0);
-}
-
 Driver::WriteResult write_result(Outcome k)
 {
     switch(k) {
@@ -60,6 +54,12 @@ void FlowDriver::stop()
     if(thread_.joinable()) thread_.join();
 }
 
+void FlowDriver::device_posted()
+{
+    { std::lock_guard<std::mutex> lock(qlock_); }       // (idle_wait looks under this lock: the wake cannot fall between)
+    wake_.notify_all();
+}
+
 bool FlowDriver::writes_waiting()
 {
     std::lock_guard<std::mutex> lock(qlock_);
@@ -68,11 +68,36 @@ bool FlowDriver::writes_waiting()
 
 uint32_t FlowDriver::values_old_ms() const
 {
-    if(source() != Source::Polling || state_.load() != State::Running || reads_nothing_.load()) return 0;
-    const uint64_t r = last_round_.load();
-    const uint32_t began = static_cast<uint32_t>(r >> 32), took = static_cast<uint32_t>(r);
-    const uint32_t now = millis(), limit = old_ms();
-    return now - began - took > limit || took > limit ? now - began : 0;
+    uint32_t most = 0;
+    for(const OldValues& o : values_old_units()) most = std::max(most, o.ms);
+    return most;
+}
+
+// T14 / T14u: a unit is old when the time since its last complete read ended is longer than old_ms(), or that read took
+// longer - without the time spent on other units' reads that got no answer (lost_ms_ since then, and a read of another
+// unit still on the wire), but at most one timeout_ms of it (Q7-3: with many silent units every round waits for several
+// timeouts, and the values of the unit that answers are really that old). One unit: the driver's rounds, as #506 had it.
+std::vector<Driver::OldValues> FlowDriver::values_old_units() const
+{
+    if(source() != Source::Polling || state_.load() != State::Running || reads_nothing_.load()) return {};
+    const uint32_t limit = old_ms();
+    // (the read on the wire first, then lost_ms_: the thread adds a timeout to lost_ms_ before it clears wire_, so a
+    // timeout that ends between the two is taken off twice - never not at all; lost_ms_ under the lock: not older than
+    // the pass_ it is compared with)
+    const uint64_t wire = wire_.load();
+    const int wire_unit = wire ? static_cast<int>(static_cast<uint32_t>(wire)) - 2 : 0;
+    std::vector<OldValues> out;
+    std::lock_guard<std::mutex> lock(unit_lock_);
+    const uint32_t lost = lost_ms_.load(), now = millis();          // (now: after all that is read here)
+    const uint32_t wire_ms = wire ? now - static_cast<uint32_t>(wire >> 32) : 0;
+    for(const auto& [u, p] : pass_) {
+        if(silent_units_.count(u)) continue;                            // ("no answer": not old as well)
+        uint64_t left_out = static_cast<uint32_t>(lost - p.lost);
+        if(wire && wire_unit != u) left_out += wire_ms;                 // (another unit's read: maybe a timeout)
+        const int64_t since = static_cast<int64_t>(static_cast<uint32_t>(now - p.ended)) - static_cast<int64_t>(std::min<uint64_t>(left_out, cfg_.timeout_ms));
+        if(since > static_cast<int64_t>(limit) || p.took > limit) out.push_back({ units_read_ > 1 ? u : -1, now - p.began });
+    }
+    return out;
 }
 
 std::string FlowDriver::values_old_advice() const
@@ -115,9 +140,31 @@ void FlowDriver::on_tag_changed(Tag& tag, const Value& v, const void* source)
     if(queued) wake_.notify_all();          // (between two rounds: the write goes out now)
 }
 
-bool FlowDriver::queue_write(size_t r, const Value& v)
+bool FlowDriver::read_modify_write(Tag& tag, const Rmw& op)
+{
+    bool queued = false;
+    for(size_t r = 0; r < write_rows(); r++) {
+        if(&write_row_tag(r) != &tag) continue;
+        const Value now = tag.get();
+        if(!accept_write(tag, now)) continue;              // (not connected, not read yet: said there)
+        if(queue_write(r, now, &op)) queued = true;
+    }
+    if(queued) wake_.notify_all();
+    return queued;
+}
+
+bool FlowDriver::rmw_waiting(const Tag& tag) const
+{
+    std::lock_guard<std::mutex> lock(qlock_);
+    if(in_flight_rmw_ == &tag) return true;
+    for(const Write& w : queue_) if(w.rmw && &write_row_tag(w.row) == &tag) return true;
+    return false;
+}
+
+bool FlowDriver::queue_write(size_t r, const Value& v, const Rmw* op)
 {
     Tag& tag = write_row_tag(r);
+    const Write w{ r, v, op != nullptr, op ? *op : Rmw{} };
     std::vector<Write> dropped;                  // (said outside the lock)
     bool closed = false;
     {
@@ -125,30 +172,31 @@ bool FlowDriver::queue_write(size_t r, const Value& v)
         // accept_write said yes, and the connection went before the write got here (review Q5A-6): it would wait through
         // the failed tries and go out first on the next connection, before the device was read - not queued
         if(!taking_) closed = true;
-        else if(queue_.size() < kWriteQueueLen) { queue_.push_back({ r, v }); pending_[&tag]++; }
+        else if(queue_.size() < kWriteQueueLen) { queue_.push_back(w); pending_[&tag]++; }
         else {
             // Many are waiting: the newest value of a row is the one that counts - it takes the place of the one waiting
             // and goes to the end (the writes still go out in the order they were made). A row that is not waiting gets a
-            // place while there is room; with none left the oldest write gives its place.
+            // place while there is room; with none left the oldest write gives its place. An inc / dec / toggle is never
+            // merged: it neither takes the place of another nor gives its own (#531).
             if(!queue_full_said_ && link_state() != 1) {
                 queue_full_said_ = true;
                 HML_WARN("%s: %zu writes are waiting (no connection?): from now on only the newest value of each tag is kept", type(), queue_.size());
             }
-            auto old = std::find_if(queue_.rbegin(), queue_.rend(), [r](const Write& w) { return w.row == r; });
-            if(old != queue_.rend()) { queue_.erase(std::next(old).base()); queue_.push_back({ r, v }); }
-            else if(queue_.size() < kWriteQueueMax) { queue_.push_back({ r, v }); pending_[&tag]++; }
+            auto old = std::find_if(queue_.rbegin(), queue_.rend(), [r](const Write& q) { return q.row == r; });
+            if(!w.rmw && old != queue_.rend() && !old->rmw) { queue_.erase(std::next(old).base()); queue_.push_back(w); }
+            else if(queue_.size() < kWriteQueueMax) { queue_.push_back(w); pending_[&tag]++; }
             else {
                 const Write gone = queue_.front();
                 queue_.pop_front();
                 pending_[&write_row_tag(gone.row)]--;
-                queue_.push_back({ r, v });
+                queue_.push_back(w);
                 pending_[&tag]++;
                 dropped.push_back(gone);
             }
         }
     }
     if(closed) { write_dropped(tag, v); return false; }
-    for(const Write& w : dropped) write_dropped(write_row_tag(w.row), w.v, true);
+    for(const Write& d : dropped) write_dropped(write_row_tag(d.row), d.v, true);
     return true;
 }
 
@@ -157,11 +205,9 @@ bool FlowDriver::queue_write(size_t r, const Value& v)
 void FlowDriver::thread_main()
 {
     while(running_) {
-        flap_tick();
         if(!connect()) { backoff_wait(); continue; }
         bool stopped = false;
         for(;;) {
-            flap_tick();
             const uint32_t t0 = millis();
             const Step s = round();
             if(s == Step::Stopped || !running_) { stopped = true; break; }
@@ -239,9 +285,15 @@ FlowDriver::Step FlowDriver::round()
     begin_round();
     const size_t n = read_requests();
     reads_nothing_ = n == 0;                  // (T14: writes that keep the round busy make no value old - there is none)
-    size_t answered = 0, asked = 0;
+    size_t asked = 0;
     bool all_answered = true;
-    std::set<int> skip;                       // a serial line: the units that did not answer in this round
+    std::set<int> skip;                       // the units that did not answer a read in this round (T10)
+    std::set<int> units;                      // the units this round reads (-1: a driver without units - the path is one)
+    for(size_t i = 0; i < n; i++) units.insert(read_unit(i));
+    if(units.empty()) units.insert(-1);       // (nothing to read: the driver is one - T14 as before, e.g. writes only)
+    std::set<int> resting;                    // T15: units whose rest is not over - not asked in this round
+    for(const auto& r : rest_) if(static_cast<int32_t>(t0 - r.second.due) < 0) resting.insert(r.first);
+    uint32_t lost_here = 0;                   // T14u: the ms of this round's reads that got no answer (a unit's, T10)
     if(n == 0) {                              // nothing to read: what waits goes out all the same (System > Addresses)
         const Step s = serve_writes_and_devices(true);
         if(s != Step::Go) return s;
@@ -251,25 +303,44 @@ FlowDriver::Step FlowDriver::round()
         if(s != Step::Go) return s;
         if((s = keepalive_due()) != Step::Go) return s;
         const int unit = read_unit(i);
-        if(unit >= 0 && skip.count(unit)) { all_answered = false; continue; }
+        if(skip.count(unit) || resting.count(unit)) { all_answered = false; continue; }
+        const uint32_t sent = millis();
+        wire_ = (static_cast<uint64_t>(sent) << 32) | static_cast<uint32_t>(unit + 2);
         const Answer a = read(i);
+        if(a.kind == Outcome::NoAnswer && units.size() > 1) {            // T14u: not counted against the other units
+            const uint32_t ms = millis() - sent;
+            lost_here += ms;
+            lost_ms_ += ms;
+        }
+        wire_ = 0;
         asked++;
         if(!running_) return Step::Stopped;
         if(a.kind == Outcome::Refused && a.unit >= 0) {                 // T6u: a gateway says the unit behind it does not answer
-            answered++;                                                 // (the device answered: read done, no re-init)
+            latest_[a.unit] = true;                                     // (the device answered: read done, no re-init)
+            rest_.erase(a.unit);                                        // (an answer: no rest - T15)
             skip.insert(a.unit);
             all_answered = false;
+            unanswered_.insert(a.unit);
             unit_state(a.unit, false);
             continue;
         }
         if(a.kind == Outcome::Ok || a.kind == Outcome::Refused || a.kind == Outcome::NotSent) {
-            answered++;
+            latest_[unit] = true;                                       // (an error answer is an answer: T11)
+            rest_.erase(unit);                                          // (... and ends a rest: T15)
+            unanswered_.erase(unit);                                    // (... and lets inc / dec / toggle to it go again)
             if(unit >= 0) unit_state(unit, true);
             continue;
         }
-        if(cfg_.shared_line && a.kind == Outcome::NoAnswer) {           // T10
+        if(a.kind == Outcome::NoAnswer) {
             const int u = a.unit >= 0 ? a.unit : unit;
-            skip.insert(u);
+            latest_[u] = false;
+            if(path_quiet(units)) {                                     // T11: no unit answers - the path's timeout
+                lost(units.size() > 1 ? Answer::no_answer("no unit answers") : a, "reading");
+                return Step::Lost;
+            }
+            skip.insert(u);                                             // T10: this unit's problem, the path goes on
+            rest_unit(u);                                               // T15: asked again after a rest
+            unanswered_.insert(u);
             all_answered = false;
             unit_state(u, false);
             continue;
@@ -277,14 +348,19 @@ FlowDriver::Step FlowDriver::round()
         lost(a, "reading");                                             // T5 / T12
         return Step::Lost;
     }
-    if(cfg_.shared_line && n > 0 && answered == 0) {                    // T11: the whole line is quiet
-        lost(Answer::no_answer("no unit answers"), "reading");
-        return Step::Lost;
-    }
     if(!round_complete()) return Step::Go;                              // (the round is done again: a re-plan)
-    const uint32_t elapsed = millis() - t0;
+    const uint32_t elapsed = millis() - t0, took = elapsed > lost_here ? elapsed - lost_here : 0;
     last_round_ms_ = elapsed;
-    last_round_ = (static_cast<uint64_t>(t0) << 32) | elapsed;          // (T14: one value - read whole from the UI thread)
+    last_round_ = (static_cast<uint64_t>(t0) << 32) | took;             // (T14: one value - read whole from the UI thread)
+    {
+        // T14u: the units read whole in this round (not silent, not resting, every read answered) have a new complete read
+        std::lock_guard<std::mutex> lock(unit_lock_);
+        units_read_ = units.size();
+        const uint32_t lost = lost_ms_.load();
+        // (at most one timeout_ms of the round's timeouts is left out of a unit's measure - Q7-3)
+        const uint32_t left_out = std::min(lost_here, cfg_.timeout_ms), took_u = elapsed > left_out ? elapsed - left_out : 0;
+        for(int u : units) if(!skip.count(u) && !resting.count(u)) pass_[u] = { t0, took_u, t0 + elapsed, lost };
+    }
     if(state_ == State::Initialising) open_queue();                     // (before link_polled lets accept_write say yes)
     link_polled();                                                      // T7 (the first on a connection: T4)
     if(state_ == State::Initialising) {
@@ -334,19 +410,62 @@ FlowDriver::Step FlowDriver::do_write()
         w = queue_.front();
         queue_.pop_front();
         in_flight_ = true;
+        if(w.rmw) in_flight_rmw_ = &write_row_tag(w.row);
     }
     Tag& tag = write_row_tag(w.row);
-    const Answer a = write(w.row, w.v);
-    write_done(tag, w.v, write_result(a.kind), a.kind == Outcome::NotSent ? a.why : std::string());      // (T6w; T5: NoAnswer)
+    Value v = w.v;
+    const Answer a = w.rmw ? read_modify(w, v) : write(w.row, w.v);
+    write_done(tag, v, write_result(a.kind), a.kind == Outcome::NotSent ? a.why : std::string());      // (T6w; T5: NoAnswer)
     {
         std::lock_guard<std::mutex> lock(qlock_);
         pending_[&tag]--;
         in_flight_ = false;
+        in_flight_rmw_ = nullptr;
     }
     if(!running_) return Step::Stopped;
     if(!a.lost() || unit_no_answer(a)) return Step::Go;              // (a unit's: said, no re-init)
-    lost(a, "writing");
+    lost(a, w.rmw ? "inc / dec / toggle" : "writing");
     return Step::Lost;
+}
+
+// inc / dec / toggle (#531): the row is read now, the value read is the tag's (a read), the new one is computed from it -
+// at the tag's limits, as write_tag fits an inc (Fit::Clamp) - and written. out: what was written (or the tag's value
+// when nothing was).
+Answer FlowDriver::read_modify(const Write& w, Value& out)
+{
+    Tag& tag = write_row_tag(w.row);
+    // Q7-1: a unit whose latest read got no answer (resting too) is not asked - neither read nor written. On a serial line
+    // the late answer to that read may still come, and would be taken as this read's: a value nobody chose written.
+    const int unit = write_unit(w.row);
+    if(unit >= 0 && unanswered_.count(unit)) return Answer::no_answer(vformat("unit %d does not answer", unit), unit);
+    double now = 0;
+    const Answer a = read_row(w.row, now);
+    if(a.kind != Outcome::Ok) {
+        // (a gateway: the unit behind it does not answer - as a write that gets that: "no answer", no re-init)
+        if(a.kind == Outcome::Refused && a.unit >= 0) { unanswered_.insert(a.unit); return Answer::no_answer(a.why, a.unit); }
+        if(a.kind == Outcome::NoAnswer && unit >= 0) {
+            // Q8-1: a read: handled as a round's read that got no answer (T10, T15) - the unit rests, so the round does not
+            // ask it again at once and take this read's late answer (on a serial line) as its own
+            const int u = a.unit >= 0 ? a.unit : unit;
+            latest_[u] = false;
+            rest_unit(u);
+            unanswered_.insert(u);
+            unit_state(u, false);
+        }
+        if(a.lost()) return a;
+        // refused: as a refused read of a round, the tag does not hold the device's value - greyed until the next value
+        tag.set_device_refused(true);
+        HML_WARN("%s: '%s' is not written: the read before the %s was refused (%s)", type(), tag.name().c_str(), w.op.toggle ? "toggle" : "inc / dec",
+                 a.why.c_str());
+        return Answer::refused(a.why);
+    }
+    tag.set_number_from_device(now, this);
+    double n = w.op.toggle ? (now != 0 ? 0 : 1) : now + w.op.by;
+    double lo = 0, hi = 0;
+    if(!w.op.toggle && tag.limits(lo, hi) && (tag.type() == TagType::Int || tag.type() == TagType::Float)) n = std::min(std::max(n, lo), hi);
+    out = tag.coerced(Value::number(n));
+    if(std::string why = misfit(w.row, out); !why.empty()) return Answer::not_sent(why);
+    return write(w.row, out);
 }
 
 // T5: the connection is given up - what waited is said, nothing is kept for the next one (a reconnect is a start).
@@ -361,13 +480,44 @@ void FlowDriver::lost(const Answer& a, const char* what)
     const std::string why = !a.why.empty() ? a.why : a.kind == Outcome::NoAnswer ? "no answer" : "connection lost";
     if(running_ && connected_said_) {          // a loss after read done: one line, and a new episode
         connected_said_ = false;
-        if(flap_note(conn_flap_, millis(), std::string(what) + ": " + why))
-            HML_WARN("%s %s: communication error (%s: %s), reconnecting%s", type(), describe().c_str(), what, why.c_str(),
-                     conn_flap_.folded ? vformat(" - lost %d times within %s: from now on said as a summary at most every %s", kFlapCount,
-                                                 span_text(cfg_.flap_window_ms).c_str(), span_text(cfg_.flap_window_ms).c_str()).c_str() : "");
+        HML_WARN("%s %s: communication error (%s: %s), reconnecting", type(), describe().c_str(), what, why.c_str());
     }
     else if(running_) try_failed(false, std::string(what) + ": " + why);
+    clear_units();
     state_ = State::Backoff;
+}
+
+// T11: no unit has answered in its latest read - every unit the round reads was read on this connection, and not one of
+// them answered (an error answer is an answer; a unit not read yet keeps this from being said: a first round in which
+// no unit answers is quiet, one in which some were not asked yet is not). One unit: its timeout is the path's.
+bool FlowDriver::path_quiet(const std::set<int>& units) const
+{
+    for(int u : units) {
+        auto it = latest_.find(u);
+        if(it == latest_.end() || it->second) return false;
+    }
+    return !units.empty();
+}
+
+// A re-init is a start: no unit is "not answering" and none has a latest read (its rows were greyed with the link).
+void FlowDriver::clear_units()
+{
+    latest_.clear();
+    rest_.clear();
+    unanswered_.clear();
+    std::lock_guard<std::mutex> lock(unit_lock_);
+    silent_units_.clear();
+    pass_.clear();
+}
+
+// T15: the unit's read got no answer - not asked by the rounds' reads for reconnect_ms after now, then twice as long after
+// each further timeout, up to reconnect_max_ms.
+void FlowDriver::rest_unit(int unit)
+{
+    const uint32_t cap = std::max(cfg_.reconnect_max_ms, cfg_.reconnect_ms);
+    auto it = rest_.find(unit);
+    const uint32_t ms = it == rest_.end() ? cfg_.reconnect_ms : std::min<uint32_t>(it->second.wait_ms * 2 > it->second.wait_ms ? it->second.wait_ms * 2 : it->second.wait_ms, cap);
+    rest_[unit] = { ms, millis() + ms };
 }
 
 // T4: read done - the end of an episode; "connected" is said here, not at the TCP connect (a device that takes the
@@ -376,8 +526,7 @@ void FlowDriver::read_done_said()
 {
     if(connected_said_) return;
     connected_said_ = true;
-    if(conn_flap_.folded) {}                   // (lost again and again: in the summary - flap_tick)
-    else if(tries_ > 0) HML_INFO("%s %s connected (after %u failed tries)", type(), describe().c_str(), static_cast<unsigned>(tries_));
+    if(tries_ > 0) HML_INFO("%s %s connected (after %u failed tries)", type(), describe().c_str(), static_cast<unsigned>(tries_));
     else HML_INFO("%s %s connected", type(), describe().c_str());
     cannot_connect_said_ = no_answer_said_ = false;
     tries_ = 0;
@@ -394,7 +543,6 @@ void FlowDriver::try_failed(bool connecting, const std::string& why)
     if(!said) {
         said = true;
         summary_ms_ = now;
-        if(conn_flap_.folded) return;          // (lost again and again: in that summary - flap_tick)
         HML_WARN("%s %s: %s (%s), trying again", type(), describe().c_str(), first, why.c_str());
         return;
     }
@@ -435,7 +583,9 @@ void FlowDriver::backoff_wait()
     backoff_ = std::min<uint32_t>(ms * 2 > ms ? ms * 2 : ms, std::max(cfg_.reconnect_max_ms, cfg_.reconnect_ms));
 }
 
-// T7: until the next round - a write (or a stop) ends the wait; the write goes out and the wait goes on.
+// T7: until the next round - a write, a request of System > Addresses (or a stop) ends the wait; it is served and the
+// wait goes on. (The requests of System > Addresses were served only in a round: with a long poll_ms the page gave up
+// after 10 s and the write reached the device later - review Q5A-7.)
 void FlowDriver::idle_wait(uint32_t ms)
 {
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
@@ -447,13 +597,13 @@ void FlowDriver::idle_wait(uint32_t ms)
         }
         {
             std::unique_lock<std::mutex> lock(qlock_);
-            wake_.wait_until(lock, deadline, [this] { return !running_.load() || !queue_.empty(); });
+            wake_.wait_until(lock, deadline, [this] { return !running_.load() || !queue_.empty() || device_waiting(); });
         }
         if(!running_) return;
         if(keepalive_due() != Step::Go) return;
         bool write = false;
         { std::lock_guard<std::mutex> lock(qlock_); write = !queue_.empty(); }
-        if(write && serve_writes_and_devices(false) != Step::Go) return;
+        if((write || device_waiting()) && serve_writes_and_devices(true) != Step::Go) return;
         if(std::chrono::steady_clock::now() >= until) return;
     }
 }
@@ -465,54 +615,11 @@ void FlowDriver::unit_state(int unit, bool answering)
         const bool silent = silent_units_.count(unit) != 0;
         if(silent != answering) return;                     // (no change)
         if(answering) silent_units_.erase(unit);
-        else silent_units_.insert(unit);
+        else { silent_units_.insert(unit); pass_.erase(unit); }        // (T14u: old again only after a complete read)
     }
-    Flap& f = unit_flap_[unit];
-    if(answering) { if(!f.folded) HML_INFO("%s %s: unit %d answers again", type(), describe().c_str(), unit); }
-    else if(flap_note(f, millis(), ""))
-        HML_WARN("%s %s: unit %d does not answer%s", type(), describe().c_str(), unit,
-                 f.folded ? vformat(" - %d times within %s: from now on said as a summary at most every %s", kFlapCount,
-                                    span_text(cfg_.flap_window_ms).c_str(), span_text(cfg_.flap_window_ms).c_str()).c_str() : "");
+    if(answering) HML_INFO("%s %s: unit %d answers again", type(), describe().c_str(), unit);
+    else HML_WARN("%s %s: unit %d does not answer", type(), describe().c_str(), unit);
     unit_answering(unit, answering);
-}
-
-bool FlowDriver::flap_note(Flap& f, uint32_t now, const std::string& what)
-{
-    while(!f.at.empty() && now - f.at.front() >= cfg_.flap_window_ms) f.at.pop_front();
-    f.at.push_back(now);
-    f.last = what;
-    if(f.folded) { f.since++; return false; }
-    if(static_cast<int>(f.at.size()) < kFlapCount) return true;
-    f.folded = true;                                   // (this one is said, with the note that the next are summed up)
-    f.since = 0;
-    f.summary_ms = now;
-    return true;
-}
-
-void FlowDriver::flap_tick()
-{
-    const uint32_t now = millis(), window = cfg_.flap_window_ms;
-    const std::string in = span_text(window);
-    auto tick = [&](Flap& f, const std::string& who, const std::string& settled, bool up) {
-        if(!f.folded || now - f.summary_ms < window) return;
-        f.summary_ms = now;
-        if(f.since > 0) {
-            HML_WARN("%s %s: %s %u time%s in the last %s%s - %s", type(), describe().c_str(), who.c_str(), static_cast<unsigned>(f.since),
-                     f.since == 1 ? "" : "s", in.c_str(), f.last.empty() ? "" : (" (the last: " + f.last + ")").c_str(), up ? "it answers now" : "it does not answer now");
-            f.since = 0;
-            return;
-        }
-        f.folded = false;                              // settled: each one is said again
-        f.at.clear();
-        HML_INFO("%s %s: %s in the last %s - %s; each change is said again", type(), describe().c_str(), settled.c_str(), in.c_str(),
-                 up ? "it answers" : "it does not answer");
-    };
-    tick(conn_flap_, "the connection was lost", "the connection was not lost", state_ == State::Running && connected_said_);
-    for(auto& [unit, f] : unit_flap_) {
-        bool silent;
-        { std::lock_guard<std::mutex> lock(unit_lock_); silent = silent_units_.count(unit) != 0; }
-        tick(f, "unit " + std::to_string(unit) + " stopped answering", "unit " + std::to_string(unit) + " did not stop answering", !silent);
-    }
 }
 
 // A round that takes longer than "poll_ms": said once when three in a row were late (every request answered), again

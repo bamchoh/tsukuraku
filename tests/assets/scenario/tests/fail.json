@@ -1,0 +1,1 @@
+{ "steps": [ { "set": { "start": true } }, { "expect": { "tag": "lamp", "value": false } } ] }

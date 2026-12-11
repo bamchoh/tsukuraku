@@ -3,5 +3,3 @@
 # (Since #483 a tag has one device - this project, a tag in two drivers' maps, is a --check problem: the first PLC row in the
 # order of "drivers" is the device, here B, connected - A's connection no longer counts. 0.11.0 counted A, away the whole
 # run: the alarm on the tag was not checked.)
-- sys.alarm.unchecked: 0 -> 1 | a tag has one device, the first in "drivers" (B, connected) - the PLC that also reads it no longer counts: changelog.d/one-device-per-tag.md
-+ sys.alarm.unchecked: 0 | the same: changelog.d/one-device-per-tag.md

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <set>
 #include <vector>
 #include "alarm.hpp"
 #include "texts.hpp"
@@ -122,11 +123,21 @@ struct Labels {
         { "flood", "ALARM FLOOD: %d alarms - most severe first" }, { "flood_event", "flood" }, { "flood_end_event", "flood over" },
         { "first_out", "1ST" },
     };
+    std::set<std::string> given;                         // the keys the project wrote
     void load(const json& w)
     {
         const json* l = jget(w, "labels");
         if(!l || !l->is_object()) return;
-        for(auto it = l->begin(); it != l->end(); ++it) if(it.value().is_string()) m[it.key()] = alarm_text_line(texts().resolve(it.value().get<std::string>()), 64);
+        for(auto it = l->begin(); it != l->end(); ++it)
+            if(it.value().is_string()) { m[it.key()] = alarm_text_line(texts().resolve(it.value().get<std::string>()), 64); given.insert(it.key()); }
+    }
+    // "more" with the number: at its %d, else after it. (The label comes from the project: the number is put in by
+    // hand, it is never used as a printf format.)
+    std::string more(size_t n) const
+    {
+        std::string s = (*this)["more"];
+        const size_t at = s.find("%d");
+        return at == std::string::npos ? s + " " + std::to_string(n) : s.replace(at, 2, std::to_string(n));
     }
     const std::string& operator[](const std::string& k) const { static const std::string none; auto it = m.find(k); return it == m.end() ? none : it->second; }
     // the word of a severity: "severity.<name>" of labels, else the name as the alarms write it
@@ -316,11 +327,7 @@ struct ListCtx {
             if(procedure && a.has_procedure) procedure_mark(r, a.name, std::max<int32_t>(row_h - 4, 24), room);
         }
         if(list.size() > shown) {
-            // (the label comes from the project: put the number in by hand, never use it as a printf format)
-            std::string more = labels["more"];
-            size_t at = more.find("%d");
-            std::string n = std::to_string(list.size() - shown);
-            empty_row(at == std::string::npos ? more + " " + n : more.replace(at, 2, n));
+            empty_row(labels.more(list.size() - shown));
         }
         align_columns();
     }
@@ -354,7 +361,7 @@ struct ListCtx {
         // the state also in words and with a symbol: not only by colour
         const bool unacked = !a.acked, cleared = !a.active;
         if(a.shelved) {
-            const std::string until = shelved_until_text(a.shelved_until_ms, LogDb::now_ms());
+            const std::string until = shelved_until_text(a.shelved_until_ms, alarms().now_ms());
             make_label(r, std::string(LV_SYMBOL_PAUSE " ") + labels["shelved"] + (until.empty() ? "" : " ~" + until), fg);
             return;
         }
@@ -364,7 +371,7 @@ struct ListCtx {
         make_label(r, st, fg);
     }
 
-    int64_t since() const { return days > 0 ? LogDb::now_ms() - static_cast<int64_t>(days) * 86400000LL : 0; }
+    int64_t since() const { return days > 0 ? alarms().now_ms() - static_cast<int64_t>(days) * 86400000LL : 0; }
 
     void draw_history()
     {
@@ -522,7 +529,8 @@ struct BannerCtx {
                 // (a narrow banner: the message without the time - the list has it; review 3 SAF-6)
                 const bool narrow = lv_obj_get_width(obj) > 0 && lv_obj_get_width(obj) < 400;
                 std::string text = std::string(severity_symbol(top->severity)) + " " + (narrow ? "" : short_time(top->raised_ms, false) + "  ") + alarm_text_line(alarm_message_shown(top->name, top->message));
-                if(list.size() > 1) text += vformat("  (+%d)", static_cast<int>(list.size() - 1));
+                // the others: "(+2)", or the project's "more" when it wrote one (it was taken by the list only, #560)
+                if(list.size() > 1) text += labels.given.count("more") ? "  " + labels.more(list.size() - 1) : vformat("  (+%d)", static_cast<int>(list.size() - 1));
                 if(flood) text = std::string(LV_SYMBOL_WARNING " ") + labels["flood_event"] + "  " + text;
                 lv_label_set_text(label, text.c_str());
                 lv_obj_set_style_bg_color(obj, colors.of(top->severity), 0);

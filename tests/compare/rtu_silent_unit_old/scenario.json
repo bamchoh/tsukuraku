@@ -1,0 +1,23 @@
+{
+ "description": "Modbus RTU through a gateway, units 1 .. 4 on one line, timeout_ms 2500 (longer than the 2 s after which values are old): unit 3 stops answering at 3 s, another station sets unit 1's register to 7 at 6 s (a > 5 is an alarm), unit 3 answers again at 12 s; the values of units 1, 2 and 4 are not old because unit 3 does not answer (#523)",
+ "device": "modbus",
+ "device_args": [
+  "--framing",
+  "rtu",
+  "--set",
+  "holding:1=3,holding:2=9,holding:3=4,holding:4=2"
+ ],
+ "plan": "3:silent+3,6:set+holding/1/7,12:answer+3",
+ "run_ms": 20000,
+ "watch": [
+  "a",
+  "b",
+  "c",
+  "d",
+  "ok",
+  "sys.comm.old",
+  "sys.alarm.active",
+  "sys.alarm.unchecked",
+  "sys.comm.no_value"
+ ]
+}

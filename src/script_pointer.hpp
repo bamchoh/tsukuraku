@@ -23,6 +23,8 @@ class ScriptPointer {
 public:
     void add(const ScriptClick& c) { clicks_.push_back(Entry{ c }); }
     bool empty() const { return clicks_.empty(); }
+    // A click has not been released yet (LVGL has not read its release): a scenario's press waits for that
+    bool busy() const { for(const Entry& e : clicks_) if(!e.done) return true; return false; }
     // The pointer device, read on the clock <now> (hml::millis; a test passes LVGL's); the times of the clicks count
     // from set_start on that clock. (Not lv_tick_get in the runtime: a platform's LVGL tick is not hml::millis.)
     lv_indev_t* create(uint32_t (*now)() = nullptr);

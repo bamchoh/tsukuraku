@@ -7,6 +7,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <thread>
 
@@ -74,6 +75,9 @@ public:
     using FlowDriver::flow_status_tag;
     using FlowDriver::queue_write;
     bool alive() const { return running(); }
+    // which unit reads which tag (Driver::unit_reads_tag; set before start)
+    std::map<const Tag*, int> tag_unit;
+    bool unit_reads_tag(int unit, const Tag& t) const override { auto it = tag_unit.find(&t); return it != tag_unit.end() && it->second == unit; }
 
 protected:
     Answer open() override
@@ -510,10 +514,13 @@ TEST_CASE("flow: System > Addresses - after the writes, before the next read; fa
     DeviceResult rs;
     REQUIRE(until(rt, [&] { return d->device_take(id, rs); }));
     CHECK(rs.ok);
+    // (the answer is taken as soon as the thread hands it over - the read after it may not have begun yet: wait for it,
+    // or ev[dv + 1] is read past the end, which crashed now and then)
+    REQUIRE(until(rt, [&] { const auto e = d->events(); const size_t i = index_of(e, "device D100"); return i != SIZE_MAX && i + 1 < e.size(); }));
     const auto ev = d->events();
-    REQUIRE(ev.size() >= 3);
     const size_t w = index_of(ev, "write a=4"), dv = index_of(ev, "device D100");
     REQUIRE(w != SIZE_MAX);
+    REQUIRE(dv + 1 < ev.size());
     CHECK(dv == w + 1);
     CHECK(ev[dv + 1].rfind("read ", 0) == 0);
     lose = true;
@@ -525,36 +532,29 @@ TEST_CASE("flow: System > Addresses - after the writes, before the next read; fa
     d->stop();
 }
 
-TEST_CASE("flow: System > Addresses - a request taken back before the driver got to it is never sent; one on its way is answered (review Q5A-7)" * doctest::test_suite("safety"))
+TEST_CASE("flow: System > Addresses between two rounds - the request ends the wait and is served at once, not at the next round (review Q5A-7)")
 {
     hmltest::Runtime rt;
     Tag* a = rt.tag("a", TagType::Int);
-    Fake* d = add(rt, std::make_unique<Fake>(std::vector<Tag*>{ a }));
-    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
-    d->read_gate.close();
-    REQUIRE(until(rt, [&] { return d->read_gate.held(); }));
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.poll_ms = 1500;                                        // (as poll_ms 10 s: the page gave up before the next round)
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 }, c);
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running && d->count("read 0") == 1; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));          // (in the wait now)
+    d->clear();
     DeviceRequest rq;
     rq.address = "D100";
-    rq.write = true;
-    rq.value = "5";
+    const auto t0 = std::chrono::steady_clock::now();
     const uint64_t id = d->device_post(rq);
-    CHECK(d->device_cancel(id));                             // (the page gave up: still waiting - taken back)
-    CHECK_FALSE(d->device_cancel(id));
-    d->clear();
-    d->read_gate.open();
-    REQUIRE(until(rt, [&] { return d->count("read 1") >= 2; }));
-    CHECK(d->count("device D100") == 0);                     // (was: written after the page said "Not written")
     DeviceResult rs;
-    CHECK_FALSE(d->device_take(id, rs));
-    // on its way: not taken back, its answer comes
-    std::atomic<bool> hold{ true };
-    d->on_device = [&] { while(hold) std::this_thread::sleep_for(std::chrono::milliseconds(1)); return Answer::ok(); };
-    const uint64_t id2 = d->device_post(rq);
-    REQUIRE(until(rt, [&] { return d->count("device D100") == 1; }));
-    CHECK_FALSE(d->device_cancel(id2));
-    hold = false;
-    REQUIRE(until(rt, [&] { return d->device_take(id2, rs); }));
+    REQUIRE(until(rt, [&] { return d->device_take(id, rs); }, 1300));
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500));
     CHECK(rs.ok);
+    CHECK(d->count("read 0") == 0);                          // (served in the wait: no round came first)
+    // ... and the wait goes on: the next round comes at its time, not at once
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(d->count("read 0") == 0);
     d->stop();
 }
 
@@ -602,6 +602,216 @@ TEST_CASE("flow: serial line T11 - a round in which no unit answers is a timeout
     CHECK(d->link_polls() == 0);
     CHECK_FALSE(d->link_read());
     d->stop();
+}
+
+// #523: one rule for serial lines and TCP - a unit's timeout is the unit's; the path is made anew only when no unit has
+// answered in its latest read (an error answer is an answer, a unit not read yet is not; one unit: its timeout).
+TEST_CASE("flow: units on a connection of their own (a TCP gateway) - a unit's timeout is the unit's, not the connection's (#523)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3 });       // (not a shared line)
+    std::atomic<bool> silent{ true };
+    f->on_read = [&](size_t i) { return i == 1 && silent ? Answer::no_answer("unit 2: timeout", 2) : Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 2" });
+    REQUIRE(until(rt, [&] { return d->count("read 2") >= 4; }));
+    CHECK(d->count("close") == 0);
+    CHECK(d->count("open") == 1);
+    CHECK(d->count("unit 2 silent") == 1);
+    CHECK(logged("unit 2 does not answer") == 1);
+    CHECK(logged("communication error") == 0);
+    silent = false;
+    REQUIRE(until(rt, [&] { return d->count("unit 2 answers") == 1; }));
+    CHECK(d->not_answering().empty());
+    CHECK(d->count("close") == 0);
+    d->stop();
+}
+
+TEST_CASE("flow: the path is made anew when no unit answered its latest read - every unit silent, after a round in which one answered too (#523)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3 });
+    std::atomic<int> rounds{ 0 };         // rounds 1 - 3: unit 2 silent (resting in some of them: T15); from round 4 on: all silent
+    f->on_read = [&](size_t i) {
+        if(i == 0) rounds++;
+        return rounds > 3 || i == 1 ? Answer::no_answer("timeout", static_cast<int>(i) + 1) : Answer::ok();
+    };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("close") >= 1; }));
+    const auto ev = d->events();
+    const size_t close_at = index_of(ev, "close");
+    REQUIRE(close_at != SIZE_MAX);
+    const std::vector<std::string> before(ev.begin(), ev.begin() + static_cast<std::ptrdiff_t>(close_at));
+    CHECK(rows_named(before, "read 0").size() == 4);
+    CHECK(rows_named(before, "read 2").size() == 4);
+    CHECK(ev[close_at - 1] == "read 2");              // (round 4: units 1 and 2 silent - unit 3 answered its latest: no re-init yet)
+    CHECK(logged("communication error (reading: no unit answers), reconnecting") == 1);
+    // a re-init is a start: no unit is said to be not answering until it is read on the new connection
+    CHECK(d->not_answering().empty());
+    d->stop();
+}
+
+TEST_CASE("flow: an error answer counts as answered; a first round in which no unit answers is a timeout of the path (#523)")
+{
+    {
+        hmltest::Runtime rt;
+        Tag* a = rt.tag("a", TagType::Int);
+        auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2 });
+        f->on_read = [](size_t i) { return i == 0 ? Answer::refused("exception 2") : Answer::no_answer("timeout", 2); };
+        Fake* d = add(rt, std::move(f));
+        REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running && d->count("read 1") >= 4; }));
+        CHECK(d->count("close") == 0);                // (unit 1 refuses - it answers: the path is there)
+        CHECK(d->not_answering() == std::vector<std::string>{ "unit 2" });
+        d->stop();
+    }
+    hmltest::Runtime rt;
+    Tag* b = rt.tag("b", TagType::Int);
+    auto g = std::make_unique<Fake>(std::vector<Tag*>{ b }, std::vector<int>{ 1, 2 });
+    g->on_read = [](size_t i) { return Answer::no_answer("timeout", static_cast<int>(i) + 1); };
+    Fake* e = add(rt, std::move(g));
+    REQUIRE(until(rt, [&] { return e->count("open") >= 2; }));
+    e->stop();
+    const auto ev = e->events();
+    // (unit 1's timeout alone does not re-init: unit 2 was not read yet)
+    CHECK(index_of(ev, "read 0") < index_of(ev, "read 1"));
+    CHECK(index_of(ev, "read 1") < index_of(ev, "close"));
+    CHECK(rows_named(std::vector<std::string>(ev.begin(), ev.begin() + static_cast<std::ptrdiff_t>(std::min(index_of(ev, "close"), ev.size()))), "read ").size() == 2);
+    CHECK(e->link_polls() == 0);
+}
+
+TEST_CASE("flow: one unit (or a driver without units) - its timeout is the path's at once, the rest of the round is not read (#523, as before)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.shared_line = true;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 1 }, c);
+    f->on_read = [](size_t) { return Answer::no_answer("unit 1: timeout", 1); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2; }));
+    d->stop();
+    const auto ev = d->events();
+    REQUIRE(ev.size() >= 3);
+    CHECK(ev[1] == "read 0");
+    CHECK(ev[2] == "close");
+    CHECK(d->count("unit 1 silent") == 0);
+}
+
+// #523 (T15): a unit whose read got no answer rests - the rounds' reads skip it for reconnect_ms, twice as long after
+// each further timeout (up to reconnect_max_ms); a read it answers brings it back to every round. Writes are not held.
+namespace {
+using Clock = std::chrono::steady_clock;
+long gap_ms(Clock::time_point a, Clock::time_point b) { return static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count()); }
+} // namespace
+
+TEST_CASE("flow: a unit that does not answer rests - asked after reconnect_ms, twice as long after each timeout up to the cap; the others every round; a write goes at once and does not end the rest (#523)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.reconnect_ms = 60;
+    c.reconnect_max_ms = 240;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3, 4 }, c);
+    std::mutex m;
+    std::vector<Clock::time_point> asks;             // the reads of unit 3
+    std::vector<Clock::time_point> writes;
+    std::atomic<bool> silent{ true }, write_silent{ false };
+    f->on_read = [&](size_t i) {
+        if(i != 2) return Answer::ok();
+        { std::lock_guard<std::mutex> l(m); asks.push_back(Clock::now()); }
+        return silent ? Answer::no_answer("unit 3: timeout", 3) : Answer::ok();
+    };
+    f->on_write = [&](size_t, const Value&) {
+        { std::lock_guard<std::mutex> l(m); writes.push_back(Clock::now()); }
+        return write_silent ? Answer::no_answer("unit 3: timeout", 3) : Answer::ok();
+    };
+    Fake* d = add(rt, std::move(f));
+    auto n_asks = [&] { std::lock_guard<std::mutex> l(m); return asks.size(); };
+    auto ask = [&](size_t k) { std::lock_guard<std::mutex> l(m); return asks[k]; };
+    REQUIRE(until(rt, [&] { return n_asks() >= 5; }, 4000));
+    // a write to the resting unit, answered: it goes at once - and the rest goes on (reads decide)
+    REQUIRE(rt.wait_writable());
+    const auto asked_at = Clock::now();
+    d->write_tag(*a, 8);
+    REQUIRE(until(rt, [&] { return n_asks() >= 6 && d->count("write a=8") == 1; }, 4000));
+    {
+        std::lock_guard<std::mutex> l(m);
+        REQUIRE(writes.size() == 1);
+        CHECK(gap_ms(asked_at, writes[0]) < 60);
+    }
+    // the gaps between the asks of unit 3: 60, 120, 240, 240 (the cap), 240 (the write did not end it)
+    const long want[5] = { 60, 120, 240, 240, 240 };
+    for(size_t k = 0; k < 5; k++) {
+        const long g = gap_ms(ask(k), ask(k + 1));
+        INFO("gap ", k, ": ", g, " ms");
+        CHECK(g >= want[k] - 2);                     // (millis() counts whole ms)
+        CHECK(g < 2 * want[k]);
+    }
+    // units 1, 2 and 4 are read in every round; unit 3 in few of them
+    CHECK(d->count("read 0") >= 4 * d->count("read 2"));
+    CHECK(d->count("read 3") + 1 >= d->count("read 0"));
+    CHECK(d->count("read 1") + 1 >= d->count("read 0"));
+    CHECK(d->count("close") == 0);
+    CHECK(d->count("unit 3 silent") == 1);
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 3" });
+    // a write it does not answer: "no answer", no re-init, the rest goes on
+    write_notices_clear();
+    write_silent = true;
+    d->write_tag(*a, 9);
+    REQUIRE(until(rt, [&] { return n_asks() >= 7 && d->count("write a=9") == 1; }, 4000));
+    CHECK(gap_ms(ask(5), ask(6)) >= 238);
+    REQUIRE(until(rt, [&] { const auto ns = write_notices(millis(), 60000); const WriteNotice* w = notice(ns, "a"); return w && w->why == WriteProblem::NoAnswer; }));
+    CHECK(d->count("close") == 0);
+    write_notices_clear();
+    // it answers a read: every round again
+    silent = false;
+    REQUIRE(until(rt, [&] { return d->count("unit 3 answers") == 1; }, 4000));
+    d->clear();
+    REQUIRE(until(rt, [&] { return d->count("read 0") >= 10; }));
+    CHECK(d->count("read 2") + 1 >= d->count("read 0"));
+    CHECK(d->not_answering().empty());
+    d->stop();
+}
+
+TEST_CASE("flow: a resting unit keeps its latest read - the others falling silent make the path anew without asking it; the re-init clears the rests (#523)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    Tag* a = rt.tag("a", TagType::Int);
+    FlowDriver::FlowConfig c = Fake::quick();
+    c.reconnect_ms = 30;
+    c.reconnect_max_ms = 2000;
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2, 3, 4 }, c);
+    std::atomic<int> timeouts3{ 0 };
+    std::atomic<bool> all_silent{ false };
+    f->on_read = [&](size_t i) {
+        if(i == 2) { timeouts3++; return Answer::no_answer("unit 3: timeout", 3); }
+        if(i == 0 && timeouts3 >= 5) all_silent = true;       // (after the fifth timeout of unit 3 - its rest is 480 ms now - no unit answers)
+        return all_silent ? Answer::no_answer("timeout", static_cast<int>(i) + 1) : Answer::ok();
+    };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 2; }, 4000));
+    REQUIRE(until(rt, [&] { return d->count("open") >= 3; }, 4000));
+    d->stop();
+    const auto ev = d->events();
+    const size_t close_at = index_of(ev, "close");
+    REQUIRE(close_at != SIZE_MAX);
+    // unit 3 was asked five times, not again after its fifth timeout: units 1, 2 and 4 alone decided the re-init
+    CHECK(rows_named(std::vector<std::string>(ev.begin(), ev.begin() + static_cast<std::ptrdiff_t>(close_at)), "read 2").size() == 5);
+    CHECK(ev[close_at - 1] == "read 3");
+    CHECK(logged("communication error (reading: no unit answers), reconnecting") == 1);
+    // the re-init is a start: on the new connection unit 3 is asked in the first round, its rest of 480 ms is gone
+    const size_t open2 = index_of(ev, "open", close_at);
+    REQUIRE(open2 != SIZE_MAX);
+    const size_t close2 = index_of(ev, "close", open2);
+    REQUIRE(close2 != SIZE_MAX);
+    const std::vector<std::string> round2(ev.begin() + static_cast<std::ptrdiff_t>(open2 + 1), ev.begin() + static_cast<std::ptrdiff_t>(close2));
+    CHECK(round2 == std::vector<std::string>{ "read 0", "unit 1 silent", "read 1", "unit 2 silent", "read 2", "unit 3 silent", "read 3" });
 }
 
 TEST_CASE("flow: serial line T12 - a broken stream is T5")
@@ -750,60 +960,6 @@ TEST_CASE("flow: a device that takes the connection and never answers - a bounde
     CHECK(logged("fake here") == 5);
     d->stop();
     CHECK(logged("disconnected") == 0);               // (not connected when stopped: nothing to say)
-}
-
-TEST_CASE("flow: a device that answers one round and then stops, again and again - folded into a summary after 5 losses, a bounded number of lines (review Q5A-4)")
-{
-    hmltest::Runtime rt;
-    LogCapture lc;
-    Tag* a = rt.tag("a", TagType::Int);
-    FlowDriver::FlowConfig c = Fake::quick();
-    c.flap_window_ms = 300;                               // (10 min in a project)
-    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1, -1 }, c);
-    std::atomic<int> reads{ 0 };
-    std::atomic<bool> steady{ false };
-    f->on_open = [&] { reads = 0; return Answer::ok(); };
-    f->on_read = [&](size_t) { return steady || ++reads <= 2 ? Answer::ok() : Answer::no_answer("timeout"); };     // one round, then silent
-    Fake* d = add(rt, std::move(f));
-    const auto t0 = std::chrono::steady_clock::now();
-    REQUIRE(until(rt, [&] { return d->count("close") >= 20 && logged("the connection was lost") >= 2; }, 1800));
-    const double windows = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / 0.3;
-    CHECK(logged("communication error (reading: timeout), reconnecting") == 5);           // (was: one at every loss - 20 and more)
-    CHECK(logged("lost 5 times within 0.3 s: from now on said as a summary at most every 0.3 s") == 1);
-    CHECK(logged("fake here connected") == 5);            // (the first, and after the first four losses)
-    CHECK(logged("fake here: the connection was lost") <= windows + 1);
-    CHECK(logged("fake here") <= 10 + windows + 1);
-    // settled: said once, and the next loss is said at once again
-    steady = true;
-    REQUIRE(until(rt, [&] { return logged("the connection was not lost in the last 0.3 s - it answers; each change is said again") == 1; }, 1500));
-    const size_t errors = logged("communication error");
-    steady = false;
-    d->clear();
-    REQUIRE(until(rt, [&] { return d->count("close") >= 1; }));
-    REQUIRE(until(rt, [&] { return logged("communication error") == errors + 1; }));
-    d->stop();
-}
-
-TEST_CASE("flow: serial line - a unit that answers every other time is folded into a summary after 5 times, a bounded number of lines (review Q5A-4)")
-{
-    hmltest::Runtime rt;
-    LogCapture lc;
-    Tag* a = rt.tag("a", TagType::Int);
-    FlowDriver::FlowConfig c = Fake::quick();
-    c.shared_line = true;
-    c.flap_window_ms = 300;
-    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ 1, 2 }, c);
-    std::atomic<int> asked2{ 0 };
-    f->on_read = [&](size_t i) { return i == 0 || ++asked2 % 2 == 0 ? Answer::ok() : Answer::no_answer("timeout", 2); };
-    Fake* d = add(rt, std::move(f));
-    REQUIRE(until(rt, [&] { return asked2 >= 40 && logged("unit 2 stopped answering") >= 2; }, 1800));
-    CHECK(logged("unit 2 does not answer") == 5);
-    CHECK(logged("unit 2 does not answer - 5 times within 0.3 s") == 1);
-    CHECK(logged("unit 2 answers again") == 4);           // (was: 20 and more of each)
-    CHECK(logged("unit 2 stopped answering") <= 8);
-    CHECK(d->state() == FlowDriver::State::Running);
-    CHECK(logged("communication error") == 0);
-    d->stop();
 }
 
 // ---------------------------------------------------------------- T14: the values are old (#483)
@@ -997,5 +1153,231 @@ TEST_CASE("flow: T14 - rounds that each take most of the limit are never old: th
     }
     CHECK(d->count("read 0") >= 4);
     CHECK(most == 0);
+    d->stop();
+}
+
+// ---------------------------------------------------------------- T14u: old values unit by unit (#523)
+
+namespace {
+// Four units, a tag each (unit u reads tag u<u>), the tags the device's (comm_watch greys them).
+struct FourUnits {
+    std::vector<Tag*> tags;
+    explicit FourUnits(hmltest::Runtime& rt)
+    {
+        for(int u = 1; u <= 4; u++) {
+            Tag* t = rt.tag("u" + std::to_string(u), TagType::Int);
+            t->set_device_driver("fake");
+            tags.push_back(t);
+        }
+    }
+    void map(Fake& f) const { for(int u = 1; u <= 4; u++) f.tag_unit[tags[u - 1]] = u; }
+};
+std::vector<int> old_units(const Driver& d)
+{
+    std::vector<int> out;
+    for(const auto& o : d.values_old_units()) out.push_back(o.unit);
+    return out;
+}
+} // namespace
+
+TEST_CASE("flow: T14u - a silent unit whose timeout is longer than the limit does not make the other units' values old; it is no answer, not old (#523)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    FourUnits four(rt);
+    comm_watch_configure(nullptr);
+    // limit 150 ms; unit 3 takes 200 ms to time out (timeout_ms), and is asked again every 5 .. 40 ms (T15): 0.13.0 and
+    // #506 made every unit old at each of its timeouts (the round took longer than the limit)
+    FlowDriver::FlowConfig cfg = old_cfg(150);
+    cfg.timeout_ms = 200;
+    auto f = std::make_unique<Fake>(four.tags, std::vector<int>{ 1, 2, 3, 4 }, cfg);
+    four.map(*f);
+    std::atomic<int> asked{ 0 };
+    f->on_read = [&](size_t i) {
+        if(i != 2) return Answer::ok();
+        asked++;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        return Answer::no_answer("unit 3: timeout", 3);
+    };
+    Fake* d = f.get();
+    drivers().add(std::move(f));
+    REQUIRE(d->start());
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }, 3000));
+    uint32_t most = 0;
+    bool tag_old = false, badge_old = false;
+    const auto t0 = std::chrono::steady_clock::now();
+    while(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(900)) {
+        most = std::max(most, d->values_old_ms());
+        comm_watch_poll(millis());
+        for(Tag* t : four.tags) tag_old = tag_old || tag_values_old(*t);
+        badge_old = badge_old || comm_watch_text().find("values old") != std::string::npos;
+        rt.pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    CHECK(asked >= 3);                                       // (several timeouts of unit 3 in the time)
+    CHECK(d->count("read 0") >= 6);                          // (units 1, 2, 4 read on)
+    CHECK(most == 0);
+    CHECK_FALSE(tag_old);
+    CHECK_FALSE(badge_old);
+    CHECK(tagnum("sys.comm.old") == 0);
+    CHECK(logged("the values are old") == 0);
+    CHECK(d->not_answering() == std::vector<std::string>{ "unit 3" });
+    CHECK(comm_watch_text().find("fake unit 3: no answer") != std::string::npos);
+    CHECK(d->count("close") == 0);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+// Q7-3 (re-check before 0.14.0, #537): five silent units of 60 ms each (timeout_ms) - a round waits for up to 300 ms of
+// timeouts, and the values of unit 1, read once a round, are that old: more than the limit of 150 ms. All of the
+// timeouts were left out, and unit 1 was never old (q7_rtu_many_silent_1000). At most one timeout_ms is left out for each
+// complete read of a unit.
+TEST_CASE("flow: T14u - many silent units: the unit that answers is old when its values really are older than the limit - one timeout is left out per read, not all (Q7-3)")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    comm_watch_configure(nullptr);
+    std::vector<Tag*> rows;
+    for(int u = 1; u <= 6; u++) {
+        rows.push_back(rt.tag("u" + std::to_string(u), TagType::Int));
+        rows.back()->set_device_driver("fake");
+    }
+    FlowDriver::FlowConfig cfg = old_cfg(150);
+    cfg.timeout_ms = 60;
+    auto f = std::make_unique<Fake>(rows, std::vector<int>{ 1, 2, 3, 4, 5, 6 }, cfg);
+    for(int u = 1; u <= 6; u++) f->tag_unit[rows[u - 1]] = u;
+    std::atomic<bool> silent{ false };
+    f->on_read = [&](size_t i) {
+        if(i == 0 || !silent) return Answer::ok();
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        return Answer::no_answer("timeout", static_cast<int>(i) + 1);
+    };
+    Fake* d = f.get();
+    drivers().add(std::move(f));
+    REQUIRE(d->start());
+    REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }, 3000));
+    silent = true;
+    REQUIRE(until(rt, [&] { return d->not_answering().size() == 5; }, 3000));
+    bool old1 = false, tag_old = false;
+    const auto t0 = std::chrono::steady_clock::now();
+    while(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1500) && !(old1 && tag_old)) {
+        old1 = old1 || old_units(*d) == std::vector<int>{ 1 };
+        comm_watch_poll(millis());
+        tag_old = tag_old || tag_values_old(*rows[0]);
+        rt.pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    CHECK(old1);
+    CHECK(tag_old);
+    for(size_t i = 1; i < rows.size(); i++) CHECK_FALSE(tag_values_old(*rows[i]));      // (silent: "no answer", not old)
+    CHECK(d->count("close") == 0);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+TEST_CASE("flow: T14u - writes that keep coming make every unit old (as #506); the badge names the units, sys.comm.old counts the driver once")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    FourUnits four(rt);
+    comm_watch_configure(nullptr);
+    std::vector<Tag*> rows = four.tags;
+    for(int i = 0; i < 50; i++) {
+        rows.push_back(rt.tag("w" + std::to_string(i), TagType::Int));
+        rows.back()->set_device_driver("fake");
+    }
+    auto f = std::make_unique<Fake>(rows, std::vector<int>{ 1, 2, 3, 4 }, old_cfg(150));
+    four.map(*f);
+    f->on_write = [](size_t, const Value&) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); return Answer::ok(); };
+    Fake* d = f.get();
+    drivers().add(std::move(f));
+    REQUIRE(d->start());
+    REQUIRE(rt.wait_writable());
+    REQUIRE(until(rt, [&] { return d->count("read 3") >= 3; }));
+    CHECK(d->values_old_units().empty());
+
+    std::atomic<bool> storm{ true };
+    std::thread writer([&] {
+        for(int v = 0; storm; v = (v + 1) % 1000) {
+            for(Tag* t : rows) d->write_tag(*t, v);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+    struct Join { std::atomic<bool>& on; std::thread& t; ~Join() { on = false; if(t.joinable()) t.join(); } } join{ storm, writer };
+    REQUIRE(until(rt, [&] { return old_units(*d).size() == 4; }, 3000));
+    CHECK(old_units(*d) == std::vector<int>{ 1, 2, 3, 4 });
+    CHECK(d->values_old_ms() > 150);
+    comm_watch_poll(millis());
+    for(Tag* t : four.tags) CHECK(tag_values_old(*t));
+    CHECK(tagnum("sys.comm.old") == 1);                     // (drivers with an old unit)
+    CHECK(comm_watch_text().find("fake unit 1, unit 2 (+2): values old (last read 0 s ago)") != std::string::npos);
+    CHECK(logged("driver 'fake' units 1, 2, 3, 4: the values are old") == 1);     // (one line a driver)
+    CHECK(logged("the values are old") == 1);
+    CHECK(logged("raise poll_ms") == 0);                     // (the writes are the cause)
+
+    storm = false;
+    writer.join();
+    REQUIRE(until(rt, [&] { return d->values_old_ms() == 0; }, 3000));
+    comm_watch_poll(millis());
+    for(Tag* t : four.tags) CHECK_FALSE(tag_values_old(*t));
+    CHECK(tagnum("sys.comm.old") == 0);
+    CHECK(comm_watch_text().empty());
+    CHECK(logged("driver 'fake' units 1, 2, 3, 4: the values are read in time again") == 1);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+TEST_CASE("flow: T14u - a unit whose many rows make the rounds slow: the others are read only once a round too - every answering unit old, steadily, and the advice; a silent unit's tags are not old")
+{
+    hmltest::Runtime rt;
+    LogCapture lc;
+    FourUnits four(rt);
+    comm_watch_configure(nullptr);
+    // unit 4: five rows of 40 ms - a round takes ~200 ms, more than the limit of 150 ms; unit 3 does not answer
+    auto f = std::make_unique<Fake>(four.tags, std::vector<int>{ 1, 2, 3, 4, 4, 4, 4, 4 }, old_cfg(150));
+    four.map(*f);
+    f->on_read = [](size_t i) {
+        if(i == 2) return Answer::no_answer("unit 3: timeout", 3);
+        if(i >= 3) std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        return Answer::ok();
+    };
+    Fake* d = f.get();
+    drivers().add(std::move(f));
+    REQUIRE(d->start());
+    REQUIRE(until(rt, [&] { return old_units(*d).size() == 3; }, 3000));
+    for(int i = 0; i < 60; i++) {                            // (not in a blink at each round's end)
+        CHECK(old_units(*d) == std::vector<int>{ 1, 2, 4 });
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    comm_watch_poll(millis());
+    CHECK(tag_values_old(*four.tags[0]));
+    CHECK(tag_values_old(*four.tags[3]));
+    CHECK_FALSE(tag_values_old(*four.tags[2]));              // (unit 3: "no answer")
+    CHECK(comm_watch_text().find("fake unit 1, unit 2 (+1): values old") != std::string::npos);
+    CHECK(comm_watch_text().find("fake unit 3: no answer") != std::string::npos);
+    CHECK(logged("driver 'fake': a round of reading takes 0.") == 1);
+    d->stop();
+    comm_watch_configure(nullptr);
+}
+
+TEST_CASE("flow: T14u - a driver that only writes has no unit that is old: writes that leave no time make nothing old (review Q5A-5)")
+{
+    hmltest::Runtime rt;
+    Tag* a = rt.tag("a", TagType::Int);
+    Tag* b = rt.tag("b", TagType::Int);
+    Tag* c = rt.tag("c", TagType::Int);
+    auto f = std::make_unique<Fake>(std::vector<Tag*>{ a, b, c }, std::vector<int>{}, old_cfg(150));
+    std::atomic<int> written{ 0 };
+    f->on_write = [&](size_t, const Value&) { std::this_thread::sleep_for(std::chrono::milliseconds(120)); written++; return Answer::ok(); };
+    Fake* d = add(rt, std::move(f));
+    REQUIRE(rt.wait_writable());
+    CHECK(d->values_old_ms() == 0);
+    d->write_tag(*a, 1);
+    d->write_tag(*b, 2);
+    d->write_tag(*c, 3);
+    bool old = false;                                                            // (360 ms of writes, no round ends)
+    until(rt, [&] { old = old || d->values_old_ms() > 0 || !old_units(*d).empty(); return written.load() == 3; }, 2000);
+    CHECK(written.load() == 3);
+    CHECK_FALSE(old);
     d->stop();
 }

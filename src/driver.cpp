@@ -357,6 +357,25 @@ void DriverRegistry::check(const json* array)
     tags().unsubscribe_group(SubGroup::Driver);           // (what the drivers subscribed to is gone with them)
 }
 
+std::vector<std::unique_ptr<Driver>> DriverRegistry::make_unstarted(const json* array)
+{
+    std::vector<std::unique_ptr<Driver>> out;
+    if(!array || !array->is_array()) return out;
+    const std::vector<std::string> names = driver_run_names(array);
+    for(size_t i = 0; i < array->size(); i++) {
+        const json& cfg = (*array)[i];
+        auto type = jstr_opt(cfg, "type");
+        if(!type || iequals(*type, "sim") || !jbool(cfg, "enabled", true)) continue;
+        for(const auto& f : factories_) {
+            if(!iequals(f.first, *type)) continue;
+            if(std::unique_ptr<Driver> d = f.second(cfg)) { d->set_name(names[i]); out.push_back(std::move(d)); }
+            break;
+        }
+    }
+    tags().unsubscribe_group(SubGroup::Driver);           // (what the drivers subscribed to: they never run)
+    return out;
+}
+
 void DriverRegistry::heartbeat_tick(uint32_t now)
 {
     for(auto& d : drivers_) d->heartbeat_tick(now);
@@ -411,10 +430,14 @@ std::vector<Driver*> DriverRegistry::all() const
 
 uint64_t Driver::device_post(const DeviceRequest& r)
 {
-    std::lock_guard<std::mutex> lock(device_lock_);
-    if(device_in_.size() >= 16) return 0;
-    device_in_.emplace_back(++device_id_, r);
-    return device_id_;
+    uint64_t id = 0;
+    {
+        std::lock_guard<std::mutex> lock(device_lock_);
+        if(device_in_.size() >= 16) return 0;
+        device_in_.emplace_back(id = ++device_id_, r);
+    }
+    device_posted();
+    return id;
 }
 
 bool Driver::device_take(uint64_t id, DeviceResult& out)
@@ -424,17 +447,6 @@ bool Driver::device_take(uint64_t id, DeviceResult& out)
         if(it->first != id) continue;
         out = std::move(it->second);
         device_out_.erase(it);
-        return true;
-    }
-    return false;
-}
-
-bool Driver::device_cancel(uint64_t id)
-{
-    std::lock_guard<std::mutex> lock(device_lock_);
-    for(auto it = device_in_.begin(); it != device_in_.end(); ++it) {
-        if(it->first != id) continue;
-        device_in_.erase(it);
         return true;
     }
     return false;

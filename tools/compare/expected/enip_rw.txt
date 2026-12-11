@@ -1,4 +1,2 @@
 # enip_rw: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- blk: 8 -> 12 -> 8 | changelog.d/show-read-values.md (Changed: a PLC tag shows only what was read - the set at 5 s writes 12, the PLC refuses it (Blk is refused with 04 from 3 s to 7 s), and blk keeps the 8 read last; 0.11.0 held the 12 nobody read until reads came back at 7 s. The requests are the same: 12 (st04))
-+ blk: 8 | changelog.d/show-read-values.md (Changed: as above)

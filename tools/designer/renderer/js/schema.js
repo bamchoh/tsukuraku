@@ -72,7 +72,9 @@ const SCHEMA = {
 
   // widget types: def = values written when the widget is created, props = type specific fields
   types: {
-    panel:    { label: 'Panel', container: true, def: { w: 200, h: 120 }, props: [] },
+    panel:    { label: 'Panel', container: true, def: { w: 200, h: 120 },
+                props: [{ k: 'overflow', t: 'number', min: 1, max: 1024, off: 0, whole: true, unit: 'px', out: 'advice',
+                          hint: 'shows the children up to this many px outside the panel, and they can be pressed there; beyond it they are cut. The larger, the more is drawn again. Such a panel does not scroll. Empty: cut at the edge of the panel' }] },
     label:    { label: 'Label', def: { text: 'Label' },
                 props: [{ k: 'text', t: 'text' }, { k: 'long_mode', t: 'select', o: ['', 'wrap', 'dots', 'scroll', 'circular', 'clip'] }] },
     button:   { label: 'Button', def: { text: 'Button' },
@@ -179,6 +181,10 @@ const SCHEMA = {
   common: [
     { k: 'x', t: 'number' }, { k: 'y', t: 'number' }, { k: 'w', t: 'size' }, { k: 'h', t: 'size' },
     { k: 'align', t: 'select', o: null /* aligns */ },
+    // the point it turns and grows around (the rotation / zoom of an image, a rotation / zoom of "animate"): px from
+    // its left / top, or "50%"; checked by --check and the problems list as a pivot (not by the table's range)
+    { k: 'pivot_x', t: 'pivot', dNote: '50% (the centre)', hint: 'the point it turns and grows around (rotation, zoom, animation): px from the left, or 50%. Empty: the centre. An image: on the picture' },
+    { k: 'pivot_y', t: 'pivot', dNote: '50% (the centre)', hint: 'the point it turns and grows around (rotation, zoom, animation): px from the top, or 50%. Empty: the centre. An image: on the picture' },
   ],
   // Besides common / flags / flex / access, the props of its type, the style objects and the events, a widget
   // takes these keys, a screen file those of screenKeys; typeExtraKeys: what a type takes that is edited only as
@@ -234,6 +240,7 @@ const SCHEMA = {
     'transfers.when': ['tag', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'],     // ("when" as an object: { "tag", "eq": 1 })
     sound: ['output', 'device', 'gpio', 'gpio_active_low', 'gpio_chip', 'volume', 'mute', 'touch', 'alarm', 'alarm_every_s'],
     schedules: ['name', 'at', 'days', 'do', 'enabled', 'catch_up'],
+    equipment: ['id', 'name', 'screens', 'tags'],     // (names only: --check and the designer read it, the runtime does not)
     // objects inside a widget
     bind: ['tag', 'format', 'scale', 'offset', 'invert', 'map', 'part', 'two_way'],
     'chart.series': ['tag', 'color', 'scale'],
@@ -581,7 +588,7 @@ const SCHEMA = {
     modbus_tcp: {
       label: 'Modbus TCP client',
       fields: [{ k: 'host', t: 'text' }, { k: 'port', t: 'number', ...SPEC_DRV.port(502) }, { k: 'unit_id', t: 'number', ...SPEC_DRV.byte(1) }, { k: 'poll_ms', t: 'number', ...SPEC_DRV.poll },
-               { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(1000, 1, 4294967295) }, { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before connecting again; doubles up to 5 s, back to this once the PLC was read' },
+               { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(1000, 1, 4294967295) }, { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before connecting again; doubles up to 5 s, back to this once the PLC was read. Units behind a gateway: also how long one that did not answer a read is left out of the rounds (doubling likewise)' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },
@@ -601,7 +608,7 @@ const SCHEMA = {
                { k: 'parity', t: 'select', o: ['', 'none', 'even', 'odd'], empty: 'none', d: 'none' },
                { k: 'stop_bits', t: 'select', o: ['', '1', '2'], empty: '1', d: 1, min: 1, max: 2, whole: true, out: 'advice' },
                { k: 'unit_id', t: 'number', ...SPEC_DRV.byte(1, 247), hint: 'unit (slave) address; a row of the map may name another one' }, { k: 'poll_ms', t: 'number', ...SPEC_DRV.poll },
-               { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(500, 1, 4294967295), hint: 'how long to wait for an answer' }, { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before opening the line again (the port failed, or no unit answered a whole round); doubles up to 5 s, back to this once the line was read' },
+               { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(500, 1, 4294967295), hint: 'how long to wait for an answer' }, { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before opening the line again (the port failed, or no unit has answered its latest read); doubles up to 5 s, back to this once the line was read. Also how long a unit that did not answer a read is left out of the rounds (doubling likewise)' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },
@@ -623,7 +630,7 @@ const SCHEMA = {
                { k: 'parity', t: 'select', o: ['', 'none', 'even', 'odd'], empty: 'even', d: 'even' },
                { k: 'stop_bits', t: 'select', o: ['', '1', '2'], empty: '1', d: 1, min: 1, max: 2, whole: true, out: 'advice' },
                { k: 'unit_id', t: 'number', ...SPEC_DRV.byte(1, 247), hint: 'unit (slave) address; a row of the map may name another one' }, { k: 'poll_ms', t: 'number', ...SPEC_DRV.poll },
-               { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(500, 1, 4294967295), hint: 'how long to wait for an answer' }, { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before opening the line again (the port failed, or no unit answered a whole round); doubles up to 5 s, back to this once the line was read' },
+               { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(500, 1, 4294967295), hint: 'how long to wait for an answer' }, { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before opening the line again (the port failed, or no unit has answered its latest read); doubles up to 5 s, back to this once the line was read. Also how long a unit that did not answer a read is left out of the rounds (doubling likewise)' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
                { k: 'comm_alarm', t: 'bool', hint: 'an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...)' },
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },

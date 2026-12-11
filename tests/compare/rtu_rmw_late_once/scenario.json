@@ -1,0 +1,44 @@
+{
+ "description": "Modbus RTU through a gateway, unit 1 (a) and unit 2 (x = 100, y = 7) on one line, timeout_ms 300: one answer of unit 2 comes 400 ms late (one slow scan) at 3, 5, 7 and 9 s, and 'inc y' is pressed 6 times around each - a late answer is never taken as the read of an inc: y is counted from its own value, or the inc is refused as 'no answer' (Q7-1)",
+ "device": "modbus",
+ "device_args": [
+  "--framing",
+  "rtu",
+  "--set",
+  "holding:1=3,holding:5=100,holding:6=7"
+ ],
+ "plan": "3:late1+2/400,5:late1+2/400,7:late1+2/400,9:late1+2/400",
+ "run_ms": 13000,
+ "clicks": [
+  "100,50,3000",
+  "100,50,3060",
+  "100,50,3120",
+  "100,50,3180",
+  "100,50,3240",
+  "100,50,3300",
+  "100,50,5000",
+  "100,50,5060",
+  "100,50,5120",
+  "100,50,5180",
+  "100,50,5240",
+  "100,50,5300",
+  "100,50,7000",
+  "100,50,7060",
+  "100,50,7120",
+  "100,50,7180",
+  "100,50,7240",
+  "100,50,7300",
+  "100,50,9000",
+  "100,50,9060",
+  "100,50,9120",
+  "100,50,9180",
+  "100,50,9240",
+  "100,50,9300"
+ ],
+ "watch": [
+  "a",
+  "x",
+  "y",
+  "ok"
+ ]
+}

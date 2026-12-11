@@ -21,12 +21,17 @@
 //   6 COMMIT  a tag its device READS (a "ro" / "rw" row, a node of the OPC UA client): the value is handed to that
 //             device only (Tag::command: in the order of the writes, the OFF of a held button marked) - the tag keeps
 //             the value read last and changes at the next read; the screens, alarms, the data log and the scripts see
-//             read values only, and a widget the person moved shows the tag again once the read after it (or the
+//             read values only (a script reads its own write back until its run ends: script.cpp run_writes,
+//             outside the tag), and a widget the person moved shows the tag again once the read after it (or the
 //             refusal, no answer, the drop) is known (Tag::show_again). Any other tag - "wo" (nothing reads it back),
 //             a tag of the HMI, an MQTT subscribe - is set (Tag::set: a command for the drivers that write it).
 //             One line in the operation log (the value written); a refusal at 2 - 5
 //             is one line too, and one notice: the "Not sent" sign (write_notice_post) - or, for a value typed into a
 //             field, the field's own red note (the entry shows it: it knows the field's units).
+//             inc / dec / toggle of a tag its device reads and writes (#531): not a value - the request goes to the
+//             device's queue at the place of the press in the order of the writes (TagStore::post_in_order), and the
+//             driver reads, computes and writes it there (Driver::read_modify_write). The operation log has "+1" /
+//             "-1" / "toggle" for it.
 //   7 RESULT  what the device answers comes back through the driver (Driver::write_done -> the "Not sent" sign; the
 //             OFF of a held button that is not sent - here or there, for any reason - keeps its sign until the tag is
 //             sent or read at that value: rule A, driver.hpp WriteNotice).
@@ -38,6 +43,7 @@
 // not call write_tag from their own thread: they queue the write (network_writes.hpp), and the UI thread writes it.
 // write_tag is the UI thread's only.
 #pragma once
+#include <functional>
 #include <optional>
 #include <string>
 #include "driver.hpp"
@@ -77,10 +83,19 @@ struct WriteOrigin {
 
 struct WriteInput {
     enum class Fit { Exact, Clamp };
+    // inc / dec / toggle (#531): the value is computed from the tag's - for a tag its device reads and writes, from what
+    // the device holds when the request's turn comes: read, computed, written (Driver::read_modify_write: one request of
+    // the driver's queue, in the order of the writes). A tag the device does not read back ("wo") or does not write (an
+    // MQTT subscribe) is refused - nothing is counted from an old value. A tag of the HMI: computed from what it holds.
+    enum class Op { Value, Toggle, Add };
     Value value;
     Fit   fit = Fit::Exact;            // Clamp: the nearest limit is written (a slider, an arc, inc / dec)
+    Op    op = Op::Value;
+    double by = 0;                     // (Add) inc: + by, dec: - by
     static WriteInput exact(Value v) { WriteInput w; w.value = std::move(v); return w; }
     static WriteInput clamped(double n) { WriteInput w; w.value = Value::number(n); w.fit = Fit::Clamp; return w; }
+    static WriteInput toggle() { WriteInput w; w.op = Op::Toggle; return w; }
+    static WriteInput add(double by) { WriteInput w; w.op = Op::Add; w.by = by; w.fit = Fit::Clamp; return w; }
 };
 
 // Where a write stopped (None: it was committed)
@@ -95,7 +110,13 @@ struct WriteResult {
     bool         changed = false;                       // (committed) the tag holds another value now
     bool         written = false;                       // (committed) set, or handed to the device (a transfer: a change only)
     Value        value;                                 // (committed) the value written - for a tag its device reads, not
-                                                        // what the tag shows until the next read (#483)
+                                                        // what the tag shows until the next read (#483). An inc / dec /
+                                                        // toggle handed to the device: the tag's value (the new one is
+                                                        // computed when the device is read)
+    bool         rmw = false;                           // (committed) handed to the device as a read-modify-write
+    bool         commanded = false;                     // (committed) `value` was handed to the tag's device without
+                                                        // changing the tag (Tag::command: a tag its device reads) - the
+                                                        // tag shows it only after the next read (a script's run_writes)
     bool ok() const { return step == WriteStep::None; }
 };
 
@@ -103,8 +124,20 @@ struct WriteResult {
 // Refused: the tag is as it was.
 WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin);
 
+// An inc / dec / toggle of the tag waits in its driver's queue or is on the wire (Driver::rmw_waiting): a held button's
+// repeat ("on_long_press_repeat") does not send the next one meanwhile (Q7-2). UI thread.
+bool rmw_waiting(const Tag& tag);
+
 // Steps 2 to 5 only: would write_tag write it now? Nothing is changed, logged or shown - the caller says a refusal (a
 // recipe: all items or none; a transfer: waits for the start window without a sign).
 WriteResult write_check(const Tag& tag, const WriteInput& in, const WriteOrigin& origin);
+
+// A scenario (--test, scenario.hpp): the tags of the PLCs are memory. A write of such a tag is asked of the driver
+// `find` gives for its name - made from the project, never started - as at a real start (step 4: a "ro" row, a row
+// outside "write_ranges", a value its address does not hold are refused with the driver's own words); what it takes
+// goes into the tag at once, as if the PLC had been read back (inc / dec / toggle counted from what the tag holds).
+// Steps 5 (the link) and the driver's queue are left out: nothing connects. nullptr: off. UI thread.
+using WriteMemory = std::function<const Driver*(const std::string& driver)>;
+void set_write_memory(WriteMemory find);
 
 } // namespace hml
