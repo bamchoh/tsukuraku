@@ -2,7 +2,7 @@
 // which machine. Names only: the runtime does not read it. What cannot be (no id, an id twice, a tag or a screen that
 // does not exist, a value of the wrong kind) is a problem; the rest is advice (check_connect.cpp gathers what the
 // screens show and calls this):
-//   - a tag of a piece of equipment that no screen shows (a fault tag an alarm watches is shown by the alarm screens)
+//   - a tag of a piece of equipment that no screen shows (a fault tag the "tag" of an alarm names counts as used)
 //   - a screen of a piece of equipment that does not show its "running" tag
 //   - a "fault" tag that no alarm watches ("tag" of an alarm; its "equipment" is a text shown, not an id: not compared)
 // The designer's problem list says the same in the same words (tools/designer/renderer/js/model_connect.js).
@@ -76,7 +76,7 @@ void check_equipment(Checker& c, const json& equipment, const std::set<std::stri
         std::set<std::string> said;
         for(const auto& [role, t] : roles) {
             if(t.rfind("sys.", 0) == 0 || !said.insert(t).second) continue;
-            if(role == "fault" && watched.count(t)) continue;      // an alarm shows it (on the alarm screens)
+            if(role == "fault" && watched.count(t)) continue;      // used by an alarm: a fault may be told by its alarm alone (not "shown on a screen")
             bool anywhere = shown_by_code(t);
             for(const auto& s : shown_on) if(s.second.count(t)) anywhere = true;
             if(!anywhere) c.advise(where, who + ": tag \"" + t + "\" (" + role + ") is shown on no screen - show it, or take it out of \"tags\"");

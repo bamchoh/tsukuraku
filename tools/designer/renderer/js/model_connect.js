@@ -127,7 +127,7 @@ Object.assign(M, {
       for (const [role, t] of roles) {
         if (said.has(t)) continue;
         said.add(t);
-        if (role === 'fault' && watched.has(t)) continue;  // an alarm shows it (on the alarm screens)
+        if (role === 'fault' && watched.has(t)) continue;  // used by an alarm: a fault may be told by its alarm alone (not "shown on a screen")
         if (!byCode(t) && ![...shownOn.values()].some(x => x.has(t))) advise(who + ': tag "' + t + '" (' + role + ') is shown on no screen - show it, or take it out of "tags"');
       }
       if (running) for (const s of screens) if (!on(s, running))

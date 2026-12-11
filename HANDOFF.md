@@ -7,14 +7,14 @@
   - #549 `--test` with set / wait / expect tag; PLC tags as memory (`set_write_memory` in write_tag.cpp, `ScenarioMemory` in scenario.cpp); simulation off.
   - #550 `press` (by widget `"name"`, real pointer at its centre via ScriptPointer; refused when covered / level / disabled / not shown / duplicate name), expect screen / popup / alarm.
   - #551 README section "Testing what the project does (`--test`)" (en/ja), skill section, doc_examples.py knows scenarios (SCENARIOS = 3).
-- Stage 3 (equipment model): branch equipment-model, PR open. "equipment" in project.json (id, name, screens, tags;
+- Stage 3 (equipment model): PR #559 (branch equipment-model). "equipment" in project.json (id, name, screens, tags;
   roles running / fault reserved, fault may be a list). Names only: the runtime does not read it. --check
   (src/check_equipment.cpp) + designer (model_connect.js equipmentFindings) give problems (no/duplicate/bad id, unknown
   tag/screen, wrong kind) and advice (tag no screen shows, screen of "screens" without running, fault no alarm watches).
   - Decided with the user: fault <-> alarm only by the alarm's "tag"; alarm.equipment is a display text (texts "@ID",
     shown in alarm_list, kept in history) and is never compared with id.
-  - Open: should a fault tag an alarm watches count as "shown" (now yes)? The user is asking ChatGPT / Claude; it is
-    one line in check_equipment.cpp and equipmentFindings. Do not merge before the answer.
+  - Decided with the user: running and other roles are "used" when a widget shows them; fault when a widget shows it
+    OR an alarm's "tag" names it (a fault told by its alarm alone is fine). That is not "shown on a screen".
   - "equipment" is skipped by the stage-1 walk (it marked every string as used). Designer: tag / screen renames follow it.
 - Next: stage 4 = skill procedure + fresh-agent trial.
 

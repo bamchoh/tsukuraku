@@ -775,7 +775,7 @@ the runtime does not read it, and a project runs the same with it and without it
 | `tags` | Role → the name of a tag of `tags` (only a reference: address, type and `init` stay in `tags` and the driver). Two roles have a meaning: `running` (the machine is running: a state, not the command to run) and `fault` (a fault: one tag, or a list). Other roles are free (`speed`, `temperature` …) |
 
 - Problems (the check fails): no `id`, an `id` twice, a tag or a screen that does not exist, a value of the wrong kind.
-- Advice: a tag that no screen shows (a `fault` tag an alarm watches counts as shown: the alarm screens show it); a screen of `screens` that does not show the `running` tag; a `fault` tag that no alarm watches (the alarm's `"tag"`. The `equipment` of an alarm is the text the alarm list shows, not an `id`: it is not compared).
+- Advice: a tag that no screen shows (a `fault` tag that the `"tag"` of an alarm names counts as used: a fault may be told by its alarm alone, a lamp is not required. That is not the same as a screen showing the fault); a screen of `screens` that does not show the `running` tag; a `fault` tag that no alarm watches (the alarm's `"tag"`. The `equipment` of an alarm is the text the alarm list shows, not an `id`: it is not compared).
 - A widget of the screen or of its template shows a tag; a script that names the tag may show it (no advice then). `equipment` itself uses no tag and opens no screen: the connection advice is the same with it and without it.
 - The designer keeps `equipment` when it saves, and a tag or a screen renamed there is renamed in it too.
 

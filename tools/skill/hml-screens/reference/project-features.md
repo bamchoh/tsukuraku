@@ -70,7 +70,7 @@ the check then tells you when one screen shows a machine and another does not, o
 - `screens`: the screens that should show whether it runs: each should show the `running` tag (a widget of the screen or of
   its template).
 - Problems: no `id`, an `id` twice, a tag or a screen that does not exist. Advice: a tag no screen shows (a `fault` an alarm
-  watches counts as shown); a screen of `screens` without the `running` tag; a `fault` tag no alarm watches (an alarm with
+  watches counts as used: a fault lamp is not required); a screen of `screens` without the `running` tag; a `fault` tag no alarm watches (an alarm with
   `"tag"` set to it - the alarm's `equipment` is a text shown, it is not compared with `id`).
 - Use the same tag for the same thing on every screen: the dashboard and the detail screen both bind `P1_RUN`, not two tags.
 
