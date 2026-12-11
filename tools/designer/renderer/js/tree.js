@@ -114,6 +114,7 @@ const Tree = {
       case 'chart': return '↗';
       case 'keyboard': return '⌨';
       case 'line': return '╱';
+      case 'shape': return '▭';
       case 'recipe_table': return '☷';
       case 'trend': return '〰';
       case 'bar_chart': return '▥';

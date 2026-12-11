@@ -3034,6 +3034,51 @@
     } finally { host.call = call; closeModal(); await backToDemo(); }
   });
 
+  await test('shape and line: the SVG preview follows the runtime (fill level, arrow, dashes, bound colours)', async () => {
+    const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
+    ok(pal.some(t => /図形/.test(t)), 'palette: ' + pal.join(','));
+    M.mutate(() => { M.screen().children.push(
+      { type: 'shape', x: 10, y: 10, w: 80, h: 100, shape: 'rect', fill: '#2196f3', empty_fill: '#cccccc', stroke: '#000000', stroke_width: 2, value: 40, rx: 8 },
+      { type: 'line', x: 10, y: 130, points: [[0, 0], [100, 0]], stroke_width: 4, marker_end: 'arrow', stroke_dasharray: [6, 4] },
+      { type: 'shape', x: 120, y: 10, w: 60, h: 60, shape: 'ellipse', fill: '#ff0000', bind: { fill: { tag: M.st.project.tags[0].name, map: { 0: '#00ff00', default: '#0000ff' } } } }); });
+    App.doRefresh(); await frame();
+    const n = M.screen().children.length, a = String(n - 3), b = String(n - 2), c = String(n - 1);
+    ok(el(a) && el(a).classList.contains('lv-shape'), 'a shape is drawn');
+    // 80 x 100 with a stroke of 2: the level box is y 2 .. 98, 96 high; 40 % of it is 38 (rounded): the line is at 60
+    const fill = el(a).querySelector('[clip-path][fill="#2196f3"]');
+    ok(fill, 'the fill path carries a clip');
+    const clip = el(a).querySelector(fill.getAttribute('clip-path').replace(/^url\((.*)\)$/, '$1') + ' rect');
+    ok(clip, 'the fill is clipped');
+    eq([+clip.getAttribute('y'), +clip.getAttribute('height') >= 98 - 60], [60, true], 'the filled part starts at the level');
+    ok(el(a).querySelector('[fill="#cccccc"][clip-path]'), 'the empty fill above the level');
+    const rect = el(a).querySelector('rect[fill="none"][stroke="#000000"]');
+    eq([+rect.getAttribute('x'), +rect.getAttribute('width'), +rect.getAttribute('rx')], [1, 78, 8], 'the stroke sits inside the box, rx is of its centre line');
+    // the line: an arrow head by a marker, the dashes, the cut (a head of 12 x 10 at a width of 4)
+    ok(el(b).querySelector('marker'), 'a marker for the arrow');
+    const pl = el(b).querySelector('polyline');
+    eq([pl.getAttribute('stroke-dasharray'), pl.getAttribute('points')], ['6 4', '0,0 88,0'], 'dashes; cut at the base of the head');
+    // a bound fill (tag 0 -> map)
+    ok(el(c).querySelector('[fill="#00ff00"],[fill="#0000ff"]'), 'the colour of the map is used');
+    ok(!el(c).querySelector('[fill="#ff0000"]'), 'not the own colour');
+    // the style panel of a line does not offer the old keys
+    M.st.sel = [n - 2]; App.doRefresh(); await frame();
+    const opts = [...document.querySelectorAll('#props select option')].map(o => o.value);
+    ok(!opts.includes('line_color') && !opts.includes('line_width') && !opts.includes('line_rounded'), 'no line_color etc. for a line');
+    ok(opts.includes('bg_color'), 'the other style keys are still offered');
+    // dash field: "6 4" <-> [6, 4]; empty removes the key
+    const dash = [...document.querySelectorAll('#props input')].find(i => i.value === '6 4');
+    ok(dash, 'the dash is shown as 6 4');
+    dash.value = '3, 2 1'; dash.dispatchEvent(new Event('change', { bubbles: true }));
+    eq(M.get([n - 2]).stroke_dasharray, [3, 2, 1], 'typed');
+    App.doRefresh(); await frame();
+    const dash2 = [...document.querySelectorAll('#props input')].find(i => i.value === '3 2 1');
+    ok(dash2, 'shown again');
+    dash2.value = ''; dash2.dispatchEvent(new Event('change', { bubbles: true }));
+    eq('stroke_dasharray' in M.get([n - 2]), false, 'empty: the key is removed');
+    for (let i = 0; i < 3; i++) M.deleteWidget([M.screen().children.length - 1]);
+    App.doRefresh();
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);
