@@ -2,6 +2,7 @@
 // alignments as a screen file writes them, the image files of a project, and the "style" properties of a widget.
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
+#include <cctype>
 #include "src/misc/lv_text_private.h"
 #include "src/core/lv_obj_private.h"          // (the styles of an object: which font they name - fonts_release_unused)
 #include "src/core/lv_obj_style_private.h"
@@ -14,6 +15,38 @@ namespace hml {
 
 // ================================================================ helpers
 
+namespace {
+// The named colours (palette names, white, black); false when the name is none of them.
+bool named_color(const std::string& s, lv_color_t& out)
+{
+    static const struct { const char* name; lv_palette_t p; } palette[] = {
+        { "red", LV_PALETTE_RED }, { "pink", LV_PALETTE_PINK }, { "purple", LV_PALETTE_PURPLE },
+        { "deep_purple", LV_PALETTE_DEEP_PURPLE }, { "indigo", LV_PALETTE_INDIGO }, { "blue", LV_PALETTE_BLUE },
+        { "light_blue", LV_PALETTE_LIGHT_BLUE }, { "cyan", LV_PALETTE_CYAN }, { "teal", LV_PALETTE_TEAL },
+        { "green", LV_PALETTE_GREEN }, { "light_green", LV_PALETTE_LIGHT_GREEN }, { "lime", LV_PALETTE_LIME },
+        { "yellow", LV_PALETTE_YELLOW }, { "amber", LV_PALETTE_AMBER }, { "orange", LV_PALETTE_ORANGE },
+        { "deep_orange", LV_PALETTE_DEEP_ORANGE }, { "brown", LV_PALETTE_BROWN }, { "grey", LV_PALETTE_GREY },
+        { "gray", LV_PALETTE_GREY }, { "blue_grey", LV_PALETTE_BLUE_GREY },
+    };
+    for(const auto& p : palette) if(iequals(s, p.name)) { out = lv_palette_main(p.p); return true; }
+    if(iequals(s, "white")) { out = lv_color_white(); return true; }
+    if(iequals(s, "black")) { out = lv_color_black(); return true; }
+    return false;
+}
+} // namespace
+
+bool color_valid(const std::string& s)
+{
+    if(s.empty()) return true;
+    if(s[0] == '#') {
+        if(s.size() != 4 && s.size() != 7) return false;
+        for(size_t i = 1; i < s.size(); i++) if(!std::isxdigit(static_cast<unsigned char>(s[i]))) return false;
+        return true;
+    }
+    lv_color_t c;
+    return named_color(s, c);
+}
+
 lv_color_t parse_color(const std::string& s, lv_color_t dflt)
 {
     if(s.empty()) return dflt;
@@ -25,18 +58,8 @@ lv_color_t parse_color(const std::string& s, lv_color_t dflt)
         }
         return lv_color_hex(v);
     }
-    static const struct { const char* name; lv_palette_t p; } palette[] = {
-        { "red", LV_PALETTE_RED }, { "pink", LV_PALETTE_PINK }, { "purple", LV_PALETTE_PURPLE },
-        { "deep_purple", LV_PALETTE_DEEP_PURPLE }, { "indigo", LV_PALETTE_INDIGO }, { "blue", LV_PALETTE_BLUE },
-        { "light_blue", LV_PALETTE_LIGHT_BLUE }, { "cyan", LV_PALETTE_CYAN }, { "teal", LV_PALETTE_TEAL },
-        { "green", LV_PALETTE_GREEN }, { "light_green", LV_PALETTE_LIGHT_GREEN }, { "lime", LV_PALETTE_LIME },
-        { "yellow", LV_PALETTE_YELLOW }, { "amber", LV_PALETTE_AMBER }, { "orange", LV_PALETTE_ORANGE },
-        { "deep_orange", LV_PALETTE_DEEP_ORANGE }, { "brown", LV_PALETTE_BROWN }, { "grey", LV_PALETTE_GREY },
-        { "gray", LV_PALETTE_GREY }, { "blue_grey", LV_PALETTE_BLUE_GREY },
-    };
-    for(const auto& p : palette) if(iequals(s, p.name)) return lv_palette_main(p.p);
-    if(iequals(s, "white")) return lv_color_white();
-    if(iequals(s, "black")) return lv_color_black();
+    lv_color_t named;
+    if(named_color(s, named)) return named;
     HML_WARN("unknown color '%s'", s.c_str());
     return dflt;
 }

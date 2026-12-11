@@ -32,7 +32,7 @@ function fieldType(f, S) {
   if (f.t === 'cells') return 'list of rows; a row is a list of cells; a cell is a text, a number or `{ "tag", "format", "map" }`';
   if (f.t === 'pivot') return 'number (px from the ' + (f.k === 'pivot_y' ? 'top' : 'left') + ') or `"50%"` — the point it turns and grows around: an `image`\'s `rotation` / `zoom` (measured on the picture) and a `rotation` / `zoom` of `animate`; ±10000 px, ±1000 %';
   if (f.t === 'map') return 'object: ' + (f.vt === 'number' ? 'a number' : 'a text') + ' per key (' + f.hint + ')';
-  return { text: 'text', number: 'number', bool: 'true / false', color: 'color', size: 'size', lines: 'array of texts', points: '[[x, y], ...]',
+  return { text: 'text', number: 'number', bool: 'true / false', color: 'color', size: 'size', lines: 'array of texts', points: '[[x, y], ...]', dash: 'array of numbers (on, off, ...)',
            image: 'image path', tag: 'tag name', csv: 'array of texts', loggroup: 'data log group name', recipebook: 'recipe book name',
            screen: 'screen name', anim: 'animation', script: 'script name', code: 'Lua code', tagvalues: '`{ "tag": value, ... }`' }[f.t] || f.t;
 }

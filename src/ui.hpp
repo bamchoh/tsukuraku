@@ -139,6 +139,7 @@ void ui_shows_tags(lv_obj_t* widget, const std::vector<std::string>& tag_names);
 
 // Helpers shared with the project loader
 lv_color_t       parse_color(const std::string& s, lv_color_t dflt);   // "#rgb", "#rrggbb", palette names
+bool             color_valid(const std::string& s);                    // would parse_color take it ("" too: the default)
 const lv_font_t* font_from_json(const json* v);                        // 16 or "montserrat_16"
 // The project's font file (TTF / OTF, see texts.hpp): every size is made from it. "" = built-in.
 void             set_font_file(const std::string& path);

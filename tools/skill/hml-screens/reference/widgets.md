@@ -33,7 +33,8 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 | `trend` | Trend | `group` (data log group name), `tags` (array of texts), `range_s` (number — default 3600 s · 60 .. 31622400 s), `min` (number — default 0), `max` (number), `buckets` (number — default 200), `refresh_ms` (number — default 2000 ms · 250 .. 600000 ms), `legend` (true / false — default on), `tags` items may be `{ "tag", "color" }`; `labels` (`{ "now" }`) | `{"w":"100%","h":300,"range_s":3600}` |
 | `bar_chart` | Bar chart | `group` (data log group name), `tag` (tag name), `mode` (`increase` / `value` — default increase), `bucket_s` (number — default 3600 s · 60 .. 86400 s), `bars` (number — default 12; with start "day": 24 (the whole day) · 1 .. 48), `start` (`now` / `day` — default now), `max` (number), `target` (number), `color` (color), `target_color` (color), `decimals` (number — default 0), `show_values` (true / false), `label` (text), `refresh_ms` (number — default 10000 ms · 1000 .. 3600000 ms) | `{"w":600,"h":260,"mode":"increase","bucket_s":3600,"bars":12}` |
 | `recipe_table` | Recipe table | `book` (recipe book name), `row_height` (number — default 40), `labels` (object of texts) | `{"w":"100%","h":300}` |
-| `line` | Line | `points` ([[x, y], ...]) | `{"points":[[0,0],[120,60]]}` |
+| `line` | Line | `points` ([[x, y], ...]), `stroke` (color), `stroke_width` (number — default 2 · ≥ 0), `stroke_dasharray` (array of numbers (on, off, ...)), `stroke_linecap` (`butt` / `round` / `square` — default butt), `stroke_linejoin` (`miter` / `round` / `bevel` — default miter), `marker_start` (`none` / `arrow` — default none), `marker_end` (`none` / `arrow` — default none) | `{"points":[[0,0],[120,60]],"stroke_width":2}` |
+| `shape` | Shape | `shape` (`rect` / `ellipse` / `polygon` — default rect), `rx` (number — default 0 · ≥ 0), `ry` (number — ≥ 0), `points` ([[x, y], ...]), `fill` (color), `empty_fill` (color), `stroke` (color), `stroke_width` (number — default 1 · ≥ 0), `stroke_dasharray` (array of numbers (on, off, ...)), `stroke_linejoin` (`miter` / `round` / `bevel` — default miter), `min` (number — default 0), `max` (number — default 100), `value` (number) | `{"w":80,"h":60,"shape":"rect","fill":"#2196f3","stroke":"#37474f","stroke_width":2}` |
 | `xy_chart` | XY chart | `x_tag` (tag name), `x_min` (number), `x_max` (number), `y_tag` (tag name), `y_min` (number), `y_max` (number), `points` (number — default 200 · 2 .. 2000), `sample_ms` (number — default 100 ms), `refresh_ms` (number — default 250 ms · 50 .. 10000 ms), `mode` (`line` / `dots` — default line), `color` (color), `hdiv` (number — default 5), `vdiv` (number — default 5), `decimals` (number — default 0), `clear_tag` (tag name), `series` (list of `{ "x_tag", "y_tag", "color" }`, up to 3) | `{"w":300,"h":240,"x_min":0,"x_max":100,"y_min":0,"y_max":100}` |
 | `table` | Table | `header` (true / false), `columns` (list of `{ "title", "width", "align" }` (or just the title), up to 32), `rows` (list of rows; a row is a list of cells; a cell is a text, a number or `{ "tag", "format", "map" }`) | `{"w":"100%","h":200,"columns":["Name",{"title":"Value","align":"right"}],"rows":[["A","1"],["B","2"]]}` |
 | `datetime_input` | Date and time input | `mode` (`datetime` / `date` / `time` — default datetime), `seconds` (true / false), `year_min` (number — default 2020), `year_max` (number — default 2040) | `{"mode":"datetime"}` |
@@ -45,7 +46,7 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 
 A short `"bind": "tag"` binds this property of each type:
 
-`meter` → `value`, `datetime_input` → `value`, `switch` → `checked`, `checkbox` → `checked`, `button` → `checked`, `slider` → `value`, `arc` → `value`, `dropdown` → `value`, `roller` → `value`, `bar` → `value`, `label` → `text`, `led` → `on`, `textarea` → `text`, `image` → `src`, `spinner` → `visible`, `panel` → `visible`, `numeric_display` → `value`, `text_display` → `text`, `password_display` → `text`
+`meter` → `value`, `datetime_input` → `value`, `switch` → `checked`, `checkbox` → `checked`, `button` → `checked`, `slider` → `value`, `arc` → `value`, `dropdown` → `value`, `roller` → `value`, `bar` → `value`, `label` → `text`, `led` → `on`, `textarea` → `text`, `image` → `src`, `spinner` → `visible`, `panel` → `visible`, `numeric_display` → `value`, `text_display` → `text`, `password_display` → `text`, `shape` → `value`
 
 ## Common keys of every widget
 
@@ -122,7 +123,7 @@ Style objects: `style`, `style_pressed`, `style_checked`, `style_disabled`, `sty
 
 ## Bindings (`"bind"`)
 
-Kinds: `text`, `value`, `checked`, `on`, `visible`, `hidden`, `enabled`, `disabled`, `bg_color`, `text_color`, `border_color`, `image_recolor`, `options`, `src`.
+Kinds: `text`, `value`, `checked`, `on`, `visible`, `hidden`, `enabled`, `disabled`, `bg_color`, `text_color`, `border_color`, `image_recolor`, `fill`, `stroke`, `options`, `src`.
 
 Conditions: `eq`, `ne`, `gt`, `lt`, `ge`, `le`.
 

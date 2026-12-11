@@ -1558,3 +1558,8 @@ I18N.PATTERNS_JA.push(
   [/^(pivot_[xy]): a number \(px\) or a percent \("50%"\) - the centre is used$/, '$1: px の数字か、"50%" のような割合を書きます（今は中心が使われます）'],
   [/^(pivot_[xy]) (.*) is outside (.*) - the device uses (.*)$/, '$1 $2 は範囲 $3 の外です。装置では $4 が使われます'],
 );
+
+// Shape and line (#542)
+Object.assign(I18N.TEXT_JA, { 'Shape': '図形' });
+Object.assign(I18N.KEYS_JA, { shape: '形', rx: '角の丸み (横)', ry: '角の丸み (縦)', fill: '塗り', empty_fill: '空の部分の塗り', stroke: '線の色', stroke_width: '線の太さ',
+  stroke_dasharray: '破線 (線, 間)', stroke_linecap: '線の端', stroke_linejoin: '線の角', marker_start: '始点の印', marker_end: '終点の印' });
