@@ -50,6 +50,13 @@ void Checker::check_bind(const std::string& where, const json& b, const json& wi
     for(auto it = b.begin(); it != b.end(); ++it) {
         const std::string what = "bind." + it.key();
         if(!kinds.count(it.key())) { add(where, "unknown bind \"" + it.key() + "\""); continue; }
+        // fill / stroke colour a vector shape: anywhere else the runtime takes them and draws nothing
+        const std::string type = jstr(widget, "type", "panel");
+        if(it.key() == "fill" && type != "shape")
+            add(where, what + " does nothing on a " + type + ": it colours the inside of a \"shape\" ("
+                       + (type == "line" ? "a line's colour: bind.stroke)" : "a widget's background: bind.bg_color)"));
+        if(it.key() == "stroke" && type != "shape" && type != "line")
+            add(where, what + " does nothing on a " + type + ": it colours the outline of a \"shape\" or a \"line\" (a widget's border: bind.border_color)");
         const json& spec = it.value();
         const bool writes = bind_writes(widget, it.key(), spec);
         if(spec.is_string()) { need_tag(where, what, spec, writes); continue; }
