@@ -25,7 +25,19 @@
      2.3 MB of C++ source); lv_draw_sw_vector takes XRGB8888 (converts). LVGL SW dashes only horizontal / vertical
      lines. hml_runtime.exe is 10.5 MB now. Proposed: C on ThorVG (lv_draw_vector), keys named after SVG
      (fill, stroke, stroke_dasharray...), after a throwaway spike: size, build time, Pi 4 speed (lcd35), CI builds.
-     Waiting for the user's yes to the spike.
+     Spike started (user yes, 2026-12-11): branch `spike-thorvg`, draft PR #583 (do not merge; HML_THORVG ON there
+     only so CI builds it). `src/shape_spike.cpp`: throwaway `shape` (rect rx / ellipse / polygon, fill, stroke,
+     stroke_dasharray, fill_level by narrowing layer->_clip_area for the fill; the stroke needs its own
+     lv_draw_vector_dsc_create AFTER the clip is restored - the dsc takes the clip as scissor at create).
+     HML_SPIKE_BENCH=1 moves all levels every 16 ms, prints refresh mean/max every 5 s.
+     Results so far (Windows, MSVC Release): all shapes, dashes on any angle and an SVG `image` render right
+     (--render); exe 10.52 -> 11.02 MB (+0.48 MB); lvgl + ThorVG from clean 107 s; refresh of 12 animated tanks
+     1.10 ms (ThorVG) vs 0.87 ms (plain bars). Test project + WSL script: build-thorvg/spike-project/
+     (bench_vec / bench_bar / gallery screens, 480x320 like lcd35).
+     Left: (1) CI result of #583; (2) aarch64 cross build (WSL, script above) - stopped once for low memory on
+     the PC, run again only when the user says; (3) Pi 4 bench on lcd35 (fb is RGB565: lv_draw_sw_vector then
+     makes an ARGB8888 buffer the size of the layer per vector task - the likely cost); (4) report on #542,
+     close #583 and the branch.
 
 ## Pending
 
