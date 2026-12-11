@@ -15,6 +15,9 @@
 
 namespace hml {
 
+class Tag;
+struct WriteResult;
+
 class ScriptEngine {
 public:
     ScriptEngine();
@@ -36,6 +39,16 @@ public:
     bool exec(const std::string& code, const std::string& label);
     // Compile only: reports syntax errors at load time instead of at the first click.
     bool check(const std::string& code, const std::string& label);
+
+    // One action list is one run of what its scripts read (read your writes, #526 Q6-2): from begin_list to end_list
+    // the writes of the list's actions are kept as a script's own (note_write), so [set d=5, script d = d + 10, inc d]
+    // writes 5, 15, 16. Nested lists: the outermost one ends the run. UI thread.
+    void begin_list();
+    void end_list();
+    // A write of an action of the open list (write_tag's result): a value handed to the tag's device is kept for the
+    // list's scripts. An inc / dec / toggle handed to the device forgets it: its value is computed when the device is
+    // read, after the script has run - a script after it reads the tag's value. Outside a list: nothing.
+    void note_write(const Tag& tag, const WriteResult& r);
 
     // Called by the Ui when a screen becomes the current one / stops being it.
     void on_screen(const std::string& name, bool shown);

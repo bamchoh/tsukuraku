@@ -251,7 +251,9 @@ Memory is up to 32 MB for all scripts together (the script that exceeds it fails
 - A written tag is sent to the equipment if it is a tag connected to equipment. **A tag the equipment reads (a `ro` / `rw` row) keeps the value
   read until the next read** - but the script that wrote it reads its own write back for the rest of that run: `tag.sp = 5` and then `tag.sp`
   in the same run gives 5 (as written: `true` into an `int` reads `1`; the last of several writes; a refused write is not kept). Only for that
-  run: the next run (also after an error or the time limit) reads the tag again, a coroutine resumed later sees the later run's writes. It is
+  run: the next run (also after an error or the time limit) reads the tag again, a coroutine resumed later sees the later run's writes. An
+  action list is one run too: a `"script"` action reads what a `set` before it in the list wrote (`[set d=5, script tag.d = tag.d + 10,
+  inc d]` writes 16), but not the result of an `inc` / `dec` / `toggle` before it (computed when the PLC is read). It is
   not a transaction and does not mean the PLC took the value: the screen, alarms, logs, data log, MQTT / OPC UA keep showing the value read.
   To know the PLC took it, read it in a later run. A tag of the HMI or a `"wo"` row changes at once. When the equipment cannot take it now (no connection, not read yet
   since the start, a row with `"access": "ro"` or outside `write_ranges`), the write is not made and it is no error: the tag keeps its value

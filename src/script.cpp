@@ -108,9 +108,12 @@ struct ScriptEngine::Impl {
     // the alarms, the logs, MQTT / OPC UA see what was read. It is not a transaction and does not say the PLC took the
     // value. It belongs to one run - the outermost call() and what it runs on the way (run(), call(), a screen's or a
     // tag's script): emptied when that ends, in any way (RunWrites). A coroutine resumed in a later run sees that run's.
+    // An action list is one run too (begin_list / end_list, #526 Q6-2): its set, switch ... writes are kept here
+    // (note_write) and its scripts read them; emptied when the list ends.
     // Keyed by the Tag (the store's one object per name). A tag of the HMI, a "wo" row, an MQTT subscribe are set by
     // the write: the tag shows it already, nothing is kept here.
     std::map<const Tag*, Value> run_writes;
+    int         lists = 0;                      // action lists open (begin_list): run_writes last until the outermost ends
     int         errors = 0;
     std::string last_error;
 
@@ -585,7 +588,7 @@ struct ScriptEngine::Impl {
             Impl* m;
             explicit RunWrites(Impl* x) : m(x) { if(m) m->run_writes.clear(); }
             ~RunWrites() { if(m) m->run_writes.clear(); }
-        } run_writes_end(depth == 0 ? this : nullptr);
+        } run_writes_end(depth == 0 && lists == 0 ? this : nullptr);
         if(depth == 0) {
             t_start = millis();
             steps = 0;
@@ -810,6 +813,26 @@ void ScriptEngine::on_screen(const std::string& name, bool shown)
 
 size_t ScriptEngine::count() const { return impl_->scripts.size(); }
 bool ScriptEngine::running() const { return impl_->depth > 0; }
+
+void ScriptEngine::begin_list()
+{
+    Impl& m = *impl_;
+    if(m.lists++ == 0 && m.depth == 0) m.run_writes.clear();
+}
+
+void ScriptEngine::end_list()
+{
+    Impl& m = *impl_;
+    if(m.lists > 0 && --m.lists == 0 && m.depth == 0) m.run_writes.clear();
+}
+
+void ScriptEngine::note_write(const Tag& tag, const WriteResult& r)
+{
+    Impl& m = *impl_;
+    if(m.lists == 0 || !r.ok()) return;
+    if(r.rmw) m.run_writes.erase(&tag);
+    else if(r.commanded) m.run_writes[&tag] = r.value;
+}
 int ScriptEngine::error_count() const { return impl_->errors; }
 const std::string& ScriptEngine::last_error() const { return impl_->last_error; }
 void ScriptEngine::set_timeout_ms(uint32_t ms) { impl_->timeout_ms = ms; }
