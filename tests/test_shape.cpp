@@ -15,10 +15,6 @@ TEST_CASE("shape: ThorVG is built in")
     lv_vector_path_delete(p);
 }
 
-#include "ui.hpp"
-#include <cmath>
-#include <limits>
-
 using namespace hml;
 using hmltest::near;
 using hmltest::pixel;
