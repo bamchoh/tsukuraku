@@ -1,6 +1,7 @@
 # Shape widgets on ThorVG (#542) - design
 
-Status: approach C chosen by the user (2026-12-11); `line` naming option 1 chosen (2026-12-11).
+Status: approach C chosen by the user (2026-12-11); `line` naming option 1 chosen (2026-12-11). Review by ChatGPT folded
+in (2026-12-11); the user: old `line` keys need not be kept (no users yet).
 
 ## Intent
 
@@ -39,7 +40,6 @@ the designer previews them with the browser's own SVG.
 
 ## Anti-goals (a failure even if it works)
 
-- An existing project's `line` looks different in a way the user would notice (position, width, colour, rounded ends).
 - Screens without `shape` or `line` get slower or use more memory.
 - Two names for the same thing taught to the AI: the skill teaches only `stroke` / `stroke_width`.
 - A shape that silently draws nothing because of a typo: `--check` must name the problem.
@@ -107,7 +107,13 @@ still shows 50 % at its own half-way. The designer preview uses the same rule.
 
 Defaults (my call, so a bare `{ "type": "shape" }` is visible and matches the theme): `fill` none, `stroke` the theme's
 text colour, `stroke_width` 1. `rect` / `ellipse` keep the stroke inside the widget box (inset by half the width, as in
-the spike); `polygon` points are taken as given.
+the spike); `polygon` points are taken as given (as in SVG: the stroke is centred on the outline), and the widget's
+drawn area grows by half the stroke width (extra draw size) so its own box does not cut the stroke.
+
+Drawing order (fill level): the fill and `empty_fill` are the shape's own path, so they never leave the shape (a
+hopper polygon or an ellipse included); the level only narrows the clip vertically. 1. `empty_fill` with the clip
+narrowed to above the level line, 2. `fill` with the clip narrowed to below it, 3. the clip restored, then the stroke
+over both (never cut by the level).
 
 Size (my call): `w` / `h` as for any widget. A `polygon` without `w` / `h` gets the bounding box of its points (from
 0,0), like `line` does today.
@@ -135,13 +141,17 @@ has them (my call: points the AI at `fill` / `stroke` / `rx`).
 | `stroke`, `stroke_width`, `stroke_dasharray` | as on `shape` |
 | `marker_start`, `marker_end` | `"arrow"` or `"none"` (default): a filled arrow head at the first / last point, along the first / last segment |
 
-- Old keys keep working: `style.line_color`, `style.line_width`, `style.line_rounded` (round caps and joins). When both
-  are given, `stroke` / `stroke_width` win. Defaults when neither is given: the same colour and width `lv_line` gives
-  today with the theme (the builder reads them from the theme and keeps them).
+| `stroke_linecap` | `butt` (default) / `round` / `square` (line ends only) |
+| `stroke_linejoin` | `miter` (default) / `round` / `bevel` (also on `shape`) |
+
+- The old keys are dropped (the user, 2026-12-11: no users yet): `style.line_color`, `style.line_width`,
+  `style.line_rounded` no longer draw a `line`. `--check` names them on a `line` and points to `stroke`,
+  `stroke_width`, `stroke_linecap: "round"`. The demo screens that use `line` move to the new keys.
+- Defaults: `stroke` the theme's text colour, `stroke_width` 2 (my call).
 - Arrow size (my call): length 3 x `stroke_width`, at least 8 px; width 2.5 x `stroke_width`, at least 6 px. The line
   stops at the base of the arrow so a wide line does not stick out past the tip. The widget's drawn area grows to hold
   the arrow (extra draw size), its `x` / `y` / points do not move.
-- Position and size are the same as today's `lv_line` (content size from the points; same pixel positions).
+- Position and size: content size from the points, as `lv_line` does today.
 - Old `lv_line` code goes away; the `line` widget is an object drawn in its draw event with `lv_draw_vector`.
 
 ### Stale and disabled look (my call, after the builder check)
@@ -161,8 +171,14 @@ applies the same rule as other widgets (review 4 SAF14: a colour must not stay b
 Problems a user sees (wording to follow the existing `--check` messages):
 unknown `shape` value; `polygon` with fewer than 3 points or no `points`; `points` entries that are not `[x, y]`;
 `stroke_dasharray` not an array of non-negative numbers, or all zeros; `stroke_width` negative; `min` >= `max`; unknown
-`marker_start` / `marker_end`; a colour that does not parse; a shape with `bg_color` / `border_*` / `radius` (warning,
+`marker_start` / `marker_end` / `stroke_linecap` / `stroke_linejoin`; `style.line_color` / `line_width` /
+`line_rounded` on a `line` (see above); a colour that does not parse; a shape with `bg_color` / `border_*` / `radius` (warning,
 see above); `bind` `fill` / `stroke` without `default` (the same message as `bg_color`).
+
+Unknown values (checked in `README.md`, `bind`): as for `bg_color` today, a value with no key in `map` and no `default`
+gives the widget's own colour again (`fill` / `stroke` of the JSON), not the colour of the value before; `--check`
+asks for a `default` but does not refuse the project. A lost connection is not shown by the map at all: it is the
+stale look below.
 
 ## Where the work lands
 
@@ -175,11 +191,8 @@ see above); `bind` `fill` / `stroke` without `default` (the same message as `bg_
 - Check: `--check` rules; `tools/designer/renderer/js/schema.js` entries for `shape` and the new `line` keys and bind
   kinds; then `node tools/skill/gen_reference.js` regenerates `src/check_schema.inc` and the skill reference;
   `node tools/spec_drift.js` clean.
-- Designer (my call, after the builder check): a `line` shows `stroke` / `stroke_width` / `stroke_dasharray` /
-  markers in its own fields; old `style.line_color` / `line_width` on a line are left as they are (no migration on
-  save), and the style panel stops offering `line_color` / `line_width` for `line` (still shown when a line already
-  has them). The three demo screens that use `line` are moved to `stroke` so the AI does not copy the old names.
-  `--check` does not warn about the old names (they are valid).
+- Designer: a `line` shows `stroke` / `stroke_width` / `stroke_dasharray` / caps / joins / markers in its own fields;
+  the style panel does not offer `line_color` / `line_width` / `line_rounded` for `line` or `shape`.
 - Designer: property fields (select, colour, number, a dash field, `points` as today), bind kinds `fill` / `stroke`,
   preview in `canvas_widgets.js` as an SVG element (`rect` with `rx`/`ry`, `ellipse`, `polygon`, `polyline` with
   `stroke-dasharray` and arrow markers; fill level as a clipped copy of the fill), tree icon. A `shape` entry in the
@@ -195,12 +208,20 @@ see above); `bind` `fill` / `stroke` without `default` (the same message as `bg_
 
 - Unit tests (small, doctest): key parsing and defaults; `--check` messages; a rendered fixture screen sampled at
   chosen pixels (fill inside, empty above the level, stroke on the edge, dash gaps along a diagonal, arrow tip).
-- Old vs new: `--render` of every project screen that uses `line` (`projects/demo/screens/widgets.json`,
-  `projects/lcd35/screens/widgets2.json`, `projects/microgrid/screens/grid.json`) on the last release and on this
-  branch; differences only in anti-aliasing. Also run on the Pi (16 bpp, lcd35).
+- The demo screens that use `line` (`projects/demo/screens/widgets.json`, `projects/lcd35/screens/widgets2.json`,
+  `projects/microgrid/screens/grid.json`), moved to the new keys, are looked at with `--render` (Windows and the Pi,
+  16 bpp): the lines sit where they did.
 - Designer: preview of each shape and line option compared with the runtime `--render` (via CDP, no desktop shots).
-- Performance: the spike's 12-tank screen on the Pi stays near the spike's numbers.
+- Performance on the Pi (16 bpp, lcd35): the spike's 12-tank screen stays near the spike's numbers; a heavier screen
+  (about 100 shapes and lines, 30 of them changing every 16 ms) is measured and the result written on #542 (a limit
+  for the skill if it is slow). A screen with no shape or line: refresh time and memory (RSS after start) are the same
+  as on the last release, so ThorVG costs nothing where it is not used (binary size is the only cost there).
 - CI green on all jobs.
+
+## Stage 2 (next plan, after this one)
+
+Editing points on the canvas for `line` and `polygon` (drag a point, add, delete, click to place). Duplicate, z-order
+and the separate fill / stroke fields already exist in the designer or come with this stage.
 
 ## Left to the builder
 
