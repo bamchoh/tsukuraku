@@ -328,7 +328,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
   In `history` mode add about 50 px: a pager ("< 1/1 >") and a filter list ("All") are at the bottom. They cannot be hidden and
   their words stay English. Give a history list at least 320 px of width.
 - `labels` replaces the text inside (`"@ID"` can also be used): `unacked` `active` `cleared` `empty` (when there is not even one)
-  `idle` (when there is nothing in the banner) `more` (`%d` is the number) `raised` `cleared_event` `acked_event`.
+  `idle` (when there is nothing in the banner) `more` (`%d` is the number; a banner shows `(+2)` unless `more` is written) `raised` `cleared_event` `acked_event`.
   When omitted, English (`UNACK`, `No alarms` and so on). In a Japanese project, add `labels`.
   The `severity` column and the history's filter show the word written in `alarms` (`warning` and so on); `labels` replaces it per severity:
   `"severity.critical": "@sev_critical"`, `"severity.warning": "@sev_warning"` (a project in another language should do this).
