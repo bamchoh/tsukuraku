@@ -459,6 +459,27 @@ TEST_CASE("line: a stale line is faint")
     CHECK(dark(pixel(s, 50, 20)));
 }
 
+TEST_CASE("line: a disabled line fades by style_disabled, the arrow head too")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "points": [[10,50],[200,50]], "stroke": "#ff0000", "stroke_width": 10,
+                           "marker_end": "arrow", "style_disabled": { "opa": 80 } })");
+    lv_obj_t* o = first(s);
+    CHECK(color_near(pixel(s, 100, 50), RED));      // the line
+    CHECK(color_near(pixel(s, 190, 50), RED));      // the arrow head (base at x 170)
+    lv_obj_add_state(o, LV_STATE_DISABLED);
+    rt.advance(400);
+    for(const int x : { 100, 190 }) {
+        const uint8_t g = pixel(s, x, 50).green;
+        CHECK(g > 40);      // 80 % red over white: about 51 (the built-in disabled opa of 40 % would give about 153)
+        CHECK(g < 65);
+    }
+    lv_obj_remove_state(o, LV_STATE_DISABLED);
+    rt.advance(400);
+    CHECK(color_near(pixel(s, 100, 50), RED));
+    CHECK(color_near(pixel(s, 190, 50), RED));
+}
+
 TEST_CASE("line: round cap reaches past the end, butt does not")
 {
     Runtime rt;
