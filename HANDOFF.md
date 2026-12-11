@@ -12,7 +12,9 @@
 
 1. #483 closed (2026-12-11): #516 merged; "read the tag once right after a write" dropped by the user (the issue is
    about fewer rules; the widget shows the set value, the PLC value comes with the next round).
-2. Next: #523 (several PLC units on one network), then #542 (shape widgets; also editing `line` on the canvas).
+2. #523 closed (2026-12-11): items 1-6 done (#535 #536 #537, #545); the send wait split off as #579 (an issue for
+   later, no decision yet), status tags per unit not added.
+3. Next: #542 (shape widgets; also editing `line` on the canvas).
 
 ## Pending
 
