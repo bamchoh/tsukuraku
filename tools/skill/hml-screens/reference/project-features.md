@@ -265,7 +265,7 @@ They are the time of the device (the local time of its region) and change every 
 
 - When another form is needed (`13:05`, with the day of the week), make a string tag and write `tag.clock = os.date("%H:%M")` in a periodic script.
 - The picture of `--check --render` has the time when it was run. To render at a fixed time, add `--time "2026-11-22 08:30:00"`:
-  `sys.date`, `sys.time` and `sys.datetime` all show it (`--set "sys.datetime=..."` changes only that one tag).
+  `sys.date`, `sys.time`, `sys.datetime` and the times of alarms all show it (`--set "sys.datetime=..."` changes only that one tag).
 
 ## Moving values without equipment
 

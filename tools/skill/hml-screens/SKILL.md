@@ -193,7 +193,7 @@ rendered: overview -> C:\...\overview.png
      (if only the popup's name is written, it opens on top of the project's `start_screen`).
    - `--at 600`: the picture about 600 milliseconds after the screen appears (to see the middle of an `animate`. 200 if omitted).
    - `--lang en`: render in that language. **For a project with more than one language, render in every language** (lengths differ by translation, and only one may overflow).
-   - `--time "2026-11-22 08:30:00"`: `sys.date` / `sys.time` / `sys.datetime` show this time instead of the clock (a clock in the header
+   - `--time "2026-11-22 08:30:00"`: `sys.date` / `sys.time` / `sys.datetime` and the times of alarms show this time instead of the clock (a clock in the header
      then looks the same in every render, and two renders can be compared).
    - `--set temp=34.5 --set run=true`: render with tag values changed. Use it for screens whose look changes with values.
      An alarm appears when the values make the condition in `alarms` true (example: `temp` greater than `temp_hi`).

@@ -361,7 +361,7 @@ struct ListCtx {
         // the state also in words and with a symbol: not only by colour
         const bool unacked = !a.acked, cleared = !a.active;
         if(a.shelved) {
-            const std::string until = shelved_until_text(a.shelved_until_ms, LogDb::now_ms());
+            const std::string until = shelved_until_text(a.shelved_until_ms, alarms().now_ms());
             make_label(r, std::string(LV_SYMBOL_PAUSE " ") + labels["shelved"] + (until.empty() ? "" : " ~" + until), fg);
             return;
         }
@@ -371,7 +371,7 @@ struct ListCtx {
         make_label(r, st, fg);
     }
 
-    int64_t since() const { return days > 0 ? LogDb::now_ms() - static_cast<int64_t>(days) * 86400000LL : 0; }
+    int64_t since() const { return days > 0 ? alarms().now_ms() - static_cast<int64_t>(days) * 86400000LL : 0; }
 
     void draw_history()
     {
