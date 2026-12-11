@@ -122,4 +122,14 @@
 
 #define LV_USE_DEMO_WIDGETS 0
 
+/* SPIKE (#542): vector drawing (shapes) and SVG images on ThorVG; cmake -DHML_THORVG=ON */
+#ifdef HML_THORVG
+#define LV_USE_FLOAT 1
+#define LV_USE_MATRIX 1
+#define LV_USE_VECTOR_GRAPHIC 1
+#define LV_USE_THORVG 1
+#define LV_USE_THORVG_INTERNAL 1
+#define LV_USE_SVG 1
+#endif
+
 #endif /* LV_CONF_H */

@@ -112,8 +112,13 @@ set(LV_BUILD_CONF_PATH ${CMAKE_CURRENT_SOURCE_DIR}/lv_conf.h CACHE PATH "" FORCE
 # LVGL 9.6 option names: do not compile examples / demos / ThorVG (big build-time saving on a Pi)
 set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(CONFIG_LV_USE_THORVG OFF CACHE BOOL "" FORCE)
-set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
+# SPIKE (#542): HML_THORVG=ON builds ThorVG (vector drawing, SVG) into LVGL - measuring size, build time, speed
+option(HML_THORVG "SPIKE: build LVGL with ThorVG (vector graphics, SVG)" ON)   # ON only on the spike branch: CI builds it
+set(CONFIG_LV_USE_THORVG ${HML_THORVG} CACHE BOOL "" FORCE)
+set(CONFIG_LV_USE_THORVG_INTERNAL ${HML_THORVG} CACHE BOOL "" FORCE)
+if(HML_THORVG)
+  add_compile_definitions(HML_THORVG=1)
+endif()
 FetchContent_Declare(lvgl
   URL https://github.com/lvgl/lvgl/archive/refs/tags/v9.6.0.tar.gz
   URL_HASH SHA256=b20ee3acc1bba13c62d854f9ebd62e4c51e0b443b1e0225892e86442defa84df

@@ -16,6 +16,7 @@
 #include "datetime_view.hpp"
 #include "table_view.hpp"
 #include "xy_chart_view.hpp"
+#include "shape_spike.hpp"
 
 namespace hml {
 
@@ -424,6 +425,11 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
             line_points.push_back(std::move(points));
         }
     }
+#if LV_USE_VECTOR_GRAPHIC
+    else if(iequals(type, "shape")) {   // SPIKE (#542)
+        obj = build_shape_spike(parent, w);
+    }
+#endif
     else {
         HML_WARN("unknown widget type '%s'", type.c_str());
         return nullptr;
