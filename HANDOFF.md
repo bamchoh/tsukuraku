@@ -1,42 +1,25 @@
-# Handoff (2026-12-11, later)
+# Handoff (2026-12-11, evening)
 
-## Issue #491: AI-generated projects' functional consistency
+## Done this session (2026-12-11)
 
-- Stage 1 (connection advice in `--check` and the designer): done, #547 #548 merged.
-- Stage 2 (operation scenarios, `hml_runtime project.json --test tests/x.json`): done.
-  - #549 `--test` with set / wait / expect tag; PLC tags as memory (`set_write_memory` in write_tag.cpp, `ScenarioMemory` in scenario.cpp); simulation off.
-  - #550 `press` (by widget `"name"`, real pointer at its centre via ScriptPointer; refused when covered / level / disabled / not shown / duplicate name), expect screen / popup / alarm.
-  - #551 README section "Testing what the project does (`--test`)" (en/ja), skill section, doc_examples.py knows scenarios (SCENARIOS = 3).
-- Stage 3 (equipment model): done, PR #559 merged; decisions also on issue #491. "equipment" in project.json (id, name, screens, tags;
-  roles running / fault reserved, fault may be a list). Names only: the runtime does not read it. --check
-  (src/check_equipment.cpp) + designer (model_connect.js equipmentFindings) give problems (no/duplicate/bad id, unknown
-  tag/screen, wrong kind) and advice (tag no screen shows, screen of "screens" without running, fault no alarm watches).
-  - Decided with the user: fault <-> alarm only by the alarm's "tag"; alarm.equipment is a display text (texts "@ID",
-    shown in alarm_list, kept in history) and is never compared with id.
-  - Decided with the user: running and other roles are "used" when a widget shows them; fault when a widget shows it
-    OR an alarm's "tag" names it (a fault told by its alarm alone is fine). That is not "shown on a screen".
-  - "equipment" is skipped by the stage-1 walk (it marked every string as used). Designer: tag / screen renames follow it.
-- Stage 4 (skill procedure + fresh-agent trial): done, PR #561 merged. reference/whole-hmi.md (list -> user confirms
-  -> make -> --check advice table + scenarios per operation / alarm / screen flow -> report), pointer in SKILL.md, README point 6
-  (en/ja), trial in tests/ai_trials/whole_hmi/ (A request only, B spec; both stopped with the list before writing; all
-  scenarios ok). Trial findings put into the skill (scale min/max in tag units, tank without running, __login, held
-  commands, missing kanji 拌). Runtime findings: #560 (fixed, below).
-- #491: all four stages done.
-- #560 (the trial's three runtime findings): fixed and merged, issue closed. #562 check accepts alarm_list column
-  "equipment" (one list kAlarmListColumns in alarm_view.hpp); #563 alarm_banner uses labels.more only when written, else
-  "(+2)" (Labels::more shared with the list); #564 --time sets the alarms' clock too (event times via Impl::now, widgets
-  via Alarms::now_ms; delays stay on the tick; fixed time, an advancing virtual clock left for later).
+- #491 (AI-generated projects' functional consistency): all four stages done and closed; decisions are on the issue.
+- #526 closed: Q6-2 fixed by #571 (an action list is one run of a script's read-your-writes: ScriptEngine::begin_list /
+  end_list / note_write; an inc before the script is not seen). Q6-1 fixed by #572 (network writes, full: merge by tag,
+  else the oldest write of a tag waiting twice gives its place, else the new write is refused - never pushes out another
+  tag's write; the user's idea + ChatGPT's review). Q6-3: closed without a fix (user).
 
 ## Next (decided by the user, 2026-12-11)
 
-1. Finish #526 (0.12.0 known issues Q6-1, Q6-2, Q6-3; Q6-2 may already be fixed by RMW #533 - verify first) and
-   #483 (its rest: the "think again later" items, #516; #523 and #526 are named there too). Close both.
+1. Finish #483 and close it. Its "think again later" list: +1/toggle twice (done, RMW #533), a script reading its write
+   (done, read your writes + #571), widgets showing the set value until the result (done). Left: MQTT / OPC UA server
+   peers see the old value until the next read; "read right after a write"; the words for "not read yet"; PR #516
+   (driver with only "wo" rows never "old", deferred after 0.12.0, needs main merged in). Ask the user which to do.
 2. Then #523 (several PLC units on one network), then #542 (shape widgets; also editing `line` on the canvas).
 
 ## Pending
 
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
-  after a real PLC (their own rule). #526 Q6-2 may be fixed by RMW #533 + script read-back: not verified.
+  after a real PLC (their own rule).
 
 - After the next release: refresh `~/.claude/skills/hml-screens` from `tools/skill/hml-screens` (move the old copy to `.trash`).
 - #552 (flaky UI test "unsaved work ... (review 5 FR13)"): cause found - the 3 s App.checkOutside fell between the test's
