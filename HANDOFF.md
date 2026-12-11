@@ -25,19 +25,13 @@
      2.3 MB of C++ source); lv_draw_sw_vector takes XRGB8888 (converts). LVGL SW dashes only horizontal / vertical
      lines. hml_runtime.exe is 10.5 MB now. Proposed: C on ThorVG (lv_draw_vector), keys named after SVG
      (fill, stroke, stroke_dasharray...), after a throwaway spike: size, build time, Pi 4 speed (lcd35), CI builds.
-     Spike started (user yes, 2026-12-11): branch `spike-thorvg`, draft PR #583 (do not merge; HML_THORVG ON there
-     only so CI builds it). `src/shape_spike.cpp`: throwaway `shape` (rect rx / ellipse / polygon, fill, stroke,
-     stroke_dasharray, fill_level by narrowing layer->_clip_area for the fill; the stroke needs its own
-     lv_draw_vector_dsc_create AFTER the clip is restored - the dsc takes the clip as scissor at create).
-     HML_SPIKE_BENCH=1 moves all levels every 16 ms, prints refresh mean/max every 5 s.
-     Results so far (Windows, MSVC Release): all shapes, dashes on any angle and an SVG `image` render right
-     (--render); exe 10.52 -> 11.02 MB (+0.48 MB); lvgl + ThorVG from clean 107 s; refresh of 12 animated tanks
-     1.10 ms (ThorVG) vs 0.87 ms (plain bars). Test project + WSL script: build-thorvg/spike-project/
-     (bench_vec / bench_bar / gallery screens, 480x320 like lcd35).
-     Left: (1) CI result of #583; (2) aarch64 cross build (WSL, script above) - stopped once for low memory on
-     the PC, run again only when the user says; (3) Pi 4 bench on lcd35 (fb is RGB565: lv_draw_sw_vector then
-     makes an ARGB8888 buffer the size of the layer per vector task - the likely cost); (4) report on #542,
-     close #583 and the branch.
+     Spike done (2026-12-11), results on #542 (comment): all shapes, dashes at any angle, fill level and an SVG
+     `image` draw right on Windows and Pi; exe +0.48 MB (Windows) / +0.70 MB (aarch64); LVGL build +18 s (WSL -j2);
+     CI all green with ThorVG (draft PR #583, branch spike-thorvg - do not merge; close when the user decides).
+     Pi 4, 12 tanks moved every 16 ms, mean refresh: ThorVG 2.9 ms (32 bpp) / 3.8 ms (16 bpp) vs plain bars 1.7 ms.
+     Spike project + WSL script: build-thorvg/spike-project/; Pi copy ~/spike-thorvg (bamchoh).
+     Gotcha: lv_draw_vector_dsc_create takes the layer clip as scissor - create the stroke dsc after restoring it.
+     Next: the user decides on approach C (ThorVG, SVG-named keys); then design the keys and write the plan.
 
 ## Pending
 
