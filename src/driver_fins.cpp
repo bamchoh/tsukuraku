@@ -1,4 +1,4 @@
-// FINS client driver (OMRON CS / CJ / CP / NJ / NX), FINS/TCP.
+// FINS client driver (OMRON CS / CJ / CP / NJ / NX), FINS/TCP or FINS/UDP.
 //
 // {
 //   "type": "fins",
@@ -7,6 +7,8 @@
 //   "reconnect_ms": 500,                          // the first wait before connecting again (doubles up to 5 s)
 //   "dest_network": 0, "dest_node": 0, "dest_unit": 0,    // route (0 / 0 / 0: the CPU the connection goes to)
 //   "node": 0,                                    // our own node address (0: the PLC gives us one)
+//   "transport": "tcp",                           // "tcp" (default) | "udp" (#626: FINS frames as datagrams, no handshake;
+//                                                 //  node 0 / dest_node 0: the last byte of our / the PLC's IP address)
 //   "write_ranges": ["D0-D999", "W0-W99"],        // optional: only these may be written
 //   "allow_system_write": false,                  // the Auxiliary Area (A) is never written unless true
 //   "map": [
@@ -131,6 +133,7 @@ private:
 
     // One command and its answer. Ok: `out` is the data; Refused: an end code (`end_code`); else the connection is lost.
     Answer transact(uint8_t mrc, uint8_t src, const std::vector<uint8_t>& data, std::vector<uint8_t>& out, uint16_t* end_code = nullptr);
+    Answer udp_answer(uint8_t sid, uint8_t mrc, uint8_t src, std::vector<uint8_t>& out, uint16_t* end_code);
     // 1: all there, 0: not in time (or stopped), -1: the stream failed
     int    read_exact(uint8_t* buf, int n, std::chrono::steady_clock::time_point deadline);
     Answer write_item(const Item& it, const Value& v);
@@ -150,6 +153,7 @@ private:
     FinsNode    dst_, src_;
     uint8_t     want_node_ = 0;
     bool        dest_node_auto_ = true;
+    bool        udp_ = false;                 // FINS/UDP: no FINS/TCP header, no node address handshake
     uint32_t    timeout_ms_ = 1000;
     bool        allow_system_ = false;
     std::vector<Range> write_ranges_;
@@ -207,7 +211,11 @@ FinsDriver::FinsDriver(const json& cfg)
         write_ranges_.push_back({ r.code, r.from, r.to });
         return true;
     }, "fins").limited;
-    stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(driver_number(cfg, "fins", "port", 9600)), timeout_ms_);
+    const std::string host = jstr(cfg, "host", "127.0.0.1"), transport = jstr(cfg, "transport", "tcp");
+    const uint16_t port = static_cast<uint16_t>(driver_number(cfg, "fins", "port", 9600));
+    if(!iequals(transport, "tcp") && !iequals(transport, "udp")) HML_WARN("fins: \"transport\": \"%s\" is not tcp or udp: tcp is used", transport.c_str());
+    udp_ = iequals(transport, "udp");
+    stream_ = udp_ ? make_udp_stream(host, port) : make_tcp_stream(host, port, timeout_ms_);
 
     // "default_swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
     // ("swap_words"). The driver's own "swap_words" is not read, as it never was - and said (driver.hpp; review 5, Q2)
@@ -336,6 +344,15 @@ Answer FinsDriver::open()
 {
     if(!stream_->open()) return Answer::broken(stream_->last_error());
     auto failed = [this] { return Answer::broken(stream_->last_error().empty() ? "connection closed" : stream_->last_error()); };
+    if(udp_) {
+        // No handshake: the node addresses are set, or are the last bytes of the IP addresses (OMRON's automatic
+        // conversion: the PLC answers to the node whose number is the last byte of the sender's address)
+        uint8_t own = 0, plc = 0;
+        const bool known = stream_->ipv4_last_bytes(own, plc);
+        src_.node = want_node_ ? want_node_ : known ? own : 0;
+        if(dest_node_auto_) dst_.node = known ? plc : 0;
+        return Answer::ok();
+    }
     const std::vector<uint8_t> req = fins_tcp_handshake(want_node_);
     if(!stream_->write(req.data(), static_cast<int>(req.size()))) return failed();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
@@ -362,9 +379,11 @@ Answer FinsDriver::open()
 Answer FinsDriver::transact(uint8_t mrc, uint8_t src, const std::vector<uint8_t>& data, std::vector<uint8_t>& out, uint16_t* end_code)
 {
     const uint8_t sid = ++sid_;
-    const std::vector<uint8_t> req = fins_tcp_wrap(fins_frame(dst_, src_, sid, mrc, src, data));
+    const std::vector<uint8_t> frame = fins_frame(dst_, src_, sid, mrc, src, data);
+    const std::vector<uint8_t> req = udp_ ? frame : fins_tcp_wrap(frame);
     auto failed = [this] { return Answer::broken(stream_->last_error().empty() ? "connection closed" : stream_->last_error()); };
     if(!stream_->write(req.data(), static_cast<int>(req.size()))) return failed();
+    if(udp_) return udp_answer(sid, mrc, src, out, end_code);
 
     // every failure on the connection (also a timeout or a frame we do not understand) means:
     // start over with a new connection, so that a late answer cannot be taken for the next one
@@ -393,6 +412,30 @@ Answer FinsDriver::transact(uint8_t mrc, uint8_t src, const std::vector<uint8_t>
     // the connection to the unit we talk to is fine, decided in #483)
     if(r.end_code != 0) return Answer::refused(fins_end_code_text(r.end_code));
     return Answer::ok();
+}
+
+// FINS/UDP: the answer is one datagram, the FINS frame alone. One that answers another request (a late one: the same
+// socket, its SID is an older one) is let go and the right one waited for.
+Answer FinsDriver::udp_answer(uint8_t sid, uint8_t mrc, uint8_t src, std::vector<uint8_t>& out, uint16_t* end_code)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
+    std::vector<uint8_t> buf(65536);                     // (any datagram whole: what is read is one answer, never a part)
+    for(;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+        if(left <= 0 || !running()) return Answer::no_answer("timeout");
+        const int n = stream_->read(buf.data(), static_cast<int>(buf.size()), static_cast<uint32_t>(left > 50 ? 50 : left));
+        if(n < 0) return Answer::broken(stream_->last_error().empty() ? "receive failed" : stream_->last_error());
+        if(n == 0) continue;
+        FinsResponse r;
+        std::string err;
+        if(!fins_parse_response(buf.data(), n, r, &err)) return Answer::broken(err.empty() ? "not a FINS response" : err);
+        if(r.sid != sid) continue;                       // (late: an earlier request's)
+        if(r.mrc != mrc || r.src != src) return Answer::broken("answer to another request");
+        out = std::move(r.data);
+        if(end_code) *end_code = r.end_code;
+        if(r.end_code != 0) return Answer::refused(fins_end_code_text(r.end_code));
+        return Answer::ok();
+    }
 }
 
 // ---------------------------------------------------------------- read / write

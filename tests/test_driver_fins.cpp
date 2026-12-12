@@ -47,19 +47,20 @@ using Bytes = std::vector<uint8_t>;
 
 class FakeFinsServer {
 public:
-    FakeFinsServer()
+    // udp: FINS/UDP - a FINS frame per datagram, no FINS/TCP header, no node address handshake (#626)
+    explicit FakeFinsServer(bool udp = false) : udp_(udp)
     {
 #ifdef _WIN32
         WSADATA wsa;
         WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
-        listen_ = socket(AF_INET, SOCK_STREAM, 0);
+        listen_ = socket(AF_INET, udp ? SOCK_DGRAM : SOCK_STREAM, 0);
         REQUIRE(listen_ != kBadSock);
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         REQUIRE(bind(listen_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
-        REQUIRE(listen(listen_, 1) == 0);
+        if(!udp) REQUIRE(listen(listen_, 1) == 0);
         socklen_t len = sizeof(addr);
         REQUIRE(getsockname(listen_, reinterpret_cast<sockaddr*>(&addr), &len) == 0);
         port_ = ntohs(addr.sin_port);
@@ -89,6 +90,7 @@ public:
     // replace the whole FINS frame of an answer (to send something broken); empty = normal answer
     std::function<Bytes(const Bytes& frame)> override_answer;
     std::vector<Bytes> frames;                      // every command frame seen (guarded by mutex)
+    std::atomic<bool> late_first{ false };          // UDP: before each answer, a copy of it with the SID of the request before
 
 private:
     static bool recv_all(sock_t s, uint8_t* b, int n)
@@ -113,6 +115,7 @@ private:
     }
     void run()
     {
+        if(udp_) { run_udp(); return; }
         while(running_) {
             if(!wait_readable(listen_, 20)) continue;
             sock_t c = accept(listen_, nullptr, nullptr);
@@ -120,6 +123,34 @@ private:
             connections++;
             serve(c);
             close_sock(c);
+        }
+    }
+    void run_udp()
+    {
+        std::set<uint16_t> peers;
+        uint8_t b[8192];
+        while(running_) {
+            if(!wait_readable(listen_, 20)) continue;
+            sockaddr_in from{};
+            socklen_t len = sizeof(from);
+            const int n = static_cast<int>(recvfrom(listen_, reinterpret_cast<char*>(b), sizeof(b), 0, reinterpret_cast<sockaddr*>(&from), &len));
+            if(n < 12) continue;
+            if(peers.insert(ntohs(from.sin_port)).second) connections++;
+            const Bytes f(b, b + n);
+            Bytes ans;
+            {
+                std::lock_guard<std::mutex> g(mutex);
+                frames.push_back(f);
+                if(override_answer) ans = override_answer(f);
+                if(ans.empty()) ans = answer(f);
+            }
+            if(ans.size() == 1 && (ans[0] == 0xAA || ans[0] == 0xEE)) continue;
+            if(late_first && ans.size() > 9) {
+                Bytes late = ans;
+                late[9] = static_cast<uint8_t>(late[9] - 1);
+                sendto(listen_, reinterpret_cast<const char*>(late.data()), static_cast<int>(late.size()), 0, reinterpret_cast<sockaddr*>(&from), len);
+            }
+            sendto(listen_, reinterpret_cast<const char*>(ans.data()), static_cast<int>(ans.size()), 0, reinterpret_cast<sockaddr*>(&from), len);
         }
     }
     void serve(sock_t c)
@@ -201,6 +232,7 @@ private:
         return r;
     }
 
+    bool udp_ = false;
     sock_t listen_ = kBadSock;
     uint16_t port_ = 0;
     std::atomic<bool> running_{ false };
@@ -1128,4 +1160,53 @@ TEST_CASE("fins: inc / dec / toggle read the PLC first - three quick presses cou
     CHECK(srv.word(kD, 300) == 13);
     CHECK(srv.word(kD, 301) == 0x0020);                      // BCD 19 + 1 = 20
     CHECK(srv.word(kCIO, 10) == 0x0000);                     // bit 1 was on: toggled three times, off
+}
+
+TEST_CASE("fins: over UDP - frames as datagrams, node addresses from the IP addresses, a late answer let go (#626)")
+{
+    Runtime rt;
+    FakeFinsServer srv(true);
+    rt.tag("online", TagType::Bool);
+    Tag* d = rt.tag("d", TagType::Float, 0);
+    Tag* w = rt.tag("w", TagType::Float, 0);
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 100) = 1234; }
+    json cfg = fins_cfg(srv, json::parse(R"([ { "tag": "d", "addr": "D100" }, { "tag": "w", "addr": "D200" } ])"));
+    cfg["transport"] = "udp";
+    cfg["reconnect_ms"] = 100;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([&] { return d->get_number() == 1234 && tagv("online") == 1; }));
+    {   // a FINS frame alone (no FINS/TCP header); 127.0.0.1: both node addresses 1 (the last byte), as OMRON's automatic conversion
+        std::lock_guard<std::mutex> g(srv.mutex);
+        REQUIRE(!srv.frames.empty());
+        const Bytes& f = srv.frames.front();
+        CHECK(f[0] == 0x80);
+        CHECK(f[4] == 1);        // DA1
+        CHECK(f[7] == 1);        // SA1
+    }
+    // a write
+    w->set_number(77, nullptr);
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.word(kD, 200) == 77; }));
+
+    // an answer with an older SID first (a late one), then the right one: the late one is let go - no new socket
+    const int c0 = srv.connections;
+    srv.late_first = true;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 100) = 5; }
+    REQUIRE(wait_for([&] { return d->get_number() == 5; }));
+    sleep_ms(200);
+    CHECK(tagv("online") == 1);
+    CHECK(srv.connections == c0);
+    srv.late_first = false;
+
+    // node / dest_node in the settings are taken as they are
+    rt.drivers.stop_all();
+    cfg["node"] = 33; cfg["dest_node"] = 10;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.frames.clear(); }
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return !srv.frames.empty(); }));
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        CHECK(srv.frames.front()[4] == 10);
+        CHECK(srv.frames.front()[7] == 33);
+    }
+    rt.drivers.stop_all();
 }

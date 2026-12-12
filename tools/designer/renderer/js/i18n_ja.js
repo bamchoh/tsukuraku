@@ -373,9 +373,10 @@ I18N.PATTERNS_JA.push(
 // ---- FINS driver
 Object.assign(I18N.KEYS_JA, { dest_network: '相手先ネットワークアドレス', dest_node: '相手先ノードアドレス', dest_unit: '相手先号機アドレス', node: '自分のノードアドレス' });
 Object.assign(I18N.TEXT_JA, {
-  'OMRON FINS (FINS/TCP)': 'オムロン FINS (FINS/TCP)',
+  'OMRON FINS (FINS/TCP, FINS/UDP)': 'オムロン FINS (FINS/TCP、FINS/UDP)',
   'OMRON FINS (FINS/TCP) (fins)': 'オムロン FINS (FINS/TCP) (fins)',
-  'the FINS/TCP port of the CPU or of the Ethernet unit': 'CPU または Ethernet ユニットの FINS/TCP のポート番号',
+  'the FINS port of the CPU or of the Ethernet unit': 'CPU または Ethernet ユニットの FINS のポート番号',
+  'FINS/TCP, or FINS/UDP (node addresses: the last byte of the IP addresses unless node / dest_node say them)': 'FINS/TCP か FINS/UDP（UDP のノードアドレスは、node / dest_node で決めなければ IP アドレスの最後のバイト）',
   'route: destination network address (0 = the local network)': '経路: 相手先ネットワークアドレス（0 = 自分のネットワーク）',
   'route: destination node address (0 = the PLC the connection goes to)': '経路: 相手先ノードアドレス（0 = 接続した PLC）',
   'route: destination unit address (0 = the CPU)': '経路: 相手先号機アドレス（0 = CPU ユニット）',

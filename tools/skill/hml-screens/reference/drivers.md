@@ -147,12 +147,13 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `access` | `rw` / `ro` / `wo` — default rw |  |
 | `swap_words` | true / false | optional.  |
 
-## `fins` — OMRON FINS (FINS/TCP)
+## `fins` — OMRON FINS (FINS/TCP, FINS/UDP)
 
 | key | value | note |
 | --- | --- | --- |
 | `host` | text |  |
-| `port` | number — default 9600 · 1 .. 65535, a whole number | the FINS/TCP port of the CPU or of the Ethernet unit |
+| `port` | number — default 9600 · 1 .. 65535, a whole number | the FINS port of the CPU or of the Ethernet unit |
+| `transport` | `tcp` / `udp` — default tcp | FINS/TCP, or FINS/UDP (node addresses: the last byte of the IP addresses unless node / dest_node say them) |
 | `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
 | `timeout_ms` | number — default 1000 ms · 50 .. 60000 ms, a whole number | how long to wait for an answer |
 | `reconnect_ms` | number — default 500 ms · 100 .. 30000 ms, a whole number | first wait before connecting again; doubles up to 5 s, back to this once the PLC was read |
