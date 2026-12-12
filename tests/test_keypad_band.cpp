@@ -703,6 +703,60 @@ TEST_CASE("OK refused: OK again without a key is refused again - the keyboard st
     CHECK(f.flow->get_number() == 80);
 }
 
+// A field with a unit: the box has the number alone - what is typed - and the unit stands beside the box (#650).
+TEST_CASE("band: a field's unit stands beside the box, not in it")
+{
+    Display d(480, 320);
+    Runtime rt;
+    Tag* flow = rt.tag("flow", TagType::Int, 80, 20, 120);
+    Finger finger;
+    lv_obj_t* s = show(J(R"json([
+        { "type": "numeric_display", "bind": "flow", "unit": " L/min", "input": true, "x": 10, "y": 10, "w": 160, "h": 40 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    lv_obj_t* field = lv_obj_get_child(s, 0);
+    CHECK(ta_text(field) == "80 L/min");                        // (the field itself keeps its unit)
+    finger.tap(field, rt);
+    REQUIRE(shown(kb));
+    CHECK(keyboard_band_text(kb, 1) == "80");
+    CHECK(keyboard_band_text(kb, 3) == "L/min");
+    lv_obj_t* box = band_box(kb);
+    REQUIRE(box);
+    CHECK(lv_label_get_text_selection_start(box) == 0);         // (all of the number selected: the first key replaces it)
+    CHECK(lv_label_get_text_selection_end(box) == 2);
+    // the unit right of the box, on its row, clear of the close button
+    lv_obj_t* band = keyboard_band(kb);
+    lv_obj_t* unit = nullptr;
+    for(uint32_t i = 0; i < lv_obj_get_child_count(band); i++) {
+        lv_obj_t* c = lv_obj_get_child(band, static_cast<int32_t>(i));
+        if(lv_obj_check_type(c, &lv_label_class) && std::string(lv_label_get_text(c)) == "L/min") unit = c;
+    }
+    REQUIRE(unit);
+    lv_obj_update_layout(s);
+    const lv_area_t bx = coords(box), u = coords(unit), x = coords(band_close(kb));
+    CHECK(u.x1 > bx.x2);
+    CHECK(u.x2 < x.x1);
+    CHECK(u.y1 >= bx.y1);
+    CHECK(u.y2 <= bx.y2);
+    // typing: the box has the digits, the unit stays
+    type(kb, "95");
+    CHECK(keyboard_band_text(kb, 1) == "95");
+    CHECK(keyboard_band_text(kb, 3) == "L/min");
+    ok(kb);
+    CHECK(flow->get_number() == 95);
+    CHECK(ta_text(field) == "95 L/min");
+    ui().unload_all();
+}
+
+TEST_CASE("band: a field without a unit has none beside the box")
+{
+    Flow f;
+    CHECK(keyboard_band_text(f.kb, 1) == "80");
+    CHECK(keyboard_band_text(f.kb, 3) == "");
+}
+
 // The caret of a field is drawn only while the field is focused (the theme's cursor style): a field the keyboard has
 // left must not look as if it were still typed into (#652).
 TEST_CASE("caret: gone from the field when the keyboard closes - by OK, by the band's close, by a press beside it")

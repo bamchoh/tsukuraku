@@ -142,6 +142,7 @@ void reset_globals()
     hml::set_font_file("");
     hml::texts().clear();
     hml::users().clear();                       // (and what the login screen holds)
+    hml::set_keyboard_light(false);             // (Project::load sets it from "theme": "dark" - the keys of the next test were light)
 }
 
 namespace {
