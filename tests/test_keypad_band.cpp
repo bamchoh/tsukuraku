@@ -153,7 +153,42 @@ TEST_CASE("band: a press on another field moves the band there")
     CHECK(keyboard_band_text(kb, 1) == "hello");
     CHECK(keyboard_band_text(kb, 2).empty());                   // (a text: no range)
     CHECK(ta_text(a) == "80");                                  // (what was typed in the first one went, as before)
+    // ... and that is said, next to it - clear of the keys and the band
+    lv_obj_t* n = note_obj();
+    REQUIRE(n);
+    CHECK(std::string(lv_label_get_text(n)).find("Not written") == 0);
+    CHECK_FALSE(overlap(n, keyboard_band(kb)));
+    CHECK_FALSE(overlap(n, kb));
     lv_obj_send_event(b, LV_EVENT_CANCEL, nullptr);
+    ui().unload_all();
+}
+
+TEST_CASE("band: a note about a field under the keyboard goes clear of the keys and the band")
+{
+    Display d(480, 320);
+    Runtime rt;
+    rt.tag("flow", TagType::Int, 80, 20, 120);
+    rt.tag("name", std::string("hello"));
+    Finger finger;
+    lv_obj_t* s = show(J(R"json([
+        { "type": "numeric_display", "bind": "flow", "input": true, "x": 8, "y": 250, "w": 144, "h": 48 },
+        { "type": "text_display", "bind": "name", "input": true, "x": 8, "y": 8, "w": 144, "h": 40 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    lv_obj_t* low = lv_obj_get_child(s, 0);
+    lv_obj_t* top = lv_obj_get_child(s, 1);
+    finger.tap(low, rt);                                        // (under the keys: the band shows it)
+    REQUIRE(shown(kb));
+    lv_textarea_add_text(low, "9");
+    finger.tap(top, rt);
+    REQUIRE(lv_keyboard_get_textarea(kb) == top);
+    lv_obj_t* n = note_obj();
+    REQUIRE(n);                                                 // (the field is under the keys: the note goes above the band)
+    CHECK_FALSE(overlap(n, keyboard_band(kb)));
+    CHECK_FALSE(overlap(n, kb));
+    lv_obj_send_event(top, LV_EVENT_CANCEL, nullptr);
     ui().unload_all();
 }
 

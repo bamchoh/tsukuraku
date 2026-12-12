@@ -253,11 +253,51 @@ void hide_note()
     if(s_note_timer) { lv_timer_delete(s_note_timer); s_note_timer = nullptr; }
     if(s_note) { lv_obj_delete(s_note); s_note = nullptr; }
 }
-void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms, lv_obj_t* avoid)
+static lv_obj_t* s_note_near = nullptr;           // the field the note is about
+// Above the field when there is room, else below it - and clear of what is in avoid (the open keyboard and its band):
+// where both places touch it, above or below all of it. Where nothing is clear the note goes (avoid given), else it
+// stays below the field.
+static void place_note(const std::vector<lv_obj_t*>& avoid)
+{
+    if(!s_note || !s_note_near || !lv_obj_is_valid(s_note_near)) return;
+    lv_obj_update_layout(s_note);
+    std::vector<lv_area_t> keep;
+    for(lv_obj_t* o : avoid)
+        if(o && lv_obj_is_valid(o) && !lv_obj_is_hidden(o)) {
+            lv_obj_update_layout(o);
+            lv_area_t k;
+            lv_obj_get_coords(o, &k);
+            keep.push_back(k);
+        }
+    lv_area_t a;
+    lv_obj_get_coords(s_note_near, &a);
+    const int32_t w = lv_obj_get_width(s_note), h = lv_obj_get_height(s_note);
+    const int32_t sh = lv_obj_get_height(lv_layer_top());
+    std::vector<int32_t> ys{ a.y1 - h - 2, a.y2 + 3 };
+    if(!keep.empty()) {
+        int32_t top = keep[0].y1, bottom = keep[0].y2;
+        for(const lv_area_t& k : keep) top = std::min(top, k.y1), bottom = std::max(bottom, k.y2);
+        ys.push_back(top - h - 2);
+        ys.push_back(bottom + 3);
+    }
+    for(const int32_t y : ys) {
+        if(y < 0 || y + h > sh) continue;
+        const lv_area_t n{ a.x1, y, a.x1 + w - 1, y + h - 1 };
+        bool clear = true;
+        for(const lv_area_t& k : keep) clear = clear && !(n.x1 <= k.x2 && k.x1 <= n.x2 && n.y1 <= k.y2 && k.y1 <= n.y2);
+        if(!clear) continue;
+        lv_obj_set_pos(s_note, n.x1, n.y1);
+        return;
+    }
+    if(!keep.empty()) { hide_note(); return; }                  // (nothing covers the keyboard and its band)
+    lv_obj_set_pos(s_note, a.x1, a.y2 + 3);
+}
+void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms, const std::vector<lv_obj_t*>& avoid)
 {
     hide_note();
     if(!near || text.empty()) return;
     s_note_error = error;
+    s_note_near = near;
     s_note = lv_label_create(lv_layer_top());
     lv_label_set_text(s_note, text.c_str());
     lv_obj_set_clickable(s_note, false);
@@ -267,24 +307,11 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms,
     lv_obj_set_style_pad_hor(s_note, 8, LV_PART_MAIN);
     lv_obj_set_style_pad_ver(s_note, 4, LV_PART_MAIN);
     lv_obj_set_style_radius(s_note, 4, LV_PART_MAIN);
-    lv_obj_update_layout(s_note);
-    lv_area_t a;
-    lv_obj_get_coords(near, &a);
-    const int32_t h = lv_obj_get_height(s_note);
-    // above the field when there is room; below it when not, or when the above is under the keyboard (the pad opens
-    // above a field low on the screen: the note was hidden under its keys)
-    lv_align_t where = a.y1 - h - 2 >= 0 ? LV_ALIGN_OUT_TOP_LEFT : LV_ALIGN_OUT_BOTTOM_LEFT;
-    if(avoid && !lv_obj_is_hidden(avoid)) {
-        lv_obj_update_layout(avoid);
-        lv_area_t k;
-        lv_obj_get_coords(avoid, &k);
-        const bool over_top = a.y1 - 4 - h <= k.y2 && k.y1 <= a.y1;          // (the note above the field would touch the keyboard)
-        if(where == LV_ALIGN_OUT_TOP_LEFT && over_top) where = LV_ALIGN_OUT_BOTTOM_LEFT;
-    }
-    lv_obj_align_to(s_note, near, where, 0, where == LV_ALIGN_OUT_TOP_LEFT ? -2 : 2);
-    if(ms) s_note_timer = lv_timer_create([](lv_timer_t*) { s_note_timer = nullptr; if(s_note) { lv_obj_delete(s_note); s_note = nullptr; } }, ms, nullptr),
+    place_note(avoid);
+    if(s_note && ms) s_note_timer = lv_timer_create([](lv_timer_t*) { s_note_timer = nullptr; if(s_note) { lv_obj_delete(s_note); s_note = nullptr; } }, ms, nullptr),
            lv_timer_set_repeat_count(s_note_timer, 1);
 }
+void note_keep_clear(const std::vector<lv_obj_t*>& avoid) { place_note(avoid); }
 
 bool s_kb_light = false;            // the theme of the project is light: the keyboard is too
 
@@ -473,6 +500,8 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
         show_band(scr, true);
         keyboard_shade(scr, true);                             // (after the keyboard has its place: it may have come to the front)
         update_band(scr, ta);
+        // a note that stays (what was typed in the field before was not written, on_widget_blur): clear of the keys and band
+        if(s_note) note_keep_clear({ scr->keyboard, scr->kb_band->obj });
         // the handlers of this press that come after this one select the text (on_widget_click): the band looks again
         if(!scr->kb_band->refresh) { scr->kb_band->refresh = true; lv_async_call(&Impl::on_band_refresh, scr); }
     }
@@ -755,7 +784,7 @@ void Ui::Impl::update_band(Screen* scr, lv_obj_t* ta)
     if(!error) {
         auto f = s_number_fields.find(ta);
         const std::string range = f != s_number_fields.end() ? f->second->range_text() : "";
-        if(!range.empty()) line = sys_text("Range") + "  " + range;
+        if(!range.empty()) line = sys_text("Range") + " " + range;
     }
     if(line != lv_label_get_text(b->line)) lv_label_set_text(b->line, line.c_str());
     lv_obj_set_style_bg_color(b->line, lv_color_hex(kBandRed), LV_PART_MAIN);
