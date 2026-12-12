@@ -103,9 +103,11 @@
    (730bcd0); modbus 1682/1683 were WIP branches; enip:1741 (route subcase, 2x on main) not reproduced in 40 local
    runs - noted on #585 (next time: print `said` on failure).
    #676 (fps), #678 (idle_s), #680 (s7 test) merged (CI green).
-   Next: after merging, pick the next issue by priority (the remaining ones are larger features: #622 canvas point
-   editing, #623 shapes 2, #617 SBOM, #618 SECURITY.md, #619 first-use PIN mode, #620 remote display encryption ...);
-   ask the user which, or take #618 / #617 (small, release / security).
+   #618 (user: answer within 14 days, fix as soon as possible, no deadline): SECURITY.md, PR #683.
+   #617 (user: own script): tools/sbom.js (CycloneDX 1.5 from FetchContent, --check against NOTICE; NOTICE got the
+   WebView2 version), release.yml sbom job (no signing rights) attested + in SHA256SUMS, CI check; PR #684.
+   Merge both when green; then run release.yml by hand (workflow_dispatch, no release) to see the sbom job work.
+   Next after that: #619 (first-use PIN mode), #620, #622, #623 are larger: ask the user which.
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
