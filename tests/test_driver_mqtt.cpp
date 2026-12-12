@@ -722,12 +722,15 @@ TEST_CASE("mqtt: a broken packet from the broker ends the connection; nothing is
     FakeBroker broker(false);
     Runtime rt;
     Tag* sp = rt.tag("sp", TagType::Int, 1);
+    // (each packet is sent once the connection is up - the status tag is 1: a connection that breaks before that is
+    // one more failed try of the same episode, said once, and "too large" was not said - #585)
+    Tag* online = rt.tag("online", TagType::Bool, 0);
     json cfg = plain_cfg(broker.port);
     cfg["subscribe"] = json::array({ "sp" });
     REQUIRE(start(rt, cfg) == 1);
-    REQUIRE(wait_for(rt, [&] { return broker.subscriptions().size() == 1; }));
+    REQUIRE(wait_for(rt, [&] { return broker.subscriptions().size() == 1 && online->get_number() == 1; }));
     broker.send(bytes({ 0x34, 7, 0, 4, 'p', 'l', 'a', 'n', '9' }));               // QoS 2 (and a short topic)
-    CHECK(wait_for(rt, [&] { return broker.connects >= 2; }));                    // dropped, connected again
+    CHECK(wait_for(rt, [&] { return broker.connects >= 2 && online->get_number() == 1; }));     // dropped, connected again
     CHECK(log.has("broken packet"));
     broker.send(bytes({ 0x30, 0xFF, 0xFF, 0xFF, 0x7F }));                         // 256 MiB announced
     CHECK(wait_for(rt, [&] { return broker.connects >= 3; }));
