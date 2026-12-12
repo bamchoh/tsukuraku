@@ -122,7 +122,7 @@ While the value of a tag meets the condition, the alarm is raised (shown in `ala
   A `string` tag holds 4096 bytes at most (a longer text is cut).
 - The device's own health, every 5 s (for a service page, or to send on with MQTT / the OPC UA server like any tag; read only):
   `sys.health.uptime` (s), `sys.health.cpu` (% of one core), `sys.health.memory` (MB held), `sys.health.disk_free` (MB),
-  `sys.health.temperature` (°C of the CPU; Linux only, else the tag is not there), `sys.health.loop_busy` (% of the main loop busy).
+  `sys.health.temperature` (°C of the CPU; Linux only, else the tag is not there), `sys.health.loop_busy` (% of the main loop busy), `sys.health.fps` (frames drawn per second; 0 while nothing changes).
   An alarm on `sys.health.disk_free` (low) or `sys.health.temperature` (high) is a good use.
 - A value from a PLC that is not a number (NaN) leaves the alarm as it is until a number comes.
 - Action to acknowledge: `{ "action": "call", "fn": "alarm.ack_all" }` (pressing a row of `alarm_list` acknowledges too).

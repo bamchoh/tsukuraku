@@ -167,7 +167,7 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
   - Colour and outline a shape with `fill` / `stroke` / `rx`, not `style`: `style` `bg_*` / `border_*` / `outline_*` / `shadow_*` / `radius` draw a box behind the shape.
 - Date and time: `bind` `sys.date` / `sys.time` / `sys.datetime` (string tags) to a `label`.
 - The device's health (a service page): `sys.health.cpu` `sys.health.memory` `sys.health.disk_free` `sys.health.temperature` `sys.health.uptime`
-  `sys.health.loop_busy` (numbers, read only; `reference/project-features.md`, "Alarms").
+  `sys.health.loop_busy` `sys.health.fps` (numbers, read only; `reference/project-features.md`, "Alarms").
 - A screen that is slow to draw on a small device: make it lighter (fewer moving things); `display.max_fps` / `display.draw_share` limit the
   drawing (`reference/project-features.md`, "Basis of the look"). Leave them out unless asked.
 - Even if the request has a tag like `alarm_count`, do not make the number of alarms; use `sys.alarm.active` (`sys.alarm.unacked` for unacknowledged ones) and say so in the report.

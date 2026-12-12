@@ -7,16 +7,19 @@
 //   sys.health.disk_free    MB free on the disk of the project (the logs grow there)
 //   sys.health.temperature  degrees C of the CPU (Linux, when the kernel tells it; else the tag is not made)
 //   sys.health.loop_busy    % of the time the main loop was busy (tags + drawing)
+//   sys.health.fps          frames drawn per second (0 while nothing on the screen changes; at most max_fps)
 #pragma once
 
 #include <cstdint>
 #include <string>
+#include "lvgl.h"
 
 namespace hml {
 
 void health_create_tags();                 // (Project::load)
 void health_start();                       // the timer (main, after lv_init)
 void health_note_pass(double busy_us);     // main loop: the time one pass was busy
+void health_attach_display(lv_display_t* d);    // its frames count for sys.health.fps (main, once)
 void health_update();                      // a sample now (the timer; tests)
 
 // (for the tests)

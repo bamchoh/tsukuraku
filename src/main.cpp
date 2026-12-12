@@ -824,6 +824,7 @@ int main(int argc, char** argv)
     } stats;
     clock::time_point stats_from = clock::now();
     if(stats_s) hml::render_stats_attach(disp);            // (and what the drawing in it costs)
+    hml::health_attach_display(disp);                      // (sys.health.fps)
     auto us_since = [](clock::time_point t) { return std::chrono::duration<double, std::micro>(clock::now() - t).count(); };
     while(!s_quit) {
         const clock::time_point t0 = clock::now();
