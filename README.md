@@ -2199,6 +2199,7 @@ The runtime keeps the date and time of the device in three string tags, for a cl
 
 - Another layout (`13:05`, the day of the week): a string tag of the project and an interval script, `tag.clock = os.date("%H:%M")`.
 - `--check --render` draws the time it is run at; `--set "sys.datetime=2026-11-22 08:30:00"` draws a fixed one (each tag is set on its own).
+- `sys.idle_s` (a number) is the seconds since the screen was last touched or a key pressed; a touch puts it back to 0. A script that watches it stops an automatic demo at a touch, or goes back to the first screen after some time without input.
 
 ## Dates and numbers on the screen (`locale`)
 

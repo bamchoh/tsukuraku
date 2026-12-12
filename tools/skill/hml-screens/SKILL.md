@@ -166,6 +166,7 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
   - `polygon` takes `points`. Points outside `w` / `h` are drawn where they say, but a tap and the designer's box cover only `w` × `h`.
   - Colour and outline a shape with `fill` / `stroke` / `rx`, not `style`: `style` `bg_*` / `border_*` / `outline_*` / `shadow_*` / `radius` draw a box behind the shape.
 - Date and time: `bind` `sys.date` / `sys.time` / `sys.datetime` (string tags) to a `label`.
+- Time without input: `sys.idle_s` (int, seconds since the last touch; 0 at a touch) - stop an automatic demo, go back to the first screen.
 - The device's health (a service page): `sys.health.cpu` `sys.health.memory` `sys.health.disk_free` `sys.health.temperature` `sys.health.uptime`
   `sys.health.loop_busy` (numbers, read only; `reference/project-features.md`, "Alarms").
 - A screen that is slow to draw on a small device: make it lighter (fewer moving things); `display.max_fps` / `display.draw_share` limit the

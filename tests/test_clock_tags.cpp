@@ -1,6 +1,7 @@
 // sys.date / sys.time / sys.datetime (clock_tags.hpp). Grouped by ISO/IEC 25010 characteristic.
 #include <doctest.h>
 #include "clock_tags.hpp"
+#include "lvgl_fixture.hpp"
 #include "tag.hpp"
 
 #include <ctime>
@@ -85,4 +86,22 @@ TEST_CASE("clock: --time pins the clock tags; the text it takes")
     CHECK(text("sys.date") != "2026-01-02");
     tags().clear();
 }
+}
+
+TEST_CASE("clock tags: sys.idle_s is the whole seconds without input, 0 again at a touch (#643)")
+{
+    hmltest::Runtime rt;
+    update_idle_tag(0);
+    Tag* idle = tags().find("sys.idle_s");
+    REQUIRE(idle);
+    CHECK(idle->type() == TagType::Int);
+    CHECK(idle->get_number() == 0);
+    update_idle_tag(42999);
+    CHECK(idle->get_number() == 42);
+    update_idle_tag(120);                                   // (touched)
+    CHECK(idle->get_number() == 0);
+    // from LVGL: an input now is 0 s
+    lv_display_trigger_activity(nullptr);
+    poll_clock_tags();
+    CHECK(idle->get_number() == 0);
 }
