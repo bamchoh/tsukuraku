@@ -2993,7 +2993,7 @@ When a screen has `"template": "<name of another screen>"`, **the widgets of tha
 | `chart`               | `chart_type` (`line`/`bar`), `points`, `min`, `max` (may have decimals), `sample_ms`, `hdiv`, `vdiv`, `series: [{ "tag", "color", "scale" }]`. No numbers on the axes: put `label`s beside it |
 | `spinner`             | `time`, `angle`                                                                                                           |
 | `keyboard`            | Put one on a screen and it appears when a textarea or a display that accepts input is tapped (a numeric keypad for `numeric_display`). "OK" confirms. A band on the keyboard's inner side (above a bottom keyboard, below a top one) shows the name of the field (the label beside it), a box with the value being typed (selected when the keyboard opens; `*` for a password; the `unit` of a `numeric_display` stands beside the box, not in it: only the number is typed) and a ✕ that closes the keyboard and discards the input; its second row shows the range ("Range 20 - 120") and, when OK refuses a value (outside the range, not a number, a fraction for an `int`, an empty field), the reason in red - the keyboard stays open with the value selected (the next key replaces it, ⌫ and the arrows edit it), its `on_ready` actions do not run, the next key clears the red, and ✕ or a press beside the keyboard discards. The band is about 64 px high (more with a large field font) and is added to the height of the keyboard. The number pad is `1 2 3 ⌫ / 4 5 6 Clear / 7 8 9 OK / +/- 0 . OK` (OK is two rows high); the bottom row of the letters is `◀ space ▶ OK`. ⇧ gives one capital letter (two taps within 400 ms lock capitals, a third tap unlocks); a keyboard always opens in small letters. The badge in the corner is hidden while a keyboard is open. While it is open the rest of the screen is drawn slightly dark and takes no press: a press beside the keyboard closes it as ✕ does (the input is discarded; a red note says so when something was typed) and goes no further - neither the press nor its release reaches the button under the finger, so the tap that closes never works a "Run", a "Stop" or a button that is ON while held. Only another input field takes the press: the input moves to it. The same in a popup (also beside its box), on the system settings pages and for the field a `recipe_table` opens for a value. With the `bottom_mid` / `top_mid` alignment, it stays at that edge (it never moves away to avoid the field). The size of the keys is adjusted with `h`, `style_items: { "font": 18 }` and `style: { "pad", "pad_gap" }`. On a large display it is never larger than a finger needs: the letters at most 1000 x 340, the number pad at most 480 x 320 (at 130 dpi; times `dpi` / 130 above that). Such a smaller keyboard opens next to the field being edited - to its right, else its left, else below or above it - so the value, the band and the keys are in one place, but never over a button, a switch, another field, anything with an action or the alarms (`alarm_list`, `alarm_banner`): where every place would cover one, and for a keyboard as wide as the screen, it stays at the edge where the screen put it |
-| `shape`               | `shape` (`rect`/`ellipse`/`polygon`), `fill`, `stroke`, `stroke_width`, `rx`, `points`, `value` / `min` / `max` (a fill level) (see "Shapes: `shape`" below) |
+| `shape`               | `shape` (`rect`/`ellipse`/`polygon`/`pie`), `fill`, `stroke`, `stroke_width`, `rx`, `points`, `value` / `min` / `max` (a fill level) (see "Shapes: `shape`" below) |
 | `line`                | `points: [[x,y], ...]`, `stroke`, `stroke_width`, `stroke_dasharray`, `stroke_linecap`, `marker_end` (see "Shapes: `shape`" below) |
 
 #### Showing what sticks out of a panel (`overflow`)
@@ -3062,7 +3062,7 @@ The short form `"bind": "tag"` binds to `value` for `numeric_display` and to `te
 
 #### Shapes: `shape`
 
-A rectangle, an ellipse or a polygon drawn by ThorVG, for plant pictures (tanks, valves, symbols). A pipe is a `line`.
+A rectangle, an ellipse, a polygon or a pie slice drawn by ThorVG, for plant pictures (tanks, valves, symbols) and shares. A pipe is a `line`.
 
 ```json
 { "type": "shape", "shape": "rect", "x": 64, "y": 96, "w": 144, "h": 256, "rx": 8, "fill": "#2196f3", "empty_fill": "#1b2430",
@@ -3074,7 +3074,8 @@ A rectangle, an ellipse or a polygon drawn by ThorVG, for plant pictures (tanks,
 
 | Key | Description |
 | --- | --- |
-| `shape` | `rect` (default) / `ellipse` / `polygon` |
+| `shape` | `rect` (default) / `ellipse` / `polygon` / `pie` |
+| `start_angle` / `end_angle` | A `pie`: the slice of the ellipse in the box from `start_angle` to `end_angle`, in degrees, 0 at the right, clockwise (as `arc`). The same angle (the default, 270 and 270: from the top) is the whole ellipse. Its fill level is a share of the slice from `start_angle` on: a share shown as a pie |
 | `fill` / `stroke` | The fill and the outline colour. Omitted: no fill, and the theme's outline colour. **`#rgb` / `#rrggbb` only**: `#rrggbbaa` is a `--check` problem |
 | `empty_fill` | With a fill level (`value`, below): the colour above the level. Omitted or `"none"`: nothing is drawn there |
 | `stroke_width` | The outline width (default 1; a `line` 2). 0 draws no outline |
@@ -3083,6 +3084,7 @@ A rectangle, an ellipse or a polygon drawn by ThorVG, for plant pictures (tanks,
 | `rx` / `ry` | The corner radius of a `rect`. It is the radius of the **middle of the outline** (as in SVG), so the outer corner is about `rx` + `stroke_width` / 2. Omit `ry` and it is `rx` |
 | `points` | The corners of a `polygon`, `[[x, y], ...]`, from the widget's top left. A point outside `w` / `h` is drawn where it says, but a tap and the designer's box cover only `w` × `h` (`--check` advises it) |
 | `value` / `min` / `max` | A **fill level**: with a `value` (bind it to a tag), the part up to the level is `fill` and the part above is `empty_fill` (default: nothing). The level is a **share of the height**, not of the volume: a tank that is not a box needs a tag converted for it |
+| `fill_from` | The side the fill level rises from: `bottom` (default), `top`, `left` or `right`. From the left or the right the level is a share of the width (a horizontal tank, a progress shape) |
 
 - `line` takes the same `stroke` keys, and `marker_start` / `marker_end` (`"arrow"`). The `points` of a `line` are relative to its own `x` / `y`, and `marker_end` puts one arrowhead at the end (not repeated along the line).
 - `bind` `fill` / `stroke`: colour by a tag with a `map` (see `bind` below).

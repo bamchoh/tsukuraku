@@ -32,6 +32,8 @@ Object.assign(I18N.TEXT_JA, {
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':
     'この画面を開くのに必要なユーザーレベル（0 / 空欄 = 誰でも）。足りないときはログイン画面が先に出ます。ユーザー管理（ユーザー タブ）が必要です',
+  'pie: degrees, 0 = right, clockwise': '扇形: 角度（度）。0 が右、時計回り',
+  'pie: the same as start_angle (default) = the whole ellipse': '扇形: 開始角度と同じ（既定）なら楕円の全体',
   'minimum user level to operate this (0 / empty = everybody). Levels are defined on the Users tab':
     'この部品を操作するのに必要なユーザーレベル（0 / 空欄 = 誰でも）。レベルはユーザー タブで定義します',
   'for users below the level: disable (greyed out), hide, or login (looks normal; a touch opens the login screen)':
@@ -1586,6 +1588,6 @@ I18N.PATTERNS_JA.push(
 
 // Shape and line (#542)
 Object.assign(I18N.TEXT_JA, { 'Shape': '図形' });
-Object.assign(I18N.KEYS_JA, { shape: '形', rx: '角の丸み (横)', ry: '角の丸み (縦)', fill: '塗り', empty_fill: '空の部分の塗り', stroke: '線の色', stroke_width: '線の太さ',
+Object.assign(I18N.KEYS_JA, { shape: '形', rx: '角の丸み (横)', ry: '角の丸み (縦)', fill: '塗り', empty_fill: '空の部分の塗り', fill_from: '満ちる向き', stroke: '線の色', stroke_width: '線の太さ',
   stroke_dasharray: '破線 (線, 間)', stroke_linecap: '線の端', stroke_linejoin: '線の角', marker_start: '始点の印', marker_end: '終点の印' });
 Object.assign(I18N.VALUES_JA, { rect: '四角', ellipse: '楕円', polygon: '多角形', butt: '平ら', round: '丸', square: '四角', miter: '尖らせる', bevel: '面取り', arrow: '矢印' });

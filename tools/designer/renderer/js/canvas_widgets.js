@@ -603,7 +603,7 @@ Object.assign(Canvas, {
     return Object.assign(out, attrs);
   },
   w_shape(el, w, st, th) {
-    const kind = ['ellipse', 'polygon'].includes(w.shape) ? w.shape : 'rect';
+    const kind = ['ellipse', 'polygon', 'pie'].includes(w.shape) ? w.shape : 'rect';
     const pts = this.shapePoints(w);
     const [W, H] = this.shapeBox(el, w, pts, kind === 'polygon');
     const fill = this.shapeBound(w, 'fill', this.shapeColor(w, 'fill', null, th)), empty = this.shapeColor(w, 'empty_fill', null, th);
@@ -615,35 +615,61 @@ Object.assign(Canvas, {
     // a part `frac` of a side plus px: a number when the side is known, else CSS for the browser
     const len = (S, frac, px) => S !== undefined ? S * frac + px : 'calc(' + frac * 100 + '% + ' + px + 'px)';
     const room = (W === undefined || W - 2 * inset > 0) && (H === undefined || H - 2 * inset > 0);
+    // a pie (#688): from start_angle to end_angle (degrees, 0 = right, clockwise; the same angle = the whole), as
+    // src/shape_view.cpp. Drawn on a circle of radius 1 stretched over the box inside the stroke (the stroke not stretched).
+    const a0 = U.num(w.start_angle, 270), sweep = (() => { const v = ((U.num(w.end_angle, a0) - a0) % 360); return v <= 0 ? v + 360 : v; })();
+    const pie = (from, sw, attrs) => {
+      if (!room || !(sw > 0)) return null;
+      const r = t => [Math.cos(t * Math.PI / 180), Math.sin(t * Math.PI / 180)].map(v => Math.round(v * 1e6) / 1e6);
+      const unit = Object.assign({ 'vector-effect': 'non-scaling-stroke' }, attrs);
+      const inner = sw >= 360 ? U.svg('ellipse', Object.assign({ cx: 0, cy: 0, rx: 1, ry: 1 }, unit))
+        : U.svg('path', Object.assign({ d: 'M0,0 L' + r(from).join(',') + ' A1,1 0 ' + (sw > 180 ? 1 : 0) + ',1 ' + r(from + sw).join(',') + ' Z' }, unit));
+      return U.svg('svg', this.shapeGeo({ x: inset, y: inset, width: len(W, 1, -2 * inset), height: len(H, 1, -2 * inset) }, { viewBox: '-1 -1 2 2', preserveAspectRatio: 'none', overflow: 'visible' }), inner);
+    };
     const outline = attrs => {
+      if (kind === 'pie') return pie(a0, sweep, attrs);
       if (kind === 'ellipse') return room ? U.svg('ellipse', this.shapeGeo({ cx: len(W, 0.5, 0), cy: len(H, 0.5, 0), rx: len(W, 0.5, -inset), ry: len(H, 0.5, -inset) }, attrs)) : null;
       if (kind === 'polygon') return pts.length >= 2 ? U.svg('polygon', Object.assign({ points: pts.map(p => p.join(',')).join(' ') }, attrs)) : null;
       return room ? U.svg('rect', this.shapeGeo({ x: inset, y: inset, width: len(W, 1, -2 * inset), height: len(H, 1, -2 * inset), rx, ry }, attrs)) : null;
     };
     // (no viewBox: a unit is a px of the element, as the runtime draws - a polygon's points are not stretched to w / h)
     const svg = U.svg('svg', { class: 'lv-svg' });
-    if (fill || empty) {
-      // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon)
+    if (kind === 'pie' && (fill || empty)) {
+      // the level is a share of the sweep, from the start angle on (a full circle below 1: slices of it)
+      const level = this.shapeLevel(w), whole = Math.min(sweep, 359.99), done = level >= 1 ? sweep : whole * level;
+      if (empty && level < 1) { const o = pie(a0 + done, whole - done, { fill: empty, stroke: 'none' }); if (o) svg.append(o); }
+      if (fill && level > 0) { const o = pie(a0, done, { fill, stroke: 'none' }); if (o) svg.append(o); }
+    }
+    else if (fill || empty) {
+      // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon), along
+      // y (fill_from bottom / top) or x (left / right), as src/shape_view.cpp (#687)
       const level = this.shapeLevel(w), big = 0x4000;
-      // the y of the level, `px` below it
+      const from = ['top', 'left', 'right'].includes(w.fill_from) ? w.fill_from : 'bottom';
+      const across = from === 'left' || from === 'right', far = from === 'bottom' || from === 'right', ax = across ? 0 : 1, S = across ? W : H;
+      // the x / y of the level, `px` past it
       let lineAt;
       if (kind === 'polygon') {
-        const top = pts.length ? Math.floor(Math.min(...pts.map(p => p[1]))) : 0, bottom = pts.length ? Math.ceil(Math.max(...pts.map(p => p[1]))) : 0;
-        lineAt = px => bottom - Math.round(level * (bottom - top)) + px;
+        const lo = pts.length ? Math.floor(Math.min(...pts.map(p => p[ax]))) : 0, hi = pts.length ? Math.ceil(Math.max(...pts.map(p => p[ax]))) : 0;
+        const n = Math.round(level * (hi - lo));
+        lineAt = px => (far ? hi - n : lo + n) + px;
       }
       else {
         const r = hasStroke ? Math.round(sw) : 0;
-        lineAt = px => H !== undefined ? H - r - Math.round(level * (H - 2 * r)) + px : len(H, 1 - level, (2 * level - 1) * r + px);
+        lineAt = px => S !== undefined ? (far ? S - r - Math.round(level * (S - 2 * r)) : r + Math.round(level * (S - 2 * r))) + px
+          : far ? len(S, 1 - level, (2 * level - 1) * r + px) : len(S, level, (1 - 2 * level) * r + px);
       }
       const id = 'shp' + (this.shapeSeq = (this.shapeSeq || 0) + 1);
-      // a part clipped to the band from y0 down 2 * big (each band reaches far past the box on its open side)
-      const part = (c, name, y0) => {
+      // a part clipped to the band from v0 on 2 * big along the axis (each band reaches far past the box on its open side)
+      const part = (c, name, v0) => {
         const o = outline({ fill: c, stroke: 'none', 'clip-path': 'url(#' + id + name + ')' });
         if (!o) return;
-        svg.append(U.svg('clipPath', { id: id + name }, U.svg('rect', this.shapeGeo({ x: -big, y: y0, width: 2 * big, height: 2 * big }))), o);
+        const g = across ? { x: v0, y: -big, width: 2 * big, height: 2 * big } : { x: -big, y: v0, width: 2 * big, height: 2 * big };
+        svg.append(U.svg('clipPath', { id: id + name }, U.svg('rect', this.shapeGeo(g))), o);
       };
-      if (empty && level < 1) part(empty, 'e', level > 0 ? lineAt(-2 * big) : -big);
-      if (fill && level > 0) part(fill, 'f', level < 1 ? lineAt(0) : -big);
+      // (from the far side the fill is past the line and the empty part before it; from the near side the other way)
+      const after = lineAt(0), before = lineAt(-2 * big);
+      if (empty && level < 1) part(empty, 'e', level > 0 ? (far ? before : after) : -big);
+      if (fill && level > 0) part(fill, 'f', level < 1 ? (far ? after : before) : -big);
     }
     if (hasStroke) {
       // (miter limit 4, as the runtime: src/shape_view.cpp sets 4 on the vector draw, LVGL's default too, handed to ThorVG;
