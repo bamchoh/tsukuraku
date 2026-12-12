@@ -94,9 +94,12 @@
    line, rendered; same exit code; test tests/check_json.cmake; README both, skill). `--test` in JSON not done.
    --test --json: issue #674 (later, user agreed). User (2026-12-12): "do the high-priority issues one after
    another, ask when unclear". #585: MQTT "too large" cause found (two breaks before read done = one episode, said
-   once); test waits for online = 1, PR #675 (CI was running). s7:1709, modbus_serial:815, enip:1741 not looked at.
-   #642: sys.health.fps (display events, as render_stats), PR #676 (CI running). Merge both when green.
-   Next: #643 (touch / idle tag: names need the user's choice?), #632, #408.
+   once); test waits for online = 1, PR #675 merged. s7:1709, modbus_serial:815, enip:1741 not looked at.
+   #642: sys.health.fps (display events, as render_stats), PR #676 (CI running; merge when green).
+   #643: user chose "sys.idle_s" (int s without input, clock-tag poll 250 ms); PR #678 (CI running; merge when green).
+   #632: the user asked why it is needed; answered (low value: badge + alarm say not connected, retries go on at
+   most every 30 s, system log has them); recommended closing or leaving it low - waiting for the user's choice.
+   Next: #408 (flaky library UI test), the other #585 one-offs.
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
