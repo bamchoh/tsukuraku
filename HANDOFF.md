@@ -23,13 +23,8 @@
    outside changes (AI edits while the designer is open): on hold (user, 2026-12-12), no issue yet. One local ctest small fail right after a
    full UI test run (not seen again).
 
-4. Next (user said go on, 2026-12-12): release 0.15.0 (v0.14.0 + 152 commits, 20 changelog pieces; shapes #542 is
-   the headline). Per the release rule: re-check the changes since v0.14.0 against the last release on a fake PLC,
-   fix only fix-made HIGH, then release; afterwards refresh ~/.claude/skills/hml-screens.
-   - #615 merged (compare with v0.14.0: only intended changes and once-a-second flakes on both sides; no fix-made
-     HIGH; compare job green twice).
-   - Release PR (branch release-0.15.0): CHANGELOG 0.15.0 + summary, README.zh-CN.md list. After merge: tag v0.15.0
-     on main and push (release.yml builds), then refresh ~/.claude/skills/hml-screens.
+4. 0.15.0 released (2026-12-12): #615 compare with v0.14.0 (no fix-made HIGH), #616 changelog, tag v0.15.0 on
+   1b14e21 (draft release built: 3 packages + SHA256SUMS; Publish is the user's). ~/.claude/skills/hml-screens refreshed (old copy in .trash).
    - Flaky small test seen once on Windows CI: "write pipeline: a script and --set x every reason to refuse" 8.5 s
      (> 6 s); passed on rerun. Tell the user / issue if it recurs.
 
@@ -38,7 +33,6 @@
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
   after a real PLC (their own rule).
 
-- After the next release: refresh `~/.claude/skills/hml-screens` from `tools/skill/hml-screens` (move the old copy to `.trash`).
 - #552 (flaky UI test "unsaved work ... (review 5 FR13)"): cause found - the 3 s App.checkOutside fell between the test's
   host.writeFiles and App.open and rightly asked "changed outside"; forcing it there fails every time. Test now stubs
   App.checkOutside (PR #566, merged). #408 (dialog open in the library test) left open: no record of which dialog yet.
