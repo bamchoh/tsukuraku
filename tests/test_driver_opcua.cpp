@@ -220,6 +220,74 @@ TEST_CASE("opcua: tags are published with the matching data types and read live"
     }
 }
 
+// One read with both time stamps (TimestampsToReturn BOTH)
+UA_DataValue read_stamped(Client& cl, const char* name)
+{
+    UA_ReadValueId id;
+    UA_ReadValueId_init(&id);
+    id.nodeId = cl.node(name);
+    id.attributeId = UA_ATTRIBUTEID_VALUE;
+    UA_ReadRequest req;
+    UA_ReadRequest_init(&req);
+    req.nodesToRead = &id;
+    req.nodesToReadSize = 1;
+    req.timestampsToReturn = UA_TIMESTAMPSTORETURN_BOTH;
+    UA_ReadResponse res = UA_Client_Service_read(cl.c, req);
+    UA_DataValue out;
+    UA_DataValue_init(&out);
+    if(res.responseHeader.serviceResult == UA_STATUSCODE_GOOD && res.resultsSize == 1) UA_DataValue_copy(&res.results[0], &out);
+    UA_ReadResponse_clear(&res);
+    return out;
+}
+
+TEST_CASE("opcua server: SourceTimestamp is when the value was read from the PLC, not when the client asks (#574)")
+{
+    Runtime rt;
+    Tag* plc = rt.tag("plc", TagType::Int, 0);
+    rt.tag("fresh", TagType::Int, 0);
+    sleep_ms(20);
+    uint16_t port = start_opcua(rt, json::object());
+    REQUIRE(port != 0);
+    Client cl(port);
+
+    // the initial value: the time the tag was made, before the server started
+    UA_DataValue a = read_stamped(cl, "fresh");
+    CHECK(bool(a.hasValue));
+    REQUIRE(bool(a.hasSourceTimestamp));
+    REQUIRE(bool(a.hasServerTimestamp));
+    CHECK(a.sourceTimestamp < a.serverTimestamp);
+    CHECK(a.serverTimestamp - a.sourceTimestamp < 60 * UA_DATETIME_SEC);
+    UA_DataValue_clear(&a);
+
+    const UA_DateTime before = UA_DateTime_now();
+    plc->set_number_from_device(5, &port);
+    const UA_DateTime read_at = UA_DateTime_now();
+    sleep_ms(300);
+    UA_DataValue b = read_stamped(cl, "plc");
+    REQUIRE(bool(b.hasSourceTimestamp));
+    REQUIRE(bool(b.hasServerTimestamp));
+    CHECK(b.sourceTimestamp >= before - 50 * UA_DATETIME_MSEC);      // (UA_DateTime_now may go in steps of 15 ms on Windows)
+    CHECK(b.sourceTimestamp <= read_at + 50 * UA_DATETIME_MSEC);
+    CHECK(b.serverTimestamp - b.sourceTimestamp >= 200 * UA_DATETIME_MSEC);     // (the value is older than the answer)
+
+    // the same value read again from the PLC: confirmed now - the time moves on
+    sleep_ms(50);
+    plc->set_number_from_device(5, &port);
+    UA_DataValue c = read_stamped(cl, "plc");
+    REQUIRE(bool(c.hasSourceTimestamp));
+    CHECK(c.sourceTimestamp > b.sourceTimestamp);
+    UA_DataValue_clear(&b);
+    UA_DataValue_clear(&c);
+
+    // a change from the HMI side (a tag no device reads): the time of that change
+    const UA_DateTime set_at = UA_DateTime_now();
+    tags().find("fresh")->set_number(3, nullptr);
+    UA_DataValue d = read_stamped(cl, "fresh");
+    REQUIRE(bool(d.hasSourceTimestamp));
+    CHECK(d.sourceTimestamp >= set_at - 50 * UA_DATETIME_MSEC);
+    UA_DataValue_clear(&d);
+}
+
 TEST_CASE("opcua: client writes are coerced to the tag type")
 {
     Runtime rt;

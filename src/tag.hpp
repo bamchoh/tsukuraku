@@ -115,6 +115,10 @@ public:
 
     Value  get() const;
     double get_number() const;
+    // What the tag holds and since when (#574): microseconds since 1970 (UTC) of the last value a device reported and
+    // the tag took - also when it was the same value: "last read" - or else of the last change from the HMI side.
+    // The initial value: the time the tag was made.
+    Value  get(int64_t* unix_us) const;
 
     // Set and mark dirty. The value is coerced to the tag's type (an int rounded), NOT clamped to its limits: whoever
     // writes for a person or the project goes through write_tag (write_tag.hpp), which refuses what the tag does not
@@ -265,6 +269,7 @@ private:
     Value       device_value_;               // the last value a device reported and the tag took (device_read) ...
     const void* device_source_ = nullptr;    // ... who reported it ...
     uint64_t    device_stamp_ = 0;           // ... and when (next_stamp; 0: never)
+    int64_t     value_time_ = 0;             // the time of value_ (get(int64_t*))
     std::vector<Subscriber> subs_;
 };
 
