@@ -26,6 +26,9 @@ public:
     virtual void discard_input() = 0;                  // drop what is waiting (a late answer)
     virtual std::string describe() const = 0;          // "192.168.0.10:502", "/dev/ttyUSB0 9600 8N1"
     virtual std::string last_error() const { return {}; }
+    // An open UDP stream over IPv4: the last byte of our own address and of the device's (FINS/UDP: the node addresses
+    // as OMRON's "automatic" address conversion makes them). False for anything else.
+    virtual bool ipv4_last_bytes(uint8_t& own, uint8_t& device) const { (void)own; (void)device; return false; }
 };
 
 struct SerialSettings {

@@ -551,6 +551,17 @@ public:
         }
     }
     std::string describe() const override { return host_ + ":" + std::to_string(port_) + " (UDP)"; }
+    bool ipv4_last_bytes(uint8_t& own, uint8_t& device) const override
+    {
+        if(sock_ == kInvalidSock) return false;
+        sockaddr_in a{}, b{};
+        socklen_t la = sizeof(a), lb = sizeof(b);
+        if(getsockname(sock_, reinterpret_cast<sockaddr*>(&a), &la) != 0 || getpeername(sock_, reinterpret_cast<sockaddr*>(&b), &lb) != 0) return false;
+        if(a.sin_family != AF_INET || b.sin_family != AF_INET) return false;
+        own = static_cast<uint8_t>(ntohl(a.sin_addr.s_addr) & 0xFF);
+        device = static_cast<uint8_t>(ntohl(b.sin_addr.s_addr) & 0xFF);
+        return true;
+    }
     std::string last_error() const override { return error_; }
 
 private:
