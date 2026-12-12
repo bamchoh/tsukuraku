@@ -1,0 +1,146 @@
+{
+  "name": "alarms",
+  "template": "frame",
+  "template_args": {
+    "title": "警報"
+  },
+  "children": [
+    {
+      "type": "alarm_list",
+      "x": 8,
+      "y": 56,
+      "w": 336,
+      "h": 208,
+      "rows": 20,
+      "row_height": 44,
+      "columns": [
+        "time",
+        "message",
+        "state"
+      ],
+      "labels": {
+        "unacked": "未確認",
+        "active": "発生中",
+        "cleared": "復帰",
+        "empty": "警報はありません"
+      },
+      "style": {
+        "font": 14
+      }
+    },
+    {
+      "type": "button",
+      "x": 352,
+      "y": 56,
+      "w": 120,
+      "h": 48,
+      "text": "全て確認",
+      "style": {
+        "bg_color": "#1e88e5",
+        "radius": 8
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "on_click": {
+        "action": "call",
+        "fn": "alarm.ack_all"
+      },
+      "name": "ack_btn"
+    },
+    {
+      "type": "button",
+      "x": 352,
+      "y": 128,
+      "w": 120,
+      "h": 48,
+      "text": "P2 故障を\n起こす",
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_label": {
+        "font": 14,
+        "text_color": "#ffffff"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "p2_fault",
+        "value": true
+      },
+      "name": "fault_btn",
+      "bind": {
+        "enabled": {
+          "tag": "p2_fault",
+          "invert": true
+        }
+      }
+    },
+    {
+      "type": "button",
+      "x": 352,
+      "y": 184,
+      "w": 120,
+      "h": 48,
+      "text": "故障を復旧",
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "p2_fault",
+        "value": false
+      },
+      "name": "reset_btn",
+      "bind": {
+        "enabled": "p2_fault"
+      }
+    },
+    {
+      "type": "label",
+      "x": 352,
+      "y": 240,
+      "w": 120,
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      },
+      "bind": {
+        "text": {
+          "tag": "sys.alarm.unacked",
+          "format": "未確認 %d 件"
+        }
+      }
+    },
+    {
+      "type": "panel",
+      "name": "demo_overlay",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 320,
+      "scrollable": false,
+      "style": {
+        "bg_opa": 0,
+        "border_width": 0,
+        "radius": 0,
+        "pad": 0
+      },
+      "bind": {
+        "visible": "demo_on"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "demo_on",
+        "value": false
+      }
+    }
+  ]
+}

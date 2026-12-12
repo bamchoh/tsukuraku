@@ -1,0 +1,969 @@
+{
+  "name": "overview",
+  "template": "frame",
+  "template_args": {
+    "title": "浄水場の概要"
+  },
+  "children": [
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          0,
+          90
+        ],
+        [
+          22,
+          90
+        ]
+      ],
+      "stroke": "#3d4b59",
+      "stroke_width": 6,
+      "stroke_linecap": "butt",
+      "bind": {
+        "stroke": {
+          "tag": "plant_run",
+          "map": {
+            "true": "#4fc3f7",
+            "false": "#3d4b59"
+          }
+        }
+      },
+      "animate": {
+        "prop": "opa",
+        "from": 45,
+        "to": 100,
+        "time": 600,
+        "playback": true,
+        "delay": 0,
+        "path": "ease_in_out",
+        "when": "plant_run"
+      },
+      "marker_end": "arrow"
+    },
+    {
+      "type": "label",
+      "x": 0,
+      "y": 96,
+      "text": "取水",
+      "style": {
+        "font": 12,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 24,
+      "y": 52,
+      "w": 72,
+      "text": "原水槽",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "rect",
+      "x": 24,
+      "y": 74,
+      "w": 72,
+      "h": 112,
+      "rx": 6,
+      "fill": "#6d8fa8",
+      "empty_fill": "#132029",
+      "stroke": "#9fb3c8",
+      "stroke_width": 2,
+      "min": 0,
+      "max": 100,
+      "bind": {
+        "value": "lvl_raw"
+      }
+    },
+    {
+      "type": "label",
+      "x": 24,
+      "y": 120,
+      "w": 72,
+      "style": {
+        "font": 16,
+        "text_color": "#ffffff",
+        "text_align": "center"
+      },
+      "bind": {
+        "text": {
+          "tag": "lvl_raw",
+          "format": "%.0f %%"
+        }
+      }
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          96,
+          174
+        ],
+        [
+          108,
+          174
+        ]
+      ],
+      "stroke": "#3d4b59",
+      "stroke_width": 6,
+      "stroke_linecap": "butt",
+      "bind": {
+        "stroke": {
+          "tag": "p1_run",
+          "map": {
+            "true": "#4fc3f7",
+            "false": "#3d4b59"
+          }
+        }
+      },
+      "animate": {
+        "prop": "opa",
+        "from": 45,
+        "to": 100,
+        "time": 600,
+        "playback": true,
+        "delay": 100,
+        "path": "ease_in_out",
+        "when": "p1_run"
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "ellipse",
+      "x": 108,
+      "y": 156,
+      "w": 36,
+      "h": 36,
+      "fill": "#5c6b7a",
+      "stroke": "#cfd8dc",
+      "stroke_width": 2,
+      "bind": {
+        "fill": {
+          "tag": "p1_run",
+          "map": {
+            "true": "#43a047",
+            "false": "#5c6b7a"
+          }
+        }
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "polygon",
+      "x": 114,
+      "y": 162,
+      "w": 24,
+      "h": 24,
+      "points": [
+        [
+          12,
+          0
+        ],
+        [
+          15,
+          9
+        ],
+        [
+          24,
+          12
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          12,
+          24
+        ],
+        [
+          9,
+          15
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          9,
+          9
+        ]
+      ],
+      "fill": "#ffffff",
+      "stroke": "#ffffff",
+      "stroke_width": 1,
+      "animate": {
+        "preset": "spin",
+        "time": 1200,
+        "when": "p1_run"
+      }
+    },
+    {
+      "type": "label",
+      "x": 96,
+      "y": 132,
+      "w": 60,
+      "text": "P1",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          144,
+          174
+        ],
+        [
+          178,
+          174
+        ]
+      ],
+      "stroke": "#3d4b59",
+      "stroke_width": 6,
+      "stroke_linecap": "butt",
+      "bind": {
+        "stroke": {
+          "tag": "p1_run",
+          "map": {
+            "true": "#4fc3f7",
+            "false": "#3d4b59"
+          }
+        }
+      },
+      "animate": {
+        "prop": "opa",
+        "from": 45,
+        "to": 100,
+        "time": 600,
+        "playback": true,
+        "delay": 200,
+        "path": "ease_in_out",
+        "when": "p1_run"
+      },
+      "marker_end": "arrow"
+    },
+    {
+      "type": "shape",
+      "shape": "polygon",
+      "x": 178,
+      "y": 164,
+      "w": 24,
+      "h": 20,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          24,
+          20
+        ],
+        [
+          24,
+          0
+        ],
+        [
+          0,
+          20
+        ]
+      ],
+      "fill": "#5c6b7a",
+      "stroke": "#cfd8dc",
+      "stroke_width": 2,
+      "stroke_linejoin": "round",
+      "bind": {
+        "fill": {
+          "tag": "v1_open",
+          "map": {
+            "true": "#43a047",
+            "false": "#5c6b7a"
+          }
+        }
+      }
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          190,
+          174
+        ],
+        [
+          190,
+          158
+        ]
+      ],
+      "stroke": "#cfd8dc",
+      "stroke_width": 2
+    },
+    {
+      "type": "shape",
+      "shape": "rect",
+      "x": 182,
+      "y": 154,
+      "w": 16,
+      "h": 5,
+      "rx": 2,
+      "fill": "#cfd8dc",
+      "stroke": "#cfd8dc",
+      "stroke_width": 1
+    },
+    {
+      "type": "label",
+      "x": 160,
+      "y": 132,
+      "w": 60,
+      "text": "V1",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          202,
+          174
+        ],
+        [
+          216,
+          174
+        ]
+      ],
+      "stroke": "#3d4b59",
+      "stroke_width": 6,
+      "stroke_linecap": "butt",
+      "bind": {
+        "stroke": {
+          "tag": "p1_run",
+          "map": {
+            "true": "#4fc3f7",
+            "false": "#3d4b59"
+          }
+        }
+      },
+      "animate": {
+        "prop": "opa",
+        "from": 45,
+        "to": 100,
+        "time": 600,
+        "playback": true,
+        "delay": 300,
+        "path": "ease_in_out",
+        "when": "p1_run"
+      },
+      "marker_end": "arrow"
+    },
+    {
+      "type": "label",
+      "x": 140,
+      "y": 52,
+      "w": 56,
+      "text": "薬注",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "rect",
+      "x": 152,
+      "y": 74,
+      "w": 32,
+      "h": 40,
+      "rx": 4,
+      "fill": "#ab47bc",
+      "empty_fill": "#132029",
+      "stroke": "#9fb3c8",
+      "stroke_width": 2,
+      "min": 0,
+      "max": 100,
+      "bind": {
+        "value": "chem_lvl"
+      }
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          168,
+          114
+        ],
+        [
+          168,
+          166
+        ]
+      ],
+      "stroke": "#3d4b59",
+      "stroke_width": 3,
+      "stroke_dasharray": [
+        6,
+        4
+      ],
+      "marker_end": "arrow",
+      "bind": {
+        "stroke": {
+          "tag": "dose_on",
+          "map": {
+            "true": "#ce93d8",
+            "false": "#3d4b59"
+          }
+        }
+      }
+    },
+    {
+      "type": "label",
+      "x": 216,
+      "y": 52,
+      "w": 80,
+      "text": "ろ過池",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "rect",
+      "x": 216,
+      "y": 74,
+      "w": 80,
+      "h": 112,
+      "rx": 4,
+      "fill": "#1f3a4d",
+      "stroke": "#9fb3c8",
+      "stroke_width": 2,
+      "bind": {
+        "stroke": {
+          "tag": "turb_bad",
+          "map": {
+            "true": "#ffb300",
+            "false": "#9fb3c8"
+          }
+        }
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "rect",
+      "x": 222,
+      "y": 140,
+      "w": 68,
+      "h": 40,
+      "rx": 2,
+      "fill": "#8d7b5a",
+      "stroke": "#a1887f",
+      "stroke_width": 1,
+      "stroke_dasharray": [
+        4,
+        3
+      ]
+    },
+    {
+      "type": "label",
+      "x": 216,
+      "y": 90,
+      "w": 80,
+      "text": "濁度",
+      "style": {
+        "font": 14,
+        "text_color": "#ffffff",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "label",
+      "x": 216,
+      "y": 110,
+      "w": 80,
+      "style": {
+        "font": 14,
+        "text_color": "#ffffff",
+        "text_align": "center"
+      },
+      "bind": {
+        "text": {
+          "tag": "turb_out",
+          "format": "%.2f"
+        },
+        "text_color": {
+          "tag": "turb_bad",
+          "map": {
+            "true": "#ffb300",
+            "false": "#ffffff"
+          }
+        }
+      }
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          296,
+          130
+        ],
+        [
+          316,
+          130
+        ]
+      ],
+      "stroke": "#3d4b59",
+      "stroke_width": 6,
+      "stroke_linecap": "butt",
+      "bind": {
+        "stroke": {
+          "tag": "p1_run",
+          "map": {
+            "true": "#4fc3f7",
+            "false": "#3d4b59"
+          }
+        }
+      },
+      "animate": {
+        "prop": "opa",
+        "from": 45,
+        "to": 100,
+        "time": 600,
+        "playback": true,
+        "delay": 400,
+        "path": "ease_in_out",
+        "when": "p1_run"
+      },
+      "marker_end": "arrow"
+    },
+    {
+      "type": "label",
+      "x": 320,
+      "y": 52,
+      "w": 72,
+      "text": "処理水槽",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "rect",
+      "x": 320,
+      "y": 74,
+      "w": 72,
+      "h": 112,
+      "rx": 6,
+      "fill": "#29b6f6",
+      "empty_fill": "#132029",
+      "stroke": "#9fb3c8",
+      "stroke_width": 2,
+      "min": 0,
+      "max": 100,
+      "bind": {
+        "value": "lvl_clean"
+      }
+    },
+    {
+      "type": "label",
+      "x": 320,
+      "y": 120,
+      "w": 72,
+      "style": {
+        "font": 16,
+        "text_color": "#ffffff",
+        "text_align": "center"
+      },
+      "bind": {
+        "text": {
+          "tag": "lvl_clean",
+          "format": "%.0f %%"
+        }
+      }
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          392,
+          174
+        ],
+        [
+          404,
+          174
+        ]
+      ],
+      "stroke": "#3d4b59",
+      "stroke_width": 6,
+      "stroke_linecap": "butt",
+      "bind": {
+        "stroke": {
+          "tag": "p2_run",
+          "map": {
+            "true": "#4fc3f7",
+            "false": "#3d4b59"
+          }
+        }
+      },
+      "animate": {
+        "prop": "opa",
+        "from": 45,
+        "to": 100,
+        "time": 600,
+        "playback": true,
+        "delay": 500,
+        "path": "ease_in_out",
+        "when": "p2_run"
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "ellipse",
+      "x": 404,
+      "y": 156,
+      "w": 36,
+      "h": 36,
+      "fill": "#5c6b7a",
+      "stroke": "#cfd8dc",
+      "stroke_width": 2,
+      "bind": {
+        "fill": {
+          "tag": "p2_run",
+          "map": {
+            "true": "#43a047",
+            "false": "#5c6b7a"
+          }
+        }
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "ellipse",
+      "x": 404,
+      "y": 156,
+      "w": 36,
+      "h": 36,
+      "fill": "#e53935",
+      "stroke": "#ffffff",
+      "stroke_width": 2,
+      "bind": {
+        "visible": "p2_fault"
+      },
+      "animate": {
+        "preset": "blink",
+        "when": "p2_fault"
+      }
+    },
+    {
+      "type": "shape",
+      "shape": "polygon",
+      "x": 410,
+      "y": 162,
+      "w": 24,
+      "h": 24,
+      "points": [
+        [
+          12,
+          0
+        ],
+        [
+          15,
+          9
+        ],
+        [
+          24,
+          12
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          12,
+          24
+        ],
+        [
+          9,
+          15
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          9,
+          9
+        ]
+      ],
+      "fill": "#ffffff",
+      "stroke": "#ffffff",
+      "stroke_width": 1,
+      "animate": {
+        "preset": "spin",
+        "time": 1200,
+        "when": "p2_run"
+      }
+    },
+    {
+      "type": "label",
+      "x": 392,
+      "y": 132,
+      "w": 60,
+      "text": "P2",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 0,
+      "points": [
+        [
+          440,
+          174
+        ],
+        [
+          472,
+          174
+        ]
+      ],
+      "stroke": "#3d4b59",
+      "stroke_width": 6,
+      "stroke_linecap": "butt",
+      "bind": {
+        "stroke": {
+          "tag": "p2_run",
+          "map": {
+            "true": "#4fc3f7",
+            "false": "#3d4b59"
+          }
+        }
+      },
+      "animate": {
+        "prop": "opa",
+        "from": 45,
+        "to": 100,
+        "time": 600,
+        "playback": true,
+        "delay": 600,
+        "path": "ease_in_out",
+        "when": "p2_run"
+      },
+      "marker_end": "arrow"
+    },
+    {
+      "type": "label",
+      "x": 436,
+      "y": 150,
+      "w": 40,
+      "text": "配水",
+      "style": {
+        "font": 12,
+        "text_color": "#8aa0b4",
+        "text_align": "right"
+      }
+    },
+    {
+      "type": "label",
+      "x": 92,
+      "y": 196,
+      "w": 72,
+      "style": {
+        "font": 14,
+        "text_color": "#4fc3f7",
+        "text_align": "center"
+      },
+      "bind": {
+        "text": {
+          "tag": "flow_in",
+          "format": "%.0f m3/h"
+        }
+      }
+    },
+    {
+      "type": "label",
+      "x": 216,
+      "y": 196,
+      "w": 80,
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      },
+      "bind": {
+        "text": {
+          "tag": "ph",
+          "format": "pH %.2f"
+        }
+      }
+    },
+    {
+      "type": "label",
+      "x": 392,
+      "y": 196,
+      "w": 80,
+      "style": {
+        "font": 14,
+        "text_color": "#4fc3f7",
+        "text_align": "center"
+      },
+      "bind": {
+        "text": {
+          "tag": "flow_out",
+          "format": "%.0f m3/h"
+        }
+      }
+    },
+    {
+      "type": "panel",
+      "x": 8,
+      "y": 216,
+      "w": 200,
+      "h": 48,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#1a2430",
+        "radius": 8,
+        "border_width": 0,
+        "pad": 8
+      },
+      "children": [
+        {
+          "type": "led",
+          "x": 0,
+          "y": 8,
+          "w": 16,
+          "h": 16,
+          "color": "#43a047",
+          "bind": "plant_run"
+        },
+        {
+          "type": "label",
+          "x": 28,
+          "y": 4,
+          "style": {
+            "font": 16,
+            "text_color": "#ffffff"
+          },
+          "bind": {
+            "text": {
+              "tag": "plant_state",
+              "map": {
+                "0": "停止中",
+                "1": "運転中",
+                "2": "運転中 (P2 故障)",
+                "default": "---"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "button",
+      "x": 248,
+      "y": 216,
+      "w": 104,
+      "h": 48,
+      "text": "運転",
+      "style": {
+        "bg_color": "#1e88e5",
+        "radius": 8
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "plant_run",
+        "value": true
+      },
+      "name": "start_btn",
+      "bind": {
+        "enabled": {
+          "tag": "plant_run",
+          "invert": true
+        }
+      }
+    },
+    {
+      "type": "button",
+      "x": 368,
+      "y": 216,
+      "w": 104,
+      "h": 48,
+      "text": "停止",
+      "style": {
+        "bg_color": "#c62828",
+        "radius": 8
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "plant_run",
+        "value": false
+      },
+      "name": "stop_btn",
+      "bind": {
+        "enabled": "plant_run"
+      }
+    },
+    {
+      "type": "panel",
+      "name": "demo_overlay",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 320,
+      "scrollable": false,
+      "style": {
+        "bg_opa": 0,
+        "border_width": 0,
+        "radius": 0,
+        "pad": 0
+      },
+      "bind": {
+        "visible": "demo_on"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "demo_on",
+        "value": false
+      }
+    }
+  ]
+}

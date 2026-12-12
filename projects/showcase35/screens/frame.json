@@ -1,0 +1,355 @@
+{
+  "name": "frame",
+  "scrollable": false,
+  "style": {
+    "bg_color": "#0e141b",
+    "pad": 0
+  },
+  "children": [
+    {
+      "type": "panel",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 52,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#17212c",
+        "radius": 0,
+        "border_width": 0,
+        "pad": 0
+      },
+      "children": [
+        {
+          "type": "label",
+          "x": 12,
+          "y": 4,
+          "text": "${title}",
+          "style": {
+            "font": 18,
+            "text_color": "#ffffff"
+          }
+        },
+        {
+          "type": "label",
+          "x": 12,
+          "y": 30,
+          "text": "シミュレーション",
+          "style": {
+            "font": 12,
+            "text_color": "#ffb300"
+          },
+          "bind": {
+            "visible": "sys.sim.active"
+          }
+        },
+        {
+          "type": "label",
+          "x": 120,
+          "y": 30,
+          "style": {
+            "font": 12,
+            "text_color": "#8aa0b4"
+          },
+          "bind": {
+            "text": "sys.time"
+          }
+        },
+        {
+          "type": "panel",
+          "x": 236,
+          "y": 10,
+          "w": 104,
+          "h": 32,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#e53935",
+            "radius": 6,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "sys.alarm.active",
+              "gt": 0
+            }
+          },
+          "animate": {
+            "preset": "pulse",
+            "when": {
+              "tag": "sys.alarm.unacked",
+              "gt": 0
+            }
+          },
+          "children": [
+            {
+              "type": "label",
+              "align": "center",
+              "style": {
+                "font": 16,
+                "text_color": "#ffffff"
+              },
+              "bind": {
+                "text": {
+                  "tag": "sys.alarm.active",
+                  "format": "警報 %d 件"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "name": "demo_btn",
+          "x": 348,
+          "y": 2,
+          "w": 128,
+          "h": 48,
+          "checkable": true,
+          "bind": {
+            "checked": "demo_on"
+          },
+          "style": {
+            "bg_color": "#24323f",
+            "radius": 8,
+            "pad": 0
+          },
+          "style_checked": {
+            "bg_color": "#00897b"
+          },
+          "children": [
+            {
+              "type": "label",
+              "align": "center",
+              "w": 124,
+              "style": {
+                "font": 14,
+                "text_color": "#ffffff",
+                "text_align": "center"
+              },
+              "bind": {
+                "text": {
+                  "tag": "demo_on",
+                  "map": {
+                    "true": "デモ実行中\n触れると終了",
+                    "false": "自動デモ\n開始"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "bar",
+      "x": 0,
+      "y": 50,
+      "w": 480,
+      "h": 2,
+      "min": 0,
+      "max": 17,
+      "style": {
+        "bg_color": "#17212c",
+        "radius": 0
+      },
+      "style_indicator": {
+        "bg_color": "#26a69a",
+        "radius": 0
+      },
+      "bind": {
+        "value": "demo_tick",
+        "visible": "demo_on"
+      }
+    },
+    {
+      "type": "panel",
+      "x": 0,
+      "y": 268,
+      "w": 480,
+      "h": 52,
+      "scrollable": false,
+      "flex": "row",
+      "flex_main": "center",
+      "flex_cross": "center",
+      "flex_track": "center",
+      "style": {
+        "bg_color": "#17212c",
+        "radius": 0,
+        "border_width": 0,
+        "pad": 0,
+        "pad_column": 8
+      },
+      "children": [
+        {
+          "type": "button",
+          "name": "nav_overview",
+          "w": 64,
+          "h": 48,
+          "text": "概要",
+          "style": {
+            "bg_color": "#24323f",
+            "radius": 8
+          },
+          "style_label": {
+            "font": 16,
+            "text_color": "#ffffff"
+          },
+          "bind": {
+            "bg_color": {
+              "tag": "sys.screen",
+              "map": {
+                "overview": "#1e88e5",
+                "default": "#24323f"
+              }
+            }
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "overview"
+          }
+        },
+        {
+          "type": "button",
+          "name": "nav_perf_num",
+          "w": 64,
+          "h": 48,
+          "text": "数値",
+          "style": {
+            "bg_color": "#24323f",
+            "radius": 8
+          },
+          "style_label": {
+            "font": 16,
+            "text_color": "#ffffff"
+          },
+          "bind": {
+            "bg_color": {
+              "tag": "sys.screen",
+              "map": {
+                "perf_num": "#1e88e5",
+                "default": "#24323f"
+              }
+            }
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "perf_num"
+          }
+        },
+        {
+          "type": "button",
+          "name": "nav_perf_anim",
+          "w": 64,
+          "h": 48,
+          "text": "動き",
+          "style": {
+            "bg_color": "#24323f",
+            "radius": 8
+          },
+          "style_label": {
+            "font": 16,
+            "text_color": "#ffffff"
+          },
+          "bind": {
+            "bg_color": {
+              "tag": "sys.screen",
+              "map": {
+                "perf_anim": "#1e88e5",
+                "default": "#24323f"
+              }
+            }
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "perf_anim"
+          }
+        },
+        {
+          "type": "button",
+          "name": "nav_gauges",
+          "w": 64,
+          "h": 48,
+          "text": "計器",
+          "style": {
+            "bg_color": "#24323f",
+            "radius": 8
+          },
+          "style_label": {
+            "font": 16,
+            "text_color": "#ffffff"
+          },
+          "bind": {
+            "bg_color": {
+              "tag": "sys.screen",
+              "map": {
+                "gauges": "#1e88e5",
+                "default": "#24323f"
+              }
+            }
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "gauges"
+          }
+        },
+        {
+          "type": "button",
+          "name": "nav_setup",
+          "w": 64,
+          "h": 48,
+          "text": "運転",
+          "style": {
+            "bg_color": "#24323f",
+            "radius": 8
+          },
+          "style_label": {
+            "font": 16,
+            "text_color": "#ffffff"
+          },
+          "bind": {
+            "bg_color": {
+              "tag": "sys.screen",
+              "map": {
+                "setup": "#1e88e5",
+                "default": "#24323f"
+              }
+            }
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "setup"
+          }
+        },
+        {
+          "type": "button",
+          "name": "nav_alarms",
+          "w": 64,
+          "h": 48,
+          "text": "警報",
+          "style": {
+            "bg_color": "#24323f",
+            "radius": 8
+          },
+          "style_label": {
+            "font": 16,
+            "text_color": "#ffffff"
+          },
+          "bind": {
+            "bg_color": {
+              "tag": "sys.screen",
+              "map": {
+                "alarms": "#1e88e5",
+                "default": "#24323f"
+              }
+            }
+          },
+          "on_click": {
+            "action": "goto",
+            "screen": "alarms"
+          }
+        }
+      ]
+    }
+  ]
+}

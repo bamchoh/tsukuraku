@@ -1,0 +1,5637 @@
+{
+  "name": "perf_anim",
+  "template": "frame",
+  "template_args": {
+    "title": "性能試験: アニメーション"
+  },
+  "children": [
+    {
+      "type": "button",
+      "name": "anim_0",
+      "x": 8,
+      "y": 56,
+      "w": 72,
+      "h": 48,
+      "text": "止める",
+      "checkable": true,
+      "bind": {
+        "checked": {
+          "tag": "anim_level",
+          "eq": 0
+        }
+      },
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_checked": {
+        "bg_color": "#1e88e5"
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      }
+    },
+    {
+      "type": "button",
+      "name": "anim_1",
+      "x": 88,
+      "y": 56,
+      "w": 72,
+      "h": 48,
+      "text": "40 個",
+      "checkable": true,
+      "bind": {
+        "checked": {
+          "tag": "anim_level",
+          "eq": 1
+        }
+      },
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_checked": {
+        "bg_color": "#1e88e5"
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      }
+    },
+    {
+      "type": "button",
+      "name": "anim_2",
+      "x": 168,
+      "y": 56,
+      "w": 72,
+      "h": 48,
+      "text": "80 個",
+      "checkable": true,
+      "bind": {
+        "checked": {
+          "tag": "anim_level",
+          "eq": 2
+        }
+      },
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_checked": {
+        "bg_color": "#1e88e5"
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      }
+    },
+    {
+      "type": "button",
+      "name": "anim_3",
+      "x": 248,
+      "y": 56,
+      "w": 72,
+      "h": 48,
+      "text": "120 個",
+      "checkable": true,
+      "bind": {
+        "checked": {
+          "tag": "anim_level",
+          "eq": 3
+        }
+      },
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_checked": {
+        "bg_color": "#1e88e5"
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      }
+    },
+    {
+      "type": "label",
+      "x": 332,
+      "y": 56,
+      "text": "CPU",
+      "style": {
+        "font": 12,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 364,
+      "y": 54,
+      "w": 40,
+      "h": 20,
+      "style": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "bind": {
+        "text": {
+          "tag": "sys.health.cpu",
+          "format": "%.0f%%"
+        }
+      }
+    },
+    {
+      "type": "label",
+      "x": 408,
+      "y": 56,
+      "text": "ループ",
+      "style": {
+        "font": 12,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 444,
+      "y": 54,
+      "w": 36,
+      "h": 20,
+      "style": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "bind": {
+        "text": {
+          "tag": "sys.health.loop_busy",
+          "format": "%.0f%%"
+        }
+      }
+    },
+    {
+      "type": "label",
+      "x": 332,
+      "y": 82,
+      "text": "周期",
+      "style": {
+        "font": 12,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 364,
+      "y": 80,
+      "w": 64,
+      "h": 20,
+      "style": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "bind": {
+        "text": {
+          "tag": "loop_ms",
+          "format": "%d ms"
+        }
+      }
+    },
+    {
+      "type": "panel",
+      "x": 8,
+      "y": 112,
+      "w": 464,
+      "h": 152,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#121a23",
+        "radius": 8,
+        "border_width": 0,
+        "pad": 0
+      },
+      "children": [
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1400,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 0,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 900,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1537,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 53,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 971,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1674,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 106,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1042,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1811,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 159,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1113,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1948,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 212,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1184,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2085,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 265,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1255,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2222,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 318,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1326,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2359,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 371,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1397,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2496,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 424,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1468,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2633,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 477,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1539,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2770,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 530,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1610,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2907,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 583,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1681,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3044,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 636,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1752,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3181,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 689,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 923,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3318,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 742,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 994,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3455,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 795,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1065,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3592,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 848,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1136,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3729,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 901,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1207,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3866,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 954,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1278,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1403,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1007,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1349,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1540,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1060,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1420,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1677,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1113,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1491,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1814,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1166,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1562,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1951,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 19,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1633,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2088,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 72,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1704,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2225,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 125,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1775,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2362,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 178,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 946,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2499,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 231,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1017,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2636,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 284,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1088,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2773,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 337,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1159,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2910,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 390,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1230,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3047,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 443,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1301,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3184,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 496,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1372,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3321,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 549,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1443,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3458,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 602,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1514,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3595,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 655,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1585,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3732,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 708,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1656,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3869,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 761,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1727,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1406,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 814,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1798,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1543,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 867,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 969,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1680,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 920,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1040,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1817,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 973,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1111,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1954,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1026,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1182,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2091,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1079,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1253,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2228,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1132,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1324,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2365,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1185,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1395,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2502,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 38,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1466,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2639,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 91,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1537,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2776,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 144,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1608,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2913,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 197,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1679,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3050,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 250,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1750,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3187,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 303,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 921,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3324,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 356,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 992,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3461,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 409,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1063,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3598,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 462,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1134,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3735,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 515,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1205,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3872,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 568,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1276,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1409,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 621,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1347,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1546,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 674,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1418,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1683,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 727,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1489,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1820,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 780,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1560,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1957,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 833,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1631,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2094,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 886,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1702,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2231,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 939,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1773,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2368,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 992,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 944,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2505,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1045,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1015,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2642,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1098,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1086,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2779,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1151,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1157,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2916,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 4,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1228,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3053,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 57,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1299,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3190,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 110,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1370,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3327,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 163,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1441,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3464,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 216,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1512,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3601,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 269,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1583,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3738,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 322,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1654,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3875,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 375,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1725,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1412,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 428,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1796,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1549,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 481,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 967,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1686,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 534,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1038,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1823,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 587,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1109,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1960,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 640,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1180,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2097,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 693,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1251,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2234,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 746,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1322,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2371,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 799,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1393,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2508,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 852,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1464,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2645,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 905,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1535,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2782,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 958,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1606,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2919,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1011,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1677,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3056,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1064,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1748,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3193,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1117,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 919,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3330,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1170,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 990,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3467,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 23,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1061,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3604,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 76,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1132,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3741,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 129,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1203,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3878,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 182,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1274,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1415,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 235,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1345,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1552,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 288,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1416,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1689,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 341,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1487,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1826,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 394,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1558,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1963,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 447,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1629,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2100,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 500,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1700,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2237,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 553,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1771,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2374,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 606,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 942,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2511,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 659,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1013,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2648,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 712,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1084,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2785,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 765,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1155,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2922,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 818,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1226,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 37,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3059,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 871,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1297,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 48,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3196,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 924,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1368,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 59,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3333,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 977,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 1439,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 70,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3470,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1030,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1510,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 81,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3607,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1083,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1581,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 92,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3744,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1136,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1652,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 103,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 3881,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 1189,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1723,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 114,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4fc3f7",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1418,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 42,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4db6ac",
+              "time": 1794,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 125,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#7986cb",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1555,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 95,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#f06292",
+              "time": 965,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 136,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#ba68c8",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1692,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 148,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#90a4ae",
+              "time": 1036,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 4,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#4db6ac",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 1
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1829,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 201,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#4fc3f7",
+              "time": 1107,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 1
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 15,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#f06292",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 2
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 1966,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 254,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#7986cb",
+              "time": 1178,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "x": 4,
+          "y": 26,
+          "w": 10,
+          "h": 10,
+          "scrollable": false,
+          "style": {
+            "bg_color": "#90a4ae",
+            "radius": 5,
+            "border_width": 0,
+            "pad": 0
+          },
+          "bind": {
+            "visible": {
+              "tag": "anim_level",
+              "ge": 3
+            }
+          },
+          "animate": [
+            {
+              "prop": "x",
+              "from": 4,
+              "to": 446,
+              "time": 2103,
+              "playback": true,
+              "path": "ease_in_out",
+              "delay": 307,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            },
+            {
+              "prop": "bg_color",
+              "to": "#ba68c8",
+              "time": 1249,
+              "playback": true,
+              "when": {
+                "tag": "anim_level",
+                "ge": 3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "name": "demo_overlay",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 320,
+      "scrollable": false,
+      "style": {
+        "bg_opa": 0,
+        "border_width": 0,
+        "radius": 0,
+        "pad": 0
+      },
+      "bind": {
+        "visible": "demo_on"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "demo_on",
+        "value": false
+      }
+    }
+  ]
+}

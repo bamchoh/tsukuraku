@@ -1,0 +1,954 @@
+{
+  "title": "ツクラク ショーケース (3.5 インチ)",
+  "display": {
+    "width": 480,
+    "height": 320,
+    "fbdev": "/dev/fb0",
+    "touch": {
+      "swap_axes": true,
+      "calibration": [
+        150,
+        3850,
+        3850,
+        220
+      ],
+      "jitter": 12,
+      "smooth": 3,
+      "settle": 1,
+      "release": 1,
+      "lift_ms": 60,
+      "scroll_limit": 8
+    }
+  },
+  "theme": {
+    "dark": true,
+    "primary": "#1e88e5",
+    "secondary": "#1e88e5",
+    "font": 16
+  },
+  "font": {
+    "file": "assets/fonts/NotoSansJP-subset.otf"
+  },
+  "system_language": "ja",
+  "start_screen": "overview",
+  "tags": [
+    {
+      "name": "demo_on",
+      "type": "bool",
+      "init": true
+    },
+    {
+      "name": "demo_step",
+      "type": "int",
+      "init": 0
+    },
+    {
+      "name": "demo_tick",
+      "type": "int",
+      "init": 0
+    },
+    {
+      "name": "plant_run",
+      "type": "bool",
+      "init": true
+    },
+    {
+      "name": "plant_state",
+      "type": "int",
+      "init": 0
+    },
+    {
+      "name": "p1_run",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "p2_run",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "p2_fault",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "p2_boost",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "v1_open",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "dose_run",
+      "type": "bool",
+      "init": true
+    },
+    {
+      "name": "dose_on",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "lvl_raw",
+      "type": "float",
+      "init": 62.0,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "name": "lvl_clean",
+      "type": "float",
+      "init": 48.0,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "name": "chem_lvl",
+      "type": "float",
+      "init": 75.0,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "name": "flow_in",
+      "type": "float",
+      "init": 0.0
+    },
+    {
+      "name": "flow_out",
+      "type": "float",
+      "init": 0.0
+    },
+    {
+      "name": "flow_sp",
+      "type": "int",
+      "init": 80,
+      "min": 20,
+      "max": 120
+    },
+    {
+      "name": "demand",
+      "type": "float",
+      "init": 60.0
+    },
+    {
+      "name": "turb_raw",
+      "type": "float",
+      "init": 12.0
+    },
+    {
+      "name": "turb_out",
+      "type": "float",
+      "init": 0.12
+    },
+    {
+      "name": "turb_hi",
+      "type": "float",
+      "init": 0.5,
+      "min": 0.1,
+      "max": 2.0
+    },
+    {
+      "name": "turb_bad",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "ph",
+      "type": "float",
+      "init": 7.1
+    },
+    {
+      "name": "loop_ms",
+      "type": "int",
+      "init": 100
+    },
+    {
+      "name": "perf_rate",
+      "type": "int",
+      "init": 0
+    },
+    {
+      "name": "anim_level",
+      "type": "int",
+      "init": 3,
+      "min": 0,
+      "max": 3
+    },
+    {
+      "name": "n001",
+      "type": "int",
+      "init": 0
+    },
+    {
+      "name": "n002",
+      "type": "int",
+      "init": 37
+    },
+    {
+      "name": "n003",
+      "type": "int",
+      "init": 74
+    },
+    {
+      "name": "n004",
+      "type": "int",
+      "init": 111
+    },
+    {
+      "name": "n005",
+      "type": "int",
+      "init": 148
+    },
+    {
+      "name": "n006",
+      "type": "int",
+      "init": 185
+    },
+    {
+      "name": "n007",
+      "type": "int",
+      "init": 222
+    },
+    {
+      "name": "n008",
+      "type": "int",
+      "init": 259
+    },
+    {
+      "name": "n009",
+      "type": "int",
+      "init": 296
+    },
+    {
+      "name": "n010",
+      "type": "int",
+      "init": 333
+    },
+    {
+      "name": "n011",
+      "type": "int",
+      "init": 370
+    },
+    {
+      "name": "n012",
+      "type": "int",
+      "init": 407
+    },
+    {
+      "name": "n013",
+      "type": "int",
+      "init": 444
+    },
+    {
+      "name": "n014",
+      "type": "int",
+      "init": 481
+    },
+    {
+      "name": "n015",
+      "type": "int",
+      "init": 518
+    },
+    {
+      "name": "n016",
+      "type": "int",
+      "init": 555
+    },
+    {
+      "name": "n017",
+      "type": "int",
+      "init": 592
+    },
+    {
+      "name": "n018",
+      "type": "int",
+      "init": 629
+    },
+    {
+      "name": "n019",
+      "type": "int",
+      "init": 666
+    },
+    {
+      "name": "n020",
+      "type": "int",
+      "init": 703
+    },
+    {
+      "name": "n021",
+      "type": "int",
+      "init": 740
+    },
+    {
+      "name": "n022",
+      "type": "int",
+      "init": 777
+    },
+    {
+      "name": "n023",
+      "type": "int",
+      "init": 814
+    },
+    {
+      "name": "n024",
+      "type": "int",
+      "init": 851
+    },
+    {
+      "name": "n025",
+      "type": "int",
+      "init": 888
+    },
+    {
+      "name": "n026",
+      "type": "int",
+      "init": 925
+    },
+    {
+      "name": "n027",
+      "type": "int",
+      "init": 962
+    },
+    {
+      "name": "n028",
+      "type": "int",
+      "init": 999
+    },
+    {
+      "name": "n029",
+      "type": "int",
+      "init": 36
+    },
+    {
+      "name": "n030",
+      "type": "int",
+      "init": 73
+    },
+    {
+      "name": "n031",
+      "type": "int",
+      "init": 110
+    },
+    {
+      "name": "n032",
+      "type": "int",
+      "init": 147
+    },
+    {
+      "name": "n033",
+      "type": "int",
+      "init": 184
+    },
+    {
+      "name": "n034",
+      "type": "int",
+      "init": 221
+    },
+    {
+      "name": "n035",
+      "type": "int",
+      "init": 258
+    },
+    {
+      "name": "n036",
+      "type": "int",
+      "init": 295
+    },
+    {
+      "name": "n037",
+      "type": "int",
+      "init": 332
+    },
+    {
+      "name": "n038",
+      "type": "int",
+      "init": 369
+    },
+    {
+      "name": "n039",
+      "type": "int",
+      "init": 406
+    },
+    {
+      "name": "n040",
+      "type": "int",
+      "init": 443
+    },
+    {
+      "name": "n041",
+      "type": "int",
+      "init": 480
+    },
+    {
+      "name": "n042",
+      "type": "int",
+      "init": 517
+    },
+    {
+      "name": "n043",
+      "type": "int",
+      "init": 554
+    },
+    {
+      "name": "n044",
+      "type": "int",
+      "init": 591
+    },
+    {
+      "name": "n045",
+      "type": "int",
+      "init": 628
+    },
+    {
+      "name": "n046",
+      "type": "int",
+      "init": 665
+    },
+    {
+      "name": "n047",
+      "type": "int",
+      "init": 702
+    },
+    {
+      "name": "n048",
+      "type": "int",
+      "init": 739
+    },
+    {
+      "name": "n049",
+      "type": "int",
+      "init": 776
+    },
+    {
+      "name": "n050",
+      "type": "int",
+      "init": 813
+    },
+    {
+      "name": "n051",
+      "type": "int",
+      "init": 850
+    },
+    {
+      "name": "n052",
+      "type": "int",
+      "init": 887
+    },
+    {
+      "name": "n053",
+      "type": "int",
+      "init": 924
+    },
+    {
+      "name": "n054",
+      "type": "int",
+      "init": 961
+    },
+    {
+      "name": "n055",
+      "type": "int",
+      "init": 998
+    },
+    {
+      "name": "n056",
+      "type": "int",
+      "init": 35
+    },
+    {
+      "name": "n057",
+      "type": "int",
+      "init": 72
+    },
+    {
+      "name": "n058",
+      "type": "int",
+      "init": 109
+    },
+    {
+      "name": "n059",
+      "type": "int",
+      "init": 146
+    },
+    {
+      "name": "n060",
+      "type": "int",
+      "init": 183
+    },
+    {
+      "name": "n061",
+      "type": "int",
+      "init": 220
+    },
+    {
+      "name": "n062",
+      "type": "int",
+      "init": 257
+    },
+    {
+      "name": "n063",
+      "type": "int",
+      "init": 294
+    },
+    {
+      "name": "n064",
+      "type": "int",
+      "init": 331
+    },
+    {
+      "name": "n065",
+      "type": "int",
+      "init": 368
+    },
+    {
+      "name": "n066",
+      "type": "int",
+      "init": 405
+    },
+    {
+      "name": "n067",
+      "type": "int",
+      "init": 442
+    },
+    {
+      "name": "n068",
+      "type": "int",
+      "init": 479
+    },
+    {
+      "name": "n069",
+      "type": "int",
+      "init": 516
+    },
+    {
+      "name": "n070",
+      "type": "int",
+      "init": 553
+    },
+    {
+      "name": "n071",
+      "type": "int",
+      "init": 590
+    },
+    {
+      "name": "n072",
+      "type": "int",
+      "init": 627
+    },
+    {
+      "name": "n073",
+      "type": "int",
+      "init": 664
+    },
+    {
+      "name": "n074",
+      "type": "int",
+      "init": 701
+    },
+    {
+      "name": "n075",
+      "type": "int",
+      "init": 738
+    },
+    {
+      "name": "n076",
+      "type": "int",
+      "init": 775
+    },
+    {
+      "name": "n077",
+      "type": "int",
+      "init": 812
+    },
+    {
+      "name": "n078",
+      "type": "int",
+      "init": 849
+    },
+    {
+      "name": "n079",
+      "type": "int",
+      "init": 886
+    },
+    {
+      "name": "n080",
+      "type": "int",
+      "init": 923
+    },
+    {
+      "name": "n081",
+      "type": "int",
+      "init": 960
+    },
+    {
+      "name": "n082",
+      "type": "int",
+      "init": 997
+    },
+    {
+      "name": "n083",
+      "type": "int",
+      "init": 34
+    },
+    {
+      "name": "n084",
+      "type": "int",
+      "init": 71
+    },
+    {
+      "name": "n085",
+      "type": "int",
+      "init": 108
+    },
+    {
+      "name": "n086",
+      "type": "int",
+      "init": 145
+    },
+    {
+      "name": "n087",
+      "type": "int",
+      "init": 182
+    },
+    {
+      "name": "n088",
+      "type": "int",
+      "init": 219
+    },
+    {
+      "name": "n089",
+      "type": "int",
+      "init": 256
+    },
+    {
+      "name": "n090",
+      "type": "int",
+      "init": 293
+    },
+    {
+      "name": "n091",
+      "type": "int",
+      "init": 330
+    },
+    {
+      "name": "n092",
+      "type": "int",
+      "init": 367
+    },
+    {
+      "name": "n093",
+      "type": "int",
+      "init": 404
+    },
+    {
+      "name": "n094",
+      "type": "int",
+      "init": 441
+    },
+    {
+      "name": "n095",
+      "type": "int",
+      "init": 478
+    },
+    {
+      "name": "n096",
+      "type": "int",
+      "init": 515
+    },
+    {
+      "name": "n097",
+      "type": "int",
+      "init": 552
+    },
+    {
+      "name": "n098",
+      "type": "int",
+      "init": 589
+    },
+    {
+      "name": "n099",
+      "type": "int",
+      "init": 626
+    },
+    {
+      "name": "n100",
+      "type": "int",
+      "init": 663
+    },
+    {
+      "name": "n101",
+      "type": "int",
+      "init": 700
+    },
+    {
+      "name": "n102",
+      "type": "int",
+      "init": 737
+    },
+    {
+      "name": "n103",
+      "type": "int",
+      "init": 774
+    },
+    {
+      "name": "n104",
+      "type": "int",
+      "init": 811
+    },
+    {
+      "name": "n105",
+      "type": "int",
+      "init": 848
+    },
+    {
+      "name": "n106",
+      "type": "int",
+      "init": 885
+    },
+    {
+      "name": "n107",
+      "type": "int",
+      "init": 922
+    },
+    {
+      "name": "n108",
+      "type": "int",
+      "init": 959
+    },
+    {
+      "name": "n109",
+      "type": "int",
+      "init": 996
+    },
+    {
+      "name": "n110",
+      "type": "int",
+      "init": 33
+    },
+    {
+      "name": "n111",
+      "type": "int",
+      "init": 70
+    },
+    {
+      "name": "n112",
+      "type": "int",
+      "init": 107
+    },
+    {
+      "name": "n113",
+      "type": "int",
+      "init": 144
+    },
+    {
+      "name": "n114",
+      "type": "int",
+      "init": 181
+    },
+    {
+      "name": "n115",
+      "type": "int",
+      "init": 218
+    },
+    {
+      "name": "n116",
+      "type": "int",
+      "init": 255
+    },
+    {
+      "name": "n117",
+      "type": "int",
+      "init": 292
+    },
+    {
+      "name": "n118",
+      "type": "int",
+      "init": 329
+    },
+    {
+      "name": "n119",
+      "type": "int",
+      "init": 366
+    },
+    {
+      "name": "n120",
+      "type": "int",
+      "init": 403
+    }
+  ],
+  "simulation": {
+    "items": [
+      {
+        "tag": "turb_raw",
+        "mode": "sine",
+        "min": 8,
+        "max": 20,
+        "period_ms": 30000,
+        "noise": 0.5
+      },
+      {
+        "tag": "ph",
+        "mode": "sine",
+        "min": 6.9,
+        "max": 7.4,
+        "period_ms": 20000,
+        "noise": 0.02
+      },
+      {
+        "tag": "demand",
+        "mode": "sine",
+        "min": 40,
+        "max": 90,
+        "period_ms": 45000,
+        "noise": 2
+      }
+    ]
+  },
+  "equipment": [
+    {
+      "id": "p1",
+      "name": "P1 送水ポンプ",
+      "screens": [
+        "overview",
+        "setup"
+      ],
+      "tags": {
+        "running": "p1_run"
+      }
+    },
+    {
+      "id": "p2",
+      "name": "P2 配水ポンプ",
+      "screens": [
+        "overview",
+        "setup"
+      ],
+      "tags": {
+        "running": "p2_run",
+        "fault": "p2_fault"
+      }
+    }
+  ],
+  "alarms": {
+    "items": [
+      {
+        "name": "p2_fault",
+        "tag": "p2_fault",
+        "severity": "critical",
+        "equipment": "P2",
+        "message": "配水ポンプ P2 故障"
+      },
+      {
+        "name": "turb_high",
+        "tag": "turb_out",
+        "condition": "gt",
+        "value_tag": "turb_hi",
+        "severity": "warning",
+        "delay_ms": 2000,
+        "deadband": 0.05,
+        "message": "処理水の濁度が高い"
+      },
+      {
+        "name": "clean_high",
+        "tag": "lvl_clean",
+        "condition": "ge",
+        "value": 95,
+        "severity": "info",
+        "ack": false,
+        "deadband": 3,
+        "message": "処理水槽の水位が高い"
+      },
+      {
+        "name": "raw_low",
+        "tag": "lvl_raw",
+        "condition": "le",
+        "value": 10,
+        "severity": "warning",
+        "deadband": 3,
+        "message": "原水槽の水位が低い"
+      }
+    ]
+  },
+  "recipes": {
+    "books": [
+      {
+        "name": "plant",
+        "items": [
+          {
+            "tag": "flow_sp",
+            "label": "送水量",
+            "unit": "m3/h"
+          },
+          {
+            "tag": "turb_hi",
+            "label": "濁度の上限",
+            "unit": "NTU"
+          },
+          {
+            "tag": "dose_run",
+            "label": "薬注"
+          }
+        ],
+        "recipes": [
+          {
+            "name": "標準",
+            "values": {
+              "flow_sp": 80,
+              "turb_hi": 0.5,
+              "dose_run": true
+            }
+          },
+          {
+            "name": "節水",
+            "values": {
+              "flow_sp": 50,
+              "turb_hi": 0.5,
+              "dose_run": true
+            }
+          },
+          {
+            "name": "高負荷",
+            "values": {
+              "flow_sp": 110,
+              "turb_hi": 0.8,
+              "dose_run": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": [
+    {
+      "name": "plant",
+      "trigger": "interval",
+      "interval_ms": 200,
+      "file": "scripts/plant.lua"
+    },
+    {
+      "name": "perf",
+      "trigger": "interval",
+      "interval_ms": 100,
+      "file": "scripts/perf.lua"
+    },
+    {
+      "name": "demo",
+      "trigger": "interval",
+      "interval_ms": 500,
+      "file": "scripts/demo.lua"
+    }
+  ],
+  "screens": [
+    "screens/frame.json",
+    "screens/overview.json",
+    "screens/perf_num.json",
+    "screens/perf_anim.json",
+    "screens/gauges.json",
+    "screens/setup.json",
+    "screens/alarms.json"
+  ]
+}

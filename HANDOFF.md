@@ -37,6 +37,10 @@
    end-to-end test); #144 designer dialog looks right (CDP shot) but ja leaves English -> #638; dropped: Sparkplug,
    R6, #364 (no real photo). #144 Install / Reject by touch on the Pi: done with the user (2026-12-12, comment on #144). The Pi now runs the repo lcd35 + the main runtime; the metro demo that ran there (no display.touch calibration, so taps landed elsewhere) is in ~/backup/lcd35-metro-20261212 on the Pi.
 
+6. Pi showcase demo (user, 2026-12-12), done: new projects/showcase35 (480x320, ja, simulated): a plant drawn with
+   the new shapes, perf screens (many fast numbers; many animated objects; sys.health), 2-3 feature screens, an auto demo
+   mode that walks the screens. Runs on the Pi (CPU at most ~30 % of one core, demo seen walking the screens).
+
 ## Pending
 
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
