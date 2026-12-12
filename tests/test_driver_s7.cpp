@@ -1698,7 +1698,6 @@ TEST_CASE("s7: an address without a tag is read and written, the PLC's refusal i
     CHECK(ask(d, "MW100", "float").error.find("MD4") != std::string::npos);
     CHECK(ask(d, "MD65530", "int32", 2).error.find("last byte") != std::string::npos);
     CHECK(srv.writes == before);
-    const int reads_after = srv.requests;
     // (the tag is read all the while: nothing but its reads went out)
     {
         std::lock_guard<std::mutex> g(srv.mutex);
@@ -1706,7 +1705,9 @@ TEST_CASE("s7: an address without a tag is read and written, the PLC's refusal i
         for(const Bytes& f : srv.frames) if(f[10] == 0x04 && f[11] == 1 && (f[20] != kDB || f[23] != 0)) other++;
         CHECK(other == 15);                                             // the 15 good questions above
     }
-    CHECK(reads_after > reads);
+    // (the questions above are answered without the PLC and may all be done within one poll_ms: the next read of the
+    // tag is waited for, not expected to be there already - it failed now and then on CI, #585)
+    CHECK(wait_for([&] { return srv.requests > reads; }));
 
     // what the PLC refuses is told in words; the tags go on
     r = ask(d, "DB9.DBW0");
