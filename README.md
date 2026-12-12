@@ -2000,6 +2000,7 @@ reaches the screens and the other drivers (Modbus and so on). The implementation
 - With `"security": "none"` every node is read-only (`BadNotWritable`, and the access level of the node says so), unless the project
   has `"allow_insecure_write": true`. Use `none` for trying things out on a closed network; for a SCADA that writes, use security.
 - A read fetches the value from the tag store each time, so Subscription / MonitoredItem also get the latest value.
+- **SourceTimestamp is when the value was read from the PLC** (every read, also of the same value; for a tag no device reads: its last change, else the start), not when the client asks. A client that wrote a node and reads it back before the next read of the PLC gets the old value - and sees by this time that it is older than its write. ServerTimestamp is the time of the answer.
 - With security, the `None` endpoint is only there for finding the endpoints (GetEndpoints): a session needs a secure channel.
   Security policies are those of open62541 with mbedTLS (Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss ...).
 - Connecting a SCADA or UaExpert: put its certificate (DER) into the project and list it in `client_certs` (or copy it to `pki/trusted/` on the device),

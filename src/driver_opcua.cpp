@@ -197,7 +197,8 @@ UA_StatusCode OpcUaServerDriver::on_read(UA_Server*, const UA_NodeId*, void*, co
                                          UA_Boolean with_timestamp, const UA_NumericRange*, UA_DataValue* out)
 {
     const Node* node = static_cast<const Node*>(ctx);
-    Value v = node->tag->get();
+    int64_t when = 0;
+    Value v = node->tag->get(&when);
     UA_StatusCode rc;
     switch(node->tag->type()) {
         case TagType::Bool: { UA_Boolean b = v.num != 0; rc = UA_Variant_setScalarCopy(&out->value, &b, &UA_TYPES[UA_TYPES_BOOLEAN]); break; }
@@ -213,7 +214,10 @@ UA_StatusCode OpcUaServerDriver::on_read(UA_Server*, const UA_NodeId*, void*, co
     }
     if(rc != UA_STATUSCODE_GOOD) return rc;
     out->hasValue = true;
-    if(with_timestamp) { out->hasSourceTimestamp = true; out->sourceTimestamp = UA_DateTime_now(); }
+    // SourceTimestamp: when the value was read from the PLC (or last changed on the HMI side) - not now: a client that
+    // wrote a node and reads it back before the next read of the PLC gets the value from before, and sees by this time
+    // that it is older than its write (#574). The initial value: when the tag was made. ServerTimestamp: open62541.
+    if(with_timestamp && when > 0) { out->hasSourceTimestamp = true; out->sourceTimestamp = UA_DATETIME_UNIX_EPOCH + when * UA_DATETIME_USEC; }
     return UA_STATUSCODE_GOOD;
 }
 

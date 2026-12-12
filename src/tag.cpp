@@ -1,5 +1,6 @@
 #include "tag.hpp"
 #include "util.hpp"
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -244,6 +245,13 @@ Value Tag::get() const
     return value_;
 }
 
+Value Tag::get(int64_t* unix_us) const
+{
+    std::lock_guard<std::mutex> lock(store_.mutex_);
+    if(unix_us) *unix_us = value_time_;
+    return value_;
+}
+
 double Tag::get_number() const
 {
     std::lock_guard<std::mutex> lock(store_.mutex_);
@@ -327,6 +335,8 @@ bool Tag::store(Value nv, const void* source, bool from_device, bool command)
         device_stamp_ = next_stamp();
     }
     bool changed = (type_ == TagType::String) ? value_.str != nv.str : value_.num != nv.num;
+    if(from_device || changed)
+        value_time_ = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     if(changed) {
         value_ = std::move(nv);
         dirty_ = true;
@@ -420,6 +430,7 @@ Tag* TagStore::create(const std::string& name, TagType type, const Value* init, 
     }
     std::unique_ptr<Tag> t(new Tag(*this, name, type, has_limits, min, max));
     if(init) t->value_ = t->coerce(*init);
+    t->value_time_ = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     std::lock_guard<std::mutex> lock(mutex_);
     tags_.push_back(std::move(t));
     index_[name] = tags_.back().get();
