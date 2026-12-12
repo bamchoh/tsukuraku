@@ -35,7 +35,7 @@
    saved as 48272.0 (src/system_driver.cpp apply: atof), #637 reusable parts by equipment (on hold); mail checks added
    to #39; key width already in #434 U8; Q3-5 done (badge.cpp:116 count), Q3-8 done by code (page + restart; no
    end-to-end test); #144 designer dialog looks right (CDP shot) but ja leaves English -> #638; dropped: Sparkplug,
-   R6, #364 (no real photo). Left: #144 Install / Reject by touch on the Pi screen - needs a person at the Pi.
+   R6, #364 (no real photo). #144 Install / Reject by touch on the Pi: done with the user (2026-12-12, comment on #144). The Pi now runs the repo lcd35 + the main runtime; the metro demo that ran there (no display.touch calibration, so taps landed elsewhere) is in ~/backup/lcd35-metro-20261212 on the Pi.
 
 ## Pending
 
