@@ -81,6 +81,32 @@ TEST_CASE("shape: fill level 40 % fills the bottom only")
     CHECK(color_near(pixel(s, 50, 30), GREEN));
 }
 
+TEST_CASE("shape: fill_from top / left / right fills from that side (#687)")
+{
+    Runtime rt;
+    const char* base = R"("type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "empty_fill": "#00ff00", "value": 30)";
+    lv_obj_t* s = show(std::string("{ ") + base + R"(, "fill_from": "top" })");
+    CHECK(color_near(pixel(s, 50, 10), RED));
+    CHECK(color_near(pixel(s, 50, 90), GREEN));
+    s = show(std::string("{ ") + base + R"(, "fill_from": "left" })");
+    CHECK(color_near(pixel(s, 10, 50), RED));
+    CHECK(color_near(pixel(s, 40, 50), GREEN));
+    CHECK(color_near(pixel(s, 90, 50), GREEN));
+    s = show(std::string("{ ") + base + R"(, "fill_from": "right" })");
+    CHECK(color_near(pixel(s, 90, 50), RED));
+    CHECK(color_near(pixel(s, 60, 50), GREEN));
+    CHECK(color_near(pixel(s, 10, 50), GREEN));
+    // a polygon: across the box of its points (x 50 .. 150), full and empty reach its edges
+    s = show(R"({ "type": "shape", "shape": "polygon", "w": 200, "h": 200, "points": [[50,50],[150,50],[150,150],[50,150]],
+        "fill": "#ff0000", "empty_fill": "#00ff00", "value": 50, "fill_from": "left" })");
+    CHECK(color_near(pixel(s, 60, 100), RED));
+    CHECK(color_near(pixel(s, 140, 100), GREEN));
+    s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "empty_fill": "#00ff00", "value": 100, "fill_from": "right" })");
+    CHECK(color_near(pixel(s, 2, 50), RED));
+    s = show(R"({ "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "empty_fill": "#00ff00", "value": 0, "fill_from": "top" })");
+    CHECK(color_near(pixel(s, 50, 2), GREEN));
+}
+
 TEST_CASE("shape: ellipse corners stay empty")
 {
     Runtime rt;

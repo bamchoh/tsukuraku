@@ -3182,6 +3182,26 @@
     App.doRefresh();
   });
 
+  await test('shape: fill_from top / left / right draws the level from that side, as the runtime (#687)', async () => {
+    const n0 = M.screen().children.length, base = { type: 'shape', y: 10, w: 100, h: 100, fill: '#ff0000', empty_fill: '#00ff00', stroke_width: 0, value: 30 };
+    for (const [i, from] of ['top', 'left', 'right', 'bottom'].entries()) M.screen().children.push(Object.assign({}, base, { x: 10 + 110 * i, fill_from: from }));
+    App.doRefresh();
+    // the band of each part: its clip rectangle
+    const band = (i, c) => {
+      const f = el(String(n0 + i)).querySelector('[fill="' + c + '"][clip-path]');
+      const r = el(String(n0 + i)).querySelector(f.getAttribute('clip-path').replace(/^url\((.*)\)$/, '$1') + ' rect');
+      const v = k => +r.getAttribute(k);
+      return [v('x'), v('y'), v('x') + v('width'), v('y') + v('height')];
+    };
+    const big = 0x4000;
+    eq([band(0, '#ff0000')[3], band(0, '#00ff00')[1]], [30, 30], 'top: fill above y 30, empty below');
+    eq([band(1, '#ff0000')[2], band(1, '#00ff00')[0]], [30, 30], 'left: fill left of x 30');
+    eq([band(2, '#ff0000')[0], band(2, '#00ff00')[2]], [70, 70], 'right: fill right of x 70');
+    eq([band(3, '#ff0000')[1], band(3, '#00ff00')[3]], [70, 70], 'bottom (default): fill below y 70');
+    eq(band(1, '#ff0000')[1], -big, 'across: the band is as high as can be');
+    M.screen().children.splice(n0, 4); App.doRefresh();
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);
