@@ -67,8 +67,9 @@
    keeps "80 L/min"). #656 merged. #657 also fixes a test leak (Project::load left the keyboard light; the
    fixture's reset_globals now puts it back) that broke "shift: the key shows its state" in a random order.
    Flaky (not ours): Linux small run failed once - keys page port 46022 in use by a parallel test -> issue #658.
-   #657 merged (2026-12-12). Next: deploy to the Pi (lcd35) for the user to try (WSL hung on build.sh -j;
-   cmake --build build-fbdev-aarch64 -j2 in the background works, takes > 10 min on /mnt/d).
+   #657 merged and deployed to the Pi (lcd35, 18:15; checked by tap.py + fb0: box "40", "%" beside it, no caret
+   after the close). WSL hung on build.sh -j: cmake --build build-fbdev-aarch64 -j2 in the background works (> 10 min).
+   Next: the user tries it on the Pi.
 
 ## Pending
 
