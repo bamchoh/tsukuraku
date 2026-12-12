@@ -409,3 +409,223 @@ TEST_CASE("keys: OK is drawn as one key")
 }
 
 } // TEST_SUITE
+
+// ---- a value refused at OK: the keyboard stays open, the band says why ----
+namespace {
+// A key of the keyboard pressed as the button matrix does: selected, then "value changed".
+void key(lv_obj_t* kb, const std::string& text)
+{
+    const std::vector<uint32_t> at = keys_with(kb, text);
+    REQUIRE_FALSE(at.empty());
+    lv_buttonmatrix_set_selected_button(kb, at[0]);
+    send(kb, LV_EVENT_VALUE_CHANGED);
+}
+void ok(lv_obj_t* kb) { key(kb, keyboard_done_text()); }
+void type(lv_obj_t* kb, const std::string& digits)
+{
+    for(char c : digits) key(kb, std::string(1, c));
+}
+
+// flow 20..120 in a field, a "Run" button beside it, the keyboard at the bottom.
+struct Flow {
+    Runtime rt;
+    Tag* flow = nullptr;
+    Tag* run = nullptr;
+    lv_obj_t *s = nullptr, *field = nullptr, *b_run = nullptr, *kb = nullptr;
+    Finger finger;
+    Flow()
+    {
+        flow = rt.tag("flow", TagType::Int, 80, 20, 120);
+        run = rt.tag("run", TagType::Int, 0);
+        s = show(J(R"json([
+            { "type": "numeric_display", "bind": "flow", "input": true, "x": 10, "y": 10, "w": 120, "h": 36 },
+            { "type": "button", "text": "Run", "x": 200, "y": 10, "w": 100, "h": 40, "on_click": { "action": "set", "tag": "run", "value": 1 } },
+            { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+        rt.advance(50);
+        field = lv_obj_get_child(s, 0);
+        b_run = lv_obj_get_child(s, 1);
+        kb = find_class(s, &lv_keyboard_class);
+        REQUIRE(kb);
+        finger.tap(field, rt);
+        REQUIRE(shown(kb));
+        REQUIRE(lv_keyboard_get_textarea(kb) == field);
+    }
+    ~Flow() { ui().unload_all(); }
+    void refuse_130()
+    {
+        type(kb, "130");
+        REQUIRE(ta_text(field) == "130");
+        ok(kb);
+    }
+};
+} // namespace
+
+TEST_SUITE("usability") {
+
+TEST_CASE("OK refused: out of range keeps the keyboard open with the typed value and a red line")
+{
+    Flow f;
+    f.refuse_130();
+    CHECK(shown(f.kb));
+    CHECK(shown(keyboard_band(f.kb)));
+    CHECK(lv_keyboard_get_textarea(f.kb) == f.field);
+    CHECK(keyboard_band_text(f.kb, 1) == "130");
+    CHECK(ta_text(f.field) == "130");
+    const std::string line = keyboard_band_text(f.kb, 2);
+    CHECK(line.find("Not written: out of range") != std::string::npos);
+    CHECK(line.find("20 - 120") != std::string::npos);
+    CHECK(f.flow->get_number() == 80);
+    CHECK(note_obj() == nullptr);                               // (said in the band, not beside the field)
+}
+
+TEST_CASE("OK refused: the next key clears the red; a value in range then writes and closes")
+{
+    Flow f;
+    f.refuse_130();
+    REQUIRE(keyboard_band_text(f.kb, 2).find("Not written") != std::string::npos);
+    key(f.kb, LV_SYMBOL_BACKSPACE);
+    CHECK(keyboard_band_text(f.kb, 2).find("Not written") == std::string::npos);
+    CHECK(keyboard_band_text(f.kb, 2).find("20 - 120") != std::string::npos);     // (the range again)
+    CHECK(ta_text(f.field) == "13");
+    key(f.kb, LV_SYMBOL_BACKSPACE);
+    key(f.kb, LV_SYMBOL_BACKSPACE);
+    type(f.kb, "90");
+    REQUIRE(ta_text(f.field) == "90");
+    ok(f.kb);
+    CHECK(f.flow->get_number() == 90);
+    CHECK_FALSE(shown(f.kb));
+    CHECK_FALSE(shown(keyboard_band(f.kb)));
+    CHECK(ta_text(f.field) == "90");
+}
+
+TEST_CASE("OK refused: OK again without a key is refused again - the keyboard stays")
+{
+    Flow f;
+    f.refuse_130();
+    ok(f.kb);
+    CHECK(shown(f.kb));
+    CHECK(ta_text(f.field) == "130");
+    CHECK(keyboard_band_text(f.kb, 2).find("Not written: out of range") != std::string::npos);
+    CHECK(f.flow->get_number() == 80);
+}
+
+TEST_CASE("OK refused, then the band's close: nothing written, field shows the tag, no note")
+{
+    Flow f;
+    f.refuse_130();
+    REQUIRE(shown(f.kb));
+    lv_obj_t* x = band_close(f.kb);
+    REQUIRE(x);
+    f.finger.tap(x, f.rt);
+    CHECK_FALSE(shown(f.kb));
+    CHECK_FALSE(shown(keyboard_band(f.kb)));
+    CHECK(ta_text(f.field) == "80");
+    CHECK(f.flow->get_number() == 80);
+    CHECK(note_obj() == nullptr);
+    // opened again: the band has the range, not the old refusal
+    f.finger.tap(f.field, f.rt);
+    REQUIRE(shown(f.kb));
+    CHECK(keyboard_band_text(f.kb, 2).find("Not written") == std::string::npos);
+    CHECK(keyboard_band_text(f.kb, 1) == "80");
+}
+
+TEST_CASE("OK refused, then a press beside the keyboard: discarded, the press reaches nothing")
+{
+    Flow f;
+    f.refuse_130();
+    REQUIRE(shown(f.kb));
+    f.finger.tap(f.b_run, f.rt);
+    CHECK_FALSE(shown(f.kb));
+    CHECK_FALSE(shown(keyboard_band(f.kb)));
+    CHECK(f.run->get_number() == 0);                            // (#385: the press that closes works nothing)
+    CHECK(ta_text(f.field) == "80");
+    CHECK(f.flow->get_number() == 80);
+}
+
+TEST_CASE("OK refused: not a number / whole numbers only go to the band; a password field's error has no typed text")
+{
+    Runtime rt;
+    Tag* n = rt.tag("n", TagType::Int, 5);
+    Tag* pin = rt.tag("pin", TagType::Int, 1234);
+    Finger finger;
+    lv_obj_t* s = show(J(R"json([
+        { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 120, "h": 36 },
+        { "type": "numeric_display", "bind": "pin", "input": true, "password": true, "x": 150, "y": 10, "w": 120, "h": 36 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    lv_obj_t* fn = lv_obj_get_child(s, 0);
+    lv_obj_t* fp = lv_obj_get_child(s, 1);
+
+    finger.tap(fn, rt);
+    REQUIRE(lv_keyboard_get_textarea(kb) == fn);
+    lv_textarea_set_text(fn, "1-2");
+    ok(kb);
+    CHECK(shown(kb));
+    CHECK(ta_text(fn) == "1-2");
+    CHECK(keyboard_band_text(kb, 2).find("Not written: not a number") != std::string::npos);
+    CHECK(keyboard_band_text(kb, 2).find("1-2") != std::string::npos);    // (what was typed, said)
+    lv_textarea_set_text(fn, "1.5");
+    ok(kb);
+    CHECK(shown(kb));
+    CHECK(keyboard_band_text(kb, 2).find("Not written: whole numbers only") != std::string::npos);
+    CHECK(n->get_number() == 5);
+    CHECK(note_obj() == nullptr);
+
+    finger.tap(fp, rt);
+    REQUIRE(lv_keyboard_get_textarea(kb) == fp);
+    lv_textarea_set_text(fp, "1-2");
+    ok(kb);
+    CHECK(shown(kb));
+    CHECK(keyboard_band_text(kb, 1) == "***");
+    const std::string line = keyboard_band_text(kb, 2);
+    CHECK(line.find("Not written: not a number") != std::string::npos);
+    CHECK(line.find("1-2") == std::string::npos);               // never what was typed into a password field
+    CHECK(line.find("1") == std::string::npos);
+    lv_textarea_set_text(fp, "1.5");
+    ok(kb);
+    CHECK(shown(kb));
+    CHECK(keyboard_band_text(kb, 2).find("Not written: whole numbers only") != std::string::npos);
+    CHECK(keyboard_band_text(kb, 2).find("1.5") == std::string::npos);
+    CHECK(pin->get_number() == 1234);
+    CHECK(note_obj() == nullptr);
+    lv_obj_send_event(fp, LV_EVENT_CANCEL, nullptr);
+    ui().unload_all();
+}
+
+TEST_CASE("OK refused: Enter from a hardware keyboard (the field alone) is a note by the field, as before")
+{
+    Flow f;
+    lv_textarea_set_text(f.field, "130");
+    send(f.field, LV_EVENT_READY);
+    CHECK_FALSE(shown(f.kb));
+    CHECK(ta_text(f.field) == "80");
+    CHECK(f.flow->get_number() == 80);
+    CHECK(note().find("Not written: out of range") == 0);
+}
+
+TEST_CASE("OK refused: a write the tag refuses later than the value check closes the keyboard, as before")
+{
+    Runtime rt;
+    Tag* h = rt.tag("sys.health.cpu", TagType::Float, 5);        // (reported by the runtime: refused at the tag step)
+    Finger finger;
+    lv_obj_t* s = show(J(R"json([
+        { "type": "numeric_display", "bind": "sys.health.cpu", "input": true, "x": 10, "y": 10, "w": 120, "h": 36 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    lv_obj_t* field = lv_obj_get_child(s, 0);
+    finger.tap(field, rt);
+    REQUIRE(shown(kb));
+    type(kb, "7");
+    ok(kb);
+    CHECK_FALSE(shown(kb));
+    CHECK_FALSE(shown(keyboard_band(kb)));
+    CHECK(ta_text(field) == "5");
+    CHECK(h->get_number() == 5);
+    ui().unload_all();
+}
+
+} // TEST_SUITE

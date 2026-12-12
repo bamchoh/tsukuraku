@@ -258,6 +258,10 @@ bool s_note_is_error();                 // the note shown is a red one (a value 
 // avoid: what the note must not cover (an open keyboard and its band): above or below the field, else above or below them
 void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms, const std::vector<lv_obj_t*>& avoid = {});
 void note_keep_clear(const std::vector<lv_obj_t*>& avoid);   // the note shown now: moved clear of these (or gone)
+// A value that is not written, said: field is the one whose OK of the screen keyboard is being handled - the band says
+// it in red, the OK is refused (the keyboard stays open, what was typed stays) and true; else a red note by the field
+// and false (the caller shows the tag again, as before).
+bool note_refusal(lv_obj_t* field, const std::string& text);
 // The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
 // a tag a driver reads - or a condition that compares with such a tag.
 bool binding_shows_stale(const Binding& b);

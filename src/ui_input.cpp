@@ -313,6 +313,26 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms,
 }
 void note_keep_clear(const std::vector<lv_obj_t*>& avoid) { place_note(avoid); }
 
+// The OK of a screen keyboard being handled (kb_value_changed): its screen, the field, and whether the field refused it.
+static Screen* s_ok_screen = nullptr;
+static lv_obj_t* s_ok_field = nullptr;
+static bool s_ok_refused = false;
+static bool ok_in_progress(lv_obj_t* ta) { return ta && ta == s_ok_field; }
+
+bool note_refusal(lv_obj_t* field, const std::string& text)
+{
+    if(ok_in_progress(field) && s_ok_screen && s_ok_screen->kb_band) {
+        s_ok_refused = true;
+        // (the edit session ended with the OK - write_from_widget: what is in the field is still typed, the next OK writes it)
+        set_mark(field, MARK_TYPED, true);
+        if(s_note && s_note_is_error()) hide_note();            // (an older refusal: the band says the one that counts)
+        s_ok_screen->kb_band->error = text;                     // (shown in red once the OK key is done: Impl::on_keyboard_key)
+        return true;
+    }
+    show_note(field, text, true, 4000);
+    return false;
+}
+
 bool s_kb_light = false;            // the theme of the project is light: the keyboard is too
 
 void tap_only(lv_event_t* e)
@@ -389,6 +409,9 @@ void kb_value_changed(lv_event_t* e)
     const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
     const KbKey kind = id == LV_BUTTONMATRIX_BUTTON_NONE ? KbKey::Letter : kb_key(lv_buttonmatrix_get_button_text(kb, id));
     lv_obj_t* ta = lv_keyboard_get_textarea(kb);
+    Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
+    // a key after a refused OK: the band's red goes - the range again (Impl::on_keyboard_key, after this, shows the band)
+    if(kind != KbKey::Done && scr && scr->kb_band) scr->kb_band->error.clear();
     if(id != LV_BUTTONMATRIX_BUTTON_NONE) {
         // the key that leads to the letters with accents (small / capital): another layout, nothing typed
         const char* txt = lv_buttonmatrix_get_button_text(kb, id);
@@ -398,8 +421,19 @@ void kb_value_changed(lv_event_t* e)
     if(kind == KbKey::Clear) { if(ta) lv_textarea_set_text(ta, ""); return; }      // (nothing is written yet: the band's close button still leaves the value as it was)
     if(kind != KbKey::Done) { lv_keyboard_def_event_cb(e); return; }
     const lv_event_code_t code = LV_EVENT_READY;
-    if(lv_obj_send_event(kb, code, nullptr) != LV_RESULT_OK) return;       // (as LVGL does for its own keys: the keyboard first, then the field)
-    if(ta && lv_obj_is_valid(ta)) lv_obj_send_event(ta, code, nullptr);
+    if(!ta || !lv_obj_is_valid(ta)) { lv_obj_send_event(kb, code, nullptr); return; }
+    // The field first: its binding checks the value. Refused (out of range, not a number, a fraction - note_refusal),
+    // the keyboard stays open with what was typed and the band says why; else the keyboard closes (its READY).
+    s_ok_screen = scr;
+    s_ok_field = ta;
+    s_ok_refused = false;
+    const lv_result_t res = lv_obj_send_event(ta, code, nullptr);
+    const bool refused = s_ok_refused;
+    s_ok_screen = nullptr;
+    s_ok_field = nullptr;
+    s_ok_refused = false;
+    if(res != LV_RESULT_OK || refused || !lv_obj_is_valid(kb)) return;
+    lv_obj_send_event(kb, code, nullptr);
 }
 
 void install_keyboard_maps(lv_obj_t* kb)
@@ -535,6 +569,8 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
     }
     else if(code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
         if(s_note && !s_note_error) hide_note();
+        // (the OK key: the value is not checked yet - a refusal keeps the keyboard open; its own READY hides it, kb_value_changed)
+        if(code == LV_EVENT_READY && ok_in_progress(ta)) return;
         lv_obj_set_hidden(scr->keyboard, true);
         show_band(scr, false);
         keyboard_shade(scr, false);
