@@ -3142,6 +3142,8 @@ The object form can give several properties.
   "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } },
   "fill":       { "tag": "state", "map": { "0": "#546e7a", "1": "#4caf50", "default": "#c62828" } },
   "stroke":     { "tag": "alarm", "map": { "true": "#e53935", "default": "#4caf50" } },
+  "x":          { "tag": "conveyor_pos", "scale": 3, "offset": 40 },
+  "rotation":   { "tag": "valve_open", "scale": 0.9 },
   "options":    "option_list_tag",
   "src":        "image_path_tag"
 }
@@ -3156,6 +3158,7 @@ The object form can give several properties.
 | `map`                                   | A map of value → color (`bg_color`, `text_color`, `border_color` (the width comes from the style), `image_recolor` (an `image`: a white icon takes the color), `fill` / `stroke` (a `shape` / `line`; `"none"`: no paint)) or value → text (`text`; `@ID` is translated). A key that is a number (`true` / `false` = 1 / 0) matches that number; every key also matches a string tag with that text (`"main"`). `default` gives the rest. A `text` without a matching key or `default` shows the value with `format`; a colour without a matching key or `default` is the widget's own colour again (not the colour of the value before) - give a state tag a `default`, `--check` asks for it |
 | `part`                                  | The part that `bg_color` applies to: `main` (default) / `indicator` / `knob`                                                                |
 | `two_way`                               | Turns two-way ON/OFF explicitly                                                                                                             |
+| `x` / `y` / `rotation` (the kinds)     | The place (px, as the widget's `x` / `y`) or the turn (degrees, clockwise, round `pivot_x` / `pivot_y`, else the centre) by the value: tag × `scale` + `offset`. A valve opened 0 to 100 % turns 0 to 90° with `"scale": 0.9`. A value that is no number leaves the widget where it is. Any widget; the designer shows it with a tried value |
 
 ### Animations (`animate`)
 

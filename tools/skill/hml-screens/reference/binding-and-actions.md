@@ -41,7 +41,9 @@ For a value typed into a tag of a PLC use a `numeric_display` / `text_display` w
   "bg_color":   { "tag": "alarm", "map": { "0": "#2e7d32", "1": "#f9a825", "2": "#c62828", "default": "#555" } },
   "text_color": { "tag": "plc_online", "map": { "true": "#4caf50", "default": "#78909c" } },
   "border_color": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#3b4a5e" } },
-  "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } }
+  "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } },
+  "x":          { "tag": "conveyor_pos", "scale": 3, "offset": 40 },
+  "rotation":   { "tag": "valve_open", "scale": 0.9 }
 }
 ```
 
@@ -53,6 +55,7 @@ For a value typed into a tag of a PLC use a `numeric_display` / `text_display` w
 | `eq` `ne` `gt` `lt` `ge` `le` | Condition. Used with `visible` `hidden` `enabled` `disabled` `checked` `on`. The value compared against is a constant or `{ "tag": "temp_hi" }`. One condition per binding (for a range, make a bool tag in a script). `gt` `lt` `ge` `le` compare numbers: a text is read as a number (`eq` / `ne` compare texts as texts) |
 | `map` | Value → colour (`bg_color` `text_color` `border_color` `image_recolor`, and `fill` / `stroke` of a `shape` / `line`), value → text (`text`. `"@ID"` can be used). `default` is everything else. bool is `"true"` / `"false"`. For a string tag, the key with that text matches (`{ "main": "#26c6da" }`). **Always give a colour map on a number or a text tag a `default`** (the colour of "unknown"): a value that is not in the map gives the widget its own colour back, and `--check` reports the missing `default`. A `dropdown` / `roller` shows `? (7)` for a bound value that is none of its options |
 | `part` | Where `bg_color` is applied: `main` (default) / `indicator` / `knob` |
+| `x` / `y` / `rotation` (kinds) | The place (px, as the widget's own `x` / `y`) or the turn (degrees, clockwise, round `pivot_x` / `pivot_y`, else the centre) by the value: tag × `scale` + `offset`. Any widget. A value that is no number leaves it where it is |
 
 - To add other kinds together with the short form, write the long form:
   `"bind": { "value": "speed_sp", "enabled": { "tag": "auto_mode", "invert": true } }`.

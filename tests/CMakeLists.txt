@@ -35,6 +35,7 @@ add_executable(hml_tests
   test_log_large.cpp
   test_meter.cpp
   test_shape.cpp
+  test_bind_position.cpp
   test_datetime.cpp
   test_table.cpp
   test_xy_chart.cpp

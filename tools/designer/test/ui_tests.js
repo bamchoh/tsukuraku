@@ -3234,6 +3234,19 @@
     M.screen().children.splice(n0, 2); App.doRefresh();
   });
 
+  await test('bind x / y / rotation: a tried value moves and turns the widget on the canvas, as the runtime (#689)', async () => {
+    const n0 = M.screen().children.length;
+    M.screen().children.push({ type: 'panel', x: 5, y: 7, w: 20, h: 20, pivot_x: 0, bind: { x: { tag: 'bp_pos', scale: 2, offset: 20 }, y: 'bp_lift', rotation: { tag: 'bp_open', scale: 0.9 } } });
+    App.doRefresh();
+    const e = () => el(String(n0));
+    eq([e().style.translate, e().style.rotate], ['', ''], 'no tried value: where the JSON puts it');
+    try {
+      Canvas.trial = { bp_pos: 50, bp_lift: 30, bp_open: 100 };
+      Canvas.render();
+      eq([e().style.translate, e().style.rotate, e().style.transformOrigin], ['115px 23px', '90deg', '0px 50%'], 'x 120, y 30, 90 degrees round the pivot');
+    } finally { Canvas.trial = null; M.screen().children.splice(n0, 1); App.doRefresh(); }
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);

@@ -180,6 +180,15 @@ Object.assign(Canvas, {
     const tried = k => b[k] !== undefined && this.trial && (typeof b[k] === 'string' ? b[k] : b[k].tag) in this.trial;
     if (tried('checked')) el.classList.toggle('lv-checked', this.condValue(b.checked));
     if (tried('on') && w.type === 'led') { const on = this.condValue(b.on), c = U.cssColor(w.color, el.style.background); el.style.opacity = on ? '' : 0.35; el.style.boxShadow = on ? '0 0 8px ' + c : 'none'; }
+    // x / y / rotation by a tried value (#689): tag * scale + offset, as the runtime; the place in the JSON without one
+    const moved = k => { if (!tried(k)) return null; const c = typeof b[k] === 'string' ? {} : b[k], n = Number(this.trial[typeof b[k] === 'string' ? b[k] : c.tag]) * U.num(c.scale, 1) + U.num(c.offset, 0); return isFinite(n) ? n : null; };
+    const nx = moved('x'), ny = moved('y'), nr = moved('rotation');
+    if (nx !== null || ny !== null) el.style.translate = (nx !== null ? Math.round(nx) - U.num(w.x, 0) : 0) + 'px ' + (ny !== null ? Math.round(ny) - U.num(w.y, 0) : 0) + 'px';
+    if (nr !== null) {
+      const piv = v => (typeof v === 'number' ? v + 'px' : typeof v === 'string' && /^-?\d+(\.\d+)?%$/.test(v) ? v : '50%');
+      el.style.transformOrigin = piv(w.pivot_x) + ' ' + piv(w.pivot_y);
+      el.style.rotate = (nr % 360) + 'deg';
+    }
   },
   // a text binding shown with a tried value: its map, or its format (null: no value tried)
   triedText(cfg) {
