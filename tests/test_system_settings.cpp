@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <random>
 #include <string>
 #include <thread>
 
@@ -1327,6 +1328,21 @@ const char* kEveryPage = R"json({ "display": { "width": 800, "height": 480 }, "s
         { "type": "switch", "bind": "sys.driver_plc.enabled" },
         { "type": "switch", "bind": "sys.sound.mute" },
         { "type": "slider", "min": 0, "max": 100, "bind": "sys.sound.volume" } ] } ] })json";
+// kEveryPage with a key offer port nobody listens on now: small tests run side by side, and another one may hold a fixed port (#658)
+std::string every_page_project()
+{
+    std::string text = kEveryPage;
+    const std::string fixed = "\"port\": 46022";
+    KeyService probe;
+    const int base = 46100 + static_cast<int>(std::random_device{}() % 800);
+    for(int port = base; port < base + 50; port++) {
+        if(!probe.start(port)) continue;
+        probe.stop();
+        text.replace(text.find(fixed), fixed.size(), "\"port\": " + std::to_string(port));
+        break;
+    }
+    return text;
+}
 const char* kEveryPageIds[] = { "about", "network", "display", "users", "keys", "driver_sim", "driver_plc", "soundcfg", "transfers", "mail", "remote", "upload",
                                 "schedule", "monitor", "device", "deploy", "storage", "oplog", "syslog" };
 
@@ -1424,7 +1440,7 @@ TEST_CASE("the tags of every system settings page are written by a person on the
     Runtime rt;
     TempProject t;
     EveryPageCleanup cleanup;                                // (before the folder goes: a service it stops may still write its file)
-    t.write("project.json", kEveryPage);
+    t.write("project.json", every_page_project());
     Project p;
     REQUIRE(p.load((t.dir / "project.json").generic_string()));
     REQUIRE(p.build_screens() >= 1);
@@ -1533,7 +1549,7 @@ TEST_CASE("a person on the page still enters every field of every system setting
     Runtime rt;
     TempProject t;
     EveryPageCleanup cleanup;                                // (before the folder goes: a service it stops may still write its file)
-    t.write("project.json", kEveryPage);
+    t.write("project.json", every_page_project());
     Project p;
     REQUIRE(p.load((t.dir / "project.json").generic_string()));
     REQUIRE(p.build_screens() >= 1);
