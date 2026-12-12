@@ -479,6 +479,7 @@ sh hmlcpu.sh 5
 | `sys.health.disk_free` | プロジェクトのあるディスクの空き（MB、ログはここに増えます） |
 | `sys.health.temperature` | CPU の温度（℃。Linux で、カーネルが教えてくれるときだけ。なければタグもありません） |
 | `sys.health.loop_busy` | メインループが忙しかった時間の割合（%、タグの処理と描画） |
+| `sys.health.fps` | 1 秒に描いたフレームの数（画面が何も変わらない間は 0。`max_fps` を超えない） |
 
 ### 3.5 インチ HDMI LCD (480x320) + ADS7846 タッチの例
 

@@ -479,6 +479,7 @@ driver or the OPC UA server like any tag (to Grafana, a cloud IoT service, a bro
 | `sys.health.disk_free` | MB free on the disk of the project (the logs grow there) |
 | `sys.health.temperature` | degrees C of the CPU (Linux, when the kernel tells it; else there is no tag) |
 | `sys.health.loop_busy` | % of the time the main loop was busy (tags and drawing) |
+| `sys.health.fps` | Frames drawn per second (0 while nothing on the screen changes; at most `max_fps`) |
 
 ### Example: a 3.5 inch HDMI LCD (480x320) with an ADS7846 touch panel
 

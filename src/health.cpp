@@ -33,6 +33,8 @@ const char* const kTemperatureFile = "/sys/class/thermal/thermal_zone0/temp";
 struct State {
     lv_timer_t*       timer = nullptr;
     double            busy_us = 0;                 // main loop, since the last sample
+    uint32_t          frames = 0;                  // frames drawn, since the last sample
+    bool              rendering = false;           // (a refresh that drew something: a frame)
     clock::time_point last_wall = clock::now();
     uint64_t          last_cpu_us = 0;
     bool              have_cpu = false;
@@ -112,10 +114,18 @@ void health_create_tags()
     make("sys.health.memory", TagType::Float);
     make("sys.health.disk_free", TagType::Float);
     make("sys.health.loop_busy", TagType::Float);
+    make("sys.health.fps", TagType::Float);
     if(!std::isnan(health_read_temperature(kTemperatureFile))) make("sys.health.temperature", TagType::Float);
 }
 
 void health_note_pass(double busy_us) { s.busy_us += busy_us; }
+
+void health_attach_display(lv_display_t* d)
+{
+    // (as render_stats.cpp counts them for --stats: a refresh in which nothing was invalid draws no frame - #642)
+    lv_display_add_event_cb(d, [](lv_event_t*) { s.rendering = true; }, LV_EVENT_RENDER_START, nullptr);
+    lv_display_add_event_cb(d, [](lv_event_t*) { if(s.rendering) s.frames++; s.rendering = false; }, LV_EVENT_REFR_READY, nullptr);
+}
 
 void health_update()
 {
@@ -125,6 +135,8 @@ void health_update()
     set("sys.health.uptime", std::floor(std::chrono::duration<double>(now - s_started).count()));
     if(s.have_cpu && cpu >= s.last_cpu_us) set("sys.health.cpu", round1(health_cpu_percent(cpu - s.last_cpu_us, wall_us)));
     set("sys.health.loop_busy", round1(std::min(100.0, health_cpu_percent(static_cast<uint64_t>(s.busy_us), wall_us))));
+    set("sys.health.fps", wall_us ? round1(static_cast<double>(s.frames) * 1e6 / static_cast<double>(wall_us)) : 0.0);
+    s.frames = 0;
     s.last_cpu_us = cpu;
     s.have_cpu = true;
     s.last_wall = now;
