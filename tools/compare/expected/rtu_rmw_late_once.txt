@@ -1,2 +1,5 @@
 # rtu_rmw_late_once: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- conn | changelog.d/rtu-ignore-other-unit.md (Fixed: unit 2's late answer is thrown away as another unit's answer; the line is not opened again)
+- ok: true -> false -> true -> false -> true | changelog.d/rtu-ignore-other-unit.md (Fixed: as above - the PLC OK lamp no longer goes off for a moment)
++ ok: true | changelog.d/rtu-ignore-other-unit.md (Fixed: as above)
