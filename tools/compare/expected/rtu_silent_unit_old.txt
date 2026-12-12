@@ -1,2 +1,4 @@
 # rtu_silent_unit_old: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- sys.comm.old: 0* | CHANGELOG.md 0.14.0 (unit-old-values: both releases mark unit 3 itself old for about 0.5 s while it waits 2.5 s for its first answer (2 s limit) - seen or not by the look once a second, on either side)
++ sys.comm.old: 0* | CHANGELOG.md 0.14.0 (as above)
