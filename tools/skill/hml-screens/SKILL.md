@@ -215,6 +215,7 @@ Things to know:
 - The project's scripts (`scripts`) run. If a script that runs periodically rewrites a tag, a value different from the one given with `--set`
   may appear in the picture (reading `scripts` in `project.json` tells you).
 - Usage is `hml_runtime --help`. `--screen` `--screenshot` `--click` `--shot-at` cannot be used together with `--check`.
+- `--check --json` prints the same findings as one JSON object (`ok`, `problems`, `items` with `level` / `source` / `file` / `where` / `text` / `line`, `rendered`): read it instead of the lines when a program reads the result.
 - When rendering a screen, it is in the state of being logged in at the highest user level (screens and widgets with a `level` are visible too).
 - Characters not in the font (□ on the screen) are printed like `no glyph for: 温 度`. For `texts` it examines every language; for text written directly
   on a screen, that of the language and state being rendered. How to fix: if the project has no font, put in the Japanese font that comes with

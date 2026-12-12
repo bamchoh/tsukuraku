@@ -129,9 +129,9 @@ int usage(const char* argv0)
                          "       [--stats <seconds>] [--ignore-active] [--print-config] [--lang <code>] [--set <tag>=<value>]...\n"
                          "       [--fullscreen | --window]   (a PC: full screen or a window; else as chosen at System > Display, F11 switches)\n"
                          "       [--data-dir <folder>]   (where this device keeps its keys for System > Deploy; default: keys/ next to the executable)\n"
-                         "       %s <project.json> --check [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
+                         "       %s <project.json> --check [--json] [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
                          "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime and the times of alarms: this time, not the clock)\n"
-                         "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is)\n"
+                         "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is. --json: as one JSON object)\n"
                          "       %s <project.json> --test <scenario.json>\n"
                          "           (no window, the PLCs' tags as memory: runs the steps - set, press, wait, expect - and says each; exit code 1 if one fails)\n"
                          "       %s <project.json> --capabilities | --capabilities-json\n"
@@ -175,7 +175,7 @@ void check_log_sink(hml::LogLevel level, const std::string& msg)
 static std::filesystem::path s_check_scratch;         // where this check records (alarms, trends, recipes): thrown away at the end
 
 int run_check(const std::string& project_path, const std::vector<Render>& renders, const std::string& lang,
-              const std::vector<std::pair<std::string, std::string>>& sets, uint32_t render_at_ms)
+              const std::vector<std::pair<std::string, std::string>>& sets, uint32_t render_at_ms, bool as_json)
 {
     std::vector<std::string> screen_names;
     std::vector<hml::SysTagUse> sys_uses;
@@ -299,6 +299,27 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
             if(it->path() == s_check_scratch || std::filesystem::last_write_time(it->path(), rec) < old) std::filesystem::remove_all(it->path(), rec);
         }
     }
+    const size_t n = problems.size() + s_check_log.size() + notes.size() + glyphs.size() + ((!loaded && problems.empty()) ? 1 : 0);
+    if(as_json) {
+        // (--json: the same findings for a program - an AI that fixes them - one object, each finding with its parts: #635)
+        hml::json items = hml::json::array();
+        auto item = [&](const char* level, const char* source, const std::string& file, const std::string& where, const std::string& text, const std::string& line) {
+            items.push_back(hml::json{ { "level", level }, { "source", source }, { "file", file }, { "where", where }, { "text", text }, { "line", line } });
+        };
+        for(const hml::CheckProblem& p : problems) item("problem", "check", p.file, p.where, p.text, p.line());
+        if(!loaded && problems.empty()) item("problem", "check", "project.json", "", "cannot be loaded", "project.json: cannot be loaded");
+        for(const std::string& m : s_check_log) item("problem", "runtime", "", "", m, "runtime: " + m);
+        for(const std::string& m : glyphs) item("problem", "glyph", "", "", m + " (drawn as an empty box)", m + " (drawn as an empty box)");
+        for(const std::string& m : notes) item("problem", "option", "", "", m, m);
+        for(const hml::CheckProblem& p : advice) item("advice", "check", p.file, p.where, p.text, "advice: " + p.line());
+        hml::json pictures = hml::json::array();
+        for(size_t ri = 0; ri < renders.size(); ri++)
+            if(written[ri]) pictures.push_back(hml::json{ { "screen", renders[ri].screen }, { "popup", renders[ri].popup }, { "file", renders[ri].path } });
+        const hml::json out{ { "ok", n == 0 }, { "problems", n }, { "items", items }, { "rendered", pictures } };
+        std::printf("%s\n", hml::json_text(out, 2).c_str());
+        std::fflush(nullptr);
+        std::_Exit(n ? 1 : 0);
+    }
     for(const hml::CheckProblem& p : problems) std::printf("%s\n", p.line().c_str());
     if(!loaded && problems.empty()) std::printf("project.json: cannot be loaded\n");
     for(const std::string& m : s_check_log) std::printf("runtime: %s\n", m.c_str());
@@ -310,7 +331,6 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
     }
     // (not problems: the check passes with them)
     for(const hml::CheckProblem& p : advice) std::printf("advice: %s\n", p.line().c_str());
-    const size_t n = problems.size() + s_check_log.size() + notes.size() + glyphs.size() + ((!loaded && problems.empty()) ? 1 : 0);
     if(n) std::printf("%d problem(s)\n", static_cast<int>(n));
     else std::printf("no problems\n");
     (void)rendered;
@@ -480,6 +500,7 @@ int main(int argc, char** argv)
     int  window_cmdline = -1;         // --fullscreen 1 / --window 0 (window_mode.hpp)
     bool splash = false;
     bool check = false;
+    bool check_json = false;          // --check --json
     std::string test_file;            // --test: a scenario to run (scenario.hpp)
     int  capabilities = 0;            // --capabilities (1: for a person) / --capabilities-json (2)
     std::vector<Render> renders;
@@ -500,6 +521,7 @@ int main(int argc, char** argv)
         else if(a == "--screenshot") { const char* v = next(); if(!v) return usage(argv[0]); screenshot = v; }
         else if(a == "--splash") splash = true;
         else if(a == "--check") check = true;
+        else if(a == "--json") check_json = true;
         else if(a == "--test") { const char* v = next(); if(!v) return usage(argv[0]); test_file = v; }
         else if(a == "--capabilities") capabilities = 1;
         else if(a == "--capabilities-json") capabilities = 2;
@@ -614,11 +636,12 @@ int main(int argc, char** argv)
         hml::transfer_set_archive(archive.generic_u8string());
         project_path = (work / "project.json").generic_u8string();
     }
+    if(check_json && !check) return usage(argv[0]);          // (--json is the form of what --check prints)
     if(check) {
         if(!screen.empty() || !screenshot.empty() || !s_clicks.empty() || !s_shots.empty())
             std::fprintf(stderr, "hml_runtime: --screen, --screenshot, --click and --shot-at do nothing with --check (use --render <screen>,<file>)\n");
         hml::drivers().register_builtins();
-        return run_check(project_path, renders, check_lang, check_sets, render_at_ms);
+        return run_check(project_path, renders, check_lang, check_sets, render_at_ms, check_json);
     }
     if(!test_file.empty()) {
         hml::drivers().register_builtins();

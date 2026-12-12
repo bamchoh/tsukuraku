@@ -210,6 +210,11 @@ add_test(NAME hml_runtime_check_nonascii COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET
   -DSRC=${CMAKE_SOURCE_DIR}/projects/demo -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_nonascii.cmake)
 set_tests_properties(hml_runtime_check_nonascii PROPERTIES TIMEOUT 120)
 
+# --check --json: the findings as JSON (#635)
+add_test(NAME hml_runtime_check_json COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime> -DOUT=${CMAKE_BINARY_DIR}
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/check_json.cmake)
+set_tests_properties(hml_runtime_check_json PROPERTIES TIMEOUT 120)
+
 # --check --set of a tag of the runtime is drawn (#644)
 add_test(NAME hml_runtime_check_set_sys COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
   -DSRC=${CMAKE_SOURCE_DIR}/projects/showcase35 -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_set_sys.cmake)

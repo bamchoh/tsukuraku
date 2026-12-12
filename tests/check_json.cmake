@@ -1,0 +1,41 @@
+# hml_runtime --check --json: the findings as one JSON object, each with its parts (#635); the exit code as without it.
+#   -DEXE=<hml_runtime> -DOUT=<a folder of the build>
+set(dir "${OUT}/check_json")
+file(REMOVE_RECURSE "${dir}")
+file(WRITE "${dir}/project.json" [=[{ "display": { "width": 320, "height": 240 }, "tags": [ { "name": "t", "type": "int" } ],
+  "screens": [ "screens/main.json" ], "start_screen": "main" }]=])
+file(WRITE "${dir}/screens/main.json" [=[{ "name": "main", "children": [ { "type": "label", "colour": "red", "text": "x" },
+  { "type": "button", "text": "go", "on_click": { "action": "goto", "screen": "nope" } } ] }]=])
+execute_process(COMMAND "${EXE}" "${dir}/project.json" --check --json --render "main,${dir}/main.png" --set nope=1
+                RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT rc EQUAL 1)
+  message(FATAL_ERROR "exit code ${rc}, not 1: ${out} ${err}")
+endif()
+string(JSON ok GET "${out}" ok)
+string(JSON n GET "${out}" problems)
+string(JSON count LENGTH "${out}" items)
+if(ok OR NOT n EQUAL 3 OR NOT count EQUAL 3)
+  message(FATAL_ERROR "ok ${ok}, problems ${n}, items ${count}: ${out}")
+endif()
+string(JSON level GET "${out}" items 0 level)
+string(JSON file GET "${out}" items 0 file)
+string(JSON where GET "${out}" items 0 where)
+string(JSON text GET "${out}" items 0 text)
+if(NOT level STREQUAL "problem" OR NOT file STREQUAL "screens/main.json" OR NOT where STREQUAL "children[0] (label)"
+   OR NOT text STREQUAL "unknown key \"colour\" (ignored by the runtime)")
+  message(FATAL_ERROR "the first item: ${level} | ${file} | ${where} | ${text}")
+endif()
+string(JSON source GET "${out}" items 2 source)
+string(JSON screen GET "${out}" rendered 0 screen)
+if(NOT source STREQUAL "option" OR NOT screen STREQUAL "main")
+  message(FATAL_ERROR "the --set item: ${source}; the picture: ${screen}")
+endif()
+# a project without findings: ok, no items, exit code 0
+file(WRITE "${dir}/screens/main.json" [=[{ "name": "main", "children": [ { "type": "label", "text": "x" } ] }]=])
+execute_process(COMMAND "${EXE}" "${dir}/project.json" --check --json RESULT_VARIABLE rc OUTPUT_VARIABLE out)
+string(JSON ok GET "${out}" ok)
+string(JSON count LENGTH "${out}" items)
+if(NOT rc EQUAL 0 OR NOT ok OR NOT count EQUAL 0)
+  message(FATAL_ERROR "a correct project: exit code ${rc}, ${out}")
+endif()
+file(REMOVE_RECURSE "${dir}")
