@@ -108,7 +108,11 @@
    WebView2 version), release.yml sbom job (no signing rights) attested + in SHA256SUMS, CI check; PR #684.
    #683 and #684 merged. release.yml run by hand (run 48974721705, workflow_dispatch: no release) to see the sbom job
    and the attestation of the .cdx.json work - check its result.
-   Next: #619 (first-use PIN mode), #620, #622, #623 are larger: asked the user which (waiting).
+   User chose #622 and #623 (2026-12-12). #622 decisions are on the issue (select = vertex handles; Excel-like:
+   Ctrl+click edge adds, Ctrl+click point removes, right-click menu add / remove; box fits the points after a drag;
+   one drag / add / remove = one undo). #623 split: #687 level direction, #688 pie slice, #689 move / rotate by a tag
+   value, #690 SVG image; the rest stays on #623. Order planned: #622 (designer), then #687, #688, #689, #690
+   (each: runtime + designer + check + skill + README; decide details at the start of each).
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
