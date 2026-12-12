@@ -59,8 +59,9 @@
    cell drew the key; the display draws in 40-line bands and the button matrix skips a key outside the band. Fix: both
    cells draw the whole key from the matrix's cell areas (PR #649, test renders through the flush in bands). Deployed to
    the Pi (lcd35). Next tasks from the user's Pi try: #650 unit in the band's box (looks like it must be typed),
-   #651 empty OK after clear does nothing (behaviour to decide with the user: close unchanged / red note),
-   #652 caret stays on the touched field after input.
+   #651 done (user chose B): empty number field at OK stays open, band says "Not written: no value"; cause was Clear
+   sending no VALUE_CHANGED on a field with accepted chars (not marked typed). PR #654 merged, on the Pi.
+   Left: #650 (unit in the band's box), #652 (caret stays on the touched field after input).
 
 ## Pending
 
