@@ -229,13 +229,21 @@ Object.assign(Canvas, {
     svg.append(U.svg('path', { d: this.arcPath(50, 50, 45, 0, U.num(w.angle, 60)), fill: 'none', stroke: U.cssColor((w.style_indicator || {}).arc_color, th.primary), 'stroke-width': width, 'stroke-linecap': 'round' }));
     el.append(svg);
   },
+  // the band on the inner side (name, a box for the value, the cross), then the letter keys: shift on the left of the
+  // bottom letter row, no Close key, and the bottom row is "left, space, right, OK"
   w_keyboard(el) {
-    for (const row of ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm']) {
+    const band = U.el('div', { class: 'lv-kbband' }, U.el('div', { class: 'lv-kbname' }, 'Name'), U.el('div', { class: 'lv-kbbox' }, '123'), U.el('div', { class: 'lv-key lv-kbx' }, '✕'));
+    el.append(band);
+    for (const row of ['1234567890', 'qwertyuiop', 'asdfghjkl']) {
       const r = U.el('div', { class: 'lv-kbrow' });
       for (const ch of row) r.append(U.el('div', { class: 'lv-key' }, ch));
       el.append(r);
     }
-    el.append(U.el('div', { class: 'lv-kbrow' }, U.el('div', { class: 'lv-key' }, '×'), U.el('div', { class: 'lv-key lv-key-wide' }, 'space'), U.el('div', { class: 'lv-key' }, '✓')));
+    const z = U.el('div', { class: 'lv-kbrow' }, U.el('div', { class: 'lv-key lv-key-shift' }, '⇧'));
+    for (const ch of 'zxcvbnm') z.append(U.el('div', { class: 'lv-key' }, ch));
+    z.append(U.el('div', { class: 'lv-key' }, '⌫'));
+    el.append(z);
+    el.append(U.el('div', { class: 'lv-kbrow' }, U.el('div', { class: 'lv-key' }, '◀'), U.el('div', { class: 'lv-key lv-key-wide' }, 'space'), U.el('div', { class: 'lv-key' }, '▶'), U.el('div', { class: 'lv-key' }, 'OK')));
   },
   // a trend: sample lines in the colours the device uses, the window and the legend
   TREND_COLORS: ['#2196f3', '#ff9800', '#4caf50', '#e91e63', '#9c27b0', '#009688', '#ffc107', '#f44336'],
