@@ -429,7 +429,10 @@ bool note_refusal(lv_obj_t* field, const std::string& text)
         s_ok_screen->kb_band->error = text;                     // (shown in red once the OK key is done: Impl::on_keyboard_key)
         return true;
     }
-    show_note(field, text, true, 4000);
+    // A plain textarea writes at every key, so its refusal comes while its keyboard is open: the note keeps clear of
+    // the keys and the band (the keyboard no longer moves away from the field).
+    const std::vector<lv_obj_t*> avoid = keyboard_avoid(field);
+    show_note(field, text, true, 4000, avoid);
     return false;
 }
 
@@ -661,7 +664,13 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
     Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
     if(!scr->keyboard) return;
     lv_event_code_t code = lv_event_get_code(e);
-    if(code == LV_EVENT_VALUE_CHANGED) { update_band(scr, ta); return; }
+    if(code == LV_EVENT_VALUE_CHANGED) {
+        // typed on a hardware keyboard after a refused OK: the field changed, the red is about what it was
+        if(scr->kb_band && !ok_in_progress(ta) && keyboard_open(scr) && lv_keyboard_get_textarea(scr->keyboard) == ta)
+            scr->kb_band->error.clear();
+        update_band(scr, ta);
+        return;
+    }
     if(code == LV_EVENT_FOCUSED && focus_comes_from_pointer()) return;   // wait for CLICKED: it may be a scroll
     if(code == LV_EVENT_CLICKED && !is_tap(ta)) return;                  // finger slid or left the field: not a tap
     if(code == LV_EVENT_FOCUSED || code == LV_EVENT_CLICKED) {
@@ -943,6 +952,18 @@ void badge_hold_sync()
     for(Screen* s : s_kb_screens)
         hold = hold || (s->keyboard && s->obj && s->shown && lv_obj_is_valid(s->keyboard) && !lv_obj_is_hidden(s->keyboard));
     badge_hold(hold);
+}
+// The keys and the band of the screen keyboard while it is open for this field (a note about the field keeps clear of them).
+std::vector<lv_obj_t*> keyboard_avoid(lv_obj_t* field)
+{
+    std::vector<lv_obj_t*> avoid;
+    for(Screen* s : s_kb_screens)
+        if(field && s->keyboard && lv_obj_is_valid(s->keyboard) && !lv_obj_is_hidden(s->keyboard) &&
+           lv_keyboard_get_textarea(s->keyboard) == field) {
+            avoid.push_back(s->keyboard);
+            if(s->kb_band && s->kb_band->obj) avoid.push_back(s->kb_band->obj);
+        }
+    return avoid;
 }
 } // namespace ui_detail
 

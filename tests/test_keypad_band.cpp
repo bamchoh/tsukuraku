@@ -478,6 +478,47 @@ TEST_CASE("OK refused: out of range keeps the keyboard open with the typed value
     CHECK(note_obj() == nullptr);                               // (said in the band, not beside the field)
 }
 
+TEST_CASE("OK refused: a hardware key goes to the field and the red goes")
+{
+    Flow f;
+    f.refuse_130();
+    REQUIRE(keyboard_band_text(f.kb, 2).find("Not written") != std::string::npos);
+    lv_textarea_add_text(f.field, "5");                        // (as a USB keyboard types: straight into the field)
+    CHECK(keyboard_band_text(f.kb, 2).find("Not written") == std::string::npos);
+    CHECK(keyboard_band_text(f.kb, 2).find("20 - 120") != std::string::npos);
+    CHECK(keyboard_band_text(f.kb, 1) == "1305");
+    CHECK(shown(f.kb));
+}
+
+TEST_CASE("band: a plain textarea refused at a key puts its note clear of the keys and the band")
+{
+    for(const bool wide : { false, true }) {
+        Display d(wide ? 480 : 320, wide ? 320 : 240);
+        Runtime rt;
+        rt.tag("flow", TagType::Int, 80, 20, 120);
+        Finger finger;
+        lv_obj_t* s = show(J(R"json([
+            { "type": "textarea", "bind": "flow", "x": 8, "y": 190, "w": 144, "h": 40 },
+            { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+        rt.advance(50);
+        lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+        REQUIRE(kb);
+        lv_obj_t* field = lv_obj_get_child(s, 0);
+        finger.tap(field, rt);
+        REQUIRE(shown(kb));
+        REQUIRE(lv_keyboard_get_textarea(kb) == field);
+        lv_textarea_set_text(field, "");
+        lv_textarea_add_text(field, "130");
+        lv_obj_t* n = note_obj();
+        REQUIRE(n);
+        CHECK(std::string(lv_label_get_text(n)).find("Not written: out of range") == 0);
+        CHECK_FALSE(overlap(n, keyboard_band(kb)));
+        CHECK_FALSE(overlap(n, kb));
+        lv_obj_send_event(field, LV_EVENT_CANCEL, nullptr);
+        ui().unload_all();
+    }
+}
+
 TEST_CASE("OK refused: the next key clears the red; a value in range then writes and closes")
 {
     Flow f;

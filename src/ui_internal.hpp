@@ -258,6 +258,7 @@ bool s_note_is_error();                 // the note shown is a red one (a value 
 // avoid: what the note must not cover (an open keyboard and its band): above or below the field, else above or below them
 void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms, const std::vector<lv_obj_t*>& avoid = {});
 void note_keep_clear(const std::vector<lv_obj_t*>& avoid);   // the note shown now: moved clear of these (or gone)
+std::vector<lv_obj_t*> keyboard_avoid(lv_obj_t* field);       // the keys and band of the keyboard open for this field
 void badge_hold_sync();                                       // the badge steps aside while a keyboard is open on what is shown
 // A value that is not written, said: field is the one whose OK of the screen keyboard is being handled - the band says
 // it in red, the OK is refused (the keyboard stays open, what was typed stays) and true; else a red note by the field
