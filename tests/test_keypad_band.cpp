@@ -629,3 +629,166 @@ TEST_CASE("OK refused: a write the tag refuses later than the value check closes
 }
 
 } // TEST_SUITE
+
+// ---- the shift key: one capital, a double tap locks ----
+namespace {
+const std::string kShift = "\xE2\x87\xA7";
+struct Typing {
+    Runtime rt;
+    lv_obj_t *s = nullptr, *a = nullptr, *b = nullptr, *kb = nullptr;
+    explicit Typing(bool accents = false)
+    {
+        if(accents) set_font_file((hmltest::source_dir() / "tools" / "designer" / "fonts" / "NotoSans-subset.ttf").generic_string());
+        rt.tag("na", TagType::String, 0);
+        rt.tag("nb", TagType::String, 0);
+        s = show(J(R"json([
+            { "type": "text_display", "input": true, "bind": "na", "x": 10, "y": 10, "w": 200 },
+            { "type": "text_display", "input": true, "bind": "nb", "x": 10, "y": 50, "w": 200 },
+            { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "50%" } ])json"));
+        a = lv_obj_get_child(s, 0);
+        b = lv_obj_get_child(s, 1);
+        kb = find_class(s, &lv_keyboard_class);
+        REQUIRE(kb);
+        open(a);
+    }
+    ~Typing() { ui().unload_all(); }
+    void open(lv_obj_t* field)
+    {
+        send(field, LV_EVENT_FOCUSED);
+        send(field, LV_EVENT_CLICKED);
+        REQUIRE(lv_keyboard_get_textarea(kb) == field);
+        lv_textarea_set_text(field, "");
+    }
+    lv_keyboard_mode_t mode() const { return lv_keyboard_get_mode(kb); }
+};
+} // namespace
+
+TEST_SUITE("usability") {
+
+TEST_CASE("shift: one tap gives one capital")
+{
+    Typing t;
+    REQUIRE(t.mode() == LV_KEYBOARD_MODE_TEXT_LOWER);
+    key(t.kb, kShift);
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_UPPER);
+    key(t.kb, "Q");
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_LOWER);
+    key(t.kb, "w");
+    CHECK(ta_text(t.a) == "Qw");
+}
+
+TEST_CASE("shift: double tap locks")
+{
+    Typing t;
+    key(t.kb, kShift);
+    t.rt.advance(200);
+    key(t.kb, kShift);
+    key(t.kb, "Q");
+    key(t.kb, "W");
+    CHECK(ta_text(t.a) == "QW");
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_UPPER);
+    key(t.kb, kShift);                                        // (a tap on the lock)
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_LOWER);
+    key(t.kb, "e");
+    CHECK(ta_text(t.a) == "QWe");
+    // the symbols layout and back: small letters
+    key(t.kb, kShift);
+    key(t.kb, kShift);
+    key(t.kb, "1#");
+    key(t.kb, "abc");
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_LOWER);
+    key(t.kb, "r");
+    CHECK(ta_text(t.a) == "QWer");
+}
+
+TEST_CASE("shift: two taps 500 ms apart are on then off")
+{
+    Typing t;
+    key(t.kb, kShift);
+    t.rt.advance(500);
+    key(t.kb, kShift);
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_LOWER);
+    key(t.kb, "q");
+    CHECK(ta_text(t.a) == "q");
+    // a third tap, in turn, starts again
+    key(t.kb, kShift);
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_UPPER);
+}
+
+TEST_CASE("shift: the accent layouts follow the same rule")
+{
+    {
+        Typing t(true);
+        REQUIRE(std::string(keyboard_accents_text()) == "\xC3\xA4\xC3\xA9");
+        key(t.kb, kShift);                                    // the letters: capitals, and the key to the capitals with accents
+        CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_UPPER);
+        key(t.kb, "\xC3\x84\xC3\x89");
+        CHECK(t.mode() == LV_KEYBOARD_MODE_USER_2);
+        key(t.kb, "\xC3\x9C");                                // Ü: one capital typed, the small ones are back
+        CHECK(t.mode() == LV_KEYBOARD_MODE_USER_1);
+        key(t.kb, "\xC3\xBC");                                // ü
+        CHECK(ta_text(t.a) == "\xC3\x9C\xC3\xBC");
+        key(t.kb, kShift);                                    // double tap: locked
+        key(t.kb, kShift);
+        CHECK(t.mode() == LV_KEYBOARD_MODE_USER_2);
+        key(t.kb, "\xC3\x96");
+        key(t.kb, "\xC3\x84");
+        CHECK(ta_text(t.a) == "\xC3\x9C\xC3\xBC\xC3\x96\xC3\x84");
+        CHECK(t.mode() == LV_KEYBOARD_MODE_USER_2);
+        key(t.kb, kShift);
+        CHECK(t.mode() == LV_KEYBOARD_MODE_USER_1);
+        key(t.kb, "abc");                                     // back to the letters, small
+        CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_LOWER);
+        key(t.kb, "q");
+        CHECK(ta_text(t.a) == "\xC3\x9C\xC3\xBC\xC3\x96\xC3\x84q");
+    }
+    set_font_file("");
+}
+
+TEST_CASE("shift: opening another field starts in small letters")
+{
+    Typing t;
+    key(t.kb, kShift);
+    key(t.kb, kShift);
+    REQUIRE(t.mode() == LV_KEYBOARD_MODE_TEXT_UPPER);
+    t.open(t.b);
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_LOWER);
+    key(t.kb, "q");
+    CHECK(ta_text(t.b) == "q");
+    key(t.kb, kShift);                                        // (the old lock is gone: this is the first tap)
+    CHECK(t.mode() == LV_KEYBOARD_MODE_TEXT_UPPER);
+    key(t.kb, "W");
+    key(t.kb, "e");
+    CHECK(ta_text(t.b) == "qWe");
+}
+
+TEST_CASE("shift: the key shows its state")
+{
+    Display d(480, 320);
+    Typing t;
+    t.rt.advance(100);
+    const std::vector<uint32_t> at = keys_with(t.kb, kShift);
+    REQUIRE(at.size() == 1);
+    // the area of the key: the keys of a row share the width of the keyboard by their relative widths
+    auto key_pixel = [&](int32_t dx, int32_t dy) {
+        lv_obj_update_layout(t.s);
+        const lv_area_t k = coords(t.kb);
+        const int32_t pad_l = lv_obj_get_style_pad_left(t.kb, LV_PART_MAIN), pad_t = lv_obj_get_style_pad_top(t.kb, LV_PART_MAIN);
+        const int32_t gap = lv_obj_get_style_pad_row(t.kb, LV_PART_MAIN);
+        const int32_t row_h = (lv_obj_get_content_height(t.kb) - 3 * gap) / 4;
+        return pixel(t.s, k.x1 + pad_l + dx, k.y1 + pad_t + (row_h + gap) + dy);          // (row 2, the first key)
+    };
+    const auto off = key_pixel(2, 2);
+    CHECK_FALSE(color_near(off, 0xffffff, 6));
+    key(t.kb, kShift);
+    t.rt.advance(100);
+    CHECK(color_near(key_pixel(2, 2), 0xffffff, 6));          // a white key: one capital
+    key(t.kb, kShift);
+    t.rt.advance(100);
+    CHECK(color_near(key_pixel(2, 2), 0xffffff, 6));          // locked: white too (and a bar under the arrow)
+    key(t.kb, kShift);
+    t.rt.advance(100);
+    CHECK_FALSE(color_near(key_pixel(2, 2), 0xffffff, 6));
+}
+
+} // TEST_SUITE

@@ -859,7 +859,7 @@ TEST_CASE("keyboard: letters with accents are offered when the font of the proje
         CHECK(key(kb, "\xC3\x9F") >= 0);                          // ß
         CHECK(key(kb, "q") < 0);
         // the capitals, and back to the letters
-        lv_buttonmatrix_set_selected_button(kb, static_cast<uint32_t>(key(kb, "\xC3\x84\xC3\x89")));
+        lv_buttonmatrix_set_selected_button(kb, static_cast<uint32_t>(key(kb, "\xE2\x87\xA7")));      // (the shift key: the capitals)
         lv_obj_send_event(kb, LV_EVENT_VALUE_CHANGED, nullptr);
         CHECK(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_USER_2);
         CHECK(key(kb, "\xC3\x9C") >= 0);                          // Ü

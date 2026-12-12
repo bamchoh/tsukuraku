@@ -131,6 +131,7 @@ void dialog(const std::string& question, const std::string* input, bool number, 
     button(lab("ok", "OK"), &Dialog::on_ok_click);
     if(input) {
         lv_obj_t* kb = lv_keyboard_create(d->back);
+        keyboard_attach(kb);
         lv_keyboard_set_mode(kb, number ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
         lv_keyboard_set_textarea(kb, d->ta);
         lv_obj_add_event_cb(kb, &Dialog::on_ok_click, LV_EVENT_READY, d);

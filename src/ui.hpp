@@ -159,6 +159,9 @@ bool             font_file_has(const std::string& text);
 // The keyboard follows the theme of the project: light keys for a light theme. Set before the screens are built.
 void             set_keyboard_light(bool light);
 const char*      keyboard_done_text();
+// The keys of a keyboard that no screen made (the dialog of the recipe table): the layouts, the OK / Clear / shift keys and their look, as on
+// a screen - but no band. Before its mode is set.
+void             keyboard_attach(lv_obj_t* kb);
 // The key that leads to the letters with accents ("äé"), or "" when the keyboard has none
 // (the font of the project lacks them).
 const char*      keyboard_accents_text();

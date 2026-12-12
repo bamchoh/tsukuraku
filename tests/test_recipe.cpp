@@ -479,3 +479,50 @@ TEST_CASE("recipes: a damaged recipe file of the device is kept and said, not si
     for(const auto& e : fs::directory_iterator(f.t.dir / "recipes")) kept += e.path().filename().u8string().rfind("product.json.damaged-", 0) == 0;
     CHECK(kept == 1);
 }
+
+TEST_CASE("shift: the recipe dialog's keyboard has it too")
+{
+    Fixture f;
+    REQUIRE(f.load() == 1);
+    REQUIRE(recipes().select("product", "A").empty());
+    json scr = { { "name", "rec4" }, { "children", J(R"~([ { "type": "recipe_table", "book": "product", "w": 320, "h": 240 } ])~") } };
+    lv_obj_t* s = ui().build_screen(scr, "/base");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen("rec4", "none"));
+    f.rt.advance(400);
+    lv_obj_t* rows = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(s, 0), 1), 1);
+    lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(rows, 4), 1), LV_EVENT_CLICKED, nullptr);      // the value of label: a text
+    lv_obj_t* dlg = lv_obj_get_child(lv_layer_top(), -1);
+    REQUIRE(dlg);
+    lv_obj_t* ta = lv_obj_get_child(lv_obj_get_child(dlg, 0), 1);
+    lv_obj_t* kb = lv_obj_get_child(dlg, 1);
+    REQUIRE(lv_obj_check_type(ta, &lv_textarea_class));
+    REQUIRE(lv_obj_check_type(kb, &lv_keyboard_class));
+    auto key = [&](const std::string& text) {
+        const char* const* map = lv_buttonmatrix_get_map(kb);
+        uint32_t idx = 0;
+        for(const char* const* k = map; **k != '\0'; k++) {
+            if(std::string(*k) == "\n") continue;
+            if(text == *k) { lv_buttonmatrix_set_selected_button(kb, idx); lv_obj_send_event(kb, LV_EVENT_VALUE_CHANGED, nullptr); return; }
+            idx++;
+        }
+        FAIL("no such key: " << text);
+    };
+    const std::string shift = "\xE2\x87\xA7";
+    lv_textarea_set_text(ta, "");
+    key(shift); key("Q"); key("w");
+    CHECK(std::string(lv_textarea_get_text(ta)) == "Qw");
+    key(shift); key(shift); key("A"); key("B");
+    CHECK(std::string(lv_textarea_get_text(ta)) == "QwAB");
+    CHECK(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_TEXT_UPPER);
+    key(shift);
+    CHECK(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_TEXT_LOWER);
+    key("c");
+    // OK still confirms the dialog, with no screen and no band behind the keyboard
+    key(keyboard_done_text());
+    f.rt.advance(400);
+    CHECK(recipes().recipe("product", "A")->values.at("label").format() == "QwABc");
+    CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);
+    ui().unload_all();
+    f.rt.advance(400);
+}

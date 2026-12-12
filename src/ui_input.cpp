@@ -70,15 +70,16 @@ char s_kb_done[24] = "OK", s_kb_clear[24] = "Clear";
 char s_kb_decimal[2] = ".";         // the decimal key of the number pad: "." or "," ("locale" of project.json)
 bool s_kb_accents = false;          // the font of the project has the letters with accents: the keyboard offers them
 #define HML_KB_BTN(w) (LV_BUTTONMATRIX_CTRL_POPOVER | (w))
+#define HML_KB_SHIFT "\xE2\x87\xA7"                    /* the shift key of the letter layouts: "⇧" (drawn as an arrow, kb_draw) */
 const char* const kKbMapUpper[] = {
     "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
-    "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_NEW_LINE, "\n",
+    HML_KB_SHIFT, "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
     LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 const char* const kKbMapLower[] = {
     "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
-    "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_NEW_LINE, "\n",
+    HML_KB_SHIFT, "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
     LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
@@ -113,26 +114,26 @@ const int kKbCtrlSpecial[] = {
 #define HML_KB_ACCENTS_UP "\xC3\x84\xC3\x89"       /* "ÄÉ" */
 const char* const kKbMapAccLower[] = {
     "1#", "ä", "ö", "ü", "ß", "à", "á", "â", "ã", "å", "æ", LV_SYMBOL_BACKSPACE, "\n",
-    HML_KB_ACCENTS_UP, "ç", "è", "é", "ê", "ë", "ì", "í", "î", "ï", LV_SYMBOL_NEW_LINE, "\n",
+    HML_KB_SHIFT, "ç", "è", "é", "ê", "ë", "ì", "í", "î", "ï", LV_SYMBOL_NEW_LINE, "\n",
     "ñ", "ò", "ó", "ô", "õ", "ø", "œ", "ù", "ú", "û", "ý", "€", "\n",
     "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 const char* const kKbMapAccUpper[] = {
     "1#", "Ä", "Ö", "Ü", "ß", "À", "Á", "Â", "Ã", "Å", "Æ", LV_SYMBOL_BACKSPACE, "\n",
-    HML_KB_ACCENTS, "Ç", "È", "É", "Ê", "Ë", "Ì", "Í", "Î", "Ï", LV_SYMBOL_NEW_LINE, "\n",
+    HML_KB_SHIFT, "Ç", "È", "É", "Ê", "Ë", "Ì", "Í", "Î", "Ï", LV_SYMBOL_NEW_LINE, "\n",
     "Ñ", "Ò", "Ó", "Ô", "Õ", "Ø", "Œ", "Ù", "Ú", "Û", "Ý", "¿", "\n",
     "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 // (the letter layouts again, with the key "äé" beside "abc")
 const char* const kKbMapLowerAcc[] = {
     "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
-    "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_NEW_LINE, "\n",
+    HML_KB_SHIFT, "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
     HML_KB_ACCENTS, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 const char* const kKbMapUpperAcc[] = {
     "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
-    "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_NEW_LINE, "\n",
+    HML_KB_SHIFT, "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
     HML_KB_ACCENTS_UP, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
@@ -189,9 +190,107 @@ KbKey kb_key(const char* txt)
     if(txt == s_kb_done || std::strcmp(txt, s_kb_done) == 0) return KbKey::Done;
     if(txt == s_kb_clear || std::strcmp(txt, s_kb_clear) == 0) return KbKey::Clear;
     // backspace, new line, the arrows (symbols of the icon font) and the keys that change the layout
-    if(static_cast<unsigned char>(txt[0]) == 0xEF || !std::strcmp(txt, "1#") || !std::strcmp(txt, "ABC") || !std::strcmp(txt, "abc") ||
+    if(static_cast<unsigned char>(txt[0]) == 0xEF || !std::strcmp(txt, "1#") || !std::strcmp(txt, "abc") || !std::strcmp(txt, HML_KB_SHIFT) ||
        !std::strcmp(txt, HML_KB_ACCENTS) || !std::strcmp(txt, HML_KB_ACCENTS_UP)) return KbKey::Control;
     return KbKey::Letter;
+}
+
+// The shift key, as on a phone: one tap gives one capital, a second tap within 400 ms locks the capitals, a tap on the
+// lock (or a later one) gives the small letters back. Off is the small layout, Once and Lock the capitals - the
+// layout (TEXT_LOWER / TEXT_UPPER, on the accents layouts USER_1 / USER_2) is what the person sees, the state follows it.
+enum class Shift { Off, Once, Lock };
+constexpr uint32_t kShiftDoubleTapMs = 400;
+struct ShiftState { Shift mode = Shift::Off; uint32_t tapped = 0; };
+std::map<lv_obj_t*, ShiftState> s_shift;
+ShiftState& shift_of(lv_obj_t* kb)
+{
+    auto it = s_shift.find(kb);
+    if(it == s_shift.end()) {
+        it = s_shift.emplace(kb, ShiftState{}).first;
+        lv_obj_add_event_cb(kb, [](lv_event_t* e) { s_shift.erase(lv_event_get_target_obj(e)); }, LV_EVENT_DELETE, nullptr);
+    }
+    return it->second;
+}
+Shift shift_mode(lv_obj_t* kb)
+{
+    auto it = s_shift.find(kb);
+    return it == s_shift.end() ? Shift::Off : it->second.mode;
+}
+// The layout the state asks for: the same kind (letters / accents), small or capital.
+void shift_apply(lv_obj_t* kb, Shift s)
+{
+    shift_of(kb).mode = s;
+    const lv_keyboard_mode_t m = lv_keyboard_get_mode(kb);
+    const bool up = s != Shift::Off;
+    lv_keyboard_mode_t want = m;
+    if(m == LV_KEYBOARD_MODE_TEXT_LOWER || m == LV_KEYBOARD_MODE_TEXT_UPPER) want = up ? LV_KEYBOARD_MODE_TEXT_UPPER : LV_KEYBOARD_MODE_TEXT_LOWER;
+    else if(m == LV_KEYBOARD_MODE_USER_1 || m == LV_KEYBOARD_MODE_USER_2) want = up ? LV_KEYBOARD_MODE_USER_2 : LV_KEYBOARD_MODE_USER_1;
+    if(want != m) lv_keyboard_set_mode(kb, want);
+    else lv_obj_invalidate(kb);                             // (Once to Lock: the same layout, the key looks different)
+}
+void shift_tap(lv_obj_t* kb)
+{
+    ShiftState& st = shift_of(kb);
+    const uint32_t now = lv_tick_get();
+    Shift next = Shift::Off;
+    if(st.mode == Shift::Off) next = Shift::Once;
+    else if(st.mode == Shift::Once && lv_tick_diff(now, st.tapped) <= kShiftDoubleTapMs) next = Shift::Lock;
+    st.tapped = now;
+    shift_apply(kb, next);
+}
+
+// The shift key of a layout: its own look (the state is seen at once) - an arrow outlined (small letters), filled on a white
+// key (one capital), the same with a bar under it (locked). The glyph of its text is not drawn: not every font has it.
+void draw_shift(lv_draw_task_t* task, lv_draw_dsc_base_t* base, lv_obj_t* kb, bool held)
+{
+    if(lv_draw_label_dsc_t* l = lv_draw_task_get_label_dsc(task)) { l->opa = LV_OPA_TRANSP; return; }
+    lv_draw_fill_dsc_t* f = lv_draw_task_get_fill_dsc(task);
+    if(!f) return;
+    const Shift st = shift_mode(kb);
+    const bool on = st != Shift::Off;
+    lv_color_t c = on ? lv_color_hex(s_kb_light ? 0x16202b : 0xffffff) : lv_color_hex(s_kb_light ? 0xc3ccd6 : 0x5f6d7d);
+    if(held) c = lv_color_mix(s_kb_light ? lv_color_black() : lv_color_white(), c, static_cast<uint8_t>(s_kb_light ? LV_OPA_20 : LV_OPA_30));
+    f->color = c;
+    f->opa = LV_OPA_COVER;
+    const lv_color_t ink = lv_color_hex(on ? (s_kb_light ? 0xf4f6f8 : 0x16202b) : (s_kb_light ? 0x16202b : 0xf4f6f8));
+    const int32_t w = lv_area_get_width(&task->area), h = lv_area_get_height(&task->area);
+    const int32_t s = std::max<int32_t>(std::min(w, h) / 2, 8);                        // the height of the arrow
+    const int32_t cx = task->area.x1 + w / 2, top = task->area.y1 + (h - s) / 2 - (st == Shift::Lock ? 2 : 0);
+    const int32_t hw = s / 2, sw = std::max<int32_t>(s / 6, 1), mid = top + s * 11 / 20, bot = top + s;
+    auto pt = [](int32_t x, int32_t y) { return lv_point_precise_t{ static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y) }; };
+    if(on) {
+        lv_draw_triangle_dsc_t tri;
+        lv_draw_triangle_dsc_init(&tri);
+        tri.p[0] = pt(cx, top);
+        tri.p[1] = pt(cx + hw, mid);
+        tri.p[2] = pt(cx - hw, mid);
+        tri.color = ink;
+        tri.opa = LV_OPA_COVER;
+        lv_draw_triangle(base->layer, &tri);
+        lv_draw_rect_dsc_t rect;
+        lv_draw_rect_dsc_init(&rect);
+        rect.bg_color = ink;
+        rect.bg_opa = LV_OPA_COVER;
+        const lv_area_t stem{ cx - sw, mid, cx + sw, bot };
+        lv_draw_rect(base->layer, &rect, &stem);
+        if(st == Shift::Lock) {
+            const lv_area_t bar{ cx - hw, bot + 3, cx + hw, bot + 5 };                 // (3 px)
+            lv_draw_rect(base->layer, &rect, &bar);
+        }
+        return;
+    }
+    const lv_point_precise_t outline[] = { pt(cx, top), pt(cx + hw, mid), pt(cx + sw, mid), pt(cx + sw, bot), pt(cx - sw, bot), pt(cx - sw, mid), pt(cx - hw, mid) };
+    for(size_t i = 0; i < 7; i++) {
+        lv_draw_line_dsc_t line;
+        lv_draw_line_dsc_init(&line);
+        line.p1 = outline[i];
+        line.p2 = outline[(i + 1) % 7];
+        line.color = ink;
+        line.width = 2;
+        line.opa = LV_OPA_COVER;
+        line.round_start = line.round_end = 1;
+        lv_draw_line(base->layer, &line);
+    }
 }
 
 } // namespace
@@ -378,6 +477,7 @@ void kb_draw(lv_event_t* e)
     }
     const uint32_t sel = lv_buttonmatrix_get_selected_button(kb);
     const bool held = lv_obj_has_state(kb, LV_STATE_PRESSED) && (sel == base->id1 || ((merged_top || merged_bottom) && sel == other));
+    if(const char* t = lv_buttonmatrix_get_button_text(kb, base->id1); t && !std::strcmp(t, HML_KB_SHIFT)) { draw_shift(task, base, kb, held); return; }
     if(merged_bottom) {
         if(lv_draw_fill_dsc_t* f = lv_draw_task_get_fill_dsc(task)) f->opa = LV_OPA_TRANSP;
         if(lv_draw_label_dsc_t* l = lv_draw_task_get_label_dsc(task)) l->opa = LV_OPA_TRANSP;
@@ -417,9 +517,17 @@ void kb_value_changed(lv_event_t* e)
         const char* txt = lv_buttonmatrix_get_button_text(kb, id);
         if(txt && !std::strcmp(txt, HML_KB_ACCENTS)) { lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_USER_1); return; }
         if(txt && !std::strcmp(txt, HML_KB_ACCENTS_UP)) { lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_USER_2); return; }
+        if(txt && !std::strcmp(txt, HML_KB_SHIFT)) { shift_tap(kb); return; }
     }
     if(kind == KbKey::Clear) { if(ta) lv_textarea_set_text(ta, ""); return; }      // (nothing is written yet: the band's close button still leaves the value as it was)
-    if(kind != KbKey::Done) { lv_keyboard_def_event_cb(e); return; }
+    if(kind != KbKey::Done) {
+        const lv_keyboard_mode_t before = lv_keyboard_get_mode(kb);
+        lv_keyboard_def_event_cb(e);
+        if(!lv_obj_is_valid(kb) || shift_mode(kb) == Shift::Off) return;
+        if(lv_keyboard_get_mode(kb) != before) shift_of(kb).mode = Shift::Off;       // ("abc", "1#": another layout, small letters)
+        else if(kind == KbKey::Letter && shift_mode(kb) == Shift::Once) shift_apply(kb, Shift::Off);   // one capital typed
+        return;
+    }
     const lv_event_code_t code = LV_EVENT_READY;
     if(!ta || !lv_obj_is_valid(ta)) { lv_obj_send_event(kb, code, nullptr); return; }
     // The field first: its binding checks the value. Refused (out of range, not a number, a fraction - note_refusal),
@@ -470,6 +578,14 @@ void install_keyboard_maps(lv_obj_t* kb)
 void set_keyboard_light(bool light) { s_kb_light = light; ui().set_light_theme(light); }
 const char* keyboard_accents_text() { return s_kb_accents ? HML_KB_ACCENTS : ""; }
 const char* keyboard_done_text() { return s_kb_done; }
+void keyboard_attach(lv_obj_t* kb)
+{
+    install_keyboard_maps(kb);
+    lv_obj_remove_event_cb(kb, lv_keyboard_def_event_cb);
+    lv_obj_add_event_cb(kb, kb_value_changed, LV_EVENT_VALUE_CHANGED, nullptr);        // (no screen, no band: only the keys)
+    lv_obj_set_send_draw_task_events(kb, true);
+    lv_obj_add_event_cb(kb, kb_draw, LV_EVENT_DRAW_TASK_ADDED, nullptr);
+}
 
 bool ui_number_pad(lv_obj_t* textarea) { return has_mark(textarea, MARK_NUMBER_PAD); }
 
@@ -552,6 +668,7 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
         // numeric_display marks itself: give it the number pad
         const bool number = has_mark(ta, MARK_NUMBER_PAD);
         lv_keyboard_set_mode(scr->keyboard, number ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
+        if(auto it = s_shift.find(scr->keyboard); it != s_shift.end()) it->second.mode = Shift::Off;     // (small letters in every field)
         lv_obj_set_hidden(scr->keyboard, false);
         if(s_note && !s_note_error) hide_note();               // (nothing beside the field covers the band or the keys)
         if(!scr->kb_band) scr->kb_band = make_band(scr);
