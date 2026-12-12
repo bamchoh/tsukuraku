@@ -321,6 +321,7 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
         of.close();
         CHECK(overlay["drivers"]["PLC"]["host"] == "192.168.0.9");
         CHECK(overlay["drivers"]["PLC"]["port"] == 5020.0);
+        CHECK(overlay["drivers"]["PLC"]["port"].is_number_integer());   // a whole-number setting is saved as 5020, not 5020.0 (#636)
         CHECK(overlay["drivers"]["PLC"].size() == 2);          // only what differs from project.json is kept
         CHECK(overlay["drivers"]["sim"]["enabled"] == false);
         CHECK(overlay["drivers"].contains("sim2") == false);
