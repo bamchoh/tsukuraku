@@ -21,6 +21,7 @@ lv_obj_t* s_lines = nullptr;              // on the top layer: the lines
 lv_obj_t* s_corner = nullptr;             // on the top layer: the symbol
 std::vector<lv_obj_t*> s_slots;           // the places in the headers of the runtime's own screens
 bool s_open = false;                      // the lines are shown now
+bool s_hold = false;                      // an on-screen keyboard is open: the badge steps aside (badge_hold)
 lv_timer_t* s_timer = nullptr;
 
 void render();
@@ -161,14 +162,14 @@ void render()
         set_symbol(o, problems, red);
     }
     // the symbol in the corner: folded, on a screen without a place of its own
-    if(any && !s_open && !slot) {
+    if(any && !s_open && !slot && !s_hold) {   // (held: nothing covers the band of a keyboard)
         if(!s_corner) s_corner = symbol(lv_layer_top(), false);
         set_symbol(s_corner, problems, red);
         to_front(s_corner);
     }
     else if(s_corner) { lv_obj_delete(s_corner); s_corner = nullptr; }
     // the lines
-    if(!s_open) {
+    if(!s_open || s_hold) {
         if(s_lines) { lv_obj_delete(s_lines); s_lines = nullptr; }
         return;
     }
@@ -263,6 +264,13 @@ void badge_poll(uint32_t now_ms)
     render();
 }
 
+void badge_hold(bool hold)
+{
+    if(s_hold == hold) return;
+    s_hold = hold;
+    render();
+}
+
 void badge_start()
 {
     if(!s_timer) s_timer = lv_timer_create([](lv_timer_t*) { badge_poll(millis()); }, 100, nullptr);
@@ -284,6 +292,7 @@ void badge_reset()
     s_fresh = false;
     s_own_open = false;
     s_reopen_ms = kBadgeReopenMin * 60000;
+    s_hold = false;
     render();
 }
 

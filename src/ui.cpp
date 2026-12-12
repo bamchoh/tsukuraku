@@ -30,6 +30,7 @@ void Ui::Impl::set_shown(int idx)
         }
     }
     bring_up_to_date(scr);
+    badge_hold_sync();                                            // (a keyboard left open on the screen that was left holds nothing)
     update_anims();                                               // (those of the screen that was left stop)
 }
 

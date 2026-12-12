@@ -3,6 +3,7 @@
 // of its keys, its size and where it opens so that the field stays in sight.
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
+#include "badge.hpp"
 #include "src/draw/lv_draw_private.h"       // the area of a draw task (the two "OK" cells of the number pad are one key)
 #include "src/core/lv_obj_event_private.h"   // lv_hit_test_info_t (the shade around the keyboard)
 
@@ -798,6 +799,7 @@ bool Ui::Impl::near_field(Screen* scr, lv_obj_t* ta)
 // The keys still type into the field (its selection, its cursor, its marks): the box mirrors it.
 namespace {
 std::map<lv_obj_t*, Screen::KbBand*> s_bands;      // a keyboard -> its band (keyboard_band, for the tests)
+std::set<Screen*> s_kb_screens;                    // the screens whose keyboard was opened and not closed since (badge_hold_sync)
 constexpr int32_t kBandPad = 4, kBandGap = 6, kBandRowGap = 2, kCloseW = 44, kCloseH = 36, kBoxBorder = 2;
 constexpr uint32_t kBandRed = 0xC62828;
 const lv_font_t* band_font()                        // the name and the line: small (the project's font, 14 px)
@@ -873,6 +875,8 @@ Screen::KbBand* Ui::Impl::make_band(Screen* scr)
         Screen::KbBand* band = s->kb_band;
         if(!band) return;
         if(band->refresh) lv_async_call_cancel(&Impl::on_band_refresh, s);
+        s_kb_screens.erase(s);
+        badge_hold_sync();
         for(auto it = s_bands.begin(); it != s_bands.end();) it = it->second == band ? s_bands.erase(it) : std::next(it);
         s->kb_band = nullptr;
         delete band;
@@ -929,10 +933,25 @@ void Ui::Impl::put_band(Screen* scr)
     lv_obj_get_coords(b->obj, &c);
     lv_obj_set_pos(b->obj, k.x1 - c.x1, y - c.y1);
 }
+// The badge steps aside while a screen keyboard is open on what is shown (nothing covers the band). Every way a keyboard
+// opens or closes goes through show_band, a screen that is shown calls this too, and a band that is deleted: the hold
+// is worked out from what is open now, not counted, so it cannot stay.
+namespace ui_detail {
+void badge_hold_sync()
+{
+    bool hold = false;
+    for(Screen* s : s_kb_screens)
+        hold = hold || (s->keyboard && s->obj && (s->shown || s->popup) && lv_obj_is_valid(s->keyboard) && !lv_obj_is_hidden(s->keyboard) && lv_obj_is_visible(s->keyboard));
+    badge_hold(hold);
+}
+} // namespace ui_detail
+
 void Ui::Impl::show_band(Screen* scr, bool on)
 {
     if(!scr || !scr->kb_band) return;
+    if(on) s_kb_screens.insert(scr); else s_kb_screens.erase(scr);
     lv_obj_set_hidden(scr->kb_band->obj, !on);
+    badge_hold_sync();
     if(on) lv_obj_move_foreground(scr->kb_band->obj);
 }
 void Ui::Impl::update_band(Screen* scr, lv_obj_t* ta)
