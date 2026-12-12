@@ -204,7 +204,9 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         for(const auto& [name, value] : sets) {
             hml::Tag* t = hml::tags().find(name);
             hml::Value v;
-            if(!t) late_sets.emplace_back(name, value);          // (sys.recipe.*, sys.alarm.*: made below)
+            // (a tag of the runtime is given its value after the logs and recipes have started: they set sys.recipe.*.written
+            // and the like from what they keep, and a value given before was put back - #644)
+            if(!t || name.rfind("sys.", 0) == 0) late_sets.emplace_back(name, value);
             else if(const std::string why = set_value_problem(*t, value, v); !why.empty()) notes.push_back("--set: " + why);
             else t->set(v, nullptr);
         }
