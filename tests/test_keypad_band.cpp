@@ -755,6 +755,7 @@ TEST_CASE("band: a field without a unit has none beside the box")
     Flow f;
     CHECK(keyboard_band_text(f.kb, 1) == "80");
     CHECK(keyboard_band_text(f.kb, 3) == "");
+}
 
 // The caret of a field is drawn only while the field is focused (the theme's cursor style): a field the keyboard has
 // left must not look as if it were still typed into (#652).
