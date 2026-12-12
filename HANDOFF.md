@@ -61,7 +61,14 @@
    the Pi (lcd35). Next tasks from the user's Pi try: #650 unit in the band's box (looks like it must be typed),
    #651 done (user chose B): empty number field at OK stays open, band says "Not written: no value"; cause was Clear
    sending no VALUE_CHANGED on a field with accepted chars (not marked typed). PR #654 merged, on the Pi.
-   Left: #650 (unit in the band's box), #652 (caret stays on the touched field after input).
+   #652 (caret left in the field after the keyboard closed): PR #656 - the field loses LV_STATE_FOCUSED when the
+   keyboard closes, gets it back when it opens the keyboard again (the theme draws the caret only when focused).
+   #650 (unit in the band's box): PR #657 - the box has the number, the unit is a label right of the box (the field
+   keeps "80 L/min"). #656 merged. #657 also fixes a test leak (Project::load left the keyboard light; the
+   fixture's reset_globals now puts it back) that broke "shift: the key shows its state" in a random order.
+   Flaky (not ours): Linux small run failed once - keys page port 46022 in use by a parallel test -> issue #658.
+   #657 merged (2026-12-12). Next: deploy to the Pi (lcd35) for the user to try (WSL hung on build.sh -j;
+   cmake --build build-fbdev-aarch64 -j2 in the background works, takes > 10 min on /mnt/d).
 
 ## Pending
 
