@@ -83,6 +83,16 @@
    once in enip (test_driver_enip.cpp:1741 "refused said once"), unrelated; noted on #585, passed on rerun; merged.
    Not on the Pi: #661 #663 #664 #665 (user: no need to deploy them, 2026-12-12).
 
+11. Hooks (user, 2026-12-12): long sessions go to auto-compaction, no /clear (PR #667: context-watch asks for HANDOFF
+   only; .claude/hooks/handoff.js gives HANDOFF.md back after a compaction). ~/.claude/CLAUDE.md: answer in Japanese.
+
+12. "Issues by priority" (user, 2026-12-12): bugs first. #630 PR #669 merged (capabilities fingerprint taken from
+   official_spellings(project): src/check.cpp, the same rewrite as the designer's Save, from check_schema.inc; projects
+   with aliases are asked once more after the update). #644 PR #670 merged (--check --set of sys.* after start_logs;
+   test tests/check_set_sys.cmake with --time fixed - the clock made pictures differ).
+   Next: the rest are features / flaky tests needing the user's choice (#635 --check JSON, #642 fps tag, #643 touch /
+   idle tag, #632 OPC UA retry time, #585 / #408 flaky) - ask which first.
+
 ## Pending
 
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
