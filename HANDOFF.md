@@ -55,6 +55,13 @@
    i18n lines; on_ready skip and band redraw rely on handler order (binding before action, kb_value_changed before
    on_keyboard_key). The user has not tried it on the Pi yet.
 
+8. OK cut off on the Pi (user, 2026-12-12): the number pad's two-row OK lost its lower half. Cause: only the upper
+   cell drew the key; the display draws in 40-line bands and the button matrix skips a key outside the band. Fix: both
+   cells draw the whole key from the matrix's cell areas (PR #649, test renders through the flush in bands). Deployed to
+   the Pi (lcd35). Next tasks from the user's Pi try: #650 unit in the band's box (looks like it must be typed),
+   #651 empty OK after clear does nothing (behaviour to decide with the user: close unchanged / red note),
+   #652 caret stays on the touched field after input.
+
 ## Pending
 
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
