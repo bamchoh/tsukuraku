@@ -253,7 +253,7 @@ void hide_note()
     if(s_note_timer) { lv_timer_delete(s_note_timer); s_note_timer = nullptr; }
     if(s_note) { lv_obj_delete(s_note); s_note = nullptr; }
 }
-void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
+void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms, lv_obj_t* avoid)
 {
     hide_note();
     if(!near || text.empty()) return;
@@ -271,7 +271,17 @@ void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms)
     lv_area_t a;
     lv_obj_get_coords(near, &a);
     const int32_t h = lv_obj_get_height(s_note);
-    lv_obj_align_to(s_note, near, a.y1 - h - 2 >= 0 ? LV_ALIGN_OUT_TOP_LEFT : LV_ALIGN_OUT_BOTTOM_LEFT, 0, -2);
+    // above the field when there is room; below it when not, or when the above is under the keyboard (the pad opens
+    // above a field low on the screen: the note was hidden under its keys)
+    lv_align_t where = a.y1 - h - 2 >= 0 ? LV_ALIGN_OUT_TOP_LEFT : LV_ALIGN_OUT_BOTTOM_LEFT;
+    if(avoid && !lv_obj_is_hidden(avoid)) {
+        lv_obj_update_layout(avoid);
+        lv_area_t k;
+        lv_obj_get_coords(avoid, &k);
+        const bool over_top = a.y1 - 4 - h <= k.y2 && k.y1 <= a.y1;          // (the note above the field would touch the keyboard)
+        if(where == LV_ALIGN_OUT_TOP_LEFT && over_top) where = LV_ALIGN_OUT_BOTTOM_LEFT;
+    }
+    lv_obj_align_to(s_note, near, where, 0, where == LV_ALIGN_OUT_TOP_LEFT ? -2 : 2);
     if(ms) s_note_timer = lv_timer_create([](lv_timer_t*) { s_note_timer = nullptr; if(s_note) { lv_obj_delete(s_note); s_note = nullptr; } }, ms, nullptr),
            lv_timer_set_repeat_count(s_note_timer, 1);
 }
@@ -459,7 +469,7 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
         keyboard_shade(scr, true);                             // (after the keyboard has its place: it may have come to the front)
         // what may be typed, above the field while it is edited (review 3 U2: the pad showed no range)
         auto f = s_number_fields.find(ta);
-        if(f != s_number_fields.end()) show_note(ta, f->second->range_text(), false, 0);
+        if(f != s_number_fields.end()) show_note(ta, f->second->range_text(), false, 0, scr->keyboard);
     }
     else if(code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
         if(s_note && !s_note_error) hide_note();

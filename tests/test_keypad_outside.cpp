@@ -515,3 +515,59 @@ TEST_CASE("keyboard inside a panel: the press that closes it reaches nothing - n
     }
     CHECK(sp->get_number() == 42);
 }
+
+namespace {
+lv_obj_t* note_obj()
+{
+    for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
+        lv_obj_t* c = lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i));
+        if(lv_obj_check_type(c, &lv_label_class) && !lv_obj_is_hidden(c)) return c;
+    }
+    return nullptr;
+}
+bool overlap(lv_obj_t* a, lv_obj_t* b)
+{
+    lv_area_t x, y;
+    lv_obj_get_coords(a, &x);
+    lv_obj_get_coords(b, &y);
+    return x.x1 <= y.x2 && y.x1 <= x.x2 && x.y1 <= y.y2 && y.y1 <= x.y2;
+}
+} // namespace
+
+TEST_CASE("keypad: the note of the range is not under the keypad - a field low on the screen has the pad above it, the note goes below")
+{
+    Display d(480, 320);
+    Runtime rt;
+    rt.tag("flow", TagType::Int, 80, 20, 120);
+    Finger finger;
+    // (as the flow input of showcase35: low on the screen, so the pad opens above it)
+    json scr = { { "name", "s" }, { "scrollable", false }, { "children", J(R"json([
+        { "type": "numeric_display", "bind": "flow", "input": true, "x": 8, "y": 154, "w": 144, "h": 48 },
+        { "type": "numeric_display", "bind": "flow", "input": true, "x": 8, "y": 60, "w": 144, "h": 48 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json") } };
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen("s", "none"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    for(int i = 0; i < 2; i++) {
+        CAPTURE(i);
+        lv_obj_t* f = lv_obj_get_child(s, i);
+        finger.tap(f, rt);
+        REQUIRE(shown(kb));
+        lv_obj_update_layout(lv_layer_top());
+        lv_obj_t* n = note_obj();
+        REQUIRE(n);
+        CHECK(std::string(lv_label_get_text(n)).find("20 - 120") != std::string::npos);
+        CHECK_FALSE(overlap(n, kb));
+        CHECK_FALSE(overlap(n, f));
+        lv_area_t na, fa;
+        lv_obj_get_coords(n, &na);
+        lv_obj_get_coords(f, &fa);
+        if(i == 1) CHECK(na.y2 < fa.y1);                        // (room above, the pad below: the note stays above, as before)
+        lv_obj_send_event(f, LV_EVENT_CANCEL, nullptr);
+        rt.advance(50);
+    }
+    ui().unload_all();
+}

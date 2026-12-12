@@ -40,6 +40,10 @@
 6. Pi showcase demo (user, 2026-12-12), done: new projects/showcase35 (480x320, ja, simulated): a plant drawn with
    the new shapes, perf screens (many fast numbers; many animated objects; sys.health), 2-3 feature screens, an auto demo
    mode that walks the screens. Runs on the Pi (CPU at most ~30 % of one core, demo seen walking the screens).
+   Merged as #641. Findings filed for later: #642 (frame rate as a sys.health tag), #643 (a touch / idle-time tag),
+   #644 (--check --set of sys.recipe.*.written not drawn). The range note under the keypad (user saw it on the Pi):
+   fixed by #645 (show_note avoids the open keyboard). The Pi runs showcase35 + the #645 runtime (direct deploy).
+   Note: after editing src/ui_internal.hpp the build reused a stale datetime_view.cpp.obj (link error): touch the .cpp.
 
 ## Pending
 
