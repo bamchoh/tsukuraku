@@ -13,11 +13,12 @@ const Panels = {
     this.show('widgets');
   },
   // center area: 'screen' (canvas), 'tags', 'drivers', 'scripts' or 'logs'
-  // The palette and the list of screens are for the canvas. On the other pages (tags, drivers
-  // ...) their place belongs to the page - unless the project settings are what is open there.
+  // The palette and the list of screens are the canvas's tools: on the other pages (tags, drivers, the project
+  // settings ...) their place belongs to the page. (The project settings were a third tab here and kept the column
+  // on the other pages while the two others disappeared with it - #702: they are a page of their own now.)
   showLeft() {
     const left = document.getElementById('left');
-    left.style.display = (this.view === 'screen' || this.tab === 'project') ? '' : 'none';
+    left.style.display = this.view === 'screen' ? '' : 'none';
   },
   showView(v) {
     if (this.view === v) return;
@@ -33,13 +34,16 @@ const Panels = {
     document.getElementById('view-users').hidden = v !== 'users';
     document.getElementById('view-recipes').hidden = v !== 'recipes';
     document.getElementById('view-texts').hidden = v !== 'texts';
+    document.getElementById('view-project').hidden = v !== 'project';
     document.getElementById('right').hidden = v !== 'screen';   // widget tree / props only matter on the canvas
     this.showLeft();
     this.renderView();                                          // (there at once: what opened it may look for a field of it)
     App.refresh();
   },
   show(tab) {
+    if (tab === 'project') { this.showView('project'); return; }     // (the project settings: a page now - #702)
     this.tab = tab;
+    if (this.view !== 'screen') this.showView('screen');            // (the palette and the screens are the canvas's)
     this.showLeft();
     document.querySelectorAll('#left-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab-body').forEach(d => { d.hidden = d.id !== 'tab-' + tab; if (d.hidden) d.innerHTML = ''; });
@@ -50,8 +54,8 @@ const Panels = {
   // the rows of the selected driver, the alarms, the pictures of all screens - also while the canvas was what was
   // open: with 2010 tags a refresh took 0.5 s and the document had 93 000 nodes, with 10 030 tags 2.5 s and 448 000
   // (review 5 PCP4). A page that is not open is drawn when it is opened (showView, show).
-  VIEWS: { tags: 'renderTags', drivers: 'renderDrivers', scripts: 'renderScripts', logs: 'renderLogs', users: 'renderUsers', recipes: 'renderRecipes', texts: 'renderTexts' },
-  LEFT: { widgets: 'renderWidgets', screens: 'renderScreens', project: 'renderProject' },
+  VIEWS: { tags: 'renderTags', drivers: 'renderDrivers', scripts: 'renderScripts', logs: 'renderLogs', users: 'renderUsers', recipes: 'renderRecipes', texts: 'renderTexts', project: 'renderProject' },
+  LEFT: { widgets: 'renderWidgets', screens: 'renderScreens' },
   // one page or tab, drawn where it was scrolled to (its place is emptied and filled: the browser would go to its top)
   drawn(id, fn) {
     const el = document.getElementById(id), y = el ? el.scrollTop : 0;
@@ -64,7 +68,7 @@ const Panels = {
   },
   renderView() { const fn = this.VIEWS[this.view]; if (fn) this.drawn('view-' + this.view, fn); },
   renderLeft() {
-    if (this.view !== 'screen' && this.tab !== 'project') return;      // (not shown: showLeft)
+    if (this.view !== 'screen') return;      // (not shown: showLeft)
     this.drawn('tab-' + this.tab, this.LEFT[this.tab] || 'renderWidgets');
   },
   render() {
@@ -826,7 +830,7 @@ const Panels = {
   },
 
   renderProject() {
-    const el = document.getElementById('tab-project'); el.innerHTML = '';
+    const el = document.getElementById('view-project'); el.innerHTML = '';
     const p = M.st.project; if (!p) return;
     const d = p.display = p.display || {}, th = p.theme = p.theme || {};
     // (looking at the project must not add an empty "touch" to it: made by the first value typed)
