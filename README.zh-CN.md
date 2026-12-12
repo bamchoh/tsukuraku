@@ -113,6 +113,14 @@ gh attestation verify tsukuraku-0.1.1-windows-x64.zip --repo bamchoh/tsukuraku
 
 如果从中国访问 GitHub 下载较慢，目前还没有国内的镜像。
 
+## 0.15.0 的变化（升级前请看）
+
+- **新的 `shape` 部件**：绘制矩形（可圆角）、椭圆和多边形，可按标签显示液位（罐）。`line` 支持任意角度的虚线和箭头。两者都由 ThorVG 绘制。
+- **`line` 的旧样式键不再生效**：请把 `style.line_color`、`style.line_width`、`style.line_rounded` 改为 `stroke`、`stroke_width`、`"stroke_linecap": "round"`。`--check` 会指出旧键。
+- **检查项目各部分的连接**：`--check` 和设计器会提示什么都不做的按钮、没有来源的标签等。`--test` 不开窗口运行测试场景；project.json 中的 `equipment` 记录每台设备的标签和画面。
+- **Modbus RTU / ASCII**：其他单元迟到的应答不再使整条线路重新连接。
+- 完整列表见 [CHANGELOG.md](CHANGELOG.md)（英文）。
+
 ## 0.14.0 的变化（升级前请看）
 
 - **inc / dec / toggle 先从 PLC 读取再写入**：快速按 3 次就加 3。对只写的行（`"access": "wo"`）和 MQTT 订阅标签的 inc 会被拒绝；对不应答的单元按下会被拒绝并提示；长按的 `+` 松开后立即停止。
