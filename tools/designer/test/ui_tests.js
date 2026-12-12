@@ -3106,7 +3106,7 @@
     App.doRefresh();
   });
 
-  await test('shape and line: edge cases are drawn as the runtime draws them (short arrows, level, map miss)', async () => {
+  await test('shape and line: edge cases are drawn as the runtime draws them (short arrows, level, map miss, points)', async () => {
     const tag = M.st.project.tags[0].name, lvl = { fill: '#2196f3', empty_fill: '#cccccc', stroke: 'none', w: 40, h: 60 };
     const added = [
       // two heads (18 long at a width of 6) on a segment of 30, and of 10
@@ -3121,6 +3121,10 @@
       { type: 'shape', x: 210, y: 60, w: 20, h: 20, shape: 'polygon', points: [[0, 0], [60, 0], [60, 60], [0, 60]], fill: '#2196f3', empty_fill: '#cccccc', value: 50 },
       // a map the tag's value is not in, and no "default"
       { type: 'shape', x: 10, y: 140, w: 40, h: 40, fill: '#ff00ff', bind: { fill: { tag, map: { '-12345': '#00ff00' } } } },
+      // points that are not numbers (--check calls them a problem): a text as atof, null / a list 0, true 1, "inf" 0;
+      // a point that is no list of two is left out
+      { type: 'shape', x: 60, y: 140, w: 40, h: 40, shape: 'polygon', fill: '#2196f3',
+        points: [['12abc', '5'], [30, null], [true, 'inf'], [[7], 3], 'bad', [1], null, ['1e1x', ' -2.5']] },
     ];
     M.mutate(() => { M.screen().children.push(...added); });
     App.doRefresh(); await frame();
@@ -3146,6 +3150,8 @@
     eq(lineY(w(6)), 30, 'the level of the box of the points');
     // a map miss without "default": the shape's own colour (ui_binding.cpp: not in the map - own fill)
     eq([!!w(7).querySelector('[fill="#ff00ff"]'), !!w(7).querySelector('[fill="#00ff00"]')], [true, false], 'a map miss: the own fill');
+    // the points as src/shape_view.cpp reads them (jscalar_to_number, then finite)
+    eq(w(8).querySelector('polygon').getAttribute('points'), '12,5 30,0 1,0 0,3 10,-2.5', 'points as the runtime reads them');
     for (let i = 0; i < added.length; i++) M.deleteWidget([M.screen().children.length - 1]);
     App.doRefresh();
   });
