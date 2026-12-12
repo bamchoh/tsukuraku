@@ -45,6 +45,16 @@
    fixed by #645 (show_note avoids the open keyboard). The Pi runs showcase35 + the #645 runtime (direct deploy).
    Note: after editing src/ui_internal.hpp the build reused a stale datetime_view.cpp.obj (link error): touch the .cpp.
 
+7. Keypad band (user, 2026-12-12): done, PR #647 merged (CI green incl. ASan), deployed to the Pi (lcd35 project,
+   15:46). Spec docs/superpowers/specs/2026-12-12-keypad-band-design.md, plan .../plans/2026-12-12-keypad-band.md.
+   Band (name, mirror, ✕, range / red reason) on every keyboard; Close key gone, OK two rows; refused OK stays open,
+   typed text selected, field's on_ready skipped (user decided both); ⇧ one-shot / double tap lock; badge hidden while
+   a keyboard is open. Follow-up #646 (⏎ on a one-line field still closes on a refusal).
+   Left as is (not filed, tell the user if asked): band row 2 always shown (also text fields); popup keyboard not capped
+   to its parent (band may clip in a popup); red note hidden when no clear place on tiny screens; unused key:Close
+   i18n lines; on_ready skip and band redraw rely on handler order (binding before action, kb_value_changed before
+   on_keyboard_key). The user has not tried it on the Pi yet.
+
 ## Pending
 
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
