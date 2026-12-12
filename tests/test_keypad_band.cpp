@@ -909,6 +909,39 @@ TEST_CASE("OK refused: not a number / whole numbers only go to the band; a passw
     ui().unload_all();
 }
 
+TEST_CASE("OK refused: the new-line key of a one-line field is OK - refused, the keyboard stays and the band says why (#646)")
+{
+    Runtime rt;
+    Tag* n = rt.tag("n", TagType::Int, 80, 20, 120);
+    Finger finger;
+    lv_obj_t* s = show(J(R"json([
+        { "type": "text_display", "input": true, "bind": "n", "x": 10, "y": 10, "w": 160, "h": 36 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    lv_obj_t* field = lv_obj_get_child(s, 0);
+    REQUIRE(lv_textarea_get_one_line(field));
+    finger.tap(field, rt);
+    REQUIRE(shown(kb));
+    REQUIRE(lv_keyboard_get_textarea(kb) == field);
+    REQUIRE_FALSE(keys_with(kb, LV_SYMBOL_NEW_LINE).empty());
+    lv_textarea_set_text(field, "130");
+    key(kb, LV_SYMBOL_NEW_LINE);
+    CHECK(shown(kb));
+    CHECK(lv_keyboard_get_textarea(kb) == field);
+    CHECK(ta_text(field) == "130");
+    CHECK(keyboard_band_text(kb, 2).find("Not written: out of range") != std::string::npos);
+    CHECK(n->get_number() == 80);
+    CHECK(note_obj() == nullptr);
+    // a value in range: written, and the keyboard closes as at OK
+    lv_textarea_set_text(field, "90");
+    key(kb, LV_SYMBOL_NEW_LINE);
+    CHECK(n->get_number() == 90);
+    CHECK_FALSE(shown(kb));
+    ui().unload_all();
+}
+
 TEST_CASE("OK refused: Enter from a hardware keyboard (the field alone) is a note by the field, as before")
 {
     Flow f;
