@@ -4329,3 +4329,29 @@ test('I18N: the scripts and schedules that run by themselves are said in Japanes
   ];
   for (const [en, ja] of cases) assert.equal(I18N.t(en), ja);
 });
+
+// #622: the points of a line / polygon edited on the canvas
+test('points: add, remove (not below 2 / 3), the box takes the points in, one undo step each', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.screen().children = [
+    { type: 'line', x: 10, y: 20, points: [[0, 0], 'junk', [100, 50]] },
+    { type: 'shape', shape: 'polygon', x: 5, y: 5, w: 40, h: 40, points: [[0, 0], [30, 0], [30, '30']] },
+  ];
+  assert.equal(M.addPoint([0], 0, [50.4, 24.6]), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(M.get([0]).points)), [[0, 0], [50, 25], 'junk', [100, 50]]);
+  assert.equal(M.st.undo.length, 1);
+  assert.equal(M.removePoint([0], 1), true);                      // the second drawn point
+  assert.equal(M.removePoint([0], 0), false);                     // a line keeps 2
+  assert.deepEqual(JSON.parse(JSON.stringify(M.get([0]).points)), [[0, 0], 'junk', [100, 50]]);
+  assert.equal(M.removePoint([1], 0), false);                     // a polygon keeps 3
+  // a point dragged above / left of the box and past w: the widget moves, the points move back, w grows
+  const p = M.get([1]);
+  p.points[0] = [-8, -3]; p.points[1] = [55, 0];
+  M.fitPoints(p);
+  assert.deepEqual([p.x, p.y, p.w, p.h], [-3, 2, 63, 40]);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.points)), [[0, 0], [63, 3], [38, 33]]);
+  M.undo(); M.undo();
+  assert.equal(M.get([0]).points.length, 3);
+  assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
+});

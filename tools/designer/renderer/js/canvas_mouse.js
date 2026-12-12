@@ -16,8 +16,24 @@ Object.assign(Canvas, {
                     x0: U.num(w.x, 0), y0: U.num(w.y, 0), pushed: false };
       e.preventDefault(); e.stopPropagation(); return;
     }
+    // a point of the selected line / polygon: drag it; Ctrl + click takes it out (#622)
+    if (e.target.classList.contains('hd-vx')) {
+      const path = U.pathArr(e.target.parentElement.dataset.hpath), w = M.get(path), n = +e.target.dataset.i;
+      e.preventDefault(); e.stopPropagation();
+      if (!w) return;
+      if (e.ctrlKey || e.metaKey) { M.removePoint(path, n); return; }
+      const i = M.pointIndexes(w)[n], h = this.handleFor;
+      if (i === undefined || !h || !h.points || !h.points[n]) return;
+      this.drag = { mode: 'vertex', path, w, i, p0: h.points[n].slice(), o: this.pointsOrigin(h.el), sx: e.clientX, sy: e.clientY, pushed: false, moved: false };
+      return;
+    }
     const path = this.widgetAt(e.target);
     if (!path) return;
+    // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
+    if ((e.ctrlKey || e.metaKey) && this.handleFor && this.handleFor.points && U.samePath(M.st.sel, path)) {
+      const s = this.sideAt(e);
+      if (s) { e.preventDefault(); e.stopPropagation(); M.addPoint(path, s.n, s.pt); return; }
+    }
     // the second press of a double-click on a text: type it here. (No dblclick event comes: the first press
     // selects and draws the screen again, so the browser sees two different elements.)
     if (e.detail >= 2 && path.length && !(e.ctrlKey || e.shiftKey || e.metaKey)) {
@@ -78,6 +94,18 @@ Object.assign(Canvas, {
     M.addWidget(type, into, { x: (e.clientX - r.left) / z - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.borderLeftWidth || 0) - hw,
       y: (e.clientY - r.top) / z - parseFloat(cs.paddingTop || 0) - parseFloat(cs.borderTopWidth || 0) - hh });
   },
+  // the right-click menu on a point: take it out (not below the fewest the widget needs)
+  vertexMenu(e) {
+    const path = U.pathArr(e.target.parentElement.dataset.hpath), w = M.get(path), n = +e.target.dataset.i;
+    if (!w) return;
+    App.menu(e.clientX, e.clientY, [{ label: 'Delete point', key: 'Ctrl+click', disabled: M.pointIndexes(w).length <= M.pointsMin(w), onclick: () => M.removePoint(path, n) }]);
+  },
+  // the right-click menu on a side of the selected line / polygon starts with "Add point"
+  pointItems(e, path) {
+    if (!this.handleFor || !this.handleFor.points || !U.samePath(M.st.sel, path)) return [];
+    const s = this.sideAt(e);
+    return s ? [{ label: 'Add point', key: 'Ctrl+click', onclick: () => M.addPoint(path, s.n, s.pt) }] : [];
+  },
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
     const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
@@ -110,7 +138,12 @@ Object.assign(Canvas, {
     }
     if (!d.pushed) { M.pushUndo(); d.pushed = true; }
     d.moved = true;
-    if (d.mode === 'move') {
+    if (d.mode === 'vertex') {
+      // (on a grid the point goes to a line of it, as it is on the screen; Alt: freely)
+      const gs = (v, o) => (this.grid > 0 && !e.altKey ? this.snapGrid(o + v) - o : v);
+      const p = d.w.points[d.i];
+      d.w.points[d.i] = [gs(Math.round(d.p0[0] + dx), d.o.x), gs(Math.round(d.p0[1] + dy), d.o.y)].concat(Array.isArray(p) ? p.slice(2) : []);
+    } else if (d.mode === 'move') {
       for (const it of d.items) {
         if (U.num(it.w.x, 0) !== it.x0 + dx) it.w.x = it.x0 + dx;
         if (U.num(it.w.y, 0) !== it.y0 + dy) it.w.y = it.y0 + dy;
@@ -155,6 +188,7 @@ Object.assign(Canvas, {
       if (hit.length) { M.st.sel = hit[0]; M.st.more = hit.slice(1); App.selectionChanged(); }
       return;
     }
+    if (d.mode === 'vertex') { if (d.moved) { M.fitPoints(d.w); App.refresh(); } return; }     // (the box takes the points in)
     if (d.dropEl) d.dropEl.classList.remove('hd-drop');
     if (d.mode === 'move' && d.moved && d.drop) this.dropInto(d);
     if (d.moved) App.refresh();

@@ -1296,6 +1296,10 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   the toolbar stays one row ("Save As" moves into the … menu).
 - A widget from the palette goes into the middle of what is in view (the next ones a little lower right). A selected widget has handles on
   its corners and sides (on the right and the bottom only when it is aligned), the same size at any zoom.
+- A selected `line` or `polygon` shape also has a round handle on each point: drag it to move the point (onto the grid when one is shown; Alt: freely).
+  Ctrl + click on a side puts a point there, Ctrl + click on a point deletes it; the right-click menu has "Add point" and "Delete point" too
+  (a line keeps 2 points, a polygon 3). A point dragged above or left of the widget moves the widget (the other points stay where they are on
+  the screen), and one dragged past a set `w` / `h` makes it larger. Each drag, add or delete is one step of Undo.
 - Comments in the screen JSON can be read, but on saving it becomes formatted JSON (without comments).
 - **Save cannot cut a file**: every file is written beside the old one and takes its place in one step, so a crash or a power cut during Save leaves
   each file whole. The files of one Save belong together: a designer that finds a Save that was stopped in the middle completes it (everything had been

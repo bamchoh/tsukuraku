@@ -197,11 +197,13 @@ Object.assign(App, {
     if (m) m.remove();
     if (this._menuOff) { document.removeEventListener('mousedown', this._menuOff); this._menuOff = null; }
   },
-  widgetMenu(e, path) {
+  // (`first`: items put before the others - the canvas gives "Add a point here" on a side of a line / polygon)
+  widgetMenu(e, path, first) {
     // a right click on something that is not selected selects it first
     if (!M.selection().some(p => U.samePath(p, path)) && !(path.length === 0 && U.samePath(M.st.sel, []))) this.select(path);
     const n = M.selection().length, none = n === 0;
     this.menu(e.clientX, e.clientY, [
+      ...(first && first.length ? first.concat([null]) : []),
       { label: 'Cut', key: 'Ctrl+X', disabled: none, onclick: () => this.cut() },
       { label: 'Copy', key: 'Ctrl+C', disabled: none, onclick: () => this.copy() },
       { label: 'Paste', key: 'Ctrl+V', disabled: !this.clip, onclick: () => this.paste() },

@@ -440,6 +440,51 @@ const M = {
     });
     return idx + 1;
   },
+  // ---- the points of a line or a polygon shape, edited on the canvas (#622) ----
+  // Which widgets: a line, a shape of kind polygon. The fewest points each keeps (a line 2, a polygon 3).
+  hasPoints(w) { return !!w && (w.type === 'line' || (w.type === 'shape' && w.shape === 'polygon')); },
+  pointsMin(w) { return w && w.type === 'line' ? 2 : 3; },
+  // the indexes in w.points of the points the canvas draws (an entry that is not [x, y, ...] is not drawn)
+  pointIndexes(w) { return Array.isArray(w.points) ? w.points.map((p, i) => (Array.isArray(p) && p.length >= 2 ? i : -1)).filter(i => i >= 0) : []; },
+  // (a coordinate as a number: as the runtime reads it, atof; the canvas has the full reading, shapeAtof)
+  pointNum(v) { const n = typeof v === 'number' ? v : typeof v === 'boolean' ? +v : parseFloat(v); return isFinite(n) ? n : 0; },
+  // After the points changed: the box takes them all in. A point left of / above the box moves the widget by as much and
+  // every point the other way (the points stay where they are on the screen); a point past a set w / h makes it larger.
+  // (The box is not made smaller: a w / h somebody set, larger than the points, stays.)
+  fitPoints(w) {
+    const idx = this.pointIndexes(w);
+    if (!idx.length) return;
+    const pts = idx.map(i => w.points[i]), xs = pts.map(p => this.pointNum(p[0])), ys = pts.map(p => this.pointNum(p[1]));
+    const minX = Math.min(...xs), minY = Math.min(...ys);
+    const sx = minX < 0 && (w.x === undefined || typeof w.x === 'number') ? Math.floor(minX) : 0;
+    const sy = minY < 0 && (w.y === undefined || typeof w.y === 'number') ? Math.floor(minY) : 0;
+    if (sx || sy) {
+      for (const p of pts) { if (sx) p[0] = this.pointNum(p[0]) - sx; if (sy) p[1] = this.pointNum(p[1]) - sy; }
+      if (sx) w.x = (w.x || 0) + sx;
+      if (sy) w.y = (w.y || 0) + sy;
+    }
+    const maxX = Math.max(...pts.map(p => this.pointNum(p[0]))), maxY = Math.max(...pts.map(p => this.pointNum(p[1])));
+    if (typeof w.w === 'number' && maxX > w.w) w.w = Math.ceil(maxX);
+    if (typeof w.h === 'number' && maxY > w.h) w.h = Math.ceil(maxY);
+  },
+  // a point put in after the n-th drawn point (one step to undo) -> false when the widget has no points
+  addPoint(path, n, pt) {
+    const w = this.get(path);
+    if (!this.hasPoints(w)) return false;
+    const idx = this.pointIndexes(w);
+    const at = n < idx.length ? idx[n] + 1 : w.points.length;
+    this.mutate(() => { w.points.splice(at, 0, [Math.round(pt[0]), Math.round(pt[1])]); this.fitPoints(w); });
+    return true;
+  },
+  // the n-th drawn point taken out (one step to undo) -> false when it would leave fewer than the widget needs
+  removePoint(path, n) {
+    const w = this.get(path);
+    if (!this.hasPoints(w)) return false;
+    const idx = this.pointIndexes(w);
+    if (n < 0 || n >= idx.length || idx.length <= this.pointsMin(w)) return false;
+    this.mutate(() => { w.points.splice(idx[n], 1); });
+    return true;
+  },
   // Positions, sizes, fonts and spacings of one widget tree for a display sx times as wide and sy
   // times as high. Percentages and "content" stay; a font becomes the nearest size there is.
   scaleWidget(w, sx, sy) {
