@@ -255,7 +255,8 @@ extern lv_obj_t* s_note;
 extern std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range above the number pad)
 void hide_note();
 bool s_note_is_error();                 // the note shown is a red one (a value that was not written)
-void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms);
+// avoid: an object the note must not cover (the open keyboard): the note goes to the other side of the field
+void show_note(lv_obj_t* near, const std::string& text, bool error, uint32_t ms, lv_obj_t* avoid = nullptr);
 // The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
 // a tag a driver reads - or a condition that compares with such a tag.
 bool binding_shows_stale(const Binding& b);
