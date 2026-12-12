@@ -3,6 +3,7 @@
 // the keyboard may hide the field: the operator still sees which value is typed and what may be typed.
 #include <doctest.h>
 #include "keypad_helpers.hpp"
+#include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"   // the areas of the two "OK" cells
 
 #include <string>
 #include <vector>
@@ -406,6 +407,80 @@ TEST_CASE("keys: OK is drawn as one key")
     const int32_t xl = a.x2 - lv_obj_get_style_pad_right(kb, LV_PART_MAIN) - 8 - lv_obj_get_width(kb) / 2;       // (the column of 7 8 9: OK is two fifths wide)
     CHECK_FALSE(color_near(pixel(s, xl, gap_y), rgb, 4));
     ui().unload_all();
+}
+
+namespace {
+std::vector<uint32_t> s_frame;      // the display as flushed (XRGB8888), for frame_cb
+int32_t s_frame_w = 0;
+
+void frame_cb(lv_display_t* disp, const lv_area_t* a, uint8_t* px)
+{
+    const int32_t w = lv_area_get_width(a);
+    const bool rgb565 = lv_display_get_color_format(disp) == LV_COLOR_FORMAT_RGB565;
+    for(int32_t y = a->y1; y <= a->y2; y++)
+        for(int32_t x = a->x1; x <= a->x2; x++) {
+            const size_t i = static_cast<size_t>((y - a->y1) * w + (x - a->x1));
+            uint32_t c;
+            if(rgb565) {
+                const uint16_t v = reinterpret_cast<const uint16_t*>(px)[i];
+                c = (((v >> 11) & 0x1fu) << 19) | (((v >> 5) & 0x3fu) << 10) | ((v & 0x1fu) << 3);
+            }
+            else c = reinterpret_cast<const uint32_t*>(px)[i];
+            s_frame[static_cast<size_t>(y) * s_frame_w + x] = c;
+        }
+    hmltest::Lvgl::get().flushes++;
+    lv_display_flush_ready(disp);
+}
+} // namespace
+
+// The display draws in bands of a few lines (partial rendering, as on the Pi): a band that holds
+// only the lower "OK" cell must still draw the key there (the lower half of OK was cut off).
+TEST_CASE("keys: OK is whole when the display draws in bands")
+{
+    Display d(480, 320);
+    Runtime rt;
+    rt.tag("n", TagType::Float, 7);
+    Finger finger;
+    lv_display_t* disp = hmltest::Lvgl::get().disp;
+    for(int pct = 40; pct <= 60; pct += 1) {
+        CAPTURE(pct);
+        const std::string screen = R"json([ { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 100, "h": 40 },
+            { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": ")json" + std::to_string(pct) + R"json(%" } ])json";
+        lv_obj_t* s = show(J(screen.c_str()));
+        rt.advance(50);
+        lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+        REQUIRE(kb);
+        finger.tap(lv_obj_get_child(s, 0), rt);
+        REQUIRE(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER);
+        rt.advance(400);
+        lv_obj_update_layout(s);
+        const std::vector<uint32_t> ok = keys_with(kb, "OK");
+        REQUIRE(ok.size() == 2);
+        lv_area_t k, top = reinterpret_cast<lv_buttonmatrix_t*>(kb)->button_areas[ok[0]],
+                     bottom = reinterpret_cast<lv_buttonmatrix_t*>(kb)->button_areas[ok[1]];
+        lv_obj_get_coords(kb, &k);
+        s_frame_w = lv_display_get_horizontal_resolution(disp);
+        s_frame.assign(static_cast<size_t>(s_frame_w) * lv_display_get_vertical_resolution(disp), 0);
+        lv_display_set_flush_cb(disp, frame_cb);
+        lv_obj_invalidate(s);
+        lv_refr_now(disp);
+        lv_display_set_flush_cb(disp, [](lv_display_t* dd, const lv_area_t*, uint8_t*) {        // (the fixture's: it counts)
+            hmltest::Lvgl::get().flushes++;
+            lv_display_flush_ready(dd);
+        });
+        const lv_color_t primary = lv_theme_get_color_primary(kb);
+        const uint32_t rgb = (static_cast<uint32_t>(primary.red) << 16) | (static_cast<uint32_t>(primary.green) << 8) | primary.blue;
+        const int32_t x = k.x1 + top.x2 - 8;          // inside the OK column, clear of the label
+        int bad = 0;
+        for(int32_t y = k.y1 + top.y1 + 6; y <= k.y1 + bottom.y2 - 6; y++) {
+            const uint32_t c = s_frame[static_cast<size_t>(y) * s_frame_w + x];
+            lv_color32_t px{};
+            px.blue = c & 0xff; px.green = (c >> 8) & 0xff; px.red = (c >> 16) & 0xff;
+            if(!color_near(px, rgb, 8)) bad++;          // (8: an RGB565 display)
+        }
+        CHECK(bad == 0);
+        ui().unload_all();
+    }
 }
 
 } // TEST_SUITE

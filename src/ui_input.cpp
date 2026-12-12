@@ -6,6 +6,7 @@
 #include "badge.hpp"
 #include "src/draw/lv_draw_private.h"       // the area of a draw task (the two "OK" cells of the number pad are one key)
 #include "src/core/lv_obj_event_private.h"   // lv_hit_test_info_t (the shade around the keyboard)
+#include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"   // the areas of the keys (the two "OK" cells)
 
 namespace hml {
 inline namespace ui_detail {
@@ -468,8 +469,10 @@ void kb_draw(lv_event_t* e)
     if(!base || base->part != LV_PART_ITEMS) return;
     lv_obj_t* kb = lv_event_get_target_obj(e);
     const KbKey kind = kb_key(lv_buttonmatrix_get_button_text(kb, base->id1));
-    // The number pad has "OK" in its two bottom rows: one key two rows high. The upper cell draws
-    // over its own area, the gap and the lower cell; the lower cell draws nothing.
+    // The number pad has "OK" in its two bottom rows: one key two rows high. Each cell draws the
+    // whole key (both cells, the gap between them) and its label in the middle: the display draws in
+    // bands of a few lines and a band may hold only one of the two cells. (Where both are in a band
+    // the lower one draws over the upper one, the same pixels.)
     bool merged_top = false, merged_bottom = false;
     uint32_t other = base->id1;
     if(kind == KbKey::Done && lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER) {
@@ -487,18 +490,17 @@ void kb_draw(lv_event_t* e)
     const uint32_t sel = lv_buttonmatrix_get_selected_button(kb);
     const bool held = lv_obj_has_state(kb, LV_STATE_PRESSED) && (sel == base->id1 || ((merged_top || merged_bottom) && sel == other));
     if(const char* t = lv_buttonmatrix_get_button_text(kb, base->id1); t && !std::strcmp(t, HML_KB_SHIFT)) { draw_shift(task, base, kb, held); return; }
-    if(merged_bottom) {
-        if(lv_draw_fill_dsc_t* f = lv_draw_task_get_fill_dsc(task)) f->opa = LV_OPA_TRANSP;
-        if(lv_draw_label_dsc_t* l = lv_draw_task_get_label_dsc(task)) l->opa = LV_OPA_TRANSP;
-        if(lv_draw_border_dsc_t* b = lv_draw_task_get_border_dsc(task)) b->opa = LV_OPA_TRANSP;
-        return;
-    }
-    if(merged_top) {
-        // (the label is centred between the two rows: its area moves half the way down)
-        const int32_t gap = lv_obj_get_style_pad_row(kb, LV_PART_MAIN);
-        const int32_t step = (lv_obj_get_content_height(kb) - 3 * gap) / 4 + gap;       // one row down (four rows)
-        if(lv_draw_task_get_label_dsc(task)) { task->area.y1 += step / 2; task->area.y2 += step / 2; }
-        else { task->area.y2 += step; task->_real_area.y2 += step; }
+    if(merged_top || merged_bottom) {
+        const lv_area_t* cells = reinterpret_cast<lv_buttonmatrix_t*>(kb)->button_areas;
+        const int32_t step = cells[merged_top ? other : base->id1].y1 - cells[merged_top ? base->id1 : other].y1;     // one row down
+        // (the label is centred between the two rows: half a row down from the upper cell, the rest up from the lower one)
+        const int32_t move = merged_top ? step / 2 : -(step - step / 2);
+        if(lv_draw_task_get_label_dsc(task)) {
+            task->area.y1 += move; task->area.y2 += move;
+            task->_real_area.y1 += move; task->_real_area.y2 += move;
+        }
+        else if(merged_top) { task->area.y2 += step; task->_real_area.y2 += step; }
+        else { task->area.y1 -= step; task->_real_area.y1 -= step; }
     }
     // (dark: light text on greys; light: dark text on white and a light grey. "OK" has white text on the colour of the project in both)
     if(lv_draw_fill_dsc_t* f = lv_draw_task_get_fill_dsc(task)) {
