@@ -52,7 +52,8 @@ In the runtime (hml_runtime) and the designer (hml_designer):
 In the designer only:
 
   webview 0.12.0             MIT                        https://github.com/webview/webview
-  Microsoft Edge WebView2    Microsoft's terms (the loader that comes with webview;
+  Microsoft Edge WebView2 1.0.1150.38
+                             Microsoft's terms (the SDK's loader, that comes with webview;
                              the WebView2 runtime is part of Windows or installed separately)
 
 In the tests only (not in what is passed on):

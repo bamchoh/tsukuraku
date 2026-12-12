@@ -451,3 +451,6 @@ jobs:
       # (the changelog in pieces: each pull request adds a file to changelog.d/ - see its README)
       - name: Changelog pieces
         run: node --test tools/changelog.test.js && node tools/changelog.js --check
+      # (the SBOM of a release is made from the build's downloads: each must be in NOTICE with the same version - #617)
+      - name: SBOM and NOTICE agree
+        run: node --test tools/sbom.test.js && node tools/sbom.js --check
