@@ -20,13 +20,23 @@
    #612 redraw tests (no bug), #611 designer points read as runtime atof, #613 fixes #610 (3 s checkOutside cut in after
    Save's Cancel; test stubs it). 611-613 merged (2026-12-12, CI green; #610 closed). After Save's "changed outside" Cancel the 3 s check
    asked again: fixed by #614 (App.declined; next Save still asks; any further change asked). File-level 3-way merge of
-   outside changes (AI edits while the designer is open): on hold (user, 2026-12-12), no issue yet. One local ctest small fail right after a
+   outside changes: on hold, #624. One local ctest small fail right after a
    full UI test run (not seen again).
 
 4. 0.15.0 released (2026-12-12): #615 compare with v0.14.0 (no fix-made HIGH), #616 changelog, tag v0.15.0 on
    1b14e21 (draft release built: 3 packages + SHA256SUMS; Publish is the user's). ~/.claude/skills/hml-screens refreshed (old copy in .trash).
    - Flaky small test seen once on Windows CI: "write pipeline: a script and --set x every reason to refuse" 8.5 s
      (> 6 s); passed on rerun. Tell the user / issue if it recurs.
+
+5. Left-behind check (user, 2026-12-12): shapes stage 2 etc. had no issues -> #622 (canvas point editing),
+   #623 (pie, pattern fill, SVG image, ... - split when started), #624 (3-way merge, on hold). Then the user asked to
+   check every closed issue (76) for left-behind items: 3 agents read job tmp closed_1..3.md (split by number);
+   done. Left behind (no issue yet, waiting for the user): FINS/UDP (#59), SLMP/UDP (#18), the planted-instruction
+   trial of a fresh agent (#145), device key encryption at rest (#147, "when needed"), designer alias rewrite changes
+   the capabilities fingerprint (#452 P5), README tidy-up (#452 S4), OPC UA next-retry time not shown (#452 Q4-6),
+   demo / lcd35 divider #37474f invisible (#542). Unclear: --check output for machines and reusable parts (#491),
+   #526 "not handled" list, Sparkplug B (#138), mail FTPS/OAuth2 etc. + real mail checks (#67), #144 checks,
+   #452 Q3-5 / Q3-8 / R6, #364 real photo, #325 key width.
 
 ## Pending
 
