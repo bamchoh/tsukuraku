@@ -2562,10 +2562,14 @@
 
   await test('boxes: the keyboard stays in the box, no shortcut acts behind it, Esc is its own "no", a button that throws work away is red and never the highlighted one - on each kind of box (review 5 D-U3, D16)', async () => {
     const s = stubs();
-    const realSave = App.save, realNew = App.newProjectDialog, realOpen = App.openDialog;
+    const realSave = App.save, realNew = App.newProjectDialog, realOpen = App.openDialog, look = App.checkOutside;
     const count = { save: 0, fresh: 0, open: 0 };
     const key1 = 'hml.recover:r5-box-test';
     try {
+      // (the designer's own look every few seconds stays out of the way: after Esc on "Save: the files were changed
+      // outside" the fake look still says changed, the work is unsaved - a look that fell between the Esc and the
+      // check rightly asked "changed outside" again, a box of the same title, #610)
+      App.checkOutside = () => Promise.resolve();
       await App.takeStamp();
       // (so that Ctrl+Z could do something, and the list of problems has one)
       M.mutate(() => { M.get([1]).x = (M.get([1]).x || 0) + 1; M.screen().children.push({ type: 'label', x: 2, y: 2, bind: { text: 'r5_no_such_tag' } }); });
@@ -2662,7 +2666,7 @@
         }
       }
     } finally {
-      App.save = realSave; App.newProjectDialog = realNew; App.openDialog = realOpen;
+      App.save = realSave; App.newProjectDialog = realNew; App.openDialog = realOpen; App.checkOutside = look;
       s.restore(); closeModal(); delete M.st.screens[0].unread;
       await App.recStore.call('remove', key1); await App.recStore.call('remove-later', key1); await App.recStore.call('remove', key1 + '-left');
       await App.recStore.call('read', App.recSlot());
