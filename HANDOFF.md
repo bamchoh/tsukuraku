@@ -90,8 +90,10 @@
    official_spellings(project): src/check.cpp, the same rewrite as the designer's Save, from check_schema.inc; projects
    with aliases are asked once more after the update). #644 PR #670 merged (--check --set of sys.* after start_logs;
    test tests/check_set_sys.cmake with --time fixed - the clock made pictures differ).
-   Next: the rest are features / flaky tests needing the user's choice (#635 --check JSON, #642 fps tag, #643 touch /
-   idle tag, #632 OPC UA retry time, #585 / #408 flaky) - ask which first.
+   #635 PR #672 merged (user chose it): `--check --json` (ok, problems, items: level / source / file / where / text /
+   line, rendered; same exit code; test tests/check_json.cmake; README both, skill). `--test` in JSON not done.
+   Next: ask the user which next (#642 fps tag, #643 touch / idle tag, #632 OPC UA retry time, #585 / #408 flaky,
+   --test --json).
 
 ## Pending
 
