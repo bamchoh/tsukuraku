@@ -58,6 +58,9 @@ struct DeployIdentity {
 
 // "SHA256:..." of a certificate in DER.
 std::string deploy_fingerprint(const unsigned char* der, size_t len);
+// The "pin-sha256" of a certificate (base64 of the SHA-256 of its public key, RFC 7469): what TigerVNC and other
+// GnuTLS programs show of a certificate they do not know. "" when cert_pem is no certificate.
+std::string tls_key_pin(const std::string& cert_pem);
 // SHA-256 of a file as 64 hex digits ("" = cannot be read).
 std::string deploy_file_sha256(const std::filesystem::path& file);
 
@@ -88,7 +91,8 @@ public:
     void set_deadline(int ms);
     // The device's side: sock is a connected socket (stays the caller's to close). The other
     // end must show a certificate.
-    bool accept(std::intptr_t sock, const DeployIdentity& me, int timeout_ms, std::string* error = nullptr);
+    // need_peer_cert false: the other end may show none (a VNC viewer: it proves itself with the VNC password)
+    bool accept(std::intptr_t sock, const DeployIdentity& me, int timeout_ms, std::string* error = nullptr, bool need_peer_cert = true);
     // The designer's side: connects to host:port.
     bool connect(const std::string& host, int port, const DeployIdentity& me, int timeout_ms, std::string* error = nullptr);
     void close();

@@ -724,8 +724,8 @@ Object.assign(I18N.TEXT_JA, {
   'the device can be seen and used from a PC or a phone with a VNC viewer': 'PC やスマートフォンの VNC ビューアーから、装置の画面を見て操作できるようにします',
   'in the viewer: <address of the device>:5900': 'ビューアーには <装置のアドレス>:5900 と入れます',
   'the viewer only sees the screen: its clicks do nothing': 'ビューアーは画面を見るだけで、クリックは効きません',
-  'Until a password is set on the device (System > Remote, 6 characters or more), only the device itself can connect: use an SSH tunnel - ssh -L 5900:127.0.0.1:5900 <user>@<device>, then the viewer to localhost:5900. VNC is not encrypted: use it on a closed network only. A password is never written into the project.':
-    '装置でパスワードを設定するまで（システム > Remote、6 文字以上）は、装置自身からしかつなげません。SSH のトンネルを使ってください: ssh -L 5900:127.0.0.1:5900 <ユーザー>@<装置> を実行したまま、ビューアーで localhost:5900 につなぎます。VNC は暗号化されないので、閉じたネットワークでだけ使ってください。パスワードはプロジェクトには書きません。',
+  'Until a password is set on the device (System > Remote, 6 characters or more), only the device itself can connect: use an SSH tunnel - ssh -L 5900:127.0.0.1:5900 <user>@<device>, then the viewer to localhost:5900. From other machines a viewer must encrypt (VeNCrypt: TigerVNC Viewer); compare the certificate it shows with System > Remote on the device. A password is never written into the project.':
+    '装置でパスワードを設定するまで（システム > Remote、6 文字以上）は、装置自身からしかつなげません。SSH のトンネルを使ってください: ssh -L 5900:127.0.0.1:5900 <ユーザー>@<装置> を実行したまま、ビューアーで localhost:5900 につなぎます。ほかの機械からつなぐビューアーは暗号化が必須です（VeNCrypt: TigerVNC Viewer）。ビューアーが見せる証明書を、装置のシステム > Remote と見比べてください。パスワードはプロジェクトには書きません。',
   'the screen goes dark after this many seconds without a touch (0 / empty = never). The touch that wakes it presses nothing. Can be changed on the device: System > Display':
     '操作がないままこの秒数が経つと画面を消します（0 / 空欄 = 消さない）。点灯させるタッチではボタンは押されません。装置でも変更できます（System > Display）',
   'a new alarm wakes the screen': '新しいアラームで画面を点ける', 'log the user out when the screen goes dark': '画面が消えたらログアウトする',

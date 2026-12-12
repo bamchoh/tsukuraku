@@ -944,7 +944,7 @@ const Panels = {
         { k: 'port', t: 'number', hint: 'in the viewer: <address of the device>:5900' },
         { k: 'view_only', t: 'bool', hint: 'the viewer only sees the screen: its clicks do nothing' }].map(f => Object.assign({}, SCHEMA.spec('remote', f.k), f))), fk + '.remote'),
       U.el('div', { class: 'hint' }, 'Until a password is set on the device (System > Remote, 6 characters or more), only the device itself can connect: '
-        + 'use an SSH tunnel - ssh -L 5900:127.0.0.1:5900 <user>@<device>, then the viewer to localhost:5900. VNC is not encrypted: use it on a closed network only. '
+        + 'use an SSH tunnel - ssh -L 5900:127.0.0.1:5900 <user>@<device>, then the viewer to localhost:5900. From other machines a viewer must encrypt (VeNCrypt: TigerVNC Viewer); compare the certificate it shows with System > Remote on the device. '
         + 'A password is never written into the project.')));
     // "sound": there at all = sounds are on (src/sound.hpp). "touch" / "alarm": a name, or false ("off" here)
     const sndOff = k => k === 'touch' || k === 'alarm';

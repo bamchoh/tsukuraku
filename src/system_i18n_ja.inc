@@ -254,6 +254,8 @@
 { "This device only", "この装置からだけ" },
 { "Not set: only this device itself can connect", "未設定: この装置自身からしかつなげません" },
 { "Set (the first 8 characters count)", "設定済み（先頭の 8 文字が使われます）" },
+{ "Certificate (pin-sha256)", "証明書（pin-sha256）" },
+{ "None: viewers from the network cannot connect (see the log)", "なし: ネットワークのビューアはつなげません（ログを見てください）" },
 { "Off (the project does not use it)", "オフ（プロジェクトが使っていません）" },
 { "Not running", "動いていません" },
 { "The password was removed: only this device itself can connect.", "パスワードを消しました。この装置自身からしかつなげません。" },

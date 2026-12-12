@@ -755,6 +755,7 @@ int main(int argc, char** argv)
     hml::register_user_actions();
     // "remote": the screen in a VNC viewer
     // (who may connect is the device's: "remote" of project.local.json, System > Remote)
+    hml::vnc_server().set_keys_dir(hml::device_data_dir(data_dir));     // (its certificate: the device's, as for deploy)
     hml::vnc_server().start(hml::project().section("remote"), hml::project().local_remote(), disp, info.title, hml::project().local_overlay_path());
     // projects from the designer without SSH: only when it was switched on at this device
     // (System > Deploy). Its keys and settings are the device's: --data-dir, else <exe>/keys

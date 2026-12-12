@@ -434,7 +434,7 @@ View and operate the screen of the device with a VNC viewer.
 
 - **Do not write `password`** (even if written it is not used, and `--check` points it out). The password is set in System > Remote on the device.
   Until it is set, a connection is possible only from the device itself (127.0.0.1). Tell that to the person who uses it.
-- VNC is not encrypted. It is for closed networks.
+- Viewers from the network must encrypt (VeNCrypt, as TigerVNC Viewer does); others (RealVNC, most phone apps) work only on the device itself or through an SSH tunnel. The first time, TigerVNC shows the pin-sha256 of the device certificate: compare it with System > Remote > Certificate.
 
 ## Long press that opens the system settings (`system_access`)
 

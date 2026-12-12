@@ -218,6 +218,24 @@ bool deploy_owner_only(const std::string& path)
 #endif
 }
 
+std::string tls_key_pin(const std::string& cert_pem)
+{
+    mbedtls_x509_crt crt;
+    mbedtls_x509_crt_init(&crt);
+    std::string out;
+    unsigned char buf[1024];
+    if(mbedtls_x509_crt_parse(&crt, reinterpret_cast<const unsigned char*>(cert_pem.c_str()), cert_pem.size() + 1) == 0) {
+        const int n = mbedtls_pk_write_pubkey_der(&crt.pk, buf, sizeof(buf));        // (written at the end of buf)
+        unsigned char hash[32], b64[64];
+        size_t len = 0;
+        if(n > 0 && mbedtls_sha256(buf + sizeof(buf) - n, static_cast<size_t>(n), hash, 0) == 0
+           && mbedtls_base64_encode(b64, sizeof(b64), &len, hash, sizeof(hash)) == 0)
+            out.assign(reinterpret_cast<const char*>(b64), len);
+    }
+    mbedtls_x509_crt_free(&crt);
+    return out;
+}
+
 std::string deploy_fingerprint(const unsigned char* der, size_t len)
 {
     unsigned char hash[32];
@@ -386,7 +404,7 @@ struct DeployConn::Impl {
         return n < 0 ? MBEDTLS_ERR_SSL_INTERNAL_ERROR : n;
     }
 
-    bool handshake(bool server, const DeployIdentity& me, int timeout_ms, std::string* error)
+    bool handshake(bool server, const DeployIdentity& me, int timeout_ms, std::string* error, bool need_peer = true)
     {
         if(!rng.ok) return fail(error, "no random numbers");
         int rc = 0;
@@ -401,7 +419,7 @@ struct DeployConn::Impl {
         mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &rng.drbg);
         // Nobody signs these certificates: the chain is not what is checked. The other end must
         // show one (TLS proves it holds the key), and its fingerprint is compared by the caller.
-        mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_OPTIONAL);
+        mbedtls_ssl_conf_authmode(&conf, need_peer ? MBEDTLS_SSL_VERIFY_OPTIONAL : MBEDTLS_SSL_VERIFY_NONE);
         if((rc = mbedtls_ssl_conf_own_cert(&conf, &cert, &key)) != 0) return fail(error, "own certificate and key: " + tls_error(rc));
         mbedtls_ssl_conf_read_timeout(&conf, static_cast<uint32_t>(timeout_ms));
         if((rc = mbedtls_ssl_setup(&ssl, &conf)) != 0) return fail(error, "TLS: " + tls_error(rc));
@@ -411,6 +429,7 @@ struct DeployConn::Impl {
             if(rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
             return fail(error, cancelled() ? "stopped" : rc == MBEDTLS_ERR_SSL_TIMEOUT ? "no answer (TLS)" : "TLS: " + tls_error(rc));
         }
+        if(!need_peer) { up = true; return true; }
         const mbedtls_x509_crt* other = mbedtls_ssl_get_peer_cert(&ssl);
         if(!other || !other->raw.p || other->raw.len == 0) return fail(error, "the other end showed no certificate");
         peer = deploy_fingerprint(other->raw.p, other->raw.len);
@@ -424,14 +443,14 @@ DeployConn::~DeployConn() { close(); }
 void DeployConn::set_cancel(const std::atomic<bool>* cancel) { impl_->cancel = cancel; }
 const std::string& DeployConn::peer_fingerprint() const { return impl_->peer; }
 
-bool DeployConn::accept(std::intptr_t sock, const DeployIdentity& me, int timeout_ms, std::string* error)
+bool DeployConn::accept(std::intptr_t sock, const DeployIdentity& me, int timeout_ms, std::string* error, bool need_peer_cert)
 {
     Impl& m = *impl_;
     m.sock = static_cast<dsock_t>(sock);
     m.own_sock = false;
     set_timeouts(m.sock, 30000);
     m.deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
-    return m.handshake(true, me, timeout_ms, error);
+    return m.handshake(true, me, timeout_ms, error, need_peer_cert);
 }
 
 void DeployConn::reset()

@@ -2014,7 +2014,7 @@ python tools\opcua_client_test.py --write speed_sp=77   # write (the type is det
 
 ## Remote display and remote operation (VNC)
 
-You can see and operate the screen of the device with a VNC viewer (RealVNC Viewer, TigerVNC, TightVNC and others) on a PC or a smartphone.
+You can see and operate the screen of the device with a VNC viewer on a PC or a smartphone (from the network: one that encrypts, such as TigerVNC Viewer).
 The runtime has a small server of the Remote Framebuffer protocol (RFB 3.3 / 3.7 / 3.8, RFC 6143, Raw encoding), which VNC viewers
 connect to. It is off by default.
 
@@ -2058,11 +2058,15 @@ In the designer: **Project > Remote display (VNC)** (turning it on writes `"enab
   the server to a network with untrusted devices.
 - A guide to the load: on a Raspberry Pi 4, 480x320, with a screen that moves (`projects/factory35`), the CPU usage of the runtime was
   about 7 % without a viewer and about 13 % with TigerVNC connected. It was not measured on real 800x480 hardware.
-- **VNC is not encrypted, and its password check is a weak mechanism (DES, 8 characters).** Use it on a closed network, or set no
-  password and use it through an SSH tunnel:
+- **A viewer from the network must encrypt** (VeNCrypt X509Vnc: TLS with the device's certificate, the VNC password inside it).
+  TigerVNC Viewer does this by itself. Viewers that cannot (RealVNC Viewer, many phone apps) are refused with "cannot encrypt"
+  and are for this device itself only. The first time, TigerVNC asks whether to trust the device and shows its certificate:
+  compare its `pin-sha256` with **System > Remote > Certificate** on the device before you accept (the certificate is the
+  one of Direct deploy, in the keys folder). Plain VNC - not encrypted, its password check weak (DES, 8 characters) - is
+  only for this device itself (127.0.0.1), for example through an SSH tunnel with no password set:
   keep `ssh -L 5900:127.0.0.1:5900 <user>@<device>` running, and connect the viewer to `localhost:5900`.
 - It is checked with a small client inside the tests (the authentication values are compared with the results of OpenSSL).
-  With TigerVNC Viewer 1.16.2 (Windows), a connection with a password and the display of the screen were checked. Clicks from the viewer, and other viewers, are not checked.
+  With TigerVNC Viewer 1.16.2 (Windows), a connection with a password and the display of the screen were checked. Clicks from the viewer, and other viewers, are not checked. The encrypted connection (VeNCrypt) is checked with a TLS client in the tests (mbedTLS), not yet with TigerVNC itself.
 
 ## When a PLC does not answer
 

@@ -24,6 +24,14 @@ static void close_sock(sock_t s) { close(s); }
 #include "util.hpp"
 #include "vnc.hpp"
 #include "temp_dir.hpp"
+#include "deploy_link.hpp"
+#include "mbedtls/base64.h"
+#include "mbedtls/ctr_drbg.h"
+#include "mbedtls/entropy.h"
+#include "mbedtls/pk.h"
+#include "mbedtls/sha256.h"
+#include "mbedtls/ssl.h"
+#include "psa/crypto.h"
 
 #include <atomic>
 #include <cstring>
@@ -44,10 +52,59 @@ using Bytes = std::vector<uint8_t>;
 
 // ---------------------------------------------------------------- a small RFB client
 
+// TLS for the client (VeNCrypt): mbedTLS as a TLS client over the client's socket; the server's certificate is not
+// checked by TLS - its pin is kept to be compared, as a person compares it in TigerVNC's question.
+struct Tls {
+    mbedtls_ssl_context ssl;
+    mbedtls_ssl_config  conf;
+    mbedtls_entropy_context entropy;
+    mbedtls_ctr_drbg_context drbg;
+    sock_t s = kBadSock;
+    std::string pin;                          // of the certificate the server showed
+    Tls()
+    {
+        psa_crypto_init();
+        mbedtls_ssl_init(&ssl); mbedtls_ssl_config_init(&conf); mbedtls_entropy_init(&entropy); mbedtls_ctr_drbg_init(&drbg);
+    }
+    ~Tls() { mbedtls_ssl_free(&ssl); mbedtls_ssl_config_free(&conf); mbedtls_ctr_drbg_free(&drbg); mbedtls_entropy_free(&entropy); }
+    static int bio_send(void* ctx, const unsigned char* b, size_t n) { const int r = static_cast<int>(send(static_cast<Tls*>(ctx)->s, reinterpret_cast<const char*>(b), static_cast<int>(n), 0)); return r < 0 ? MBEDTLS_ERR_SSL_INTERNAL_ERROR : r; }
+    static int bio_recv(void* ctx, unsigned char* b, size_t n, uint32_t ms)
+    {
+        const sock_t s = static_cast<Tls*>(ctx)->s;
+        fd_set set; FD_ZERO(&set); FD_SET(s, &set);
+        timeval tv{ static_cast<long>(ms / 1000), static_cast<long>((ms % 1000) * 1000) };
+        if(select(static_cast<int>(s + 1), &set, nullptr, nullptr, ms ? &tv : nullptr) <= 0) return MBEDTLS_ERR_SSL_TIMEOUT;
+        const int r = static_cast<int>(recv(s, reinterpret_cast<char*>(b), static_cast<int>(n), 0));
+        return r == 0 ? MBEDTLS_ERR_SSL_CONN_EOF : r < 0 ? MBEDTLS_ERR_SSL_INTERNAL_ERROR : r;
+    }
+    bool start(sock_t sock)
+    {
+        s = sock;
+        if(mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy, nullptr, 0) != 0) return false;
+        if(mbedtls_ssl_config_defaults(&conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT) != 0) return false;
+        mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_NONE);
+        mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &drbg);
+        mbedtls_ssl_conf_read_timeout(&conf, 8000);
+        if(mbedtls_ssl_setup(&ssl, &conf) != 0) return false;
+        mbedtls_ssl_set_bio(&ssl, this, bio_send, nullptr, bio_recv);
+        int rc;
+        while((rc = mbedtls_ssl_handshake(&ssl)) != 0) if(rc != MBEDTLS_ERR_SSL_WANT_READ && rc != MBEDTLS_ERR_SSL_WANT_WRITE) return false;
+        const mbedtls_x509_crt* crt = mbedtls_ssl_get_peer_cert(&ssl);
+        if(!crt) return false;
+        unsigned char buf[1024], hash[32], b64[64];
+        size_t len = 0;
+        const int n = mbedtls_pk_write_pubkey_der(const_cast<mbedtls_pk_context*>(&crt->pk), buf, sizeof(buf));
+        if(n > 0 && mbedtls_sha256(buf + sizeof(buf) - n, static_cast<size_t>(n), hash, 0) == 0 && mbedtls_base64_encode(b64, sizeof(b64), &len, hash, 32) == 0)
+            pin.assign(reinterpret_cast<const char*>(b64), len);
+        return true;
+    }
+};
+
 struct Client {
     sock_t s = kBadSock;
     bool   failed = false;
-    ~Client() { if(s != kBadSock) close_sock(s); }
+    std::unique_ptr<Tls> tls;                 // after VeNCrypt: everything goes through it
+    ~Client() { tls.reset(); if(s != kBadSock) close_sock(s); }
 
     bool connect_to(int port)
     {
@@ -60,6 +117,12 @@ struct Client {
     }
     bool rd(uint8_t* b, int n, int timeout_ms = 5000)
     {
+        while(tls && n > 0) {
+            const int r = mbedtls_ssl_read(&tls->ssl, b, static_cast<size_t>(n));
+            if(r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+            if(r <= 0) { failed = true; return false; }
+            b += r; n -= r;
+        }
         while(n > 0) {
             fd_set set; FD_ZERO(&set); FD_SET(s, &set);
             timeval tv{ timeout_ms / 1000, (timeout_ms % 1000) * 1000 };
@@ -71,7 +134,19 @@ struct Client {
         return true;
     }
     Bytes rd(int n, int timeout_ms = 5000) { Bytes b(static_cast<size_t>(n)); if(!rd(b.data(), n, timeout_ms)) b.clear(); return b; }
-    void wr(const Bytes& b) { if(send(s, reinterpret_cast<const char*>(b.data()), static_cast<int>(b.size()), 0) != static_cast<int>(b.size())) failed = true; }
+    void wr(const Bytes& b)
+    {
+        if(tls) {
+            size_t done = 0;
+            while(done < b.size()) {
+                const int r = mbedtls_ssl_write(&tls->ssl, b.data() + done, b.size() - done);
+                if(r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+                if(r <= 0) { failed = true; return; }
+                done += static_cast<size_t>(r);
+            }
+            return;
+        }
+        if(send(s, reinterpret_cast<const char*>(b.data()), static_cast<int>(b.size()), 0) != static_cast<int>(b.size())) failed = true; }
     static uint32_t u32(const uint8_t* p) { return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) | (static_cast<uint32_t>(p[2]) << 8) | p[3]; }
     static int u16(const uint8_t* p) { return (p[0] << 8) | p[1]; }
 
@@ -92,6 +167,21 @@ struct Client {
             wr({ type });
         }
         if(offered) *offered = type;
+        if(type == 19) {                      // VeNCrypt 0.2, X509Vnc, then TLS and the VNC password inside it
+            Bytes ver = rd(2);
+            if(ver.size() != 2 || ver[0] != 0 || ver[1] != 2) return -1;
+            wr({ 0, 2 });
+            Bytes ack = rd(1), n = rd(1);
+            if(ack.empty() || ack[0] != 0 || n.empty() || n[0] == 0) return -1;
+            Bytes subs = rd(4 * n[0]);
+            if(subs.empty() || u32(subs.data()) != 261) return -1;
+            wr({ 0, 0, 1, 5 });
+            Bytes go = rd(1);
+            if(go.empty() || go[0] != 1) return -1;
+            tls = std::make_unique<Tls>();
+            if(!tls->start(s)) { failed = true; return -1; }
+            type = 2;
+        }
         if(type == 2) {
             Bytes ch = rd(16);
             if(ch.empty()) return -1;
@@ -1115,3 +1205,93 @@ TEST_CASE("vnc: a press ends with the connection of the viewer")
     CHECK(released);
 }
 } // TEST_SUITE
+
+TEST_CASE("vnc: a viewer from the network must use TLS (VeNCrypt), with the device's certificate (#620)")
+{
+    Runtime rt;
+    rt.tag("clicks", TagType::Int);
+    show_test_screen();
+    rt.advance(50);
+    lv_display_t* disp = lv_display_get_default();
+    const int W = lv_display_get_horizontal_resolution(disp);
+    hmltest::TempDir keys("hml_vnc_tls");
+    VncServer srv;
+    srv.set_keys_dir(keys.path().u8string());
+    srv.set_peers_remote(true);                      // (the client of the test is on 127.0.0.1)
+    srv.set_wrong_answer_ms(0);
+    const json cfg = remote();
+    REQUIRE(srv.start(&cfg, &kDevice, disp, "TLS HMI"));
+
+    int good = -1, wrong = -1, plain = -1, v33 = -1;
+    uint8_t offered = 0;
+    std::string pin, reason33;
+    Client::Init init;
+    std::vector<Client::Rect> first;
+    with_client(rt, [&] {
+        {   // TLS, the right password: in, and the screen comes over TLS
+            Client c;
+            if(!c.connect_to(srv.port())) return;
+            good = c.login("secret12", "RFB 003.008\n", nullptr, &offered);
+            if(good != 0) return;
+            pin = c.tls->pin;
+            init = c.init();
+            c.request(false, init.w, init.h);
+            first = c.update();
+        }
+        { Client c; if(c.connect_to(srv.port())) wrong = c.login("nope1234"); }
+        {   // a viewer that answers "VNC password" (2) to the offer of VeNCrypt only: closed
+            Client c;
+            if(c.connect_to(srv.port())) {
+                Bytes v = c.rd(12);
+                c.wr(Bytes({ 'R', 'F', 'B', ' ', '0', '0', '3', '.', '0', '0', '8', '\n' }));
+                Bytes n = c.rd(1), t = c.rd(1);
+                c.wr({ 2 });
+                plain = !n.empty() && n[0] == 1 && !t.empty() && t[0] == 19 && c.rd(1, 3000).empty() ? 1 : 0;
+            }
+        }
+        {   // RFB 3.3 cannot be offered a choice: refused, with the reason
+            Client c;
+            if(c.connect_to(srv.port())) {
+                Bytes v = c.rd(12);
+                c.wr(Bytes({ 'R', 'F', 'B', ' ', '0', '0', '3', '.', '0', '0', '3', '\n' }));
+                Bytes t = c.rd(4), l = t.empty() ? Bytes() : c.rd(4);
+                v33 = t.empty() ? -1 : static_cast<int>(Client::u32(t.data()));
+                if(!l.empty()) { Bytes r = c.rd(static_cast<int>(Client::u32(l.data()))); reason33.assign(r.begin(), r.end()); }
+            }
+        }
+    });
+    CHECK(offered == 19);
+    CHECK(good == 0);
+    CHECK(init.w == W);
+    CHECK(init.name == "TLS HMI");
+    REQUIRE(first.size() == 1);
+    CHECK(first[0].pixels.size() == static_cast<size_t>(W) * init.h * 4);
+    // the viewer sees the device's certificate: its pin is the one System > Remote shows, and it is the Direct deploy one
+    CHECK(pin.size() == 44);
+    CHECK(pin == srv.tls_pin());
+    CHECK(std::filesystem::exists(keys.path() / "device.crt"));
+    CHECK(wrong == 1);
+    CHECK(plain == 1);
+    CHECK(v33 == 0);
+    CHECK(reason33.find("cannot encrypt") != std::string::npos);
+    srv.stop();
+}
+
+TEST_CASE("vnc: from this machine itself (an SSH tunnel) plain VNC stays; no certificate is made for it")
+{
+    Runtime rt;
+    show_test_screen();
+    rt.advance(50);
+    hmltest::TempDir keys("hml_vnc_tls");
+    VncServer srv;
+    srv.set_keys_dir(keys.path().u8string());
+    const json cfg = remote();
+    REQUIRE(srv.start(&cfg, &kDevice, lv_display_get_default(), "T"));
+    int result = -1;
+    uint8_t offered = 0;
+    with_client(rt, [&] { Client c; if(c.connect_to(srv.port())) { result = c.login("secret12", "RFB 003.008\n", nullptr, &offered); if(result == 0) c.init(); } });
+    CHECK(offered == 2);
+    CHECK(result == 0);
+    CHECK_FALSE(std::filesystem::exists(keys.path() / "device.crt"));
+    srv.stop();
+}
