@@ -76,6 +76,13 @@
    an input text_display: a plain textarea writes at every key, so it never reaches the OK path). Remote page port
    46021 in kEveryPage is fixed too: not seen failing, left. Both merged (CI green); #661 not on the Pi yet.
 
+10. 2026-12-12 night ("続けて", small open issues): #636 PR #663 merged (System > Driver Apply keeps whole numbers
+   as integers: project wrote an integer or driver_number_range says whole). #638 PR #664 merged (ja for "runs by
+   itself": intervals, startup / tag, days, writes / calls / runs a script; same patterns in system_i18n.cpp and
+   i18n_ja.js, tests in both). #633 PR #665 (demo / lcd35 Widgets line #37474f -> #78909c): Linux fbdev medium failed
+   once in enip (test_driver_enip.cpp:1741 "refused said once"), unrelated; noted on #585, passed on rerun; merged.
+   Not on the Pi yet: #661 #663 #664 #665.
+
 ## Pending
 
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
