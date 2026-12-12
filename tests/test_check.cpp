@@ -77,6 +77,29 @@ TEST_CASE("check: a correct project has no problems; the screens are named")
     CHECK(screens == std::vector<std::string>{ "a", "inline" });
 }
 
+TEST_CASE("check: an SVG picture that LVGL would not show is said (#690)")
+{
+    Proj p;
+    p.write("project.json", kProject);
+    p.write("ok.svg", R"(<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="red"/></svg>)");
+    p.write("xml.svg", R"(<?xml version="1.0"?><svg width="20" height="20"></svg>)");
+    p.write("bom.svg", "\xEF\xBB\xBF<svg width=\"20\" height=\"20\"></svg>");
+    p.write("comment.svg", "<!-- made by hand --><svg width=\"20\" height=\"20\"></svg>");
+    p.write("big.SVG", R"(<svg width="20" height="20"></svg>)");
+    p.write("long.svg", "<svg " + std::string(600, ' ') + "width=\"20\"></svg>");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "image", "src": "ok.svg" }, { "type": "image", "src": "xml.svg" }, { "type": "image", "src": "bom.svg" },
+        { "type": "image", "src": "comment.svg" }, { "type": "image", "src": "big.SVG" }, { "type": "image", "src": "long.svg" } ] })json");
+    const auto lines = p.check();
+    for(const auto& l : lines) MESSAGE(l);
+    CHECK_FALSE(has(lines, "children[0]"));
+    CHECK_FALSE(has(lines, "children[1]"));
+    CHECK(has(lines, "children[2] (image): src: \"bom.svg\" is not shown: an SVG must begin with \"<svg\" or \"<?xml\""));
+    CHECK(has(lines, "children[3] (image): src: \"comment.svg\" is not shown"));
+    CHECK(has(lines, "children[4] (image): src: \"big.SVG\": an SVG is shown only when its name ends in \".svg\" in small letters"));
+    CHECK(has(lines, "children[5] (image): src: \"long.svg\": its <svg ...> tag does not end within the first 512 bytes"));
+}
+
 TEST_CASE("check: what the runtime would silently ignore is found, with the place")
 {
     Proj p;
@@ -124,7 +147,7 @@ TEST_CASE("check: what the runtime would silently ignore is found, with the plac
     expect("children[5] (image): src: no file \"assets/none.png\"");
     expect("children[5] (image): style.bg_image: \"../x.png\" is outside the project folder");
     expect("children[5] (image): bind.src.map.0: no file \"assets/gone.jpg\"");
-    expect("children[5] (image): bind.src.map.default: \"notes.txt\" is not a PNG, JPEG, BMP or GIF");
+    expect("children[5] (image): bind.src.map.default: \"notes.txt\" is not a PNG, JPEG, BMP, GIF or SVG");
     expect("children[6] (trend): data log group \"g\" does not record \"run\"");
     expect("children[7] (trend): unknown data log group \"nogroup\"");
     expect("children[8] (recipe_table): unknown recipe book \"nobook\"");

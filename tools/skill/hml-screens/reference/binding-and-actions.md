@@ -122,6 +122,7 @@ copy the whole folder to `assets\icons\` (the same as the Project > Icons button
 | PNG | Everything. Has transparency. `fit`, `zoom` and `rotation` can be used |
 | JPEG / BMP | **Shown at the original size only** (`fit`, `zoom` and `rotation` have no effect). For photos, have a file of the size to be shown provided |
 | GIF | Played as an animation (original size. Cannot be switched with `bind`) |
+| SVG | Drawn as vectors: sharp at any `zoom` / `rotation`, size from the `<svg>` tag's `width` / `height`. Write the file to begin with `<svg` or `<?xml` (no comment, no byte order mark before), its `<svg ...>` tag within the first 512 bytes, the name ending in `.svg` (small letters) - `--check` reports anything else. Good for simple symbols (valves, pumps, arrows); no animation, no text in it |
 
 - `fit` (PNG): in the box of `w` `h`, `contain` (the whole picture fits, keeping the ratio) / `stretch` (stretched) / `tile` (tiled) / `center`.
   When omitted, it is the original size, and `w` `h` become the size of the picture.
