@@ -122,11 +122,13 @@
 
 #define LV_USE_DEMO_WIDGETS 0
 
-/* Vector drawing (shape widgets, #542) on the ThorVG that ships inside LVGL. LV_USE_SVG stays off. */
+/* Vector drawing (shape widgets, #542) on the ThorVG that ships inside LVGL; SVG pictures in "image" (#690). */
 #define LV_USE_FLOAT 1
 #define LV_USE_MATRIX 1
 #define LV_USE_VECTOR_GRAPHIC 1
 #define LV_USE_THORVG 1
 #define LV_USE_THORVG_INTERNAL 1
+#define LV_USE_SVG 1
+#define LV_USE_SVG_ANIMATION 0
 
 #endif /* LV_CONF_H */

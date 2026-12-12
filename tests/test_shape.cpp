@@ -1,6 +1,8 @@
 // Shape widgets drawn by ThorVG (issue #542).
 #include <doctest.h>
 #include "lvgl_fixture.hpp"
+#include "temp_dir.hpp"
+#include <fstream>
 #include "shape_view.hpp"
 #include "ui_internal.hpp"
 #include "ui.hpp"
@@ -79,6 +81,30 @@ TEST_CASE("shape: fill level 40 % fills the bottom only")
     CHECK(color_near(pixel(s, 50, 1), BLUE));
     CHECK(color_near(pixel(s, 50, 90), RED));
     CHECK(color_near(pixel(s, 50, 30), GREEN));
+}
+
+TEST_CASE("image: an SVG file is drawn as vectors, at its own size or zoomed (#690)")
+{
+    Runtime rt;
+    hmltest::TempDir dir("hml_svg");
+    {
+        std::ofstream f(dir.path() / "box.svg", std::ios::binary);
+        f << R"(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect x="0" y="0" width="20" height="20" fill="#ff0000"/>)"
+             R"(<rect x="20" y="0" width="20" height="20" fill="#0000ff"/></svg>)";
+    }
+    const std::string base = dir.path().generic_u8string();
+    static int n = 0;
+    const std::string name = "svg" + std::to_string(++n);
+    lv_obj_t* s = ui().build_screen(json::parse("{ \"name\": \"" + name + "\", \"style\": { \"pad\": 0, \"bg_color\": \"#ffffff\" }, \"children\": ["
+        R"({ "type": "image", "x": 0, "y": 0, "src": "box.svg" }, { "type": "image", "x": 0, "y": 40, "src": "box.svg", "zoom": 2 } ] })"), base);
+    REQUIRE(s);
+    REQUIRE(ui().show_screen(name, "none"));
+    lv_obj_t* img = lv_obj_get_child(s, 0);
+    lv_obj_update_layout(img);
+    CHECK(lv_obj_get_width(img) == 40);
+    CHECK(color_near(pixel(s, 10, 10), RED));
+    CHECK(color_near(pixel(s, 30, 10), BLUE));
+    CHECK(color_near(pixel(s, 50, 10), WHITE));
 }
 
 TEST_CASE("shape: ellipse corners stay empty")

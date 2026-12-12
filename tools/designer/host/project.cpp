@@ -287,7 +287,7 @@ json Host::write_files(const std::string& dir, const json& files)
 
 json Host::pick_image(const std::string& dir)
 {
-    std::string p = open_file_dialog(window(), "Choose an image", "Images (PNG, JPEG, BMP, GIF)", "*.png;*.jpg;*.jpeg;*.bmp;*.gif", dir);
+    std::string p = open_file_dialog(window(), "Choose an image", "Images (PNG, JPEG, BMP, GIF, SVG)", "*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.svg", dir);
     if(p.empty()) return json{ { "ok", false }, { "error", "cancelled" } };
     fs::path src = upath(p), d = upath(dir);
     std::error_code ec;

@@ -2,6 +2,7 @@
 // in their order. Here too: what the project defines (tags, texts, scripts, groups ...) with its misspelled keys,
 // and what every part uses - a tag that exists, an "@id" of the texts, a format, a value a tag can hold, an image.
 // (The parts of the check: see check_internal.hpp.)
+#include <fstream>
 #include "check_internal.hpp"
 #include "data_transfer.hpp"
 #include "alarm.hpp"
@@ -400,7 +401,22 @@ void Checker::need_image(const std::string& where, const std::string& what, cons
     else {
         std::string ext = fs::u8path(n).extension().generic_u8string();
         for(char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        if(ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".bmp" && ext != ".gif") add(where, what + ": \"" + src + "\" is not a PNG, JPEG, BMP or GIF");
+        if(ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".bmp" && ext != ".gif" && ext != ".svg") add(where, what + ": \"" + src + "\" is not a PNG, JPEG, BMP, GIF or SVG");
+        else if(ext == ".svg") {
+            // LVGL takes a file for an SVG by its name ending in ".svg" (small letters) and its first bytes ("<svg" or
+            // "<?xml": no byte order mark, no comment before), and reads its size from the <svg> tag within the first
+            // 512 bytes (lv_svg_decoder.c); anything else is not shown (#690)
+            const std::string name = fs::u8path(n).extension().generic_u8string();
+            std::ifstream f(dir / fs::u8path(n), std::ios::binary);
+            std::string head(512, '\0');
+            f.read(&head[0], 512);
+            head.resize(static_cast<size_t>(f.gcount()));
+            if(name != ".svg") add(where, what + ": \"" + src + "\": an SVG is shown only when its name ends in \".svg\" in small letters");
+            else if(head.rfind("<svg", 0) != 0 && head.rfind("<?xml", 0) != 0)
+                add(where, what + ": \"" + src + "\" is not shown: an SVG must begin with \"<svg\" or \"<?xml\" (no byte order mark, no comment or space before)");
+            else if(const size_t at = head.find("<svg"); at == std::string::npos || head.find('>', at) == std::string::npos)
+                add(where, what + ": \"" + src + "\": its <svg ...> tag does not end within the first 512 bytes, so its size is not read (move comments and long metadata after it)");
+        }
     }
 }
 
