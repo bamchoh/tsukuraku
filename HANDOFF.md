@@ -14,27 +14,24 @@
    about fewer rules; the widget shows the set value, the PLC value comes with the next round).
 2. #523 closed (2026-12-11): items 1-6 done (#535 #536 #537, #545); the send wait split off as #579 (an issue for
    later, no decision yet), status tags per unit not added.
-3. Now: #542 (shape widgets; also editing `line` on the canvas) - designing (brainstorming), nothing built.
-   - User (2026-12-11): AI first (runtime + skill: JSON shapes), then people in the designer (points on the canvas).
-     Scope agreed (user, 2026-12-11): `shape` = rect (rounded) / ellipse / polygon; dashed lines (line + shapes); fill
-     level by a tag (tank); arrow ends on `line`. Later: pie, value-driven position / rotation (separate issue), pipe
-     parts, pattern fill. Survey: CODESYS / WinCC / GP-Pro EX / FT / GT3 / Omron (core = line, polygon, rect, ellipse,
-     dash, colour + visibility by tag; extras = fill level, pie, arrows).
-   - Approaches shown: A own drawing (lv_draw_triangle), B three types, C ThorVG. Then the user: SVG support is wanted
-     later - build this as its base? Found: LVGL lv_svg needs LV_USE_VECTOR_GRAPHIC + ThorVG (LV_USE_THORVG_INTERNAL,
-     2.3 MB of C++ source); lv_draw_sw_vector takes XRGB8888 (converts). LVGL SW dashes only horizontal / vertical
-     lines. hml_runtime.exe is 10.5 MB now. Proposed: C on ThorVG (lv_draw_vector), keys named after SVG
-     (fill, stroke, stroke_dasharray...), after a throwaway spike: size, build time, Pi 4 speed (lcd35), CI builds.
-     Spike done (2026-12-11), results on #542 (comment): all shapes, dashes at any angle, fill level and an SVG
-     `image` draw right on Windows and Pi; exe +0.48 MB (Windows) / +0.70 MB (aarch64); LVGL build +18 s (WSL -j2);
-     CI all green with ThorVG (draft PR #583, branch spike-thorvg - do not merge; close when the user decides).
-     Pi 4, 12 tanks moved every 16 ms, mean refresh: ThorVG 2.9 ms (32 bpp) / 3.8 ms (16 bpp) vs plain bars 1.7 ms.
-     Spike project + WSL script: build-thorvg/spike-project/; Pi copy ~/spike-thorvg (bamchoh).
-     Gotcha: lv_draw_vector_dsc_create takes the layer clip as scissor - create the stroke dsc after restoring it.
-     Decided (user, 2026-12-11): approach C; `line` takes the SVG names too and moves to ThorVG; old line keys
-     (style.line_color / line_width / line_rounded) dropped (no users yet). Spec:
-     docs/superpowers/specs/2026-12-11-shapes-design.md on branch spec-542-shapes (pushed, no PR yet); builder check
-     and ChatGPT review folded in. Spec merged (#587). Plan: docs/superpowers/plans/2026-12-11-shapes.md (8 tasks = PRs: ThorVG on, shape, binds + stale, schema + check, line on ThorVG + demos, designer, skill + docs, Pi numbers) on branch plan-542-shapes. ChatGPT review of the plan folded in (polygon draw area covers points past w/h, miter reach 2*sw, max <= min guarded at runtime, odd dash lists as SVG, designer def vs runtime defaults explained; rejected: tests for long dash lists, thin shapes, leak loops - see the reply). Plan approved; execution: subagent-driven (user, 2026-12-11). Executing (subagent-driven). Ledger (git-ignored): .superpowers/sdd/2026-12-11-shapes/progress.md - read it first when resuming. Task 1 (ThorVG on) = PR #589 merged; exe +0.41 MB. Task 2 (shape widget) = PR #590 merged (rx is the stroke centre line radius - say so in the Task 7 docs; test helper is hmltest::color_near, since `near` is a Windows macro). Medium tests on main flaky now and then (modbus_serial:677, mqtt:663/734, s7:1709) - pre-existing, tell the user / issue. Task 3 (binds fill/stroke + stale look) = PR #592 merged (LVGL applies opa to vector draws itself; only layer->recolor is mixed). bind.fill/stroke on `line` are no-ops until Task 5: Task 5 tests must cover them on a real line, incl. stale faint. Random-order CI flake in test_write_pipeline:1128 = issue #593 (pre-existing, for the user). Task 4 (schema + --check) = PR #595 merged (new color_valid(): only #rgb/#rrggbb - #rrggbbaa now a --check problem, mention in Task 7 docs). Task 5 (line on ThorVG, arrows, old line keys -> --check problem, demos moved, gen_microgrid.py too) = PR #596 merged. demo/lcd35 divider #37474f is invisible on the dark panel (pre-existing, old render too). Task 6 (designer) = PR #598 merged. Task 7 (skill, README, manual, changelog, demo plant screen) = branch shapes-7-docs, reviewed; fresh-agent trial 1 passed (but the skill example plant.json is nearly the request), trial 2 without it running (job tmp trial7b); PR after it. Then Task 8 (Pi numbers, no PR unless a fix), then the final whole-branch review. Deferred minors for the final look: see the ledger.
+3. #542 closed, #593 fixed (#604), shapes review minors done (2026-12-12): #605 check advice (box styles on a shape),
+   #606 docs, #607 designer (miter 4, short-line arrows, level numbers as the runtime), #608 runtime (stroke helper,
+   disabled line test), #609 spec (box styles on a shape draw the widget's box: kept, user). Then (user: do the rest):
+   #612 redraw tests (no bug), #611 designer points read as runtime atof, #613 fixes #610 (3 s checkOutside cut in after
+   Save's Cancel; test stubs it). 611-613 merged (2026-12-12, CI green; #610 closed). After Save's "changed outside" Cancel the 3 s check
+   asked again: fixed by #614 (App.declined; next Save still asks; any further change asked). File-level 3-way merge of
+   outside changes (AI edits while the designer is open): on hold (user, 2026-12-12), no issue yet. One local ctest small fail right after a
+   full UI test run (not seen again).
+
+4. Next (user said go on, 2026-12-12): release 0.15.0 (v0.14.0 + 152 commits, 20 changelog pieces; shapes #542 is
+   the headline). Per the release rule: re-check the changes since v0.14.0 against the last release on a fake PLC,
+   fix only fix-made HIGH, then release; afterwards refresh ~/.claude/skills/hml-screens.
+   - #615 merged (compare with v0.14.0: only intended changes and once-a-second flakes on both sides; no fix-made
+     HIGH; compare job green twice).
+   - Release PR (branch release-0.15.0): CHANGELOG 0.15.0 + summary, README.zh-CN.md list. After merge: tag v0.15.0
+     on main and push (release.yml builds), then refresh ~/.claude/skills/hml-screens.
+   - Flaky small test seen once on Windows CI: "write pipeline: a script and --set x every reason to refuse" 8.5 s
+     (> 6 s); passed on rerun. Tell the user / issue if it recurs.
 
 ## Pending
 

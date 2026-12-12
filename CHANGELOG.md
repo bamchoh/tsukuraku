@@ -13,6 +13,95 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.15.0 - 2026-12-12
+
+Shapes, and a check of how the parts of a project fit together. A new `shape` widget draws rectangles, ellipses and
+polygons for plant pictures, with a fill level for tanks, and `line` takes dashes at any angle and arrow ends - both drawn
+by ThorVG (#542). `--check` and the designer advise on how the parts are connected (a button that does nothing, a tag
+nothing gives a value), `--test` runs a scenario against a project without a window, and `equipment` names the tags and
+screens of each machine (#491). On a Modbus RTU / ASCII line, a late answer of another unit no longer opens the line
+again (the known issue of 0.14.0). **Read "Changed" before you update**: `style.line_color`, `style.line_width` and
+`style.line_rounded` of a `line` draw nothing now - move them to `stroke`, `stroke_width` and `"stroke_linecap": "round"`
+(`--check` points at them).
+
+**Changed**
+
+- For contributors: the job "Compare with the previous release" compares with 0.14.0 (`tools/compare/BASELINE`), not
+  0.13.0. The lists of `tools/compare/expected/` name only what changed since 0.14.0.
+- Designer, Japanese: lists in the texts of the designer no longer use the middle dot (・); they use 、, と or や, as
+  Japanese text does. The widget "日付・時刻の入力" is now "日付と時刻の入力". Nothing to do in projects.
+- Device screen, Japanese: two messages of the system pages (the network address check and the address reader) list
+  with 、 in place of the middle dot (・). Nothing to do in projects.
+- Line: the `line` widget is drawn by ThorVG now (#542). It takes the SVG names `stroke` (default the text colour),
+  `stroke_width` (default 2), `stroke_dasharray` (dashes at any angle), `stroke_linecap` (`butt`, `round`, `square`),
+  `stroke_linejoin` and `marker_start` / `marker_end` (`"arrow"`). **Move** `style.line_color`, `style.line_width` and
+  `style.line_rounded` of a `line` to `stroke`, `stroke_width` and `"stroke_linecap": "round"`: the old keys draw nothing
+  now, and `--check` gives one problem for them that lists `stroke`, `stroke_width` and `stroke_linecap`. `bind.stroke` colours a line by a tag. The demo projects are moved.
+
+**Added**
+
+- `--check`: `bind.fill` on a widget that is not a `shape`, and `bind.stroke` on one that is neither a `shape` nor a `line`,
+  are problems now: the runtime takes them and draws nothing. The message names the bind that does it there
+  (`bind.bg_color`, `bind.border_color`, or `bind.stroke` for a line).
+- `--check` gives advice on how the parts of a project are connected (#491, stage 1): a button that does nothing when
+  it is pressed, a tag that is shown or used by an alarm and that nothing gives a value, a tag that is written and that
+  nothing uses, a screen that nothing opens. They are `advice:` lines - the project runs as it is written and the check
+  still passes. A name that appears in a script counts as used, and a script that builds a name (`tag["m" .. i]`)
+  covers every name it may mean: a miss rather than advice that is wrong. The designer's problem list follows.
+- Designer: the problem list gives the advice on how the parts are connected that `--check` gives (#491) - a button
+  that does nothing, a tag that nothing gives a value or that nothing uses, a screen that nothing opens - in the same
+  words, in Japanese too. To know what a script names, the designer reads the script files of the project (inside its
+  folder) when it opens it; it does not write them.
+- `equipment` in project.json: which tags and screens belong to which machine (#491, stage 3). Names only - the runtime
+  does not read it and a project runs the same with it and without it. `--check` and the designer's problem list say
+  what cannot be (no `id`, an `id` twice, a tag or a screen that does not exist) and advise on a tag no screen shows,
+  a screen of the machine that does not show its `running` tag and a `fault` tag that no alarm watches. The designer
+  keeps it when it saves and renames its tags and screens with them.
+- The README ("Testing what the project does") and the skill tell how to write a `--test` scenario and read its lines (#491).
+- `--test` scenarios press widgets and look at screens and alarms (#491): `{ "press": "<name>" }` presses the widget of
+  that `"name"` at its middle, as a finger does (`"hold_ms"` keeps it down); a widget covered by a popup, of a `level`
+  the user lacks, disabled or not shown is not pressed, and the step says why. `expect` takes `{ "screen": ... }`,
+  `{ "popup": ... }` (`""`: none open) and `{ "alarm": ..., "active": true }` besides a tag.
+- `hml_runtime project.json --test tests/x.json` runs a scenario against the project without a window (#491, stage 2):
+  `set` (what the PLC gives), `wait` (ms), `expect` (a tag's value, now or `within_ms`). One line a step, exit code 1
+  when a step fails. The PLCs' tags are memory: what the HMI writes is there when the driver - made from the project,
+  never connected - would send it; a `ro` row, a row outside `write_ranges`, a value its address does not hold are
+  refused with the driver's words. `simulation` does not run. Pressing widgets and expecting screens and alarms follow.
+- Shapes: a new `shape` widget draws a rectangle (`rx` / `ry` for rounded corners), an ellipse or a polygon (`points`) by ThorVG (#542), for plant pictures. It takes `fill`, `stroke`, `stroke_width`, `stroke_dasharray` and `stroke_linejoin`. With `value`, `min` and `max` (bind `value` to a tag) it is a fill level: the part up to the level is `fill`, the part above is `empty_fill`. The level is a share of the height, not of the volume. Colours are `#rgb` / `#rrggbb` only. `bind.fill` and `bind.stroke` colour a `shape` or a `line` by a tag with a `map` (`"none"` in it paints nothing). The designer has the widget, and the skill, the README and the demo project (a "Plant" screen) show how to draw tanks and pipes.
+- Skill: a procedure for a whole HMI (a machine, a line, a specification), `reference/whole-hmi.md`. The AI first writes the
+  list of what the HMI does (equipment, operations, alarms, screens, open questions) and has you confirm it before it writes
+  any file; then it fills in `equipment` and `alarms`, and proves each line with `--check` and a scenario per operation,
+  alarm and screen flow in `tests/` (`--test`), which stay in the project for the next change.
+
+**Fixed**
+
+- `--check --time`: the times of alarms (the banner, `alarm_list`, the history) were those of the real clock, so two
+  renders of a screen with an alarm differed by them. They are the time given now, as `sys.date` / `sys.time` are; the
+  history's `days` counts back from it too. Delays (`delay_ms`) still run on real time.
+- `alarm_banner`: `"more"` of its `labels` (`"他 %d 件"`) was not used; the banner always showed `(+2)`. It uses `more` now
+  when the project writes it; without it the banner shows `(+2)` as before.
+- `--check`: `"equipment"` in `columns` of an `alarm_list` was reported as a mistake,
+  although the list shows that column. The check and the widget now share one list of columns.
+- Designer: after "Cancel" in Save's question about files changed by another program, the same change was asked about a
+  second time a few seconds later ("Keep my changes / Load the files"). It is not asked about again now; the next Save
+  still asks, and a further change (another file, or the same file again) is asked about as before.
+- PLC drivers: a driver that reads nothing (every row of its map "access": "wo") was said to have old values - "the
+  values are old ... its tags are shown greyed", the badge and sys.comm.old 1 - when its writes kept it busy for more
+  than 5 x poll_ms (at least 2 s). A driver with nothing to read has no values to grow old now; its writes are said as
+  before (review Q5A-5, #483).
+- A script in an action list reads what a `set` before it in the list wrote to a PLC tag: `[set d=5, script tag.d =
+  tag.d + 10, inc d]` writes 16. Before, the script read the value last read from the PLC (11 when the PLC held 0) - the
+  list is now one run of "a script reads its own writes". The result of an `inc` / `dec` / `toggle` before the script is
+  still known only when the PLC is read (#526 Q6-2).
+- MQTT commands and writes of OPC UA server clients: with 1024 waiting (the screen held up), a new write of a tag that
+  did not wait pushed out the oldest write - the only command of another tag was lost. A taken write is now never pushed
+  out by one of another tag: an older write of a tag written again gives its place, and when 1024 tags wait one write
+  each the new write is refused (OPC UA: `BadTooManyOperations`; MQTT: counted in the system log) (#526 Q6-1).
+- Modbus RTU / ASCII: an answer from another unit than the one asked (the late answer of a unit to an earlier request)
+  is thrown away, and the answer of the unit asked is waited for until `timeout_ms`. Before, it counted that unit as not
+  answering too, and one late answer could open the whole line again - the PLC OK lamp went off for a moment and the
+  values were greyed (the known issue of 0.14.0, #523).
+
 ## 0.14.0 - 2026-12-09
 
 Buttons and several PLCs on one line. `inc` / `dec` / `toggle` read the PLC before they write, so quick presses count
