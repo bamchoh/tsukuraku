@@ -1,13 +1,2 @@
 # rtu_rmw_late_once: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- W holding 6 [*] 2 ok | changelog.d/rmw-inc-dec-toggle.md (Changed: an inc to a unit whose latest read got no answer is refused unsent, "Not sent: y (no answer)" - the presses come while unit 2's read waits for its late answer or while unit 2 rests after it, so none is written; 0.13.0 wrote the 8 .. 11 counted from the value read last, six times each - and 0.14.0 before Q7-1 took the late answer of x (100) as the inc's read and wrote 101 .. 106)
-+ R holding * x1 * ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - with no write between them, the reads of a group are one set)
-- R holding * x1 * ok | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the reads that came between 0.13.0's writes)
-+ == plan late1+2/400 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the same steps, put by the diff on the other side of the reads)
-- == plan late1+2/400 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
-- y: 7 -> * | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - y is not written)
-+ y: 7 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
-+ conn | changelog.d/unit-timeouts-tcp.md (Changed: one rule for making the line anew; RTU has no transaction id - the late answer of unit 2 can come while unit 1's read is on the wire, unit 1 then counts as not answering and, with unit 2 not answering either, the line is opened again. It comes and goes from run to run, with no press at all too, and 0.13.0 does it as well on some machines (Linux CI), not on others)
-- conn | changelog.d/unit-timeouts-tcp.md (Changed: as above)
-+ ok: true* | changelog.d/unit-timeouts-tcp.md (Changed: as above - status_tag is off while the line is opened again, seen or not by the look once a second)
-- ok: true* | changelog.d/unit-timeouts-tcp.md (Changed: as above)

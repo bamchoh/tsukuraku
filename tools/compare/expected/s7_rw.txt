@@ -1,3 +1,2 @@
 # s7_rw: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-+ R M 10 x1 byte ok | changelog.d/rmw-inc-dec-toggle.md (Changed: the toggle of M10.1 reads its byte first)

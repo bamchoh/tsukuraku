@@ -1,4 +1,2 @@
 # mb_units: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- plc_ok: false | changelog.d/unit-timeouts-tcp.md (Changed: unit 2 of the Modbus TCP driver does not answer - it is that unit's problem; the connection stays and status_tag is on. The baseline made the connection anew at each of its timeouts)
-+ plc_ok: true | changelog.d/unit-timeouts-tcp.md (Changed: as above)

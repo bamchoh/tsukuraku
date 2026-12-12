@@ -1,3 +1,2 @@
 # mb_gateway_0B: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- gw 6 2 excB | changelog.d/rmw-inc-dec-toggle.md (Changed: the inc at 5 s reads b first; the gateway answers that read with 0x0B, so nothing is written - before, the write got 0x0B)

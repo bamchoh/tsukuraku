@@ -1,6 +1,2 @@
 # enip_route: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- W w4 0 [6] tag route | changelog.d/rmw-inc-dec-toggle.md (Changed: the inc at 2.8 s reads W4 first; the route fails that read, so nothing is written - 0.13.0 wrote 6 and the route failed it)
-- M 2 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the round that came after that write)
-- R d6 0 x1 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
-- R w4 0 x1 route | changelog.d/rmw-inc-dec-toggle.md (Changed: as above)
