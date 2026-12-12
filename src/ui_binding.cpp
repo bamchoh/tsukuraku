@@ -320,7 +320,11 @@ void Binding::write_from_widget(lv_obj_t* target)
 {
     if(commit_on_ready) end_edit_session(target);   // edit session over
     if(commit_on_ready && wk == Widget::Textarea && lv_textarea_get_text(target)[0] == '\0') {
-        on_tag_changed(tag->get(), nullptr);    // the field was cleared on focus and nothing was typed
+        // Emptied (Clear, backspace) and confirmed. A number field at the OK of the screen keyboard: refused, the
+        // keyboard stays and the band says to type a value (issue #651: nothing that could be seen happened).
+        // Else (Enter, a text tag) nothing is written and the field shows the tag again.
+        const bool number = tag->type() == TagType::Float || tag->type() == TagType::Int;
+        if(!number || !ok_in_progress(target) || !note_refusal(target, sys_text("Not written: no value"))) on_tag_changed(tag->get(), nullptr);
         return;
     }
     if(kind == BindKind::Checked) {
