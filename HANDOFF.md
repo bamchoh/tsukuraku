@@ -108,12 +108,16 @@
    WebView2 version), release.yml sbom job (no signing rights) attested + in SHA256SUMS, CI check; PR #684.
    #683 and #684 merged. release.yml run by hand (run 48974721705, workflow_dispatch: no release) to see the sbom job
    and the attestation of the .cdx.json work - check its result.
-   User chose #622 and #623 (2026-12-12). #622 done (PR #692 merged, issue closed; click-to-draw new lines split to
-   #694). #623 split: #687 level direction -> `fill_from` bottom/top/left/right, PR #693 (CI, conflict with #692 in
-   ui_tests.js resolved); #688 pie -> `"shape": "pie"` + start_angle/end_angle (0 = right, clockwise, same angle =
-   whole, default 270/270), level = share of the slice, PR #695 (built on #693: merge #693 first, then #695).
-   Release dry run (run 48974721705): sbom job and the attestation of the .cdx.json work.
-   Next: #689 (move / rotate by a tag value), #690 (SVG image): decide the keys at the start (ask the user if unclear).
+   User chose #622 and #623 (2026-12-12). #622 done (PR #692, closed; click-to-draw new lines -> #694).
+   #623 split into four, all with PRs:
+   - #687 `fill_from` bottom/top/left/right: PR #693 merged.
+   - #688 `"shape": "pie"` + start_angle/end_angle (0 = right, clockwise, same angle = whole, default 270/270;
+     level = share of the slice): PR #695 (CI: one flaky modbus:1818 medium failure, rerun; noted on #585).
+   - #689 bind kinds `x` / `y` / `rotation` (user: in bind, scale/offset, pivot_x/pivot_y, any widget): PR #697.
+   - #690 SVG in image src (user: src only, no recolour): LV_USE_SVG on, --check on files LVGL would not show
+     (start bytes, .SVG, tag past 512 bytes): PR #698. Still to do: measure SVG drawing time on the Pi (user's
+     choice included it) from a CI aarch64 build after merge.
+   Merge #695 #697 #698 when green (each touches README / schema: re-check readme_parallel after each merge).
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 

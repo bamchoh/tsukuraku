@@ -3234,6 +3234,45 @@
     M.screen().children.splice(n0, 2); App.doRefresh();
   });
 
+  await test('shape: fill_from top / left / right draws the level from that side, as the runtime (#687)', async () => {
+    const n0 = M.screen().children.length, base = { type: 'shape', y: 10, w: 100, h: 100, fill: '#ff0000', empty_fill: '#00ff00', stroke_width: 0, value: 30 };
+    for (const [i, from] of ['top', 'left', 'right', 'bottom'].entries()) M.screen().children.push(Object.assign({}, base, { x: 10 + 110 * i, fill_from: from }));
+    App.doRefresh();
+    // the band of each part: its clip rectangle
+    const band = (i, c) => {
+      const f = el(String(n0 + i)).querySelector('[fill="' + c + '"][clip-path]');
+      const r = el(String(n0 + i)).querySelector(f.getAttribute('clip-path').replace(/^url\((.*)\)$/, '$1') + ' rect');
+      const v = k => +r.getAttribute(k);
+      return [v('x'), v('y'), v('x') + v('width'), v('y') + v('height')];
+    };
+    const big = 0x4000;
+    eq([band(0, '#ff0000')[3], band(0, '#00ff00')[1]], [30, 30], 'top: fill above y 30, empty below');
+    eq([band(1, '#ff0000')[2], band(1, '#00ff00')[0]], [30, 30], 'left: fill left of x 30');
+    eq([band(2, '#ff0000')[0], band(2, '#00ff00')[2]], [70, 70], 'right: fill right of x 70');
+    eq([band(3, '#ff0000')[1], band(3, '#00ff00')[3]], [70, 70], 'bottom (default): fill below y 70');
+    eq(band(1, '#ff0000')[1], -big, 'across: the band is as high as can be');
+    M.screen().children.splice(n0, 4); App.doRefresh();
+  });
+
+  await test('shape: a pie from start_angle to end_angle, its level a share of the sweep, as the runtime (#688)', async () => {
+    const n0 = M.screen().children.length;
+    M.screen().children.push({ type: 'shape', shape: 'pie', x: 10, y: 10, w: 100, h: 100, fill: '#ff0000', stroke: 'none', start_angle: 0, end_angle: 90 },
+      { type: 'shape', shape: 'pie', x: 120, y: 10, w: 100, h: 60, fill: '#ff0000', empty_fill: '#00ff00', stroke: 'none', value: 25 },
+      { type: 'shape', shape: 'pie', x: 230, y: 10, w: 100, h: 100, stroke: '#0000ff', stroke_width: 4 });
+    App.doRefresh();
+    const d = (i, c) => { const p = el(String(n0 + i)).querySelector('path[fill="' + c + '"]'); return p && p.getAttribute('d'); };
+    eq(d(0, '#ff0000'), 'M0,0 L1,0 A1,1 0 0,1 0,1 Z', 'a quarter from the right, clockwise');
+    // the whole (default 270 / 270) at 25 %: from the top a quarter of fill, the rest empty, over the box (not square)
+    ok(/^M0,0 L0,-1 A1,1 0 0,1 /.test(d(1, '#ff0000')), 'the fill from the top: ' + d(1, '#ff0000'));
+    ok(/ A1,1 0 1,1 -?0(\.0+\d*)?,-1 Z$/.test(d(1, '#00ff00')), 'the empty part back to the top: ' + d(1, '#00ff00'));
+    const box = el(String(n0 + 1)).querySelector('svg svg').getBoundingClientRect(), z = M.st.zoom;
+    eq([Math.round(box.width / z), Math.round(box.height / z)], [100, 60], 'stretched over the box');
+    // no fill: the outline of the whole ellipse, the stroke not stretched
+    const e = el(String(n0 + 2)).querySelector('ellipse[stroke="#0000ff"]');
+    ok(e && e.getAttribute('vector-effect') === 'non-scaling-stroke', 'the whole: an ellipse, its stroke in px');
+    M.screen().children.splice(n0, 3); App.doRefresh();
+  });
+
   await test('bind x / y / rotation: a tried value moves and turns the widget on the canvas, as the runtime (#689)', async () => {
     const n0 = M.screen().children.length;
     M.screen().children.push({ type: 'panel', x: 5, y: 7, w: 20, h: 20, pivot_x: 0, bind: { x: { tag: 'bp_pos', scale: 2, offset: 20 }, y: 'bp_lift', rotation: { tag: 'bp_open', scale: 0.9 } } });
