@@ -346,3 +346,24 @@ TEST_CASE("capabilities: a driver type in capitals is a driver; all the settings
     r["drivers"][0]["unit_id"] = 9;
     CHECK(project_capabilities(r).fingerprint() == off);
 }
+
+TEST_CASE("capabilities: a project written with other names has the fingerprint of the one the designer saves (#630)")
+{
+    // (the designer's Save writes "ethernet_ip" as "enip" with the old name kept, "hr" as "holding", "Sawtooth" as
+    // "ramp", "all" as "daily": nothing the project does changes, so it must not be asked about again)
+    const char* before = R"({ "tags": [ { "name": "a", "type": "int" }, { "name": "b", "type": "int" } ],
+        "drivers": [ { "type": "ethernet_ip", "host": "10.0.0.2", "map": [ { "tag": "a", "addr": "A" } ] },
+                     { "type": "modbus_tcp", "host": "10.0.0.1", "map": [ { "tag": "b", "area": "hr", "addr": 0 } ] } ],
+        "simulation": { "items": [ { "tag": "a", "mode": "Sawtooth" } ] },
+        "schedules": [ { "name": "s", "at": "08:00", "days": "all", "do": { "action": "set", "tag": "b", "value": 1 } } ] })";
+    const char* saved = R"({ "tags": [ { "name": "a", "type": "int" }, { "name": "b", "type": "int" } ],
+        "drivers": [ { "type": "enip", "name": "ethernet_ip", "host": "10.0.0.2", "map": [ { "tag": "a", "addr": "A" } ] },
+                     { "type": "modbus_tcp", "host": "10.0.0.1", "map": [ { "tag": "b", "area": "holding", "addr": 0 } ] } ],
+        "simulation": { "items": [ { "tag": "a", "mode": "ramp" } ] },
+        "schedules": [ { "name": "s", "at": "08:00", "days": "daily", "do": { "action": "set", "tag": "b", "value": 1 } } ] })";
+    CHECK(caps(before).fingerprint() == caps(saved).fingerprint());
+    // (what the project does still counts: another area is another project)
+    std::string other = saved;
+    other.replace(other.find("\"holding\""), 9, "\"input\"");
+    CHECK(caps(other.c_str()).fingerprint() != caps(saved).fingerprint());
+}

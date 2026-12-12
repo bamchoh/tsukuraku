@@ -1,4 +1,5 @@
 #include "capabilities.hpp"
+#include "check.hpp"
 #include "data_transfer.hpp"
 #include "driver.hpp"
 #include <algorithm>
@@ -127,10 +128,13 @@ ScriptFile project_script_text(const std::string& dir, const std::string& file, 
     return read_text(fs::u8path(dir) / fs::u8path(rel), text) ? ScriptFile::Ok : ScriptFile::Unreadable;
 }
 
-ProjectCapabilities project_capabilities(const json& root, const std::string& dir)
+ProjectCapabilities project_capabilities(const json& given, const std::string& dir)
 {
     ProjectCapabilities c;
-    if(!root.is_object()) return c;
+    if(!given.is_object()) return c;
+    // (as the designer saves it: a Save that only writes "hr" as "holding" or "ethernet_ip" as "enip" changes nothing the
+    // project does, and must not ask again - #630)
+    const json root = official_spellings(given);
     // ---- who may do what on the device (access.hpp)
     for(const char* k : { "users", "system_access" }) if(const json* s = jget(root, k)) c.access_source[k] = *s;
     // ---- settings that came with the folder: a project.local.json this device did not write (device_state.hpp)

@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "jsonutil.hpp"
 #include "lvgl.h"
 
 namespace hml {
@@ -27,6 +28,9 @@ struct SysTagUse { std::string file, where, what, tag; bool writes = false; };
 std::vector<CheckProblem> check_project(const std::string& path, std::vector<std::string>* screens = nullptr,
                                         std::vector<SysTagUse>* sys_uses = nullptr, std::vector<CheckProblem>* advice = nullptr);
 // The problems of those that do not exist (exists: the loaded project's tag store).
+// The project with every value written with another name or in another case ("hr", "ethernet_ip", "Holding") in its
+// official spelling, as the designer's Save writes it: what the project does is the same either way (#630).
+json official_spellings(json project);
 std::vector<CheckProblem> unknown_sys_tags(const std::vector<SysTagUse>& uses, const std::function<bool(const std::string&)>& exists);
 // The problems of those the project writes although only a person on the system settings screens can (guarded: the
 // loaded project's tag store - the tags of the system settings pages). Nothing would happen on the device.
