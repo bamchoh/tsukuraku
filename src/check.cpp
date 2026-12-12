@@ -105,6 +105,76 @@ std::string official_of(const json& s, const std::string& v, bool& alias)
 }
 } // namespace
 
+} // namespace check_detail
+
+json official_spellings(json p)
+{
+    // as the designer's Save writes it (model_project.js officialSpellings): the same table, the same places
+    const json& values = schema()["values"];
+    const json& keys = schema()["keys"];
+    auto fix = [&](const std::string& place, json& o) {
+        if(!o.is_object()) return;
+        auto S = values.find(place);
+        if(S == values.end()) return;
+        for(auto it = S->begin(); it != S->end(); ++it) {
+            const json& sp = it.value();
+            if(!sp.contains("o") || !(sp.contains("alias") || jbool(sp, "nocase", false)) || !o.contains(it.key())) continue;
+            auto one = [&](const std::string& w) { bool alias = false; const std::string to = official_of(sp, w, alias); return to.empty() ? w : to; };
+            json& v = o[it.key()];
+            if(jbool(sp, "list", false) && v.is_string()) {
+                // ("mon,Tue sat": each word, the commas and spaces kept)
+                const std::string in = v.get<std::string>();
+                std::string out, word;
+                for(char c : in + ' ') {
+                    if(c == ' ' || c == ',') { if(!word.empty()) out += one(word); word.clear(); out += c; }
+                    else word += c;
+                }
+                out.pop_back();
+                v = out;
+            }
+            else if(jbool(sp, "list", false) && v.is_array()) { for(json& w : v) if(w.is_string()) w = one(w.get<std::string>()); }
+            else if(v.is_string()) v = one(v.get<std::string>());
+        }
+    };
+    // "a.b": the key b of the section a, or of each of its entries
+    std::function<void(json&, const std::vector<std::string>&, size_t, const std::string&)> at = [&](json& o, const std::vector<std::string>& path, size_t i, const std::string& place) {
+        if(o.is_array()) { for(json& x : o) at(x, path, i, place); return; }
+        if(!o.is_object()) return;
+        if(i == path.size()) { fix(place, o); return; }
+        if(o.contains(path[i])) at(o[path[i]], path, i + 1, place);
+    };
+    if(!p.is_object()) return p;
+    for(auto it = values.begin(); it != values.end(); ++it) {
+        const std::string& place = it.key();
+        if(place.rfind("drv:", 0) == 0 || place.rfind("widget", 0) == 0 || !keys.contains(place)) continue;
+        std::vector<std::string> path;
+        std::string part;
+        for(char c : place + '.') { if(c == '.') { path.push_back(part); part.clear(); } else part += c; }
+        at(p, path, 0, place);
+    }
+    if(json* dl = p.contains("drivers") ? &p["drivers"] : nullptr; dl && dl->is_array())
+        for(json& d : *dl) {
+            if(!d.is_object()) continue;
+            // (another name of a type: the official one, and the old one kept as the driver's name)
+            const json& da = schema()["driver_alias"];
+            if(const json* t = jget(d, "type"); t && t->is_string() && da.contains(t->get<std::string>()) && (!d.contains("name") || d["name"].is_string())) {
+                const std::string old = t->get<std::string>();
+                d["type"] = da[old];
+                if(!d.contains("name")) d["name"] = old;
+            }
+            const std::string type = jstr(d, "type", "");
+            const json& drv = schema()["drivers"];
+            if(!drv.contains(type)) continue;
+            fix("drv:" + type, d);
+            const json& tables = drv[type]["tables"];
+            for(auto t = tables.begin(); t != tables.end(); ++t)
+                if(d.contains(t.key()) && d[t.key()].is_array()) for(json& r : d[t.key()]) fix("drv:" + type + "." + t.key(), r);
+        }
+    return p;
+}
+
+inline namespace check_detail {
+
 std::string Checker::table_value(const std::string& place, const std::string& key, const std::string& v)
 {
     const json* s = value_spec(place, key);
