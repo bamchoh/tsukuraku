@@ -25,7 +25,11 @@ Object.assign(Canvas, {
     // Handles to resize: the corners and the sides. The left and the top ones move the widget too, so
     // only where x / y is the top left corner (no align, or top_left).
     if (U.samePath(M.st.sel, path) && !parentFlex && M.selection().length < 2)
-      if (!M.flag(w, 'locked')) this.handleFor = { el, free: w.align === undefined || w.align === 'top_left' };       // (locked: not resized)
+      if (!M.flag(w, 'locked')) {                                                       // (locked: not resized)
+        const free = w.align === undefined || w.align === 'top_left';
+        // a line or a polygon: its points get handles of their own, to drag (#622)
+        this.handleFor = { el, free, points: free && M.hasPoints(w) ? this.shapePoints(w) : null };
+      }
     return el;
   },
 

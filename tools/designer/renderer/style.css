@@ -445,6 +445,10 @@ button.arr { width: 34px; height: 28px; padding: 0; font-size: 16px; line-height
 .hd-inline-edit { position: fixed; z-index: 70; box-sizing: border-box; padding: 2px 4px; resize: none; overflow: hidden;
   background: #fff; color: #111; border: 2px solid var(--sel); border-radius: 3px; font-family: inherit; line-height: 1.25; }
 .hd-handles > .hd-rs { pointer-events: auto; }
+/* the points of a selected line / polygon (#622): over the resize handles */
+.hd-vxs { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 46; }
+.hd-vx { position: absolute; pointer-events: auto; --s: calc(10px * var(--iz, 1)); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  background: #fff; border: calc(2px * var(--iz, 1)) solid var(--sel); border-radius: 50%; box-sizing: border-box; cursor: move; }
 .hd-rs { position: absolute; --s: calc(10px * var(--iz, 1)); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
   background: var(--sel); border: calc(1px * var(--iz, 1)) solid #000; z-index: 6; border-radius: calc(2px * var(--iz, 1)); box-sizing: border-box; }
 .hd-rs-se { left: 100%; top: 100%; cursor: nwse-resize; } .hd-rs-nw { left: 0; top: 0; cursor: nwse-resize; }
