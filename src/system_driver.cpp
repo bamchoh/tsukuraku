@@ -227,7 +227,13 @@ public:
                 const json* b = base ? jget(*base, k.c_str()) : nullptr;
                 if(orig->is_boolean()) { v = (text == "1"); same = b && b->is_boolean() && *b == v; }
                 else if(orig->is_number()) {
-                    v = std::atof(text.c_str());
+                    const double n = std::atof(text.c_str());
+                    // a whole number stays one in the file when the project wrote one or the driver takes only whole
+                    // numbers: port 48272 was saved as 48272.0 (#636)
+                    const DriverNumberRange* r = driver_number_range(type, k);
+                    const bool whole = orig->is_number_integer() || (r && r->whole);
+                    if(whole && n == std::floor(n) && std::fabs(n) < 9.0e15) v = static_cast<long long>(n);
+                    else v = n;
                     // the field shows the number as number_text gives it: the same text means "not changed"
                     same = b && b->is_number() && (*b == v || number_text(b->get<double>()) == text);
                 }
