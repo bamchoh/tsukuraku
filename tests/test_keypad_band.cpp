@@ -703,7 +703,6 @@ TEST_CASE("OK refused: OK again without a key is refused again - the keyboard st
     CHECK(f.flow->get_number() == 80);
 }
 
-// Issue #651: Clear, then OK on the empty field did nothing that could be seen (the keyboard stayed, no word).
 // The caret of a field is drawn only while the field is focused (the theme's cursor style): a field the keyboard has
 // left must not look as if it were still typed into (#652).
 TEST_CASE("caret: gone from the field when the keyboard closes - by OK, by the band's close, by a press beside it")
@@ -753,6 +752,7 @@ TEST_CASE("caret: gone from the field when the keyboard closes - by OK, by the b
     }
 }
 
+// Issue #651: Clear, then OK on the empty field did nothing that could be seen (the keyboard stayed, no word).
 TEST_CASE("OK refused: an empty number field keeps the keyboard open and says to type a value")
 {
     Flow f;
