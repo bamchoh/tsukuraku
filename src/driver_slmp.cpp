@@ -1,9 +1,10 @@
-// SLMP client driver (Mitsubishi Electric MELSEC, MC protocol 3E / 4E binary frames over TCP).
+// SLMP client driver (Mitsubishi Electric MELSEC, MC protocol 3E / 4E binary frames over TCP or UDP).
 //
 // {
 //   "type": "slmp",
 //   "host": "192.168.0.10", "port": 5007,       // the CPU's or the Ethernet unit's SLMP port
 //   "frame": "3e",                               // "3e" (default) | "4e"
+//   "transport": "tcp",                          // "tcp" (default) | "udp" (#627: one request per datagram)
 //   "network": 0, "pc": 255, "io": 1023, "station": 0,    // route (defaults: the station itself)
 //   "poll_ms": 200, "timeout_ms": 1000, "status_tag": "plc_online",
 //   "reconnect_ms": 500,                         // the first wait before connecting again (doubles up to 5 s)
@@ -204,7 +205,10 @@ SlmpDriver::SlmpDriver(const json& cfg)
         write_ranges_.push_back({ r.dev, r.from, r.to });
         return true;
     }, "slmp").limited;
-    stream_ = make_tcp_stream(jstr(cfg, "host", "127.0.0.1"), static_cast<uint16_t>(driver_number(cfg, "slmp", "port", 5007)), timeout_ms_);
+    const std::string host = jstr(cfg, "host", "127.0.0.1"), transport = jstr(cfg, "transport", "tcp");
+    const uint16_t port = static_cast<uint16_t>(driver_number(cfg, "slmp", "port", 5007));
+    if(!iequals(transport, "tcp") && !iequals(transport, "udp")) HML_WARN("slmp: \"transport\": \"%s\" is not tcp or udp: tcp is used", transport.c_str());
+    stream_ = iequals(transport, "udp") ? make_udp_stream(host, port) : make_tcp_stream(host, port, timeout_ms_);
 
     // "default_swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
     // ("swap_words"). The driver's own "swap_words" is not read, as it never was - and said (driver.hpp; review 5, Q2)

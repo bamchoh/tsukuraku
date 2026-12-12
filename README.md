@@ -1577,7 +1577,7 @@ When the project runs with a name of another OS (such as `/dev/ttyUSB0` on Windo
 
 ### Driver: slmp (Mitsubishi Electric MELSEC: SLMP / MC protocol)
 
-The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E frames of the MC protocol, binary code, TCP).
+The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E frames of the MC protocol, binary code, TCP or UDP).
 
 ```json
 {
@@ -1601,6 +1601,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
 | `host` / `port` | The address of the CPU (or the Ethernet module) and the SLMP port: the port opened in "External Device Configuration" of GX Works |
 | `frame` | `3e` (default) / `4e` (every request carries a serial number, which prevents mixing up responses) |
+| `transport` | `tcp` (default) / `udp`: as the port is set in the PLC (UDP: one request and one answer per datagram; after no answer the driver takes a new local port, so a late answer is never taken for the next request. 4E is safer over UDP) |
 | `reconnect_ms` | The first wait before connecting again (default 500, 100 .. 30000). It doubles at each failure up to 5 seconds and starts again from this value once the PLC was read on a connection (not when the TCP connection alone came) |
 | `network` `pc` `io` `station` | The route (default 0 / 255 / 0x3FF / 0 = the CPU of the connected station) |
 | `write_ranges` | The ranges where writes are allowed (as in `"D0-D999"`). When omitted, everything except SM / SD can be written |

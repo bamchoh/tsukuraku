@@ -658,7 +658,9 @@ const SCHEMA = {
     slmp: {
       label: 'Mitsubishi SLMP / MC protocol (MELSEC)',
       fields: [{ k: 'host', t: 'text' }, { k: 'port', t: 'number', ...SPEC_DRV.port(5007), hint: 'the SLMP port of the CPU or of the Ethernet unit (Karakuri: 5007)' },
-               { k: 'frame', t: 'select', o: ['', '3e', '4e'], empty: '3e', d: '3e' }, { k: 'poll_ms', t: 'number', ...SPEC_DRV.poll },
+               { k: 'frame', t: 'select', o: ['', '3e', '4e'], empty: '3e', d: '3e' },
+               { k: 'transport', t: 'select', o: ['', 'tcp', 'udp'], empty: 'tcp', d: 'tcp', out: 'problem', hint: 'how the PLC is reached: TCP, or UDP (set the same in the PLC\'s settings of the SLMP port)' },
+               { k: 'poll_ms', t: 'number', ...SPEC_DRV.poll },
                { k: 'timeout_ms', t: 'number', ...SPEC_DRV.timeout(1000, 50, 60000), hint: 'how long to wait for an answer' },
                { k: 'reconnect_ms', t: 'number', ...SPEC_DRV.reconnect, d: 500, hint: 'first wait before connecting again; doubles up to 5 s, back to this once the PLC was read' },
                { k: 'status_tag', t: 'tag', hint: 'a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it' },
