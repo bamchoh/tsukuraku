@@ -86,10 +86,15 @@ const Panels = {
     el.append(U.el('div', { class: 'hint' }, I18N.t('Click to add to the selected panel (or the screen), or drag onto the canvas.')));
     const grid = U.el('div', { class: 'palette' });
     for (const [type, t] of Object.entries(SCHEMA.types)) {
-      grid.append(U.el('button', { class: 'pal', draggable: true, title: I18N.t(t.label), onclick: () => App.addWidget(type), disabled: !M.screen(),
+      // a line is drawn by clicks on the canvas (#694); dragged in it comes as before
+      const click = type === 'line' ? () => Canvas.startDraw('line') : () => App.addWidget(type);
+      grid.append(U.el('button', { class: 'pal', draggable: true, title: I18N.t(type === 'line' ? 'Line: click on the canvas to put the points' : t.label), onclick: click, disabled: !M.screen(),
         ondragstart: e => { Canvas.dragType = type; e.dataTransfer.setData('text/plain', type); e.dataTransfer.effectAllowed = 'copy'; },
         dataset: { find: (type + ' ' + t.label + ' ' + I18N.t(t.label)).toLowerCase() },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, Tree.icon({ type })), U.el('span', { class: 'pal-name' }, I18N.t(t.label))));
+      if (type === 'shape')
+        grid.append(U.el('button', { class: 'pal', dataset: { draw: 'polygon', find: 'polygon shape ' + I18N.t('Polygon').toLowerCase() }, title: I18N.t('Polygon: click on the canvas to put the corners'),
+          onclick: () => Canvas.startDraw('polygon'), disabled: !M.screen() }, U.el('span', { class: 'tr-icon' }, '\u2B1F'), U.el('span', { class: 'pal-name' }, I18N.t('Polygon'))));
     }
     // buttons that already do something: what one would otherwise set up by hand every time
     const ready = U.el('div', { class: 'palette' });

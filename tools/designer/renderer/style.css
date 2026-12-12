@@ -559,3 +559,7 @@ table.cells td input { width: 100%; min-width: 90px; box-sizing: border-box; }
 .cmp .cmp-none { padding: 40px; text-align: center; border: 1px dashed var(--line); }
 .cmp .cmp-screen { margin: 12px 0 18px; }
 .cmp td.cmp-added { color: #81c784; } .cmp td.cmp-removed { color: #e57373; } .cmp td.cmp-changed { color: #ffb74d; }
+
+/* drawing a line / polygon by clicks (#694) */
+#canvas-wrap.hd-drawing, #canvas-wrap.hd-drawing .lv { cursor: crosshair; }
+.hd-draw { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 47; }

@@ -3286,6 +3286,38 @@
     } finally { Canvas.trial = null; M.screen().children.splice(n0, 1); App.doRefresh(); }
   });
 
+  await test('drawing a line / polygon by clicks: points, double click / Enter / first corner ends, Esc drops (#694)', async () => {
+    const n0 = M.screen().children.length, rr = () => Canvas.root.getBoundingClientRect(), z = () => M.st.zoom;
+    const click = (x, y, more) => { const r = rr(); mouse(Canvas.root, 'mousedown', r.left + x * z(), r.top + y * z(), Object.assign({ altKey: true, detail: 1 }, more || {})); mouse(document, 'mouseup', r.left + x * z(), r.top + y * z()); };
+    const pal = sel => document.querySelector('#tab-widgets ' + sel);
+    try {
+      // the palette's "Line": three clicks, the third a double click
+      [...document.querySelectorAll('#tab-widgets .pal')].find(b => /線: /.test(b.title)).click();
+      ok(Canvas.drawing && Canvas.drawing.kind === 'line', 'drawing a line');
+      click(100, 50); click(200, 50); click(200, 120);
+      eq(document.querySelectorAll('#canvas .hd-draw circle').length, 3, 'the points shown');
+      click(200, 120, { detail: 2 });
+      ok(!Canvas.drawing, 'a double click ends it');
+      eq(M.screen().children.length, n0 + 1);
+      eq(JSON.parse(JSON.stringify(M.get([n0]))), Object.assign({}, M.get([n0]), { type: 'line', x: 100, y: 50, points: [[0, 0], [100, 0], [100, 70]] }), 'the line, at the top left of its points');
+      eq(M.st.sel, [n0], 'selected');
+      eq(M.st.undo.length, 1, 'one undo step');
+      // a polygon: a click on the first corner closes it
+      pal('[data-draw="polygon"]').click();
+      click(300, 200); click(360, 200); click(330, 260); click(301, 201);
+      ok(!Canvas.drawing, 'the first corner ends it');
+      const p = M.get([n0 + 1]);
+      eq([p.type, p.shape, p.x, p.y, p.w, p.h, JSON.parse(JSON.stringify(p.points))], ['shape', 'polygon', 300, 200, 60, 60, [[0, 0], [60, 0], [30, 60]]]);
+      // Enter ends; too few points: nothing; Esc drops
+      pal('[data-draw="polygon"]').click(); click(10, 10); click(50, 10); key('Enter');
+      eq(M.screen().children.length, n0 + 2, 'two corners: no polygon');
+      Canvas.startDraw('line'); click(10, 10); click(50, 10); key('Escape');
+      ok(!Canvas.drawing && M.screen().children.length === n0 + 2, 'Esc drops it');
+      Canvas.startDraw('line'); click(10, 10); click(50, 10); key('Enter');
+      eq(M.screen().children.length, n0 + 3, 'Enter ends a line');
+    } finally { Canvas.endDraw(false); while (M.st.undo.length) M.undo(); App.doRefresh(); }
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);
