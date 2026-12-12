@@ -112,7 +112,11 @@
    -> #694). From #623: #687 `fill_from` (#693), #688 `"shape": "pie"` (#695), #689 bind `x`/`y`/`rotation` (#697),
    #690 SVG in image (#698; Pi 4 timing on the issue: 21 icons ~7-18 ms per full redraw). #623 keeps the rest
    (pattern / gradient fill, pipe parts, fill / stroke animation).
-   Next: ask the user which issue next (#694, #619 first-use PIN, #620 remote display encryption, ...).
+   2026-12-13 (user: "694, 620; 619 later; list the others"): #694 click-to-draw merged (#703). #620 "do now" merged
+   (#704): network viewers only via VeNCrypt X509Vnc (device cert = Direct deploy identity, pin-sha256 on System > Remote),
+   plain VNC only from 127.0.0.1; not yet tried with TigerVNC itself (dialogs on the desktop: ask the user). #620 stays
+   open for the long-term monitoring/screen split. New from the user: #701 designer opens behind Explorer, #702 left /
+   centre tabs layout (proposal on the issue, decide with the user). #619 later (user).
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
