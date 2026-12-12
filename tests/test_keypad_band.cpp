@@ -704,6 +704,55 @@ TEST_CASE("OK refused: OK again without a key is refused again - the keyboard st
 }
 
 // Issue #651: Clear, then OK on the empty field did nothing that could be seen (the keyboard stayed, no word).
+// The caret of a field is drawn only while the field is focused (the theme's cursor style): a field the keyboard has
+// left must not look as if it were still typed into (#652).
+TEST_CASE("caret: gone from the field when the keyboard closes - by OK, by the band's close, by a press beside it")
+{
+    SUBCASE("OK")
+    {
+        Flow f;
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+        type(f.kb, "100");
+        ok(f.kb);
+        REQUIRE_FALSE(shown(f.kb));
+        CHECK(f.flow->get_number() == 100);
+        CHECK_FALSE(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+        // opened again: the caret is back
+        f.finger.tap(f.field, f.rt);
+        REQUIRE(shown(f.kb));
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+    }
+    SUBCASE("the band's close")
+    {
+        Flow f;
+        lv_obj_t* x = band_close(f.kb);
+        REQUIRE(x);
+        f.finger.tap(x, f.rt);
+        REQUIRE_FALSE(shown(f.kb));
+        CHECK_FALSE(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+        f.finger.tap(f.field, f.rt);
+        REQUIRE(shown(f.kb));
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+    }
+    SUBCASE("a press beside it")
+    {
+        Flow f;
+        f.finger.tap(f.b_run, f.rt);
+        REQUIRE_FALSE(shown(f.kb));
+        CHECK_FALSE(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+        f.finger.tap(f.field, f.rt);
+        REQUIRE(shown(f.kb));
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+    }
+    SUBCASE("a refused OK keeps it")
+    {
+        Flow f;
+        f.refuse_130();
+        REQUIRE(shown(f.kb));
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+    }
+}
+
 TEST_CASE("OK refused: an empty number field keeps the keyboard open and says to type a value")
 {
     Flow f;
