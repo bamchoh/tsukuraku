@@ -484,7 +484,7 @@ const App = {
 
   SHORTCUTS: [
     ['Ctrl+N / Ctrl+O / Ctrl+S', 'New / open / save (Ctrl+Shift+S: save as)'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-    ['Ctrl+1 … Ctrl+8', 'Screen editor, tags, drivers, scripts, logs, users, recipes, texts'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Next / previous screen tab'],
+    ['Ctrl+1 … Ctrl+9', 'Screen editor, tags, drivers, scripts, logs, users, recipes, texts, project settings'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Next / previous screen tab'],
     ['Drag on the background', 'Select the widgets inside the rectangle'], ['Right click', 'Menu: copy, paste, order …'],
     ['Ctrl+click, Shift+click', 'Add a widget to the selection, or take it out'], ['Ctrl+A', 'Select everything in the same panel'],
     ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste widgets (also onto another screen)'], ['Ctrl+Alt+C / Ctrl+Alt+V', 'Copy / paste the style (look) of a widget'], ['Ctrl+D', 'Duplicate'], ['Del', 'Delete'],
@@ -574,7 +574,7 @@ const App = {
     }
     if (e.key === 'F1') { e.preventDefault(); this.command(() => this.shortcutsDialog()); return; }
     if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); this.command(() => this.newProjectDialog()); return; }
-    if (ctrl && /^[12345678]$/.test(e.key)) { e.preventDefault(); this.command(() => Panels.showView(['screen', 'tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts'][Number(e.key) - 1])); return; }
+    if (ctrl && /^[123456789]$/.test(e.key)) { e.preventDefault(); this.command(() => Panels.showView(['screen', 'tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts', 'project'][Number(e.key) - 1])); return; }
     if (ctrl && e.key.toLowerCase() === 'z' && !inInput) { e.preventDefault(); if (e.shiftKey) M.redo(); else M.undo(); return; }
     if (ctrl && e.key.toLowerCase() === 'y' && !inInput) { e.preventDefault(); M.redo(); return; }
     if (inInput || Panels.view !== 'screen') return;   // widget shortcuts only act on the canvas

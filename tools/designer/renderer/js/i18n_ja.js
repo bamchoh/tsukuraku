@@ -664,7 +664,7 @@ Object.assign(I18N.KEYS_JA, { languages: '言語', language: '起動時の言語
 Object.assign(I18N.ACTIONS_JA, { language: '表示言語を切り替える' });
 Object.assign(I18N.TEXT_JA, {
   'Texts': '多言語テキスト', 'Font': 'フォント', 'Preview in': 'プレビューの言語', '+ Add text': '+ テキストを追加', 'No texts yet.': 'テキストはまだありません。',
-  'Texts in several languages (Ctrl+8)': '多言語テキスト (Ctrl+8)', 'Text id (letters, digits, _ . -)': 'テキストの ID（英数字と _ . -）',
+  'Texts in several languages (Ctrl+8)': '多言語テキスト (Ctrl+8)', 'Project settings: display, theme, fonts, start screen, remote display ... (Ctrl+9)': 'プロジェクトの設定: 画面の大きさ、テーマ、フォント、開始画面、遠隔表示など (Ctrl+9)', 'Text id (letters, digits, _ . -)': 'テキストの ID（英数字と _ . -）',
   'Write "@id" as the text of a widget (text, placeholder, options, labels) or as an alarm message: the device shows the text in its language. The language is the tag sys.lang; switch it with the action "language" (or a widget bound to sys.lang). Japanese, Chinese ... need a font that has them: Project tab > Font.':
     '部品のテキスト（text、placeholder、options、labels）やアラームのメッセージに「@ID」と書くと、装置はその言語のテキストを表示します。言語はタグ sys.lang で、動作「表示言語を切り替える」（または sys.lang に連動した部品）で切り替えます。日本語や中国語などには、その文字があるフォントが必要です（プロジェクト タブ > フォント）。',
   'language codes, the first is the default (and what a missing translation falls back to), e.g. ja, en': '言語コード。最初のものが既定です（訳がないときもこれを表示）。例: ja, en',
@@ -677,6 +677,7 @@ Object.assign(I18N.TEXT_JA, {
     '1 行に 1 テキスト: ID、続けて言語ごとの列（1 行目に言語コード）。表計算ソフトへコピーして翻訳者に渡し、戻ってきた行をここへ貼り付けて（カンマ区切りでもタブ区切りでも可）「取り込む」を押すと、テキストが置き換わります。新しい言語は追加されます。',
   '{0} text(s) imported': '{0} 個のテキストを取り込みました',
   'Screen editor, tags, drivers, scripts, logs, users, recipes, texts': '画面の編集、タグ、ドライバー、スクリプト、ログ、ユーザー、レシピ、多言語テキスト',
+  'Screen editor, tags, drivers, scripts, logs, users, recipes, texts, project settings': '画面の編集、タグ、ドライバー、スクリプト、ログ、ユーザー、レシピ、多言語テキスト、プロジェクトの設定',
   'a language code of the project, or "next"': 'プロジェクトの言語コード、または "next"（次の言語）',
 });
 I18N.PATTERNS_JA.push(

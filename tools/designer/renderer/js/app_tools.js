@@ -180,7 +180,7 @@ Object.assign(App, {
       Panels.showView('screen');
       M.st.cur = pr.screen; M.st.sel = pr.path; M.st.more = [];
     } else if (pr.view === 'project') {
-      Panels.showView('screen'); Panels.show('project');
+      Panels.showView('project');
     } else {
       if (pr.view === 'drivers' && pr.index !== undefined) Panels.driverSel = pr.index;
       if (pr.view === 'scripts' && pr.index !== undefined) Panels.scriptSel = pr.index;

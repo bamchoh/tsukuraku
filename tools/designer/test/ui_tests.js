@@ -1024,6 +1024,25 @@
     Panels.show('widgets');
   });
 
+  await test('the Project settings are a page of the centre tabs; the palette and the screens only with the canvas (#702)', async () => {
+    Panels.show('widgets'); App.doRefresh();
+    eq([...document.querySelectorAll('#left-tabs button')].map(b => b.dataset.tab), ['widgets', 'screens'], 'two tabs at the left');
+    const left = () => document.getElementById('left').style.display !== 'none';
+    ok(left(), 'the left column with the canvas');
+    document.querySelector('#center-tabs button[data-view="project"]').click(); App.doRefresh();
+    eq(Panels.view, 'project');
+    ok(!document.getElementById('view-project').hidden && document.querySelector('#view-project [data-fk="proj.title"]'), 'the project settings fill the page');
+    ok(!left(), 'no left column on the Project page');
+    Panels.showView('tags'); App.doRefresh();
+    ok(!left(), 'nor on the Tags page');
+    key('9', { ctrlKey: true }); App.doRefresh();
+    eq(Panels.view, 'project', 'Ctrl+9');
+    Panels.show('screens'); App.doRefresh();
+    eq(Panels.view, 'screen', 'a left tab goes back to the canvas');
+    ok(left(), 'with its column');
+    Panels.show('widgets'); App.doRefresh();
+  });
+
   await test('screen saver: set on the Project tab; nothing is written while it is empty', async () => {
     Panels.show('project'); App.doRefresh();
     const f = document.querySelector('[data-fk="proj.ss.after_s"]');
@@ -1974,7 +1993,7 @@
       eq(M.st.path, path, 'opened');
       ok(M.st.screens.some(s => s.inline), 'it has screens written in place');
       // every page of the designer, every tab at the left
-      for (const v of ['tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts', 'screen']) { Panels.showView(v); App.doRefresh(); await frame(); }
+      for (const v of ['tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts', 'project', 'screen']) { Panels.showView(v); App.doRefresh(); await frame(); }
       for (const b of document.querySelectorAll('#left-tabs button')) { b.click(); App.doRefresh(); await frame(); }
       // every screen, the properties of every widget
       let widgets = 0;
@@ -2067,12 +2086,12 @@
     };
     try {
       // the pages
-      for (const v of ['tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts']) {
+      for (const v of ['tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts', 'project']) {
         Panels.showView(v); App.doRefresh(); await frame();
         ok((await typeAll('page ' + v)) > 0, 'the page ' + v + ' has fields');
       }
       Panels.showView('screen'); App.doRefresh();
-      // the tabs at the left (Project: display, theme, mail, sound ...)
+      // the tabs at the left (the palette, the screens; the Project page is one of the pages above - #702)
       for (const b of document.querySelectorAll('#left-tabs button')) { b.click(); App.doRefresh(); await frame(); await typeAll('left tab ' + b.dataset.tab); }
       document.querySelector('#left-tabs button').click();
       // the properties: the screen itself, then one widget of every type the demo has
@@ -2311,7 +2330,7 @@
       await App.checkOutside();
       ok(modalBox().hidden, 'a new screen is not a change from outside');
       App.checkOutside = () => Promise.resolve();           // (from here on the designer's own look every few seconds stays out of the way)
-      Panels.showView('drivers'); App.doRefresh(); Panels.showView('screen'); App.doRefresh();
+      Panels.showView('drivers'); App.doRefresh(); Panels.showView('project'); App.doRefresh(); Panels.showView('screen'); App.doRefresh();
       for (const b of document.querySelectorAll('#left-tabs button')) { b.click(); App.doRefresh(); }
       document.querySelector('#left-tabs button').click();
       eq(await App.save(false), true, 'saved without a question');
