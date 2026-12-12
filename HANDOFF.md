@@ -102,7 +102,7 @@
    #585 rest (60 failed CI logs): s7:1709 fixed by PR #680 (wait for the next read); mqtt:837 already fixed
    (730bcd0); modbus 1682/1683 were WIP branches; enip:1741 (route subcase, 2x on main) not reproduced in 40 local
    runs - noted on #585 (next time: print `said` on failure).
-   Open PRs to merge when CI is green: #676 (fps), #678 (idle_s), #680 (s7 test).
+   #676 (fps), #678 (idle_s), #680 (s7 test) merged (CI green).
    Next: after merging, pick the next issue by priority (the remaining ones are larger features: #622 canvas point
    editing, #623 shapes 2, #617 SBOM, #618 SECURITY.md, #619 first-use PIN mode, #620 remote display encryption ...);
    ask the user which, or take #618 / #617 (small, release / security).
