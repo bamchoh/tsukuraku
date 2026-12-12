@@ -50,6 +50,7 @@ bool Ui::Impl::open_popup(const std::string& name)
     const bool was = scr->shown;
     scr->shown = true;
     bring_up_to_date(*scr);
+    badge_hold_sync();                                            // (a keyboard left open in the popup holds again)
     update_anims();
     if(!was) scripts().on_screen(name, true);
     return true;
@@ -69,6 +70,7 @@ bool Ui::Impl::close_popup(const std::string& name)
     Screen& scr = *screens[static_cast<size_t>(idx)];
     lv_obj_set_hidden(scr.backdrop, true);
     scr.shown = false;
+    badge_hold_sync();                                            // (its keyboard may still be open: it holds nothing now)
     update_anims();
     scripts().on_screen(scr.name, false);
     return true;

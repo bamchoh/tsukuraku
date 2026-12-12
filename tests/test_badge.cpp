@@ -809,6 +809,21 @@ TEST_CASE("badge: hidden while a keyboard is open, back when it closes, also whe
     CHECK(badge_lines() == nullptr);
     CHECK(badge_symbol() == nullptr);
 
+    // a refused OK (130 is out of 0..10) keeps the keyboard open, and the badge away
+    auto press = [&](const std::string& text) {
+        for(uint32_t i = 0; i < 64; i++) {
+            const char* t = lv_buttonmatrix_get_button_text(kb, i);
+            if(!t) break;
+            if(text == t) { lv_buttonmatrix_set_selected_button(kb, i); lv_obj_send_event(kb, LV_EVENT_VALUE_CHANGED, nullptr); return; }
+        }
+        FAIL("no key " << text);
+    };
+    press("9"); press("9");
+    press(keyboard_done_text());
+    CHECK(!lv_obj_is_hidden(kb));
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+
     // a problem that comes in meanwhile does not bring the badge over the band
     add_driver("plc2");
     settle(now);
@@ -840,6 +855,52 @@ TEST_CASE("badge: hidden while a keyboard is open, back when it closes, also whe
     rt.advance(50);
     badge_poll(now += 100);
     CHECK((badge_lines() != nullptr || badge_symbol() != nullptr));
+}
+
+TEST_CASE("badge: a popup closed with its keyboard open gives the badge back (Close action, back)")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    rt.tag("a", TagType::Int, 5, 0, 10);
+    add_driver("plc1");
+    comm_watch_configure(nullptr);
+    REQUIRE(ui().build_screen(json{ { "name", "main" }, { "children", json::array() } }, ""));
+    REQUIRE(ui().add_screen(json::parse(R"json({ "name": "pop", "popup": true, "w": 260, "h": 200, "scrollable": false, "children": [
+        { "type": "numeric_display", "bind": "a", "input": true, "x": 0, "y": 0, "w": 120, "h": 36 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 60 } ] })json"), ""));
+    REQUIRE(ui().show_screen("main", "none"));
+    uint32_t now = 1000;
+    settle(now);
+    rt.advance(50);
+    REQUIRE((badge_lines() != nullptr || badge_symbol() != nullptr));
+    REQUIRE(ui().open_popup("pop"));
+    rt.advance(50);
+    lv_obj_t* field = nullptr;
+    lv_obj_t* kb = nullptr;
+    std::function<void(lv_obj_t*)> walk = [&](lv_obj_t* o) {
+        if(lv_obj_check_type(o, &lv_textarea_class)) field = o;
+        if(lv_obj_check_type(o, &lv_keyboard_class)) kb = o;
+        for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) walk(lv_obj_get_child(o, static_cast<int32_t>(i)));
+    };
+    walk(lv_layer_top());
+    REQUIRE(field);
+    REQUIRE(kb);
+    Finger f;
+    f.tap(rt, field);
+    REQUIRE(!lv_obj_is_hidden(kb));
+    badge_poll(now += 100);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+    ui().close_popup("");                                       // (the keyboard is still open in the closed popup)
+    badge_poll(now += 100);
+    CHECK((badge_lines() != nullptr || badge_symbol() != nullptr));
+    ui().open_popup("pop");                                     // (open again: its keyboard is shown again)
+    badge_poll(now += 100);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+    ui().close_popup("");
 }
 
 } // TEST_SUITE

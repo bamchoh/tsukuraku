@@ -941,7 +941,7 @@ void badge_hold_sync()
 {
     bool hold = false;
     for(Screen* s : s_kb_screens)
-        hold = hold || (s->keyboard && s->obj && (s->shown || s->popup) && lv_obj_is_valid(s->keyboard) && !lv_obj_is_hidden(s->keyboard) && lv_obj_is_visible(s->keyboard));
+        hold = hold || (s->keyboard && s->obj && s->shown && lv_obj_is_valid(s->keyboard) && !lv_obj_is_hidden(s->keyboard));
     badge_hold(hold);
 }
 } // namespace ui_detail
