@@ -266,6 +266,7 @@ String tags that the runtime has: `sys.date` (`2026-11-22`), `sys.time` (`13:05:
 They are the time of the device (the local time of its region) and change every second. A clock in the header is `{ "type": "label", "bind": { "text": "sys.datetime" } }`.
 
 - When another form is needed (`13:05`, with the day of the week), make a string tag and write `tag.clock = os.date("%H:%M")` in a periodic script.
+- `sys.idle_s` (int): seconds since the screen was last touched or a key pressed, 0 again at a touch. A script watches it to stop an automatic demo at a touch or to go back to the first screen after a time without input.
 - The picture of `--check --render` has the time when it was run. To render at a fixed time, add `--time "2026-11-22 08:30:00"`:
   `sys.date`, `sys.time`, `sys.datetime` and the times of alarms all show it (`--set "sys.datetime=..."` changes only that one tag).
 

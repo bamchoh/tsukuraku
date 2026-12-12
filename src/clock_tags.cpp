@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <string>
 #include "tag.hpp"
+#include "lvgl.h"
 
 namespace hml {
 
@@ -53,9 +54,23 @@ std::time_t parse_local_time(const std::string& text)
     return std::mktime(&tm);
 }
 
+void update_idle_tag(uint32_t inactive_ms)
+{
+    const double s = static_cast<double>(inactive_ms / 1000u);
+    Tag* t = tags().find("sys.idle_s");
+    if(!t) {
+        Value v = Value::number(s, TagType::Int);
+        tags().create("sys.idle_s", TagType::Int, &v, false, 0, 0);
+        return;
+    }
+    if(t->get_number() != s) t->set_number(s, nullptr);
+}
+
 void poll_clock_tags()
 {
     update_clock_tags(s_pinned ? s_pinned : std::time(nullptr));
+    // (LVGL's time without input: a touch, a key - what the screen saver and the automatic logout look at too)
+    update_idle_tag(lv_is_initialized() && lv_display_get_default() ? lv_display_get_inactive_time(nullptr) : 0);
 }
 
 } // namespace hml
