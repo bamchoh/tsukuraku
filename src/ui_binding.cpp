@@ -255,11 +255,13 @@ bool Binding::write(lv_obj_t* target, const WriteInput& in, Value* written)
     o.field_note = true;
     const WriteResult r = write_tag(*tag, in, o);
     if(r.ok()) { if(written) *written = r.value; return true; }
+    // (refused at the OK of the screen keyboard: the band says it, the keyboard stays open with what was typed - note_refusal)
+    bool kept = false;
     if(r.step == WriteStep::Value)
-        show_note(target, r.fit == ValueFit::NotWhole ? sys_text("Not written: whole numbers only")
-                        : r.fit == ValueFit::OutOfRange ? sys_text("Not written: out of range") + "  " + range_text()
-                        : sys_text("Not written: not a number"), true, 4000);
-    if(r.step != WriteStep::Value || commit_on_ready || wk != Widget::Textarea) on_tag_changed(tag->get(), nullptr);
+        kept = note_refusal(target, r.fit == ValueFit::NotWhole ? sys_text("Not written: whole numbers only")
+                                  : r.fit == ValueFit::OutOfRange ? sys_text("Not written: out of range") + "  " + range_text()
+                                  : sys_text("Not written: not a number"));
+    if(!kept && (r.step != WriteStep::Value || commit_on_ready || wk != Widget::Textarea)) on_tag_changed(tag->get(), nullptr);
     return false;
 }
 
@@ -296,8 +298,12 @@ std::optional<double> Binding::typed_number(lv_obj_t* target)
     const std::string text = lv_textarea_get_text(target);
     const auto n = parse_number(plain_number_text(text));
     if(n) { if(s_note && s_note_is_error()) hide_note(); return n; }
-    if(commit_on_ready) on_tag_changed(tag->get(), nullptr);
-    if(text.find_first_not_of(" \t") != std::string::npos) show_note(target, sys_text("Not written: not a number") + "  (" + text + ")", true, 4000);
+    // (never what was typed into a password field)
+    const bool secret = wk == Widget::Textarea && lv_textarea_get_password_mode(target);
+    bool kept = false;
+    if(text.find_first_not_of(" \t") != std::string::npos)
+        kept = note_refusal(target, sys_text("Not written: not a number") + (secret ? std::string() : "  (" + text + ")"));
+    if(commit_on_ready && !kept) on_tag_changed(tag->get(), nullptr);
     return std::nullopt;
 }
 
@@ -338,8 +344,8 @@ void Binding::write_from_widget(lv_obj_t* target)
                 double lo = 0, hi = 0;
                 bool has_lo = false, has_hi = false;
                 if(range(lo, hi, has_lo, has_hi) && ((has_lo && *n < lo) || (has_hi && *n > hi))) {
-                    if(commit_on_ready) on_tag_changed(tag->get(), nullptr);
-                    show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
+                    if(!note_refusal(target, sys_text("Not written: out of range") + "  " + range_text()) && commit_on_ready)
+                        on_tag_changed(tag->get(), nullptr);
                     return;
                 }
                 if(!write(target, WriteInput::exact(Value::number(typed_for_tag(*tag, *n))), &written)) return;
@@ -374,8 +380,8 @@ void Binding::write_from_widget(lv_obj_t* target)
             double lo = 0, hi = 0;
             bool has_lo = false, has_hi = false;
             if(range(lo, hi, has_lo, has_hi) && ((has_lo && tv < lo) || (has_hi && tv > hi))) {
-                if(commit_on_ready) apply_value(tag->get_number());
-                show_note(target, sys_text("Not written: out of range") + "  " + range_text(), true, 4000);
+                if(!note_refusal(target, sys_text("Not written: out of range") + "  " + range_text()) && commit_on_ready)
+                    apply_value(tag->get_number());
                 return;
             }
         }

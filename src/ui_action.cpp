@@ -105,6 +105,7 @@ void Ui::Impl::on_action_event(lv_event_t* e)
 {
     lv_obj_t* obj = lv_event_get_current_target_obj(e);
     const ActionList& list = *static_cast<ActionList*>(lv_event_get_user_data(e));
+    if(lv_event_get_code(e) == LV_EVENT_READY && ok_refused(obj)) return;   // (a value the field refused: the keyboard stays, nothing follows)
     Impl& m = *ui().impl_;
     std::optional<HeldRelease> release;
     if(list.release) {

@@ -356,6 +356,7 @@
 { "Picture not found", "写真が見つかりません" },
 { "This alarm cannot be shelved.", "このアラームはシェルビングできません。" },
 { "Reason", "理由" },
+{ "Range", "範囲" },
 { "Not written: out of range", "書きませんでした: 範囲の外です" },
 { "Not written: not a number", "書きませんでした: 数値ではありません" },
 { "Not written: whole numbers only", "書きませんでした: 整数だけです" },

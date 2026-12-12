@@ -5,6 +5,7 @@
 #include "lvgl_fixture.hpp"
 #include "ui.hpp"
 
+#include <memory>
 #include <string>
 
 using namespace hml;
@@ -380,6 +381,12 @@ TEST_CASE("the keyboard is not larger than a finger needs: the number pad and th
     lv_obj_t* txt = nth(s, 1);
     lv_obj_t* kb = nth(s, 2);
     const float k = std::max(1.0f, static_cast<float>(lv_display_get_dpi(lv_obj_get_display(kb))) / 130.0f);
+    // (a large display: on the small one the keys would give up height for the band of the keyboard)
+    struct Large {
+        Large() { lv_display_set_resolution(hmltest::Lvgl::get().disp, 1920, 1080); }
+        ~Large() { lv_display_set_resolution(hmltest::Lvgl::get().disp, 320, 240); }
+    };
+    auto large = std::make_unique<Large>();
     send(num, LV_EVENT_FOCUSED);
     send(num, LV_EVENT_CLICKED);
     lv_obj_update_layout(s);
@@ -395,6 +402,8 @@ TEST_CASE("the keyboard is not larger than a finger needs: the number pad and th
     send(num, LV_EVENT_CLICKED);
     lv_obj_update_layout(s);
     CHECK(lv_obj_get_width(kb) == static_cast<int32_t>(480 * k));
+    send(num, LV_EVENT_CANCEL);
+    large.reset();
 
     // what the screen asks for and is smaller is kept ("100%" x "45%" of a small display)
     json scr2 = { { "name", "s2" }, { "children", J(R"json([
@@ -412,7 +421,7 @@ TEST_CASE("the keyboard is not larger than a finger needs: the number pad and th
     CHECK(lv_obj_get_height(kb2) == lv_obj_get_content_height(s2) * 45 / 100);
 }
 
-TEST_CASE("a keyboard narrower than the screen opens beside the field (right, else left), else below or above it - never over a button or the alarms")
+TEST_CASE("a keyboard narrower than the screen opens beside the field (right, else left), else below or above it - never over a button or the alarms; its band goes with it")
 {
     Runtime rt;
     rt.tag("n", TagType::Float, 1);
@@ -433,8 +442,13 @@ TEST_CASE("a keyboard narrower than the screen opens beside the field (right, el
         send(f, LV_EVENT_FOCUSED);
         send(f, LV_EVENT_CLICKED);
         lv_obj_update_layout(s);
-        lv_area_t a;
+        // the keys and their band above them: one block
+        lv_area_t a, b;
         lv_obj_get_coords(kb, &a);
+        REQUIRE(keyboard_band(kb));
+        lv_obj_get_coords(keyboard_band(kb), &b);
+        CHECK(b.y2 + 1 == a.y1);
+        a.y1 = b.y1;
         send(f, LV_EVENT_CANCEL);
         return a;
     };
@@ -479,6 +493,17 @@ int key_index(lv_obj_t* kb, const char* symbol)
 }
 } // namespace
 
+static void press_band_close(lv_obj_t* kb)       // the band's close button: the one clickable part of it
+{
+    lv_obj_t* band = keyboard_band(kb);
+    REQUIRE(band);
+    for(uint32_t i = 0; i < lv_obj_get_child_count(band); i++) {
+        lv_obj_t* c = lv_obj_get_child(band, static_cast<int32_t>(i));
+        if(lv_obj_is_clickable(c)) { lv_obj_send_event(c, LV_EVENT_CLICKED, nullptr); return; }
+    }
+    FAIL("no close button in the band");
+}
+
 TEST_CASE("the keyboard has an explicit close key in every layout; it cancels the edit")
 {
     Runtime rt;
@@ -496,7 +521,7 @@ TEST_CASE("the keyboard has an explicit close key in every layout; it cancels th
     for(lv_keyboard_mode_t mode : { LV_KEYBOARD_MODE_TEXT_LOWER, LV_KEYBOARD_MODE_TEXT_UPPER, LV_KEYBOARD_MODE_SPECIAL, LV_KEYBOARD_MODE_NUMBER }) {
         CAPTURE(static_cast<int>(mode));
         lv_keyboard_set_mode(kb, mode);
-        CHECK(key_index(kb, keyboard_close_text()) >= 0);
+        CHECK(key_index(kb, "Close") < 0);                  // (closing is the band's button)
         CHECK(key_index(kb, LV_SYMBOL_KEYBOARD) < 0);
         CHECK(key_index(kb, keyboard_done_text()) >= 0);
     }
@@ -506,8 +531,7 @@ TEST_CASE("the keyboard has an explicit close key in every layout; it cancels th
         send(num, LV_EVENT_CLICKED);
         REQUIRE(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER);
         lv_textarea_add_text(num, "99");
-        lv_buttonmatrix_set_selected_button(kb, static_cast<uint32_t>(key_index(kb, keyboard_close_text())));
-        send(kb, LV_EVENT_VALUE_CHANGED);                    // what a tap on that key produces
+        press_band_close(kb);
         CHECK(lv_obj_is_hidden(kb));
         CHECK(n->get_number() == doctest::Approx(7));
         CHECK(ta_text(num) == "7");
@@ -526,8 +550,7 @@ TEST_CASE("the keyboard has an explicit close key in every layout; it cancels th
         send(txt, LV_EVENT_CLICKED);
         REQUIRE(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_TEXT_LOWER);
         lv_textarea_add_text(txt, "zzz");
-        lv_buttonmatrix_set_selected_button(kb, static_cast<uint32_t>(key_index(kb, keyboard_close_text())));
-        send(kb, LV_EVENT_VALUE_CHANGED);
+        press_band_close(kb);
         CHECK(lv_obj_is_hidden(kb));
         CHECK(ta_text(txt) == "abc");
     }
@@ -704,7 +727,7 @@ TEST_CASE("touch: a field whose text is taller than its box still lets the list 
     }
 }
 
-TEST_CASE("the keyboard moves to the top edge when it would cover the field")
+TEST_CASE("the keyboard stays at its edge when it covers the field: its band shows the field")
 {
     Runtime rt;
     rt.tag("a", TagType::Float, 1);
@@ -714,21 +737,18 @@ TEST_CASE("the keyboard moves to the top edge when it would cover the field")
         { "type": "numeric_display", "bind": "b", "input": true, "x": 10, "y": 200, "w": 120, "h": 30 },
         { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 120 }
     ])json"));
-    lv_obj_t* top_field = nth(s, 0);
     lv_obj_t* bottom_field = nth(s, 1);
     lv_obj_t* kb = nth(s, 2);
     lv_obj_update_layout(s);
 
     send(bottom_field, LV_EVENT_CLICKED);                      // display is 240 high: y 200..230 is under a 120 px keyboard
     CHECK_FALSE(lv_obj_is_hidden(kb));
-    CHECK(lv_obj_get_style_align(kb, LV_PART_MAIN) == LV_ALIGN_TOP_MID);
+    CHECK(lv_obj_get_style_align(kb, LV_PART_MAIN) == LV_ALIGN_BOTTOM_MID);   // (it moved to the top edge before the band)
+    CHECK(keyboard_band_text(kb, 1) == "2");
     send(bottom_field, LV_EVENT_CANCEL);
-
-    send(top_field, LV_EVENT_CLICKED);                         // y 10..40 would be under a top keyboard: back to the bottom
-    CHECK(lv_obj_get_style_align(kb, LV_PART_MAIN) == LV_ALIGN_BOTTOM_MID);
 }
 
-TEST_CASE("a field hidden by the keyboard either way gets an echo of the typed text")
+TEST_CASE("the band of the keyboard shows the typed text; a password as stars")
 {
     Runtime rt;
     rt.tag("t", std::string("abc"));
@@ -744,34 +764,36 @@ TEST_CASE("a field hidden by the keyboard either way gets an echo of the typed t
     uint32_t children_before = lv_obj_get_child_count(s);
 
     send(field, LV_EVENT_FOCUSED);                             // a tap: focus, then click
-    send(field, LV_EVENT_CLICKED);                             // y 100..140 is covered by a 160 px keyboard at either edge
+    send(field, LV_EVENT_CLICKED);
     CHECK_FALSE(lv_obj_is_hidden(kb));
-    REQUIRE(lv_obj_get_child_count(s) == children_before + 2); // the echo label was created (and the shade around the keyboard, #385)
-    lv_obj_t* echo = lv_obj_get_child(s, -1);                 // (over the keyboard, which is over the shade)
-    REQUIRE(lv_obj_check_type(echo, &lv_label_class));
-    CHECK_FALSE(lv_obj_is_hidden(echo));
-    CHECK(std::string(lv_label_get_text(echo)) == "abc|");    // the (selected) current value
+    REQUIRE(lv_obj_get_child_count(s) == children_before + 2); // the band was made (and the shade around the keyboard, #385)
+    lv_obj_t* band = keyboard_band(kb);
+    REQUIRE(band);
+    CHECK(lv_obj_get_child(s, -1) == band);                    // (over the keyboard, which is over the shade)
+    CHECK_FALSE(lv_obj_is_hidden(band));
+    CHECK(keyboard_band_text(kb, 1) == "abc");                 // the (selected) current value
 
     lv_textarea_add_text(field, "xy");
-    CHECK(std::string(lv_label_get_text(echo)) == "xy|");
-    lv_area_t ke, ka;
+    CHECK(keyboard_band_text(kb, 1) == "xy");
+    lv_area_t kbnd, ka;
     lv_obj_update_layout(s);
-    lv_obj_get_coords(echo, &ke);
+    lv_obj_get_coords(band, &kbnd);
     lv_obj_get_coords(kb, &ka);
-    CHECK(ke.y2 <= ka.y1);                                     // sits right above the bottom keyboard
+    CHECK(kbnd.y2 + 1 == ka.y1);                               // sits right above the bottom keyboard
 
     send(field, LV_EVENT_READY);
     CHECK(lv_obj_is_hidden(kb));
-    CHECK(lv_obj_is_hidden(echo));
-    CHECK(lv_obj_get_child_count(s) == children_before + 2);  // reused, not recreated
+    CHECK(lv_obj_is_hidden(band));
+    CHECK(lv_obj_get_child_count(s) == children_before + 2);  // reused, not made again
 
-    // password fields echo bullets only
+    // password fields: stars only
     lv_obj_t* pw = nth(s, 1);
     lv_obj_set_hidden(pw, false);
     send(pw, LV_EVENT_FOCUSED);
     send(pw, LV_EVENT_CLICKED);
     lv_textarea_add_text(pw, "1234");
-    CHECK(std::string(lv_label_get_text(echo)) == "****|");
+    CHECK(keyboard_band_text(kb, 1) == "****");
+    send(pw, LV_EVENT_CANCEL);
 }
 
 TEST_CASE("plain textarea keeps writing on every change")
@@ -837,7 +859,7 @@ TEST_CASE("keyboard: letters with accents are offered when the font of the proje
         CHECK(key(kb, "\xC3\x9F") >= 0);                          // ß
         CHECK(key(kb, "q") < 0);
         // the capitals, and back to the letters
-        lv_buttonmatrix_set_selected_button(kb, static_cast<uint32_t>(key(kb, "\xC3\x84\xC3\x89")));
+        lv_buttonmatrix_set_selected_button(kb, static_cast<uint32_t>(key(kb, "\xE2\x87\xA7")));      // (the shift key: the capitals)
         lv_obj_send_event(kb, LV_EVENT_VALUE_CHANGED, nullptr);
         CHECK(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_USER_2);
         CHECK(key(kb, "\xC3\x9C") >= 0);                          // Ü
@@ -907,9 +929,9 @@ TEST_CASE("locale: dates and numbers as the operator reads and types them; what 
     set_display_locale(nullptr);
 }
 
-TEST_CASE("the echo over the keyboard names the field when it sits in a row with its name")
+TEST_CASE("the band of the keyboard names the field when it sits in a row with its name")
 {
-    // (on 480x320 the keyboard hid the field and its name: which one was typed into?)
+    // (on 480x320 the keyboard hides the field and its name: which one is typed into?)
     Runtime rt;
     rt.tag("to", std::string("a@b"));
     lv_obj_t* s = build_widgets(J(R"json([
@@ -920,10 +942,11 @@ TEST_CASE("the echo over the keyboard names the field when it sits in a row with
         { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 160 }
     ])json"));
     lv_obj_t* field = lv_obj_get_child(nth(s, 1), 1);
+    lv_obj_t* kb = nth(s, 2);
     lv_obj_update_layout(s);
-    const uint32_t before = lv_obj_get_child_count(s);
     send(field, LV_EVENT_FOCUSED);
     send(field, LV_EVENT_CLICKED);
-    REQUIRE(lv_obj_get_child_count(s) == before + 2);          // the echo and the shade around the keyboard
-    CHECK(std::string(lv_label_get_text(lv_obj_get_child(s, -1))) == "Recipients:  a@b|");
+    CHECK(keyboard_band_text(kb, 0) == "Recipients");
+    CHECK(keyboard_band_text(kb, 1) == "a@b");
+    send(field, LV_EVENT_CANCEL);
 }

@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <chrono>
 #include <fstream>
+#include <functional>
 #include <thread>
 #include "alarm.hpp"
 #include "badge.hpp"
@@ -764,6 +765,142 @@ TEST_CASE("alarm banner and list: \"No connection: <driver>\" follows the langua
     REQUIRE(ui().show_screen("s", "none", true));
     run(500);
     CHECK_MESSAGE(has(shown(), german.c_str()), shown());
+}
+
+TEST_CASE("badge: hidden while a keyboard is open, back when it closes, also when a problem comes in meanwhile")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    rt.tag("a", TagType::Int, 5, 0, 10);
+    rt.tag("b", TagType::Int, 6, 0, 10);
+    add_driver("plc1");
+    comm_watch_configure(nullptr);
+    json scr = { { "name", "k" }, { "scrollable", false }, { "children", json::parse(R"json([
+        { "type": "numeric_display", "bind": "a", "input": true, "x": 10, "y": 20, "w": 120, "h": 36 },
+        { "type": "numeric_display", "bind": "b", "input": true, "x": 150, "y": 20, "w": 120, "h": 36 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json") } };
+    REQUIRE(ui().build_screen(scr, ""));
+    REQUIRE(ui().build_screen(json{ { "name", "other" }, { "children", json::array() } }, ""));
+    REQUIRE(ui().show_screen("k", "none"));
+    uint32_t now = 1000;
+    settle(now);
+    rt.advance(50);
+    REQUIRE(badge_lines() != nullptr);
+
+    lv_obj_t* s = lv_screen_active();
+    std::vector<lv_obj_t*> fields;
+    lv_obj_t* kb = nullptr;
+    std::function<void(lv_obj_t*)> walk = [&](lv_obj_t* o) {
+        if(lv_obj_check_type(o, &lv_textarea_class)) fields.push_back(o);
+        if(lv_obj_check_type(o, &lv_keyboard_class)) kb = o;
+        for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) walk(lv_obj_get_child(o, static_cast<int32_t>(i)));
+    };
+    walk(s);
+    REQUIRE(fields.size() == 2);
+    REQUIRE(kb != nullptr);
+    lv_obj_t* a = fields[0];
+    lv_obj_t* b = fields[1];
+    Finger f;
+    f.tap(rt, a);
+    REQUIRE(!lv_obj_is_hidden(kb));
+    lv_obj_t* first = lv_keyboard_get_textarea(kb);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+
+    // a refused OK (130 is out of 0..10) keeps the keyboard open, and the badge away
+    auto press = [&](const std::string& text) {
+        for(uint32_t i = 0; i < 64; i++) {
+            const char* t = lv_buttonmatrix_get_button_text(kb, i);
+            if(!t) break;
+            if(text == t) { lv_buttonmatrix_set_selected_button(kb, i); lv_obj_send_event(kb, LV_EVENT_VALUE_CHANGED, nullptr); return; }
+        }
+        FAIL("no key " << text);
+    };
+    press("9"); press("9");
+    press(keyboard_done_text());
+    CHECK(!lv_obj_is_hidden(kb));
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+
+    // a problem that comes in meanwhile does not bring the badge over the band
+    add_driver("plc2");
+    settle(now);
+    badge_poll(now += 100);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+
+    // another field: the keyboard stays open (the band follows), the badge stays away
+    f.tap(rt, b);
+    REQUIRE(!lv_obj_is_hidden(kb));
+    CHECK(lv_keyboard_get_textarea(kb) != first);
+    badge_poll(now += 100);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+
+    // closed (the Close key of the keyboard): back, what it was before (lines for the new problem)
+    lv_obj_send_event(kb, LV_EVENT_CANCEL, nullptr);
+    lv_obj_send_event(b, LV_EVENT_CANCEL, nullptr);
+    REQUIRE(lv_obj_is_hidden(kb));
+    badge_poll(now += 100);
+    CHECK((badge_lines() != nullptr || badge_symbol() != nullptr));
+
+    // the screen changes with the keyboard open: nothing stays held
+    f.tap(rt, a);
+    REQUIRE(!lv_obj_is_hidden(kb));
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+    REQUIRE(ui().show_screen("other", "none"));
+    rt.advance(50);
+    badge_poll(now += 100);
+    CHECK((badge_lines() != nullptr || badge_symbol() != nullptr));
+}
+
+TEST_CASE("badge: a popup closed with its keyboard open gives the badge back (Close action, back)")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    rt.tag("a", TagType::Int, 5, 0, 10);
+    add_driver("plc1");
+    comm_watch_configure(nullptr);
+    REQUIRE(ui().build_screen(json{ { "name", "main" }, { "children", json::array() } }, ""));
+    REQUIRE(ui().add_screen(json::parse(R"json({ "name": "pop", "popup": true, "w": 260, "h": 200, "scrollable": false, "children": [
+        { "type": "numeric_display", "bind": "a", "input": true, "x": 0, "y": 0, "w": 120, "h": 36 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 60 } ] })json"), ""));
+    REQUIRE(ui().show_screen("main", "none"));
+    uint32_t now = 1000;
+    settle(now);
+    rt.advance(50);
+    REQUIRE((badge_lines() != nullptr || badge_symbol() != nullptr));
+    REQUIRE(ui().open_popup("pop"));
+    rt.advance(50);
+    lv_obj_t* field = nullptr;
+    lv_obj_t* kb = nullptr;
+    std::function<void(lv_obj_t*)> walk = [&](lv_obj_t* o) {
+        if(lv_obj_check_type(o, &lv_textarea_class)) field = o;
+        if(lv_obj_check_type(o, &lv_keyboard_class)) kb = o;
+        for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) walk(lv_obj_get_child(o, static_cast<int32_t>(i)));
+    };
+    walk(lv_layer_top());
+    REQUIRE(field);
+    REQUIRE(kb);
+    Finger f;
+    f.tap(rt, field);
+    REQUIRE(!lv_obj_is_hidden(kb));
+    badge_poll(now += 100);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+    ui().close_popup("");                                       // (the keyboard is still open in the closed popup)
+    badge_poll(now += 100);
+    CHECK((badge_lines() != nullptr || badge_symbol() != nullptr));
+    ui().open_popup("pop");                                     // (open again: its keyboard is shown again)
+    badge_poll(now += 100);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() == nullptr);
+    ui().close_popup("");
 }
 
 } // TEST_SUITE

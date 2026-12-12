@@ -47,6 +47,9 @@ void badge_start();
 void badge_poll(uint32_t now_ms);
 // A place for the symbol in the header of one of the runtime's own screens (ui_widget.cpp: "__badge_slot").
 void badge_slot(lv_obj_t* slot);
+// An on-screen keyboard is open (ui_input.cpp): the lines and the corner symbol are put away so that nothing covers its
+// band, and come back as render() decides when released. The symbols in the headers of the runtime's own screens stay.
+void badge_hold(bool hold);
 // Nothing is shown, nothing is remembered (a test).
 void badge_reset();
 

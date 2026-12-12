@@ -158,11 +158,17 @@ bool             font_file_has(const std::string& text);
 // The words on the two keys of the keyboard that end typing ("Close" / "OK", or 閉じる / 確定).
 // The keyboard follows the theme of the project: light keys for a light theme. Set before the screens are built.
 void             set_keyboard_light(bool light);
-const char*      keyboard_close_text();
 const char*      keyboard_done_text();
+// The keys of a keyboard that no screen made (the dialog of the recipe table): the layouts, the OK / Clear / shift keys and their look, as on
+// a screen - but no band. Before its mode is set.
+void             keyboard_attach(lv_obj_t* kb);
 // The key that leads to the letters with accents ("äé"), or "" when the keyboard has none
 // (the font of the project lacks them).
 const char*      keyboard_accents_text();
+// The band of a screen's keyboard (the field's name, a box with what is typed, a close button, the range or an error):
+// its object, nullptr before the keyboard first opened; and what it says - part 0 the name, 1 the box, 2 the line.
+lv_obj_t*        keyboard_band(lv_obj_t* kb);
+std::string      keyboard_band_text(lv_obj_t* kb, int part);
 // Does this text field of a screen take numbers (numeric_display)? Its keyboard is the number pad.
 bool             ui_number_pad(lv_obj_t* textarea);
 // An image file of the project for lv_image_set_src ("A:..."), or nullptr (a warning says why: outside the project,
