@@ -1490,7 +1490,7 @@ TEST_CASE("check: shapes and lines")
     CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style.radius" + box));
     CHECK(exact(adv, at(12, "shape") + "a shape is drawn by fill / stroke / rx: style_pressed.shadow_width" + box));
     CHECK_FALSE(has(adv, "style.opa"));                           // (opa fades the shape too)
-    CHECK(exact(lines, at(13, "shape") + "shape \"star\" is not one of rect, ellipse, polygon"));
+    CHECK(exact(lines, at(13, "shape") + "shape \"star\" is not one of rect, ellipse, polygon, pie"));
     CHECK(exact(lines, at(13, "shape") + "stroke_linejoin \"x\" is not one of miter, round, bevel"));
     CHECK(exact(lines, at(13, "shape") + "stroke_width -1: 0 or more"));
     CHECK(exact(lines, at(14, "line") + "marker_start \"dot\" is not one of none, arrow"));

@@ -11,8 +11,9 @@ namespace hml {
 namespace {
 
 struct ShapeView {
-    enum class Kind { Rect, Ellipse, Polygon, Line } kind = Kind::Rect;
+    enum class Kind { Rect, Ellipse, Polygon, Line, Pie } kind = Kind::Rect;
     float rx = 0, ry = 0;
+    float start_angle = 270, sweep = 360;      // a pie (#688): degrees, 0 = right, clockwise (as LVGL's arc)
     std::vector<lv_fpoint_t> points;
     std::optional<lv_color_t> own_fill, own_empty_fill, own_stroke;      // as the JSON has them
     std::optional<lv_color_t> fill, empty_fill, stroke;                  // now
@@ -49,6 +50,31 @@ struct ShapeView {
     }
 };
 
+// A slice of the ellipse around c (radii rx, ry) from `start` degrees, `sweep` degrees on (0 = right, clockwise on the
+// screen): the centre, the arc in cubic pieces of 90 degrees at most, back to the centre. 360 or more: the whole ellipse.
+// (lv_vector_path_append_arc takes one radius: a box that is not square needs two)
+void append_pie(lv_vector_path_t* path, lv_fpoint_t c, float rx, float ry, float start, float sweep)
+{
+    if(!(sweep > 0)) return;
+    if(sweep >= 360) { lv_vector_path_append_circle(path, &c, rx, ry); return; }
+    const float rad = 3.14159265358979f / 180;
+    const auto at = [&](float ux, float uy) { return lv_fpoint_t{ c.x + rx * ux, c.y + ry * uy }; };
+    lv_vector_path_move_to(path, &c);
+    float t0 = start * rad;
+    const lv_fpoint_t first = at(std::cos(t0), std::sin(t0));
+    lv_vector_path_line_to(path, &first);
+    const int n = static_cast<int>(std::ceil(sweep / 90));
+    const float step = sweep * rad / static_cast<float>(n), k = 4.f / 3.f * std::tan(step / 4);
+    for(int i = 0; i < n; i++) {
+        const float t1 = t0 + step;
+        const float c0 = std::cos(t0), s0 = std::sin(t0), c1 = std::cos(t1), s1 = std::sin(t1);
+        const lv_fpoint_t p1 = at(c0 - k * s0, s0 + k * c0), p2 = at(c1 + k * s1, s1 - k * c1), p3 = at(c1, s1);
+        lv_vector_path_cubic_to(path, &p1, &p2, &p3);
+        t0 = t1;
+    }
+    lv_vector_path_close(path);
+}
+
 void add_outline(lv_vector_path_t* path, const ShapeView& s, const lv_area_t& a)
 {
     const float x = static_cast<float>(a.x1), y = static_cast<float>(a.y1);
@@ -65,6 +91,9 @@ void add_outline(lv_vector_path_t* path, const ShapeView& s, const lv_area_t& a)
             const lv_fpoint_t c{ x + w / 2, y + h / 2 };
             lv_vector_path_append_circle(path, &c, w / 2 - inset, h / 2 - inset);
         }
+        break;
+    case ShapeView::Kind::Pie:
+        if(w - 2 * inset > 0 && h - 2 * inset > 0) append_pie(path, { x + w / 2, y + h / 2 }, w / 2 - inset, h / 2 - inset, s.start_angle, s.sweep);
         break;
     case ShapeView::Kind::Line:
         break;      // (drawn by draw_line)
@@ -221,7 +250,25 @@ void draw_shape(lv_event_t* e)
     lv_vector_path_t* path = lv_vector_path_create(LV_VECTOR_PATH_QUALITY_MEDIUM);
     add_outline(path, *s, a);
 
-    if(s->fill || s->empty_fill) {
+    if(s->kind == ShapeView::Kind::Pie && (s->fill || s->empty_fill)) {
+        // a pie: the level is a share of its sweep, from the start angle on (#688)
+        const float level = s->level(), inset = s->has_stroke() ? s->stroke_width / 2 : 0;
+        const float w = static_cast<float>(lv_area_get_width(&a)), h = static_cast<float>(lv_area_get_height(&a));
+        const lv_fpoint_t c{ a.x1 + w / 2, a.y1 + h / 2 };
+        const lv_area_t big_x = { a.x1 - 0x4000, a.y1 - 0x4000, a.x2 + 0x4000, a.y2 + 0x4000 };
+        auto slice = [&](lv_color_t color, float from, float sweep) {
+            if(!(w - 2 * inset > 0 && h - 2 * inset > 0) || !(sweep > 0)) return;
+            lv_vector_path_t* p = lv_vector_path_create(LV_VECTOR_PATH_QUALITY_MEDIUM);
+            append_pie(p, c, w / 2 - inset, h / 2 - inset, from, sweep);
+            fill_part(layer, p, color, big_x);
+            lv_vector_path_delete(p);
+        };
+        // (a full circle at a level below 1: the slices of it, each with its sides to the centre)
+        const float done = level >= 1 ? s->sweep : std::min(s->sweep, 359.99f) * level;
+        if(s->empty_fill && level < 1) slice(tinted(*s->empty_fill), s->start_angle + done, std::min(s->sweep, 359.99f) - done);
+        if(s->fill && level > 0) slice(tinted(*s->fill), s->start_angle, done);
+    }
+    else if(s->fill || s->empty_fill) {
         // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon),
         // along y (from the bottom or the top) or x (from the left or the right)
         using From = ShapeView::From;
@@ -317,7 +364,16 @@ lv_obj_t* build_vector(lv_obj_t* parent, const json& w, bool line)
 
     auto* s = new ShapeView;
     const std::string kind = jstr(w, "shape", "rect");
-    s->kind = line ? ShapeView::Kind::Line : kind == "ellipse" ? ShapeView::Kind::Ellipse : kind == "polygon" ? ShapeView::Kind::Polygon : ShapeView::Kind::Rect;
+    s->kind = line ? ShapeView::Kind::Line : kind == "ellipse" ? ShapeView::Kind::Ellipse : kind == "polygon" ? ShapeView::Kind::Polygon
+            : kind == "pie" ? ShapeView::Kind::Pie : ShapeView::Kind::Rect;
+    if(s->kind == ShapeView::Kind::Pie) {
+        // from start_angle to end_angle, clockwise; the same angle (the default, 270 and 270: from the top) is the whole
+        s->start_angle = finite(jnum(w, "start_angle", 270));
+        const float end = finite(jnum(w, "end_angle", s->start_angle));
+        float sweep = std::fmod(end - s->start_angle, 360.f);
+        if(sweep <= 0) sweep += 360;
+        s->sweep = sweep;
+    }
     s->rx = std::max(0.f, finite(jnum(w, "rx", 0)));
     s->ry = std::max(0.f, finite(jnum(w, "ry", s->rx)));
     if(const json* pts = jget(w, "points"); pts && pts->is_array())

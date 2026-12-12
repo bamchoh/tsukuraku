@@ -1,6 +1,8 @@
 // A vector shape drawn by ThorVG (issue #542):
 //
-//   { "type": "shape", "shape": "rect" | "ellipse" | "polygon", "x": 10, "y": 10, "w": 100, "h": 60,
+//   { "type": "shape", "shape": "rect" | "ellipse" | "polygon" | "pie", "x": 10, "y": 10, "w": 100, "h": 60,
+//     "start_angle": 270, "end_angle": 0,  // pie: degrees, 0 = right, clockwise; the same angle (default) = the whole ellipse;
+//                                         // its fill level is a share of the sweep from start_angle
 //     "rx": 8, "ry": 8,                  // rect: round corners (ry defaults to rx)
 //     "points": [[0,0],[100,0],[50,60]], // polygon, in the widget's own coordinates (w / h default to their bounding box)
 //     "fill": "#2196f3",                 // default none

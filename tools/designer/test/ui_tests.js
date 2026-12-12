@@ -3254,6 +3254,25 @@
     M.screen().children.splice(n0, 4); App.doRefresh();
   });
 
+  await test('shape: a pie from start_angle to end_angle, its level a share of the sweep, as the runtime (#688)', async () => {
+    const n0 = M.screen().children.length;
+    M.screen().children.push({ type: 'shape', shape: 'pie', x: 10, y: 10, w: 100, h: 100, fill: '#ff0000', stroke: 'none', start_angle: 0, end_angle: 90 },
+      { type: 'shape', shape: 'pie', x: 120, y: 10, w: 100, h: 60, fill: '#ff0000', empty_fill: '#00ff00', stroke: 'none', value: 25 },
+      { type: 'shape', shape: 'pie', x: 230, y: 10, w: 100, h: 100, stroke: '#0000ff', stroke_width: 4 });
+    App.doRefresh();
+    const d = (i, c) => { const p = el(String(n0 + i)).querySelector('path[fill="' + c + '"]'); return p && p.getAttribute('d'); };
+    eq(d(0, '#ff0000'), 'M0,0 L1,0 A1,1 0 0,1 0,1 Z', 'a quarter from the right, clockwise');
+    // the whole (default 270 / 270) at 25 %: from the top a quarter of fill, the rest empty, over the box (not square)
+    ok(/^M0,0 L0,-1 A1,1 0 0,1 /.test(d(1, '#ff0000')), 'the fill from the top: ' + d(1, '#ff0000'));
+    ok(/ A1,1 0 1,1 -?0(\.0+\d*)?,-1 Z$/.test(d(1, '#00ff00')), 'the empty part back to the top: ' + d(1, '#00ff00'));
+    const box = el(String(n0 + 1)).querySelector('svg svg').getBoundingClientRect(), z = M.st.zoom;
+    eq([Math.round(box.width / z), Math.round(box.height / z)], [100, 60], 'stretched over the box');
+    // no fill: the outline of the whole ellipse, the stroke not stretched
+    const e = el(String(n0 + 2)).querySelector('ellipse[stroke="#0000ff"]');
+    ok(e && e.getAttribute('vector-effect') === 'non-scaling-stroke', 'the whole: an ellipse, its stroke in px');
+    M.screen().children.splice(n0, 3); App.doRefresh();
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);
