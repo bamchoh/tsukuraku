@@ -282,6 +282,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
             if(fmt.empty() && jhas(w, "decimals")) fmt = vformat("%%.%df", static_cast<int>(jnum(w, "decimals", 0)));
             if(fmt.empty()) fmt = "%s";                       // default rendering of the tag type
             std::string unit = jstr(w, "unit", "");            // literal text: "%" must become "%%"
+            if(input) set_field_unit(obj, unit);               // (the band of the keyboard shows it beside the number)
             for(size_t pos = 0; (pos = unit.find('%', pos)) != std::string::npos; pos += 2) unit.insert(pos, "%");
             bind_opts.format = fmt + unit;
             if(jhas(w, "min")) bind_opts.vmin = jnum(w, "min", 0);

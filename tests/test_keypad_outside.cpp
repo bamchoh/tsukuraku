@@ -340,7 +340,7 @@ TEST_CASE("keyboard: pictures of the dimmed screen for the eye (HML_KEYPAD_SHOTS
             };
             json children = json::array({
                 label("Set value", u / 2, u / 2 + 8),
-                json{ { "type", "numeric_display" }, { "bind", "sp" }, { "input", true }, { "decimals", 1 }, { "min", 0 }, { "max", 100 }, { "x", w / 4 }, { "y", u / 2 }, { "w", w / 4 }, { "h", 40 } },
+                json{ { "type", "numeric_display" }, { "bind", "sp" }, { "input", true }, { "decimals", 1 }, { "unit", " %" }, { "min", 0 }, { "max", 100 }, { "x", w / 4 }, { "y", u / 2 }, { "w", w / 4 }, { "h", 40 } },
                 label("Name", u / 2, u / 2 + 60),
                 json{ { "type", "text_display" }, { "bind", "name" }, { "input", true }, { "x", w / 4 }, { "y", u / 2 + 52 }, { "w", w / 4 }, { "h", 40 } },
                 json{ { "type", "button" }, { "text", "Run" }, { "x", w - w / 4 - u / 2 }, { "y", u / 2 }, { "w", w / 4 }, { "h", 44 }, { "style", { { "bg_color", "#2e7d32" } } } },

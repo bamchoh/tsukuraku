@@ -347,6 +347,14 @@ void ta_show(lv_obj_t* ta, const std::string& text)
 
 // A short note next to a field, on the top layer (what may be typed; a value that was not written). One at a time.
 lv_obj_t* s_note = nullptr;
+static std::map<lv_obj_t*, std::string> s_field_units;   // a number field -> its "unit" (beside the box of the band)
+void set_field_unit(lv_obj_t* ta, const std::string& unit)
+{
+    if(unit.empty()) return;
+    if(s_field_units.emplace(ta, unit).second)
+        lv_obj_add_event_cb(ta, [](lv_event_t* e) { s_field_units.erase(lv_event_get_target_obj(e)); }, LV_EVENT_DELETE, nullptr);
+    else s_field_units[ta] = unit;
+}
 std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range in the band of the keyboard)
 bool s_note_is_error() { return s_note_error; }
 void hide_note()
@@ -877,6 +885,7 @@ Screen::KbBand* Ui::Impl::make_band(Screen* scr)
     lv_obj_set_style_bg_opa(b->cursor, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_width(b->cursor, 2);
     lv_obj_set_clickable(b->cursor, false);
+    b->unit = small_label();
     b->close = lv_obj_create(o);
     lv_obj_remove_style_all(b->close);
     lv_group_remove_obj(b->close);
@@ -917,6 +926,7 @@ void Ui::Impl::style_band(Screen* scr, lv_obj_t* ta)
     const bool light = s_kb_light;
     lv_obj_set_style_bg_color(b->obj, lv_color_hex(light ? 0xdde3ea : 0x20262e), LV_PART_MAIN);       // (as the keyboard)
     lv_obj_set_style_text_color(b->name, lv_color_hex(light ? 0x16202b : 0xc9d1da), LV_PART_MAIN);
+    lv_obj_set_style_text_color(b->unit, lv_color_hex(light ? 0x16202b : 0xc9d1da), LV_PART_MAIN);
     lv_obj_set_style_bg_color(b->box, lv_color_hex(light ? 0xffffff : 0x0f151d), LV_PART_MAIN);
     lv_obj_set_style_text_color(b->box, lv_color_hex(light ? 0x16202b : 0xffffff), LV_PART_MAIN);
     lv_obj_set_style_bg_color(b->cursor, lv_theme_get_color_primary(scr->keyboard), LV_PART_MAIN);
@@ -1008,9 +1018,23 @@ void Ui::Impl::update_band(Screen* scr, lv_obj_t* ta)
     // the box: the field's text ("*" for each letter of a password), its selection, its cursor
     std::string text = lv_textarea_get_text(ta);
     if(lv_textarea_get_password_mode(ta)) text = std::string(utf8_chars(text), '*');
+    // a field with a unit shows "80 L/min" until a key replaces it: the box has the number, the unit stands beside the
+    // box - only the number is typed (#650). (The field keeps its text; selection and cursor are cut to the box's.)
+    std::string unit;
+    if(auto u = s_field_units.find(ta); u != s_field_units.end()) {
+        unit = u->second;
+        if(text.size() >= unit.size() && text.compare(text.size() - unit.size(), unit.size(), unit) == 0) text.resize(text.size() - unit.size());
+        while(!text.empty() && text.back() == ' ') text.pop_back();
+        while(!unit.empty() && unit.front() == ' ') unit.erase(0, 1);
+    }
     if(text != lv_label_get_text(b->box)) lv_label_set_text(b->box, text.c_str());
+    if(unit != lv_label_get_text(b->unit)) lv_label_set_text(b->unit, unit.c_str());
+    lv_obj_set_hidden(b->unit, unit.empty());
+    const uint32_t chars = static_cast<uint32_t>(utf8_chars(text));
     lv_obj_t* field_label = lv_textarea_get_label(ta);
-    const uint32_t sel_a = lv_label_get_text_selection_start(field_label), sel_b = lv_label_get_text_selection_end(field_label);
+    uint32_t sel_a = lv_label_get_text_selection_start(field_label), sel_b = lv_label_get_text_selection_end(field_label);
+    if(sel_a != LV_DRAW_LABEL_NO_TXT_SEL) sel_a = std::min(sel_a, chars);
+    if(sel_b != LV_DRAW_LABEL_NO_TXT_SEL) sel_b = std::min(sel_b, chars);
     const bool selection = sel_a != LV_DRAW_LABEL_NO_TXT_SEL && sel_b != LV_DRAW_LABEL_NO_TXT_SEL && sel_a != sel_b;
     lv_label_set_text_selection_start(b->box, selection ? sel_a : LV_DRAW_LABEL_NO_TXT_SEL);
     lv_label_set_text_selection_end(b->box, selection ? sel_b : LV_DRAW_LABEL_NO_TXT_SEL);
@@ -1041,7 +1065,16 @@ void Ui::Impl::update_band(Screen* scr, lv_obj_t* ta)
         lv_obj_set_pos(b->name, x, kBandPad + (b->row_h - lv_font_get_line_height(band_font())) / 2);
         x += nw + kBandGap;
     }
-    const int32_t box_w = std::max<int32_t>(close_x - kBandGap - x, 24);
+    int32_t box_end = close_x - kBandGap;                     // (the unit, if any, between the box and the close button)
+    if(!unit.empty()) {
+        lv_point_t size;
+        lv_text_get_size(&size, unit.c_str(), band_font(), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const int32_t uw = std::min<int32_t>(size.x + 1, (w - 2 * kBandPad) / 4);          // (a long unit: dots)
+        lv_obj_set_size(b->unit, uw, LV_SIZE_CONTENT);
+        box_end -= uw + kBandGap;
+        lv_obj_set_pos(b->unit, box_end + kBandGap, kBandPad + (b->row_h - lv_font_get_line_height(band_font())) / 2);
+    }
+    const int32_t box_w = std::max<int32_t>(box_end - x, 24);
     lv_obj_set_pos(b->box, x, kBandPad);
     lv_obj_set_size(b->box, box_w, b->row_h);
     lv_obj_set_pos(b->line, kBandPad, kBandPad + b->row_h + kBandRowGap);
@@ -1056,7 +1089,7 @@ void Ui::Impl::update_band(Screen* scr, lv_obj_t* ta)
     if(!selection) {
         lv_obj_update_layout(b->obj);
         lv_point_t at{ 0, 0 };
-        lv_label_get_letter_pos(b->box, lv_textarea_get_cursor_pos(ta), &at);
+        lv_label_get_letter_pos(b->box, std::min<uint32_t>(lv_textarea_get_cursor_pos(ta), chars), &at);
         lv_obj_set_pos(b->cursor, at.x, at.y);
     }
 }
@@ -1241,7 +1274,7 @@ std::string keyboard_band_text(lv_obj_t* kb, int part)
 {
     auto it = s_bands.find(kb);
     if(it == s_bands.end()) return "";
-    lv_obj_t* l = part == 0 ? it->second->name : part == 1 ? it->second->box : part == 2 ? it->second->line : nullptr;
+    lv_obj_t* l = part == 0 ? it->second->name : part == 1 ? it->second->box : part == 2 ? it->second->line : part == 3 ? it->second->unit : nullptr;
     return l && !lv_obj_is_hidden(l) ? lv_label_get_text(l) : "";
 }
 

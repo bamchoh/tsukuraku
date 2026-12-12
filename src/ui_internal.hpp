@@ -252,6 +252,7 @@ struct Binding {
 
 // A short note next to a field, on the top layer (what may be typed; a value that was not written). One at a time.
 extern lv_obj_t* s_note;
+void set_field_unit(lv_obj_t* ta, const std::string& unit);   // the "unit" of a number field that is typed into (ui_input.cpp)
 extern std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range in the band of the keyboard)
 void hide_note();
 bool s_note_is_error();                 // the note shown is a red one (a value that was not written)
@@ -377,6 +378,7 @@ struct Screen {
         lv_obj_t* name = nullptr;
         lv_obj_t* box = nullptr;      // a label: the field's text ("*" for a password), its selection, and ...
         lv_obj_t* cursor = nullptr;   // ... its cursor (a bar in the box)
+        lv_obj_t* unit = nullptr;     // the field's unit, right of the box: typed is the number alone (#650)
         lv_obj_t* close = nullptr;
         lv_obj_t* line = nullptr;
         std::string error;            // band_error(): shown in red instead of the range until cleared
