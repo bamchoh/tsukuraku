@@ -199,11 +199,21 @@ void show_maximized(HWND hwnd)
     GetWindowPlacement(hwnd, &pl);
     const int x = std::max(0, (aw - w) / 2), y = std::max(0, (ah - h) / 2);   // (workspace coordinates)
     pl.rcNormalPosition = RECT{ x, y, x + std::min(w, aw), y + std::min(h, ah) };
-    // (hidden while the place is set: set while shown, the window was drawn at its normal place for a moment first)
-    ShowWindow(hwnd, SW_HIDE);
-    pl.showCmd = SW_HIDE;
+    // Straight to maximized, without hiding it first (#701): hidden, the window gave its place in front to the window
+    // behind it (Explorer, when the designer was started from there), and Windows does not let a program take that
+    // place back later - the designer came up behind Explorer. (It is still off the screen here: nothing is drawn at
+    // its normal place on the way.)
+    pl.showCmd = SW_SHOWMAXIMIZED;
     SetWindowPlacement(hwnd, &pl);
-    ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+    // In front: the start takes a few seconds (WebView2), and the right to come to the front that a program started
+    // from Explorer has may be gone by then. Joined to the input of the window in front for a moment, it may take
+    // that place (the usual way; only now, at the start, never later).
+    const HWND fg = GetForegroundWindow();
+    const DWORD me = GetCurrentThreadId(), them = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
+    const bool joined = fg && fg != hwnd && them && them != me && AttachThreadInput(me, them, TRUE);
+    BringWindowToTop(hwnd);
+    SetForegroundWindow(hwnd);
+    if(joined) AttachThreadInput(me, them, FALSE);
 }
 #endif
 
