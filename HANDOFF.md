@@ -117,6 +117,10 @@
    plain VNC only from 127.0.0.1; not yet tried with TigerVNC itself (dialogs on the desktop: ask the user). #620 stays
    open for the long-term monitoring/screen split. New from the user: #701 designer opens behind Explorer, #702 left /
    centre tabs layout (proposal on the issue, decide with the user). #619 later (user).
+   2026-12-13 later (user: "#63 later; do 701, 574, 627, 626; decide 702"): all merged and closed - #706 designer to the
+   front (show_maximized no SW_HIDE + AttachThreadInput), #707 OPC UA SourceTimestamp = time of the value (Tag::get(int64_t*)),
+   #708 SLMP transport udp (UdpStream in modbus_link), #710 FINS/UDP (node = IP last byte), #709 Project settings a centre
+   page (Ctrl+9; left column only with the canvas). #620 closed, its long-term rest -> #711. Later (user): #619, #632, #63.
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
