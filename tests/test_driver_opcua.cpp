@@ -252,9 +252,9 @@ TEST_CASE("opcua server: SourceTimestamp is when the value was read from the PLC
 
     // the initial value: the time the tag was made, before the server started
     UA_DataValue a = read_stamped(cl, "fresh");
-    CHECK(a.hasValue);
-    REQUIRE(a.hasSourceTimestamp);
-    REQUIRE(a.hasServerTimestamp);
+    CHECK(bool(a.hasValue));
+    REQUIRE(bool(a.hasSourceTimestamp));
+    REQUIRE(bool(a.hasServerTimestamp));
     CHECK(a.sourceTimestamp < a.serverTimestamp);
     CHECK(a.serverTimestamp - a.sourceTimestamp < 60 * UA_DATETIME_SEC);
     UA_DataValue_clear(&a);
@@ -264,8 +264,8 @@ TEST_CASE("opcua server: SourceTimestamp is when the value was read from the PLC
     const UA_DateTime read_at = UA_DateTime_now();
     sleep_ms(300);
     UA_DataValue b = read_stamped(cl, "plc");
-    REQUIRE(b.hasSourceTimestamp);
-    REQUIRE(b.hasServerTimestamp);
+    REQUIRE(bool(b.hasSourceTimestamp));
+    REQUIRE(bool(b.hasServerTimestamp));
     CHECK(b.sourceTimestamp >= before - 50 * UA_DATETIME_MSEC);      // (UA_DateTime_now may go in steps of 15 ms on Windows)
     CHECK(b.sourceTimestamp <= read_at + 50 * UA_DATETIME_MSEC);
     CHECK(b.serverTimestamp - b.sourceTimestamp >= 200 * UA_DATETIME_MSEC);     // (the value is older than the answer)
@@ -274,7 +274,7 @@ TEST_CASE("opcua server: SourceTimestamp is when the value was read from the PLC
     sleep_ms(50);
     plc->set_number_from_device(5, &port);
     UA_DataValue c = read_stamped(cl, "plc");
-    REQUIRE(c.hasSourceTimestamp);
+    REQUIRE(bool(c.hasSourceTimestamp));
     CHECK(c.sourceTimestamp > b.sourceTimestamp);
     UA_DataValue_clear(&b);
     UA_DataValue_clear(&c);
@@ -283,7 +283,7 @@ TEST_CASE("opcua server: SourceTimestamp is when the value was read from the PLC
     const UA_DateTime set_at = UA_DateTime_now();
     tags().find("fresh")->set_number(3, nullptr);
     UA_DataValue d = read_stamped(cl, "fresh");
-    REQUIRE(d.hasSourceTimestamp);
+    REQUIRE(bool(d.hasSourceTimestamp));
     CHECK(d.sourceTimestamp >= set_at - 50 * UA_DATETIME_MSEC);
     UA_DataValue_clear(&d);
 }
