@@ -97,9 +97,15 @@
    once); test waits for online = 1, PR #675 merged. s7:1709, modbus_serial:815, enip:1741 not looked at.
    #642: sys.health.fps (display events, as render_stats), PR #676 (CI running; merge when green).
    #643: user chose "sys.idle_s" (int s without input, clock-tag poll 250 ms); PR #678 (CI running; merge when green).
-   #632: the user asked why it is needed; answered (low value: badge + alarm say not connected, retries go on at
-   most every 30 s, system log has them); recommended closing or leaving it low - waiting for the user's choice.
-   Next: #408 (flaky library UI test), the other #585 one-offs.
+   #632: left open at low priority (user; comment on the issue).
+   #408 closed (not seen since 12-04; the same kind as the checkOutside dialogs fixed by #566 #613 #614).
+   #585 rest (60 failed CI logs): s7:1709 fixed by PR #680 (wait for the next read); mqtt:837 already fixed
+   (730bcd0); modbus 1682/1683 were WIP branches; enip:1741 (route subcase, 2x on main) not reproduced in 40 local
+   runs - noted on #585 (next time: print `said` on failure).
+   Open PRs to merge when CI is green: #676 (fps), #678 (idle_s), #680 (s7 test).
+   Next: after merging, pick the next issue by priority (the remaining ones are larger features: #622 canvas point
+   editing, #623 shapes 2, #617 SBOM, #618 SECURITY.md, #619 first-use PIN mode, #620 remote display encryption ...);
+   ask the user which, or take #618 / #617 (small, release / security).
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
