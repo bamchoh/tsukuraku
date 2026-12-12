@@ -478,6 +478,84 @@ TEST_CASE("OK refused: out of range keeps the keyboard open with the typed value
     CHECK(note_obj() == nullptr);                               // (said in the band, not beside the field)
 }
 
+TEST_CASE("OK refused: the field's on_ready action does not run; an accepted OK runs it")
+{
+    Runtime rt;
+    Tag* flow = rt.tag("flow", TagType::Int, 80, 20, 120);
+    Tag* other = rt.tag("other", TagType::Int, 0);
+    Finger finger;
+    lv_obj_t* s = show(J(R"json([
+        { "type": "numeric_display", "bind": "flow", "input": true, "x": 10, "y": 10, "w": 120, "h": 36,
+          "on_ready": { "action": "set", "tag": "other", "value": 7 } },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    lv_obj_t* field = lv_obj_get_child(s, 0);
+    finger.tap(field, rt);
+    REQUIRE(shown(kb));
+    type(kb, "130");
+    ok(kb);
+    CHECK(shown(kb));
+    CHECK(other->get_number() == 0);
+    CHECK(flow->get_number() == 80);
+    type(kb, "90");                                            // (replaces the refused text)
+    ok(kb);
+    CHECK_FALSE(shown(kb));
+    CHECK(flow->get_number() == 90);
+    CHECK(other->get_number() == 7);
+    ui().unload_all();
+}
+
+TEST_CASE("OK refused: the field's on_ready goto does not change the screen")
+{
+    Runtime rt;
+    rt.tag("flow", TagType::Int, 80, 20, 120);
+    Finger finger;
+    ui().build_screen(J(R"json({ "name": "other", "children": [] })json"), "");
+    lv_obj_t* s = show(J(R"json([
+        { "type": "numeric_display", "bind": "flow", "input": true, "x": 10, "y": 10, "w": 120, "h": 36,
+          "on_ready": { "action": "goto", "screen": "other" } },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    finger.tap(lv_obj_get_child(s, 0), rt);
+    REQUIRE(shown(kb));
+    type(kb, "130");
+    ok(kb);
+    CHECK(shown(kb));
+    REQUIRE(ui().current_screen());
+    CHECK(*ui().current_screen() == "s");
+    type(kb, "90");
+    ok(kb);
+    CHECK(*ui().current_screen() == "other");
+    ui().unload_all();
+}
+
+TEST_CASE("OK refused: the typed text is selected - a digit replaces it, backspace edits it")
+{
+    Flow f;
+    f.refuse_130();
+    lv_obj_t* box = band_box(f.kb);
+    REQUIRE(box);
+    CHECK(lv_label_get_text_selection_start(box) == 0);
+    CHECK(lv_label_get_text_selection_end(box) == 3);
+    type(f.kb, "90");
+    CHECK(ta_text(f.field) == "90");
+    ok(f.kb);
+    CHECK(f.flow->get_number() == 90);
+    CHECK_FALSE(shown(f.kb));
+}
+
+TEST_CASE("OK refused: backspace after the refusal removes one character")
+{
+    Flow f;
+    f.refuse_130();
+    key(f.kb, LV_SYMBOL_BACKSPACE);
+    CHECK(ta_text(f.field) == "13");
+}
+
 TEST_CASE("OK refused: a hardware key goes to the field and the red goes")
 {
     Flow f;
@@ -486,7 +564,7 @@ TEST_CASE("OK refused: a hardware key goes to the field and the red goes")
     lv_textarea_add_text(f.field, "5");                        // (as a USB keyboard types: straight into the field)
     CHECK(keyboard_band_text(f.kb, 2).find("Not written") == std::string::npos);
     CHECK(keyboard_band_text(f.kb, 2).find("20 - 120") != std::string::npos);
-    CHECK(keyboard_band_text(f.kb, 1) == "1305");
+    CHECK(keyboard_band_text(f.kb, 1) == "5");                 // (the refused text was selected: a key replaces it)
     CHECK(shown(f.kb));
 }
 

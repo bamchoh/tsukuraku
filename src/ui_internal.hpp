@@ -264,6 +264,8 @@ void badge_hold_sync();                                       // the badge steps
 // it in red, the OK is refused (the keyboard stays open, what was typed stays) and true; else a red note by the field
 // and false (the caller shows the tag again, as before).
 bool note_refusal(lv_obj_t* field, const std::string& text);
+// The OK of the screen keyboard on this field is being handled and the field refused it: its on_ready actions do not run.
+bool ok_refused(lv_obj_t* ta);
 // The binding shows what a device tag says: it is greyed while that tag is stale (Ui::show_stale). Every kind is, for
 // a tag a driver reads - or a condition that compares with such a tag.
 bool binding_shows_stale(const Binding& b);

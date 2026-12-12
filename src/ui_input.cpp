@@ -417,7 +417,10 @@ void note_keep_clear(const std::vector<lv_obj_t*>& avoid) { place_note(avoid); }
 static Screen* s_ok_screen = nullptr;
 static lv_obj_t* s_ok_field = nullptr;
 static bool s_ok_refused = false;
+static lv_obj_t* s_refused_selection = nullptr;     // the field whose text was selected by a refusal (backspace and the arrows edit it, a letter replaces it)
 static bool ok_in_progress(lv_obj_t* ta) { return ta && ta == s_ok_field; }
+
+bool ok_refused(lv_obj_t* ta) { return ok_in_progress(ta) && s_ok_refused; }
 
 bool note_refusal(lv_obj_t* field, const std::string& text)
 {
@@ -425,6 +428,8 @@ bool note_refusal(lv_obj_t* field, const std::string& text)
         s_ok_refused = true;
         // (the edit session ended with the OK - write_from_widget: what is in the field is still typed, the next OK writes it)
         set_mark(field, MARK_TYPED, true);
+        s_refused_selection = field;
+        select_all(field);                                      // (as on open: the next key replaces it, backspace and the arrows still edit)
         if(s_note && s_note_is_error()) hide_note();            // (an older refusal: the band says the one that counts)
         s_ok_screen->kb_band->error = text;                     // (shown in red once the OK key is done: Impl::on_keyboard_key)
         return true;
@@ -516,6 +521,11 @@ void kb_value_changed(lv_event_t* e)
     Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
     // a key after a refused OK: the band's red goes - the range again (Impl::on_keyboard_key, after this, shows the band)
     if(kind != KbKey::Done && scr && scr->kb_band) scr->kb_band->error.clear();
+    if(kind == KbKey::Control && ta && ta == s_refused_selection && id != LV_BUTTONMATRIX_BUTTON_NONE &&
+       static_cast<unsigned char>(lv_buttonmatrix_get_button_text(kb, id)[0]) == 0xEF) {
+        clear_selection(ta);                                   // (backspace / arrows after a refusal edit what was typed, not replace it)
+        set_mark(ta, MARK_REPLACE, false);
+    }
     if(id != LV_BUTTONMATRIX_BUTTON_NONE) {
         // the key that leads to the letters with accents (small / capital): another layout, nothing typed
         const char* txt = lv_buttonmatrix_get_button_text(kb, id);
@@ -683,6 +693,7 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
         if(s_note && !s_note_error) hide_note();               // (nothing beside the field covers the band or the keys)
         if(!scr->kb_band) scr->kb_band = make_band(scr);
         scr->kb_band->error.clear();                           // (a refusal was about the field before)
+        s_refused_selection = nullptr;
         style_band(scr, ta);                                   // (its height first: the keys make room for it)
         size_keyboard(scr, number);
         place_keyboard(scr, ta);
