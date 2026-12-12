@@ -32,6 +32,8 @@ Object.assign(I18N.TEXT_JA, {
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':
     'この画面を開くのに必要なユーザーレベル（0 / 空欄 = 誰でも）。足りないときはログイン画面が先に出ます。ユーザー管理（ユーザー タブ）が必要です',
+  'pie: degrees, 0 = right, clockwise': '扇形: 角度（度）。0 が右、時計回り',
+  'pie: the same as start_angle (default) = the whole ellipse': '扇形: 開始角度と同じ（既定）なら楕円の全体',
   'minimum user level to operate this (0 / empty = everybody). Levels are defined on the Users tab':
     'この部品を操作するのに必要なユーザーレベル（0 / 空欄 = 誰でも）。レベルはユーザー タブで定義します',
   'for users below the level: disable (greyed out), hide, or login (looks normal; a touch opens the login screen)':

@@ -107,6 +107,35 @@ TEST_CASE("shape: fill_from top / left / right fills from that side (#687)")
     CHECK(color_near(pixel(s, 50, 2), GREEN));
 }
 
+TEST_CASE("shape: a pie is the slice from start_angle to end_angle, clockwise; its level shares the sweep (#688)")
+{
+    Runtime rt;
+    // a quarter: from the right (0) to the bottom (90)
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "pie", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "stroke": "none",
+        "start_angle": 0, "end_angle": 90 })");
+    CHECK(color_near(pixel(s, 75, 75), RED));
+    CHECK(color_near(pixel(s, 25, 75), WHITE));
+    CHECK(color_near(pixel(s, 75, 25), WHITE));
+    CHECK(color_near(pixel(s, 25, 25), WHITE));
+    // the default (270 and 270): the whole, from the top; at 25 % the top right quarter is the fill, the rest empty_fill
+    s = show(R"({ "type": "shape", "shape": "pie", "x": 0, "y": 0, "w": 100, "h": 100, "fill": "#ff0000", "empty_fill": "#00ff00",
+        "stroke": "none", "value": 25 })");
+    CHECK(color_near(pixel(s, 75, 25), RED));
+    CHECK(color_near(pixel(s, 75, 75), GREEN));
+    CHECK(color_near(pixel(s, 25, 25), GREEN));
+    CHECK(color_near(pixel(s, 2, 2), WHITE));          // (outside the ellipse)
+    // across 0: from 300 to 60 is the right side; a box that is not square stretches it
+    s = show(R"({ "type": "shape", "shape": "pie", "x": 0, "y": 0, "w": 200, "h": 100, "fill": "#ff0000", "stroke": "none",
+        "start_angle": 300, "end_angle": 60 })");
+    CHECK(color_near(pixel(s, 170, 50), RED));
+    CHECK(color_near(pixel(s, 30, 50), WHITE));
+    // a stroke draws the outline of the slice, with its sides to the centre
+    s = show(R"({ "type": "shape", "shape": "pie", "x": 0, "y": 0, "w": 100, "h": 100, "stroke": "#0000ff", "stroke_width": 4,
+        "start_angle": 0, "end_angle": 90 })");
+    CHECK(color_near(pixel(s, 75, 50), BLUE));
+    CHECK(color_near(pixel(s, 50, 75), BLUE));
+}
+
 TEST_CASE("shape: ellipse corners stay empty")
 {
     Runtime rt;

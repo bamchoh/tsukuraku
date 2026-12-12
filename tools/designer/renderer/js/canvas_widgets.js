@@ -599,7 +599,7 @@ Object.assign(Canvas, {
     return Object.assign(out, attrs);
   },
   w_shape(el, w, st, th) {
-    const kind = ['ellipse', 'polygon'].includes(w.shape) ? w.shape : 'rect';
+    const kind = ['ellipse', 'polygon', 'pie'].includes(w.shape) ? w.shape : 'rect';
     const pts = this.shapePoints(w);
     const [W, H] = this.shapeBox(el, w, pts, kind === 'polygon');
     const fill = this.shapeBound(w, 'fill', this.shapeColor(w, 'fill', null, th)), empty = this.shapeColor(w, 'empty_fill', null, th);
@@ -611,14 +611,32 @@ Object.assign(Canvas, {
     // a part `frac` of a side plus px: a number when the side is known, else CSS for the browser
     const len = (S, frac, px) => S !== undefined ? S * frac + px : 'calc(' + frac * 100 + '% + ' + px + 'px)';
     const room = (W === undefined || W - 2 * inset > 0) && (H === undefined || H - 2 * inset > 0);
+    // a pie (#688): from start_angle to end_angle (degrees, 0 = right, clockwise; the same angle = the whole), as
+    // src/shape_view.cpp. Drawn on a circle of radius 1 stretched over the box inside the stroke (the stroke not stretched).
+    const a0 = U.num(w.start_angle, 270), sweep = (() => { const v = ((U.num(w.end_angle, a0) - a0) % 360); return v <= 0 ? v + 360 : v; })();
+    const pie = (from, sw, attrs) => {
+      if (!room || !(sw > 0)) return null;
+      const r = t => [Math.cos(t * Math.PI / 180), Math.sin(t * Math.PI / 180)].map(v => Math.round(v * 1e6) / 1e6);
+      const unit = Object.assign({ 'vector-effect': 'non-scaling-stroke' }, attrs);
+      const inner = sw >= 360 ? U.svg('ellipse', Object.assign({ cx: 0, cy: 0, rx: 1, ry: 1 }, unit))
+        : U.svg('path', Object.assign({ d: 'M0,0 L' + r(from).join(',') + ' A1,1 0 ' + (sw > 180 ? 1 : 0) + ',1 ' + r(from + sw).join(',') + ' Z' }, unit));
+      return U.svg('svg', this.shapeGeo({ x: inset, y: inset, width: len(W, 1, -2 * inset), height: len(H, 1, -2 * inset) }, { viewBox: '-1 -1 2 2', preserveAspectRatio: 'none', overflow: 'visible' }), inner);
+    };
     const outline = attrs => {
+      if (kind === 'pie') return pie(a0, sweep, attrs);
       if (kind === 'ellipse') return room ? U.svg('ellipse', this.shapeGeo({ cx: len(W, 0.5, 0), cy: len(H, 0.5, 0), rx: len(W, 0.5, -inset), ry: len(H, 0.5, -inset) }, attrs)) : null;
       if (kind === 'polygon') return pts.length >= 2 ? U.svg('polygon', Object.assign({ points: pts.map(p => p.join(',')).join(' ') }, attrs)) : null;
       return room ? U.svg('rect', this.shapeGeo({ x: inset, y: inset, width: len(W, 1, -2 * inset), height: len(H, 1, -2 * inset), rx, ry }, attrs)) : null;
     };
     // (no viewBox: a unit is a px of the element, as the runtime draws - a polygon's points are not stretched to w / h)
     const svg = U.svg('svg', { class: 'lv-svg' });
-    if (fill || empty) {
+    if (kind === 'pie' && (fill || empty)) {
+      // the level is a share of the sweep, from the start angle on (a full circle below 1: slices of it)
+      const level = this.shapeLevel(w), whole = Math.min(sweep, 359.99), done = level >= 1 ? sweep : whole * level;
+      if (empty && level < 1) { const o = pie(a0 + done, whole - done, { fill: empty, stroke: 'none' }); if (o) svg.append(o); }
+      if (fill && level > 0) { const o = pie(a0, done, { fill, stroke: 'none' }); if (o) svg.append(o); }
+    }
+    else if (fill || empty) {
       // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon), along
       // y (fill_from bottom / top) or x (left / right), as src/shape_view.cpp (#687)
       const level = this.shapeLevel(w), big = 0x4000;
