@@ -493,6 +493,17 @@ int key_index(lv_obj_t* kb, const char* symbol)
 }
 } // namespace
 
+static void press_band_close(lv_obj_t* kb)       // the band's close button: the one clickable part of it
+{
+    lv_obj_t* band = keyboard_band(kb);
+    REQUIRE(band);
+    for(uint32_t i = 0; i < lv_obj_get_child_count(band); i++) {
+        lv_obj_t* c = lv_obj_get_child(band, static_cast<int32_t>(i));
+        if(lv_obj_is_clickable(c)) { lv_obj_send_event(c, LV_EVENT_CLICKED, nullptr); return; }
+    }
+    FAIL("no close button in the band");
+}
+
 TEST_CASE("the keyboard has an explicit close key in every layout; it cancels the edit")
 {
     Runtime rt;
@@ -510,7 +521,7 @@ TEST_CASE("the keyboard has an explicit close key in every layout; it cancels th
     for(lv_keyboard_mode_t mode : { LV_KEYBOARD_MODE_TEXT_LOWER, LV_KEYBOARD_MODE_TEXT_UPPER, LV_KEYBOARD_MODE_SPECIAL, LV_KEYBOARD_MODE_NUMBER }) {
         CAPTURE(static_cast<int>(mode));
         lv_keyboard_set_mode(kb, mode);
-        CHECK(key_index(kb, keyboard_close_text()) >= 0);
+        CHECK(key_index(kb, "Close") < 0);                  // (closing is the band's button)
         CHECK(key_index(kb, LV_SYMBOL_KEYBOARD) < 0);
         CHECK(key_index(kb, keyboard_done_text()) >= 0);
     }
@@ -520,8 +531,7 @@ TEST_CASE("the keyboard has an explicit close key in every layout; it cancels th
         send(num, LV_EVENT_CLICKED);
         REQUIRE(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER);
         lv_textarea_add_text(num, "99");
-        lv_buttonmatrix_set_selected_button(kb, static_cast<uint32_t>(key_index(kb, keyboard_close_text())));
-        send(kb, LV_EVENT_VALUE_CHANGED);                    // what a tap on that key produces
+        press_band_close(kb);
         CHECK(lv_obj_is_hidden(kb));
         CHECK(n->get_number() == doctest::Approx(7));
         CHECK(ta_text(num) == "7");
@@ -540,8 +550,7 @@ TEST_CASE("the keyboard has an explicit close key in every layout; it cancels th
         send(txt, LV_EVENT_CLICKED);
         REQUIRE(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_TEXT_LOWER);
         lv_textarea_add_text(txt, "zzz");
-        lv_buttonmatrix_set_selected_button(kb, static_cast<uint32_t>(key_index(kb, keyboard_close_text())));
-        send(kb, LV_EVENT_VALUE_CHANGED);
+        press_band_close(kb);
         CHECK(lv_obj_is_hidden(kb));
         CHECK(ta_text(txt) == "abc");
     }

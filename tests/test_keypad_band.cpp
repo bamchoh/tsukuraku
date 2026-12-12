@@ -5,10 +5,13 @@
 #include "keypad_helpers.hpp"
 
 #include <string>
+#include <vector>
 
 using namespace hml;
 using hmltest::Runtime;
 using namespace kptest;
+using hmltest::color_near;
+using hmltest::pixel;
 
 namespace {
 
@@ -306,3 +309,103 @@ TEST_CASE("band: a keyboard in a panel - the band is pressable, the rest is not"
     CHECK(stop->get_number() == 0);
     ui().unload_all();
 }
+
+namespace {
+void send(lv_obj_t* o, lv_event_code_t c) { lv_obj_send_event(o, c, nullptr); }
+// The indexes of the buttons of the keyboard whose text is the given one (line breaks are not buttons).
+std::vector<uint32_t> keys_with(lv_obj_t* kb, const std::string& text)
+{
+    std::vector<uint32_t> out;
+    const char* const* map = lv_buttonmatrix_get_map(kb);
+    uint32_t idx = 0;
+    for(const char* const* k = map; **k != '\0'; k++) {
+        if(std::string(*k) == "\n") continue;
+        if(text == *k) out.push_back(idx);
+        idx++;
+    }
+    return out;
+}
+} // namespace
+
+TEST_SUITE("usability") {
+
+TEST_CASE("keys: no Close key on any layout")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 7);
+    lv_obj_t* s = show(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true }, { "type": "keyboard" } ])json"));
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    for(lv_keyboard_mode_t mode : { LV_KEYBOARD_MODE_TEXT_LOWER, LV_KEYBOARD_MODE_TEXT_UPPER, LV_KEYBOARD_MODE_SPECIAL,
+                                     LV_KEYBOARD_MODE_NUMBER, LV_KEYBOARD_MODE_USER_1, LV_KEYBOARD_MODE_USER_2 }) {
+        CAPTURE(static_cast<int>(mode));
+        lv_keyboard_set_mode(kb, mode);
+        CHECK(keys_with(kb, "Close").empty());
+        if(mode != LV_KEYBOARD_MODE_USER_1 && mode != LV_KEYBOARD_MODE_USER_2) CHECK_FALSE(keys_with(kb, "OK").empty());    // (the accents layouts need a font with them)
+    }
+    ui().unload_all();
+}
+
+TEST_CASE("keys: both OK cells confirm")
+{
+    Runtime rt;
+    Tag* n = rt.tag("n", TagType::Float, 7);
+    lv_obj_t* s = show(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true }, { "type": "keyboard" } ])json"));
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    lv_obj_t* field = lv_obj_get_child(s, 0);
+    REQUIRE(kb);
+    for(int which = 0; which < 2; which++) {
+        CAPTURE(which);
+        send(field, LV_EVENT_FOCUSED);
+        send(field, LV_EVENT_CLICKED);
+        REQUIRE(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER);
+        const std::vector<uint32_t> ok = keys_with(kb, "OK");
+        REQUIRE(ok.size() == 2);                                // number pad: OK in rows 3 and 4
+        CHECK(ok[0] == 11);
+        CHECK(ok[1] == 15);
+        lv_textarea_set_text(field, which ? "33" : "22");
+        lv_buttonmatrix_set_selected_button(kb, ok[static_cast<size_t>(which)]);
+        send(kb, LV_EVENT_VALUE_CHANGED);
+        CHECK_FALSE(shown(kb));
+        CHECK(n->get_number() == doctest::Approx(which ? 33 : 22));
+    }
+    ui().unload_all();
+}
+
+TEST_CASE("keys: OK is drawn as one key")
+{
+    Display d(480, 320);
+    Runtime rt;
+    rt.tag("n", TagType::Float, 7);
+    Finger finger;
+    lv_obj_t* s = show(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 100, "h": 40 },
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" } ])json"));
+    rt.advance(50);
+    lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+    REQUIRE(kb);
+    finger.tap(lv_obj_get_child(s, 0), rt);
+    REQUIRE(shown(kb));
+    REQUIRE(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER);
+    rt.advance(400);
+    lv_obj_update_layout(s);
+    lv_area_t a;
+    lv_obj_get_coords(kb, &a);
+    const int32_t gap = lv_obj_get_style_pad_row(kb, LV_PART_MAIN);
+    const int32_t content_h = lv_obj_get_content_height(kb);
+    const int32_t row_h = (content_h - 3 * gap) / 4;
+    const int32_t top = a.y1 + lv_obj_get_style_pad_top(kb, LV_PART_MAIN);
+    const int32_t x = a.x2 - lv_obj_get_style_pad_right(kb, LV_PART_MAIN) - 8;          // inside the OK column
+    const int32_t gap_y = top + 2 * (row_h + gap) + row_h + gap / 2;                          // between rows 3 and 4
+    CHECK(gap >= 2);
+    const lv_color_t primary = lv_theme_get_color_primary(kb);
+    const uint32_t rgb = (static_cast<uint32_t>(primary.red) << 16) | (static_cast<uint32_t>(primary.green) << 8) | primary.blue;
+    CHECK(color_near(pixel(s, x, top + 2 * (row_h + gap) + row_h / 2 - 8), rgb, 4));      // row 3 (beside the label)
+    CHECK(color_near(pixel(s, x, gap_y), rgb, 4));                                       // the gap: still the key
+    CHECK(color_near(pixel(s, x, top + 3 * (row_h + gap) + row_h / 2), rgb, 4));       // row 4: one colour with it
+    // the column left of it (backspace/clear, 7 8 9) has the gap as a gap
+    const int32_t xl = a.x2 - lv_obj_get_style_pad_right(kb, LV_PART_MAIN) - 8 - lv_obj_get_width(kb) / 2;       // (the column of 7 8 9: OK is two fifths wide)
+    CHECK_FALSE(color_near(pixel(s, xl, gap_y), rgb, 4));
+    ui().unload_all();
+}
+
+} // TEST_SUITE

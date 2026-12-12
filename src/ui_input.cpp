@@ -3,6 +3,7 @@
 // of its keys, its size and where it opens so that the field stays in sight.
 // (The parts of the UI loader: see ui_internal.hpp.)
 #include "ui_internal.hpp"
+#include "src/draw/lv_draw_private.h"       // the area of a draw task (the two "OK" cells of the number pad are one key)
 #include "src/core/lv_obj_event_private.h"   // lv_hit_test_info_t (the shade around the keyboard)
 
 namespace hml {
@@ -61,11 +62,11 @@ bool is_tap(lv_obj_t* obj)
 static lv_timer_t* s_note_timer = nullptr;
 static bool s_note_error = false;                 // (a refusal outlives the keyboard closing)
 
-// The two keys that end typing are written out - "Close" puts the keyboard away and leaves the
-// value as it was (LV_EVENT_CANCEL), "OK" takes what was typed (LV_EVENT_READY). An "x" was
-// read as "delete", a check mark had to be learnt. The words are in the language of the system
-// screens; the layouts are ours for that (LVGL's own have icons there).
-char s_kb_close[24] = "Close", s_kb_done[24] = "OK", s_kb_clear[24] = "Clear";
+// The key that ends typing is written out - "OK" takes what was typed (LV_EVENT_READY); a check
+// mark had to be learnt. (Putting the keyboard away without writing is the close button of the
+// band above the keys.) The word is in the language of the system screens; the layouts are ours
+// for that (LVGL's own have icons there).
+char s_kb_done[24] = "OK", s_kb_clear[24] = "Clear";
 char s_kb_decimal[2] = ".";         // the decimal key of the number pad: "." or "," ("locale" of project.json)
 bool s_kb_accents = false;          // the font of the project has the letters with accents: the keyboard offers them
 #define HML_KB_BTN(w) (LV_BUTTONMATRIX_CTRL_POPOVER | (w))
@@ -73,36 +74,36 @@ const char* const kKbMapUpper[] = {
     "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
     "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
-    s_kb_close, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
+    LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 const char* const kKbMapLower[] = {
     "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
     "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
-    s_kb_close, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
+    LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 const int kKbCtrlLower[] = {
     LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), LV_BUTTONMATRIX_CTRL_CHECKED | 7,
     LV_KEYBOARD_CTRL_BUTTON_FLAGS | 6, HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), LV_BUTTONMATRIX_CTRL_CHECKED | 7,
     LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1),
-    LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3, LV_BUTTONMATRIX_CTRL_CHECKED | 2, 5, LV_BUTTONMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3,
+    LV_BUTTONMATRIX_CTRL_CHECKED | 3, 6, LV_BUTTONMATRIX_CTRL_CHECKED | 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3,
 };
 const char* const kKbMapSpecial[] = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
     "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
     "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
-    s_kb_close, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
+    LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 const int kKbCtrlSpecial[] = {
     HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | 2,
     LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1),
     HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1),
-    LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3, LV_BUTTONMATRIX_CTRL_CHECKED | 2, 5, LV_BUTTONMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3,
+    LV_BUTTONMATRIX_CTRL_CHECKED | 3, 6, LV_BUTTONMATRIX_CTRL_CHECKED | 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3,
 };
 // The number pad: four keys in every row. LVGL takes the gaps between the keys of a row off its
 // width before it shares it out, so rows with another number of keys do not line up (five keys in
 // the last row put its columns a few pixels off). At the right, from what is used most while
-// typing to what ends it: backspace, clear, close, OK - OK in the corner. No cursor keys: a
+// typing to what ends it: backspace, clear, OK - OK in the corner, two rows high. No cursor keys: a
 // number is short, and "Clear" starts it again.
 // The letters with accents of the languages of Western Europe (German, French, Spanish,
 // Portuguese, Italian, the Nordic languages): two more layouts, small and capital, behind the key
@@ -114,50 +115,50 @@ const char* const kKbMapAccLower[] = {
     "1#", "ä", "ö", "ü", "ß", "à", "á", "â", "ã", "å", "æ", LV_SYMBOL_BACKSPACE, "\n",
     HML_KB_ACCENTS_UP, "ç", "è", "é", "ê", "ë", "ì", "í", "î", "ï", LV_SYMBOL_NEW_LINE, "\n",
     "ñ", "ò", "ó", "ô", "õ", "ø", "œ", "ù", "ú", "û", "ý", "€", "\n",
-    s_kb_close, "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
+    "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 const char* const kKbMapAccUpper[] = {
     "1#", "Ä", "Ö", "Ü", "ß", "À", "Á", "Â", "Ã", "Å", "Æ", LV_SYMBOL_BACKSPACE, "\n",
     HML_KB_ACCENTS, "Ç", "È", "É", "Ê", "Ë", "Ì", "Í", "Î", "Ï", LV_SYMBOL_NEW_LINE, "\n",
     "Ñ", "Ò", "Ó", "Ô", "Õ", "Ø", "Œ", "Ù", "Ú", "Û", "Ý", "¿", "\n",
-    s_kb_close, "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
+    "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
-// (the letter layouts again, with the key "äé" beside "Close")
+// (the letter layouts again, with the key "äé" beside "abc")
 const char* const kKbMapLowerAcc[] = {
     "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
     "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
-    s_kb_close, HML_KB_ACCENTS, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
+    HML_KB_ACCENTS, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 const char* const kKbMapUpperAcc[] = {
     "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
     "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
-    s_kb_close, HML_KB_ACCENTS_UP, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
+    HML_KB_ACCENTS_UP, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, s_kb_done, "",
 };
 // rows 1 to 3 as in the letter layouts (all of row 3 are letters here); row 4 has one key more
 const int kKbCtrlAcc[] = {
     LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), LV_BUTTONMATRIX_CTRL_CHECKED | 7,
     LV_KEYBOARD_CTRL_BUTTON_FLAGS | 6, HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), LV_BUTTONMATRIX_CTRL_CHECKED | 7,
     HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1),
-    LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_BUTTONMATRIX_CTRL_CHECKED | 2, 4, LV_BUTTONMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3,
+    LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3, LV_BUTTONMATRIX_CTRL_CHECKED | 3, 6, LV_BUTTONMATRIX_CTRL_CHECKED | 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3,
 };
 const int kKbCtrlLowerAcc[] = {
     LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), HML_KB_BTN(4), LV_BUTTONMATRIX_CTRL_CHECKED | 7,
     LV_KEYBOARD_CTRL_BUTTON_FLAGS | 6, HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), HML_KB_BTN(3), LV_BUTTONMATRIX_CTRL_CHECKED | 7,
     LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1), LV_BUTTONMATRIX_CTRL_CHECKED | HML_KB_BTN(1),
-    LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_BUTTONMATRIX_CTRL_CHECKED | 2, 4, LV_BUTTONMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3,
+    LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3, LV_BUTTONMATRIX_CTRL_CHECKED | 3, 6, LV_BUTTONMATRIX_CTRL_CHECKED | 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 3,
 };
 const char* const kKbMapNumber[] = {
     "1", "2", "3", LV_SYMBOL_BACKSPACE, "\n",
     "4", "5", "6", s_kb_clear, "\n",
-    "7", "8", "9", s_kb_close, "\n",
+    "7", "8", "9", s_kb_done, "\n",
     "+/-", "0", s_kb_decimal, s_kb_done, "",
 };
 const int kKbCtrlNumber[] = {
     1, 1, 1, 2,
     1, 1, 1, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
-    1, 1, 1, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+    1, 1, 1, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,    // (the two "OK" cells are drawn as one key, see kb_draw)
     1, 1, 1, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
 };
 #undef HML_KB_BTN
@@ -181,12 +182,11 @@ constexpr int32_t kTapSlip = 8;
 lv_point_t s_tap_from{};
 
 // What a key of the keyboard is, for its colour.
-enum class KbKey { Letter, Control, Clear, Close, Done };
+enum class KbKey { Letter, Control, Clear, Done };
 KbKey kb_key(const char* txt)
 {
     if(!txt) return KbKey::Letter;
     if(txt == s_kb_done || std::strcmp(txt, s_kb_done) == 0) return KbKey::Done;
-    if(txt == s_kb_close || std::strcmp(txt, s_kb_close) == 0) return KbKey::Close;
     if(txt == s_kb_clear || std::strcmp(txt, s_kb_clear) == 0) return KbKey::Clear;
     // backspace, new line, the arrows (symbols of the icon font) and the keys that change the layout
     if(static_cast<unsigned char>(txt[0]) == 0xEF || !std::strcmp(txt, "1#") || !std::strcmp(txt, "ABC") || !std::strcmp(txt, "abc") ||
@@ -340,7 +340,37 @@ void kb_draw(lv_event_t* e)
     if(!base || base->part != LV_PART_ITEMS) return;
     lv_obj_t* kb = lv_event_get_target_obj(e);
     const KbKey kind = kb_key(lv_buttonmatrix_get_button_text(kb, base->id1));
-    const bool held = lv_obj_has_state(kb, LV_STATE_PRESSED) && lv_buttonmatrix_get_selected_button(kb) == base->id1;
+    // The number pad has "OK" in its two bottom rows: one key two rows high. The upper cell draws
+    // over its own area, the gap and the lower cell; the lower cell draws nothing.
+    bool merged_top = false, merged_bottom = false;
+    uint32_t other = base->id1;
+    if(kind == KbKey::Done && lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER) {
+        uint32_t first = LV_BUTTONMATRIX_BUTTON_NONE, second = LV_BUTTONMATRIX_BUTTON_NONE;
+        for(uint32_t i = 0; i < 64; i++) {
+            const char* t = lv_buttonmatrix_get_button_text(kb, i);
+            if(!t) break;
+            if(kb_key(t) != KbKey::Done) continue;
+            if(first == LV_BUTTONMATRIX_BUTTON_NONE) first = i; else second = i;
+        }
+        merged_top = base->id1 == first && second != LV_BUTTONMATRIX_BUTTON_NONE;
+        merged_bottom = base->id1 == second;
+        other = merged_top ? second : first;
+    }
+    const uint32_t sel = lv_buttonmatrix_get_selected_button(kb);
+    const bool held = lv_obj_has_state(kb, LV_STATE_PRESSED) && (sel == base->id1 || ((merged_top || merged_bottom) && sel == other));
+    if(merged_bottom) {
+        if(lv_draw_fill_dsc_t* f = lv_draw_task_get_fill_dsc(task)) f->opa = LV_OPA_TRANSP;
+        if(lv_draw_label_dsc_t* l = lv_draw_task_get_label_dsc(task)) l->opa = LV_OPA_TRANSP;
+        if(lv_draw_border_dsc_t* b = lv_draw_task_get_border_dsc(task)) b->opa = LV_OPA_TRANSP;
+        return;
+    }
+    if(merged_top) {
+        // (the label is centred between the two rows: its area moves half the way down)
+        const int32_t gap = lv_obj_get_style_pad_row(kb, LV_PART_MAIN);
+        const int32_t step = (lv_obj_get_content_height(kb) - 3 * gap) / 4 + gap;       // one row down (four rows)
+        if(lv_draw_task_get_label_dsc(task)) { task->area.y1 += step / 2; task->area.y2 += step / 2; }
+        else { task->area.y2 += step; task->_real_area.y2 += step; }
+    }
     // (dark: light text on greys; light: dark text on white and a light grey. "OK" has white text on the colour of the project in both)
     if(lv_draw_fill_dsc_t* f = lv_draw_task_get_fill_dsc(task)) {
         lv_color_t c = kind == KbKey::Done ? lv_theme_get_color_primary(kb)
@@ -352,7 +382,7 @@ void kb_draw(lv_event_t* e)
     if(lv_draw_label_dsc_t* l = lv_draw_task_get_label_dsc(task)) l->color = lv_color_hex(s_kb_light && kind != KbKey::Done ? 0x16202b : 0xf4f6f8);
 }
 
-// A key was pressed: ours for the two words, LVGL's for everything else.
+// A key was pressed: ours for the word, LVGL's for everything else.
 void kb_value_changed(lv_event_t* e)
 {
     lv_obj_t* kb = lv_event_get_target_obj(e);
@@ -365,9 +395,9 @@ void kb_value_changed(lv_event_t* e)
         if(txt && !std::strcmp(txt, HML_KB_ACCENTS)) { lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_USER_1); return; }
         if(txt && !std::strcmp(txt, HML_KB_ACCENTS_UP)) { lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_USER_2); return; }
     }
-    if(kind == KbKey::Clear) { if(ta) lv_textarea_set_text(ta, ""); return; }      // (nothing is written yet: "Close" still leaves the value as it was)
-    if(kind != KbKey::Close && kind != KbKey::Done) { lv_keyboard_def_event_cb(e); return; }
-    const lv_event_code_t code = kind == KbKey::Done ? LV_EVENT_READY : LV_EVENT_CANCEL;
+    if(kind == KbKey::Clear) { if(ta) lv_textarea_set_text(ta, ""); return; }      // (nothing is written yet: the band's close button still leaves the value as it was)
+    if(kind != KbKey::Done) { lv_keyboard_def_event_cb(e); return; }
+    const lv_event_code_t code = LV_EVENT_READY;
     if(lv_obj_send_event(kb, code, nullptr) != LV_RESULT_OK) return;       // (as LVGL does for its own keys: the keyboard first, then the field)
     if(ta && lv_obj_is_valid(ta)) lv_obj_send_event(ta, code, nullptr);
 }
@@ -383,7 +413,6 @@ void install_keyboard_maps(lv_obj_t* kb)
     };
     s_kb_decimal[0] = display_locale().decimal;
     word("Clear", s_kb_clear, sizeof s_kb_clear);
-    word("Close", s_kb_close, sizeof s_kb_close);
     word("OK", s_kb_done, sizeof s_kb_done);
     // (lv_keyboard_set_map() changes the layouts for every keyboard: set again, the words may have changed)
     // the letters with accents: only with a font that has them
@@ -405,7 +434,6 @@ void install_keyboard_maps(lv_obj_t* kb)
 } // namespace ui_detail
 
 void set_keyboard_light(bool light) { s_kb_light = light; ui().set_light_theme(light); }
-const char* keyboard_close_text() { return s_kb_close; }
 const char* keyboard_accents_text() { return s_kb_accents ? HML_KB_ACCENTS : ""; }
 const char* keyboard_done_text() { return s_kb_done; }
 

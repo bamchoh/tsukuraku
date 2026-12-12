@@ -158,7 +158,6 @@ bool             font_file_has(const std::string& text);
 // The words on the two keys of the keyboard that end typing ("Close" / "OK", or 閉じる / 確定).
 // The keyboard follows the theme of the project: light keys for a light theme. Set before the screens are built.
 void             set_keyboard_light(bool light);
-const char*      keyboard_close_text();
 const char*      keyboard_done_text();
 // The key that leads to the letters with accents ("äé"), or "" when the keyboard has none
 // (the font of the project lacks them).
