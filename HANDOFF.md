@@ -71,6 +71,11 @@
    after the close). WSL hung on build.sh -j: cmake --build build-fbdev-aarch64 -j2 in the background works (> 10 min).
    Next: the user tries it on the Pi.
 
+9. 2026-12-12 evening ("続けて"): #658 PR #660 (every-page settings tests take a free key offer port, probed with
+   KeyService from a random base). #646 PR #661 (⏎ of a one-line field goes the OK way in kb_value_changed; test with
+   an input text_display: a plain textarea writes at every key, so it never reaches the OK path). Remote page port
+   46021 in kEveryPage is fixed too: not seen failing, left. Both merged (CI green); #661 not on the Pi yet.
+
 ## Pending
 
 - Open issues checked (2026-12-11): #487 is done (0.13.0, #528 #529), closed. #65 S7 / #64 EtherNet/IP close only
