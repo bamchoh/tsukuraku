@@ -680,6 +680,14 @@ void Ui::Impl::on_widget_blur(lv_event_t* e)     // the focus left: what was typ
 
 // ---------------------------------------------------------------- the keyboard of a screen
 
+// The keyboard closed: the field no longer looks typed into. Its caret (the theme draws it only on a focused field)
+// stayed after OK, the band's close or a press beside the keyboard (#652). Only the state goes: a focus group keeps
+// the field, and the next tap on it gives the state back (on_textarea_event).
+static void drop_caret(lv_obj_t* ta)
+{
+    if(ta && lv_obj_is_valid(ta)) lv_obj_remove_state(ta, LV_STATE_FOCUSED);
+}
+
 void Ui::Impl::on_textarea_event(lv_event_t* e)
 {
     lv_obj_t* ta = lv_event_get_target_obj(e);
@@ -697,6 +705,7 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
     if(code == LV_EVENT_CLICKED && !is_tap(ta)) return;                  // finger slid or left the field: not a tap
     if(code == LV_EVENT_FOCUSED || code == LV_EVENT_CLICKED) {
         lv_keyboard_set_textarea(scr->keyboard, ta);
+        lv_obj_add_state(ta, LV_STATE_FOCUSED);                // (its caret: taken away when the keyboard closed, drop_caret)
         // numeric_display marks itself: give it the number pad
         const bool number = has_mark(ta, MARK_NUMBER_PAD);
         lv_keyboard_set_mode(scr->keyboard, number ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
@@ -721,6 +730,7 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
         if(s_note && !s_note_error) hide_note();
         // (the OK key: the value is not checked yet - a refusal keeps the keyboard open; its own READY hides it, kb_value_changed)
         if(code == LV_EVENT_READY && ok_in_progress(ta)) return;
+        drop_caret(ta);
         lv_obj_set_hidden(scr->keyboard, true);
         show_band(scr, false);
         keyboard_shade(scr, false);
@@ -1114,7 +1124,9 @@ void Ui::Impl::on_band_refresh(void* p)
 void Ui::Impl::on_keyboard_done(lv_event_t* e)
 {
     // Only hide. Re-focusing the textarea here would send LV_EVENT_FOCUSED and re-open it.
-    lv_obj_set_hidden(lv_event_get_target_obj(e), true);
+    lv_obj_t* kb = lv_event_get_target_obj(e);
+    lv_obj_set_hidden(kb, true);
+    drop_caret(lv_keyboard_get_textarea(kb));
     Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
     show_band(scr, false);
     keyboard_shade(scr, false);

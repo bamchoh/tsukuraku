@@ -755,6 +755,54 @@ TEST_CASE("band: a field without a unit has none beside the box")
     Flow f;
     CHECK(keyboard_band_text(f.kb, 1) == "80");
     CHECK(keyboard_band_text(f.kb, 3) == "");
+
+// The caret of a field is drawn only while the field is focused (the theme's cursor style): a field the keyboard has
+// left must not look as if it were still typed into (#652).
+TEST_CASE("caret: gone from the field when the keyboard closes - by OK, by the band's close, by a press beside it")
+{
+    SUBCASE("OK")
+    {
+        Flow f;
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+        type(f.kb, "100");
+        ok(f.kb);
+        REQUIRE_FALSE(shown(f.kb));
+        CHECK(f.flow->get_number() == 100);
+        CHECK_FALSE(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+        // opened again: the caret is back
+        f.finger.tap(f.field, f.rt);
+        REQUIRE(shown(f.kb));
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+    }
+    SUBCASE("the band's close")
+    {
+        Flow f;
+        lv_obj_t* x = band_close(f.kb);
+        REQUIRE(x);
+        f.finger.tap(x, f.rt);
+        REQUIRE_FALSE(shown(f.kb));
+        CHECK_FALSE(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+        f.finger.tap(f.field, f.rt);
+        REQUIRE(shown(f.kb));
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+    }
+    SUBCASE("a press beside it")
+    {
+        Flow f;
+        f.finger.tap(f.b_run, f.rt);
+        REQUIRE_FALSE(shown(f.kb));
+        CHECK_FALSE(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+        f.finger.tap(f.field, f.rt);
+        REQUIRE(shown(f.kb));
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+    }
+    SUBCASE("a refused OK keeps it")
+    {
+        Flow f;
+        f.refuse_130();
+        REQUIRE(shown(f.kb));
+        CHECK(lv_obj_has_state(f.field, LV_STATE_FOCUSED));
+    }
 }
 
 // Issue #651: Clear, then OK on the empty field did nothing that could be seen (the keyboard stayed, no word).
