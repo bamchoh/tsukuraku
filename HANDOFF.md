@@ -108,11 +108,12 @@
    WebView2 version), release.yml sbom job (no signing rights) attested + in SHA256SUMS, CI check; PR #684.
    #683 and #684 merged. release.yml run by hand (run 48974721705, workflow_dispatch: no release) to see the sbom job
    and the attestation of the .cdx.json work - check its result.
-   User chose #622 and #623 (2026-12-12). #622 decisions are on the issue (select = vertex handles; Excel-like:
-   Ctrl+click edge adds, Ctrl+click point removes, right-click menu add / remove; box fits the points after a drag;
-   one drag / add / remove = one undo). #623 split: #687 level direction, #688 pie slice, #689 move / rotate by a tag
-   value, #690 SVG image; the rest stays on #623. Order planned: #622 (designer), then #687, #688, #689, #690
-   (each: runtime + designer + check + skill + README; decide details at the start of each).
+   User chose #622 and #623 (2026-12-12). #622 done (PR #692 merged, issue closed; click-to-draw new lines split to
+   #694). #623 split: #687 level direction -> `fill_from` bottom/top/left/right, PR #693 (CI, conflict with #692 in
+   ui_tests.js resolved); #688 pie -> `"shape": "pie"` + start_angle/end_angle (0 = right, clockwise, same angle =
+   whole, default 270/270), level = share of the slice, PR #695 (built on #693: merge #693 first, then #695).
+   Release dry run (run 48974721705): sbom job and the attestation of the .cdx.json work.
+   Next: #689 (move / rotate by a tag value), #690 (SVG image): decide the keys at the start (ask the user if unclear).
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
