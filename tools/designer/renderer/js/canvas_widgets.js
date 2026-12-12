@@ -623,27 +623,35 @@ Object.assign(Canvas, {
     // (no viewBox: a unit is a px of the element, as the runtime draws - a polygon's points are not stretched to w / h)
     const svg = U.svg('svg', { class: 'lv-svg' });
     if (fill || empty) {
-      // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon)
+      // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon), along
+      // y (fill_from bottom / top) or x (left / right), as src/shape_view.cpp (#687)
       const level = this.shapeLevel(w), big = 0x4000;
-      // the y of the level, `px` below it
+      const from = ['top', 'left', 'right'].includes(w.fill_from) ? w.fill_from : 'bottom';
+      const across = from === 'left' || from === 'right', far = from === 'bottom' || from === 'right', ax = across ? 0 : 1, S = across ? W : H;
+      // the x / y of the level, `px` past it
       let lineAt;
       if (kind === 'polygon') {
-        const top = pts.length ? Math.floor(Math.min(...pts.map(p => p[1]))) : 0, bottom = pts.length ? Math.ceil(Math.max(...pts.map(p => p[1]))) : 0;
-        lineAt = px => bottom - Math.round(level * (bottom - top)) + px;
+        const lo = pts.length ? Math.floor(Math.min(...pts.map(p => p[ax]))) : 0, hi = pts.length ? Math.ceil(Math.max(...pts.map(p => p[ax]))) : 0;
+        const n = Math.round(level * (hi - lo));
+        lineAt = px => (far ? hi - n : lo + n) + px;
       }
       else {
         const r = hasStroke ? Math.round(sw) : 0;
-        lineAt = px => H !== undefined ? H - r - Math.round(level * (H - 2 * r)) + px : len(H, 1 - level, (2 * level - 1) * r + px);
+        lineAt = px => S !== undefined ? (far ? S - r - Math.round(level * (S - 2 * r)) : r + Math.round(level * (S - 2 * r))) + px
+          : far ? len(S, 1 - level, (2 * level - 1) * r + px) : len(S, level, (1 - 2 * level) * r + px);
       }
       const id = 'shp' + (this.shapeSeq = (this.shapeSeq || 0) + 1);
-      // a part clipped to the band from y0 down 2 * big (each band reaches far past the box on its open side)
-      const part = (c, name, y0) => {
+      // a part clipped to the band from v0 on 2 * big along the axis (each band reaches far past the box on its open side)
+      const part = (c, name, v0) => {
         const o = outline({ fill: c, stroke: 'none', 'clip-path': 'url(#' + id + name + ')' });
         if (!o) return;
-        svg.append(U.svg('clipPath', { id: id + name }, U.svg('rect', this.shapeGeo({ x: -big, y: y0, width: 2 * big, height: 2 * big }))), o);
+        const g = across ? { x: v0, y: -big, width: 2 * big, height: 2 * big } : { x: -big, y: v0, width: 2 * big, height: 2 * big };
+        svg.append(U.svg('clipPath', { id: id + name }, U.svg('rect', this.shapeGeo(g))), o);
       };
-      if (empty && level < 1) part(empty, 'e', level > 0 ? lineAt(-2 * big) : -big);
-      if (fill && level > 0) part(fill, 'f', level < 1 ? lineAt(0) : -big);
+      // (from the far side the fill is past the line and the empty part before it; from the near side the other way)
+      const after = lineAt(0), before = lineAt(-2 * big);
+      if (empty && level < 1) part(empty, 'e', level > 0 ? (far ? before : after) : -big);
+      if (fill && level > 0) part(fill, 'f', level < 1 ? (far ? after : before) : -big);
     }
     if (hasStroke) {
       // (miter limit 4, as the runtime: src/shape_view.cpp sets 4 on the vector draw, LVGL's default too, handed to ThorVG;

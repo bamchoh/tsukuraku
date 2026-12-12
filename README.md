@@ -3082,6 +3082,7 @@ A rectangle, an ellipse or a polygon drawn by ThorVG, for plant pictures (tanks,
 | `rx` / `ry` | The corner radius of a `rect`. It is the radius of the **middle of the outline** (as in SVG), so the outer corner is about `rx` + `stroke_width` / 2. Omit `ry` and it is `rx` |
 | `points` | The corners of a `polygon`, `[[x, y], ...]`, from the widget's top left. A point outside `w` / `h` is drawn where it says, but a tap and the designer's box cover only `w` × `h` (`--check` advises it) |
 | `value` / `min` / `max` | A **fill level**: with a `value` (bind it to a tag), the part up to the level is `fill` and the part above is `empty_fill` (default: nothing). The level is a **share of the height**, not of the volume: a tank that is not a box needs a tag converted for it |
+| `fill_from` | The side the fill level rises from: `bottom` (default), `top`, `left` or `right`. From the left or the right the level is a share of the width (a horizontal tank, a progress shape) |
 
 - `line` takes the same `stroke` keys, and `marker_start` / `marker_end` (`"arrow"`). The `points` of a `line` are relative to its own `x` / `y`, and `marker_end` puts one arrowhead at the end (not repeated along the line).
 - `bind` `fill` / `stroke`: colour by a tag with a `map` (see `bind` below).

@@ -22,6 +22,7 @@ struct ShapeView {
     lv_vector_stroke_cap_t cap = LV_VECTOR_STROKE_CAP_BUTT;      // (a line)
     bool arrow_start = false, arrow_end = false;                  // (a line)
     double min = 0, max = 100, value = 100;
+    enum class From { Bottom, Top, Left, Right } from = From::Bottom;      // the side the level fills from (#687)
 
     bool has_stroke() const { return stroke.has_value() && stroke_width > 0; }
 
@@ -221,32 +222,39 @@ void draw_shape(lv_event_t* e)
     add_outline(path, *s, a);
 
     if(s->fill || s->empty_fill) {
-        // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon)
-        int32_t top, bottom;      // bottom is one past the last row
+        // the level counts against the box inside the stroke (rect / ellipse) or the box of the points (polygon),
+        // along y (from the bottom or the top) or x (from the left or the right)
+        using From = ShapeView::From;
+        const bool across = s->from == From::Left || s->from == From::Right;
+        int32_t lo, hi;      // hi is one past the last row / column
         if(s->kind == ShapeView::Kind::Polygon) {
             float x1, y1, x2, y2;
             s->points_box(x1, y1, x2, y2);
-            top = a.y1 + static_cast<int32_t>(std::floor(y1));
-            bottom = a.y1 + static_cast<int32_t>(std::ceil(y2));
+            lo = (across ? a.x1 : a.y1) + static_cast<int32_t>(std::floor(across ? x1 : y1));
+            hi = (across ? a.x1 : a.y1) + static_cast<int32_t>(std::ceil(across ? x2 : y2));
         }
         else {
             const int32_t sw = s->has_stroke() ? static_cast<int32_t>(std::lround(s->stroke_width)) : 0;
-            top = a.y1 + sw;
-            bottom = a.y2 + 1 - sw;
+            lo = (across ? a.x1 : a.y1) + sw;
+            hi = (across ? a.x2 : a.y2) + 1 - sw;
         }
         const float level = s->level();
-        const int32_t line = bottom - static_cast<int32_t>(std::lround(level * static_cast<float>(bottom - top)));
+        const int32_t len = static_cast<int32_t>(std::lround(level * static_cast<float>(hi - lo)));
+        // from the far side (bottom / right) the fill is [line, ...), from the near side (top / left) [..., line)
+        const bool far = s->from == From::Bottom || s->from == From::Right;
+        const int32_t line = far ? hi - len : lo + len;
         const lv_area_t big_x = { a.x1 - 0x4000, a.y1 - 0x4000, a.x2 + 0x4000, a.y2 + 0x4000 };
-        if(s->empty_fill && level < 1) {
-            lv_area_t above = big_x;
-            if(level > 0) above.y2 = line - 1;      // (at 0 the empty fill reaches the path edge below the level box too)
-            fill_part(layer, path, tinted(*s->empty_fill), above);
-        }
-        if(s->fill && level > 0) {
-            lv_area_t below = big_x;
-            if(level < 1) below.y1 = line;          // (at 1 the fill reaches the path edge above the level box too)
-            fill_part(layer, path, tinted(*s->fill), below);
-        }
+        // the part from `start` (inclusive) to the far side, or the part before `start`
+        auto cut = [&](bool after, int32_t start) {
+            lv_area_t r = big_x;
+            int32_t& v1 = across ? r.x1 : r.y1;
+            int32_t& v2 = across ? r.x2 : r.y2;
+            if(after) v1 = start; else v2 = start - 1;
+            return r;
+        };
+        // (at 0 the empty fill reaches the path edge past the level box too; at 1 the fill does)
+        if(s->empty_fill && level < 1) fill_part(layer, path, tinted(*s->empty_fill), level > 0 ? cut(!far, line) : big_x);
+        if(s->fill && level > 0) fill_part(layer, path, tinted(*s->fill), level < 1 ? cut(far, line) : big_x);
     }
     if(s->has_stroke()) stroke_path(layer, path, *s, tinted(*s->stroke));      // (the clip is the layer's again)
     lv_vector_path_delete(path);
@@ -355,6 +363,9 @@ lv_obj_t* build_vector(lv_obj_t* parent, const json& w, bool line)
     s->min = finite(jnum(w, "min", 0));
     s->max = finite(jnum(w, "max", 100));
     s->value = jhas(w, "value") ? jnum(w, "value", s->max) : s->max;        // no value: full
+    const std::string from = jstr(w, "fill_from", "bottom");
+    s->from = from == "top" ? ShapeView::From::Top : from == "left" ? ShapeView::From::Left : from == "right" ? ShapeView::From::Right
+                                                                                                             : ShapeView::From::Bottom;
 
     // a polygon or a line without a size is as big as its points (from 0, 0)
     if(s->kind == ShapeView::Kind::Polygon || s->kind == ShapeView::Kind::Line) {
