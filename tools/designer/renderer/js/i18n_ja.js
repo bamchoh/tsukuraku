@@ -298,7 +298,8 @@ Object.assign(I18N.TEXT_JA, {
 Object.assign(I18N.KEYS_JA, { used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目' });
 Object.assign(I18N.TEXT_JA, {
   'Close the tab (the screen stays in the project)': 'タブを閉じる（画面はプロジェクトに残ります）', 'Open another screen in a tab': '別の画面をタブで開く',
-  'Cut': '切り取り', 'Copy': 'コピー', 'Paste': '貼り付け', 'Bring to front': '最前面へ', 'Send to back': '最背面へ', 'Select all in this panel': 'このパネル内をすべて選択',
+  'Cut': '切り取り', 'Copy': 'コピー', 'Paste': '貼り付け', 'Bring to front': '最前面へ', 'Send to back': '最背面へ', 'Select all in this panel': 'このパネル内をすべて選択', 'Add point': '頂点の追加', 'Delete point': '頂点の削除', 'Ctrl+click': 'Ctrl+クリック',
+  'drag to move the point; Ctrl + click: delete it': 'ドラッグで頂点を動かす。Ctrl+クリックで削除',
   'Show where this tag is used': 'このタグの使用箇所を表示', 'This tag is not used anywhere': 'このタグはどこでも使われていません',
   'Tag "{0}" is used in {1} place(s). Delete it anyway?': 'タグ「{0}」は {1} か所で使われています。削除しますか？',
   '{0} place(s) that use the tag were changed with it': 'このタグを使っている {0} か所も新しい名前に変更しました',

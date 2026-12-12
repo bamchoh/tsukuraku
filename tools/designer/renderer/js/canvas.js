@@ -19,7 +19,10 @@ const Canvas = {
       App.select(null);
       if (e.button === 0) { this.drag = { mode: 'band', sx: e.clientX, sy: e.clientY }; e.preventDefault(); }
     });
-    this.root.addEventListener('contextmenu', e => { const path = this.widgetAt(e.target); if (path) { e.preventDefault(); App.widgetMenu(e, path); } });
+    this.root.addEventListener('contextmenu', e => {
+      if (e.target.classList.contains('hd-vx')) { e.preventDefault(); this.vertexMenu(e); return; }
+      const path = this.widgetAt(e.target); if (path) { e.preventDefault(); App.widgetMenu(e, path, this.pointItems(e, path)); }
+    });
     // Ctrl + wheel over the canvas: the canvas zooms, around the point under the pointer (elsewhere
     // the designer keeps the zoom of the whole window). Not passive: the window must not zoom too.
     this.wrap.addEventListener('wheel', e => {
@@ -75,6 +78,39 @@ const Canvas = {
     for (const dir of h.free ? ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'] : ['se', 'e', 's'])
       box.append(U.el('div', { class: 'hd-rs hd-rs-' + dir, dataset: { dir }, title: 'drag to resize' }));
     this.root.append(box);
+    if (h.points) this.placeVertices(h);
+  },
+  // The points of a selected line or polygon (#622): a handle on each, to drag; Ctrl + click on one takes it out,
+  // Ctrl + click on a side puts one in (the right-click menu does both too). Over the resize handles.
+  // (the points count from the top left of the widget's inside, where its SVG is: canvas_widgets.js)
+  pointsOrigin(el) {
+    const z = M.st.zoom, r = el.getBoundingClientRect(), rr = this.root.getBoundingClientRect();
+    return { x: (r.left - rr.left) / z + el.clientLeft, y: (r.top - rr.top) / z + el.clientTop };
+  },
+  placeVertices(h) {
+    const o = this.pointsOrigin(h.el);
+    const box = U.el('div', { class: 'hd-vxs', dataset: { hpath: h.el.dataset.path }, style: { left: o.x + 'px', top: o.y + 'px' } });
+    h.points.forEach((p, i) => box.append(U.el('div', { class: 'hd-vx', dataset: { i: String(i) }, title: 'drag to move the point; Ctrl + click: delete it',
+      style: { left: p[0] + 'px', top: p[1] + 'px' } })));
+    this.root.append(box);
+  },
+  // the side of the selected line / polygon near the mouse -> { n, pt } (put a point in after the n-th, at pt), or null
+  sideAt(e) {
+    const h = this.handleFor;
+    if (!h || !h.points || h.points.length < 2) return null;
+    const z = M.st.zoom, rr = this.root.getBoundingClientRect(), o = this.pointsOrigin(h.el);
+    const x = (e.clientX - rr.left) / z - o.x, y = (e.clientY - rr.top) / z - o.y;
+    const w = M.get(U.pathArr(h.el.dataset.path)), pts = h.points, n = pts.length;
+    const sides = w && w.type === 'line' ? n - 1 : n;                    // (a polygon closes: last to first)
+    const reach = Math.max(6 / z, U.num(w && w.stroke_width, 1) / 2 + 2);
+    let best = null;
+    for (let i = 0; i < sides; i++) {
+      const a = pts[i], b = pts[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+      const px = a[0] + t * dx, py = a[1] + t * dy, d = Math.hypot(x - px, y - py);
+      if (d <= reach && (!best || d < best.d)) best = { d, n: i, pt: [px, py] };
+    }
+    return best;
   },
   // A small picture of screen i, as the canvas draws it (no selection, no grid, no trial values),
   // `width` px wide. Kept until the screen (or its template, or the theme) changes.

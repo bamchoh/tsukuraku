@@ -3182,6 +3182,58 @@
     App.doRefresh();
   });
 
+  await test('points of a line / polygon: drag, Ctrl + click adds and deletes, right-click menu, box fits (#622)', async () => {
+    const n0 = M.screen().children.length;
+    M.screen().children.push({ type: 'line', x: 40, y: 40, points: [[0, 0], [100, 0]], stroke_width: 4 },
+      { type: 'shape', shape: 'polygon', x: 200, y: 40, w: 60, h: 60, points: [[0, 0], [50, 0], [25, 50]] });
+    App.doRefresh();
+    const L = String(n0), P = String(n0 + 1), vx = () => [...document.querySelectorAll('.hd-vxs .hd-vx')];
+    const at = (target, path, px, py, more) => {          // a mouse event at a point of the widget (its own px)
+      const o = Canvas.pointsOrigin(el(path)), rr = Canvas.root.getBoundingClientRect(), z = M.st.zoom;
+      mouse(target, more && more.type || 'mousedown', rr.left + (o.x + px) * z, rr.top + (o.y + py) * z, more);
+    };
+    clickAt(L);
+    eq(vx().length, 2, 'a handle on each point');
+    // drag the second point 30 right, 20 up: above the box - the widget moves up, the points down
+    const v = vx()[1], r = v.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    mouse(v, 'mousedown', cx, cy);
+    mouse(document, 'mousemove', cx + 30, cy - 20, { altKey: true });
+    mouse(document, 'mouseup', cx + 30, cy - 20);
+    await frame();
+    eq([M.get([n0]).y, JSON.parse(JSON.stringify(M.get([n0]).points))], [20, [[0, 20], [130, 0]]], 'the point moved, the box took it in');
+    eq(M.st.undo.length, 1, 'one drag, one undo step');
+    // Ctrl + click on the side: a point there
+    at(el(L), L, 65, 10, { ctrlKey: true });
+    mouse(document, 'mouseup', 0, 0);
+    await frame();
+    eq(M.get([n0]).points.length, 3, 'Ctrl + click on the side adds a point');
+    eq(vx().length, 3);
+    // Ctrl + click on a point: it goes; not below 2
+    mouse(vx()[1], 'mousedown', 0, 0, { ctrlKey: true }); await frame();
+    eq(M.get([n0]).points.length, 2, 'Ctrl + click on a point deletes it');
+    mouse(vx()[1], 'mousedown', 0, 0, { ctrlKey: true }); await frame();
+    eq(M.get([n0]).points.length, 2, 'a line keeps 2 points');
+    eq(M.st.undo.length, 3, 'each add / delete one undo step');
+    // the polygon: the right-click menu on a side adds, on a point deletes (not below 3)
+    clickAt(P);
+    eq(vx().length, 3);
+    at(el(P), P, 25, 0, { type: 'contextmenu' });
+    const add = [...document.querySelectorAll('#ctx-menu .mi')][0];
+    ok(add && /頂点の追加/.test(add.textContent), 'the menu starts with "Add point"');
+    add.click(); await frame();
+    eq(M.get([n0 + 1]).points.length, 4);
+    vx()[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    [...document.querySelectorAll('#ctx-menu .mi')].find(i => /頂点の削除/.test(i.textContent)).click(); await frame();
+    eq(M.get([n0 + 1]).points.length, 3);
+    vx()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    ok(document.querySelector('#ctx-menu .mi.off'), 'a polygon keeps 3: the item is off');
+    App.closeMenu();
+    // a rectangle has no point handles
+    clickAt('1'); eq(vx().length, 0, 'other widgets: none');
+    while (M.st.undo.length) M.undo();
+    M.screen().children.splice(n0, 2); App.doRefresh();
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);
