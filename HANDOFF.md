@@ -106,8 +106,9 @@
    #618 (user: answer within 14 days, fix as soon as possible, no deadline): SECURITY.md, PR #683.
    #617 (user: own script): tools/sbom.js (CycloneDX 1.5 from FetchContent, --check against NOTICE; NOTICE got the
    WebView2 version), release.yml sbom job (no signing rights) attested + in SHA256SUMS, CI check; PR #684.
-   Merge both when green; then run release.yml by hand (workflow_dispatch, no release) to see the sbom job work.
-   Next after that: #619 (first-use PIN mode), #620, #622, #623 are larger: ask the user which.
+   #683 and #684 merged. release.yml run by hand (run 48974721705, workflow_dispatch: no release) to see the sbom job
+   and the attestation of the .cdx.json work - check its result.
+   Next: #619 (first-use PIN mode), #620, #622, #623 are larger: asked the user which (waiting).
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
