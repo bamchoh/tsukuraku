@@ -363,6 +363,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         lv_obj_set_hidden(obj, true);
         lv_obj_remove_event_cb(obj, lv_keyboard_def_event_cb);
         lv_obj_add_event_cb(obj, kb_value_changed, LV_EVENT_VALUE_CHANGED, nullptr);
+        lv_obj_add_event_cb(obj, &Impl::on_keyboard_key, LV_EVENT_VALUE_CHANGED, building);   // (after the key: the band follows)
         lv_obj_set_send_draw_task_events(obj, true);
         lv_obj_add_event_cb(obj, kb_draw, LV_EVENT_DRAW_TASK_ADDED, nullptr);
         lv_obj_set_style_bg_color(obj, lv_color_hex(s_kb_light ? 0xdde3ea : 0x20262e), 0);

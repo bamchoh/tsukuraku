@@ -815,7 +815,7 @@ namespace {
 std::vector<std::string>& lvgl_said() { static std::vector<std::string> s; return s; }
 }
 
-TEST_CASE("the keypad opens (with the note of the range above it) without a \"Deprecated\" warning of LVGL in the log" * doctest::test_suite("maintainability"))
+TEST_CASE("the keypad opens (with the range in its band) without a \"Deprecated\" warning of LVGL in the log" * doctest::test_suite("maintainability"))
 {
     Runtime rt;
     rt.tag("sp", TagType::Int, 5, 0, 100);
@@ -826,7 +826,11 @@ TEST_CASE("the keypad opens (with the note of the range above it) without a \"De
     lv_obj_t* ta = lv_obj_get_child(s, 0);
     lv_obj_send_event(ta, LV_EVENT_FOCUSED, nullptr);                       // the keypad opens, the range is shown
     rt.advance(50);
-    CHECK(note().find("0 - 100") != std::string::npos);
+    lv_obj_t* kb = nullptr;
+    for(uint32_t i = 0; i < lv_obj_get_child_count(s); i++)
+        if(lv_obj_check_type(lv_obj_get_child(s, static_cast<int32_t>(i)), &lv_keyboard_class)) kb = lv_obj_get_child(s, static_cast<int32_t>(i));
+    REQUIRE(kb);
+    CHECK(keyboard_band_text(kb, 2).find("0 - 100") != std::string::npos);
     lv_obj_send_event(ta, LV_EVENT_CANCEL, nullptr);
     rt.advance(50);
     lv_log_register_print_cb(nullptr);

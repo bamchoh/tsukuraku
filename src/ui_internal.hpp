@@ -252,7 +252,7 @@ struct Binding {
 
 // A short note next to a field, on the top layer (what may be typed; a value that was not written). One at a time.
 extern lv_obj_t* s_note;
-extern std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range above the number pad)
+extern std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range in the band of the keyboard)
 void hide_note();
 bool s_note_is_error();                 // the note shown is a red one (a value that was not written)
 // avoid: an object the note must not cover (the open keyboard): the note goes to the other side of the field
@@ -360,7 +360,21 @@ struct Screen {
     int         level = 0;            // "level": minimum user level to see the screen
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   keyboard = nullptr;   // optional on-screen keyboard
-    lv_obj_t*   kb_echo = nullptr;    // shows the edited text next to the keyboard when it hides the field
+    // The band of the keyboard (ui_input.cpp): the field's name, a box with what is typed, a close button (row 1), the
+    // range or an error (row 2). A child of the screen, placed against the keyboard; made when the keyboard first opens.
+    struct KbBand {
+        lv_obj_t* obj = nullptr;
+        lv_obj_t* name = nullptr;
+        lv_obj_t* box = nullptr;      // a label: the field's text ("*" for a password), its selection, and ...
+        lv_obj_t* cursor = nullptr;   // ... its cursor (a bar in the box)
+        lv_obj_t* close = nullptr;
+        lv_obj_t* line = nullptr;
+        std::string error;            // band_error(): shown in red instead of the range until cleared
+        int32_t   row_h = 36;         // the height of row 1 (the box: the field's font), ...
+        int32_t   line_h = 18;        // ... of row 2
+        bool      refresh = false;    // a look again is waiting (on_band_refresh)
+    };
+    KbBand*     kb_band = nullptr;    // (freed with its object)
     lv_obj_t*   kb_shade = nullptr;   // around the keyboard while it is open: dims the screen, takes the presses (ui_input.cpp)
     int32_t     kb_req_w = 0, kb_req_h = 0;   // the keyboard's size as the screen asks for it (may be "100%"), kept at the first use
     int32_t     kb_req_x = 0, kb_req_y = 0;   // ... its place and alignment (a keyboard near the field is moved: put back first)
@@ -478,7 +492,16 @@ struct Ui::Impl {
     static void place_keyboard(Screen* scr, lv_obj_t* ta);
     static void keep_clear(lv_obj_t* obj, const Screen* scr, lv_obj_t* ta, std::vector<lv_area_t>& out);
     static bool near_field(Screen* scr, lv_obj_t* ta);
-    static void update_echo(Screen* scr, lv_obj_t* ta);
+    static Screen::KbBand* make_band(Screen* scr);
+    static void style_band(Screen* scr, lv_obj_t* ta);         // the box in the field's font; the band's height
+    static void put_band(Screen* scr);                         // against the keyboard, on its inner side
+    static void show_band(Screen* scr, bool on);
+    static void update_band(Screen* scr, lv_obj_t* ta);        // what the band says: the field's name, text, range
+    static void band_error(Screen* scr, const std::string& text);   // a refusal in red; "" - back to the range / nothing
+    static int32_t band_height(Screen* scr);                   // 0 before the band is made
+    static void on_band_close(lv_event_t* e);
+    static void on_keyboard_key(lv_event_t* e);                // after a key: the band follows the cursor
+    static void on_band_refresh(void* scr);                    // after the press that opened it: the selection
     static void on_keyboard_done(lv_event_t* e);
     // The shade around an open keyboard: shown / hidden with it; a press on it discards what was typed (issue #385).
     static bool opens_keyboard(lv_obj_t* obj);

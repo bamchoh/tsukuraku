@@ -163,6 +163,10 @@ const char*      keyboard_done_text();
 // The key that leads to the letters with accents ("äé"), or "" when the keyboard has none
 // (the font of the project lacks them).
 const char*      keyboard_accents_text();
+// The band of a screen's keyboard (the field's name, a box with what is typed, a close button, the range or an error):
+// its object, nullptr before the keyboard first opened; and what it says - part 0 the name, 1 the box, 2 the line.
+lv_obj_t*        keyboard_band(lv_obj_t* kb);
+std::string      keyboard_band_text(lv_obj_t* kb, int part);
 // Does this text field of a screen take numbers (numeric_display)? Its keyboard is the number pad.
 bool             ui_number_pad(lv_obj_t* textarea);
 // An image file of the project for lv_image_set_src ("A:..."), or nullptr (a warning says why: outside the project,

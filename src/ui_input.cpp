@@ -246,7 +246,7 @@ void ta_show(lv_obj_t* ta, const std::string& text)
 
 // A short note next to a field, on the top layer (what may be typed; a value that was not written). One at a time.
 lv_obj_t* s_note = nullptr;
-std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range above the number pad)
+std::map<lv_obj_t*, Binding*> s_number_fields;   // a number field -> its binding (its range in the band of the keyboard)
 bool s_note_is_error() { return s_note_error; }
 void hide_note()
 {
@@ -455,7 +455,7 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
     Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
     if(!scr->keyboard) return;
     lv_event_code_t code = lv_event_get_code(e);
-    if(code == LV_EVENT_VALUE_CHANGED) { update_echo(scr, ta); return; }
+    if(code == LV_EVENT_VALUE_CHANGED) { update_band(scr, ta); return; }
     if(code == LV_EVENT_FOCUSED && focus_comes_from_pointer()) return;   // wait for CLICKED: it may be a scroll
     if(code == LV_EVENT_CLICKED && !is_tap(ta)) return;                  // finger slid or left the field: not a tap
     if(code == LV_EVENT_FOCUSED || code == LV_EVENT_CLICKED) {
@@ -464,17 +464,22 @@ void Ui::Impl::on_textarea_event(lv_event_t* e)
         const bool number = has_mark(ta, MARK_NUMBER_PAD);
         lv_keyboard_set_mode(scr->keyboard, number ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
         lv_obj_set_hidden(scr->keyboard, false);
+        if(s_note && !s_note_error) hide_note();               // (nothing beside the field covers the band or the keys)
+        if(!scr->kb_band) scr->kb_band = make_band(scr);
+        scr->kb_band->error.clear();                           // (a refusal was about the field before)
+        style_band(scr, ta);                                   // (its height first: the keys make room for it)
         size_keyboard(scr, number);
         place_keyboard(scr, ta);
+        show_band(scr, true);
         keyboard_shade(scr, true);                             // (after the keyboard has its place: it may have come to the front)
-        // what may be typed, above the field while it is edited (review 3 U2: the pad showed no range)
-        auto f = s_number_fields.find(ta);
-        if(f != s_number_fields.end()) show_note(ta, f->second->range_text(), false, 0, scr->keyboard);
+        update_band(scr, ta);
+        // the handlers of this press that come after this one select the text (on_widget_click): the band looks again
+        if(!scr->kb_band->refresh) { scr->kb_band->refresh = true; lv_async_call(&Impl::on_band_refresh, scr); }
     }
     else if(code == LV_EVENT_DEFOCUSED || code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
         if(s_note && !s_note_error) hide_note();
         lv_obj_set_hidden(scr->keyboard, true);
-        if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true);
+        show_band(scr, false);
         keyboard_shade(scr, false);
     }
 }
@@ -502,66 +507,32 @@ void Ui::Impl::size_keyboard(Screen* scr, bool number)
     // number pad: 4 columns (5 units: 96 px each), 4 rows of 80 px; letters: 13 columns of about 77 px, 4 rows of 85 px
     const int32_t max_w = static_cast<int32_t>((number ? 480.0f : 1000.0f) * k), max_h = static_cast<int32_t>((number ? 320.0f : 340.0f) * k);
     if(w > max_w || h > max_h) lv_obj_set_size(kb, std::min(w, max_w), std::min(h, max_h));
+    // the band comes on top of the keys (style_band): where both do not fit, the keys give up height, the band never
+    if(const int32_t bh = band_height(scr)) {
+        lv_obj_update_layout(scr->obj);
+        const int32_t room = lv_obj_get_content_height(scr->obj);
+        if(lv_obj_get_height(kb) + bh > room) lv_obj_set_height(kb, std::max<int32_t>(room - bh, 0));
+    }
 }
-// A keyboard aligned to the bottom (or top) edge moves to the opposite edge when it would hide
-// the field being edited, so the operator can see what is typed. When the field is hidden either
-// way (middle of a small screen) an "echo" bar next to the keyboard shows the text instead.
+// The keyboard stays where the screen put it (an edge, as a rule) - also when it hides the field: its band shows the
+// field's name and what is typed. One exception, on a large display: see near_field.
 void Ui::Impl::place_keyboard(Screen* scr, lv_obj_t* ta)
 {
     lv_obj_t* kb = scr->keyboard;
-    lv_align_t align = lv_obj_get_style_align(kb, LV_PART_MAIN);
-    bool edge = align == LV_ALIGN_BOTTOM_MID || align == LV_ALIGN_TOP_MID;
+    const lv_align_t align = lv_obj_get_style_align(kb, LV_PART_MAIN);
+    const bool edge = align == LV_ALIGN_BOTTOM_MID || align == LV_ALIGN_TOP_MID;
     lv_obj_update_layout(scr->obj);
     // A keyboard at an edge that is narrower than the screen (a large display: size_keyboard() made it smaller) opens next
     // to the field instead - beside it, else below or above it, where it covers no button and no alarm (keep_clear): the
-    // eyes and the finger stay where the value is. Where every place covers something it stays where the screen put it. A keyboard as wide as the screen stays at its edge (moved to the other one if it hides the field).
-    if(edge && near_field(scr, ta)) { if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true); return; }
-    int32_t kb_h = lv_obj_get_height(kb);
-    int32_t scr_h = lv_obj_get_height(scr->obj);
-    lv_area_t a;
-    lv_obj_get_coords(ta, &a);
-    bool covered_at_bottom = a.y2 > scr_h - kb_h;
-    bool covered_at_top = a.y1 < kb_h;
-    bool covered;
-    if(edge) {
-        if(covered_at_bottom && !covered_at_top) align = LV_ALIGN_TOP_MID;
-        else if(covered_at_top && !covered_at_bottom) align = LV_ALIGN_BOTTOM_MID;
-        else align = LV_ALIGN_BOTTOM_MID;
-        lv_obj_set_align(kb, align);
-        covered = align == LV_ALIGN_BOTTOM_MID ? covered_at_bottom : covered_at_top;
-    }
-    else {
-        lv_obj_update_layout(scr->obj);
-        lv_area_t k;
-        lv_obj_get_coords(kb, &k);
-        covered = a.y2 >= k.y1 && a.y1 <= k.y2;
-    }
-
-    if(!covered) { if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true); return; }
-    if(!scr->kb_echo) {
-        lv_obj_t* echo = lv_label_create(scr->obj);
-        lv_obj_set_width(echo, lv_pct(100));
-        lv_label_set_long_mode(echo, LV_LABEL_LONG_MODE_CLIP);
-        lv_obj_set_style_bg_color(echo, lv_color_hex(s_kb_light ? 0xffffff : 0x1f2a38), LV_PART_MAIN);   // (as the keyboard: light with a light theme)
-        lv_obj_set_style_bg_opa(echo, LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_text_color(echo, s_kb_light ? lv_color_hex(0x16202b) : lv_color_white(), LV_PART_MAIN);
-        lv_obj_set_style_pad_all(echo, 8, LV_PART_MAIN);
-        lv_obj_set_style_text_align(echo, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
-        lv_obj_set_clickable(echo, false);
-        scr->kb_echo = echo;
-    }
-    lv_obj_set_style_text_font(scr->kb_echo, lv_obj_get_style_text_font(ta, LV_PART_MAIN), LV_PART_MAIN);
-    lv_obj_set_hidden(scr->kb_echo, false);
-    lv_obj_move_foreground(scr->kb_echo);
-    update_echo(scr, ta);
-    lv_obj_update_layout(scr->obj);
-    lv_obj_align_to(scr->kb_echo, kb, edge && align == LV_ALIGN_TOP_MID ? LV_ALIGN_OUT_BOTTOM_MID : LV_ALIGN_OUT_TOP_MID, 0, 0);
+    // eyes and the finger stay where the value is. Where every place covers something it stays where the screen put it.
+    if(edge) near_field(scr, ta);
+    put_band(scr);
 }
 // What a keyboard opened next to a field must not cover: what a person presses (buttons, switches, sliders, lists,
 // fields, anything with an action - a stop button above all) and the alarms (list, banner). Their areas, on the screen.
 void Ui::Impl::keep_clear(lv_obj_t* obj, const Screen* scr, lv_obj_t* ta, std::vector<lv_area_t>& out)
 {
-    if(obj == scr->keyboard || obj == scr->kb_echo || obj == scr->kb_shade || obj == ta || lv_obj_is_hidden(obj)) return;
+    if(obj == scr->keyboard || (scr->kb_band && obj == scr->kb_band->obj) || obj == scr->kb_shade || obj == ta || lv_obj_is_hidden(obj)) return;
     bool pressed = has_mark(obj, MARK_KEEP_CLEAR);
     static const lv_obj_class_t* const kinds[] = { &lv_button_class, &lv_switch_class, &lv_slider_class, &lv_arc_class, &lv_dropdown_class,
                                                    &lv_roller_class, &lv_textarea_class, &lv_checkbox_class, &lv_buttonmatrix_class };
@@ -581,7 +552,9 @@ bool Ui::Impl::near_field(Screen* scr, lv_obj_t* ta)
 {
     lv_obj_t* kb = scr->keyboard;
     const int32_t sw = lv_obj_get_width(scr->obj), sh = lv_obj_get_height(scr->obj);
-    const int32_t kw = lv_obj_get_width(kb), kh = lv_obj_get_height(kb);
+    // the keys and their band on top of them: one block (put_band puts the band above the keys there)
+    const int32_t bh = band_height(scr);
+    const int32_t kw = lv_obj_get_width(kb), kh = lv_obj_get_height(kb) + bh;
     const int32_t gap = 8;
     if(kw + 2 * gap > sw) return false;                          // as wide as the screen: its edge
     lv_area_t a, s;
@@ -604,34 +577,249 @@ bool Ui::Impl::near_field(Screen* scr, lv_obj_t* ta)
         for(const lv_area_t& c : clear) covers = covers || (k.x1 <= c.x2 && c.x1 <= k.x2 && k.y1 <= c.y2 && c.y1 <= k.y2);
         if(covers) continue;
         lv_obj_set_align(kb, LV_ALIGN_TOP_LEFT);
-        lv_obj_set_pos(kb, p.x, p.y);
+        lv_obj_set_pos(kb, p.x, p.y + bh);
         lv_obj_move_foreground(kb);
         return true;
     }
     return false;                                                // every place covers something: where the screen put it
 }
-void Ui::Impl::update_echo(Screen* scr, lv_obj_t* ta)
+// ---- the band of the keyboard: the field's name, a box with what is typed, a close button; the range or an error ----
+// The keyboard stays at its edge and may hide the field: the band shows which value is typed and what may be typed.
+// The keys still type into the field (its selection, its cursor, its marks): the box mirrors it.
+namespace {
+std::map<lv_obj_t*, Screen::KbBand*> s_bands;      // a keyboard -> its band (keyboard_band, for the tests)
+constexpr int32_t kBandPad = 4, kBandGap = 6, kBandRowGap = 2, kCloseW = 44, kCloseH = 36, kBoxBorder = 2;
+constexpr uint32_t kBandRed = 0xC62828;
+const lv_font_t* band_font()                        // the name and the line: small (the project's font, 14 px)
 {
-    if(!scr->kb_echo || lv_obj_is_hidden(scr->kb_echo)) return;
-    if(!scr->keyboard || lv_keyboard_get_textarea(scr->keyboard) != ta) return;
-    std::string text = lv_textarea_get_text(ta);
-    if(lv_textarea_get_password_mode(ta)) text = std::string(text.size(), '*');
-    // (the keyboard hid the field and its name: which one is typed into? the label beside it in its row says it)
+    static const json size = 14;
+    return font_from_json(&size);
+}
+uint32_t utf8_chars(const std::string& s)
+{
+    uint32_t n = 0;
+    for(unsigned char c : s) n += (c & 0xC0) != 0x80;       // (every byte but those that go on a letter)
+    return n;
+}
+} // namespace
+
+Screen::KbBand* Ui::Impl::make_band(Screen* scr)
+{
+    auto* b = new Screen::KbBand;
+    lv_obj_t* o = lv_obj_create(scr->obj);
+    b->obj = o;
+    lv_obj_remove_style_all(o);
+    lv_group_remove_obj(o);
+    lv_obj_set_ignore_layout(o, true);
+    lv_obj_set_floating(o, true);
+    lv_obj_set_scrollable(o, false);
+    lv_obj_set_scroll_chain(o, false);
+    lv_obj_set_gesture_bubble(o, false);
+    lv_obj_set_clickable(o, true);                           // a press on it is its own, not one beside the keyboard ...
+    lv_obj_set_click_focusable(o, false);     // ... and it leaves the focus with the field
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_hidden(o, true);
+    auto small_label = [o]() {
+        lv_obj_t* l = lv_label_create(o);
+        lv_obj_set_style_text_font(l, band_font(), LV_PART_MAIN);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+        lv_label_set_text(l, "");
+        return l;
+    };
+    b->name = small_label();
+    b->box = lv_label_create(o);
+    lv_label_set_long_mode(b->box, LV_LABEL_LONG_MODE_CLIP);
+    lv_label_set_text(b->box, "");
+    lv_obj_set_style_border_width(b->box, kBoxBorder, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(b->box, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(b->box, 8, LV_PART_MAIN);
+    lv_obj_set_style_radius(b->box, 4, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b->box, lv_color_hex(0x3d6fd6), LV_PART_SELECTED);      // (as a selection in a field)
+    lv_obj_set_style_text_color(b->box, lv_color_white(), LV_PART_SELECTED);
+    b->cursor = lv_obj_create(b->box);
+    lv_obj_remove_style_all(b->cursor);
+    lv_obj_set_style_bg_opa(b->cursor, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_width(b->cursor, 2);
+    lv_obj_set_clickable(b->cursor, false);
+    b->close = lv_obj_create(o);
+    lv_obj_remove_style_all(b->close);
+    lv_group_remove_obj(b->close);
+    lv_obj_set_size(b->close, kCloseW, kCloseH);
+    lv_obj_set_style_bg_opa(b->close, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_radius(b->close, 4, LV_PART_MAIN);
+    lv_obj_set_clickable(b->close, true);
+    lv_obj_set_click_focusable(b->close, false);
+    lv_obj_set_scroll_chain(b->close, false);
+    lv_obj_t* x = lv_label_create(b->close);
+    lv_label_set_text(x, LV_SYMBOL_CLOSE);
+    lv_obj_set_style_text_font(x, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_center(x);
+    lv_obj_add_event_cb(b->close, &Impl::on_band_close, LV_EVENT_CLICKED, scr);
+    b->line = small_label();
+    lv_obj_set_style_pad_hor(b->line, 4, LV_PART_MAIN);
+    lv_obj_set_style_radius(b->line, 2, LV_PART_MAIN);
+    lv_obj_add_event_cb(o, [](lv_event_t* e) {
+        Screen* s = static_cast<Screen*>(lv_event_get_user_data(e));
+        Screen::KbBand* band = s->kb_band;
+        if(!band) return;
+        if(band->refresh) lv_async_call_cancel(&Impl::on_band_refresh, s);
+        for(auto it = s_bands.begin(); it != s_bands.end();) it = it->second == band ? s_bands.erase(it) : std::next(it);
+        s->kb_band = nullptr;
+        delete band;
+    }, LV_EVENT_DELETE, scr);
+    s_bands[scr->keyboard] = b;
+    return b;
+}
+
+// The colours (the keyboard's theme), the box in the font of the field, and from that the height of the band.
+void Ui::Impl::style_band(Screen* scr, lv_obj_t* ta)
+{
+    Screen::KbBand* b = scr->kb_band;
+    if(!b) return;
+    const bool light = s_kb_light;
+    lv_obj_set_style_bg_color(b->obj, lv_color_hex(light ? 0xdde3ea : 0x20262e), LV_PART_MAIN);       // (as the keyboard)
+    lv_obj_set_style_text_color(b->name, lv_color_hex(light ? 0x16202b : 0xc9d1da), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b->box, lv_color_hex(light ? 0xffffff : 0x0f151d), LV_PART_MAIN);
+    lv_obj_set_style_text_color(b->box, lv_color_hex(light ? 0x16202b : 0xffffff), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b->cursor, lv_theme_get_color_primary(scr->keyboard), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b->close, lv_color_hex(light ? 0xc3ccd6 : 0x5f6d7d), LV_PART_MAIN);       // (as the other control keys)
+    lv_obj_set_style_text_color(b->close, lv_color_hex(light ? 0x16202b : 0xf4f6f8), LV_PART_MAIN);
+    const lv_font_t* font = lv_obj_get_style_text_font(ta, LV_PART_MAIN);
+    lv_obj_set_style_text_font(b->box, font, LV_PART_MAIN);
+    const int32_t text_h = lv_font_get_line_height(font);
+    b->row_h = std::max<int32_t>(kCloseH, text_h + 2 * kBoxBorder + 4);
+    b->line_h = lv_font_get_line_height(band_font()) + 2;
+    const int32_t room = b->row_h - 2 * kBoxBorder - text_h;   // (the text in the middle of the box)
+    lv_obj_set_style_pad_top(b->box, room / 2, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(b->box, room - room / 2, LV_PART_MAIN);
+    lv_obj_set_height(b->cursor, text_h);
+    lv_obj_set_height(b->obj, band_height(scr));
+}
+int32_t Ui::Impl::band_height(Screen* scr)
+{
+    const Screen::KbBand* b = scr ? scr->kb_band : nullptr;
+    return b ? kBandPad + b->row_h + kBandRowGap + b->line_h + kBandPad : 0;
+}
+// Against the keyboard, as wide as it: above it (its inner side at the bottom edge, and next to a field: near_field
+// left the room), below it where there is no room above (a keyboard at the top edge).
+void Ui::Impl::put_band(Screen* scr)
+{
+    Screen::KbBand* b = scr->kb_band;
+    if(!b) return;
+    lv_obj_update_layout(scr->obj);
+    lv_area_t k, s, c;
+    lv_obj_get_coords(scr->keyboard, &k);
+    lv_obj_get_coords(scr->obj, &s);
+    const int32_t h = band_height(scr);
+    const int32_t y = k.y1 - h >= s.y1 ? k.y1 - h : k.y2 + 1;
+    lv_obj_set_size(b->obj, lv_area_get_width(&k), h);
+    // (in screen coordinates, whatever the padding of the screen and where it is scrolled to - as the shade)
+    lv_obj_set_pos(b->obj, 0, 0);
+    lv_obj_update_layout(scr->obj);
+    lv_obj_get_coords(b->obj, &c);
+    lv_obj_set_pos(b->obj, k.x1 - c.x1, y - c.y1);
+}
+void Ui::Impl::show_band(Screen* scr, bool on)
+{
+    if(!scr || !scr->kb_band) return;
+    lv_obj_set_hidden(scr->kb_band->obj, !on);
+    if(on) lv_obj_move_foreground(scr->kb_band->obj);
+}
+void Ui::Impl::update_band(Screen* scr, lv_obj_t* ta)
+{
+    Screen::KbBand* b = scr ? scr->kb_band : nullptr;
+    if(!b || !ta || !keyboard_open(scr) || lv_keyboard_get_textarea(scr->keyboard) != ta) return;
+    // the name: the label beside the field in its row (only in a row of its own - a panel: on the screen itself any
+    // label before it would be taken for its name)
     std::string name;
-    // (only in a row of its own - a panel: on the screen itself any label before it would be taken for its name)
     if(lv_obj_t* row = lv_obj_get_parent(ta); row && row != scr->obj)
         for(uint32_t i = 0; i < lv_obj_get_child_count(row); i++) {
             lv_obj_t* c = lv_obj_get_child(row, static_cast<int32_t>(i));
             if(c == ta) break;
             if(lv_obj_check_type(c, &lv_label_class) && lv_label_get_text(c) && *lv_label_get_text(c)) name = lv_label_get_text(c);
         }
-    lv_label_set_text(scr->kb_echo, ((name.empty() ? std::string() : name + ":  ") + text + "|").c_str());
+    if(name != lv_label_get_text(b->name)) lv_label_set_text(b->name, name.c_str());
+    lv_obj_set_hidden(b->name, name.empty());
+    // the box: the field's text ("*" for each letter of a password), its selection, its cursor
+    std::string text = lv_textarea_get_text(ta);
+    if(lv_textarea_get_password_mode(ta)) text = std::string(utf8_chars(text), '*');
+    if(text != lv_label_get_text(b->box)) lv_label_set_text(b->box, text.c_str());
+    lv_obj_t* field_label = lv_textarea_get_label(ta);
+    const uint32_t sel_a = lv_label_get_text_selection_start(field_label), sel_b = lv_label_get_text_selection_end(field_label);
+    const bool selection = sel_a != LV_DRAW_LABEL_NO_TXT_SEL && sel_b != LV_DRAW_LABEL_NO_TXT_SEL && sel_a != sel_b;
+    lv_label_set_text_selection_start(b->box, selection ? sel_a : LV_DRAW_LABEL_NO_TXT_SEL);
+    lv_label_set_text_selection_end(b->box, selection ? sel_b : LV_DRAW_LABEL_NO_TXT_SEL);
+    // the line: a refusal in red, else the range of a number field
+    const bool error = !b->error.empty();
+    std::string line = b->error;
+    if(!error) {
+        auto f = s_number_fields.find(ta);
+        const std::string range = f != s_number_fields.end() ? f->second->range_text() : "";
+        if(!range.empty()) line = sys_text("Range") + "  " + range;
+    }
+    if(line != lv_label_get_text(b->line)) lv_label_set_text(b->line, line.c_str());
+    lv_obj_set_style_bg_color(b->line, lv_color_hex(kBandRed), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(b->line, static_cast<lv_opa_t>(error ? LV_OPA_COVER : LV_OPA_TRANSP), LV_PART_MAIN);
+    lv_obj_set_style_text_color(b->line, error ? lv_color_white() : lv_color_hex(s_kb_light ? 0x5f6d7d : 0x9aa5b1), LV_PART_MAIN);
+    lv_obj_set_style_border_color(b->box, error ? lv_color_hex(kBandRed) : lv_theme_get_color_primary(scr->keyboard), LV_PART_MAIN);
+
+    // where each part goes: row 1 name, box, close; row 2 the line
+    const int32_t w = lv_obj_get_style_width(b->obj, LV_PART_MAIN);
+    const int32_t close_x = w - kBandPad - kCloseW;
+    lv_obj_set_pos(b->close, close_x, kBandPad + (b->row_h - kCloseH) / 2);
+    int32_t x = kBandPad;
+    if(!name.empty()) {
+        lv_point_t size;
+        lv_text_get_size(&size, name.c_str(), band_font(), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const int32_t nw = std::min<int32_t>(size.x + 1, (w - 2 * kBandPad) * 2 / 5);       // (a long name: dots)
+        lv_obj_set_size(b->name, nw, LV_SIZE_CONTENT);
+        lv_obj_set_pos(b->name, x, kBandPad + (b->row_h - lv_font_get_line_height(band_font())) / 2);
+        x += nw + kBandGap;
+    }
+    const int32_t box_w = std::max<int32_t>(close_x - kBandGap - x, 24);
+    lv_obj_set_pos(b->box, x, kBandPad);
+    lv_obj_set_size(b->box, box_w, b->row_h);
+    lv_obj_set_pos(b->line, kBandPad, kBandPad + b->row_h + kBandRowGap);
+    lv_obj_set_size(b->line, w - 2 * kBandPad, b->line_h);
+    // numbers to the right as in their field, text to the left - unless it is longer than the box: its end is typed
+    lv_point_t size;
+    lv_text_get_size(&size, text.c_str(), lv_obj_get_style_text_font(b->box, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const bool right = has_mark(ta, MARK_NUMBER_PAD) || size.x > box_w - 2 * (8 + kBoxBorder);
+    lv_obj_set_style_text_align(b->box, right ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+    // the cursor where the field has it (not while there is a selection: the next key replaces it)
+    lv_obj_set_hidden(b->cursor, selection);
+    if(!selection) {
+        lv_obj_update_layout(b->obj);
+        lv_point_t at{ 0, 0 };
+        lv_label_get_letter_pos(b->box, lv_textarea_get_cursor_pos(ta), &at);
+        lv_obj_set_pos(b->cursor, at.x, at.y);
+    }
+}
+void Ui::Impl::band_error(Screen* scr, const std::string& text)
+{
+    if(!scr || !scr->kb_band) return;
+    scr->kb_band->error = text;
+    if(keyboard_open(scr)) update_band(scr, lv_keyboard_get_textarea(scr->keyboard));
+}
+void Ui::Impl::on_band_close(lv_event_t* e) { keyboard_discard(static_cast<Screen*>(lv_event_get_user_data(e))); }   // as "Close"
+void Ui::Impl::on_keyboard_key(lv_event_t* e)
+{
+    Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
+    if(keyboard_open(scr)) update_band(scr, lv_keyboard_get_textarea(scr->keyboard));
+}
+void Ui::Impl::on_band_refresh(void* p)
+{
+    Screen* scr = static_cast<Screen*>(p);
+    if(scr->kb_band) scr->kb_band->refresh = false;
+    if(keyboard_open(scr)) update_band(scr, lv_keyboard_get_textarea(scr->keyboard));
 }
 void Ui::Impl::on_keyboard_done(lv_event_t* e)
 {
     // Only hide. Re-focusing the textarea here would send LV_EVENT_FOCUSED and re-open it.
     lv_obj_set_hidden(lv_event_get_target_obj(e), true);
-    keyboard_shade(static_cast<Screen*>(lv_event_get_user_data(e)), false);
+    Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
+    show_band(scr, false);
+    keyboard_shade(scr, false);
 }
 
 // ---- the shade: what is around the keyboard while it is open (issue #385) ----
@@ -663,7 +851,10 @@ void Ui::Impl::on_shade_hit_test(lv_event_t* e)
     s_shade_probe = false;
     // (an input field: the press is its own; so is one on the keyboard itself, where the shade lies over it - a
     // keyboard the screen put inside a panel, keyboard_shade)
-    info->res = !(opens_keyboard(below) || below == scr->keyboard);
+    // (and one on the band, which lies over the shade: a keyboard in a panel has its band over the panel)
+    bool on_band = false;
+    for(lv_obj_t* o = below; o && scr->kb_band && !on_band; o = lv_obj_get_parent(o)) on_band = o == scr->kb_band->obj;
+    info->res = !(opens_keyboard(below) || below == scr->keyboard || on_band);
 }
 void Ui::Impl::on_shade_pressed(lv_event_t* e)
 {
@@ -694,8 +885,9 @@ void Ui::Impl::on_shade_draw(lv_event_t* e)
         const lv_area_t a{ x1, y1, x2, y2 };
         lv_draw_rect(layer, &dsc, &a);
     };
-    // What stays light: the field that is typed into, and - where the shade lies over it (a keyboard inside a panel) -
-    // the keyboard. The rest of the shade, in rectangles: each hole cuts those it meets into the parts around it.
+    // What stays light: the field that is typed into, the band of the keyboard, and - where the shade lies over it (a
+    // keyboard inside a panel) - the keyboard. The rest of the shade, in rectangles: each hole cuts those it meets into
+    // the parts around it.
     std::vector<lv_area_t> dark{ all };
     auto leave = [&](lv_obj_t* obj, int32_t grow) {
         if(!obj || !lv_obj_is_valid(obj) || !lv_obj_is_visible(obj)) return;
@@ -715,6 +907,7 @@ void Ui::Impl::on_shade_draw(lv_event_t* e)
     };
     leave(lv_keyboard_get_textarea(scr->keyboard), 3);
     if(lv_obj_get_parent(scr->keyboard) != scr->obj) leave(scr->keyboard, 0);
+    if(scr->kb_band) leave(scr->kb_band->obj, 0);
     for(const lv_area_t& r : dark) fill(r.x1, r.y1, r.x2, r.y2);
 }
 
@@ -747,7 +940,7 @@ void Ui::Impl::keyboard_shade(Screen* scr, bool on)
     // it reaches nothing.
     lv_obj_move_foreground(shade);
     if(lv_obj_get_parent(scr->keyboard) == scr->obj) lv_obj_move_foreground(scr->keyboard);
-    if(scr->kb_echo && !lv_obj_is_hidden(scr->kb_echo)) lv_obj_move_foreground(scr->kb_echo);
+    if(scr->kb_band && !lv_obj_is_hidden(scr->kb_band->obj)) lv_obj_move_foreground(scr->kb_band->obj);   // (over the shade, wherever the keyboard is)
     // as large as the screen (or the box of a popup), whatever its padding, its layout and where it is scrolled to
     lv_obj_set_pos(shade, 0, 0);
     lv_obj_set_size(shade, lv_obj_get_width(scr->obj), lv_obj_get_height(scr->obj));
@@ -768,10 +961,23 @@ void Ui::Impl::keyboard_discard(Screen* scr)
     if(lv_obj_send_event(kb, LV_EVENT_CANCEL, nullptr) != LV_RESULT_OK) return;
     if(ta && lv_obj_is_valid(ta)) lv_obj_send_event(ta, LV_EVENT_CANCEL, nullptr);
     lv_obj_set_hidden(kb, true);                              // (no field: nothing hid them)
-    if(scr->kb_echo) lv_obj_set_hidden(scr->kb_echo, true);
+    show_band(scr, false);
     keyboard_shade(scr, false);
 }
 // A popup: its box is all the shade covers; what is beside the box is the backdrop, which takes the press the same way.
 void Ui::Impl::keyboard_outside_press(lv_obj_t* obj, Screen* scr) { lv_obj_add_event_cb(obj, &Impl::on_shade_pressed, LV_EVENT_PRESSED, scr); }
+
+lv_obj_t* keyboard_band(lv_obj_t* kb)
+{
+    auto it = s_bands.find(kb);
+    return it == s_bands.end() ? nullptr : it->second->obj;
+}
+std::string keyboard_band_text(lv_obj_t* kb, int part)
+{
+    auto it = s_bands.find(kb);
+    if(it == s_bands.end()) return "";
+    lv_obj_t* l = part == 0 ? it->second->name : part == 1 ? it->second->box : part == 2 ? it->second->line : nullptr;
+    return l && !lv_obj_is_hidden(l) ? lv_label_get_text(l) : "";
+}
 
 } // namespace hml

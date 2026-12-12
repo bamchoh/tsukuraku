@@ -7,6 +7,7 @@
 #include "ui.hpp"
 #include "util.hpp"
 #include "temp_dir.hpp"
+#include "keypad_helpers.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -16,69 +17,10 @@
 
 using namespace hml;
 using hmltest::Runtime;
+using namespace kptest;
 
 namespace {
 
-json J(const char* text) { return json::parse(text); }
-
-// Scripted pointer: the test sets the state, LVGL reads it on every timer handler run.
-struct Finger {
-    lv_indev_t* indev = nullptr;
-    lv_point_t  point{ 0, 0 };
-    bool        pressed = false;
-    static void read(lv_indev_t* i, lv_indev_data_t* d)
-    {
-        auto* self = static_cast<Finger*>(lv_indev_get_user_data(i));
-        d->point = self->point;
-        d->state = self->pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
-    }
-    Finger()
-    {
-        indev = lv_indev_create();
-        lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
-        lv_indev_set_read_cb(indev, &Finger::read);
-        lv_indev_set_user_data(indev, this);
-    }
-    ~Finger() { lv_indev_delete(indev); }
-    void press(int32_t x, int32_t y, Runtime& rt) { point = { x, y }; pressed = true; rt.advance(60, 10); }
-    void press(lv_obj_t* obj, Runtime& rt)
-    {
-        lv_area_t a;
-        lv_obj_get_coords(obj, &a);
-        press((a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2, rt);
-    }
-    void release(Runtime& rt) { pressed = false; rt.advance(60, 10); }
-    void tap(lv_obj_t* obj, Runtime& rt) { press(obj, rt); release(rt); }
-    void tap(int32_t x, int32_t y, Runtime& rt) { press(x, y, rt); release(rt); }
-};
-
-// The display of the tests in another size, for as long as this lives.
-struct Display {
-    Display(int32_t w, int32_t h) { lv_display_set_resolution(hmltest::Lvgl::get().disp, w, h); }
-    ~Display() { lv_display_set_resolution(hmltest::Lvgl::get().disp, 320, 240); }
-};
-
-std::string ta_text(lv_obj_t* ta) { return lv_textarea_get_text(ta); }
-// The note beside a field (on the top layer), "" when there is none.
-std::string note()
-{
-    for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
-        lv_obj_t* c = lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i));
-        if(lv_obj_check_type(c, &lv_label_class) && !lv_obj_is_hidden(c)) return lv_label_get_text(c);
-    }
-    return "";
-}
-bool shown(lv_obj_t* o) { return o && !lv_obj_is_hidden(o); }
-
-lv_obj_t* find_class(lv_obj_t* parent, const lv_obj_class_t* cls)
-{
-    for(uint32_t i = 0; i < lv_obj_get_child_count(parent); i++) {
-        lv_obj_t* c = lv_obj_get_child(parent, static_cast<int32_t>(i));
-        if(lv_obj_check_type(c, cls)) return c;
-        if(lv_obj_t* f = find_class(c, cls)) return f;
-    }
-    return nullptr;
-}
 // What dims the screen around the keyboard: the one child of the screen that decides itself what a press on it hits.
 lv_obj_t* shade_of(lv_obj_t* scr)
 {
@@ -120,7 +62,7 @@ struct Machine {
     Tag *sp, *name, *run, *presses, *releases;
     lv_obj_t *s = nullptr, *f_sp = nullptr, *f_name = nullptr, *b_run = nullptr, *b_jog = nullptr, *kb = nullptr;
     Finger finger;
-    explicit Machine(const char* keyboard = R"json({ "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 110 })json")
+    explicit Machine(const char* keyboard = R"json({ "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 80 })json")   // (keys 160..239, the band above them from 96)
     {
         sp = rt.tag("sp", TagType::Float, 42);
         name = rt.tag("name", std::string("hello"));
@@ -168,7 +110,7 @@ TEST_CASE("keyboard: a press beside it closes it and discards what was typed - t
         m.open(m.f_sp);
         lv_textarea_add_text(m.f_sp, "7");
         REQUIRE(ta_text(m.f_sp) == "7");
-        m.finger.press(160, 110, m.rt);                         // nothing is there
+        m.finger.press(160, 52, m.rt);                         // nothing is there
         CHECK(lv_obj_is_hidden(m.kb));                          // (closed when pressed, not when lifted)
         CHECK(ta_text(m.f_sp) == "42");
         CHECK(m.sp->get_number() == 42);
@@ -189,7 +131,7 @@ TEST_CASE("keyboard: a press beside it closes it and discards what was typed - t
         REQUIRE(lv_keyboard_get_mode(m.kb) == LV_KEYBOARD_MODE_TEXT_LOWER);
         lv_textarea_add_text(m.f_name, "x");
         REQUIRE(ta_text(m.f_name) == "x");
-        m.finger.tap(160, 110, m.rt);
+        m.finger.tap(160, 52, m.rt);
         CHECK(lv_obj_is_hidden(m.kb));
         CHECK(ta_text(m.f_name) == "hello");
         CHECK(m.name->get().format() == "hello");
@@ -206,7 +148,7 @@ TEST_CASE("keyboard: a press beside it closes it and discards what was typed - t
     }
     SUBCASE("nothing typed: closing says nothing") {
         m.open(m.f_sp);
-        m.finger.tap(160, 110, m.rt);
+        m.finger.tap(160, 52, m.rt);
         CHECK(lv_obj_is_hidden(m.kb));
         CHECK(note() == "");
     }
@@ -240,7 +182,7 @@ TEST_CASE("keyboard: what is around it is slightly dark while it is open, the fi
         CAPTURE(size.w);
         Display display(size.w, size.h);
         Machine m;
-        const int before = Picture().green(160, 110);
+        const int before = Picture().green(160, 52);
         REQUIRE(before == 0x80);
         CHECK(shade_of(m.s) == nullptr);                        // (nothing until a keyboard opens)
         m.open(m.f_sp);
@@ -257,7 +199,7 @@ TEST_CASE("keyboard: what is around it is slightly dark while it is open, the fi
         CHECK(lv_obj_get_style_opa(shade, LV_PART_MAIN) == LV_OPA_COVER);
         {
             const Picture p;
-            const int dark = p.green(160, 110);
+            const int dark = p.green(160, 52);
             CHECK(dark < before - 30);                          // seen ...
             CHECK(dark > before / 2);                           // ... and what is there can still be read
             lv_area_t f;
@@ -266,9 +208,9 @@ TEST_CASE("keyboard: what is around it is slightly dark while it is open, the fi
             lv_obj_get_coords(m.f_name, &f);
             CHECK(p.green(f.x1 - 2, f.y1 - 2) == dark);         // the other field is dimmed with the rest
         }
-        m.finger.tap(160, 110, m.rt);
+        m.finger.tap(160, 52, m.rt);
         CHECK_FALSE(shown(shade_of(m.s)));
-        CHECK(Picture().green(160, 110) == before);
+        CHECK(Picture().green(160, 52) == before);
     }
 }
 
@@ -281,7 +223,7 @@ TEST_CASE("keyboard: in a popup a press beside the box closes the keyboard as on
         { "type": "button", "text": "Run", "x": 0, "y": 0, "w": 60, "h": 30, "on_click": { "action": "set", "tag": "run", "value": 1 } } ] })json"), ""));
     REQUIRE(ui().add_screen(J(R"json({ "name": "pop", "popup": true, "w": 260, "h": 200, "scrollable": false, "children": [
         { "type": "text_display", "bind": "name", "input": true, "x": 0, "y": 0, "w": 120, "h": 36 },
-        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 100 } ] })json"), ""));
+        { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": 60 } ] })json"), ""));
     REQUIRE(ui().show_screen("main", "none"));
     REQUIRE(ui().open_popup("pop"));
     rt.advance(50);
@@ -345,7 +287,7 @@ TEST_CASE("keyboard: the press that closes it does not reach the button under th
     }
     SUBCASE("the finger slides from beside the keyboard onto the button and lifts there") {
         m.open(m.f_sp);
-        m.finger.press(160, 110, m.rt);
+        m.finger.press(160, 52, m.rt);
         lv_area_t a;
         lv_obj_get_coords(m.b_jog, &a);
         m.finger.point = { (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2 };
@@ -516,31 +458,14 @@ TEST_CASE("keyboard inside a panel: the press that closes it reaches nothing - n
     CHECK(sp->get_number() == 42);
 }
 
-namespace {
-lv_obj_t* note_obj()
-{
-    for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
-        lv_obj_t* c = lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i));
-        if(lv_obj_check_type(c, &lv_label_class) && !lv_obj_is_hidden(c)) return c;
-    }
-    return nullptr;
-}
-bool overlap(lv_obj_t* a, lv_obj_t* b)
-{
-    lv_area_t x, y;
-    lv_obj_get_coords(a, &x);
-    lv_obj_get_coords(b, &y);
-    return x.x1 <= y.x2 && y.x1 <= x.x2 && x.y1 <= y.y2 && y.y1 <= x.y2;
-}
-} // namespace
 
-TEST_CASE("keypad: the note of the range is not under the keypad - a field low on the screen has the pad above it, the note goes below")
+TEST_CASE("keypad: the range of a number field is in the band of the keypad, not in a note that the keypad could hide")
 {
     Display d(480, 320);
     Runtime rt;
     rt.tag("flow", TagType::Int, 80, 20, 120);
     Finger finger;
-    // (as the flow input of showcase35: low on the screen, so the pad opens above it)
+    // (as the flow input of showcase35: low on the screen, under the pad; the note of #645 is gone, the band says it)
     json scr = { { "name", "s" }, { "scrollable", false }, { "children", J(R"json([
         { "type": "numeric_display", "bind": "flow", "input": true, "x": 8, "y": 154, "w": 144, "h": 48 },
         { "type": "numeric_display", "bind": "flow", "input": true, "x": 8, "y": 60, "w": 144, "h": 48 },
@@ -556,18 +481,14 @@ TEST_CASE("keypad: the note of the range is not under the keypad - a field low o
         lv_obj_t* f = lv_obj_get_child(s, i);
         finger.tap(f, rt);
         REQUIRE(shown(kb));
-        lv_obj_update_layout(lv_layer_top());
-        lv_obj_t* n = note_obj();
-        REQUIRE(n);
-        CHECK(std::string(lv_label_get_text(n)).find("20 - 120") != std::string::npos);
-        CHECK_FALSE(overlap(n, kb));
-        CHECK_FALSE(overlap(n, f));
-        lv_area_t na, fa;
-        lv_obj_get_coords(n, &na);
-        lv_obj_get_coords(f, &fa);
-        if(i == 1) CHECK(na.y2 < fa.y1);                        // (room above, the pad below: the note stays above, as before)
+        lv_obj_t* band = keyboard_band(kb);
+        REQUIRE(shown(band));
+        CHECK(keyboard_band_text(kb, 2).find("20 - 120") != std::string::npos);
+        CHECK_FALSE(overlap(band, kb));
+        CHECK(note_obj() == nullptr);
         lv_obj_send_event(f, LV_EVENT_CANCEL, nullptr);
         rt.advance(50);
+        CHECK_FALSE(shown(band));
     }
     ui().unload_all();
 }
