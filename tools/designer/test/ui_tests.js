@@ -2328,9 +2328,31 @@
       eq([await saving, M.st.dirty], [false, true], 'not saved');
       eq(await onDisk(path, 'screens/two.json'), outside, 'the outside change is still in the file');
       eq(JSON.parse(await onDisk(path, 'project.json')).title, 'Mine', 'nothing was written');
+      // the designer's look every few seconds does not ask about that same change again (it was asked twice)
+      await App.checkOutsideNow();
+      ok(modalBox().hidden, 'the change that Save asked about is not asked about again');
       saving = App.save(false); await shown(); press('Save over them');
       eq(await saving, true, 'saved on purpose');
       ok(!(await onDisk(path, 'screens/two.json')).includes('CHANGED OUTSIDE'), 'written over');
+      // ... but a change after the Cancel is: in another file, or in the same file once more
+      for (const [rel, again] of [['screens/main.json', 'another file'], ['screens/two.json', 'the same file again']]) {
+        M.mutate(() => { M.st.project.title = 'Mine, ' + again; });
+        eq((await host.writeFiles(dir, [{ rel: 'screens/two.json', text: outside }])).ok, true);
+        saving = App.save(false); await shown(); press('Cancel');
+        eq(await saving, false, 'not saved (' + again + ')');
+        await App.checkOutsideNow();
+        ok(modalBox().hidden, 'quiet after the Cancel (' + again + ')');
+        const before = await onDisk(path, rel);
+        eq((await host.writeFiles(dir, [{ rel, text: before.replace(/\n$/, '') + '\n\n' }])).ok, true);
+        App.checkOutsideNow();
+        await shown();
+        eq(labels(), ['Keep my changes', 'Load the files'], 'asked (' + again + ')');
+        press('Keep my changes');
+        for (let i = 0; i < 50 && !modalBox().hidden; i++) await new Promise(r => setTimeout(r, 20));
+        eq(await App.save(false), true, 'kept: the next Save writes over them (' + again + ')');
+      }
+      M.mutate(() => { M.st.project.title = 'Mine, edited'; });
+      eq(await App.save(false), true, 'saved without a question (nothing changed outside since)');
       // "Load the files" takes the outside change and drops what was changed here
       M.mutate(() => { M.st.project.title = 'Mine, edited again'; });
       eq((await host.writeFiles(dir, [{ rel: 'screens/two.json', text: outside }])).ok, true);

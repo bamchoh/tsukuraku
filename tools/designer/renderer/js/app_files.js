@@ -107,7 +107,7 @@ Object.assign(App, {
       U.el('div', { class: 'hint' }, I18N.t('Letters that the font of the project does not have are shown as empty boxes. "European languages": Latin with all accents (ä é ñ ł ő ş …), Greek, Cyrillic, the euro sign. It can be added later on the Project tab.')));
     this.modal({ title: 'New project', body, buttons: [{ label: 'Cancel', onclick: () => { this._discard = null; } }, { label: 'Create', primary: true, onclick: async () => {
       M.newProject(title.value.trim() || 'New HMI', Number(w.value) || 800, Number(h.value) || 480);
-      this.base = ''; this.stamp = null; this.halfSaved = null; this.second = false;
+      this.base = ''; this.stamp = null; this.declined = null; this.halfSaved = null; this.second = false;
       host.projectLock('');
       await this.discardNow();
       if (chosen && chosen.touch && Number(w.value) === chosen.width && Number(h.value) === chosen.height) M.st.project.display.touch = U.clone(chosen.touch);
@@ -202,6 +202,10 @@ Object.assign(App, {
 
   // ---- changes made to the project's files from outside -------------------------------
   stamp: null, checking: null,
+  // the files as they were when the question of a Save about them was answered "Cancel": the look every few seconds
+  // does not ask about that same change again; any other change - another file, or the same file again - is
+  // asked about, and the next Save asks again too (it looks against `stamp`, which stays)
+  declined: null,
   async readStamp() {
     const st = M.st;
     if (!st.path || !st.dir) return null;
@@ -217,7 +221,7 @@ Object.assign(App, {
     for (const [rel, sig] of map(now)) if (a.has(rel) ? a.get(rel) !== sig : sig !== '-') out.push(rel);
     return out;
   },
-  async takeStamp() { this.stamp = await this.readStamp(); },
+  async takeStamp() { this.stamp = await this.readStamp(); this.declined = null; },
   // (one check at a time: a second caller gets the one that is running)
   checkOutside() {
     if (!this.checking) this.checking = this.checkOutsideNow().finally(() => { this.checking = null; });
@@ -231,8 +235,9 @@ Object.assign(App, {
     {
       const now = await this.readStamp();
       if (now === null || !this.stampChanged(this.stamp, now).length) return;
+      if (this.declined !== null && !this.stampChanged(this.declined, now).length) return;
       if (this.boxOpen() || this.halfSaved) return;
-      this.stamp = now;                                   // asked once per change
+      this.stamp = now; this.declined = null;             // asked once per change
       this.takeTyped();                                   // (what is being typed is a change made here)
       if (!M.st.dirty) { await this.reloadFromDisk(); return; }
       // (the answer that throws work away is red and not the one Enter presses - it was the highlighted one, D16)
@@ -371,7 +376,8 @@ Object.assign(App, {
           I18N.t(half ? 'These files were changed by another program after the designer read them. Saving writes the project as it is here over them.'
             : 'These files were changed by another program after the designer read them. Saving writes the project as it is here over them; loading the files discards the changes made here.') + '\n' + changed.map(f => '  ' + f).join('\n'),
           [{ label: 'Cancel', value: 'cancel' }].concat(half ? [] : [{ label: 'Load the files', value: 'load', danger: true }]).concat([{ label: 'Save over them', value: 'save', danger: true }]), 'cancel');
-        if (a === 'load') { this.stamp = now; await this.reloadFromDisk(); }
+        if (a === 'load') { this.stamp = now; this.declined = null; await this.reloadFromDisk(); }
+        else if (a !== 'save') this.declined = now;       // (the question was answered: not asked again until more changes)
         if (a !== 'save') return false;
       }
     }
@@ -651,7 +657,7 @@ Object.assign(App, {
     this.restoreCopy(rec);
     const st = M.st;
     st.path = null; st.dir = null; st.archive = false; st.name = ''; st.trusted = true; st.clean = '';
-    this.stamp = null; this.base = ''; this.second = false; this.halfSaved = null;
+    this.stamp = null; this.declined = null; this.base = ''; this.second = false; this.halfSaved = null;
     host.projectLock('');
   },
   // Copies that no designer works with: of a project that was moved, renamed or deleted since, of a window that had no
