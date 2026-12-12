@@ -1,4 +1,2 @@
 # fins_route: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
-- W D 100 [7] word end0205 | changelog.d/rmw-inc-dec-toggle.md (Changed: the inc at 4 s reads D100 first; the gateway refuses that read with 0205, so nothing is written - before, 7 was written and refused)
-- R D 100 x1 word end0205 | changelog.d/rmw-inc-dec-toggle.md (Changed: as above - the read that came after that write)

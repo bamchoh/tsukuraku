@@ -1,9 +1,3 @@
 # mb_gateway_silent: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
 # (run_ms is 5 s longer since unit-read-backoff.md: a unit that did not answer rests up to 5 s before it is asked again - the baseline catches up with c then)
-- conn | changelog.d/unit-timeouts-tcp.md (Changed: unit 2 behind the gateway does not answer from 3 s to 8 s - it is that unit's problem, the connection stays; the baseline made the connection anew at each of its timeouts)
-+ R holding * ok | changelog.d/unit-timeouts-tcp.md (Changed: units 1 and 3 are read on over the one connection while unit 2 is silent - the baseline never got past unit 2 in a round, and was in its back-off when unit 2 came back)
-- plc_ok: true -> false -> true | changelog.d/unit-timeouts-tcp.md (Changed: status_tag stays on while units answer; the baseline turned it off at each new connection)
-+ plc_ok: true | changelog.d/unit-timeouts-tcp.md (Changed: as above)
-- sys.comm.no_value: 0 | changelog.d/unit-timeouts-tcp.md (Changed: unit 2's tag has no value while it is silent - the badge names the unit; the baseline greyed every tag with the lost connection instead)
-+ sys.comm.no_value: 0 -> 1 -> 0 | changelog.d/unit-timeouts-tcp.md (Changed: as above)
