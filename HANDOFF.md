@@ -81,7 +81,7 @@
    itself": intervals, startup / tag, days, writes / calls / runs a script; same patterns in system_i18n.cpp and
    i18n_ja.js, tests in both). #633 PR #665 (demo / lcd35 Widgets line #37474f -> #78909c): Linux fbdev medium failed
    once in enip (test_driver_enip.cpp:1741 "refused said once"), unrelated; noted on #585, passed on rerun; merged.
-   Not on the Pi yet: #661 #663 #664 #665.
+   Not on the Pi: #661 #663 #664 #665 (user: no need to deploy them, 2026-12-12).
 
 ## Pending
 
