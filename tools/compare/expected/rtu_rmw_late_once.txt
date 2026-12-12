@@ -3,3 +3,7 @@
 - conn | changelog.d/rtu-ignore-other-unit.md (Fixed: unit 2's late answer is thrown away as another unit's answer; the line is not opened again)
 - ok: true -> false* | changelog.d/rtu-ignore-other-unit.md (Fixed: as above - the PLC OK lamp no longer goes off for a moment; how often 0.14.0 showed it off is seen or not by the look once a second)
 + ok: true | changelog.d/rtu-ignore-other-unit.md (Fixed: as above)
+- R holding * x1 * ok | CHANGELOG.md 0.14.0 (rmw-inc-dec-toggle: with no write between them, the reads of a group are one set; 0.14.0's "conn" lines cut them into sets of their own)
++ R holding * x1 * ok | CHANGELOG.md 0.14.0 (as above)
+- == plan late1+2/400 | CHANGELOG.md 0.14.0 (as above - the same steps, put by the diff on the other side of the reads)
++ == plan late1+2/400 | CHANGELOG.md 0.14.0 (as above)

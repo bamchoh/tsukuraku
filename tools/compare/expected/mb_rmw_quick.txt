@@ -1,2 +1,4 @@
 # mb_rmw_quick: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- count: 10 -> *13 | CHANGELOG.md 0.14.0 (rmw-inc-dec-toggle: the 12 the last inc read is shown as a read in between - seen or not by the look once a second, on either side)
++ count: 10 -> *13 | CHANGELOG.md 0.14.0 (as above)
