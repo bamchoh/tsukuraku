@@ -360,6 +360,7 @@
 { "Not written: out of range", "書きませんでした: 範囲の外です" },
 { "Not written: not a number", "書きませんでした: 数値ではありません" },
 { "Not written: whole numbers only", "書きませんでした: 整数だけです" },
+{ "Not written: no value", "書きませんでした: 値を入れてください" },
 { "Not written: confirm with OK", "書きませんでした: OK で確定してください" },
 { "Not written: no connection to the device.", "書きませんでした: 機器と通信できません。" },
 { "Not written: the device has not been read yet.", "書きませんでした: 機器をまだ読み込んでいません。" },

@@ -703,6 +703,24 @@ TEST_CASE("OK refused: OK again without a key is refused again - the keyboard st
     CHECK(f.flow->get_number() == 80);
 }
 
+// Issue #651: Clear, then OK on the empty field did nothing that could be seen (the keyboard stayed, no word).
+TEST_CASE("OK refused: an empty number field keeps the keyboard open and says to type a value")
+{
+    Flow f;
+    key(f.kb, "Clear");
+    REQUIRE(ta_text(f.field) == "");
+    ok(f.kb);
+    CHECK(shown(f.kb));
+    CHECK(lv_keyboard_get_textarea(f.kb) == f.field);
+    CHECK(keyboard_band_text(f.kb, 2).find("Not written: no value") != std::string::npos);
+    CHECK(f.flow->get_number() == 80);
+    type(f.kb, "90");                                          // a key clears the red; a value then writes and closes
+    CHECK(keyboard_band_text(f.kb, 2).find("Not written") == std::string::npos);
+    ok(f.kb);
+    CHECK_FALSE(shown(f.kb));
+    CHECK(f.flow->get_number() == 90);
+}
+
 TEST_CASE("OK refused, then the band's close: nothing written, field shows the tag, no note")
 {
     Flow f;

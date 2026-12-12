@@ -419,7 +419,7 @@ static Screen* s_ok_screen = nullptr;
 static lv_obj_t* s_ok_field = nullptr;
 static bool s_ok_refused = false;
 static lv_obj_t* s_refused_selection = nullptr;     // the field whose text was selected by a refusal (backspace and the arrows edit it, a letter replaces it)
-static bool ok_in_progress(lv_obj_t* ta) { return ta && ta == s_ok_field; }
+bool ok_in_progress(lv_obj_t* ta) { return ta && ta == s_ok_field; }
 
 bool ok_refused(lv_obj_t* ta) { return ok_in_progress(ta) && s_ok_refused; }
 
@@ -535,7 +535,9 @@ void kb_value_changed(lv_event_t* e)
         if(txt && !std::strcmp(txt, HML_KB_ACCENTS_UP)) { lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_USER_2); return; }
         if(txt && !std::strcmp(txt, HML_KB_SHIFT)) { shift_tap(kb); return; }
     }
-    if(kind == KbKey::Clear) { if(ta) lv_textarea_set_text(ta, ""); return; }      // (nothing is written yet: the band's close button still leaves the value as it was)
+    // (nothing is written yet: the band's close button still leaves the value as it was. Typed all the same: a number
+    // field - accepted characters - sends no VALUE_CHANGED for "", so OK took it as untouched and closed; issue #651)
+    if(kind == KbKey::Clear) { if(ta) { lv_textarea_set_text(ta, ""); set_mark(ta, MARK_TYPED, true); } return; }
     if(kind != KbKey::Done) {
         const lv_keyboard_mode_t before = lv_keyboard_get_mode(kb);
         lv_keyboard_def_event_cb(e);

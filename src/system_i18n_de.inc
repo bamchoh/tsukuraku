@@ -358,6 +358,7 @@
 { "Not written: out of range", "Nicht geschrieben: außerhalb des Bereichs" },
 { "Not written: not a number", "Nicht geschrieben: keine Zahl" },
 { "Not written: whole numbers only", "Nicht geschrieben: nur ganze Zahlen" },
+{ "Not written: no value", "Nicht geschrieben: bitte einen Wert eingeben" },
 { "Not written: confirm with OK", "Nicht geschrieben: mit OK bestätigen" },
 { "Not written: no connection to the device.", "Nicht geschrieben: keine Verbindung zum Gerät." },
 { "Not written: the device has not been read yet.", "Nicht geschrieben: das Gerät wurde noch nicht gelesen." },

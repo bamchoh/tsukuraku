@@ -358,6 +358,7 @@
 { "Not written: out of range", "未写入：超出范围" },
 { "Not written: not a number", "未写入：不是数字" },
 { "Not written: whole numbers only", "未写入：只能是整数" },
+{ "Not written: no value", "未写入：请输入数值" },
 { "Not written: confirm with OK", "未写入：请按 OK 确认" },
 { "Not written: no connection to the device.", "未写入：与设备无连接。" },
 { "Not written: the device has not been read yet.", "未写入：尚未读取设备。" },
